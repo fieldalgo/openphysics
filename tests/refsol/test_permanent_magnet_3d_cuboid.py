@@ -9,14 +9,15 @@ K1  double against the mpmath rewrite: 200 points 0.05 L or more from the surfac
 K2  div B = 0, curl H = 0 at 200 points 0.05 L or more from the surface: <= 1e-12 of |B|/r (|H|/r); at 100 face
     points 0.05 L or more from the face's edges, B.n and H x n continuous: <= 1e-12 (both sides evaluated 1e-30 L
     off the face in the rewrite);
-K3  the field against the face-charge Coulomb integral (composite Gauss-Legendre, double; decided before the
-    results for cost): 50 points 0.05 L or more outside: <= 1e-12;
+K3  the field against the face-charge Coulomb integral by mpmath 2D quadrature at 20 and 30 digits (registration R2;
+    a point whose two quadratures differ by more than 1e-13 is undecidable): 50 points 0.05 L or more outside:
+    <= 1e-12;
 K4  far field of a 1 : 0.6 : 0.3 block against the dipole M V, d = 10, 20, 40 L, in the rewrite: observed order
     >= 1.9 (the cube is reported, predicted 4);
 K5  forces, 20 arrangements (each of the 9 axis pairs of magnetization twice, 2 arbitrary), gap >= 0.1 l:
     (a) Newton's third law and (b) mirror symmetry <= 1e-13; (c) the force against the position derivative of the
     rewrite's co-energy <= 1e-10; (d) against the quadrature of sigma2 mu0 H1 over block 2's faces (double, as K3)
-    <= 1e-10; (e) against the dipole-dipole force at d = 10, 20, 40 L in the rewrite: observed order >= 1.9.
+    <= 1e-10 (registration R2: block 2's faces carry the private double field _block_h_fast); (e) against the dipole-dipole force at d = 10, 20, 40 L in the rewrite: observed order >= 1.9.
 """
 
 import math
@@ -278,21 +279,50 @@ def coulomb_field(x, lo, hi, m, panels, order):
     return h
 
 
+def mp_coulomb_field(p, lo, hi, m, dps):
+    """H from the face charges by mpmath 2D quadrature of the bare Coulomb kernel (no closed form)."""
+    with mp.workdps(dps):
+        h = [mp.mpf(0)] * 3
+        x = [mp.mpf(float(v)) for v in p]
+        for k, z, sigma in pm._faces(lo, hi, m):
+            pp, qq = (k + 1) % 3, (k + 2) % 3
+            for comp in range(3):
+                def f(u, v, comp=comp, k=k, z=z, pp=pp, qq=qq):
+                    y = [0, 0, 0]
+                    y[pp], y[qq], y[k] = u, v, mp.mpf(float(z))
+                    d = [x[i] - y[i] for i in range(3)]
+                    return d[comp] / mp.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) ** 3
+                h[comp] += mp.mpf(float(sigma)) / (4 * mp.pi) * mp.quad(f, [float(lo[pp]), float(hi[pp])],
+                                                                        [float(lo[qq]), float(hi[qq])])
+        return np.array([float(v) for v in h]), h
+
+
+@pytest.mark.slow
 def test_k3_field_against_the_coulomb_integral():
+    """R2 rule: mpmath quadrature at 20 and 30 digits; a point whose two differ by more than 1e-13 is undecidable."""
     rng = random.Random(SEED + 3)
     lo, hi = bounds(BLOCK["size"], BLOCK["centre"])
     L = float(BLOCK["size"].max())
     m = BLOCK["br"] / pm.MU0
     x = points(rng, 50, lo, hi, 3 * L, inside=False)
     res = pm.cuboid(x, box_size=BLOCK["size"], position=BLOCK["centre"], remanent_flux_density=BLOCK["br"])
-    worst = quad_err = 0.0
+    counts = {"pass": 0, "undecidable": 0, "fail": 0}
+    worst = quad_worst = 0.0
     for k, p in enumerate(x):
-        coarse = coulomb_field(p, lo, hi, m, 48, 12)
-        fine = coulomb_field(p, lo, hi, m, 96, 12)
-        quad_err = max(quad_err, float(np.linalg.norm(fine - coarse) / np.linalg.norm(fine)))
-        worst = max(worst, float(np.linalg.norm(res.magnetic_field[k] - fine) / np.linalg.norm(fine)))
-    print("K3", worst, "quadrature (48 vs 96 panels)", quad_err)
-    assert worst <= 1e-12, (worst, quad_err)
+        low, _ = mp_coulomb_field(p, lo, hi, m, 20)
+        high, _ = mp_coulomb_field(p, lo, hi, m, 30)
+        q = float(np.linalg.norm(high - low) / np.linalg.norm(high))
+        quad_worst = max(quad_worst, q)
+        d = float(np.linalg.norm(res.magnetic_field[k] - high) / np.linalg.norm(high))
+        if q > 1e-13:
+            counts["undecidable"] += 1
+        elif d <= 1e-12:
+            counts["pass"] += 1
+            worst = max(worst, d)
+        else:
+            counts["fail"] += 1
+    print("K3", counts, "worst pass", worst, "quadrature dps 20 vs 30", quad_worst)
+    assert counts["fail"] == 0 and counts["undecidable"] == 0, counts
 
 
 # ---- K4 ---------------------------------------------------------------------------------------------------------------
@@ -389,7 +419,7 @@ def quadrature_force(lo, hi, m, panels, order):
     for k, z, sigma in pm._faces(lo[1], hi[1], m[1]):
         pts, w = face_quadrature(lo[1], hi[1], k, panels, order)
         pts[:, k] = z
-        h1 = pm._block_h(pts, lo[0], hi[0], m[0])
+        h1 = pm._block_h_fast(pts, lo[0], hi[0], m[0])
         total += pm.MU0 * sigma * (w[:, None] * h1).sum(axis=0)
     return total
 
@@ -444,3 +474,27 @@ def test_cuboid_refusals():
         pm.two_cuboids(**pair, position=[[0, 0, 0], [0.01, 0, 0]])                     # faces touching
     with pytest.raises(ValueError, match="mu_rec != 1"):
         pm.two_cuboids(**pair, position=[[0, 0, 0], [0.05, 0, 0]], recoil_relative_permeability=2.0)
+
+
+def test_dps_sensitivity_report():
+    """Report only (registration R2): the module's results at 32 digits against the same at 50 digits."""
+    rng = random.Random(SEED)
+    lo, hi = bounds(BLOCK["size"], BLOCK["centre"])
+    L = float(BLOCK["size"].max())
+    x = np.vstack([points(rng, 40, lo, hi, 0.6 * L, inside=True), points(rng, 160, lo, hi, 10 * L, inside=False)])
+    args = dict(box_size=BLOCK["size"], position=BLOCK["centre"], remanent_flux_density=BLOCK["br"])
+    old = pm._DPS
+    try:
+        pm._DPS = 32
+        b32 = pm.cuboid(x, **args).magnetic_flux_density
+        f32 = [force(*arr)[1] for arr in arrangements()]
+        pm._DPS = 50
+        b50 = pm.cuboid(x, **args).magnetic_flux_density
+        f50 = [force(*arr)[1] for arr in arrangements()]
+    finally:
+        pm._DPS = old
+    field = float(np.max(np.linalg.norm(b32 - b50, axis=1) / np.linalg.norm(b50, axis=1)))
+    forces = max(float(np.linalg.norm(a - b) / np.linalg.norm(b)) for a, b in zip(f32, f50))
+    print("dps 32 vs 50: K1 field", field, "K5 forces", forces)
+    assert np.isfinite(field) and np.isfinite(forces)
+

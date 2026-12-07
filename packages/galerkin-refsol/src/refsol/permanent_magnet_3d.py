@@ -384,51 +384,67 @@ def _coenergy_uniform_field(*, radius, remanent_flux_density, magnetic_flux_dens
 # Stable forms: ln(x + R) = ln(y^2 + z^2) - ln(R - x) for x < 0; a term whose coefficient vanishes where its
 # logarithm or arctangent is singular is taken as 0 there (c ln c -> 0 and the like).
 
+_DPS = 32           # working precision of the block corner sums (mpmath); see the module text
+
+
+def _mpmath():
+    try:
+        import mpmath
+    except ImportError as exc:                       # pragma: no cover - depends on the environment
+        raise ImportError("refsol.permanent_magnet_3d's blocks need mpmath (an optional dependency): their corner "
+                          "sums cancel to about (distance/size)^3 of their terms and are evaluated with "
+                          f"{_DPS} digits") from exc
+    return mpmath
+
+
+_M = None          # mpmath, bound on first use
+
+
 def _lnp(x, y, z):
     """ln(x + R), R = |(x, y, z)|, without cancellation for x < 0 (0 where it is singular: y = z = 0, x <= 0)."""
-    r = math.sqrt(x * x + y * y + z * z)
+    r = _M.sqrt(x * x + y * y + z * z)
     if x >= 0:
-        return math.log(x + r) if x + r > 0 else 0.0
+        return _M.log(x + r) if x + r > 0 else 0
     rho2 = y * y + z * z
-    return (math.log(rho2) if rho2 > 0 else 0.0) - math.log(r - x)
+    return (_M.log(rho2) if rho2 > 0 else 0) - _M.log(r - x)
 
 
 def _at(num, den):
     """atan(num/den), 0 where den = 0 (every caller's coefficient vanishes there)."""
-    return math.atan(num / den) if den != 0 else 0.0
+    return _M.atan(num / den) if den != 0 else 0
 
 
 def _psi_par(a, b, c):
-    r = math.sqrt(a * a + b * b + c * c)
+    r = _M.sqrt(a * a + b * b + c * c)
     return (a * (b * b - c * c) / 2 * _lnp(a, b, c) + b * (a * a - c * c) / 2 * _lnp(b, a, c)
             - a * b * c * _at(a * b, c * r) + (2 * c * c - a * a - b * b) * r / 6)
 
 
 def _dpsi_par_da(a, b, c):
-    r = math.sqrt(a * a + b * b + c * c)
+    r = _M.sqrt(a * a + b * b + c * c)
     return (b * b - c * c) / 2 * _lnp(a, b, c) + a * b * _lnp(b, a, c) - b * c * _at(a * b, c * r) - a * r / 2
 
 
 def _dpsi_par_dc(a, b, c):
-    r = math.sqrt(a * a + b * b + c * c)
+    r = _M.sqrt(a * a + b * b + c * c)
     return -a * c * _lnp(a, b, c) - b * c * _lnp(b, a, c) - a * b * _at(a * b, c * r) + c * r
 
 
 def _psi_perp(s1, b, s2):
-    r = math.sqrt(s1 * s1 + b * b + s2 * s2)
+    r = _M.sqrt(s1 * s1 + b * b + s2 * s2)
     return ((s1 * b * b / 2 - s1 ** 3 / 6) * _lnp(s2, s1, b) + (s2 * b * b / 2 - s2 ** 3 / 6) * _lnp(s1, b, s2)
             + s1 * b * s2 * _lnp(b, s1, s2) - s1 * s1 * b / 2 * _at(b * s2, s1 * r) - b ** 3 / 6 * _at(s1 * s2, b * r)
             - b * s2 * s2 / 2 * _at(s1 * b, s2 * r) - s1 * s2 * r / 3)
 
 
 def _dpsi_perp_ds1(s1, b, s2):
-    r = math.sqrt(s1 * s1 + b * b + s2 * s2)
+    r = _M.sqrt(s1 * s1 + b * b + s2 * s2)
     return ((b * b - s1 * s1) / 2 * _lnp(s2, s1, b) + b * s2 * _lnp(b, s1, s2) - s1 * b * _at(b * s2, s1 * r)
             - s2 * r / 2)
 
 
 def _dpsi_perp_db(s1, b, s2):
-    r = math.sqrt(s1 * s1 + b * b + s2 * s2)
+    r = _M.sqrt(s1 * s1 + b * b + s2 * s2)
     return (s1 * b * _lnp(s2, s1, b) + b * s2 * _lnp(s1, b, s2) + s1 * s2 * _lnp(b, s1, s2)
             - s1 * s1 / 2 * _at(b * s2, s1 * r) - b * b / 2 * _at(s1 * s2, b * r) - s2 * s2 / 2 * _at(s1 * b, s2 * r))
 
@@ -448,8 +464,9 @@ def _lnp_v(x, y, z):
     return np.where(x >= 0, pos, neg)
 
 
-def _block_h(x, lo, hi, m):
-    """H at the points x (N, 3) of a block [lo, hi] with magnetization m (A/m), from its face charges."""
+def _block_h_fast(x, lo, hi, m):
+    """Double-precision H at the points x (N, 3) of a block (vectorized; private, for quadrature in tests only:
+    its corner sums lose about (distance/size)^3 of the 16 digits)."""
     x = np.atleast_2d(x)
     h = np.zeros((len(x), 3))
     for k, z, sigma in _faces(lo, hi, m):
@@ -471,19 +488,19 @@ def _block_h(x, lo, hi, m):
 
 def _double(lo2, hi2, lo1, hi1):
     """Difference coordinates x2 - x1 at the corner pairs of two intervals, with the signs of a double integral."""
-    return [(x2 - x1, s2 * s1) for x2, s2 in ((hi2, 1.0), (lo2, -1.0)) for x1, s1 in ((hi1, -1.0), (lo1, 1.0))]
+    return [(x2 - x1, s2 * s1) for x2, s2 in ((hi2, 1), (lo2, -1)) for x1, s1 in ((hi1, -1), (lo1, 1))]
 
 
 def _pair(face1, face2, lo1, hi1, lo2, hi2):
-    """(K, dK/d(shift of face 2) as a 3-vector) of two charged faces (without sigma)."""
+    """(K, dK/d(shift of face 2) as a list of 3) of two charged faces (without sigma); mpmath numbers."""
     k1, z1, _ = face1
     k2, z2, _ = face2
-    grad = np.zeros(3)
+    grad = [0, 0, 0]
+    total = 0
     if k1 == k2:
         k = k1
         p, q = (k + 1) % 3, (k + 2) % 3
         c = z2 - z1
-        total = 0.0
         for a, sa in _double(lo2[p], hi2[p], lo1[p], hi1[p]):
             for b, sb in _double(lo2[q], hi2[q], lo1[q], hi1[q]):
                 s = sa * sb
@@ -493,9 +510,8 @@ def _pair(face1, face2, lo1, hi1, lo2, hi2):
                 grad[k] += s * _dpsi_par_dc(a, b, c)
         return total, grad
     m = 3 - k1 - k2
-    total = 0.0
-    for s1, t1 in ((hi2[k1] - z1, 1.0), (lo2[k1] - z1, -1.0)):          # face 2 spans axis k1, face 1 sits at z1
-        for s2, t2 in ((z2 - lo1[k2], 1.0), (z2 - hi1[k2], -1.0)):      # face 1 spans axis k2, face 2 sits at z2
+    for s1, t1 in ((hi2[k1] - z1, 1), (lo2[k1] - z1, -1)):              # face 2 spans axis k1, face 1 sits at z1
+        for s2, t2 in ((z2 - lo1[k2], 1), (z2 - hi1[k2], -1)):          # face 1 spans axis k2, face 2 sits at z2
             for b, tb in _double(lo2[m], hi2[m], lo1[m], hi1[m]):
                 s = t1 * t2 * tb
                 total += s * _psi_perp(s1, b, s2)
@@ -505,16 +521,54 @@ def _pair(face1, face2, lo1, hi1, lo2, hi2):
     return total, grad
 
 
+def _up(values):
+    return [_M.mpf(float(v)) for v in values]
+
+
 def _block_interaction(lo1, hi1, m1, lo2, hi2, m2):
-    """(U, force on block 2): U = mu0/(4 pi) sum sigma1 sigma2 K, F2 = -grad U."""
-    u, f = 0.0, np.zeros(3)
-    for face1 in _faces(lo1, hi1, m1):
-        for face2 in _faces(lo2, hi2, m2):
-            k, g = _pair(face1, face2, lo1, hi1, lo2, hi2)
-            w = MU0 * face1[2] * face2[2] / (4 * math.pi)
-            u += w * k
-            f -= w * g
-    return u, f
+    """(U, force on block 2) as doubles: U = mu0/(4 pi) sum sigma1 sigma2 K, F2 = -grad U; sums at _DPS digits."""
+    global _M
+    _M = _M or _mpmath()
+    with _M.workdps(_DPS):
+        lo1, hi1, m1, lo2, hi2, m2 = (_up(v) for v in (lo1, hi1, m1, lo2, hi2, m2))
+        mu0 = _M.mpf(MU0)
+        u, f = 0, [0, 0, 0]
+        for face1 in _faces(lo1, hi1, m1):
+            for face2 in _faces(lo2, hi2, m2):
+                k, g = _pair(face1, face2, lo1, hi1, lo2, hi2)
+                w = mu0 * face1[2] * face2[2] / (4 * _M.pi)
+                u += w * k
+                f = [f[i] - w * g[i] for i in range(3)]
+        return float(u), np.array([float(v) for v in f])
+
+
+def _block_h(x, lo, hi, m):
+    """H at the points x (N, 3) of a block [lo, hi] with magnetization m (A/m); corner sums at _DPS digits."""
+    global _M
+    _M = _M or _mpmath()
+    x = np.atleast_2d(x)
+    out = np.zeros((len(x), 3))
+    with _M.workdps(_DPS):
+        lo, hi, m = _up(lo), _up(hi), _up(m)
+        faces = _faces(lo, hi, m)
+        four_pi = 4 * _M.pi
+        for n, point in enumerate(x):
+            xp = _up(point)
+            h = [0, 0, 0]
+            for k, z, sigma in faces:
+                p, q = (k + 1) % 3, (k + 2) % 3
+                c = xp[k] - z
+                for pp, sa in ((lo[p], 1), (hi[p], -1)):
+                    a = xp[p] - pp
+                    for qq, sb in ((lo[q], 1), (hi[q], -1)):
+                        b = xp[q] - qq
+                        s = sa * sb * sigma / four_pi
+                        r = _M.sqrt(a * a + b * b + c * c)
+                        h[p] -= s * _lnp(b, a, c)
+                        h[q] -= s * _lnp(a, b, c)
+                        h[k] += s * _at(a * b, c * r)
+            out[n] = [float(v) for v in h]
+    return out
 
 
 @dataclass

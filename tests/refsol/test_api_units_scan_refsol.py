@@ -373,6 +373,14 @@ _MAGNET = [
                                                       remanent_flux_density=(0.0, 0.0, 1.2))),
     ("permanent_magnet_3d", "sphere_in_uniform_field", dict(radius=0.01, remanent_flux_density=(0.0, 0.0, 1.2),
                                                             magnetic_flux_density=(0.1, 0.0, 0.0))),
+    ("permanent_magnet_3d", "cuboid", dict(points=[[0.1, 0.0, 0.0]], box_size=(0.01, 0.006, 0.003),
+                                           position=(0.0, 0.0, 0.0), remanent_flux_density=(0.0, 0.0, 1.2))),
+    ("permanent_magnet_3d", "two_cuboids", dict(box_size=[[0.01, 0.006, 0.003]] * 2,
+                                                position=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.01]],
+                                                remanent_flux_density=[[0.0, 0.0, 1.2]] * 2)),
+    ("permanent_magnet_3d", "two_cuboids_fields", dict(points=[[0.1, 0.0, 0.0]], box_size=[[0.01, 0.006, 0.003]] * 2,
+                                                       position=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.01]],
+                                                       remanent_flux_density=[[0.0, 0.0, 1.2]] * 2)),
 ]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
