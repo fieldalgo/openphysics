@@ -337,7 +337,7 @@
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{joule.steady3d}.inward_heat_flux.*", "physics_kind": "joule3d", "quantity": "inward_heat_flux"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{joule.steady3d}.iteration", "physics_kind": "joule3d"},
 {"default": 100, "default_reason": "count default of the nonlinear solve", "forms": ["BC"], "kind": "quantity", "pattern": "physics.*{joule.steady3d}.iteration.iteration_limit", "physics_kind": "joule3d", "quantity": "iteration_limit"},
-{"code": "E-CONTRACT", "kind": "refused", "message": "joule.steady3d iterates by Picard only; remove iteration.method", "pattern": "physics.*{joule.steady3d}.iteration.method", "physics_kind": "joule3d"},
+{"kind": "enum", "pattern": "physics.*{joule.steady3d}.iteration.method", "physics_kind": "joule3d", "values": ["picard", "newton"]},
 {"default": 1e-10, "default_reason": "dimensionless default of the nonlinear solve", "forms": ["BD", "AV"], "kind": "quantity", "pattern": "physics.*{joule.steady3d}.iteration.relative_tolerance", "physics_kind": "joule3d", "quantity": "relative_tolerance"},
 {"default": 0.5, "default_reason": "dimensionless default: the Picard relaxation (joule.temperature2d's)", "forms": ["BD", "AV"], "kind": "quantity", "pattern": "physics.*{joule.steady3d}.iteration.relaxation_factor", "physics_kind": "joule3d", "quantity": "relaxation_factor"},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{joule.steady3d}.iteration.temperature_tolerance", "physics_kind": "joule3d", "quantity": "temperature_tolerance", "required": true},
