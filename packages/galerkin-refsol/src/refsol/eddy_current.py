@@ -55,9 +55,9 @@ __all__ = ["SeriesImpedance", "EddyCurrentFields",
 
 @dataclass
 class SeriesImpedance:
-    """Series impedance per metre of depth; ``impedance`` = R - i omega L in exp(-i omega t)."""
+    """Series impedance per metre of depth; ``impedance_per_length`` = R - i omega L in exp(-i omega t)."""
 
-    impedance: complex                 # Ohm/m, public exp(-i omega t)
+    impedance_per_length: complex      # Ohm/m, public exp(-i omega t)
     resistance_per_length: float       # Ohm/m
     inductance_per_length: float       # H/m
     skin_depth: float                  # m, in the (first) conductor
