@@ -145,6 +145,24 @@ Newton residual stops at 1.4e-9 to 1.8e-9 of its scale (1.65e-9 W at a mean of 5
 order of `2.2e-16 * T * k * h` = 5.6e-10 W with the element size h = 5 mm), below the 1e-8
 acceptance; the interval heat balance is then at most 2.2e-14.
 
+## Time-dependent ambient temperature
+
+The transient solves take an ambient temperature that varies in time, for a thermal cycle of the
+surroundings. In 2D (`solve_transient_heat`) it takes the four forms of the convection data: a
+scalar, `callback(position, outward_normal)`, `callback(time) -> scalar` or
+`callback(position, outward_normal, time) -> (Q,)` (told apart by the number of required
+positional parameters). In 3D (`solve_transient_heat_3d`) it is a scalar or
+`callback(time) -> scalar`. A time-dependent value is sampled at `time[0]` for validation and then
+at the END of every backward-Euler step, as every time-dependent boundary value is, so the
+history is first order in time; each step's radiation term, its tangent and the radiated rate use
+that step's ambient. The emissivity does not depend on time (a time-dependent form is refused),
+and the steady solves refuse a time-dependent value. A constant `callback(time)` gives the
+scalar's solve bit for bit.
+
+```python
+radiation={"right": (0.8, lambda t: 400.0 + 100.0 * np.sin(2 * np.pi * t / 2000.0))}
+```
+
 ## Validation
 
 `tests/galerkin/test_thermal_radiation.py` holds the gates registered before the
@@ -163,6 +181,9 @@ implementation was measured; the values below are the measured ones.
 | Transient 3D: 1 cm cube radiating from six faces, k = 1e6 W/(m K), 1000 K to 500 K | the exact `t(T)` with A/V = 6/side | error 3.87, 1.95, 0.98, 0.49 K for 50–400 steps (orders 0.99, 0.99, 1.00); 9.8e-4 of the drop; Richardson 4.4e-6; balance <= 2.2e-14 | 2e-3, >= 0.9, 2e-4, 1e-10 |
 | Transient 3D cube to a vanishing ambient (1e-12 K), 20 s | the closed form with A/V = 6/side | first order, Richardson within 2e-4 | >= 0.9, 2e-4 |
 | Transient 3D box slab against the 2D slab (same nx, 40 steps over 2000 s; 600 K on x0, radiation and convection on x1) | the 2D transient radiating solve | gap of the surface temperature histories 7.7e-4, 1.8e-4, 3.7e-5, 1.0e-5 of the drop for nx = 8–64 (orders 2.07, 2.29, 1.84); after 1e7 s the state equals the steady 3D radiating solve to 5.7e-16; Newton orders 2.03 | <= 2e-3, >= 1.8, 1e-8, >= 1.8 |
+| Ambient(t), lumped 1 cm square (2D) and cube (3D), k = 1e6 W/(m K) (Biot <= 2.2e-7): manufactured T = 600 + 150 sin(2 pi t / 600 s) K over one period | the history itself, driven by `Ta = (T^4 + rho c (V/A) T' / (eps sigma))^(1/4)` (min of Ta^4 4.05e10 K^4 in 2D, 4.08e10 in 3D; Ta 449–750 K) | largest error 0.645, 0.324, 0.162, 0.081 K (2D) and 0.435, 0.218, 0.109, 0.055 K (3D) for 100–800 steps; orders 0.99–1.00; finest 2.7e-4 (2D) and 1.8e-4 (3D) of the swing; Richardson of the history 8.6e-7 and 5.6e-7 | >= 0.9, 2e-3, 2e-4 |
+| Ambient(t) step from 300 to 500 K at a grid time (2D and 3D, fixed edge, convection) | the two runs joined at the step, restarted from the state there | 1.6e-16 of the largest temperature (4–5 Newton iterations per step in both) | 1e-8 (the Newton acceptance) |
+| Ambient(t) thermal cycle 400 + 100 sin(2 pi t / 2000 s) K, 3D box slab against the 2D slab (80 steps over 4000 s) | the 2D transient radiating solve | gap of the surface histories 6.2e-4, 1.5e-4, 3.1e-5, 8.5e-6 of their swing for nx = 8–64 (orders 2.07, 2.27, 1.85); Newton orders 1.81–2.51; balances <= 2.5e-13 | >= 1.8, 2e-3, >= 1.8, 1e-10 |
 | Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.11, 0.56 K for 100–400 steps (orders 0.99, 1.00); Richardson 5.8e-6 of the drop | >= 0.9, 2e-4 |
 
 Every solve also passes the component heat balance (generated + reaction − G − C − R,
@@ -184,3 +205,6 @@ radiated rates to 5.5e-15 (gate 1e-9). 3D heat balances are at most 1.4e-13 in t
 [`test_crosscheck_skfem_thermal_radiation3d_transient.py`](../../reference-comparisons.md) runs the
 same box from 700 K over five backward-Euler steps with scikit-fem's mass and its own Newton loop:
 temperature histories agree to 6.4e-16 and radiated rates to 2.1e-15 (gate 1e-9).
+[`test_crosscheck_skfem_thermal_radiation_ambient_time.py`](../../reference-comparisons.md) repeats a
+rectangle and the box with a sine ambient on one radiating edge or face: 1.5e-15 and 3.9e-15 (2D),
+6.4e-16 and 2.0e-15 (3D) for the temperature and radiated-rate histories (gate 1e-9).
