@@ -1294,6 +1294,10 @@ STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volume
                       "wall_shear_stress": "Pa", "moment_per_depth": "N"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
+# The registry addition of galerkin.acoustics3d: the complex acoustic pressure (input with the role prescribed,
+# and output), the speed of sound, the outward normal velocity of a boundary and the specific acoustic impedance.
+ACOUSTICS_MENUS = {"acoustic_pressure": ("Pa", "kPa"), "speed_of_sound": ("m/s",), "normal_velocity": ("mm/s", "m/s"),
+                   "specific_acoustic_impedance": ("Pa s/m",)}
 
 
 # The registry addition of refsol.piezoelectric: material constants of a piezoelectric (e-form and the strain-charge
@@ -1310,12 +1314,12 @@ def test_r11_every_menu_equals_the_design_table():
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
-              GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY)
+              GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, ACOUSTICS_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
-                       **STOKES_MENUS, **PIEZO_MENUS}.items():
+                       **STOKES_MENUS, **PIEZO_MENUS, **ACOUSTICS_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1613,8 +1617,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # until then.
     # refsol.piezoelectric adds piezoelectric_stress_coefficient, piezoelectric_strain_coefficient,
     # elastic_compliance and the outputs surface_charge_density, electromechanical_coupling_squared and
-    # antiresonant_frequency: 330 and 470 until then.
-    assert len(units._ENTRIES) == 336 and len(names) == 476
+    # antiresonant_frequency.
+    # galerkin.acoustics3d adds acoustic_pressure (with prescribed_), speed_of_sound, normal_velocity (with
+    # outward_) and specific_acoustic_impedance: 336 and 476 until then.
+    assert units.quantity("acoustic_pressure").complex and units.quantity("specific_acoustic_impedance").complex
+    assert units.q("1 Pa s/m", "specific_acoustic_impedance") == 1.0
+    assert len(units._ENTRIES) == 340 and len(names) == 482
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
