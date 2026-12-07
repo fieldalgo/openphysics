@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **Reduced basis for transient 3D heat.** `galerkin.reduced_transient_heat3d.build_reduced_transient_heat_3d(mesh, *, parameter_range, volumetric_heat_capacity, time, initial_temperature, prescribed_temperature, heat_source_density=None, inward_heat_flux=None, ambient_temperature=None, training_size=256, relative_tolerance=1e-5, max_basis=80, seed=0)` builds a POD-greedy reduced model of the backward Euler P1 heat solve, with the region conductivities and convection coefficients as parameters. `model.solve(*, thermal_conductivity, heat_transfer_coefficient=None, reconstruct=True)` gives the temperature history and a guaranteed relative space-time error bound at an online cost independent of the mesh. Measured on the registered cases against `solve_transient_heat_3d` (64 test parameters each): a slab needs 30 basis functions and a two-region block with a source 66, with relative space-time errors ≤ 6.6e-6 and effectivities 1.11–2.84; whole histories are 270 times faster than the full solve on 9801 nodes. [Reduced basis for transient 3D heat](docs/packages/galerkin/reduced_transient_heat3d.md).
+
+## 한국어
+
+- `galerkin`: **과도 3D 열전도의 축소 기저.** `galerkin.reduced_transient_heat3d.build_reduced_transient_heat_3d(mesh, *, parameter_range, volumetric_heat_capacity, time, initial_temperature, prescribed_temperature, heat_source_density=None, inward_heat_flux=None, ambient_temperature=None, training_size=256, relative_tolerance=1e-5, max_basis=80, seed=0)`는 영역별 열전도율과 대류 계수를 매개변수로 하는 backward Euler P1 열 풀이의 POD-greedy 축소 모델을 만듭니다. `model.solve(*, thermal_conductivity, heat_transfer_coefficient=None, reconstruct=True)`는 온도 이력과 보장된 상대 시공간 오차 상한을 메시와 무관한 온라인 비용으로 줍니다. 등록 사례를 `solve_transient_heat_3d`와 비교해 측정한 결과(사례마다 시험 매개변수 64개) 슬래브는 기저 30개, 열원이 있는 두 영역 블록은 66개가 필요하고, 상대 시공간 오차 ≤ 6.6e-6, 효율 지수 1.11–2.84이며, 9801 절점에서 이력 전체가 전체 풀이보다 270배 빠릅니다. [과도 3D 열전도의 축소 기저](packages/galerkin/reduced_transient_heat3d.md).

@@ -33,6 +33,7 @@
 | 영역별 손실 재료와 면 태그별 PEC·임피던스 벽을 갖는 외부 메시의 3D 공진기 | `solve_material_cavity` | [재료 공진기, 외부 메시](material_cavity.md#외부-메시) | — |
 | 사면체 메시의 정상 3D 열전도, 영역별 열전도율, 외부 열유속·대류 및 유한한 열접촉 | `galerkin.thermal3d.solve_steady_heat_3d` | [계약과 검증](thermal3d.md) | — |
 | 영역별 열전도율과 대류 계수를 매개변수로 하는 정상 3D 열전도의 축소 기저: 오프라인 탐욕, 메시와 무관한 온라인 풀이와 보장된 상대 오차 상한 | `galerkin.reduced_heat3d.build_reduced_steady_heat_3d` | [계약과 검증](reduced_heat3d.md) | — |
+| 영역별 열전도율과 대류 계수를 매개변수로 하는 과도 3D 열전도의 축소 기저(POD-greedy): 메시와 무관한 온라인 이력과 보장된 시공간 오차 상한 | `galerkin.reduced_transient_heat3d.build_reduced_transient_heat_3d` | [계약과 검증](reduced_transient_heat3d.md) | — |
 | 시간 구간별 발열과 유한한 열접촉을 적용하는 3D 과도 열전도 | `galerkin.transient_heat3d.solve_transient_heat_3d` | [입력과 열수지](transient_heat3d.md) | — |
 | 메시가 생기기 전 시간 격자에서 3D 과도 열 풀이의 분해 횟수 | `galerkin.transient_heat3d.transient_heat_3d_factorization_plan` | [구간 길이별 분해](transient_heat3d.md) | — |
 | 온도 의존 전도도와 정전압을 사용하는 3D 과도 줄 발열 | `galerkin.transient_joule_heat3d.solve_transient_joule_heat_3d` | [입력과 에너지 수지](transient_joule_heat3d.md) | — |
