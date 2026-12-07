@@ -11,7 +11,12 @@ A body of revolution excited without azimuthal variation carries ``E = (E_r, 0, 
         - (i omega) int (n x H) . F dS = 0                     (exp(+i omega t), the kernel)
 
 Gradients of P1 functions lie in the edge space, so static and TEM fields are represented
-without the spurious stiffness that a nodal H_phi = C/r would carry. The 2 pi r weight makes
+without the spurious stiffness that a nodal H_phi = C/r would carry. The free edge values are
+solved for through the A-phi change of variables ``e = C a' - G phi`` (tree-cotree gauge, phi
+tied on each conducting wall, the phi columns scaled by s/omega, symmetric diagonal
+equilibration), which gives the same discrete solution while keeping the system well
+conditioned as omega -> 0; a solve whose estimated 1-norm condition number times eps exceeds
+1e-3 is refused. The 2 pi r weight makes
 the axis regular: edges on the axis carry E_z and need no condition. Perfect conductors are
 holes in the mesh whose walls hold tangential E = 0 (every boundary edge that is not a port,
 the open boundary, a magnetic wall or on the axis); a magnetic wall is the natural condition
@@ -43,6 +48,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 from scipy.constants import epsilon_0, mu_0
 from scipy.optimize import brentq
 from scipy.sparse.linalg import LinearOperator, onenormest, splu
@@ -458,6 +464,98 @@ def solve_axisymmetric_tm0(mesh, *, frequency, ports, relative_permittivity=1.0,
                   reference_impedance=reference_impedance)
 
 
+class _TreeCotree:
+    """The A-phi change of variables on the free edges: e_free = C a' - G phi, scaled.
+
+    phi is one value per vertex of the contracted graph: the nodes joined by held edges
+    (conducting walls, prescribed edges) form one vertex each, so the gradient of phi
+    vanishes on every held edge and the curl annihilates it. A spanning forest of the free
+    edges between contracted vertices carries no a' (tree-cotree gauge); a' lives on the other
+    free edges, phi on the vertices less one reference per connected component. The map onto
+    the free edge values is one to one, so the discrete solution is the E formulation's. The
+    symmetric scaling of the phi columns by s/omega splits the system as omega -> 0 into a
+    gauged curl-curl block and a Laplace block -s^2 G^T M G; s^2 balances their diagonals.
+    """
+
+    def __init__(self, space, free, held, mu, eps):
+        n = space.n_nodes
+        tied = space.edges[held]
+        joined = sp.coo_matrix((np.ones(len(tied)), (tied[:, 0], tied[:, 1])), shape=(n, n))
+        _, vertex = connected_components(joined, directed=False)          # contracted vertex per node
+        edges = space.edges[free]
+        u, v = vertex[edges[:, 0]], vertex[edges[:, 1]]
+        lo, hi = np.minimum(u, v), np.maximum(u, v)
+        loop = lo == hi
+        pairs, first = np.unique(np.stack([lo[~loop], hi[~loop]], 1), axis=0, return_index=True)
+        m = int(vertex.max()) + 1
+        graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(m, m)).tocsr()
+        tree = minimum_spanning_tree(graph).tocoo()
+        tree_pairs = np.minimum(tree.row, tree.col).astype(np.int64)*m + np.maximum(tree.row, tree.col)
+        candidates = np.flatnonzero(~loop)[first]                         # one free edge per vertex pair
+        is_tree = np.zeros(len(free), dtype=bool)
+        keys = pairs[:, 0].astype(np.int64)*m + pairs[:, 1]
+        is_tree[candidates[np.isin(keys, tree_pairs)]] = True
+        cotree = ~is_tree
+        used = np.unique(np.concatenate([u, v]))
+        count, component = connected_components(graph, directed=False)
+        _, first_of = np.unique(component[used], return_index=True)    # one reference vertex per component
+        phi = np.setdiff1d(used, used[first_of])
+        column = -np.ones(m, dtype=int)
+        column[phi] = np.arange(len(phi))
+        rows = np.arange(len(free))
+        n_cot = int(cotree.sum())
+        if n_cot + len(phi) != len(free):
+            raise RuntimeError("tree-cotree count mismatch")                 # a bug, not a user error
+        C = sp.csr_matrix((np.ones(n_cot), (rows[cotree], np.arange(n_cot))), shape=(len(free), n_cot))
+        g_rows, g_cols, g_vals = [], [], []
+        for ends, sign in ((v, 1.0), (u, -1.0)):
+            ok = (column[ends] >= 0) & ~loop
+            g_rows.append(rows[ok])
+            g_cols.append(column[ends[ok]])
+            g_vals.append(np.full(ok.sum(), sign))
+        G = sp.csr_matrix((np.concatenate(g_vals), (np.concatenate(g_rows), np.concatenate(g_cols))),
+                          shape=(len(free), len(phi)))
+        local = (space.stiff/(mu_0*np.real(mu))[:, None, None]).ravel()
+        K = sp.csr_matrix((local, (space.rows, space.cols)), shape=(len(space.edges),)*2)[free][:, free]
+        local = (space.mass*(epsilon_0*np.real(eps))[:, None, None]).ravel()
+        M = sp.csr_matrix((local, (space.rows, space.cols)), shape=(len(space.edges),)*2)[free][:, free]
+        top, bottom = (C.T @ K @ C).diagonal(), (G.T @ M @ G).diagonal()
+        self.scale = float(np.sqrt(np.mean(np.abs(top))/np.mean(np.abs(bottom)))) if len(top) and len(bottom) \
+            else 1.0
+        self.C, self.G = C, G
+
+    def transform(self, omega):
+        return sp.hstack([self.C.astype(complex), (-self.scale/omega)*self.G]).tocsr()
+
+
+def _gradient_lift(space, ids, values):
+    """Edge values -(V(high) - V(low)) of a nodal V integrated along the held edges ``ids``.
+
+    V starts at 0 at one node of each connected chain of held edges and follows their values
+    (an edge value is the line integral of E = -grad V); V is 0 off the held nodes.
+    """
+    V = np.zeros(space.n_nodes, dtype=complex)
+    seen = np.zeros(space.n_nodes, dtype=bool)
+    lookup = {int(k): complex(x) for k, x in zip(ids, values)}
+    adjacency = {}
+    for k, (a, b) in zip(ids.tolist(), space.edges[ids].tolist()):
+        adjacency.setdefault(a, []).append((b, k, 1.0))                  # V(b) = V(a) - value
+        adjacency.setdefault(b, []).append((a, k, -1.0))                 # V(a) = V(b) + value
+    for start in adjacency:
+        if seen[start]:
+            continue
+        seen[start] = True
+        stack = [start]
+        while stack:
+            node = stack.pop()
+            for other, k, sign in adjacency[node]:
+                if not seen[other]:
+                    V[other] = V[node] - sign*lookup[k]
+                    seen[other] = True
+                    stack.append(other)
+    return -(V[space.edges[:, 1]] - V[space.edges[:, 0]])
+
+
 def _check_condition(matrix, lu, f):
     """Refuse when the 1-norm condition number estimate times eps exceeds _CONDITION.
 
@@ -487,10 +585,11 @@ def _prescribed_values(mesh, space, ids, field):
 
 def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permeability=1.0,
            electrical_conductivity=None, open_boundary=None, magnetic_walls=None, reference_impedance=None,
-           prescribed=None, open_modes=1):
+           prescribed=None, open_modes=1, formulation="a-phi"):
     """The solve. Tests only: ``prescribed``, ``(boundary edge node pairs, f -> (points -> kernel E))``,
     held edges driven by one extra excitation after the ports (S covers the ports only);
-    ``open_modes`` multiplies the number of multipole degrees on the open boundary."""
+    ``open_modes`` multiplies the number of multipole degrees on the open boundary; ``formulation``
+    "e" solves for the edge values directly (the formulation before the low-frequency change)."""
     for name, value in (("relative_permittivity", relative_permittivity),
                         ("relative_permeability", relative_permeability),
                         ("electrical_conductivity", electrical_conductivity),
@@ -540,6 +639,9 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         driven = _lookup(space, pairs)
         held[driven] = True
     free = np.flatnonzero(~held)
+    if formulation not in ("a-phi", "e"):
+        raise ValueError("formulation must be 'a-phi' or 'e'")
+    gauge = _TreeCotree(space, free, np.flatnonzero(held), mu, eps) if formulation == "a-phi" else None
     n_ports = len(port_list)
     n_cols = n_ports + (driven is not None)
     F = len(freq)
@@ -555,8 +657,11 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         omega = 2*np.pi*f
         eps_c = epsilon_0*eps - 1j*sigma/omega                     # kernel: exp(+i omega t)
         mu_abs = mu_0*mu
-        local = space.stiff/mu_abs[:, None, None] - omega**2*space.mass*eps_c[:, None, None]
-        K = sp.csr_matrix((local.ravel(), (space.rows, space.cols)), shape=(n_edges,)*2)
+        curl = sp.csr_matrix(((space.stiff/mu_abs[:, None, None]).ravel(), (space.rows, space.cols)),
+                             shape=(n_edges,)*2)                       # annihilates gradients exactly
+        mass = sp.csr_matrix(((-omega**2*space.mass*eps_c[:, None, None]).ravel(), (space.rows, space.cols)),
+                             shape=(n_edges,)*2)
+        K = curl + mass
         b_rows, b_cols, b_vals = [], [], []
         rhs = np.zeros((n_edges, n_cols), complex)
         incident, waves = [], []
@@ -613,19 +718,56 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
             G = _log_derivative(open_.modes, k*open_.radius)
             open_block = (omega/eta)*np.einsum("k,ki,kj->ij", 1/(G*open_.norm), open_.p, open_.p)
             add(open_.ids, open_block)
-        A = K
+        rest = mass                                                    # everything but the curl part
         if b_rows:
-            A = A + sp.csr_matrix((np.concatenate(b_vals), (np.concatenate(b_rows), np.concatenate(b_cols))),
-                                  shape=K.shape)
-        A = A.tocsr()
+            rest = rest + sp.csr_matrix((np.concatenate(b_vals), (np.concatenate(b_rows), np.concatenate(b_cols))),
+                                        shape=K.shape)
+        rest = rest.tocsr()
+        A = (curl + rest).tocsr()
         e = np.zeros((n_edges, n_cols), complex)
         if driven is not None:
-            e[driven, -1] = _prescribed_values(mesh, space, driven, prescribed[1](f))
-            rhs[:, -1] -= A @ e[:, -1]
-        Aff = A[free][:, free].tocsc()
-        lu = splu(Aff)
-        _check_condition(Aff, lu, f)
-        e[free] = lu.solve(rhs[free])
+            values = _prescribed_values(mesh, space, driven, prescribed[1](f))
+            if gauge is not None:
+                # lift the gradient part of the held data with a nodal potential: the curl part
+                # annihilates it exactly, so only the rest acts on it; the non-gradient remainder
+                # on the held edges enters through the whole operator
+                lift = _gradient_lift(space, driven, values)
+                target = np.zeros(n_edges, complex)
+                target[driven] = values
+                remainder = np.zeros(n_edges, complex)
+                remainder[held] = target[held] - lift[held]          # conducting walls stay at zero
+                rhs[:, -1] -= rest @ lift + A @ remainder
+                e[:, -1] = lift + remainder
+            else:
+                e[driven, -1] = values
+                rhs[:, -1] -= A @ e[:, -1]
+        Aff = A[free][:, free]
+        if gauge is None:
+            Aff = Aff.tocsc()
+            lu = splu(Aff)
+            _check_condition(Aff, lu, f)
+            e[free] = lu.solve(rhs[free])
+        else:
+            T = gauge.transform(omega)                                 # e_free = T u
+            # the curl part acts on the cotree columns only (it annihilates the gradient columns
+            # exactly); forming it on them would add round-off scaled by (s/omega)^2
+            Cc = gauge.C.astype(complex)
+            curl_ff = curl[free][:, free]
+            n_phi = T.shape[1] - Cc.shape[1]
+            reduced = (T.T @ rest[free][:, free] @ T
+                       + sp.block_diag([Cc.T @ curl_ff @ Cc, sp.csr_matrix((n_phi, n_phi))])).tocsc()
+            # complex symmetric and well scaled: a symmetric minimum-degree ordering with diagonal
+            # pivots keeps the fill an order of magnitude below COLAMD; the condition check and the
+            # equivalence with the E formulation cover the accuracy
+            # symmetric diagonal equilibration: the ports' and the open boundary's rank-few terms
+            # grow as 1/omega against the Laplace block (the port's Z0 against the structure's
+            # impedance); scaling by 1/sqrt|diag| keeps them from inflating the condition number
+            weight = 1/np.sqrt(np.abs(reduced.diagonal()))
+            Dw = sp.diags(weight)
+            reduced = (Dw @ reduced @ Dw).tocsc()
+            lu = splu(reduced, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0)
+            _check_condition(reduced, lu, f)
+            e[free] += T @ (weight[:, None]*lu.solve(weight[:, None]*(T.T @ rhs[free])))
         for j in range(n_ports):
             for i, p in enumerate(port_list):
                 v = p.g @ e[p.ids, j]
