@@ -43,11 +43,11 @@ def test_the_case_runs_natively_and_still_refines():
     assert exact["tetrahedra"] == 9 * exact["triangles"]     # 3 sub-layers, 3 tetrahedra per prism
     # the box is 8 mm x 4 mm less the 1 mm x 0.1 mm strip; the extrusion is 3 mm tall
     assert close["area_m2"] == pytest.approx(31.9e-6, rel=1e-12)
-    assert close["tet_volume_m3"] == pytest.approx(31.9e-6 * 3e-3, rel=1e-12)
+    assert close["tet_volume_m3"] == pytest.approx(31.9e-6 * 3e-3, rel=1e-12, abs=0)
     # capacitance_matrix, the energy of the 1 V solve and the hand-built spsolve are three routes
     # to one number; they share the stiffness, so they agree far below the discretisation error
-    assert close["energy_J_per_m"] == pytest.approx(close["capacitance_F_per_m"] / 2, rel=1e-9)
-    assert close["strip_charge_over_eps0"] * EPS0 == pytest.approx(close["capacitance_F_per_m"], rel=1e-9)
+    assert close["energy_J_per_m"] == pytest.approx(close["capacitance_F_per_m"] / 2, rel=1e-9, abs=0)
+    assert close["strip_charge_over_eps0"] * EPS0 == pytest.approx(close["capacitance_F_per_m"], rel=1e-9, abs=0)
     # the edge table's probe: node numbers near 50,000, where a 32-bit key wraps
     assert exact["edge_table_edges"] == [[0, 1], [0, 2], [1, 2], [49996, 49998], [49996, 49999], [49997, 49998],
                                          [49997, 49999], [49998, 49999]]
