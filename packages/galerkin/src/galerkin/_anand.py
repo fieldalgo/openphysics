@@ -132,21 +132,22 @@ class AnandPointState:
 
 
 def _residuals(law, q, s, q_trial, s_old, stiffness, time_step, log_prefactor):
-    """F (2,), Jacobian (2, 2) in (q, s) and the rate, for q > 0 and s > 0."""
+    """F (2, P), Jacobian (2, 2, P) in (q, s) and the rate (P,), elementwise for q > 0 and s > 0."""
     xi, inv_m = law.stress_multiplier, 1.0 / law.rate_sensitivity
     x = xi * q / s
     log_sinh = x + np.log(-np.expm1(-2.0 * x)) - _LN2
     coth = 1.0 / np.tanh(x)
-    rate = float(np.exp(log_prefactor + inv_m * log_sinh))
+    rate = np.exp(log_prefactor + inv_m * log_sinh)
     rate_q = rate * inv_m * coth * xi / s
     rate_s = -rate * inv_m * coth * xi * q / (s * s)
-    s_star = law.saturation_coefficient * float(np.exp(law.saturation_exponent * inv_m * log_sinh))
+    s_star = law.saturation_coefficient * np.exp(law.saturation_exponent * inv_m * log_sinh)
     star_q = s_star * law.saturation_exponent * inv_m * coth * xi / s
     star_s = -s_star * law.saturation_exponent * inv_m * coth * xi * q / (s * s)
     u = 1.0 - s / s_star
     u_q = s / (s_star * s_star) * star_q
     u_s = -1.0 / s_star + s / (s_star * s_star) * star_s
     phi, dphi = _phi(law, u)
+    dphi = np.broadcast_to(dphi, np.shape(u))
     k = law.hardening_modulus * time_step
     f = np.array([q + stiffness * rate - q_trial, s - s_old - k * rate * phi])
     jac = np.array([[1.0 + stiffness * rate_q, stiffness * rate_s],
@@ -173,47 +174,118 @@ def update_point(solid, law, strain, plastic_strain, resistance, temperature, ti
 
 
 def _update(solid, law, strain, plastic_strain, s_old, temperature, time_step, max_iterations=50):
+    """One point through the elementwise path, so that one point and a batch agree."""
+    b = _update_many(solid, law, strain[None, :], plastic_strain[None, :], np.array([s_old], dtype=float),
+                     np.array([temperature], dtype=float), time_step, max_iterations)
+    return AnandPointState(b.stress[0], b.plastic_strain[0], float(b.resistance[0]), float(b.equivalent_stress[0]),
+                           float(b.plastic_increment[0]), float(b.dissipation_increment[0]), b.tangent[0],
+                           int(b.iterations[0]))
+
+
+@dataclass(frozen=True)
+class AnandBatch:
+    """Elementwise end-of-step state of many points: (P, 6) stress and plastic_strain, (P,) resistance,
+    equivalent_stress, plastic_increment, dissipation_increment and iterations, (P, 6, 6) tangent."""
+
+    stress: np.ndarray
+    plastic_strain: np.ndarray
+    resistance: np.ndarray
+    equivalent_stress: np.ndarray
+    plastic_increment: np.ndarray
+    dissipation_increment: np.ndarray
+    tangent: np.ndarray
+    iterations: np.ndarray
+
+
+def update_points(solid, law, strain, plastic_strain, resistance, temperature, time_step, *, max_iterations=50):
+    """``update_point`` for (P, 6) strains and plastic strains and (P,) resistances and temperatures."""
+    if not isinstance(solid, CreepSolid) or solid.creep is not None:
+        raise TypeError("solid must be a CreepSolid without a creep law (the elastic part)")
+    if not isinstance(law, AnandLaw):
+        raise TypeError("law must be an AnandLaw")
+    strain = _array(strain, "strain", None)
+    if strain.ndim != 2 or strain.shape[1] != 6:
+        raise ValueError("strain must have shape (P, 6)")
+    plastic_strain = _array(plastic_strain, "plastic_strain", strain.shape)
+    resistance = _array(resistance, "resistance", (len(strain),))
+    temperature = _array(temperature, "temperature", (len(strain),))
+    if not (np.all(resistance > 0.0) and np.all(temperature > 0.0)):
+        raise ValueError("resistance and temperature must be > 0")
+    time_step = _scalar(time_step, "time_step", positive=True)
+    return _update_many(solid, law, strain, plastic_strain, resistance, temperature, time_step, int(max_iterations))
+
+
+def _update_many(solid, law, strain, plastic_strain, s_old, temperature, time_step, max_iterations=50):
     lam, g2 = solid.lame_lambda, 2.0 * solid.shear_modulus
-    elastic = strain - plastic_strain - solid.thermal_strain(temperature)
-    trial = lam * np.sum(elastic[:3]) * _ONE + g2 * elastic
-    deviator = trial - np.sum(trial[:3]) / 3.0 * _ONE
-    norm = float(np.sqrt(deviator @ deviator))
+    count = len(strain)
+    elastic = strain - plastic_strain - solid.linear_expansion_coefficient * (
+        temperature - solid.stress_free_temperature)[:, None] * _ONE
+    trial = lam * np.sum(elastic[:, :3], axis=1)[:, None] * _ONE + g2 * elastic
+    deviator = trial - np.sum(trial[:, :3], axis=1)[:, None] / 3.0 * _ONE
+    norm = np.sqrt(np.sum(deviator * deviator, axis=1))
     q_trial = np.sqrt(1.5) * norm
     stiffness = 1.5 * g2 * time_step
     log_prefactor = law.log_prefactor(temperature)
     bulk = solid.bulk_modulus
-    if q_trial == 0.0:
-        slope = float(np.exp(log_prefactor)) * law.stress_multiplier / s_old if law.rate_sensitivity == 1.0 else 0.0
-        h = 1.0 / (1.0 + stiffness * slope)
-        tangent = bulk * np.outer(_ONE, _ONE) + g2 * h * _P_DEV
-        return AnandPointState(trial, plastic_strain.copy(), s_old, 0.0, 0.0, 0.0, tangent, 0)
-    q, _ = _solve_equivalent_stress(law.garofalo(s_old), q_trial, stiffness, log_prefactor)
-    s = s_old
-    history = []
-    for iteration in range(1, max_iterations + 1):
-        f, jac, _ = _residuals(law, q, s, q_trial, s_old, stiffness, time_step, log_prefactor)
-        history.append(max(abs(f[0]) / q_trial, abs(f[1]) / s))
-        dq, ds = np.linalg.solve(jac, -f)
-        step = 1.0
-        while not (0.0 < q + step * dq <= q_trial and s + step * ds > 0.0):
-            step *= 0.5
-            if step < 1e-30:
-                raise CreepConvergenceError("anand: no admissible Newton step", history, iterate=[q, s])
-        q, s = q + step * dq, s + step * ds
-        if abs(step * dq) <= 4.0 * _EPS * q_trial and abs(step * ds) <= 4.0 * _EPS * s:
-            break
-    else:
-        raise CreepConvergenceError("anand: maximum iterations exceeded", history, iterate=[q, s])
-    f, jac, rate = _residuals(law, q, s, q_trial, s_old, stiffness, time_step, log_prefactor)
-    dq_dtrial = np.linalg.solve(jac, np.array([1.0, 0.0]))[0]
-    ratio = q / q_trial
-    direction = deviator / norm
+    flowing = q_trial > 0.0
+    q = np.zeros(count)
+    s = s_old.copy()
+    rate = np.zeros(count)
+    dq_dtrial = np.empty(count)
+    iterations = np.zeros(count, dtype=int)
+    # q_trial = 0: no flow; h is the rate slope at q = 0 (finite only for m = 1)
+    still = ~flowing
+    slope0 = np.exp(log_prefactor[still]) * law.stress_multiplier / s_old[still] \
+        if law.rate_sensitivity == 1.0 else np.zeros(int(still.sum()))
+    dq_dtrial[still] = 1.0 / (1.0 + stiffness * slope0)
+    idx = np.flatnonzero(flowing)
+    if idx.size:
+        alpha = law.stress_multiplier / s_old[idx]
+        unit = GarofaloCreep(law.coefficient, 1.0, 1.0 / law.rate_sensitivity, law.activation_energy)
+        y, _ = _solve_equivalent_stress(unit, alpha * q_trial[idx], alpha * stiffness, log_prefactor[idx])
+        qa, sa = y / alpha, s_old[idx].copy()
+        ta, so, la = q_trial[idx], s_old[idx], log_prefactor[idx]
+        active = np.ones(idx.size, dtype=bool)
+        history = []
+        for iteration in range(1, max_iterations + 1):
+            a = np.flatnonzero(active)
+            f, jac, _ = _residuals(law, qa[a], sa[a], ta[a], so[a], stiffness, time_step, la[a])
+            history.append(float(np.max(np.maximum(np.abs(f[0]) / ta[a], np.abs(f[1]) / sa[a]))))
+            iterations[idx[a]] = iteration
+            det = jac[0, 0] * jac[1, 1] - jac[0, 1] * jac[1, 0]
+            dq = (-f[0] * jac[1, 1] + f[1] * jac[0, 1]) / det
+            ds = (-f[1] * jac[0, 0] + f[0] * jac[1, 0]) / det
+            step = np.ones(a.size)
+            bad = ~((qa[a] + dq > 0.0) & (qa[a] + dq <= ta[a]) & (sa[a] + ds > 0.0))
+            while bad.any():
+                step[bad] *= 0.5
+                if np.any(step < 1e-30):
+                    raise CreepConvergenceError("anand: no admissible Newton step", history,
+                                                iterate=[qa[a][0], sa[a][0]])
+                trial_q, trial_s = qa[a] + step * dq, sa[a] + step * ds
+                bad = ~((trial_q > 0.0) & (trial_q <= ta[a]) & (trial_s > 0.0))
+            qa[a] = qa[a] + step * dq
+            sa[a] = sa[a] + step * ds
+            done = (np.abs(step * dq) <= 4.0 * _EPS * ta[a]) & (np.abs(step * ds) <= 4.0 * _EPS * sa[a])
+            active[a[done]] = False
+            if not active.any():
+                break
+        else:
+            first = np.flatnonzero(active)[0]
+            raise CreepConvergenceError("anand: maximum iterations exceeded", history, iterate=[qa[first], sa[first]])
+        f, jac, ra = _residuals(law, qa, sa, ta, so, stiffness, time_step, la)
+        det = jac[0, 0] * jac[1, 1] - jac[0, 1] * jac[1, 0]
+        q[idx], s[idx], rate[idx], dq_dtrial[idx] = qa, sa, ra, jac[1, 1] / det
+    safe = np.where(flowing, q_trial, 1.0)
+    ratio = np.where(flowing, q / safe, dq_dtrial)
+    direction = np.where(flowing[:, None], deviator / np.where(flowing, norm, 1.0)[:, None], 0.0)
     dp = time_step * rate
-    stress = trial - (1.0 - ratio) * deviator
-    tangent = (bulk * np.outer(_ONE, _ONE) + g2 * ratio * _P_DEV
-               + g2 * (dq_dtrial - ratio) * np.outer(direction, direction))
-    return AnandPointState(stress, plastic_strain + np.sqrt(1.5) * dp * direction, s, q, dp, q * dp, tangent,
-                           iteration)
+    stress = trial - (1.0 - ratio)[:, None] * deviator
+    stress[~flowing] = trial[~flowing]
+    tangent = (bulk * np.outer(_ONE, _ONE) + (g2 * ratio)[:, None, None] * _P_DEV
+               + (g2 * (dq_dtrial - ratio))[:, None, None] * direction[:, :, None] * direction[:, None, :])
+    return AnandBatch(stress, plastic_strain + (np.sqrt(1.5) * dp)[:, None] * direction, s, q, dp, q * dp, tangent,
+                      iterations)
 
 
 @dataclass(frozen=True)
