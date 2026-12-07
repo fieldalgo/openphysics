@@ -34,7 +34,7 @@ from scipy import sparse
 from scipy.sparse.linalg import spsolve
 
 from ._public import refuse_text
-from .core.checks import refuse_live
+from .core.checks import readonly_copy, refuse_live
 
 __all__ = []
 
@@ -52,17 +52,22 @@ _POINT_ITERATIONS = 200
 
 
 class CreepConvergenceError(RuntimeError):
-    """A Newton iteration stopped without converging; the completed history is kept.
+    """A Newton iteration stopped without converging; no result, the completed history is kept.
 
-    ``reason`` is the message, ``history`` the residual norms (or scalar residuals) in order and
-    ``last_state`` the iterate at which it stopped (a copy).
+    Shaped like ``JouleConvergenceError``: ``reason`` is the message, ``history`` the residual norms
+    (or scalar residuals) in order, and the state at which it stopped is a read-only copy named
+    ``last_<name>`` after the keyword it was given (``displacement``, ``strain`` or
+    ``equivalent_stress``).
     """
 
-    def __init__(self, reason, history, *, state):
+    def __init__(self, reason, history, **state):
+        if len(state) != 1:
+            raise TypeError("CreepConvergenceError takes exactly one keyword state")
+        (name, value), = state.items()
         super().__init__(reason)
         self.reason = reason
         self.history = tuple(float(h) for h in history)
-        self.last_state = np.array(state, dtype=float, copy=True)
+        setattr(self, f"last_{name}", readonly_copy(np.asarray(value, dtype=float)))
 
 
 def _scalar(value, name, *, positive=False, nonnegative=False):
@@ -253,7 +258,7 @@ def _solve_equivalent_stress(law, q_trial, stiffness, log_prefactor):
         if abs(candidate - q) <= 2.0 * _EPS * q_trial or hi - lo <= 2.0 * _EPS * q_trial:
             return candidate, iteration
         q = candidate
-    raise CreepConvergenceError("equivalent stress: maximum iterations exceeded", history, state=[q])
+    raise CreepConvergenceError("equivalent stress: maximum iterations exceeded", history, equivalent_stress=q)
 
 
 def update_point(solid, strain, creep_strain, temperature, time_step):
@@ -366,7 +371,7 @@ def integrate_stress_history(solid, *, time, stress, temperature, tolerance=1e-1
                 return eps
             history.append(norm)
             eps = eps - np.linalg.solve(state.tangent, residual)
-        raise CreepConvergenceError("stress control: maximum iterations exceeded", history, state=eps)
+        raise CreepConvergenceError("stress control: maximum iterations exceeded", history, strain=eps)
 
     return _run(solid, t, sig, temp, strain_for, initial_strain=eps0, mixed=True)
 
@@ -460,4 +465,4 @@ def solve_step_p1(mesh, solid, *, prescribed_displacement, temperature, creep_st
         k_el = np.einsum("tki,tkl,tlj->tij", b, tangent, b) * volume[:, None, None]
         k = sparse.csr_matrix((k_el.ravel(), (rows, cols)), shape=(n_dof, n_dof))
         u[free] -= spsolve(k[free][:, free].tocsc(), residual)
-    raise CreepConvergenceError("global Newton: maximum iterations exceeded", history, state=u.reshape(-1, 3))
+    raise CreepConvergenceError("global Newton: maximum iterations exceeded", history, displacement=u.reshape(-1, 3))

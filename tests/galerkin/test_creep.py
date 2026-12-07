@@ -190,7 +190,7 @@ def test_consistent_tangent_matches_central_differences(time_step):
     old = cr.to_mandel(np.array([[1e-4, 0, 0], [0, -5e-5, 2e-5], [0, 2e-5, -5e-5]]))
     temperature = 388.15
     state = cr.update_point(s, eps, old, temperature, time_step)
-    best = np.inf
+    best, best_h, sweep = np.inf, None, []
     for h in 10.0 ** -np.arange(5.0, 11.0, 0.5):
         fd = np.empty((6, 6))
         for j in range(6):
@@ -198,9 +198,51 @@ def test_consistent_tangent_matches_central_differences(time_step):
             d[j] = h
             fd[:, j] = (cr.update_point(s, eps + d, old, temperature, time_step).stress
                         - cr.update_point(s, eps - d, old, temperature, time_step).stress) / (2 * h)
-        best = min(best, np.linalg.norm(fd - state.tangent) / np.linalg.norm(state.tangent))
+        error = np.linalg.norm(fd - state.tangent) / np.linalg.norm(state.tangent)
+        sweep.append((h, error))
+        if error < best:
+            best, best_h = error, h
+    print(f"time_step {time_step:g} s: best h {best_h:.3g} ({best:.3g}); "
+          + ", ".join(f"h {h:.3g}: {e:.3g}" for h, e in sweep))
     assert best <= 1e-7, best
     assert np.allclose(state.tangent, state.tangent.T, rtol=0, atol=1e-6 * np.abs(state.tangent).max())
+
+
+# 9 -----------------------------------------------------------------------------------------------
+
+def test_dissipation_is_nonnegative_and_nondecreasing_in_every_history():
+    t = np.linspace(0.0, 2 * PERIOD, 801)
+    strain, temperature = _cycle(t)
+    histories = [cr.integrate_strain_history(solid(), time=t, strain=strain, temperature=temperature)]
+    for exponent in (1.0, 6.0):
+        law = {**NIST_SAC, "exponent": exponent}
+        steps = 200
+        held = np.zeros((steps + 1, 6))
+        held[:, 0] = 1e-3
+        s = cr.CreepSolid(E, NU, CTE, T_REF, cr.GarofaloCreep(**law))
+        histories.append(cr.integrate_strain_history(s, time=np.linspace(0.0, 1e5, steps + 1), strain=held,
+                                                     temperature=np.full(steps + 1, 398.15)))
+    for h in histories:
+        assert np.all(h.dissipation >= 0.0)
+        assert np.all(np.diff(h.dissipation) >= 0.0)
+        assert np.all(np.diff(h.equivalent_creep_strain) >= 0.0)
+
+
+# 10 ----------------------------------------------------------------------------------------------
+
+def test_published_table_units_convert_to_the_si_constants_used():
+    """NIST Clech Eq. 38 prints alpha in 1/MPa and Q in kJ/mol; the law takes 1/Pa and J/mol."""
+    table = dict(coefficient_per_s=7.925e5, alpha_per_mpa=0.0356, exponent=6.0, q_kj_per_mol=67.9)
+    assert NIST_SAC["coefficient"] == table["coefficient_per_s"]
+    assert NIST_SAC["stress_scale"] == table["alpha_per_mpa"] / 1e6
+    assert NIST_SAC["exponent"] == table["exponent"]
+    assert NIST_SAC["activation_energy"] == table["q_kj_per_mol"] * 1e3
+    # the same rate from the table's own units (sigma in MPa) and from SI (sigma in Pa)
+    sigma_mpa, temperature = 20.0, 373.15
+    in_table_units = (table["coefficient_per_s"] * np.sinh(table["alpha_per_mpa"] * sigma_mpa) ** 6.0
+                      * np.exp(-table["q_kj_per_mol"] * 1e3 / (8.314462618 * temperature)))
+    assert abs(cr.GarofaloCreep(**NIST_SAC).rate(sigma_mpa * 1e6, temperature) - in_table_units) \
+        <= 1e-13 * in_table_units
 
 
 # 6 -----------------------------------------------------------------------------------------------
@@ -248,7 +290,8 @@ def test_global_newton_refuses_by_name_when_it_cannot_converge():
         cr.solve_step_p1(mesh, solid(), prescribed_displacement=_supports(mesh, 1.5e-6),
                          temperature=np.full(4, 373.15), creep_strain=np.zeros((1, 6)), time_step=600.0,
                          relative_tolerance=1e-10, max_iterations=1)
-    assert len(info.value.history) == 2 and info.value.last_state.shape == (4, 3)
+    assert len(info.value.history) == 2 and info.value.last_displacement.shape == (4, 3)
+    assert not info.value.last_displacement.flags.writeable
 
 
 # 7 -----------------------------------------------------------------------------------------------
