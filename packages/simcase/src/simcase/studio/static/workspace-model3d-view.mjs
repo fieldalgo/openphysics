@@ -1323,7 +1323,7 @@ export function createModel3dView(ctx){
     if(raw===previous||(raw!==''&&typeof previous==='number'&&Number(raw)===previous))cadDrafts.delete(key);else cadDrafts.set(key,raw);
     ctx.onDraft?.();
    },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';cadCode=null;ctx.render();},heat.records,()=>checking);
-   const box=$('mp-messages');if(cadCode)box.dataset.code=cadCode;else delete box.dataset.code;      // the refusal's stable code
+   const box=$('mp-messages');if(box){if(cadCode)box.dataset.code=cadCode;else delete box.dataset.code;}      // the refusal's stable code
    return;
   }
   document.querySelectorAll('[data-command-node]').forEach(b=>{b.disabled=page==='Applications';b.onclick=()=>{const key=({Geometry:'geometry',Materials:'materials',Mesh:'mesh',Study:'study'})[b.dataset.commandNode];choose(key);if(key==='mesh')meshFromRibbon();};});
