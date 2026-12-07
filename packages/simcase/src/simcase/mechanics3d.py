@@ -42,9 +42,15 @@ MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "lin
 PLANE_TOLERANCE = 1e-9
 #: the rank test of the six rigid motions at the constrained components, on coordinates scaled to O(1)
 RIGID_RANK_TOLERANCE = 1e-9
-#: the elastic solve's limit on displacement unknowns (3 x nodes), set from a compact cube (the costliest
-#: shape for the factorization) by the rule in docs/packages/simcase/mechanics_thermoelastic3d.md (Limitations)
-MAXIMUM_UNKNOWNS = 100_000
+#: the static kinds' limit on displacement unknowns (3 x nodes), by the rule in
+#: docs/packages/simcase/mechanics_thermoelastic3d.md (Limitations) on the path a mesh this large takes: the
+#: iteration alone, with a refusal when the iteration is not accepted
+MAXIMUM_UNKNOWNS = 340_000
+#: the largest count the elastic solve may factor, set from a compact cube (the costliest shape for the
+#: factorization) by the same rule. Up to it the static kinds solve as before (the iteration where it is
+#: entered, else the factorization); above it they pass ``direct_fallback=False``. It is also the size bound of
+#: mechanics.modes3d, whose eigenvalue solve factors
+MAXIMUM_FACTORED_UNKNOWNS = 100_000
 RESIDUAL_TOLERANCE = 1e-8           # the backstop: max free residual / the thermal load's nodal force scale
 REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; a prescribed "
                  "(node, component) that two supports hold is split between them by the consistent boundary traction")
@@ -618,14 +624,37 @@ def _check_solved(name, solid, fixed, scale):
                 f"physics.{name}")
 
 
-def check_size(mesh):
-    """Refuse, before any solve and on every route, a mesh whose elastic system has more than
-    ``MAXIMUM_UNKNOWNS`` displacement unknowns."""
+def check_size(mesh, bound=None):
+    """Refuse, before any solve and on every route, a mesh whose elastic system has more displacement
+    unknowns than ``bound`` (``MAXIMUM_UNKNOWNS`` when not given)."""
+    bound = MAXIMUM_UNKNOWNS if bound is None else bound
     n = int(mesh.num_nodes)
-    if 3 * n > MAXIMUM_UNKNOWNS:
+    if 3 * n > bound:
         _refuse(f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns; the limit is "
-                f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size; the elastic solve's memory and time grow "
+                f"{bound:,}. Use a larger mesh.element_size; the elastic solve's memory and time grow "
                 "quickly with size and depend on shape.", "mesh.element_size", "E-MESH-COUNT")
+
+
+def _modes_bound():
+    """``mechanics.modes3d`` factors, so its bound is the factored one (and never above the static bound)."""
+    return min(MAXIMUM_UNKNOWNS, MAXIMUM_FACTORED_UNKNOWNS)
+
+
+def direct_fallback(mesh) -> bool:
+    """Whether the static elastic solve of this mesh may factor: at most ``MAXIMUM_FACTORED_UNKNOWNS``
+    displacement unknowns. Above it the solve is galerkin's iteration alone (``direct_fallback=False``)."""
+    return 3 * int(mesh.num_nodes) <= MAXIMUM_FACTORED_UNKNOWNS
+
+
+def _refuse_unsolved(mesh, exc):
+    """The refusal of a mesh above ``MAXIMUM_FACTORED_UNKNOWNS`` whose system the iteration did not solve:
+    the size bound's code and path, because the remedy is the same."""
+    n = int(mesh.num_nodes)
+    raise DocumentError(
+        f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns are above "
+        f"{MAXIMUM_FACTORED_UNKNOWNS:,}, where the elastic system is solved by iteration alone, and the iteration "
+        "did not solve this model. Use a larger mesh.element_size; very thin or soft layers, and parts far from "
+        "every support, make the iteration slow.", path="mesh.element_size", code="E-MESH-COUNT") from exc
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
@@ -661,8 +690,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if not np.isfinite(strain):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     try:
-        solid = solve_thermoelasticity_3d(mesh, temperature=heat.temperature, **mech_kwargs)
+        solid = solve_thermoelasticity_3d(mesh, temperature=heat.temperature, direct_fallback=direct_fallback(mesh),
+                                          **mech_kwargs)
     except ValueError as exc:
+        if "direct_fallback is off" in str(exc):
+            _refuse_unsolved(mesh, exc)
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
         raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
@@ -1268,8 +1300,11 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
                  "gauge_pressure and the body_force_density")
     try:
-        solid = solve_elasticity_3d(load_mesh, traction=traction or None, **kwargs)
+        solid = solve_elasticity_3d(load_mesh, traction=traction or None, direct_fallback=direct_fallback(mesh),
+                                    **kwargs)
     except ValueError as exc:
+        if "direct_fallback is off" in str(exc):
+            _refuse_unsolved(mesh, exc)
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
         raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
@@ -1559,7 +1594,7 @@ def check_modes3d(document, mesh) -> None:
     """Refuse a ``mechanics.modes3d`` document on a mesh as ``run`` refuses it before the solve: the size
     bound, the supports, a free motion, and a mode count above the free displacement components."""
     doc, mesh, route, built = _accepted(document, mesh, "check_modes3d", MODES)
-    check_size(mesh)
+    check_size(mesh, _modes_bound())
     fixed, _by_key, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     _check_mode_count(doc, mesh, fixed)
@@ -1570,7 +1605,7 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     name, _p = doc.sole_physics()
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    check_size(mesh)
+    check_size(mesh, _modes_bound())
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     _check_mode_count(doc, mesh, fixed)

@@ -290,16 +290,21 @@ def test_ts3_the_powered_bar_through_the_route_converges_as_the_engine_does(clie
 
 # ----------------------------------------------------------------------------- the engine's size bound
 
-def test_the_engine_s_unknowns_bound_is_studio_s_card_1_at_10_um_runs_at_8_um_is_refused(client, solver_calls):
+def test_the_engine_s_unknowns_bound_is_studio_s_card_1_at_10_um_runs_and_is_refused_over_the_bound(
+        client, solver_calls, monkeypatch):
     """Studio has no stress limit of its own: the engine's bound on displacement unknowns (3 x nodes) is the
     one limit, refused after the mesh step and before any solve, in the engine's words (the count, the bound
-    and what to change). Card 1 at 10 um (26,172 nodes, 78,516 unknowns) runs; at 8 um (48,276 nodes,
-    144,828 unknowns) the run ends with that refusal and no solve starts."""
+    and what to change). Card 1 at 10 um (26,172 nodes, 78,516 unknowns) is under the factored bound and
+    runs. At 8 um (48,276 nodes, 144,828 unknowns) it is above the factored bound and under the size bound,
+    so the engine would solve it by iteration alone; with the size bound set one unknown below it, the run
+    ends with the engine's refusal and no solve starts."""
     import simcase.mechanics3d as engine
     coarse = studio(stress_card())
     coarse["mesh"]["element_size"] = "10 um"
     run_id = done(client, coarse)
-    assert 3 * held(run_id).mesh.num_nodes == 78_516 <= engine.MAXIMUM_UNKNOWNS
+    assert 3 * held(run_id).mesh.num_nodes == 78_516 <= engine.MAXIMUM_FACTORED_UNKNOWNS
+    assert engine.MAXIMUM_FACTORED_UNKNOWNS < 144_828 <= engine.MAXIMUM_UNKNOWNS
+    monkeypatch.setattr(engine, "MAXIMUM_UNKNOWNS", 144_827)
     solver_calls.clear()
     fine = studio(stress_card())
     fine["mesh"]["element_size"] = "8 um"
@@ -307,7 +312,7 @@ def test_the_engine_s_unknowns_bound_is_studio_s_card_1_at_10_um_runs_at_8_um_is
     print(f"8 um: {status['status']} {status['error']}")
     assert status["status"] == "error" and status["error"]["code"] == "E-MESH-COUNT"
     assert status["error"]["message"].startswith(
-        f"mesh.element_size: 48,276 nodes × 3 = 144,828 displacement unknowns; the limit is {engine.MAXIMUM_UNKNOWNS:,}. "
+        "mesh.element_size: 48,276 nodes × 3 = 144,828 displacement unknowns; the limit is 144,827. "
         "Use a larger mesh.element_size;")
     assert solver_calls == []
 
