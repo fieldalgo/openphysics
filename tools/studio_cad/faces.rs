@@ -155,17 +155,17 @@ pub fn boundary_faces(
         .into_iter()
         .chain(sources.iter().flatten().cloned())
         .collect();
-    let mut carriers: BTreeMap<&str, usize> = expected.iter().map(|s| (s.as_str(), 0)).collect();
+    let mut carriers: BTreeMap<String, usize> = expected.into_iter().map(|s| (s, 0)).collect();
     for f in &table {
         for s in &f.sources {
-            *carriers.entry(s.as_str()).or_default() += 1;
+            *carriers.entry(s.clone()).or_default() += 1;
         }
     }
     // A face is named only by a source it alone carries and shares with no other source.
     let mut references = HashMap::new();
     for f in &table {
         if let [s] = f.sources.as_slice()
-            && carriers[s.as_str()] == 1
+            && carriers[s] == 1
             && let Some(r) = naming.reference(s)
         {
             *references.entry(r).or_insert(0usize) += 1;
@@ -174,7 +174,7 @@ pub fn boundary_faces(
     let mut resolved = HashSet::new();
     for f in &mut table {
         if let [s] = f.sources.as_slice()
-            && carriers[s.as_str()] == 1
+            && carriers[s] == 1
             && let Some(r) = naming.reference(s)
             && references[&r] == 1
         {
@@ -183,9 +183,8 @@ pub fn boundary_faces(
         }
     }
     let unresolved = carriers
-        .keys()
-        .filter(|s| !resolved.contains(**s))
-        .map(|s| s.to_string())
+        .into_keys()
+        .filter(|s| !resolved.contains(s))
         .collect();
     let mut seen = HashSet::new();
     for c in conditions {
