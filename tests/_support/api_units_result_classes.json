@@ -96,6 +96,8 @@
     {"module": "refsol.permanent_magnet_3d", "class": "TwoSpheres", "reason": "returned by two_spheres"},
     {"module": "refsol.permanent_magnet_3d", "class": "SphereAboveIron", "reason": "returned by sphere_above_iron"},
     {"module": "refsol.permanent_magnet_3d", "class": "UniformFieldTorque", "reason": "returned by sphere_in_uniform_field"},
+    {"module": "refsol.view_factors_2d", "class": "ViewFactors", "reason": "returned by concentric_cylinders, concentric_arc, parallel_strips, wedge and strips_with_cylinder_enclosure"},
+    {"module": "refsol.view_factors_2d", "class": "PairViewFactor", "reason": "returned by eccentric_cylinder_arc, parallel_cylinders, cylinder_strip and strips_with_cylinder"},
     {"module": "refsol.thermal", "class": "HeatFields", "reason": "returned by slab and sine_manufactured"},
     {"module": "refsol.thermal3d", "class": "HeatFields3D", "reason": "returned by sine_product and layered_slab"},
     {"module": "refsol.thermal_boundary", "class": "BoundarySlab", "reason": "returned by dirichlet_robin_slab and robin_only_slab"},

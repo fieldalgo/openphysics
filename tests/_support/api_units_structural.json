@@ -98,6 +98,7 @@
     {"name": "kind", "category": "enum", "source": "seed"},
     {"name": "shear_model", "category": "enum", "source": "refsol.buckling", "scope": ["refsol.buckling"], "note": "\"engesser\" or \"haringx\": which energy of the shear-deformable column (the geometric term on w' alone, or with the shear stiffness kappa G A + P)", "reviewer_note": "A choice of model, not a quantity."},
     {"name": "mode_symmetry", "category": "enum", "source": "refsol.buckling", "scope": ["refsol.buckling"], "note": "\"symmetric\" or \"antisymmetric\": the lowest clamped-clamped mode (None for the other ends)", "reviewer_note": "A label of the mode, not a quantity."},
+    {"name": "surfaces", "category": "path or text", "source": "refsol.view_factors_2d", "scope": ["refsol.view_factors_2d"], "note": "the names of the surfaces of a 2D view-factor configuration, in the order of the rows of view_factor", "reviewer_note": "Labels of the rows and columns (strings), not a quantity."},
     {"name": "method", "category": "enum", "source": "seed"},
     {"name": "backend", "category": "enum", "source": "seed"},
     {"name": "convention", "category": "enum", "source": "seed"},
