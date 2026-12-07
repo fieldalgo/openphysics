@@ -407,8 +407,16 @@ Selected menus:
 | `outward_normal_velocity` (complex) | m/s | `mm/s m/s` |
 | `specific_acoustic_impedance` (complex) | Pa s/m | `Pa s/m` |
 | `pml_absorption_rate` (σ_max of s = 1 + iσ/ω) | 1/s | `1/s` |
+| `creep_coefficient` (Garofalo A) | 1/s | `1/s` |
+| `creep_stress_scale` (Garofalo α) | 1/Pa | `1/Pa 1/MPa` |
+| `creep_stress_exponent` (Garofalo n) | 1 | `1` |
+| `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
+
+The Garofalo creep constants (`creep_coefficient`, `creep_stress_scale`, `creep_stress_exponent`,
+`activation_energy`) are registered material data. No public solver consumes them yet: the creep
+engine that uses them is private to `galerkin`.
 
 `physmat.units.menu(name)` gives any menu. Notes on the data:
 
