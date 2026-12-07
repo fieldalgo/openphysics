@@ -66,7 +66,7 @@ def test_steady_heat_refusals_name_the_public_quantities(mesh):
     _refused(lambda: solve_steady_heat(mesh, thermal_conductivity=1.0, prescribed_temperature={},
                                        inward_heat_flux={"right": 1.0}),
              r"^each connected component requires prescribed_temperature or a positive convection "
-             r"heat_transfer_coefficient; missing \[0\]$")
+             r"heat_transfer_coefficient \(or a positive radiation emissivity\); missing \[0\]$")
 
 
 def test_transient_heat_refusals_name_the_public_quantities(mesh):
