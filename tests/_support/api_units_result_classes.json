@@ -55,6 +55,7 @@
     {"module": "refsol.elasticity_traction", "class": "TractionFields", "reason": "returned by uniaxial, shear and polynomial_manufactured"},
     {"module": "refsol.fiber", "class": "Mode", "reason": "one mode returned by lp_modes and vector_modes"},
     {"module": "refsol.joule_slab", "class": "JouleSlab", "reason": "the solution returned by constant_conductivity, voltage_driven and current_driven"},
+    {"module": "refsol.magnetostatics", "class": "MagnetostaticFields", "reason": "returned by the *_fields functions"},
     {"module": "refsol.material_cavity", "class": "SlabCavityMode", "reason": "one mode returned by slab_loaded_cavity_modes"},
     {"module": "refsol.thermal", "class": "HeatFields", "reason": "returned by slab and sine_manufactured"},
     {"module": "refsol.thermal3d", "class": "HeatFields3D", "reason": "returned by sine_product and layered_slab"},

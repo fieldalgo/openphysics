@@ -52,6 +52,7 @@
       "refsol.fiber",
       "refsol.joule_slab",
       "refsol.lossy_slab",
+      "refsol.magnetostatics",
       "refsol.material_cavity",
       "refsol.metallic",
       "refsol.scattering",
