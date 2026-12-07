@@ -19,6 +19,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
+from ._heat_balance import FloorOnlyAcceptance, balance_decision
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
@@ -258,7 +259,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
     free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
     solved = {}
 
-    def attempt(labels, offsets, regional):
+    def attempt(labels, offsets, regional, final=False):
         robin, outward, ambient = boundary_system(samples, labels, offsets)
         node_offsets = offsets[labels]
         rhs, stiffness = load, conduction
@@ -274,7 +275,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             raise ValueError("assembled heat system exceeds floating-point range")
         fixed_values = {node: value - node_offsets[node] for node, value in prescribed.items()}
 
-        def finish(increment, bulk_increment, contact_rate):
+        def finish(increment, bulk_increment, contact_rate, final):
             temperature = increment + node_offsets
             temperature[fixed] = fixed_temperatures
             residual = stiffness @ bulk_increment - rhs
@@ -299,8 +300,13 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             rates = (load, reaction, -outward, -convective)
             balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
             solved["scale"] = balance_scale
-            balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
-            if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
+            imbalance = sum(float(rate.sum()) for rate in rates)
+            balance_error = abs(imbalance) / balance_scale
+            # 1e-10 of the throughput; a refusal that would end the call also allows the rounding floor of the
+            # sum, and one that another solve follows still leads to it (galerkin._heat_balance)
+            decision = balance_decision(balance_error, balance_scale, imbalance, float(nodal_scale.sum()),
+                                        _BALANCE_TOLERANCE)
+            if decision is None:
                 raise ValueError("heat solve failed the normalized heat balance tolerance")
             if contact_rate is not None:
                 # Check each original solid before the links joined its thermal graph.
@@ -316,8 +322,11 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             # The reference differences inside a tetrahedron are exact, and zero inside a region.
             local = bulk_increment[mesh.tets] + (node_offsets[mesh.tets] - node_offsets[mesh.tets[:, :1]])
             flux = -k[:, None] * np.einsum("tnd,tn->td", gradients, local)
-            return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
-                                      balance_error, fixed, outward, convective, contact_rate)
+            result = SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
+                                        balance_error, fixed, outward, convective, contact_rate)
+            if decision == "floor" and not final:
+                raise FloorOnlyAcceptance(result)
+            return result
 
         if contact is None and iterate and mesh.num_nodes - len(fixed_values) > _spd_solve.ITERATIVE_ABOVE:
             # Above _spd_solve.ITERATIVE_ABOVE free unknowns: conjugate gradients, accepted by a correction on
@@ -327,7 +336,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                                                     correction_limit=_CORRECTION_LIMIT)
             if accepted is not None:
                 try:
-                    return finish(accepted, accepted, None)
+                    return finish(accepted, accepted, None, False)
                 except ValueError:
                     pass
         solved.clear()
@@ -342,7 +351,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                                                                        contact_anchored)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned constrained heat system") from exc
-        return finish(increment, bulk_increment, contact_rate)
+        return finish(increment, bulk_increment, contact_rate, final)
 
     # A reference guessed before the solve (an ambient, a parent's value) can sit far from a region
     # held by convection, and one reference cannot serve a soft region whose faces a large h holds
@@ -371,15 +380,18 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
 
     try:
         result = attempt(labels, offsets, regional)
-    except ValueError:
-        # Only a residual or balance refusal of a finite solution leaves its temperature here.
+    except ValueError as exc:
+        # Only a residual or balance refusal of a finite solution leaves its temperature here. A balance that
+        # only the rounding floor accepts ends the call when no second solve follows.
         if "temperature" not in solved or (resolved := second_references()) is None:
+            if isinstance(exc, FloorOnlyAcceptance):
+                return exc.result
             raise
-        return attempt(*resolved, True)
+        return attempt(*resolved, True, final=True)
     bound = np.finfo(float).eps * float(weight @ np.abs(solved["temperature"] - solved["reference"]))
     if bound <= 1e-12 * solved["scale"] or (resolved := second_references()) is None:
         return result
-    return attempt(*resolved, True)
+    return attempt(*resolved, True, final=True)
 
 
 def _radiating_3d(mesh, iterate, thermal_conductivity, prescribed_temperature, heat_source_density, motion,
