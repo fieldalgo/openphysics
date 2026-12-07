@@ -169,6 +169,25 @@ Newton 풀이는 복사가 쓰는 공용 `galerkin._heat_newton` 반복이고 �
 `relative_conservation_residual`도 이를 뺍니다. 열 접촉과 `motion=`은 거부합니다. 모든 h0가 0이면 없는 풀이와
 비트까지 같고 열률은 0입니다.
 
+## 자연 대류 h(T), 정상 2D
+
+```python
+result = solve_steady_heat(
+    mesh, thermal_conductivity=2.0, prescribed_temperature={i: 350.0 for i in left_nodes},
+    natural_convection={"right": (5.0, 300.0)},     # {변 태그: (h0, 주변 K)} 또는 (h0, 주변 K, n)
+    coordinate_system="cartesian",                 # 또는 "axisymmetric"
+)
+result.outward_natural_convective_heat_rate_per_depth   # (N,) W/m. 축대칭이면 한 바퀴의 W
+```
+
+위 3D 항의 2D 꼴입니다. 변은 h0 |T − T_amb|^n (T − T_amb)를 잃고, 기본 n = 1/4이거나 셋째 값으로 [0, 1] 안의
+n을 줍니다. h0 >= 0과 주변 온도는 복사의 쌍처럼 상수 또는 callback(position, outward_normal)이고, n은 상수입니다.
+변은 복사처럼 확인하고 적분합니다(4점 Gauss, 축대칭에서는 2πr, 대칭축 변의 0이 아닌 h0는 거부). 대류·유속·복사와
+변을 나눠 쓸 수 있습니다. 복사와 함께면 둘이 한 Newton 풀이에 들어갑니다(`galerkin._natural_convection.NonlinearEdges`).
+시작은 상수 계수 h0 · max(1 K, 가장 큰 |T_D − T_amb|)^n이고, 수렴하지 않으면 `HeatNewtonError`를 냅니다. NumPy 값만,
+정상만 받고(`solve_transient_heat`는 받지 않음) `motion=`과 함께면 거부합니다. 모든 h0가 0이면 없는 풀이와 비트까지
+같고 열률은 0입니다.
+
 ## 검증
 
 `tests/galerkin/test_thermal_radiation.py`가 구현을 측정하기 전에 등록한 기준을 담습니다.
@@ -232,3 +251,20 @@ N3·N4는 "box_mesh n = 4, 8, 16, 32"로 등록했습니다. 결과 전에 쓴 �
 [`test_crosscheck_skfem_natural_convection3d.py`](../../reference-comparisons.md)는 한 면 고정, x1 자연 대류·대류,
 y1 자연 대류, z0 유속인 상자를 scikit-fem의 P1 형식(면 규칙 차수 6)과 자체 Newton 반복으로 풉니다. 온도는
 9.8e-12, 자연 대류 열률은 4.2e-10까지 맞습니다(문턱 1e-9). 다항식이 아닌 피적분 함수에서 두 면 규칙이 다릅니다.
+
+2D 자연 대류. 결과 전에 등록했습니다(`tests/galerkin/test_thermal_natural_convection.py`). k = 2 W/(m K),
+h0 = 5 W/(m² K^(5/4)), n = 1/4입니다. 수렴 사례는 모두 두 방향을 같은 비율로 세분하고(rectangle_mesh n × n, n = 4–32),
+L2 오차는 w = 1 또는 2πr로 sqrt(∫e²w/∫w)를 상승으로 나눈 값입니다. 둘 다 결과 전에 정했습니다.
+
+| 사례 | 기준 | 측정 | 문턱 |
+| --- | --- | --- | --- |
+| M1: 평면 1 cm 판, 350 K / 300 K로 자연 대류 | k (T0 − Ts)/L = h0 (Ts − Ta)^(5/4)의 근 | 절점 T0 − Ta의 1.1e-15, 열률은 반올림까지 정확, 3회, 차수 2.55 | 1e-10, <= 10, >= 1.8 |
+| M2: M1에 같은 변 복사(0.8) | εσ(Ts⁴ − Ta⁴)를 더한 근 | 절점 1.1e-15, 4회, 차수 2.54 | 같음 |
+| M3: 축대칭 속 찬 원기둥, 1e6 W/m³, 옆면 자연 대류만 | Q R/2 = h0 (Ts − Ta)^(5/4)를 쓴 Ts + Q (R² − r²)/(4k) | 상승 대비 L2 2.15e-3(n = 8), 5.36e-4, 1.34e-4, 차수 2.00, 2.00, 2.00, 6회 | >= 1.8, 가장 고운 것 2e-3, <= 20 |
+| M4: 축대칭 빈 원기둥, 안 400 K, 바깥 자연 대류 | 면 근을 쓴 로그 장 | 9.45e-4(n = 8), 2.39e-4, 5.99e-5, 차수 1.94, 1.98, 2.00, 3회 | >= 1.8, 2e-3, <= 10 |
+| M5: 평면 제조해, 오른쪽 변 자연 대류와 보정 열유속 | 그 장 | 4.68e-4(n = 8), 1.21e-4, 3.05e-5, 차수 1.81, 1.95, 1.99, 3회 | >= 1.8, 2e-3, <= 20 |
+| M6: M1을 Ta + 0.01 K에서 | M1의 근 | 절점 0.01 K의 5.7e-12, 5회(차수는 기록만) | 1e-10, <= 20 |
+
+열 균형은 7.6e-14 이하입니다. [`test_crosscheck_skfem_natural_convection.py`](../../reference-comparisons.md)는 한 변
+고정, 오른쪽 자연 대류·대류, 위 자연 대류, 아래 유속인 정사각형을 scikit-fem의 P1 형식(facet intorder 7, 같은 4점
+Gauss)과 자체 Newton 반복으로 풉니다. 온도는 2.0e-15, 자연 대류 열률은 4.7e-15까지 맞습니다(문턱 1e-9).

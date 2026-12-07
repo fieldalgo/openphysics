@@ -39,6 +39,8 @@ from .core.measure import ScalarMeasure
 from .core import solve as core_solve
 from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
+from ._heat_newton import HeatNewtonError
+from ._natural_convection import NonlinearEdges, natural_convection_2d
 from ._radiation import (RadiationNewtonError, newton as _radiation_newton, refuse_nonpositive,
                          surface_radiation)
 from ._heat_kernels import component_offsets as _offsets, scalar_boundary_system as _scalar_boundary_system
@@ -78,15 +80,18 @@ class SteadyHeatResult(ResultSurface):
     ambient_convective (B), outward_convective (C=H*T-B), applied (load+B-G, the
     system right-hand side) and outward_radiative (R, the surface radiation
     emissivity*sigma*(T^4-T_ambient^4) integrated against each node's shape; None
-    without ``radiation``). Total outward heat is -reaction+G+C+R. newton_residuals
-    holds the normalized free residuals of the Newton iterations of a radiating
-    solve (None otherwise). ``.units`` maps every quantity field to its SI unit.
+    without ``radiation``) and outward_natural_convective (N, the natural convection
+    h0*|T-T_ambient|^n*(T-T_ambient) against each node's shape; None without
+    ``natural_convection``). Total outward heat is -reaction+G+C+R+N. newton_residuals
+    holds the normalized free residuals of the Newton iterations of a radiating or
+    naturally convecting solve (None otherwise). ``.units`` maps every quantity field
+    to its SI unit.
     """
 
 
 _RATES = ("generated_heat_rate", "reaction_heat_rate", "residual_heat_rate", "outward_prescribed_heat_rate",
           "ambient_convective_heat_rate", "outward_convective_heat_rate", "applied_heat_rate",
-          "outward_radiative_heat_rate")
+          "outward_radiative_heat_rate", "outward_natural_convective_heat_rate")
 
 
 @dataclass
@@ -106,6 +111,7 @@ class PlanarSteadyHeatResult(SteadyHeatResult):
     applied_heat_rate_per_depth: np.ndarray | None = None
     outward_radiative_heat_rate_per_depth: np.ndarray | None = None
     newton_residuals: tuple | None = None
+    outward_natural_convective_heat_rate_per_depth: np.ndarray | None = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -131,6 +137,7 @@ class AxisymmetricSteadyHeatResult(SteadyHeatResult):
     applied_heat_rate: np.ndarray | None = None
     outward_radiative_heat_rate: np.ndarray | None = None
     newton_residuals: tuple | None = None
+    outward_natural_convective_heat_rate: np.ndarray | None = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -151,7 +158,7 @@ def _element_source(heat_source, mesh):
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
                       inward_heat_flux=None, convection=None, radiation=None, coordinate_system="cartesian",
-                      motion=None):
+                      motion=None, natural_convection=None):
     """Solve -div(k grad T)=Q with prescribed temperatures, inward heat flux, Robin and radiation data, in SI.
 
     thermal_conductivity is a finite scalar k>0 in W/(m K), or {region name: k}
@@ -180,6 +187,15 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     converge. Radiation takes NumPy values only and is refused with motion; prescribed
     temperatures must then be > 0 K. With every emissivity 0 the result is that of
     the solve without radiation, bit for bit. See docs/packages/galerkin/thermal_radiation.md.
+    natural_convection maps tags to (h0, ambient_temperature) or (h0, ambient, n): h0>=0
+    in W/(m^2 K^(1+n)) and the ambient are scalars or callbacks like the convection pair,
+    0<=n<=1 a constant (default n=1/4, laminar natural convection); the edges also lose
+    h0*|T-ambient|^n*(T-ambient). Solved with radiation's Newton method (in one solve
+    with radiation when both are given) from the solution with the constant coefficient
+    h0*max(1 K, largest |T_D-ambient|)^n; HeatNewtonError (the base of
+    RadiationNewtonError) if it does not converge. NumPy values only; refused with
+    motion and, in axisymmetric coordinates, with a nonzero h0 on the symmetry axis.
+    Every h0 0 gives the solve without it, bit for bit.
     coordinate_system="axisymmetric" interprets coordinates as (r,z), r>=0,
     and uses the full 2*pi*r volume and surface measure: the result is then an
     AxisymmetricSteadyHeatResult with nodal heat rates in W over the revolution,
@@ -196,17 +212,19 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
-                        ("convection", convection), ("radiation", radiation)):
+                        ("convection", convection), ("radiation", radiation),
+                        ("natural_convection", natural_convection)):
         refuse_text(name, value)
     return solve_steady_heat_outward(mesh, conductivity=thermal_conductivity, dirichlet=prescribed_temperature,
                               heat_source=0.0 if heat_source_density is None else heat_source_density,
                               outward_flux=outward_flux, convection=convection, radiation=radiation,
-                              coordinate_system=coordinate_system, motion=motion)
+                              coordinate_system=coordinate_system, motion=motion,
+                              natural_convection=natural_convection)
 
 
 def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
                        outward_flux=None, convection=None, radiation=None, coordinate_system="cartesian",
-                       motion=None):
+                       motion=None, natural_convection=None):
     """Solve -div(k grad T)=Q with Dirichlet, outward flux and Robin data (the outward form).
 
     The body of solve_steady_heat before the galerkin step, for galerkin's own callers.
@@ -229,11 +247,15 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     motion=galerkin.shape.MeshMotion(design_velocity, t) solves on the nodes
     X0 + t*design_velocity and carries the derivative with respect to the JAX or
     PyTorch scalar t (a shape derivative); see docs/packages/galerkin/shape_derivative.md.
-    radiation maps tags to (emissivity, ambient) as solve_steady_heat documents.
+    radiation maps tags to (emissivity, ambient) and natural_convection to (h0, ambient[, n])
+    as solve_steady_heat documents.
     """
     if motion is not None and radiation is not None:
         raise ValueError("radiation is not supported with motion (a shape derivative of the nonlinear "
                          "radiating solve is not implemented)")
+    if motion is not None and natural_convection is not None:
+        raise ValueError("natural_convection is not supported with motion (a shape derivative of the nonlinear "
+                         "solve is not implemented)")
     if motion is not None:
         from ._moving import solve_steady_heat_moving
         return solve_steady_heat_moving(mesh, motion, thermal_conductivity=conductivity,
@@ -270,8 +292,14 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     measure.check_axis_dirichlet(prescribed)
     _refuse_timed_radiation(radiation)
     radiating = surface_radiation(mesh, p, t, prescribed, radiation, measure)
+    radiant = radiating if radiating is not None and radiating.active else None
+    natural = natural_convection_2d(mesh, p, t, prescribed, natural_convection, measure)
+    natural_active = natural if natural is not None and natural.active else None
+    if natural_active is not None:
+        # one Newton solve for every nonlinear edge term
+        radiating = natural_active if radiant is None else NonlinearEdges(radiant, natural_active)
     active = radiating is not None and radiating.active
-    if active and prescribed:
+    if radiant is not None and prescribed:
         refuse_nonpositive(np.array([to_numpy(v) for v in prescribed.values()]), slice(None),
                            "prescribed_temperature")
     samples = measure.boundary_samples(
@@ -304,6 +332,9 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     k, load, G, B, shifted_B = (lift(xp, a) for a in (k, load, G, B, shifted_B))
     if radiating is not None and backend_of(xp) is not Backend.NUMPY:
         raise TypeError("radiation takes NumPy values only; a JAX or PyTorch input is not supported with it")
+    if natural is not None and backend_of(xp) is not Backend.NUMPY:
+        raise TypeError("natural_convection takes NumPy values only; a JAX or PyTorch input is not supported "
+                        "with it")
     offsets = _offsets(xp, anchors)
     stiffness, H = _coo(xp, stiffness), _coo(xp, H)
     rhs = load+B-G
@@ -322,7 +353,7 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
                                                       prescribed, len(p))
         else:
             increment = core_solve.solve_dirichlet([stiffness, H], shifted_rhs, shifted_bc)
-    except RadiationNewtonError:
+    except HeatNewtonError:              # RadiationNewtonError included
         raise
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned constrained heat system") from exc
@@ -336,12 +367,21 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     if active:
         residual = residual+radiative
         radiative_scale = radiating.magnitude(to_numpy(temperature))
+    natural_rate = None
+    if natural is not None:
+        natural_rate = natural.outward(to_numpy(temperature))
+        if natural_active is not None:
+            # radiating is the sum; report each term on its own
+            radiative = None if radiant is None else radiant.outward(to_numpy(temperature))
+            if radiative is None and radiation is not None:
+                radiative = np.zeros(len(p))
     flux = -(k[:, None] if getattr(k, "ndim", 0) else k)*element_gradient(mesh, increment)
     numbers = {name: to_numpy(a) for name, a in (("temperature", temperature), ("residual", residual),
                ("flux", flux), ("convective", convective), ("increment", increment),
                ("shifted_rhs", shifted_rhs), ("load", load), ("G", G))}
     if not all(np.all(np.isfinite(numbers[a])) for a in ("temperature", "residual", "flux", "convective")):
         raise ValueError("nonfinite heat solution, residual or heat flux")
+    nonlinear_total = radiating.outward(to_numpy(temperature)) if active else None
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(len(p)), fixed)
     scale = max(np.linalg.norm(abs(K_numbers+H_numbers)@abs(numbers["increment"])
@@ -357,7 +397,7 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
             balance_scale = max(sum(np.sum(abs(a[nodes])) for a in
                                     (numbers["load"], reaction, numbers["G"], numbers["convective"],
                                      radiative_scale)), np.finfo(float).tiny)
-            balance = np.sum((numbers["load"]+reaction-numbers["G"]-numbers["convective"]-radiative)[nodes])
+            balance = np.sum((numbers["load"]+reaction-numbers["G"]-numbers["convective"]-nonlinear_total)[nodes])
         else:
             balance_scale = max(sum(np.sum(abs(a[nodes])) for a in
                                     (numbers["load"], reaction, numbers["G"], numbers["convective"])),
@@ -368,11 +408,17 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     if is_live(residual):
         reaction = scatter_add(xp, len(p), fixed, residual[fixed])
     result = _steady_result(coordinate_system)(temperature, flux, load, reaction, residual, G, B, convective, rhs)
-    if radiating is not None:
+    if radiation is not None and radiative is not None:
         if result.coordinate_system == "axisymmetric":
             result.outward_radiative_heat_rate = radiative
         else:
             result.outward_radiative_heat_rate_per_depth = radiative
+    if natural is not None:
+        if result.coordinate_system == "axisymmetric":
+            result.outward_natural_convective_heat_rate = natural_rate
+        else:
+            result.outward_natural_convective_heat_rate_per_depth = natural_rate
+    if radiating is not None:
         result.newton_residuals = None if history is None else tuple(history)
     return result
 
@@ -430,5 +476,8 @@ def _radiating_increment(radiating, K_numbers, H_numbers, stiffness, H, xp, offs
             correction[free] = splu(system).solve(-residual[free])
         return correction
 
+    step = getattr(radiating, "newton", None)     # natural convection: the shared loop, HeatNewtonError
+    if step is not None:
+        return step(offsets, to_numpy(first).copy(), fixed, free, residual_of, solve_increment, scale_of)
     return _radiation_newton(radiating, offsets, to_numpy(first).copy(), fixed, free, residual_of,
                              solve_increment, scale_of)
