@@ -11,7 +11,7 @@ export function installCadLanguage(select) {
   const requested = new URL(location.href).searchParams.get('lang');
   let saved;
   try { saved = localStorage.getItem(choiceKey); } catch { /* Storage is optional. */ }
-  let language = supported(requested) ? requested : supported(saved) ? saved : 'en';
+  let language = (supported(requested) ? requested : saved) === 'ko' ? 'ko' : 'en';
   let enabled = false;
   let translating = false;
   const originals = new WeakMap();
@@ -77,12 +77,12 @@ export function installCadLanguage(select) {
 
   select.value = language;
   select.addEventListener('change', () => {
-    language = select.value;
+    language = select.value === 'ko' ? 'ko' : 'en';   // only the two literals reach links and the URL
     const url = new URL(location.href);
     url.searchParams.set('lang', language);
     history.replaceState(history.state, '', url);
     try { localStorage.setItem(choiceKey, language); } catch { /* The URL still remembers. */ }
     show(enabled);
   });
-  return {show, cardUrl: url => supported(requested) || language === 'ko' ? url + '&lang=' + language : url};
+  return {show, cardUrl: url => supported(requested) || language === 'ko' ? url + (language === 'ko' ? '&lang=ko' : '&lang=en') : url};
 }
