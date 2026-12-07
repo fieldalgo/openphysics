@@ -152,6 +152,16 @@ def _convergence_error():
     return JouleConvergenceError, dict(reason="maximum iterations exceeded", history=(), temperature=[300.0, 301.0])
 
 
+def _heat_newton_error():
+    from galerkin._heat_newton import HeatNewtonError
+    return HeatNewtonError, dict(reason="maximum iterations exceeded", history=(), temperature=[300.0, 301.0])
+
+
+def _radiation_newton_error():
+    from galerkin._radiation import RadiationNewtonError
+    return RadiationNewtonError, dict(reason="maximum iterations exceeded", history=(), temperature=[300.0, 301.0])
+
+
 def _square():
     from galerkin.mesh import rectangle_mesh
     return rectangle_mesh(1.0, 1.0, 2, 2)
@@ -552,6 +562,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,
                 "galerkin.temperature_joule_heating:JouleConvergenceError": _convergence_error,
+                # the nonlinear heat Newton errors (surface radiation, shared Newton loop) take its form
+                "galerkin._heat_newton:HeatNewtonError": _heat_newton_error,
+                "galerkin._radiation:RadiationNewtonError": _radiation_newton_error,
                 # L2 commit 8 emptied elasticity, thermoelasticity, the two workflows, shape and coupling (whose
                 # parameters are all structural)
                 "galerkin.elasticity:constitutive_matrix": _constitutive_matrix,
