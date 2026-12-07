@@ -94,6 +94,10 @@ def _build(solid, settings, key):
 
 
 def generate(doc, h_mm=None, *, jobs):
+    from .cad_heat import unresolved_refusal  # cad_heat imports this module
+    blocked = unresolved_refusal(doc)  # cad_document_v4.md section 6: an unresolved condition blocks meshing
+    if blocked:
+        return blocked
     if isinstance(h_mm, bool) or not isinstance(h_mm, (int, float, Decimal)):
         return dict(ok=False, code="CAD_MESH_SIZE", refused="Provide a positive target size in mm.")
     h = float(h_mm)

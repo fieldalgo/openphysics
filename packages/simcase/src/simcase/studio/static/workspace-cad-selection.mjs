@@ -39,6 +39,11 @@ export function meshBlock(doc){
 /** Whether the model has a face with a fixed temperature (one is needed to solve). */
 export const hasFixedTemperature=doc=>doc.version===4?conditionsOf(doc).some(c=>c.faces.length):!!doc.fixed_temperatures?.length;
 
+/** Each face with a fixed temperature, as {face, kelvin}: the faces of every version 4 condition,
+ * or the version 1–3 list. */
+export const fixedFaces=doc=>doc.version===4?conditionsOf(doc).flatMap(c=>c.faces.map(face=>({face,kelvin:c.kelvin})))
+ :doc.fixed_temperatures||[];
+
 /** Throw CAD_UNRESOLVED when any condition is unresolved (meshing, solving and recomputing from the
  * current model). The message names the first such condition and its first unresolved face. */
 export function assertResolved(doc){
@@ -141,12 +146,11 @@ function findCondition(doc,id){
 
 const replaceCondition=(doc,id,next)=>({...doc,conditions:conditionsOf(doc).flatMap(c=>c.id!==id?[c]:next?[next]:[])});
 
-/** Apply one fixed temperature to a selection of faces in one step:
+/** Apply one fixed temperature to a selection of faces in one step (contract section 6):
  * - no selected face has a condition: a new condition holds them all;
- * - the selection contains every face of one condition and no face of another: that condition
- *   takes the selection and the temperature (an edit or an extension);
- * - otherwise a selected face belongs to a condition the selection does not cover:
- *   CAD_CONDITION_OVERLAP, and nothing changes. */
+ * - the selection equals one condition's faces: that condition takes the new value;
+ * - the selection is one condition's faces plus unconditioned faces: that condition is extended;
+ * - a proper subset of a condition, or faces of two conditions: CAD_CONDITION_OVERLAP, no change. */
 export function applyTemperature(doc,selection,kelvin){
  checkKelvin(kelvin);
  const faces=unique(selection);
@@ -161,7 +165,7 @@ export function applyTemperature(doc,selection,kelvin){
  if(owners.length>1||!owner.faces.every(r=>faces.includes(r))){
   const other=owners.length>1?owners[1]:owner,face=faces.find(r=>other.faces.includes(r));
   throw new CadRefusal('CAD_CONDITION_OVERLAP',
-   `Face ${face} already belongs to condition ${other.id}; select all of its faces to edit it, or remove the face there first.`,
+   `Face ${face} belongs to condition ${other.id}; edit the whole condition or remove these faces from it first.`,
    {face,condition:other.id});
  }
  if(owner.kelvin===kelvin&&owner.faces.length===faces.length)return doc;

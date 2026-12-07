@@ -118,8 +118,8 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,op
 export function refusalText(error,word){
  const p=error?.params||{};
  switch(error?.code){
-  case 'CAD_CONDITION_OVERLAP':return word(`Face ${p.face} already has the fixed temperature of condition ${p.condition}. Select all of that condition's faces to edit it, or remove the face from it first.`,
-   `면 ${p.face}에는 이미 조건 ${p.condition}의 고정 온도가 있습니다. 그 조건을 고치려면 조건의 면을 모두 선택하고, 아니면 먼저 그 조건에서 면을 빼세요.`);
+  case 'CAD_CONDITION_OVERLAP':return word(`Face ${p.face} belongs to condition ${p.condition}. Edit the whole condition, or remove these faces from it first.`,
+   `면 ${p.face}은(는) 조건 ${p.condition}에 속합니다. 조건 전체를 고치거나, 먼저 그 조건에서 이 면들을 빼세요.`);
   case 'CAD_RANGE':return word('Enter a temperature between 1 and 2000 K.','1–2000 K 사이의 온도를 입력하세요.');
   case 'CAD_REF_UNRESOLVED':return word('Select at least one face that can take a condition.','조건을 줄 수 있는 면을 하나 이상 선택하세요.');
   case 'CAD_UNRESOLVED':return word(`Condition ${p.condition} (${p.kelvin} K) has an unresolved face. Choose its faces or delete the condition before meshing or solving.`,

@@ -182,3 +182,10 @@ test('random split, merge, apply, resolve and delete sequences never assign a fa
   }
  }
 });
+
+test('a version 4 run lists every face of every condition with its value',()=>{
+ const {fixedFaces}=S;
+ assert.deepEqual(fixedFaces(plate([bc('bc1',300,[side('part1'),side('part2')]),bc('bc2',320,[P+'end'])])),
+  [{face:side('part1'),kelvin:300},{face:side('part2'),kelvin:300},{face:P+'end',kelvin:320}]);
+ assert.deepEqual(fixedFaces({version:3,fixed_temperatures:[{face:'f',kelvin:1}]}),[{face:'f',kelvin:1}]);
+});

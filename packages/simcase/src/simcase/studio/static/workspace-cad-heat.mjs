@@ -3,7 +3,7 @@
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {isCadHeatRecord} from './workspace-cad-heat-record.mjs';
 import {MAX_RUNS} from './workspace-model3d-session.mjs';
-import {hasFixedTemperature,meshBlock} from './workspace-cad-selection.mjs';
+import {fixedFaces,hasFixedTemperature,meshBlock} from './workspace-cad-selection.mjs';
 import {refusalText} from './workspace-cad-boundaries.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -65,7 +65,7 @@ export function createCadHeatControls(){
    article.append(element('h4',title));
    article.append(element('p',word('Centre','중앙')+' ('+v.centre_mm.map(format).join(', ')+' mm) · '+
      (v.centre_k===null?word('outside the body','바디 외부'):format(v.centre_k)+' K')));
-   for(const bc of r.document.fixed_temperatures){
+   for(const bc of fixedFaces(r.document)){
     const [, , ,role,side]=bc.face.split('/');
     const face=role==='start'?word('Start face','시작면'):role==='end'?word('End face','끝면'):word('Side','옆면')+' · '+side;
     const rate=v.outward_w[bc.face],line=element('p',face+' · '+bc.kelvin+' K · '+

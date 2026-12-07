@@ -72,3 +72,11 @@ def test_version_3_keeps_its_code():
     v3 = dict(version=3, pending_temperatures=[dict(face="x", kelvin=300, reason="split", candidates=[])])
     assert cad_heat.run(v3, 2, 10, jobs=NoJobs())["code"] == "CAD_BOUNDARY_RESELECT"
     assert cad_heat.unresolved_refusal(v3) is None
+
+
+def test_the_mesh_route_refuses_an_unresolved_condition(monkeypatch):
+    from simcase.studio import cad_mesh
+    monkeypatch.setattr(cad_mesh.cad_replay, "replay", lambda *_, **__: pytest.fail("replayed"))
+    item = dict(face=P + "side/bottom", reason="deleted", candidates=[])
+    reply = cad_mesh.generate(doc([bc("bc1", 300, [], [item])]), 2, jobs=NoJobs())
+    assert reply["ok"] is False and reply["code"] == "CAD_UNRESOLVED" and reply["condition"] == "bc1"

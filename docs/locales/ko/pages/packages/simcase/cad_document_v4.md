@@ -139,6 +139,14 @@
   옆면의 두 반쪽처럼 여러 면일 수도 있습니다.
 - 한 면은 고정 온도 조건 하나에만 들 수 있습니다. 겹치면 `CAD_CONDITION_OVERLAP`으로 거부하고
   현재 모델을 유지합니다.
+- **선택한 면에 온도 하나.** 선택한 여러 면에 온도를 적용하는 것은 편집 작업 하나입니다.
+  - 선택한 면이 어느 조건에도 속하지 않으면 새 조건이 선택을 가집니다.
+  - 선택이 한 조건의 면과 같으면 그 조건이 새 값을 가집니다.
+  - 선택이 한 조건의 면과 조건 없는 면으로 이루어지면 그 조건을 선택까지 넓히고 값을 줍니다.
+  - 선택이 한 조건의 면 일부뿐이거나 두 조건에 걸치면 `CAD_CONDITION_OVERLAP`으로 거부합니다.
+    사용자는 조건 전체를 고치거나 먼저 그 조건에서 그 면들을 뺍니다.
+- **면 빼기.** 면을 조건에서 빼도 조건에 면이나 `unresolved` 항목이 남아 있으면 조건은
+  남습니다. 둘 다 없으면 조건을 지웁니다.
 - 작업기는 해석된 면을 기존의 이름 있는 경계 입력으로 바꿉니다:
   `prescribed_temperature[참조] = "<kelvin> K"`.
 - `unresolved`에는 `{"face", "reason", "candidates"}` 항목이 듭니다.
@@ -251,7 +259,7 @@ Studio는 **편집 작업**과 **문서 명령**을 나눕니다. 편집 작업�
 | 스키마·변환 | `workspace-cad-document.mjs`, 새 `workspace-cad-schema.mjs`, `tools/studio_cad/replay.rs`의 `Document`/`Command` 해석, `cad_replay.py` 입력 검사, `workspace-cad-heat-record.mjs` | 버전 4 읽기·검사·저장; 버전 1–3 올리기; 단위 변경; 작업면 기록; 문서 오류의 거부 코드 |
 | 명령·실행 취소 | `Model3dHistory`와 `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-history.mjs` | 사용자 동작마다 항목 하나, 이름, 리비전이 붙은 응답, 바이트까지 같은 실행 취소·다시 실행 |
 | 커널 면 추적 | `tools/studio_cad/faces.rs`와 새 작업기 모듈, 프로토콜 3 응답, `cad_mesh.py` 어댑터 | `sources`·`unresolved_sources`; 옆면 분할·병합과, 꼭짓점을 더하거나 빼는 윤곽 편집의 변경 기록; 커널 오류의 거부 코드 |
-| 선택·조건 | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, 새 `workspace-cad-selection.mjs`, `cad_heat.py` 조건 입력 | 여러 면 선택, 6절의 이전 규칙, 겹침 규칙, 영어·한국어 재선택, 메시·계산 전 차단 |
+| 선택·조건 | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, 새 `workspace-cad-selection.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs`, `cad_heat.py` 조건 입력과 `cad_mesh.generate` 첫머리의 미해결 확인 | 여러 면 선택, 6절의 이전 규칙, 겹침 규칙, 영어·한국어 재선택, 메시·계산 전 차단 |
 
 작업기 `replay.rs`에는 주인이 둘입니다. 스키마 갈래가 입력 형식과 명령 반복을 맡고, 면 추적
 갈래가 면 이름과 응답을 맡습니다. 나중에 착지하는 갈래가 먼저 착지한 갈래 위로 rebase합니다.

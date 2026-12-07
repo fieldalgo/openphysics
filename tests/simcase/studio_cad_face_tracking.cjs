@@ -10,9 +10,10 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_face_tracking_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
-let D,T,S,H;
+let D,T,S,H,V;
 test.before(async()=>{
  D=await import(STATIC+'workspace-cad-document.mjs');T=await import(STATIC+'workspace-cad-topology.mjs');
+ V=await import(STATIC+'workspace-cad-selection.mjs');
  S=await import(STATIC+'workspace-model3d-session.mjs');H=await import(STATIC+'workspace-model3d.mjs');
 });
 
@@ -45,6 +46,7 @@ const reopen=doc=>S.readModel3dSession(JSON.parse(S.writeModel3dSession(doc))).d
 /** One step: returns the next document; a step marked refused must throw or return null, keeping the document. */
 function apply(doc,step,ctx){
  const ref=label=>reference(doc,label);
+ if(doc.version===4){const next=applyV4(doc,step,ctx,ref);if(next!==undefined)return next;}
  const pendingIndex=k=>{const i=(doc.pending_temperatures||[]).findIndex(p=>p.kelvin===k);assert.ok(i>=0,`no pending ${k} K`);return i;};
  switch(step.op){
   case 'set_temperature':return D.setCadTemperature(doc,ref(step.face),step.kelvin);
@@ -88,17 +90,71 @@ function apply(doc,step,ctx){
  }
 }
 
+/** Version 4 operations (cad_document_v4.md section 6); undefined hands the step to apply. Every
+ * version 4 case keeps a history of the documents its successful steps produced (ctx.history). */
+function applyV4(doc,step,ctx,ref){
+ const condition=k=>{const c=doc.conditions.find(c=>c.kelvin===k);assert.ok(c,`no condition at ${k} K`);return c;};
+ switch(step.op){
+  case 'set_temperature':return V.applyTemperature(doc,[ref(step.face)],step.kelvin);
+  case 'set_temperature_faces':return V.applyTemperature(doc,step.faces.map(ref),step.kelvin);
+  case 'reselect':return V.resolveItem(doc,condition(step.kelvin).id,0,[ref(step.target)]);
+  case 'resolve':return V.resolveItem(doc,condition(step.kelvin).id,0,step.targets.map(ref));
+  case 'delete_condition':return V.deleteCondition(doc,condition(step.kelvin).id);
+  case 'synthetic_history':
+   return V.applyChangeRecord(doc,doc,step.changes.map(c=>({from:c.from.map(ref),to:c.to.map(ref)})));
+  case 'check_v4':checkV4(doc,step.conditions,step.blocked);return doc;
+  case 'undo_redo_check':{
+   // the last step is undone to the byte-identical document before it, then redone
+   const h=ctx.history,now=JSON.stringify(doc),before=h.items[h.at-1];assert.ok(before,'nothing to undo');
+   assert.equal(JSON.stringify(h.undo()),before);assert.equal(JSON.stringify(h.redo()),now);return doc;}
+  case 'check_fresh_ids':{
+   const split=doc.commands.find(c=>c.op==='split_side'&&c.line===step.line);
+   for(const id of split.children)assert.ok(!ctx.seen.has(id),`${id} was already used earlier in the document`);
+   return doc;}
+ }
+ return undefined;
+}
+
+/** Every ID and reference part a document's commands and conditions hold. */
+function idsOf(doc){
+ const ids=new Set();
+ (function walk(v){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')Object.values(v).forEach(walk);
+  else if(typeof v==='string')for(const part of v.split('/'))ids.add(part);})([doc.commands,doc.conditions||[]]);
+ return ids;
+}
+
+/** Conditions by value with faces and unresolved candidates as corpus labels; blocked is the code. */
+function checkV4(doc,expected,blocked){
+ const labelsOf=new Map();
+ const labels=['start','end',...doc.commands.find(c=>c.op==='sketch').lines.flatMap(l=>{
+  const s=doc.commands.find(c=>c.op==='split_side'&&c.line===l.id);return s?['half:'+l.id+':0','half:'+l.id+':1']:['side:'+l.id];})];
+ for(const l of labels)labelsOf.set(reference(doc,l),l);
+ const label=r=>{assert.ok(labelsOf.has(r),r+' is not a current face');return labelsOf.get(r);};
+ const shape=(list,name)=>list.map(c=>({kelvin:c.kelvin,faces:c.faces.map(name).sort(),
+  unresolved:c.unresolved.map(u=>({reason:u.reason,candidates:u.candidates.map(name).sort()}))})).sort((a,b)=>a.kelvin-b.kelvin);
+ assert.deepEqual(shape(doc.conditions,label),shape(expected,x=>x));
+ const why=V.meshBlock(doc);assert.equal(why?.code??null,blocked);
+}
+
 function run(start,steps,ctx){
  let doc=structuredClone(start);
+ const v4=start.version===4;
+ if(v4){ctx.history=new H.Model3dHistory(doc);ctx.seen=new Set();}
  for(const step of steps){
   if(step.refused!==undefined){
-   const before=structuredClone(doc);let result;
+   const before=structuredClone(doc),length=ctx.history?.items.length;let result;
    try{result=apply(doc,step,ctx);}catch(e){
     if(typeof step.refused==='string')assert.match(e.message,new RegExp(step.refused,'i'));
-    assert.deepEqual(doc,before,'a refused step changed the document');continue;}
+    if(step.code)assert.equal(e.code,step.code);
+    assert.deepEqual(doc,before,'a refused step changed the document');
+    if(v4)assert.equal(ctx.history.items.length,length,'a refused step was recorded');continue;}
    assert.equal(result,null,`${step.op} was not refused`);assert.deepEqual(doc,before);continue;
   }
+  const edit=!step.op.startsWith('check')&&step.op!=='undo_redo_check';
+  // ctx.seen: every ID of every document before the latest edit, for check_fresh_ids
+  if(v4&&edit)for(const id of idsOf(doc))ctx.seen.add(id);
   doc=apply(doc,step,ctx);assert.ok(doc,`${step.op} returned nothing`);
+  if(v4&&edit)ctx.history.record(doc);
  }
  return doc;
 }
@@ -168,6 +224,8 @@ for(const c of CORPUS.cases){
   const doc=run(start,c.steps,ctx);
   for(const check of ctx.checks)assert.deepEqual(sortPending(geometricState(check.at,{geometry:c.expect?.geometry??c.expect_one_of[0].geometry}).pending),sortPending(check.pending));
   if(expect.document_equals_start)assert.deepEqual(doc,start);
+  if(expect.v4_conditions)checkV4(doc,expect.v4_conditions,expect.blocked);
+  if(expect.history_length!==undefined)assert.equal(ctx.history.items.length,expect.history_length);
   if(expect.runs_equal)assert.ok(ctx.runsChecked);
   if(expect.v3_fixed){
    assert.deepEqual(Object.fromEntries((doc.fixed_temperatures||[]).map(f=>[f.face,f.kelvin])),

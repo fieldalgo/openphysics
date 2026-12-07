@@ -96,3 +96,57 @@ def test_b1_heat_endpoint_refuses_pending_before_meshing(monkeypatch):
     reply = TestClient(app).post("/api/model3d/cad/heat",
                                  json={"doc": split_pending(), "h_mm": 2, "conductivity": 10}).json()
     assert reply["ok"] is False and reply["code"] == case["expect"]["heat_code"]
+
+
+def case(cid):
+    return next(c for c in CORPUS["cases"] if c["id"] == cid)
+
+
+def unresolved_v4(reason):
+    """B3's document: the bottom 300 K condition unresolved with the given reason; top 320 K resolved."""
+    doc = copy.deepcopy(CORPUS["fixtures"][case("B3")["start"]])
+    item = doc["conditions"][0]["unresolved"][0]
+    item["reason"] = reason
+    if reason == "deleted":
+        item["candidates"] = []
+    elif reason == "merge":
+        item["candidates"] = item["candidates"][:1]
+    return doc
+
+
+@pytest.mark.parametrize("reason", case("B3")["expect"]["reasons"])
+def test_b3_any_unresolved_condition_refuses_meshing_and_solving(monkeypatch, reason):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import app, cad_replay
+
+    monkeypatch.setattr(cad_replay, "replay", lambda *a, **k: pytest.fail("an unresolved document reached the worker"))
+    expect, doc = case("B3")["expect"], unresolved_v4(reason)
+    condition = doc["conditions"][0]
+    client = TestClient(app)
+    heat = client.post("/api/model3d/cad/heat", json={"doc": doc, "h_mm": 2, "conductivity": 10}).json()
+    mesh = client.post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": 2}).json()
+    for reply, code in ((heat, expect["heat_code"]), (mesh, expect["mesh_code"])):
+        assert reply["ok"] is False and reply["code"] == code
+        assert reply["condition"] == condition["id"] and reply["face"] == condition["unresolved"][0]["face"]
+        assert condition["id"] in reply["refused"] and condition["unresolved"][0]["face"] in reply["refused"]
+
+
+def test_b4_recompute_from_the_current_unresolved_model_is_refused(monkeypatch):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import app, cad_heat, cad_mesh
+
+    monkeypatch.setattr(cad_mesh, "generate", lambda *a, **k: pytest.fail("the unresolved model reached the mesher"))
+    expect = case("B4")["expect"]
+    current = copy.deepcopy(CORPUS["fixtures"][case("B4")["start"]])
+    reply = TestClient(app).post("/api/model3d/cad/heat", json={"doc": current, "h_mm": 2, "conductivity": 10}).json()
+    assert reply["ok"] is False and reply["code"] == expect["heat_code"]
+    # A saved run's own document (O6's runs embed plate_caps: start 300 K, end 320 K) passes the same
+    # check; Studio recomputes a saved run with that document, not the current model.
+    saved = copy.deepcopy(CORPUS["fixtures"]["plate"])
+    prefix = "body1/extrude1/sketch1/"
+    saved["version"] = 2
+    saved["fixed_temperatures"] = [{"face": prefix + "start", "kelvin": 300}, {"face": prefix + "end", "kelvin": 320}]
+    assert expect["saved_runs_from"] == "plate_caps"
+    assert cad_heat.unresolved_refusal(saved) is None and cad_heat._precheck(saved) is None

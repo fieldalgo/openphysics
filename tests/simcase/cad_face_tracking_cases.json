@@ -43,6 +43,86 @@
     {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}
    ]
   },
+  "plate_v4": {
+   "format": "openphysics-cad",
+   "version": 4,
+   "name": "Acceptance plate",
+   "unit": "mm",
+   "next_id": 2,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [0.4, -0.2]},
+      {"id": "b", "xy": [17.2, 0.9]},
+      {"id": "c", "xy": [18.1, 8.3]},
+      {"id": "d", "xy": [-0.6, 9.1]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "right", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "left", "start": "d", "end": "a"}
+     ],
+     "constraints": [
+      {"id": "origin", "kind": "origin", "point": "a"},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-right", "kind": "vertical", "line": "right"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-left", "kind": "vertical", "line": "left"},
+      {"id": "width", "kind": "length", "line": "bottom", "value": 20},
+      {"id": "height", "kind": "length", "line": "right", "value": 10}
+     ]
+    },
+    {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}
+   ],
+   "conditions": []
+  },
+  "plate_v4_split_unresolved": {
+   "format": "openphysics-cad",
+   "version": 4,
+   "name": "Acceptance plate",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [0.4, -0.2]},
+      {"id": "b", "xy": [17.2, 0.9]},
+      {"id": "c", "xy": [18.1, 8.3]},
+      {"id": "d", "xy": [-0.6, 9.1]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "right", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "left", "start": "d", "end": "a"}
+     ],
+     "constraints": [
+      {"id": "origin", "kind": "origin", "point": "a"},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-right", "kind": "vertical", "line": "right"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-left", "kind": "vertical", "line": "left"},
+      {"id": "width", "kind": "length", "line": "bottom", "value": 20},
+      {"id": "height", "kind": "length", "line": "right", "value": 10}
+     ]
+    },
+    {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5},
+    {"op": "split_side", "id": "split2", "line": "bottom", "children": ["part3", "part4"]}
+   ],
+   "conditions": [
+    {"id": "bc5", "kind": "fixed_temperature", "kelvin": 300, "faces": [], "unresolved": [{"face": "body1/extrude1/sketch1/side/bottom", "reason": "split", "candidates": ["body1/extrude1/sketch1/side/part3", "body1/extrude1/sketch1/side/part4"]}]},
+    {"id": "bc6", "kind": "fixed_temperature", "kelvin": 320, "faces": ["body1/extrude1/sketch1/side/top"], "unresolved": []}
+   ]
+  },
   "plate_m": {
    "format": "openphysics-cad",
    "version": 1,
@@ -164,6 +244,10 @@
   "plate_split_resolved": {
    "from": "plate_split_pending",
    "steps": [{"op": "reselect", "kelvin": 300, "target": "half:bottom:1"}]
+  },
+  "plate_v4_sides": {
+   "from": "plate_v4",
+   "steps": [{"op": "set_temperature", "face": "side:bottom", "kelvin": 300}, {"op": "set_temperature", "face": "side:top", "kelvin": 320}]
   }
  },
  "geometries": {
@@ -576,11 +660,17 @@
   {
    "id": "T15",
    "criteria": [2, 3, 4],
-   "status": "registered",
-   "blocked_on": "v4 condition editing (tracks A/C)",
+   "status": "wired",
    "contract_dependent": true,
    "title": "Deleting a condition that has unresolved items is always allowed and removes them",
-   "expect_text": "After T5's deletion the user deletes the condition: no unresolved item remains, no face carries its value, meshing is allowed if no other condition is unresolved; undo restores the condition with its unresolved item byte for byte."
+   "expect_text": "After T5's deletion the user deletes the condition: no unresolved item remains, no face carries its value, meshing is allowed if no other condition is unresolved; undo restores the condition with its unresolved item byte for byte.",
+   "needs_worker": false,
+   "start": "plate_v4_sides",
+   "steps": [{"op": "synthetic_history", "changes": [{"from": ["side:bottom"], "to": []}]}, {"op": "check_v4", "conditions": [{"kelvin": 300, "faces": [], "unresolved": [{"reason": "deleted", "candidates": []}]}, {"kelvin": 320, "faces": ["side:top"], "unresolved": []}], "blocked": "CAD_UNRESOLVED"}, {"op": "delete_condition", "kelvin": 300}, {"op": "undo_redo_check"}],
+   "expect": {
+    "v4_conditions": [{"kelvin": 320, "faces": ["side:top"], "unresolved": []}],
+    "blocked": null
+   }
   },
   {
    "id": "C1",
@@ -680,20 +770,34 @@
   {
    "id": "C5",
    "criteria": [3],
-   "status": "registered",
-   "blocked_on": "v4 multi-face conditions (track A)",
+   "status": "wired",
    "contract_dependent": true,
    "title": "One condition covering both halves keeps its value on the merged side without asking",
-   "expect_text": "Split bottom; one condition of 300 K with faces {half:bottom:0, half:bottom:1}; merge. The condition has faces {side:bottom} and no unresolved item (contract rule 3); meshing allowed. Two separate conditions are C2, one conditioned half is C3: both ask."
+   "expect_text": "Split bottom; one condition of 300 K with faces {half:bottom:0, half:bottom:1}; merge. The condition has faces {side:bottom} and no unresolved item (contract rule 3); meshing allowed. Two separate conditions are C2, one conditioned half is C3: both ask.",
+   "needs_worker": false,
+   "start": "plate_v4",
+   "steps": [{"op": "split", "face": "side:bottom"}, {"op": "set_temperature_faces", "faces": ["half:bottom:0", "half:bottom:1"], "kelvin": 300}, {"op": "merge", "face": "half:bottom:0"}],
+   "expect": {
+    "v4_conditions": [{"kelvin": 300, "faces": ["side:bottom"], "unresolved": []}],
+    "blocked": null
+   }
   },
   {
    "id": "C6",
    "criteria": [3, 5],
-   "status": "registered",
-   "blocked_on": "v4 conditions (track A)",
+   "status": "wired",
    "contract_dependent": true,
    "title": "A face in two fixed-temperature conditions is refused",
-   "expect_text": "Adding side:bottom to a second condition, or resolving an unresolved item onto a face that already belongs to another condition, is refused with CAD_CONDITION_OVERLAP; document, history and selection are unchanged."
+   "expect_text": "Adding side:bottom to a second condition, or resolving an unresolved item onto a face that already belongs to another condition, is refused with CAD_CONDITION_OVERLAP; document, history and selection are unchanged.",
+   "needs_worker": false,
+   "start": "plate_v4_sides",
+   "steps": [{"op": "set_temperature_faces", "faces": ["side:top", "side:bottom", "side:right"], "kelvin": 320, "refused": "belongs to condition", "code": "CAD_CONDITION_OVERLAP"}, {"op": "set_temperature_faces", "faces": ["side:bottom", "side:top"], "kelvin": 310, "refused": "belongs to condition", "code": "CAD_CONDITION_OVERLAP"}, {"op": "synthetic_history", "changes": [{"from": ["side:top"], "to": []}]}, {"op": "resolve", "kelvin": 320, "targets": ["side:bottom"], "refused": "belongs to condition", "code": "CAD_CONDITION_OVERLAP"}],
+   "expect": {
+    "v4_conditions": [{"kelvin": 300, "faces": ["side:bottom"], "unresolved": []}, {"kelvin": 320, "faces": [], "unresolved": [{"reason": "deleted", "candidates": []}]}],
+    "blocked": "CAD_UNRESOLVED",
+    "history_length": 2
+   },
+   "wired_scope": "Document, code and history (a refused step records nothing). The selection half is UI state, checked with U4."
   },
   {
    "id": "B1",
@@ -718,20 +822,34 @@
   {
    "id": "B3",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": "stage 2 required-condition model (track 0)",
+   "status": "wired",
    "contract_dependent": true,
    "title": "A required condition that is unresolved for another reason (for example a deleted face) blocks meshing and solving, and Run names the condition",
-   "expect_text": "Every fixed_temperature condition is required (contract section 6). An unresolved item of any reason (split, merge, deleted) refuses meshing and solving with CAD_UNRESOLVED; the message names the condition and its last face."
+   "expect_text": "Every fixed_temperature condition is required (contract section 6). An unresolved item of any reason (split, merge, deleted) refuses meshing and solving with CAD_UNRESOLVED; the message names the condition and its last face.",
+   "needs_worker": false,
+   "start": "plate_v4_split_unresolved",
+   "steps": [],
+   "expect": {
+    "heat_code": "CAD_UNRESOLVED",
+    "mesh_code": "CAD_UNRESOLVED",
+    "reasons": ["split", "merge", "deleted"]
+   }
   },
   {
    "id": "B4",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": "v4 recompute route (tracks A/C)",
+   "status": "wired",
    "contract_dependent": true,
    "title": "Recomputing a saved run from a current model with an unresolved condition is refused",
-   "expect_text": "With O6's saved runs and the current model made unresolved by a split, recompute from the current model is refused with CAD_UNRESOLVED and no run is replaced. Recompute of a saved run from its own embedded document is unaffected."
+   "expect_text": "With O6's saved runs and the current model made unresolved by a split, recompute from the current model is refused with CAD_UNRESOLVED and no run is replaced. Recompute of a saved run from its own embedded document is unaffected.",
+   "needs_worker": false,
+   "start": "plate_v4_split_unresolved",
+   "steps": [],
+   "expect": {
+    "heat_code": "CAD_UNRESOLVED",
+    "saved_runs_from": "plate_caps"
+   },
+   "wired_scope": "The server half: the heat route refuses the current model before meshing, and a saved run's own document passes the same check. Studio sends a saved run's recompute with its embedded document (workspace-cad-heat.mjs)."
   },
   {
    "id": "A1",
@@ -951,11 +1069,17 @@
   {
    "id": "A14",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": "v4 next_id (track A)",
+   "status": "wired",
    "contract_dependent": true,
    "title": "IDs are never reused: A5's sequence gives the new split children fresh IDs",
-   "expect_text": "Run A5's steps in v4: the right split's children have IDs never used before in the document (next_id), so no old reference, unresolved face or saved run names them; the 300 K item stays unresolved with candidate side:bottom."
+   "expect_text": "Run A5's steps in v4: the right split's children have IDs never used before in the document (next_id), so no old reference, unresolved face or saved run names them; the 300 K item stays unresolved with candidate side:bottom.",
+   "needs_worker": false,
+   "start": "plate_v4",
+   "steps": [{"op": "split", "face": "side:bottom"}, {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 300}, {"op": "merge", "face": "half:bottom:0"}, {"op": "split", "face": "side:right"}, {"op": "check_fresh_ids", "line": "right"}],
+   "expect": {
+    "v4_conditions": [{"kelvin": 300, "faces": [], "unresolved": [{"reason": "merge", "candidates": ["side:bottom"]}]}],
+    "blocked": "CAD_UNRESOLVED"
+   }
   },
   {
    "id": "U1",
