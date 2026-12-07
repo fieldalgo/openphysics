@@ -4,7 +4,7 @@
 """``joule.steady3d`` with ``iteration.method: "newton"`` against its pre-registration (simcase level).
 
 Pre-registration: openphysics-lab ``notes/joule3d-temperature-conductivity-newton-2026-12-07/README.md``
-(ae302a2), written after F's Picard results were seen. Gates here, on F's documents
+(ae302a2), written after the Picard validation results were seen. Gates here, on the Picard validation's documents
 (``test_joule_steady3d_temperature.py``):
 - N-P: Newton and Picard (both temperature_tolerance 1e-9 K, relative_tolerance 1e-12) on the same mesh agree
   to 1e-7 K: G-K1 at h = 0.3125 mm on the extrude route (also G-2D's 3D side) and on the meshloom route, G-K3
@@ -17,8 +17,8 @@ Pre-registration: openphysics-lab ``notes/joule3d-temperature-conductivity-newto
 - N-alpha0: alpha = 0 equals the constant conductivity (1e-12) in at most 2 states;
 - D-N3: ``iteration.method`` takes "picard" or "newton"; Newton refuses an authored relaxation_factor; a
   Newton summary adds ``iteration_method``, a Picard one is unchanged.
-Report only (not gates): N-K, F's analytic gates measured with Newton. Newton solves the same discrete
-equations, so its accuracy is inherited from the Picard results through N-P, F's verdicts included (the
+Report only (not gates): N-K, the Picard validation's analytic gates measured with Newton. Newton solves the
+same discrete equations, so its accuracy is inherited from the Picard results through N-P, the Picard verdicts included (the
 meshloom first orders and G-K3 stay failed); N-S, strong feedback (V x 2, x 3).
 """
 
@@ -142,7 +142,7 @@ def test_nalpha0_equals_the_constant_conductivity_in_two_states():
         assert np.max(np.abs(np.asarray(x) - np.asarray(y))) <= 1e-12*np.max(np.abs(np.asarray(y)))
 
 
-# -- report only: N-K (F's analytic gates measured with Newton) and N-S (strong feedback) --------------
+# -- report only: N-K (the Picard validation's analytic gates) and N-S (strong feedback) --------------
 
 def test_nk_report(record_property):
     sigma = lambda phi: S0/(1 + ALPHA*theta_k(phi))                       # noqa: E731

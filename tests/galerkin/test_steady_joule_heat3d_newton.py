@@ -3,7 +3,7 @@
 """galerkin.steady_joule_heat3d ``method="newton"`` against its pre-registration.
 
 Pre-registration: openphysics-lab ``notes/joule3d-temperature-conductivity-newton-2026-12-07/README.md``
-(ae302a2), written after F's Picard results were seen (stated there); its thresholds come from the 2D Newton
+(ae302a2), written after the Picard validation results were seen (stated there); its thresholds come from the 2D Newton
 contract (``temperature_joule_heating``) and the 2D nonlinear magnetostatics criterion 3. Gates run here at
 engine level: N-J (element and assembled Jacobians against central differences, 1e-7), N-Q (order >= 1.8 on
 the last three undamped states above the fixed floor 1e3*2.2e-16, with e_i = max|H(T_i) - T_i| / max|T_i|;
