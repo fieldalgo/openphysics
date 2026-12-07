@@ -1042,6 +1042,28 @@
    "sign": {"outward_radiative_heat_rate_per_depth": {"en": "Net surface radiation to the surroundings, the integral of emissivity sigma (T^4 - ambient_temperature^4) phi; positive leaves the body.", "ko": "주변으로의 알짜 표면 복사, emissivity sigma (T^4 - ambient_temperature^4) phi의 적분. 양수는 물체를 떠남."}},
    "description": {"en": "Nodal radiative heat rate per metre of depth (output).", "ko": "깊이 1 m당 절점 복사 열 흐름률(출력)."}
   },
+  "radiosity": {
+   "dimension": {"M": 1, "T": -3},
+   "unit": "W/m^2",
+   "menu": ["W/m^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Radiosity of an enclosure surface patch: the radiation leaving it per area, emitted plus reflected (output).", "ko": "밀폐 표면 조각의 radiosity: 단위 면적당 떠나는 복사(방출 + 반사)(출력)."}
+  },
+  "view_factor": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "fraction",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Diffuse view factor F_ij: the fraction of the radiation leaving patch i that reaches patch j directly (output).", "ko": "확산 시야 인자 F_ij: 조각 i를 떠난 복사 중 조각 j에 바로 닿는 비율(출력)."}
+  },
   "prescribed_heat_rate": {
    "dimension": {"M": 1, "L": 2, "T": -3},
    "unit": "W",

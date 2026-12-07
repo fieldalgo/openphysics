@@ -1192,7 +1192,8 @@ CANONICAL_ADDED = {"capacitance_per_length": "F/m", "inductance_per_length": "H/
 # Output rows of 4.8 with no menu ("—"): the canonical unit only.
 OUTPUT_ONLY = {"mass_normalized_displacement": "1/kg^(1/2)", "node_coordinates": "m", "stored_heat": "J", "stored_heat_per_depth": "J/m", "heat_storage_rate": "W",
                "heat_storage_rate_per_depth": "W/m", "contact_heat_rate": "W", "radiative_heat_rate": "W", "natural_convective_heat_rate": "W", "natural_convective_heat_rate_per_depth": "W/m",
-               "radiative_heat_rate_per_depth": "W/m", "thermal_energy_functional": "J K",
+               "radiative_heat_rate_per_depth": "W/m", "radiosity": "W/m^2", "view_factor": "1",
+               "thermal_energy_functional": "J K",
                "thermal_energy_functional_per_depth": "J K/m", "thermal_diffusivity": "m^2/s",
                "conductance_per_depth": "S/m", "permittivity": "F/m", "charge": "C", "charge_per_depth": "C/m",
                "capacitance": "F", "capacitance_per_depth": "F/m", "stored_energy": "J", "stored_energy_per_depth": "J/m",
@@ -1588,7 +1589,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # refsol.buckling adds second_moment_of_area, cross_section_area, shear_correction_factor, load_ratio and the
     # outputs critical_force, critical_force_per_length, plate_buckling_coefficient, half_wave_count: 311 and 450
     # until then.
-    assert len(units._ENTRIES) == 319 and len(names) == 458
+    # Enclosure radiation adds radiosity and view_factor (output only): 319 and 458 until then.
+    assert len(units._ENTRIES) == 321 and len(names) == 460
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
