@@ -13,7 +13,8 @@ _anand), whose constitutive integration is checked independently by test_creep.p
 test_creep_anand.py. Reference values at each 3D element come from material points at the element's
 centroid radius driven by the 1D strain there.
 
-None of the B2 criteria is met as registered; their tests are in test_creep3d_unmet.py, and this module
+None of the B2 criteria is met as registered; their tests are in f41b1db and 9499bd2 (outside the landing),
+and this module
 holds the mesh, the 3D runs and the 1D reference they share. Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
 observed order >= 0.9 and relative L2 error <= 2e-2 at nr = 32; the elastic 1D solve against
 Timoshenko's closed form <= 1e-8; the 1D solution with 200 and 400 elements within 1e-6.
