@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`, `physmat`: **permanent magnets and the magnetic force and moment.** `solve_magnetostatics(..., permanent_magnet={region: (remanent_flux_density, recoil_relative_permeability)})` adds linear magnets `B = mu0 mu_rec H + B_r` (P1 and P2, planar and axisymmetric). `magnetic_force(result, *, body, thickness, moment_origin=None)` returns the force on a body, and the planar z moment, from the shell (virtual-work) integral of the Maxwell stress. The shell is a vacuum layer of the given thickness around the body. The moment is the exact derivative of the discrete energy. Measured against the closed forms (a wire pair with images, a magnetized cylinder alone, in a uniform field and over an ideal iron plane, a magnetized sphere alone and over an iron plane), the force, moment and energy converge at order 2.0 with finest errors of 4e-5 to 6e-4, and finite-difference virtual work matches the shell force and moment to 1e-6. `physmat` registers `remanent_flux_density`, `recoil_relative_permeability` and `moment_per_depth`. [2D magnetostatics](docs/packages/galerkin/magnetostatics.md#permanent-magnets-and-magnetic-force).
+
+## 한국어
+
+- `galerkin`, `physmat`: **영구 자석과 자기력·모멘트.** `solve_magnetostatics(..., permanent_magnet={region: (remanent_flux_density, recoil_relative_permeability)})`가 선형 자석 `B = mu0 mu_rec H + B_r`를 더합니다(P1과 P2, 평면과 축대칭). `magnetic_force(result, *, body, thickness, moment_origin=None)`는 물체가 받는 힘과 평면 z 모멘트를 Maxwell 응력의 껍질(가상일) 적분으로 돌려줍니다. 껍질은 물체 둘레의 주어진 두께의 진공 층입니다. 모멘트는 이산 에너지의 정확한 도함수입니다. 닫힌 해(영상이 있는 도선 쌍, 홀로 있거나 균일 장 속에 있거나 이상적인 철 판 위에 있는 자화 원통, 홀로 있거나 철 판 위에 있는 자화 구)와 비교하면 힘, 모멘트, 에너지가 차수 2.0으로 수렴하고 가장 고운 오차는 4e-5에서 6e-4입니다. 유한차분 가상일은 껍질 힘·모멘트와 1e-6 안에서 일치합니다. `physmat`은 `remanent_flux_density`, `recoil_relative_permeability`, `moment_per_depth`를 등록합니다. [2D 정자기](packages/galerkin/magnetostatics.md#영구-자석과-자기력).
