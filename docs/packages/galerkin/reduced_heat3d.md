@@ -124,5 +124,14 @@ the same mesh.
   | R3f | 9801 | 28 | 7.6 s | 0.54 ms | 331 ms | 618 |
 
   The online time grows by a factor of 1.47 from R3 to R3f (prediction ≤ 2).
+- **Independent comparison (pyMOR, stored).** pyMOR 2026.1.1 evaluated the same bound from the handed
+  operators, reference parameter, test parameters and basis, without the engine's values
+  (`tests/galerkin/reference_values/pymor/reduced_heat3d_bounds.json`).
+  `tests/galerkin/test_crosscheck_pymor_reduced_heat3d.py` rebuilds the basis and test parameters with
+  product code, checks their SHA-256 against the record, and compares at R1 N = 1, 2, R2 N = 1 to 16
+  and R3 N = 1 to 32. The thresholds per level, `max(1e-8, 10 ×` the engine's rounding floor`)`, were
+  fixed before the values; R1 at N = 2 is rounding only and is checked absolutely (both ≤ 1e-10).
+  Largest differences: 4.5e-13 (R1), 3.8e-14 (R2), 4.3e-12 (R3, N ≤ 16) and 9.0e-10 (R3, N = 32,
+  threshold 1.3e-8).
 - **Test runtime.** R1, R3, the properties and the refusals take about 6 s; the speed report is in the
   slow job (about 15 s).
