@@ -1897,6 +1897,29 @@
    "places": ["result"],
    "description": {"en": "Fraction of the Newton step taken by a line search (output).", "ko": "선 탐색이 취한 Newton 단계의 비율(출력)."}
   },
+  "remanent_flux_density": {
+   "dimension": {"M": 1, "T": -2, "I": -1},
+   "unit": "T",
+   "menu": ["mT", "T"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["document", "api"],
+   "symbols": ["B_r"],
+   "description": {"en": "Remanent flux density B_r of a linear permanent magnet, B = mu0 mu_rec H + B_r.", "ko": "선형 영구 자석의 잔류 자속 밀도 B_r, B = mu0 mu_rec H + B_r."}
+  },
+  "recoil_relative_permeability": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Recoil relative permeability mu_rec of a linear permanent magnet.", "ko": "선형 영구 자석의 반동 비투자율 mu_rec."}
+  },
   "magnetic_energy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
    "unit": "J",
