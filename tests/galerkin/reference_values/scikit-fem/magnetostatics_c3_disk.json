@@ -1,0 +1,466 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnetostatics_c3_disk",
+ "physics": "magnetostatics.axisymmetric A_phi: the C3 ring above a mu_r = 1000 disc r <= 5 mm, z in [-3, -1.5] mm; one-turn inductance L",
+ "comparison": "different-discretization",
+ "role": "report-only code-to-code reference: an independent scikit-fem solve on its own structured meshes, P1 and P2 series of five nested levels; L_reference is the P2 Richardson value from the last three levels, e_last_two its self uncertainty",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "hash-pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "unknown": "A_phi itself (A_phi = 0 on every axis DOF)",
+    "form": "nu [(dA/dr + A/r)(dv/dr + v/r) + dA/dz dv/dz] r, load J v r",
+    "nu": "1/(mu0 mu_r) per element, mu0 = scipy.constants.mu_0",
+    "quadrature": "Gauss order 2p + 2 on triangles (interior points)",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU) on the free DOFs",
+    "inductance": "flux linkage int A_j J_i and energy a(A_i, A_j), both stored",
+    "Richardson": "observed order p from the last three levels, L_R = L_5 + (L_5 - L_4)/(2^p - 1); e_last_two = |L_5 - L_4|"
+   },
+   "discretization": {
+    "kind": "Lagrange triangles P1 (ElementTriP1) and P2 (ElementTriP2) on structured tensor-product triangulations; every conductor and material edge is a mesh line",
+    "mesh": "graded base grid (cell h_fine at each conductor/material edge growing by 0.25 x distance to h_max), every base cell split into 2^k equal parts at level k = 0..4 (nested, cell size halves)",
+    "base_P1": {
+     "h_fine": 0.0001,
+     "h_max": 0.002,
+     "growth": 0.25
+    },
+    "base_P2": {
+     "h_fine": 0.0002,
+     "h_max": 0.004,
+     "growth": 0.25
+    },
+    "dofs_P1": [
+     2714,
+     10647,
+     42173,
+     167865,
+     669809
+    ],
+    "dofs_P2": [
+     5063,
+     19965,
+     79289,
+     316017,
+     1261793
+    ]
+   },
+   "arrays": [
+    "cell_min_m_*",
+    "L_*",
+    "e_last_two_*",
+    "observed_order_*"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "own meshes and assembly; no openphysics package imported or read"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "e6f48426198487848af3dc183b6d14b5d10e6ca13425bf402031a6fe2a1fb642",
+  "command": "python generate.py --case c3_disk --out OUTPUT.json; python make_record.py OUTPUT.json RECORD.json",
+  "product_commit": "ece2f7f4635cb64af4b3b1086c9093606bd2ebfa",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T17:44:24Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 324.2,
+  "peak_rss_mb": 7813.2,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from per-level wall time",
+   "BLAS thread count"
+  ],
+  "per_level_s_P1": [
+   0.05,
+   0.17,
+   0.86,
+   4.64,
+   28.01
+  ],
+  "per_level_s_P2": [
+   0.06,
+   0.33,
+   2.42,
+   24.77,
+   262.93
+  ]
+ },
+ "inputs": {
+  "case": "C3 (ii)",
+  "coordinates": "axisymmetric (r, z), full revolution",
+  "domain_m": {
+   "x0": 0.0,
+   "x1": 0.02,
+   "y0": -0.02,
+   "y1": 0.02
+  },
+  "conductors_m": [
+   {
+    "x0": 0.002,
+    "x1": 0.003,
+    "y0": -0.0005,
+    "y1": 0.0005
+   }
+  ],
+  "conductor_current_A": 1.0,
+  "current_distribution": "uniform over each conductor cross-section",
+  "magnetic_regions_m_mu_r": [
+   [
+    {
+     "x0": 0.0,
+     "x1": 0.005,
+     "y0": -0.003,
+     "y1": -0.0015
+    },
+    1000.0
+   ]
+  ],
+  "mu_r_elsewhere": 1.0,
+  "mu0": "scipy.constants.mu_0",
+  "dirichlet_A_zero": [
+   "right",
+   "bottom",
+   "top",
+   "axis r = 0"
+  ],
+  "rect_order": "[x0, x1, y0, y1] (r and z for axisymmetric)",
+  "inductance": "flux linkage L_ij = int A_j J_i/(I_i I_j) x 2 pi"
+ },
+ "matched": [
+  "pre-registered geometry, mu_r, boundary conditions and 1 A uniform conductor currents",
+  "mu0 = scipy.constants.mu_0",
+  "flux-linkage inductance definition (energy definition stored alongside)"
+ ],
+ "not_matched": [
+  "discretization: scikit-fem P1/P2 on structured graded meshes against the product's own meshes and elements",
+  "linear solver"
+ ],
+ "reference_self_check": [
+  "flux-linkage and energy definitions agree to 9.8e-12 relative at every level",
+  "matrix asymmetry at most 0.0e+00 relative; solve residual at most 3.6e-11",
+  "same code on the pre-registered planar coax P1 (a = 1, b = 3 mm, polygonal circles): P1 order 2.00, Richardson error 3.0e-8 (i) and 1.2e-7 (ii, core mu_r = 50); P2 order about 3, error below 4e-9"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for bitwise determinism"
+ ],
+ "values": [
+  {
+   "name": "cell_min_m_P1",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    0.00010232118216632396,
+    5.116059108316198e-05,
+    2.5580295541580665e-05,
+    1.2790147770789899e-05,
+    6.395073885394516e-06
+   ]
+  },
+  {
+   "name": "L_P1",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    1,
+    1
+   ],
+   "data": [
+    [
+     [
+      6.4514967607937265e-09
+     ]
+    ],
+    [
+     [
+      6.488621493374928e-09
+     ]
+    ],
+    [
+     [
+      6.498110556462457e-09
+     ]
+    ],
+    [
+     [
+      6.500523442652098e-09
+     ]
+    ],
+    [
+     [
+      6.501139873693875e-09
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_energy_P1",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    1,
+    1
+   ],
+   "data": [
+    [
+     [
+      6.451496760793711e-09
+     ]
+    ],
+    [
+     [
+      6.488621493374819e-09
+     ]
+    ],
+    [
+     [
+      6.498110556462227e-09
+     ]
+    ],
+    [
+     [
+      6.500523442651844e-09
+     ]
+    ],
+    [
+     [
+      6.501139873691722e-09
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_extrapolated_P1",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    1
+   ],
+   "data": [
+    [
+     6.501351394270784e-09
+    ]
+   ]
+  },
+  {
+   "name": "e_last_two_P1",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    1
+   ],
+   "data": [
+    [
+     6.164310417776953e-13
+    ]
+   ]
+  },
+  {
+   "name": "observed_order_P1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    1
+   ],
+   "data": [
+    [
+     1.9687484495485783
+    ]
+   ]
+  },
+  {
+   "name": "cell_min_m_P2",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    0.0001973261998150231,
+    9.866309990751144e-05,
+    4.933154995375561e-05,
+    2.4665774976877696e-05,
+    1.233288748843874e-05
+   ]
+  },
+  {
+   "name": "L_P2",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    1,
+    1
+   ],
+   "data": [
+    [
+     [
+      6.500159373290023e-09
+     ]
+    ],
+    [
+     [
+      6.501140766239128e-09
+     ]
+    ],
+    [
+     [
+      6.501290316076602e-09
+     ]
+    ],
+    [
+     [
+      6.501331630731969e-09
+     ]
+    ],
+    [
+     [
+      6.501346711041477e-09
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_energy_P2",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    1,
+    1
+   ],
+   "data": [
+    [
+     [
+      6.500159373289984e-09
+     ]
+    ],
+    [
+     [
+      6.5011407662388756e-09
+     ]
+    ],
+    [
+     [
+      6.501290316074825e-09
+     ]
+    ],
+    [
+     [
+      6.501331630720691e-09
+     ]
+    ],
+    [
+     [
+      6.501346710978065e-09
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_extrapolated_P2",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    1
+   ],
+   "data": [
+    [
+     6.501355379667563e-09
+    ]
+   ]
+  },
+  {
+   "name": "e_last_two_P2",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    1
+   ],
+   "data": [
+    [
+     1.508030950799902e-14
+    ]
+   ]
+  },
+  {
+   "name": "observed_order_P2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    1
+   ],
+   "data": [
+    [
+     1.453987594559489
+    ]
+   ]
+  },
+  {
+   "name": "L_reference",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    1
+   ],
+   "data": [
+    [
+     6.501355379667563e-09
+    ]
+   ]
+  }
+ ],
+ "values_sha256": "1dbf414640e440c01b7cca9bb738536a6c656b3945dabc20e8228bf2592e4f01",
+ "content_sha256": "f1f2b0ea773ad35f145b8053e1563ca3ea996bd0f5aa9074e9f2fdcefbc31906",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_magnetostatics.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only per-level wall time was recorded; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
