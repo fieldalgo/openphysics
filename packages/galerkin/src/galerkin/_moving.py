@@ -184,7 +184,7 @@ def solve_steady_heat_moving(mesh: Mesh, motion: MeshMotion, *, thermal_conducti
 
 
 def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivity, prescribed_temperature,
-                                heat_source_density=None, direct_solve):
+                                heat_source_density=None, inward_heat_flux=None, convection=None, direct_solve):
     """``thermal3d.solve_steady_heat_3d`` on X0 + t W with the derivative with respect to ``motion.t``.
 
     Internal: reached through ``motion=``. The ordinary solve on the moved Mesh3D gives the
@@ -192,9 +192,16 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     coordinates attaches the derivative, on the increment over each component's first
     Dirichlet value: u = u0 + K(t)^-1 (b(t) - K(t) u0), T = u + offset. The barycentric
     gradients are the cofactor rows (e2 x e3, e3 x e1, e1 x e2) / det, the volume det / 6. ``direct_solve``
-    is thermal3d's steady solve with the direct solve at every size, which thermal3d hands over."""
+    is thermal3d's steady solve with the direct solve at every size, which thermal3d hands over.
+
+    ``inward_heat_flux`` ({tag: W/m^2}) and ``convection`` ({tag: (h, ambient)}) are NumPy constants per
+    exterior face tag. Their terms are assembled from the live triangles: the area A(t) = |e1 x e2| / 2,
+    the flux load q A / 3 per node, the Robin matrix h A / 12 (1 + delta_ij) and the ambient load
+    h T_ambient A / 3; a component held only by convection takes its ambient as reference, as the
+    ordinary solve does."""
     from . import thermal3d
-    from ._thermal3d import conductivity_regions, regional_references
+    from ._thermal3d import (conductivity_regions, natural_faces, prescribed_nodes, reference_temperatures,
+                             regional_references)
 
     xp, t = _live_t(motion.t)
     W = _velocity(mesh, motion.design_velocity)
@@ -207,10 +214,16 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
         raise ValueError("prescribed_temperature must map exterior node indices to temperatures in K")
     for node, value in prescribed_temperature.items():
         _numpy_data(value, "prescribed_temperature", sampled=False)
+    for name, data in (("inward_heat_flux", inward_heat_flux), ("convection", convection)):
+        if data is not None and not isinstance(data, Mapping):
+            raise ValueError(f"{name} must map exterior face tags to boundary values")
+        for tag, value in (data or {}).items():
+            _numpy_data(value, f"{name}[{tag!r}]")
     moved = _checked_step(mesh, W, t)
     # The numbers of the direct solve at every size: the live solve below linearizes around them.
     base = direct_solve(moved, thermal_conductivity=thermal_conductivity, prescribed_temperature=prescribed_temperature,
-                        heat_source_density=heat_source_density)
+                        heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
+                        convection=convection)
     n = mesh.num_nodes
     tets = mesh.tets
     X = lift(xp, mesh.nodes) + t * lift(xp, W)
@@ -244,11 +257,12 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     pairs = tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
     graph = _sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
     count, labels = connected_components(graph, directed=False)
-    offsets = np.zeros(count)
-    anchored = np.zeros(count, dtype=bool)
-    for node, value in prescribed_temperature.items():
-        if not anchored[labels[int(node)]]:
-            offsets[labels[int(node)]], anchored[labels[int(node)]] = float(value), True
+    exterior = moved.boundary_faces()
+    prescribed = prescribed_nodes(moved, exterior, prescribed_temperature)
+    samples = list(natural_faces(moved, exterior, prescribed, inward_heat_flux, convection))
+    # natural_faces yields one sample per tag, the flux tags first, each in its mapping's order
+    tags = [tag for data in (inward_heat_flux, convection) for tag in (data or {})]
+    offsets, _ = reference_temperatures(count, labels, prescribed, samples)
     # ... and over each equal-conductivity region's own reference, as the ordinary solve: a region
     # with a prescribed node takes its first prescribed value, the others the component's, or their
     # mean temperature in the base solve where the ordinary solve may have estimated it. The
@@ -256,7 +270,7 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     base_temperature = np.asarray(base.temperature, dtype=float)
     refined = regional_references(
         conductivity_regions(n, tets, pairs, np.asarray(base.thermal_conductivity, dtype=float)),
-        labels, offsets, {int(node): float(value) for node, value in prescribed_temperature.items()})
+        labels, offsets, prescribed, samples)
     rhs = load
     if refined is not None:
         labels, offsets, _, estimated = refined
@@ -269,21 +283,50 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
         crossing = np.flatnonzero(jump != 0)
         rhs = load - scatter_add(xp, n, K.rows[crossing], K.values[crossing] * lift(xp, jump[crossing]))
     node_reference = offsets[labels]
+    # the boundary terms on the live triangles
+    terms, flux_load, convection_load = [K], None, None
+    rows, cols, entries = [], [], []
+    for tag, (kind, faces, _, value) in zip(tags, samples):
+        corner = [X[faces[:, i]] for i in range(3)]
+        area = xp.sqrt(xp.sum(_cross3(xp, corner[1] - corner[0], corner[2] - corner[0]) ** 2, axis=1)) / 2.0
+        share = xp.reshape((area / 3.0)[:, None] * xp.ones((1, 3), dtype=xp.float64), (-1,))
+        if kind == "inward_heat_flux":
+            part = scatter_add(xp, n, faces.ravel(), float(value) * share)
+            flux_load = part if flux_load is None else flux_load + part
+            continue
+        h, ambient = float(value[0]), float(value[1])
+        rows.append(np.repeat(faces, 3, axis=1).ravel())
+        cols.append(np.tile(faces, (1, 3)).ravel())
+        entries.append(xp.reshape((h * area / 12.0)[:, None] * lift(xp, (np.ones((3, 3)) + np.eye(3)).ravel()[None, :]),
+                                  (-1,)))
+        part = scatter_add(xp, n, faces.ravel(), h * ambient * share)
+        convection_load = part if convection_load is None else convection_load + part
+    if flux_load is not None:
+        rhs = rhs + flux_load
+    if rows:
+        H = CooMatrix(np.concatenate(rows), np.concatenate(cols), xp.concat(entries), (n, n))
+        terms.append(H)
+        rhs = rhs + convection_load - H.matvec(lift(xp, node_reference))
     u0 = lift(xp, base_temperature - node_reference)
     fixed = {(int(node),): 0.0 for node in prescribed_temperature}
-    delta = core_solve.solve_dirichlet([K], rhs - K.matvec(u0), fixed)
+    applied = K.matvec(u0) if len(terms) == 1 else K.matvec(u0) + terms[1].matvec(u0)
+    delta = core_solve.solve_dirichlet(terms, rhs - applied, fixed)
     increment = u0 + delta
     temperature = increment + lift(xp, node_reference)
     residual = K.matvec(increment) - rhs
+    if len(terms) > 1:
+        residual = residual + terms[1].matvec(increment)
     fixed_nodes = np.asarray(base.prescribed_node_ids, dtype=int)
     reaction = scatter_add(xp, n, fixed_nodes, residual[fixed_nodes])
     local = increment[tets] + lift(xp, node_reference[tets] - node_reference[tets[:, :1]])
     flux = -k[:, None] * xp.sum(grads * local[:, :, None], axis=1)
+    outward = xp.zeros_like(load) if flux_load is None else -flux_load
+    convective = (xp.zeros_like(load) if len(terms) == 1
+                  else terms[1].matvec(temperature) - convection_load)
     return thermal3d.SteadyHeat3DResult(temperature, flux, load, reaction, residual, base.thermal_conductivity,
                                         Q if sampled_source else base.heat_source_density,
                                         base.relative_conservation_residual,
-                                        base.prescribed_node_ids, xp.zeros_like(load),
-                                        xp.zeros_like(load))
+                                        base.prescribed_node_ids, outward, convective)
 
 
 def _cross3(xp, u, v):
