@@ -148,6 +148,26 @@ The patch tests assemble the engine's P2 space and stiffness directly, since the
 holds conductors at constant potentials. Reported, not a gate: the coax with one radial and three
 angular divisions is refused (a 120 degree edge folds its triangle).
 
+**Independent cross-check** (registered before the results, compared in C/eps0;
+`tests/galerkin/test_crosscheck_skfem_electrostatics_p2_curved.py`): stored scikit-fem MeshTri2 isoparametric
+P2 solves of the same polar meshes, midpoint rule and 6 x 6 Gauss-Duffy rule, for a planar coax (1 to 3)
+and an axisymmetric spherical capacitor (1 to 3), curved and straight-sided, n = 2, 4, 8, 16. The meshes
+are the same (order-free hash at every level). Capacitance and vertex potentials agree within the 1e-10
+gates at every straight-sided level and every curved level from n = 4 (at most 5.5e-14 and 7.4e-12 V);
+the coarsest curved coax gives 8.8e-11 and 2.9e-11 V. Two registered gates are not met; they are
+recorded with their numbers and not asserted, and the gates are unchanged:
+
+- **Vertex-ordered mesh hash (H-ord)** — registered, not met at all 16 levels (curved and straight).
+  galerkin turns every triangle counter-clockwise while the registered polar rule (and the stored
+  records) list them clockwise, so the engine's element order is (0, 2, 1) of the registered one; the
+  registration described the mesh builder's order, not the engine's. The stored H-ord equals the hash of
+  the registered order at every level and the order-free hash matches, so the meshes are the same.
+- **6 x 6 Gauss-Duffy rule** — the rule collapses at local vertex 1, so on curved triangles, whose
+  integrand is rational, the two vertex orders sample different points. On the coarsest curved
+  spherical capacitor (n = 2) only: registered, not met: capacitance 1.38e-10 > 1e-10 and vertex
+  potential 2.3e-9 V > 1e-10 V. From n = 4 the same case gives 2.3e-15 and 7.4e-12 V, and
+  straight-sided triangles (polynomial integrand) agree to rounding at every level.
+
 ## Limitations
 
 - **Curved boundaries.** Without `curved_edges`, straight-sided P2 on a polygonal
