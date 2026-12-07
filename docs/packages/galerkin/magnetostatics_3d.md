@@ -114,6 +114,52 @@ The DC residual shows no clean `eps L / h` trend (it is flat in box size and not
 incompatible sources sit at least eight decades above it. Changing the limit is a decision recorded
 outside this change; until then the limit stays 1e-12 and such meshes are refused.
 
+## Nonlinear B–H
+
+`solve_magnetostatics_3d(..., magnetic_material={region: FrohlichBH | BHCurve}, iteration_limit=50)`
+takes the single-valued isotropic curves of [2D magnetostatics](magnetostatics.md). A region takes
+either a `relative_permeability` (which must stay 1 on curve regions) or a curve; one excitation per
+solve. B = curl A is constant on each tetrahedron, so the energy `sum V w(|B|)`, the residual and the
+consistent tangent `V curlW^T [nu I + (dH/dB - nu) b b^T] curlW` (nu = H/B) are exact: there is no
+quadrature choice. Newton starts from the linear solve with the curves' initial reluctivity, uses an
+Armijo line search on the energy functional and the 2D engine's stop (free residual over the load
+scale and correction over max |a| both ≤ 1e-10; the last correction is not applied). The
+tree–cotree gauge is unchanged; the tangent is refactorised every iteration. The result adds
+`magnetic_coenergy`, `newton_history`, `tangent`, `residual` and `last_step`. Discretely
+`I Lambda - (W + W') = a^T r` exactly (r the residual at the stop), which the record reports beside
+the identity.
+
+Registered before results (revision 2, 2026-12-07); Froehlich curve mu_i = 1000, B_s = 1.6 T.
+Measured on one container, one process at a time.
+
+| Case | Reference | Meshes | Finest error | Observed orders | Extrapolated | Criterion | Verdict |
+|---|---|---|---|---|---|---|---|
+| M1 toroid core, I1 = 1297.6 A (core mean B 0.5 T) | exact (1D quad of `H B(H)`) | conforming, clmax 0.1·s, s = 1 → 0.5 (12,524 → 79,042 unknowns) | Λ -1.04e-3 | 2.33, 2.58, 2.84 | +3.4e-4 | final ≤ 1e-2, order ≥ 1.0, extrapolated ≤ 3e-3 | met |
+| M1, I2 = 36298.9 A (1.5 T) | as above | as above | Λ -1.14e-3 | 2.11, 2.27, 2.87 | +1.36e-3 | as above | met |
+| M1, I3 = 1580259.8 A (2.5 T) | as above | as above | Λ -6.44e-3 | 1.14, **0.88**, 3.66 | **no fit** (no root of the three-point model) | as above | final met; **order and extrapolation not met** |
+| M2(a) coax with Froehlich sleeve, I = 20114.2 A | exact Λ′ | clmax 0.1 → 0.025 | 3D -4.6e-4; 2D -2.4e-3 | 3D 2.55, 0.83, 2.18 | no fit | 3D final ≤ 5e-3; 3D − 2D ≤ the larger error on every mesh | 3D final met; **3D − 2D not met at clmax 0.05** (1.73e-3 > 1.30e-3), met on the other three |
+| M2(b) coax with an off-centre block | `galerkin.magnetostatics` 2D twin | clmax 0.1 → 0.025 | 3D − 2D: 2.44e-2, 7.84e-3, 3.65e-3, 1.77e-3 | — | — | finest ≤ 5e-3, decreasing | met |
+
+Consistency (M3, every mesh): `dLambda/dI` by the tangent against a Richardson central difference
+(steps 1e-3 I and 5e-4 I) ≤ 7.8e-9 and `dW'/dI = Lambda` ≤ 9.0e-9 (bound 1e-6); the pointwise
+identity `w + w* = H B` ≤ 1.1e-15; the two-conductor incremental matrix symmetric to 1e-17 and its
+L21 against a difference ≤ 2.5e-12. `I Lambda = W + W'` (bound 1e-10): met except M1 I1 at s = 0.8,
+**1.5e-10**, where `a^T r / a^T b` is the same 1.5e-10 — the stop's residual, not the material.
+Newton (M4): at most 8 iterations, no damped step in any registered solve; the registered order
+estimate `log r_(k+1) / log r_k` on the last pair with `r_(k+1) ≥ 1e3 eps_floor` (eps_floor =
+2.03e-16, measured before results) is **1.25–1.85, below the registered 1.8** except one mesh; the
+residual sequence is quadratic with a large constant (`r_(k+1) / r_k^2` about 2e5), which that
+estimate reads as a lower order. Post-hoc diagnostic only: the three-point order
+`log(r_(k+1)/r_k) / log(r_k/r_(k-1))` on the same pair is 1.81–2.07 (1.62–1.73 at I3). A linear curve
+converges in one iteration with linkage equal to stage 1 to ≤ 9.3e-13 (met); its **B differs by up to
+3.6e-11, above the registered 1e-12**: the post-hoc check B difference ≤ the B of the unapplied last
+step (3.5e-11 to 2.8e-10) holds, both being rounding of the two solves at a 1000:1 permeability
+contrast. The registered judgements that were not met are asserted unchanged in
+`tests/galerkin/test_magnetostatics3d_nonlinear_registered.py`, kept out of batches.
+
+An independent scikit-fem comparison (same coarsest M1 mesh, I2, gate 1e-8 on Λ) is assigned to a
+separate record.
+
 ## Size limits
 
 SuperLU on the cotree block, peak resident memory of the whole process:
