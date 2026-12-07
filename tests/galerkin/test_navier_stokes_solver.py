@@ -254,3 +254,12 @@ def test_continuation_through_initial_velocity():
     continued = solve_navier_stokes(mesh, mass_density=1.0, dynamic_viscosity=1 / 40,
                                     prescribed_velocity={t: u40 for t in WALLS}, initial_velocity=low.velocity)
     assert _relative(continued.velocity, direct.velocity) <= 1e-8
+
+
+def test_newton_quadratic_convergence_as_registered(monkeypatch):
+    """The registered criterion that misses: log r_{k+1} / log r_k >= 1.8 on the last two judged steps (measured
+    1.57 and 1.77). Kept out of the landing batch; it fails as measured."""
+    residuals, pairs = _newton_from_stokes(monkeypatch)
+    assert len(pairs) >= 2, residuals
+    for a, b in pairs[-2:]:
+        assert np.log(b) / np.log(a) >= 1.8, residuals
