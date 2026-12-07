@@ -755,8 +755,7 @@
    "domain": {"min": "0", "max": "1"},
    "band": null,
    "places": ["material", "api", "result"],
-   "status": "reserved",
-   "description": {"en": "Emissivity (reserved).", "ko": "방사율(예약)."}
+   "description": {"en": "Hemispherical total emissivity of a grey surface radiating to its surroundings, q = emissivity sigma (T^4 - ambient_temperature^4) in absolute K.", "ko": "주변으로 복사하는 회색 표면의 반구 전방사율, q = emissivity sigma (T^4 - ambient_temperature^4)(절대 온도 K)."}
   },
   "time": {
    "dimension": {"T": 1},
@@ -982,6 +981,32 @@
    "qualifiers": {"direction": ["outward"], "role": ["ambient"]},
    "sign": {"outward_convective_heat_rate_per_depth": {"en": "Net convective heat, the integral of h (T - ambient_temperature) phi; positive leaves the body.", "ko": "알짜 대류 열, h (T - ambient_temperature) phi의 적분. 양수는 물체를 떠남."}, "ambient_convective_heat_rate_per_depth": {"en": "Ambient term of the convective load, the integral of h ambient_temperature phi; positive enters the body.", "ko": "대류 하중의 주변 항, h ambient_temperature phi의 적분. 양수는 물체로 들어감."}},
    "description": {"en": "Nodal convective heat rate per metre of depth (output).", "ko": "깊이 1 m당 절점 대류 열 흐름률(출력)."}
+  },
+  "radiative_heat_rate": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"direction": ["outward"]},
+   "sign": {"outward_radiative_heat_rate": {"en": "Net surface radiation to the surroundings, the integral of emissivity sigma (T^4 - ambient_temperature^4) phi; positive leaves the body.", "ko": "주변으로의 알짜 표면 복사, emissivity sigma (T^4 - ambient_temperature^4) phi의 적분. 양수는 물체를 떠남."}},
+   "description": {"en": "Nodal radiative heat rate (output).", "ko": "절점 복사 열 흐름률(출력)."}
+  },
+  "radiative_heat_rate_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -3},
+   "unit": "W/m",
+   "menu": ["W/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"direction": ["outward"]},
+   "sign": {"outward_radiative_heat_rate_per_depth": {"en": "Net surface radiation to the surroundings, the integral of emissivity sigma (T^4 - ambient_temperature^4) phi; positive leaves the body.", "ko": "주변으로의 알짜 표면 복사, emissivity sigma (T^4 - ambient_temperature^4) phi의 적분. 양수는 물체를 떠남."}},
+   "description": {"en": "Nodal radiative heat rate per metre of depth (output).", "ko": "깊이 1 m당 절점 복사 열 흐름률(출력)."}
   },
   "prescribed_heat_rate": {
    "dimension": {"M": 1, "L": 2, "T": -3},
