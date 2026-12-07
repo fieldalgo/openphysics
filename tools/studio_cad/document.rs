@@ -16,6 +16,8 @@ pub struct Error {
     pub message: String,
     pub path: Option<String>,
 }
+/// The worker's single refusal type: a stable code, an English sentence and, for a document
+/// error, a JSON pointer.
 impl Error {
     pub fn new(code: &'static str, path: impl Into<String>, message: impl Into<String>) -> Self {
         Error {
@@ -23,6 +25,32 @@ impl Error {
             message: message.into(),
             path: Some(path.into()),
         }
+    }
+    /// A refusal that points at no part of the document.
+    #[allow(dead_code)]
+    pub fn coded(code: &'static str, message: impl Into<String>) -> Self {
+        Error {
+            code,
+            message: message.into(),
+            path: None,
+        }
+    }
+    /// The reply line: {"ok": false, "code", "refused", "path"?}.
+    pub fn reply(&self) -> Value {
+        let mut reply = json!({"ok":false,"code":self.code,"refused":self.message});
+        if let Some(path) = self.path.as_ref().filter(|p| !p.is_empty()) {
+            reply["path"] = json!(path);
+        }
+        reply
+    }
+}
+/// Refuse with a code unless `ok`.
+#[allow(dead_code)]
+pub fn check(ok: bool, code: &'static str, message: &str) -> Result<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::coded(code, message))
     }
 }
 /// A kernel or replay refusal without a more specific code yet.

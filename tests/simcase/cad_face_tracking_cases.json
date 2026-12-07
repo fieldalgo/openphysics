@@ -831,9 +831,9 @@
     {"op": "split", "face": "side:bottom"},
     {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 300},
     {"op": "merge", "face": "half:bottom:0"},
-    {"op": "split", "face": "side:right"},
-    {"op": "check_reused_id", "note": "v3: the new right half 0 has the ID that the merged bottom half 0 had"}
+    {"op": "split", "face": "side:right"}
    ],
+   "superseded_step": "{\"op\": \"check_reused_id\"}: on main 8e12a38 (version 3) the new right half 0 had the ID that the merged bottom half 0 had. That precondition was version 3 behaviour; contract section 2 (next_id) forbids the reuse, and A14 checks it. The expectations are unchanged.",
    "expect": {
     "geometry": "plate_split_right",
     "face_count": 7,
