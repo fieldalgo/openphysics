@@ -248,6 +248,28 @@ _EDDYAX = [
                                                                      thickness=[1e-3], electrical_conductivity=[3.5e7, 0.0],
                                                                      frequency=1e3, relative_permeability=1.0)),
 ]
+_WIRES = dict(position=[[1.5e-3, 0.0], [-1.5e-3, 0.0]], current=[10.0, -10.0], radius=(0.5e-3, 15e-3))
+_NEAR = dict(position=(3e-3, 1e-3), current=7.0, radius=2e-3, relative_permeability=5.0)
+_MAG = dict(radius=2e-3, remanent_flux_density=(1.2, 0.0), recoil_relative_permeability=1.0)
+_MAGNETS = [
+    ("magnetostatics_magnets", "wire_fields", dict(_WIRES, points=[[3e-3, 1e-3]])),
+    ("magnetostatics_magnets", "wire_forces", _WIRES),
+    ("magnetostatics_magnets", "wire_near_cylinder_fields", dict(_NEAR, points=[[5e-3, 0.0]])),
+    ("magnetostatics_magnets", "wire_near_cylinder_force", _NEAR),
+    ("magnetostatics_magnets", "magnet_cylinder_fields", dict(_MAG, points=[[3e-3, 0.0]],
+                                                              magnetic_flux_density=(0.0, 0.1))),
+    ("magnetostatics_magnets", "magnet_cylinder_response", dict(_MAG, magnetic_flux_density=(0.0, 0.1))),
+    ("magnetostatics_magnets", "magnet_cylinder_energy", dict(position=(2e-3, 15e-3), remanent_flux_density=(1.2, 0.0),
+                                                              recoil_relative_permeability=1.0)),
+    ("magnetostatics_magnets", "magnet_cylinder_above_iron_fields", dict(_MAG, points=[[3e-3, 1e-3]], position=4e-3)),
+    ("magnetostatics_magnets", "magnet_cylinder_above_iron_force", dict(_MAG, position=4e-3)),
+    ("magnetostatics_magnets", "magnet_sphere_fields", dict(points=[[1e-3, 3e-3]], radius=2e-3, remanent_flux_density=1.2,
+                                                            recoil_relative_permeability=1.0)),
+    ("magnetostatics_magnets", "magnet_sphere_energy", dict(position=(2e-3, 15e-3), remanent_flux_density=1.2,
+                                                            recoil_relative_permeability=1.0)),
+    ("magnetostatics_magnets", "magnet_sphere_above_iron_force", dict(radius=2e-3, remanent_flux_density=1.2,
+                                                                      position=4e-3, recoil_relative_permeability=1.0)),
+]
 _SOI = dict(refractive_index=(1.444, 3.48, 1.444), thickness=0.22e-6, vacuum_wavelength=1.55e-6)
 _LOSSY = dict(relative_permittivity=[1.444 ** 2, 3.48 ** 2 + 0.07j, 1.444 ** 2], thickness=[0.22e-6],
               vacuum_wavelength=1.55e-6)
@@ -317,7 +339,7 @@ _EM_CAVITY = [
 # metallic: each callable that takes a quantity has a case.
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _NONLINEAR + _EDDY3D + _EDDYAX}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _NONLINEAR + _EDDY3D + _EDDYAX + _MAGNETS}
 
 
 @pytest.fixture(scope="module")
