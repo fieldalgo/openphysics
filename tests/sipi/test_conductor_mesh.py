@@ -44,9 +44,9 @@ def test_exact_trace_and_ground_areas_and_dc_resistance(kind):
     expected_ground = cs.width*thickness*nplates+sum(metal(t) for t in cs.traces if t.ground)
     if cs.sides == 'ground':
         expected_ground += 2*thickness*(cs.height+thickness*nplates)
-    assert a[volume.ground].sum() == pytest.approx(expected_ground,rel=1e-10)
+    assert a[volume.ground].sum() == pytest.approx(expected_ground,rel=1e-10,abs=0)
     for ids,expected in zip(volume.signals.values(),signal_areas):
-        assert a[ids].sum() == pytest.approx(expected,rel=1e-10)
+        assert a[ids].sum() == pytest.approx(expected,rel=1e-10,abs=0)
         assert not np.intersect1d(ids,volume.ground).size
     rdc = np.diag(1/(SIGMA*np.array(signal_areas)))+1/(SIGMA*expected_ground)
     result = volume.impedance([0],conductivity=SIGMA)
