@@ -127,7 +127,12 @@ doubling the box changes them by `<= 1e-3`. Flux walls at a 160 mm box, checked 
 
 | plate, `delta/c` | `R` error | `Delta L` error | box 320 mm: change in `R`, `Delta L` |
 |---|---|---|---|
-XE2_ROWS
+| 1 mm, 3 | `2.36e-4` | `6.20e-4` | `7.5e-7`, `2.8e-4` |
+| 1 mm, 1 | `1.52e-4` | `7.28e-5` | `1.7e-8`, `3.3e-5` |
+| 1 mm, 0.3 | `3.01e-4` | `7.28e-5` | `1.1e-8`, `2.3e-5` |
+| half-space, 3 | `7.64e-4` | `4.18e-5` | `2.2e-7`, `1.2e-4` |
+| half-space, 1 | `4.18e-4` | `2.35e-5` | `2.2e-8`, `3.4e-5` |
+| half-space, 0.3 | `2.71e-4` | `1.09e-4` | `1.1e-8`, `2.3e-5` |
 
 | Check | Criterion | Measured |
 |---|---|---|
@@ -166,7 +171,13 @@ These tests are kept as registered in `tests/galerkin/test_eddy_current_axisymme
 Report only: X-E2(ii), the same coil over a `mu_r = 100` plate (no source formula with
 permeability was available):
 
-XE2_MU_ROWS
+| plate, `delta/c` (`delta` with `mu_r = 100`) | `R`: galerkin vs refsol (relative) | `Delta L`: galerkin vs refsol (relative) |
+|---|---|---|
+| 1 mm, 3 | `3.0590e-06` vs `3.0631e-06` (-1.3e-03) | `1.4612e-05` vs `1.4610e-05` (+1.6e-04) |
+| 1 mm, 1 | `2.3847e-04` vs `2.3857e-04` (-4.2e-04) | `1.4523e-05` vs `1.4522e-05` (+5.5e-05) |
+| 1 mm, 0.3 | `1.1222e-02` vs `1.1219e-02` (+2.9e-04) | `1.2662e-05` vs `1.2662e-05` (+2.7e-06) |
+
+(160 mm box, level 3; refsol.eddy_current_axisymmetric includes permeability. Not judged.)
 
 ## Limits
 
