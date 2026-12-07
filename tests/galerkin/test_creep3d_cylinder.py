@@ -17,6 +17,8 @@ Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 
 observed order >= 0.9 and relative L2 error <= 2e-2 at nr = 32; the elastic 1D solve against
 Timoshenko's closed form <= 1e-8; the 1D solution with 200 and 400 elements within 1e-6.
 """
+import functools
+
 import numpy as np
 import pytest
 
@@ -267,3 +269,14 @@ def _errors(mesh, h, ref_stress, ref_p):
         norm = np.sqrt(np.sum(vol * want ** 2, axis=1))
         errors.append(np.max(diff) / np.max(norm))
     return max(errors)
+
+
+@functools.lru_cache(maxsize=None)
+def _study(name):
+    """The three 3D runs, the 400- and 200-element references at their element centroids (one per law)."""
+    law, s0 = (GAROFALO, None) if name == "garofalo" else (ANAND, S0)
+    runs = [run_3d(nr, law, s0) for nr in (8, 16, 32)]
+    probes = np.concatenate([np.hypot(*m.nodes[m.tets].mean(axis=1)[:, :2].T) for m, _ in runs])
+    fine = Radial(400, law, s0, probes).run()
+    coarse = Radial(200, law, s0, probes).run()
+    return runs, fine, coarse

@@ -4,10 +4,12 @@
 
 `galerkin._creep` is the first step of material nonlinearity in galerkin: a
 small-strain, isotropic, steady-state creep law with a backward Euler material-point
-update and its consistent tangent. It is **private**. No public solver calls it yet,
-its names are not part of the units registry, and it may change without notice.
-The [connection design](#connection-to-the-3d-elastic-solver-not-done) below
-describes how it would join the 3D elastic solver.
+update and its consistent tangent. It is **private**: no public solver calls it yet,
+and it may change without notice. The physmat registry already holds the names of
+its constants (`creep_coefficient`, `creep_stress_scale`, `creep_stress_exponent`,
+`activation_energy`). Below, [Anand viscoplasticity](#anand-viscoplasticity-galerkin_anand-private)
+adds a second law, and [3D creep](#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)
+joins both to linear tetrahedra.
 
 ## Constitutive law
 
@@ -165,22 +167,56 @@ Three test settings were changed after results were seen:
 A3 is left failing as registered. Its orders rise toward 1 with refinement, which
 points to a pre-asymptotic range, but that diagnosis does not replace the criterion.
 
-## Connection to the 3D elastic solver (not done)
+## 3D creep on linear tetrahedra (`galerkin._creep3d`, private)
 
-This step does not change `_elasticity3d.py` or `elasticity3d.py`. A later
-connection would do the following:
+`solve_creep_history_3d` joins the Garofalo and Anand points to a `Mesh3D` of linear
+tetrahedra. It is private, and it changes no elastic-solver file: from `_elasticity3d`
+it only reads `element_geometry` and `applied_load`.
 
-1. Add a public quasistatic history entry point, for example in
-   `transient_thermoelasticity3d`, that takes a `creep` law per region beside E, ν
-   and α_th. Its names go through the physmat units registry.
-2. Keep one creep strain (T, 6) per element for P1, or per Gauss point for P2.
-   Assemble the internal force and the consistent tangent each Newton iteration
-   through the existing element loops, bonds and interfaces. The linear solve reuses
-   the sparse factorization path with the tangent in place of the elastic stiffness.
-3. Report the residual history and raise the shared named non-convergence error.
-   Align its fields and criteria with the radiation Newton solver.
-4. Return the creep strain, the equivalent creep strain and the dissipation density
-   per element beside the existing strain and stress.
+- **State.** Each element keeps one state, because P1 strain is constant, and takes
+  the mean of its four nodal temperatures. The temperature history is prescribed
+  per node and instant.
+- **Equilibrium.** Each step solves equilibrium by full Newton with the consistent
+  tangent and a sparse direct solve. A step converges when the residual norm on the
+  unknowns is ≤ 1e-10 times the norm of the internal force. Otherwise the step
+  raises `CreepConvergenceError` with `last_displacement`. There is no automatic
+  step cutting.
+- **Constraints.** Prescribed displacement components take a value per instant.
+  `tied` groups share one unknown for one Cartesian component. This keeps a face
+  plane, and the face's equation is a zero resultant.
+- **Loads.** Body force and traction are scaled per instant.
+- **Not supported.** Bonds, interfaces, quadratic elements and region tables are
+  not supported. The material points run as one elementwise batch, and a single
+  point runs through the same path.
+
+Criteria B1–B7 were registered before the code, with meshes, step counts and the
+slow mark fixed in advance. `tests/galerkin/test_creep3d.py` and
+`tests/galerkin/test_creep3d_cylinder.py` (slow) check them:
+
+| Check | Reference | Threshold | Result |
+|---|---|---|---|
+| B1 bar under uniaxial stress, 12 tetrahedra, both laws | material-point history; Garofalo closed form under constant traction | ≤ 1e-10 | met |
+| B2 (a) elastic 1D reference | Timoshenko, generalized plane strain | ≤ 1e-8 | **not met**: 3.3e-6 (the P2 reference error is O(h²); 1e-8 was out of reach at 400 elements) |
+| B2 1D reference, 200 vs 400 elements | — | ≤ 1e-6 | **not met**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) |
+| B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling | 1D axisymmetric reference on the same time grid | order ≥ 0.9, ≤ 2e-2 at nr = 32 | pending (run in progress at this commit) |
+| B3 (a) assembled tangent, 96 tetrahedra | central differences of the internal force | ≤ 1e-8 | met (both laws) |
+| B3 (b, c) global Newton | last observed order; e_{k+1}/e_k² | ≥ 1.8; ≤ 1e3 | Garofalo met; **Anand not met**: last order 1.783 |
+| B4 step halving, bar and block | self-convergence of displacements | order 1 ± 0.05 | met (both laws) |
+| B5 no creep | `solve_thermoelasticity_3d` at 5 instants; batch vs single points | ≤ 1e-12; bit-identical | met |
+| B6 refusals; forced non-convergence | — | named exceptions | met |
+| B7 dissipation; energy balance under halving | work − elastic energy − dissipation | ≥ 0 and nondecreasing; order 1 ± 0.1 | dissipation met; **order not met**: 1.79, 1.42, 1.31, 1.20 (Garofalo), 1.12, 1.19, 1.31, 1.37 (Anand) |
+
+The B2 reference is a separate 1D code with P2 radial elements and Newton on
+(u_r, ε_zz). Its independence is limited, because it calls the same material-point
+update. That update's integration is checked independently by the point tests.
+
+Two test settings were fixed before any judged result. The B5 supports were
+refused for rigid modes, and the 1D reference Newton now stops on a correction at
+rounding level. One implementation fix was also needed: the equivalent-stress
+Newton could cycle between neighbouring floats, so it now stops within 16 eps.
+
+A public entry point, with registry names and a units-scan entry, is the next
+piece. So are region tables, bonds and interfaces, and P2.
 
 ## Limits
 
