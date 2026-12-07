@@ -164,3 +164,7 @@ floor (the residual halved once more, 1.8e-16 to 9.0e-17, so the loop took one m
   temperature or the load), so a strongly varying k far from the start temperature may need
   halvings or fail.
 - Mesh refined in one direction only converges at first order for a varying k (above).
+- Transient 2D: a step can take one Newton correction more than the residual needs. Observed after the
+  results (T4), not a gate: at the rounding floor the residual may halve once more (1.8e-16 to 9.0e-17), and
+  the shared stopping rule (`galerkin._heat_newton`: below 1e-8 and no longer halving) then takes another
+  correction. The rule is unchanged here.
