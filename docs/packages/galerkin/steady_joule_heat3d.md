@@ -12,7 +12,7 @@ solve_steady_temperature_joule_heat_3d(
     mesh, *, electrical_conductivity, prescribed_electric_potential, thermal_conductivity,
     prescribed_temperature, initial_temperature, temperature_tolerance, relative_tolerance=1e-10,
     iteration_limit=100, relaxation_factor=0.5, inward_heat_flux=None, convection=None,
-    thermal_contact_conductance=None, heat_mesh=None)
+    thermal_contact_conductance=None, heat_mesh=None, method="picard")
 ```
 
 Every quantity is a keyword-only SI value (a `str` raises `TypeError`). `electrical_conductivity` is a
@@ -35,12 +35,38 @@ H(T_i) heated by its elementwise Joule power density. It stops when, at every no
 [2D solver](temperature_joule_heating.md#material-and-iteration-contract). Otherwise
 T_(i+1) = T_i + `relaxation_factor` (H(T_i) − T_i), with `relaxation_factor` in (0, 1]. With no
 `ConductivityModel` the first iteration is returned (one pass, the same as the two direct solves).
-There is no Newton method and no nonlinear residual check (the 2D solver has both); each subsolve
-keeps its own residual and balance checks.
+`method="picard"` is the default; `method="newton"` is described [below](#newton-method). There is no
+nonlinear residual check (the 2D solver has one); each subsolve keeps its own residual and balance checks.
 
 Relaxation 0.5 halves the defect of a conductivity that hardly changes in each iteration, so a start far
 from the answer takes many iterations: a bar heated by 50 K from a 300 K start with
 `temperature_tolerance` 1e-9 K takes 29 to 32 iterations at 0.5 and 2 at 1 (α = 0).
+
+## Newton method
+
+`method="newton"` solves the same discrete equations by Newton's method on the potential V and the
+temperature T together, with the [2D rule](temperature_joule_heating.md#newton-method). Every state T_i
+is evaluated exactly as above (σ(T_i), the electric solve, H(T_i), the history record and the stopping
+test), so a Newton result meets the same bounds as a Picard result. The step comes from one sparse
+direct solve of the joint residual linearized at (V(T_i), T_i): the electric `K(σ(T)) V` and the heat
+`A T − Q(V, T) − b`, with `A` the operator of the heat solve (conduction, convection and thermal contact)
+and `Q` the Joule load; at an evaluated state the heat residual is `A (T_i − H(T_i))`. Terminal nodes and
+prescribed temperatures are held. Element blocks of the Jacobian come from a complex step, σ extended to
+first order by dσ/dT (each node moves the tetrahedron's mean by a quarter). The `ConductivityModel`'s
+`derivative` supplies dσ/dT; without it the 2D differences of `evaluate` do, and then only shape the step.
+
+The next state is T_i + α dT for the first α in 1, 1/2, ..., 2⁻³⁰ whose evaluation succeeds and that
+either passes the stopping test or has a Euclidean defect ‖H(T) − T‖ at most (1 − 1e-4 α) times that of
+T_i. Halving stops once a shorter step no longer changes T. A candidate whose evaluation raises (outside
+a model's range, a subsolve's refusal) is shortened. If no α qualifies, `JouleConvergenceError` reports
+`Newton step does not reduce the temperature defect` with the last accepted state. `relaxation_factor`
+does not apply; `iteration_limit` bounds the accepted states, one history record each. The step solves a
+system of twice the nodes (the potential and the temperature): its memory is that of a sparse LU of
+that size.
+
+Newton does not change the discretization: its accuracy is that of the Picard result it agrees with,
+including the validation results recorded for `joule.steady3d` (the gates that fail there fail for
+Newton as well).
 
 ## Result and failure
 
@@ -59,6 +85,15 @@ heat solve, H(T_i) after it, and the relaxed next state at the limit. The origin
 
 ## Validation
 
-Behaviour in `tests/galerkin/test_steady_joule_heat3d.py`; accuracy through simcase's
+Behaviour in `tests/galerkin/test_steady_joule_heat3d.py`. Newton, pre-registered after the Picard
+results were seen (openphysics-lab `notes/joule3d-temperature-conductivity-newton-2026-12-07/`, with
+thresholds from the 2D Newton contract), in `tests/galerkin/test_steady_joule_heat3d_newton.py`:
+element and assembled Jacobians match central differences of the joint residual to 1e-7 (a bar, two
+regions, convection and flux), and the heat operator is the heat solve's (with contact); on the finest
+bar (32 x 4 x 4 cells) the defects 0.18, 1.3e-3, 1.3e-7, 2.1e-15 fall at order 1.84 (gate 1.8) in 4
+states against Picard's 36; Newton agrees with Picard (both at 1e-9 K and 1e-12) to 3e-12 to 6e-12 K
+(gate 1e-7 K, Picard's observed contraction 0.50 to 0.52) with convection and flux, region models,
+contact and four terminals, and without a `derivative`; α = 0 equals the constant conductivity to 1e-12
+in at most 2 states; the failures keep their evidence. Accuracy through simcase's
 [`joule.steady3d`](../simcase/joule_steady3d.md#temperature-dependent-conductivity) against the Kohlrausch
 relation and the 2D solver (gates and their results there, failures included).

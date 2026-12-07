@@ -11,7 +11,7 @@ solve_steady_temperature_joule_heat_3d(
     mesh, *, electrical_conductivity, prescribed_electric_potential, thermal_conductivity,
     prescribed_temperature, initial_temperature, temperature_tolerance, relative_tolerance=1e-10,
     iteration_limit=100, relaxation_factor=0.5, inward_heat_flux=None, convection=None,
-    thermal_contact_conductance=None, heat_mesh=None)
+    thermal_contact_conductance=None, heat_mesh=None, method="picard")
 ```
 
 모든 양은 키워드 전용 SI 값입니다(`str`은 `TypeError`). `electrical_conductivity`는 S/m의 양의 상수,
@@ -29,11 +29,33 @@ solve_steady_temperature_joule_heat_3d(
 |H(T_i) − T_i| ≤ `temperature_tolerance` + `relative_tolerance` max(|T_i|, |H(T_i)|)이고 가장 큰
 |σ(H) − σ(T_i)| / max(σ(H), σ(T_i))가 `relative_tolerance` 이하이면 멈춥니다: [2D 솔버](temperature_joule_heating.md)의
 멈춤 시험입니다. 아니면 T_(i+1) = T_i + `relaxation_factor` (H(T_i) − T_i)이고 `relaxation_factor`는 (0, 1]입니다.
-`ConductivityModel`이 없으면 첫 반복을 돌려줍니다(한 번, 두 직접 풀이와 같음). Newton 방법과 비선형 잔차 검사는
-없습니다(2D 솔버에는 둘 다 있음). 각 하위 풀이는 자신의 잔차·수지 검사를 그대로 가집니다.
+`ConductivityModel`이 없으면 첫 반복을 돌려줍니다(한 번, 두 직접 풀이와 같음). 기본값은 `method="picard"`이고
+`method="newton"`은 [아래](#newton-방법)에 적었습니다. 비선형 잔차 검사는 없습니다(2D 솔버에는 있음). 각 하위
+풀이는 자신의 잔차·수지 검사를 그대로 가집니다.
 
 완화 0.5는 전도도가 거의 바뀌지 않을 때 결함을 반복마다 반으로 줄이므로, 답에서 먼 시작은 반복이 많습니다:
 300 K에서 시작해 50 K 오르는 막대는 `temperature_tolerance` 1e-9 K에서 0.5로 29–32회, 1로 2회(α = 0)입니다.
+
+## Newton 방법
+
+`method="newton"`은 같은 이산 방정식을 전위 V와 온도 T에 대한 Newton 방법으로 함께 풉니다. 규칙은
+[2D 규칙](temperature_joule_heating.md#newton-방법)과 같습니다. 모든 상태 T_i는 위와 똑같이 평가하므로(σ(T_i),
+전기 풀이, H(T_i), 이력 기록, 멈춤 시험) Newton 결과는 Picard 결과와 같은 한계를 만족합니다. 스텝은 (V(T_i), T_i)에서
+선형화한 결합 잔차의 희소 직접 풀이 한 번에서 나옵니다. 잔차는 전기 `K(σ(T)) V`와 열 `A T − Q(V, T) − b`이며,
+`A`는 열 풀이의 연산자(전도, 대류, 열 접촉)이고 `Q`는 Joule 하중입니다. 평가한 상태에서 열 잔차는
+`A (T_i − H(T_i))`입니다. 단자 절점과 고정 온도는 그대로 둡니다. Jacobian 요소 블록은 복소 스텝으로 구하고, σ는
+dσ/dT로 1차 연장합니다(절점 하나가 사면체 평균을 4분의 1만큼 움직임). dσ/dT는 `ConductivityModel`의
+`derivative`가 주고, 없으면 2D의 `evaluate` 차분이 주며 그때는 스텝 모양에만 영향을 줍니다.
+
+다음 상태는 T_i + α dT입니다. α는 1, 1/2, ..., 2⁻³⁰ 중 평가가 성공하고, 멈춤 시험을 통과하거나 유클리드 결함
+‖H(T) − T‖가 T_i의 (1 − 1e-4 α)배 이하인 첫 값입니다. 짧아져도 T가 바뀌지 않으면 줄이기를 멈춥니다. 평가가 예외를
+내는 후보(모델 범위 밖, 하위 풀이의 거부)는 줄입니다. 맞는 α가 없으면 `JouleConvergenceError`가
+`Newton step does not reduce the temperature defect`를 마지막으로 받아들인 상태와 함께 알립니다. `relaxation_factor`는
+쓰지 않고, `iteration_limit`은 받아들인 상태 수(이력 기록 하나씩)를 묶습니다. 스텝은 절점 수의 두 배 크기(전위와
+온도) 계를 풀므로 그 크기의 희소 LU만큼 메모리를 씁니다.
+
+Newton은 이산화를 바꾸지 않습니다. 정확도는 일치하는 Picard 결과의 것이며, `joule.steady3d`에 기록한 검증
+결과도 그대로 물려받습니다(거기서 미달인 관문은 Newton에서도 미달입니다).
 
 ## 결과와 실패
 
@@ -50,6 +72,13 @@ H(T_i)의 `minimum_temperature`·`maximum_temperature`(K), `joule_power`·`inwar
 
 ## 검증
 
-동작은 `tests/galerkin/test_steady_joule_heat3d.py`에, 정확도는 simcase
+동작은 `tests/galerkin/test_steady_joule_heat3d.py`에 있습니다. Newton은 Picard 결과를 본 뒤에 사전 등록했고
+(openphysics-lab `notes/joule3d-temperature-conductivity-newton-2026-12-07/`, 문턱은 2D Newton 계약에서 가져옴)
+`tests/galerkin/test_steady_joule_heat3d_newton.py`에서 봅니다. 요소·조립 Jacobian은 결합 잔차의 중앙차분과 1e-7
+안에서 일치합니다(막대, 두 영역, 대류와 열속). 열 연산자는 열 풀이의 것입니다(접촉 포함). 가장 고운 막대
+(32 x 4 x 4 칸)에서 결함 0.18, 1.3e-3, 1.3e-7, 2.1e-15가 차수 1.84(관문 1.8)로 줄며 Picard 36회 대비 4개 상태에서
+끝납니다. Newton과 Picard(둘 다 1e-9 K, 1e-12)는 대류와 열속, 영역별 모델, 접촉과 단자 넷, `derivative` 없음에서
+3e-12–6e-12 K 안에서 일치합니다(관문 1e-7 K, Picard 관측 축약률 0.50–0.52). α = 0은 2개 상태 이하에서 상수
+전도도와 1e-12 안에서 같습니다. 실패는 증거를 남깁니다. 정확도는 simcase
 [`joule.steady3d`](../simcase/joule_steady3d.md#온도-의존-전도도)에서 Kohlrausch 관계와 2D 솔버로 봅니다(관문과
 결과, 실패 포함은 거기).
