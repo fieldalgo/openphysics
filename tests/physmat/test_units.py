@@ -1262,21 +1262,25 @@ PML_SEARCH_MENUS = {"pml_search_mode_count": ("1",)}
 # charges (the axisymmetric counterparts of PHASE3_L3_OUTPUT_ONLY's _per_depth charges).
 AXISYMMETRIC_CHARGE_OUTPUT_ONLY = {"applied_charge": "C", "reaction_charge": "C", "residual_charge": "C",
                                    "free_charge": "C"}
+# The registry addition of refsol.view_factors_2d: the geometry of 2D view factors and the view factor (output).
+VIEW_FACTOR_MENUS = {"gap": L_MENU, "separation": L_MENU, "offset": L_MENU, "arc_angle": ("deg", "rad"),
+                     "included_angle": ("deg", "rad")}
+VIEW_FACTOR_OUTPUT_ONLY = {"view_factor": "1"}
 
 
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
-              AXISYMMETRIC_CHARGE_OUTPUT_ONLY)
+              AXISYMMETRIC_CHARGE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
-                       **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS}.items():
+                       **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **VIEW_FACTOR_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
     for base, unit in {**OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
-                       **AXISYMMETRIC_CHARGE_OUTPUT_ONLY}.items():
+                       **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1547,7 +1551,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
     gross = units.quantity("largest_gross_heat_rate")
     assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
-    assert len(units._ENTRIES) == 290 and len(names) == 423
+    # refsol.view_factors_2d adds gap, separation, offset, arc_angle, included_angle and view_factor (output only):
+    # 290 and 423 until then.
+    assert len(units._ENTRIES) == 296 and len(names) == 429
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
