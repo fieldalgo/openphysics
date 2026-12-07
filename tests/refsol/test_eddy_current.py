@@ -105,7 +105,7 @@ def test_wire_loss_and_inductance_identities(ratio, mu_r):
     lint = _quad(lambda r: mu_0 * mu_r * abs(_hphi(f(r))) ** 2 * 2 * np.pi * r, 0, A_W).real / abs(I0) ** 2
     assert lint == pytest.approx(z.inductance_per_length, rel=1e-10)
     # the public convention: Z = R - i omega L, a passive loss and a positive inductance
-    assert z.impedance == pytest.approx(z.resistance_per_length - 1j * omega * z.inductance_per_length, rel=1e-15)
+    assert z.impedance_per_length == pytest.approx(z.resistance_per_length - 1j * omega * z.inductance_per_length, rel=1e-15)
     assert z.resistance_per_length > 0 and z.inductance_per_length > 0
     assert z.skin_depth == pytest.approx(A_W / ratio, rel=1e-12)
 
@@ -119,7 +119,7 @@ def test_wire_limits():
         hf = ec.wire_impedance(radius=a, electrical_conductivity=SIGMA, frequency=_freq(ratio, a))
         delta = hf.skin_depth
         surface = 1 / (2 * np.pi * a * SIGMA * delta)
-        assert np.isfinite(hf.impedance)
+        assert np.isfinite(hf.impedance_per_length)
         assert hf.resistance_per_length == pytest.approx(surface, rel=1 / ratio)
         # omega L_int -> R: the surface impedance (1 + i)/(sigma delta) per perimeter
         assert hf.inductance_per_length * 2 * np.pi * _freq(ratio, a) == pytest.approx(surface, rel=1 / ratio)
@@ -130,7 +130,7 @@ def test_wire_limits():
     k = np.sqrt(-1j * omega * mu_0 * SIGMA)
     z_textbook = k * jv(0, k * a) / (2 * np.pi * a * SIGMA * jv(1, k * a))
     z = ec.wire_impedance(radius=a, electrical_conductivity=SIGMA, frequency=f)
-    assert z.impedance == pytest.approx(np.conj(z_textbook), rel=1e-12)
+    assert z.impedance_per_length == pytest.approx(np.conj(z_textbook), rel=1e-12)
 
 
 def test_wire_with_a_thin_return_matches_magnetostatic_p1():
@@ -187,8 +187,8 @@ def test_coax_impedance_from_fields(ratio):
     # Z = (E_k,inner - E_k,outer) / I from the fields, public: sigma E_k = J - i omega sigma A
     g = ec.coax_fields(np.array([[0.2 * MM, 0.0], [3.2 * MM, 0.0]]), current=I0, **kw)
     ek = (g.current_density - 1j * omega * SIGMA * g.magnetic_vector_potential) / SIGMA
-    assert (ek[0] - ek[1]) / I0 == pytest.approx(z.impedance, rel=1e-9)
-    assert z.impedance == pytest.approx(z.resistance_per_length - 1j * omega * z.inductance_per_length, rel=1e-15)
+    assert (ek[0] - ek[1]) / I0 == pytest.approx(z.impedance_per_length, rel=1e-9)
+    assert z.impedance_per_length == pytest.approx(z.resistance_per_length - 1j * omega * z.inductance_per_length, rel=1e-15)
 
 
 @pytest.mark.parametrize("ratio", [3.0, 1.0])
@@ -206,7 +206,7 @@ def test_coax_against_the_preregistered_e2_form(ratio):
         2 * np.pi * b * SIGMA * (jv(1, k * b) * yv(1, k * c) - yv(1, k * b) * jv(1, k * c)))
     z_pre = z_in + 1j * omega * mu_0 * np.log(b / a) / (2 * np.pi) - z_tube
     z = ec.coax_impedance(position=COAX, electrical_conductivity=SIGMA, frequency=f)
-    assert z.impedance == pytest.approx(np.conj(z_pre), rel=1e-12)
+    assert z.impedance_per_length == pytest.approx(np.conj(z_pre), rel=1e-12)
 
 
 def test_coax_limits():
@@ -222,7 +222,7 @@ def test_coax_limits():
     omega = 2 * np.pi * _freq(1e3, c - b)
     assert hf.inductance_per_length == pytest.approx(mu_0 / (2 * np.pi) * np.log(b / a) + surface / omega, rel=2e-3)
     assert np.isfinite(ec.coax_impedance(position=COAX, electrical_conductivity=SIGMA,
-                                         frequency=_freq(1e5, c - b)).impedance)
+                                         frequency=_freq(1e5, c - b)).impedance_per_length)
 
 
 # ---- wire with an ideal return (E1) ------------------------------------------------------------------------------
@@ -237,7 +237,7 @@ def test_wire_return_matches_the_preregistered_e1_form(ratio, mu_r):
     k = np.sqrt(-1j * omega * mu_0 * mu_r * SIGMA)                 # the pre-registered kernel form
     z_pre = k * jv(0, k * a) / (2 * np.pi * a * SIGMA * jv(1, k * a)) + 1j * omega * mu_0 * np.log(b / a) / (2 * np.pi)
     z = ec.wire_return_impedance(**kw)
-    assert z.impedance == pytest.approx(np.conj(z_pre), rel=1e-12)
+    assert z.impedance_per_length == pytest.approx(np.conj(z_pre), rel=1e-12)
     # fields: A = 0 on r = b, the wire's equations inside, and the energy identity over r <= b
     g = ec.wire_return_fields(3 * MM * np.array([[1.0, 0.0], [0.0, -1.0]]), current=I0, **kw)
     np.testing.assert_allclose(g.magnetic_vector_potential, 0.0, atol=1e-14)
@@ -251,7 +251,23 @@ def test_wire_return_matches_the_preregistered_e1_form(ratio, mu_r):
     ek = (g.current_density - 1j * omega * SIGMA * g.magnetic_vector_potential)
     inner = ec.wire_return_fields(np.array([[0.2 * MM, 0.0]]), current=I0, **kw)
     ek = (inner.current_density[0] - 1j * omega * SIGMA * inner.magnetic_vector_potential[0]) / SIGMA
-    assert ek / I0 == pytest.approx(z.impedance, rel=1e-10)        # the return's E_k is 0 (A = 0, J = 0 there)
+    assert ek / I0 == pytest.approx(z.impedance_per_length, rel=1e-10)        # the return's E_k is 0 (A = 0, J = 0 there)
+
+
+def test_wire_return_high_frequency_slope():
+    # E5: the local slope d ln R / d ln f at delta/a = 0.1 and 0.05 approaches 1/2 from below,
+    # R = 1/(2 pi a sigma delta) + 1/(4 pi sigma a^2) + O(delta)
+    a, b = A_W, 3 * A_W
+    r = lambda f: ec.wire_return_impedance(position=(a, b), electrical_conductivity=SIGMA,
+                                           frequency=f).resistance_per_length
+    slopes = []
+    for ratio in (10.0, 20.0):
+        f = _freq(ratio, a)
+        slopes.append((np.log(r(f * 1.001)) - np.log(r(f / 1.001))) / (2 * np.log(1.001)))
+        surface = 1 / (2 * np.pi * a * SIGMA * (a / ratio)) + 1 / (4 * np.pi * SIGMA * a ** 2)
+        assert r(f) == pytest.approx(surface, rel=0.5 / ratio ** 2)
+    assert 0.44 < slopes[0] < slopes[1] < 0.5
+    assert slopes[1] == pytest.approx(0.5 * (1 - 1 / (2 * 20.0 + 1)), abs=2e-3)
 
 
 def test_wire_return_dc_limit():
@@ -294,18 +310,18 @@ def test_slot_bar_equations_boundaries_and_identities(ratio, gap, mu_r):
         ind += _quad(lambda x: mu_0 * abs(g(x).magnetic_field[0, 1]) ** 2 * W, -gap, 0).real / abs(I0) ** 2
     assert ind == pytest.approx(z.inductance_per_length, rel=1e-10)
     ek = (f.current_density[3] - 1j * omega * SIGMA * f.magnetic_vector_potential[3]) / SIGMA
-    assert ek / I0 == pytest.approx(z.impedance, rel=1e-10)
+    assert ek / I0 == pytest.approx(z.impedance_per_length, rel=1e-10)
     # the pre-registered E3 form, kernel convention, k = sqrt(-j omega mu sigma). Written there as
     # k coth(k t), which has Im < 0 (a negative inductance); with q = j k the correct form is
     # q coth(q t) = k cot(k t), used here. Reported to the coordinating session.
     k = np.sqrt(-1j * omega * mu_0 * mu_r * SIGMA)
     z_pre = k / np.tan(k * T) / (SIGMA * W) + 1j * omega * mu_0 * gap / W
-    assert z.impedance == pytest.approx(np.conj(z_pre), rel=1e-10)
+    assert z.impedance_per_length == pytest.approx(np.conj(z_pre), rel=1e-10)
 
 
 def test_slot_bar_scalar_thickness_is_no_gap():
     kw = dict(length=W, electrical_conductivity=SIGMA, frequency=1e4)
-    assert ec.slot_bar_impedance(thickness=T, **kw).impedance == ec.slot_bar_impedance(thickness=(T, 0.0), **kw).impedance
+    assert ec.slot_bar_impedance(thickness=T, **kw).impedance_per_length == ec.slot_bar_impedance(thickness=(T, 0.0), **kw).impedance_per_length
 
 
 def test_slot_bar_limits():
@@ -325,7 +341,7 @@ def test_slot_bar_limits():
         assert hf.resistance_per_length == pytest.approx(surface, rel=1e-6)
         assert hf.inductance_per_length == pytest.approx(surface / omega + mu_0 * G / W, rel=1e-6)
     assert np.isfinite(ec.slot_bar_impedance(thickness=T, length=W, electrical_conductivity=SIGMA,
-                                             frequency=_freq(1e5, T)).impedance)
+                                             frequency=_freq(1e5, T)).impedance_per_length)
 
 
 # ---- refusals ---------------------------------------------------------------------------------------------------
