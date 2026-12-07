@@ -1268,15 +1268,18 @@ AXISYMMETRIC_CHARGE_OUTPUT_ONLY = {"applied_charge": "C", "reaction_charge": "C"
 MAGNETOSTATICS_MENUS = {"magnetic_vector_potential": ("Wb/m",), "magnetic_flux_density": ("mT", "T"),
                         "inductance": ("nH", "uH", "mH", "H"), "inductance_per_depth": ("nH/m", "uH/m", "H/m")}
 MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_energy": "J", "magnetic_energy_per_depth": "J/m"}
+# The registry addition of 2D eddy currents: the complex series impedance per unit length Z' = R' - i omega L'.
+EDDY_CURRENT_MENUS = {"impedance_per_length": ("Ohm/m", "mOhm/mm", "Ohm/mm")}
 
 
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
-              AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY)
+              AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
-                       **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS}.items():
+                       **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
+                       **EDDY_CURRENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1551,11 +1554,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # Axisymmetric electrostatics adds the 4 bases of AXISYMMETRIC_CHARGE_OUTPUT_ONLY.
     # thermal.transient3d's relative residual adds largest_gross_heat_rate (W, output only): 287 and 420 until then.
     # 2D magnetostatics adds the 6 bases of MAGNETOSTATICS_MENUS and MAGNETOSTATICS_OUTPUT_ONLY and the 2 role names
-    # reference_ and prescribed_magnetic_vector_potential: 290 and 423 until then.
+    # reference_ and prescribed_magnetic_vector_potential: 290 and 423 until then. 2D eddy currents add
+    # impedance_per_length (EDDY_CURRENT_MENUS): 296 and 431 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
     gross = units.quantity("largest_gross_heat_rate")
     assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
-    assert len(units._ENTRIES) == 296 and len(names) == 431
+    assert len(units._ENTRIES) == 297 and len(names) == 432
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
