@@ -244,6 +244,7 @@ T3_FREQUENCIES = (10e9, 50e9, 100e9)
 T3_MODES = 800                                                    # the reference; 400 checks its convergence
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("f", T3_FREQUENCIES)
 def test_t3_mode_matching_reference_converges_in_the_mode_count(f):
     k = 2*np.pi*f/LIGHT
@@ -258,6 +259,7 @@ def _step_mesh(level):
                 lambda r, z: "air" if z > 0 or r < 0.5*MM else None, level, tags)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("f", T3_FREQUENCIES)
 def test_t3_coaxial_step_against_mode_matching(f):
     k = 2*np.pi*f/LIGHT
@@ -421,10 +423,14 @@ def test_t6_open_boundary_absorbs_outgoing_multipoles():
 
 
 def test_t6_open_boundary_truncation_shrinks_with_the_mesh():
-    # Registered criterion 3 asks the effect of doubling the multipole count to be <= 1e-10; it is not met.
-    # One degree per arc edge truncates the exact DtN of a trace that is constant on each edge, whose
-    # coefficients decay only algebraically, so the doubling difference is a mesh error. It is measured here
-    # and must shrink with the mesh (reported in the docs, not a registered gate).
+    """An added check, not a replacement for the registered gate.
+
+    Registered criterion 3 asks the effect of doubling the multipole count to be <= 1e-10; it is not
+    met and stays recorded as not met. One degree per arc edge truncates the exact DtN of a trace that is
+    constant on each edge, whose coefficients decay only algebraically: the doubling difference is
+    5.7e-4 ... 1.1e-6 over levels 0-4, and adding degrees until the terms fall below 1e-12 still left
+    1e-2 at 10,048 degrees. Here the difference must shrink with the mesh.
+    """
     f = 100e9
     k, omega = 2*np.pi*f/LIGHT, 2*np.pi*f
     differences = []

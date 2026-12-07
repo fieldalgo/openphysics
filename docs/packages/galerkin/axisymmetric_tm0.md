@@ -158,8 +158,10 @@ Two registered clauses are not met:
   change the result by ≤ 1e-10. It is not met. The tangential trace of edge elements is
   constant on each arc edge, so its multipole coefficients decay only algebraically, and
   the truncation is part of the mesh error. On the T6 patch the relative change of the
-  field from doubling is 5.7e-4, 5.7e-5, 1.5e-5, 4.0e-6 and 1.1e-6 at levels 0 to 4. The
-  test checks that it shrinks; it is not a gate.
+  field from doubling is 5.7e-4, 5.7e-5, 1.5e-5, 4.0e-6 and 1.1e-6 at levels 0 to 4. Adding
+  degrees until the terms fall below 1e-12 (the registered rule for N) still changed the field
+  by 1e-2 at 10,048 degrees. The clause stays recorded as not met. The test that checks the
+  difference shrinks is an added check, not a replacement for the gate.
 - **T6 convergence order.** For the open coax, the largest change of S11 between levels is
   0.063, 0.023, 0.0086 and 0.0033 (observed order 1.40). The re-entrant edges of the inner
   conductor and the flange cause this.
