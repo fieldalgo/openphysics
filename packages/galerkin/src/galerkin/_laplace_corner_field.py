@@ -18,7 +18,7 @@ from .laplace_corner import (
     constant_segment_log as _constant_segment_log)
 from .laplace_corner_geometry import prepare_two_ground_corner_panels
 from .laplace_corner_assembly import (
-    constant_half as _constant_half,
+    constant_halves as _constant_halves,
     offsets as _offsets,
     weighted_pair as _weighted_pair)
 from .dense_residual import bounded_dense_residual
@@ -127,7 +127,8 @@ def _power_constant_means(a, b, offset, image_offset, heights, p):
     return (coarse, fine)
 
 def _half(a, b, p, g):
-    coarse, fine = (_constant_half(a, g, 6), _constant_half(a, g, 8))
+    # Every near entry is overwritten below (constant pairs here, power pairs in the loops).
+    coarse, fine = _constant_halves(a, g, (6, 8), near_pairs=False)
     v = g['direction']
     length = np.linalg.norm(v, axis=1)
     mid = a + 0.5 * v

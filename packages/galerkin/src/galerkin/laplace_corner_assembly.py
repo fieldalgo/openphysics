@@ -21,7 +21,9 @@ from galerkin.laplace_corner import (power_panel_self_log,power_panel_shared_ver
 def _offsets(g,ii,jj,image=False):
     ii,jj=np.atleast_1d(ii),np.atleast_1d(jj);ii,jj=np.broadcast_arrays(ii,jj)
     sign=np.array([1.,-1.]) if image else np.ones(2)
-    values=np.array([[math.fsum((float(sign[k]*g['anchor'][j,k]),-float(g['anchor'][i,k]),float(sign[k]*g['local'][j,k]),-float(g['local'][i,k]))) for k in range(2)] for i,j in zip(ii,jj)])
+    # Correctly rounded per component; the operands go to fsum as Python floats.
+    terms=zip((sign*g['anchor'][jj]).tolist(),(-g['anchor'][ii]).tolist(),(sign*g['local'][jj]).tolist(),(-g['local'][ii]).tolist())
+    values=np.array([[math.fsum((x[k],y[k],z[k],w[k])) for k in range(2)] for x,y,z,w in terms])
     if not image:
         ai,bi=g['starts'][ii],g['ends'][ii];aj,bj=g['starts'][jj],g['ends'][jj]
         values[ai==aj]=0.
@@ -41,28 +43,46 @@ def _relative_displacements(g,sl):
         total=updated
     return total+correction
 
-def _constant_half(a,g,order):
+def _constant_halves(a,g,orders,near_pairs=True):
+    """Constant-panel half-space matrices for several Gauss orders in one pass.
+
+    Each order's matrix is the single-order formula evaluated operation for operation;
+    the orders share the compensated relative displacements and the near-pair mask.
+    With ``near_pairs=False`` the near entries keep the far-field formula's placeholder
+    (distance 1); only callers that overwrite every near entry may ask for that.
+    """
     v=g['direction'];length=np.linalg.norm(v,axis=1);mid=a+.5*v;image_mid=mid*[1.,-1.]
     limit=8*np.maximum(length[:,None],length[None])
     near=(np.linalg.norm(mid[:,None]-mid[None],axis=-1)<=limit)|(np.linalg.norm(mid[:,None]-image_mid[None],axis=-1)<=limit)
-    value=np.zeros((len(a),len(a)));nodes,weights=leggauss(order)
+    values=[np.zeros((len(a),len(a))) for _ in orders];rules=[leggauss(order) for order in orders]
     # Form compensated relative displacements before quadrature motion.
     # Binary input coordinates are retained without snapping.
     for first in range(0,len(a),128):
         last=min(first+128,len(a));sl=slice(first,last)
-        relative=_relative_displacements(g,sl)
-        block=value[sl]
-        for u,wu in zip((nodes+1)/2,weights/2):
-            target_y=a[sl,1]+u*v[sl,1]
-            for t,wt in zip((nodes+1)/2,weights/2):
-                source_y=a[:,1]+t*v[:,1]
-                dx=relative[:,:,0]+t*v[None,:,0]-u*v[sl,None,0]
-                dy=relative[:,:,1]+t*v[None,:,1]-u*v[sl,None,1]
-                distance=np.where(near[sl],1.,dx*dx+dy*dy)
-                block+=wu*wt*.5*np.log1p(4*target_y[:,None]*source_y[None,:]/distance)
-    i,j=np.nonzero(near);origin=np.zeros((len(i),2));real=_offsets(g,i,j);image=_offsets(g,i,j,True)
-    value[i,j]=kernel.mean_log_pairs(origin,v[i],image,image+v[j]*[1.,-1.],order=order)-kernel.mean_log_pairs(origin,v[i],real,real+v[j],order=order)
-    return value
+        relative=_relative_displacements(g,sl);mask=near[sl]
+        dx,dy,term=(np.empty((last-first,len(a))) for _ in range(3))
+        for value,(nodes,weights) in zip(values,rules):
+            block=value[sl];points=(nodes+1)/2
+            # (relative + t*v_source) - u*v_target, as the expression it replaces.
+            moved_x=[relative[:,:,0]+t*v[None,:,0] for t in points]
+            moved_y=[relative[:,:,1]+t*v[None,:,1] for t in points]
+            source_y=[a[:,1]+t*v[:,1] for t in points]
+            for u,wu in zip(points,weights/2):
+                scaled=4*(a[sl,1]+u*v[sl,1])[:,None];ux=u*v[sl,None,0];uy=u*v[sl,None,1]
+                for k,wt in enumerate(weights/2):
+                    np.subtract(moved_x[k],ux,out=dx);np.subtract(moved_y[k],uy,out=dy)
+                    np.multiply(dx,dx,out=dx);np.multiply(dy,dy,out=dy);np.add(dx,dy,out=dx)
+                    dx[mask]=1.
+                    np.multiply(scaled,source_y[k][None,:],out=term);np.divide(term,dx,out=term)
+                    np.log1p(term,out=term);term*=wu*wt*.5;block+=term
+    if near_pairs:
+        i,j=np.nonzero(near);origin=np.zeros((len(i),2));real=_offsets(g,i,j);image=_offsets(g,i,j,True)
+        for value,order in zip(values,orders):
+            value[i,j]=kernel.mean_log_pairs(origin,v[i],image,image+v[j]*[1.,-1.],order=order)-kernel.mean_log_pairs(origin,v[i],real,real+v[j],order=order)
+    return values
+
+def _constant_half(a,g,order):
+    return _constant_halves(a,g,(order,))[0]
 
 def _weighted_pair(g,i,j,p,q,image=False):
     a=g['direction'][i];b=g['direction'][j].copy();o=_offsets(g,i,j,image)[0]
@@ -78,7 +98,7 @@ def _weighted_pair(g,i,j,p,q,image=False):
     return result.coarse_mean_log_distance,result.mean_log_distance
 
 def _half(a,b,p,g):
-    coarse,fine=_constant_half(a,g,6),_constant_half(a,g,8)
+    coarse,fine=_constant_halves(a,g,(6,8))
     selected=set(map(int,np.flatnonzero(p<1)))
     for i in sorted(selected):
         for j in range(len(a)):
@@ -143,5 +163,6 @@ __all__=['CornerHalfSpaceMatrix','assemble_corner_half_space']
 
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
 constant_half = _constant_half
+constant_halves = _constant_halves
 offsets = _offsets
 weighted_pair = _weighted_pair
