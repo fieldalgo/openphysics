@@ -124,8 +124,9 @@ conditioned geometry is not made accurate merely by this shift.
 The solver rejects nonfinite assembled systems/solutions/fluxes. It requires
 the infinity norm of the free residual to be <=1e-10 of
 `max(norm(abs(K)*abs(increment)+abs(load), infinity), tiny)`. It also requires
-absolute global heat imbalance <=1e-10 of
-`max(sum(abs(load))+sum(abs(reaction)), tiny)`. These are algebraic/balance
+absolute heat imbalance of each connected component <=1e-10 of
+`max(sum(abs(load))+sum(abs(reaction)), tiny)` plus `4 eps` times the component's sum of the nodal residual scales
+`abs(K+H)*abs(increment)+abs(rhs)` (the rounding floor of the sum itself). These are algebraic/balance
 checks, not discretization error estimates. P1 heat flux is elementwise constant
 and not an H(div)-conforming locally conservative reconstruction; natural
 insulation is enforced weakly. Global heat balance alone does not establish

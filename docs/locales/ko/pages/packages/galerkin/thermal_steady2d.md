@@ -110,7 +110,8 @@ Duffy 삼각형 규칙으로 **Q*N_i**를 적분하며, centroid Q의 면적/3�
 solver는 유한하지 않은 조립계·해·flux를 거부합니다. 자유 잔차의 무한대 norm은
 `max(norm(abs(K)*abs(increment)+abs(load), infinity), tiny)`의 1e-10 이하여야
 합니다. 전역 열 불균형 절댓값도
-`max(sum(abs(load))+sum(abs(reaction)), tiny)`의 1e-10 이하여야 합니다.
+`max(sum(abs(load))+sum(abs(reaction)), tiny)`의 1e-10에, 그 성분 절점 잔차 규모
+`abs(K+H)*abs(increment)+abs(rhs)` 합의 `4 eps`(합 자체의 반올림 바닥)를 더한 값 이하여야 합니다.
 이는 대수·열수지 검사이지 이산화 오차 추정이 아닙니다. P1 열 flux는 요소별 상수이며
 H(div) 적합 국소 보존 복원이 아닙니다. 자연 단열은 약형으로 적용합니다. 전역 열수지만으로
 국소 flux 정확도나 mesh 수렴을 보장하지 않습니다.
