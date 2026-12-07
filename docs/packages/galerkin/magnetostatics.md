@@ -143,11 +143,76 @@ a `mu_r = 1000` core the solenoid reaches the asymptotic range late (orders 1.0,
 2.0 from 1/2 mm radial cells): the outside field `A = Phi / (2 pi r)` must be represented
 to a relative accuracy that the core permeability multiplies, so that case uses finer meshes.
 
+## Nonlinear B-H materials
+
+`solve_magnetostatics(..., magnetic_material={region: curve}, iteration_limit=50)` gives the named
+regions a single-valued, isotropic B-H curve instead of a `relative_permeability`:
+
+- `FrohlichBH(*, initial_relative_permeability, saturation_flux_density)`:
+  `B = mu0 H + H / (a + b H)` with `a = 1/(mu0 (mu_i - 1))` and `b = 1/B_s`. The initial slope is
+  `mu0 mu_i`, the slope tends to `mu0`, and `H(B)` is a closed-form root (smooth, increasing).
+- `BHCurve(*, magnetic_flux_density, magnetic_field)`: a table, strictly increasing from `(0, 0)`,
+  at least 3 points, interpolated by monotone PCHIP and continued beyond the last point with the
+  slope `mu0`. The last segment's `dB/dH` must be at least `mu0`.
+
+The discrete energy is `1/2 A^T K0 A + sum_e V_e [w(B_e) - nu0_e |B_e|^2 / 2] - f.A`, with
+`w(B) = int_0^B H dB'`. Here `K0` is the exact linear operator with each curve's initial reluctivity
+`nu0 = dH/dB(0)`, `B_e` the element's centroid flux density and `V_e` its volume (area, or
+`2 pi r_c` area). A planar P1 element has a constant `B`, so this is the exact energy there. In
+axisymmetry only the correction is a one-point rule. A linear curve reproduces the linear solver
+exactly. Newton's method minimises this energy with the tangent
+`nu I + (dH/dB - nu) b b^T` (`b = B/|B|`) and an Armijo line search, starting from the linear solve
+with `nu0`. It stops at the first iterate whose free residual (over the load scale) and Newton
+correction (over the largest `|A|`) are both at most `1e-10`. The quadratic energy is summed element
+by element from the gradients: on strongly stretched cells the assembled form `A^T K A` loses
+digits.
+
+When the iterates are spent, `MagnetostaticsConvergenceError` has `reason`, `history` (the
+iterates) and `last_magnetic_vector_potential`. Results add:
+
+- `magnetic_coenergy(_per_depth)`, `int int_0^H B dH'`;
+- `flux_linkage(_per_depth)`, `{name: Wb or Wb/m}`, `int J_unit A`;
+- `secant_inductance(_per_depth)`, flux linkage over current;
+- `history` (`MagnetostaticsIteration` or `AxisymmetricMagnetostaticsIteration`: `iteration_count`,
+  `relative_residual`, `relative_update`, `line_search_fraction`, the energy);
+- in nonlinear regions, `relative_permeability` holds the secant `B/(mu0 H)`.
+
+`incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_material, conductors={name:
+(selection, current)}, ...)` returns `dLambda_i/dI_j = f_i^T T^-1 f_j` at the operating point
+(`T` the Newton tangent), in H/m or H. With linear materials it equals `inductance_matrix`.
+
+### Nonlinear validation
+
+Pre-registration: openphysics-lab `notes/magnetostatics-nonlinear-2026-12-07/README.md` (lab
+`fdc07e6`). Tests: `tests/galerkin/test_magnetostatics_nonlinear_solver.py`. All cases use
+`FrohlichBH(mu_i = 1000, B_s = 1.6 T)`, at two levels where Ampère's law fixes `H`: deep (max |B| about
+`2 B_s`) and light (about `0.5 B_s`). The table gives the finest relative error, the last two orders
+(energy, L2, H1), the Richardson error, and the Newton iterates per mesh.
+
+| Case | Measured |
+|---|---|
+| N1 slab, deep / light | `2.2e-5` / `1.5e-5`; 2.00, 2.01, 1.00; Richardson `5e-8`; 10 / 8–9 iterates |
+| N2 coax with iron annulus, energy and `Lambda'`, deep / light | `2.7e-4`, `1.6e-4` / `8.1e-5`, `1.0e-4`; about 2.0, 2.0, 1.0; 4 / 7–9 iterates |
+| N3 solenoid with iron core, energy and `Lambda`, deep / light | `1.4e-4`, `7.1e-5` / `1.1e-6`, `1.8e-3`; orders `>= 2.0` (energy, L2), `>= 1.0` (H1); 4 / 6–9 iterates |
+| N4 planar manufactured, max |B| about `1.5 B_s`, 32…256 | `4.5e-5`; 2.05/2.00, 2.00, 1.00; Richardson `6e-8`; 13–14 iterates |
+| N5 axisymmetric manufactured, 8…64 | `2.4e-5`; `>= 2.98`, 2.00, 1.00; Richardson `3e-5`; 10–12 iterates |
+| N6 linear table against the linear solver | `<= 1e-12`, one iterate |
+| energy identities (two wires over an iron plate; the N3 solenoid) | `W + W' = int B.H` to `5e-15`; `dW'/dI = Lambda` to `8e-11`; incremental `L` against `dLambda/dI` to `4e-10`, symmetric, eigenvalues `>= 0` |
+| 200-point table against `FrohlichBH` (N3) | core `B` `8e-11` |
+
+Two meshes were chosen after the first runs; the criteria themselves are unchanged:
+
+- **N1 grading.** At the deep level the slab's iron `H` falls to 0 at the natural boundary. `B`
+  therefore rises from 0 to about `B_s` within about 1 um of that boundary. On uniform meshes this
+  layer held the H1 order near 0.4, so N1 grades its iron cells towards that boundary.
+- **N4 starting level.** The manufactured `J` peaks where `|B|` crosses the knee. From 8 to 64 cells
+  the energy orders are 1.2, 4.3 and 1.2, so N4 starts at 32 cells.
+
 ## Limits
 
-- P1 triangles only, NumPy only (no JAX/PyTorch derivatives), linear media only: no
-  complex permeability, nonlinear B-H curve, permanent magnet, eddy current or
-  displacement current.
+- P1 triangles only, NumPy only (no JAX/PyTorch derivatives). Media are linear or carry
+  single-valued, isotropic B-H curves. There is no complex permeability, hysteresis, anisotropy,
+  permanent magnet, temperature dependence, eddy current or displacement current.
 - Out-of-plane `A_z` or hoop `A_phi` only: an axial or radial current in an
   axisymmetric body (the `H_phi` problem, such as a via's inductance) is not this
   problem and is outside the scope.

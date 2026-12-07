@@ -31,6 +31,7 @@ area S (one turn). See docs/packages/galerkin/magnetostatics.md.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import NamedTuple
 
 import numpy as np
 import scipy.sparse as sp
@@ -42,8 +43,9 @@ from .core.checks import readonly_copy, real_array
 from .core.triangles import triangle_geometry
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["MagnetostaticsResult", "AxisymmetricMagnetostaticsResult", "solve_magnetostatics",
-           "inductance_matrix"]
+__all__ = ["MagnetostaticsResult", "AxisymmetricMagnetostaticsResult", "MagnetostaticsIteration",
+           "AxisymmetricMagnetostaticsIteration", "MagnetostaticsConvergenceError", "FrohlichBH", "BHCurve",
+           "solve_magnetostatics", "inductance_matrix", "incremental_inductance_matrix"]
 
 #: agreement of the energy and flux-linkage routes of the inductance matrix, relative to its largest entry
 ROUTE_TOLERANCE = 1e-10
@@ -58,10 +60,15 @@ class MagnetostaticsResult(ResultSurface):
     and magnetic_field (M,2) H in A/m per element, (x, y) components;
     relative_permeability (M,); current_density (M,) the element J_z in A/m^2 (the
     conductor currents and current_density together; a callback's value at the
-    centroid); magnetic_energy_per_depth, A^T K A / 2 in J/m; conductor_element_ids,
-    {name: sorted element ids}; current, {name: A}. Arrays are independent read-only
-    snapshots in the returned mesh's order. ``.units`` maps every quantity field to its
-    SI unit.
+    centroid); magnetic_energy_per_depth, ``int int_0^B H dB'`` in J/m (A^T K A / 2 when linear);
+    conductor_element_ids, {name: sorted element ids}; current, {name: A};
+    magnetic_coenergy_per_depth, ``int int_0^H B dH'`` in J/m (the energy when linear);
+    flux_linkage_per_depth, {name: Wb/m}, ``int J_unit A`` with the conductor's 1 A uniform
+    density; secant_inductance_per_depth, {name: H/m}, flux linkage over current (conductors
+    with zero current are left out); history, the Newton iterates (MagnetostaticsIteration;
+    empty without magnetic_material). With magnetic_material, relative_permeability holds the
+    secant B/(mu0 H) of the nonlinear elements. Arrays are independent read-only snapshots in
+    the returned mesh's order. ``.units`` maps every quantity field to its SI unit.
     """
     mesh: Mesh
     magnetic_vector_potential: np.ndarray
@@ -72,6 +79,10 @@ class MagnetostaticsResult(ResultSurface):
     magnetic_energy_per_depth: float
     conductor_element_ids: dict
     current: dict
+    magnetic_coenergy_per_depth: float = 0.0
+    flux_linkage_per_depth: dict = None
+    secant_inductance_per_depth: dict = None
+    history: tuple = ()
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -79,7 +90,8 @@ class MagnetostaticsResult(ResultSurface):
     UNITS = MappingProxyType({
         "magnetic_vector_potential": "Wb/m", "magnetic_flux_density": "T", "magnetic_field": "A/m",
         "relative_permeability": "1", "current_density": "A/m^2", "magnetic_energy_per_depth": "J/m",
-        "current": "A"})
+        "current": "A", "magnetic_coenergy_per_depth": "J/m", "flux_linkage_per_depth": "Wb/m",
+        "secant_inductance_per_depth": "H/m"})
 
 
 @dataclass(frozen=True)
@@ -90,8 +102,10 @@ class AxisymmetricMagnetostaticsResult(ResultSurface):
     magnetic_vector_potential (N,) A_phi in Wb/m (0 on the axis);
     magnetic_flux_density (M,2) and magnetic_field (M,2), the (r, z) components at the
     centroids; relative_permeability; current_density (M,) J_phi; magnetic_energy in J;
-    conductor_element_ids; current, {name: A} through the (r, z) cross-section. Asking
-    for ``magnetic_energy_per_depth`` raises AttributeError that says why.
+    conductor_element_ids; current, {name: A} through the (r, z) cross-section;
+    magnetic_coenergy (J); flux_linkage {name: Wb}; secant_inductance {name: H}; history
+    (AxisymmetricMagnetostaticsIteration). Asking for ``magnetic_energy_per_depth`` raises
+    AttributeError that says why.
     """
     mesh: Mesh
     magnetic_vector_potential: np.ndarray
@@ -102,13 +116,18 @@ class AxisymmetricMagnetostaticsResult(ResultSurface):
     magnetic_energy: float
     conductor_element_ids: dict
     current: dict
+    magnetic_coenergy: float = 0.0
+    flux_linkage: dict = None
+    secant_inductance: dict = None
+    history: tuple = ()
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
     PER_DEPTH_KIND = "energies"
     UNITS = MappingProxyType({
         "magnetic_vector_potential": "Wb/m", "magnetic_flux_density": "T", "magnetic_field": "A/m",
-        "relative_permeability": "1", "current_density": "A/m^2", "magnetic_energy": "J", "current": "A"})
+        "relative_permeability": "1", "current_density": "A/m^2", "magnetic_energy": "J", "current": "A",
+        "magnetic_coenergy": "J", "flux_linkage": "Wb", "secant_inductance": "H"})
 
 
 # -- input checks -------------------------------------------------------------------------------
@@ -130,22 +149,168 @@ def _positive_real(value, name):
     return float(number)
 
 
+# -- nonlinear B-H materials ---------------------------------------------------------------------
+# A material curve gives, elementwise for |B| = B >= 0: _h(B) = H (A/m), _dh(B) = dH/dB, _w(B) =
+# int_0^B H dB' (J/m^3), _coenergy(B, H) = int_0^H B dH' (J/m^3) and _nu0() = dH/dB at 0.
+
+class FrohlichBH:
+    """Single-valued, isotropic B-H curve ``B = mu0 H + H / (a + b H)`` (Froehlich with a vacuum term).
+
+    ``a = 1/(mu0 (mu_i - 1))`` and ``b = 1/B_s``, with initial_relative_permeability ``mu_i > 1`` and
+    saturation_flux_density ``B_s > 0`` (T): the initial slope is ``mu0 mu_i``, the iron polarisation
+    saturates at ``B_s`` and the slope tends to ``mu0``. ``H(B)`` is the root ``H >= 0`` of
+    ``mu0 b H^2 + (mu0 a + 1 - b B) H - a B = 0``: smooth and strictly increasing.
+    """
+
+    def __init__(self, *, initial_relative_permeability, saturation_flux_density):
+        refuse_text("initial_relative_permeability", initial_relative_permeability)
+        refuse_text("saturation_flux_density", saturation_flux_density)
+        mu_i = _positive_real(initial_relative_permeability, "initial_relative_permeability")
+        if not mu_i > 1:
+            raise ValueError("initial_relative_permeability of a FrohlichBH curve must exceed 1")
+        self.initial_relative_permeability = mu_i
+        self.saturation_flux_density = _positive_real(saturation_flux_density, "saturation_flux_density")
+        self._a = 1.0/(mu_0*(mu_i - 1.0))
+        self._b = 1.0/self.saturation_flux_density
+
+    def __repr__(self):
+        return (f"FrohlichBH(initial_relative_permeability={self.initial_relative_permeability!r}, "
+                f"saturation_flux_density={self.saturation_flux_density!r})")
+
+    def _h(self, B):
+        B = np.asarray(B, dtype=float)
+        a, b = self._a, self._b
+        c2, c1, c0 = mu_0*b, mu_0*a + 1.0 - b*B, a*B
+        disc = np.sqrt(c1*c1 + 4.0*c2*c0)
+        safe = np.where(c1 > 0, c1 + disc, 1.0)
+        return np.where(c1 > 0, 2.0*c0/safe, (disc - c1)/(2.0*c2))
+
+    def _dh(self, B):
+        H = self._h(B)
+        return 1.0/(mu_0 + self._a/(self._a + self._b*H)**2)
+
+    def _w(self, B):
+        # int_0^B H dB' = int_0^H h B'(h) dh with B'(h) = mu0 + a/(a + b h)^2: a closed form found
+        # independently of the coenergy's (their sum H B is checked):
+        # mu0 H^2/2 + (a/b^2) [ln(1 + x) - x/(1 + x)], x = b H / a (a series for x < 0.1).
+        a, b = self._a, self._b
+        H = self._h(B)
+        x = b*H/a
+        k = np.arange(2, 40)
+        series = np.sum(((-1.0)**k*(k - 1)/k)*np.minimum(x, 0.1)[..., None]**k, axis=-1)
+        bracket = np.where(x < 0.1, series, np.log1p(x) - x/(1.0 + x))
+        return 0.5*mu_0*H*H + a/(b*b)*bracket
+
+    def _coenergy(self, B, H):
+        a, b = self._a, self._b
+        H = np.asarray(H, dtype=float)
+        # mu0 H^2/2 + H/b - (a/b^2) ln(1 + x) = mu0 H^2/2 + (a/b^2) [x - ln(1 + x)], x = b H / a
+        x = b*H/a
+        k = np.arange(2, 40)
+        series = np.sum(((-1.0)**k/k)*np.minimum(x, 0.1)[..., None]**k, axis=-1)
+        return 0.5*mu_0*H*H + a/(b*b)*np.where(x < 0.1, series, x - np.log1p(x))
+
+    def _nu0(self):
+        return 1.0/(mu_0*self.initial_relative_permeability)
+
+
+class BHCurve:
+    """Single-valued, isotropic B-H curve from a table: magnetic_flux_density B_k (T) and
+    magnetic_field H_k (A/m), both strictly increasing from (0, 0), at least 3 points.
+
+    H(B) is the monotone (shape-preserving) PCHIP interpolant of the table; beyond the last point
+    it continues with the vacuum slope, ``H = H_n + (B - B_n)/mu0``, so the last segment's slope
+    dB/dH must be at least mu0. The reluctivity is nu = H/B (dH/dB at B = 0).
+    """
+
+    def __init__(self, *, magnetic_flux_density, magnetic_field):
+        from scipy.interpolate import PchipInterpolator
+        refuse_text("magnetic_flux_density", magnetic_flux_density)
+        refuse_text("magnetic_field", magnetic_field)
+        for name, value in (("magnetic_flux_density", magnetic_flux_density), ("magnetic_field", magnetic_field)):
+            if np.iscomplexobj(value):
+                raise ValueError(f"BHCurve {name} must be real")
+        B = real_array(magnetic_flux_density, "magnetic_flux_density")
+        H = real_array(magnetic_field, "magnetic_field")
+        if B.ndim != 1 or H.shape != B.shape:
+            raise ValueError("BHCurve needs magnetic_flux_density and magnetic_field as 1-D tables of one length")
+        if len(B) < 3:
+            raise ValueError("BHCurve needs at least 3 points")
+        if np.any(B < 0) or np.any(H < 0):
+            raise ValueError("BHCurve values must be nonnegative")
+        if B[0] != 0 or H[0] != 0:
+            raise ValueError("BHCurve must start at (B, H) = (0, 0)")
+        if np.any(np.diff(B) <= 0) or np.any(np.diff(H) <= 0):
+            raise ValueError("BHCurve magnetic_flux_density and magnetic_field must be strictly increasing")
+        if (B[-1] - B[-2])/(H[-1] - H[-2]) < mu_0*(1 - 1e-12):
+            raise ValueError("the last BHCurve segment has a slope dB/dH below mu0; extend the table into "
+                             "saturation (the curve continues with the slope mu0)")
+        self.magnetic_flux_density = readonly_copy(B)
+        self.magnetic_field = readonly_copy(H)
+        self._H = PchipInterpolator(B, H, extrapolate=False)
+        self._dH = self._H.derivative()
+        self._W = self._H.antiderivative()
+
+    def _h(self, B):
+        B = np.asarray(B, dtype=float)
+        top, end = self.magnetic_flux_density[-1], self.magnetic_field[-1]
+        return np.where(B > top, end + (B - top)/mu_0, self._H(np.minimum(B, top)))
+
+    def _dh(self, B):
+        B = np.asarray(B, dtype=float)
+        top = self.magnetic_flux_density[-1]
+        return np.where(B > top, 1.0/mu_0, self._dH(np.minimum(B, top)))
+
+    def _w(self, B):
+        B = np.asarray(B, dtype=float)
+        top, end = self.magnetic_flux_density[-1], self.magnetic_field[-1]
+        d = B - top
+        return np.where(B > top, float(self._W(top)) + end*d + d*d/(2*mu_0), self._W(np.minimum(B, top)))
+
+    def _coenergy(self, B, H):
+        return np.asarray(H)*np.asarray(B) - self._w(B)     # the Legendre transform (no independent form)
+
+    def _nu0(self):
+        return float(self._dH(0.0))
+
+
+def _magnetic_material(mesh, value, relative_permeability):
+    """{region index: curve} of magnetic_material, and the element mask of nonlinear elements."""
+    if value is None:
+        return {}, np.zeros(len(mesh.triangles), dtype=bool)
+    if not isinstance(value, Mapping) or not value:
+        raise ValueError("magnetic_material must map region names to FrohlichBH or BHCurve curves")
+    regions, names = _region_ids(mesh)
+    curves = {}
+    for name, curve in value.items():
+        if name not in names:
+            raise ValueError(f"magnetic_material names region {name!r} that is not in mesh.region_names")
+        if not isinstance(curve, (FrohlichBH, BHCurve)):
+            raise ValueError(f"magnetic_material[{name!r}] must be a FrohlichBH or a BHCurve")
+        if isinstance(relative_permeability, Mapping) and name in relative_permeability:
+            raise ValueError(f"region {name!r} has both a relative_permeability and a magnetic_material")
+        curves[names.index(name)] = curve
+    return curves, np.isin(regions, list(curves))
+
+
 def _region_ids(mesh):
     if mesh.regions is None or mesh.region_names is None:
         raise ValueError("a region table needs a mesh with regions and region_names")
     return np.asarray(mesh.regions, dtype=int), list(mesh.region_names)
 
 
-def _relative_permeability(mesh, value):
-    """(M,) positive real relative permeability from a scalar or an exact region-name table."""
+def _relative_permeability(mesh, value, nonlinear=()):
+    """(M,) positive real relative permeability from a scalar or an exact region-name table; the regions
+    named in ``nonlinear`` (magnetic_material) are left out of the table and get 1 here."""
     if isinstance(value, Mapping):
         regions, names = _region_ids(mesh)
         unknown = [k for k in value if k not in names]
-        missing = [n for n in names if n not in value]
+        missing = [n for n in names if n not in value and n not in nonlinear]
         if unknown or missing:
             raise ValueError("relative_permeability regions must match mesh.region_names exactly; "
                              f"missing {missing}, unknown {unknown}")
-        table = np.array([_positive_real(value[n], f"relative_permeability in region {n!r}") for n in names])
+        table = np.array([1.0 if n in nonlinear else _positive_real(value[n], f"relative_permeability in region {n!r}")
+                          for n in names])
         return table[regions]
     if isinstance(value, np.ndarray) and value.ndim > 0:
         raise ValueError("relative_permeability must be a scalar or a region-name table, not an element array")
@@ -448,6 +613,8 @@ class _System:
         self.axisymmetric = axisymmetric
         self.nu = 1.0/(mu_0*mu_r)
         self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric))
+        self._grad, self._area = _gradients(p, t)
+        self._mass = _inverse_radius_mass(p, t) if axisymmetric else None
         if not np.all(np.isfinite(self.K.data)):
             raise ValueError("assembled magnetostatic operator exceeds floating-point range")
         held = dict(prescribed)
@@ -510,6 +677,18 @@ class _System:
             raise ValueError("magnetostatic solve failed the normalized free residual tolerance")
         return A
 
+    def quadratic_energy(self, A):
+        """``A^T K A / 2`` summed element by element from the gradients, without the cancellation of
+        the assembled form (its entries grow as 1/h on stretched cells while the energy does not)."""
+        local = A[self.triangles]
+        g = np.einsum("ti,tid->td", local, self._grad)
+        if not self.axisymmetric:
+            return 0.5*float(np.sum(self.nu*self._area*np.einsum("td,td->t", g, g)))
+        rbar = self.nodes[self.triangles, 0].mean(axis=1)
+        mass = np.einsum("ti,tij,tj->t", local, self._mass, local)
+        density = (self._area*rbar*np.einsum("td,td->t", g, g) + 2.0*self._area*g[:, 0]*local.mean(axis=1) + mass)
+        return float(np.pi*np.sum(self.nu*density))
+
     def fields(self, A, mu_r):
         grad, _ = _gradients(self.nodes, self.triangles)
         g = np.einsum("ti,tid->td", A[self.triangles], grad)
@@ -521,6 +700,200 @@ class _System:
             B = np.stack([g[:, 1], -g[:, 0]], axis=1)
         H = B/(mu_0*mu_r)[:, None]
         return B, H
+
+
+# -- nonlinear solve ----------------------------------------------------------------------------
+
+class MagnetostaticsConvergenceError(RuntimeError):
+    """The Newton iteration of a nonlinear magnetostatic solve did not converge; no result.
+
+    ``reason`` is the message, ``history`` the completed iteration records (MagnetostaticsIteration
+    or AxisymmetricMagnetostaticsIteration) and ``last_magnetic_vector_potential`` a read-only copy
+    of the last iterate's nodal A in Wb/m (the keyword ``magnetic_vector_potential``).
+    """
+
+    def __init__(self, reason, history, *, magnetic_vector_potential):
+        refuse_text("magnetic_vector_potential", magnetic_vector_potential)
+        super().__init__(reason)
+        self.reason = reason
+        self.history = tuple(history)
+        self.last_magnetic_vector_potential = readonly_copy(np.asarray(magnetic_vector_potential, dtype=float))
+
+
+@dataclass(frozen=True)
+class MagnetostaticsIteration(ResultSurface):
+    """One Newton iterate of a planar nonlinear solve: iteration_count (1 is the linear start),
+    relative_residual (largest free nodal residual over the load scale), relative_update (the
+    largest entry of the Newton correction computed at this iterate over the largest |A|),
+    line_search_fraction (the fraction of the previous correction that led here; 1 for the start
+    and for full Newton steps) and magnetic_energy_per_depth (J/m) of the iterate."""
+    iteration_count: int
+    relative_residual: float
+    relative_update: float
+    line_search_fraction: float
+    magnetic_energy_per_depth: float
+
+    BASIS = "planar"
+    PER_DEPTH_KIND = "energies"
+    UNITS = MappingProxyType({"iteration_count": "1", "relative_residual": "1", "relative_update": "1",
+                              "line_search_fraction": "1", "magnetic_energy_per_depth": "J/m"})
+
+
+@dataclass(frozen=True)
+class AxisymmetricMagnetostaticsIteration(ResultSurface):
+    """MagnetostaticsIteration of an axisymmetric solve: the energy is magnetic_energy (J)."""
+    iteration_count: int
+    relative_residual: float
+    relative_update: float
+    line_search_fraction: float
+    magnetic_energy: float
+
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "energies"
+    UNITS = MappingProxyType({"iteration_count": "1", "relative_residual": "1", "relative_update": "1",
+                              "line_search_fraction": "1", "magnetic_energy": "J"})
+
+
+#: convergence of the Newton iteration: the free residual over the load scale, and the update over |A|
+NEWTON_TOLERANCE = 1e-10
+_ARMIJO = 1e-4
+_HALVINGS = 30
+
+
+class _Nonlinear:
+    """The nonlinear part of the energy on the elements of magnetic_material.
+
+    The functional is ``1/2 A^T K0 A + sum_e V_e [w(B_e) - nu0_e B_e^2/2] - f.A``: K0 is the exact linear
+    operator with the curve's initial reluctivity nu0 = dH/dB(0) on those elements, B_e the centroid
+    flux density (constant on a planar P1 element) and V_e the element volume (area, or 2 pi r_c area).
+    A linear curve makes the correction vanish identically, so the linear operator is reproduced.
+    """
+
+    def __init__(self, system, curves, mask, regions):
+        grad, area = _gradients(system.nodes, system.triangles)
+        self.elements = np.flatnonzero(mask)
+        g = grad[self.elements]
+        tri = system.triangles[self.elements]
+        G = np.empty((len(self.elements), 2, 3))
+        if system.axisymmetric:
+            rc = system.nodes[tri, 0].mean(axis=1)
+            G[:, 0, :] = -g[:, :, 1]
+            G[:, 1, :] = g[:, :, 0] + (1.0/(3.0*rc))[:, None]
+            self.volume = 2*np.pi*rc*area[self.elements]
+        else:
+            G[:, 0, :] = g[:, :, 1]
+            G[:, 1, :] = -g[:, :, 0]
+            self.volume = area[self.elements]
+        self.G, self.tri, self.n = G, tri, len(system.nodes)
+        self.groups = [(curve, np.flatnonzero(regions[self.elements] == index)) for index, curve in curves.items()]
+        self.nu0 = np.empty(len(self.elements))
+        for curve, local in self.groups:
+            self.nu0[local] = curve._nu0()
+
+    def flux_density(self, A):
+        return np.einsum("eki,ei->ek", self.G, A[self.tri])
+
+    def material(self, A):
+        """(B (E,2), |B|, H, dH/dB, w) on the nonlinear elements."""
+        B = self.flux_density(A)
+        size = np.linalg.norm(B, axis=1)
+        H, dH, w = np.empty_like(size), np.empty_like(size), np.empty_like(size)
+        for curve, local in self.groups:
+            H[local], dH[local], w[local] = curve._h(size[local]), curve._dh(size[local]), curve._w(size[local])
+        return B, size, H, dH, w
+
+    def reluctivity(self, size, H, dH):
+        return np.where(size > 0, H/np.where(size > 0, size, 1.0), dH)
+
+    def force(self, A, state=None):
+        B, size, H, dH, _ = state or self.material(A)
+        nu = self.reluctivity(size, H, dH)
+        local = (self.volume*(nu - self.nu0))[:, None]*np.einsum("eki,ek->ei", self.G, B)
+        return np.bincount(self.tri.ravel(), weights=local.ravel(), minlength=self.n)
+
+    def tangent(self, A, state=None):
+        B, size, H, dH, _ = state or self.material(A)
+        nu = self.reluctivity(size, H, dH)
+        unit = np.where(size[:, None] > 0, B/np.where(size > 0, size, 1.0)[:, None], 0.0)
+        M = (nu - self.nu0)[:, None, None]*np.eye(2)[None] + (dH - nu)[:, None, None]*np.einsum("ek,el->ekl", unit, unit)
+        local = self.volume[:, None, None]*np.einsum("eki,ekl,elj->eij", self.G, M, self.G)
+        return _assemble(np.zeros((self.n, 2)), self.tri, local)
+
+    def energy(self, A, state=None):
+        B, size, _, _, w = state or self.material(A)
+        return float(np.sum(self.volume*(w - 0.5*self.nu0*size*size)))
+
+    def coenergy(self, A, state=None):
+        B, size, H, _, _ = state or self.material(A)
+        wstar = np.empty_like(size)
+        for curve, local in self.groups:
+            wstar[local] = curve._coenergy(size[local], H[local])
+        return float(np.sum(self.volume*(wstar - 0.5*self.nu0*size*size)))
+
+    def work(self, A, state=None):
+        """``int B.H dV`` of the correction: sum V (nu - nu0) |B|^2."""
+        B, size, H, dH, _ = state or self.material(A)
+        return float(np.sum(self.volume*(self.reluctivity(size, H, dH) - self.nu0)*size*size))
+
+
+def _free_solve(matrix, rhs, free):
+    from scipy.sparse.linalg import splu
+    out = np.zeros(matrix.shape[0])
+    if len(free):
+        block = sp.csc_array(matrix[free][:, free])
+        try:
+            out[free] = splu(block).solve(rhs[free])
+        except RuntimeError as exc:
+            raise ValueError("singular or ill-conditioned magnetostatic tangent system") from exc
+    return out
+
+
+def _newton(system, nonlinear, load, iteration_limit, record):
+    """Newton with an Armijo line search on the energy functional, from the linear (nu0) solve.
+
+    At each iterate the Newton correction is computed; the iteration stops at the first iterate
+    whose free residual (over the load scale) and correction (over the largest |A|) are both at
+    most NEWTON_TOLERANCE, and that iterate is returned (the correction is not applied)."""
+    A = system.solve(load)
+    free = np.setdiff1d(np.arange(len(A)), system.fixed)
+    absK = abs(system.K)
+    history, fraction = [], 1.0
+
+    def functional(A, state):
+        return system.quadratic_energy(A) + nonlinear.energy(A, state) - float(load@A)
+
+    for count in range(1, iteration_limit + 1):
+        state = nonlinear.material(A)
+        internal = system.K@A + nonlinear.force(A, state)
+        residual = internal - load
+        scale = max(np.max(absK@np.abs(A) + np.abs(load) + np.abs(internal - system.K@A)), np.finfo(float).tiny)
+        relative = float(np.max(np.abs(residual[free]))/scale) if len(free) else 0.0
+        if not np.isfinite(relative):
+            raise MagnetostaticsConvergenceError(f"nonfinite residual at iteration {count}", history,
+                                                 magnetic_vector_potential=A)
+        step = _free_solve(system.K + nonlinear.tangent(A, state), -residual, free)
+        update = float(np.max(np.abs(step))/max(np.max(np.abs(A)), np.finfo(float).tiny))
+        current = functional(A, state)
+        history.append(record(count, relative, update, fraction, current + float(load@A)))
+        if relative <= NEWTON_TOLERANCE and update <= NEWTON_TOLERANCE:
+            return A, tuple(history), state
+        slope = float(residual@step)
+        fraction = 1.0
+        for _ in range(_HALVINGS):
+            trial = A + fraction*step
+            value = functional(trial, nonlinear.material(trial))
+            # near convergence the functional changes below round-off; the full step is then taken
+            if value <= current + _ARMIJO*fraction*slope or abs(slope) <= 1e-13*max(abs(current), 1e-300):
+                break
+            fraction *= 0.5
+        else:
+            raise MagnetostaticsConvergenceError(
+                f"the line search found no decrease of the energy after {_HALVINGS} halvings at iteration "
+                f"{count}", history, magnetic_vector_potential=A)
+        A = trial
+    raise MagnetostaticsConvergenceError(
+        f"Newton did not reach a relative residual and correction of {NEWTON_TOLERANCE:g} within "
+        f"iteration_limit = {iteration_limit} iterates", history, magnetic_vector_potential=A)
 
 
 def _snapshot(mesh):
@@ -541,7 +914,7 @@ def _refuse_text(**values):
 
 def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, current_density=None,
                          prescribed_magnetic_vector_potential=None, reference_magnetic_vector_potential=None,
-                         coordinate_system="cartesian"):
+                         coordinate_system="cartesian", magnetic_material=None, iteration_limit=50):
     """Solve 2D linear magnetostatics on a conforming P1 mesh in metres, in SI.
 
     relative_permeability: mu_r, a positive real scalar or an exact region-name table.
@@ -565,17 +938,54 @@ def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, curren
         axis and a component that neither touches the axis nor has a prescribed node are
         refused.
 
+    magnetic_material: ``{region name: FrohlichBH or BHCurve}``, nonlinear single-valued
+        isotropic B-H curves; these regions take no relative_permeability. The solve is then a
+        Newton iteration on the energy functional with an Armijo line search, started from the
+        linear solve with each curve's initial permeability, and stops when the free residual
+        (over the load scale) and the last update (over the largest |A|) are both at most 1e-10.
+        The reluctivity of a nonlinear element is that of its centroid B.
+    iteration_limit: the most Newton iterates (the linear start counts as the first); a
+        MagnetostaticsConvergenceError (``reason``, ``history``,
+        ``last_magnetic_vector_potential``) is raised when they are spent.
+
     Returns a MagnetostaticsResult (energy per metre of depth, J/m) or an
     AxisymmetricMagnetostaticsResult (energy over the revolution, J). A str for a
     quantity raises TypeError (SI numbers only).
     """
+    point = _operating_point(mesh, relative_permeability, conductors, current_density,
+                             prescribed_magnetic_vector_potential, reference_magnetic_vector_potential,
+                             coordinate_system, magnetic_material, iteration_limit)
+    return point.result
+
+
+class _Point(NamedTuple):
+    result: object
+    system: object
+    nonlinear: object
+    state: object
+    A: np.ndarray
+    unit_loads: dict
+
+
+def _operating_point(mesh, relative_permeability, conductors, current_density, prescribed_magnetic_vector_potential,
+                     reference_magnetic_vector_potential, coordinate_system, magnetic_material, iteration_limit,
+                     require_anchor_only=False):
     _refuse_text(relative_permeability=relative_permeability, current_density=current_density,
                  prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential,
-                 reference_magnetic_vector_potential=reference_magnetic_vector_potential)
+                 reference_magnetic_vector_potential=reference_magnetic_vector_potential,
+                 iteration_limit=iteration_limit)
     axisymmetric = _coordinate_system(coordinate_system)
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
-    mu_r = _relative_permeability(mesh, relative_permeability)
+    if isinstance(iteration_limit, (bool, np.bool_)) or not isinstance(iteration_limit, (int, np.integer)) \
+            or iteration_limit < 1:
+        raise ValueError("iteration_limit must be a positive integer")
+    curves, mask = _magnetic_material(mesh, magnetic_material, relative_permeability)
+    names = [] if not curves else [mesh.region_names[i] for i in curves]
+    mu_r = _relative_permeability(mesh, relative_permeability, names)
+    regions = None if mesh.regions is None else np.asarray(mesh.regions, dtype=int)
+    for index, curve in curves.items():
+        mu_r[regions == index] = 1.0/(mu_0*curve._nu0())       # the operator K0 holds the initial reluctivity
     sets = _conductor_sets(mesh, conductors, with_current=True)
     density, callback = _current_density(mesh, current_density, axisymmetric)
     _, area = _gradients(mesh.nodes, mesh.triangles)
@@ -584,13 +994,36 @@ def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, curren
         element_j[ids] += current/area[ids].sum()
     prescribed = _prescribed(mesh, prescribed_magnetic_vector_potential, axisymmetric)
     reference = _reference(reference_magnetic_vector_potential, len(mesh.nodes))
-    system = _System(mesh, mu_r, axisymmetric, prescribed, reference)
+    system = _System(mesh, mu_r, axisymmetric, prescribed, reference, require_anchor_only=require_anchor_only)
     load = _load(system.nodes, system.triangles, element_j, axisymmetric, callback)
     if not np.all(np.isfinite(load)):
         raise ValueError("assembled current exceeds floating-point range")
-    A = system.solve(load)
+    nonlinear = _Nonlinear(system, curves, mask, regions) if curves else None
+    Iteration = AxisymmetricMagnetostaticsIteration if axisymmetric else MagnetostaticsIteration
+    if nonlinear is None:
+        A, history, state = system.solve(load), (), None
+        energy = coenergy = system.quadratic_energy(A)
+    else:
+        A, history, state = _newton(system, nonlinear, load, int(iteration_limit),
+                                    lambda *values: Iteration(*values))
+        quadratic = system.quadratic_energy(A)
+        energy = quadratic + nonlinear.energy(A, state)
+        coenergy = quadratic + nonlinear.coenergy(A, state)
     B, H = system.fields(A, mu_r)
-    energy = 0.5*float(A@(system.K@A))
+    mu_out = mu_r.copy()
+    if nonlinear is not None:
+        Bn, size, Hn, dH, _ = state
+        nu = nonlinear.reluctivity(size, Hn, dH)
+        B[nonlinear.elements] = Bn
+        H[nonlinear.elements] = nu[:, None]*Bn
+        mu_out[nonlinear.elements] = 1.0/(mu_0*nu)
+    unit_loads = {}
+    for name, (ids, _) in sets.items():
+        unit = np.zeros(len(system.triangles))
+        unit[ids] = 1.0/area[ids].sum()
+        unit_loads[name] = _load(system.nodes, system.triangles, unit, axisymmetric)
+    linkage = {name: float(f@A) for name, f in unit_loads.items()}
+    secant = {name: linkage[name]/current for name, (_, current) in sets.items() if current != 0}
     if callback is not None:
         centroid = system.nodes[system.triangles].mean(axis=1)
         element_j = element_j + np.broadcast_to(
@@ -598,10 +1031,40 @@ def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, curren
     if not (np.all(np.isfinite(B)) and np.isfinite(energy)):
         raise ValueError("magnetostatic fields or energy exceed floating-point range")
     cls = AxisymmetricMagnetostaticsResult if axisymmetric else MagnetostaticsResult
-    return cls(_snapshot(mesh), readonly_copy(A), readonly_copy(B), readonly_copy(H), readonly_copy(mu_r),
-               readonly_copy(element_j), energy,
-               {name: readonly_copy(ids) for name, (ids, _) in sets.items()},
-               {name: current for name, (_, current) in sets.items()})
+    result = cls(_snapshot(mesh), readonly_copy(A), readonly_copy(B), readonly_copy(H), readonly_copy(mu_out),
+                 readonly_copy(element_j), energy,
+                 {name: readonly_copy(ids) for name, (ids, _) in sets.items()},
+                 {name: current for name, (_, current) in sets.items()},
+                 coenergy, linkage, secant, tuple(history))
+    return _Point(result, system, nonlinear, state, A, unit_loads)
+
+
+def incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_material, conductors, current_density=None,
+                                  prescribed_magnetic_vector_potential=None, coordinate_system="cartesian",
+                                  iteration_limit=50):
+    """Incremental (differential) inductance matrix dLambda_i/dI_j at an operating point:
+    H/m per metre of depth (planar, inductance_per_depth) or H (axisymmetric, inductance).
+
+    The operating point is solve_magnetostatics with ``conductors = {name: (selection, current)}``
+    and the other arguments as there (no reference potential: a planar component needs a flux
+    wall). Entry (i, j) is ``f_i^T T^-1 f_j`` with T the Newton tangent at that point, f_j the load
+    of 1 A uniform in conductor j and the prescribed potentials held: symmetric, and equal to the
+    inductance matrix when the materials are linear.
+    """
+    point = _operating_point(mesh, relative_permeability, conductors, current_density,
+                             prescribed_magnetic_vector_potential, None, coordinate_system, magnetic_material,
+                             iteration_limit, require_anchor_only=True)
+    system = point.system
+    tangent = system.K if point.nonlinear is None else system.K + point.nonlinear.tangent(point.A, point.state)
+    free = np.setdiff1d(np.arange(len(point.A)), system.fixed)
+    F = np.stack(list(point.unit_loads.values()), axis=1)
+    from scipy.sparse.linalg import splu
+    columns = np.zeros_like(F)
+    if len(free):
+        lu = splu(sp.csc_array(tangent[free][:, free]))
+        columns[free] = lu.solve(F[free])
+    L = F.T@columns
+    return 0.5*(L + L.T)
 
 
 def inductance_matrix(mesh, *, relative_permeability, conductors, prescribed_magnetic_vector_potential=None,
