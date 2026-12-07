@@ -14,6 +14,14 @@ from scipy.constants import mu_0
 
 from refsol import magnetostatics as ms
 
+
+def _approx(expected, rel=None, abs=None):
+    """pytest.approx without its default absolute tolerance (1e-12), which would swamp small SI values such as
+    inductances in H: with no ``abs`` the comparison is purely relative (rel 1e-6 if none is given)."""
+    if abs is None:
+        return pytest.approx(expected, rel=1e-6 if rel is None else rel, abs=0.0)
+    return pytest.approx(expected, rel=rel, abs=abs)
+
 MM = 1e-3
 I0 = 2.5
 
@@ -91,18 +99,18 @@ def test_p1_pde_curl_and_boundary(mu_r):
     np.testing.assert_allclose(edge.magnetic_vector_potential, 0.0, atol=1e-22)
     # the current through the conductor is I
     tot = integrate.quad(lambda r: _radial(ms.coax_fields, r, **kw).current_density[0] * 2 * np.pi * r, 0, 1 * MM)[0]
-    assert tot == pytest.approx(I0, rel=1e-12)
+    assert tot == _approx(I0, rel=1e-12)
 
 
 @pytest.mark.parametrize("mu_r", P1)
 def test_p1_interface_continuity(mu_r):
     kw = dict(position=(1 * MM, 3 * MM), current=I0, relative_permeability=mu_r)
     lo, hi = _radial(ms.coax_fields, MM * (1 - 1e-12), **kw), _radial(ms.coax_fields, MM * (1 + 1e-12), **kw)
-    assert lo.magnetic_vector_potential[0] == pytest.approx(hi.magnetic_vector_potential[0], rel=1e-10)
+    assert lo.magnetic_vector_potential[0] == _approx(hi.magnetic_vector_potential[0], rel=1e-10)
     h = lambda f: _bphi(f) / (mu_0 * f.relative_permeability[0])    # tangential H = H_phi
-    assert h(lo) == pytest.approx(h(hi), rel=1e-10)
+    assert h(lo) == _approx(h(hi), rel=1e-10)
     # Ampere: H_phi 2 pi r = I outside the conductor
-    assert h(hi) * 2 * np.pi * MM == pytest.approx(I0, rel=1e-10)
+    assert h(hi) * 2 * np.pi * MM == _approx(I0, rel=1e-10)
 
 
 @pytest.mark.parametrize("mu_r", P1)
@@ -121,12 +129,12 @@ def test_p1_energy_by_quadrature_and_inductance_rederived(mu_r):
     w_b = integrate.quad(b2, 0, a, epsabs=0, epsrel=1e-13)[0] + integrate.quad(b2, a, b, epsabs=0, epsrel=1e-13)[0]
     w_aj = integrate.quad(aj, 0, a, epsabs=0, epsrel=1e-13)[0]
     w = ms.coax_energy_per_depth(**kw)
-    assert w_b == pytest.approx(w, rel=1e-11)
-    assert w_aj == pytest.approx(w, rel=1e-11)
+    assert w_b == _approx(w, rel=1e-11)
+    assert w_aj == _approx(w, rel=1e-11)
     # L' re-derived from the field energy: L' = 2 W' / I^2 against the closed form
     mu_c, mu_d = mu_r
-    assert 2 * w_b / I0 ** 2 == pytest.approx(mu_0 / (2 * np.pi) * (mu_c / 4 + mu_d * np.log(b / a)), rel=1e-11)
-    assert ms.coax_inductance_per_depth(position=(a, b), relative_permeability=mu_r) == pytest.approx(
+    assert 2 * w_b / I0 ** 2 == _approx(mu_0 / (2 * np.pi) * (mu_c / 4 + mu_d * np.log(b / a)), rel=1e-11)
+    assert ms.coax_inductance_per_depth(position=(a, b), relative_permeability=mu_r) == _approx(
         2 * w_b / I0 ** 2, rel=1e-11)
 
 
@@ -143,7 +151,7 @@ def test_p1_cartesian_quadrature():
     for lo, hi in ((0, a), (a, b)):          # split at the interface: annuli in polar, as a 2D integral
         w += integrate.dblquad(lambda t, r: dens(r * np.sin(t), r * np.cos(t)) * r, lo, hi, 0, 2 * np.pi,
                                epsabs=0, epsrel=1e-10)[0]
-    assert w == pytest.approx(ms.coax_energy_per_depth(**kw), rel=1e-9)
+    assert w == _approx(ms.coax_energy_per_depth(**kw), rel=1e-9)
 
 
 # ---- P2 ---------------------------------------------------------------------------------------------------------
@@ -158,8 +166,8 @@ def test_p2_pde_interfaces_and_boundary():
     for rad in P2[:2]:
         lo, hi = _radial(ms.thick_coax_fields, rad * (1 - 1e-12), **kw), _radial(ms.thick_coax_fields,
                                                                                 rad * (1 + 1e-12), **kw)
-        assert lo.magnetic_vector_potential[0] == pytest.approx(hi.magnetic_vector_potential[0], rel=1e-10)
-        assert _bphi(lo) == pytest.approx(_bphi(hi), rel=1e-10)
+        assert lo.magnetic_vector_potential[0] == _approx(hi.magnetic_vector_potential[0], rel=1e-10)
+        assert _bphi(lo) == _approx(_bphi(hi), rel=1e-10)
     edge = _radial(ms.thick_coax_fields, P2[2], **kw)
     assert abs(_bphi(edge)) < 1e-12 * abs(_bphi(_radial(ms.thick_coax_fields, P2[1], **kw)))   # natural: H_t = 0
     assert edge.magnetic_vector_potential[0] == 0.0                                            # the gauge
@@ -185,9 +193,9 @@ def test_p2_energy_matches_the_preregistered_inductance(mu_r):
     w_b = sum(integrate.quad(b2, lo, hi, epsabs=0, epsrel=1e-13)[0] for lo, hi in cuts)
     w_aj = sum(integrate.quad(aj, lo, hi, epsabs=0, epsrel=1e-13)[0] for lo, hi in cuts)
     w = ms.thick_coax_energy_per_depth(**kw)
-    assert w_b == pytest.approx(w, rel=1e-11)
-    assert w_aj == pytest.approx(w, rel=1e-11)
-    assert 2 * w_b / I0 ** 2 == pytest.approx(
+    assert w_b == _approx(w, rel=1e-11)
+    assert w_aj == _approx(w, rel=1e-11)
+    assert 2 * w_b / I0 ** 2 == _approx(
         ms.thick_coax_inductance_per_depth(position=P2, relative_permeability=mu_r), rel=1e-11)
 
 
@@ -201,7 +209,7 @@ def test_p2_gauge_does_not_enter_the_energy():
         * _radial(ms.thick_coax_fields, r, **kw).current_density[0] * 2 * np.pi * r
     w0 = sum(integrate.quad(aj, lo, hi, args=(0.0,), epsabs=0, epsrel=1e-13)[0] for lo, hi in cuts)
     w1 = sum(integrate.quad(aj, lo, hi, args=(shift,), epsabs=0, epsrel=1e-13)[0] for lo, hi in cuts)
-    assert w1 == pytest.approx(w0, rel=1e-8)
+    assert w1 == _approx(w0, rel=1e-8)
 
 
 # ---- P3 ---------------------------------------------------------------------------------------------------------
@@ -215,8 +223,8 @@ def test_p3_pde_interface_and_boundaries():
     f = ms.layered_slab_fields(np.array([[0.0, 0.3 * MM], [MM * (1 - 1e-12), 0.0], [MM * (1 + 1e-12), 0.0],
                                          [2 * MM, 0.7 * MM]]), **P3)
     assert f.magnetic_vector_potential[0] == 0.0                          # A = 0 at x = 0
-    assert f.magnetic_vector_potential[1] == pytest.approx(f.magnetic_vector_potential[2], rel=1e-10)
-    assert f.magnetic_field[1, 1] == pytest.approx(f.magnetic_field[2, 1], rel=1e-10)   # tangential H_y
+    assert f.magnetic_vector_potential[1] == _approx(f.magnetic_vector_potential[2], rel=1e-10)
+    assert f.magnetic_field[1, 1] == _approx(f.magnetic_field[2, 1], rel=1e-10)   # tangential H_y
     assert f.magnetic_field[3, 1] == 0.0                                  # natural at x = 2 mm
     np.testing.assert_allclose(f.magnetic_flux_density[:, 0], 0.0)        # natural on y faces: H_x = 0
     # the pre-registered |H| = J (2 - x): H_y = -J (x_n - x)
@@ -239,8 +247,8 @@ def test_p3_energy_by_quadrature(mu_r):
     w_b = height * line(lambda x: (lambda f: f.magnetic_flux_density[0] @ f.magnetic_field[0] / 2)(field(x)))
     w_aj = height * line(lambda x: (lambda f: f.magnetic_vector_potential[0] * f.current_density[0] / 2)(field(x)))
     w = ms.layered_slab_energy_per_depth(**kw, length=height)
-    assert w_b == pytest.approx(w, rel=1e-12)
-    assert w_aj == pytest.approx(w, rel=1e-12)
+    assert w_b == _approx(w, rel=1e-12)
+    assert w_aj == _approx(w, rel=1e-12)
 
 
 def test_p3_per_layer_current_density():
@@ -268,9 +276,9 @@ def test_p4_pde_boundary_and_energy():
 
     w = ms.sine_energy_per_depth()
     for which in ("b", "aj"):
-        assert integrate.dblquad(dens, 0, 1, 0, 1, args=(which,), epsabs=0, epsrel=1e-12)[0] == pytest.approx(
+        assert integrate.dblquad(dens, 0, 1, 0, 1, args=(which,), epsabs=0, epsrel=1e-12)[0] == _approx(
             w, rel=1e-10)
-    assert ms.sine_energy_per_depth(relative_permeability=4.0) == pytest.approx(w / 4, rel=1e-15)
+    assert ms.sine_energy_per_depth(relative_permeability=4.0) == _approx(w / 4, rel=1e-15)
 
 
 # ---- X1 ---------------------------------------------------------------------------------------------------------
@@ -289,8 +297,8 @@ def test_x1_patch_fields_and_energy():
         return g.magnetic_flux_density[0] @ g.magnetic_field[0] / 2 * 2 * np.pi * r
 
     w = integrate.dblquad(dens, 0, 1, 0, 1, epsabs=0, epsrel=1e-12)[0]
-    assert w == pytest.approx(ms.uniform_patch_energy(**kw, length=(1.0, 1.0)), rel=1e-12)
-    assert ms.uniform_patch_energy(**kw, length=(1.0, 1.0)) == pytest.approx(np.pi / (2 * mu_0), rel=1e-15)
+    assert w == _approx(ms.uniform_patch_energy(**kw, length=(1.0, 1.0)), rel=1e-12)
+    assert ms.uniform_patch_energy(**kw, length=(1.0, 1.0)) == _approx(np.pi / (2 * mu_0), rel=1e-15)
 
 
 # ---- X2 ---------------------------------------------------------------------------------------------------------
@@ -307,8 +315,8 @@ def test_x2_pde_interfaces_and_boundaries(mu_core):
     r = np.array([a * (1 - 1e-12), a * (1 + 1e-12), b * (1 - 1e-12), b * (1 + 1e-12)])
     f = ms.solenoid_fields(np.column_stack([r, np.full(4, MM)]), **kw)
     for k in (0, 2):
-        assert f.magnetic_vector_potential[k] == pytest.approx(f.magnetic_vector_potential[k + 1], rel=1e-10)
-        assert f.magnetic_field[k, 1] == pytest.approx(f.magnetic_field[k + 1, 1], rel=1e-9, abs=1e-3)  # H_z
+        assert f.magnetic_vector_potential[k] == _approx(f.magnetic_vector_potential[k + 1], rel=1e-10)
+        assert f.magnetic_field[k, 1] == _approx(f.magnetic_field[k + 1, 1], rel=1e-9, abs=1e-3)  # H_z
     # the pre-registered B_z and the boundaries: axis A = 0, natural outer faces (H_t = 0)
     rr = np.array([0.0, 1.0, 2.0, 2.5, 3.0, 4.0, 6.0]) * MM
     g = ms.solenoid_fields(np.column_stack([rr, np.zeros_like(rr)]), **kw)
@@ -320,7 +328,7 @@ def test_x2_pde_interfaces_and_boundaries(mu_core):
     # outside the winding the potential is the flux Phi / (2 pi r)
     phi = integrate.quad(lambda s: ms.solenoid_fields(np.array([[s, 0.0]]), **kw).magnetic_flux_density[0, 1]
                          * 2 * np.pi * s, 0, b, points=[a], epsabs=0, epsrel=1e-13)[0]
-    assert g.magnetic_vector_potential[-1] == pytest.approx(phi / (2 * np.pi * 6 * MM), rel=1e-11)
+    assert g.magnetic_vector_potential[-1] == _approx(phi / (2 * np.pi * 6 * MM), rel=1e-11)
 
 
 @pytest.mark.parametrize("mu_core", [1.0, 1000.0])
@@ -338,12 +346,12 @@ def test_x2_energy_and_inductance(mu_core):
     w_aj = height * sum(integrate.quad(lambda r: (lambda g: g.magnetic_vector_potential[0] * g.current_density[0] / 2)(
         f(r)) * 2 * np.pi * r, lo, hi, epsabs=0, epsrel=1e-13)[0] for lo, hi in cuts)
     w = ms.solenoid_energy(**kw, length=height)
-    assert w_b == pytest.approx(w, rel=1e-11)
+    assert w_b == _approx(w, rel=1e-11)
     # the natural boundaries carry no boundary term (A x H_t = 0 there), so 1/2 integral(A J) = W
-    assert w_aj == pytest.approx(w, rel=1e-11)
+    assert w_aj == _approx(w, rel=1e-11)
     current = X2["current_density"] * (b - a) * height
     assert ms.solenoid_inductance(position=X2["position"], length=height, relative_permeability=mu_core) \
-        == pytest.approx(2 * w_b / current ** 2, rel=1e-11)
+        == _approx(2 * w_b / current ** 2, rel=1e-11)
 
 
 # ---- X3 ---------------------------------------------------------------------------------------------------------
@@ -364,7 +372,7 @@ def test_x3_pde_boundary_and_energy():
 
     w = ms.axisymmetric_sine_energy()
     for which in ("b", "aj"):
-        assert integrate.dblquad(dens, 0, 1, 0, 1, args=(which,), epsabs=0, epsrel=1e-12)[0] == pytest.approx(
+        assert integrate.dblquad(dens, 0, 1, 0, 1, args=(which,), epsabs=0, epsrel=1e-12)[0] == _approx(
             w, rel=1e-10)
 
 
