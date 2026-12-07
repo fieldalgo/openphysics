@@ -449,7 +449,7 @@ def test_a_flux_on_a_selection_that_is_not_a_tag_reaches_the_heat_solve():
     del data["physics"]["stress"]["convection"]
     result = run(Document.from_dict(data), verbose=False)
     s = result.summary()
-    assert s["outward_prescribed_heat_rate"]["value"] == pytest.approx(-1000 * 1e-10, rel=1e-9)
+    assert s["outward_prescribed_heat_rate"]["value"] == pytest.approx(-1000 * 1e-10, rel=1e-9, abs=0)
     assert s["relative_conservation_residual"]["value"] <= 1e-10
     assert "selection:domain.z1" not in s["mesh"]["boundary_tags"]
 

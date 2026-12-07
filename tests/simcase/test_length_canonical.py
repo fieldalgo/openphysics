@@ -155,7 +155,7 @@ def test_every_length_kind_gives_the_same_mesh_in_any_unit(symbol, per_um):
     um = build_mesh(Document.from_dict(base))
     other = build_mesh(Document.from_dict(_written_in(base, symbol, per_um)))
     _same_mesh(um, other)
-    assert other.tri.nodes[:, 0].min() == pytest.approx(-5e-7, rel=1e-15)        # metres
+    assert other.tri.nodes[:, 0].min() == pytest.approx(-5e-7, rel=1e-15, abs=0)        # metres
     assert other.tri.nodes[:, 1].max() == pytest.approx(1.2e-6, rel=1e-15)
     # the Sellmeier glass reaches physmat as the same model
     for wavelength in (1.4e-6, 1.55e-6):
