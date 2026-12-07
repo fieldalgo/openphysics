@@ -1870,6 +1870,39 @@
    "places": ["document", "api"],
    "description": {"en": "Saturation flux density B_s of a B-H curve model.", "ko": "B-H 곡선 모델의 포화 자속 밀도 B_s."}
   },
+  "remanent_flux_density": {
+   "dimension": {"M": 1, "T": -2, "I": -1},
+   "unit": "T",
+   "menu": ["mT", "T"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["document", "material", "api"],
+   "description": {"en": "Remanent flux density B_r of a permanent magnet with a linear recoil line, B = mu0 mu_rec H + B_r.", "ko": "선형 되튐 직선을 가진 영구 자석의 잔류 자속 밀도 B_r, B = mu0 mu_rec H + B_r."}
+  },
+  "recoil_relative_permeability": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["document", "material", "api"],
+   "description": {"en": "Recoil relative permeability mu_rec of a permanent magnet: the slope of B = mu0 mu_rec H + B_r over mu0.", "ko": "영구 자석의 되튐 비투자율 mu_rec: B = mu0 mu_rec H + B_r의 기울기를 mu0로 나눈 값."}
+  },
+  "magnetic_moment": {
+   "dimension": {"I": 1, "L": 2},
+   "unit": "A m^2",
+   "menu": ["A m^2"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Magnetic dipole moment m of a body (output).", "ko": "물체의 자기 쌍극자 모멘트 m(출력)."}
+  },
   "initial_relative_permeability": {
    "dimension": {},
    "unit": "1",
