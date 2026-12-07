@@ -98,3 +98,17 @@ The registration predicted about 8 GB at 250,000 complex unknowns; 183,625 alrea
 on 16 GB the practical limit of a graded 3D eddy-current mesh is near 2e5 unknowns. Wall times were
 measured with other solves running on the same 4 cores, which slowed SuperLU many-fold (one E1 mesh
 of 51,745 unknowns took 677 s that way and a few seconds alone), so no times are recorded.
+
+## Limits
+
+- **E2 at a/delta = 3 misses its registered order bound** (orders ≥ 1.5; measured X 1.20–1.36, last
+  R pair 0.40) while meeting its error and extrapolation bounds. Diagnosis made after the results:
+  R levels off near 3e-4 because the cross-section is a polygon, not the 3D formulation — the 2D
+  solver (`galerkin.eddy_current`) on the same cross-section levels off at 2.7e-4. The registered
+  judgement is asserted unchanged by `tests/galerkin/test_eddy_current3d_registered_orders.py`, which
+  fails on purpose and sits in its own commit at the tip of the branch.
+- E1 at a/delta = 5 used the coarser series the size-budget rule gave; its extrapolation (-7.8e-3)
+  is reported only.
+- A 16 GB machine holds about 2e5 complex unknowns (183,625 took 11.8 GB, above the ~8 GB the
+  registration predicted for 250,000). No iterative or AMS-preconditioned solve.
+- Not offered: stranded coils, current-driven conductors, nonlinear B–H, displacement current.
