@@ -1,0 +1,357 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Closed-form 3D magnetostatics of uniformly magnetized spheres: fields, forces, torques and energy.
+
+Magnet model: B = mu0 mu_rec H + B_r inside a magnet (``remanent_flux_density`` B_r, uniform, any direction;
+``recoil_relative_permeability`` mu_rec > 0), B = mu0 H outside; no currents. mu0 = scipy.constants.mu_0.
+A dipole m at c has the field B = mu0 (3 (m.u) u - m)/(4 pi |x - c|^3), u = (x - c)/|x - c|.
+
+sphere                  a sphere of radius a at c, optionally in a uniform applied field B0 = mu0 H0
+                        (``magnetic_flux_density``): H_in = (3 H0 - B_r/mu0)/(mu_rec + 2) uniform,
+                        B_in = mu0 mu_rec H_in + B_r; outside B = B0 + the dipole field of
+                        m = 4 pi a^3 (H0 - H_in). Points with |x - c| < a are inside.
+sphere_energy           the energy W = 1/2 int nu |B - B_r|^2 over all space (nu = 1/mu), B0 = 0:
+                        W = 1/2 mu0 mu_rec H_in^2 (4 pi a^3/3) + mu0 |m|^2/(12 pi a^3).
+sphere_in_flux_wall     the same magnet (B0 = 0) at the centre of a spherical wall r = R with B.n = 0 (a flux
+                        wall): between a and R the potential is phi = (C r + D/r^2) cos(theta) (theta from B_r),
+                        C = 2 D/R^3, D = |B_r|/(mu0 (2/a^3 - 2/R^3 + mu_rec (2/R^3 + 1/a^3))),
+                        H_in = -D (2/R^3 + 1/a^3) along B_r; W = 1/2 mu0 mu_rec H_in^2 (4 pi a^3/3)
+                        + (2 pi mu0/3) (C^2 (R^3 - a^3) + 2 D^2 (1/a^3 - 1/R^3)). R -> infinity gives sphere.
+two_spheres             two spheres with mu_rec = 1 (rigid magnetization): the field of each is exactly its dipole
+                        field outside it and harmonic inside the other, so (mean value) the force and torque on
+                        sphere 2 are F2 = grad(m2.B1)(c2) and tau2 = m2 x B1(c2) (about c2), exactly:
+                        F2 = 3 mu0/(4 pi d^4) [(m1.u) m2 + (m2.u) m1 + (m1.m2) u - 5 (m1.u)(m2.u) u], u = (c2 - c1)/d.
+two_spheres_fields      the superposed B and H of two_spheres' magnets, everywhere (rigid magnetization).
+sphere_above_iron       a sphere with mu_rec = 1 above the mu = infinity half-space z < 0 (centre height h > a):
+                        image dipole (-m_x, -m_y, m_z) at (c_x, c_y, -h); F = grad(m.B_img)(c), tau = m x B_img(c);
+                        for m along z, F_z = -3 mu0 m^2/(2 pi (2 h)^4). Fields for z >= 0 (sphere plus image).
+sphere_in_uniform_field the torque m x B0 on a sphere in a uniform B0 (the induced part of m is parallel to B0
+                        and adds none); the net force is zero.
+
+mu_rec != 1 is refused for two_spheres and sphere_above_iron: there each magnet is magnetized again by the other
+(or by its image), an infinite series that refsol does not truncate.
+
+Package-private helpers for the self-consistency tests (no registry names): _vector_potential (the Coulomb-gauge
+A of sphere: B_in x (x - c)/2 inside, B0 x (x - c)/2 + mu0 m x (x - c)/(4 pi |x - c|^3) outside), and the
+co-energies whose position or angle derivatives give the forces and torques at fixed magnetization:
+_coenergy_two_spheres = m2.B1(c2), _coenergy_above_iron = m.B_img(c)/2, _coenergy_uniform_field = m_r.B0 with
+m_r = 4 pi a^3 B_r/(mu0 (2 + mu_rec)); and _coenergy_sphere = -W, the co-energy
+int (int_0^H B dH') dV of an isolated sphere (it is -W because int B.H dV = 0 without currents).
+
+All quantities SI, keyword-only registry names after ``points``; a str for a quantity raises TypeError.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.constants import mu_0 as MU0
+
+from ._checks import pair, refuse_text
+
+__all__ = ["SphereMagnet", "MagnetFields", "FluxWallSphere", "TwoSpheres", "SphereAboveIron", "UniformFieldTorque",
+           "sphere", "sphere_energy", "sphere_in_flux_wall", "two_spheres", "two_spheres_fields",
+           "sphere_above_iron", "sphere_in_uniform_field"]
+
+
+@dataclass
+class SphereMagnet:
+    magnetic_flux_density: np.ndarray       # (N, 3) T
+    magnetic_field: np.ndarray              # (N, 3) A/m
+    magnetic_moment: np.ndarray             # (3,) A m^2, m = 4 pi a^3 (H0 - H_in)
+
+
+@dataclass
+class MagnetFields:
+    magnetic_flux_density: np.ndarray       # (N, 3) T
+    magnetic_field: np.ndarray              # (N, 3) A/m
+
+
+@dataclass
+class FluxWallSphere:
+    magnetic_flux_density: np.ndarray       # (N, 3) T, points with |x - c| <= R
+    magnetic_field: np.ndarray              # (N, 3) A/m
+    magnetic_energy: float                  # J inside the wall
+
+
+@dataclass
+class TwoSpheres:
+    force: np.ndarray                       # (2, 3) N on sphere 1 and on sphere 2
+    moment: np.ndarray                      # (2, 3) N m about each centre (or moment_origin)
+    magnetic_moment: np.ndarray             # (2, 3) A m^2
+
+
+@dataclass
+class SphereAboveIron:
+    magnetic_flux_density: np.ndarray       # (N, 3) T for z >= 0
+    magnetic_field: np.ndarray              # (N, 3) A/m
+    force: np.ndarray                       # (3,) N
+    moment: np.ndarray                      # (3,) N m about the centre
+    magnetic_moment: np.ndarray             # (3,) A m^2
+
+
+@dataclass
+class UniformFieldTorque:
+    force: np.ndarray                       # (3,) N, zero
+    moment: np.ndarray                      # (3,) N m about the centre
+    magnetic_moment: np.ndarray             # (3,) A m^2, the total moment (remanent and induced)
+
+
+# ---- checks --------------------------------------------------------------------------------------------------------
+
+def _real(value, name, positive=False):
+    if isinstance(value, bool) or np.ndim(value) != 0 or np.iscomplexobj(value):
+        raise ValueError(f"{name} must be a real scalar")
+    value = float(value)
+    if not math.isfinite(value) or (positive and value <= 0.0):
+        raise ValueError(f"{name} must be finite" + (" and > 0" if positive else ""))
+    return value
+
+
+def _vector(value, name, shape=(3,)):
+    if np.iscomplexobj(value):
+        raise ValueError(f"{name} must be real")
+    array = np.asarray(value, dtype=float)
+    if array.shape != shape or not np.all(np.isfinite(array)):
+        raise ValueError(f"{name} must be finite with shape {shape}")
+    return array
+
+
+def _points(points):
+    array = np.asarray(points, dtype=float)
+    if array.ndim != 2 or array.shape[1] != 3 or not np.all(np.isfinite(array)):
+        raise ValueError("points must be a finite (N, 3) array")
+    return array
+
+
+def _rigid(value):
+    mu = _real(value, "recoil_relative_permeability", positive=True)
+    if mu != 1.0:
+        raise ValueError("recoil_relative_permeability must be 1 here: with mu_rec != 1 each magnet is magnetized "
+                         "again by the other (or its image), an infinite series refsol does not truncate")
+
+
+# ---- the dipole ----------------------------------------------------------------------------------------------------
+
+def _dipole_b(x, c, m):
+    """(N, 3) B of a dipole m at c."""
+    r = x - c
+    d = np.linalg.norm(r, axis=1)[:, None]
+    u = r / d
+    return MU0 * (3 * (u @ m)[:, None] * u - m) / (4 * math.pi * d ** 3)
+
+
+def _dipole_force(c1, m1, c2, m2):
+    """Force on dipole 2 from dipole 1: grad(m2 . B1) at c2."""
+    r = c2 - c1
+    d = float(np.linalg.norm(r))
+    u = r / d
+    a, b = float(m1 @ u), float(m2 @ u)
+    return 3 * MU0 / (4 * math.pi * d ** 4) * (a * m2 + b * m1 + float(m1 @ m2) * u - 5 * a * b * u)
+
+
+def _sphere_state(radius, remanent, mu_rec, applied):
+    """(H_in, B_in, m) of a sphere in a uniform applied B0."""
+    h0 = applied / MU0
+    h_in = (3 * h0 - remanent / MU0) / (mu_rec + 2)
+    b_in = MU0 * mu_rec * h_in + remanent
+    m = 4 * math.pi * radius ** 3 * (h0 - h_in)
+    return h_in, b_in, m
+
+
+def _check_sphere(radius, position, remanent_flux_density, recoil_relative_permeability, magnetic_flux_density):
+    refuse_text(radius=radius, position=position, remanent_flux_density=remanent_flux_density,
+                recoil_relative_permeability=recoil_relative_permeability,
+                magnetic_flux_density=magnetic_flux_density)
+    return (_real(radius, "radius", positive=True), _vector(position, "position"),
+            _vector(remanent_flux_density, "remanent_flux_density"),
+            _real(recoil_relative_permeability, "recoil_relative_permeability", positive=True),
+            _vector(magnetic_flux_density, "magnetic_flux_density"))
+
+
+# ---- public ----------------------------------------------------------------------------------------------------------
+
+def sphere(points, *, radius, position, remanent_flux_density, recoil_relative_permeability=1.0,
+           magnetic_flux_density=None) -> SphereMagnet:
+    """Fields of a uniformly magnetized sphere, optionally in a uniform applied B0 (``magnetic_flux_density``;
+    None: no applied field)."""
+    refuse_text(points=points, magnetic_flux_density=magnetic_flux_density)
+    if magnetic_flux_density is None:
+        magnetic_flux_density = (0.0, 0.0, 0.0)
+    a, c, br, mu, b0 = _check_sphere(radius, position, remanent_flux_density, recoil_relative_permeability,
+                                     magnetic_flux_density)
+    x = _points(points)
+    h_in, b_in, m = _sphere_state(a, br, mu, b0)
+    inside = np.linalg.norm(x - c, axis=1) < a
+    b = np.empty_like(x)
+    h = np.empty_like(x)
+    b[inside], h[inside] = b_in, h_in
+    out = ~inside
+    if out.any():
+        b[out] = b0 + _dipole_b(x[out], c, m)
+        h[out] = b[out] / MU0
+    return SphereMagnet(b, h, m)
+
+
+def sphere_energy(*, radius, remanent_flux_density, recoil_relative_permeability=1.0) -> float:
+    """``magnetic_energy`` W = 1/2 int nu |B - B_r|^2 over all space of an isolated sphere (J)."""
+    a, _, br, mu, _ = _check_sphere(radius, (0.0, 0.0, 0.0), remanent_flux_density, recoil_relative_permeability,
+                                    (0.0, 0.0, 0.0))
+    h_in, _, m = _sphere_state(a, br, mu, np.zeros(3))
+    return float(0.5 * MU0 * mu * (h_in @ h_in) * 4 * math.pi * a ** 3 / 3 + MU0 * (m @ m) / (12 * math.pi * a ** 3))
+
+
+def _flux_wall_coefficients(a, wall, br, mu):
+    norm = float(np.linalg.norm(br))
+    d = norm / (MU0 * (2 / a ** 3 - 2 / wall ** 3 + mu * (2 / wall ** 3 + 1 / a ** 3)))
+    return 2 * d / wall ** 3, d, -d * (2 / wall ** 3 + 1 / a ** 3)
+
+
+def sphere_in_flux_wall(points, *, radius, position, remanent_flux_density,
+                        recoil_relative_permeability=1.0) -> FluxWallSphere:
+    """A sphere (``radius`` = (a, R)) centred in a spherical flux wall r = R (B.n = 0 there); B0 = 0."""
+    refuse_text(points=points, radius=radius)
+    a, wall = (_real(r, "radius", positive=True) for r in pair(radius, "radius"))
+    if not a < wall:
+        raise ValueError("radius must be (magnet, wall) with magnet < wall")
+    _, c, br, mu, _ = _check_sphere(a, position, remanent_flux_density, recoil_relative_permeability,
+                                    (0.0, 0.0, 0.0))
+    x = _points(points)
+    r = np.linalg.norm(x - c, axis=1)
+    if np.any(r > wall * (1 + 1e-12)):
+        raise ValueError("points must lie inside the wall: |x - position| <= radius[1]")
+    norm = float(np.linalg.norm(br))
+    if norm == 0.0:
+        return FluxWallSphere(np.zeros_like(x), np.zeros_like(x), 0.0)
+    e = br / norm
+    cc, dd, hi = _flux_wall_coefficients(a, wall, br, mu)
+    inside = r < a
+    h = np.empty_like(x)
+    h[inside] = hi * e
+    out = ~inside
+    if out.any():
+        rel = x[out] - c
+        rr = r[out][:, None]
+        u = rel / rr
+        h[out] = -cc * e + dd * (3 * (u @ e)[:, None] * u - e) / rr ** 3
+    b = MU0 * h
+    b[inside] = MU0 * mu * h[inside] + br                          # B_in = mu0 mu_rec H_in + B_r
+    energy = (0.5 * MU0 * mu * hi ** 2 * 4 * math.pi * a ** 3 / 3
+              + 2 * math.pi * MU0 / 3 * (cc ** 2 * (wall ** 3 - a ** 3) + 2 * dd ** 2 * (1 / a ** 3 - 1 / wall ** 3)))
+    return FluxWallSphere(b, h, float(energy))
+
+
+def _two(radius, position, remanent_flux_density, recoil_relative_permeability):
+    refuse_text(radius=radius, position=position, remanent_flux_density=remanent_flux_density,
+                recoil_relative_permeability=recoil_relative_permeability)
+    _rigid(recoil_relative_permeability)
+    radii = [_real(r, "radius", positive=True) for r in pair(radius, "radius")]
+    c = _vector(position, "position", (2, 3))
+    br = _vector(remanent_flux_density, "remanent_flux_density", (2, 3))
+    if not np.linalg.norm(c[1] - c[0]) > radii[0] + radii[1]:
+        raise ValueError("the spheres must not touch or overlap: |position[1] - position[0]| > radius[0] + radius[1]")
+    m = np.array([4 * math.pi * a ** 3 * b / (3 * MU0) for a, b in zip(radii, br)])
+    return radii, c, br, m
+
+
+def two_spheres(*, radius, position, remanent_flux_density, recoil_relative_permeability=1.0,
+                moment_origin=None) -> TwoSpheres:
+    """Forces and torques between two rigidly magnetized spheres (mu_rec = 1)."""
+    refuse_text(moment_origin=moment_origin)
+    _, c, _, m = _two(radius, position, remanent_flux_density, recoil_relative_permeability)
+    f2 = _dipole_force(c[0], m[0], c[1], m[1])
+    force = np.array([-f2, f2])
+    b_at = [_dipole_b(c[1:2], c[0], m[0])[0], _dipole_b(c[0:1], c[1], m[1])[0]]   # B1 at c2, B2 at c1
+    moment = np.array([np.cross(m[0], b_at[1]), np.cross(m[1], b_at[0])])
+    if moment_origin is not None:
+        origin = _vector(moment_origin, "moment_origin")
+        moment = moment + np.cross(c - origin, force)
+    return TwoSpheres(force, moment, m)
+
+
+def two_spheres_fields(points, *, radius, position, remanent_flux_density,
+                       recoil_relative_permeability=1.0) -> MagnetFields:
+    """B and H of two rigidly magnetized spheres (mu_rec = 1), superposed, everywhere."""
+    refuse_text(points=points)
+    radii, c, br, _ = _two(radius, position, remanent_flux_density, recoil_relative_permeability)
+    b = np.zeros((len(_points(points)), 3))
+    h = np.zeros_like(b)
+    for a, ci, bri in zip(radii, c, br):
+        part = sphere(points, radius=a, position=ci, remanent_flux_density=bri)
+        b += part.magnetic_flux_density
+        h += part.magnetic_field
+    return MagnetFields(b, h)
+
+
+def sphere_above_iron(points, *, radius, position, remanent_flux_density,
+                      recoil_relative_permeability=1.0) -> SphereAboveIron:
+    """A rigid sphere (mu_rec = 1) above the mu = infinity half-space z < 0; fields for z >= 0."""
+    refuse_text(points=points)
+    a, c, br, mu, _ = _check_sphere(radius, position, remanent_flux_density, recoil_relative_permeability,
+                                    (0.0, 0.0, 0.0))
+    _rigid(mu)
+    if not c[2] > a:
+        raise ValueError("the sphere must lie above the plane: position[2] > radius")
+    x = _points(points)
+    if np.any(x[:, 2] < 0):
+        raise ValueError("points must satisfy z >= 0 (z < 0 is the mu = infinity half-space)")
+    m = 4 * math.pi * a ** 3 * br / (3 * MU0)
+    mi = np.array([-m[0], -m[1], m[2]])
+    ci = np.array([c[0], c[1], -c[2]])
+    own = sphere(x, radius=a, position=c, remanent_flux_density=br)
+    b_img = _dipole_b(x, ci, mi)
+    force = _dipole_force(ci, mi, c, m)
+    moment = np.cross(m, _dipole_b(c[None, :], ci, mi)[0])
+    return SphereAboveIron(own.magnetic_flux_density + b_img, own.magnetic_field + b_img / MU0, force, moment, m)
+
+
+def sphere_in_uniform_field(*, radius, remanent_flux_density, magnetic_flux_density,
+                            recoil_relative_permeability=1.0) -> UniformFieldTorque:
+    """Torque m x B0 on a sphere in a uniform B0 (``magnetic_flux_density``); the net force is zero."""
+    a, _, br, mu, b0 = _check_sphere(radius, (0.0, 0.0, 0.0), remanent_flux_density, recoil_relative_permeability,
+                                     magnetic_flux_density)
+    _, _, m = _sphere_state(a, br, mu, b0)
+    return UniformFieldTorque(np.zeros(3), np.cross(m, b0), m)
+
+
+# ---- package-private: the Coulomb-gauge potential and the co-energies of the self-consistency tests ---------------
+
+def _vector_potential(points, *, radius, position, remanent_flux_density, recoil_relative_permeability=1.0,
+                      magnetic_flux_density=None):
+    """(N, 3) A in T m, div A = 0, of ``sphere``; continuous at r = a."""
+    if magnetic_flux_density is None:
+        magnetic_flux_density = (0.0, 0.0, 0.0)
+    a, c, br, mu, b0 = _check_sphere(radius, position, remanent_flux_density, recoil_relative_permeability,
+                                     magnetic_flux_density)
+    x = _points(points)
+    _, b_in, m = _sphere_state(a, br, mu, b0)
+    rel = x - c
+    r = np.linalg.norm(rel, axis=1)[:, None]
+    inside = (r < a)[:, 0]
+    out = np.cross(b0, rel) / 2 + MU0 * np.cross(m, rel) / (4 * math.pi * np.where(r > 0, r, 1.0) ** 3)
+    return np.where(inside[:, None], np.cross(b_in, rel) / 2, out)
+
+
+def _coenergy_sphere(*, radius, remanent_flux_density, recoil_relative_permeability=1.0):
+    return -sphere_energy(radius=radius, remanent_flux_density=remanent_flux_density,
+                          recoil_relative_permeability=recoil_relative_permeability)
+
+
+def _coenergy_two_spheres(*, radius, position, remanent_flux_density):
+    _, c, _, m = _two(radius, position, remanent_flux_density, 1.0)
+    return float(m[1] @ _dipole_b(c[1:2], c[0], m[0])[0])
+
+
+def _coenergy_above_iron(*, radius, position, remanent_flux_density):
+    a, c, br, _, _ = _check_sphere(radius, position, remanent_flux_density, 1.0, (0.0, 0.0, 0.0))
+    m = 4 * math.pi * a ** 3 * br / (3 * MU0)
+    mi = np.array([-m[0], -m[1], m[2]])
+    return float(m @ _dipole_b(c[None, :], np.array([c[0], c[1], -c[2]]), mi)[0]) / 2
+
+
+def _coenergy_uniform_field(*, radius, remanent_flux_density, magnetic_flux_density, recoil_relative_permeability=1.0):
+    a, _, br, mu, b0 = _check_sphere(radius, (0.0, 0.0, 0.0), remanent_flux_density, recoil_relative_permeability,
+                                     magnetic_flux_density)
+    return float(4 * math.pi * a ** 3 * br / (MU0 * (2 + mu)) @ b0)
