@@ -387,6 +387,9 @@ const patterns = [
     text.replace(/Run (\d+) has a different mesh: ([\d,]+) tetrahedra \(this run ([\d,]+)\)\./g,
       (_, n, other, own) => `결과 ${n}의 메시가 다릅니다: 사면체 ${other}개 (이 결과 ${own}개).`)],
   [/^(.+) from (.+) \(blue\) to (.+) \(red\)$/, (_, title, lo, hi) => `${labels.get(title) ?? title} · ${lo}(파랑) ~ ${hi}(빨강)`],
+  // An extrude's summary in the model tree (extrudeSummary): "polygon, 6 vertices · z 0–32.48 mm", "rectangle 20 × 10".
+  [/^(rectangle|trapezoid|polygon|circle)(?:, (\d+) vertices)?((?: [^·]+)?)((?: · z .+)?)$/, (_, shape, n, size, z) =>
+    ({rectangle: '직사각형', trapezoid: '사다리꼴', polygon: '다각형', circle: '원'})[shape] + (n ? `, 꼭짓점 ${n}개` : '') + size + z],
   // Last: a header or footer of " · " parts, each translated on its own; names and file names stay as written.
   [/^[^\n]+ · [^\n]+$/, text => text.split(' · ').map(segment).join(' · ')],
 ];
