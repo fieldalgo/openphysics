@@ -46,6 +46,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Explicit steady heat → thermoelastic mechanics](../packages/galerkin/thermal_mechanical_workflow.md)
 - [Transient heat to quasistatic mechanics](../packages/galerkin/transient_thermal_mechanical.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
+- [Two-dimensional steady Stokes (creeping) flow](../packages/galerkin/stokes.md)
 
 
 ## Validation records

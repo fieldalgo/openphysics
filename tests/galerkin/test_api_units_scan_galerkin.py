@@ -435,6 +435,24 @@ def _magnetostatics_convergence_error():
     return MagnetostaticsConvergenceError, dict(reason="iteration_limit spent", history=(),
                                                 magnetic_vector_potential=[0.0, 1e-3])
 
+def _stokes():
+    import numpy as np
+    from galerkin.mesh import Mesh
+    from galerkin.stokes import solve_stokes
+    xs = np.linspace(0.0, 1.0, 5)
+    X, Y = np.meshgrid(xs, xs, indexing="ij")
+    nodes = np.stack([X.ravel(), Y.ravel()], axis=1)
+    tris = []
+    for i in range(4):
+        for j in range(4):
+            a, b, c, d = i * 5 + j, (i + 1) * 5 + j, i * 5 + j + 1, (i + 1) * 5 + j + 1
+            tris += [[a, b, d], [a, d, c]] if (i + j) % 2 == 0 else [[a, b, c], [b, d, c]]
+    bottom = np.array([[i * 5, (i + 1) * 5] for i in range(4)])
+    mesh = Mesh(nodes, np.array(tris), {}, {"bottom": bottom}, np.zeros(32, dtype=int), ["fluid"])
+    return solve_stokes, dict(mesh=mesh, dynamic_viscosity=1e-3, prescribed_velocity={"bottom": (0.0, 0.0)},
+                              traction={"bottom": (0.0, 0.0)}, body_force_density=(1.0, 0.0))
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -596,6 +614,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # the eddy-current solver (2026-12-07)
                 "galerkin.eddy_current:impedance_matrix": _impedance_matrix,
                 "galerkin.eddy_current:solve_eddy_current": _eddy_current,
+                # 2D Stokes (2026-12-07)
+                "galerkin.stokes:solve_stokes": _stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
                 "galerkin.magnetostatics:FrohlichBH": _frohlich,
                 "galerkin.magnetostatics:BHCurve": _bh_curve,
