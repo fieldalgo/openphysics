@@ -229,6 +229,15 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
   각각 한 단계입니다. 65겹의 `((…))`나 연달아 65개의 부호는 `E-DOMAIN` *<path>: the expression nests more
   than 64 levels of parentheses and signs*입니다. 식의 길이에는 한도가 없고, 서로를 가리키는 파라미터의
   사슬에도 한도가 없습니다. 키를 어떤 순서로 적든, 파라미터는 그것을 가리키는 파라미터보다 먼저 읽힙니다.
+  다른 파라미터를 많이 가리키는 파라미터는 그것들을 읽은 뒤 한 번 더 계산되며, 이름마다 다시 계산되지 않습니다.
+- **정확 산술.** 값은 정확한 분수입니다. `+ - × ÷`의 결과가 분자나 분모에 32,768비트(약 9,860자리)보다 많이
+  필요하면 `E-DOMAIN` *<path>: a value inside "<expression>" needs more than 32,768 bits in its numerator or
+  denominator; the reader computes exactly and stops there*입니다. 비율을 거듭 제곱하면(`s1 = s0 * s0`, …)
+  몇 단계 안에 여기에 닿고(`1.0001`에서 시작하면 열두 번째), 리터럴은 닿지 않습니다. 판독기가 받는 가장 넓은
+  리터럴도 31,890비트보다 적게 필요하므로 `<리터럴> + 0`은 계산됩니다. 형상 하나의 연산은 모두 합쳐 피연산자
+  2^25비트(두 피연산자의 분자와 분모 비트의 합)까지 쓸 수 있고, 넘으면 `E-DOMAIN` *the geometry's expressions
+  need more exact arithmetic than this reader does for one document*입니다. 작은 수는 자기 몇 비트만 쓰므로
+  1을 200,000개 더한 식은 읽힙니다. 저장소의 문서들은 많아야 703비트를 씁니다.
 - **범위.** 선택 필드 `range`는 파라미터의 범위를 정합니다. 스윕, 미분, 정적 경계 상자가 필요한
   소비자가 씁니다.
 
