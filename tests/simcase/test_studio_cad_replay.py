@@ -25,3 +25,29 @@ def test_invalid_request_never_runs_the_worker(monkeypatch, body):
         pytest.fail("invalid envelope reached worker")
     monkeypatch.setattr(cad_replay, "replay", unexpected)
     assert TestClient(app).post(URL, content=body).status_code == 400
+
+
+def test_newer_document_version_refused_before_the_worker(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("a newer document reached the worker")
+    monkeypatch.setattr(cad_replay.subprocess, "run", unexpected)
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/nonexistent/worker")
+    reply = TestClient(app).post(URL, json={"doc": {"format": "openphysics-cad", "version": 5}}).json()
+    assert reply["ok"] is False and reply["code"] == "CAD_VERSION_NEWER" and reply["path"] == "/version"
+    assert "version 5" in reply["refused"]
+
+
+def test_conditions_of_every_document_version():
+    face = "body1/extrude1/sketch1/"
+    v2 = dict(version=2, fixed_temperatures=[dict(face=face + "start", kelvin=300)])
+    v3 = dict(version=3, fixed_temperatures=[dict(face=face + "end", kelvin=320)],
+              pending_temperatures=[dict(face=face + "side/a", kelvin=300, reason="split", candidates=[])])
+    v4 = dict(version=4, conditions=[
+        dict(id="bc1", kind="fixed_temperature", kelvin=300, faces=[face + "start", face + "end"], unresolved=[]),
+        dict(id="bc2", kind="fixed_temperature", kelvin=310, faces=[],
+             unresolved=[dict(face=face + "side/a", reason="deleted", candidates=[])])])
+    assert cad_replay.conditions(v2) == ({face + "start": 300}, False)
+    assert cad_replay.conditions(v3) == ({face + "end": 320}, True)
+    assert cad_replay.conditions(v4) == ({face + "start": 300, face + "end": 300}, True)
+    v4["conditions"].pop()
+    assert cad_replay.conditions(v4) == ({face + "start": 300, face + "end": 300}, False)

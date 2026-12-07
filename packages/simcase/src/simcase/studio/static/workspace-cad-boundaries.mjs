@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {partitionSide,reselectTemperature} from './workspace-cad-topology.mjs';
 import {setCadTemperature} from './workspace-cad-document.mjs';
+import {conditionItems} from './workspace-cad-schema.mjs';
 
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 function faceLabel(ref,word){
@@ -43,7 +44,7 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   selectFace.value=selection.face||'';selectFace.onchange=()=>select(selectFace.value||null);
   choose.append(selectFace);section.append(choose);
   const status=textNode('p','');status.setAttribute('role','status');section.append(status);
-  for(const [i,bc] of (doc.pending_temperatures||[]).entries()){
+  for(const [i,bc] of conditionItems(doc).pending.entries()){
    const item=document.createElement('fieldset');item.dataset.pendingFace=bc.face;
    const reason={split:word('Face split','면 분할'),merge:word('Faces merged','면 병합'),deleted:word('Face removed','면 삭제')};
    item.append(textNode('legend',reason[bc.reason]+' · '+bc.kelvin+' K · '+word('Reselect face','면 재선택 필요')),

@@ -1,6 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {cadDimensions,editCad} from './workspace-cad-document.mjs';
+import {CAD_UNITS} from './workspace-cad-schema.mjs';
 
 /** Restrict side dragging to a rectangle with one fixed corner and two driving lengths.
  * Measure the plane and outward direction on the solved body, including reversed sketches. */
@@ -34,7 +35,7 @@ export function cadPull({document:doc,reply,word},picked){
  const cap=role==='end',side=cap?null:sideControl(doc,reply,face,word);
  const axis=cap?2:side.axis,sign=cap?1:side.sign,normal=[0,0,0];normal[axis]=sign;
  const label=cap?word('Extrusion depth','돌출 깊이'):side.label;
- const mmPerUnit=doc.unit==='m'?1000:1;
+ const mmPerUnit=CAD_UNITS[doc.unit];
  const initial=cap?reply.depth_mm:cadDimensions(doc).get(side.id)*mmPerUnit;
  return {normal,label,update(delta){
   const step=Math.round(delta*10)/10,value=Number((initial+step).toPrecision(14));

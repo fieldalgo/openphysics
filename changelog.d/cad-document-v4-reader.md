@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **Studio and the CAD worker read, validate and save CAD document version 4.** Versions 1–3 are upgraded in memory: `set_dimension` commands are folded into their length constraints, `split_side` commands and conditions get IDs, `next_id` is one more than the largest integer suffix of any ID, and each fixed or pending temperature becomes one condition with `faces` or an `unresolved` item. New sketch, extrusion, body, split and condition IDs come from `next_id` and are never reused. Saving writes version 4. Saved heat results keep their embedded document at version 2, 3 or 4. A newer version is refused with `CAD_VERSION_NEWER` and the active project is kept. Document errors carry a code (`CAD_SCHEMA`, `CAD_ID_*`, `CAD_UNIT`, `CAD_RANGE`, `CAD_PLANE_*`, `CAD_CONDITION_OVERLAP`) and a JSON pointer, the same in Studio and the worker. Units `cm` and `in` and workplanes are read and saved. The worker builds `XY` sketches only and refuses others with `CAD_PLANE_UNSUPPORTED`. Conditions still follow the version 3 rules. [CAD document version 4](docs/packages/simcase/cad_document_v4.md#11-implementation-notes).
+
+## 한국어
+
+- `simcase`: **Studio와 CAD 작업기가 CAD 문서 버전 4를 읽고 검사하고 저장합니다.** 버전 1–3은 메모리에서 올립니다. `set_dimension` 명령은 해당 길이 구속에 합치고, `split_side` 명령과 조건에 ID를 주며, `next_id`는 모든 ID의 가장 큰 정수 접미사보다 하나 큰 값이 되고, 고정 온도와 재선택 대기 온도는 각각 `faces`나 `unresolved` 항목을 가진 조건 하나가 됩니다. 새 스케치·돌출·바디·분할·조건 ID는 `next_id`에서 오며 다시 쓰지 않습니다. 저장은 버전 4로 합니다. 저장된 열해석 결과는 담긴 문서를 버전 2, 3, 4 그대로 둡니다. 더 새 버전은 `CAD_VERSION_NEWER`로 거부하고 현재 프로젝트를 유지합니다. 문서 오류에는 코드(`CAD_SCHEMA`, `CAD_ID_*`, `CAD_UNIT`, `CAD_RANGE`, `CAD_PLANE_*`, `CAD_CONDITION_OVERLAP`)와 JSON 포인터가 붙으며 Studio와 작업기가 같은 값을 줍니다. `cm`, `in` 단위와 작업면은 읽고 저장합니다. 작업기는 `XY` 스케치만 만들고 다른 평면은 `CAD_PLANE_UNSUPPORTED`로 거부합니다. 조건은 아직 버전 3 규칙을 따릅니다. [CAD 문서 버전 4](packages/simcase/cad_document_v4.md#11-구현-메모).

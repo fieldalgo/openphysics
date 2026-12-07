@@ -3,6 +3,11 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';
 const prefix='body1/extrude1/sketch1/',side=id=>prefix+'side/'+id;
+// The version 3 view of version 4 conditions: one item per face, without condition IDs.
+let items;
+const fixedOf=doc=>items(doc).fixed.map(({face,kelvin})=>({face,kelvin}));
+const pendingOf=doc=>items(doc).pending.map(({id,...item})=>item);
+test.before(async()=>{({conditionItems:items}=await import(base+'workspace-cad-schema.mjs'));});
 test('split and merge preserve the sketch constraints and require explicit temperature choices',async()=>{
  const {rectangleDocument,setCadTemperature}=await import(base+'workspace-cad-document.mjs');
  const {partitionSide,reselectTemperature}=await import(base+'workspace-cad-topology.mjs');
@@ -10,15 +15,15 @@ test('split and merge preserve the sketch constraints and require explicit tempe
  const old=setCadTemperature(setCadTemperature(rectangleDocument(),side('bottom'),300),side('top'),320);
  const split=partitionSide(old,side('bottom')),children=split.commands.at(-1).children.map(side);
  assert.deepEqual(split.commands.slice(0,-1),old.commands);
- assert.deepEqual(split.fixed_temperatures,[{face:side('top'),kelvin:320}]);
- assert.deepEqual(split.pending_temperatures,[{face:side('bottom'),kelvin:300,reason:'split',candidates:children}]);
+ assert.deepEqual(fixedOf(split),[{face:side('top'),kelvin:320}]);
+ assert.deepEqual(pendingOf(split),[{face:side('bottom'),kelvin:300,reason:'split',candidates:children}]);
  assert.equal(reselectTemperature(split,0,side('top')),null);
  assert.deepEqual(readModel3dSession(JSON.parse(writeModel3dSession(split))).document,split);
- const restored=reselectTemperature(split,0,children[1]);assert.equal(restored.version,3);
+ const restored=reselectTemperature(split,0,children[1]);assert.equal(restored.version,4);
  const merge=partitionSide(restored,children[0]);
- assert.equal(merge.pending_temperatures[0].reason,'merge');assert.deepEqual(merge.pending_temperatures[0].candidates,[side('bottom')]);
- const done=reselectTemperature(merge,0,side('bottom'));assert.equal(done.version,2);assert.deepEqual(done.commands,old.commands);
- assert.deepEqual(new Map(done.fixed_temperatures.map(x=>[x.face,x.kelvin])),new Map(old.fixed_temperatures.map(x=>[x.face,x.kelvin])));
+ assert.equal(pendingOf(merge)[0].reason,'merge');assert.deepEqual(pendingOf(merge)[0].candidates,[side('bottom')]);
+ const done=reselectTemperature(merge,0,side('bottom'));assert.equal(done.version,4);assert.deepEqual(pendingOf(done),[]);assert.deepEqual(done.commands,old.commands);
+ assert.deepEqual(new Map(fixedOf(done).map(x=>[x.face,x.kelvin])),new Map(fixedOf(old).map(x=>[x.face,x.kelvin])));
 });
 test('synthetic face history: identity, unique rename, split with retained name, merge and deletion',async()=>{
  const {transferTemperatures}=await import(base+'workspace-cad-topology.mjs');
@@ -26,14 +31,14 @@ test('synthetic face history: identity, unique rename, split with retained name,
  const f=side('right'),before=setCadTemperature(rectangleDocument(),f,320);
  const remap=(...changes)=>transferTemperatures(before,before,changes);
  assert.deepEqual(remap(),before);
- assert.deepEqual(remap({from:[f],to:['new']}).fixed_temperatures,[{face:'new',kelvin:320}]);
+ assert.deepEqual(fixedOf(remap({from:[f],to:['new']})),[{face:'new',kelvin:320}]);
  for(const [reason,changes] of [['deleted',[{from:[f],to:[]}]],['split',[{from:[f],to:[f]},{from:[f],to:['b']}]],
     ['merge',[{from:[f],to:[f]},{from:['other'],to:[f]}]]]){
-  const changed=remap(...changes);assert.equal(changed.fixed_temperatures,undefined);
-  assert.equal(changed.pending_temperatures[0].reason,reason);
+  const changed=remap(...changes);assert.deepEqual(fixedOf(changed),[]);
+  assert.equal(pendingOf(changed)[0].reason,reason);
  }
  const split=remap({from:[f],to:['a','b']});
- assert.deepEqual(transferTemperatures(split,split,[{from:['a','b'],to:['one']}]).pending_temperatures[0].candidates,['one']);
+ assert.deepEqual(pendingOf(transferTemperatures(split,split,[{from:['a','b'],to:['one']}]))[0].candidates,['one']);
 });
 test('drag uses solved geometry and the correct driving constraint in reversed metre-unit rectangles',async()=>{
  const {blankCadDocument,drawCadRectangle,extrudeCad,cadDimensions}=await import(base+'workspace-cad-document.mjs');
