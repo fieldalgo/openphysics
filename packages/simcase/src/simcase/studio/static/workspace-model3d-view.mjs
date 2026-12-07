@@ -10,7 +10,8 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
-import {isCadDocument,replayCad} from './workspace-cad-document.mjs';
+import {isCadDocument} from './workspace-cad-document.mjs';
+import {OPEN_LABEL,applyCadEdit,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
 import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {mountSketch,newSketch} from './workspace-sketch-plane.mjs';
@@ -60,25 +61,25 @@ export function createModel3dView(ctx){
  const treeView=treeState();
  let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
  const cadPanel=createCadPanel(),cadDrafts=new Map();
- let cadResult=null,cadMessage='';
- async function checkCad(candidate,edit=false){
-  const old=doc,id=++request;
-  checking=true;cadMessage='';ctx.onHistory();if(shown&&cadResult)ctx.render();
-  try{
-   const reply=await replayCad(candidate,ctx.request);
-   if(request!==id||doc!==old)return;
+ let cadResult=null,cadMessage='',cadCode=null;
+ // A CAD edit (edit: its label, or null for the label read from the change) is recorded only after its
+ // replay succeeds, as one history entry; a check replays the current document. Either answer is
+ // tagged with the document revision it was asked at: an answer for another revision, or one
+ // overtaken by a newer request (a draft, Undo, Redo, another edit), changes nothing.
+ async function checkCad(candidate,edit=false,label=null){
+  const id=++request,h=history,current=()=>request===id&&history===h;
+  checking=true;cadMessage='';cadCode=null;ctx.onHistory();if(shown&&cadResult)ctx.render();
+  const answer=edit?await applyCadEdit(h,ctx.request,candidate,{label,current}):await checkCadAt(h,ctx.request,{current});
+  if(answer.status==='stale')return;
+  if(answer.ok){
    if(edit){
     const pendingDepth=cadDrafts.get('new-depth');
-    doc=candidate;history.record(candidate);cadDrafts.clear();
-    if(reply.stage==='sketch'&&pendingDepth!==undefined)cadDrafts.set('new-depth',pendingDepth);
+    doc=candidate;cadDrafts.clear();
+    if(answer.reply.stage==='sketch'&&pendingDepth!==undefined)cadDrafts.set('new-depth',pendingDepth);
    }
-   cadResult=reply;
-  }catch(error){
-   if(request!==id||doc!==old)return;
-   cadMessage=error.message;
-  }finally{
-   if(request===id){checking=false;ctx.onHistory();if(shown)ctx.render();}
-  }
+   cadResult=answer.reply;
+  }else{cadMessage=answer.refused;cadCode=answer.code;}
+  checking=false;ctx.onHistory();if(shown)ctx.render();
  }
  const currentComponent=()=>doc.geometry.components[componentName(doc)];
  function startSketch(){
@@ -138,11 +139,11 @@ export function createModel3dView(ctx){
   drafts.clear();runCheck();if(shown)ctx.render();
  }
  function open(document,{asTitle=CARD3D.title,runs=[],card:from,cadReplay=null}={}){
-  ++request;checking=false;cadPanel.reset(runs.at(-1));cadDrafts.clear();cadResult=cadReplay;cadMessage='';cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
+  ++request;checking=false;cadPanel.reset(runs.at(-1));cadDrafts.clear();cadResult=cadReplay;cadMessage='';cadCode=null;cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
   card=from===undefined?card3dOf(document)?.id??null:from;
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
-  doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc);
+  doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc,undefined,isCadDocument(doc)?OPEN_LABEL:null);
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   if(!isCadDocument(doc)&&doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
@@ -1317,11 +1318,12 @@ export function createModel3dView(ctx){
    const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display='none';
    document.querySelector('.workspace > .note').textContent='';
    for(const id of ['run-model3d','run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
-   cadPanel.render(ctx,doc,cadResult,cadMessage,next=>checkCad(next,true),cadDrafts,(key,raw,previous)=>{
+   cadPanel.render(ctx,doc,cadResult,cadMessage,(next,label=null)=>checkCad(next,true,label),cadDrafts,(key,raw,previous)=>{
     ++request;checking=false;
     if(raw===previous||(raw!==''&&typeof previous==='number'&&Number(raw)===previous))cadDrafts.delete(key);else cadDrafts.set(key,raw);
     ctx.onDraft?.();
-   },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';ctx.render();},heat.records,()=>checking);
+   },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';cadCode=null;ctx.render();},heat.records,()=>checking);
+   const box=$('mp-messages');if(cadCode)box.dataset.code=cadCode;else delete box.dataset.code;      // the refusal's stable code
    return;
   }
   document.querySelectorAll('[data-command-node]').forEach(b=>{b.disabled=page==='Applications';b.onclick=()=>{const key=({Geometry:'geometry',Materials:'materials',Mesh:'mesh',Study:'study'})[b.dataset.commandNode];choose(key);if(key==='mesh')meshFromRibbon();};});
@@ -1359,9 +1361,13 @@ export function createModel3dView(ctx){
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from,cadReplay:session.cadReplay}),
   show(){if(!inProject)return;shown=true;ctx.ui.page='Model';ctx.render();},
   leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
-  close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
+  close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';cadCode=null;checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,
+  /** The {en, ko} label of the entry Undo or Redo would apply, or null (unlabelled or none). */
+  undoLabel:()=>history?.undoLabel??null,redoLabel:()=>history?.redoLabel??null,
+  /** The current document revision (changes with every recorded edit, Undo and Redo). */
+  revision:()=>history?.revision??null,
   undo:()=>undoEdit(),
   redo:()=>redoEdit(),
   drafts:()=>isCadDocument(doc)?cadDrafts.size+Number(checking):drafts.size,
