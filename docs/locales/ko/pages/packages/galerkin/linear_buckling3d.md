@@ -138,7 +138,11 @@ P1 `Mesh3D` 또는 곧은 변 P2 `QuadraticMesh3D`, 영역별 탄성 계수, `pr
   1e-6까지 직교하며, P2 갈라짐이 차수 ≥ 2로 줄어듭니다. 측정 차수는 2.9와 2.8입니다.
 - **미충족 조항의 시험.** 충족하지 못한 조항은 배치에 넣지 않는 별도 커밋에서 등록 문구 그대로
   단언합니다.
-- **독립 비교.** 같은 이산화의 scikit-fem 비교(B4)는 다른 세션이 계산합니다. 단계별 문턱은
+- **기준값 교차 확인(결과 뒤 추가).** 손으로 쓴 기둥·판 기준값이 `refsol.buckling`
+  (`shear_model="engesser"`인 `shear_column`, `cowper_shear_correction`, `plate_simply_supported`)과
+  ≤ 1e-12로 일치하는지 `tests/galerkin/test_linear_buckling3d_refsol.py`에서 확인합니다. 측정 차이는
+  기둥과 Cowper 계수에서 0, 판에서 2.2e-16입니다. 등록한 기준값은 바꾸지 않았습니다.
+- **독립 비교.** 같은 이산화의 scikit-fem 비교(B4)는 따로 계산합니다. 단계별 문턱은
   `max(1e-8, 10 ×` 기준값과 함께 기록한 반올림 바닥`)`이고, consumer 시험은 그 레코드와 함께
   들어옵니다.
 - **시험 시간.** B1 수렴 시험은 slow 작업에서 돕니다. B2, 성질, 사후 쌍 판정, 거부는 기본 실행에
