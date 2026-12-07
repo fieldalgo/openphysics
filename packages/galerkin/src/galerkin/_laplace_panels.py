@@ -75,14 +75,34 @@ def tensor_basis(points, lower, upper, degree):
     return (grid, np.einsum('pi,pj->pij', bx, by).reshape(len(points), -1))
 
 def smooth_correction(targets, sources, W, H, images):
+    """Smooth image correction: the terms of ``_dd``/``_dn`` summed over the side-wall images.
+
+    The vertical cosines do not depend on the image shift and the two strips of ``_dn`` share
+    its exponential, so each is evaluated once; every term keeps the operations and the
+    summation order of ``_dd``/``_dn``, so the result is the same to the last bit.
+    """
     dx = targets[:, None, 0] - sources[None, :, 0]
+    total = targets[:, None, 0] + sources[None, :, 0]
     yt = targets[:, None, 1]
     ys = sources[None, :, 1]
-    out = _dd_minus_half(dx, yt, ys, H) + _dd(dx, yt, 2 * H - ys, H)
+    reflected = 2 * H - ys
+    k = np.pi / (2 * H)
+    cosines = [np.cos(k * value) for value in (yt + ys, yt - ys, yt + reflected, yt - reflected)]
+
+    def strips(shift, pairs):
+        e = np.exp(-abs(k * shift))
+        square = e * e
+        out = None
+        for plus, minus in pairs:
+            value = 0.5 * (np.log1p(-2 * e * plus + square) - np.log1p(-2 * e * minus + square))
+            out = value if out is None else out + value
+        return out
+    direct, image = cosines[:2], cosines[2:]
+    out = _dd_minus_half(dx, yt, ys, H) + strips(dx, (image,))
     for n in range(-images, images + 1):
         if n:
-            out += _dn(dx - 2 * n * W, yt, ys, H)
-        out += _dn(targets[:, None, 0] + sources[None, :, 0] - 2 * n * W, yt, ys, H)
+            out += strips(dx - 2 * n * W, (direct, image))
+        out += strips(total - 2 * n * W, (direct, image))
     return out
 
 def _unequal_panel_integral(a, b, c, d):
