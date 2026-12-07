@@ -544,7 +544,7 @@ def _solve_hx(space, gauge, K, a, b, curls):
         full[free] = x
         return np.einsum("te,ted->td", full[space.tet_edges], curls)
     counts = {}
-    x = _curl_iterate.solve(Kf, rhs, free, curl_of, Pi=Pi, counts=counts)
+    x = _curl_iterate.solve(Kf, rhs, free, curl_of, Pi=Pi, counts=counts, incidence=gauge.incidence)
     info = dict(counts, path="hx-pcg" if x is not None else "direct-fallback")
     if x is None:
         return a, info
