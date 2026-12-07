@@ -54,6 +54,7 @@ references and fixed thresholds.
 | Ten-node tetrahedral solids | `QuadraticMesh3D.from_mesh` | [Displacements and joint moments](quadratic_elasticity3d.md) | [Heater switch-off](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | Internal planar cuts through 3D solids | `section_resultant` | [Axial force, shear, bending and torsion](solid_section3d.md) | [Heater free-body loads](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D structural modes | `galerkin.structural_modes3d.solve_structural_modes_3d` | [Contract and cantilever verification](structural_modes3d.md) | |
+| 3D linear buckling: load factors and modes from the geometric stiffness of the static prebuckling stress, P1 or P2 | `galerkin.linear_buckling3d.solve_linear_buckling_3d` | [Contract and validation](linear_buckling3d.md) | |
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
 | 3D transient structural response | `galerkin.structural_transient3d.solve_structural_transient_3d` | [Time histories and energy balance](structural_transient3d.md) | [Cantilever pulse and release](../../../examples/galerkin/structural_transient_3d.py) |
 | Global Cartesian boundary traction for elasticity | `galerkin.elasticity.solve_elasticity` | [Contract](elasticity_traction.md), [validation](elasticity_traction_independent_validation.md) | [elasticity_traction.py](../../../examples/galerkin/elasticity_traction.py) |
