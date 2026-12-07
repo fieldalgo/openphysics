@@ -271,7 +271,7 @@ origin에 요청하지 않았음을 확인합니다.
 | NGSolve와 Netgen(pip 배포판 `ngsolve`, `netgen-mesher`) | LGPL-2.1-only(패키지 메타데이터 기준) | [재료 공동 비교](packages/galerkin/material_cavity.md#레퍼런스-도구-비교)의 레퍼런스 도구. PyPI 휠로 별도 환경에 설치하고 별도 프로세스로 실행함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 보고하고 코드는 복사하지 않음. 그 휠은 `netgen-occt`(분류자 기준 LGPL)와 macOS 외에서 `ngsolve-openblas`(BSD-3-Clause)도 설치함 |
 | modesolver 3.0.2(git `6f54c5e`, PyPI 배포 없음) | MIT | [SOI strip 비교](reference-comparisons.md#저장값-비교)의 레퍼런스 도구. git 커밋에서 별도 환경에 설치함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 `tests/simcase/reference_values/modesolver/`에 저장하고 코드는 복사하지 않음 |
 | EMpy 2.2.3(PyPI 배포판 `ElectroMagneticPython`; PyPI의 `EMpy` 프로젝트는 무관한 도구) | MIT | SOI strip과 정사각형 코어의 모드 TE 비율과 n_eff 레퍼런스 도구(`tests/simcase/test_reference_empy_modes.py`). 생성기가 해시 고정 PyPI 휠(`tests/simcase/reference_values/empy/requirements.txt`)로 별도 환경에 설치함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 `tests/simcase/reference_values/empy/`에 저장하고 코드는 복사하지 않음 |
-| pyMOR 2026.1.1(PyPI 배포 `pymor`, 순수 Python 휠) | BSD-2-Clause AND BSD-3-Clause(SciPy에서 옮긴 번들 풀이 코드) | 축소 정상 3D 열 오차 한계 비교의 레퍼런스 도구. 필수 의존(matplotlib, pillow, qtpy 등, Qt 바인딩 없음)과 함께 별도 환경에 설치함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 `tests/galerkin/reference_values/pymor/`에 저장하며 코드는 복사하지 않음 |
+| pyMOR 2026.1.1(PyPI 배포 `pymor`, 순수 Python 휠) | BSD-2-Clause AND BSD-3-Clause(SciPy에서 옮긴 번들 풀이 코드) | 축소 정상·과도 3D 열 오차 한계 비교의 레퍼런스 도구. 필수 의존(matplotlib, pillow, qtpy 등, Qt 바인딩 없음)과 함께 별도 환경에 설치함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 `tests/galerkin/reference_values/pymor/`에 저장하며 코드는 복사하지 않음 |
 | Node.js | MIT | CI에서 Studio JavaScript 검사 실행 |
 | Chrome 또는 Chromium | Chrome 약관 / BSD-3-Clause | CI Studio 브라우저 검사에 이미 설치된 브라우저 사용 |
 | Pyodide 314.0.8(npm 패키지 `pyodide`와 그 npm 의존성 `ws`, `@types/emscripten`, 그리고 Pyodide CDN의 NumPy 2.4.6·SciPy 1.18.0 빌드) | MPL-2.0(Pyodide), MIT(`ws`, `@types/emscripten`), BSD-3-Clause(NumPy와 SciPy, 그 wheel이 담은 구성 요소 포함) | CI에서 Node로 [브라우저 런타임 스모크 검사](development.md#ci가-돌리는-것)를 실행(`tools/pyodide_smoke/`). 실행 때 수정 없이 내려받고 `package-lock.json`과 SHA-256으로 고정하며, 저장소나 배포판에 복사하지 않고 패키지 코드가 import하지 않음 |
@@ -345,7 +345,7 @@ URL을 목록에 항목으로 추가하고, CI 플랫폼마다 그 휠에 묶인
 ## 저장값 도구 목록
 
 `tools/third_party_licenses.json`의 `external_tools`는 설치 의존성과 별개인 출처 목록입니다.
-NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. modesolver 항목은 stored 방식이며 값 기록 `soi_strip_modes` 하나가 있습니다. pyMOR 항목은 stored 방식이며 비공개 연구 저장소의 생성기가 쓴 값 기록 `reduced_heat3d_bounds` 하나가 있습니다. EMpy 항목은 stored 방식이며, 추적되는 생성기가 별도 환경에서 쓴 값 기록 `strip_square_modes` 하나가 있습니다. 로더와 감사 형식은
+NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. modesolver 항목은 stored 방식이며 값 기록 `soi_strip_modes` 하나가 있습니다. pyMOR 항목은 stored 방식이며 비공개 연구 저장소의 생성기가 쓴 값 기록 `reduced_heat3d_bounds`와 `reduced_transient_heat3d_bounds` 둘이 있습니다. EMpy 항목은 stored 방식이며, 추적되는 생성기가 별도 환경에서 쓴 값 기록 `strip_square_modes` 하나가 있습니다. 로더와 감사 형식은
 [저장 레퍼런스 값](stored-reference-values.md)을 따릅니다. 기존 의존성 허용 규칙은 그대로입니다.
 
 ## 레퍼런스 import 경계
@@ -358,7 +358,7 @@ NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. modesol
 | `ngsolve` | stored | 별도 생성 환경; 아직 값 기록은 커밋되지 않음 |
 | `modesolver` | stored | 별도 생성 환경; 값 기록 하나(`tests/simcase/reference_values/modesolver/soi_strip_modes.json`) |
 | `empy` | stored | 별도 생성 환경; 값 기록 하나(`tests/simcase/reference_values/empy/strip_square_modes.json`); 옆의 추적되는 생성기만 import함 |
-| `pymor` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/pymor/reduced_heat3d_bounds.json`) |
+| `pymor` | stored | 별도 생성 환경; 값 기록 둘(`tests/galerkin/reference_values/pymor/reduced_heat3d_bounds.json`, `tests/galerkin/reference_values/pymor/reduced_transient_heat3d_bounds.json`) |
 
 정적 구역 검사는 git 추적 Python 소스를 읽으며 실행하거나 import하지 않습니다.
 비허용형 레퍼런스는 목록에 등록된 시험 함수 안에서 늦게, 또는 등록된 생성기·연구에서만
