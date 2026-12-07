@@ -111,10 +111,11 @@ fixed temperature span:
 | M9 | the 3D heat tests; constant-k, radiation and natural-convection results | unchanged, bit for bit | 338 passed; SHA-256 unchanged | passed |
 
 The tests run the passing gates at their thresholds; the failure is recorded here, not tested.
-Observed after the results, not a gate: the quadratic constant grows by about 4 to 5 per halving of h
-in normalized residual units, faster than the factor 1/h the registered 1e4 allowed for. M3's fixed
-temperatures span 56.8 K (the registration said 300 to about 790 K, an arithmetic slip; the gate is
-on the span). M1 and M2 at m = 8 (23,409 nodes) take about 10 s and M3 at n = 32 (35,937 nodes) 39 s.
+Diagnosed after the results, not a gate: the quadratic constant grows by about 4 to 5 per halving of
+h in normalized residual units, faster than the factor 1/h the registered 1e4 allowed for. M3: the
+registration's text said its temperatures run from 300 to about 790 K, a slip in that text; the
+definition (ΔT the span of the fixed temperatures) is unchanged and the fixed temperatures span
+56.8 K (300 to 356.8 K), inside the model's range of 200 to 900 K. M1 and M2 at m = 8 (23,409 nodes) take about 10 s and M3 at n = 32 (35,937 nodes) 39 s.
 
 ## Limits
 
