@@ -198,6 +198,11 @@ The cases and criteria were registered before the results. Tests: `tests/galerki
 | energy identities (two wires over an iron plate; the N3 solenoid) | `W + W' = int B.H` to `5e-15`; `dW'/dI = Lambda` to `8e-11`; incremental `L` against `dLambda/dI` to `4e-10`, symmetric, eigenvalues `>= 0` |
 | 200-point table against `FrohlichBH` (N3) | core `B` `8e-11` |
 
+`tests/galerkin/test_magnetostatics_nonlinear_refsol.py` judges the energies, coenergies and flux linkages of
+N1–N3 against `refsol.magnetostatics_nonlinear`, the independently derived closed forms, with the same
+criterion. At the light level the N3 energy error crosses zero near 1e-6 (an observed order means nothing
+there), and the coenergy `I Lambda - W` is judged from one level finer.
+
 Two meshes were chosen after the first runs; the criteria themselves are unchanged:
 
 - **N1 grading.** At the deep level the slab's iron `H` falls to 0 at the natural boundary. `B`
