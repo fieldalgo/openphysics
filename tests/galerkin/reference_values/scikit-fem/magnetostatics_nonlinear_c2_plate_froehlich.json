@@ -1,0 +1,919 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnetostatics_nonlinear_c2_plate_froehlich",
+ "physics": "magnetostatics.planar A_z, nonlinear: two 1.0 x 0.2 mm conductors at x = -0.75 and 0.75 mm, 5500 A each, in a 10 x 10 mm box with A = 0, above an 8 x 1 mm Froehlich plate (mu_i = 1000, B_s = 1.6 T) centred at (0, -2) mm; per-length secant and incremental inductance matrices",
+ "comparison": "different-discretization",
+ "role": "report-only code-to-code reference: an independent scikit-fem solve with its own Newton on its own structured meshes, P1 and P2 series of five nested levels; *_reference is the P2 Richardson value from the last three levels, *_e_last_two_P2 its self uncertainty",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "hash-pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "functional": "E(A) = int w(|grad A|) - J A, w(B) = int_0^B H dB'",
+    "Newton": "consistent tangent nu grad u . grad v + g (grad A . grad u)(grad A . grad v), g = (H'(B) B - H)/B^3; Armijo backtracking on E; stop at free residual <= 1e-12 of the load norm and update <= 1e-12, or at the round-off floor below 1e-10",
+    "start": "linear mu_i solve on level 0; each finer level starts from the previous level's solution interpolated exactly onto it",
+    "material evaluation": "H, nu, g and w in closed form at every quadrature point (Gauss order 2p + 2)",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU)",
+    "incremental": "F^T K_t^-1 F at the converged (I, I) state; checked against central differences (h = 1e-4 I) on levels 0-2",
+    "Richardson": "observed order p from the last three levels, q_R = q_5 + (q_5 - q_4)/(2^p - 1); e_last_two = |q_5 - q_4|"
+   },
+   "discretization": {
+    "kind": "Lagrange triangles P1 and P2 on structured tensor-product triangulations; every conductor and plate edge is a mesh line",
+    "mesh": "graded base grid (h_fine at each edge growing by 0.25 x distance to h_max), every base cell split into 2^k equal parts at level k = 0..4",
+    "base_P1": {
+     "h_fine": 5e-05,
+     "h_max": 0.001,
+     "growth": 0.25
+    },
+    "base_P2": {
+     "h_fine": 0.0002,
+     "h_max": 0.004,
+     "growth": 0.25
+    },
+    "dofs_P1": [
+     4320,
+     17013,
+     67521,
+     269025,
+     1073985
+    ],
+    "dofs_P2": [
+     3825,
+     15049,
+     59697,
+     237793,
+     949185
+    ]
+   },
+   "arrays": [
+    "cell_min_m_*",
+    "L_*",
+    "b_max_plate_*"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "own meshes, assembly and Newton; no openphysics package imported or read"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "debfd831e045640c3d5c49a5f24a1d2f3d7a8d728a5b4304c467bbb13fc53da3",
+  "command": "python nonlinear.py --order 1 --out P1.json; python nonlinear.py --order 2 --out P2.json; python make_record.py P1.json P2.json RECORD.json",
+  "product_commit": "12c97b47032ae71c6e7bc3a885d42468bd253ae2",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T19:40:49Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 4310.8,
+  "peak_rss_mb": 7075.9,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from per-level wall time",
+   "BLAS thread count"
+  ],
+  "per_level_s_P1": [
+   2.5,
+   10.3,
+   53.6,
+   197.4,
+   1003.6
+  ],
+  "per_level_s_P2": [
+   2.8,
+   9.3,
+   60.2,
+   254.5,
+   2716.3
+  ]
+ },
+ "inputs": {
+  "case": "C2 (ii) with the plate made of the Froehlich material (nonlinear pre-registration, amendment 1, criterion 7)",
+  "coordinates": "planar (x, y), per metre of depth",
+  "domain_m": [
+   -0.005,
+   0.005,
+   -0.005,
+   0.005
+  ],
+  "conductors_m": [
+   [
+    -0.00125,
+    -0.00025,
+    -0.0001,
+    0.0001
+   ],
+   [
+    0.00025,
+    0.00125,
+    -0.0001,
+    0.0001
+   ]
+  ],
+  "rect_order": "[x0, x1, y0, y1]",
+  "nonlinear_region_m": [
+   -0.004,
+   0.004,
+   -0.0025,
+   -0.0015
+  ],
+  "material": {
+   "model": "Froehlich: B = mu0 H + H/(a + b |H|), a = 1/(mu0 (mu_i - 1)), b = 1/B_s",
+   "mu_i": 1000.0,
+   "B_s_T": 1.6
+  },
+  "mu_r_elsewhere": 1.0,
+  "mu0": "scipy.constants.mu_0",
+  "dirichlet_A_zero": [
+   "left",
+   "right",
+   "bottom",
+   "top"
+  ],
+  "current_A": 5500.0,
+  "current_distribution": "uniform over each conductor cross-section",
+  "flux_linkage": "Lambda_i = (1/S_i) int over conductor i of A_z dS",
+  "secant_single": "L_ij = Lambda_i(I e_j)/I, rows i, columns j",
+  "secant_operating": "Lambda_i(I, I)/I",
+  "incremental": "dLambda_i/dI_j at (I, I) by the consistent Newton tangent"
+ },
+ "matched": [
+  "pre-registered geometry, Froehlich parameters, box condition and 5500 A uniform conductor currents",
+  "mu0 = scipy.constants.mu_0",
+  "flux linkage as the conductor-average of A_z; secant and incremental definitions as in inputs"
+ ],
+ "not_matched": [
+  "discretization: P1/P2 with quadrature-point material evaluation on the generator's structured meshes against the product's own meshes and centroid evaluation",
+  "nonlinear and linear solvers"
+ ],
+ "reference_self_check": [
+  "Newton reached the stop in at most 9 iterations from the linear or interpolated start; final free residual at most 1.2e-11 of the load norm",
+  "tangent incremental matrix against central differences: 3.1e-11 relative at most (levels 0-2)",
+  "incremental matrix asymmetry at most 1.1e-15; both eigenvalues positive at every level",
+  "single-excitation secant L_12 against L_21 (mirror images): 5.2e-07 relative at most on P2, shrinking with refinement"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for bitwise determinism"
+ ],
+ "values": [
+  {
+   "name": "cell_min_m_P1",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    4.4948974309991075e-05,
+    2.247448715499553e-05,
+    1.1237243577497759e-05,
+    5.618621788748879e-06,
+    2.809310894374433e-06
+   ]
+  },
+  {
+   "name": "L_secant_single_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      6.93079618456015e-07,
+      3.608239598263408e-07
+     ],
+     [
+      3.608393426316055e-07,
+      6.930584025713854e-07
+     ]
+    ],
+    [
+     [
+      6.960613865580983e-07,
+      3.6127146675251924e-07
+     ],
+     [
+      3.612754055303037e-07,
+      6.960559080177008e-07
+     ]
+    ],
+    [
+     [
+      6.968157475846611e-07,
+      3.613836309975275e-07
+     ],
+     [
+      3.613845991051178e-07,
+      6.968143745396228e-07
+     ]
+    ],
+    [
+     [
+      6.970049251193349e-07,
+      3.614116268776596e-07
+     ],
+     [
+      3.61411863871067e-07,
+      6.970045839716482e-07
+     ]
+    ],
+    [
+     [
+      6.970522571552133e-07,
+      3.6141861907513927e-07
+     ],
+     [
+      3.6141867812953843e-07,
+      6.970521719902029e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_operating_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2
+   ],
+   "data": [
+    [
+     9.732183560400032e-07,
+     9.731950332955386e-07
+    ],
+    [
+     9.765142922519483e-07,
+     9.765083967851206e-07
+    ],
+    [
+     9.773467837116664e-07,
+     9.773453057094564e-07
+    ],
+    [
+     9.775555408368436e-07,
+     9.775551705717104e-07
+    ],
+    [
+     9.776077845967623e-07,
+     9.776076919864438e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_incremental_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      6.026433343819421e-07,
+      2.7444056220476374e-07
+     ],
+     [
+      2.7444056220476364e-07,
+      6.026083169949689e-07
+     ]
+    ],
+    [
+     [
+      6.054180861762867e-07,
+      2.7469621327497227e-07
+     ],
+     [
+      2.746962132749721e-07,
+      6.054080536085727e-07
+     ]
+    ],
+    [
+     [
+      6.061273987349636e-07,
+      2.7476606872907355e-07
+     ],
+     [
+      2.7476606872907355e-07,
+      6.061250102679841e-07
+     ]
+    ],
+    [
+     [
+      6.063051787114308e-07,
+      2.7478338301984007e-07
+     ],
+     [
+      2.747833830198402e-07,
+      6.063045885890651e-07
+     ]
+    ],
+    [
+     [
+      6.063496911944205e-07,
+      2.7478773475644846e-07
+     ],
+     [
+      2.7478773475644815e-07,
+      6.063495441454194e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "b_max_plate_P1",
+   "unit": "T",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    2.4214257055641295,
+    2.4255622977470646,
+    2.432123139095153,
+    2.614953130886133,
+    2.7972313207874664
+   ]
+  },
+  {
+   "name": "L_secant_single_extrapolated_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     6.970680512525898e-07,
+     3.6142094680149106e-07
+    ],
+    [
+     3.6142094869023557e-07,
+     6.970680505280385e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_single_e_last_two_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     4.7332035878370425e-11,
+     6.99219747964899e-12
+    ],
+    [
+     6.8142584714106085e-12,
+     4.7588018554722434e-11
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_single_observed_order_P1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     1.9988518923223586,
+     2.001396699728289
+    ],
+    [
+     2.0004091944817453,
+     1.998918497055506
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_operating_extrapolated_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    9.776252234298352e-07,
+    9.776252236920792e-07
+   ]
+  },
+  {
+   "name": "L_secant_operating_e_last_two_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    5.2243759918666656e-11,
+    5.25214147334203e-11
+   ]
+  },
+  {
+   "name": "L_secant_operating_observed_order_P1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    1.9984948049500952,
+    1.9984829531661157
+   ]
+  },
+  {
+   "name": "L_incremental_extrapolated_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     6.06364558744565e-07,
+     2.747891957039807e-07
+    ],
+    [
+     2.747891957039807e-07,
+     6.063645564804523e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_incremental_e_last_two_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     4.4512482989728693e-11,
+     4.351736608392591e-12
+    ],
+    [
+     4.351736608392591e-12,
+     4.495555635434154e-11
+    ]
+   ]
+  },
+  {
+   "name": "L_incremental_observed_order_P1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     1.9978109567820204,
+     1.992300148298684
+    ],
+    [
+     1.992300148298684,
+     1.9980418525572652
+    ]
+   ]
+  },
+  {
+   "name": "cell_min_m_P2",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    0.0001590093953507518,
+    7.95046976753759e-05,
+    3.975234883768795e-05,
+    1.9876174418843976e-05,
+    9.938087209421974e-06
+   ]
+  },
+  {
+   "name": "L_secant_single_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      6.966688818820045e-07,
+      3.6141541772114486e-07
+     ],
+     [
+      3.6141560614679834e-07,
+      6.966685645107695e-07
+     ]
+    ],
+    [
+     [
+      6.970313489089644e-07,
+      3.6141793449900785e-07
+     ],
+     [
+      3.61417955483766e-07,
+      6.970313068485424e-07
+     ]
+    ],
+    [
+     [
+      6.970653459963208e-07,
+      3.6142117084031653e-07
+     ],
+     [
+      3.6142118587737073e-07,
+      6.970653117134214e-07
+     ]
+    ],
+    [
+     [
+      6.970678698236061e-07,
+      3.614210248495392e-07
+     ],
+     [
+      3.614210231848205e-07,
+      6.970678685039545e-07
+     ]
+    ],
+    [
+     [
+      6.970680262672315e-07,
+      3.614209563332727e-07
+     ],
+     [
+      3.6142095212192005e-07,
+      6.970680283816051e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_operating_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2
+   ],
+   "data": [
+    [
+     9.772466494867139e-07,
+     9.772458723182624e-07
+    ],
+    [
+     9.775904667250336e-07,
+     9.775903856109368e-07
+    ],
+    [
+     9.776222580293235e-07,
+     9.776222527101228e-07
+    ],
+    [
+     9.776249364851532e-07,
+     9.776249361550786e-07
+    ],
+    [
+     9.776251736963391e-07,
+     9.776251736853351e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_incremental_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      6.059677255907072e-07,
+      2.7479438939972705e-07
+     ],
+     [
+      2.7479438939972716e-07,
+      6.059632720794069e-07
+     ]
+    ],
+    [
+     [
+      6.063284111927091e-07,
+      2.7478898624693415e-07
+     ],
+     [
+      2.74788986246934e-07,
+      6.063283547420368e-07
+     ]
+    ],
+    [
+     [
+      6.063613189281536e-07,
+      2.7478888504154524e-07
+     ],
+     [
+      2.747888850415454e-07,
+      6.063613087350444e-07
+     ]
+    ],
+    [
+     [
+      6.063641884938956e-07,
+      2.7478907036760293e-07
+     ],
+     [
+      2.747890703676025e-07,
+      6.063641878573563e-07
+     ]
+    ],
+    [
+     [
+      6.06364483551383e-07,
+      2.7478915472812666e-07
+     ],
+     [
+      2.7478915472812735e-07,
+      6.063644835156224e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "b_max_plate_P2",
+   "unit": "T",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    2.426925920175208,
+    2.42761144536934,
+    2.4280036269546175,
+    2.556055499888316,
+    2.7387459452677745
+   ]
+  },
+  {
+   "name": "L_secant_single_extrapolated_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     6.970680366054831e-07,
+     3.614208957394241e-07
+    ],
+    [
+     3.614208970094556e-07,
+     6.970680390456819e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_single_e_last_two_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     1.5644362538992575e-13,
+     6.851626651038371e-14
+    ],
+    [
+     7.106290044775913e-14,
+     1.598776505886955e-13
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_single_observed_order_P2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     4.011898405421158,
+     1.0913587874099426
+    ],
+    [
+     1.1949797119870966,
+     3.999293788973669
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_operating_extrapolated_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    9.776251967457074e-07,
+    9.776251967526247e-07
+   ]
+  },
+  {
+   "name": "L_secant_operating_e_last_two_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    2.3721118597286165e-13,
+    2.3753025650782877e-13
+   ]
+  },
+  {
+   "name": "L_secant_operating_observed_order_P2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    3.497157556244746,
+    3.497903094954128
+   ]
+  },
+  {
+   "name": "L_incremental_extrapolated_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     6.063645173671304e-07,
+     2.7478922521453606e-07
+    ],
+    [
+     2.7478922521453606e-07,
+     6.063645173515143e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_incremental_e_last_two_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     2.950574873962958e-13,
+     8.436052373214271e-14
+    ],
+    [
+     8.436052373214271e-14,
+     2.9565826605468487e-13
+    ]
+   ]
+  },
+  {
+   "name": "L_incremental_observed_order_P2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     3.281764453232039,
+     1.1354257882592118
+    ],
+    [
+     1.1354257882592118,
+     3.2836265614629174
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_single_reference",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     6.970680366054831e-07,
+     3.614208957394241e-07
+    ],
+    [
+     3.614208970094556e-07,
+     6.970680390456819e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_operating_reference",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    9.776251967457074e-07,
+    9.776251967526247e-07
+   ]
+  },
+  {
+   "name": "L_incremental_reference",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     6.063645173671304e-07,
+     2.7478922521453606e-07
+    ],
+    [
+     2.7478922521453606e-07,
+     6.063645173515143e-07
+    ]
+   ]
+  }
+ ],
+ "values_sha256": "ea3dd2c03e6e820178cc87ed20780bfc21619fdb7f921efa7f075e3e24a9976d",
+ "content_sha256": "60e97a31f784073690894967455356a7e5497bfb1fbd29ef3aa9283ac74c2bf5",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_magnetostatics_nonlinear.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only per-level wall time was recorded; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
