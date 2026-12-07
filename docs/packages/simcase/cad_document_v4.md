@@ -155,7 +155,9 @@ The reply also lists `unresolved_sources`. These are the sources that yield zero
 more than one face in this replay, and the sources of a merged face, which yield a face
 they share. A refusal carries `code` and, where it applies, `path`, a JSON pointer into
 the document (section 8). Studio accepts protocol 3 only from a worker built at the
-pinned SolidCraft revision.
+pinned SolidCraft revision. A replay of a sketch or a solid also lists `points_mm`: the
+solved position of each sketch point, keyed by point ID, in millimetres. Studio places and
+rebuilds outline vertices from it (section 11).
 
 `changeRecord(before, after)` in `workspace-cad-changes.mjs` builds the change record of
 section 6 for an edit from the two documents. It compares entity IDs, never positions or
