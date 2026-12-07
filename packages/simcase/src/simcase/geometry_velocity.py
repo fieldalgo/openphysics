@@ -139,10 +139,11 @@ def _seeded(seed: str, value):
             super().__init__({k: {kk: vv for kk, vv in spec.items() if kk != "range"} if isinstance(spec, dict)
                               else spec for k, spec in parameters.items()})
 
-        def parameter(self, name, path):
-            if name == seed and name not in self.values:
+        def _ready(self, name):
+            # the seed takes its value when it is first named, as a parameter read then would
+            if name == seed and name not in self.values and name in self.raw:
                 self.values[name] = (value, self.raw[name].get("kind", "length"))
-            return super().parameter(name, path)
+            return super()._ready(name)
 
     return _Seeded
 

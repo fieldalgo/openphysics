@@ -276,6 +276,29 @@ _LITERAL = "literal"
 #: levels of parentheses and prefix signs one expression may hold open at once
 MAX_NESTING = 64
 
+#: bits the numerator or the denominator of a result of + - * / may have. Above every literal the
+#: quantity reader takes (4,300 digits on each side of the point, a power of ten within +-1000: under
+#: 28,569 bits on top and 31,890 below), so adding 0 to any literal is read; squaring a ratio again and
+#: again is refused when it passes this, not after minutes.
+MAX_EXACT_BITS = 1 << 15
+
+#: bits of operands (numerator and denominator of both, summed over every + - * /) the expressions of
+#: one geometry may use. It bounds the work of many operations on numbers near MAX_EXACT_BITS; small
+#: numbers cost their few bits, so a long sum of small ones is read as before.
+MAX_EXACT_WORK = 1 << 25
+
+
+def _bits(x) -> int:
+    """Bits of an exact operand: numerator and denominator (both parts of a derivative pair)."""
+    parts = (x.v, x.d) if hasattr(x, "d") else (x,)
+    return sum(f.numerator.bit_length() + f.denominator.bit_length() for f in parts)
+
+
+def _widest(x) -> int:
+    """The larger of the numerator's and the denominator's bits (of either part of a derivative pair)."""
+    parts = (x.v, x.d) if hasattr(x, "d") else (x,)
+    return max(max(f.numerator.bit_length(), f.denominator.bit_length()) for f in parts)
+
 
 class _Unread(Exception):
     """A parameter that has to be read before the one that names it can be."""
@@ -338,6 +361,7 @@ class _Evaluator:
         self.active: list[str] = []
         self.ppu = None
         self.diagnostics: list = []
+        self.work = 0                                   # bits of operands so far (MAX_EXACT_WORK)
 
     def parameter(self, name: str, path: str) -> tuple[Fraction, str]:
         """The value and kind of parameter ``name``, read if it has not been.
@@ -345,32 +369,123 @@ class _Evaluator:
         A parameter another one names is not read by descending into its expression: the reading
         under way is left (``_Unread``) and a loop reads the named one first, then starts the
         waiting one again. So the depth of the parser is that of one expression, whatever the
-        length of a chain of parameters and whatever the order of their keys."""
-        if name in self.values:
+        length of a chain of parameters and whatever the order of their keys.
+
+        When a waiting parameter is first left, the loop also reads, on trial, the parameters its
+        expressions name after the one it waits for, so that one naming thousands of others is
+        started again once, not once for each. A trial reading that fails is dropped: that name is
+        read again, and its refusal raised, only when the evaluation reaches it. So which refusal
+        is reported, and the order in which values and notes are recorded, are those of reading
+        each name when the evaluation reaches it."""
+        if self._ready(name):
             return self.values[name]
         if name not in self.raw:
             if is_unit_symbol(name):
                 raise _unit_in_expression(path, name)
             raise GeometryError(f"{path}: unknown parameter {name!r}", path=path, code="E-KEY-UNKNOWN")
-        if name in self.active:
-            cycle = " -> ".join(self.active[self.active.index(name):] + [name])
-            raise GeometryError(f"geometry.parameters.{name}: cycle {cycle}", path=f"geometry.parameters.{name}")
         if self.active:
             raise _Unread(name)                         # named by the parameter being read: its loop reads it
+        # a frame is [name, index of the frame waiting for it, notes recorded before a trial reading or None,
+        # started]. A frame that has started (its reading was left for a name) waits for every frame above
+        # it, and the frames not yet started are trial readings queued beside the one it waits for: so the
+        # started frames are the chain of names waiting for the top one.
+        frames = [[name, -1, None, False]]
+        waiting: set[str] = set()                       # names of the started frames
         self.active.append(name)
+        fetched, failed = set(), set()
+
+        def drop(i):
+            for frame in frames[i:]:
+                if frame[3]:
+                    waiting.discard(frame[0])
+            del frames[i:]
+
         try:
-            while self.active:
+            while frames:
+                top = frames[-1][0]
+                if self._ready(top):                    # a trial frame read since, by another path
+                    drop(len(frames) - 1)
+                    continue
                 noted = len(self.diagnostics)
                 try:
-                    self._read(self.active[-1])
-                except _Unread as wanted:
-                    del self.diagnostics[noted:]        # the waiting parameter is read again from its start
-                    self.active.append(wanted.name)
-                else:
-                    self.active.pop()
+                    try:
+                        self._read(top)
+                    except _Unread as wanted:
+                        del self.diagnostics[noted:]    # the waiting parameter is read again from its start
+                        if wanted.name in waiting or wanted.name == top:
+                            self._cycle(self._chain(frames), wanted.name)
+                        frames[-1][3] = True
+                        waiting.add(top)
+                        below = len(frames) - 1
+                        if top not in fetched:
+                            fetched.add(top)
+                            later = list(dict.fromkeys(n for n in self._names(top) if n != wanted.name))
+                            for n in reversed(later):
+                                if n not in failed and n not in waiting and not self._ready(n):
+                                    frames.append([n, below, len(self.diagnostics), False])
+                        frames.append([wanted.name, below, None, False])
+                    else:
+                        drop(len(frames) - 1)
+                except GeometryError:
+                    trial = next((i for i in range(len(frames) - 1, -1, -1) if frames[i][2] is not None), None)
+                    if trial is None:
+                        raise
+                    failed.add(frames[trial][0])
+                    del self.diagnostics[frames[trial][2]:]
+                    drop(trial)
         finally:
             self.active.clear()
         return self.values[name]
+
+    def _ready(self, name: str) -> bool:
+        """True when ``name`` has its value."""
+        return name in self.values
+
+    @staticmethod
+    def _chain(frames) -> list[str]:
+        """The names waiting for the top frame, from the first parameter asked for to the top."""
+        out, i = [], len(frames) - 1
+        while i >= 0:
+            out.append(frames[i][0])
+            i = frames[i][1]
+        return out[::-1]
+
+    @staticmethod
+    def _cycle(chain: list[str], name: str):
+        cycle = " -> ".join(chain[chain.index(name):] + [name])
+        raise GeometryError(f"geometry.parameters.{name}: cycle {cycle}", path=f"geometry.parameters.{name}")
+
+    def _names(self, name: str):
+        """The parameters ``name``'s value and range name, in the order they are evaluated, up to the
+        first name that is not a parameter."""
+        spec = self.raw[name]
+        if not isinstance(spec, dict):
+            return
+        rng = spec.get("range")
+        for raw in [spec.get("value")] + (list(rng) if isinstance(rng, list) else []):
+            if not isinstance(raw, str) or qty.is_quantity_text(raw):
+                continue
+            for m in _TOKEN.finditer(raw):
+                if m.lastgroup == "name":
+                    if m.group("name") not in self.raw:
+                        return
+                    yield m.group("name")
+
+    def _charge(self, left, right):
+        """Count an operation's operands against MAX_EXACT_WORK, before it is done."""
+        self.work += _bits(left) + _bits(right)
+        if self.work > MAX_EXACT_WORK:
+            raise GeometryError(f"{self._path}: the geometry's expressions need more exact arithmetic than this reader "
+                                f"does for one document ({MAX_EXACT_WORK:,} bits of operands)", path=self._path,
+                                code="E-DOMAIN")
+
+    def _sized(self, result):
+        """An operation's result, or E-DOMAIN when it is wider than MAX_EXACT_BITS."""
+        if _widest(result) > MAX_EXACT_BITS:
+            raise GeometryError(f"{self._path}: a value inside {_shown(self._text)} needs more than {MAX_EXACT_BITS:,} "
+                                "bits in its numerator or denominator; the reader computes exactly and stops there",
+                                path=self._path, code="E-DOMAIN")
+        return result
 
     def _read(self, name: str) -> None:
         spec = self.raw[name]
@@ -448,7 +563,8 @@ class _Evaluator:
             kind = _add_kind(left[1], right[1], self._path, op)
             if kind == "length" and _LITERAL in (left[1], right[1]):
                 left, right = (self._scaled(x) for x in (left, right))
-            left = (left[0] + right[0] if op == "+" else left[0] - right[0], kind)
+            self._charge(left[0], right[0])
+            left = (self._sized(left[0] + right[0] if op == "+" else left[0] - right[0]), kind)
         return left
 
     def _scaled(self, operand):
@@ -459,7 +575,8 @@ class _Evaluator:
         if self.ppu is None:
             raise GeometryError(f"{self._path}: a bare number added to a length has no unit outside a component; "
                                 "write it as a parameter with its unit", path=self._path, code="E-UNIT-MISSING")
-        return value * self.ppu, "length"
+        self._charge(value, self.ppu)
+        return self._sized(value * self.ppu), "length"
 
     def _product(self):
         left = self._unary()
@@ -468,11 +585,15 @@ class _Evaluator:
             self._i += 1
             right = self._unary()
             if op == "*":
-                left = (left[0] * right[0], _mul_kind(left[1], right[1], self._path))
+                kind = _mul_kind(left[1], right[1], self._path)
+                self._charge(left[0], right[0])
+                left = (self._sized(left[0] * right[0]), kind)
             else:
                 if right[0] == 0:
                     raise GeometryError(f"{self._path}: division by zero in {_shown(self._text)}")
-                left = (left[0] / right[0], _div_kind(left[1], right[1], self._path))
+                kind = _div_kind(left[1], right[1], self._path)
+                self._charge(left[0], right[0])
+                left = (self._sized(left[0] / right[0]), kind)
         return left
 
     def _unary(self):
