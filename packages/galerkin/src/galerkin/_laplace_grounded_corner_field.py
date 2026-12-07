@@ -22,13 +22,26 @@ from .laplace_corner_geometry import prepare_grounded as _prepare_grounded
 __all__ = []
 
 
-def _smooth(a, b, grid, projection, width, height, images):
+def _kernel(cache, targets, sources, width, height, images):
+    """``smooth_correction``, reused for bit-identical arguments.
+
+    The interpolation grids and the cluster centre depend on the conductors' extent, not on
+    the panel subdivision, so the two extrapolation levels evaluate the same kernels; the key
+    holds the exact bytes of every argument, so a reused matrix is the one that would be computed.
+    """
+    key = (targets.shape, targets.tobytes(), sources.shape, sources.tobytes(), width, height, images)
+    if key not in cache:
+        cache[key] = kernel.smooth_correction(targets, sources, width, height, images)
+    return cache[key]
+
+
+def _smooth(a, b, grid, projection, width, height, images, cache):
     points = np.concatenate((a, b))
     center = (points.min(axis=0) + points.max(axis=0)) / 2
-    matrix = kernel.smooth_correction(grid, grid, width, height, images)
-    left = kernel.smooth_correction(grid, center[None], width, height, images)[:, 0]
-    right = kernel.smooth_correction(center[None], grid, width, height, images)[0]
-    anchor = float(kernel.smooth_correction(center[None], center[None], width, height, images)[0, 0])
+    matrix = _kernel(cache, grid, grid, width, height, images)
+    left = _kernel(cache, grid, center[None], width, height, images)[:, 0]
+    right = _kernel(cache, center[None], grid, width, height, images)[0]
+    anchor = float(_kernel(cache, center[None], center[None], width, height, images)[0, 0])
     return field.centered_projection(projection, matrix, left, right, anchor)
 
 
@@ -41,6 +54,8 @@ def _ground(a, p, charges, width, height, modes, order, direction):
     """
     k = np.arange(1, modes + 1) * np.pi / width
     integrated = np.zeros((modes + 1, len(a)))
+    # The denominator does not depend on the source point: evaluated once, same operations.
+    denominator = 1 + np.exp(-2 * k[:, None] * height)
     for exponent in np.unique(p):
         mask = p == exponent
         nodes, weights = field.rule(float(exponent), order)
@@ -48,8 +63,7 @@ def _ground(a, p, charges, width, height, modes, order, direction):
         for u, w in zip(nodes, weights):
             x, y = (a[mask] + u * direction[mask]).T
             local[0] += w / width
-            ratio = np.exp(-k[:, None] * y) * (1 + np.exp(-2 * k[:, None] * (height - y))) / (
-                1 + np.exp(-2 * k[:, None] * height))
+            ratio = np.exp(-k[:, None] * y) * (1 + np.exp(-2 * k[:, None] * (height - y))) / denominator
             local[1:] += w * 2 / width * np.cos(k[:, None] * x) * ratio
         integrated[:, mask] = local
     return -integrated @ charges
@@ -71,10 +85,11 @@ def solve(polygons, *, width, height, panels_per_edge, ground_modes, interpolati
     if extrapolate:
         # Admission and the panel budget of the finer level, before any field is assembled.
         _geometry(polygons, width, height, 2 * count)
-    coarse = _level(polygons, width, height, count, modes, degree)
+    cache = {}
+    coarse = _level(polygons, width, height, count, modes, degree, cache)
     if not extrapolate:
         return coarse
-    fine = _level(polygons, width, height, 2 * count, modes, degree)
+    fine = _level(polygons, width, height, 2 * count, modes, degree, cache)
     if not (np.array_equal(coarse.edge_owners, fine.edge_owners)
             and np.array_equal(coarse.edge_starts, fine.edge_starts)
             and np.array_equal(coarse.edge_ends, fine.edge_ends)):
@@ -118,7 +133,7 @@ def _geometry(polygons, width, height, count):
     return geometry, clear
 
 
-def _smooth_boxes(a, b, p, direction, labels, degree, width, height, images):
+def _smooth_boxes(a, b, p, direction, labels, degree, width, height, images, cache):
     """The smooth part on wall-scaled boxes, centred about one point of the whole cluster.
 
     Each box's panels are projected onto that box's tensor grid with the power-panel rules, and
@@ -134,16 +149,16 @@ def _smooth_boxes(a, b, p, direction, labels, degree, width, height, images):
         grid, project = field.projection(a[group], b[group], p[group], degree, direction[group])
         if np.max(abs(project.sum(axis=1) - 1)) > 1e-12:
             raise ValueError('interpolant constant moment unresolved')
-        left = kernel.smooth_correction(grid, center, width, height, images)[:, 0]
-        right = kernel.smooth_correction(center, grid, width, height, images)[0]
+        left = _kernel(cache, grid, center, width, height, images)[:, 0]
+        right = _kernel(cache, center, grid, width, height, images)[0]
         boxes.append((grid, project, left, right))
-    anchor = float(kernel.smooth_correction(center, center, width, height, images)[0, 0])
+    anchor = float(_kernel(cache, center, center, width, height, images)[0, 0])
     # The image kernel is symmetric, K(x, y) = K(y, x): each pair of boxes is evaluated once and
     # its transpose serves the mirrored block; left and right stay separate evaluations.
     kernels = {}
     for i, (grid_i, *_) in enumerate(boxes):
         for j in range(i, len(boxes)):
-            kernels[i, j] = kernel.smooth_correction(grid_i, boxes[j][0], width, height, images)
+            kernels[i, j] = _kernel(cache, grid_i, boxes[j][0], width, height, images)
     out = np.zeros((len(a), len(a)))
     for i, (rows, (_, project_i, left_i, _)) in enumerate(zip(groups, boxes)):
         first = project_i @ (left_i - anchor)
@@ -160,8 +175,8 @@ def _smooth_boxes(a, b, p, direction, labels, degree, width, height, images):
     return out
 
 
-def _level(polygons, width, height, count, modes, degree):
-    """One corner-power solve at ``count`` cubic subdivisions per edge."""
+def _level(polygons, width, height, count, modes, degree, cache):
+    """One corner-power solve at ``count`` cubic subdivisions per edge; ``cache`` keeps smooth kernels."""
     from .laplace_boundary import RectangleBoundaryEdgesResult, RectangleBoundaryResult
     geometry, clear = _geometry(polygons, width, height, count)
     a, b = geometry.normalized_starts, geometry.normalized_ends
@@ -183,9 +198,9 @@ def _level(polygons, width, height, count, modes, degree):
     for half_matrix, d, im in zip(halves, (degree - 4, degree), (images, images + 2)):
         if labels is None:
             grid, project = field.projection(a, b, p, d, direction)
-            matrix = half_matrix + _smooth(a, b, grid, project, w, h, im)
+            matrix = half_matrix + _smooth(a, b, grid, project, w, h, im, cache)
         else:
-            matrix = half_matrix + _smooth_boxes(a, b, p, direction, labels, d, w, h, im)
+            matrix = half_matrix + _smooth_boxes(a, b, p, direction, labels, d, w, h, im, cache)
         if not np.isfinite(matrix).all():
             raise ValueError('corner field matrix must be finite')
         reciprocity.append(float(np.max(abs(matrix - matrix.T)) / np.max(abs(matrix))))
