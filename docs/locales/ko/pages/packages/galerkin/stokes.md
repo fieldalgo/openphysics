@@ -22,7 +22,7 @@ from galerkin.stokes import solve_stokes
 | 인자 | 뜻 |
 |---|---|
 | `dynamic_viscosity` | Pa s 단위 `mu`: 양의 실수 스칼라 또는 정확한 영역 표. |
-| `prescribed_velocity` | `mesh.boundary_edges` 태그(그 절점과 변 중점) 또는 `mesh.boundary` 태그(절점, 그리고 두 절점 사이 바깥 변의 중점)에 m/s 단위 `{tag: 속도}`: 상수 `(u_x, u_y)` 또는 콜백 `(x, y) -> (..., 2)`. 한 점에 서로 다른 두 값이 주어지면 거부합니다. |
+| `prescribed_velocity` | `mesh.boundary_edges` 태그(그 절점과 변 중점) 또는 `mesh.boundary` 태그(절점, 그리고 두 절점 사이 바깥 변의 중점)에 m/s 단위 `{tag: 속도}`: 상수 `(u_x, u_y)` 또는 콜백 `(x, y) -> (..., 2)`. 두 태그에 걸친 점(구석)은 첫 값을 씁니다. 두 값의 차가 둘 중 큰 값(또는 그 태그의 최대 경계 속도)의 `1e-12`를 넘으면 거부합니다. |
 | `traction` | 바깥 경계 태그에 Pa 단위 `{tag: traction}`: `sigma n`(`n` 바깥 방향), 상수 또는 콜백. 어느 쪽에도 없는 경계는 무응력입니다. |
 | `body_force_density` | N/m³ 단위 `f`: 상수 2성분 벡터 또는 콜백 `(x, y) -> (..., 2)`. |
 | `element_order` | `2`, Taylor–Hood. 제공하는 유일한 요소입니다. |
@@ -40,7 +40,7 @@ from galerkin.stokes import solve_stokes
 | `edges` | `(E, 2)` | 그 중점의 절점 쌍(작은 번호, 큰 번호) |
 | `pressure` | `(N,)` | 절점의 Pa |
 | `volumetric_flow_rate_per_depth` | dict | 경계 변 태그마다 바깥 방향 유량 `int u . n ds`, m²/s |
-| `wall_shear_stress` | dict | `{tag: (E_tag,) Pa}`, 유체가 벽에 주는 전단, 태그 변 중점의 `-(2 mu eps(u) n) . s`(`n`은 유체의 바깥 법선, `s = (-n_y, n_x)`, 아래 벽에서 `+mu du/dy`) |
+| `wall_shear_stress` | dict | `{tag: (E_tag,) Pa}`, 유체가 벽에 주는 전단: 벽 traction `-sigma n`(`n`은 유체의 바깥 법선)의 `mesh.boundary_edges[tag]`에 적힌 변 방향(첫 절점에서 둘째 절점) 성분, 변 중점에서. 변을 `+x`로 적으면 아래 벽 `+mu du/dy`, 위 벽 `-mu du/dy` |
 | `viscous_dissipation_per_depth` | float | `int 2 mu eps(u):eps(u)`, W/m |
 
 ## 안정성과 거부
@@ -50,7 +50,7 @@ Taylor–Hood P2–P1은 모든 삼각형이 속도 고정 경계 밖에 꼭짓�
 꼭짓점이 모두 속도 고정인 삼각형(대개 경계 변이 둘인 구석 삼각형)은 국소적으로 조건을 잃어 가짜 압력
 모드를 남기므로, 나누거나 뒤집으라는 메시지와 함께 거부합니다(`galerkin.mesh.rectangle_mesh`는 두 구석에
 이런 삼각형이 있습니다). 그 밖의 거부(`ValueError`, 문자열은 `TypeError`): `mu <= 0`·복소수, 두 값이 주어진
-점, 경계 전체 고정인데 순유량이 0이 아님, 없는 태그, 비유한 자료, JAX/PyTorch 값, 연결되지 않은 메시.
+점(위 `1e-12` 허용을 넘는 경우), 경계 전체 고정인데 순유량이 0이 아님, 없는 태그, 비유한 자료, JAX/PyTorch 값, 연결되지 않은 메시.
 
 ## 정식화
 
@@ -86,6 +86,12 @@ S3 문턱은 결과 전에 같은 메시의 정확해 보간 오차(`n = 64`에�
 **등록대로는 판정 불능, 사후 검사:** 발산 기준의 등록 척도 `int |u . n|`(경계)는 S3에서 0입니다(경계에서
 속도 0). 그래서 등록 판정식이 `0 <= 0`이 되어 판정할 수 없습니다. 척도를 `int |div u_h|`로 둔 사후 검사는
 통과합니다(측정 `|int div u_h| = 3.2e-16`). 등록 기준이 아닙니다.
+
+**결과 뒤 변경**(기준 불변): (1) 위 벽의 벽 전단 부호가 틀렸습니다. 반시계 변 접선 방향 성분이었는데 위 벽에서는
+그 방향이 `-x`입니다. 독립 `refsol.stokes` 채널 해와의 비교가 찾았습니다. 등록 시험은 위 벽을 같은 접선 규약에서
+얻은 기대값과 비교해 서로 맞았습니다. 이제 값은 적힌 변 방향을 따릅니다. (2) 구석에서 겹치는 고정 값을 정확
+일치 대신 상대 `1e-12`로 비교합니다. 그래서 `U y / h` 같은 콜백이 반올림만큼 벽 값 `U`와 달라도 받습니다(사용성
+변경, 상대 `1e-9` 같은 진짜 상충은 여전히 거부).
 
 ## 한계
 

@@ -61,11 +61,22 @@ def test_s1_poiseuille_is_exact(variant):
     flow = G * h ** 3 / (12 * mu)
     assert abs(result.volumetric_flow_rate_per_depth["right"] - flow) <= 1e-12 * flow
     assert abs(result.volumetric_flow_rate_per_depth["left"] + flow) <= 1e-12 * flow
-    # the shear on the wall, -(sigma n) . s with s = (-n_y, n_x): +mu du/dy = +G h/2 on the lower wall (s = +x),
-    # and on the upper wall (s = -x) mu du/dy = -G h/2 there, also the drag +G h/2 along +x
+    # the shear the fluid exerts on the wall, (-sigma n) . t along the listed edges (+x for both walls of box_mesh):
+    # +mu du/dy = +G h/2 on the lower wall and -mu du/dy = +G h/2 on the upper wall (the flow drags both along +x)
     shear = G * h / 2
     np.testing.assert_allclose(result.wall_shear_stress["bottom"], shear, rtol=1e-12, atol=0)
-    np.testing.assert_allclose(result.wall_shear_stress["top"], -shear, rtol=1e-12, atol=0)
+    np.testing.assert_allclose(result.wall_shear_stress["top"], shear, rtol=1e-12, atol=0)
+
+
+def test_wall_shear_follows_the_listed_edge_direction():
+    """Listing a tag's edges the other way round flips the sign: the value is (-sigma n) . t along each edge as
+    listed (found after results by the refsol channel comparison, which showed the upper wall's sign)."""
+    mu, U = 2e-3, 3.0
+    velocity = lambda x, y: np.stack([U * y, 0 * x], axis=-1)                              # noqa: E731
+    mesh = cases.box_mesh(2.0, 1.0, 8, 4)
+    mesh.boundary_edges["top_reversed"] = mesh.boundary_edges["top"][::-1, ::-1].copy()
+    result = solve_stokes(mesh, dynamic_viscosity=mu, prescribed_velocity={t: velocity for t in WALLS})
+    np.testing.assert_allclose(result.wall_shear_stress["top_reversed"], mu * U, rtol=1e-12, atol=0)
 
 
 def test_s2_couette_is_exact():
@@ -76,6 +87,7 @@ def test_s2_couette_is_exact():
     _check_exact(result, velocity)
     assert np.max(np.abs(result.pressure)) <= 1e-12 * mu * U
     np.testing.assert_allclose(result.wall_shear_stress["bottom"], mu * U, rtol=1e-12, atol=0)
+    np.testing.assert_allclose(result.wall_shear_stress["top"], -mu * U, rtol=1e-12, atol=0)   # holds the moving wall back
     assert abs(result.viscous_dissipation_per_depth - mu * U ** 2 * 2.0) <= 1e-12 * mu * U ** 2 * 2.0
 
 
@@ -89,6 +101,7 @@ def test_s4_two_layer_couette_is_exact():
                           prescribed_velocity={t: velocity for t in WALLS})
     _check_exact(result, velocity)
     np.testing.assert_allclose(result.wall_shear_stress["bottom"], tau, rtol=1e-12, atol=0)
+    np.testing.assert_allclose(result.wall_shear_stress["top"], -tau, rtol=1e-12, atol=0)
 
 
 # -- criterion 2: S3 convergence ---------------------------------------------------------------
@@ -179,6 +192,13 @@ def test_refusals():
         solve_stokes(mesh, dynamic_viscosity="1 mPa s", prescribed_velocity=walls)
     with pytest.raises(ValueError, match="two different values"):
         solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity={"left": (0.0, 0.0), "bottom": (1.0, 0.0)})
+    # a corner value that differs only by rounding (U y/h at y = h against U) is one value; 1e-9 apart is two
+    U, h = 0.05, 1.0
+    rounding = {"bottom": (0.0, 0.0), "top": (U, 0.0), "left": lambda x, y: np.stack([U * y / h, 0 * x], -1),
+                "right": lambda x, y: np.stack([U * y / h, 0 * x], -1)}
+    solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity=rounding)
+    with pytest.raises(ValueError, match="two different values"):
+        solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity=dict(rounding, top=(U * (1 + 1e-9), 0.0)))
     inflow = lambda x, y: np.stack([np.where((y > 0) & (y < 1), 1.0, 0.0), 0 * x], axis=-1)    # noqa: E731
     with pytest.raises(ValueError, match="zero net flux"):
         solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity={"left": inflow, "right": (0.0, 0.0),
