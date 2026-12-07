@@ -107,13 +107,15 @@ array round trip, both bitwise, on all three routes, and the three refusals.
 
 | Key | Meaning |
 |---|---|
-| `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`. On the meshloom route a name is resolved by the [selector rules](geometry_document.md#selector-rules-frozen): a tag, a named boundary selection, a provenance name (`domain.z0`, `via.x1`, `stack.c.top`) or a feature id. On the extrude route it is one of the tags above. On the builder route it is a tag, an exterior part (`via.bottom`, `sa.surface`, `domain.z0`) or a feature id (all its parts). Required: at least one, unless a `convection` has a positive `heat_transfer_coefficient`. |
+| `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`. On the meshloom route a name is resolved by the [selector rules](geometry_document.md#selector-rules-frozen): a tag, a named boundary selection, a provenance name (`domain.z0`, `via.x1`, `stack.c.top`) or a feature id. On the extrude route it is one of the tags above. On the builder route it is a tag, an exterior part (`via.bottom`, `sa.surface`, `domain.z0`) or a feature id (all its parts). Required: at least one, unless a `convection` or `natural_convection` has a positive `heat_transfer_coefficient` or a `radiation` has a positive `emissivity`. |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>"}}`, the names as for `prescribed_temperature` (as `joule.steady3d` and `mechanics.thermoelastic3d` take it): heat leaves at h (T − T∞) per area. Absent: no convection |
+| `physics.<name>.radiation` | `{boundary name: {"emissivity": <number in [0, 1]>, "ambient_temperature": "<K>"}}`, the names as for `convection`: heat leaves at ε σ (T⁴ − T∞⁴) per area (gray surface to large surroundings at T∞). The emissivity is a bare JSON number. Absent or `{}`: no radiation |
+| `physics.<name>.natural_convection` | `{boundary name: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>", "reference_temperature_difference": "<K>", "exponent": <number in [0, 1]>}}`, the names as for `convection`: heat leaves at h (T − T∞) per area with h = h_ref (\|T − T∞\| / ΔT_ref)^n. `reference_temperature_difference` (ΔT_ref) defaults to `"1 K"`, `exponent` (n) to 0.25 (laminar). Absent or `{}`: no natural convection. [Details](thermal_steady_boundary2d.md#radiation-and-natural-convection) |
 | `physics.<name>.heat_source_density` | one value, or `{key: value}`. A key is a region string of the [selector rules](geometry_document.md#selector-rules-frozen): a named region selection (meshloom route), a region name, or a feature id (the regions it owns; a `layers` id: all its layers). Every key names whole regions. To heat one layer, give it a `region` (`{"name": "top", "material": "Si", "region": "Si_top"}`). Absent: no source |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m` |
 | `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls`, as [build_mesh3d](geometry_engine3d.md#use) takes them. A component that holds only a `layers` feature (the extrude route) takes no `mesh.controls` entry: each is refused by name (`E-CONTRACT` at `mesh.controls[i]`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature"; a distance grading in its own words with the same remedy) by `estimate_mesh3d`, `build_thermal3d_mesh` and the run |
 
-Every exterior face that neither `prescribed_temperature` nor `convection` names is insulated; each default tag
+Every exterior face that neither `prescribed_temperature`, `convection`, `radiation` nor `natural_convection` names is insulated; each default tag
 left unnamed is reported once as `I-DEFAULT-BOUNDARY`. A node fixed by two names must get one
 temperature.
 
@@ -135,6 +137,16 @@ Refused by name:
   temperature; a convection cannot act on a fully prescribed-temperature face`), or that names faces a
   fixed name holds, checked on the mesh (`E-CONTRACT`: `<name> names faces that <fixed> holds at a fixed
   temperature; …`);
+- with `radiation` or `natural_convection` given: no `prescribed_temperature` and no face key that holds
+  the temperature (`E-KEY-MISSING` at `physics.<n>.prescribed_temperature`: `a steady heat document needs a
+  prescribed temperature on at least one outer face, a convection or natural_convection with a positive
+  heat_transfer_coefficient or a radiation with a positive emissivity; pure Neumann is unsupported`); a
+  `radiation` or `natural_convection` name that is also a `prescribed_temperature` name (`E-CONTRACT`, the
+  convection sentence with `radiation` or `natural convection`); an unknown name, as for `convection`; the
+  value refusals of the [2D page](thermal_steady_boundary2d.md#radiation-and-natural-convection); and a
+  Newton solve that does not converge (`E-DOMAIN` at `physics.<n>`: `the thermal.steady3d solve does not
+  converge with these values (<galerkin's sentence>; <k> Newton iterations); check the radiation and natural
+  convection values and the temperatures.`);
 - `inward_heat_flux` and the other keys of the 2D kind (`E-KEY-UNKNOWN`), and
   `thermal_conductivity` on the physics entry (it comes from `materials`);
 - a material without `thermal_conductivity` (`E-PROPERTY-MISSING`);
@@ -175,6 +187,15 @@ A document with `convection` writes `thermal.steady3d-result-v3`: v2 plus `conve
 `outward_convective_heat_rate` (W, out of the body) in `summary.json` and the (N,) array of the same
 name in `fields.npz`; its `heat_rate_imbalance` and `relative_conservation_residual` count the
 convective rate. A document without `convection` writes v2, byte for byte as before.
+
+A document with a nonempty `radiation` or `natural_convection` writes `thermal.steady3d-result-v4`: v3's keys
+(`convection` and `outward_convective_heat_rate` when `convection` is given), plus the inputs of the new keys
+(`radiation`, `natural_convection`, with the defaults filled in) and `outward_radiative_heat_rate` and
+`outward_natural_convective_heat_rate` (W, out of the body) in `summary.json` and as (N,) arrays in
+`fields.npz`; the balance counts them. The temperature and rates are galerkin's
+`solve_steady_heat_3d(radiation=..., natural_convection=...)`, one Newton solve for both terms; simcase hands
+it h0 = h_ref / ΔT_ref^n. An empty object is the same as an absent key. The Studio 3D heat route has not
+been checked with these keys.
 
 `simcase export` does not take this layout yet; read `fields.npz`.
 
@@ -438,6 +459,13 @@ the answer is 1D in z; T0 = 300 K on `z0`, convection h = 5000 W/(m² K), T∞ =
 | C3 | convection on both faces (h = 1000 at 300 K, 5000 at 350 K), no fixed temperature: series resistances | nodes ≤ 1e-10 of the ambient difference | passes |
 | C4 | source q = 1e9 W/m³ with C1's faces, T = T0 + a z − q z² / (2k); element sizes 0.25, 0.125, 0.0625 mm on a 1 × 1 mm footprint (10 × 10 mm registered, changed after running: about 2.6 million tetrahedra at 0.0625 mm) | balance ≤ 1e-10; nodal error: when the finest exceeds 1e-10 of the rise, orders ≥ 1.8 and the finest ≤ 1e-3 of the rise | balance ≤ 3.6e-15; nodal error / rise 2.49e-2, 7.04e-3, 1.92e-3; orders 1.82, 1.87. **Misses the registered 1e-3; the user's decision is pending** ([limits](#limits)) |
 | C5 | C1 along x on the meshloom route (one box, `x0` fixed, convection on `x1`) | nodes ≤ 1e-10 (T∞ − T0) | passes |
+
+### Radiation and natural convection (2026-12-07)
+
+Registered before the results;
+`tests/simcase/test_thermal_radiation_natural_convection.py` checks this kind and the three 2D routes
+together. The physics of the terms is validated in galerkin; the checks here are of the document route. See
+[the table on the 2D page](thermal_steady_boundary2d.md#validation-of-the-document-route).
 
 ## Limits
 

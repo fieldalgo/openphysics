@@ -1,0 +1,95 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Radiation and natural convection keys of the steady heat kinds (thermal.steady2d, thermal.steady3d).
+
+A document gives ``radiation: {name: {emissivity, ambient_temperature}}`` and ``natural_convection:
+{name: {heat_transfer_coefficient, ambient_temperature, reference_temperature_difference, exponent}}``,
+h = h_ref (|T - T_amb| / dT_ref)^n with dT_ref 1 K and n 0.25 by default. galerkin takes
+``radiation={tag: (emissivity, ambient)}`` and ``natural_convection={tag: (h0, ambient, n)}`` with
+h0 = h_ref / dT_ref**n. A non-converging Newton solve (``galerkin._heat_newton.HeatNewtonError``) is
+refused with E-DOMAIN at ``physics.<name>``.
+"""
+from .diagnostics import DocumentError
+
+#: the steady natural keys besides inward_heat_flux, with the words of their refusals
+NATURAL_KEYS = {"convection": "Convection", "radiation": "Radiation", "natural_convection": "Natural convection"}
+
+
+def has_nonlinear(p) -> bool:
+    """Whether an SI physics entry gives a nonempty radiation or natural convection key. An empty object
+    names no boundary and is the same as an absent key (as ``convection: {}`` is): galerkin is not given
+    it and the result format does not change."""
+    return bool(p.get("radiation")) or bool(p.get("natural_convection"))
+
+
+def check_values(p, path, refuse, prescribed=None):
+    """Refuse a natural convection reference temperature difference at or below 0 K (E-DOMAIN): the one
+    value of these keys the reader's quantity ranges do not already bound (an emissivity outside [0, 1],
+    an ambient or prescribed temperature at or below 0 K and a negative coefficient are refused by the
+    reader, at their own paths). ``prescribed`` is accepted for the callers' symmetry and not used."""
+    del prescribed
+    for key, c in (p.get("natural_convection") or {}).items():
+        where = f"{path}.natural_convection.{key}.reference_temperature_difference"
+        if float(c["reference_temperature_difference"]) <= 0:
+            refuse(f"{where}: must be > 0", where, "E-DOMAIN")
+
+
+def anchoring(p) -> bool:
+    """Whether a natural face key holds the temperature: a convection or natural_convection with a positive
+    heat_transfer_coefficient, or a radiation with a positive emissivity."""
+    return (any(float(c["heat_transfer_coefficient"]) > 0 for c in (p.get("convection") or {}).values())
+            or any(float(c["heat_transfer_coefficient"]) > 0 for c in (p.get("natural_convection") or {}).values())
+            or any(float(c["emissivity"]) > 0 for c in (p.get("radiation") or {}).values()))
+
+
+def natural_coefficient(c) -> tuple:
+    """galerkin's (h0, ambient, n) of a natural_convection entry in SI: h0 = h_ref / dT_ref**n, so that
+    h_ref (|dT| / dT_ref)^n = h0 |dT|^n; with dT_ref = 1 K, h0 is h_ref exactly."""
+    n = float(c["exponent"])
+    return float(c["heat_transfer_coefficient"]) / float(c["reference_temperature_difference"]) ** n, \
+        float(c["ambient_temperature"]), n
+
+
+def nonlinear_inputs(p) -> dict:
+    """galerkin's ``radiation`` and ``natural_convection`` keywords of an SI physics entry (absent keys
+    give no keyword, so a document without them calls galerkin as before)."""
+    out = {}
+    if p.get("radiation"):
+        out["radiation"] = {key: (float(c["emissivity"]), float(c["ambient_temperature"]))
+                            for key, c in p["radiation"].items()}
+    if p.get("natural_convection"):
+        out["natural_convection"] = {key: natural_coefficient(c) for key, c in p["natural_convection"].items()}
+    return out
+
+
+def newton_refusal(name, kind, exc) -> DocumentError:
+    """The refusal of galerkin's ``HeatNewtonError`` (a nonlinear heat solve that did not converge): E-DOMAIN
+    at ``physics.<name>``, with the Newton iterations it made."""
+    where = f"physics.{name}"
+    iterations = max(len(getattr(exc, "history", ())) - 1, 0)
+    return DocumentError(f"the {kind} solve does not converge with these values ({exc}; {iterations} Newton "
+                         "iterations); check the radiation and natural convection values and the temperatures.",
+                         path=where, code="E-DOMAIN")
+
+
+def summary_inputs(p, vo) -> dict:
+    """The ``radiation`` and ``natural_convection`` inputs of a result summary (only the nonempty keys given)."""
+    out = {}
+    if p.get("radiation"):
+        out["radiation"] = {tag: {"emissivity": vo(c["emissivity"], "emissivity"),
+                                  "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
+                            for tag, c in p["radiation"].items()}
+    if p.get("natural_convection"):
+        out["natural_convection"] = {
+            tag: {"heat_transfer_coefficient": vo(c["heat_transfer_coefficient"], "heat_transfer_coefficient"),
+                  "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature"),
+                  "reference_temperature_difference": vo(c["reference_temperature_difference"],
+                                                         "temperature_difference"),
+                  "exponent": vo(c["exponent"], "natural_convection_exponent")}
+            for tag, c in p["natural_convection"].items()}
+    return out
+
+
+#: (document key, galerkin result field without _per_depth) of the nonlinear terms
+NONLINEAR_RATES = (("radiation", "outward_radiative_heat_rate"),
+                   ("natural_convection", "outward_natural_convective_heat_rate"))

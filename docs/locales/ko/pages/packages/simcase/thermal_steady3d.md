@@ -95,13 +95,15 @@ result.save("out/")                               # summary.json, fields.npz, mo
 
 | 키 | 뜻 |
 |---|---|
-| `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. meshloom 경로에서는 [선택자 규칙](geometry_document.md#선택자-규칙동결)으로 이름을 풉니다. 태그, 이름 있는 경계 선택, 출처 이름(`domain.z0`, `via.x1`, `stack.c.top`), 피처 id입니다. 압출 경로에서는 위의 태그 가운데 하나입니다. builder 경로에서는 태그, 외부 부분(`via.bottom`, `sa.surface`, `domain.z0`), 피처 id(그 부분 모두)입니다. 하나 이상 필요합니다. 다만 `heat_transfer_coefficient`가 양수인 `convection`이 있으면 없어도 됩니다. |
+| `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. meshloom 경로에서는 [선택자 규칙](geometry_document.md#선택자-규칙동결)으로 이름을 풉니다. 태그, 이름 있는 경계 선택, 출처 이름(`domain.z0`, `via.x1`, `stack.c.top`), 피처 id입니다. 압출 경로에서는 위의 태그 가운데 하나입니다. builder 경로에서는 태그, 외부 부분(`via.bottom`, `sa.surface`, `domain.z0`), 피처 id(그 부분 모두)입니다. 하나 이상 필요합니다. 다만 `heat_transfer_coefficient`가 양수인 `convection`이나 `natural_convection`, 또는 `emissivity`가 양수인 `radiation`이 있으면 없어도 됩니다. |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>"}}`. 이름은 `prescribed_temperature`와 같이 풉니다(`joule.steady3d`, `mechanics.thermoelastic3d`와 같은 꼴). 면적당 h (T − T∞)의 열이 나갑니다. 없으면 대류 없음 |
+| `physics.<name>.radiation` | `{경계 이름: {"emissivity": <[0, 1]의 수>, "ambient_temperature": "<K>"}}`. 이름은 `convection`과 같이 풉니다. 면적당 ε σ (T⁴ − T∞⁴)의 열이 나갑니다(T∞의 넓은 주변을 마주한 회색면). 방사율은 JSON 수입니다. 없거나 `{}`이면 복사 없음 |
+| `physics.<name>.natural_convection` | `{경계 이름: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>", "reference_temperature_difference": "<K>", "exponent": <[0, 1]의 수>}}`. 이름은 `convection`과 같이 풉니다. 면적당 h (T − T∞)의 열이 나가며 h = h_ref (\|T − T∞\| / ΔT_ref)^n입니다. `reference_temperature_difference`(ΔT_ref)의 기본값은 `"1 K"`, `exponent`(n)는 0.25(층류)입니다. 없거나 `{}`이면 자연대류 없음. [자세히](thermal_steady_boundary2d.md#복사와-자연대류) |
 | `physics.<name>.heat_source_density` | 값 하나, 또는 `{키: 값}`. 키는 [선택자 규칙](geometry_document.md#선택자-규칙동결)의 영역 문자열입니다. 이름 붙인 영역 선택(meshloom 경로), 영역 이름, 또는 피처 id(그 피처가 가진 영역, `layers` id는 모든 층)입니다. 키는 언제나 영역 전체를 가리킵니다. 층 하나만 데우려면 그 층에 `region`을 줍니다(`{"name": "top", "material": "Si", "region": "Si_top"}`). 없으면 열원 없음 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율 |
 | `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls`도 받음. `layers` 피처 하나만 있는 구성 요소(압출 경로)는 `mesh.controls` 항목을 받지 않음: `estimate_mesh3d`, `build_thermal3d_mesh`, 실행이 항목마다 이름을 밝혀 거부함(`mesh.controls[i]`의 `E-CONTRACT`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature". 거리 등급은 자체 문구에 같은 해결 방법) |
 
-`prescribed_temperature`도 `convection`도 이름 짓지 않은 외부 면은 모두 단열입니다. 이름 없이 남은 기본 태그마다
+`prescribed_temperature`, `convection`, `radiation`, `natural_convection` 어느 것도 이름 짓지 않은 외부 면은 모두 단열입니다. 이름 없이 남은 기본 태그마다
 `I-DEFAULT-BOUNDARY`를 한 번 알립니다. 두 이름이 고정하는 노드는 온도가 하나여야 합니다.
 
 이름을 밝혀 거부하는 것:
@@ -113,6 +115,15 @@ result.save("out/")                               # summary.json, fields.npz, mo
 - `prescribed_temperature` 이름이기도 한 `convection` 이름(`E-CONTRACT`: `<name> has a fixed temperature; a convection cannot
   act on a fully prescribed-temperature face`), 또는 고정 이름이 붙든 면을 고르는 이름. 이것은 메시에서 확인합니다(`E-CONTRACT`:
   `<name> names faces that <fixed> holds at a fixed temperature; …`)
+- `radiation`이나 `natural_convection`이 있을 때: `prescribed_temperature`도 온도를 붙드는 면 키도 없음
+  (`physics.<n>.prescribed_temperature`에서 `E-KEY-MISSING`: `a steady heat document needs a prescribed temperature
+  on at least one outer face, a convection or natural_convection with a positive heat_transfer_coefficient or a
+  radiation with a positive emissivity; pure Neumann is unsupported`), `prescribed_temperature` 이름이기도 한
+  `radiation`이나 `natural_convection` 이름(`E-CONTRACT`, 대류 문장에서 `radiation`이나 `natural convection`),
+  `convection`과 같은 모르는 이름, [2D 페이지](thermal_steady_boundary2d.md#복사와-자연대류)의 값 거부, 수렴하지 않는
+  Newton 풀이(`physics.<n>`에서 `E-DOMAIN`: `the thermal.steady3d solve does not converge with these values
+  (<galerkin's sentence>; <k> Newton iterations); check the radiation and natural convection values and the
+  temperatures.`)
 - `inward_heat_flux`와 2D 종류의 그 밖의 키(`E-KEY-UNKNOWN`), 물리 항목의 `thermal_conductivity`
   (`materials`에서 받음)
 - `thermal_conductivity`가 없는 재료(`E-PROPERTY-MISSING`)
@@ -155,6 +166,14 @@ result.save("out/")                               # summary.json, fields.npz, mo
 `convection`이 있는 문서는 `thermal.steady3d-result-v3`를 씁니다. v2에 더해 `summary.json`에 `convection`(입력)과
 `outward_convective_heat_rate`(W, 몸체 밖으로)를, `fields.npz`에 같은 이름의 (N,) 배열을 담습니다. `heat_rate_imbalance`와
 `relative_conservation_residual`은 대류 열률을 셉니다. `convection`이 없는 문서는 전처럼 바이트까지 같은 v2를 씁니다.
+
+비어 있지 않은 `radiation`이나 `natural_convection`이 있는 문서는 `thermal.steady3d-result-v4`를 씁니다. v3의 키
+(`convection`이 있으면 `convection`과 `outward_convective_heat_rate`)에 더해 새 키의 입력(`radiation`,
+`natural_convection`, 기본값 채움)과 `outward_radiative_heat_rate`, `outward_natural_convective_heat_rate`(W, 몸체
+밖으로)를 `summary.json`에, (N,) 배열로 `fields.npz`에 담습니다. 열수지는 둘을 셉니다. 온도와 열률은 galerkin의
+`solve_steady_heat_3d(radiation=..., natural_convection=...)`이며 두 항을 한 번의 Newton 풀이로 풉니다. simcase는
+h0 = h_ref / ΔT_ref^n을 넘깁니다. 빈 객체는 키가 없는 것과 같습니다. Studio 3D 열 경로는 이 키로 확인하지
+않았습니다.
 
 `simcase export`는 아직 이 배치를 받지 않습니다. `fields.npz`를 읽으세요.
 
@@ -398,6 +417,13 @@ L2는 L3보다 낮으므로, 이 쪽에서 L2에 대어 잰 모든 차이는 L3�
 | C3 | 두 면 대류(300 K에 h = 1000, 350 K에 5000), 고정 온도 없음: 직렬 저항 | 절점 ≤ 주변 온도 차의 1e-10 | 통과 |
 | C4 | C1의 면에 원천 q = 1e9 W/m³, T = T0 + a z − q z² / (2k). 1 × 1 mm 바닥에서 요소 크기 0.25, 0.125, 0.0625 mm(등록은 10 × 10 mm, 돌려 본 뒤 바꿈: 0.0625 mm에서 사면체 약 260만 개) | 균형 ≤ 1e-10. 절점 오차: 가장 고운 메시가 상승의 1e-10보다 크면 차수 ≥ 1.8, 가장 고운 오차 ≤ 상승의 1e-3 | 균형 ≤ 3.6e-15. 절점 오차/상승 2.49e-2, 7.04e-3, 1.92e-3, 차수 1.82, 1.87. **등록 기준 1e-3 미달, 사용자 결정 대기**([한계](#한계)) |
 | C5 | meshloom 경로에서 x 방향 C1(상자 하나, `x0` 고정, `x1` 대류) | 절점 ≤ 1e-10 (T∞ − T0) | 통과 |
+
+### 복사와 자연대류(2026-12-07)
+
+결과 전에 등록했습니다.
+`tests/simcase/test_thermal_radiation_natural_convection.py`가 이 종류와 2D 경로 셋을 함께 검사합니다. 항의 물리는
+galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페이지의 표](thermal_steady_boundary2d.md#문서-경로의-검증)를
+보세요.
 
 ## 한계
 

@@ -83,9 +83,13 @@ def boundary_kwargs(grid, heat, mesh):
                 raise DocumentError("mesh.boundary: conflicting Dirichlet corner")
             prescribed[int(node)] = value
     validate_natural_edges(mesh, p, owners, expected_edges, prescribed, heat.outward_flux, heat.convection)
-    return {"conductivity": heat.conductivity, "dirichlet": dict(sorted(prescribed.items())),
-            "heat_source": heat.heat_source, "outward_flux": dict(heat.outward_flux),
-            "convection": dict(heat.convection)}
+    out = {"conductivity": heat.conductivity, "dirichlet": dict(sorted(prescribed.items())),
+           "heat_source": heat.heat_source, "outward_flux": dict(heat.outward_flux),
+           "convection": dict(heat.convection)}
+    for key in ("radiation", "natural_convection"):        # steady only; absent keys change no call
+        if getattr(heat, key, None):
+            out[key] = dict(getattr(heat, key))
+    return out
 
 
 def rectangle_exterior_edges(mesh, lower, upper):
@@ -177,6 +181,8 @@ def validate_natural_edges(mesh, p, owners, expected_edges, prescribed, flux, co
 
 V1_03 = ("thermal.steady2d-result-v3", "thermal2d-p1-node-cell-v2")
 V2_03 = ("thermal.steady2d-result-v4", "thermal2d-p1-node-cell-boundary-v3")
+#: a rectangle with radiation or natural convection: v4 plus their inputs and outward heat rates
+V3_03 = ("thermal.steady2d-result-v5", "thermal2d-p1-node-cell-boundary-v4")
 #: the geometry forms whose format 0.3 heat documents this release reads
 FORMS_03 = frozenset({"rect", "regions", "v1"})
 _SOURCE_ABSENT = "absent: no volumetric heat source (no value is assumed)"
@@ -214,6 +220,18 @@ def heat_slots(physics_type, *, transient=False):
            obj("convection"), obj("convection.*"),
            q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
            q("convection.*.ambient_temperature", "ambient_temperature", required=True)]
+    if not transient:
+        # steady only: surface radiation and natural convection h = h_ref (|T - T_amb| / dT_ref)^n
+        out += [obj("radiation"), obj("radiation.*"),
+                q("radiation.*.emissivity", "emissivity", ("BD", "AV"), required=True),
+                q("radiation.*.ambient_temperature", "ambient_temperature", required=True),
+                obj("natural_convection"), obj("natural_convection.*"),
+                q("natural_convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
+                q("natural_convection.*.ambient_temperature", "ambient_temperature", required=True),
+                q("natural_convection.*.reference_temperature_difference", "temperature_difference", default="1 K",
+                  default_reason="the coefficient is given at a 1 K temperature difference"),
+                q("natural_convection.*.exponent", "natural_convection_exponent", ("BD", "AV"), default=0.25,
+                  default_reason="laminar natural convection, h ~ dT^(1/4)")]
     if transient:
         out += [q("volumetric_heat_capacity", "volumetric_heat_capacity", kind="material_property"),
                 q("initial_temperature", "initial_temperature", ("QS", "AV", "OBJECT"), required=True),
@@ -329,8 +347,21 @@ def natural_conditions_03(p, path, prescribed):
 
 
 def has_natural_conditions_03(p):
-    """Presence selects the boundary layout, as in format 0.2 (an empty object included)."""
-    return "inward_heat_flux" in p or "convection" in p
+    """Presence selects the boundary layout, as in format 0.2 (an empty object included). An empty
+    radiation or natural_convection object is the same as an absent one (``has_nonlinear``)."""
+    from .thermal_nonlinear import has_nonlinear
+    return "inward_heat_flux" in p or "convection" in p or has_nonlinear(p)
+
+
+def nonlinear_sides_03(p, path, prescribed):
+    """Refuse a radiation or natural_convection side that is not a rectangle side or that a prescribed
+    temperature holds, as the flux and convection sides are refused."""
+    for key in ("radiation", "natural_convection"):
+        extra = sorted(set(p.get(key) or {}) - set(SIDES))
+        if extra:
+            _refuse(f"{path}.{key}: unsupported keys {extra}; a rectangle takes {list(SIDES)}")
+        if set(prescribed) & set(p.get(key) or {}):
+            _refuse(path + ": natural condition overlaps a fully prescribed-temperature side")
 
 
 def validate_steady_rectangle_03(doc):
@@ -345,12 +376,18 @@ def validate_steady_rectangle_03(doc):
             if a in prescribed and b in prescribed and prescribed[a] != prescribed[b]:
                 _refuse(f"{path}.prescribed_temperature: conflicting corner temperatures on {a}/{b}")
     flux, convection = natural_conditions_03(p, path, prescribed)
+    nonlinear_sides_03(p, path, prescribed)
+    from .thermal_nonlinear import anchoring, check_values, has_nonlinear
+    check_values(p, path, _refuse, prescribed)
     from .thermal_regions import default_boundaries_03
     default_boundaries_03(doc, name, p, SIDES)
     if not has_natural_conditions_03(p):
         if not prescribed:
             _refuse(f"{path}.prescribed_temperature: at least one exterior side is required")
-    elif not prescribed and not any(h > 0 for h, _ in convection.values()):
+    elif not prescribed and has_nonlinear(p) and not anchoring(p):
+        _refuse(path + ": requires a prescribed-temperature anchor, a positive convection or natural_convection "
+                "coefficient or a positive radiation emissivity; pure Neumann is unsupported")
+    elif not prescribed and not has_nonlinear(p) and not any(h > 0 for h, _ in convection.values()):
         _refuse(path + ": requires a prescribed-temperature or positive-convection anchor; pure Neumann "
                 "is unsupported")
 
@@ -361,12 +398,17 @@ def heat_inputs_03(doc):
     prescribed = {tag: float(v) for tag, v in p["prescribed_temperature"].items()}
     flux, convection = natural_conditions_03(p, "physics." + name, prescribed)
     source = p.get("heat_source_density")
+    from .thermal_nonlinear import nonlinear_inputs
     return views.HeatInputs(conductivity=float(p["thermal_conductivity"]),
                             heat_source=0.0 if source is None else float(source),     # hazard H9
                             dirichlet=prescribed, outward_flux=flux, convection=convection,
-                            boundary_layout=has_natural_conditions_03(p))
+                            boundary_layout=has_natural_conditions_03(p), **nonlinear_inputs(p))
 
 
 def steady_result_versions_03(doc):
     """The (result_format, field_layout) pair a format 0.3 steady rectangle saves."""
-    return V2_03 if has_natural_conditions_03(next(iter(doc.si["physics"].values()))) else V1_03
+    p = next(iter(doc.si["physics"].values()))
+    from .thermal_nonlinear import has_nonlinear
+    if has_nonlinear(p):
+        return V3_03
+    return V2_03 if has_natural_conditions_03(p) else V1_03
