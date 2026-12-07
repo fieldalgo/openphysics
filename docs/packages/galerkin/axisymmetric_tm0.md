@@ -56,7 +56,7 @@ solver precision.
 The pre-registered first formulation used a nodal P1 unknown `h = H_phi`. P1 cannot hold
 the curl-free field `H_phi = C/r`, so it carries a spurious stiffness: the error of a 10 mm
 coax was 1.1 with six cells across the gap. That error grows as frequency falls. Edge
-elements were adopted instead, recorded as post-hoc amendment 1. The cases and gates did
+elements were adopted instead, recorded as post-hoc amendment 3 of the registration. The cases and gates did
 not change.
 
 ## Contract
@@ -101,11 +101,17 @@ quantity raises TypeError.
 - Single-mode ports only.
 - Re-entrant conductor corners slow the convergence (observed orders 1.3 to 1.6 below).
 - Plate-pair resonances are physical and not refused; avoid them when comparing values.
+- Low-frequency breakdown: the curl-curl part vanishes on gradients, so as `k h` falls the
+  direct solve loses digits roughly as `1/(k h)^2`. On the 1 mm axis patch below, the
+  static field is reproduced to 1.1e-6 at 100 MHz, with the physical `(k L)^2` term. The
+  error reaches 2.3e-4 at 1 MHz and 9.2e-2 at 100 kHz. Below a few MHz for millimetre
+  structures, use the static solvers (`axisymmetric_inductance`, axisymmetric
+  electrostatics) instead.
 
 ## Validation
 
 The cases (T1–T6) and gates were registered before any result. References are written in
-`tests/galerkin/test_axisymmetric_tm0.py` without the engine. Lengths are in mm. Levels
+`tests/galerkin/test_axisymmetric_tm0_solver.py` without the engine. Lengths are in mm. Levels
 halve every cell; material interfaces are mesh lines.
 
 | Case | Reference | Gate | Measured (finest level 3, 78,449 nodes for T1) |
@@ -120,6 +126,31 @@ halve every cell; material interfaces are mesh lines.
 
 Reciprocity and the power balance hold to ≤ 1e-10 in every lossless case. Measured: T3
 3.0e-13 and 2.4e-12, T1 to T4 ≤ 2e-11.
+
+**The axis.** On an 8 x 8 cell patch r, z in [0, 1] mm with interior nodes moved at
+random, triangles touch the axis by edges and by vertices. Two checks were asked with
+amendment 3; neither is a registered gate.
+
+- The edge interpolant of `grad V` for random nodal V has zero discrete curl to 1.6e-16
+  relative.
+- With tangential E of V = z held off the axis, the solve gives `E = -z_hat` to 1.1e-6 at
+  100 MHz, which is the `(k L)^2` term. The two-frequency extrapolation in `omega^2`
+  removes that term and leaves 3.0e-8.
+
+The 2 pi r weight alone handles the axis.
+
+**Against refsol.** `tests/galerkin/test_axisymmetric_tm0_refsol.py` repeats T1–T4 and the
+T6 patch against `refsol.axisymmetric_tm0`, the independent references, with the same gates:
+
+- On coaxial ports refsol's pseudo-wave S equals the engine's voltage-wave S, because both
+  ports share one Z0, complex included.
+- For the radial port, the engine's Hankel-amplitude S11 is converted to refsol's input
+  impedance at r1 in closed form. Relative errors at levels 0–3: shorted 3.4e-4 to 5.3e-6,
+  matched 1.9e-4 to 3.0e-6, orders 2.00.
+- The T6 patch's radiated power against refsol's TM_l0 power converges at order 2.00, to
+  1.9e-3 at level 4.
+
+That file imports `refsol.axisymmetric_tm0`, which lands in the same batch.
 
 Two registered clauses are not met:
 

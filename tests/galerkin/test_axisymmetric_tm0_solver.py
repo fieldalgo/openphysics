@@ -537,3 +537,34 @@ def test_reference_impedance_renormalises_a_matched_line():
     fifty = solve_axisymmetric_tm0(_line(1), frequency=f, ports=("p1", "p2"), reference_impedance={"p1": 50.0})
     # the impedance into port 1 does not depend on the reference
     assert abs(fifty.input_impedance[0, 0]/res.input_impedance[0, 0] - 1) <= 1e-10
+
+
+# -- the axis: gradients on triangles that touch it ----------------------------------------------------------
+
+def _axis_patch():
+    """r, z in [0, 1] mm, 8 x 8 cells, interior nodes moved at random: triangles with axis edges and axis vertices."""
+    rng = np.random.default_rng(0)
+    base = grid([0, 1*MM], [0, 1*MM], 0.125*MM, lambda r, z: "d")
+    nodes = base.nodes.copy()
+    inside = np.all((nodes > 1e-12) & (nodes < 1*MM - 1e-12), axis=1)
+    nodes[inside] += rng.uniform(-0.03, 0.03, (inside.sum(), 2))*MM
+    return Mesh(nodes, base.triangles, {}, {}, base.regions, base.region_names), rng
+
+
+def test_axis_gradients_have_zero_curl_and_the_static_field_is_reproduced():
+    # Asked by the coordinating session with post-hoc amendment 3 (not a registered gate): the 2 pi r weight
+    # alone handles the axis. (1) The edge interpolant of grad V, V any nodal function, has zero discrete curl
+    # on every triangle, those touching the axis included. (2) Held tangential E of V = z on the boundary off
+    # the axis, the solve gives E = -z_hat up to the physical O((k L)^2) term; two frequencies remove it.
+    mesh, rng = _axis_patch()
+    space = tm._Space(mesh.nodes, mesh.triangles)
+    V = rng.standard_normal(mesh.num_nodes)
+    e = V[space.edges[:, 1]] - V[space.edges[:, 0]]
+    curl = np.einsum("tk,tk->t", space.curl, e[space.tri_edges])
+    assert np.max(np.abs(curl)) <= 1e-14*np.max(np.abs(space.curl*e[space.tri_edges]))
+    off_axis = space.boundary & ~np.all(mesh.nodes[space.edges, 0] <= 0, axis=1)
+    held = (space.edges[off_axis], lambda _: lambda p: np.tile([0.0, -1.0], (len(p), 1)))
+    fields = [tm._solve(mesh, frequency=f, ports=(), prescribed=held).electric_field[0, -1] for f in (1e8, 2e8)]
+    static = (4*fields[0] - fields[1])/3
+    assert np.max(np.abs(fields[0] - [0.0, -1.0])) <= 1e-5                # (k L)^2 = 4.4e-6 at 100 MHz
+    assert np.max(np.abs(static - [0.0, -1.0])) <= 1e-7, np.max(np.abs(static - [0.0, -1.0]))
