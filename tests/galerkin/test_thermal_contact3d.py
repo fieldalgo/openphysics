@@ -62,13 +62,13 @@ def test_series_resistance_fields_and_power(h, left_end, right_end):
     left_trace, right_trace = (mesh.boundary[tag] for tag in CONTACT)
     jump = result.temperature[left_trace].mean() - result.temperature[right_trace].mean()
     assert jump == pytest.approx(flux / h, rel=1e-8)
-    assert result.contact_heat_rate[left_trace].sum() == pytest.approx(AREA * flux, rel=2e-9)
-    assert result.contact_heat_rate[right_trace].sum() == pytest.approx(-AREA * flux, rel=2e-9)
+    assert result.contact_heat_rate[left_trace].sum() == pytest.approx(AREA * flux, rel=2e-9, abs=0)
+    assert result.contact_heat_rate[right_trace].sum() == pytest.approx(-AREA * flux, rel=2e-9, abs=0)
     other_nodes = np.setdiff1d(np.arange(mesh.num_nodes), np.r_[left_trace, right_trace])
     np.testing.assert_array_equal(result.contact_heat_rate[other_nodes], 0)
     for nodes in (left_nodes, right_nodes):
         assert result.reaction_heat_rate[nodes].sum() == pytest.approx(result.contact_heat_rate[nodes].sum(),
-                                                                     rel=2e-9)
+                                                                     rel=2e-9, abs=0)
     assert result.relative_conservation_residual <= 1e-10
 
 

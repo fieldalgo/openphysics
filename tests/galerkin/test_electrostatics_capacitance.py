@@ -106,7 +106,7 @@ def test_e2_coax_potential_and_field_follow_the_closed_form(refsol):
     rel = np.abs(magnitude / refsol.metallic.coax_field_magnitude(centroid, **COAX) - 1.0)
     assert rel.mean() < 0.01
     np.testing.assert_allclose(r.electric_flux_density, epsilon_0 * EPS * r.electric_field, rtol=0, atol=0)
-    assert r.stored_energy_per_depth == pytest.approx(0.5 * r.charge_per_depth["inner"], rel=1e-12)
+    assert r.stored_energy_per_depth == pytest.approx(0.5 * r.charge_per_depth["inner"], rel=1e-12, abs=0)
 
 
 # -- E3 ------------------------------------------------------------------------
@@ -180,8 +180,8 @@ def test_e5_jax_derivative_of_homogeneous_eps_is_c_over_eps():
     jax.config.update("jax_enable_x64", True)
     jnp = jax.numpy
     value, grad = jax.value_and_grad(lambda e: _coax_capacitance_live("jax", e))(jnp.asarray(EPS))
-    assert float(value) == pytest.approx(_coax_capacitance(EPS), rel=1e-13)
-    assert float(grad) == pytest.approx(float(value) / EPS, rel=1e-10)
+    assert float(value) == pytest.approx(_coax_capacitance(EPS), rel=1e-13, abs=0)
+    assert float(grad) == pytest.approx(float(value) / EPS, rel=1e-10, abs=0)
     table = {"layer0": jnp.asarray(EPS1), "layer1": jnp.asarray(EPS2)}
     mesh = _plate_mesh()
 
@@ -191,7 +191,7 @@ def test_e5_jax_derivative_of_homogeneous_eps_is_c_over_eps():
                                   ground=mesh.boundary["right"])[0, 0]
     exact = epsilon_0 * WIDTH / (H1 / EPS1 + H2 / EPS2)
     d_exact = exact ** 2 / (epsilon_0 * WIDTH) * H1 / EPS1 ** 2
-    assert float(jax.grad(plate)(table["layer0"])) == pytest.approx(d_exact, rel=1e-10)
+    assert float(jax.grad(plate)(table["layer0"])) == pytest.approx(d_exact, rel=1e-10, abs=0)
     with pytest.raises(TypeError, match="complex permittivity"):
         _coax_capacitance_live("jax", jnp.asarray(EPS * (1 + 0.02j)))
 
@@ -201,8 +201,8 @@ def test_e5_torch_derivative_of_homogeneous_eps_is_c_over_eps():
     eps = torch.tensor(EPS, dtype=torch.float64, requires_grad=True)
     value = _coax_capacitance_live("torch", eps)
     value.backward()
-    assert float(value) == pytest.approx(_coax_capacitance(EPS), rel=1e-13)
-    assert float(eps.grad) == pytest.approx(float(value) / EPS, rel=1e-10)
+    assert float(value) == pytest.approx(_coax_capacitance(EPS), rel=1e-13, abs=0)
+    assert float(eps.grad) == pytest.approx(float(value) / EPS, rel=1e-10, abs=0)
     with pytest.raises(TypeError, match="complex permittivity"):
         _coax_capacitance_live("torch", torch.tensor(EPS * (1 + 0.02j), dtype=torch.complex128))
 
@@ -241,7 +241,7 @@ def test_e6_without_free_charge_the_conductor_charges_cancel():
     assert cancel <= 1e-12
     assert r.free_charge_per_depth == 0.0
     assert r.stored_energy_per_depth == pytest.approx(
-        0.5 * (r.charge_per_depth["left"] - 0.5 * r.charge_per_depth["right"]), rel=1e-12)
+        0.5 * (r.charge_per_depth["left"] - 0.5 * r.charge_per_depth["right"]), rel=1e-12, abs=0)
     assert r.stored_energy_per_depth > 0
 
 
@@ -273,7 +273,7 @@ def test_dirichlet_node_mapping_matches_the_node_set_form():
     nodes = solve_electrostatics(mesh, relative_permittivity=EPS, ground=mesh.boundary["outer"], conductors=mapping)
     np.testing.assert_array_equal(nodes.electric_potential, sets.electric_potential)
     assert set(nodes.charge_per_depth) == set(mapping) | {"ground"}
-    assert sum(nodes.charge_per_depth[i] for i in mapping) == pytest.approx(sets.charge_per_depth["inner"], rel=1e-14)
+    assert sum(nodes.charge_per_depth[i] for i in mapping) == pytest.approx(sets.charge_per_depth["inner"], rel=1e-14, abs=0)
     assert nodes.charge_per_depth["ground"] == sets.charge_per_depth["ground"]
 
 

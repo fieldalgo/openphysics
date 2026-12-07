@@ -70,10 +70,10 @@ def test_rotated_interface_series_compliance_and_work(kn, kt):
         np.testing.assert_allclose(load.moment, 0, atol=1e-9)
     bulk_energy = 0.5 * mesh.volumes() @ np.einsum("tij,tij->t", result.stress, result.strain)
     interface_energy = 0.5 * np.sum(result.bond_force[lower_trace] * measured_jump)
-    assert bulk_energy == pytest.approx(0.5 * AREA * (DEPTH @ slopes) @ t, rel=1e-8)
-    assert interface_energy == pytest.approx(0.5 * AREA * jump @ t, rel=1e-8)
+    assert bulk_energy == pytest.approx(0.5 * AREA * (DEPTH @ slopes) @ t, rel=1e-8, abs=0)
+    assert interface_energy == pytest.approx(0.5 * AREA * jump @ t, rel=1e-8, abs=0)
     work = 0.5 * np.sum(result.applied_force * result.displacement)
-    assert work == pytest.approx(bulk_energy + interface_energy, rel=1e-8)
+    assert work == pytest.approx(bulk_energy + interface_energy, rel=1e-8, abs=0)
 
 
 @pytest.mark.parametrize("kn", [2e9, 2e12, 2e15])
