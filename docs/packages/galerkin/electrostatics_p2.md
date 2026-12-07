@@ -159,7 +159,10 @@ counter-clockwise while the registered polar rule (and the stored records) list 
 vertex-ordered hash differs at every level, and the Gauss-Duffy points, which depend on that order,
 differ on curved triangles: the coarsest curved spherical capacitor gives 1.38e-10 in capacitance and
 2.3e-9 V in potential against 1e-10. Both are quadrature differences on the coarsest mesh; they are
-recorded, not re-registered.
+recorded as misses of that registration. A second registration (before its values) with independent
+records in the engine's counter-clockwise order matches the vertex-ordered hash at all 16 levels and
+agrees within 3.4e-14 in capacitance and 1.6e-14 V in potential at every level, curved and
+straight-sided (gates 1e-10).
 
 ## Limitations
 

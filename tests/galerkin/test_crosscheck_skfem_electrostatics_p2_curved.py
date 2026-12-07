@@ -19,6 +19,12 @@ differs from the stored one at every level (the registration described the build
 engine's). The 6 x 6 Duffy rule collapses at local vertex 1, so on curved triangles the two orders integrate
 the rational integrand with different points: on the coarsest curved spherical capacitor (C-2, n = 2) X-1 is
 1.38e-10 and X-2 2.3e-9 V. Every other level, and every straight-sided level, is within the thresholds.
+
+R2 (registered before its values, openphysics-lab 345cfa4): independent records of the same cases with each
+triangle in the engine's counter-clockwise order, the registered rule permuted by (0, 2, 1, 5, 4, 3)
+(``..._c1_coax_r2.json``, ``..._c2_sphere_r2.json``). Gates: H-ord of the engine's order equal at all 16 levels
+(checked before any value), X-1 and X-2 <= 1e-10 at every level, curved and straight; the largest values are
+reported (predicted <= 1e-12, report only). The R1 misses above stay recorded.
 The inner-conductor charge over eps0 is reported. The planar case C-1 is the coax 1..3 (``annulus_mesh(1, 3, n,
 4n)``), C-2 the axisymmetric spherical capacitor 1..3 (the half annulus of
 ``test_electrostatics_p2_curved_patch.sphere_capacitor``).
@@ -42,6 +48,10 @@ HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
 RECORDS = {
     "c1": lambda: load_reference(HERE / "electrostatics_p2_curved_c1_coax.json"),
     "c2": lambda: load_reference(HERE / "electrostatics_p2_curved_c2_sphere.json"),
+}
+RECORDS_R2 = {
+    "c1": lambda: load_reference(HERE / "electrostatics_p2_curved_c1_coax_r2.json"),
+    "c2": lambda: load_reference(HERE / "electrostatics_p2_curved_c2_sphere_r2.json"),
 }
 CIRCLES = {"inner": ((0.0, 0.0), 1.0), "outer": ((0.0, 0.0), 3.0)}
 LEVELS = (2, 4, 8, 16)
@@ -133,3 +143,32 @@ def test_stored_skfem_curved_p2(case, record_property):
                               "test_electrostatics_p2_curved_patch.py",
         stopwatch=stopwatch, stored=ref)
     crosscheck.emit(out)
+
+
+@pytest.mark.parametrize("case", sorted(RECORDS_R2))
+def test_stored_skfem_curved_p2_r2(case, record_property):
+    ref = RECORDS_R2[case]()
+    record, inputs = ref.record, ref.inputs
+    assert record["comparison"] == "same-discretization"
+    assert record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_electrostatics_p2_curved.py"]
+    assert list(inputs["levels_n"]) == list(LEVELS)
+    meshes = {}
+    for kind in ("curved", "straight"):          # every hash before any value
+        for n in LEVELS:
+            mesh = mesh_of(case, n)
+            X = geometry(mesh, kind == "curved")
+            hashes = inputs["mesh_hashes"][kind][f"n{n:02d}"]
+            assert (h_ord(X), h_can(X)) == (hashes["H_ord"], hashes["H_can"]), (kind, n)
+            meshes[kind, n] = mesh
+    measured = {}
+    for kind in ("curved", "straight"):
+        stored_c = np.asarray(ref.arrays[f"capacitance_over_eps0_{kind}"])
+        for k, n in enumerate(LEVELS):
+            c, _, potential = solve(case, meshes[kind, n], kind == "curved")
+            stored_v = np.asarray(ref.arrays[f"vertex_potential_{kind}_n{n:02d}"])
+            measured[f"{kind}_n{n:02d}"] = (abs(c - stored_c[k])/stored_c[k], float(np.max(np.abs(potential - stored_v))))
+    record_property(f"curved_p2_r2_{case}", json.dumps(measured, sort_keys=True))
+    record_property(f"curved_p2_r2_{case}_max", [float(max(v[0] for v in measured.values())),
+                                                 float(max(v[1] for v in measured.values()))])
+    for key, (x1, x2) in measured.items():
+        assert x1 <= 1e-10 and x2 <= 1e-10, (key, x1, x2)
