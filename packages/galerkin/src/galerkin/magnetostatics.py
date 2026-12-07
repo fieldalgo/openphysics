@@ -890,6 +890,92 @@ class _Nonlinear:
         return float(np.sum(self.volume*(self.reluctivity(size, H, dH) - self.nu0)*size*size))
 
 
+class _NonlinearP2(_Nonlinear):
+    """The nonlinear part of the energy on P2 elements of magnetic_material (straight or isoparametric).
+
+    The correction ``sum_e sum_q W_eq [w(|B_eq|) - nu0_e |B_eq|^2/2]`` is evaluated at the six points of
+    Dunavant's degree-4 rule on every element: B_eq from the P2 gradients (planar (dA/dy, -dA/dx),
+    axisymmetric (-dA/dz, dA/dr + A/r_q)), W_eq the rule weight times the element's Jacobian (area, or
+    |det J|/2 on a curved element) and times 2 pi r_q when axisymmetric. Its gradient and Hessian are exact,
+    so Newton is exact on this discrete energy; a linear curve makes the correction vanish identically.
+    """
+
+    def __init__(self, system, curves, mask, regions):
+        from .core.quadrature import triangle_symmetric_rule
+        bary, weights = triangle_symmetric_rule(4)
+        self.elements = np.flatnonzero(mask)
+        space, mesh = system.space, system.mesh
+        if space.geometry is None:
+            grad, area, _, _, _ = p2._geometry(mesh)
+            g = p2._basis_gradients(grad[self.elements], bary)                       # (E, Q, 6, 2)
+            corners = np.asarray(mesh.nodes)[np.asarray(mesh.triangles)[self.elements]]
+            points = np.einsum("qa,ead->eqd", bary, corners)
+            W = weights[None, :]*area[self.elements][:, None]
+        else:
+            points, g, det = p2._iso(space.geometry[self.elements], bary)
+            W = weights[None, :]*det/2
+        phi = p2._basis(bary)                                                         # (Q, 6)
+        G = np.empty(g.shape[:2] + (2, 6))
+        if system.axisymmetric:
+            r = points[..., 0]
+            G[..., 0, :] = -g[..., 1]
+            G[..., 1, :] = g[..., 0] + phi[None, :, :]/r[..., None]
+            W = W*2*np.pi*r
+        else:
+            G[..., 0, :] = g[..., 1]
+            G[..., 1, :] = -g[..., 0]
+        self.G, self.W = G, W
+        self.tri = space.cells[self.elements]
+        self.n = system.size
+        self.groups = [(curve, np.flatnonzero(regions[self.elements] == index)) for index, curve in curves.items()]
+        self.nu0 = np.empty(len(self.elements))
+        for curve, local in self.groups:
+            self.nu0[local] = curve._nu0()
+
+    def flux_density(self, A):
+        return np.einsum("eqki,ei->eqk", self.G, A[self.tri])
+
+    def material(self, A):
+        """(B (E, Q, 2), |B|, H, dH/dB, w) at the quadrature points of the nonlinear elements."""
+        B = self.flux_density(A)
+        size = np.linalg.norm(B, axis=-1)
+        H, dH, w = np.empty_like(size), np.empty_like(size), np.empty_like(size)
+        for curve, local in self.groups:
+            s_ = size[local]
+            H[local], dH[local], w[local] = curve._h(s_), curve._dh(s_), curve._w(s_)
+        return B, size, H, dH, w
+
+    def force(self, A, state=None):
+        B, size, H, dH, _ = state or self.material(A)
+        nu = self.reluctivity(size, H, dH)
+        local = np.einsum("eq,eqki,eqk->ei", self.W*(nu - self.nu0[:, None]), self.G, B)
+        return np.bincount(self.tri.ravel(), weights=local.ravel(), minlength=self.n)
+
+    def tangent(self, A, state=None):
+        B, size, H, dH, _ = state or self.material(A)
+        nu = self.reluctivity(size, H, dH)
+        unit = np.where(size[..., None] > 0, B/np.where(size > 0, size, 1.0)[..., None], 0.0)
+        M = ((nu - self.nu0[:, None])[..., None, None]*np.eye(2)
+             + (dH - nu)[..., None, None]*np.einsum("eqk,eql->eqkl", unit, unit))
+        local = np.einsum("eq,eqki,eqkl,eqlj->eij", self.W, self.G, M, self.G)
+        return _assemble(np.zeros((self.n, 2)), self.tri, local, self.n)
+
+    def energy(self, A, state=None):
+        B, size, _, _, w = state or self.material(A)
+        return float(np.sum(self.W*(w - 0.5*self.nu0[:, None]*size*size)))
+
+    def coenergy(self, A, state=None):
+        B, size, H, _, _ = state or self.material(A)
+        wstar = np.empty_like(size)
+        for curve, local in self.groups:
+            wstar[local] = curve._coenergy(size[local], H[local])
+        return float(np.sum(self.W*(wstar - 0.5*self.nu0[:, None]*size*size)))
+
+    def work(self, A, state=None):
+        B, size, H, dH, _ = state or self.material(A)
+        return float(np.sum(self.W*(self.reluctivity(size, H, dH) - self.nu0[:, None])*size*size))
+
+
 def _free_solve(matrix, rhs, free):
     from scipy.sparse.linalg import splu
     out = np.zeros(matrix.shape[0])
@@ -1043,8 +1129,6 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
         raise ValueError("iteration_limit must be a positive integer")
     space = _space(mesh, element_order, curved_edges)
     curves, mask = _magnetic_material(mesh, magnetic_material, relative_permeability)
-    if curves and space is not None:
-        raise ValueError("magnetic_material (nonlinear B-H) needs element_order=1: P2 is linear media only")
     names = [] if not curves else [mesh.region_names[i] for i in curves]
     mu_r = _relative_permeability(mesh, relative_permeability, names)
     regions = None if mesh.regions is None else np.asarray(mesh.regions, dtype=int)
@@ -1053,6 +1137,15 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     sets = _conductor_sets(mesh, conductors, with_current=True)
     density, callback = _current_density(mesh, current_density, axisymmetric)
     _, area = _gradients(mesh.nodes, mesh.triangles)
+    if space is not None and space.geometry is not None:
+        # curved (isoparametric) triangles: a conductor's uniform density is its current over its curved area
+        from .core.quadrature import triangle_product_rule
+        bary, weights = triangle_product_rule()
+        curved = np.zeros(len(space.cells), dtype=bool)
+        for dof in space.moved:
+            curved |= np.any(space.cells == dof, axis=1)
+        area = area.copy()
+        area[curved] = np.sum(weights[None, :]*p2._iso(space.geometry[curved], bary)[2]/2, axis=1)
     element_j = density.copy()
     for ids, current in sets.values():
         element_j[ids] += current/area[ids].sum()
@@ -1063,7 +1156,7 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     load = _system_load(system, element_j, callback)
     if not np.all(np.isfinite(load)):
         raise ValueError("assembled current exceeds floating-point range")
-    nonlinear = _Nonlinear(system, curves, mask, regions) if curves else None
+    nonlinear = None if not curves else (_Nonlinear if space is None else _NonlinearP2)(system, curves, mask, regions)
     Iteration = AxisymmetricMagnetostaticsIteration if axisymmetric else MagnetostaticsIteration
     if nonlinear is None:
         A, history, state = system.solve(load), (), None
@@ -1076,10 +1169,19 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
         coenergy = quadratic + nonlinear.coenergy(A, state)
     B, H = system.fields(A, mu_r)
     mu_out = mu_r.copy()
-    if nonlinear is not None:
+    if nonlinear is not None and space is None:
         Bn, size, Hn, dH, _ = state
         nu = nonlinear.reluctivity(size, Hn, dH)
         B[nonlinear.elements] = Bn
+        H[nonlinear.elements] = nu[:, None]*Bn
+        mu_out[nonlinear.elements] = 1.0/(mu_0*nu)
+    elif nonlinear is not None:                     # P2: the curve at the centroid B of each nonlinear element
+        Bn = B[nonlinear.elements]
+        size = np.linalg.norm(Bn, axis=1)
+        Hn, dH = np.empty_like(size), np.empty_like(size)
+        for curve, local in nonlinear.groups:
+            Hn[local], dH[local] = curve._h(size[local]), curve._dh(size[local])
+        nu = nonlinear.reluctivity(size, Hn, dH)
         H[nonlinear.elements] = nu[:, None]*Bn
         mu_out[nonlinear.elements] = 1.0/(mu_0*nu)
     unit_loads = {}
@@ -1107,7 +1209,7 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
 
 def incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_material, conductors, current_density=None,
                                   prescribed_magnetic_vector_potential=None, coordinate_system="cartesian",
-                                  iteration_limit=50):
+                                  iteration_limit=50, element_order=1, curved_edges=None):
     """Incremental (differential) inductance matrix dLambda_i/dI_j at an operating point:
     H/m per metre of depth (planar, inductance_per_depth) or H (axisymmetric, inductance).
 
@@ -1115,11 +1217,13 @@ def incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_mater
     and the other arguments as there (no reference potential: a planar component needs a flux
     wall). Entry (i, j) is ``f_i^T T^-1 f_j`` with T the Newton tangent at that point, f_j the load
     of 1 A uniform in conductor j and the prescribed potentials held: symmetric, and equal to the
-    inductance matrix when the materials are linear.
+    inductance matrix when the materials are linear. element_order and curved_edges as for
+    solve_magnetostatics.
     """
     point = _operating_point(mesh, relative_permeability, conductors, current_density,
                              prescribed_magnetic_vector_potential, None, coordinate_system, magnetic_material,
-                             iteration_limit, require_anchor_only=True)
+                             iteration_limit, require_anchor_only=True, element_order=element_order,
+                             curved_edges=curved_edges)
     system = point.system
     tangent = system.K if point.nonlinear is None else system.K + point.nonlinear.tangent(point.A, point.state)
     free = np.setdiff1d(np.arange(len(point.A)), system.fixed)
