@@ -8,8 +8,8 @@ right, natural convection alone on the top, an inward flux on the bottom and a c
 reference assembles conduction, convection and flux with its own P1 forms and solves the natural
 convection by its own Newton loop (residual h0 |T - T_amb|^(1/4) (T - T_amb) v and tangent
 (5/4) h0 |T - T_amb|^(1/4) u v on the interpolated temperature, facet intorder 7: the same
-four-point Gauss rule as galerkin's edges). Registered gate (before the results, HQ
-work/openphysics-galerkin-thermal2d-convection-nonlinear.md): 1e-9 relative on the temperature and
+four-point Gauss rule as galerkin's edges). Registered gate (fixed before the
+results): 1e-9 relative on the temperature and
 the outward natural convective rate. Code-to-code evidence only; the analytical gates are in
 test_thermal_natural_convection.py.
 """
