@@ -139,9 +139,11 @@ is 5. It takes joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d, ther
 - **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 정상 실행의 풀이는 중단할 수 없으므로
   solve 단계의 Cancel은 실행을 취소로 표시하고("Run cancelled; nothing kept.") 풀이가 돌아오면 결과를
   버립니다.
-- **고정 온도가 없는 연결된 영역 묶음**은 galerkin의 검사(사면체 모서리의 연결 성분)에서 영역 이름을 들어
-  거부합니다: "Fixed temperature is missing on the connected group of regions 'B': each connected group of
-  regions needs one (galerkin: each connected component of the mesh needs a Dirichlet node)". 내부 면의 고정
+- **고정 온도가 없는 연결된 영역 묶음**은 영역 이름을 들어 거부합니다: "Fixed temperature is missing on the
+  connected group of regions 'B': each connected group of regions needs one (galerkin: each connected component of
+  the mesh needs a Dirichlet node)". 2026-12-07부터는 종류가 풀이 전에 찾고(`simcase.thermal3d.check_anchors`,
+  `joule.steady3d`·열응력 종류와 공유), 그 거부가 몸체마다의 영역 이름(`unanchored_regions`)을 지닙니다. 그래도
+  Studio에 닿는 galerkin 거부는 전처럼 `heat3d_runs._unanchored`가 사면체의 연결 성분에서 다시 읽습니다. 내부 면의 고정
   온도는 읽기가 거부합니다("Fixed temperature needs an outer face; …").
 
 응답(`/api/model3d/runs/{run}/…`; 위치는 보기의 `origin_m`에서 잰 float32, 요청의 길이는 단면처럼 구성
