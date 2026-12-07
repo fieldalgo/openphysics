@@ -44,7 +44,9 @@ def bounded_dense_residual(matrix,solution,rhs):
         last=min(first+32,len(a));aa=a[first:last];ah,al=split(aa)
         product=aa[:,:,None]*x[None]
         error=al[:,:,None]*xl[None]-(((product-ah[:,:,None]*xh[None])-al[:,:,None]*xh[None])-ah[:,:,None]*xl[None])
-        for row in range(last-first):
-            for j in range(x.shape[1]):
-                result[first+row,j]=math.fsum(np.concatenate(([b[first+row,j]],-product[row,:,j],-error[row,:,j])))
+        # fsum is correctly rounded; Python floats only avoid per-element NumPy scalars.
+        terms=np.concatenate((b[first:last,None,:],-product,-error),axis=1).transpose(0,2,1).tolist()
+        for row,columns in enumerate(terms):
+            for j,values in enumerate(columns):
+                result[first+row,j]=math.fsum(values)
     return result
