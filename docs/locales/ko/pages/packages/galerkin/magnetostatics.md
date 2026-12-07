@@ -1,0 +1,141 @@
+# 2D 정자기
+
+[English](../../../../../packages/galerkin/magnetostatics.md) | **한국어**
+
+`galerkin.magnetostatics`는 등각 P1 삼각형 위에서 선형 2D 정자기를 SI 단위로 풉니다.
+좌표계는 두 가지입니다.
+
+| `coordinate_system` | 미지수 | 방정식 | 원천 | 합계 |
+|---|---|---|---|---|
+| `"cartesian"`(기본) | `A_z(x, y)` | `-div((1/mu) grad A_z) = J_z` | 단면을 지나는 `J_z` | 깊이 1 m당: 에너지 J/m, 인덕턴스 H/m |
+| `"axisymmetric"` | `A_phi(r, z)` | `curl((1/mu) curl(A_phi e_phi)) = J_phi e_phi` | 고리 방향 전류 `J_phi` | 전체 회전: 에너지 J, 인덕턴스 H |
+
+`mu = mu0 mu_r`이고 `mu0 = scipy.constants.mu_0`입니다. `mu_r`는 실수, 양수이며 영역마다
+상수입니다. 평면에서 `B = (dA/dy, -dA/dx)`, 축대칭에서 `B = (-dA/dz, dA/dr + A/r)`,
+`H = B / mu`입니다.
+
+```python
+from galerkin.magnetostatics import inductance_matrix, solve_magnetostatics
+```
+
+## 입력
+
+| 인자 | 뜻 |
+|---|---|
+| `relative_permeability` | `mu_r`: 양의 실수 스칼라 또는 정확한 영역 이름 표(`mesh.region_names` 모두에 대한 `{name: mu_r}`). 복소수, 요소 배열, `<= 0`인 값은 거부합니다. |
+| `conductors` | `{name: (selection, current)}`: 영역 이름, 영역 이름 목록 또는 요소 번호 1차원 배열과 그 단면을 지나는 총전류 `I`(A). 전류는 균일하게 나뉩니다(`J = I / S`, `S`는 그 요소들의 넓이). 도체끼리 요소를 공유할 수 없습니다. 축대칭 `I`는 1회 감기이며, `N`회 감기는 인덕턴스에 `N^2`를 곱합니다. |
+| `current_density` | 추가로 면에 수직인 `J`(A/m²): 스칼라, 영역 표(빠진 영역은 0), 또는 변 중점에서 값을 읽는 콜백 `(x, y) -> J`(축대칭은 `(r, z)`). |
+| `prescribed_magnetic_vector_potential` | `mesh.boundary_edges`의 태그(또는 `mesh.boundary`의 절점 태그)에 대한 `{tag: A}`(Wb/m): 상수 또는 태그 절점에서 읽는 콜백 `(x, y) -> A`. 상수 `A`는 자속 벽(법선 `B = 0`, 완전 도체)입니다. |
+| `reference_magnetic_vector_potential` | `{node: A}`, 평면 전용: 고정 절점이 없는 연결 성분의 게이지. |
+| `coordinate_system` | `"cartesian"` 또는 `"axisymmetric"`(메시 좌표 `(r, z)`, `r >= 0`). |
+
+고정하지 않은 바깥 변은 모두 **자연 경계**입니다. 접선 `H = 0`, 곧 자기 벽(투자율이 무한한
+경계 또는 자력선이 직각으로 지나는 대칭면)입니다.
+
+## 결과
+
+`solve_magnetostatics`는 고정된 `MagnetostaticsResult`(평면) 또는
+`AxisymmetricMagnetostaticsResult`를 돌려줍니다. `.units`가 각 물리량 필드의 SI 단위를
+알려 줍니다.
+
+| 필드 | 모양 | 단위 / 뜻 |
+|---|---|---|
+| `mesh` | `Mesh` | 입력의 읽기 전용 복사본 |
+| `magnetic_vector_potential` | `(N,)` | `A_z` 또는 `A_phi`, Wb/m(축에서 0) |
+| `magnetic_flux_density` | `(M, 2)` | 요소별 `B`, T: `(x, y)` 또는 `(r, z)`. 축대칭 `B_z`는 무게중심의 `A/r`를 씁니다 |
+| `magnetic_field` | `(M, 2)` | `H = B / (mu0 mu_r)`, A/m |
+| `relative_permeability` | `(M,)` | 1 |
+| `current_density` | `(M,)` | 요소 `J`, A/m²(도체와 `current_density`의 합, 콜백은 무게중심 값) |
+| `magnetic_energy_per_depth` / `magnetic_energy` | float | `A^T K A / 2`: 평면 J/m, 축대칭 J |
+| `conductor_element_ids` | dict | `{name: 정렬된 요소 번호}` |
+| `current` | dict | `{name: A}` |
+
+평면 결과에는 `magnetic_energy`가, 축대칭 결과에는 `magnetic_energy_per_depth`가 없습니다.
+잘못된 이름을 물으면 맞는 이름을 알려 주는 `AttributeError`가 납니다.
+
+`inductance_matrix(mesh, *, relative_permeability, conductors,
+prescribed_magnetic_vector_potential=None, coordinate_system="cartesian")`는 인덕턴스 행렬을
+NumPy 배열로 돌려줍니다. 평면은 깊이 1 m당 H/m(등록부 이름 `inductance_per_depth`), 축대칭은
+H(`inductance`)입니다. `conductors`는 행렬 순서대로 이름을 선택(전류 없음)에 대응시킵니다.
+`j`열은 도체 `j`에 1 A를 균일하게 흘린 풀이입니다. 두 경로를 계산합니다.
+
+```text
+쇄교 자속   L_ij = int J_i A_j dV           (평면 dV = dA, 축대칭 2 pi r dA)
+에너지      L_ij = A_i^T K A_j               (W = I^T L I / 2)
+```
+
+두 경로는 가장 큰 성분의 `1e-10` 안에서 같아야 하고(아니면 `ValueError`), 그다음 쇄교 자속
+행렬을 대칭화해 돌려줍니다. `prescribed_magnetic_vector_potential`는 자속 벽(`0`)만 받습니다.
+0이 아닌 값은 인덕턴스가 아니라 외부 자기장이므로 거부합니다.
+
+## 정식화
+
+축대칭 미지수는 `A_phi` 자체입니다. 다른 선택지인 자속 함수 `psi = r A_phi`를 P1으로 쓰면
+축에 변이 닿는 삼각형에서 에너지 밀도 `|grad psi|^2 / r`가 적분되지 않으므로 쓰지 않습니다.
+약형은
+
+```text
+int nu (dA/dz dv/dz + (dA/dr + A/r)(dv/dr + v/r)) 2 pi r dr dz = int J v 2 pi r dr dz,   nu = 1/(mu0 mu_r)
+```
+
+이고 요소 행렬은 세 부분입니다.
+
+- `int r grad phi_i . grad phi_j`: 무게중심 반지름으로 정확합니다(기울기는 상수, `r`는 1차).
+- `int (dphi_i/dr phi_j + phi_i dphi_j/dr)`: 정확하며, 반지름 방향 기울기에 `A/3`을 곱한 값입니다.
+- `int phi_i phi_j / r`: 꼭짓점 하나가 축에 있는 삼각형은 닫힌 꼴로 정확합니다(그 꼭짓점에서
+  나가는 Duffy 사상이 `1/r`를 지우고, 남은 `int psi_a psi_b / rho(t) dt`는 급수 또는 안정한
+  점화식으로 계산합니다). 변이 축에 있으면 정확합니다(`phi_k = r / r_k`). 나머지는 반지름이
+  가장 작은 꼭짓점에서 나가는 반직선을 따라 정확히, 반직선을 가로질러 24점 Gauss 규칙으로
+  적분합니다. 가늘거나 축에 가깝거나 축에 닿는 삼각형에서 적응 구적과 상대 `1e-13` 안에서
+  일치합니다(시험).
+
+`r = 0`인 모든 절점에 `A_phi = 0`을 강제합니다(축에서 장이 정칙). 축 절점이 끼는
+`int phi_i phi_j / r` 성분은 발산하지만 필요하지 않습니다. 평면 연산자는 `nu`를 곱한 보통의
+P1 라플라시안입니다. 요소별 상수 `J`의 하중은 정확합니다(평면 `J A / 3`, 축대칭
+`2 pi J A (r_1 + r_2 + r_3 + r_i) / 12`). 콜백은 세 변 중점에서 읽으며 2차 피적분 함수에
+정확합니다. 풀이는 자유 블록의 SuperLU 분해이고 정규화 잔차(`1e-10`)를 확인합니다.
+
+## 거부
+
+각각 `ValueError`를 냅니다(물리량에 `str`을 주면 `TypeError`).
+
+- 축 `r = 0` 위에만 있는 태그에 준 `prescribed_magnetic_vector_potential`(축대칭, 축은 이미
+  0으로 고정), 또는 축 절점에 0이 아닌 고정값.
+- 자연 경계만 있는 평면 연결 성분에 `reference_magnetic_vector_potential` 절점이 없거나 둘
+  이상인 경우, 또는 순전류가 0이 아닌 경우(`|sum f| > 1e-12 sum |f|`: 전류의 귀로가 없음).
+- 축에 닿지도 않고 고정 절점도 없는 축대칭 성분(`A_phi = c / r`가 정해지지 않음), 축대칭
+  풀이의 `reference_magnetic_vector_potential`.
+- `relative_permeability <= 0`, 복소수, 유한하지 않은 값, 불리언 또는 요소 배열.
+  `mesh.region_names`와 정확히 맞지 않는 영역 표.
+- 요소를 공유하거나, 없는 영역을 부르거나, 요소가 없는 도체.
+- `inductance_matrix`에서 자연 경계만 있는 평면 성분(도체 하나의 전류는 귀로가 없음.
+  가고 오는 도체 쌍으로 `solve_magnetostatics`를 풀어 `L = 2 W / I^2`를 쓰세요), 또는 0이 아닌
+  고정 퍼텐셜.
+
+## 검증
+
+사례와 기준은 코드보다 먼저 등록했습니다(openphysics-lab
+`notes/magnetostatics-2026-12-07/README.md`, lab 커밋 `e75605e`). 시험은
+`tests/galerkin/test_magnetostatics_solver.py`이고 메시 크기는 단계마다 절반입니다.
+
+| 사례 | 기준 | 측정 |
+|---|---|---|
+| X1 축대칭 균일 `B` 패치, 경계에서 `A = B0 r / 2`, 비튼 8×8 메시 | 절점 `A`와 요소 `B`가 `1e-10` 안에서 정확 | `3e-16`(A), `3e-15`(B) |
+| P4 평면 제조해 `A = sin(pi x) sin(pi y)`, 8…64 | 가장 고운 메시 에너지 오차 `<= 2e-3`, 마지막 차수 `>= 1.8`(에너지, L2), `>= 0.9`(H1), Richardson `<= 2e-4` | 에너지 `5.35e-4`, 차수 2.00/2.00; L2 2.00/2.00; H1 1.00/1.00; Richardson `3.4e-7` |
+| X3 축대칭 제조해 `A = r(1-r) sin(pi z)`, 8…64 | P4와 같음(L2·H1은 `2 pi r dA`) | 에너지 `4.44e-4`, 차수 2.00/2.00; L2 2.00/2.00; H1 1.00/1.00; Richardson `2.2e-7` |
+| `mu_r = 1000` 판 위의 평면 도선 두 개; 동축 고리 두 개 | 두 경로 일치 `<= 1e-10`, 대칭 `<= 1e-12`, 고윳값 `>= 0`; `I^T L I / 2`가 풀이 에너지와 같음 | 통과 |
+| 거부 | 이름 있는 `ValueError` / `TypeError` | 통과 |
+
+해석 사례 P1–P3, X2(동축선, `mu_r = 100` 층 슬래브, 심이 `mu_r = 1` 또는 `1000`인 긴
+솔레노이드)는 독립 기준해 `refsol.magnetostatics`와 비교하며, 그 시험 파일은 그 모듈과 함께
+들어옵니다. 심이 `mu_r = 1000`인 솔레노이드는 점근 영역에 늦게 들어갑니다(반지름 칸 1/2 mm부터
+차수 1.0, 1.6, 1.9, 2.0). 바깥의 `A = Phi / (2 pi r)`를 심의 투자율이 곱해지는 상대 정확도로
+나타내야 하므로 그 사례는 더 고운 메시를 씁니다.
+
+## 한계
+
+- P1 삼각형, NumPy만(JAX/PyTorch 미분 없음), 선형 매질만: 복소 투자율, 비선형 B-H 곡선,
+  영구자석, 와전류, 변위전류는 없습니다.
+- 면에 수직인 `A_z` 또는 고리 방향 `A_phi`만 다룹니다. 축대칭 물체의 축 방향·반지름 방향 전류
+  (`H_phi` 문제, 예를 들어 비아의 인덕턴스)는 이 문제가 아니며 범위 밖입니다.
+- 곡선 경계는 메시의 다각형입니다. 도체는 요소 위의 균일한 직류 전류 분포(각각 1회 감기)입니다.
