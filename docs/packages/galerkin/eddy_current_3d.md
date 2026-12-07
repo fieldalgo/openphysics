@@ -114,6 +114,7 @@ reported only (registered so before results, because they were unstable in earli
 | S1, sigma = 1e6 S/m, delta/a = 1 | Bessel core flux `2 pi a B0 I1(gamma a)/(gamma I0(gamma a))` | Z' 5.0e-4 (R' 2.4e-4, X' 5.0e-4) | 1.67, 1.89 | R' 4.3e-6, X' 3.3e-4 | Z' ≤ 1e-2; R', X' ≤ 3e-2; orders ≥ 1.0 | met |
 | S1, delta/a = 0.5 | as above | Z' 5.9e-4 (R' 2.2e-4, X' 6.1e-4) | 1.61, 1.87 | R' -5.0e-8, X' 5.4e-4 | as above | met |
 | S1, delta/a = 0.25 | as above | Z' 9.5e-4 (R' 1.1e-3, X' 9.4e-4) | 1.71, 1.90 | R' 1.3e-4, X' 5.8e-4 | as above | met |
+| S1 blind independent point, delta/a = 0.5, s = 1 | stored scikit-fem value (same discretization, blind; [reference comparisons](../../reference-comparisons.md#3d-eddy-currents)) | 8.3e-13 | — | — | ≤ 1e-8 | met |
 | S2 current transformer: mutual Z21 (wire r_w = 0.02 m, return wall b = 0.1 m, stranded toroid N = 100 in 0.04–0.075 m), delta/r_w = 4, 1, 0.25 | `j omega M'`, `M' = mu0 N/(2 pi) int f/r dr`, independent of omega | 1.7e-5 (all three) | 7.32, 4.66 | 4.7e-5 | ≤ 1e-2, orders ≥ 1.0 | met |
 | S2 wire Z11, current-driven | `k J0(ka)/(2 pi a sigma J1(ka)) + j omega mu0 ln(b/a)/(2 pi)` | 1.6e-4, 2.2e-4, 3.2e-4 (R ≤ 1.6e-3, X ≤ 2.9e-4) | 1.99, 2.01 / 1.55, 1.61 / 1.77, 1.88 | R -4.6e-6 / -6.7e-7 / -1.2e-3 | as S1 | met |
 | S2 toroid Z22 | `j omega L'_t`, `L'_t = mu0 N^2/(2 pi) int f^2/r dr` | 4.3e-3 (all three) | **0.48, 1.13** | no fit | ≤ 1e-2, orders ≥ 1.0 | final met; **orders not met** |

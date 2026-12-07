@@ -201,6 +201,12 @@ scikit-fem은 자기 직류 전위(도선 안 `ElementTetP1`, 단자는 좌표�
 | 사례 | 비교 | 기준 | 결과 |
 |---|---|---|---|
 | E2 도선, a/delta = 3, s = 1 | 저항, 리액턴스, 손실 | 1e-6 | 통과(≤ 1.5e-11) |
+| S1 전도 코어 위 연선 솔레노이드, delta/a = 0.5, s = 1(맹검 저장값) | 길이당 임피던스 Z' | 1e-8 | 통과(8.3e-13) |
+
+`tests/galerkin/test_crosscheck_eddy_current3d_stranded.py`는 연선 코일 S1 사례를 저장된 scikit-fem 값
+(`reference_values/scikit-fem/eddy_current3d_stranded_s1.json`)과 비교합니다: 등록 메시(해시를 먼저 단언) 위에서 같은
+이산 문제를 자체 생성 트리 게이지와 조립으로 푼 맹검 독립 풀이입니다. 기준과 레코드의 반올림 바닥(2.3e-11)은 엔진
+값이 공유되기 전에 정했습니다.
 
 ### 하중이 있는 3D 고체역학
 

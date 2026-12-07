@@ -214,6 +214,13 @@ evidence is in `test_eddy_current3d.py` ([3D eddy currents](packages/galerkin/ed
 | Case | Comparison | Gate | Result |
 |---|---|---|---|
 | E2 wire, a/delta = 3, s = 1 | resistance, reactance, loss | 1e-6 | passed (≤ 1.5e-11) |
+| S1 stranded solenoid over a conducting core, delta/a = 0.5, s = 1 (blind stored value) | per-length impedance Z' | 1e-8 | passed (8.3e-13) |
+
+`tests/galerkin/test_crosscheck_eddy_current3d_stranded.py` compares the stranded-coil S1 case with a stored
+scikit-fem value (`reference_values/scikit-fem/eddy_current3d_stranded_s1.json`): a blind, independent
+Whitney-edge solve of the same discrete problem on the registered mesh (hash asserted first), with its own
+spanning-tree gauge and assembly. The gate and the record's rounding floor (2.3e-11) were fixed before the
+engine value was shared.
 
 ### 3D solid mechanics with loads
 
