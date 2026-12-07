@@ -194,8 +194,7 @@ A document with a nonempty `radiation` or `natural_convection` writes `thermal.s
 `outward_natural_convective_heat_rate` (W, out of the body) in `summary.json` and as (N,) arrays in
 `fields.npz`; the balance counts them. The temperature and rates are galerkin's
 `solve_steady_heat_3d(radiation=..., natural_convection=...)`, one Newton solve for both terms; simcase hands
-it h0 = h_ref / ΔT_ref^n. An empty object is the same as an absent key. The Studio 3D heat route has not
-been checked with these keys.
+it h0 = h_ref / ΔT_ref^n. An empty object is the same as an absent key.
 
 `simcase export` does not take this layout yet; read `fields.npz`.
 
@@ -469,6 +468,10 @@ together. The physics of the terms is validated in galerkin; the checks here are
 
 ## Limits
 
+- The Studio 3D heat route (`/api/model3d/run`) takes `radiation` and `natural_convection` and solves them:
+  its balance values come from this summary and count both rates (relative residual 4.6e-14 and 4.9e-14 on a
+  three-layer card, 2026-12-07). Its values have no rows for the radiative and natural convective rates,
+  as they have none for `convection`; adding them is the first item of the next Studio step.
 - The heat rate of one fixed-temperature name carries the discretization error of the solution;
   only the total over the names is exact. On the unstructured meshes measured, a name that shares
   an edge with another was 2e-4 to 4e-3 off ([how large](#how-large)).

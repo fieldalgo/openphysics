@@ -285,9 +285,12 @@ On this route, a nonempty key gives `thermal.steady2d-result-v5` and layout
 `natural_convection`, defaults filled in), the balance values `outward_radiative_heat_rate_per_depth` and
 `outward_natural_convective_heat_rate_per_depth` (W/m, positive out of the body), and the (N,) NPZ arrays of
 the same names. Both rates count in `outward_heat_rate_per_depth`, the imbalance and the normalized defect.
-Documents without the keys keep v3 or v4 unchanged. `export_fields` and Studio's heat route do not take
-the v5 layout yet: export refuses it as an unsupported layout, and Studio solves the document and then
-reports `invalid_result` (`unsupported public thermal result/layout pair`).
+Documents without the keys keep v3 or v4 unchanged. Studio's heat routes refuse such a document before any job, by name
+(`invalid_document` at `physics.<name>.radiation` or `.natural_convection`, 200 with `ok: false` for
+validate, 400 for run): `Studio does not yet show radiation or natural convection in steady heat results;
+run this document with simcase`. An empty object is accepted. `export_fields` refuses the layout by name:
+`layout '<layout>' holds radiation and natural convection heat rates; its VTU export is not supported yet:
+read them from fields.npz`.
 
 ### Validation of the document route
 
