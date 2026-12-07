@@ -243,8 +243,9 @@ face and the element-mean temperature differ, and both are O(h²) effects.
 | C3 B2 with Garofalo, nr = 8–64 | order ≥ 0.9 at 32 → 64 | **not met**: errors 0.239, 0.155, 0.0908, 0.0492; orders 0.62, 0.77, 0.885 |
 
 By the reading registered with the criteria, C1 (a) and (b) both met means the cause
-is (i): P1's pre-asymptotic range, not a model difference. With creep, C3's order
-rises toward 1 and misses 0.9 by 0.015. The half cylinder of C2 is the half x ≥ 0
+is (i): P1's pre-asymptotic range, not a model difference. C3 stays not met.
+Observation after the result, which does not replace the criterion: C3's orders
+rise toward 1 (0.62, 0.77, 0.885). The half cylinder of C2 is the half x ≥ 0
 (−90 to 90°). The registration's "0–180°, symmetry x = 0" was inconsistent and was
 corrected before the results; the two are equivalent by a rotation.
 
