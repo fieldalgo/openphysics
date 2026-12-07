@@ -107,3 +107,12 @@ def test_l5_coax_line_at_low_frequency(f):
     S = solve_axisymmetric_tm0(_line(3), frequency=f, ports=("p1", "p2")).scattering_parameter[0]
     assert abs(S[1, 0] - np.exp(1j*k*LENGTH)) <= 2e-3 and abs(S[0, 0]) <= 2e-3
     assert abs(S[0, 1] - S[1, 0]) <= 1e-10 and abs(1 - np.sum(np.abs(S[:, 0])**2)) <= 1e-10
+
+
+def test_l1_registered_gate_at_1ghz():
+    # Criterion 1 as registered, at 1 GHz: after the omega^2 extrapolation |E + z_hat| <= 1e-8. NOT MET: the
+    # extrapolation leaves 3.7e-8, the (k L)^4 ~ 2e-7 remainder of the field itself. This test asserts the
+    # registered gate and fails; it lives in its own commit, kept out of the batch.
+    mesh, drive = _patch_drive()
+    fields = [tm._solve(mesh, frequency=g, ports=(), prescribed=drive).electric_field[0, -1] for g in (1e9, 2e9)]
+    assert np.max(np.abs((4*fields[0] - fields[1])/3 - [0.0, -1.0])) <= 1e-8
