@@ -362,6 +362,25 @@ def _capacitance():
     return capacitance_matrix, dict(mesh=mesh, relative_permittivity=2.2, conductors={"inner": inner}, ground=outer)
 
 
+
+def _magnetostatics():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.magnetostatics import solve_magnetostatics
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    return solve_magnetostatics, dict(mesh=mesh, relative_permeability=2.0, conductors={"wire": (np.arange(8), 1.0)},
+                                      current_density=3.0, prescribed_magnetic_vector_potential={"left": 0.0},
+                                      reference_magnetic_vector_potential=None)
+
+
+def _inductance():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.magnetostatics import inductance_matrix
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    return inductance_matrix, dict(mesh=mesh, relative_permeability=2.0, conductors={"wire": np.arange(8)},
+                                   prescribed_magnetic_vector_potential={"left": 0.0})
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -507,6 +526,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # L3 commit 10 emptied electrostatics
                 "galerkin.electrostatics:solve_electrostatics": _electrostatics,
                 "galerkin.electrostatics:capacitance_matrix": _capacitance,
+                "galerkin.magnetostatics:solve_magnetostatics": _magnetostatics,
+                "galerkin.magnetostatics:inductance_matrix": _inductance,
                 # L3 commit 11b: the public mode functions (the others take no quantity)
                 "galerkin.waveguide:solve_waveguide_modes": _waveguide_modes,
                 # shape-derivative follow-up 4 (2026-11-21): the branch slopes of degenerate modes

@@ -1660,6 +1660,75 @@
    "places": ["api", "result"],
    "description": {"en": "Transmission-line inductance per unit line length L'.", "ko": "전송선 단위 길이당 인덕턴스 L'."}
   },
+  "inductance": {
+   "dimension": {"M": 1, "L": 2, "T": -2, "I": -2},
+   "unit": "H",
+   "menu": ["nH", "uH", "mH", "H"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Inductance matrix between conductors of an axisymmetric magnetostatic solve (output).", "ko": "축대칭 정자기 풀이의 도체 사이 인덕턴스 행렬(출력)."}
+  },
+  "inductance_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2, "I": -2},
+   "unit": "H/m",
+   "menu": ["nH/m", "uH/m", "H/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Inductance matrix per metre of depth of a planar magnetostatic solve (output).", "ko": "평면 정자기 풀이의 깊이 1 m당 인덕턴스 행렬(출력)."}
+  },
+  "magnetic_vector_potential": {
+   "dimension": {"M": 1, "L": 1, "T": -2, "I": -1},
+   "unit": "Wb/m",
+   "menu": ["Wb/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["document", "api", "result"],
+   "qualifiers": {"role": ["reference", "prescribed"]},
+   "symbols": ["A"],
+   "description": {"en": "Out-of-plane magnetic vector potential A_z (planar) or A_phi (axisymmetric).", "ko": "면에 수직인 자기 벡터 퍼텐셜, 평면에서 A_z, 축대칭에서 A_phi."}
+  },
+  "magnetic_flux_density": {
+   "dimension": {"M": 1, "T": -2, "I": -1},
+   "unit": "T",
+   "menu": ["mT", "T"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["document", "result"],
+   "symbols": ["B"],
+   "description": {"en": "Magnetic flux density B (output).", "ko": "자속 밀도 B(출력)."}
+  },
+  "magnetic_energy": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["J"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Magnetostatic stored energy (output).", "ko": "정자기 저장 에너지(출력)."}
+  },
+  "magnetic_energy_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Magnetostatic stored energy per metre of depth (output).", "ko": "깊이 1 m당 정자기 저장 에너지(출력)."}
+  },
   "resistance_per_length": {
    "dimension": {"M": 1, "L": 1, "T": -3, "I": -2},
    "unit": "Ohm/m",
