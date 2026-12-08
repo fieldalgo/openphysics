@@ -299,3 +299,34 @@ test('v5: from the face tables, a merged face and split pieces are unnamed succe
  assert.deepEqual(changeRecord(doc5(plate5),doc5(strip),{beforeTable:plate,afterTable:{bodies:pieces}}),
   [{from:[Q+'start'],to:['?body3#5','?body3#6']}]);
 });
+
+test('v5: a split into reference-less pieces and a merge ask with no candidates, and no token is kept',async()=>{
+ const {transferConditions,applyChangeRecord,changeRecord}=await load();
+ const cond=(faces)=>[{id:'bc1',kind:'fixed_temperature',kelvin:300,faces,unresolved:[]}];
+ // Split into two unnamed pieces: rule 5, no candidates.
+ assert.deepEqual(transferConditions(cond([Q+'start']),[{from:[Q+'start'],to:['?body3#5','?body3#6']}])[0].unresolved,
+  [{face:Q+'start',reason:'split',candidates:[]}]);
+ // Merge whose only parent the condition holds: rule 4 in place of rule 3, no candidates.
+ assert.deepEqual(transferConditions(cond([Q+'start']),[{from:[Q+'start'],to:['?body3#4']}])[0],
+  {...cond([])[0],unresolved:[{face:Q+'start',reason:'merge',candidates:[]}]});
+ // Candidates of an earlier unresolved item that become tokens are dropped too.
+ const pending=[{...cond([])[0],unresolved:[{face:'x',reason:'split',candidates:[Q+'end']}]}];
+ assert.deepEqual(transferConditions(pending,[{from:[Q+'end'],to:['?body3#0']}])[0].unresolved[0].candidates,[]);
+ // Through changeRecord and applyChangeRecord: no `?` string anywhere in the resulting document.
+ const joined=[...plate5,rect5('sketch4','e-',[20,0],[10,10]),
+  {op:'extrude',id:'extrude5',sketch:'sketch4',body:'body3',operation:'join',depth:5,flip:false}];
+ const before={...doc5(plate5),conditions:[{id:'bc1',kind:'fixed_temperature',kelvin:300,faces:[Q+'start',Q+'end'],unresolved:[]},
+  {id:'bc2',kind:'fixed_temperature',kelvin:310,faces:[Q+'side/left'],unresolved:[]}]};
+ const plate=[{id:'body3',face_table:[entry(0,Q+'end',['extrude2/cap/end']),entry(1,Q+'side/left',['sketch1/line/left']),
+  entry(2,Q+'start',['extrude2/cap/start'])]}];
+ const merged=[{id:'body3',face_table:[entry(0,null,['extrude2/cap/end','extrude5/cap/end']),
+  entry(1,Q+'side/left',['sketch1/line/left']),entry(2,null,['extrude2/cap/start','extrude5/cap/start'])]}];
+ const split=[{id:'body3',face_table:[entry(0,null,['extrude2/cap/end']),entry(1,null,['extrude2/cap/end']),
+  entry(2,Q+'side/left',['sketch1/line/left']),entry(3,Q+'start',['extrude2/cap/start'])]}];
+ for(const [table,reason] of [[merged,'merge'],[split,'split']]){
+  const after=applyChangeRecord(before,doc5(joined),changeRecord(before,doc5(joined),{tables:{before:plate,after:table}}));
+  assert.ok(!JSON.stringify(after).includes('?'),reason);
+  assert.deepEqual(after.conditions[0].unresolved.find(u=>u.face===Q+'end'),{face:Q+'end',reason,candidates:[]});
+  assert.deepEqual(after.conditions[1].faces,[Q+'side/left']);
+ }
+});
