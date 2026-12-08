@@ -1,0 +1,29 @@
+{
+ "case": "(b) lossy eps_r 2.0+0.1i, 10 GHz, m = 4, element_order = 2",
+ "method": "same problem on three random node and tetrahedron renumberings (seeds 0, 1, 2), differences against the original numbering",
+ "floor": {
+  "S11_rel": 1.2829215907082238e-14,
+  "S21_rel": 1.3115972869688357e-14,
+  "centroid_E_rel_to_max": 1.488443113832772e-13
+ },
+ "runs": [
+  {
+   "seed": 0,
+   "S11_rel": 1.2829215907082238e-14,
+   "S21_rel": 1.3115972869688357e-14,
+   "centroid_E_rel_to_max": 5.6216314679052395e-14
+  },
+  {
+   "seed": 1,
+   "S11_rel": 1.2433123205639019e-14,
+   "S21_rel": 7.745764062982908e-15,
+   "centroid_E_rel_to_max": 1.488443113832772e-13
+  },
+  {
+   "seed": 2,
+   "S11_rel": 1.0597203459672163e-14,
+   "S21_rel": 7.398450054043155e-15,
+   "centroid_E_rel_to_max": 4.4529667147401983e-14
+  }
+ ]
+}
