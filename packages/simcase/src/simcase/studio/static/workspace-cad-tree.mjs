@@ -61,19 +61,24 @@ export function featureText(doc,c){
 
 
 /**
- * The tree's operations from the feature list module (track A, workspace-cad-features.mjs): adds
- * return the new document; edits, moves and deletes carry the conditions across through the change
- * record in the same step (section 9), as the dimension edits do.
+ * The tree's operations from the feature list module (track A, workspace-cad-features.mjs). Each
+ * returns the edited document with the conditions of its input; the view carries the conditions
+ * across on the one path (transferThroughEdit, contract section 9) before it replays and records.
  */
-export function treeOperations(features,{changeRecord,applyChangeRecord}){
- const finish=(before,after)=>applyChangeRecord(before,after,changeRecord(before,after));
+export function treeOperations(features){
  return Object.freeze({
   addSketch:(doc,{plane='XY',onFace=null,offset=0}={})=>features.addSketch(doc,onFace?{on_face:onFace,offset}:{plane}).doc,
   addFeature:(doc,spec)=>features.addFeature(doc,spec).doc,
-  editFeature:(doc,id,set)=>finish(doc,features.editFeature(doc,id,set)),
-  moveFeature:(doc,id,to)=>finish(doc,features.moveFeature(doc,id,to)),
-  deleteFeature:(doc,id)=>finish(doc,features.deleteFeature(doc,id)),
+  editFeature:(doc,id,set)=>features.editFeature(doc,id,set),
+  moveFeature:(doc,id,to)=>features.moveFeature(doc,id,to),
+  deleteFeature:(doc,id)=>features.deleteFeature(doc,id),
  });
+}
+
+/** Whether an edit changes the geometry (commands, workplanes or unit), so conditions must be carried across. */
+export function movesGeometry(before,after){
+ const shape=d=>JSON.stringify([d?.unit,d?.workplanes,d?.commands]);
+ return shape(before)!==shape(after);
 }
 
 /** History labels of the tree operations, in both languages. */

@@ -283,24 +283,30 @@ test('other faces are not draggable, and the refusal names the dimension to edit
  }
 });
 
-test('treeOperations composes the change record: a deleted feature leaves its face condition unresolved',async()=>{
+test('tree edits keep their input conditions; the one transfer path leaves a deleted face\'s condition unresolved',async()=>{
  const {FEATURES}=await import('./studio_cad_tree_stub.mjs');
- const {changeRecord}=await import(base+'workspace-cad-changes.mjs');
- const {applyChangeRecord}=await import(base+'workspace-cad-selection.mjs');
- const ops=T.treeOperations(FEATURES,{changeRecord,applyChangeRecord});
+ const {transferThroughEdit}=await import(base+'workspace-cad-changes.mjs');
+ const ops=T.treeOperations(FEATURES);
  const doc={...plate(),conditions:[{id:'bc9',kind:'fixed_temperature',kelvin:320,faces:['body3/extrude2/sketch1/end'],unresolved:[]}]};
  const gone=ops.deleteFeature(doc,'extrude2');
  assert.deepEqual(gone.commands,[]);
- assert.deepEqual(gone.conditions[0].faces,[]);
- assert.deepEqual(gone.conditions[0].unresolved.map(u=>[u.face,u.reason]),[['body3/extrude2/sketch1/end','deleted']]);
+ assert.deepEqual(gone.conditions,doc.conditions,'the operation itself moves no condition');
+ assert.ok(T.movesGeometry(doc,gone));
+ assert.ok(!T.movesGeometry(doc,{...doc,conditions:[]}),'a condition edit does not go through the transfer');
+ // the view's call, with the worker's replay of the condition-free document stood in
+ const asked=[];
+ const moved=await transferThroughEdit(doc,null,gone,d=>{asked.push(d);return {ok:true,bodies:[]};});
+ assert.ok(moved.ok);assert.deepEqual(asked[0].conditions,[],'the edit replays without conditions');
+ assert.deepEqual(moved.doc.conditions[0].faces,[]);
+ assert.deepEqual(moved.doc.conditions[0].unresolved.map(u=>[u.face,u.reason]),[['body3/extrude2/sketch1/end','deleted']]);
+ const refused=await transferThroughEdit(doc,null,gone,()=>({ok:false,refused:'x',code:'CAD_REF_UNRESOLVED',path:'/workplanes/0/on_face',params:{}}));
+ assert.deepEqual([refused.ok,refused.code,refused.path],[false,'CAD_REF_UNRESOLVED','/workplanes/0/on_face']);
  assert.equal(ops.addSketch(plate(),{plane:'YZ'}).commands.at(-1).plane,'YZ','adds return the document, not {doc, id}');
 });
 
-test("the tree's operations from track A's module: shapes, change record and refusals with path and params",async()=>{
+test("the tree's operations from track A's module: shapes and refusals with path and params",async()=>{
  const features=await import(base+'workspace-cad-features.mjs');
- const {changeRecord}=await import(base+'workspace-cad-changes.mjs');
- const {applyChangeRecord}=await import(base+'workspace-cad-selection.mjs');
- const ops=T.treeOperations(features,{changeRecord,applyChangeRecord});
+ const ops=T.treeOperations(features);
  const doc=plate(),before=text(doc);
  const onFace=ops.addSketch(doc,{onFace:'body3/extrude2/sketch1/end',offset:2});
  assert.equal(text(doc),before,'the input is unchanged');
@@ -312,7 +318,4 @@ test("the tree's operations from track A's module: shapes, change record and ref
  assert.throws(()=>ops.moveFeature(doc,'extrude2',0),e=>e.code==='CAD_FEATURE_ORDER');
  const t=K.cadRefusal({code:'CAD_FEATURE_IN_USE',params:{dependents:['wp4']},path:'/commands/1'},onFace);
  assert.match(t.en,/^Feature extrude2 is used by wp4\./);assert.match(t.ko,/wp4/);
- // the condition on the end cap is carried across a delete through the change record
- const held={...doc,conditions:[{id:'bc9',kind:'fixed_temperature',kelvin:320,faces:['body3/extrude2/sketch1/end'],unresolved:[]}]};
- assert.equal(ops.deleteFeature(held,'extrude2').conditions[0].unresolved[0].reason,'deleted');
 });
