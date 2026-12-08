@@ -409,7 +409,7 @@ Node 요약의 `pass`, `skipped`, `todo` 수를 따로 읽으세요. worker가 �
 - 문서 쪽 단계(`build_from_blank`, `edit_dimensions`, `edit_feature`, `edit_sketch`, `change_plane`,
   `add_commands`, `add_sketch`, `add_feature`, `move_feature`, `delete_feature`, `unit_change`,
   `unit_round_trip`, `expect_document_values`, `undo_redo_last`)는
-  [`cad_parametric_steps.cjs`](../../../../../../tests/simcase/cad_parametric_steps.cjs)에서 Studio 문서
+  [`lib/cad_parametric_steps.cjs`](../../../../../../tests/simcase/lib/cad_parametric_steps.cjs)에서 Studio 문서
   함수로 실행하며, 실행기와 `studio_cad_features.cjs`의 시험 실행이 함께 씁니다. 시험 실행은 A가 붙은
   모든 등록 사례에서 이 단계를 실행하지만 사례를 연결하지는 않습니다. `build_from_blank`는 각 고정물을
   `next_id`까지 바이트 단위로 그대로 다시 만들고, `next_id`가 다시 만든 문서의 모든 정수 접미사보다

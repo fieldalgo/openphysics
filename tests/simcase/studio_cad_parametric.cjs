@@ -11,7 +11,7 @@
 // without the worker.
 // The sketch diagnostics cases (G1-G5, V7) replay their fixture in the worker.
 const test=require('node:test'),assert=require('node:assert/strict');
-const {CORPUS,WORKER,load,begin,step,replay}=require('./cad_parametric_apply.cjs');
+const {CORPUS,WORKER,load,begin,step,replay}=require('./lib/cad_parametric_apply.cjs');
 test.before(load);
 
 for(const c of CORPUS.cases){

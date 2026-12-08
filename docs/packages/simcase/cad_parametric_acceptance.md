@@ -441,7 +441,7 @@ logs of the exact commit for a current result.
 - The document-side steps (`build_from_blank`, `edit_dimensions`, `edit_feature`, `edit_sketch`,
   `change_plane`, `add_commands`, `add_sketch`, `add_feature`, `move_feature`, `delete_feature`,
   `unit_change`, `unit_round_trip`, `expect_document_values`, `undo_redo_last`) run in
-  [`cad_parametric_steps.cjs`](../../../tests/simcase/cad_parametric_steps.cjs) on the Studio
+  [`lib/cad_parametric_steps.cjs`](../../../tests/simcase/lib/cad_parametric_steps.cjs) on the Studio
   document functions, for the runner and for a dry run in `studio_cad_features.cjs`. The dry run
   executes them for every registered case tagged A and wires no case. `build_from_blank` rebuilds
   each fixture byte for byte, `next_id` included, and checks that `next_id` exceeds every integer

@@ -199,7 +199,7 @@ test('a unit change scales every version 5 length exactly and leaves angles alon
 });
 
 test('a fixture rebuilt from a blank document one action at a time is the fixture (build_from_blank)',()=>{
- const STEPS=require('./cad_parametric_steps.cjs');
+ const STEPS=require('./lib/cad_parametric_steps.cjs');
  const names=Object.keys(CORPUS.fixtures).filter(n=>CORPUS.fixtures[n].version===5&&CORPUS.fixtures[n].commands.length&&!CORPUS.fixtures[n].conditions.length);
  for(const name of names){
   const target=fixture(name),built=pure(target,d=>F.rebuildFromBlank(d));
@@ -254,7 +254,7 @@ test('a sketch edit with an unknown key or a wrong type is refused, never droppe
  assert.deepEqual(refusal(()=>F.editSketch(doc,'sketch5',{add_points:1})),{code:'CAD_SCHEMA',path:'/commands/2',params:{key:'add_points'}});
  assert.deepEqual(refusal(()=>F.editSketch(doc,'sketch5',{plane:4})),{code:'CAD_SCHEMA',path:'/commands/2',params:{key:'plane'}});
  // M7's corpus step: remove_points is translated to `remove`, and p8 and its constraints go
- const STEPS=require('./cad_parametric_steps.cjs');
+ const STEPS=require('./lib/cad_parametric_steps.cjs');
  const before=doc.commands[2],next=STEPS.documentStep({D,F,K:S},CORPUS,{},doc,{op:'edit_sketch',sketch:'sketch5',remove_points:['p8']});
  const after=next.commands[2];
  assert.ok(before.points.some(p=>p.id==='p8')&&!after.points.some(p=>p.id==='p8'));
@@ -266,7 +266,7 @@ test('a sketch edit with an unknown key or a wrong type is refused, never droppe
 });
 
 test('every document step refuses a key it does not take',()=>{
- const STEPS=require('./cad_parametric_steps.cjs');
+ const STEPS=require('./lib/cad_parametric_steps.cjs');
  assert.deepEqual([...STEPS.DOCUMENT_STEPS].sort(),Object.keys(STEPS.STEP_KEYS).sort(),'each step has its key set');
  const doc=fixture('plate');
  // a misspelled key is an error, not a step that does nothing
@@ -279,7 +279,7 @@ test('every document step refuses a key it does not take',()=>{
 });
 
 test('a step names the command an earlier step added as {added_by_step: i}',async()=>{
- const STEPS=require('./cad_parametric_steps.cjs'),H=await import(root+'workspace-model3d.mjs');
+ const STEPS=require('./lib/cad_parametric_steps.cjs'),H=await import(root+'workspace-model3d.mjs');
  const steps=[{op:'add_sketch',like:'plate/sketch1'},{op:'add_feature',like:'plate/extrude2'},
   {op:'edit_feature',feature:{added_by_step:1},set:{depth:7}},{op:'delete_feature',feature:{added_by_step:1}}];
  let doc=D.blankCadDocument();const history=new H.Model3dHistory(doc),seen=[];
@@ -315,7 +315,7 @@ test('the document steps of every registered case tagged A run on the document f
  // A dry run of the corpus: the steps that change or check the document only, in order, with
  // every other step left out (they need the worker, change records or Studio). It shows that
  // what track A owns is in place for each case; it does not wire any case.
- const STEPS=require('./cad_parametric_steps.cjs');
+ const STEPS=require('./lib/cad_parametric_steps.cjs');
  const M=await import(root+'workspace-model3d-session.mjs'),K=S,H=await import(root+'workspace-model3d.mjs');
  const value=t=>typeof t==='number'?t:Function(`return ${String(t).replace(/pi\^2/g,'Math.PI**2').replace(/pi/g,'Math.PI')}`)();
  let cases=0,steps=0;const stops=[];
