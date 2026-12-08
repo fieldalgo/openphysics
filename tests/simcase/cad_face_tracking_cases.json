@@ -1177,11 +1177,11 @@
    "status": "wired",
    "needs_worker": true,
    "contract_dependent": true,
-   "title": "Sketching on XZ, YZ or an offset plane is saved, validated and refused by the worker; the last valid model is kept",
-   "expect_text": "Workplanes are saved and validated (contract section 4; YZ: x->+Y, y->+Z, normal +X; ZX: x->+Z, y->+X, normal +Y). Until the worker builds them, a non-XY plane is refused with CAD_PLANE_UNSUPPORTED and the last valid model is kept. (The clause for built planes is N3b.)",
+   "title": "Sketching on XZ, YZ or an offset plane is saved, validated and built by the worker; the XY model still replays",
+   "expect_text": "Workplanes are saved and validated (contract section 4; YZ: x->+Y, y->+Z, normal +X; ZX: x->+Z, y->+X, normal +Y). The worker builds each of them (version 5 contract section 4): the plate has the XY plate's volume and the bounding box of the XY plate mapped through the plane's frame, and the XY start still replays unchanged. (Reopening and unit changes of the built plates are N3b.)",
    "start": "plate",
    "steps": [
-    {"op": "workplane_scope", "planes": ["YZ", "ZX", {"origin": [0, 0, 7.5], "x_axis": [1, 0, 0], "normal": [0, 0, 1]}], "note": "each plane: the document validates, saves and reopens byte-identical, keeps its plane through mm -> in -> mm, and the worker refuses it with CAD_PLANE_UNSUPPORTED at /commands/0/plane while the XY start still replays"}
+    {"op": "workplane_scope", "planes": ["YZ", "ZX", {"origin": [0, 0, 7.5], "x_axis": [1, 0, 0], "normal": [0, 0, 1]}], "note": "each plane: the document validates, saves and reopens byte-identical, keeps its plane through mm -> in -> mm, and the worker builds the plate on it with the XY plate's volume and its bounding box mapped through the plane's frame, while the XY start still replays"}
    ],
    "expect": {"planes_checked": 3, "geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {}, "pending": []}
   },

@@ -152,7 +152,20 @@ function apply(doc,step,ctx){
     const text=S.writeModel3dSession(d);assert.equal(JSON.stringify(S.readModel3dSession(JSON.parse(text)).document),JSON.stringify(d),name);
     const back=D.changeCadUnit(D.changeCadUnit(d,'in'),'mm');
     assert.equal(back.commands.find(c=>c.op==='sketch').plane,name);assert.deepEqual(back.workplanes.map(w=>w.id),d.workplanes.map(w=>w.id));
-    const r=replay(d);assert.deepEqual([r.ok,r.code,r.path],[false,'CAD_PLANE_UNSUPPORTED','/commands/0/plane'],name);
+    // The plane's frame (contract v4 section 4, v5 section 4) maps the XY plate's sketch x, y
+    // and extrusion offset to world coordinates; the built plate fills the mapped box.
+    const frame=typeof plane==='object'?{o:plane.origin,x:plane.x_axis,n:plane.normal}
+     :{YZ:{o:[0,0,0],x:[0,1,0],n:[1,0,0]},ZX:{o:[0,0,0],x:[0,0,1],n:[0,1,0]}}[plane];
+    const y=[frame.n[1]*frame.x[2]-frame.n[2]*frame.x[1],frame.n[2]*frame.x[0]-frame.n[0]*frame.x[2],frame.n[0]*frame.x[1]-frame.n[1]*frame.x[0]];
+    const map=([u,v,w])=>[0,1,2].map(i=>frame.o[i]+u*frame.x[i]+v*y[i]+w*frame.n[i]);
+    const {min,max}=good.measure.bbox,corners=[];
+    for(const u of [min[0],max[0]])for(const v of [min[1],max[1]])for(const w of [min[2],max[2]])corners.push(map([u,v,w]));
+    const r=replay(d);assert.ok(r.ok,`${name}: ${r.refused}`);
+    assert.ok(Math.abs(r.measure.volume-good.measure.volume)<=1e-9*good.measure.volume,`${name} volume ${r.measure.volume}`);
+    for(const i of [0,1,2]){
+     assert.ok(Math.abs(r.measure.bbox.min[i]-Math.min(...corners.map(c=>c[i])))<=1e-9,`${name} bbox min ${r.measure.bbox.min}`);
+     assert.ok(Math.abs(r.measure.bbox.max[i]-Math.max(...corners.map(c=>c[i])))<=1e-9,`${name} bbox max ${r.measure.bbox.max}`);
+    }
     assert.deepEqual(replay(doc),good,'the last valid model is kept');
     ctx.planesChecked=(ctx.planesChecked??0)+1;
    }

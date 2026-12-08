@@ -201,7 +201,7 @@ Registered cases name what they wait for.
 |---|---|---|---|---|
 | N1 | wired | The plate written in metres | Save, reopen, replay | Identical reply after reopen. Every face matches the millimetre plate within 10⁻¹² relative. |
 | N2 | wired, *contract* (unit-change command) | O4's document | Each ordered pair of mm, cm, m and in, there and back (12). The runner compares vertices, face areas, centroids and the volume against the document in the first unit, with tolerance `unit_change_rel` × max(1, \|value\|), then checks O4's faces after mm → in → mm | Every replayed vertex, area and the volume within 10⁻¹² relative. Every condition and unresolved item is on the same face. One undo step, and undo restores byte-identical JSON. |
-| N3 | wired, *contract* (workplanes other than XY) | Plate on YZ, ZX and a workplane offset to z = 7.5 | Validate, reopen, mm → in → mm, replay | Workplanes are saved and validated. Until the worker builds them, a non-XY plane is refused with `CAD_PLANE_UNSUPPORTED` and the last valid model is kept. |
+| N3 | wired, *contract* (workplanes other than XY) | Plate on YZ, ZX and a workplane offset to z = 7.5 | Validate, reopen, mm → in → mm, replay | Workplanes are saved and validated. The worker builds each plate (version 5 contract section 4) with the XY plate's volume and its bounding box mapped through the plane's frame, and the XY model still replays. Until stage 3 this row expected `CAD_PLANE_UNSUPPORTED`. |
 | N3b | registered, *contract* (worker builds non-XY planes, stage 3) | As N3 | Replay, reopen, unit change | Once built, `start` stays the cap on the sketch plane and `end` the cap at plane + depth along the normal. Sides keep their lines. |
 
 ## Findings on main
