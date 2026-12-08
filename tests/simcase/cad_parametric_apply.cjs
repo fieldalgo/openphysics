@@ -214,6 +214,9 @@ function apply(doc,step,c,history){
   }
   return next;
  }
+  // V5 (track D): the stored lengths and angles of a version 5 document, by the contract's list
+  // (cad_document_v5.md section 3), each as [pointer, value]; independent of changeCadUnit
+ if(['expect_unit_scaled','expect_round_trip','unit_change_case'].includes(step.op))return unitStep(doc,step,c,history);
  // expect_command_ids: the IDs of the commands, in order (a deleted feature takes its sketch along)
  if(step.op==='expect_command_ids'){assert.deepEqual(doc.commands.map(x=>x.id),step.ids);return doc;}
  // undo_redo_all (track D): every step before it was one history entry; Undo walks back through every
@@ -484,6 +487,69 @@ async function dragStep(doc,s,history){
  }
 }
 const DRAG_STEPS=new Set(['drag_face','drag_escape','drag_refused']);
+
+/** Lengths and angles of a version 5 document by contract section 3: {lengths: [[ptr, v]], angles: [[ptr, v]]}. */
+function storedMeasures(doc){
+ const lengths=[],angles=[];
+ doc.workplanes.forEach((w,i)=>{
+  if(w.origin)w.origin.forEach((v,j)=>lengths.push([`/workplanes/${i}/origin/${j}`,v]));
+  if(typeof w.offset==='number')lengths.push([`/workplanes/${i}/offset`,w.offset]);
+ });
+ doc.commands.forEach((c,i)=>{
+  const at=`/commands/${i}`;
+  if(c.op==='sketch'){
+   c.points.forEach((p,j)=>p.xy.forEach((v,k)=>lengths.push([`${at}/points/${j}/xy/${k}`,v])));
+   (c.circles??[]).forEach((x,j)=>lengths.push([`${at}/circles/${j}/r`,x.r]));
+   c.constraints.forEach((r,j)=>{
+    if(['length','coordinate','distance','radius','diameter'].includes(r.kind))lengths.push([`${at}/constraints/${j}/value`,r.value]);
+    if(r.kind==='angle')angles.push([`${at}/constraints/${j}/value`,r.value]);
+   });
+  }
+  if(c.op==='extrude')lengths.push([`${at}/depth`,c.depth]);
+  if(c.op==='hole'){lengths.push([`${at}/diameter`,c.diameter]);if(typeof c.depth==='number')lengths.push([`${at}/depth`,c.depth]);}
+  if(c.op==='revolve')angles.push([`${at}/angle`,c.angle]);
+ });
+ return {lengths,angles};
+}
+const ulps=(a,b)=>Math.abs(a-b)/Math.max(Number.MIN_VALUE,Number.EPSILON*Math.max(Math.abs(a),Math.abs(b)));
+
+/** One unit change checked against the document before it: every length times the exact ratio, angles as they were. */
+function checkScaled(before,after){
+ assert.notEqual(before.unit,after.unit,'a unit change');
+ const k=K.CAD_UNITS[before.unit]/K.CAD_UNITS[after.unit],b=storedMeasures(before),a=storedMeasures(after);
+ assert.deepEqual(a.lengths.map(x=>x[0]),b.lengths.map(x=>x[0]),'the same length fields');
+ assert.ok(b.lengths.length>0,'the document has lengths');
+ b.lengths.forEach(([ptr,v],i)=>{const got=a.lengths[i][1],want=v*k;
+  assert.ok(want===got||ulps(got,want)<=2,`${ptr}: ${v} ${before.unit} → ${got} ${after.unit}, expected ${want}`);});
+ assert.deepEqual(a.angles,b.angles,'angles are unchanged');
+ return b.lengths.length;
+}
+
+/** After a round trip of units: every length back to the reference document's within unit_change_rel. */
+function checkRoundTrip(doc,reference){
+ assert.equal(doc.unit,reference.unit);
+ const a=storedMeasures(doc),b=storedMeasures(reference),rel=CORPUS.tolerances.unit_change_rel;
+ b.lengths.forEach(([ptr,v],i)=>assert.ok(Math.abs(a.lengths[i][1]-v)<=rel*Math.max(1,Math.abs(v)),`${ptr}: ${a.lengths[i][1]} vs ${v}`));
+ assert.deepEqual(a.angles,b.angles);
+}
+
+function unitStep(doc,step,c,history){
+ if(step.op==='expect_unit_scaled'){checkScaled(JSON.parse(history.items[history.at-1]),doc);return doc;}
+ if(step.op==='expect_round_trip'){checkRoundTrip(doc,CORPUS.fixtures[step.with]);return doc;}
+ // unit_change_case: the same checks on another fixture: its geometry, each unit change one undo step
+ // scaling every length exactly, the round trip within unit_change_rel and the geometry again
+ const start=fixture(step.fixture),h=new H.Model3dHistory(start,undefined,C.OPEN_LABEL);
+ checkGeometry(start,step.geometry);
+ let d=start;
+ for(const unit of step.units){
+  const next=D.changeCadUnit(d,unit);checkScaled(d,next);
+  const length=h.length;assert.ok(h.record(next));assert.equal(h.length,length+1,'one undo step');
+  assert.equal(JSON.stringify(h.undo()),JSON.stringify(d));assert.equal(JSON.stringify(h.redo()),JSON.stringify(next));
+  d=next;
+ }
+ checkRoundTrip(d,start);checkGeometry(d,step.geometry);
+ return doc;
+}
 
 /**
  * G10 (track D): lines drawn with the sketcher's own snap and edit functions (snapPoint, axisSnap,
