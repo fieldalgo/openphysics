@@ -57,6 +57,14 @@ function checkGeometry(doc,name){
  const rel=planar?TOL.planar_area_rel:TOL.curved_area_rel,abs=planar?TOL.planar_centroid_abs_mm:TOL.curved_centroid_abs_mm;
  assert.ok(near(volume,value(expected.volume_mm3),planar?TOL.planar_volume_rel:TOL.curved_volume_rel),
   `${name} volume ${volume} vs ${expected.volume_mm3}`);
+ // The body structure as the corpus states it: each listed body with its volume, else one body.
+ const vrel=planar?TOL.planar_volume_rel:TOL.curved_volume_rel;
+ if(expected.bodies){
+  assert.deepEqual(reply.bodies.map(b=>b.id).sort(),Object.keys(expected.bodies).sort(),`${name} bodies`);
+  for(const b of reply.bodies)assert.ok(near(b.measure.volume,value(expected.bodies[b.id]),vrel),
+   `${name} ${b.id} volume ${b.measure.volume} vs ${expected.bodies[b.id]}`);
+ }
+ else assert.equal(reply.bodies.length,1,`${name} is one body`);
  assert.equal(table.length,faces.length,`${name} face count`);
  const used=new Set();
  for(const f of table){
