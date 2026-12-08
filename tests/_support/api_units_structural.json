@@ -125,6 +125,8 @@
     {"name": "conductor_node_ids", "category": "mapping of tags", "source": "M1 2.9"},
     {"name": "physical", "category": "mapping of tags", "source": "M2 1.9, 3.4", "scope": ["galerkin.gmsh"], "note": "physical group tags by name"},
     {"name": "strict", "category": "flag", "source": "seed"},
+    {"name": "result", "category": "object", "source": "2D fracture (crack_tip_integrals)", "scope": ["galerkin.fracture"], "note": "the solve_elasticity result post-processed at a crack tip", "reviewer_note": "galerkin.fracture (2026-12-08): a solver result object carries its own fields and units; the name has no unit."},
+    {"name": "loads_checked", "category": "flag", "source": "2D fracture (CrackTipResult)", "scope": ["galerkin.fracture"], "note": "whether a load definition was given, so body force and crack-face traction inside r_out were checked", "reviewer_note": "galerkin.fracture (2026-12-08): a field of CrackTipResult saying what was checked; a flag, not a quantity."},
     {"name": "include_longitudinal", "category": "flag", "source": "seed"},
     {"name": "live", "category": "flag", "source": "seed"},
     {"name": "linear_temperature", "category": "flag", "source": "M3 1.2 thermoelastic_traction"},

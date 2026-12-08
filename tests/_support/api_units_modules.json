@@ -19,6 +19,7 @@
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",
+      "galerkin.fracture",
       "galerkin.elasticity3d",
       "galerkin.section_convergence3d",
       "galerkin.structural_harmonic3d",
