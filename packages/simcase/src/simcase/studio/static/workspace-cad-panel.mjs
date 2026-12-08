@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
-import {mountFeatureTree,TREE_OPERATIONS,treeLabels} from './workspace-cad-tree.mjs';
+import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
 import {mountSketcher} from './workspace-cad-sketcher.mjs';
 import {faceHostRefusal} from './workspace-cad-plane.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
@@ -16,8 +16,9 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 
-/** The panel of a CAD document. ops: the feature tree's document operations (track A's when landed). */
-export function createCadPanel({ops=TREE_OPERATIONS}={}){
+/** The panel of a CAD document. ops: the feature tree's document operations (track A's
+ * workspace-cad-features.mjs); without them the version 5 tree is read-only. */
+export function createCadPanel({ops=null}={}){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
  // version 5: the sketch shown in the sketcher (with its tool state) and a pending pick of a face to sketch on
@@ -159,7 +160,7 @@ export function createCadPanel({ops=TREE_OPERATIONS}={}){
    }};
    ctx.render();
   };
-  mountFeatureTree(tree,doc,reply,{word,apply,ops,openSketch,selected:sketching.open,refusal,startFacePick,facePick:!!facePick});
+  mountFeatureTree(tree,doc,reply,{word,apply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick});
   if(reply){
    // one unit change is one edit: it replays, then becomes one history entry
    const unitLabel=document.createElement('label'),unit=document.createElement('select');

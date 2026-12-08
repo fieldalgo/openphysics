@@ -63,8 +63,8 @@ export function cadPull({document:doc,reply,word},picked){
 // its depth; a side of a sketch line edits the one length that sets that line's offset (the
 // version 4 rectangle drag); every other face is refused with the dimension to edit instead.
 
-/** The face entries of a reply in display order (protocol 4 lists them per body). */
-export const replyFaces=reply=>reply?.face_table??(reply?.bodies??[]).flatMap(b=>b.face_table??[]);
+/** Every face entry of a protocol 4 reply: bodies[].face_table is the only face table (section 7). */
+export const replyFaces=reply=>(reply?.bodies??[]).flatMap(b=>b.face_table??[]);
 
 /** A drag refusal: params name the face and the dimensions to edit instead ([{owner, id}]). */
 export class CadDragRefusal extends Error{
@@ -140,11 +140,12 @@ export function dragRefusalText({face,instead,why}){
 /** Start a version 5 face drag: {normal, label, update(delta mm)} as bindProjectedPull expects. */
 export function cadPull5({document:doc,reply,word},picked){
  // the display face carries its reference as its first name, as the condition editor reads it
- const reference=picked.names?.[0]??replyFaces(reply)[picked.id]?.reference??null,entry={reference};
+ // a display face names its reference first; the protocol 4 pick (body k, owners[t]) replaces this with track C
+ const reference=picked.names?.[0]??null;
  let target;
  try{target=faceDragTarget(doc,reference);}
  catch(e){if(e instanceof CadDragRefusal){const t=dragRefusalText(e.params);const err=new Error(word(t.en,t.ko));err.code=e.code;err.params=e.params;throw err;}throw e;}
- const k=CAD_UNITS[doc.unit],frame=faceFrame(doc,entry.reference,reply);
+ const k=CAD_UNITS[doc.unit],frame=faceFrame(doc,reference,reply);
  const initial=(target.kind==='depth'?target.feature.depth:target.rule.value)*k;
  const label=target.kind==='depth'?`${target.feature.id} ${word('depth','깊이')}`:`${target.sketch.id} ${target.rule.id}`;
  return {normal:frame.normal,label,update(delta){

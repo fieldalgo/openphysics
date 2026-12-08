@@ -78,21 +78,21 @@ export class CadPlaneError extends Error{
  constructor(code,message,params={}){super(message);this.name='CadPlaneError';this.code=code;this.params=params;}
 }
 
-/** The solved points of sketch `id` in document units: the reply's when it has them, else the stored ones. */
+/** The solved points of sketch `id` in document units: the reply's points_mm (one object keyed by point
+ * ID, contract section 7) where it has them, else the stored positions. */
 export function sketchPoints(doc,reply,id){
  const k=CAD_UNITS[doc.unit],sketch=doc.commands.find(c=>c.op==='sketch'&&c.id===id),out=new Map();
- for(const p of sketch?.points??[])out.set(p.id,p.xy);
- const report=sketchReport(reply,id),solved=report?.points_mm??(reply?.points_mm&&doc.commands.filter(c=>c.op==='sketch').length===1?reply.points_mm:null);
- for(const [pid,[x,y]] of Object.entries(solved??{}))out.set(pid,[x/k,y/k]);
+ for(const p of sketch?.points??[]){
+  const solved=reply?.points_mm?.[p.id];
+  out.set(p.id,solved?[solved[0]/k,solved[1]/k]:p.xy);
+ }
  return out;
 }
 
-/** One sketch's entry of a reply's `sketches` (a list of {sketch|id, ...} or an object keyed by sketch). */
+/** One sketch's diagnostics from a reply's `sketches`, an object keyed by sketch ID (section 7), or null. */
 export function sketchReport(reply,id){
- const all=reply?.sketches;
- if(Array.isArray(all))return all.find(s=>(s.sketch??s.id)===id)??null;
- if(all&&typeof all==='object'){const s=all[id];return s?{sketch:id,...s}:null;}
- return null;
+ const s=reply?.sketches?.[id];
+ return s?{sketch:id,...s}:null;
 }
 
 /** The frame of plane `name` (a built-in plane or a workplane ID) in millimetres. */
