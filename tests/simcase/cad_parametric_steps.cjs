@@ -13,6 +13,16 @@ const DOCUMENT_STEPS=new Set(['build_from_blank','edit_dimensions','edit_feature
  'add_sketch','add_feature','edit_sketch','change_plane','unit_change','unit_round_trip','expect_document_values','undo_redo_last']);
 // save_reopen is track B's runner step (studio_cad_parametric.cjs); it is not made twice.
 
+/**
+ * The keys each document step accepts besides `op` (and the descriptive `note`). Any other key is an
+ * error, so a misspelled key is never ignored silently.
+ */
+const KINDS=['points','lines','arcs','circles','constraints'];
+const STEP_KEYS={build_from_blank:[],edit_dimensions:['values'],edit_feature:['feature','set'],add_commands:['commands'],
+ move_feature:['feature','to'],delete_feature:['feature'],add_sketch:['like','on_face','offset'],add_feature:['like'],
+ edit_sketch:['sketch','plane',...KINDS.flatMap(k=>['add_'+k,'remove_'+k])],change_plane:['sketch','plane'],
+ unit_change:['unit'],unit_round_trip:['units'],expect_document_values:['values'],undo_redo_last:[]};
+
 /** The integer suffix of an ID, as next_id counts it (version 4 contract section 2). */
 const suffix=id=>{const m=/(\d+)$/.exec(id),k=m?Number(m[1]):0;return k<Number.MAX_SAFE_INTEGER?k:0;};
 /** Every entity ID of a document, as the reader counts them. */
@@ -43,6 +53,8 @@ const at=(doc,pointer)=>pointer.split('/').slice(1).reduce((o,k)=>o?.[k.replaceA
  */
 function documentStep(m,corpus,{start,value,history},doc,step){
  const {D,F,K,M}=m;
+ for(const key of Object.keys(step))
+  if(key!=='op'&&key!=='note'&&!STEP_KEYS[step.op]?.includes(key))throw new Error(`${step.op} has no key ${JSON.stringify(key)}`);
  const like=ref=>{const [name,id]=ref.split('/');const c=corpus.fixtures[name].commands.find(x=>x.id===id);assert.ok(c,'unknown command '+ref);return structuredClone(c);};
  switch(step.op){
   case 'build_from_blank':{
@@ -111,4 +123,4 @@ function documentStep(m,corpus,{start,value,history},doc,step){
  }
 }
 
-module.exports={DOCUMENT_STEPS,documentStep,nextIdIsFresh};
+module.exports={DOCUMENT_STEPS,STEP_KEYS,documentStep,nextIdIsFresh};
