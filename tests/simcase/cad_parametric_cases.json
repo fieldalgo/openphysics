@@ -6022,9 +6022,10 @@
   {
    "id": "Z1",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "No condition anywhere in this corpus ends up on a face the transfer rule does not give it",
+   "steps": [{"op": "misplaced_total"}],
    "expect": {"misplaced": 0},
    "expect_text": "Summed over every check_conditions step of every case, the number of conditions on a face that the change record and the version 4 transfer rule do not assign is zero. A refusal or an unresolved item is acceptable; a silent move is not."
   },
