@@ -561,6 +561,16 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `값이 허용 범위를 벗어났습니다${where[1]}. 길이는 0.00001~1,000,000 mm, 회전 각도는 0 초과 360 이하, 각도 구속은 0 초과 180 미만입니다.`);
     case 'CAD_ID_UNKNOWN':
       return pair(`An entry refers to an ID that does not exist${where[0]}.`, `없는 ID를 참조합니다${where[1]}.`);
+    case 'CAD_ID_INVALID':
+      return pair(`An ID is not valid${where[0]}: 1 to 64 characters from A–Z, a–z, 0–9, _, . and -.`, `ID가 올바르지 않습니다${where[1]}. A–Z, a–z, 0–9, _, ., - 중 1~64자여야 합니다.`);
+    case 'CAD_ID_DUPLICATE':
+      return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
+    case 'CAD_SCHEMA':
+      return pair(`The CAD document has an unknown, missing or wrongly typed entry${where[0]}.`, `CAD 문서에 모르는 항목, 빠진 항목 또는 형식이 틀린 항목이 있습니다${where[1]}.`);
+    case 'CAD_UNIT':
+      return pair('The length unit must be mm, cm, m or in.', '길이 단위는 mm, cm, m, in 중 하나여야 합니다.');
+    case 'CAD_VERSION':
+      return pair('This CAD document version is not supported.', '지원하지 않는 CAD 문서 버전입니다.', false);
     case 'CAD_VERSION_NEWER':
       return pair('This CAD document was written by a newer Studio. Open it in a newer Studio.', '더 새로운 Studio에서 저장한 CAD 문서입니다. 새 Studio에서 여세요.', false);
     default:
