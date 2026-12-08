@@ -196,8 +196,11 @@ SI 절점·연결·영역·경계 태그와 정상·과도 해석 필드가 동�
 `radiation`, `natural_convection`(기본값 채움)과 `outward_radiative_heat_rate_per_depth`,
 `outward_natural_convective_heat_rate_per_depth`(W/m. 축대칭 경로에서는 `outward_radiative_heat_rate`,
 `outward_natural_convective_heat_rate`, 한 바퀴 전체의 W)를 열수지 값과 (N,) NPZ 배열로 담습니다. 열수지는 둘을 셉니다.
-키가 없는 문서는 v2 그대로입니다. `export_fields`와 Studio 열 경로는 아직 v3 배치를 받지 않습니다. export는
-지원하지 않는 배치로 거부하고, Studio는 문서를 푼 뒤 `invalid_result`를 알립니다.
+키가 없는 문서는 v2 그대로입니다. Studio 열 경로는 이런 문서를 job 전에 이름을 밝혀 거부합니다(`physics.<name>.radiation`이나
+`.natural_convection`에서 `invalid_document`, validate는 200·`ok: false`, run은 400): `Studio does not yet show
+radiation or natural convection in steady heat results; run this document with simcase`. 빈 객체는 받습니다.
+`export_fields`는 배치를 이름을 밝혀 거부합니다: `layout '<layout>' holds radiation and natural convection heat
+rates; its VTU export is not supported yet: read them from fields.npz`.
 
 ## 이름 붙은 경계
 

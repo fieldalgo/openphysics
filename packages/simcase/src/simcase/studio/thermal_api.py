@@ -192,6 +192,22 @@ def _counter(value, name):
     return value
 
 
+#: the refusal of a steady document with radiation or natural convection (no Studio payload yet)
+NONLINEAR_REFUSAL = ("Studio does not yet show radiation or natural convection in steady heat results; run this "
+                     "document with simcase")
+
+
+def refuse_nonlinear(view, for_run):
+    """Refuse a read steady heat document with a nonempty ``radiation`` or ``natural_convection`` key
+    (``invalid_document`` at the key, 200 for validate and 400 for run, as the axisymmetric refusal of the
+    region route): its result pair has no Studio payload yet. An empty object is the same as no key."""
+    name, p = next(iter(view["physics"].items()))
+    for key in ("radiation", "natural_convection"):
+        if p.get(key):
+            raise ThermalAPIError("invalid_document", NONLINEAR_REFUSAL, 400 if for_run else 200,
+                                  path=f"physics.{name}.{key}")
+
+
 def _preflight(doc, limits):
     if not isinstance(doc, dict):
         raise ThermalAPIError("invalid_envelope", "doc must be an object", path="doc")
@@ -290,6 +306,8 @@ async def read_request(request, limits, *, for_run, preflight=None, runtime_chec
         except (DocumentError, ValueError, TypeError, OverflowError) as exc:
             raise ThermalAPIError("invalid_document", reply_text(exc, "thermal document"),
                                   400 if for_run else 200) from exc
+        if preflight is None:   # the steady thermal routes (the Joule route reads its own kind)
+            refuse_nonlinear(view, for_run)
         return ThermalInput(doc, **tags)
     except ThermalAPIError as exc:
         exc.tags = dict(tags)

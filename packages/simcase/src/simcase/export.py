@@ -35,6 +35,10 @@ Supported layouts:
   arrays and FieldData block, plus the static integer cell data
   ``triangle_regions`` (no unit). An axisymmetric result has (r, z) points and
   full-revolution rates without ``_per_depth`` (W, J)
+- the steady heat layouts with radiation and natural convection rates (``NONLINEAR_HEAT_LAYOUTS``:
+  ``thermal2d-p1-node-cell-boundary-v4``, ``thermal2d-p1-node-cell-regions-v3`` and
+  ``thermal-axisymmetric-p1-node-cell-regions-v3``) are refused by name: their VTU export is not
+  supported yet; read the rates from fields.npz
 - every layout saved before the units and naming batch (``RETIRED_LAYOUTS``: heat,
   electric, Joule, mechanics, waveguide modes and the cavity) is refused by name:
   re-create the document in format 0.3
@@ -121,6 +125,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 __all__ = ["export_fields", "export_time_series", "export_sweep", "SUPPORTED_LAYOUTS", "RETIRED_LAYOUTS",
+           "NONLINEAR_HEAT_LAYOUTS",
            "inject_field_data", "read_field_data"]
 
 #: layout identifiers of results saved before the units and naming batch, each mapped to the
@@ -168,6 +173,10 @@ _JOULE_TEMPERATURE_REGIONS = "electric-joule2d-temperature-p1-node-cell-regions-
 _ELECTRIC_LAYOUTS = (_ELECTRIC_JOULE, _ELECTRIC_REGIONS, _JOULE_REGIONS, _JOULE_TEMPERATURE_REGIONS)
 _MODES = "em-modes2d-p1-node-centroid-v2"
 _MODES_SUBSPACE = "em-modes2d-subspace-raw-v2"
+#: steady heat layouts with radiation and natural convection rates (simcase.thermal_nonlinear): refused by
+#: name, their VTU export is not supported yet
+NONLINEAR_HEAT_LAYOUTS = ("thermal2d-p1-node-cell-boundary-v4", "thermal2d-p1-node-cell-regions-v3",
+                          "thermal-axisymmetric-p1-node-cell-regions-v3")
 # mechanics (format 0.3): arrays under registry names, SI, with VTU unit metadata
 _MECHANICS = "mechanics2d-p1-v2"
 _THERMOELASTIC = "thermoelastic2d-p1-v2"
@@ -546,6 +555,9 @@ def _layout(data):
     if layout in RETIRED_LAYOUTS:
         raise ValueError(f"saved before the units and naming batch (layout {layout}); re-create the document in "
                          "format 0.3 and run it")
+    if layout in NONLINEAR_HEAT_LAYOUTS:
+        raise ValueError(f"layout {layout!r} holds radiation and natural convection heat rates; its VTU export is "
+                         "not supported yet: read them from fields.npz")
     return layout
 
 
