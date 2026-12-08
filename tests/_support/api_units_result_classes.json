@@ -39,6 +39,7 @@
     {"module": "galerkin.laplace_open_box", "class": "OpenRectangleEdgesResult", "reason": "returned by galerkin.panel_electrostatics.solve_open_rectangle_edges (re-exported there)"},
     {"module": "galerkin.temperature_joule_heating", "class": "JouleIteration", "reason": "one iteration record of solve_temperature_joule_heat's history"},
     {"module": "galerkin.elasticity", "class": "ElasticityResult", "reason": "returned by solve_elasticity"},
+    {"module": "galerkin.fracture", "class": "CrackTipResult", "reason": "returned by crack_tip_integrals"},
     {"module": "galerkin.structural_harmonic3d", "class": "StructuralHarmonic3DResult", "reason": "returned by solve_structural_harmonic_3d"},
     {"module": "galerkin.structural_transient3d", "class": "StructuralTransient3DResult", "reason": "returned by solve_structural_transient_3d"},
     {"module": "galerkin.structural_modes3d", "class": "StructuralModes3DResult", "reason": "returned by solve_structural_modes_3d"},
