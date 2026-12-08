@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  92 cases are wired (89 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  93 cases are wired (90 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -341,7 +341,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | V2 | wired | Version 4 plate with cap temperatures opened | Exactly the hand-written version 5 document. |
 | V3 | wired | Every version 5 fixture saved after reopening | Byte-identical. |
 | V4 | wired | Slot, union, hole pair and cap sketch reopened | Same commands, constraints, diagnostics and measures. |
-| V5 | registered (A, C, D) | mm → in → mm on a revolve with a cap sketch | Lengths × 1/25.4 exactly, angles unchanged; geometry within 10⁻¹². |
+| V5 | wired | mm → in → mm on a revolve with a cap sketch | Lengths × 1/25.4 exactly, angles unchanged; geometry within 10⁻¹². |
 | V6 | wired | Saved version 4 heat run in a version 5 project | Embedded document stays version 4. |
 | V7 | wired | Under-constrained sketch reopened | Same diagnostics as G1. |
 
