@@ -51,9 +51,14 @@ export function isCadHeatRecord(r){
     ||!Array.isArray(surf.regions)||!surf.regions.length||surf.regions[0]?.name!==f.region_names[0]
     ||!Number.isFinite(surf.temperature_min?.value)||!Number.isFinite(surf.temperature_max?.value))return false;
  const n=surf.counts?.vertices,t=surf.counts?.triangles;
+ // A face with a reference has one name and its boundary triangles; a face without one (a merged
+ // face or a piece of a split face, cad_document_v5.md section 10) has no name and no entry: its
+ // internal tag is never written. Every boundary entry belongs to a named face.
+ const named=surf.faces.flatMap(face=>Array.isArray(face?.names)?face.names:[]);
  return count(n)&&count(t)&&n<=m.nodes&&packed(surf.positions,n*12)&&packed(surf.temperature,n*4)
     &&packed(surf.indices,t*12)&&packed(surf.triangle_faces,t*4)
-    &&surf.faces.every((face,i)=>face?.id===i&&Array.isArray(face.names)&&face.names.length===1
+    &&new Set(named).size===named.length&&Object.keys(f.boundary_faces).every(k=>named.includes(k))
+    &&surf.faces.every((face,i)=>face?.id===i&&Array.isArray(face.names)&&face.names.length<=1
        &&Array.isArray(face.minus)&&Array.isArray(face.plus)&&count(face.triangle_count)
-       &&packed(f.boundary_faces[face.names[0]],face.triangle_count*12));
+       &&(face.names.length===0||typeof face.names[0]==='string'&&packed(f.boundary_faces[face.names[0]],face.triangle_count*12)));
 }
