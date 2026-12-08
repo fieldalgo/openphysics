@@ -196,8 +196,26 @@ The discrete energy is `1/2 A^T K0 A + sum_e V_e [w(B_e) - nu0_e |B_e|^2 / 2] - 
 axisymmetry only the correction is a one-point rule. A linear curve reproduces the linear solver
 exactly. Newton's method minimises this energy with the tangent
 `nu I + (dH/dB - nu) b b^T` (`b = B/|B|`) and an Armijo line search, starting from the linear solve
-with `nu0`. It stops at the first iterate whose free residual (over the load scale) and Newton
-correction (over the largest `|A|`) are both at most `1e-10`. The quadratic energy is summed element
+with `nu0`. It stops at the first iterate whose free residual is within the rounding floor, or whose
+free residual (over the load scale) and Newton correction (over the largest `|A|`) are both at most
+`1e-10`. The rounding floor is `|r_i| <= 8 eps s_i` on every free row, `s_i` the sum of the absolute
+terms the residual adds up there (`sum_j |K0_ij||A_j|`, the element contributions of the nonlinear
+force, the load). This floor stop is a behaviour change: it does not look at the correction, which
+near the floor is rounding noise; the residual it accepts is also at most `1e-10` over the load scale
+(asserted). Near the floor the line search also takes a full step whose energy change is within
+`eps` times the sum of the absolute terms of the energy, but only when that step lands within the
+rounding floor.
+
+The floor stop was registered before the code with `c = 8`, injection tests and a holdout of four
+light cases. Results: iterates perturbed to `10` and `100` times the floor are refused by the stop
+and by the line-search extension in all five cases; every existing solve is bit for bit unchanged
+(176 solves). The holdout misses: two of four cases stop by the `1e-10` criteria one Newton step
+before the floor (floor ratios `244` and `744`), and on two the solve from half the linear start
+differs by `7.6e-11` and `1.9e-10` in energy (registered `1e-11`); the light N1 and N3 cases miss
+the last-two-residuals ratio and N2 the different-start linkage (`2.8e-10`). These misses are
+asserted as registered in a separate test file. Limitation: on a straight polygonal boundary the
+P2 accuracy is bound by the geometry error of the polygon (a straight-edged coax at `b = 3.5 mm`:
+P2 only 2.9 to 4.4 times more accurate than P1; with curved edges 600 to 800 times). The quadratic energy is summed element
 by element from the gradients: on strongly stretched cells the assembled form `A^T K A` loses
 digits.
 
