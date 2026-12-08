@@ -275,7 +275,7 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | R12 | 등록됨 (B) | 원기둥 옆면 위 작업 평면 | CAD_PLANE_FACE. |
 | R13 | 연결됨 | 멀리 떨어진 도구와 불리언: 빼기와 합치기 | CAD_BOOLEAN apart, 이어서 disconnected. |
 | R14 | 등록됨 (A, B) | 충돌 스케치 돌출 | G4 진단을 담은 CAD_SKETCH_CONSTRAINTS. |
-| R15 | 등록됨 (D) | Studio 패널에서의 모든 거부 | 선택, 기록, 문서 그대로. 두 언어로 메시지. |
+| R15 | 연결됨 | Studio 패널에서의 모든 거부 | 선택, 기록, 문서 그대로. 두 언어로 메시지(R1–R14, R16–R18의 거부 24건을 runCadEdit 또는 형상 목록으로). |
 | R16 | 연결됨 | boolean7이 body6을 소비한 뒤 body6에 결합 | /commands/6에서 CAD_FEATURE_ORDER, params {body6, boolean7}. 합집합은 그대로. |
 | R17 | 연결됨 | 소비된 body6을 도구로 쓰는 이후 불리언 | /commands/5에서 CAD_FEATURE_ORDER, params {body6, boolean7}. |
 | R18 | 연결됨 | 불리언 도구가 비었거나 자기 몸체이거나 중복 | 각각 /commands/4/tools에서 CAD_SCHEMA. |

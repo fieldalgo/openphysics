@@ -11,12 +11,10 @@
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
 import {isCadDocument} from './workspace-cad-document.mjs';
-import {OPEN_LABEL,applyCadEdit,checkCadAt} from './workspace-cad-history.mjs';
+import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
 import * as cadFeatures from './workspace-cad-features.mjs';
-import {treeOperations,movesGeometry} from './workspace-cad-tree.mjs';
-import {transferThroughEdit} from './workspace-cad-changes.mjs';
-import {CAD_REPLAY} from './workspace-cad-document.mjs';
+import {treeOperations,runCadEdit} from './workspace-cad-tree.mjs';
 import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {mountSketch,newSketch} from './workspace-sketch-plane.mjs';
 import {bindFacePull} from './workspace-sketch-drag.mjs';
@@ -73,19 +71,11 @@ export function createModel3dView(ctx){
  async function checkCad(candidate,edit=false,label=null){
   const id=++request,h=history,current=()=>request===id&&history===h;
   checking=true;cadMessage='';cadCode=null;cadRefused=null;ctx.onHistory();if(shown&&cadResult)ctx.render();
-  // A version 5 edit that changes the geometry carries the conditions across first, on the one path
-  // changeRecord → applyChangeRecord (contract v5 section 9): the edit replays without conditions and
-  // the transferred document is what is replayed again and recorded.
-  if(edit&&candidate.version>=5&&movesGeometry(doc,candidate)){
-   const moved=await transferThroughEdit(doc,cadResult,candidate,d=>ctx.request(CAD_REPLAY,{doc:d}));
-   if(!current())return;
-   if(!moved.ok){
-    cadMessage=moved.refused??'';cadCode=moved.code;cadRefused={code:moved.code,params:moved.params??{},path:moved.path??null};
-    checking=false;ctx.onHistory();if(shown)ctx.render();return;
-   }
-   candidate=moved.doc;
-  }
-  const answer=edit?await applyCadEdit(h,ctx.request,candidate,{label,current}):await checkCadAt(h,ctx.request,{current});
+  // An edit goes through Studio's one entry point (runCadEdit): a version 5 edit that moves geometry
+  // carries the conditions across first, then the transferred document is replayed and recorded.
+  const answer=edit?await runCadEdit({history:h,doc,reply:cadResult,request:ctx.request,label,current},candidate)
+   :await checkCadAt(h,ctx.request,{current});
+  if(edit&&answer.doc)candidate=answer.doc;
   if(answer.status==='stale')return;
   if(answer.ok){
    if(edit){

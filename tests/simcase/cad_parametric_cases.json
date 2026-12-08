@@ -5251,9 +5251,10 @@
   {
    "id": "R15",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "The selection survives every refusal in Studio",
+   "steps": [{"op": "studio_refusals", "cases": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R10b", "R11", "R12", "R13", "R14", "R16", "R17", "R18"]}],
    "expect_text": "With a face selected, each of R1-R14 and R16-R18 done through the Studio panel leaves the selection, the history length and the document text unchanged, keeps the last valid model on screen and shows the refusal in English and Korean."
   },
   {
