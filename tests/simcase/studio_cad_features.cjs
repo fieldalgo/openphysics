@@ -332,6 +332,6 @@ test('the document steps of every registered case tagged A run on the document f
   }
   if(ran)cases++;steps+=ran;
  }
- assert.deepEqual(stops,['U1 edit_sketch: edit_sketch add_points by count is driven by Studio (track D)']);
- assert.deepEqual([cases,steps],[1,6],'cases and document steps run');   // F6 and V5 are wired (track D)
+ assert.deepEqual(stops,[]);
+ assert.deepEqual([cases,steps],[0,0],'cases and document steps run');   // F6, V5 and U1 are wired (track D): none is left
 });
