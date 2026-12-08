@@ -144,6 +144,9 @@ pub struct Condition {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unresolved {
+    /// Read so that the document schema accepts it (deny_unknown_fields); the worker checks the
+    /// candidates only.
+    #[allow(dead_code)]
     pub face: String,
     #[allow(dead_code)]
     pub reason: String,
