@@ -66,6 +66,80 @@ CASES = {"D1 b1 n4": lambda: _duct(4, 1.0), "D1 b1 n8": lambda: _duct(8, 1.0),
          "E1": _e1, "E2": _e2}
 
 
+# -- checks of the preconditioner before the gates (registered amendment) ---------------------------------------------
+
+def _stiffness_block():
+    from galerkin import _stokes3d_adapter as adapter
+    quad = QuadraticMesh3D(cases.cube(4))
+    gradients, volumes = adapter.geometry(quad.linear_mesh)
+    _, deriv = adapter.tet10_basis(stokes3d._GAUSS2)
+    S = iterative.scalar_stiffness(quad, gradients, volumes, np.ones(len(volumes)), deriv)
+    held = np.unique(np.concatenate([quad.tagged_faces[t] for t in cases.MANUFACTURED_WALLS]))
+    free = np.setdiff1d(np.arange(quad.num_nodes), held)
+    return S[free][:, free].tocsc()
+
+
+def _dense_preconditioner(factor, size):
+    """P_v as a dense matrix: Q^T L D L^T Q."""
+    L = factor.lower.toarray()
+    inner = L @ np.diag(factor.diagonal) @ L.T
+    out = np.empty((size, size))
+    out[np.ix_(factor.order, factor.order)] = inner
+    return out
+
+
+def test_convention_reproduces_s_without_dropping():
+    # (a) drop_tol = 0 on a small SPD matrix: Q^T L D L^T Q equals S to 1e-12 (permutation and scaling conventions).
+    rng = np.random.default_rng(0)
+    B = sp.random(80, 80, density=0.06, random_state=1)
+    S = (B @ B.T + 8.0*sp.eye(80)).tocsc()
+    saved = iterative.DROP_TOLERANCE
+    iterative.DROP_TOLERANCE = 0.0
+    try:
+        factor = iterative._SymmetricILU(S)
+    finally:
+        iterative.DROP_TOLERANCE = saved
+    P = _dense_preconditioner(factor, 80)
+    assert np.max(np.abs(P - S.toarray()))/np.max(np.abs(S.toarray())) <= 1e-12
+    x = rng.standard_normal(80)
+    assert np.linalg.norm(factor.solve(S @ x) - x)/np.linalg.norm(x) <= 1e-10
+
+
+def test_preconditioner_is_symmetric_and_positive():
+    # (b) symmetry on the real S: |y^T P x - x^T P y| <= 1e-14 |x||y||P|; (c) D > 0 and x^T P x > 0 for 20 random x.
+    S = _stiffness_block()
+    factor = iterative._SymmetricILU(S)
+    P = _dense_preconditioner(factor, S.shape[0])
+    norm = np.linalg.norm(P, 2)
+    rng = np.random.default_rng(2)
+    assert np.all(factor.diagonal > 0)
+    for _ in range(20):
+        x, y = rng.standard_normal(S.shape[0]), rng.standard_normal(S.shape[0])
+        assert abs(y @ P @ x - x @ P @ y) <= 1e-14*np.linalg.norm(x)*np.linalg.norm(y)*norm
+        assert x @ P @ x > 0
+
+
+def test_preconditioner_refusals(monkeypatch):
+    # (d) D <= 0 and unequal row and column permutations are refused (no silent fallback).
+    indefinite = sp.csc_matrix(np.array([[1.0, 2.0], [2.0, 1.0]]))
+    with pytest.raises(ValueError, match="not positive definite"):
+        iterative._SymmetricILU(indefinite)
+    real = iterative.spilu
+
+    def swapped(*args, **kwargs):
+        factor = real(*args, **kwargs)
+
+        class Fake:
+            perm_r = factor.perm_r[::-1].copy()
+            perm_c = factor.perm_c
+            L, U = factor.L, factor.U
+        return Fake()
+
+    monkeypatch.setattr(iterative, "spilu", swapped)
+    with pytest.raises(ValueError, match="different row and column orderings"):
+        iterative._SymmetricILU(_stiffness_block())
+
+
 # -- the system of a case (for kappa_1 and r_rel) ---------------------------------------------------------------------
 
 def system_of(mesh, kwargs):

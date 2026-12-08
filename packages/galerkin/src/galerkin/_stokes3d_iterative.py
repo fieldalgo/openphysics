@@ -8,10 +8,11 @@ K = [[A, B^T], [B, 0]] on the free velocity components and every pressure vertex
 P = diag(P_v, P_p), symmetric positive definite:
 
 - P_v: per velocity component, an incomplete L D L^T of the mu-weighted scalar P2 stiffness S restricted to that
-  component's free nodes, from scipy's spilu (drop_tol 1e-4, fill_factor 10) with a symmetric ordering and no
-  pivoting: A[q][:, q] = L U with U = D L^T up to the drop rule, and only L and D = diag(U) are used, so the
-  factor is symmetric (positive definite when D > 0; refused otherwise). Components with the same free nodes
-  share one factor.
+  component's free nodes. The registered spilu L U (drop_tol 1e-4, fill_factor 10) is not symmetric; it is taken
+  with a symmetric ordering (MMD_AT_PLUS_A), no pivoting and no equilibration, S[q][:, q] = L U with q the inverse
+  column permutation, and only L and D = diag(U) are used: P_v = Q^T L D L^T Q, symmetric, positive definite when
+  D > 0 (refused otherwise, as are unequal row and column permutations). Components with the same free nodes share
+  one factor.
 - P_p: the lumped P1 pressure mass divided by mu (a diagonal).
 
 With every velocity component prescribed on the whole boundary the pressure constant lies in the kernel of K; the
@@ -37,7 +38,7 @@ class _SymmetricILU:
 
     def __init__(self, matrix):
         factor = spilu(matrix.tocsc(), drop_tol=DROP_TOLERANCE, fill_factor=FILL_FACTOR,
-                       permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0)
+                       permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options=dict(Equil=False))
         if not np.array_equal(factor.perm_r, factor.perm_c):
             raise ValueError("the incomplete factor of the velocity block has different row and column orderings")
         self.order = np.argsort(factor.perm_c)
