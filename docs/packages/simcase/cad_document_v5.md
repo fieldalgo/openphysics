@@ -255,6 +255,11 @@ a condition on any of its parents becomes `unresolved` with reason `merge` and n
 when the condition holds all of the parents (rule 4 applies in place of rule 3, which needs a
 reference for the successor). Neither condition is silently put on a piece or on the merged face.
 
+An edit that changes a feature's `operation` keeps the sources of the faces it sweeps, but a boss side
+and a pocket wall are different surfaces for the user. Such an edit therefore gives every face whose
+sources name that feature or its sketch no successor in the change record, so a condition on them
+becomes `unresolved` with reason `deleted` and no candidates (rule 2). The user reselects.
+
 ## 8. Conditions
 
 Version 4 section 6 applies unchanged, including the transfer rule. A condition may name a face of any
