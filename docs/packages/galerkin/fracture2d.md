@@ -57,6 +57,22 @@ In crack-tip coordinates (x1 along `crack_direction`, x2 to its left), with a we
 
 Text quantities, JAX and PyTorch values and 3D meshes raise `TypeError`.
 
+## A thermal strain
+
+`result` may also be a [`solve_thermoelasticity`](thermoelastic_tutorial.md) result, with no other argument. The temperature rise θ = T − T_ref (the snapshot's nodal values) and α are read from it. `youngs_modulus`, `poisson_ratio` and `plane` must be the result's own, and region tables are refused. J gains the thermal term, and so does each interaction integral:
+
+    J = ∫ (σ_ij ∂u_i/∂x1 − W δ_1j) ∂q/∂x_j dA + ∫ α σ_kk ∂θ/∂x1 q dA,   W = ½ σ_ij ε^m_ij,  ε^m = ε − α θ δ_ij
+    I = ∫ (σ_ij ∂u^aux_i/∂x1 + σ^aux_ij ∂u_i/∂x1 − σ_kl ε^aux_kl δ_1j) ∂q/∂x_j dA + ∫ α σ^aux_kk ∂θ/∂x1 q dA
+
+- σ_kk is the 3D trace: σ_zz enters in plane strain, and so does W's zz term.
+- The stress is linear inside a triangle, so every term is evaluated at the 7 Dunavant points.
+- The material check becomes stress = D (ε − ε^th).
+- The derivation is in the module docstring: the divergence of the J integrand, and the validation's closed form for an insulated crack in a uniform heat flux, K_II = −√π E α q0 a^(3/2) / (4k), divided by 1 − ν in plane strain.
+
+The thermal path's own limits:
+- On a notched mesh, a uniform temperature change (free expansion, exactly stress-free) gives J and K of about 1e-9 of E′ (α θ)² R and E′ α θ √R, not zero. That is the auxiliary field's traction on the notch face, 1e-9 R off the crack line, against the large free-expansion displacement gradient; it scales with the notch width.
+- Where two loads' K partly cancel, J against (K_I² + K_II²)/E′ can differ by a few percent, because the difference is relative to a small J.
+
 ## Limits
 
 - 2D, P1, small strain, homogeneous isotropic linear elasticity around the tip, a straight crack inside the annulus.

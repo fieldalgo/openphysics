@@ -20,6 +20,32 @@ r_out and linear between as a P1 nodal field:
 Valid for a straight crack in a homogeneous isotropic linear elastic body without body force or
 crack-face traction inside r_out; the conditions that can be checked are refused when they fail.
 NumPy inputs only.
+
+A thermal strain. ``result`` may be a ``galerkin.thermoelasticity.solve_thermoelasticity`` result: the
+temperature rise theta = T - T_ref is the snapshot's P1 nodal field, the 3D thermal strain alpha theta delta_ij.
+Then the stress is linear inside a triangle (sigma = D eps - c alpha theta m, c = E/(1 - nu) in plane stress and
+E/(1 - 2 nu) in plane strain, sigma_zz = lambda tr(eps) - c alpha theta in plane strain), and
+
+    J = integral (sigma_ij du_i/dx1 - W delta_1j) dq/dxj dA + integral alpha sigma_kk dtheta/dx1 q dA,
+    W = sigma_ij eps^m_ij / 2,  eps^m = eps - alpha theta delta_ij (3D components),
+
+with sigma_kk the 3D trace (sigma_zz included in plane strain, and W's zz term -sigma_zz alpha theta / 2).
+The second integral follows from the divergence of the J integrand in a homogeneous body without body
+force: (sigma_ij u_i,1)_,j = sigma_ij eps_ij,1 by equilibrium, W_,1 = sigma_ij eps_ij,1 - sigma_ij
+eps^th_ij,1, so (sigma_ij u_i,1 - W delta_1j)_,j = sigma_ij eps^th_ij,1 = alpha sigma_kk theta_,1; with q = 1 at
+the tip the domain form carries it with a plus sign. The interaction integral gains the same term for the
+auxiliary field, alpha sigma^aux_kk theta_,1 q (sigma^aux_kk = (1 + nu)(sigma^aux_11 + sigma^aux_22) in plane
+strain), and its mutual work uses the actual stress against the auxiliary strain. Every term of the
+thermal path is evaluated at the 7 Dunavant points (degree 5: exact for the linear stress). Without a
+thermal strain (a ``solve_elasticity`` result) nothing of this path runs and the values are those of
+before, bit for bit.
+
+The reference of the validation (an insulated crack |x| < a disturbing a uniform heat flux q0 along +y,
+docs/packages/galerkin/fracture2d.md) re-derived: theta = Re F(z), F = i (q0/k) sqrt(z^2 - a^2); in plane
+stress u + iv = alpha G(z), G' = F, is stress-free but gains alpha pi a^2 q0/k once around the crack, which a
+traction-free crack holding the net glide dislocation b = -alpha pi a^2 q0/k cancels; at the right tip
+K_II = 2 mu b / ((kappa + 1) sqrt(pi a)) = -sqrt(pi) E alpha q0 a^(3/2) / (4k) (plane strain: divided by
+1 - nu), K_I = 0.
 """
 from __future__ import annotations
 
@@ -157,6 +183,91 @@ def _exterior_edges(triangles):
     return unique[counts == 1]
 
 
+_M = np.array([1.0, 1.0, 0.0])                     # the isotropic strain direction [xx, yy, xy]
+_THERMAL_TERM = 1.0                                 # the thermal terms' factor; tests inject -1, 2 and 0
+
+
+def _thermal_stress_coefficient(e, nu, plane):
+    """c of sigma = D eps - c alpha theta m: E/(1 - nu) (plane stress), E/(1 - 2 nu) (plane strain)."""
+    return e / (1 - nu) if plane == "stress" else e / (1 - 2 * nu)
+
+
+def _thermal_inputs(result, mesh, e, nu, plane):
+    """(theta (N,), alpha) of a thermoelastic result, after the checks that it fits mesh and the given material."""
+    snapshot = result.temperature_snapshot
+    if (np.shape(snapshot.nodes) != np.shape(mesh.nodes) or np.shape(snapshot.triangles) != np.shape(mesh.triangles)
+            or not np.array_equal(snapshot.nodes, mesh.nodes) or not np.array_equal(snapshot.triangles, mesh.triangles)):
+        raise ValueError("result: its temperature snapshot does not belong to mesh")
+    echoes = (result.youngs_modulus, result.poisson_ratio, result.linear_expansion_coefficient)
+    if any(isinstance(v, dict) for v in echoes):
+        raise ValueError("result: region tables of youngs_modulus, poisson_ratio or linear_expansion_coefficient are "
+                         "not supported (J needs one material around the tip)")
+    if result.plane != plane:
+        raise ValueError(f"plane: the result was solved in plane {result.plane}, not {plane}")
+    if float(result.youngs_modulus) != e or float(result.poisson_ratio) != nu:
+        raise ValueError("youngs_modulus, poisson_ratio: not the material the thermoelastic result was solved with")
+    alpha = float(result.linear_expansion_coefficient)
+    if not np.isfinite(alpha):
+        raise ValueError("result: a finite linear_expansion_coefficient is needed")
+    theta = np.asarray(snapshot.temperature, dtype=float) - float(result.stress_free_temperature)
+    return theta, alpha
+
+
+def _thermal_integrals(active, dq_local, q, theta, alpha, triangles, grad, area, local, strain_voigt, du_local, d,
+                       rotation, e, nu, plane, shear, kappa, effective):
+    """(J, K_I, K_II) with the thermal terms, every term at the Dunavant points (section "A thermal strain")."""
+    n_q = len(_WEIGHTS)
+    tris = triangles[active]
+    theta_pts = (theta[tris] @ _BARY.T).reshape(-1)                         # (P,) theta at the points
+    q_pts = (q[tris] @ _BARY.T).reshape(-1)
+    dtheta = np.einsum("ta,tad->td", theta[tris], grad[active]) @ rotation.T   # (T, 2) local
+    dtheta1 = np.repeat(dtheta[:, 0], n_q)
+    c = _thermal_stress_coefficient(e, nu, plane)
+    mech = np.repeat(strain_voigt[active] @ d.T, n_q, axis=0)               # (P, 3) global, D eps
+    sv = mech - (c * alpha * theta_pts)[:, None] * _M
+    sig = np.empty((len(sv), 2, 2))
+    sig[:, 0, 0], sig[:, 1, 1] = sv[:, 0], sv[:, 1]
+    sig[:, 0, 1] = sig[:, 1, 0] = sv[:, 2]
+    s = np.einsum("ij,pjk,lk->pil", rotation, sig, rotation)                 # (P, 2, 2) local
+    if plane == "strain":
+        lam = e * nu / ((1 + nu) * (1 - 2 * nu))
+        szz = lam * np.repeat(strain_voigt[active, 0] + strain_voigt[active, 1], n_q) - c * alpha * theta_pts
+    else:
+        szz = np.zeros_like(theta_pts)
+    g = np.repeat(du_local[active], n_q, axis=0)                            # (P, 2, 2) local du_i/dx_j
+    eps = 0.5 * (g + np.transpose(g, (0, 2, 1)))
+    trace = s[:, 0, 0] + s[:, 1, 1]
+    w = 0.5 * (np.einsum("pij,pij->p", s, eps) - alpha * theta_pts * trace)
+    if plane == "strain":
+        w -= 0.5 * szz * alpha * theta_pts
+    weights = (area[active][:, None] * _WEIGHTS[None, :]).reshape(-1)
+    dq_pts = np.repeat(dq_local, n_q, axis=0)
+    flux = np.einsum("pij,pi->pj", s, g[:, :, 0])
+    flux[:, 0] -= w
+    sigma_kk = trace + szz
+    j = float(np.sum(weights * (np.einsum("pj,pj->p", flux, dq_pts)
+                                + _THERMAL_TERM * alpha * sigma_kk * dtheta1 * q_pts)))
+    points = np.einsum("qa,tad->tqd", _BARY, local[tris]).reshape(-1, 2)
+    k = []
+    for mode in (1, 2):
+        aux_stress = _williams_stress(points, mode=mode, stress_intensity=1.0)
+        aux_strain = _compliance_strain(aux_stress, e, nu, plane)
+        aux_du1 = _williams_gradient_x1(points, mode, shear, kappa)
+        term1 = aux_du1[:, :1] * s[:, 0, :] + aux_du1[:, 1:] * s[:, 1, :]
+        aux_x = np.column_stack([aux_stress[:, 0], aux_stress[:, 2]])
+        aux_y = np.column_stack([aux_stress[:, 2], aux_stress[:, 1]])
+        term2 = g[:, 0, :1] * aux_x + g[:, 1, :1] * aux_y
+        mutual = s[:, 0, 0] * aux_strain[:, 0] + s[:, 1, 1] * aux_strain[:, 1] + s[:, 0, 1] * aux_strain[:, 2]
+        integrand = term1 + term2
+        integrand[:, 0] -= mutual
+        aux_trace = (aux_stress[:, 0] + aux_stress[:, 1]) * ((1 + nu) if plane == "strain" else 1.0)
+        value = float(np.sum(weights * (np.einsum("pj,pj->p", integrand, dq_pts)
+                                        + _THERMAL_TERM * alpha * aux_trace * dtheta1 * q_pts)))
+        k.append(effective * value / 2)
+    return j, k[0], k[1]
+
+
+
 def crack_tip_integrals(result, mesh, *, position, crack_direction, youngs_modulus, poisson_ratio, plane,
                         integration_annulus_radii, body_force_density=None, traction=None) -> CrackTipResult:
     """J, K_I and K_II at the crack tip ``position`` for each annulus (r_in, r_out) of
@@ -193,6 +304,9 @@ def crack_tip_integrals(result, mesh, *, position, crack_direction, youngs_modul
     nodes, triangles = mesh.nodes, mesh.triangles
     if displacement.shape != (len(nodes), 2) or stress.shape != (len(triangles), 3):
         raise ValueError("result does not belong to mesh (displacement (N, 2) and stress (T, 3) expected)")
+    theta = alpha = None
+    if hasattr(result, "temperature_snapshot"):
+        theta, alpha = _thermal_inputs(result, mesh, e, nu, plane)
     tip = _real_vector("position", position, 2)
     direction = _real_vector("crack_direction", crack_direction, 2)
     if abs(float(np.hypot(*direction)) - 1.0) > _UNIT:
@@ -276,7 +390,14 @@ def crack_tip_integrals(result, mesh, *, position, crack_direction, youngs_modul
         # Regions are not counted: a slit mesh is often two regions of one material. The material is
         # checked instead: every triangle inside r_out must have the given E, nu and plane.
         scale = max(float(np.abs(stress[inside]).max()), np.finfo(float).tiny)
-        mismatch = float(np.abs(stress[inside] - strain_voigt[inside] @ d.T).max())
+        expected = strain_voigt[inside] @ d.T
+        if theta is not None:
+            thermal_stress = (_thermal_stress_coefficient(e, nu, plane) * alpha
+                              * theta[triangles[inside]].mean(axis=1))[:, None] * _M
+            # the stress is the difference of D eps and the thermal stress; its rounding is that of those terms
+            scale = max(scale, float(np.abs(expected).max()), float(np.abs(thermal_stress).max()))
+            expected = expected - thermal_stress
+        mismatch = float(np.abs(stress[inside] - expected).max())
         if not mismatch <= _CONSISTENT * scale:
             raise ValueError(f"annulus ({r_in:g}, {r_out:g}): the result's stress is not the given youngs_modulus, "
                              f"poisson_ratio and plane times its strain (relative {mismatch / scale:.2e}): another "
@@ -296,8 +417,16 @@ def crack_tip_integrals(result, mesh, *, position, crack_direction, youngs_modul
                                      "r_out (J needs traction-free faces)")
 
         dq = np.einsum("ta,tad->td", q[triangles], grad)                     # (T, 2) global
-        active = np.flatnonzero(np.any(dq != 0, axis=1))
+        active = np.flatnonzero(np.any(dq != 0, axis=1) if theta is None else inside)
         dq_local = dq[active] @ rotation.T
+        if theta is not None:
+            j, k_one, k_two = _thermal_integrals(active, dq_local, q, theta, alpha, triangles, grad, area, local,
+                                                 strain_voigt, du_local, d, rotation, e, nu, plane, shear, kappa,
+                                                 effective)
+            j_values.append(j)
+            k1_values.append(k_one)
+            k2_values.append(k_two)
+            continue
         s, g, a = sig_local[active], du_local[active], area[active]
         # J: (sigma_ij du_i/dx1 - W delta_1j) dq/dxj, one point per triangle
         flux = np.einsum("tij,ti->tj", s, g[:, :, 0])
