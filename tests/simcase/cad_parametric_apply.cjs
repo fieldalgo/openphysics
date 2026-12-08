@@ -184,6 +184,19 @@ function apply(doc,step,c,history){
   case 'diagnostics':{const r=replay(doc);assert.ok(r.ok,r.refused);
    const unordered=d=>d&&{...d,free:[...d.free].sort()};
    assert.deepEqual(unordered(r.sketches[step.sketch]),unordered(step.expect));return doc;}
+  // V4's "Also for" fixtures: the fixture opens and replays to its measures; saved and reopened
+  // through the session file it has the same commands in the same order (the whole document is
+  // unchanged) and replays to the same measures; every sketch's diagnostics are zero before and after.
+  case 'reopen_fixture':{
+   const opened=fixture(step.fixture),sketches=opened.commands.filter(c=>c.op==='sketch').map(c=>c.id);
+   const zero={degrees_of_freedom:0,free:[],conflicting:[],redundant:[]};
+   const diagnosed=d=>{const r=checkGeometry(d,step.geometry);return sketches.map(id=>r.sketches[id]);};
+   assert.deepEqual(diagnosed(opened),sketches.map(()=>zero),`${step.fixture} diagnostics`);
+   const back=M.readModel3dSession(JSON.parse(M.writeModel3dSession(opened))).document;
+   assert.deepEqual(back.commands.map(c=>c.id),opened.commands.map(c=>c.id));
+   assert.deepEqual(back,opened);
+   assert.deepEqual(diagnosed(back),sketches.map(()=>zero),`${step.fixture} diagnostics after reopening`);
+   return doc;}
   // Save and reopen through the session file; the document comes back unchanged.
   case 'save_reopen':{const back=M.readModel3dSession(JSON.parse(M.writeModel3dSession(doc))).document;
    assert.deepEqual(back,doc);return back;}
