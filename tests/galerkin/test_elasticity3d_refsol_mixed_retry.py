@@ -5,11 +5,11 @@ Registered before any result (kept outside the repository): new cases K2 (Kelvin
 sigma(u) n given to the engine as a callable on the traction face. Gates unchanged from the first mixed
 registration on new pairs: P1 12 -> 24 L2 >= 1.8, H1 >= 0.9; P2 6 -> 12 L2 >= 2.7, H1 >= 1.8. Necessary conditions
 at the finest level, as assertions ("not evaluable" fails): algebraic floor from the test's own direct solve with the
-same traction integrated by a 10 x 10 triangle rule (<= 1e-3 of the error) and the 6^3 quadrature check of the error
-norms (<= 1e-3). Amendment R1 (face integration by degree): at every level of the judged pair the test's 10 x 10
+engine's own applied load (<= 1e-3 of the error; amendment R2) and the 6^3 quadrature check of the error norms
+(<= 1e-3). Amendments R1 and R2 (face integration by degree): at every level of the judged pair the test's 10 x 10
 (degree 19) load against 12 x 12 (degree 23), <= 1e-12 relative; for polynomial tractions of degree q in
 {0, 1, 3} with order + q <= d_E (d_E the engine's documented face-rule degree, ENGINE_FACE_DEGREE below) the engine's
-load equals the 10 x 10 integral to <= 1e-10; for K2 and B2 the engine's load against the 8 x 8 and 10 x 10
+load equals the 10 x 10 integral to <= 1e-12; for K2 and B2 the engine's load against the 8 x 8 and 10 x 10
 integrals is printed only. Patch tests with the callable load:
 patch1 (linear) and patch2 (u = (yz, xz, xy), linear traction), P1 (patch1 only) and P2, n = 2 and 4, <= 1e-12.
 Injections (run once, expected effects registered): the per-triangle averaged load of the first registration
@@ -237,8 +237,8 @@ def run(case, order, n, *, checks=False, scale=1.0, averaged=False):
         f8 = consistent_load(case, order, nodes, tri, tri_mid, 8, scale)
         out["engine_load_8"] = float(np.max(np.abs(fa - f8)) / np.max(np.abs(f8))) if not averaged else float("nan")
         out["engine_load_10"] = float(np.max(np.abs(fa - f10)) / np.max(np.abs(f10))) if not averaged else float("nan")
-        ud = direct(order, nodes, elem, dn, ue, consistent_load(case, order, nodes, tri, tri_mid, 10, scale,
-                                                                averaged=averaged))
+        # amendment R2: the floor uses the engine's own load, so it measures the linear solve only
+        ud = direct(order, nodes, elem, dn, ue, np.asarray(res.applied_force, float))
         d = errors_of_difference(order, nodes, elem, uh - ud)
         out["floor_l2"], out["floor_h1"] = d
     out["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
@@ -309,8 +309,8 @@ def poly_traction(q):
 @pytest.mark.parametrize("order", [1, 2])
 @pytest.mark.parametrize("n", [2, 4])
 def test_engine_face_rule_exactness(q, order, n):
-    """R1: for a traction of degree q with order + q <= d_E the engine's load equals the test's 10 x 10 integral
-    to 1e-10; a traction with order + q > d_E is not checked (registered so, printed)."""
+    """R2: for a traction of degree q with order + q <= d_E the engine's load equals the test's 10 x 10 integral
+    to 1e-12; a traction with order + q > d_E is not checked (registered so, printed)."""
     assert ENGINE_FACE_DEGREE is not None, "not evaluable: the engine's face-rule degree is not stated"
     if order + q > ENGINE_FACE_DEGREE:
         print(f"\nface rule P{order} q={q}: not checked (order + q > documented degree {ENGINE_FACE_DEGREE})")
@@ -338,7 +338,7 @@ def test_engine_face_rule_exactness(q, order, n):
         np.add.at(f[:, c], ids.ravel(), contrib[:, :, c].ravel())
     rel = np.max(np.abs(np.asarray(res.applied_force, float) - f)) / np.max(np.abs(f))
     print(f"\nface rule exactness P{order} n={n} degree {q}: {rel:.3e}")
-    assert rel <= 1e-10
+    assert rel <= 1e-12
 
 
 @pytest.mark.parametrize("case", ["K2", "B2"])
