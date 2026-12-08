@@ -1301,6 +1301,7 @@ ACOUSTICS_MENUS = {"acoustic_pressure": ("Pa", "kPa"), "speed_of_sound": ("m/s",
 # The registry addition of refsol.acoustics: outputs of the closed forms and of the dispersion analysis.
 ACOUSTICS_OUTPUT_ONLY = {"particle_velocity": "m/s", "reflection_coefficient": "1", "acoustic_wavenumber": "rad/m",
                          "discrete_wavenumber": "rad/m", "relative_phase_error": "1", "accumulated_phase_error": "rad"}
+STOKES3D_OUTPUT_ONLY = {"viscous_dissipation": "W"}
 
 
 # The registry addition of refsol.piezoelectric: material constants of a piezoelectric (e-form and the strain-charge
@@ -1339,7 +1340,7 @@ def test_r11_every_menu_equals_the_design_table():
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
               PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY, FRACTURE_MENUS,
               FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY,
-              ACOUSTICS_PML_MENUS)
+              ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1355,7 +1356,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY}.items():
+                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1658,7 +1659,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 355 and 497 until then.
     # The acoustics3d box PML adds pml_absorption_rate: 361 and 503 until then.
     assert units.q("2 1/s", "pml_absorption_rate") == 2.0
-    assert len(units._ENTRIES) == 362 and len(names) == 504
+    # galerkin.stokes3d adds the output viscous_dissipation: 362 and 504 until then.
+    assert len(units._ENTRIES) == 363 and len(names) == 505
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
