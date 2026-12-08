@@ -6040,10 +6040,10 @@
     {"op": "edit_dimensions", "values": {"sketch1/width": 25, "sketch1/height": 12}},
     {"op": "edit_sketch", "sketch": "sketch5", "add_points": 1},
     {"op": "drag_face", "face": "body3/extrude2/sketch1/end", "depth": 8},
-    {"op": "move_feature", "feature": "sketch5", "to": 2},
     {"op": "add_sketch", "like": "boss_join/sketch5", "on_face": "body3/extrude2/sketch1/end"},
     {"op": "add_feature", "like": "boss_join/extrude6"},
-    {"op": "delete_feature", "feature": {"added_by_step": 10}, "note": "the feature step 10 added; its ID comes from next_id after the Studio point of step 6"},
+    {"op": "move_feature", "feature": "hole7", "to": 5, "note": "after the boss: hole7 moves from index 3 to the end, after the boss sketch and feature"},
+    {"op": "delete_feature", "feature": {"added_by_step": 9}, "note": "the feature step 9 added; its ID comes from next_id after the Studio point of step 6"},
     {"op": "unit_change", "unit": "in"},
     {"op": "change_plane", "sketch": "sketch1", "plane": "YZ"},
     {"op": "undo_redo_all"}
