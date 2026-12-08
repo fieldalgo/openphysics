@@ -16,6 +16,9 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
 from . import _laplace_panels as kernel
+from ._laplace_ground_bands import (
+    RectangleBoundaryGroundBandsResult,  # noqa: F401  (result type of the band solvers)
+)
 
 
 @dataclass(frozen=True)
@@ -312,6 +315,52 @@ def solve_grounded_corner_rectangle_edges(polygons, *, width, height, panels_per
         return solve(polygons, width=width, height=height, panels_per_edge=panels_per_edge,
                      ground_modes=ground_modes, interpolation_degree=interpolation_degree, extrapolate=extrapolate,
                      extrapolation_stages=extrapolation_stages)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError('corner boundary system must be positive definite and nonsingular') from exc
+
+
+def solve_grounded_rectangle_ground_bands(polygons, *, width, height, ground_breaks, panels_per_edge=32,
+                                          ground_modes=512, interpolation_degree=10):
+    """:func:`solve_grounded_rectangle_edges` with the grounded bottom split into x bands.
+
+    ``ground_breaks`` are 1..64 strictly increasing x positions in metres strictly inside
+    (0, width); they split the bottom into len+1 bands, left to right. The bottom's current
+    density is the solver's own cosine series (the one its whole-bottom Gram sums by
+    Parseval, at twice ``ground_modes`` and Gauss order 8); each band's Gram and signed
+    integral are that series integrated over the band in closed form, with no further
+    approximation. ``edges`` is the :func:`solve_grounded_rectangle_edges` result of the same
+    arguments, bit for bit. Bands must sum to the whole bottom (Gram entrywise within 1e-12
+    of the whole bottom's sqrt(G_ii G_jj), currents within 1e-12), agree with the solver's
+    coarse series (``ground_modes``, order 6) within 1e-10 of each band's own scale, and be
+    symmetric and positive semidefinite (1e-10 of the trace). Failure raises ValueError.
+    Return ``_laplace_ground_bands.RectangleBoundaryGroundBandsResult``.
+    """
+    from ._laplace_ground_bands import constant
+    return constant(polygons, width=width, height=height, ground_breaks=ground_breaks,
+                    panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+                    interpolation_degree=interpolation_degree)
+
+
+def solve_grounded_corner_rectangle_ground_bands(polygons, *, width, height, ground_breaks, panels_per_edge=64,
+                                                 ground_modes=512, interpolation_degree=24, extrapolate=True,
+                                                 extrapolation_stages=3):
+    """:func:`solve_grounded_corner_rectangle_edges` with the grounded bottom split into x bands.
+
+    ``ground_breaks`` as in :func:`solve_grounded_rectangle_ground_bands`. Each solved level's
+    bands come from its order-32 cosine coefficients, checked against order 16 and against
+    half of ``ground_modes`` within 1e-10 of each band's scale, and are combined with the
+    level weights of the edges result ((L(n/2) - 18 L(n) + 32 L(2n))/15, 2 L(2n) - L(n), or
+    the single solve). The combined bands are checked like the constant-panel bands (sum
+    against the whole bottom at 1e-12, symmetry and PSD at 1e-10); a combination that is not
+    positive semidefinite is refused. ``edges`` is the
+    :func:`solve_grounded_corner_rectangle_edges` result of the same arguments, bit for bit.
+    """
+    from ._laplace_ground_bands import corner
+    try:
+        return corner(polygons, width=width, height=height, ground_breaks=ground_breaks,
+                      panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+                      interpolation_degree=interpolation_degree, extrapolate=extrapolate,
+                      extrapolation_stages=extrapolation_stages)
     except np.linalg.LinAlgError as exc:
         raise ValueError('corner boundary system must be positive definite and nonsingular') from exc
 

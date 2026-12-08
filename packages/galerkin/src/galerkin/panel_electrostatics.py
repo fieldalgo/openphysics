@@ -64,14 +64,20 @@ from . import laplace_corner_linear_field as _linear_field
 from . import laplace_open_box as _open_box
 from . import laplace_two_ground as _two_ground
 from ._public import refuse_text
-from .laplace_boundary import RectangleBoundaryEdgesResult, RectangleBoundaryResult
+from .laplace_boundary import (
+    RectangleBoundaryEdgesResult,
+    RectangleBoundaryGroundBandsResult,
+    RectangleBoundaryResult,
+)
 from .laplace_open_box import OpenRectangleEdgesResult, OpenRectangleResult
 from .laplace_two_ground import TwoGroundRectangleEdgesResult, TwoGroundRectangleResult
 
 __all__ = [
-    "RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "TwoGroundRectangleResult",
+    "RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "RectangleBoundaryGroundBandsResult",
+    "TwoGroundRectangleResult",
     "TwoGroundRectangleEdgesResult", "OpenRectangleResult", "OpenRectangleEdgesResult",
     "solve_grounded_rectangle", "solve_grounded_rectangle_edges", "solve_grounded_corner_rectangle_edges",
+    "solve_grounded_rectangle_ground_bands", "solve_grounded_corner_rectangle_ground_bands",
     "solve_two_ground_rectangle",
     "solve_two_ground_rectangle_edges",
     "solve_two_ground_corner_rectangle_edges", "solve_two_ground_linear_corner_rectangle_edges",
@@ -159,6 +165,38 @@ def solve_grounded_corner_rectangle_edges(polygons, *, box_size, panels_per_edge
     """
     return _call(_boundary.solve_grounded_corner_rectangle_edges, polygons, box_size,
                  panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+                 interpolation_degree=interpolation_degree, extrapolate=extrapolate,
+                 extrapolation_stages=extrapolation_stages)
+
+
+def solve_grounded_rectangle_ground_bands(polygons, *, box_size, ground_breaks, panels_per_edge=32,
+                                          ground_modes=512, interpolation_degree=10) -> RectangleBoundaryGroundBandsResult:
+    """``solve_grounded_rectangle_edges`` with the grounded bottom split into x bands.
+
+    ground_breaks: 1..64 strictly increasing x positions in m strictly inside (0, width); they
+        split the bottom into len+1 bands, left to right.
+
+    ``edges`` is the ``solve_grounded_rectangle_edges`` result of the same arguments, bit for
+    bit; ``band_current_gram[k]`` (1/m) and ``band_current_integrals[k]`` are band k's share of
+    the whole bottom, from the solver's own cosine series integrated in closed form.
+    As ``galerkin.laplace_boundary.solve_grounded_rectangle_ground_bands``.
+    """
+    return _call(_boundary.solve_grounded_rectangle_ground_bands, polygons, box_size, ground_breaks=ground_breaks,
+                 panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+                 interpolation_degree=interpolation_degree)
+
+
+def solve_grounded_corner_rectangle_ground_bands(polygons, *, box_size, ground_breaks, panels_per_edge=64,
+                                                 ground_modes=512, interpolation_degree=24, extrapolate=True,
+                                                 extrapolation_stages=3) -> RectangleBoundaryGroundBandsResult:
+    """``solve_grounded_corner_rectangle_edges`` with the grounded bottom split into x bands.
+
+    ``ground_breaks`` and the band fields as in ``solve_grounded_rectangle_ground_bands``; each
+    level's bands are combined with the edges result's level weights.
+    As ``galerkin.laplace_boundary.solve_grounded_corner_rectangle_ground_bands``.
+    """
+    return _call(_boundary.solve_grounded_corner_rectangle_ground_bands, polygons, box_size,
+                 ground_breaks=ground_breaks, panels_per_edge=panels_per_edge, ground_modes=ground_modes,
                  interpolation_degree=interpolation_degree, extrapolate=extrapolate,
                  extrapolation_stages=extrapolation_stages)
 
