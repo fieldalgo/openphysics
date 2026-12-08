@@ -24,6 +24,7 @@
 ## simcase 수용 검증·기준해
 
 - [CAD 면 추적 수용 기준(사전 등록)](../packages/simcase/cad_face_tracking_acceptance.md)
+- [CAD 매개변수 모델링 수용 기준(사전 등록)](../packages/simcase/cad_parametric_acceptance.md)
 - [정상 열전도 경계 headless 독립 수용](../packages/simcase/steady_boundary_independent_validation.md)
 - [정상열 Studio 독립 검증](../packages/simcase/studio_thermal_independent_validation.md)
 - [과도 Studio 독립 수용](../packages/simcase/studio_transient_thermal_independent_validation.md)
