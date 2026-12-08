@@ -68,11 +68,41 @@ function checkGeometry(doc,name){
   const hits=faces.filter(([,e])=>f.surface===e.surface&&near(f.area_mm2,value(e.area_mm2),rel)
    &&e.centroid_mm.every((c,i)=>c===null||Math.abs(f.centroid_mm[i]-value(c))<=abs));
   assert.equal(hits.length,1,`${name}: face ${f.reference} (${f.surface}, ${f.area_mm2} mm² at ${f.centroid_mm}) matches ${hits.length} expected faces`);
-  assert.ok(!used.has(hits[0][0]),`${name}: ${hits[0][0]} matched twice`);used.add(hits[0][0]);
-  // A face the corpus names by its reference carries that reference (a `?` label has none).
-  if(!hits[0][0].startsWith('?'))assert.equal(f.reference,hits[0][0],`${name}: the face at ${f.centroid_mm} is ${hits[0][0]}`);
+  const label=hits[0][0];
+  assert.ok(!used.has(label),`${name}: ${label} matched twice`);used.add(label);
+  // The reference the corpus gives the face: its label, or none for a label starting with "?" (a
+  // merged face or a piece of a split face), whose sources are then unresolved.
+  if(!label.startsWith('?'))assert.equal(f.reference,label,`${name}: reference of ${label}`);
+  else{
+   assert.ok(f.reference==null,`${name}: ${label} has reference ${f.reference}`);
+   if(reply.unresolved_sources)for(const src of f.sources??[])
+    assert.ok(reply.unresolved_sources.includes(src),`${name}: source ${src} of ${label} is not unresolved`);
+  }
  }
+ if(expected.holes)checkHoles(name,expected,table,volume);
  return reply;
+}
+
+/** Each hole's diameter from its wall and from the volume it removes, at the corpus's tolerances.
+ * From the wall: d = A_wall / (pi depth). From the volume: d = 2 sqrt(removed / (pi depth)) with
+ * removed = V_box - V_i, where V_box is the corpus volume plus every hole's exact removed volume and
+ * V_i the replayed volume plus the exact removed volume of the other holes (with one hole, V_i is
+ * the replayed volume). The volume tolerance is the corpus's expression, evaluated with V = V_i. */
+function checkHoles(name,expected,table,volume){
+ const holes=Object.entries(expected.holes);
+ const removed=Object.fromEntries(holes.map(([k,h])=>[k,value(h.removed_volume_mm3)]));
+ const box=value(expected.volume_mm3)+Object.values(removed).reduce((a,b)=>a+b,0);
+ for(const [key,h] of holes){
+  const d=value(h.diameter_mm),depth=value(h.depth_mm),wall=key.replace(/\/([^/]+)$/,'/wall/$1');
+  const face=table.find(f=>f.reference===wall);
+  assert.ok(face,`${name}: no face ${wall}`);
+  const fromWall=face.area_mm2/(Math.PI*depth);
+  assert.ok(Math.abs(fromWall-d)<=TOL.hole_diameter_from_wall_rel*d,`${name} ${key}: diameter from the wall ${fromWall} vs ${d}`);
+  const V=volume+holes.reduce((a,[k])=>k===key?a:a+removed[k],0);
+  const fromVolume=2*Math.sqrt((box-V)/(Math.PI*depth));
+  const rel=Function('curved_volume_rel','V','V_box',`return ${TOL.hole_diameter_from_volume_rel}`)(TOL.curved_volume_rel,V,box);
+  assert.ok(Math.abs(fromVolume-d)<=rel*d,`${name} ${key}: diameter from the volume ${fromVolume} vs ${d} (rel ${rel})`);
+ }
 }
 
 /** The worker's meshing replay (--plc): it meshes, or refuses with the step's code and reason. */
