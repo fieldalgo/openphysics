@@ -188,6 +188,14 @@ times faster and the peak memory is similar (hx-pcg over direct 0.90–1.12). Th
 for meshes where the complex factorisation does not fit (see the size limits below); it was not timed
 on such a mesh.
 
+Fault injection, after the results: three faults were patched into the iterative solve in turn and
+the judged tests (four configurations) were run unchanged. A wrong sign on the nodal auxiliary block
+made every run reach the iteration cap and fall back, caught by gate (c). Multiplying the accepted
+solution by a small factor gave a wrong answer on the hx-pcg path, caught by gate (a). A much looser
+stopping tolerance made one configuration fall back, caught by (c); the other three were accepted after
+their correction rounds and agreed with the direct solve as closely as the unmodified solve, because a
+correction is accepted on B, not on the stopping tolerance.
+
 The analytic references, reported only, agree with the direct solve to 5e-6 – 9e-3 except on G5, where
 the infinite-solenoid formula assumes no return flux; the flux wall on the outer cylinder forces the
 total flux through the cross-section to zero. With that condition added (a uniform shift of B, an I0
