@@ -17,10 +17,15 @@ import pytest
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
+import simcase  # noqa: E402
 from simcase.studio import app  # noqa: E402
 
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_parametric_driver.cjs"
+# The Studio modules the steps import: the imported simcase package's, so the installed-package run
+# uses the installed wheel's (cad_parametric_apply.cjs reads OPENPHYSICS_STUDIO_STATIC).
+STATIC = Path(simcase.__file__).parent / "studio" / "static"
+NODE_ENV = {**os.environ, "OPENPHYSICS_STUDIO_STATIC": str(STATIC)}
 CORPUS = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
 # The heat route's settings: inputs of the run, not expected values (the cases check codes, a
 # meshed solve and the saved record's names).
@@ -38,7 +43,7 @@ def native():
 def node_step(case, at, doc=None):
     job = subprocess.run(["node", str(DRIVER), case, str(at)],
                          input="" if doc is None else json.dumps(doc), capture_output=True, text=True,
-                         timeout=300, cwd=HERE.parents[1])
+                         timeout=300, cwd=HERE.parents[1], env=NODE_ENV)
     assert job.returncode == 0, job.stderr
     return json.loads(job.stdout)
 
@@ -61,7 +66,8 @@ def run_case(case_id):
             record = records[-1]
             # Studio's reader of saved heat records takes it
             job = subprocess.run(["node", str(DRIVER), "--heat-record"],
-                                 input=json.dumps(record), capture_output=True, text=True, timeout=300)
+                                 input=json.dumps(record), capture_output=True, text=True, timeout=300,
+                                 env=NODE_ENV)
             assert job.returncode == 0 and json.loads(job.stdout) is True, job.stderr
             if step.get("no_internal_face_tags"):
                 # The whole saved record, its embedded document included, names references only:

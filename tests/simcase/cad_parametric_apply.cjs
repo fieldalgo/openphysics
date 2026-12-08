@@ -6,7 +6,11 @@
 // unchanged; the document-side steps are track A's cad_parametric_steps.cjs.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
-const STATIC=require('node:url').pathToFileURL(path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/')).href;
+// OPENPHYSICS_STUDIO_STATIC names the Studio static folder to import from (the pytest heat cases pass
+// the imported simcase package's, which is the installed wheel in the installed-package run); without
+// it, the source tree's.
+const STATIC=require('node:url').pathToFileURL(process.env.OPENPHYSICS_STUDIO_STATIC
+ ?process.env.OPENPHYSICS_STUDIO_STATIC+path.sep:path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/')).href;
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
 const STEPS=require('./cad_parametric_steps.cjs');
@@ -287,4 +291,4 @@ function step(c,doc,s,history){
  return next;
 }
 
-module.exports={CORPUS,WORKER,load,begin,step,replay,fixture};
+module.exports={STATIC,CORPUS,WORKER,load,begin,step,replay,fixture};

@@ -8,12 +8,12 @@
 // The step runs exactly as in the Node runner (cad_parametric_apply.cjs); the steps that need the
 // heat route stay in pytest. A failed check exits with status 1 and its message on stderr. It lives
 // outside tests/simcase/*.cjs, which `node --test` runs as test files: this is a command, not a test.
-const {CORPUS,load,begin,step}=require('../cad_parametric_apply.cjs');
+const {CORPUS,STATIC,load,begin,step}=require('../cad_parametric_apply.cjs');
 
 (async()=>{
  const [id,at]=process.argv.slice(2);
  if(id==='--heat-record'){
-  const R=await import(require('node:url').pathToFileURL(require('node:path').join(__dirname,'../../../packages/simcase/src/simcase/studio/static/workspace-cad-heat-record.mjs')).href);
+  const R=await import(STATIC+'workspace-cad-heat-record.mjs');
   process.stdout.write(JSON.stringify(R.isCadHeatRecord(JSON.parse(require('node:fs').readFileSync(0,'utf8')))));return;
  }
  const c=CORPUS.cases.find(x=>x.id===id);
