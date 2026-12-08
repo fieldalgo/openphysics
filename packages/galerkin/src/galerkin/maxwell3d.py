@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Driven time-harmonic electric field in 3D on lowest-order Nedelec (Whitney) tetrahedra, SI units.
+"""Driven time-harmonic electric field in 3D on Nedelec tetrahedra of order 1 (Whitney) or 2, SI units.
 
     curl curl E - k0^2 eps_r E = 0,    k0 = omega / c,
 
@@ -24,6 +24,11 @@ projections) use the 7-point degree-5 triangle rule. Scattering parameters proje
 on each port plane onto e10: P_q = int_q E_t . e10 dS / (a b / 2), S_qd = P_q - delta_qd, incident
 amplitude 1, phase reference at each port plane.
 
+element_order = 2 uses the first-kind degree-2 Nedelec space of ``galerkin._nedelec2_3d`` (two functions
+per edge, two per face); its face integrals with sin use the collapsed 6 x 6 Gauss-Legendre rule. The
+results have the same fields for both orders: the edge line integrals are the means of each edge's two
+coefficients for order 2.
+
 A port's frequency must lie in its single-mode band pi/a < k0 < min(2 pi/a, pi/b), so k0 never reaches
 the low-frequency limit where the gradient null space of curl curl makes the system singular; no gauge
 stabilization is used. Tetrahedra touching a port or absorbing face must be vacuum (eps_r = 1).
@@ -43,6 +48,7 @@ from .core.spaces import EdgeSpace3D as _EdgeSpace3D
 from .core.spaces import edge_ids as _edge_ids
 from .edge3d import (assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d,
                      eval_edge_field_3d as _eval_edge_field_3d)
+from ._nedelec2_3d import Nedelec2Space3D as _Nedelec2Space3D
 from .material_cavity import _wall_mass
 from .mesh3d import Mesh3D
 
@@ -221,7 +227,16 @@ def _touching_tets(mesh, faces):
     return np.flatnonzero(hit)
 
 
-def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces):
+def _element_order(value):
+    refuse_text("element_order", value)
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise TypeError("element_order must be an integer, 1 or 2")
+    if value not in (1, 2):
+        raise ValueError("element_order must be 1 (Whitney edges) or 2 (second-order Nedelec)")
+    return int(value)
+
+
+def _validate(mesh, frequency, relative_permittivity, port_faces, absorbing_faces):
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D Maxwell takes a galerkin.Mesh3D")
     mesh.check()
@@ -235,7 +250,6 @@ def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces):
     clash = set(ports) & set(absorbing)
     if clash:
         raise ValueError(f"face tags {sorted(clash)} are given more than one boundary condition")
-    space = _EdgeSpace3D(mesh)
     geometry = [_port(mesh, tag) for tag in ports]
     betas = []
     for tag, port in zip(ports, geometry):
@@ -248,6 +262,39 @@ def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces):
         tets = _touching_tets(mesh, mesh.tagged_faces[tag])
         if np.any(eps[tets] != 1.0):
             raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
+    return k0, eps, ports, absorbing, geometry, betas
+
+
+def _pec_faces(mesh, ports, absorbing):
+    open_keys = np.concatenate([_face_keys(mesh.tagged_faces[t], mesh.num_nodes) for t in ports + absorbing])
+    boundary = mesh.boundary_faces()
+    return boundary[~np.isin(_face_keys(boundary, mesh.num_nodes), open_keys)]
+
+
+def _factor(system, free, symmetric=False):
+    """LU of the free block. symmetric (order 2): SuperLU's symmetric mode, diagonal pivots preferred.
+
+    The second-order matrix is denser per row; with plain partial pivoting the minimum-degree ordering
+    of A + A^T is lost to row exchanges (m = 4 of the guide: 59e6 factor entries, 40 s, against 8.4e6
+    and 1 s in symmetric mode with the same residual, ~1e-13).
+    """
+    matrix = system.tocsr()[free][:, free].tocsc()
+    try:
+        if symmetric:
+            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        else:
+            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")     # the pattern is symmetric
+    except RuntimeError as exc:
+        raise ValueError("singular Maxwell system: the frequency is a resonance of the structure") from exc
+    pivots = np.abs(lu.U.diagonal())
+    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
+    if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
+        raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
+    return lu
+
+
+def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas):
+    space = _EdgeSpace3D(mesh)
     system = (_assemble_curlcurl_3d(space, 1.0)
               - k0 * k0 * _assemble_edge_mass_3d(space, eps.real)).astype(complex)
     if np.any(eps.imag != 0.0):
@@ -258,29 +305,56 @@ def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces):
     for port, beta in zip(geometry, betas):
         system = system - 1j * beta * _wall_mass(space, port.faces)
         modes.append(_mode_vector(space, port))
-    open_keys = np.concatenate([_face_keys(mesh.tagged_faces[t], mesh.num_nodes) for t in ports + absorbing])
-    boundary = mesh.boundary_faces()
-    pec = boundary[~np.isin(_face_keys(boundary, mesh.num_nodes), open_keys)]
+    pec = _pec_faces(mesh, ports, absorbing)
     fixed = np.zeros(space.num_edges, dtype=bool)
     if len(pec):
         pairs = np.concatenate([pec[:, list(e)] for e in _FACE_EDGES])
         fixed[_edge_ids(space, pairs)] = True
     free = np.flatnonzero(~fixed)
-    matrix = system.tocsr()[free][:, free].tocsc()
-    try:
-        lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")     # the pattern is symmetric
-    except RuntimeError as exc:
-        raise ValueError("singular Maxwell system: the frequency is a resonance of the structure") from exc
-    pivots = np.abs(lu.U.diagonal())
-    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
-    if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
-        raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
-    return space, ports, geometry, betas, modes, free, lu
+    return space.num_edges, modes, free, _factor(system, free)
 
 
-def _solve_port(space, geometry, betas, modes, free, lu, d):
+def _mode_vector_p2(space, port):
+    """l_i = int_port e10 . F_i,t dS for the second-order functions, (num_dofs,)."""
+    vals, xq, aw = space.face_functions(port.faces)
+    e10 = np.sin(np.pi * (xq[..., port.axis_long] - port.origin_long) / port.a)          # (F, Q)
+    local = np.einsum("fq,fq,fqa->fa", aw, e10, vals[..., port.axis_short])
+    out = np.zeros(space.num_dofs)
+    np.add.at(out, space.face_dofs(port.faces).ravel(), local.ravel())
+    return out
+
+
+def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas):
+    space = _Nedelec2Space3D(mesh)
+    system = (space.curlcurl() - k0 * k0 * space.mass(eps.real)).astype(complex)
+    if np.any(eps.imag != 0.0):
+        system = system - 1j * k0 * k0 * space.mass(eps.imag)
+    for tag in absorbing:
+        system = system - 1j * k0 * space.face_mass(mesh.tagged_faces[tag])
+    modes = []
+    for port, beta in zip(geometry, betas):
+        system = system - 1j * beta * space.face_mass(port.faces)
+        modes.append(_mode_vector_p2(space, port))
+    pec = _pec_faces(mesh, ports, absorbing)
+    fixed = np.zeros(space.num_dofs, dtype=bool)
+    if len(pec):
+        fixed[space.face_dofs(pec).ravel()] = True
+    free = np.flatnonzero(~fixed)
+    return space, modes, free, _factor(system, free, symmetric=True)
+
+
+def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, element_order):
+    order = _element_order(element_order)
+    k0, eps, ports, absorbing, geometry, betas = _validate(mesh, frequency, relative_permittivity, port_faces,
+                                                           absorbing_faces)
+    build = _setup_p1 if order == 1 else _setup_p2
+    space, modes, free, lu = build(mesh, k0, eps, ports, absorbing, geometry, betas)
+    return order, space, ports, geometry, betas, modes, free, lu
+
+
+def _solve_port(num_dofs, geometry, betas, modes, free, lu, d):
     rhs = -2j * betas[d] * modes[d]
-    x = np.zeros(space.num_edges, dtype=complex)
+    x = np.zeros(num_dofs, dtype=complex)
     sol = lu.solve(rhs[free].astype(complex))
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
@@ -291,36 +365,43 @@ def _solve_port(space, geometry, betas, modes, free, lu, d):
 
 
 def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittivity, port_faces, driven_port,
-                                          absorbing_faces=None):
+                                          absorbing_faces=None, element_order=1):
     """Electric field driven by the TE10 mode of unit amplitude incident at ``driven_port`` (exp(-i omega t)).
 
     frequency (Hz, > 0, inside every port's single-mode band); relative_permittivity: a real or complex
     number with Im >= 0, or {region name: value}; port_faces: the exterior face tags of the rectangular
     ports; driven_port: one of them; absorbing_faces: face tags with the first-order absorbing condition.
-    Other exterior faces are perfect conductors. Returns a TimeHarmonicElectricField3DResult.
+    Other exterior faces are perfect conductors. element_order: 1 (Whitney edges) or 2 (second-order
+    Nedelec, two dofs per edge and two per face). Returns a TimeHarmonicElectricField3DResult.
     """
-    space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity, port_faces,
-                                                            absorbing_faces)
+    order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
+                                                                   port_faces, absorbing_faces, element_order)
     if not isinstance(driven_port, str):
         raise TypeError("driven_port must be an exterior face tag (a str)")
     if driven_port not in ports:
         raise ValueError(f"driven_port {driven_port!r} is not one of port_faces {list(ports)}")
-    x, s = _solve_port(space, geometry, betas, modes, free, lu, ports.index(driven_port))
-    field = _eval_edge_field_3d(space, x)
+    if order == 1:
+        x, s = _solve_port(space, geometry, betas, modes, free, lu, ports.index(driven_port))
+        field = _eval_edge_field_3d(_EdgeSpace3D(mesh), x)
+    else:
+        c, s = _solve_port(space.num_dofs, geometry, betas, modes, free, lu, ports.index(driven_port))
+        x, field = space.edge_line_integrals(c), space.centroid_field(c)
     for array in (x, field, s):
         array.flags.writeable = False
     return TimeHarmonicElectricField3DResult(electric_field_line_integral=x, electric_field=field,
                                              scattering_parameter=s)
 
 
-def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, absorbing_faces=None):
+def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, absorbing_faces=None,
+                         element_order=1):
     """The (P, P) scattering matrix of the ports, one factorization driven from each port in turn.
 
     Arguments as for ``solve_time_harmonic_electric_field_3d``. Returns a ScatteringMatrix3DResult with
     S[q, d] the TE10 amplitude at port q for unit incidence at port d.
     """
-    space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity, port_faces,
-                                                            absorbing_faces)
-    matrix = np.column_stack([_solve_port(space, geometry, betas, modes, free, lu, d)[1] for d in range(len(ports))])
+    order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
+                                                                   port_faces, absorbing_faces, element_order)
+    size = space if order == 1 else space.num_dofs
+    matrix = np.column_stack([_solve_port(size, geometry, betas, modes, free, lu, d)[1] for d in range(len(ports))])
     matrix.flags.writeable = False
     return ScatteringMatrix3DResult(scattering_parameter=matrix)
