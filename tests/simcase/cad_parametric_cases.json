@@ -3458,8 +3458,8 @@
   "isect_ab": {
    "volume_mm3": "250",
    "faces": {
-    "?caps:start": {"surface": "plane", "area_mm2": "25", "centroid_mm": ["35/2", "35/2", "0"]},
-    "?caps:end": {"surface": "plane", "area_mm2": "25", "centroid_mm": ["35/2", "35/2", "10"]},
+    "body3/extrude2/sketch1/start": {"surface": "plane", "area_mm2": "25", "centroid_mm": ["35/2", "35/2", "0"]},
+    "body3/extrude2/sketch1/end": {"surface": "plane", "area_mm2": "25", "centroid_mm": ["35/2", "35/2", "10"]},
     "body3/extrude2/sketch1/side/right": {"surface": "plane", "area_mm2": "50", "centroid_mm": ["20", "35/2", "5"]},
     "body3/extrude2/sketch1/side/top": {"surface": "plane", "area_mm2": "50", "centroid_mm": ["35/2", "20", "5"]},
     "body3/extrude5/sketch4/side/e-left": {"surface": "plane", "area_mm2": "50", "centroid_mm": ["15", "35/2", "5"]},
@@ -3959,7 +3959,7 @@
    "title": "Boolean intersection of two box bodies",
    "start": "boolean_intersect",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "isect_ab"}],
-   "expect_text": "250 mm³; six faces. Each cap is one face trimmed from the caps of both boxes, so it lists both sources and has no reference; no case puts a condition on it."
+   "expect_text": "250 mm³; six faces. Each cap lies on the caps of both boxes, but a cut or intersect gives it the source of the operand named in body only (contract section 7), so it lists body3's cap and keeps body3's reference."
   },
   {
    "id": "S16",

@@ -178,8 +178,9 @@ code ran. The cases named after each answer follow it.
   only the kept constraints. G4 and R14: only `top-length` conflicts, with zero degrees of freedom.
 - **Q2** (merged faces). A join or union merges coplanar faces that meet along an edge into one face
   listing both sources. The merged face has no reference, so a condition on any parent becomes
-  unresolved (merge) with no candidates. S13, S15 and F4. Track C must confirm that the kernel
-  merges. If it does not, the contract is amended; these expectations are not changed silently.
+  unresolved (merge) with no candidates. S13 and F4; track C confirmed the merge on the pinned
+  kernel. A cut or intersect does not merge: a face on coincident faces of both operands lists the
+  source of the operand named in `body` and has a reference (S15).
 - **Q3** (feature deletion). `params.dependents` lists direct referrers only, in document order. A
   field that names the feature, its sketch or a sketch entity, the body the feature creates, or a
   face of the feature refers to it. R10 and R10b.
@@ -214,7 +215,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | S12 | registered (A, B, C, D) | Intersect: the box with a cylinder spanning it; Ø16 | 250π → 640π mm³; 3 faces; the caps keep the box's references. |
 | S13 | registered (A, B, C, D) | Boolean union of two overlapping box bodies | 4,750 mm³; tool body consumed; 10 faces, the coplanar caps merged (**Q2**). |
 | S14 | registered (A, B, C, D) | Boolean cut of one box body by the other | 3,750 mm³; 8 faces. |
-| S15 | registered (A, B, C, D) | Boolean intersection of the two box bodies | 250 mm³; 6 faces; the caps list both sources and have no reference. |
+| S15 | registered (A, B, C, D) | Boolean intersection of the two box bodies | 250 mm³; 6 faces; each cap lists one source (body3's cap) and has a reference. |
 | S16 | registered (A, B, C, D) | One hole feature at two points; one point moved to x = 32 | 4800 − 48π mm³; one wall reference per point. |
 | S17 | registered (C) | Face counts and surface kinds of every solid | Each replay reports exactly the faces of its measures entry with their surface kinds. |
 
@@ -363,8 +364,8 @@ the tracks, not failures.
   Studio's message has to say that the extra constraint is the reason.
 - A merged face has no reference, so a condition on a merged face's parent can only be put back
   on the merged face after a later version names merged faces (**Q2**). Until then the user
-  reselects a face or deletes the condition. The caps of a boolean intersection (S15) are trimmed
-  from both boxes' caps and have no reference either.
+  reselects a face or deletes the condition. The caps of a boolean intersection (S15) are not
+  merged faces: they keep the source of `body3`'s caps and their references.
 
 ## Running the cases
 
