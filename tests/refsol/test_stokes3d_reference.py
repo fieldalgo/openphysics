@@ -430,8 +430,13 @@ def test_duct_expansion_switch_is_continuous():
         # each side against one fixed expansion (y) with many terms: no jump beyond the bounds
         for j in (k, k + 1):
             y, z = (mp.mpf(v) for v in pts[j])
-            assert abs(r.velocity[j] - float(_duct_mp(y, z, AD, BD, 4001))) <= r.truncation_bound[j] \
-                + mp.mpf(16) * AD ** 2 * GD / (MUD * mp.pi ** 3) / (4 * 4001 ** 2) + 1e-14 * SCALE
+            n = 4001
+            c = 16 * AD ** 2 * GD / (MUD * mp.pi ** 3)
+            delta = BD - abs(z)                                   # > 0 on the switching line away from the corner
+            ref_bound = c * 2 * mp.exp(-(n + 2) * mp.pi / (2 * AD) * delta) / ((n + 2) ** 3
+                                                                             * (1 - mp.exp(-mp.pi / AD * delta)))
+            assert abs(r.velocity[j] - float(_duct_mp(y, z, AD, BD, n))) <= r.truncation_bound[j] + ref_bound \
+                + 1e-14 * SCALE
     for y, z in pts:
         yy, zz = mp.mpf(y), mp.mpf(z)
         uy = _duct_mp(yy, zz, AD, BD, 801)
