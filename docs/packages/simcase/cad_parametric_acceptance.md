@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  97 cases are wired (94 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  98 cases are wired (95 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -249,7 +249,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | S14 | wired | Boolean cut of one box body by the other | 3,750 mm³; 8 faces. |
 | S15 | wired | Boolean intersection of the two box bodies | 250 mm³; 6 faces; each cap lists one source (body3's cap) and has a reference. |
 | S16 | wired | One hole feature at two points; one point moved to x = 32 | 4800 − 48π mm³; one wall reference per point. |
-| S17 | registered (C) | Face counts and surface kinds of every solid | Each replay reports exactly the faces of its measures entry with their surface kinds. |
+| S17 | wired | Face counts and surface kinds of every solid | Each replay reports exactly the faces of its measures entry with their surface kinds. |
 | S18 | wired | Join of two boxes sharing a face | One body, 1,500 mm³, with F4's merged faces. |
 
 ### 2. Sketch planes
