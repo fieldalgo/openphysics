@@ -4971,7 +4971,7 @@
    "id": "R16",
    "criteria": [4],
    "status": "registered",
-   "blocked_on": ["A"],
+   "blocked_on": ["A", "C"],
    "title": "A later feature that changes a body an earlier boolean consumed",
    "start": "boolean_union",
    "steps": [
@@ -5034,7 +5034,7 @@
    "id": "R17",
    "criteria": [4],
    "status": "registered",
-   "blocked_on": ["A"],
+   "blocked_on": ["A", "C"],
    "title": "A later boolean that names a consumed body as a tool",
    "start": "boolean_union",
    "steps": [
