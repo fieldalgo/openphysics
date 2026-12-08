@@ -1,0 +1,87 @@
+# Crack-tip J-integral and stress intensity factors (2D)
+
+[한국어](../../locales/ko/pages/packages/galerkin/fracture2d.md)
+
+`galerkin.fracture.crack_tip_integrals` post-processes a [2D elasticity](elasticity2d.md) result at a crack tip. For each integration annulus it returns:
+
+- the J-integral (N/m)
+- the stress intensity factors K_I (opening) and K_II (sliding), in N/m^(3/2), the same as Pa·m^(1/2)
+- the energy release rate from them, (K_I^2 + K_II^2) / E'
+
+Import the submodule explicitly.
+
+```python
+from galerkin.elasticity import solve_elasticity
+from galerkin.fracture import crack_tip_integrals
+
+result = solve_elasticity(mesh, youngs_modulus=200e9, poisson_ratio=0.3, plane="strain",
+                          prescribed_displacement=supports, traction=loads)
+tip = crack_tip_integrals(result, mesh, position=(0.0, 0.0), crack_direction=(1.0, 0.0),
+                          youngs_modulus=200e9, poisson_ratio=0.3, plane="strain",
+                          integration_annulus_radii=[(0.2, 0.6)], traction=loads)
+tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensity_factor
+```
+
+## The crack in the mesh
+
+The crack is part of the mesh: its two faces are boundary edges, and the nodes of the two faces are distinct. galerkin's 2D mesh check refuses coincident nodes, so a crack given as a slit with coincident nodes is refused before any solve. **Give it as a notch:** move the nodes of one face a small distance δ off the other. The faces meet at the tip node, which they share.
+
+- The validation below uses δ = 1e-9 of the body size.
+- The two faces must lie within 1e-6 of the tip's element size of the crack line behind the tip. That is how a crack face is recognised.
+- Changing the mesh check to accept slits is a separate change, not made here.
+
+## Equations
+
+In crack-tip coordinates (x1 along `crack_direction`, x2 to its left), with a weight q equal to 1 inside r_in, 0 outside r_out and linear in between (the P1 interpolant of its nodal values):
+
+    J   = sum over triangles of area * (sigma_ij du_i/dx1 - W delta_1j) dq/dxj,   W = sigma : epsilon / 2
+    I_m = integral of (sigma_ij du^aux_i/dx1 + sigma^aux_ij du_i/dx1 - sigma : epsilon^aux delta_1j) dq/dxj
+    K_I = E' I_1 / 2,  K_II = E' I_2 / 2,  E' = E (plane stress) or E / (1 - nu^2) (plane strain)
+
+- The auxiliary fields are the Williams near-tip fields of unit K_I and of unit K_II, with κ = 3 − 4ν (plane strain) or (3 − ν)/(1 + ν) (plane stress).
+- On a P1 triangle the stress, the strain and the displacement gradient are constant, and so is the gradient of q. **One point per triangle integrates J exactly.**
+- The auxiliary fields are smooth where dq/dx is not zero (r_in ≤ r ≤ r_out). They are integrated with Dunavant's 7-point rule of degree 5.
+
+## What is checked (refused with `ValueError`)
+
+- `position` must be a mesh node, and `crack_direction` a unit vector (to 1e-12).
+- r_in must exceed the largest edge of the triangles at the tip, and r_out must exceed r_in.
+- The annulus may meet the boundary only along the crack faces. Behind the tip, both faces must reach r_out.
+- Material: on every triangle with a node inside r_out, the result's stress must be the given E, ν and plane times its strain, to 1e-9 of the largest stress there. That is what J's path independence needs. It refuses:
+  - a region of another material, even one 1e-6 off in E
+  - a thermal strain (a thermoelastic result)
+  - a result solved for the other plane
+  
+  Regions themselves are not counted: a notched mesh is often two regions of one material.
+- Loads: a non-zero body force on a triangle inside r_out, or a non-zero traction on a crack face inside r_out, is refused when the load definition is given, as `body_force_density` and `traction` in `solve_elasticity`'s form. When neither is given, the result says `loads_checked=False`.
+
+Text quantities, JAX and PyTorch values and 3D meshes raise `TypeError`.
+
+## Limits
+
+- 2D, P1, small strain, homogeneous isotropic linear elasticity around the tip, a straight crack inside the annulus.
+- No thermal strain term in J.
+- No interface (bimaterial) crack, the delamination case.
+- No crack growth or fatigue law.
+- No 3D crack front.
+- On quasi-uniform meshes, J and K converge at first order in h: the crack-tip singularity limits every element order. Quarter-point and enriched elements are not provided.
+
+## Validation
+
+The criteria were registered on 2026-12-08, before any result:
+
+- **Modified boundary layer:** a disc of radius R with a notch along θ = π, the Williams displacement of modes I, II and mixed prescribed on its outer nodes, plane strain and plane stress.
+  - At h = R/128 on the annulus (0.2 R, 0.6 R):
+    - J, K_I and K_II within 1 % of exact
+    - the mixed phase angle within 0.5°
+    - the spurious mode within 1 % of the other
+  - the three annuli within 1 % of each other
+  - J against (K_I^2 + K_II^2)/E' within 1e-2
+  - the observed order of the J error between R/64 and R/128 in [0.75, 1.35]
+- **Comparison:** a center-cracked plate against the Tada–Paris–Irwin handbook form, reported only, plus a blind same-mesh comparison with scikit-fem.
+
+`tests/galerkin/test_fracture2d.py` runs the R/128 gates with `OPENPHYSICS_FRACTURE_GATES=1`. Every run checks:
+- the auxiliary fields against their constitutive law
+- the quadrature
+- the refusals
+- that two processes give the same bytes

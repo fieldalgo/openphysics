@@ -1,0 +1,87 @@
+# 균열 끝 J 적분과 응력 확대 계수 (2D)
+
+[English original](../../../../../packages/galerkin/fracture2d.md)
+
+`galerkin.fracture.crack_tip_integrals`는 [2D 탄성](elasticity2d.md) 결과를 균열 끝에서 후처리합니다. 적분 고리마다 다음을 돌려줍니다.
+
+- J 적분(N/m)
+- 응력 확대 계수 K_I(열림)과 K_II(미끄럼). 단위는 N/m^(3/2)이며 Pa·m^(1/2)와 같습니다.
+- 둘로 구한 에너지 해방률 (K_I^2 + K_II^2) / E'
+
+하위 모듈은 명시적으로 불러옵니다.
+
+```python
+from galerkin.elasticity import solve_elasticity
+from galerkin.fracture import crack_tip_integrals
+
+result = solve_elasticity(mesh, youngs_modulus=200e9, poisson_ratio=0.3, plane="strain",
+                          prescribed_displacement=supports, traction=loads)
+tip = crack_tip_integrals(result, mesh, position=(0.0, 0.0), crack_direction=(1.0, 0.0),
+                          youngs_modulus=200e9, poisson_ratio=0.3, plane="strain",
+                          integration_annulus_radii=[(0.2, 0.6)], traction=loads)
+tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensity_factor
+```
+
+## 메시 안의 균열
+
+균열은 메시의 일부입니다. 두 균열면은 경계 변이고, 두 면의 절점은 서로 다릅니다. galerkin의 2D 메시 검사는 겹친 절점을 거부하므로, 겹친 절점으로 만든 슬릿은 풀기 전에 거부됩니다. **노치로 주십시오:** 한쪽 면의 절점을 다른 면에서 작은 거리 δ만큼 옮깁니다. 두 면은 공유하는 끝 절점에서 만납니다.
+
+- 아래 검증은 δ = 물체 크기의 1e-9를 씁니다.
+- 끝 뒤의 균열선에서 끝 요소 크기의 1e-6 안에 있는 경계 변을 균열면으로 봅니다.
+- 메시 검사가 슬릿을 받도록 바꾸는 일은 여기서 하지 않은 별도 변경입니다.
+
+## 식
+
+균열 끝 좌표(x1은 `crack_direction` 방향, x2는 그 왼쪽)에서 가중치 q를 씁니다. q는 r_in 안에서 1, r_out 밖에서 0, 그 사이에서 선형이고, 절점값의 P1 보간입니다.
+
+    J   = 삼각형 합 넓이 * (sigma_ij du_i/dx1 - W delta_1j) dq/dxj,   W = sigma : epsilon / 2
+    I_m = (sigma_ij du^aux_i/dx1 + sigma^aux_ij du_i/dx1 - sigma : epsilon^aux delta_1j) dq/dxj 의 적분
+    K_I = E' I_1 / 2,  K_II = E' I_2 / 2,  E' = E(평면 응력) 또는 E / (1 - nu^2)(평면 변형률)
+
+- 보조장은 단위 K_I과 단위 K_II의 Williams 균열 끝 장입니다. κ = 3 − 4ν(평면 변형률) 또는 (3 − ν)/(1 + ν)(평면 응력)입니다.
+- P1 삼각형에서 응력, 변형률, 변위 기울기는 상수이고 q의 기울기도 상수입니다. **그래서 삼각형마다 한 점으로 J가 정확히 적분됩니다.**
+- 보조장은 dq/dx가 0이 아닌 곳(r_in ≤ r ≤ r_out)에서 매끄럽고, Dunavant 7점 5차 규칙으로 적분합니다.
+
+## 확인하는 것(`ValueError`로 거부)
+
+- `position`은 메시 절점이어야 하고, `crack_direction`은 단위 벡터(1e-12까지)여야 합니다.
+- r_in은 끝에 붙은 삼각형의 가장 긴 변보다 커야 하고, r_out은 r_in보다 커야 합니다.
+- 고리는 균열면에서만 경계에 닿을 수 있습니다. 끝 뒤에서 두 면이 모두 r_out까지 이어져야 합니다.
+- 물성: r_out 안에 절점이 있는 모든 삼각형에서, 결과의 응력이 주어진 E, ν, 평면 상태와 변형률의 곱과 그곳 최대 응력의 1e-9 안에서 같아야 합니다. J의 경로 독립에 필요한 조건이며, 다음을 거부합니다.
+  - 다른 물성의 영역(E가 1e-6만 달라도)
+  - 열변형(열탄성 결과)
+  - 다른 평면 상태로 푼 결과
+  
+  영역 수는 세지 않습니다. 노치 메시는 흔히 한 물성의 두 영역이기 때문입니다.
+- 하중: 하중 정의를 `solve_elasticity`와 같은 꼴의 `body_force_density`, `traction`으로 주면, r_out 안 삼각형의 0이 아닌 체적력이나 r_out 안 균열면의 0이 아닌 견인력을 거부합니다. 둘 다 주지 않으면 결과에 `loads_checked=False`로 적힙니다.
+
+문자열 물리량, JAX·PyTorch 값, 3D 메시는 `TypeError`입니다.
+
+## 한계
+
+- 2D, P1, 작은 변형, 끝 둘레의 균질 등방 선형 탄성, 고리 안의 곧은 균열입니다.
+- J에 열변형 항이 없습니다.
+- 계면(이종 재료) 균열, 곧 박리의 경우는 다루지 않습니다.
+- 균열 성장과 피로 법칙이 없습니다.
+- 3D 균열 앞선이 없습니다.
+- 준균일 메시에서 J와 K는 h에 대해 1차로 수렴합니다. 균열 끝 특이점이 어느 요소 차수든 제한합니다. 1/4점 요소나 보강 요소는 제공하지 않습니다.
+
+## 검증
+
+판정 기준은 결과 전인 2026-12-08에 정했습니다.
+
+- **수정 경계층:** 반지름 R인 원판에 θ = π를 따라 노치를 두고, 바깥 절점에 모드 I, II, 혼합의 Williams 변위를 주었습니다. 평면 변형률과 평면 응력 모두입니다.
+  - h = R/128, 고리 (0.2 R, 0.6 R)에서:
+    - J, K_I, K_II가 정확해와 1 % 안
+    - 혼합 모드의 위상각이 0.5° 안
+    - 가짜 모드가 다른 모드의 1 % 안
+  - 고리 셋이 서로 1 % 안
+  - J와 (K_I^2 + K_II^2)/E'의 차가 1e-2 안
+  - R/64와 R/128 사이 J 오차의 관측 차수가 [0.75, 1.35]
+- **비교:** 중앙 균열 판을 Tada–Paris–Irwin 핸드북 식과 견줍니다(보고만). 같은 메시에서 scikit-fem과 맹검 비교도 합니다.
+
+`tests/galerkin/test_fracture2d.py`는 `OPENPHYSICS_FRACTURE_GATES=1`일 때 R/128 판정을 돌립니다. 매 실행에서 다음을 확인합니다.
+- 보조장이 구성 법칙을 따르는지
+- 적분 규칙
+- 거부
+- 두 프로세스가 같은 바이트를 주는지

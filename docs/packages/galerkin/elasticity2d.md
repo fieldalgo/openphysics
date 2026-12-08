@@ -188,6 +188,8 @@ energy norm has units sqrt(J/m). These are accuracy checks, not timing baselines
 The reference tests also check known stress coefficients and a finite-difference
 negative stress divergence independently of the assembled system.
 
+Crack-tip J-integral and stress intensity factors of a result on a notched mesh: [fracture](fracture2d.md).
+
 ## Rejections and limits
 
 The solver checks finite real coordinate and force data, shapes, integer
