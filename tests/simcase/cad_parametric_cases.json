@@ -4290,8 +4290,8 @@
   {
    "id": "P1",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["B", "A"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Box on YZ: start on the plane, end at +X depth, sides keep their lines",
    "start": "plate_yz",
    "steps": [
@@ -4308,8 +4308,8 @@
   {
    "id": "P2",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["B", "A"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Box on ZX: start on the plane, end at +Y depth, sides keep their lines",
    "start": "plate_zx",
    "steps": [
@@ -4326,8 +4326,8 @@
   {
    "id": "P3",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["B", "A"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Box on an explicit plane offset to z = 7.5",
    "start": "plate_offset",
    "steps": [
@@ -4344,8 +4344,8 @@
   {
    "id": "P4",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["B", "A"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Box on an explicit plane with normal −Z: the extrusion goes down and y runs toward −Y",
    "start": "plate_down",
    "steps": [
