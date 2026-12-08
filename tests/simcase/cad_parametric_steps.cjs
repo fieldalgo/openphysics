@@ -87,7 +87,9 @@ function documentStep(m,corpus,{start,value,history},doc,step){
    return doc;
   case 'undo_redo_last':{
    // Undo restores the byte-identical document before the last recorded step, Redo the one after
-   // it (contract version 4 section 7); the runner records every step that changes the document
+   // it (contract version 4 section 7); the runner records every step that changes the document.
+   // This checks Model3dHistory's exact restore of what was recorded. That a Studio action makes
+   // exactly one entry is Studio's own editing path and is checked by track D (U1 and the D cases).
    assert.ok(history&&history.canUndo,'undo_redo_last needs a recorded step');
    const after=history.text,before=history.items[history.at-1];
    assert.equal(JSON.stringify(history.undo()),before,'undo gives the document before the step');
