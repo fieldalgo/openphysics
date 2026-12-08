@@ -331,3 +331,59 @@ test('v5: a split into reference-less pieces and a merge ask with no candidates,
   assert.deepEqual(after.conditions[1].faces,[Q+'side/left']);
  }
 });
+
+// ---- Conditions through feature edits on the real worker (contract v5 section 9) --------------
+
+const CORPUS=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'cad_parametric_cases.json'),'utf8'));
+
+/** Run the condition steps of a corpus F case: set_condition, then each edit through
+ * transferThroughEdit with both replays, then compare the conditions with check_conditions. The
+ * edits are applied to the JSON directly here; the corpus runner drives them with the Studio
+ * feature-tree operations. */
+async function conditionCase(id){
+ const {transferThroughEdit,applyTemperature}=await load();
+ const K=await import(root+'workspace-cad-schema.mjs');
+ const c=CORPUS.cases.find(x=>x.id===id);
+ let doc=K.readCadDocument(structuredClone(CORPUS.fixtures[c.start]));
+ const request=d=>replay(d);
+ for(const step of c.steps){
+  if(step.op==='set_condition'){doc=applyTemperature(doc,step.faces,step.kelvin);continue;}
+  if(step.op==='check_conditions'){
+   const got=doc.conditions.map(x=>({kelvin:x.kelvin,faces:x.faces,unresolved:x.unresolved}));
+   assert.deepEqual(got,step.conditions,id);
+   assert.ok(!JSON.stringify(doc).includes('?'),`${id}: an unnamed successor reached the document`);
+   continue;
+  }
+  let after=structuredClone(doc);
+  if(step.op==='add_commands'){
+   after.commands.push(...structuredClone(step.commands));
+   after.workplanes.push(...structuredClone(step.workplanes??[]));
+   after.next_id=Math.max(after.next_id,100);
+  }
+  else if(step.op==='edit_feature')Object.assign(after.commands.find(x=>x.id===step.feature),structuredClone(step.set));
+  else if(step.op==='edit_dimensions')for(const [key,value] of Object.entries(step.values)){
+   const [sketch,rule]=key.split('/');after.commands.find(x=>x.id===sketch).constraints.find(r=>r.id===rule).value=value;}
+  else if(step.op==='move_feature'){const i=after.commands.findIndex(x=>x.id===step.feature);after.commands.splice(step.to,0,...after.commands.splice(i,1));}
+  else if(step.op==='delete_feature'){const f=after.commands.find(x=>x.id===step.feature);after.commands=after.commands.filter(x=>x!==f&&x.id!==f.sketch);}
+  else continue; // check: the geometry is the corpus runner's
+  const out=await transferThroughEdit(doc,replay(doc),after,request);
+  assert.equal(out.ok,true,`${id} ${step.op}: ${out.refused}`);
+  doc=out.doc;
+  const again=replay(doc);assert.equal(again.ok,true,`${id}: the transferred document replays (${again.refused})`);
+ }
+}
+
+for(const id of ['F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12'])
+ test(`v5 worker: case ${id} transfers its conditions through the edit by the face tables`,{skip:!worker},()=>conditionCase(id));
+
+test('v5 worker: an edit whose replay is refused is refused by the transfer, with nothing changed',{skip:!worker},async()=>{
+ const {transferThroughEdit,applyTemperature}=await load();
+ const K=await import(root+'workspace-cad-schema.mjs');
+ const doc=applyTemperature(K.readCadDocument(structuredClone(CORPUS.fixtures.plate)),['body3/extrude2/sketch1/start'],300);
+ const after=structuredClone(doc);
+ // a cut of the whole plate: CAD_BOOLEAN empty
+ after.commands.push(...structuredClone(CORPUS.cases.find(x=>x.id==='R3').steps.find(s=>s.op==='refused').action.commands));
+ const text=JSON.stringify(doc),out=await transferThroughEdit(doc,replay(doc),after,d=>replay(d));
+ assert.deepEqual([out.ok,out.code,out.params?.reason],[false,'CAD_BOOLEAN','empty']);
+ assert.equal(JSON.stringify(doc),text);
+});
