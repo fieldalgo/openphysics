@@ -3988,6 +3988,72 @@
    "places": ["result"],
    "description": {"en": "Power transferred by a coupling per metre of depth (output).", "ko": "깊이 1 m당 결합 전달 전력(출력)."}
   },
+  "crack_direction": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Unit vector along which a crack tip would extend: the x1 axis of the crack-tip coordinates.", "ko": "균열 끝이 자랄 방향의 단위 벡터: 균열 끝 좌표의 x1 축."}
+  },
+  "integration_annulus_radii": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Inner and outer radii (r_in, r_out) of the annuli of an equivalent domain integral around a crack tip.", "ko": "균열 끝 둘레 등가 영역 적분 고리의 안쪽·바깥 반지름 (r_in, r_out)."}
+  },
+  "j_integral": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Rice J-integral at a crack tip, the energy released per unit crack extension and unit depth (output).", "ko": "균열 끝의 Rice J 적분, 균열이 단위 길이·단위 깊이만큼 자랄 때 풀려나는 에너지(출력)."}
+  },
+  "opening_stress_intensity_factor": {
+   "dimension": {"M": 1, "L": -0.5, "T": -2},
+   "unit": "N/m^(3/2)",
+   "menu": ["N/m^(3/2)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Mode I (opening) stress intensity factor K_I of a crack tip (output).", "ko": "균열 끝의 모드 I(열림) 응력 확대 계수 K_I(출력)."}
+  },
+  "sliding_stress_intensity_factor": {
+   "dimension": {"M": 1, "L": -0.5, "T": -2},
+   "unit": "N/m^(3/2)",
+   "menu": ["N/m^(3/2)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Mode II (in-plane sliding) stress intensity factor K_II of a crack tip (output).", "ko": "균열 끝의 모드 II(면내 미끄럼) 응력 확대 계수 K_II(출력)."}
+  },
+  "energy_release_rate": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Energy release rate of a crack tip from its stress intensity factors, (K_I^2 + K_II^2) / E' (output).", "ko": "응력 확대 계수로 구한 균열 끝의 에너지 해방률 (K_I^2 + K_II^2) / E'(출력)."}
+  },
   "wall_time": {
    "dimension": {"T": 1},
    "unit": "s",
