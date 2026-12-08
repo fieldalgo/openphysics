@@ -278,6 +278,24 @@ test('every document step refuses a key it does not take',()=>{
   for(const key of Object.keys(step))assert.ok(key==='op'||key==='note'||STEPS.STEP_KEYS[step.op].includes(key),`${c.id} ${step.op}.${key}`);
 });
 
+test('a step names the command an earlier step added as {added_by_step: i}',async()=>{
+ const STEPS=require('./cad_parametric_steps.cjs'),H=await import(root+'workspace-model3d.mjs');
+ const steps=[{op:'add_sketch',like:'plate/sketch1'},{op:'add_feature',like:'plate/extrude2'},
+  {op:'edit_feature',feature:{added_by_step:1},set:{depth:7}},{op:'delete_feature',feature:{added_by_step:1}}];
+ let doc=D.blankCadDocument();const history=new H.Model3dHistory(doc),seen=[];
+ for(const [index,step] of steps.entries()){
+  doc=STEPS.documentStep({D,F,K:S},CORPUS,{history,index},doc,step);history.record(doc);seen.push(doc.commands.map(c=>c.id).join(','));
+ }
+ // step 1's feature took extrude2 from next_id; step 2 edits it and step 3 deletes it with its sketch
+ assert.deepEqual(seen,['sketch1','sketch1,extrude2','sketch1,extrude2','']);
+ // a step that added nothing, a reference with extra keys and a run without a history are refused
+ assert.throws(()=>STEPS.documentStep({D,F,K:S},CORPUS,{history,index:4},doc,{op:'delete_feature',feature:{added_by_step:3}}),/added no sketch or feature/);
+ assert.throws(()=>STEPS.documentStep({D,F,K:S},CORPUS,{history,index:4},doc,{op:'delete_feature',feature:{added_by_step:1,extra:1}}));
+ assert.throws(()=>STEPS.documentStep({D,F,K:S},CORPUS,{},doc,{op:'delete_feature',feature:{added_by_step:1}}),/needs the case history/);
+ // each case run keeps its own record
+ assert.throws(()=>STEPS.documentStep({D,F,K:S},CORPUS,{history:new H.Model3dHistory(doc),index:0},doc,{op:'delete_feature',feature:{added_by_step:1}}),/added no sketch or feature/);
+});
+
 test('editing a sketch adds, removes and moves in one operation',()=>{
  const doc=fixture('plate');
  const more=pure(doc,d=>F.editSketch(d,'sketch1',{add_points:[{xy:[5,5]}],add_constraints:[{kind:'fixed',point:'p4'}]}));
@@ -307,7 +325,7 @@ test('the document steps of every registered case tagged A run on the document f
   const history=new H.Model3dHistory(doc??{});
   for(const step of c.steps??[]){
    if(!STEPS.DOCUMENT_STEPS.has(step.op))continue;
-   try{doc=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history},doc,step);ran++;}
+   try{doc=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history,index:c.steps.indexOf(step)},doc,step);ran++;}
    catch(e){stops.push(`${c.id} ${step.op}: ${e.message}`);break;}
    S.validateCadDocument(doc);
    if(step.op!=='undo_redo_last')history.record(doc);
