@@ -102,12 +102,13 @@ function apply(doc,step,ctx){
    return next;}
   case 'drop_split':return {...doc,commands:doc.commands.filter(c=>!(c.op==='split_side'&&c.line===step.line))};
   case 'open_save_every_file':{
-   // every CAD file of the corpus as written (versions 1-3): open, save as version 4, compare replays
+   // every CAD file of the corpus as written (versions 1-3): open, save as the version the reader
+   // writes (4 in stage 2, 5 since stage 3, cad_document_v5.md section 12), compare replays
    const files=[...Object.entries(CORPUS.fixtures).filter(([,d])=>d.format==='openphysics-cad'),
     ...Object.entries(CORPUS.legacy_files).filter(([name])=>name!=='about')];
    for(const [name,file] of files){
     const opened=K.readCadDocument(file),text=S.writeModel3dSession(opened),saved=JSON.parse(text).document;
-    assert.equal(saved.version,4,name);assert.deepEqual(S.readModel3dSession(JSON.parse(text)).document,opened,name);
+    assert.equal(saved.version,K.CAD_DOCUMENT_VERSION,name);assert.deepEqual(S.readModel3dSession(JSON.parse(text)).document,opened,name);
     assert.deepEqual(items(saved),{fixed:file.fixed_temperatures??[],pending:file.pending_temperatures??[]},name);
     const before=replay(file);assert.ok(before.ok,name+': '+before.refused);
     assert.deepEqual(replay(saved),before,name);
@@ -116,7 +117,9 @@ function apply(doc,step,ctx){
    }
    return doc;}
   case 'open_newer':{
-   const file=JSON.parse(S.writeModel3dSession(doc));file.document={...file.document,version:step.version};
+   // step.version was registered as newer than the stage 2 reader; a reader that has since learnt
+   // that version is given the first version newer than its own
+   const file=JSON.parse(S.writeModel3dSession(doc));file.document={...file.document,version:Math.max(step.version,K.CAD_DOCUMENT_VERSION+1)};
    return S.readModel3dSession(file).document;}
   case 'unit_round_trips':{
    const same=(mine,ref,what)=>{
@@ -438,9 +441,9 @@ for(const c of CORPUS.cases){
    for(let i=1;i<docs.length;i++)assert.equal(JSON.stringify(history.redo()),JSON.stringify(docs[i]));
    assert.equal(history.canRedo,false);
    assert.ok(items(docs.at(-1)).pending.length,'the history must cover a pending state');
-   // U4's next_id half: the sequence runs on version 4 documents whose next_id moves, and the byte
-   // comparisons above include it
-   assert.ok(docs.every(d=>d.version===4),'U1 must run on version 4 documents');
+   // U4's next_id half: the sequence runs on documents of the current version (4 in stage 2, 5
+   // since stage 3) whose next_id moves, and the byte comparisons above include it
+   assert.ok(docs.every(d=>d.version===K.CAD_DOCUMENT_VERSION&&d.version>=4),'U1 must run on documents with next_id');
    assert.ok(new Set(docs.map(d=>d.next_id)).size>2,'next_id must change along the sequence');
    return;
   }
@@ -454,7 +457,7 @@ for(const c of CORPUS.cases){
   if(expect.unit_round_trips!==undefined)assert.equal(ctx.unitRoundTrips,expect.unit_round_trips);
   if(expect.files_checked!==undefined)assert.equal(ctx.filesChecked,expect.files_checked);
   if(expect.newer_replay_code){
-   const r=replay({...doc,version:5});assert.equal(r.ok,false);assert.equal(r.code,expect.newer_replay_code);}
+   const r=replay({...doc,version:K.CAD_DOCUMENT_VERSION+1});assert.equal(r.ok,false);assert.equal(r.code,expect.newer_replay_code);}
   if(expect.v3_fixed){
    assert.deepEqual(Object.fromEntries(items(doc).fixed.map(f=>[f.face,f.kelvin])),
     Object.fromEntries(Object.entries(expect.v3_fixed).map(([k,v])=>[reference(doc,k),v])));
