@@ -3756,6 +3756,17 @@
    "places": ["document", "api"],
    "description": {"en": "Relaxation factor of an iteration.", "ko": "반복의 이완 계수."}
   },
+  "natural_convection_exponent": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Exponent n of a natural convection coefficient h = h_ref (|T - ambient_temperature| / reference_temperature_difference)^n; 1/4 for laminar natural convection.", "ko": "자연 대류 계수 h = h_ref (|T - ambient_temperature| / reference_temperature_difference)^n의 지수 n. 층류 자연 대류는 1/4."}
+  },
   "coverage_factor": {
    "dimension": {},
    "unit": "1",

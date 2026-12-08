@@ -303,6 +303,10 @@ class HeatInputs:
     volumetric_heat_capacity: object = None
     time: np.ndarray | None = None
     initial_temperature: object = None
+    #: steady only, absent (None) unless the document gives them: galerkin's radiation={tag: (emissivity,
+    #: ambient K)} and natural_convection={tag: (h0, ambient K, n)} (``thermal_nonlinear``)
+    radiation: dict | None = None
+    natural_convection: dict | None = None
 
 
 #: galerkin's heat keywords (galerkin step, L2 commit 6) of the heat-solver arguments simcase builds;
@@ -403,7 +407,14 @@ def region_heat_03(doc) -> HeatInputs:
                       dirichlet=dict(p.get("prescribed_temperature", {})),
                       outward_flux={tag: 0.0 - value for tag, value in p.get("inward_heat_flux", {}).items()},
                       convection={tag: (c["heat_transfer_coefficient"], c["ambient_temperature"])
-                                  for tag, c in p.get("convection", {}).items()})
+                                  for tag, c in p.get("convection", {}).items()},
+                      **_nonlinear_fields(p))
+
+
+def _nonlinear_fields(p) -> dict:
+    """``HeatInputs``' radiation and natural_convection of an SI steady entry: only the keys it gives."""
+    from .thermal_nonlinear import nonlinear_inputs
+    return nonlinear_inputs(p)
 
 
 def transient_region_heat_03(doc) -> HeatInputs:

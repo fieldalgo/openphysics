@@ -9,6 +9,8 @@ The [boundary extension guide](thermal_steady_boundary2d.md) documents the
 submitted constant outward-flux/convection candidate. New-key presence, even
 an empty mapping, selects v2. Robin-only anchoring with empty Dirichlet,
 additional raw fields and total outward heat are defined there.
+The `radiation` and `natural_convection` keys are described there too
+([Radiation and natural convection](thermal_steady_boundary2d.md#radiation-and-natural-convection)).
 Candidate implementation is distinct from incomplete P2 numerical/installed acceptance.
 
 `thermal.steady2d` solves `-div(k grad T) = Q` in a single homogeneous
