@@ -124,8 +124,8 @@ test holds the spread over four orderings to `1e-12` (a threshold set after that
 - **Measure:** `2 pi r dr dz`. The viscous form gains the hoop strain `u_r / r`, and the divergence
   form gains the term `-int q v_r 2 pi` that comes from the weight `r`. Every term except the hoop
   term is a polynomial and is integrated exactly by the 6×6 rule. The hoop term
-  `4 pi mu int N_i N_j / r` uses a 12×12 Gauss–Duffy rule collapsed at each triangle's vertex of
-  smallest `r`. Before any results, the registration measured the 6×6 rule against 12×12 at up to
+  `4 pi mu int N_i N_j / r` uses a 12×12 Gauss–Duffy rule collapsed at each triangle's first vertex in
+  `(r, z)` order (smallest `r`, ties by smallest `z`), so the rule does not depend on the vertex order. Before any results, the registration measured the 6×6 rule against 12×12 at up to
   `4.3e-7` and 12×12 against 24×24 at `<= 1.1e-14`.
 - **Axis:** every velocity degree of freedom on `r = 0` gets `u_r = 0` automatically. `u_z` and the
   pressure are natural there. The axis is not a boundary, so a traction on it, a nonzero `u_r`
