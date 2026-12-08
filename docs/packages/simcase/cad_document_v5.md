@@ -209,7 +209,10 @@ worker refuse alike, before any geometry is built.
 **Bodies.** After the replay the model is the set of bodies that are made and not consumed. Each body
 must be one connected solid. A result that is empty, or that falls into several pieces, is refused
 with `CAD_BOOLEAN` (or `CAD_HOLE`), and so is a cut, hole or intersection whose tool does not meet its
-body. The `params.reason` is `empty`, `disconnected`, `apart` or `kernel`.
+body. The `params.reason` is `empty`, `disconnected`, `apart` or `kernel`. A tool meets its body
+only when their volumes overlap: a cut, hole or intersection whose tool touches the body only along
+a face or an edge is `apart`. A union or join of two bodies that share a face merges them into one;
+bodies that share only an edge stay two pieces and are `disconnected`.
 
 ## 7. Face sources and references
 
