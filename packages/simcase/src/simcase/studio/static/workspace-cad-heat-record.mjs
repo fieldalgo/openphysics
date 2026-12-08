@@ -7,6 +7,8 @@ export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady
 const positive=x=>Number.isFinite(x)&&x>0;
 const count=x=>Number.isSafeInteger(x)&&x>0;
 const triple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
+/** A face reference: four or more IDs joined by '/' (version 4 section 5, version 5 section 7). */
+const FACE_REFERENCE=/^[A-Za-z0-9_.-]{1,64}(\/[A-Za-z0-9_.-]{1,64}){3,}$/;
 function packed(s,bytes){
  if(typeof s!=='string'||s.length!==4*Math.ceil(bytes/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))return false;
  const padding=s.endsWith('==')?2:s.endsWith('=')?1:0;
@@ -53,8 +55,13 @@ export function isCadHeatRecord(r){
  const n=surf.counts?.vertices,t=surf.counts?.triangles;
  // A face with a reference has one name and its boundary triangles; a face without one (a merged
  // face or a piece of a split face, cad_document_v5.md section 10) has no name and no entry: its
- // internal tag is never written. Every boundary entry belongs to a named face.
+ // internal tag is never written. A name is a face reference of the run's document
+ // (<body>/<feature>/<sketch>/..., whose feature is one of its commands), never a tag, and every
+ // boundary entry belongs to a named face.
  const named=surf.faces.flatMap(face=>Array.isArray(face?.names)?face.names:[]);
+ const features=new Set(d.commands.map(c=>c?.id).filter(id=>typeof id==='string'));
+ const reference=name=>typeof name==='string'&&FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
+ if(!named.every(reference))return false;
  return count(n)&&count(t)&&n<=m.nodes&&packed(surf.positions,n*12)&&packed(surf.temperature,n*4)
     &&packed(surf.indices,t*12)&&packed(surf.triangle_faces,t*4)
     &&new Set(named).size===named.length&&Object.keys(f.boundary_faces).every(k=>named.includes(k))

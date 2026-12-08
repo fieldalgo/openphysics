@@ -319,8 +319,12 @@ test('a saved heat run with maps keeps no tag for a face without a reference (ve
  assert.ok(isCadHeatRecord(record()),'faces without a reference have no name and no boundary entry');
  assert.ok(isCadHeatRecord(record([[start],[end],['body1/extrude1/sketch1/side/top'],['body1/extrude1/sketch1/side/bottom']])),'all named, as before');
  // a tag written for an unnamed face, a boundary entry of the wrong size, two names, or a name used twice are refused
+ // ... and so is a tag written as a face's name, with its boundary entry: '#' or '?' tags, a name
+ // outside the reference grammar, or one whose feature is not in the run's document
  const bad=[record(faces,{[start]:b64(24),[end]:b64(24),'#body1/2':b64(48)}),record(faces,{[start]:b64(24),[end]:b64(12)}),
-  record([[start],[end,'x'],[],[]]),record([[start],[start],[],[]])];
+  record([[start],[end,'x'],[],[]]),record([[start],[start],[],[]]),
+  record([[start],[end],['#body1/2'],[]]),record([[start],[end],['?body1/extrude1/sketch1/side/a'],[]]),
+  record([[start],[end],['body1/2'],[]]),record([[start],[end],['body1/extrude9/sketch1/end'],[]])];
  bad.forEach((r,i)=>assert.equal(isCadHeatRecord(r),false,'bad record '+i));
  const wrongCount=record();wrongCount.surface.faces[2].triangle_count=0;assert.equal(isCadHeatRecord(wrongCount),false,'triangle_count is still checked');
 });

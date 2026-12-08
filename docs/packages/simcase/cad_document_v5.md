@@ -445,8 +445,9 @@ version 5 implementation reads the rules above are added here by the implementin
   its own version. `cad_heat.py` reads the conditions of version 4 and 5 documents alike. In a run
   saved with its maps, a surface face with a reference has that one name and its boundary triangles
   in `field.boundary_faces`; a face without a reference (section 10) has `names: []` and no boundary
-  entry, so its internal tag is never written. Every boundary entry belongs to a named face, and each
-  face keeps its triangle count.
+  entry, so its internal tag is never written. A name is a face reference of the run's document
+  (`<body>/<feature>/<sketch>/…`, with a feature of its commands), never a tag. Every boundary entry
+  belongs to a named face, and each face keeps its triangle count.
 - **Feature list operations.** `workspace-cad-features.mjs` holds the document side of section 9:
   `addCommands`, `addSketch`, `addFeature`, `editFeature`, `moveFeature`, `deleteFeature` and
   `featureDependents`. Each maps a valid document to a valid one and leaves its input unchanged, or
