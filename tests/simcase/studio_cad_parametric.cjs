@@ -6,15 +6,20 @@
 // apply their steps with the current Studio functions, replay the result in the native worker and
 // match faces by area and centroid against the closed-form values of the corpus (checked by
 // cad_parametric_oracle.py). Wired cases that need the worker are skipped without
-// OPENPHYSICS_CAD_WORKER; a skip is not a pass.
+// OPENPHYSICS_CAD_WORKER; a skip is not a pass. The feature list cases (R8-R10b) and the version
+// cases (V2, V3, V6) run the document operations of workspace-cad-features.mjs and the reader,
+// without the worker.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
-let D,K;
+let D,K,F,M,R,H,C;
 test.before(async()=>{
  D=await import(STATIC+'workspace-cad-document.mjs');K=await import(STATIC+'workspace-cad-schema.mjs');
+ F=await import(STATIC+'workspace-cad-features.mjs');M=await import(STATIC+'workspace-model3d-session.mjs');
+ R=await import(STATIC+'workspace-cad-heat-record.mjs');
+ H=await import(STATIC+'workspace-model3d.mjs');C=await import(STATIC+'workspace-cad-history.mjs');
 });
 
 /** A corpus number ('4800 - 96*pi', '20 + 10/pi', '125/4*pi', 7) as a float. */
@@ -62,8 +67,56 @@ function fixture(name){
  return K.readCadDocument(structuredClone(doc));
 }
 
-/** Steps on main's version 4 functions (wired cases only). */
+/** A document operation of a `refused` step or of the feature tree (workspace-cad-features.mjs). */
+function act(doc,action){
+ switch(action.op){
+  case 'add_commands':return F.addCommands(doc,action.commands);
+  case 'move_feature':return F.moveFeature(doc,action.feature,action.to);
+  case 'delete_feature':return F.deleteFeature(doc,action.feature);
+  default:throw new Error('unknown wired action '+action.op);
+ }
+}
+
+/** A case's own steps that need no starting fixture. */
+const SPECIAL={
+ // V3: every version 5 fixture reads unchanged and saves the same text after reopening, twice
+ save_reopen_every_v5_fixture(){
+  let n=0;
+  for(const [name,raw] of Object.entries(CORPUS.fixtures)){
+   if(raw.version!==5)continue;
+   const once=M.writeModel3dSession(K.readCadDocument(structuredClone(raw)));
+   assert.equal(JSON.stringify(K.readCadDocument(structuredClone(raw))),JSON.stringify(raw),name);
+   const again=M.writeModel3dSession(M.readModel3dSession(JSON.parse(once)).document);
+   assert.equal(again,once,name);
+   assert.equal(M.writeModel3dSession(M.readModel3dSession(JSON.parse(again)).document),once,name+': second round trip');
+   n++;
+  }
+  assert.ok(n>=30,'the corpus has its version 5 fixtures');
+ },
+ // V6: a saved version 4 heat run keeps its embedded document byte for byte; reading it upgrades
+ // only a copy in memory
+ heat_record_keeps_embedded_version(step){
+  const embedded=structuredClone(CORPUS.fixtures[step.embedded]),text=JSON.stringify(embedded);
+  assert.equal(embedded.version,4);
+  const faces=embedded.conditions.flatMap(c=>c.faces);
+  const run={result:'cad-steady-heat-v1',run:'r1',mesh_key:'a'.repeat(64),document:embedded,settings:{h_mm:2,conductivity:10},
+   mesh:{nodes:8,tetrahedra:6},maps:'not kept',values:{centre_k:310,centre_mm:[10,5,2.5],minimum_k:300,maximum_k:320,balance_w:0,
+    outward_w:Object.fromEntries(faces.map(f=>[f,1]))}};
+  assert.ok(R.isCadHeatRecord(run));
+  const current=K.readCadDocument(structuredClone(embedded));
+  const file=JSON.parse(M.writeModel3dSession(current,null,[run]));
+  const back=M.readModel3dSession(file);
+  assert.equal(back.document.version,K.CAD_DOCUMENT_VERSION);
+  assert.equal(JSON.stringify(back.runs[0].document),text,'the run keeps its version 4 document');
+  const upgraded=K.readCadDocument(back.runs[0].document);
+  assert.equal(upgraded.version,K.CAD_DOCUMENT_VERSION);
+  assert.equal(JSON.stringify(back.runs[0].document),text,'recomputing upgrades a copy only');
+ },
+};
+
+/** Steps on the current Studio functions (wired cases only). */
 function apply(doc,step){
+ if(Object.hasOwn(SPECIAL,step.op)){SPECIAL[step.op](step);return doc;}
  switch(step.op){
   case 'draw_rectangle':return D.drawCadRectangle(doc,step.first,step.opposite);
   case 'extrude':return D.extrudeCad(doc,step.depth);
@@ -71,6 +124,26 @@ function apply(doc,step){
   case 'set_depth':return D.editCad(doc,[],step.value);
   case 'check':checkGeometry(doc,step.geometry);return doc;
   case 'mesh':{const r=replay(doc,true);assert.ok(r.ok,r.refused);return doc;}
+  case 'refused':{
+   // The operation is refused with its code, path and params, and the document and the history are
+   // unchanged. As in stage 2's history cases, the action runs on the document of a Studio history
+   // (Model3dHistory) and a document it returns is recorded there, so an operation that returned
+   // instead of refusing would add an entry and fail. Studio's own entry point for feature tree
+   // edits, and the selection half of `unchanged`, are track D's (R15).
+   const before=JSON.stringify(doc),history=new H.Model3dHistory(doc,undefined,C.OPEN_LABEL);
+   const kept={text:history.text,length:history.length};
+   let refusal=null;
+   try{history.record(act(JSON.parse(history.text),step.action));}catch(e){refusal=e;}
+   if(step.unchanged?.includes('history'))assert.deepEqual({text:history.text,length:history.length},kept,'the history is unchanged');
+   if(step.unchanged?.includes('document'))assert.equal(JSON.stringify(doc),before);
+   assert.ok(refusal,`${step.action.op} was not refused`);
+   assert.ok(refusal instanceof K.CadDocumentError,refusal.message);
+   assert.equal(refusal.code,step.code,refusal.message);
+   if(step.path!==undefined)assert.equal(refusal.path,step.path);
+   if(step.params!==undefined)assert.deepEqual(refusal.params,step.params);
+   return doc;}
+  case 'open':return K.readCadDocument(doc);
+  case 'compare_document':assert.equal(JSON.stringify(doc),JSON.stringify(CORPUS.fixtures[step.with]));return doc;
   default:throw new Error('unknown wired op '+step.op);
  }
 }
@@ -79,7 +152,7 @@ for(const c of CORPUS.cases){
  const name=`${c.id} ${c.title}`;
  if(c.status!=='wired'){test(name,{todo:`registered, not wired: track ${c.blocked_on.join(', ')}`});continue;}
  test(name,c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{},()=>{
-  let doc=fixture(c.start);
+  let doc=c.start===undefined?null:fixture(c.start);
   for(const step of c.steps)doc=apply(doc,step);
   if(c.expect?.mesh==='ok')assert.ok(replay(doc,true).ok);
  });

@@ -4702,8 +4702,7 @@
   {
    "id": "R8",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "A sketch used by two features",
    "start": "plate",
    "steps": [
@@ -4733,8 +4732,7 @@
   {
    "id": "R9",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "Feature order: moving a command before an entity it refers to",
    "start": "plate_hole",
    "steps": [
@@ -4758,8 +4756,7 @@
   {
    "id": "R10",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "Deleting a feature that a workplane uses",
    "start": "stacked",
    "steps": [
@@ -4777,8 +4774,7 @@
   {
    "id": "R10b",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "Deleting an extrusion whose body a later hole uses",
    "start": "plate_hole",
    "steps": [
@@ -5810,8 +5806,7 @@
   {
    "id": "V2",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "The version 4 → 5 upgrade is exactly the contract's",
    "start": "v4_plate_caps",
    "steps": [{"op": "open"}, {"op": "compare_document", "with": "v5_plate_caps"}],
@@ -5821,9 +5816,9 @@
   {
    "id": "V3",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "Every version 5 fixture of this corpus saves byte-identically after reopening",
+   "steps": [{"op": "save_reopen_every_v5_fixture"}],
    "expect_text": "read(fixture) then write gives the same text as writing the fixture once; a second round trip changes nothing."
   },
   {
@@ -5868,9 +5863,9 @@
   {
    "id": "V6",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "Saved CAD heat results keep their embedded document version",
+   "steps": [{"op": "heat_record_keeps_embedded_version", "embedded": "v4_plate_caps", "note": "the session save and the reader; the recompute path itself: track D"}],
    "expect_text": "A project with a version 4 steady-heat run saved by Studio with version 5 support keeps the run's embedded document at version 4 byte for byte; recomputing upgrades it only in memory."
   },
   {
