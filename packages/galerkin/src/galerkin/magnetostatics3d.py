@@ -55,11 +55,13 @@ from scipy.constants import mu_0
 from scipy.sparse.csgraph import connected_components
 
 from . import _bh_laws
+from ._magnetostatics3d_live import live_inputs, solve_magnetostatics_3d_live
 from .core.checks import readonly_copy, real_array, refuse_live
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .edge3d import assemble_curlcurl_3d
 from .mesh3d import Mesh3D
+from ._magnetostatics3d_common import EDGE_LINE_GAUSS as _GAUSS
 from ._magnetostatics3d_common import MagnetostaticGauge
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
@@ -69,7 +71,6 @@ from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
 
 COMPATIBILITY_LIMIT = 1e-12
-_GAUSS = np.polynomial.legendre.leggauss(6)
 
 
 # ----------------------------------------------------------------------------- gauge
@@ -302,6 +303,14 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     if solver == "hx-pcg":
         from . import _amg
         _amg.require('solver="hx-pcg"')
+    if live_inputs(mesh, current_density, relative_permeability, wall_vector_potential):
+        if magnetic_material is not None or permanent_magnet is not None:
+            raise TypeError("solve_magnetostatics_3d: JAX or PyTorch inputs are differentiated on the linear path "
+                            "only; with magnetic_material or permanent_magnet pass NumPy numbers")
+        return solve_magnetostatics_3d_live(mesh, solve=solve_magnetostatics_3d, current_density=current_density,
+                                            relative_permeability=relative_permeability, flux_walls=flux_walls,
+                                            wall_vector_potential=wall_vector_potential, tree=tree, space=space,
+                                            solver=solver)
     if magnetic_material is not None and permanent_magnet is not None:
         raise ValueError("permanent_magnet and magnetic_material cannot be combined (linear magnets only)")
     if magnetic_material is not None:
@@ -601,6 +610,8 @@ def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_
     L_energy from the energies a_k K a_k / 2 and their polarisation. The walls carry zero
     tangential A (perfect conductors closing the loops).
     """
+    refuse_live(current_densities, "current_densities")
+    refuse_live(relative_permeability, "relative_permeability")
     J = np.stack([np.asarray(j, dtype=float) for j in current_densities], axis=2)
     I = real_array(currents, "currents") if np.ndim(currents) else np.zeros(0)
     if I.shape != (J.shape[2],) or not np.all(np.isfinite(I)) or np.any(I == 0):
