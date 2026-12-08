@@ -195,9 +195,9 @@ The direct solve's own rounding of the loss, reported only: a second process gav
 relative 2^-52 perturbation of its right-hand sides changed the loss by at most 2.9e-15.
 
 Performance, reported only (not a gate): on these single-layer meshes the direct solve is 4 to 41
-times faster and the peak memory is similar (hx-pcg over direct 0.90–1.12). The iterative solve is
-for meshes where the complex factorisation does not fit (see the size limits below); it was not timed
-on such a mesh.
+times faster and the peak memory is similar (hx-pcg over direct 0.90–1.12). On graded 3D meshes
+the comparison reverses (see the size limits below): the iterative solve is several times faster and
+needs a fraction of the memory.
 
 Fault injection, after the results: three faults were patched into the iterative solve in turn and
 the judged tests (four configurations) were run unchanged. A wrong sign on the nodal auxiliary block
@@ -232,6 +232,29 @@ on 16 GB the practical limit of a graded 3D eddy-current mesh is near 2e5 unknow
 measured with other solves running on the same 4 cores, which slowed SuperLU many-fold (one E1 mesh
 of 51,745 unknowns took 677 s that way and a few seconds alone), so no times are recorded.
 
+**Large meshes with the iterative solve.** A second registered study (before any solve: the meshes
+fixed by their hashes, the sizes predicted, the gates and a memory guard set) used the conducting sphere
+of E1 at a/delta = 3 with the wall-field excitation, on graded meshes chosen by their cotree size, one
+process at a time and one BLAS thread. On the three meshes the direct solve still fits, `solver="hx-pcg"`
+was compared with it (B within 1e-10, loss and dipole moment within 1e-10, no fallback, and on the
+largest the iterative peak memory at most half the direct one); on the two larger meshes only the
+iterative solve ran, judged against the analytic sphere (loss within 8e-2, moment within 5e-2) with its
+peak memory at most 12 GB. Every gate was met, and two fresh processes gave the same bytes on the
+smallest mesh.
+
+| Mesh s | Cotree unknowns (direct) | Free edges (hx-pcg) | dB | Loss, moment vs analytic | hx-pcg time, memory | direct time, memory |
+|---|---|---|---|---|---|---|
+| 0.75 | 58,939 | 60,719 | 1.4e-12 | 1.7e-2, 1.0e-2 | 15 s, 0.36 GB | 89 s, 2.4 GB |
+| 0.62 | 100,681 | 103,757 | 2.7e-12 | 1.2e-2, 7.0e-3 | 29 s, 0.55 GB | 316 s, 5.9 GB |
+| 0.55 | 141,934 | 146,318 | 2.7e-12 | 9.4e-3, 5.5e-3 | 42 s, 0.72 GB | 613 s, 8.7 GB |
+| 0.40 | 352,826 | 364,148 | — | 5.1e-3, 3.0e-3 | 139 s, 1.6 GB | not run |
+| 0.355 | 498,785 | 514,991 | — | 4.0e-3, 2.4e-3 | 229 s, 2.3 GB | not run |
+
+The loss and moment agree with the direct solve to 3e-14 on the first three meshes; one correction and
+145 to 184 iterations per solve. Here the iterative solve is 6 to 15 times faster and uses 0.08 to 0.15
+of the direct solve's memory; times depend on the machine. The direct solve on the two larger meshes was
+predicted from the earlier records at 24 to 55 GB and was not attempted.
+
 ## Limits
 
 - **E2 at a/delta = 3 misses its registered order bound** (orders ≥ 1.5; measured X 1.20–1.36, last
@@ -243,8 +266,9 @@ of 51,745 unknowns took 677 s that way and a few seconds alone), so no times are
 - E1 at a/delta = 5 used the coarser series the size-budget rule gave; its extrapolation (-7.8e-3)
   is reported only.
 - A 16 GB machine holds about 2e5 complex unknowns for the direct solve (183,625 took 11.8 GB, above
-  the ~8 GB the registration predicted for 250,000). The opt-in iterative solve was judged only up to
-  212,830 free edges, where the direct solve still fits and is faster.
+  the ~8 GB the registration predicted for 250,000). The opt-in iterative solve was judged up to
+  514,991 free edges (2.3 GB) on a graded mesh; it is slower than the direct solve on single-layer
+  meshes.
 - **S2's toroid self-impedance misses its registered order bound** (last orders 0.48, 1.13 against
   ≥ 1.0) while its finest error, 4.3e-3, meets ≤ 1e-2; see the stranded-coil section.
 - Stranded coils: losses inside the strands (proximity, skin) are not modelled; the DC resistance
