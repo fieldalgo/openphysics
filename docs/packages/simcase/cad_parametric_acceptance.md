@@ -21,12 +21,13 @@ It has 96 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  2 cases are wired. They pin behaviour that `main` already has and that stage 3 must keep:
+  8 cases are wired. Two pin behaviour that `main` already had and that stage 3 must keep:
   a box drawn from a blank document with its volume before and after dimension edits (S0), and
-  meshing of the stage 2 shape class (M0). A wired case that needs the native CAD worker is
+  meshing of the stage 2 shape class (M0). Track B wired the sketch diagnostics G1–G5 and their
+  save and reopen (V7). A wired case that needs the native CAD worker is
   skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 94 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 88 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -239,11 +240,11 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| G1 | registered (B) | Rectangle without its height | 1 degree of freedom; free c, d, right, top, left. |
-| G2 | registered (B) | Circle centred on the origin with no size | 1 degree of freedom; free rim. |
-| G3 | registered (B) | A lone unconstrained point | 2 degrees of freedom; free p2. |
-| G4 | registered (B) | Top length 30 against bottom 20 | 0 degrees of freedom; only top-length conflicting (**Q1**). |
-| G5 | registered (B) | Top length 20 implied by the others | 0 degrees of freedom; top-length redundant. |
+| G1 | wired | Rectangle without its height | 1 degree of freedom; free c, d, right, top, left. |
+| G2 | wired | Circle centred on the origin with no size | 1 degree of freedom; free rim. |
+| G3 | wired | A lone unconstrained point | 2 degrees of freedom; free p2. |
+| G4 | wired | Top length 30 against bottom 20 | 0 degrees of freedom; only top-length conflicting (**Q1**). |
+| G5 | wired | Top length 20 implied by the others | 0 degrees of freedom; top-length redundant. |
 | G6 | registered (A, B) | Extrude the under-constrained sketch | CAD_SKETCH_CONSTRAINTS with G1's diagnostics; nothing changes. |
 | G7 | registered (A, B) | Extrude the redundant sketch | Refused although dof is 0. |
 | G8 | registered (A, B, C) | Add the missing height, then extrude | 0 dof, then the 1,000 mm³ plate. |
@@ -311,7 +312,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | V4 | registered (A, B, C) | Slot, union, hole pair and cap sketch reopened | Same commands, constraints, diagnostics and measures. |
 | V5 | registered (A, B, C) | mm → in → mm on a revolve with a cap sketch | Lengths × 1/25.4 exactly, angles unchanged; geometry within 10⁻¹². |
 | V6 | registered (A) | Saved version 4 heat run in a version 5 project | Embedded document stays version 4. |
-| V7 | registered (A, B) | Under-constrained sketch reopened | Same diagnostics as G1. |
+| V7 | wired | Under-constrained sketch reopened | Same diagnostics as G1. |
 
 ### 8. Meshing scope
 
@@ -381,8 +382,8 @@ OPENPHYSICS_CAD_WORKER=<worker> node --test tests/simcase/studio_cad_parametric.
 python -m pytest -q tests/simcase/test_cad_parametric_corpus.py
 ```
 
-Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the worker, both
-wired cases are skipped.
+Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the worker, every
+wired case is skipped.
 
 ## Registration run
 
@@ -404,5 +405,5 @@ logs of the exact commit for a current result.
   encoding to the merged contract, but not their expected outcomes.
 - Studio interaction (G9, G10, R15, D1–D5) is described in words. The track that wires it
   decides how it is driven, as stage 2 did with synthetic pointer events.
-- The two wired cases run on version 4. When Studio writes version 5, their wiring changes;
+- S0 and M0 run on version 4. When Studio writes version 5, their wiring changes;
   their expected values do not.

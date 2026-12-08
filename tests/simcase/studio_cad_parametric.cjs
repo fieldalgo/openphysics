@@ -12,9 +12,10 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
-let D,K;
+let D,K,S;
 test.before(async()=>{
  D=await import(STATIC+'workspace-cad-document.mjs');K=await import(STATIC+'workspace-cad-schema.mjs');
+ S=await import(STATIC+'workspace-model3d-session.mjs');
 });
 
 /** A corpus number ('4800 - 96*pi', '20 + 10/pi', '125/4*pi', 7) as a float. */
@@ -62,7 +63,7 @@ function fixture(name){
  return K.readCadDocument(structuredClone(doc));
 }
 
-/** Steps on main's version 4 functions (wired cases only). */
+/** Steps on the current Studio functions and the worker (wired cases only). */
 function apply(doc,step){
  switch(step.op){
   case 'draw_rectangle':return D.drawCadRectangle(doc,step.first,step.opposite);
@@ -71,6 +72,14 @@ function apply(doc,step){
   case 'set_depth':return D.editCad(doc,[],step.value);
   case 'check':checkGeometry(doc,step.geometry);return doc;
   case 'mesh':{const r=replay(doc,true);assert.ok(r.ok,r.refused);return doc;}
+  // The worker's per-sketch diagnostics (contract section 5), compared exactly: `free` as a set
+  // (the contract gives it no order), conflicting and redundant in document order.
+  case 'diagnostics':{const r=replay(doc);assert.ok(r.ok,r.refused);
+   const unordered=d=>d&&{...d,free:[...d.free].sort()};
+   assert.deepEqual(unordered(r.sketches[step.sketch]),unordered(step.expect));return doc;}
+  // Save and reopen through the session file; the document comes back unchanged.
+  case 'save_reopen':{const back=S.readModel3dSession(JSON.parse(S.writeModel3dSession(doc))).document;
+   assert.deepEqual(back,doc);return back;}
   default:throw new Error('unknown wired op '+step.op);
  }
 }
