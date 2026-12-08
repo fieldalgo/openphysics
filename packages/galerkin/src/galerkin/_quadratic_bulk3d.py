@@ -7,7 +7,7 @@ from collections.abc import Mapping
 import numpy as np
 from scipy import sparse
 
-from ._elasticity3d import elastic_moduli, element_geometry, load_vector
+from ._elasticity3d import callable_traction_load, elastic_moduli, element_geometry, load_vector
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 
 
@@ -84,8 +84,11 @@ def _applied_load(mesh, volumes, body_force_density, traction):
         for tag, value in traction.items():
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
                 raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
-            load = load_vector(value, "traction")
             faces = mesh.tagged_faces[tag]
+            if callable(value):
+                applied += callable_traction_load(mesh.nodes, mesh.tets[:, :4], faces, value, quadratic=True)
+                continue
+            load = load_vector(value, "traction")
             points = mesh.nodes[faces[:, :3]]
             area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0],
                                            points[:, 2] - points[:, 0]), axis=1) / 2
