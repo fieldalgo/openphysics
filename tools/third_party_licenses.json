@@ -103,7 +103,8 @@
           "cases_s": 111, "peak_rss_mb": 1640, "pins_unchanged": null, "pip_check": null
         }
       }
-    }
+    },
+    "magpylib": {"spdx": "BSD-3-Clause", "url": "https://github.com/magpylib/magpylib/blob/main/LICENSE", "review": "PyPI magpylib 6.3.0, py3-none-any wheel sha256 020cd6f31f673895b39f5ca86c1f37fc93eb829e6c35a70d5dbc0f7de6a388ec; dist-info License-Expression BSD-3-Clause and one LICENSE file.", "reference": {"mode": ["stored"], "execution": "separate-process", "modules": ["magpylib"], "imported_by": ["tests/refsol/reference_values/magpylib/generate_cylinder_fields.py"], "values": ["tests/refsol/reference_values/magpylib/cylinder_fields.json"], "generators": "tests/refsol/reference_values/magpylib/generate_cylinder_fields.py", "light": {"verdict": false, "reason": "The stored record is generated once in a separate reference environment from the hash-pinned requirements beside its generator (magpylib with matplotlib, plotly and their dependencies); CI and development sessions never install it.", "date": "2026-12-08", "runner": "separate reference environment", "python": "3.13.18", "os": "linux", "install_s": null, "cases_s": null, "peak_rss_mb": null, "pins_unchanged": true, "pip_check": true}}}
   },
   "browser_served": {
     "three": {
