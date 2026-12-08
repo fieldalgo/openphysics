@@ -186,6 +186,13 @@ define (else `CAD_FEATURE_ORDER` at its path). Each sketch is used by at most on
 (`CAD_SKETCH_REUSED`). Every feature names in `body` the body it creates (operation `new`) or the
 existing body it changes.
 
+A body that an earlier `boolean` consumed no longer exists. A later command that names it in `body`
+or `tools` is refused with `CAD_FEATURE_ORDER` at the command's path, with `params`
+`{"body": <the body>, "consumed_by": <the boolean's ID>}`; moving the command before the boolean
+cures it. A `boolean` lists at least one body in `tools`, none of them its own `body` and none twice
+(else `CAD_SCHEMA` at `/commands/<i>/tools`). Both checks read the document alone, so Studio and the
+worker refuse alike, before any geometry is built.
+
 | Command | Fields | Notes |
 |---|---|---|
 | `extrude` | `sketch`, `body`, `operation`, `depth`, `flip` | Along the sketch normal (`flip`: opposite) by `depth`. `start` is the cap on the sketch plane, `end` the cap at the depth. |
@@ -317,7 +324,7 @@ uses to word the message. New codes:
 |---|---|
 | `CAD_PLANE_FACE` | a workplane on a face that is not planar or whose frame this page does not define |
 | `CAD_SKETCH_REUSED` | a sketch used by two features |
-| `CAD_FEATURE_ORDER` | a command refers to a later entity, or a move would make it do so |
+| `CAD_FEATURE_ORDER` | a command refers to a later entity or to a body an earlier boolean consumed, or a move would make it do so |
 | `CAD_FEATURE_IN_USE` | a feature that a later command or a workplane refers to cannot be deleted |
 | `CAD_REVOLVE` | the profile crosses the axis, the axis is invalid, or the kernel refused the revolve |
 | `CAD_HOLE` | a hole sketch with curves, a hole that misses its body, or a kernel failure |
