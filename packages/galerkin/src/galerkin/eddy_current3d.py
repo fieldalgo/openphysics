@@ -120,12 +120,13 @@ class EddyCurrent3DResult:
     stranded_load: np.ndarray | None = None
     stranded_resistance: np.ndarray | None = None
     compatibility: float = 0.0
+    solver_info: dict | None = None   # solver="hx-pcg": path, per-column iterations and corrections, levels
 
 
 def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conductivity,
                           relative_permeability=1.0, flux_walls=(), conductors=(),
                           stranded_coils=(), wall_vector_potential=None, tree="bfs",
-                          space: EdgeSpace3D | None = None) -> EddyCurrent3DResult:
+                          space: EdgeSpace3D | None = None, solver="direct") -> EddyCurrent3DResult:
     """curl(nu curl A) + j omega sigma A = -sigma V grad phi0; see the module docstring.
 
     conductors: Conductor entries driven one at a time at 1 V (the others at 0 V, i.e. shorted
@@ -133,7 +134,17 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     others open: no current). wall_vector_potential: callable (P, 3) -> complex (P, 3) in Wb/m, imposed
     on the flux walls for an extra excitation (appended after the conductor columns) with all
     conductors at 0 V. At least one excitation is required.
+
+    solver: "direct" (default: the tree-cotree gauge and SuperLU, unchanged) or "hx-pcg" (COCG on every
+    edge off the flux walls with a real auxiliary-space preconditioner, galerkin._curl_iterate; needs the
+    optional PyAMG dependency, galerkin[amg]). If any column is not accepted, every column is solved
+    directly; ``solver_info`` says which ran.
     """
+    if solver not in ("direct", "hx-pcg"):
+        raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
+    if solver == "hx-pcg":
+        from . import _amg
+        _amg.require()
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     w = real_array(angular_frequency, "angular_frequency")
@@ -207,13 +218,17 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
             F = np.asarray(wall_vector_potential(lo + ti * (hi - lo)), dtype=complex)
             dofs += 0.5 * wi * np.einsum("ed,ed->e", F, hi - lo)
         a[gauge.wall_edges, n + m] = dofs
-    cot = gauge.cotree_edges
-    rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
-    lu = spla.splu(S[cot][:, cot].tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
-                   options={"SymmetricMode": True})
-    a[cot] = lu.solve(rhs)
-    if not np.all(np.isfinite(a)):
-        raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+    info = None
+    if solver == "hx-pcg":
+        a, info = _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, sigma > 0, walls)
+    if info is None or info["path"] == "direct-fallback":
+        cot = gauge.cotree_edges
+        rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
+        lu = spla.splu(S[cot][:, cot].tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                       options={"SymmetricMode": True})
+        a[cot] = lu.solve(rhs)
+        if not np.all(np.isfinite(a)):
+            raise ValueError("the cotree block is singular: the domain is not topologically trivial")
     volts = np.zeros((n, ncol))
     volts[:, :n] = np.eye(n)
     e = -1j * w * a - d @ volts                                  # edge dofs of E (V)
@@ -229,7 +244,44 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     g, _ = tet_gradients(mesh)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], _curls(g, space.signs))
     return EddyCurrent3DResult(mesh, space, gauge, w, a, e, B, loss, current, Y, Z, phi, Ms, K,
-                               H, vstr, bw, rdc, compat)
+                               H, vstr, bw, rdc, compat, info)
+
+
+def _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, conducting, walls):
+    """(a, info): COCG with the auxiliary-space preconditioner on the free edges (galerkin._curl_iterate).
+    info["path"] is "hx-pcg", or "direct-fallback" when any column is not accepted (a is then returned
+    unchanged, with its wall values only, for the direct solve)."""
+    from . import _curl_iterate
+    free = gauge.free_edges
+    wall_edges = gauge.wall_edges
+    Sf = S[free][:, free].tocsr()
+    Ar = (K + w * Ms).tocsr()[free][:, free].tocsr()
+    rhs = rhs_full[free] - S[free][:, wall_edges] @ a[wall_edges]
+    Pi = _curl_iterate.nodal_interpolation(space, free)
+    mesh = space.mesh
+    vertices = np.unique(mesh.tets[conducting]) if conducting.any() else np.zeros(0, dtype=int)
+    if len(walls):
+        vertices = np.setdiff1d(vertices, np.unique(walls))
+    Gc = _curl_iterate.vertex_gradients(space, free, vertices) if len(vertices) else None
+    g, _ = tet_gradients(mesh)
+    curls = _curls(g, space.signs)
+
+    def curl_of(x):
+        full = np.zeros(space.num_edges, dtype=complex)
+        full[free] = x
+        return np.einsum("te,ted->td", full[space.tet_edges], curls)
+    counts = {}
+    x = _curl_iterate.solve_complex(Sf, Ar, rhs, curl_of, Pi=Pi, Gc=Gc, counts=counts,
+                                    incidence=gauge.incidence)
+    info = dict(counts, path="hx-pcg" if x is not None else "direct-fallback")
+    if x is None:
+        return a, info
+    a = a.copy()
+    a[free] = x
+    G = gauge.incidence
+    norm = np.linalg.norm(x, axis=0)
+    info["kernel_component"] = float(np.max(np.linalg.norm(G.T @ x, axis=0) / np.where(norm > 0, norm, 1.0)))
+    return a, info
 
 
 def _hybrid_to_impedance(H, n):
