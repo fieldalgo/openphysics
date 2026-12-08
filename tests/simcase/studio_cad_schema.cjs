@@ -331,36 +331,38 @@ test('an upgraded file replays with the same measures and resolved references as
 });
 
 test('the worker refuses the version 5 constructs it cannot build yet, with a path',{skip:!WORKER},()=>{
- // a valid version 5 document beyond the version 4 shape class: CAD_REPLAY (or the version 4
- // CAD_PLANE_UNSUPPORTED for a plane) and the path of the construct; the reader accepts each one
+ // a valid version 5 document beyond what the worker builds: CAD_REPLAY and the path of the
+ // construct (or CAD_REF_UNRESOLVED for a plane on a face, which no face resolves while the one
+ // extrusion is built after the sketches); the reader accepts each one. Sketch curves and
+ // constraints are built (studio_cad_sketch.cjs).
  const base=()=>S.readCadDocument(plate(1)),cases=[];
  const add=(name,change,code,path)=>{const d=base();change(d);S.validateCadDocument(d);cases.push([name,d,code,path]);};
- add('circle',d=>{d.commands[0].circles.push({id:'circle9',center:'a',r:2});},'CAD_REPLAY','/commands/0/circles');
- add('arc',d=>{d.commands[0].arcs.push({id:'arc9',center:'a',start:'b',end:'d'});},'CAD_REPLAY','/commands/0/arcs');
- add('construction line',d=>{d.commands[0].lines[2].construction=true;},'CAD_REPLAY','/commands/0/lines/2/construction');
- add('coordinate constraint',d=>{d.commands[0].constraints[0]={id:'origin',kind:'coordinate',point:'a',axis:'x',value:0};},'CAD_REPLAY','/commands/0/constraints/0');
+ add('extruded circle',d=>{d.commands[0]={op:'sketch',id:'sketch1',plane:'XY',points:[{id:'a',xy:[0,0]}],lines:[],arcs:[],
+  circles:[{id:'rim',center:'a',r:5}],constraints:[{id:'origin',kind:'origin',point:'a'},{id:'dia',kind:'diameter',curve:'rim',value:10}]};},
+  'CAD_REPLAY','/commands/1');
  add('flipped extrusion',d=>{d.commands[1].flip=true;},'CAD_REPLAY','/commands/1/flip');
  add('revolve',d=>{d.commands[1]={op:'revolve',id:'extrude1',sketch:'sketch1',body:'body1',operation:'new',axis:'left',angle:90,flip:false};},'CAD_REPLAY','/commands/1');
  add('hole',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]},
-  {op:'hole',id:'hole10',sketch:'sketch8',body:'body1',diameter:2,depth:'through'});},'CAD_REPLAY','/commands/2');
+  {op:'hole',id:'hole10',sketch:'sketch8',body:'body1',diameter:2,depth:'through'});},'CAD_REPLAY','/commands/3');
  add('second extrusion',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
   lines:[{id:'m1',start:'q1',end:'q2'},{id:'m2',start:'q2',end:'q3'},{id:'m3',start:'q3',end:'q1'}],arcs:[],circles:[],constraints:[]});
-  d.commands.splice(1,0,d.commands.pop());d.commands.push({op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'new',depth:1,flip:false});},'CAD_REPLAY','/commands/1');
+  d.commands.splice(1,0,d.commands.pop());d.commands.push({op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'new',depth:1,flip:false});},'CAD_REPLAY','/commands/3');
  add('face-attached plane',d=>{d.workplanes.push({id:'wp9',on_face:'body1/extrude1/sketch1/end',offset:0});
-  d.commands.push({op:'sketch',id:'sketch8',plane:'wp9',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]});},'CAD_PLANE_UNSUPPORTED','/commands/2/plane');
+  d.commands.push({op:'sketch',id:'sketch8',plane:'wp9',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]});},'CAD_REF_UNRESOLVED','/workplanes/0/on_face');
  for(const [name,doc,code,path] of cases){const r=replay(doc);assert.deepEqual([r.ok,r.code,r.path],[false,code,path],name);}
  const cut=base();cut.commands.push({op:'boolean',id:'boolean9',body:'body1',operation:'union',tools:['body1x']});
  assert.throws(()=>S.validateCadDocument(cut),e=>e.code==='CAD_ID_UNKNOWN');
 });
 
-test('the worker builds XY only and blocks meshing an unresolved condition',{skip:!WORKER},()=>{
+test('the worker builds the plate on YZ, ZX and an explicit plane and blocks meshing an unresolved condition',{skip:!WORKER},()=>{
  const doc=S.readCadDocument(plate(1));
- for(const plane of ['YZ','ZX']){
-  const r=replay({...doc,commands:[{...doc.commands[0],plane},doc.commands[1]]});
-  assert.deepEqual([r.ok,r.code,r.path],[false,'CAD_PLANE_UNSUPPORTED','/commands/0/plane']);
- }
- const wp={...doc,workplanes:[{id:'wp2',origin:[0,0,0],x_axis:[1,0,0],normal:[0,0,1]}],commands:[{...doc.commands[0],plane:'wp2'},doc.commands[1]]};
- assert.equal(replay(wp).code,'CAD_PLANE_UNSUPPORTED');
+ // The 20 x 10 x 5 plate on each plane (contract section 4 frames): volume 1000 mm3 and its box.
+ const built=(r,min,max,name)=>{assert.ok(r.ok,r.refused);assert.ok(Math.abs(r.measure.volume-1000)<=1e-9*1000,name);
+  for(const i of [0,1,2])assert.ok(Math.abs(r.measure.bbox.min[i]-min[i])<=1e-9&&Math.abs(r.measure.bbox.max[i]-max[i])<=1e-9,`${name} ${JSON.stringify(r.measure.bbox)}`);};
+ for(const [plane,max] of [['YZ',[5,20,10]],['ZX',[10,5,20]]])
+  built(replay({...doc,commands:[{...doc.commands[0],plane},doc.commands[1]]}),[0,0,0],max,plane);
+ const wp={...doc,workplanes:[{id:'wp2',origin:[0,0,7.5],x_axis:[1,0,0],normal:[0,0,1]}],commands:[{...doc.commands[0],plane:'wp2'},doc.commands[1]]};
+ built(replay(wp),[0,0,7.5],[20,10,12.5],'explicit plane');
  for(const unit of ['cm','in']){
   const r=replay({...doc,unit});assert.ok(r.ok,r.refused);
   const k=S.CAD_UNITS[unit];assert.ok(Math.abs(r.measure.volume-1000*k**3)<=1e-9*1000*k**3);
