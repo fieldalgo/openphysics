@@ -202,7 +202,10 @@ free residual (over the load scale) and Newton correction (over the largest `|A|
 terms the residual adds up there (`sum_j |K0_ij||A_j|`, the element contributions of the nonlinear
 force, the load). This floor stop is a behaviour change: it does not look at the correction, which
 near the floor is rounding noise; the residual it accepts is also at most `1e-10` over the load scale
-(asserted). Near the floor the line search also takes a full step whose energy change is within
+(asserted). An iterate that meets the `1e-10` criteria while still above the floor is accepted only
+provisionally: up to 3 more Newton iterates (not counted in `iteration_limit`) are taken and the
+first one within the floor is returned; if none is, the provisionally accepted iterate is returned
+unchanged. Near the floor the line search also takes a full step whose energy change is within
 `eps` times the sum of the absolute terms of the energy, but only when that step lands within the
 rounding floor.
 
@@ -215,7 +218,16 @@ differs by `7.6e-11` and `1.9e-10` in energy (registered `1e-11`); the light N1 
 the last-two-residuals ratio and N2 the different-start linkage (`2.8e-10`). These misses are
 asserted as registered in a separate test file. Limitation: on a straight polygonal boundary the
 P2 accuracy is bound by the geometry error of the polygon (a straight-edged coax at `b = 3.5 mm`:
-P2 only 2.9 to 4.4 times more accurate than P1; with curved edges 600 to 800 times). The quadratic energy is summed element
+P2 only 2.9 to 4.4 times more accurate than P1; with curved edges 600 to 800 times).
+
+A second registration added the provisional acceptance above (up to 3 more iterates) and a new
+holdout of four light cases. Three pass every item (one of them with the `1e-11` different-start
+check labelled not reachable at that graded mesh's floor, where consecutive floor iterates move the
+energy by `5.9e-11`); the straight-edged coax misses the P2-over-P1 accuracy check for the
+geometric reason above. The continuation changes 30 of the existing solves (each reaches the floor
+after 1 or 2 more iterates; the rest are bit for bit unchanged) and five existing P1 convergence
+tests then fail their registered "last two residuals' ratio `<= 1e-2`", because the added iterate's
+residual is also at round-off. The quadratic energy is summed element
 by element from the gradients: on strongly stretched cells the assembled form `A^T K A` loses
 digits.
 
