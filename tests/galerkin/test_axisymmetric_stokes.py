@@ -275,3 +275,25 @@ def test_refusals():
     refused("radial velocity vanishes on the axis", prescribed_velocity=dict(walls, left=bump))
     refused("lies on the axis", traction={"left": (0.0, 0.0)})
     refused("coordinate_system", coordinate_system="polar")
+
+
+# -- as registered: the criterion that misses and the insensitive injection (keep out of the landing batch) --------
+
+@pytest.mark.slow
+def test_a4_sphere_drag_order_as_registered():
+    """A4 as registered: the last drag-error order >= 1.8 (measured 1.51). Fails as measured."""
+    errors = _drag_errors()
+    rates = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
+    assert rates[-1] >= 1.8, (errors, rates)
+
+
+def test_injection_axis_condition_as_registered(monkeypatch):
+    """Injection (iii) as registered: with the axis condition off the solve is refused or A3's velocity L2 order
+    falls below 2.7 (measured 2.90, 2.98: sensitivity insufficient). Fails as measured."""
+    monkeypatch.setattr(st, "_AXIS_CONDITION", False)
+    try:
+        errors = _manufactured_errors(0.0, ladder=(8, 16, 32))
+    except ValueError:
+        return
+    rates = _rates(errors)
+    assert rates[-1, 0] < 2.7, ("sensitivity insufficient", rates)
