@@ -689,10 +689,24 @@ function step(c,doc,s,history){
   return studioRefusal(c.id,doc,s,history).then(()=>after);
  }
  if(DRAG_STEPS.has(s.op))return dragStep(doc,s,history);
+ // A case that walks its whole history (undo_redo_all, U1) has every editing step recorded by Studio:
+ // the step's document goes through Studio's edit entry point runCadEdit (transfer, replay, record),
+ // the runner records nothing itself, and Studio must have added exactly one entry
+ if(c.steps.some(x=>x.op==='undo_redo_all')&&s.op!=='undo_redo_all')return studioEdit(c,doc,s,history);
  if(s.op==='snap_draws')return snapDraws(s).then(()=>doc);
  if(s.op==='misplaced_total')return misplacedTotal().then(()=>doc);
  if(s.op==='every_measure_checked')return everyMeasureChecked().then(()=>doc);
  return stepOf(c,doc,s,history);
+}
+async function studioEdit(c,doc,s,history){
+ // the document step itself (track A resolves and remembers added_by_step, keyed by this history)
+ const next=apply(doc,s,c,history);
+ if(!next||JSON.stringify(next)===history.text)return next;
+ const length=history.length;
+ const out=await T.runCadEdit({history,doc,reply:replay(doc),request:(_,body)=>replay(body.doc)},next);
+ assert.equal(out.status,'recorded',`${c.id} ${s.op}: ${out.refused??out.status}`);
+ assert.equal(history.length,length+1,`${c.id} ${s.op}: Studio records exactly one entry`);
+ return out.doc;
 }
 const ASYNC_STEPS=new Set(['studio_refusals','snap_draws','misplaced_total','every_measure_checked',...DRAG_STEPS]);   // and a refused step with selection
 function stepOf(c,doc,s,history){
