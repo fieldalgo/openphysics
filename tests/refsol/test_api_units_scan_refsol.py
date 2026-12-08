@@ -385,10 +385,19 @@ _ACOUSTICS = [
     ("acoustics", "discrete_dispersion", _AC_DISP),
     ("acoustics", "leading_phase_error", _AC_DISP),
 ]
+_DUCT = dict(length=(0.004, 0.0025), pressure_gradient=120.0, dynamic_viscosity=2e-3)
+_STOKES3D = [
+    ("stokes3d", "rectangular_duct", dict(_DUCT, points=[[0.0, 0.0]])),
+    ("stokes3d", "rectangular_duct_wall_shear", dict(_DUCT, points=[[0.0, 0.00125]])),
+    ("stokes3d", "elliptic_pipe", dict(_DUCT, points=[[0.0, 0.0]])),
+    ("stokes3d", "elliptic_pipe_wall_shear", dict(_DUCT, points=[[0.002, 0.0]])),
+    ("stokes3d", "beltrami_flow", dict(points=[[0.0, 0.0, 0.0]], length=0.02, characteristic_velocity=0.3,
+                                       dynamic_viscosity=1.5e-3, mass_density=998.0)),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
-                + _MAGNET + _ACOUSTICS}
+                + _MAGNET + _ACOUSTICS + _STOKES3D}
 
 
 @pytest.fixture(scope="module")
