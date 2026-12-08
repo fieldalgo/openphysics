@@ -95,6 +95,26 @@ test('revolves turn right-handed about their axis, clockwise when flipped',{skip
  const r=replay(across);assert.equal(r.ok,true,'the profile touches the x axis along its bottom line: allowed');
 });
 
+test('a revolve about a construction line follows the line\'s direction: reversing it mirrors the solid',{skip},()=>{
+ // The tube sector's profile turned about a construction line on the y axis, drawn upward and
+ // then downward (contract section 6: the axis is directed from start to end).
+ const about=(up,flip)=>{
+  const d=fixture('tube_sector'),sk=d.commands[0];
+  sk.points.push({id:'q0',xy:[0.2,-0.3]},{id:'q1',xy:[-0.1,7.6]});
+  sk.lines.push({id:'axis',start:up?'q0':'q1',end:up?'q1':'q0',construction:true});
+  sk.constraints.push({id:'q0x',kind:'coordinate',point:'q0',axis:'x',value:0},{id:'q0y',kind:'coordinate',point:'q0',axis:'y',value:0},
+   {id:'q1x',kind:'coordinate',point:'q1',axis:'x',value:0},{id:'q1y',kind:'coordinate',point:'q1',axis:'y',value:8});
+  Object.assign(d.commands[1],{axis:'axis',flip});
+  const r=replay(d);assert.equal(r.ok,true,r.refused);
+  return faces(r).find(f=>f.reference==='body3/revolve2/sketch1/end').centroid_mm;
+ };
+ // Upward is the y axis: as for axis "y", the end lies at z = -12.5; downward mirrors it to +12.5.
+ for(const [up,flip,z] of [[true,false,-12.5],[false,false,12.5],[true,true,12.5],[false,true,-12.5]]){
+  const end=about(up,flip);
+  assert.ok(Math.abs(end[0])<1e-9&&Math.abs(end[2]-z)<1e-9,`axis ${up?'up':'down'}, flip ${flip}: end at ${end}`);
+ }
+});
+
 test('refusal reasons: empty, disconnected, apart and the four contacts of contract section 6',{skip},()=>{
  const tool=(op,[x,y],[w,h],depth)=>plate(rect('sketch4','t-',[x,y],[w,h]),extrude('extrude5','sketch4','body3',op,depth));
  refused(replay(tool('cut',[-5,-5],[30,20],5)),'CAD_BOOLEAN','empty');
