@@ -71,7 +71,10 @@ Text quantities, JAX and PyTorch values and 3D meshes raise `TypeError`.
 - The derivation is in the module docstring: the divergence of the J integrand, and the validation's closed form for an insulated crack in a uniform heat flux, K_II = −√π E α q0 a^(3/2) / (4k), divided by 1 − ν in plane strain.
 
 The thermal path's own limits:
-- On a notched mesh, a uniform temperature change (free expansion, exactly stress-free) gives J and K of about 1e-9 of E′ (α θ)² R and E′ α θ √R, not zero. That is the auxiliary field's traction on the notch face, 1e-9 R off the crack line, against the large free-expansion displacement gradient; it scales with the notch width.
+- On a notched mesh whose lower face is δ off the crack line, a uniform temperature change (free expansion: no in-plane stress, and σ_zz = −E α θ in plane strain) does not give zero. Measured on the validation discs (h = R/32 and R/64):
+  - J in plane strain: the zz term of the energy density, W = ½ E (α θ)², times the slant of the lower face's first segment at the tip, J = W δ. That is ½(1 − ν²) δ/R of E′ (α θ)² R, 0.455 δ/R at ν = 0.3. In plane stress J is at rounding level.
+  - K_II: the auxiliary field's traction on the notch face against the free-expansion displacement gradient, 0.65 δ/R (plane stress) to 0.85 δ/R (plane strain) of E′ α |θ| √R. K_I is at rounding level.
+  - Both scale with δ: at δ = 1e-9 R they are below 1e-9 of those scales.
 - Where two loads' K partly cancel, J against (K_I² + K_II²)/E′ can differ by a few percent, because the difference is relative to a small J.
 
 ## Limits
