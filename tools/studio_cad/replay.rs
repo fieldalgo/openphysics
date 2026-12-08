@@ -8,6 +8,7 @@
 mod document;
 mod faces;
 mod features;
+mod planes;
 mod sketch;
 use document::{Command, Document, Error};
 use serde_json::{Value, json};
@@ -91,8 +92,9 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         return Ok(reply);
     }
     let mut ids = HashSet::new();
-    let mut sketch = sketch::Sketcher::new();
+    let mut sketches = sketch::Sketches::default();
     let mut model = features::Features::default();
+    let frames = planes::Frames::default();
     for (index, cmd) in doc.commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {
@@ -103,20 +105,40 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                 arcs,
                 circles,
                 constraints,
-            } => sketch.add(
-                &mut ids,
-                index,
-                id,
-                plane,
-                points,
-                lines,
-                arcs,
-                circles,
-                constraints,
-                scale,
-            )?,
+            } => {
+                let plane = match planes::builtin(&plane) {
+                    Some(builtin) => builtin,
+                    None => {
+                        let (w, workplane) = doc
+                            .workplanes
+                            .iter()
+                            .enumerate()
+                            .find(|(_, w)| planes::workplane_id(w) == plane)
+                            .ok_or_else(|| {
+                                Error::new(
+                                    "CAD_REF_UNRESOLVED",
+                                    format!("/commands/{index}/plane"),
+                                    "Unknown sketch plane",
+                                )
+                            })?;
+                        frames.workplane(&planes::Workplane::from(workplane), w, scale, &|r| model.lookup(r))?
+                    }
+                };
+                sketches.add(
+                    &mut ids,
+                    index,
+                    id,
+                    plane,
+                    points,
+                    lines,
+                    arcs,
+                    circles,
+                    constraints,
+                    scale,
+                )?
+            }
             Command::SplitSide { line, children, .. } => {
-                model.split_side(&mut ids, &sketch, line, children)?
+                model.split_side(&mut ids, &sketches, line, children)?
             }
             Command::Extrude {
                 id,
@@ -127,7 +149,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                 flip,
             } => model.extrude(
                 &mut ids,
-                sketch.id.as_ref(),
+                &sketches,
                 index,
                 id,
                 of,
@@ -148,11 +170,10 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             }
         }
     }
-    let solved = sketch.solve()?;
     if !model.has_extrusion() {
-        return Ok(sketch.reply(header, solved));
+        return Ok(sketches.reply(header));
     }
-    model.build(sketch, solved, &conditions, pending, for_mesh)
+    model.build(&sketches, &conditions, pending, for_mesh)
 }
 fn main() {
     let mut raw = Vec::new();
