@@ -134,6 +134,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 이름마다 W, 모서리를 공유하는 이름들은 그 모서리를 나눔: [방법](#고정-온도-이름별-열률). v1은 앞 이름에 셈), `generated_heat_rate`, `outward_reaction_heat_rate`,
 `heat_rate_imbalance`, `relative_conservation_residual`, 온도와 열전도율의 최솟값·최댓값, 메시 개수와 태그를
 담습니다. 열률은 W 단위 합이며 깊이가 없으므로 깊이 없는 이름을 씁니다.
+수용된 실행의 `relative_conservation_residual`은 큰 메시에서 1e-10을 넘을 수 있습니다. 열수지가 그 합 자체의 반올림 바닥도 허용하기 때문입니다([정상 3D 열](../galerkin/thermal3d.md)). 8000칸 3D 막대의 정확해는 7.18e-10이고 2.85e-8까지 받아들여집니다.
 
 `fields.npz`에 담기는 것:
 

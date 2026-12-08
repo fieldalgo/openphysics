@@ -781,7 +781,8 @@ row **Run N · Temperature (surfaces)** (up to 10; the oldest goes first). A run
 temperature (two fixed temperatures whose faces touch split their shared edge: [how](thermal_steady3d.md#heat-rate-per-fixed-temperature-name);
 a run saved before that adds *Heat rates: saved before heat rates split shared edges…*, and Compare notes its
 heat-rate rows against a newer run), *Total heat source*, *Energy balance residual* with its ratio to the summed absolute heat rates, the solver's
-relative conservation residual), the sign of a heat rate in one line (*Heat rate: positive into the
+relative conservation residual; on a large mesh an accepted run's ratio can exceed 1e-10, the rounding floor of
+the balance sum: [steady 3D heat](../galerkin/thermal3d.md)), the sign of a heat rate in one line (*Heat rate: positive into the
 model, negative out of it (a fixed temperature that removes heat shows a negative rate).*, galerkin's
 reaction heat rate being positive when it injects heat), its mesh,
 **Use this run's inputs** (one Undo step) when the document differs, a **Probe** (x, y, z in the
