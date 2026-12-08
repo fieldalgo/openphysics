@@ -4475,8 +4475,8 @@
   {
    "id": "G1",
    "criteria": [3],
-   "status": "registered",
-   "blocked_on": ["B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Under-constrained rectangle (no height): degrees of freedom and free entities",
    "start": "rect_under",
    "steps": [
@@ -4491,8 +4491,8 @@
   {
    "id": "G2",
    "criteria": [3],
-   "status": "registered",
-   "blocked_on": ["B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Circle with its centre on the origin and no size",
    "start": "circle_free_radius",
    "steps": [
@@ -4507,8 +4507,8 @@
   {
    "id": "G3",
    "criteria": [3],
-   "status": "registered",
-   "blocked_on": ["B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A lone unconstrained point",
    "start": "point_free",
    "steps": [
@@ -4523,8 +4523,8 @@
   {
    "id": "G4",
    "criteria": [3],
-   "status": "registered",
-   "blocked_on": ["B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Conflicting lengths: top = 30 on a rectangle whose bottom is 20",
    "start": "rect_conflicting",
    "steps": [
@@ -4539,8 +4539,8 @@
   {
    "id": "G5",
    "criteria": [3],
-   "status": "registered",
-   "blocked_on": ["B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Redundant length: top = 20 is implied by the constraints before it",
    "start": "rect_redundant",
    "steps": [
@@ -6158,8 +6158,8 @@
   {
    "id": "V7",
    "criteria": [5, 3],
-   "status": "registered",
-   "blocked_on": ["A", "B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "An under-constrained sketch reopens with the same diagnostics",
    "start": "rect_under",
    "steps": [

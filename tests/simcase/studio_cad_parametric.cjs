@@ -9,6 +9,7 @@
 // OPENPHYSICS_CAD_WORKER; a skip is not a pass. The feature list cases (R8-R10b) and the version
 // cases (V2, V3, V6) run the document operations of workspace-cad-features.mjs and the reader,
 // without the worker.
+// The sketch diagnostics cases (G1-G5, V7) replay their fixture in the worker.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -124,6 +125,14 @@ function apply(doc,step){
   case 'set_depth':return D.editCad(doc,[],step.value);
   case 'check':checkGeometry(doc,step.geometry);return doc;
   case 'mesh':{const r=replay(doc,true);assert.ok(r.ok,r.refused);return doc;}
+  // The worker's per-sketch diagnostics (contract section 5), compared exactly: `free` as a set
+  // (the contract gives it no order), conflicting and redundant in document order.
+  case 'diagnostics':{const r=replay(doc);assert.ok(r.ok,r.refused);
+   const unordered=d=>d&&{...d,free:[...d.free].sort()};
+   assert.deepEqual(unordered(r.sketches[step.sketch]),unordered(step.expect));return doc;}
+  // Save and reopen through the session file; the document comes back unchanged.
+  case 'save_reopen':{const back=M.readModel3dSession(JSON.parse(M.writeModel3dSession(doc))).document;
+   assert.deepEqual(back,doc);return back;}
   case 'refused':{
    // The operation is refused with its code, path and params, and the document and the history are
    // unchanged. As in stage 2's history cases, the action runs on the document of a Studio history
