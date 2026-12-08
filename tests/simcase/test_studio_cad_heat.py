@@ -45,6 +45,25 @@ def test_unanchored():
     assert run({})["code"]=="CAD_HEAT_ANCHOR"
 
 
+def corpus_fixture(name):
+    from pathlib import Path
+    import json
+    cases = json.loads((Path(__file__).parent / "cad_parametric_cases.json").read_text(encoding="utf-8"))
+    return cases["fixtures"][name]
+
+
+def test_refusal_order_without_a_fixed_temperature(native):
+    """cad_document_v5.md section 10: CAD_UNRESOLVED, then CAD_MESH_UNSUPPORTED, then CAD_HEAT_ANCHOR."""
+    cylinder, plate = corpus_fixture("cylinder"), corpus_fixture("plate")
+    assert cylinder["conditions"] == [] and plate["conditions"] == []
+    curved = run(cylinder)
+    assert (curved["code"], curved["params"]["reason"]) == ("CAD_MESH_UNSUPPORTED", "curved")
+    assert run(plate)["code"] == "CAD_HEAT_ANCHOR"
+    lost = dict(id="bc9", kind="fixed_temperature", kelvin=310, faces=[],
+                unresolved=[dict(face="body3/extrude2/sketch1/side/rim", reason="deleted", candidates=[])])
+    assert run(dict(cylinder, conditions=[lost]))["code"] == "CAD_UNRESOLVED"
+
+
 @pytest.mark.parametrize("depth,h", [(5,3), (5,1.5), (8,3), (8,1.5)])
 def test_plate_analytic_field_and_named_rates(native, depth, h):
     result = run(plate(depth), size=h)
