@@ -55,7 +55,7 @@ FACE = {"K2": ("y0", np.array([0.0, -1.0, 0.0])), "B2": ("x1", np.array([1.0, 0.
         "patch1": ("y0", np.array([0.0, -1.0, 0.0])), "patch2": ("x1", np.array([1.0, 0.0, 0.0]))}
 GATES = {1: (1.8, 0.9), 2: (2.7, 1.8)}
 LADDER = {1: (6, 12, 24), 2: (3, 6, 12)}
-ENGINE_FACE_DEGREE = None          # the engine's documented degree of its face rule for callable tractions
+ENGINE_FACE_DEGREE = 6             # documented: Dunavant 12-point face rule, exact for degree 6 (callable traction)
 POLY_COEF = np.array([0.7, -0.3, 0.45, 0.2, -0.6, 0.35, 0.15, -0.25, 0.5, -0.4, 0.3, 0.1])
 
 
