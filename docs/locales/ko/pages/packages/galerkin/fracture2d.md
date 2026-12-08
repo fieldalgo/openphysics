@@ -49,7 +49,6 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
 - 고리는 균열면에서만 경계에 닿을 수 있습니다. 끝 뒤에서 두 면이 모두 r_out까지 이어져야 합니다.
 - 물성: r_out 안에 절점이 있는 모든 삼각형에서, 결과의 응력이 주어진 E, ν, 평면 상태와 변형률의 곱과 그곳 최대 응력의 1e-9 안에서 같아야 합니다. J의 경로 독립에 필요한 조건이며, 다음을 거부합니다.
   - 다른 물성의 영역(E가 1e-6만 달라도)
-  - 열변형(열탄성 결과)
   - 다른 평면 상태로 푼 결과
   
   영역 수는 세지 않습니다. 노치 메시는 흔히 한 물성의 두 영역이기 때문입니다.
@@ -64,6 +63,8 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
     J = ∫ (σ_ij ∂u_i/∂x1 − W δ_1j) ∂q/∂x_j dA + ∫ α σ_kk ∂θ/∂x1 q dA,   W = ½ σ_ij ε^m_ij,  ε^m = ε − α θ δ_ij
     I = ∫ (σ_ij ∂u^aux_i/∂x1 + σ^aux_ij ∂u_i/∂x1 − σ_kl ε^aux_kl δ_1j) ∂q/∂x_j dA + ∫ α σ^aux_kk ∂θ/∂x1 q dA
 
+- 열항에는 ∂q/∂x가 아니라 q 자체가 곱해집니다. 그래서 ∂q/∂x ≠ 0인 고리만이 아니라 끝에 붙은 삼각형까지 포함한 원판 r < r_out 전체(q > 0인 절점이 있는 모든 삼각형)에서 적분합니다. 고리에서만 적분하면 J가 경로에 따라 달라집니다.
+- r_in 안에서 보조장 대각합 σ^aux_kk는 r^(−1/2)처럼 커집니다. 그곳에서 7점 규칙의 적분은 근사이며, 검증이 재는 이산화 오차에 포함됩니다.
 - σ_kk는 3D 대각합입니다. 평면 변형률에서는 σ_zz와 W의 zz 항이 들어갑니다.
 - 응력이 삼각형 안에서 선형이므로 모든 항을 Dunavant 7점에서 계산합니다.
 - 재료 검사는 응력 = D (ε − ε^th)로 바뀝니다.
@@ -76,7 +77,6 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
 ## 한계
 
 - 2D, P1, 작은 변형, 끝 둘레의 균질 등방 선형 탄성, 고리 안의 곧은 균열입니다.
-- J에 열변형 항이 없습니다.
 - 계면(이종 재료) 균열, 곧 박리의 경우는 다루지 않습니다.
 - 균열 성장과 피로 법칙이 없습니다.
 - 3D 균열 앞선이 없습니다.
