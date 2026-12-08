@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  91 cases are wired (88 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  92 cases are wired (89 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -317,7 +317,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | F3 | wired | Start 300 K, end 320 K, bottom side 305 K; a strip cut splits the start cap | 300 K unresolved (split), no candidates; 320 K and 305 K stay. |
 | F4 | wired | Start 300 K, left 310 K, right 315 K; a join merges coplanar faces | 300 K unresolved (merge), no candidates (**Q2**); 310 K stays; 315 K unresolved (deleted). |
 | F5 | wired | Tool body side 330 K; boolean union | 330 K follows to body3 without asking. |
-| F6 | registered (A, C, D) | Caps 300/320 K; delete the extrusion; undo | Both unresolved (deleted); undo byte-identical (T12). |
+| F6 | wired | Caps 300/320 K; delete the extrusion; undo | Both unresolved (deleted); undo byte-identical (T12). |
 | F7 | wired | Two hole walls 300/310 K; move features | Same geometry, same conditions. |
 | F8 | wired | A pocket edit breaks out through a side | Trimmed faces keep 300/320/310 K; the vanished wall's 305 K unresolved (deleted) (A12). |
 | F9 | wired | Revolve caps and outer side; angle 90 → 180 | All stay. |

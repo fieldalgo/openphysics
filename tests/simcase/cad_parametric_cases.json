@@ -5818,8 +5818,8 @@
   {
    "id": "F6",
    "criteria": [6, 7],
-   "status": "registered",
-   "blocked_on": ["A", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Deleting the extrusion makes every face condition unresolved (deleted); undo restores them",
    "start": "plate",
    "steps": [
@@ -5827,6 +5827,7 @@
     {"op": "set_condition", "kelvin": 300, "faces": ["body3/extrude2/sketch1/start"]},
     {"op": "set_condition", "kelvin": 320, "faces": ["body3/extrude2/sketch1/end"]},
     {"op": "delete_feature", "feature": "extrude2"},
+    {"op": "expect_command_ids", "ids": []},
     {
      "op": "check_conditions",
      "conditions": [

@@ -214,6 +214,8 @@ function apply(doc,step,c,history){
   }
   return next;
  }
+ // expect_command_ids: the IDs of the commands, in order (a deleted feature takes its sketch along)
+ if(step.op==='expect_command_ids'){assert.deepEqual(doc.commands.map(x=>x.id),step.ids);return doc;}
  // undo_redo_all (track D): every step before it was one history entry; Undo walks back through every
  // earlier document byte for byte (next_id included) and Redo walks forward the same way
  if(step.op==='undo_redo_all'){
