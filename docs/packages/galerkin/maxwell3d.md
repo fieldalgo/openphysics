@@ -3,7 +3,7 @@
 [한국어](../../locales/ko/pages/packages/galerkin/maxwell3d.md)
 
 `galerkin.maxwell3d` solves for the complex electric field amplitude E (V/m) on
-lowest-order Nédélec (Whitney) edge elements of a linear tetrahedral `Mesh3D`:
+Nédélec edge elements of order 1 (Whitney) or 2 on a linear tetrahedral `Mesh3D`:
 
 ∇×∇×E − k0² ε_r E = 0,  k0 = ω/c.
 
@@ -22,6 +22,8 @@ the outward normal.
 - `scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces,
   absorbing_faces=None)` returns the (P, P) matrix S[q, d]. It factorizes once and
   drives each port in turn.
+- Both take `element_order=1` (Whitney edges, the default) or `2` (second-order
+  Nédélec). The results have the same fields for both orders.
 
 `frequency` is in Hz. `relative_permittivity` is a real or complex number with
 Im ≥ 0 (passive under exp(−iωt)), or a `{region name: value}` map.
@@ -120,9 +122,68 @@ Reported:
 - **Absorbing-end reflection:** R = (β − k0)/(β + k0) is −0.2873, −0.2034 and −0.1230 at
   9, 10 and 12 GHz.
 
+## Second order
+
+`element_order=2` uses first-kind Nédélec elements of degree 2: 20 functions per
+tetrahedron, two per edge and two per face. They are defined from global node ids,
+with W_ab = λ_a∇λ_b − λ_b∇λ_a for a < b:
+
+- each edge (a < b) carries λ_a W_ab and λ_b W_ab;
+- each face (a < b < c) carries λ_c W_ab and λ_b W_ac.
+
+No orientation signs are needed. The edge line integral reported in
+`electric_field_line_integral` is the mean of the edge's two coefficients.
+
+Integration:
+
+- **Volume matrices:** a degree-5 rule, exact for constants per tetrahedron.
+- **Face matrices, port load and projections:** a collapsed 6 × 6 Gauss–Legendre
+  rule, exact to degree 10.
+
+The second-order matrix is denser per row, so it is factorized in SuperLU's symmetric
+mode, which prefers diagonal pivots. With plain partial pivoting the fill-reducing
+ordering was lost. First order keeps its factorization and its results bit for bit.
+
+The second-order criteria were registered before the second-order code.
+
+- **Meshes:** m = 2, 4, 8. "Last order" is the ratio 4 → 8.
+- **Predictions:** order 2 for E and curl E, and about 4 for the S errors.
+- **Thresholds:** E and curl E 2 ± 0.3; S errors ≥ 3.0; reciprocity ≤ 1e-10.
+- **Tests:** `tests/galerkin/test_maxwell3d_p2.py`.
+
+| Criterion | Threshold (last order, m = 4 → 8) | Result (orders 2 → 4, 4 → 8) |
+|---|---|---|
+| (a) S21 relative error / \|S11\| | ≥ 3.0 | met: 3.94, 3.99 / 3.75, 3.92 |
+| (b) ε_r = 2.0, S11 / S21 relative error | ≥ 3.0 | met: 3.91, 4.00 / 3.90, 4.00 |
+| (b) ε_r = 2.0 + 0.1i, S11 / S21 relative error | ≥ 3.0 | met: 3.92, 4.00 / 3.90, 4.00 |
+| (c) absolute S11 error at f_r(1 − 0.02), f_r, f_r(1 + 0.02) | ≥ 3.0 | met: 4.01, 4.01, 4.01 (last) |
+| (d) S11 relative error at 9, 10, 12 GHz | ≥ 3.0 | met: 3.99, 3.98, 4.01 (last) |
+| reciprocity, every level | ≤ 1e-10 | met: at most 2.4e-14 |
+| order 1 bit-unchanged, refusals, hashes | as listed | met |
+| (a), (b) E L2 and curl relative errors | 2 ± 0.3 | **not met as run**: 1.00–1.01 for each (see below) |
+
+The E L2 and curl rows are not met as run. These are the tests that assert them as
+registered, in a separate commit.
+
+**Measured cost.** At m = 8 the order-2 system has 164 720 unknowns. One symmetric-mode
+factorization takes about 90 s and 3.7 GB.
+
+**Order 2 against order 1, lossy section (b), S21 relative error:**
+
+| Order 1 | Order 2 |
+|---|---|
+| m = 6 (13 650 edges): 1.2e-2 | m = 4 (21 752 unknowns): 5.3e-4 |
+| m = 12 (102 900 edges): 3.0e-3 | m = 8 (164 720 unknowns): 3.3e-5 |
+
+**Other reported values:**
+
+- **Energy, empty guide:** |1 − Σ|S|²| is 7.2e-4, 3.9e-5 and 2.3e-6.
+- **Energy, lossy section:** the balance against the absorbed power differs by 3.4e-3,
+  2.0e-4 and 1.2e-5 (orders 4.10, 4.03).
+
 ## Limits
 
-- Lowest-order edge elements only. Second-order Nédélec elements are not provided.
+- Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
 - μ_r = 1 only. No magnetic materials.
 - Ports carry the TE10 mode of rectangular guides only. The field direction is
   inferred from the geometry, and there is no explicit polarization input.
