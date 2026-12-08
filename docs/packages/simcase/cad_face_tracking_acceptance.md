@@ -224,6 +224,22 @@ not failures of the wired cases.
   the halves are in separate conditions. Only one condition that covers both halves
   keeps its value (C5).
 
+## Registered cases covered in stage 3
+
+The [CAD parametric modelling acceptance](cad_parametric_acceptance.md) corpus registers the stage 3
+cases that will cover four registered cases of this page. Their expected outcomes here are unchanged.
+Each entry of `cad_face_tracking_cases.json` names its stage 3 case in `covered_by_stage3`.
+
+| Stage 2 case | Stage 3 case |
+|---|---|
+| N3b | P1–P4 (built YZ, ZX and explicit planes, reopened and converted) |
+| T12 | F6 (delete the extrusion; undo) |
+| A12 | F8 (a pocket edit that breaks out through a side) |
+| U3 | U1 (every new editing operation) |
+
+T14 stays registered here: version 5 keeps the midpoint split of version 4, so stage 3 has no
+general split.
+
 ## Running the cases
 
 From the repository root, with the CAD worker built as described in
