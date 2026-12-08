@@ -41,7 +41,8 @@ dynamic_viscosity=2e-3)` gives the centreline velocity of a 4 mm × 2.5 mm duct.
       reached is returned for each point.
     - On the walls the velocity is exactly 0.
   - Flow rate: `Q = (4 b a^3 G/(3 mu))[1 − (192 a/(pi^5 b)) sum tanh(s_i b)/i^5]`. The sum is evaluated as
-    `(31/32) zeta(5) − sum (1 − tanh(s_i b))/i^5`, whose tail decays exponentially.
+    `(31/32) zeta(5) − sum (1 − tanh(s_i b))/i^5`, whose tail decays exponentially. The series is
+    taken with a the smaller half-width: Q is symmetric in a and b, and the other way round the bracket cancels.
   - Wall shear on z = ±b: `tau = G b − (8 b G/pi^2) sum_j cosh(t_j y)/cosh(t_j a)/j^2`, with t_j = jπ/(2b).
     - Since sum 1/j² = π²/8, the shear is 0 at the corners.
     - On y = ±a the formula is the same with y and z exchanged.
