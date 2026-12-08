@@ -146,9 +146,9 @@ export function createCadPanel({ops=null}={}){
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   if(sketching.open&&!doc.commands.some(c=>c.op==='sketch'&&c.id===sketching.open))Object.assign(sketching,{open:null,pending:[],selected:null});
-  // a sketch new since the last render (a new sketch, or one restored by Undo of its feature) opens by itself
+  // a sketch this panel has never shown (a new sketch) opens by itself; one restored by Undo does not
   const ids=doc.commands.filter(c=>c.op==='sketch').map(c=>c.id),fresh=knownSketches&&ids.filter(id=>!knownSketches.has(id));
-  if(reply){if(fresh?.length)Object.assign(sketching,{open:fresh.at(-1),pending:[],selected:null});knownSketches=new Set(ids);}
+  if(reply){if(fresh?.length)Object.assign(sketching,{open:fresh.at(-1),pending:[],selected:null});knownSketches=new Set([...(knownSketches??[]),...ids]);}
   const openSketch=id=>{Object.assign(sketching,{open:sketching.open===id?null:id,pending:[],selected:null});facePick=null;ctx.render();};
   const startFacePick=offset=>{
    if(facePick){facePick=null;ctx.render();return;}
