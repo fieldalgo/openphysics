@@ -14,7 +14,7 @@ const STATIC=require('node:url').pathToFileURL(process.env.OPENPHYSICS_STUDIO_ST
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
 const STEPS=require('./cad_parametric_steps.cjs');
-let D,K,F,M,R,H,C,V,X,W,SK,T;
+let D,K,F,M,R,H,C,V,X,W,SK,T,G,P;
 /** Load the Studio modules (once). */
 async function load(){
  if(D)return;
@@ -25,6 +25,7 @@ async function load(){
  V=await import(STATIC+'workspace-cad-selection.mjs');X=await import(STATIC+'workspace-cad-changes.mjs');
  W=await import(STATIC+'workspace-cad-ko.mjs');SK=await import(STATIC+'workspace-cad-sketcher.mjs');
  T=await import(STATIC+'workspace-cad-tree.mjs');
+ G=await import(STATIC+'workspace-cad-drag.mjs');P=await import(STATIC+'workspace-sketch-drag.mjs');
 }
 
 /** A corpus number ('4800 - 96*pi', '20 + 10/pi', '125/4*pi', 7) as a float. */
@@ -371,9 +372,90 @@ async function studioRefusals(step){
  assert.ok(count>=step.cases.length,'every listed case has a refusal');
 }
 
+/**
+ * A face drag of `mm` millimetres along the face's normal through Studio's gesture binding
+ * (bindProjectedPull with the version 5 drag cadPull5), with synthetic pointer and key events, as the
+ * CAD view runs it: the picked face is the display face whose first name is `face`; one pixel is
+ * 0.1 mm along the normal. Returns the documents the gesture finished with, the feedback lines and the
+ * previews; Esc before the release cancels.
+ */
+function gestureDrag(doc,reply,face,mm,{escape=false}={}){
+ const faces=reply.bodies.flatMap(b=>b.face_table).map((f,i)=>({id:i,names:f.reference?[f.reference]:[]}));
+ const index=faces.findIndex(f=>f.names[0]===face);
+ assert.ok(index>=0,`${face} is not a face of the model`);
+ const canvas=new EventTarget();let captured=null;
+ Object.assign(canvas,{hasPointerCapture:id=>captured===id,setPointerCapture:id=>{captured=id;},releasePointerCapture:()=>{captured=null;},
+  classList:{add(){},remove(){}},focus(){},getBoundingClientRect:()=>({left:0,top:0})});
+ const previews=[],feedback=[],finished=[];
+ const viewer={canvas,view:{faces,metres_per_unit:10},pickAt:()=>index,select(){},onPick(){},previewSolid:x=>previews.push(x),
+  frame:()=>({x:[1,0,0],y:[0,1,0],height:1,halfHeight:0.5})};
+ const context={document:doc,reply,word:en=>en,drafts:new Map()};
+ P.bindProjectedPull(viewer,()=>context,G.cadPull5,t=>feedback.push(t),next=>finished.push(next),'Face edit cancelled.');
+ const fire=(type,props={})=>{const e=new Event(type);Object.assign(e,{pointerId:1,button:0,isPrimary:true,shiftKey:false,clientX:0,clientY:0},props);canvas.dispatchEvent(e);};
+ // the screen direction the binding projects the normal on: x for a normal with an x part, else up
+ let normal=null;try{normal=G.cadPull5(context,faces[index]).normal;}catch{/* a refused face starts no drag */}
+ const alongX=normal&&Math.abs(normal[0])>0.15,pixels=Math.round(mm*10),sign=alongX?Math.sign(normal[0]):1;
+ const at=i=>alongX?{clientX:sign*i}:{clientY:-i};
+ fire('pointerdown');
+ for(let i=1;i<=pixels;i++)fire('pointermove',at(i));
+ if(escape)fire('keydown',{key:'Escape'});
+ fire('pointerup',at(pixels));
+ return {finished,feedback,previews};
+}
+
+/** The document with one stored value set: a feature's depth or a sketch dimension ("sketch1/width"). */
+function withValue(doc,{face,depth,dimension,value}){
+ const next=structuredClone(doc);
+ if(depth!==undefined)next.commands.find(c=>c.id===face.split('/')[1]).depth=depth;
+ else{const [sketch,id]=dimension.split('/');next.commands.find(c=>c.id===sketch).constraints.find(r=>r.id===id).value=value;}
+ return next;
+}
+
+/** Track D's drag steps (D1-D5): the gesture, then Studio's entry point for the edit it finishes. */
+async function dragStep(doc,s,history){
+ if(s.op==='drag_face'||s.op==='drag_escape'){
+  const k=K.CAD_UNITS[doc.unit];
+  const reply=replay(doc);assert.ok(reply.ok,reply.refused);
+  const current=s.depth!==undefined?doc.commands.find(c=>c.id===s.face.split('/')[1]).depth
+   :doc.commands.find(c=>c.id===s.dimension.split('/')[0]).constraints.find(r=>r.id===s.dimension.split('/')[1]).value;
+  const target=s.depth??s.value,kept={text:history.text,length:history.length};
+  const g=gestureDrag(doc,reply,s.face,(target-current)*k,{escape:s.op==='drag_escape'});
+  assert.ok(g.previews.length,'the drag started');
+  if(s.op==='drag_escape'){
+   assert.deepEqual(g.finished,[],'Esc records nothing');assert.equal(g.previews.at(-1),null,'Esc clears the preview');
+   assert.equal(g.feedback.at(-1),'Face edit cancelled.');
+   assert.deepEqual({text:history.text,length:history.length},kept,'the history is unchanged');
+   return doc;
+  }
+  assert.equal(g.finished.length,1,'one edit on release');
+  // exactly the one stored value changes
+  assert.deepEqual(g.finished[0],withValue(doc,s));
+  const out=await T.runCadEdit({history,doc,reply,request:(_,body)=>replay(body.doc)},g.finished[0]);
+  assert.equal(out.status,'recorded',out.refused);
+  assert.equal(history.length,kept.length+1,'one history entry');
+  return out.doc;
+ }
+ if(s.op==='drag_refused'){
+  const start=fixture(s.fixture),reply=replay(start);assert.ok(reply.ok,reply.refused);
+  const history=new H.Model3dHistory(start,undefined,C.OPEN_LABEL),kept=history.text,text=JSON.stringify(start);
+  const g=gestureDrag(start,reply,s.face,1);
+  assert.deepEqual([g.finished,g.previews],[[],[]],'no drag starts');
+  assert.equal(history.text,kept);assert.equal(history.length,1);assert.equal(JSON.stringify(start),text);
+  let refusal=null;try{G.faceDragTarget(start,s.face);}catch(e){refusal=e;}
+  assert.ok(refusal?.params?.instead?.length,`${s.face}: the refusal names a dimension to edit`);
+  for(const d of refusal.params.instead)assert.ok(g.feedback.at(-1).includes(`${d.owner} ${d.id}`),g.feedback.at(-1));
+  const words=G.dragRefusalText(refusal.params);
+  for(const d of refusal.params.instead)assert.ok(words.ko.includes(`${d.owner} ${d.id}`)&&/[가-힣]/.test(words.ko),words.ko);
+  if(s.names)assert.ok(g.feedback.at(-1).includes(s.names),g.feedback.at(-1));
+  return doc;
+ }
+}
+const DRAG_STEPS=new Set(['drag_face','drag_escape','drag_refused']);
+
 /** One step of case `c`: the next document, recorded in `history` when it changed. */
 function step(c,doc,s,history){
  if(s.op==='studio_refusals')return studioRefusals(s).then(()=>doc);
+ if(DRAG_STEPS.has(s.op))return dragStep(doc,s,history);
  return stepOf(c,doc,s,history);
 }
 function stepOf(c,doc,s,history){
