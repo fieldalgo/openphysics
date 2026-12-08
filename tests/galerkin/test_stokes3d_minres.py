@@ -267,7 +267,7 @@ def iterations_of(name):
 
 def test_injection_is_detected(record_property):
     # Registered gate 8 on D2 n = 8: an identity preconditioner raises the count >= 5 times or hits maxiter
-    # (refused); the pressure block scaled by 100 raises it >= 2 times (measured 230/145 = 1.59: not met, reported).
+    # (refused); the pressure block scaled by 100 raises it >= 2 times (measured 230/145 = 1.59: not met).
     base = iterations_of("D2 mu1 n8")
     out = {"base": base}
     iterative.INJECT["identity"] = True
@@ -285,6 +285,7 @@ def test_injection_is_detected(record_property):
         iterative.INJECT["pressure_scale"] = 1.0
     record_property("injection", out)
     assert isinstance(out["identity"], str) or out["identity"] >= 5*base, out
+    assert out["pressure_x100"] >= 2*base, out
 
 
 def test_refusals():
