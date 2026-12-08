@@ -71,7 +71,10 @@ Text quantities, JAX and PyTorch values and 3D meshes raise `TypeError`.
 - The derivation is in the module docstring: the divergence of the J integrand, and the validation's closed form for an insulated crack in a uniform heat flux, K_II = −√π E α q0 a^(3/2) / (4k), divided by 1 − ν in plane strain.
 
 The thermal path's own limits:
-- On a notched mesh, a uniform temperature change (free expansion, exactly stress-free) gives J and K of about 1e-9 of E′ (α θ)² R and E′ α θ √R, not zero. That is the auxiliary field's traction on the notch face, 1e-9 R off the crack line, against the large free-expansion displacement gradient; it scales with the notch width.
+- On a notched mesh whose lower face is δ off the crack line, a uniform temperature change (free expansion: no in-plane stress, and σ_zz = −E α θ in plane strain) does not give zero. Measured on the validation discs (h = R/32 and R/64):
+  - J in plane strain: the zz term of the energy density, W = ½ E (α θ)², times the slant of the lower face's first segment at the tip, J = W δ. That is ½(1 − ν²) δ/R of E′ (α θ)² R, 0.455 δ/R at ν = 0.3. In plane stress J is at rounding level.
+  - K_II: the auxiliary field's traction on the notch face against the free-expansion displacement gradient, 0.65 δ/R (plane stress) to 0.85 δ/R (plane strain) of E′ α |θ| √R. K_I is at rounding level.
+  - Both scale with δ: at δ = 1e-9 R they are below 1e-9 of those scales.
 - Where two loads' K partly cancel, J against (K_I² + K_II²)/E′ can differ by a few percent, because the difference is relative to a small J.
 
 ## Limits
@@ -101,3 +104,16 @@ The criteria were registered on 2026-12-08, before any result:
 - the quadrature
 - the refusals
 - that two processes give the same bytes
+
+At R/128, J, K_I and K_II are within 0.39 % of exact, the mixed phase angle within 0.002°, the spurious mode at most 1.2e-5 of the other, the three annuli within 2.5e-6 of each other, J against (K_I^2 + K_II^2)/E' within 6.3e-4 on every mesh, and the observed order of the J error 1.06 (plane strain and plane stress). The scikit-fem comparison agrees to 1.04e-12 against the registered 1e-10. All the criteria above are met.
+
+The thermal path's criteria were registered on 2026-12-08, before any result, and are checked by `tests/galerkin/test_fracture2d_thermal.py`. Met:
+- the insulated crack in a uniform heat flux at h_tip = a/128: K_II within 0.33 % of the closed form (registered 3 %), the spurious K_I below 2e-6 of K_II
+- the observed order of the K_II error between a/64 and a/128: 0.80 (plane strain) and 0.78 (plane stress), window [0.6, 1.4]
+- the three annuli within 1.03e-3 of each other at a/64 (registered 1 %)
+- linearity of K for a thermal plus a shear load to 1e-10
+- the thermal term's sign flipped, doubled and dropped each detected
+
+Not met, and reported rather than asserted:
+- free expansion on the notched mesh gives J and K of 4.6e-10 to 8.5e-10 of their scales, against the registered 1e-10 (the notch face's offset; see the thermal path's limits)
+- for a thermal plus shear load whose K_II partly cancel, J against (K_I² + K_II²)/E′ differs by 2.4e-2 in plane strain, against the registered 2e-2
