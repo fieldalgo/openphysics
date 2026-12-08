@@ -219,17 +219,18 @@ def test_plane_stress_data_judged_as_plane_strain_is_refused(coarse):
         integrals(coarse, result, "strain", annuli=[(0.2, 0.6)])
 
 
-def test_a_thermoelastic_result_is_refused(coarse):
+def test_a_thermoelastic_result_with_another_material_is_refused(coarse):
+    """A thermoelastic result is accepted with its own material (test_fracture2d_thermal.py); the material check
+    still refuses one whose stress is not the given material times its mechanical strain."""
     from galerkin.thermoelasticity import freeze_temperature, solve_thermoelasticity
     outer = coarse.boundary["outer"]
     result = solve_thermoelasticity(coarse, freeze_temperature(coarse, temperature=np.full(len(coarse.nodes), 350.0)),
                                     stress_free_temperature=300.0, linear_expansion_coefficient=1e-5,
                                     youngs_modulus=E, poisson_ratio=NU, plane="strain",
                                     prescribed_displacement={(int(n), c): 0.0 for n in outer for c in (0, 1)})
-    with pytest.raises((ValueError, TypeError)) as refusal:
+    object.__setattr__(result, "linear_expansion_coefficient", 2e-5)     # the result now disagrees with its stress
+    with pytest.raises(ValueError, match="not the given youngs_modulus"):
         integrals(coarse, result, "strain", annuli=[(0.2, 0.6)])
-    print("THERMOELASTIC-REFUSAL", type(refusal.value).__name__, refusal.value)
-
 
 def test_a_body_force_or_a_crack_face_traction_inside_r_out_is_refused(coarse):
     result = boundary_layer(coarse, K, 0.0, "strain")
