@@ -1,33 +1,68 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Change records for CAD topology edits (CAD document contract, sections 5 and 6).
+// Change records for CAD topology edits (CAD document contract version 4 section 6,
+// version 5 sections 7 and 9).
 //
 // changeRecord(before, after) compares two documents by entity ID, never by kernel face
 // index or position, and returns [{from, to}] items, each with the complete parent and
-// child face sets, including faces that carry no condition. It covers:
+// child face sets, including faces that carry no condition. From the documents alone it covers:
 //   - adding or removing a side split;
 //   - outline edits that insert or remove sketch vertices (a side splits or sides merge);
 //   - a split line whose direction reverses (each child follows its physical half);
-//   - deleting the extrusion (every face has no successor).
-// With the protocol 3 face tables of both replays it also adds items from the worker's
-// `sources`, for faces the kernel itself split or merged.
+//   - deleting a feature, or changing the operation of an extrusion or a revolve: every face
+//     of that feature has no successor;
+//   - a body consumed by a boolean, or released when the boolean goes: each face of it keeps
+//     its source and only the body part of its reference changes (one parent, one child).
+// With the face tables of both replays (protocol 3 `face_table`, or protocol 4 `bodies`) it
+// also adds an item for each source whose faces differ: faces the kernel itself split, merged,
+// trimmed away or moved to another body. A successor that has no reference (a piece of a split
+// face, or a merged face) is named by an unnamed token `?<body>#<index>`, valid only within this
+// record: it is never a reference, never a candidate and never takes a condition, so a condition
+// on its parent becomes unresolved (`split` or `merge`) with no candidates.
 
-function parts(doc){
- const sketch=doc?.commands?.find(c=>c.op==='sketch'),extrude=doc?.commands?.find(c=>c.op==='extrude');
- if(!sketch||!extrude)return null;
- const prefix=[extrude.body,extrude.id,sketch.id].join('/');
- const lines=new Map(sketch.lines.map(l=>[l.id,[l.start,l.end]]));
- const splits=new Map(doc.commands.filter(c=>c.op==='split_side').map(c=>[c.line,c.children]));
- return {prefix,lines,splits};
+const commandsOf=doc=>Array.isArray(doc?.commands)?doc.commands:[];
+const sketchById=(doc,id)=>commandsOf(doc).find(c=>c.op==='sketch'&&c.id===id);
+const FEATURES=new Set(['extrude','revolve','hole']);
+const featureById=(doc,id)=>commandsOf(doc).find(c=>FEATURES.has(c.op)&&c.id===id);
+const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+const solid=c=>!c.construction;
+
+/** The body that holds the faces made in `body` once every command has run: a boolean that
+ * consumes a body passes its faces to its own body. */
+function holder(doc,body){
+ for(const c of commandsOf(doc))if(c.op==='boolean'&&(c.tools||[]).includes(body))body=c.body;
+ return body;
+}
+
+/** The parts of one extrusion feature that its references are made of. */
+function parts(doc,extrude){
+ const sketch=sketchById(doc,extrude?.sketch);
+ if(!sketch)return null;
+ const prefix=[holder(doc,extrude.body),extrude.id,sketch.id].join('/');
+ const lines=new Map((sketch.lines||[]).filter(solid).map(l=>[l.id,[l.start,l.end]]));
+ const others=[...(sketch.arcs||[]),...(sketch.circles||[])].filter(solid).map(c=>c.id);
+ const splits=new Map(commandsOf(doc).filter(c=>c.op==='split_side'&&lines.has(c.line)).map(c=>[c.line,c.children]));
+ return {prefix,lines,others,splits};
 }
 
 const side=(p,id)=>`${p.prefix}/side/${id}`;
 /** The faces a sketch line sweeps in this document: its two halves, or the whole side. */
 const faces=(p,line)=>(p.splits.get(line)??[line]).map(id=>side(p,id));
-const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+
+/** Every reference a feature's faces can carry in `doc`, from the document alone. */
+function featureRefs(doc,f){
+ const sketch=sketchById(doc,f.sketch);
+ if(!sketch)return [];
+ const prefix=[holder(doc,f.body),f.id,sketch.id].join('/');
+ if(f.op==='hole')return (sketch.points||[]).flatMap(pt=>[`${prefix}/wall/${pt.id}`,
+  ...(f.depth==='through'?[]:[`${prefix}/floor/${pt.id}`])]);
+ const p=parts(doc,f),caps=[`${prefix}/start`,`${prefix}/end`];
+ return [...caps,...[...p.lines.keys()].flatMap(l=>faces(p,l)),...p.others.map(id=>side(p,id))];
+}
 
 /** The closed outline as steps {line, from, to} in walking order, or null if it is not one loop. */
 function loop(lines){
+ if(!lines.size)return null;
  const at=new Map();
  for(const [id,[a,b]] of lines)for(const q of [a,b]){if(!at.has(q))at.set(q,[]);at.get(q).push(id);}
  if([...at.values()].some(l=>l.length!==2))return null;
@@ -56,6 +91,7 @@ function arcs(lines,cut){
  return result;
 }
 
+/** Items of one outline made of lines only (the version 4 outline record). */
 function outlineItems(p,q){
  const items=[],cut=new Set([...p.lines.keys()].flatMap(id=>p.lines.get(id)).filter(x=>
   [...q.lines.values()].some(([a,b])=>a===x||b===x)));
@@ -78,6 +114,21 @@ function outlineItems(p,q){
  return items;
 }
 
+/** Items of a sketch that is not one loop of lines (arcs, circles, several loops): lines kept by
+ * ID and ends compare their halves, a curve that is gone has no successor. Splits and merges of
+ * such outlines come from the face tables. */
+function curveItems(p,q){
+ const items=[];
+ for(const [id,ends] of p.lines){
+  const now=q.lines.get(id);
+  if(!now)items.push({from:faces(p,id),to:[]});
+  else if([...ends].sort().join('|')===[...now].sort().join('|'))items.push(...halfItems(p,q,id));
+  else items.push({from:faces(p,id),to:faces(q,id)});
+ }
+ for(const id of p.others)if(!q.others.includes(id))items.push({from:[side(p,id)],to:[]});
+ return items;
+}
+
 /** One line kept between both documents: compare its halves by the point each touches. */
 function halfItems(p,q,line){
  const was=p.splits.get(line),is=q.splits.get(line);
@@ -93,22 +144,80 @@ function halfItems(p,q,line){
  return items;
 }
 
-/** Items from protocol 3 sources: a source whose faces differ between the two replies. */
-function sourceItems(beforeTable,afterTable){
+/** The features of `before` whose faces have no successor in `after`: deleted, rebuilt on another
+ * sketch or body, or with another operation (contract version 5 section 9). */
+function ended(before,after){
+ const gone=new Set();
+ for(const f of commandsOf(before).filter(c=>FEATURES.has(c.op))){
+  const g=featureById(after,f.id);
+  if(!g||g.op!==f.op||g.sketch!==f.sketch||g.body!==f.body||(g.operation??'new')!==(f.operation??'new'))gone.add(f.id);
+ }
+ return gone;
+}
+
+/** Items from the documents alone. */
+function documentItems(before,after,gone){
+ const items=[];
+ for(const f of commandsOf(before).filter(c=>FEATURES.has(c.op))){
+  const old=featureRefs(before,f);
+  if(gone.has(f.id)){items.push(...old.map(r=>({from:[r],to:[]})));continue;}
+  const g=featureById(after,f.id),now=new Set(featureRefs(after,g));
+  const ho=holder(before,f.body),hn=holder(after,g.body);
+  if(ho!==hn){
+   // The faces move to another body: one parent, one child each (rule 3 then applies).
+   const tail=r=>r.slice(r.indexOf('/'));
+   for(const r of old){const n=hn+tail(r);if(now.has(n))items.push({from:[r],to:[n]});}
+  }
+  if(f.op==='extrude'){
+   const p=parts(before,f),q=parts(after,g);
+   items.push(...(loop(p.lines)&&loop(q.lines)&&!p.others.length&&!q.others.length?outlineItems(p,q):curveItems(p,q)));
+  }
+  else if(f.op==='hole'){
+   const s=new Set((sketchById(after,g.sketch)?.points||[]).map(pt=>pt.id));
+   for(const r of old)if(!s.has(r.split('/').at(-1))||!now.has(r.replace(/^[^/]*/,hn)))items.push({from:[r],to:[]});
+  }
+  else if(f.op==='revolve'){
+   const p=parts(before,f),q=parts(after,g);
+   for(const id of [...p.lines.keys(),...p.others])
+    if(!q.lines.has(id)&&!q.others.includes(id))items.push({from:[side(p,id)],to:[]});
+  }
+ }
+ return items;
+}
+
+/** A face table, a protocol 4 `bodies` list or a whole reply, as faces that know their body. */
+function tableFaces(table){
+ if(!table)return null;
+ const list=Array.isArray(table)?table:Array.isArray(table.bodies)?table.bodies:table.face_table;
+ if(!Array.isArray(list))return null;
+ return list.flatMap(x=>Array.isArray(x?.face_table)?x.face_table.map(f=>({...f,body:x.id})):[x]);
+}
+
+/** The feature a source belongs to (contract version 5 section 7). */
+function sourceFeature(doc,source){
+ const [first,kind]=source.split('/');
+ if(kind==='cap'||kind==='wall'||kind==='floor')return first;
+ return commandsOf(doc).find(c=>FEATURES.has(c.op)&&c.sketch===first)?.id;
+}
+
+/** Items from the sources of both replays: a source whose faces differ. */
+function sourceItems(before,beforeFaces,afterFaces,gone){
  const carriers=table=>{
   const map=new Map();
-  for(const f of table||[])for(const s of f.sources||[]){
+  for(const f of table)for(const s of f.sources||[]){
    if(!map.has(s))map.set(s,[]);map.get(s).push(f);
   }
   return map;
  };
- const was=carriers(beforeTable),is=carriers(afterTable),items=[];
+ const token=f=>`?${f.body??''}#${f.index}`;
+ const was=carriers(beforeFaces),is=carriers(afterFaces),items=[];
  for(const [source,old] of was){
+  if(gone.has(sourceFeature(before,source)))continue;
   const now=is.get(source)||[];
   const one=list=>list.length===1&&list[0].sources.length===1&&list[0].reference;
   if(one(old)&&one(now)&&old[0].reference===now[0].reference)continue;
-  if(!is.has(source))continue; // A source that left the document is the outline record's.
-  items.push({from:old.map(f=>f.reference).filter(Boolean),to:now.map(f=>f.reference).filter(Boolean)});
+  const from=old.map(f=>f.reference).filter(Boolean);
+  if(from.length)items.push({from,to:now.map(f=>f.reference||token(f))});
  }
  return items;
 }
@@ -136,15 +245,14 @@ function complete(items){
 }
 
 /**
- * The change record from `before` to `after`. `tables` may give the protocol 3 face tables
- * ({beforeTable, afterTable}) of both replays.
+ * The change record from `before` to `after`. The face tables of both replays may be given as
+ * `{beforeTable, afterTable}` or `{tables: {before, after}}`; each is a protocol 3 `face_table`,
+ * a protocol 4 `bodies` list or a whole worker reply.
  */
-export function changeRecord(before,after,{beforeTable=null,afterTable=null}={}){
- const p=parts(before),q=parts(after);
- if(!p)return [];
- const all=[`${p.prefix}/start`,`${p.prefix}/end`,...[...p.lines.keys()].flatMap(l=>faces(p,l))];
- if(!q||q.prefix!==p.prefix)return complete(all.map(r=>({from:[r],to:[]})));
- const items=outlineItems(p,q);
- if(beforeTable&&afterTable)items.push(...sourceItems(beforeTable,afterTable));
+export function changeRecord(before,after,{beforeTable=null,afterTable=null,tables=null}={}){
+ const gone=ended(before,after);
+ const items=documentItems(before,after,gone);
+ const old=tableFaces(tables?.before??beforeTable),now=tableFaces(tables?.after??afterTable);
+ if(old&&now)items.push(...sourceItems(before,old,now,gone));
  return complete(items);
 }
