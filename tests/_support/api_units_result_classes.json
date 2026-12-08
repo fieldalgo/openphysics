@@ -91,6 +91,8 @@
     {"module": "refsol.permanent_magnet_3d", "class": "TwoSpheres", "reason": "returned by two_spheres"},
     {"module": "refsol.permanent_magnet_3d", "class": "SphereAboveIron", "reason": "returned by sphere_above_iron"},
     {"module": "refsol.permanent_magnet_3d", "class": "UniformFieldTorque", "reason": "returned by sphere_in_uniform_field"},
+    {"module": "refsol.permanent_magnet_3d", "class": "CuboidMagnet", "reason": "returned by cuboid"},
+    {"module": "refsol.permanent_magnet_3d", "class": "TwoCuboids", "reason": "returned by two_cuboids"},
     {"module": "refsol.thermal", "class": "HeatFields", "reason": "returned by slab and sine_manufactured"},
     {"module": "refsol.thermal3d", "class": "HeatFields3D", "reason": "returned by sine_product and layered_slab"},
     {"module": "refsol.thermal_boundary", "class": "BoundarySlab", "reason": "returned by dirichlet_robin_slab and robin_only_slab"},
