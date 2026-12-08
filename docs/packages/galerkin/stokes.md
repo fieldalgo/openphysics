@@ -115,6 +115,52 @@ moved by up to `3.9e-10` relative between SuperLU column orderings (`MMD_AT_PLUS
 the refined pressure differs from the earlier solve by `6.5e-12`. No threshold changed; a post-result
 test holds the spread over four orderings to `1e-12` (a threshold set after that measurement).
 
+## Axisymmetric form
+
+`coordinate_system="axisymmetric"` solves flow without swirl in the meridional `(r, z)` half plane, with
+`r >= 0` and velocity `(u_r, u_z)`. It applies to `solve_stokes` and to
+[`solve_navier_stokes`](navier_stokes.md).
+
+- **Measure:** `2 pi r dr dz`. The viscous form gains the hoop strain `u_r / r`, and the divergence
+  form gains the term `-int q v_r 2 pi` that comes from the weight `r`. Every term except the hoop
+  term is a polynomial and is integrated exactly by the 6×6 rule. The hoop term
+  `4 pi mu int N_i N_j / r` uses a 12×12 Gauss–Duffy rule collapsed at each triangle's vertex of
+  smallest `r`. Before any results, the registration measured the 6×6 rule against 12×12 at up to
+  `4.3e-7` and 12×12 against 24×24 at `<= 1.1e-14`.
+- **Axis:** every velocity degree of freedom on `r = 0` gets `u_r = 0` automatically. `u_z` and the
+  pressure are natural there. The axis is not a boundary, so a traction on it, a nonzero `u_r`
+  prescribed there and nodes with `r < 0` are refused. With velocity prescribed on every other
+  boundary, the pressure has a zero mean in the `2 pi r` measure.
+- **Result:** `AxisymmetricStokesResult` (and `AxisymmetricNavierStokesResult`), with totals over the
+  revolution:
+  - `volumetric_flow_rate` (m³/s);
+  - `viscous_dissipation` (W, the hoop strain included);
+  - `reaction_force` {tag: N}, the axial reaction at the tag's prescribed degrees of freedom, which is
+    the force the boundary exerts on the fluid. The drag on a body held by that tag is its negative.
+
+**Validation.** The cases and criteria were registered before results on 2026-12-08, with two
+revisions also made before results. The tests are in `tests/galerkin/test_axisymmetric_stokes.py`,
+and every error norm carries the measure `2 pi r`, with the hoop term in the H1 seminorm.
+
+| Case | Criterion | Measured |
+|---|---|---|
+| Hagen–Poiseuille pipe, Stokes and Navier–Stokes (Re 1, 100) | exact to `1e-12`; Navier–Stokes equals Stokes | pass |
+| Axial Couette flow between cylinders (`r = 0.5 ... 1`) | last orders velocity L2 `>= 2.7`, H1 `>= 1.8` | 3.00 / 2.00 |
+| Manufactured solution regular on the axis, traction edge `z = 1`, Stokes and Navier–Stokes | last orders `>= 2.7 / 1.8 / 1.8` | 3.00 / 1.99 / 2.00 (both) |
+| Stokes flow past a sphere, drag from the consistent reactions against `6 pi mu a U` | last order `>= 1.8` | **missed**: 1.51 (relative errors `1.1e-2`, `4.5e-4`, `8.5e-4`, `3.0e-4`) |
+| Navier–Stokes Jacobian; Newton's quadratic convergence (`r_{k+1} / r_k²` bounded); energy identity | `1e-10`; registered ratio rule | pass |
+| Injections: hoop term off; the `v_r` divergence term off; the pressure dropped from the traction data | each breaks its criterion | pass |
+| Injection: the axis condition off | must break the manufactured case | **sensitivity insufficient**: still converges at 2.90 and 2.98 |
+
+These diagnoses were made after results and do not replace the judgement:
+- **Sphere drag:** the drag error changes sign after the coarsest mesh. This suggests that the
+  straight-edge geometric error and the discretization error partly cancel on the registered
+  meshes. A finer mesh outside the registered ladder, `(64, 128)`, gives `8.2e-5` and an order of
+  1.86.
+- **Axis condition:** the hoop integral of an axis basis function, `int N_i² / r`, diverges
+  logarithmically. Its large quadrature value acts as a weak penalty on `u_r` at the axis, which
+  explains why turning the condition off does not break the case.
+
 ## Limits
 
 - Steady creeping flow only: no inertia (Navier–Stokes), no time dependence, no free surface.

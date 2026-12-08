@@ -72,6 +72,12 @@ from galerkin.navier_stokes import solve_navier_stokes
 요구하는 대로 이 비는 유계입니다. log 비 지표는 그 상수가 1에 가깝다고 가정하는데, 여기서는 잔차가 `1e-3`–`1e-5`
 범위밖에 안 됩니다. 기준은 등록대로 두고 미달로 기록합니다.
 
+## 축대칭 형식
+
+`coordinate_system="axisymmetric"`은 [`galerkin.stokes`](stokes.md#축대칭-형식)와 같이 적용됩니다. 선회가 없어
+원심항이 없으므로 대류항에는 무게 `2 pi r`만 필요합니다. 결과는 `AxisymmetricNavierStokesResult`로, 한 바퀴 전체 값에
+`newton_residuals`와 `iteration_count`가 더해집니다. 검증은 Stokes 형식과 함께 적었습니다.
+
 ## 한계
 
 - 정상, 층류, 비압축성, 뉴턴 유체, 평면 2D만 다룹니다. 시간 의존, 난류 모델, 축대칭·3D, 자유 표면은 없습니다.
