@@ -320,6 +320,32 @@ grounded corner near-wall accuracy study, 2026-12-07):
 | grounded coplanar, SIPI v1 default box (3 wall boxes) | 26.4 s | 22.7 s | 1.16 |
 | coupled grounded coplanar, SIPI v1 default box (4 wall boxes) | 45.3 s | 42.0 s | 1.08 |
 
+### Worker threads
+
+`OPENPHYSICS_GALERKIN_THREADS` (an integer 1 to 64, or `auto` for the CPUs the process may use;
+unset means 1) lets the corner solves run independent pieces of their assembly on worker threads:
+the 128-row blocks of the constant half-space matrices, the 512-pair chunks of the near constant
+pairs, the two interpolation degrees, the two ground-series orders and the side-wall image terms
+of the smooth kernel. Each piece runs the operations it runs in one thread and the results are
+combined in the same order, so every result is bit-for-bit the same at any thread count (checked
+at 1, 2, 4 and 8 threads, two and three levels, on SIPI's four timing inputs: 68 arrays each).
+An invalid value is refused with `ValueError`. WebAssembly builds such as Pyodide, and a process
+that cannot start a thread, run serially. The default is unchanged: one thread.
+
+Measured on a Linux x86_64 container (4 CPUs, Python 3.12, NumPy 2.5.4), one solve with the
+defaults (64, three levels), median of three runs alternating with the previous solver:
+
+| Input | Previous solver | 1 thread | 4 threads | Peak memory, 4 threads |
+|---|---|---|---|---|
+| microstrip, 2 mm box (one box) | 5.16 s | 5.20 s (1.01) | 3.77 s (0.73) | 1.80× |
+| coupled microstrip, 2 mm box (2 wall boxes) | 14.11 s | 14.20 s (1.01) | 10.78 s (0.76) | 1.79× |
+| grounded coplanar, SIPI v1 default box (3 wall boxes) | 27.27 s | 27.35 s (1.00) | 19.44 s (0.71) | 1.50× |
+
+The criteria committed before these measurements were met for bit identity and for one thread
+(at most 1.05 times), and **not met** at four threads: the time goal was at most 0.6 times and
+the memory limit 1.5 times. Most of the remaining time (power-panel pairs, the exact `math.fsum`
+residual sums) is Python-level work that threads do not shorten.
+
 ## Validation
 
 `tests/galerkin/test_panel_electrostatics.py` runs the nine fast solvers through the
