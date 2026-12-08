@@ -45,7 +45,9 @@ function replay(doc,plc=false){
 
 const near=(a,b,rel)=>Math.abs(a-b)<=rel*Math.max(1,Math.abs(b));
 
-/** Every worker face matches exactly one expected face by area and centroid, and the volume holds. */
+/** Every worker face matches exactly one expected face by surface kind, area and centroid, and the
+ * volume holds. A reply face without a `surface` matches nothing: the kind is part of the
+ * expectation, not an optional extra. */
 function checkGeometry(doc,name){
  const expected=CORPUS.measures[name],reply=replay(doc);
  assert.ok(reply.ok,reply.refused);
@@ -58,9 +60,9 @@ function checkGeometry(doc,name){
  assert.equal(table.length,faces.length,`${name} face count`);
  const used=new Set();
  for(const f of table){
-  const hits=faces.filter(([,e])=>near(f.area_mm2,value(e.area_mm2),rel)
+  const hits=faces.filter(([,e])=>f.surface===e.surface&&near(f.area_mm2,value(e.area_mm2),rel)
    &&e.centroid_mm.every((c,i)=>c===null||Math.abs(f.centroid_mm[i]-value(c))<=abs));
-  assert.equal(hits.length,1,`${name}: face ${f.reference} (${f.area_mm2} mm² at ${f.centroid_mm}) matches ${hits.length} expected faces`);
+  assert.equal(hits.length,1,`${name}: face ${f.reference} (${f.surface}, ${f.area_mm2} mm² at ${f.centroid_mm}) matches ${hits.length} expected faces`);
   assert.ok(!used.has(hits[0][0]),`${name}: ${hits[0][0]} matched twice`);used.add(hits[0][0]);
   // A face the corpus names by its reference carries that reference (a `?` label has none).
   if(!hits[0][0].startsWith('?'))assert.equal(f.reference,hits[0][0],`${name}: the face at ${f.centroid_mm} is ${hits[0][0]}`);
