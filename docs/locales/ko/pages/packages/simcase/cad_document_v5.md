@@ -416,7 +416,10 @@ Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
   `CAD_SKETCH_PROFILE`입니다. 피처는 `CAD_SKETCH_OPEN`(스케치의 경로), `CAD_SKETCH_CONSTRAINTS`(피처
   자신의 경로), `CAD_SKETCH_PROFILE`(스케치의 경로) 순서로 확인합니다.
 - **저장된 열해석 결과.** Studio는 담긴 버전 4나 5 문서를 그 버전의 전체 읽기로 검사합니다.
-  `cad_heat.py`는 버전 4와 5 문서의 조건을 똑같이 읽습니다.
+  `cad_heat.py`는 버전 4와 5 문서의 조건을 똑같이 읽습니다. 지도와 함께 저장된 결과에서 참조가 있는
+  표면 면은 그 이름 하나와 `field.boundary_faces`의 경계 삼각형을 갖고, 참조가 없는 면(10절)은
+  `names: []`이며 경계 항목이 없으므로 내부 태그를 쓰지 않습니다. 모든 경계 항목은 이름 있는 면의
+  것이며, 각 면은 삼각형 수를 유지합니다.
 - **피처 목록 작업.** `workspace-cad-features.mjs`가 9절의 문서 쪽을 맡습니다. `addCommands`,
   `addSketch`, `addFeature`, `editFeature`, `moveFeature`, `deleteFeature`, `featureDependents`입니다.
   각각 유효한 문서를 유효한 문서로 바꾸고 입력은 그대로 두며, 아니면 읽기의 거부를 던집니다. 재생,

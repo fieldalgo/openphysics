@@ -302,6 +302,29 @@ test('saved heat runs keep their embedded document at version 2, 3, 4 or 5',()=>
  });
 });
 
+test('a saved heat run with maps keeps no tag for a face without a reference (version 5 section 10)',async()=>{
+ const {isCadHeatRecord}=await import(root+'workspace-cad-heat-record.mjs');
+ const b64=bytes=>Buffer.alloc(bytes).toString('base64');
+ const doc=S.readCadDocument(legacyFixtures().v2),start=prefix+'start',end=prefix+'end';
+ // four faces: the two caps with references and conditions, and two faces without a reference
+ const tris=[2,2,4,4],faces=[[start],[end],[],[]];
+ const record=(names=faces,boundary=null)=>({result:'cad-steady-heat-v1',run:'r',mesh_key:'a'.repeat(64),document:doc,
+  settings:{h_mm:2,conductivity:10},mesh:{nodes:8,tetrahedra:6},maps:'kept',
+  values:{centre_k:310,centre_mm:[10,5,2.5],minimum_k:300,maximum_k:320,balance_w:0,outward_w:{[start]:1,[end]:-1}},
+  field:{temperature_k:b64(64),nodes_m:b64(192),tetrahedra:b64(96),regions:b64(24),region_names:['body1'],
+   boundary_faces:boundary??Object.fromEntries(names.flatMap((n,i)=>n.map(name=>[name,b64(tris[i]*12)])))},
+  surface:{origin_m:[0,0,0],unit:'mm',regions:[{name:'body1'}],temperature_min:{value:300},temperature_max:{value:320},
+   counts:{vertices:8,triangles:12},positions:b64(96),temperature:b64(32),indices:b64(144),triangle_faces:b64(48),
+   faces:names.map((n,i)=>({id:i,names:n,minus:['body1'],plus:[],triangle_count:tris[i]}))}});
+ assert.ok(isCadHeatRecord(record()),'faces without a reference have no name and no boundary entry');
+ assert.ok(isCadHeatRecord(record([[start],[end],['body1/extrude1/sketch1/side/top'],['body1/extrude1/sketch1/side/bottom']])),'all named, as before');
+ // a tag written for an unnamed face, a boundary entry of the wrong size, two names, or a name used twice are refused
+ const bad=[record(faces,{[start]:b64(24),[end]:b64(24),'#body1/2':b64(48)}),record(faces,{[start]:b64(24),[end]:b64(12)}),
+  record([[start],[end,'x'],[],[]]),record([[start],[start],[],[]])];
+ bad.forEach((r,i)=>assert.equal(isCadHeatRecord(r),false,'bad record '+i));
+ const wrongCount=record();wrongCount.surface.faces[2].triangle_count=0;assert.equal(isCadHeatRecord(wrongCount),false,'triangle_count is still checked');
+});
+
 function replay(doc,plc=false){
  const job=spawnSync(WORKER,plc?['--plc']:[],{input:JSON.stringify(doc),encoding:'utf8',timeout:20000});
  assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
