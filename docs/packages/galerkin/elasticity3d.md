@@ -35,7 +35,12 @@ force exerted by a constraint on the body and is zero on free components.
 Validation covers uniaxial traction and Poisson contraction, simple shear,
 force and moment balance, and three refinements of a quadratic manufactured
 displacement. An independent scikit-fem P1 solve compares displacement, stress,
-and reactions under both volume and surface loading.
+and reactions under both volume and surface loading. Mixed boundaries with a
+callable traction on one face and exact displacements on the other five are
+checked against the Kelvin and Boussinesq fields of `refsol.elasticity3d`:
+convergence orders P1 L2 >= 1.8 and H1 >= 0.9 (12 to 24 cells per side), P2
+L2 >= 2.7 and H1 >= 1.8 (6 to 12), and patch tests with a linear and a
+quadratic displacement.
 
 ## Linear solve
 
@@ -163,5 +168,9 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
 - Above 10,000 unknowns the same machine, library versions and thread count give the same bits; other
   machines and thread counts give results that differ in the last digits. macOS and Windows were not
   measured.
+- The convergence orders of that mixed-boundary check do not detect a traction replaced by its average
+  over each face triangle: with that load the P2 L2 order from 6 to 12 cells per side is 3.0056 for the
+  Kelvin case and 2.7971 for the Boussinesq case, above the 2.7 gate, and the quadratic patch test
+  still passes. The error at 12 cells per side grows by about 2 % and 19 %; only the constant changes.
 
 For a bond with finite normal and tangential stiffness, see [linear elastic interfaces](elastic_interface3d.md).
