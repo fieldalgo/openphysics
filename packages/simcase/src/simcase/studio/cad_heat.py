@@ -138,7 +138,11 @@ def run(doc, h_mm=None, conductivity=None, heat_source_density=0, *, jobs):
         surface = {k: display[k] for k in ("origin_m", "unit", "faces", "regions", "counts", "positions", "indices", "triangle_faces")}
         surface.update(temperature=values.pop("surface_temperature"), temperature_min=dict(value=values["minimum_k"], unit="K"),
                        temperature_max=dict(value=values["maximum_k"], unit="K"))
+        # The saved field keeps the boundary triangles of faces with a reference only: a face without
+        # one keeps its internal tag in the solve and is not written (cad_document_v5.md section 10).
         field = dict(**built["volume_mesh"], temperature_k=values.pop("temperature_k"))
+        field["boundary_faces"] = {name: faces for name, faces in field["boundary_faces"].items()
+                                   if cad_mesh._shown(name)}
         versions = dict(**built["versions"], galerkin=values.pop("solver_version"), heat_adapter=1)
         settings = dict(h_mm=float(h_mm), conductivity=float(conductivity))
         kind = "cad-steady-heat-v1"
