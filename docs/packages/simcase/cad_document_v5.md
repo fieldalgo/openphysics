@@ -162,9 +162,12 @@ sketch:
 their `value` in place (version 4 section 7).
 
 **Diagnostics.** Every replay that solves a sketch reports, for each sketch, `degrees_of_freedom`,
-`free` (the IDs of points and curves that the constraints do not fully determine), `conflicting` (the
-IDs of constraints that cannot all hold) and `redundant` (the IDs of constraints implied by the ones
-before them). A feature may only use a sketch that has zero degrees of freedom and no conflicting or
+`free` (the IDs of points and curves that the constraints do not fully determine), `conflicting` and
+`redundant`. Both lists are taken in document order: a constraint is `conflicting` when it cannot hold
+together with the constraints before it that are kept, and `redundant` when those constraints already
+imply it. Neither kind is kept, and `degrees_of_freedom` and `free` count the kept constraints only.
+For a fully dimensioned rectangle followed by a second length on its top side, only that last
+constraint is conflicting. A feature may only use a sketch that has zero degrees of freedom and no conflicting or
 redundant constraints. Otherwise the feature is refused with `CAD_SKETCH_CONSTRAINTS`, and the
 refusal's `params` carry `sketch`, `degrees_of_freedom`, `free`, `conflicting` and `redundant`. A sketch that no
 feature uses yet may be under-constrained: it replays from its stored positions and reports its
@@ -187,7 +190,7 @@ existing body it changes.
 |---|---|---|
 | `extrude` | `sketch`, `body`, `operation`, `depth`, `flip` | Along the sketch normal (`flip`: opposite) by `depth`. `start` is the cap on the sketch plane, `end` the cap at the depth. |
 | `revolve` | `sketch`, `body`, `operation`, `axis`, `angle`, `flip` | `axis` is a construction line of the sketch, directed start to end, or `"x"` or `"y"` for a sketch axis through the plane origin. Turns counterclockwise about the axis direction (right-handed; `flip`: clockwise) by `angle` degrees. The profile must lie on one side of the axis and may touch it (else `CAD_REVOLVE`). At 360 degrees there are no caps. |
-| `hole` | `sketch`, `body`, `diameter`, `depth` | One cylindrical hole at each point of a points-only sketch, from the sketch plane against its normal. `depth` is a length (flat floor) or `"through"` (through the whole body along the axis). |
+| `hole` | `sketch`, `body`, `diameter`, `depth` | One cylindrical hole at each point of a points-only sketch, from the sketch plane against its normal. `depth` is a length from the sketch plane (flat floor) or `"through"` (on through the whole body). The plane may lie outside the body; a hole is `apart` only if its tool does not meet the body. |
 | `boolean` | `body`, `operation`, `tools` | `union`, `cut` or `intersect` of `body` with the listed bodies, which are consumed. |
 | `split_side` | `line`, `children` | As in version 4, on a side of any extrusion. |
 
@@ -223,7 +226,8 @@ creates no faces of its own. Version 1–4 references are version 5 references w
 
 A face keeps its sources through later features by the kernel's exact face history: a face kept,
 or trimmed differently (`Modified`), keeps its sources; a face merged from several faces lists all of
-their sources; a face made new by an operation has none. A face split into pieces gives each piece the
+their sources; a face made new by an operation has none. A `join` or `union` merges coplanar faces
+that meet along an edge into one face, which lists the sources of both. A face split into pieces gives each piece the
 same source. Where the kernel reports no exact history for a step, the worker refuses the feature with
 `CAD_WORKER` and `params.reason` `history`; it never falls back to a guess by position or by
 sampling. If this blocks a registered acceptance case, a fallback is decided by an amendment of this
@@ -246,8 +250,10 @@ the two replays: for each source whose faces differ, one item from the old faces
 joined so that every item lists complete sets. A source whose face moves to another body only renames
 the `<body>` part; that is one item with one parent and one child, so a condition follows it (rule 3).
 Faces split into ambiguous pieces have no resolved successor, so a condition on the old face becomes
-`unresolved` with reason `split` and no candidates (rule 5). The condition is not silently put on a
-piece.
+`unresolved` with reason `split` and no candidates (rule 5). A merged face has no reference either, so
+a condition on any of its parents becomes `unresolved` with reason `merge` and no candidates, even
+when the condition holds all of the parents (rule 4 applies in place of rule 3, which needs a
+reference for the successor). Neither condition is silently put on a piece or on the merged face.
 
 ## 8. Conditions
 
@@ -268,6 +274,11 @@ order, with each sketch shown under the feature that uses it. Its editing operat
 | edit dimensions | one Apply writes the `value` of one or more dimensions | the replay's code |
 | move a feature | moves a command to another position | `CAD_FEATURE_ORDER` if a command would come before one it refers to |
 | delete a feature | removes the command and the sketch it uses | `CAD_FEATURE_IN_USE` while a later command or a workplane refers to it; `params.dependents` lists them |
+
+A command or workplane **refers to** a feature when one of its fields names the feature, its sketch or
+an entity of that sketch, the body the feature creates, or a face reference whose feature part is the
+feature. `params.dependents` lists the direct referrers only, in document order; the user deletes from
+the end of the chain.
 | drag a face | see below | the replay's code |
 
 Each operation computes its change record (section 7) and applies the transfer rule in the same step.
@@ -287,7 +298,9 @@ model stays on screen. The refusal names the command or workplane by `path`.
 Meshing (`--plc`) and the heat solve accept the version 4 shape class only: one body whose faces are
 all planar and each bounded by one loop. Any other model is refused with `CAD_MESH_UNSUPPORTED` before
 meshing, with `params.reason` one of `bodies` (more than one body), `curved` (a face that is not
-planar) or `inner_loop` (a face with a hole in it). Stage 4 widens this class. The refusal is not an
+planar) or `inner_loop` (a face with a hole in it). When several apply, the first in that order is
+given. An unresolved condition is checked first: `CAD_UNRESOLVED` (version 4 section 6) comes before
+`CAD_MESH_UNSUPPORTED`. Stage 4 widens this class. The refusal is not an
 error in the model, so the model stays editable and savable.
 
 ## 11. Refusal codes
