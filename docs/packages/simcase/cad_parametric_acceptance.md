@@ -21,12 +21,17 @@ It has 96 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  2 cases are wired. They pin behaviour that `main` already has and that stage 3 must keep:
-  a box drawn from a blank document with its volume before and after dimension edits (S0), and
-  meshing of the stage 2 shape class (M0). A wired case that needs the native CAD worker is
-  skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
+  9 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
+  (M0). Track A wired the feature list refusals R8–R10b and the version cases V2, V3 and V6, which
+  run the document operations and the reader without the worker. R8–R10b check that the document
+  and a Studio history are unchanged: the operation runs on the history's document and what it
+  returns is recorded, as in stage 2's history cases. Studio's own entry point for feature tree
+  edits and the selection are checked by R15 (track D). V6 checks the
+  session save and the reader; the recompute path itself is track D's. A wired case that needs the
+  native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 94 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 87 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -261,10 +266,10 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R5 | registered (A, C) | Depth edit that would split the body | CAD_BOOLEAN disconnected; the 880 mm³ model stays. |
 | R6 | registered (A, B, C) | Hole point off the body | CAD_HOLE apart. |
 | R7 | registered (A, C) | Hole sketch with curves | CAD_HOLE. |
-| R8 | registered (A) | Sketch used by two features | CAD_SKETCH_REUSED. |
-| R9 | registered (A) | Move a command before what it refers to | CAD_FEATURE_ORDER, both ways. |
-| R10 | registered (A) | Delete an extrusion a workplane is on | CAD_FEATURE_IN_USE, dependents exactly [wp4] (**Q3**). |
-| R10b | registered (A) | Delete an extrusion whose body a hole uses | CAD_FEATURE_IN_USE, dependents [wp4, hole7] in document order (**Q3**). |
+| R8 | wired | Sketch used by two features | CAD_SKETCH_REUSED. |
+| R9 | wired | Move a command before what it refers to | CAD_FEATURE_ORDER, both ways. |
+| R10 | wired | Delete an extrusion a workplane is on | CAD_FEATURE_IN_USE, dependents exactly [wp4] (**Q3**). |
+| R10b | wired | Delete an extrusion whose body a hole uses | CAD_FEATURE_IN_USE, dependents [wp4, hole7] in document order (**Q3**). |
 | R11 | registered (A, B, C) | Revolve angle 90 → 360 removes the cap a workplane is on | CAD_REF_UNRESOLVED at /workplanes/0/on_face; the 90 degree model stays. |
 | R12 | registered (B) | Workplane on a cylinder side | CAD_PLANE_FACE. |
 | R13 | registered (A, C) | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
@@ -306,11 +311,11 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
 | V1 | registered (A, C) | Every stage 2 corpus file opened and saved as version 5 | Same measures, references and conditions. |
-| V2 | registered (A) | Version 4 plate with cap temperatures opened | Exactly the hand-written version 5 document. |
-| V3 | registered (A) | Every version 5 fixture saved after reopening | Byte-identical. |
+| V2 | wired | Version 4 plate with cap temperatures opened | Exactly the hand-written version 5 document. |
+| V3 | wired | Every version 5 fixture saved after reopening | Byte-identical. |
 | V4 | registered (A, B, C) | Slot, union, hole pair and cap sketch reopened | Same commands, constraints, diagnostics and measures. |
 | V5 | registered (A, B, C) | mm → in → mm on a revolve with a cap sketch | Lengths × 1/25.4 exactly, angles unchanged; geometry within 10⁻¹². |
-| V6 | registered (A) | Saved version 4 heat run in a version 5 project | Embedded document stays version 4. |
+| V6 | wired | Saved version 4 heat run in a version 5 project | Embedded document stays version 4. |
 | V7 | registered (A, B) | Under-constrained sketch reopened | Same diagnostics as G1. |
 
 ### 8. Meshing scope
@@ -381,8 +386,8 @@ OPENPHYSICS_CAD_WORKER=<worker> node --test tests/simcase/studio_cad_parametric.
 python -m pytest -q tests/simcase/test_cad_parametric_corpus.py
 ```
 
-Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the worker, both
-wired cases are skipped.
+Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the worker, the
+wired cases that need it (S0 and M0) are skipped.
 
 ## Registration run
 
@@ -404,5 +409,8 @@ logs of the exact commit for a current result.
   encoding to the merged contract, but not their expected outcomes.
 - Studio interaction (G9, G10, R15, D1–D5) is described in words. The track that wires it
   decides how it is driven, as stage 2 did with synthetic pointer events.
-- The two wired cases run on version 4. When Studio writes version 5, their wiring changes;
-  their expected values do not.
+- S0 and M0 start from version 4 documents, which Studio now upgrades to version 5 when it opens
+  them; their expected values do not change.
+- V3 and V6 were registered without steps. Track A gave them one step each
+  (`save_reopen_every_v5_fixture`, `heat_record_keeps_embedded_version`) that does what their
+  expected outcome says; the outcome is unchanged.
