@@ -22,7 +22,9 @@ export function installCadLanguage(select) {
     const record = originals.get(node);
     const prior = record?.get(name);
     const english = prior?.translated === text ? prior.english : text;
-    const translated = translating ? korean(english) : english;
+    // CAD refusals and diagnostics carry their Korean, written from the code and params (cadText).
+    const given = name ? null : node.parentElement?.getAttribute('data-cad-ko');
+    const translated = translating ? (given ?? korean(english)) : english;
     if (translated === text) return;
     if (translating) {
       const fields = record ?? new Map();
@@ -52,7 +54,7 @@ export function installCadLanguage(select) {
       if (!record.target.isConnected) continue;
       if (record.type === 'childList') {
         for (const node of record.addedNodes) visit(node);
-      } else if (record.type === 'characterData') {
+      } else if (record.type === 'characterData' || record.attributeName === 'data-cad-ko') {
         visit(record.target);
       } else if (!record.target.closest(excluded)) {
         update(record.target, record.attributeName);
@@ -71,7 +73,7 @@ export function installCadLanguage(select) {
     visit(document.body);
     if (useKorean) observer.observe(document.body, {
       childList: true, characterData: true, subtree: true,
-      attributes: true, attributeFilter: attributes,
+      attributes: true, attributeFilter: [...attributes, 'data-cad-ko'],
     });
   }
 
