@@ -57,6 +57,22 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
 
 문자열 물리량, JAX·PyTorch 값, 3D 메시는 `TypeError`입니다.
 
+## 열변형
+
+`result`로 [`solve_thermoelasticity`](thermoelastic_tutorial.md) 결과도 받으며, 다른 인자는 필요 없습니다. 온도 상승 θ = T − T_ref(스냅숏의 절점값)와 α는 결과에서 읽습니다. `youngs_modulus`, `poisson_ratio`, `plane`은 결과의 것과 같아야 하고, 영역 표는 거부합니다. J와 상호 적분에 각각 열항이 더해집니다.
+
+    J = ∫ (σ_ij ∂u_i/∂x1 − W δ_1j) ∂q/∂x_j dA + ∫ α σ_kk ∂θ/∂x1 q dA,   W = ½ σ_ij ε^m_ij,  ε^m = ε − α θ δ_ij
+    I = ∫ (σ_ij ∂u^aux_i/∂x1 + σ^aux_ij ∂u_i/∂x1 − σ_kl ε^aux_kl δ_1j) ∂q/∂x_j dA + ∫ α σ^aux_kk ∂θ/∂x1 q dA
+
+- σ_kk는 3D 대각합입니다. 평면 변형률에서는 σ_zz와 W의 zz 항이 들어갑니다.
+- 응력이 삼각형 안에서 선형이므로 모든 항을 Dunavant 7점에서 계산합니다.
+- 재료 검사는 응력 = D (ε − ε^th)로 바뀝니다.
+- 유도는 모듈 docstring에 있습니다: J 피적분 함수의 발산, 그리고 검증에 쓴 균일 열유속 속 단열 균열의 닫힌 꼴 K_II = −√π E α q0 a^(3/2) / (4k)(평면 변형률은 1 − ν로 나눔).
+
+열 경로 자체의 한계:
+- 노치 메시에서 균일 온도 변화(자유 팽창, 정확히 응력 없음)의 J와 K는 0이 아니라 E′ (α θ)² R와 E′ α θ √R의 약 1e-9입니다. 균열선에서 1e-9 R 떨어진 노치 면에 걸리는 보조장 견인력이 큰 자유 팽창 변위 기울기와 곱해진 값이며, 노치 폭에 비례합니다.
+- 두 하중의 K가 부분적으로 상쇄되는 경우 J와 (K_I² + K_II²)/E′의 차이가 몇 퍼센트가 될 수 있습니다. 작은 J에 대한 상대값이기 때문입니다.
+
 ## 한계
 
 - 2D, P1, 작은 변형, 끝 둘레의 균질 등방 선형 탄성, 고리 안의 곧은 균열입니다.
