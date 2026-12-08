@@ -1,0 +1,90 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The CAD stage 3 corpus cases that need the heat route (M5, M7, M8), run from the corpus.
+
+Each case is read by its ID from cad_parametric_cases.json, the one source of its steps and
+expected values. The heat steps run here through Studio's heat route; every other step runs in Node
+exactly as in the Node runner (drivers/cad_parametric_driver.cjs, cad_parametric_apply.cjs). The Node
+runner skips these cases ("runs in pytest").
+"""
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+from simcase.studio import app  # noqa: E402
+
+HERE = Path(__file__).parent
+DRIVER = HERE / "drivers" / "cad_parametric_driver.cjs"
+CORPUS = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
+# The heat route's settings: inputs of the run, not expected values (the cases check codes, a
+# meshed solve and the saved record's names).
+SETTINGS = dict(h_mm=2, conductivity=10)
+
+
+@pytest.fixture
+def native():
+    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+    if not shutil.which("node"):
+        pytest.skip("Node.js runs the corpus steps")
+
+
+def node_step(case, at, doc=None):
+    job = subprocess.run(["node", str(DRIVER), case, str(at)],
+                         input="" if doc is None else json.dumps(doc), capture_output=True, text=True,
+                         timeout=300, cwd=HERE.parents[1])
+    assert job.returncode == 0, job.stderr
+    return json.loads(job.stdout)
+
+
+def run_case(case_id):
+    """Run case_id's steps; return the heat records the case's heat steps made."""
+    case = next(c for c in CORPUS["cases"] if c["id"] == case_id)
+    assert case["runner"] == f"pytest:tests/simcase/{Path(__file__).name}::test_cad_parametric_{case_id.lower()}"
+    client, doc, records = TestClient(app), node_step(case_id, "start"), []
+    for at, step in enumerate(case["steps"]):
+        if step["op"] == "heat":
+            reply = client.post("/api/model3d/cad/heat", json=dict(doc=doc, **SETTINGS)).json()
+            if "code" in step:
+                assert not reply["ok"] and reply["code"] == step["code"], reply
+            else:
+                assert step["mesh"] == "ok" and reply["ok"], reply
+                records.append(reply["record"])
+        elif step["op"] == "save_heat_record":
+            assert records, "save_heat_record needs a heat record"
+            record = records[-1]
+            # Studio's reader of saved heat records takes it
+            job = subprocess.run(["node", str(DRIVER), "--heat-record"],
+                                 input=json.dumps(record), capture_output=True, text=True, timeout=300)
+            assert job.returncode == 0 and json.loads(job.stdout) is True, job.stderr
+            if step.get("no_internal_face_tags"):
+                # The whole saved record, its embedded document included, names references only:
+                # no merged-face or piece label and no internal tag `?<body>/<n>` anywhere in it.
+                text = json.dumps(record)
+                assert '"?' not in text and "/?" not in text and "?body" not in text
+                named = {n for face in record["surface"]["faces"] for n in face["names"]}
+                assert set(record["field"]["boundary_faces"]) == named
+                assert all(not n.startswith("?") for n in named)
+                assert set(record["values"]["outward_w"]) == {
+                    f for c in doc["conditions"] for f in c["faces"]}
+        else:
+            doc = node_step(case_id, at, doc)
+    return records
+
+
+def test_cad_parametric_m5(native):
+    run_case("M5")
+
+
+def test_cad_parametric_m7(native):
+    run_case("M7")
+
+
+def test_cad_parametric_m8(native):
+    run_case("M8")

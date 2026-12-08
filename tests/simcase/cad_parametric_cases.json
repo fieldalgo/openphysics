@@ -6246,8 +6246,9 @@
   {
    "id": "M5",
    "criteria": [8],
-   "status": "registered",
-   "blocked_on": ["A", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
+   "runner": "pytest:tests/simcase/test_studio_cad_parametric_heat.py::test_cad_parametric_m5",
    "title": "The meshing refusal is not a model error",
    "start": "cylinder",
    "steps": [
@@ -6278,8 +6279,9 @@
   {
    "id": "M7",
    "criteria": [8, 6],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
+   "runner": "pytest:tests/simcase/test_studio_cad_parametric_heat.py::test_cad_parametric_m7",
    "title": "An unresolved condition is reported before an unsupported model",
    "start": "hole_pair",
    "steps": [
@@ -6305,8 +6307,9 @@
   {
    "id": "M8",
    "criteria": [8, 5],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
+   "runner": "pytest:tests/simcase/test_studio_cad_parametric_heat.py::test_cad_parametric_m8",
    "title": "Faces without a reference mesh as insulated faces and never reach a saved record",
    "start": "joined",
    "steps": [

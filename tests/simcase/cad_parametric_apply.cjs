@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The steps of the CAD stage 3 corpus (cad_parametric_cases.json) on the current Studio functions and
 // the native worker, shared by the Node runner (studio_cad_parametric.cjs) and the step driver that
-// the pytest heat cases use (cad_parametric_driver.cjs). Moved out of studio_cad_parametric.cjs
+// the pytest heat cases use (drivers/cad_parametric_driver.cjs). Moved out of studio_cad_parametric.cjs
 // unchanged; the document-side steps are track A's cad_parametric_steps.cjs.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');

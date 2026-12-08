@@ -158,6 +158,11 @@ def test_case_bookkeeping():
         else:
             assert "blocked_on" not in c and c["steps"], c["id"]
         assert "contract_question" not in c, (c["id"], "every contract question is answered")
+        if "runner" in c:  # a wired case run by a pytest test, which reads its steps from here
+            m = re.fullmatch(r"pytest:(tests/.+\.py)::(test_\w+)", c["runner"])
+            assert m and c["status"] == "wired", c["id"]
+            source = (ROOT / m[1]).read_text(encoding="utf-8")
+            assert f"def {m[2]}(" in source and f'"{c["id"]}"' in source, c["id"]
         if "contract_dependent" in c:  # a pending contract amendment, named
             assert c["status"] == "registered" and isinstance(c["contract_dependent"], str), c["id"]
         if "start" in c:
@@ -195,7 +200,9 @@ def test_the_pages_list_every_case_and_question():
 def test_registered_cases_are_reported_as_not_run(capsys):
     registered = [c["id"] for c in CORPUS["cases"] if c["status"] == "registered"]
     wired = [c["id"] for c in CORPUS["cases"] if c["status"] == "wired"]
+    pytest_run = [c["id"] for c in CORPUS["cases"] if "runner" in c]
     with capsys.disabled():
-        print(f"\nCAD stage 3 corpus: {len(wired)} wired ({', '.join(wired)}), "
+        print(f"\nCAD stage 3 corpus: {len(wired)} wired ({len(wired) - len(pytest_run)} Node, "
+              f"{len(pytest_run)} pytest: {', '.join(pytest_run)}; {', '.join(wired)}), "
               f"{len(registered)} registered and not run by anything")
     assert registered and wired
