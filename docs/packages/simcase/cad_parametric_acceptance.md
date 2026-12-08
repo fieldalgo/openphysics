@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  54 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  79 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
@@ -35,11 +35,13 @@ It has 100 cases. Each case is either **wired** or **registered**:
   scope of the worker's `--plc` replay (M1, M2, M4 and M6), and, on top of track A's document steps,
   the feature refusals (R1–R7, R11, R13, R16, R17, R19, R20, P9b), the face tracking cases F1–F5 and
   F7–F12 (conditions carried through each edit by the change record of both replays), S18, G8, M3,
-  V1 and V4. A refusal comes from the document reader or from the worker's replay of the edited
+  V1 and V4, and the geometry cases S1–S16, S7b–S7e and P5–P9. Each geometry check matches every
+  face by surface, area and centroid and checks its reference (none for a merged face or a piece),
+  and checks each hole's diameter from its wall and from its removed volume. A refusal comes from the document reader or from the worker's replay of the edited
   document; only a document that replays is recorded. A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 46 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 21 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -215,26 +217,26 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
 | S0 | wired | Box from a blank version 4 document: draw 20 × 10, extrude 5, width 25, depth 8 | 1,000 → 1,250 → 2,000 mm³, six planar faces each. Runs on main; stage 3 must keep it. |
-| S1 | registered (A, B, C, D) | Cylinder: circle Ø10 extruded 10; Ø12, depth 15 | 250π → 540π mm³; 3 faces, the side is one cylinder. |
-| S2 | registered (A, B, C, D) | Plate 40 × 20 × 6 with a Ø8 through hole on the top cap; Ø10, thickness 8 | 4800 − 96π → 6400 − 200π mm³; 7 faces; diameter from the wall and from the volume. |
-| S3 | registered (A, B, C, D) | Plate 40 × 20 × 10 with a Ø6 × 4 blind hole; Ø8 × 7 | 8000 − 36π → 8000 − 112π mm³; 8 faces with a planar floor. |
-| S4 | registered (A, B, C, D) | Pocket 10 × 6 × 4 cut from a sketch on the top cap; width 12, depth 6 | 7,760 → 7,568 mm³; 11 planar faces. |
-| S5 | registered (A, B, C, D) | Slot of two arcs and two tangent lines, centres 20 apart, r 5, depth 4; 30 and r 4 | 800 + 100π → 960 + 64π mm³; 6 faces. |
-| S6 | registered (A, B, C, D) | Full revolve of a 5 × 8 rectangle at r 10–15 (tube); outer radius 20 | 1000π → 2400π mm³; 4 faces, no caps. |
-| S7 | registered (A, B, C, D) | Quarter revolve of the same rectangle, then 180 degrees | 250π → 500π mm³; 6 faces with planar caps. |
-| S7b | registered (A, B, C, D) | Quarter revolve about a construction line on the sketch y axis, drawn up | End cap at (0, 4, −12.5); 250π mm³, six faces; the axis line sweeps no face. |
-| S7c | registered (A, B, C, D) | The same axis line drawn down | End cap at (0, 4, +12.5); mirrored in z. |
-| S7d | registered (A, B, C, D) | Drawn up, flipped | End cap at (0, 4, +12.5). |
-| S7e | registered (A, B, C, D) | Drawn down, flipped | End cap at (0, 4, −12.5). |
-| S8 | registered (A, B, C, D) | Revolve of a rectangle touching the axis (cylinder) | 200π mm³; 3 faces; the axis line sweeps none. |
-| S9 | registered (A, B, C, D) | Torus: circle Ø10 at 20 from the axis; 25 and Ø8 | 1000π² → 800π² mm³; one face of 400π² mm². |
-| S10 | registered (A, B, C, D) | Join: Ø10 boss on a 20 × 20 × 10 box; boss depth 6 → 9 | 4000 + 150π → 4000 + 225π mm³; 8 faces. |
-| S11 | registered (A, B, C, D) | Cut: Ø10 pocket from the top; depth 6 → 8 | 4000 − 150π → 4000 − 200π mm³; 8 faces. |
-| S12 | registered (A, B, C, D) | Intersect: the box with a cylinder spanning it; Ø16 | 250π → 640π mm³; 3 faces; the caps keep the box's references. |
-| S13 | registered (A, B, C, D) | Boolean union of two overlapping box bodies | 4,750 mm³; tool body consumed; 10 faces, the coplanar caps merged (**Q2**). |
-| S14 | registered (A, B, C, D) | Boolean cut of one box body by the other | 3,750 mm³; 8 faces. |
-| S15 | registered (A, B, C, D) | Boolean intersection of the two box bodies | 250 mm³; 6 faces; each cap lists one source (body3's cap) and has a reference. |
-| S16 | registered (A, B, C, D) | One hole feature at two points; one point moved to x = 32 | 4800 − 48π mm³; one wall reference per point. |
+| S1 | wired | Cylinder: circle Ø10 extruded 10; Ø12, depth 15 | 250π → 540π mm³; 3 faces, the side is one cylinder. |
+| S2 | wired | Plate 40 × 20 × 6 with a Ø8 through hole on the top cap; Ø10, thickness 8 | 4800 − 96π → 6400 − 200π mm³; 7 faces; diameter from the wall and from the volume. |
+| S3 | wired | Plate 40 × 20 × 10 with a Ø6 × 4 blind hole; Ø8 × 7 | 8000 − 36π → 8000 − 112π mm³; 8 faces with a planar floor. |
+| S4 | wired | Pocket 10 × 6 × 4 cut from a sketch on the top cap; width 12, depth 6 | 7,760 → 7,568 mm³; 11 planar faces. |
+| S5 | wired | Slot of two arcs and two tangent lines, centres 20 apart, r 5, depth 4; 30 and r 4 | 800 + 100π → 960 + 64π mm³; 6 faces. |
+| S6 | wired | Full revolve of a 5 × 8 rectangle at r 10–15 (tube); outer radius 20 | 1000π → 2400π mm³; 4 faces, no caps. |
+| S7 | wired | Quarter revolve of the same rectangle, then 180 degrees | 250π → 500π mm³; 6 faces with planar caps. |
+| S7b | wired | Quarter revolve about a construction line on the sketch y axis, drawn up | End cap at (0, 4, −12.5); 250π mm³, six faces; the axis line sweeps no face. |
+| S7c | wired | The same axis line drawn down | End cap at (0, 4, +12.5); mirrored in z. |
+| S7d | wired | Drawn up, flipped | End cap at (0, 4, +12.5). |
+| S7e | wired | Drawn down, flipped | End cap at (0, 4, −12.5). |
+| S8 | wired | Revolve of a rectangle touching the axis (cylinder) | 200π mm³; 3 faces; the axis line sweeps none. |
+| S9 | wired | Torus: circle Ø10 at 20 from the axis; 25 and Ø8 | 1000π² → 800π² mm³; one face of 400π² mm². |
+| S10 | wired | Join: Ø10 boss on a 20 × 20 × 10 box; boss depth 6 → 9 | 4000 + 150π → 4000 + 225π mm³; 8 faces. |
+| S11 | wired | Cut: Ø10 pocket from the top; depth 6 → 8 | 4000 − 150π → 4000 − 200π mm³; 8 faces. |
+| S12 | wired | Intersect: the box with a cylinder spanning it; Ø16 | 250π → 640π mm³; 3 faces; the caps keep the box's references. |
+| S13 | wired | Boolean union of two overlapping box bodies | 4,750 mm³; tool body consumed; 10 faces, the coplanar caps merged (**Q2**). |
+| S14 | wired | Boolean cut of one box body by the other | 3,750 mm³; 8 faces. |
+| S15 | wired | Boolean intersection of the two box bodies | 250 mm³; 6 faces; each cap lists one source (body3's cap) and has a reference. |
+| S16 | wired | One hole feature at two points; one point moved to x = 32 | 4800 − 48π mm³; one wall reference per point. |
 | S17 | registered (C) | Face counts and surface kinds of every solid | Each replay reports exactly the faces of its measures entry with their surface kinds. |
 | S18 | wired | Join of two boxes sharing a face | One body, 1,500 mm³, with F4's merged faces. |
 
@@ -242,16 +244,16 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| P1 | wired | Box on YZ; reopen; mm → in → mm | Start on the plane, end at +X 5, sides on their lines (N3b). |
-| P2 | wired | Box on ZX; reopen; unit round trip | End at +Y 5 (N3b). |
-| P3 | wired | Box on an explicit plane at z = 7.5 | Start at z = 7.5, end at 12.5 (N3b). |
-| P4 | wired | Box on an explicit plane with normal −Z | End at z = 2.5; sketch y runs toward −Y (N3b). |
-| P5 | registered (A, B, C, D) | Sketch on the top cap, offset 2, new body; base depth 5 → 8 | Two bodies; the second box rises 3 mm with the cap. |
-| P6 | registered (A, B, C, D) | Sketch on a side face, Ø2 through hole; plate height 10 → 12 | 1000 − 10π → 1200 − 12π mm³; the hole runs along +Y. |
-| P9 | registered (A, B, C, D) | Ø2 through hole from the side-face plane moved 3 mm outward | Same as P6: the plane may lie outside the body (**Q5**). |
+| P1 | registered (B, A) | Box on YZ; reopen; mm → in → mm | Start on the plane, end at +X 5, sides on their lines (N3b). |
+| P2 | registered (B, A) | Box on ZX; reopen; unit round trip | End at +Y 5 (N3b). |
+| P3 | registered (B, A) | Box on an explicit plane at z = 7.5 | Start at z = 7.5, end at 12.5 (N3b). |
+| P4 | registered (B, A) | Box on an explicit plane with normal −Z | End at z = 2.5; sketch y runs toward −Y (N3b). |
+| P5 | wired | Sketch on the top cap, offset 2, new body; base depth 5 → 8 | Two bodies; the second box rises 3 mm with the cap. |
+| P6 | wired | Sketch on a side face, Ø2 through hole; plate height 10 → 12 | 1000 − 10π → 1200 − 12π mm³; the hole runs along +Y. |
+| P9 | wired | Ø2 through hole from the side-face plane moved 3 mm outward | Same as P6: the plane may lie outside the body (**Q5**). |
 | P9b | wired | Ø2 hole from the same outside plane at x = 30, beyond the plate | CAD_HOLE apart; the plate stays (**Q5**). |
-| P7 | registered (A, B, C, D) | Sketch on the end cap of a quarter revolve; angle 90 → 180 | The cap frame turns with the angle; the box moves with it. |
-| P8 | registered (A, B, C, D) | Sketch on the start cap of an extrusion | Outward normal −Z; sketch y runs toward −Y. |
+| P7 | wired | Sketch on the end cap of a quarter revolve; angle 90 → 180 | The cap frame turns with the angle; the box moves with it. |
+| P8 | wired | Sketch on the start cap of an extrusion | Outward normal −Z; sketch y runs toward −Y. |
 
 ### 3. Constraint diagnostics
 

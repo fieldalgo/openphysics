@@ -4004,8 +4004,8 @@
   {
    "id": "S1",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Extruded circle (cylinder) from a blank document; diameter and depth edits",
    "start": "cylinder",
    "steps": [
@@ -4020,8 +4020,8 @@
   {
    "id": "S2",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Plate with a through hole on its top cap; hole diameter checked through the wall area and the volume",
    "start": "plate_hole",
    "steps": [
@@ -4036,8 +4036,8 @@
   {
    "id": "S3",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Plate with a blind hole: wall, flat floor and volume before and after depth and diameter edits",
    "start": "plate_blind",
    "steps": [
@@ -4051,8 +4051,8 @@
   {
    "id": "S4",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Rectangle with a pocket cut from a sketch on its top cap",
    "start": "pocket",
    "steps": [
@@ -4067,8 +4067,8 @@
   {
    "id": "S5",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Slot of two arcs and two tangent lines; centre distance and radius edits",
    "start": "slot",
    "steps": [
@@ -4082,8 +4082,8 @@
   {
    "id": "S6",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Full revolve of a rectangle off the axis (tube); thickness edit",
    "start": "tube",
    "steps": [
@@ -4097,8 +4097,8 @@
   {
    "id": "S7",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Partial revolve of a rectangle (quarter tube), then a half turn",
    "start": "tube_sector",
    "steps": [
@@ -4112,8 +4112,8 @@
   {
    "id": "S7b",
    "criteria": [1, 2],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Quarter revolve about a construction line along the sketch y axis, directed up",
    "start": "sector_axis_up",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_a"}],
@@ -4122,8 +4122,8 @@
   {
    "id": "S7c",
    "criteria": [1, 2],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "The same construction line directed down",
    "start": "sector_axis_down",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_mirror"}],
@@ -4132,8 +4132,8 @@
   {
    "id": "S7d",
    "criteria": [1, 2],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Directed up, flipped",
    "start": "sector_axis_up_flip",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_mirror"}],
@@ -4142,8 +4142,8 @@
   {
    "id": "S7e",
    "criteria": [1, 2],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Directed down, flipped",
    "start": "sector_axis_down_flip",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_a"}],
@@ -4152,8 +4152,8 @@
   {
    "id": "S8",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Revolve of a rectangle touching the axis (cylinder): the line on the axis sweeps no face",
    "start": "revolved_cylinder",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "rcyl"}],
@@ -4162,8 +4162,8 @@
   {
    "id": "S9",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Revolve of a circle (torus); centre distance and diameter edits",
    "start": "torus",
    "steps": [
@@ -4177,8 +4177,8 @@
   {
    "id": "S10",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Join extrusion: a cylindrical boss on the top cap; boss depth edit",
    "start": "boss_join",
    "steps": [
@@ -4192,8 +4192,8 @@
   {
    "id": "S11",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Cut extrusion: a cylindrical pocket from the top cap; depth edit",
    "start": "boss_cut",
    "steps": [
@@ -4207,8 +4207,8 @@
   {
    "id": "S12",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Intersect extrusion: box intersected with a cylinder that spans it; diameter edit",
    "start": "boss_intersect",
    "steps": [
@@ -4222,8 +4222,8 @@
   {
    "id": "S13",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Boolean union of two overlapping box bodies",
    "start": "boolean_union",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "union"}],
@@ -4232,8 +4232,8 @@
   {
    "id": "S14",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Boolean cut of one box body by another",
    "start": "boolean_cut",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "cut_ab"}],
@@ -4242,8 +4242,8 @@
   {
    "id": "S15",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Boolean intersection of two box bodies",
    "start": "boolean_intersect",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "isect_ab"}],
@@ -4252,8 +4252,8 @@
   {
    "id": "S16",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "One hole feature at two sketch points; one point moved by a dimension",
    "start": "hole_pair",
    "steps": [
@@ -4362,8 +4362,8 @@
   {
    "id": "P5",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Sketch on the top cap with offset 2, new body; the sketch follows the cap when the base depth changes",
    "start": "stacked",
    "steps": [
@@ -4379,8 +4379,8 @@
   {
    "id": "P6",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Sketch on a side face (frame from the line: origin at its start, x along it, normal outward) with a through hole",
    "start": "side_hole",
    "steps": [
@@ -4394,8 +4394,8 @@
   {
    "id": "P9",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A through hole drilled from a face plane outside the body",
    "start": "side_hole_offset",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "side_hole_a"}],
@@ -4444,8 +4444,8 @@
   {
    "id": "P7",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Sketch on the end cap of a partial revolve; the sketch turns with the cap when the angle changes",
    "start": "sector_on_cap",
    "steps": [
@@ -4459,8 +4459,8 @@
   {
    "id": "P8",
    "criteria": [2, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Sketch on the start cap of an extrusion: outward normal −Z, so sketch y runs toward −Y",
    "start": "under",
    "steps": [
