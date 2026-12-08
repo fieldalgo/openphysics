@@ -27,6 +27,41 @@ def _match(measured, reference):
         raise ValueError(f"Mesh measure {measured:g} differs from CAD {reference:g}.")
 
 
+def _interior_point(points, facet_triangles):
+    """A point inside the closed boundary, found without names or axes: beside the largest
+    boundary triangle, on the side where a ray crosses the boundary an odd number of times."""
+    tris = np.concatenate(facet_triangles)
+    a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+    normals = np.cross(b - a, c - a)
+    areas = np.linalg.norm(normals, axis=1)
+    k = int(areas.argmax())
+    centre, normal = tris[k].mean(axis=0), normals[k] / areas[k]
+    size = np.linalg.norm(points.max(axis=0) - points.min(axis=0))
+    step = min(1e-4 * size, 0.1 * math.sqrt(areas[k] / 2))
+    # A direction no face of an axis-aligned or regularly turned model lies along.
+    ray = np.array([0.5772156649, 0.6180339887, 0.5338356420])
+    ray /= np.linalg.norm(ray)
+
+    def crossings(origin):
+        # Moller-Trumbore against every triangle at once.
+        e1, e2 = b - a, c - a
+        p = np.cross(ray, e2)
+        det = np.einsum("ij,ij->i", e1, p)
+        ok = np.abs(det) > 1e-30
+        inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+        t = origin - a
+        u = np.einsum("ij,ij->i", t, p) * inv
+        q = np.cross(t, e1)
+        v = (q @ ray) * inv
+        w = np.einsum("ij,ij->i", e2, q) * inv
+        return int(np.count_nonzero(ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (w > 0)))
+
+    inside = [x for x in (centre - normal * step, centre + normal * step) if crossings(x) % 2 == 1]
+    if len(inside) != 1:
+        raise ValueError("No interior point found for the CAD body.")
+    return inside[0]
+
+
 def _build(solid, settings, key):
     import meshloom
 
@@ -36,13 +71,7 @@ def _build(solid, settings, key):
     tags = [f["reference"] for f in table]
     if not all(tags) or len(set(tags)) != len(tags) or len(tags) != len(facets):
         raise ValueError("Each CAD facet needs a unique boundary name.")
-    start = next(i for i, tag in enumerate(tags) if tag.endswith("/start") and len(tag.split("/")) == 4)
-    # An interior triangle supplies a seed even for a concave profile whose centroid lies outside.
-    tris = meshloom.triangulate_facet(points, facets[start]).triangles
-    cap = points[tris]
-    areas = np.linalg.norm(np.cross(cap[:, 1] - cap[:, 0], cap[:, 2] - cap[:, 0]), axis=1)
-    seed = cap[areas.argmax()].mean(axis=0)
-    seed[2] += solid["depth_mm"] * 0.0005
+    seed = _interior_point(points, [points[meshloom.triangulate_facet(points, f).triangles] for f in facets])
 
     body, measure = solid["body"], solid["measure"]
     raw = meshloom.generate3d(points, facets, h=settings["h_mm"] * 1e-3, facet_tags=tags,
