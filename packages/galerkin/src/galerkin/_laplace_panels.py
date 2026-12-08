@@ -13,6 +13,8 @@ import numpy as np
 from numpy.polynomial.legendre import leggauss
 from scipy.special import xlogy
 
+from . import _parallel
+
 def _dd(dx, yt, ys, H):
     """Dirichlet strip Green function of height 2H, with common log(cosh) terms cancelled before evaluation."""
     k = np.pi / (2 * H)
@@ -99,10 +101,15 @@ def smooth_correction(targets, sources, W, H, images):
         return out
     direct, image = cosines[:2], cosines[2:]
     out = _dd_minus_half(dx, yt, ys, H) + strips(dx, (image,))
-    for n in range(-images, images + 1):
-        if n:
-            out += strips(dx - 2 * n * W, (direct, image))
-        out += strips(total - 2 * n * W, (direct, image))
+    # Image terms in the order they are summed; with worker threads a few are evaluated at a
+    # time (independent arrays) and still added one by one in this order.
+    shifts = [(base, n) for n in range(-images, images + 1) for base in ((dx,) if n else ()) + (total,)]
+    count = _parallel.thread_count()
+    batch = 2 * count if count > 1 else 1
+    for first in range(0, len(shifts), batch):
+        for term in _parallel.ordered_map(lambda item: strips(item[0] - 2 * item[1] * W, (direct, image)),
+                                          shifts[first:first + batch]):
+            out += term
     return out
 
 def _unequal_panel_integral(a, b, c, d):
