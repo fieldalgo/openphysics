@@ -585,6 +585,7 @@
    "criteria": [2, 3],
    "status": "registered",
    "blocked_on": "feature deletion (track B/C)",
+   "covered_by_stage3": "F6",
    "title": "Deleting the extrusion makes every face condition pending (deleted)",
    "expect_text": "All cap and side conditions become pending with reason deleted and no candidates; undo restores them on their faces."
   },
@@ -1002,6 +1003,7 @@
    "criteria": [5],
    "status": "registered",
    "blocked_on": "a dimension edit that changes topology (track B)",
+   "covered_by_stage3": "F8",
    "title": "A dimension edit that changes the number of kernel faces (for example a slot cut through) does not move any condition",
    "expect_text": "Conditions on faces with a unique successor stay; faces that split or vanish become pending; no condition changes face because kernel indices were renumbered."
   },
@@ -1093,6 +1095,7 @@
    "criteria": [6],
    "status": "registered",
    "blocked_on": "stage 2 commands (tracks B/C)",
+   "covered_by_stage3": "U1",
    "title": "Undo and redo for every stage 2 command kind (delete, general split, unit change, workplane change)",
    "expect_text": "Same as U1 for each new command kind."
   },
@@ -1187,6 +1190,7 @@
    "criteria": [7],
    "status": "registered",
    "blocked_on": "worker builds non-XY planes (stage 3)",
+   "covered_by_stage3": "P1",
    "contract_dependent": true,
    "title": "Once the worker builds them, sketching on XZ, YZ or an offset plane and reopening keeps start/end orientation and side identity",
    "expect_text": "Once built: start is the cap on the sketch plane and end the cap at plane + depth along the normal; reopen and unit change keep both and keep side identity."
