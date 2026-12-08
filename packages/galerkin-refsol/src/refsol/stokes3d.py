@@ -17,7 +17,8 @@ rectangular_duct   section -Ly/2 <= y <= Ly/2, -Lz/2 <= z <= Lz/2 (``length = (L
                    falls below 1e-15 G min(a, b)^2/mu (at most 2e6 terms; the bound reached is returned per point).
                    On the walls the velocity is exactly 0 (the series vanish term by term).
                    Flow rate Q = (4 b a^3 G/(3 mu)) [1 - (192 a/(pi^5 b)) sum tanh(s_i b)/i^5], the sum taken as
-                   (31/32) zeta(5) - sum (1 - tanh(s_i b))/i^5 (exponential tail; bound returned).
+                   (31/32) zeta(5) - sum (1 - tanh(s_i b))/i^5 (exponential tail; bound returned), with a the smaller
+                   half-width (Q is symmetric in a and b; the other way the bracket cancels).
 rectangular_duct_wall_shear  drag per area of the fluid on the walls, along x. On z = +-b:
                        tau = G b - (8 b G/pi^2) sum_{j odd} cosh(t_j y)/cosh(t_j a)/j^2
                    (sum 1/j^2 = pi^2/8, so tau = 0 at the corners), on y = +-a the same with y and z exchanged; tail
@@ -178,7 +179,10 @@ def rectangular_duct(points, *, length, pressure_gradient, dynamic_viscosity) ->
         ns.append(n)
         bounds.append(bd)
     # flow rate
-    # sum tanh(x_i)/i^5 = (31/32) zeta(5) - sum (1 - tanh x_i)/i^5, 1 - tanh x = 2/(e^{2x} + 1): exponential tail
+    # sum tanh(x_i)/i^5 = (31/32) zeta(5) - sum (1 - tanh x_i)/i^5, 1 - tanh x = 2/(e^{2x} + 1): exponential tail.
+    # Q is symmetric in the two half-widths; the series is taken with a the smaller one, where the bracket
+    # 1 - (192 a/(pi^5 b)) sum ... does not cancel (it tends to b^2/a^2 when a is the larger).
+    a, b = min(a, b), max(a, b)
     cq = 4 * b * a ** 3 * g / (3 * mu)
     k = math.pi * b / (2 * a)
     n = 1
