@@ -10,6 +10,13 @@ process so that its peak RSS is its own; P2 n = 16 runs under RLIMIT_AS = 12 GiB
 
 Only the public API is used: box_mesh, QuadraticMesh3D.from_mesh and solve_elasticity_3d; errors come from the
 nodal displacements with the test's own shape functions.
+
+Residual: the registered item "residual_force <= 1e-9 x max reaction_force" cannot be judged as written (on the
+prescribed components the residual equals the reaction, so the ratio is 1). The assertion here uses the free
+components only, a definition made after the results; it is not counted as meeting the registration.
+
+"Not evaluable" (floor or quadrature change above 1e-3) is an assertion failure, not a skip. P2 n = 16 ran within
+RLIMIT_AS = 12 GiB (peak RSS about 6.5 GB on the measuring machine), so no level is left out.
 """
 from __future__ import annotations
 
@@ -279,17 +286,20 @@ def _levels(case, order, ns, limit=None):
 
 
 def _judge(order, a, b):
-    """Gate the pair (a coarse, b fine); returns the observed orders (None when not evaluable)."""
+    """Gate the pair (a coarse, b fine) and return the observed orders. "Not evaluable" (registered: a floor above
+    1e-3 of the error, or a quadrature change above 1e-3) is not a pass, so it fails here as an assertion."""
     for r in (a, b):
         assert "not_run" not in r, r
         assert r["boundary_exact"]
+        # post-result definition: the free-component residual; the registered item (residual over all components)
+        # cannot be judged because the residual equals the reaction on prescribed components
         assert r["residual_over_reaction"] <= 1e-9
         if "floor_l2" in r:
-            if r["floor_l2"] > 1e-3 * r["l2"] or r["floor_h1"] > 1e-3 * r["h1"]:
-                pytest.skip(f"not evaluable: algebraic floor {r['floor_l2']:.3e}/{r['floor_h1']:.3e} at n={r['n']}")
+            assert r["floor_l2"] <= 1e-3 * r["l2"] and r["floor_h1"] <= 1e-3 * r["h1"], \
+                f"not evaluable: algebraic floor {r['floor_l2']:.3e}/{r['floor_h1']:.3e} at n={r['n']}"
     if "quad_l2" in b:
-        if abs(b["quad_l2"] / b["l2"] - 1) > 1e-3 or abs(b["quad_h1"] / b["h1"] - 1) > 1e-3:
-            pytest.skip(f"not evaluable: quadrature change at n={b['n']}")
+        assert abs(b["quad_l2"] / b["l2"] - 1) <= 1e-3 and abs(b["quad_h1"] / b["h1"] - 1) <= 1e-3, \
+            f"not evaluable: quadrature change at n={b['n']}"
     p_l2 = np.log2(a["l2"] / b["l2"])
     p_h1 = np.log2(a["h1"] / b["h1"])
     print(f"\norders P{order} {a['n']}->{b['n']}: L2 {p_l2:.4f}, H1 {p_h1:.4f}")
@@ -310,7 +320,5 @@ def test_convergence_default(case, order):
 def test_convergence_slow(case, order):
     prev = DEFAULT[order][-1]
     rows = _levels(case, order, (prev, SLOW[order]), limit=RLIMIT_P2_16 if order == 2 else None)
-    if "not_run" in rows[-1]:
-        pytest.skip(f"not run: {rows[-1]['not_run']}")
     p_l2, p_h1 = _judge(order, rows[-2], rows[-1])
     assert p_l2 >= GATES[order][0] and p_h1 >= GATES[order][1]
