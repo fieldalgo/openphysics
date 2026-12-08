@@ -76,7 +76,11 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     iterations on one thread and 4,285 on four. The solution agrees with the direct solve either way.
   - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least
     2 times, **not met**).
-  - SLOW-PENDING
+  - The count grows faster than predicted under refinement: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16
+    (registered: n = 16 at most 3 times n = 4, **not met**). The fixed drop tolerance makes the incomplete factor
+    weaker as the mesh is refined.
+  - Memory: the square duct at n = 16 (224,964 unknowns), beyond 15 GB with the direct solve, takes 1.3 GB and
+    826 s with MINRES on one thread.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
   `|u| h^2` (duct, n = 4).
 
@@ -153,7 +157,13 @@ thread with identical results, and reproduced independently.
 - **Preconditioner checks.** With no dropping the factor reproduces an SPD matrix to 1e-12; it is symmetric to
   1e-14 and positive definite on the real stiffness; a non-positive pivot or unequal row and column orderings are
   refused.
-- SLOW-PENDING
+- **n = 16 (slow job; restart rule, so reported, not counted).**
+  - D2, mu = 1 (115,700 unknowns): difference 2.2e-9, pressure 2.6e-7 (predicted about 1e-8), 590 iterations.
+  - Square duct by MINRES: orders 2.86, 1.84 and 2.44 (8 → 16; gates 2.8, 1.8, 1.8), flow rate −2.8e-5
+    (predicted −3e-5; gate 1e-4), 729 iterations, peak memory 1.3 GB (gate 4 GB).
+  - Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**; kept
+    as a failing assertion in a separate commit outside the batch).
 
-- **Test runtime.** The default run takes about 2.5 minutes, and the MINRES tests about 3.5 minutes more. The n = 16 levels are in the slow job: about 10
+- **Test runtime.** The default run takes about 2.5 minutes, and the MINRES tests about 3.5 minutes more. The MINRES slow
+  tests take about 45 minutes on one thread. The n = 16 levels are in the slow job: about 10
   minutes and 9 GB each.
