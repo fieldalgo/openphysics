@@ -13,9 +13,8 @@ arrays of the v2 payload plus ``outward_radiative_heat_rate_per_depth`` and
 - Every array of the payload equals the same document run by simcase directly, value for value, and the
   summary's radiative and natural convective totals are simcase's.
 - A document without the keys keeps its pair and payload format.
-- The capabilities still advertise only the earlier pairs, so a client that knows them keeps working;
-  that client refuses the new payloads by their format (checked against the shipped ``thermal.js`` with
-  Node, skipped without it).
+- The capabilities advertise the new pairs and payload formats after the earlier ones, and the shipped
+  ``thermal.js`` takes both the capabilities and the new payloads (checked with Node, skipped without it).
 """
 
 import copy
@@ -120,31 +119,50 @@ def test_an_empty_object_is_the_same_as_no_key(client, route, key):
     assert payload["payload_format"] == OLD[route][1]
 
 
-def test_the_capabilities_still_advertise_the_earlier_pairs_only(client):
+def test_the_capabilities_advertise_the_new_pairs_after_the_earlier_ones(client):
     caps = client.get("/api/capabilities").json()["thermal.steady2d"]
-    assert list(zip(caps["result_formats"], caps["field_layouts"])) == [thermal_api.V1, thermal_api.V2]
-    assert caps["regions"]["result_formats"] == [thermal_regions_api.STEADY_PAIR[0]]
-    assert caps["regions"]["payload_formats"] == [thermal_regions_api.STEADY_PAYLOAD]
+    assert list(zip(caps["result_formats"], caps["field_layouts"])) == [thermal_api.V1, thermal_api.V2,
+                                                                         thermal_api.V3]
+    regions_ = caps["regions"]
+    assert list(zip(regions_["result_formats"], regions_["field_layouts"])) == [
+        thermal_regions_api.STEADY_PAIR, thermal_regions_api.STEADY_PAIR_V3]
+    assert regions_["payload_formats"] == [thermal_regions_api.STEADY_PAYLOAD, thermal_regions_api.STEADY_PAYLOAD_V3]
 
 
 NODE_CHECK = r"""
 const T=require(process.argv[1]);
 let text='';process.stdin.on('data',d=>text+=d).on('end',()=>{
-  const p=JSON.parse(text);
-  try{(p.arrays.triangle_regions?T.validateRegionPayload:T.validatePayload)(p,null);console.log('accepted');}
-  catch(e){console.log('refused: '+e.message);}
+  const {payload:p,caps}=JSON.parse(text);
+  const out={capability:T.capability(caps)!==null,regions:T.regionCapability(caps['thermal.steady2d'].regions)!==null};
+  try{const r=(p.arrays.triangle_regions?T.validateRegionPayload:T.validatePayload)(p,null);
+    out.payload='accepted';out.arrays=Object.keys(r.arrays).sort();}
+  catch(e){out.payload='refused: '+e.message;}
+  console.log(JSON.stringify(out));
 });
 """
 
 
-@pytest.mark.parametrize("route", list(ROUTES))
-def test_the_shipped_client_refuses_the_new_payloads_by_their_format(client, route):
+def node_check(payload, caps):
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed; the payload is checked by the server tests above")
-    payload = payload_of(client, ROUTES[route](VARIANTS["both"]))
-    done = subprocess.run([node, "-e", NODE_CHECK, str(THERMAL_JS)], input=json.dumps(payload),
+    done = subprocess.run([node, "-e", NODE_CHECK, str(THERMAL_JS)], input=json.dumps({"payload": payload, "caps": caps}),
                           capture_output=True, text=True, timeout=60, check=True)
-    words = ("unsupported region payload or result/layout pair" if route == "regions"
-             else "unsupported payload, result/layout pair or identity")
-    assert done.stdout.strip() == "refused: Thermal view: " + words
+    return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize("variant", list(VARIANTS))
+@pytest.mark.parametrize("route", list(ROUTES))
+def test_the_shipped_client_takes_the_capabilities_and_the_new_payloads(client, route, variant):
+    payload = payload_of(client, ROUTES[route](VARIANTS[variant]))
+    got = node_check(payload, client.get("/api/capabilities").json())
+    assert got["capability"] is True and got["regions"] is True
+    assert got["payload"] == "accepted", got
+    expected = set(payload["arrays"]) - {"triangle_regions"}
+    assert set(got["arrays"]) == expected
+
+
+@pytest.mark.parametrize("route", list(ROUTES))
+def test_the_shipped_client_still_takes_a_payload_without_the_keys(client, route):
+    payload = payload_of(client, ROUTES[route]({}))
+    assert node_check(payload, client.get("/api/capabilities").json())["payload"] == "accepted"
