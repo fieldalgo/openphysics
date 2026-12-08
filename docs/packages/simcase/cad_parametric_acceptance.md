@@ -275,8 +275,8 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R13 | registered (A, C) | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
 | R14 | registered (A, B) | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS with G4's diagnostics. |
 | R15 | registered (D) | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages. |
-| R16 | registered (A) | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
-| R17 | registered (A) | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
+| R16 | registered (A, C) | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
+| R17 | registered (A, C) | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
 | R18 | registered (A) | Boolean tools empty, its own body, or a repeated body | CAD_SCHEMA at /commands/4/tools, each. |
 | R19 | registered (A, C) | Cut, intersect or Ø2 hole touching the plate only along a face or a line | CAD_BOOLEAN or CAD_HOLE apart, each; the plate stays. |
 | R20 | registered (A, C) | Join of a box touching the plate only along an edge | CAD_BOOLEAN disconnected. |

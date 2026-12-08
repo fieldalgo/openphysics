@@ -260,8 +260,8 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | R13 | 등록됨 (A, C) | 멀리 떨어진 도구와 불리언: 빼기와 합치기 | CAD_BOOLEAN apart, 이어서 disconnected. |
 | R14 | 등록됨 (A, B) | 충돌 스케치 돌출 | G4 진단을 담은 CAD_SKETCH_CONSTRAINTS. |
 | R15 | 등록됨 (D) | Studio 패널에서의 모든 거부 | 선택, 기록, 문서 그대로. 두 언어로 메시지. |
-| R16 | 등록됨 (A) | boolean7이 body6을 소비한 뒤 body6에 결합 | /commands/6에서 CAD_FEATURE_ORDER, params {body6, boolean7}. 합집합은 그대로. |
-| R17 | 등록됨 (A) | 소비된 body6을 도구로 쓰는 이후 불리언 | /commands/5에서 CAD_FEATURE_ORDER, params {body6, boolean7}. |
+| R16 | 등록됨 (A, C) | boolean7이 body6을 소비한 뒤 body6에 결합 | /commands/6에서 CAD_FEATURE_ORDER, params {body6, boolean7}. 합집합은 그대로. |
+| R17 | 등록됨 (A, C) | 소비된 body6을 도구로 쓰는 이후 불리언 | /commands/5에서 CAD_FEATURE_ORDER, params {body6, boolean7}. |
 | R18 | 등록됨 (A) | 불리언 도구가 비었거나 자기 몸체이거나 중복 | 각각 /commands/4/tools에서 CAD_SCHEMA. |
 | R19 | 등록됨 (A, C) | 면이나 선으로만 판에 닿는 빼기, 교차, Ø2 구멍 | 각각 CAD_BOOLEAN 또는 CAD_HOLE apart. 판은 그대로. |
 | R20 | 등록됨 (A, C) | 모서리로만 판에 닿는 상자 결합 | CAD_BOOLEAN disconnected. |
