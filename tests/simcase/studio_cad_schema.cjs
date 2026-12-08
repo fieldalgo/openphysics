@@ -354,29 +354,33 @@ test('an upgraded file replays with the same measures and resolved references as
   assert.deepEqual(replay(resaved),before,name);
   if(name!=='pending')assert.deepEqual(replay(upgraded,true),replay(doc,true),name+' boundary');
  }
- const edited=replay(legacyFixtures().edited);assert.equal(edited.measure.volume,25*12*5);
+ const edited=replay(legacyFixtures().edited);assert.equal(edited.bodies[0].measure.volume,25*12*5);
 });
 
-test('the worker refuses the version 5 constructs it cannot build yet, with a path',{skip:!WORKER},()=>{
- // a valid version 5 document beyond what the worker builds: CAD_REPLAY and the path of the
- // construct (or CAD_REF_UNRESOLVED for a plane on a face, which no face resolves while the one
- // extrusion is built after the sketches); the reader accepts each one. Sketch curves and
- // constraints are built (studio_cad_sketch.cjs).
+test('the worker builds the version 5 constructs that the stage 2 worker refused, or refuses them by the contract',{skip:!WORKER},()=>{
+ // Each was CAD_REPLAY before the feature steps (track C). Now: an extruded circle and a flipped
+ // extrusion build; a revolve about a profile line is CAD_REVOLVE (the axis must be x, y or a
+ // construction line); a hole or an extrusion on an under-constrained sketch is
+ // CAD_SKETCH_CONSTRAINTS (contract section 5); a plane on the plate's end face resolves.
  const base=()=>S.readCadDocument(plate(1)),cases=[];
  const add=(name,change,code,path)=>{const d=base();change(d);S.validateCadDocument(d);cases.push([name,d,code,path]);};
  add('extruded circle',d=>{d.commands[0]={op:'sketch',id:'sketch1',plane:'XY',points:[{id:'a',xy:[0,0]}],lines:[],arcs:[],
   circles:[{id:'rim',center:'a',r:5}],constraints:[{id:'origin',kind:'origin',point:'a'},{id:'dia',kind:'diameter',curve:'rim',value:10}]};},
-  'CAD_REPLAY','/commands/1');
- add('flipped extrusion',d=>{d.commands[1].flip=true;},'CAD_REPLAY','/commands/1/flip');
- add('revolve',d=>{d.commands[1]={op:'revolve',id:'extrude1',sketch:'sketch1',body:'body1',operation:'new',axis:'left',angle:90,flip:false};},'CAD_REPLAY','/commands/1');
- add('hole',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]},
-  {op:'hole',id:'hole10',sketch:'sketch8',body:'body1',diameter:2,depth:'through'});},'CAD_REPLAY','/commands/3');
- add('second extrusion',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
+  null,null);
+ add('flipped extrusion',d=>{d.commands[1].flip=true;},null,null);
+ add('revolve about a profile line',d=>{d.commands[1]={op:'revolve',id:'extrude1',sketch:'sketch1',body:'body1',operation:'new',axis:'left',angle:90,flip:false};},'CAD_REVOLVE','/commands/1');
+ add('hole on a free point',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]},
+  {op:'hole',id:'hole10',sketch:'sketch8',body:'body1',diameter:2,depth:'through'});},'CAD_SKETCH_CONSTRAINTS','/commands/3');
+ add('second extrusion of a free triangle',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
   lines:[{id:'m1',start:'q1',end:'q2'},{id:'m2',start:'q2',end:'q3'},{id:'m3',start:'q3',end:'q1'}],arcs:[],circles:[],constraints:[]});
-  d.commands.splice(1,0,d.commands.pop());d.commands.push({op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'new',depth:1,flip:false});},'CAD_REPLAY','/commands/3');
+  d.commands.splice(1,0,d.commands.pop());d.commands.push({op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'new',depth:1,flip:false});},'CAD_SKETCH_CONSTRAINTS','/commands/3');
  add('face-attached plane',d=>{d.workplanes.push({id:'wp9',on_face:'body1/extrude1/sketch1/end',offset:0});
-  d.commands.push({op:'sketch',id:'sketch8',plane:'wp9',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]});},'CAD_REF_UNRESOLVED','/workplanes/0/on_face');
- for(const [name,doc,code,path] of cases){const r=replay(doc);assert.deepEqual([r.ok,r.code,r.path],[false,code,path],name);}
+  d.commands.push({op:'sketch',id:'sketch8',plane:'wp9',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]});},null,null);
+ for(const [name,doc,code,path] of cases){
+  const r=replay(doc);
+  if(code===null)assert.equal(r.ok,true,`${name}: ${r.refused}`);
+  else assert.deepEqual([r.ok,r.code,r.path],[false,code,path],name);
+ }
  const cut=base();cut.commands.push({op:'boolean',id:'boolean9',body:'body1',operation:'union',tools:['body1x']});
  assert.throws(()=>S.validateCadDocument(cut),e=>e.code==='CAD_ID_UNKNOWN');
 });
@@ -384,15 +388,15 @@ test('the worker refuses the version 5 constructs it cannot build yet, with a pa
 test('the worker builds the plate on YZ, ZX and an explicit plane and blocks meshing an unresolved condition',{skip:!WORKER},()=>{
  const doc=S.readCadDocument(plate(1));
  // The 20 x 10 x 5 plate on each plane (contract section 4 frames): volume 1000 mm3 and its box.
- const built=(r,min,max,name)=>{assert.ok(r.ok,r.refused);assert.ok(Math.abs(r.measure.volume-1000)<=1e-9*1000,name);
-  for(const i of [0,1,2])assert.ok(Math.abs(r.measure.bbox.min[i]-min[i])<=1e-9&&Math.abs(r.measure.bbox.max[i]-max[i])<=1e-9,`${name} ${JSON.stringify(r.measure.bbox)}`);};
+ const built=(r,min,max,name)=>{assert.ok(r.ok,r.refused);assert.ok(Math.abs(r.bodies[0].measure.volume-1000)<=1e-9*1000,name);
+  for(const i of [0,1,2])assert.ok(Math.abs(r.bodies[0].measure.bbox.min[i]-min[i])<=1e-9&&Math.abs(r.bodies[0].measure.bbox.max[i]-max[i])<=1e-9,`${name} ${JSON.stringify(r.bodies[0].measure.bbox)}`);};
  for(const [plane,max] of [['YZ',[5,20,10]],['ZX',[10,5,20]]])
   built(replay({...doc,commands:[{...doc.commands[0],plane},doc.commands[1]]}),[0,0,0],max,plane);
  const wp={...doc,workplanes:[{id:'wp2',origin:[0,0,7.5],x_axis:[1,0,0],normal:[0,0,1]}],commands:[{...doc.commands[0],plane:'wp2'},doc.commands[1]]};
  built(replay(wp),[0,0,7.5],[20,10,12.5],'explicit plane');
  for(const unit of ['cm','in']){
   const r=replay({...doc,unit});assert.ok(r.ok,r.refused);
-  const k=S.CAD_UNITS[unit];assert.ok(Math.abs(r.measure.volume-1000*k**3)<=1e-9*1000*k**3);
+  const k=S.CAD_UNITS[unit];assert.ok(Math.abs(r.bodies[0].measure.volume-1000*k**3)<=1e-9*1000*k**3);
  }
  const pending=S.readCadDocument(legacyFixtures().pending);
  assert.ok(replay(pending).ok);
@@ -451,15 +455,15 @@ test('a unit change is one undo step that restores the byte-identical document',
 
 test('the worker gives the same vertices, faces, volume and conditions in every unit',{skip:!WORKER},()=>{
  const base=S.readCadDocument(legacyFixtures().split),mm=replay(base);assert.ok(mm.ok,mm.refused);
- const close=(a,b,what)=>assert.ok(rel(a,b)<=1e-12||Math.abs(a-b)<=1e-12*Math.max(...mm.measure.bbox.max.map(Math.abs)),`${what}: ${a} vs ${b}`);
+ const close=(a,b,what)=>assert.ok(rel(a,b)<=1e-12||Math.abs(a-b)<=1e-12*Math.max(...mm.bodies[0].measure.bbox.max.map(Math.abs)),`${what}: ${a} vs ${b}`);
  const same=(r,what)=>{
-  assert.ok(r.ok,r.refused);close(r.measure.volume,mm.measure.volume,what+' volume');
+  assert.ok(r.ok,r.refused);close(r.bodies[0].measure.volume,mm.bodies[0].measure.volume,what+' volume');
   assert.deepEqual(r.prescribed_temperature,mm.prescribed_temperature,what);
-  assert.deepEqual(r.face_table.map(f=>f.reference),mm.face_table.map(f=>f.reference),what);
-  r.face_table.forEach((f,i)=>{close(f.area_mm2,mm.face_table[i].area_mm2,what+' area');
-   f.centroid_mm.forEach((c,k)=>close(c,mm.face_table[i].centroid_mm[k],what+' centroid'));});
-  assert.equal(r.mesh.vertices_mm.length,mm.mesh.vertices_mm.length,what);
-  const flat=x=>x.flat(Infinity),mine=flat(r.mesh.vertices_mm),ref=flat(mm.mesh.vertices_mm);
+  assert.deepEqual(r.bodies[0].face_table.map(f=>f.reference),mm.bodies[0].face_table.map(f=>f.reference),what);
+  r.bodies[0].face_table.forEach((f,i)=>{close(f.area_mm2,mm.bodies[0].face_table[i].area_mm2,what+' area');
+   f.centroid_mm.forEach((c,k)=>close(c,mm.bodies[0].face_table[i].centroid_mm[k],what+' centroid'));});
+  assert.equal(r.bodies[0].mesh.vertices_mm.length,mm.bodies[0].mesh.vertices_mm.length,what);
+  const flat=x=>x.flat(Infinity),mine=flat(r.bodies[0].mesh.vertices_mm),ref=flat(mm.bodies[0].mesh.vertices_mm);
   assert.equal(mine.length,ref.length,what);mine.forEach((v,i)=>close(v,ref[i],what+' vertex'));
  };
  for(const a of UNITS){
