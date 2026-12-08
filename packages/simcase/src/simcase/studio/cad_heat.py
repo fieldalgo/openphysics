@@ -108,6 +108,13 @@ def run(doc, h_mm=None, conductivity=None, heat_source_density=0, *, jobs):
             or not math.isfinite(float(heat_source_density)) or heat_source_density < 0):
         return dict(ok=False, code="CAD_HEAT_SOURCE", refused="Provide a nonnegative finite heat source in W/m³.")
     refusal = _precheck(doc)
+    if refusal and refusal["code"] == "CAD_HEAT_ANCHOR":
+        # cad_document_v5.md section 10: a model outside the meshing class is refused with
+        # CAD_MESH_UNSUPPORTED before meshing, after an unresolved condition only; so it comes
+        # before the missing fixed temperature. Any other replay outcome keeps CAD_HEAT_ANCHOR.
+        scope = cad_replay.replay(doc, for_mesh=True)
+        if scope.get("code") == "CAD_MESH_UNSUPPORTED":
+            return scope
     if refusal:
         return refusal
     built = cad_mesh.generate(doc, h_mm, jobs=jobs)
