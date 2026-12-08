@@ -422,11 +422,25 @@ version 5 implementation reads the rules above are added here by the implementin
 - **Face-attached planes.** The reader checks that `on_face` is a reference string and that its
   feature part is not made after the sketch that uses the plane. Whether the face exists and is
   planar is decided by the worker (`CAD_REF_UNRESOLVED`, `CAD_PLANE_FACE`).
-- **Worker scope.** Until the tracks that build them land, the worker builds the version 4 shape class
-  with the same replies and floats as before. It refuses arcs, circles, construction curves, the
-  constraint kinds that version 5 adds, operations other than `new`, a flipped extrusion, a second
-  sketch or feature, a revolve, a hole and a boolean with `CAD_REPLAY` and the path of the construct,
-  and a plane other than `XY` with `CAD_PLANE_UNSUPPORTED` at the sketch's `plane`.
+- **Worker scope.** The worker solves every sketch, with all curves and constraint kinds of section 5,
+  on `XY`, `YZ`, `ZX` and explicit workplanes, and reports its diagnostics. It still builds one `new`
+  extrusion, after all sketches, of one region bounded by straight lines, and replies as for version
+  4. Until the tracks that build them land, it refuses an extruded profile with arcs, circles, holes
+  or several regions at the extrusion's path, and operations other than `new`, a flipped extrusion, a
+  second feature, a revolve, a hole and a boolean at the path of the construct, all with
+  `CAD_REPLAY`. No face exists while the sketches are placed, so a sketch on a face-attached plane is
+  `CAD_REF_UNRESOLVED` at the workplane's `on_face`. The reply keeps the version 4 fields
+  `degrees_of_freedom`, `area_mm2`, `lines_mm` and `closed_profiles` (of the last sketch) next to
+  `sketches` until protocol 4 replaces them.
+- **Sketch steps.** A `coordinate` is held by a fixed helper point at the value on the axis and the
+  solver's "same x" or "same y" relation, because the solver's axis distance is unsigned. When all
+  constraints solve together, `redundant` is the solver's order-based list plus exact repeats of an
+  earlier constraint. Otherwise the constraints are added one at a time in document order from the
+  stored positions, and each one that does not solve with the kept ones is `conflicting`. `free` is
+  sorted by ID. Loops are certified by the solver's profile search over the same curves: each loop it
+  finds must consist of whole curves, so crossing or touching loops are `CAD_SKETCH_PROFILE`. A
+  feature checks `CAD_SKETCH_OPEN` (at the sketch's path), then `CAD_SKETCH_CONSTRAINTS` (at its own
+  path), then `CAD_SKETCH_PROFILE` (at the sketch's path).
 - **Saved heat results.** Studio checks an embedded version 4 or 5 document with the full reader of
   its own version. `cad_heat.py` reads the conditions of version 4 and 5 documents alike.
 - **Feature list operations.** `workspace-cad-features.mjs` holds the document side of section 9:
