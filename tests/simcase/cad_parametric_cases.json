@@ -6192,7 +6192,8 @@
    "start": "stacked",
    "steps": [
     {"op": "check", "geometry": "stacked_a"},
-    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"}
+    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"},
+    {"op": "mesh_fixture", "fixture": "two_boxes", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"}
    ],
    "expect_text": "Refused before meshing; both bodies are planar with single loops, so bodies is the only reason. The same for two_boxes before its boolean."
   },
@@ -6203,7 +6204,9 @@
    "needs_worker": true,
    "title": "A curved face is not meshed: reason curved",
    "start": "cylinder",
-   "steps": [{"op": "check", "geometry": "cyl_a"}, {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"}],
+   "steps": [{"op": "check", "geometry": "cyl_a"}, {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"},
+    {"op": "mesh_fixture", "fixture": "torus", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"},
+    {"op": "mesh_fixture", "fixture": "slot", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"}],
    "expect_text": "Also for torus and slot."
   },
   {
