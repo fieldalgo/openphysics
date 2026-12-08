@@ -468,6 +468,15 @@ def _stokes():
                               traction={"bottom": (0.0, 0.0)}, body_force_density=(1.0, 0.0))
 
 
+def _stokes_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.stokes3d import solve_stokes_3d
+    mesh = box_mesh(2.0, 1.0, 0.5, 4, 2, 1)
+    return solve_stokes_3d, dict(mesh=mesh, dynamic_viscosity=1e-3,
+                                 prescribed_velocity={"y0": (0.0, 0.0, 0.0), "y1": (0.0, 0.0, 0.0)},
+                                 traction={"x0": (1.0, 0.0, 0.0)}, body_force_density=(0.0, 0.0, 0.0))
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -633,6 +642,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.eddy_current:solve_eddy_current": _eddy_current,
                 # 2D Stokes (2026-12-07)
                 "galerkin.stokes:solve_stokes": _stokes,
+                # 3D Stokes (2026-12-07)
+                "galerkin.stokes3d:solve_stokes_3d": _stokes_3d,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
                 "galerkin.magnetostatics:FrohlichBH": _frohlich,
                 "galerkin.magnetostatics:BHCurve": _bh_curve,
