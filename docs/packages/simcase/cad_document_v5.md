@@ -1,0 +1,345 @@
+# CAD document version 5: workplanes on faces, circles and arcs, features, face sources
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v5.md)
+
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 4](cad_document_v4.md)
+
+**Status: contract, not implemented yet.** This page is the contract for the third stage of Studio
+CAD, basic parametric modelling. Studio and the CAD worker still read and write version 4. The tracks
+listed in section 13 implement this page. A later change may amend it. The amending change must edit
+this page, its Korean counterpart and the affected tests together.
+
+Version 5 extends [version 4](cad_document_v4.md). It keeps the version 4 identifiers, units, face
+reference grammar, conditions, transfer rule and undo rules. Where this page does not restate a rule,
+the version 4 section named here applies unchanged. Version 5 adds:
+
+- sketches on any plane, on a planar face of the model, or on a plane offset from either;
+- circles, arcs, construction curves and more sketch constraints, with diagnostics that say which
+  entities are free and which constraints conflict;
+- several sketches and features in one ordered feature list: extrude, revolve, hole and boolean, with
+  new, join, cut and intersect operations;
+- face sources and references for faces that the new features create, and how those faces follow
+  later features;
+- feature tree editing: change a feature's parameters or sketch, move it, delete it, and drag the
+  planar faces of an extrusion.
+
+Meshing and the heat solve keep the version 4 shape class in this version (section 10). Curved
+faces, faces with holes and several bodies are modelled, saved and measured, but not meshed. That
+belongs to stage 4.
+
+## 1. Document
+
+```json
+{
+  "format": "openphysics-cad",
+  "version": 5,
+  "name": "Bracket",
+  "unit": "mm",
+  "next_id": 10,
+  "workplanes": [{"id": "wp4", "on_face": "body3/extrude2/sketch1/end", "offset": 0}],
+  "commands": [
+    {"op": "sketch", "id": "sketch1", "plane": "XY",
+     "points": [{"id": "a", "xy": [0, 0]}, {"id": "b", "xy": [40, 0]},
+                {"id": "c", "xy": [40, 20]}, {"id": "d", "xy": [0, 20]}],
+     "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"},
+               {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}],
+     "arcs": [], "circles": [],
+     "constraints": [{"id": "origin", "kind": "origin", "point": "a"},
+                     {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+                     {"id": "align-right", "kind": "vertical", "line": "right"},
+                     {"id": "align-top", "kind": "horizontal", "line": "top"},
+                     {"id": "align-left", "kind": "vertical", "line": "left"},
+                     {"id": "width", "kind": "length", "line": "bottom", "value": 40},
+                     {"id": "height", "kind": "length", "line": "right", "value": 20}]},
+    {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new",
+     "depth": 6, "flip": false},
+    {"op": "sketch", "id": "sketch5", "plane": "wp4",
+     "points": [{"id": "p6", "xy": [20, 10]}], "lines": [], "arcs": [], "circles": [],
+     "constraints": [{"id": "k7", "kind": "coordinate", "point": "p6", "axis": "x", "value": 20},
+                     {"id": "k8", "kind": "coordinate", "point": "p6", "axis": "y", "value": 10}]},
+    {"op": "hole", "id": "hole9", "sketch": "sketch5", "body": "body3", "diameter": 8,
+     "depth": "through"}
+  ],
+  "conditions": []
+}
+```
+
+The workplane `wp4` lies on the top cap of the plate, with the frame of `sketch1` moved up by the
+depth (section 4). The hole centre is dimensioned from that frame's origin.
+
+Readers refuse unknown keys at every level and a `version` newer than they support
+(`CAD_VERSION_NEWER`), as in version 4 section 1. All keys shown are required unless this page marks
+them optional. Empty lists are written as `[]`. An optional key is written only when it differs from
+its default, so that saving is byte-stable.
+
+## 2. Identifiers
+
+Version 4 section 2 applies. New entities take the prefixes `arc`, `circle`, `revolve`, `hole` and
+`boolean`. `#` stays reserved (section 7).
+
+## 3. Units
+
+Version 4 section 3 applies. In addition:
+
+- Lengths in the document unit: sketch coordinates and circle radii, the values of `length`,
+  `coordinate`, `distance`, `radius` and `diameter` constraints, extrusion and hole depths, hole
+  diameters, workplane origins and offsets. A unit change scales all of them by the exact ratio.
+- Angles are in degrees: `angle` constraints and revolve angles. A unit change leaves them unchanged.
+- The value bounds of version 4 apply after conversion to millimetres: 10⁻⁵–10⁶ mm for lengths, and
+  |value| ≤ 10⁶ mm for coordinates, `coordinate` values and workplane offsets, which may be zero or
+  negative. Angles lie in (0, 360] for a revolve and in (0, 180) for an `angle` constraint.
+
+## 4. Workplanes
+
+A sketch's `plane` names a built-in plane (`XY`, `YZ`, `ZX`, as in version 4 section 4) or a workplane
+ID. The worker builds sketches on all of them; `CAD_PLANE_UNSUPPORTED` is no longer produced by a
+version 5 worker. A workplane is one of:
+
+- **Explicit:** `{"id", "origin", "x_axis", "normal"}`, as in version 4.
+- **On a face:** `{"id", "on_face": <face reference>, "offset": <length>}`. The plane lies on the
+  named planar face, moved by `offset` along the face's outward normal (a negative offset moves it
+  into the material). Its frame comes from the feature that created the face, never from the trimmed
+  face shape or a kernel index, so a sketch on a face moves with the face when dimensions change:
+
+  | Face | Origin | `x_axis` | Normal |
+  |---|---|---|---|
+  | extrusion `end` | the sketch plane origin moved by the signed depth | the sketch plane's | the extrusion direction |
+  | extrusion `start` | the sketch plane origin | the sketch plane's | opposite to the extrusion direction |
+  | extrusion side of a sketch line, or one of its split children | the line's solved start point on the sketch plane | the line's direction, start to end | outward |
+  | revolve `start` (angle < 360) | the sketch plane origin | the sketch plane's | outward |
+  | revolve `end` (angle < 360) | the sketch plane origin turned by the angle about the axis | the sketch plane's, turned | outward |
+  | hole `floor` | the hole centre on the floor | the hole sketch plane's | outward (toward the opening) |
+
+  `y_axis = normal × x_axis` as for every plane. A face of another kind, or a face that is not planar,
+  is refused with `CAD_PLANE_FACE`. The face is looked up in the model built by the commands before the
+  sketch that uses the workplane. If its reference does not resolve there, the sketch is refused with
+  `CAD_REF_UNRESOLVED` at `/workplanes/<i>/on_face`.
+
+An edit that leaves a face-attached plane without its face is refused, and the last valid model is
+kept (section 9). The user moves the sketch to another plane first.
+
+## 5. Sketches
+
+A sketch is `{"op": "sketch", "id", "plane", "points", "lines", "arcs", "circles", "constraints"}`.
+Sketch coordinates `[x, y]` are in the plane's frame. Point and circle positions are the solver's
+starting values; the constraints decide the shape.
+
+- **Line:** `{"id", "start", "end"}`.
+- **Arc:** `{"id", "center", "start", "end"}`, counterclockwise about `center` in the sketch frame from
+  `start` to `end`. Its radius is `|start − center|`, and the solver keeps `|end − center|` equal.
+- **Circle:** `{"id", "center", "r"}`, with `r` the starting radius.
+- Any curve may carry `"construction": true` (optional, default false). Construction curves take part
+  in constraints but not in profiles.
+
+**Profiles.** The non-construction curves must form closed loops: every endpoint is shared by exactly
+two curve ends, and a circle is a loop by itself (else `CAD_SKETCH_OPEN`). The loops must not cross
+or touch. A loop inside another loop is a hole in it, and a loop inside a hole is a new region. The
+regions found this way are the sketch's profile. A feature uses every region of its sketch. A sketch
+with no curves holds only points; it is valid only for a hole.
+
+**Constraints.** Each constraint has an `id` and a `kind`, and refers only to entities of its own
+sketch:
+
+| Kind | Fields | Meaning |
+|---|---|---|
+| `fixed` | `point` | the point stays at its stored position |
+| `origin` | `point` | the point is at the plane origin |
+| `coincident` | `points: [p, q]` | two points coincide |
+| `point_on` | `point`, `curve` | the point lies on a line, arc or circle |
+| `midpoint` | `point`, `line` | the point is the line's midpoint |
+| `horizontal`, `vertical` | `line` | parallel to the sketch x or y axis |
+| `parallel`, `perpendicular` | `lines: [l, m]` | two lines |
+| `equal` | `curves: [c, d]` | equal length (two lines) or equal radius (two arcs or circles) |
+| `tangent` | `curves: [c, d]` | a line and an arc or circle, or two arcs or circles, tangent where they meet or touch |
+| `concentric` | `curves: [c, d]` | two arcs or circles share a centre |
+| `length` | `line`, `value` | line length |
+| `coordinate` | `point`, `axis` (`x` or `y`), `value` | the point's signed coordinate in the plane frame; may be zero or negative |
+| `distance` | `from`, `to`, `value` | point to point, or point to line (perpendicular) |
+| `radius`, `diameter` | `curve`, `value` | of an arc or circle |
+| `angle` | `lines: [l, m]`, `value` | angle in degrees from `l` to `m`, counterclockwise |
+
+`length`, `coordinate`, `distance`, `radius`, `diameter` and `angle` are **dimensions**: Studio edits their `value`
+in place (version 4 section 7).
+
+**Diagnostics.** Every replay that solves a sketch reports, for each sketch, `degrees_of_freedom`,
+`free` (the IDs of points and curves that the constraints do not fully determine), `conflicting` (the
+IDs of constraints that cannot all hold) and `redundant` (the IDs of constraints implied by the ones
+before them). A feature may only use a sketch that has zero degrees of freedom and no conflicting or
+redundant constraints. Otherwise the feature is refused with `CAD_SKETCH_CONSTRAINTS`, and the refusal's
+`params` carry `sketch`, `degrees_of_freedom`, `free`, `conflicting` and `redundant`. A sketch that no
+feature uses yet may be under-constrained: it replays from its stored positions and reports its
+diagnostics, so the user can see what is still free. Studio writes the explanation in English and
+Korean from these fields.
+
+**Snaps** are a Studio drawing aid. A snap writes an explicit constraint in the same editing
+operation: onto a point gives `coincident`, onto a curve gives `point_on`, onto the horizontal or
+vertical gives `horizontal` or `vertical`, onto a midpoint gives `midpoint`. A grid snap only sets the
+stored coordinates. Nothing implicit is stored.
+
+## 6. Features
+
+`commands` is the feature list, in order. A command may refer only to entities that earlier commands
+define (else `CAD_FEATURE_ORDER` at its path). Each sketch is used by at most one feature
+(`CAD_SKETCH_REUSED`). Every feature names in `body` the body it creates (operation `new`) or the
+existing body it changes.
+
+| Command | Fields | Notes |
+|---|---|---|
+| `extrude` | `sketch`, `body`, `operation`, `depth`, `flip` | Along the sketch normal (`flip`: opposite) by `depth`. `start` is the cap on the sketch plane, `end` the cap at the depth. |
+| `revolve` | `sketch`, `body`, `operation`, `axis`, `angle`, `flip` | `axis` is a construction line of the sketch, directed start to end, or `"x"` or `"y"` for a sketch axis through the plane origin. Turns counterclockwise about the axis direction (right-handed; `flip`: clockwise) by `angle` degrees. The profile must lie on one side of the axis and may touch it (else `CAD_REVOLVE`). At 360 degrees there are no caps. |
+| `hole` | `sketch`, `body`, `diameter`, `depth` | One cylindrical hole at each point of a points-only sketch, from the sketch plane against its normal. `depth` is a length (flat floor) or `"through"` (through the whole body along the axis). |
+| `boolean` | `body`, `operation`, `tools` | `union`, `cut` or `intersect` of `body` with the listed bodies, which are consumed. |
+| `split_side` | `line`, `children` | As in version 4, on a side of any extrusion. |
+
+`operation` of `extrude` and `revolve` is `new`, `join`, `cut` or `intersect`. `join`, `cut` and
+`intersect` combine the feature's solid with `body`. A `hole` is a cut.
+
+**Bodies.** After the replay the model is the set of bodies that are made and not consumed. Each body
+must be one connected solid. A result that is empty, or that falls into several pieces, is refused
+with `CAD_BOOLEAN` (or `CAD_HOLE`), and so is a cut, hole or intersection whose tool does not meet its
+body. The `params.reason` is `empty`, `disconnected`, `apart` or `kernel`.
+
+## 7. Face sources and references
+
+**References.** The grammar of version 4 section 5 is extended by feature kind:
+
+| Feature | Reference |
+|---|---|
+| extrude | `<body>/<extrude>/<sketch>/start`, `…/end`, `…/side/<line, arc or circle>`, `…/side/<split child>` |
+| revolve | `<body>/<revolve>/<sketch>/start`, `…/end`, `…/side/<line, arc or circle>` |
+| hole | `<body>/<hole>/<sketch>/wall/<point>`, `…/floor/<point>` |
+
+`<body>` is the body that holds the face now. Each sketch curve sweeps one face: a circle extruded
+gives one cylindrical side, not two halves. A revolve curve on the axis sweeps no face. A boolean
+creates no faces of its own. Version 1–4 references are version 5 references with the same meaning.
+
+**Sources (worker protocol 4).** Protocol 3 sources (version 4 section 5) gain:
+
+| Source | Face |
+|---|---|
+| `<sketch>/arc/<arc>`, `<sketch>/circle/<circle>` | the side swept by an arc or a circle |
+| `<feature>/cap/start`, `<feature>/cap/end` | the caps of an extrusion or of a revolve under 360 degrees |
+| `<hole>/wall/<point>`, `<hole>/floor/<point>` | the wall and the floor of one hole |
+
+A face keeps its sources through later features by the kernel's exact face history: a face kept,
+or trimmed differently (`Modified`), keeps its sources; a face merged from several faces lists all of
+their sources; a face made new by an operation has none. A face split into pieces gives each piece the
+same source. Where the kernel reports no exact history for a step, the worker refuses the feature with
+`CAD_WORKER` and `params.reason` `history`; it never falls back to a guess by position or by
+sampling. If this blocks a registered acceptance case, a fallback is decided by an amendment of this
+page, not by the implementation.
+
+The reference rule of version 4 section 5 then applies unchanged: a face has a reference only when it
+has exactly one source and no other face carries that source. **So the pieces of a face split by a
+later feature are ambiguous in this version**, and so is a merged face. They are listed in
+`unresolved_sources`, they cannot take a condition and they cannot host a workplane. Naming the
+pieces of a split face is left for a later version; `#` stays reserved for it.
+
+**Reply.** A protocol 4 reply of a model lists `bodies`, each `{"id", "measure", "face_table"}`. A
+`face_table` entry is the protocol 3 entry plus `surface` (`plane`, `cylinder`, `cone`, `sphere`,
+`torus` or `other`). Each sketch reports its diagnostics (section 5) under `sketches`. Solved sketch
+points keep the `points_mm` form of version 4, keyed by point ID, in the plane frame.
+
+**Change records.** `changeRecord(before, after, {tables})` builds the version 4 section 6 change
+record for any edit, including the feature tree edits of section 9, from the protocol 4 face tables of
+the two replays: for each source whose faces differ, one item from the old faces to the new faces,
+joined so that every item lists complete sets. A source whose face moves to another body only renames
+the `<body>` part; that is one item with one parent and one child, so a condition follows it (rule 3).
+Faces split into ambiguous pieces have no resolved successor, so a condition on the old face becomes
+`unresolved` with reason `split` and no candidates (rule 5). The condition is not silently put on a
+piece.
+
+## 8. Conditions
+
+Version 4 section 6 applies unchanged, including the transfer rule. A condition may name a face of any
+surface kind. Meshing and solving are limited by section 10.
+
+## 9. Editing operations, the feature tree and undo
+
+Version 4 section 7 applies: one user action is one history entry, only successful replays are
+recorded, undo and redo restore byte-identical JSON. The feature tree is a view of `commands` in
+order, with each sketch shown under the feature that uses it. Its editing operations are:
+
+| Operation | Effect | Refused with |
+|---|---|---|
+| add a sketch or a feature | appended at the end of `commands`, IDs from `next_id` | the replay's code |
+| edit a feature | change its parameters (`depth`, `angle`, `flip`, `operation`, `diameter`, `axis`, `tools`, `body`) | the replay's code |
+| edit a sketch | change its curves, constraints or `plane` as one operation per user action; a snap is part of the action that made it | the replay's code |
+| edit dimensions | one Apply writes the `value` of one or more dimensions | the replay's code |
+| move a feature | moves a command to another position | `CAD_FEATURE_ORDER` if a command would come before one it refers to |
+| delete a feature | removes the command, and its sketch if no other command uses it | `CAD_FEATURE_IN_USE` while a later command or a workplane refers to it; `params.dependents` lists them |
+| drag a face | see below | the replay's code |
+
+Each operation computes its change record (section 7) and applies the transfer rule in the same step.
+A refused operation leaves the document, the history and the selection unchanged, and the last valid
+model stays on screen. The refusal names the command or workplane by `path`.
+
+**Dragging faces.** A drag edits exactly one stored dimension and is recorded on release:
+
+- the `end` cap of an extrusion edits its `depth`. The `start` cap is not draggable in this version,
+  because moving it would move the sketch plane;
+- a side of a sketch line edits the one `length` or `distance` dimension that sets that line's offset,
+  when the sketch has exactly one such dimension (the version 4 rectangle drag);
+- every other face is not draggable, and Studio says which dimension to edit instead.
+
+## 10. Meshing and the heat solve in this version
+
+Meshing (`--plc`) and the heat solve accept the version 4 shape class only: one body whose faces are
+all planar and each bounded by one loop. Any other model is refused with `CAD_MESH_UNSUPPORTED` before
+meshing, with `params.reason` one of `bodies` (more than one body), `curved` (a face that is not
+planar) or `inner_loop` (a face with a hole in it). Stage 4 widens this class. The refusal is not an
+error in the model, so the model stays editable and savable.
+
+## 11. Refusal codes
+
+The version 4 section 8 codes apply. Refusals may carry `params`, an object of values that Studio
+uses to word the message. New codes:
+
+| Code | Meaning |
+|---|---|
+| `CAD_PLANE_FACE` | a workplane on a face that is not planar or whose frame this page does not define |
+| `CAD_SKETCH_REUSED` | a sketch used by two features |
+| `CAD_FEATURE_ORDER` | a command refers to a later entity, or a move would make it do so |
+| `CAD_FEATURE_IN_USE` | a feature that a later command or a workplane refers to cannot be deleted |
+| `CAD_REVOLVE` | the profile crosses the axis, the axis is invalid, or the kernel refused the revolve |
+| `CAD_HOLE` | a hole sketch with curves, a hole that misses its body, or a kernel failure |
+| `CAD_BOOLEAN` | an empty, disconnected or kernel-refused result, or a tool apart from its body |
+| `CAD_MESH_UNSUPPORTED` | a model outside the meshing class of section 10 |
+
+`CAD_SKETCH_CONSTRAINTS` gains the `params` of section 5. `CAD_EXTRUDE` keeps its meaning for
+extrusions. A change that adds a code adds it to this table in both languages.
+
+## 12. Compatibility
+
+- **Reading.** Readers accept versions 1–5. Versions 1–3 are upgraded to version 4 as in version 4
+  section 9, then version 4 to version 5: `version` becomes 5; each sketch gains `"arcs": []` and
+  `"circles": []`; each extrusion gains `"operation": "new"` and `"flip": false`. References,
+  conditions, IDs and `next_id` are unchanged.
+- **Saving** writes version 5. An upgraded file replays with the same measures, the same resolved
+  references and the same conditions as the original.
+- **Older Studio builds** read at most version 4 and refuse version 5 with `CAD_VERSION_NEWER`.
+- **Saved CAD heat results** keep their embedded document at the version it had (2–4, or 5 for new
+  runs). Recomputing upgrades the embedded document only in memory.
+
+## 13. Who changes what
+
+| Track | Owns | Delivers |
+|---|---|---|
+| A — schema and feature list | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, a new `workspace-cad-features.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py` input checks, `workspace-cad-heat-record.mjs` | Version 5 read, validate and save; upgrades from versions 1–4; unit change for the new lengths; the document side of the section 9 operations (add, edit, move, delete, with `CAD_FEATURE_ORDER`, `CAD_FEATURE_IN_USE`, `CAD_SKETCH_REUSED`) |
+| B — worker sketches and planes | a new `tools/studio_cad/sketch.rs` and `tools/studio_cad/planes.rs`, the sketch part of the `replay.rs` command loop | Circles, arcs, construction curves and the section 5 constraints; profiles with holes and several regions; diagnostics; built-in, explicit and face-attached planes with offsets; extrusions on any plane; case N3b |
+| C — worker features and face sources | `tools/studio_cad/faces.rs`, a new `tools/studio_cad/features.rs`, the feature part of the `replay.rs` command loop and the reply, `cad_mesh.py`, `workspace-cad-changes.mjs` | Extrusion operations, revolve, hole and boolean; protocol 4 sources and references through the kernel history; change records for the section 9 edits; the section 10 refusal |
+| D — Studio editing | `workspace-cad-panel.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, new `workspace-cad-sketcher.mjs` and `workspace-cad-tree.mjs` | Picking a plane or a planar face; line, circle and arc tools with snaps; dimension and constraint editing with the diagnostics in English and Korean; the feature tree; face drags; one history entry per action |
+
+`workspace-cad-selection.mjs`, `workspace-cad-boundaries.mjs`, `workspace-cad-topology.mjs`,
+`workspace-cad-history.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs` and `cad_heat.py` keep
+their version 4 behaviour; a track that must change one of them coordinates through this page. The
+transfer of conditions keeps one path, `changeRecord → applyChangeRecord`.
+
+`replay.rs` becomes a dispatcher. Track A owns its input types, B the sketch steps, C the feature steps
+and the reply. Whichever track lands second rebases. Acceptance cases and their independent expected
+values are registered separately from all four tracks.
+
+## 14. Implementation notes
+
+Version 4 section 11 applies where it does not conflict with this page. Notes that record how the
+version 5 implementation reads the rules above are added here by the implementing tracks.
