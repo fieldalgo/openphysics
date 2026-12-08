@@ -123,36 +123,44 @@ def geometry(nodes, elem):
     return g, np.abs(det) / 6
 
 
+CHUNK = 8192
+
+
 def errors(order, nodes, elem, uh, case, n_rule=5):
-    """L2 and H1-seminorm norms of u_h - u (and of u) over the mesh."""
+    """L2 and H1-seminorm norms of u_h - u (and of u) over the mesh, in chunks of tetrahedra."""
     lam, w = tet_rule(n_rule)
     phi, dphi = shape(order, lam)
-    glam, vol = geometry(nodes, elem)
-    xq = np.einsum("qa,tad->tqd", lam, nodes[elem[:, :4]])             # (T, q, 3)
-    ue, ge = exact(case, xq.reshape(-1, 3))
-    ue, ge = ue.reshape(len(elem), len(w), 3), ge.reshape(len(elem), len(w), 3, 3)
-    ul = uh[elem]                                                        # (T, k, 3)
-    uq = np.einsum("qk,tki->tqi", phi, ul)
-    gphi = np.einsum("qkl,tld->tqkd", dphi, glam)                       # (T, q, k, 3)
-    gq = np.einsum("tqkd,tki->tqid", gphi, ul)
-    wt = 6 * vol[:, None] * w[None, :]
-    l2 = np.sqrt(np.sum(wt * np.sum((uq - ue) ** 2, axis=2)))
-    h1 = np.sqrt(np.sum(wt * np.sum((gq - ge) ** 2, axis=(2, 3))))
-    l2u = np.sqrt(np.sum(wt * np.sum(ue ** 2, axis=2)))
-    h1u = np.sqrt(np.sum(wt * np.sum(ge ** 2, axis=(2, 3))))
+    acc = np.zeros(4)
+    for s0 in range(0, len(elem), CHUNK):
+        el = elem[s0:s0 + CHUNK]
+        glam, vol = geometry(nodes, el)
+        xq = np.einsum("qa,tad->tqd", lam, nodes[el[:, :4]])
+        ue, ge = exact(case, xq.reshape(-1, 3))
+        ue, ge = ue.reshape(len(el), len(w), 3), ge.reshape(len(el), len(w), 3, 3)
+        ul = uh[el]
+        uq = np.einsum("qk,tki->tqi", phi, ul)
+        gq = np.einsum("tqkd,tki->tqid", np.einsum("qkl,tld->tqkd", dphi, glam), ul)
+        wt = 6 * vol[:, None] * w[None, :]
+        acc += [np.sum(wt * np.sum((uq - ue) ** 2, axis=2)), np.sum(wt * np.sum((gq - ge) ** 2, axis=(2, 3))),
+                np.sum(wt * np.sum(ue ** 2, axis=2)), np.sum(wt * np.sum(ge ** 2, axis=(2, 3)))]
+    l2, h1, l2u, h1u = np.sqrt(acc)
     return dict(l2=float(l2), h1=float(h1), l2u=float(l2u), h1u=float(h1u))
 
 
 def norms_of(order, nodes, elem, d):
-    """L2 and H1 seminorm of the discrete field d (N, 3)."""
+    """L2 and H1 seminorm of the discrete field d (N, 3), in chunks of tetrahedra."""
     lam, w = tet_rule(5)
     phi, dphi = shape(order, lam)
-    glam, vol = geometry(nodes, elem)
-    dl = d[elem]
-    uq = np.einsum("qk,tki->tqi", phi, dl)
-    gq = np.einsum("tqkd,tki->tqid", np.einsum("qkl,tld->tqkd", dphi, glam), dl)
-    wt = 6 * vol[:, None] * w[None, :]
-    return float(np.sqrt(np.sum(wt * np.sum(uq ** 2, axis=2)))), float(np.sqrt(np.sum(wt * np.sum(gq ** 2, axis=(2, 3)))))
+    acc = np.zeros(2)
+    for s0 in range(0, len(elem), CHUNK):
+        el = elem[s0:s0 + CHUNK]
+        glam, vol = geometry(nodes, el)
+        dl = d[el]
+        uq = np.einsum("qk,tki->tqi", phi, dl)
+        gq = np.einsum("tqkd,tki->tqid", np.einsum("qkl,tld->tqkd", dphi, glam), dl)
+        wt = 6 * vol[:, None] * w[None, :]
+        acc += [np.sum(wt * np.sum(uq ** 2, axis=2)), np.sum(wt * np.sum(gq ** 2, axis=(2, 3)))]
+    return float(np.sqrt(acc[0])), float(np.sqrt(acc[1]))
 
 
 def direct_solution(order, nodes, elem, bnd, values):
@@ -161,19 +169,22 @@ def direct_solution(order, nodes, elem, bnd, values):
     lam, w = tet_rule(5 if order == 2 else 2)
     _, dphi = shape(order, lam)
     glam, vol = geometry(nodes, elem)
-    gphi = np.einsum("qkl,tld->tqkd", dphi, glam)                       # (T, q, k, 3)
-    wt = 6 * vol[:, None] * w[None, :]
     k = elem.shape[1]
-    # K[(a,i),(b,j)] = mu (delta_ij ga.gb + ga_j gb_i) + lambda ga_i gb_j
-    gg = np.einsum("tq,tqad,tqbd->tab", wt, gphi, gphi)
-    ga_gb = np.einsum("tq,tqai,tqbj->taibj", wt, gphi, gphi)
-    Ke = MU * (np.einsum("tab,ij->taibj", gg, np.eye(3)) + np.swapaxes(ga_gb, 2, 4)) + LAM * ga_gb
-    Ke = Ke.reshape(len(elem), 3 * k, 3 * k)
-    dof = (3 * elem[:, :, None] + np.arange(3)[None, None, :]).reshape(len(elem), 3 * k)
-    rows = np.repeat(dof, 3 * k, axis=1).ravel()
-    cols = np.tile(dof, (1, 3 * k)).ravel()
     N = 3 * len(nodes)
-    K = sp.csr_matrix((Ke.ravel(), (rows, cols)), shape=(N, N))
+    K = sp.csr_matrix((N, N))
+    for s0 in range(0, len(elem), CHUNK):
+        el, gl, vo = elem[s0:s0 + CHUNK], glam[s0:s0 + CHUNK], vol[s0:s0 + CHUNK]
+        gphi = np.einsum("qkl,tld->tqkd", dphi, gl)                     # (t, q, k, 3)
+        wt = 6 * vo[:, None] * w[None, :]
+        # K[(a,i),(b,j)] = mu (delta_ij ga.gb + ga_j gb_i) + lambda ga_i gb_j
+        gg = np.einsum("tq,tqad,tqbd->tab", wt, gphi, gphi)
+        ga_gb = np.einsum("tq,tqai,tqbj->taibj", wt, gphi, gphi)
+        Ke = MU * (np.einsum("tab,ij->taibj", gg, np.eye(3)) + np.swapaxes(ga_gb, 2, 4)) + LAM * ga_gb
+        Ke = Ke.reshape(len(el), 3 * k, 3 * k)
+        dof = (3 * el[:, :, None] + np.arange(3)[None, None, :]).reshape(len(el), 3 * k)
+        rows = np.repeat(dof, 3 * k, axis=1).ravel()
+        cols = np.tile(dof, (1, 3 * k)).ravel()
+        K = K + sp.csr_matrix((Ke.ravel(), (rows, cols)), shape=(N, N))
     fixed = (3 * bnd[:, None] + np.arange(3)[None, :]).ravel()
     free = np.setdiff1d(np.arange(N), fixed)
     u = np.zeros(N)
