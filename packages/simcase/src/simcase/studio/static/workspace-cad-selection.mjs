@@ -76,7 +76,9 @@ function changeMaps(changes){
  * returns false are dropped. Returns new condition objects; the input is not modified. */
 export function transferConditions(conditions,changes,{exists=null}={}){
  const {successors,parents}=changeMaps(changes);
- const live=ref=>!exists||exists(ref);
+ // A `?` name is a successor with no reference (a split piece or a merged face, contract version 5
+ // section 7): it is never a candidate and never takes a condition.
+ const unnamed=ref=>ref.startsWith('?'),live=ref=>!unnamed(ref)&&(!exists||exists(ref));
  return conditions.map(c=>{
   const own=new Set(c.faces),faces=[],moved=[];
   for(const r of c.faces){
@@ -84,7 +86,7 @@ export function transferConditions(conditions,changes,{exists=null}={}){
    const next=[...successors.get(r)];
    if(!next.length)moved.push({face:r,reason:'deleted',candidates:[]});                     // rule 2
    else if(next.length>1)moved.push({face:r,reason:'split',candidates:next.filter(live)});  // rule 5
-   else if([...parents.get(next[0])].every(p=>own.has(p)))faces.push(next[0]);              // rule 3
+   else if(!unnamed(next[0])&&[...parents.get(next[0])].every(p=>own.has(p)))faces.push(next[0]); // rule 3
    else moved.push({face:r,reason:'merge',candidates:next.filter(live)});                   // rule 4
   }
   const carried=c.unresolved.map(item=>({...item,
