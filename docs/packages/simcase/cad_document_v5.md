@@ -255,6 +255,15 @@ diagnostics (section 5): `degrees_of_freedom`, `free`, `conflicting` and `redund
 points keep the `points_mm` form of version 4: one object keyed by point ID (IDs are unique in the
 document), each point in its own sketch's plane frame.
 
+Each body also carries `mesh`, the version 4 display mesh of that body alone (`vertices_mm`,
+`triangles`, `owners`, `edges_mm`, `edge_faces`); its `owners` are that body's face indices, so a
+picked triangle `t` of body `k` is the entry of `bodies[k].face_table` whose `index` is
+`owners[t]`. The protocol 3 top-level `body`, `measure`, `face_table` and `mesh` are not sent in
+protocol 4: `bodies` is the only place, and a one-body model is the version 4 mapping under
+`bodies[0]`. The change that switches the worker to protocol 4 moves every reader of those
+top-level fields, in any track's file, in the same landing, so the worker and Studio never disagree
+on main.
+
 **Change records.** `changeRecord(before, after, {tables})` builds the version 4 section 6 change
 record for any edit, including the feature tree edits of section 9, from the protocol 4 face tables of
 the two replays: for each source whose faces differ, one item from the old faces to the new faces,
