@@ -284,6 +284,9 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
 # max(kernel measure of the load, EDDY_PROJECTION_FLOOR), at most PROJECTION_PASSES passes.
 
 BREAKDOWN = 1e-30
+# The constant follows the rule fixed before the judged runs: c = max(64, 2^ceil(log2(8 m2 / eps))), m2 the
+# largest kernel measure after two or more projection passes on the development meshes (0.23 eps
+# measured), provided c eps <= 1e-6 of the smallest measure before any pass (4.95e-3) and c <= 1024.
 EDDY_PROJECTION_FLOOR = 64 * 2.0 ** -52
 
 
