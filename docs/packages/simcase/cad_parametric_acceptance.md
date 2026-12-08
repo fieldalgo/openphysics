@@ -17,7 +17,7 @@ of the fixtures may change, but the expected volumes, areas, centroids, diagnost
 codes and condition outcomes do not.
 
 The corpus is [`tests/simcase/cad_parametric_cases.json`](../../../tests/simcase/cad_parametric_cases.json).
-It has 92 cases. Each case is either **wired** or **registered**:
+It has 96 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
@@ -26,7 +26,7 @@ It has 92 cases. Each case is either **wired** or **registered**:
   meshing of the stage 2 shape class (M0). A wired case that needs the native CAD worker is
   skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 90 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 94 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -218,6 +218,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | S15 | registered (A, B, C, D) | Boolean intersection of the two box bodies | 250 mm³; 6 faces; each cap lists one source (body3's cap) and has a reference. |
 | S16 | registered (A, B, C, D) | One hole feature at two points; one point moved to x = 32 | 4800 − 48π mm³; one wall reference per point. |
 | S17 | registered (C) | Face counts and surface kinds of every solid | Each replay reports exactly the faces of its measures entry with their surface kinds. |
+| S18 | registered (A, C) | Join of two boxes sharing a face | One body, 1,500 mm³, with F4's merged faces. |
 
 ### 2. Sketch planes
 
@@ -272,6 +273,8 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R16 | registered (A) | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
 | R17 | registered (A) | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
 | R18 | registered (A) | Boolean tools empty, its own body, or a repeated body | CAD_SCHEMA at /commands/4/tools, each. |
+| R19 | registered (A, C) | Cut, intersect or Ø2 hole touching the plate only along a face or a line | CAD_BOOLEAN or CAD_HOLE apart, each; the plate stays. |
+| R20 | registered (A, C) | Join of a box touching the plate only along an edge | CAD_BOOLEAN disconnected. |
 
 ### 5. Face tracking through features
 
@@ -322,6 +325,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | M5 | registered (A, C, D) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
 | M6 | registered (A, C) | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |
 | M7 | registered (A, C) | A hole wall's condition left unresolved by removing its point; mesh and heat | CAD_UNRESOLVED before CAD_MESH_UNSUPPORTED (**Q4**). |
+| M8 | registered (A, C) | Joined box with conditions on two sides; heat run; save | Meshes; merged faces insulated; no merged-face label or internal tag in the saved record. |
 
 ### 9. Face drags
 
@@ -384,8 +388,8 @@ wired cases are skipped.
 
 On 2026-12-08, at `main` `7ad1f87` plus this corpus, with a worker built by
 `tools/studio_cad/build.py` from SolidCraft `021f71592a29056834e713a49926b41980b15825`
-(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 92 tests, 2 pass, 0 fail,
-0 skipped and 90 todo. Without the worker it reported 2 skipped and 90 todo.
+(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 96 tests, 2 pass, 0 fail,
+0 skipped and 94 todo. Without the worker it reported 2 skipped and 94 todo.
 `test_cad_parametric_corpus.py` passed. In S0 the volumes were exact and the largest centroid
 deviation from the closed form was 3.6 × 10⁻¹⁵ mm. This is a snapshot of one run; check the CI
 logs of the exact commit for a current result.

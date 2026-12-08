@@ -15,7 +15,7 @@
 거부 코드, 조건 결과는 바뀌지 않습니다.
 
 사례 모음은 [`tests/simcase/cad_parametric_cases.json`](../../../../../../tests/simcase/cad_parametric_cases.json)입니다.
-사례는 92개이고, 각 사례는 **연결됨** 또는 **등록됨**입니다.
+사례는 96개이고, 각 사례는 **연결됨** 또는 **등록됨**입니다.
 
 - **연결됨** 사례는 지금 `main`의 코드에 대해
   [`studio_cad_parametric.cjs`](../../../../../../tests/simcase/studio_cad_parametric.cjs)(Node)에서 실행됩니다.
@@ -23,7 +23,7 @@
   그린 상자의 치수 변경 전후 부피(S0)와 2단계 형상 범위의 메시 생성(M0)입니다. 네이티브 CAD worker가
   필요한 연결 사례는 `OPENPHYSICS_CAD_WORKER`가 없으면 건너뜁니다. 건너뜀은 통과가 아닙니다.
 - **등록됨** 사례는 아직 아무것도 실행하지 않았습니다. Node 실행기는 이를 통과나 건너뜀이 아니라
-  `todo`로 보고하고 기다리는 트랙을 적습니다. 등록된 사례는 90개입니다. 3단계를 구현하는 트랙이
+  `todo`로 보고하고 기다리는 트랙을 적습니다. 등록된 사례는 94개입니다. 3단계를 구현하는 트랙이
   자기 코드에 연결합니다. **A**(스키마와 특징 목록), **B**(worker 스케치와 평면), **C**(worker 특징과
   면 출처), **D**(Studio 편집)입니다.
 
@@ -204,6 +204,7 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | S15 | 등록됨 (A, B, C, D) | 두 상자 몸체의 불리언 교집합 | 250 mm³. 면 6개. 끝면마다 출처가 하나(body3의 끝면)이고 참조가 있습니다. |
 | S16 | 등록됨 (A, B, C, D) | 점 두 개에 구멍 특징 하나, 한 점을 x = 32로 이동 | 4800 − 48π mm³. 점마다 벽 참조가 따로 있습니다. |
 | S17 | 등록됨 (C) | 모든 입체의 면 수와 곡면 종류 | 각 재생이 측정값 항목의 면과 곡면 종류를 정확히 보고합니다. |
+| S18 | 등록됨 (A, C) | 면을 공유하는 두 상자의 결합 | 몸체 하나, 1,500 mm³, F4의 합쳐진 면. |
 
 ### 2. 스케치 평면
 
@@ -258,6 +259,8 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | R16 | 등록됨 (A) | boolean7이 body6을 소비한 뒤 body6에 결합 | /commands/6에서 CAD_FEATURE_ORDER, params {body6, boolean7}. 합집합은 그대로. |
 | R17 | 등록됨 (A) | 소비된 body6을 도구로 쓰는 이후 불리언 | /commands/5에서 CAD_FEATURE_ORDER, params {body6, boolean7}. |
 | R18 | 등록됨 (A) | 불리언 도구가 비었거나 자기 몸체이거나 중복 | 각각 /commands/4/tools에서 CAD_SCHEMA. |
+| R19 | 등록됨 (A, C) | 면이나 선으로만 판에 닿는 빼기, 교차, Ø2 구멍 | 각각 CAD_BOOLEAN 또는 CAD_HOLE apart. 판은 그대로. |
+| R20 | 등록됨 (A, C) | 모서리로만 판에 닿는 상자 결합 | CAD_BOOLEAN disconnected. |
 
 ### 5. 특징을 거치는 면 추적
 
@@ -308,6 +311,7 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | M5 | 등록됨 (A, C, D) | 원기둥: 메시, 열 해석, 이어서 편집과 저장 | 두 경로 모두 같은 코드. 모델은 계속 편집 가능. |
 | M6 | 등록됨 (A, C) | 둥근 관통 구멍, 보스, 곡면이 있는 몸체 둘 | curved, curved, bodies, bodies. bodies, curved, inner_loop 중 첫 번째(**Q4**). |
 | M7 | 등록됨 (A, C) | 점을 지워 구멍 벽의 조건이 미해결, 메시와 열 해석 | CAD_MESH_UNSUPPORTED보다 CAD_UNRESOLVED가 먼저(**Q4**). |
+| M8 | 등록됨 (A, C) | 두 옆면에 조건이 있는 결합 상자, 열 해석, 저장 | 메시 생성. 합쳐진 면은 단열. 저장된 기록에 합쳐진 면 이름이나 내부 태그가 없음. |
 
 ### 9. 면 끌기
 
@@ -363,7 +367,7 @@ Node 요약의 `pass`, `skipped`, `todo` 수를 따로 읽으세요. worker가 �
 
 2026-12-08, `main` `7ad1f87`에 이 사례 모음을 더하고 SolidCraft `021f71592a29056834e713a49926b41980b15825`에서
 `tools/studio_cad/build.py`로 빌드한 worker로(Linux x86-64, Node.js 22, Python 3.12) 실행했을 때 Node 실행기는
-시험 92개 중 통과 2, 실패 0, 건너뜀 0, todo 90을 보고했습니다. worker 없이는 건너뜀 2, todo 90이었습니다.
+시험 96개 중 통과 2, 실패 0, 건너뜀 0, todo 94을 보고했습니다. worker 없이는 건너뜀 2, todo 94이었습니다.
 `test_cad_parametric_corpus.py`는 통과했습니다. S0의 부피는 정확했고 닫힌 형식과의 최대 중심 편차는
 3.6 × 10⁻¹⁵ mm였습니다. 한 번 실행한 기록이므로 현재 결과는 해당 커밋의 CI 기록을 확인하세요.
 
