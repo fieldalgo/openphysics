@@ -205,4 +205,4 @@ def test_registered_cases_are_reported_as_not_run(capsys):
         print(f"\nCAD stage 3 corpus: {len(wired)} wired ({len(wired) - len(pytest_run)} Node, "
               f"{len(pytest_run)} pytest: {', '.join(pytest_run)}; {', '.join(wired)}), "
               f"{len(registered)} registered and not run by anything")
-    assert registered and wired
+    assert wired and len(wired) + len(registered) == len(CORPUS["cases"])
