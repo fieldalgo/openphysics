@@ -103,7 +103,8 @@
           "cases_s": 111, "peak_rss_mb": 1640, "pins_unchanged": null, "pip_check": null
         }
       }
-    }
+    },
+    "fenics-basix": {"spdx": "MIT", "url": "https://github.com/FEniCS/basix/blob/main/LICENSE", "reference": {"mode": ["stored"], "execution": "separate-process", "modules": ["basix"], "imported_by": [], "values": ["tests/galerkin/reference_values/fenics-basix/maxwell3d_p2_lossy_m4.json"], "generators": "lab", "light": {"verdict": null, "reason": "Stored only: compiled abi3 wheel (manylinux x86_64, Windows amd64 and macOS arm64 builds; none for macOS x86_64) evaluated once in a separate environment (numpy 2.5.5, scipy 1.18.1); requires only numpy >= 2 outside extras.", "date": "2026-12-08", "runner": "separate reference environment", "python": "3.13.18", "os": "linux", "install_s": null, "cases_s": null, "peak_rss_mb": null, "pins_unchanged": true, "pip_check": true}}, "review": "Reference tool for the second-order maxwell3d comparison; only its N1curl degree-2 basis tables are used. PyPI distribution fenics-basix; the PyPI project named basix is unrelated."}
   },
   "browser_served": {
     "three": {
