@@ -393,7 +393,14 @@ impl Features {
             ));
         }
         let turn = angle.to_radians();
-        let (toward, signed) = (direction, if flip { turn } else { -turn });
+        // The kernel turns a partial revolve toward the sketch normal whatever the sign of the
+        // axis direction it is given (SolidCraft build.rs, canonical_revolve_axis). The contract
+        // turns counterclockwise about the axis directed as stored (right-handed; `flip`:
+        // clockwise), which moves the profile along direction × radial: toward the normal when
+        // the profile lies on the positive side of the axis. So the kernel gets the angle with
+        // that side's sign, negated again for `flip`.
+        let toward = direction;
+        let signed = if (hi > tol) != flip { turn } else { -turn };
         let named = self.split_profile(entry, regions)?;
         let mut tools = Vec::with_capacity(named.len());
         for (region, names) in &named {
