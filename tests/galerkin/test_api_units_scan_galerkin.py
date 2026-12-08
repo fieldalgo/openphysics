@@ -196,6 +196,19 @@ def _elasticity_3d():
                                      traction={"x1": (1e3, 0., 0.)})
 
 
+def _linear_buckling_3d():
+    import numpy as np
+    from galerkin.buckling3d import solve_linear_buckling_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1, 1, 2, 1, 1, 2)
+    base = {(node, axis): 0.0 for node in mesh.boundary["z0"] for axis in range(3)}
+    return solve_linear_buckling_3d, dict(
+        mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.25, prescribed_displacement=base,
+        prestress_displacement=base, traction={"z1": (0.0, 0.0, -1e3)}, body_force_density=(0.0, 0.0, -1.0),
+        temperature=np.full(mesh.num_nodes, 310.0), stress_free_temperature=300.0,
+        linear_expansion_coefficient=2e-5, mode_count=1)
+
+
 def _structural_harmonic_3d():
     from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
     from galerkin.mesh3d import box_mesh
@@ -612,6 +625,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
+                "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,
                 "galerkin.thermoelasticity:solve_thermoelasticity": _thermoelasticity,
