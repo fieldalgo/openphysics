@@ -1,0 +1,199 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// The document side of the CAD feature tree (cad_document_v5.md section 9) and the unit change of
+// every version 5 length (section 3): workspace-cad-features.mjs and changeCadUnit. The fixtures are
+// those of the stage 3 corpus (cad_parametric_cases.json). These are pure document operations; the
+// replay, change record and history are composed by the caller and tested with them.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const root='../../packages/simcase/src/simcase/studio/static/';
+const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
+let F,S,D;
+test.before(async()=>{
+ F=await import(root+'workspace-cad-features.mjs');S=await import(root+'workspace-cad-schema.mjs');
+ D=await import(root+'workspace-cad-document.mjs');
+});
+const fixture=name=>S.readCadDocument(structuredClone(CORPUS.fixtures[name]));
+/** The error of `run`, as {code, path, params}. */
+function refusal(run){
+ try{run();}catch(e){assert.ok(e instanceof S.CadDocumentError,e.message);return {code:e.code,path:e.path,params:e.params};}
+ assert.fail('not refused');
+}
+/** Run `operation` on a frozen copy check that its input is left as it was. */
+function pure(doc,operation){
+ const text=JSON.stringify(doc);
+ try{return operation(doc);}finally{assert.equal(JSON.stringify(doc),text,'the input document is not changed');}
+}
+
+test('a part built from a blank document takes the IDs of the corpus fixture',()=>{
+ const plate=CORPUS.fixtures.plate.commands[0],hole=CORPUS.fixtures.plate_hole.commands[2];
+ let doc=D.blankCadDocument(),made;
+ made=pure(doc,d=>F.addSketch(d,{plane:'XY',points:plate.points,lines:plate.lines,constraints:plate.constraints}));
+ assert.equal(made.id,'sketch1');doc=made.doc;
+ made=pure(doc,d=>F.addFeature(d,{op:'extrude',sketch:'sketch1',depth:6}));
+ assert.equal(made.id,'extrude2');doc=made.doc;
+ assert.deepEqual(doc.commands[1],{op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:6,flip:false});
+ made=pure(doc,d=>F.addSketch(d,{on_face:'body3/extrude2/sketch1/end',points:[{xy:[20.2,9.7]}],
+  constraints:hole.constraints.map(({id,...r})=>({...r,point:'p6'}))}));
+ assert.deepEqual([made.id,made.workplane],['sketch5','wp4']);doc=made.doc;
+ assert.deepEqual(doc.workplanes,[{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:0}]);
+ assert.deepEqual(doc.commands[2].points,[{id:'p6',xy:[20.2,9.7]}]);
+ assert.deepEqual(doc.commands[2].constraints.map(r=>r.id),['k7','k8'],'constraints without an ID take one');
+ made=pure(doc,d=>F.addFeature(d,{op:'hole',sketch:'sketch5',body:'body3',diameter:8,depth:'through'}));
+ assert.equal(made.id,'hole9');doc=made.doc;
+ // the same commands, entity IDs aside, as the fixture, in the writer's key order
+ const fixtureDoc=fixture('plate_hole');
+ assert.deepEqual(doc.commands.map(c=>Object.keys(c)),fixtureDoc.commands.map(c=>Object.keys(c)));
+ assert.deepEqual(doc.commands[3],{...fixtureDoc.commands[3],id:'hole9',sketch:'sketch5'});
+ // an ID given by the caller is kept; one already in use is refused by the reader
+ assert.equal(F.addFeature(doc,{op:'split_side',id:'cut-a',line:'bottom',children:['h1','h2']}).id,'cut-a');
+ assert.equal(refusal(()=>F.addSketch(doc,{points:[{id:'p6',xy:[0,0]}]})).code,'CAD_ID_DUPLICATE');
+ assert.equal(refusal(()=>F.addFeature(doc,{op:'loft'})).code,'CAD_SCHEMA');
+});
+
+test('adding a command keeps the contract checks of the reader',()=>{
+ const plate=fixture('plate');
+ // R8: a sketch used by two features
+ assert.deepEqual(refusal(()=>F.addCommands(plate,[{op:'extrude',id:'extrude4',sketch:'sketch1',body:'body5',operation:'new',depth:3,flip:false}])),
+  {code:'CAD_SKETCH_REUSED',path:'/commands/2',params:undefined});
+ // a join names a body that exists; a new feature its own
+ assert.equal(refusal(()=>F.addFeature(plate,{op:'hole',sketch:'sketch1',body:'body9',diameter:2,depth:'through'})).code,'CAD_SKETCH_REUSED');
+ const two=F.addSketch(plate,{points:[{id:'q1',xy:[1,1]}]}).doc;
+ assert.deepEqual(refusal(()=>F.addFeature(two,{op:'hole',sketch:'sketch4',body:'body9',diameter:2,depth:'through'})),
+  {code:'CAD_ID_UNKNOWN',path:'/commands/3/body',params:undefined});
+});
+
+test('editing a feature changes only its parameters, each checked by the reader',()=>{
+ const doc=fixture('plate_hole');
+ const edited=pure(doc,d=>F.editFeature(d,'hole7',{diameter:3,depth:4}));
+ assert.deepEqual(edited.commands[3],{...doc.commands[3],diameter:3,depth:4});
+ assert.deepEqual({...edited,commands:null},{...doc,commands:null});
+ assert.deepEqual(refusal(()=>F.editFeature(doc,'hole7',{angle:90})),{code:'CAD_SCHEMA',path:'/commands/3/angle',params:undefined});
+ assert.deepEqual(refusal(()=>F.editFeature(doc,'hole7',{diameter:0})),{code:'CAD_RANGE',path:'/commands/3/diameter',params:undefined});
+ assert.deepEqual(refusal(()=>F.editFeature(doc,'sketch5',{depth:1})),{code:'CAD_SCHEMA',path:'/commands/2',params:undefined});
+ assert.equal(refusal(()=>F.editFeature(doc,'extrude99',{depth:1})).code,'CAD_ID_UNKNOWN');
+ assert.equal(F.editFeature(doc,'extrude2',{depth:8,flip:true}).commands[1].flip,true);
+ assert.equal(refusal(()=>F.editFeature(doc,'extrude2',{operation:'sideways'})).code,'CAD_SCHEMA');
+ const tube=fixture('tube_sector');
+ assert.equal(F.editFeature(tube,'revolve2',{angle:360}).commands[1].angle,360);
+ assert.deepEqual(refusal(()=>F.editFeature(tube,'revolve2',{angle:0})),{code:'CAD_RANGE',path:'/commands/1/angle',params:undefined});
+ assert.deepEqual(refusal(()=>F.editFeature(tube,'revolve2',{axis:'nowhere'})),{code:'CAD_ID_UNKNOWN',path:'/commands/1/axis',params:undefined});
+});
+
+test('moving a command keeps every reference to an earlier command (R9, F7)',()=>{
+ const doc=fixture('plate_hole');
+ assert.deepEqual(refusal(()=>F.moveFeature(doc,'hole7',2)),{code:'CAD_FEATURE_ORDER',path:'/commands/2',params:undefined});
+ assert.deepEqual(refusal(()=>F.moveFeature(doc,'extrude2',3)),{code:'CAD_FEATURE_ORDER',path:'/commands/1',params:undefined});
+ assert.equal(refusal(()=>F.moveFeature(doc,'hole7',4)).code,'CAD_RANGE');
+ assert.equal(F.moveFeature(doc,'hole7',3),doc,'a move to its own place is no edit');
+ // F7's moves: the second hole's sketch, then the hole, go before the first hole
+ const two=fixture('two_holes'),ids=d=>d.commands.map(c=>c.id);
+ const moved=pure(two,d=>F.moveFeature(F.moveFeature(d,'sketch8',2),'hole10',4));
+ assert.deepEqual(ids(moved),['sketch1','extrude2','sketch8','sketch5','hole10','hole7']);
+ assert.deepEqual(refusal(()=>F.moveFeature(two,'hole10',2)),{code:'CAD_FEATURE_ORDER',path:'/commands/2',params:undefined});
+ // a body consumed by a boolean: a feature that names it must come before the boolean
+ const union=fixture('boolean_union');
+ const user=F.addSketch(union,{points:[{id:'z1',xy:[1,1]}]}).doc;
+ assert.deepEqual(refusal(()=>F.addFeature(user,{op:'hole',sketch:'sketch8',body:'body6',diameter:1,depth:'through'})),
+  {code:'CAD_FEATURE_ORDER',path:'/commands/6',params:{body:'body6',consumed_by:'boolean7'}});
+ // the same hole placed before the boolean is valid; moving it, or the boolean, across is refused
+ const valid=S.validateCadDocument({...user,next_id:10,commands:[...user.commands.slice(0,4),user.commands[5],
+  {op:'hole',id:'hole9',sketch:'sketch8',body:'body6',diameter:1,depth:'through'},user.commands[4]]});
+ assert.deepEqual(ids(valid),['sketch1','extrude2','sketch4','extrude5','sketch8','hole9','boolean7']);
+ const consumed={code:'CAD_FEATURE_ORDER',path:'/commands/6',params:{body:'body6',consumed_by:'boolean7'}};
+ assert.deepEqual(refusal(()=>F.moveFeature(valid,'hole9',6)),consumed);
+ assert.deepEqual(refusal(()=>F.moveFeature(valid,'boolean7',4)),consumed);
+});
+
+test('deleting a feature removes its sketch and names its direct referrers (R10, R10b)',async()=>{
+ assert.deepEqual(refusal(()=>F.deleteFeature(fixture('stacked'),'extrude2')),
+  {code:'CAD_FEATURE_IN_USE',path:'/commands/1',params:{dependents:['wp4']}});
+ const doc=fixture('plate_hole');
+ assert.deepEqual(refusal(()=>F.deleteFeature(doc,'extrude2')),
+  {code:'CAD_FEATURE_IN_USE',path:'/commands/1',params:{dependents:['wp4','hole7']}});
+ assert.deepEqual(F.featureDependents(doc,'sketch5'),['hole7'],'a sketch is used by its feature');
+ const noHole=pure(doc,d=>F.deleteFeature(d,'hole7'));
+ assert.deepEqual(noHole.commands.map(c=>c.id),['sketch1','extrude2']);
+ assert.deepEqual(noHole.workplanes,doc.workplanes,'a workplane is kept: deleting it is its own action');
+ assert.equal(noHole.next_id,doc.next_id,'deleted IDs are never reused');
+ assert.deepEqual(F.featureDependents(noHole,'extrude2'),['wp4']);
+ // from the end of the chain: hole, then the face plane, then the extrusion
+ const bare=F.deleteFeature({...noHole,workplanes:[]},'extrude2');
+ assert.deepEqual(bare.commands,[]);
+ // a split side and a boolean tool are referrers too
+ const split=F.addFeature(fixture('plate'),{op:'split_side',line:'bottom',children:['part4','part5']}).doc;
+ assert.deepEqual(split.commands.at(-1),{op:'split_side',id:'split4',line:'bottom',children:['part4','part5']});
+ assert.deepEqual(F.featureDependents(split,'extrude2'),['split4']);
+ // without children, a split names them as the version 4 split does: split4, part5, part6
+ const T=await import(root+'workspace-cad-topology.mjs'),plate=fixture('plate');
+ const mine=F.addFeature(plate,{op:'split_side',line:'bottom'}).doc;
+ assert.deepEqual(mine,T.partitionSide(plate,'body3/extrude2/sketch1/side/bottom'));
+ const union=fixture('boolean_union'),boolean=union.commands.find(c=>c.op==='boolean');
+ const maker=union.commands.find(c=>c.op==='extrude'&&c.body===boolean.tools[0]);
+ assert.deepEqual(F.featureDependents(union,maker.id),[boolean.id]);
+ assert.deepEqual(F.featureDependents(union,boolean.id),[]);
+ assert.ok(F.deleteFeature(union,boolean.id).commands.every(c=>c.op!=='boolean'));
+});
+
+const UNITS=['mm','cm','m','in'];
+const rel=(a,b)=>Math.abs(a-b)/Math.max(Math.abs(b),1e-300);
+/** Every stored length of a version 5 document with its path, and every angle. */
+function measures(doc){
+ const lengths=[],angles=[];
+ doc.workplanes.forEach((w,i)=>{
+  w.origin?.forEach((v,k)=>lengths.push([`/workplanes/${i}/origin/${k}`,v]));
+  if(w.offset!==undefined)lengths.push([`/workplanes/${i}/offset`,w.offset]);
+ });
+ doc.commands.forEach((c,i)=>{
+  const p='/commands/'+i;
+  if(c.op==='sketch'){
+   c.points.forEach((q,j)=>q.xy.forEach((v,k)=>lengths.push([`${p}/points/${j}/xy/${k}`,v])));
+   c.circles.forEach((o,j)=>lengths.push([`${p}/circles/${j}/r`,o.r]));
+   c.constraints.forEach((r,j)=>{
+    if(['length','coordinate','distance','radius','diameter'].includes(r.kind))lengths.push([`${p}/constraints/${j}/value`,r.value]);
+    if(r.kind==='angle')angles.push([`${p}/constraints/${j}/value`,r.value]);
+   });
+  }else if(c.op==='extrude')lengths.push([p+'/depth',c.depth]);
+  else if(c.op==='hole'){lengths.push([p+'/diameter',c.diameter]);if(c.depth!=='through')lengths.push([p+'/depth',c.depth]);}
+  else if(c.op==='revolve')angles.push([p+'/angle',c.angle]);
+ });
+ return {lengths,angles};
+}
+
+test('a unit change scales every version 5 length exactly and leaves angles alone',()=>{
+ const names=Object.keys(CORPUS.fixtures).filter(n=>CORPUS.fixtures[n].version===5&&CORPUS.fixtures[n].commands.length);
+ let lengthsSeen=new Set(),anglesSeen=0;
+ for(const name of names){
+  const base=fixture(name);
+  base.workplanes.push({id:'wp999',origin:[1.5,-2,3e3],x_axis:[1,0,0],normal:[0,0,1]});
+  const before=measures(base);
+  for(const to of UNITS){
+   const doc=pure(base,d=>D.changeCadUnit(d,to));S.validateCadDocument(doc);
+   const k=S.CAD_UNITS[base.unit]/S.CAD_UNITS[to],after=measures(doc);
+   assert.equal(after.lengths.length,before.lengths.length);
+   before.lengths.forEach(([path,v],i)=>{
+    assert.equal(after.lengths[i][0],path);
+    assert.ok(v===0?after.lengths[i][1]===0:rel(after.lengths[i][1],v*k)<=2*Number.EPSILON,`${name} ${to} ${path}`);
+    lengthsSeen.add(path.replace(/\/\d+/g,'/#'));
+   });
+   assert.deepEqual(after.angles,before.angles,`${name} ${to}: angles are unchanged`);
+   anglesSeen+=before.angles.length;
+   // only the unit and the lengths change
+   const strip=d=>JSON.stringify(d,(key,value)=>typeof value==='number'&&!Number.isInteger(value)?null:value);
+   const scrub=d=>{const c=structuredClone(d);for(const [p] of measures(c).lengths){const keys=p.split('/').slice(1);let o=c;
+    for(const key of keys.slice(0,-1))o=o[key];o[keys.at(-1)]=null;}c.unit=null;return strip(c);};
+   assert.equal(scrub(doc),scrub(base),`${name} ${to}`);
+   for(const back of UNITS){
+    const there=D.changeCadUnit(D.changeCadUnit(doc,back),to);
+    measures(there).lengths.forEach(([path,w],i)=>{const v=after.lengths[i][1];assert.ok(v===w||rel(w,v)<=1e-12,`${name} ${to}->${back}->${to} ${path}`);});
+   }
+  }
+ }
+ // the corpus exercises each kind of length and angle
+ for(const kind of ['/workplanes/#/offset','/commands/#/circles/#/r','/commands/#/diameter','/commands/#/depth','/commands/#/constraints/#/value'])
+  assert.ok(lengthsSeen.has(kind),kind);
+ assert.ok(anglesSeen>0);
+ // V5's values: 5 mm is 25/127 in, the revolve angle stays 90 and a zero offset stays zero
+ const inch=D.changeCadUnit(fixture('sector_on_cap'),'in');
+ assert.equal(inch.commands[0].constraints[6].value,25/127);assert.equal(inch.commands[1].angle,90);assert.equal(inch.workplanes[0].offset,0);
+});

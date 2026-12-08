@@ -429,3 +429,19 @@ version 5 implementation reads the rules above are added here by the implementin
   and a plane other than `XY` with `CAD_PLANE_UNSUPPORTED` at the sketch's `plane`.
 - **Saved heat results.** Studio checks an embedded version 4 or 5 document with the full reader of
   its own version. `cad_heat.py` reads the conditions of version 4 and 5 documents alike.
+- **Feature list operations.** `workspace-cad-features.mjs` holds the document side of section 9:
+  `addCommands`, `addSketch`, `addFeature`, `editFeature`, `moveFeature`, `deleteFeature` and
+  `featureDependents`. Each maps a valid document to a valid one and leaves its input unchanged, or
+  throws the reader's refusal; the caller replays the result, builds the change record and records
+  the history entry. `addSketch` takes the sketch ID from `next_id`, then the IDs of the points,
+  curves and constraints given without one (`p`, `l`, `arc`, `circle`, `k`); with `on_face` it first
+  makes the workplane (`wp`, offset 0 unless given). `addFeature` takes the feature ID, then the
+  body of a `new` extrusion or revolve, then the two children of a side split, so a part drawn from
+  a blank document has the IDs of the corpus fixtures (`sketch1`, `extrude2`, `body3`, `wp4`,
+  `sketch5`, `p6`, `hole7`). `moveFeature(doc, id, to)` puts the command at index `to` of the new
+  list. `deleteFeature` removes a command and the sketch it uses; a workplane on one of its faces is
+  kept until the user deletes it. `editFeature` changes only the parameters of section 9 for that
+  command (others are `CAD_SCHEMA` at their path).
+- **Unit change.** `changeCadUnit` also scales circle radii, the values of `coordinate`, `distance`,
+  `radius` and `diameter` constraints, hole diameters and depths, and workplane offsets, with one
+  rounding as in version 4 section 11. Angles are not changed.

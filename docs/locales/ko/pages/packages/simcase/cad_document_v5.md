@@ -405,3 +405,17 @@ Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
   스케치의 `plane`에서 `CAD_PLANE_UNSUPPORTED`로 거부합니다.
 - **저장된 열해석 결과.** Studio는 담긴 버전 4나 5 문서를 그 버전의 전체 읽기로 검사합니다.
   `cad_heat.py`는 버전 4와 5 문서의 조건을 똑같이 읽습니다.
+- **피처 목록 작업.** `workspace-cad-features.mjs`가 9절의 문서 쪽을 맡습니다. `addCommands`,
+  `addSketch`, `addFeature`, `editFeature`, `moveFeature`, `deleteFeature`, `featureDependents`입니다.
+  각각 유효한 문서를 유효한 문서로 바꾸고 입력은 그대로 두며, 아니면 읽기의 거부를 던집니다. 재생,
+  변경 기록, 이력 항목은 호출하는 쪽이 만듭니다. `addSketch`는 스케치 ID를 `next_id`에서 받고, 이어서
+  ID 없이 주어진 점, 곡선, 구속의 ID(`p`, `l`, `arc`, `circle`, `k`)를 받습니다. `on_face`가 있으면
+  먼저 작업면(`wp`, 따로 주지 않으면 오프셋 0)을 만듭니다. `addFeature`는 피처 ID, `new` 돌출·회전의
+  바디, 옆면 분할의 두 자식 순으로 ID를 받으므로, 빈 문서에서 그린 부품은 말뭉치 고정물의 ID
+  (`sketch1`, `extrude2`, `body3`, `wp4`, `sketch5`, `p6`, `hole7`)를 갖습니다. `moveFeature(doc, id, to)`는
+  명령을 새 목록의 `to` 위치에 둡니다. `deleteFeature`는 명령과 그것이 쓰는 스케치를 지웁니다. 그
+  면 위의 작업면은 사용자가 지울 때까지 남습니다. `editFeature`는 그 명령의 9절 매개변수만 바꿉니다
+  (그 밖의 키는 그 경로에서 `CAD_SCHEMA`).
+- **단위 변경.** `changeCadUnit`은 원의 반지름, `coordinate`·`distance`·`radius`·`diameter` 구속의 값,
+  구멍 지름과 깊이, 작업면 오프셋도 버전 4 11절처럼 한 번의 반올림으로 바꿉니다. 각도는 바꾸지
+  않습니다.
