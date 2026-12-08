@@ -78,7 +78,9 @@ def p2_errors(mesh, space, c, field, eps_tet):
     coef = c[space.tet_dofs]
     eh = np.einsum("ta,tqad->tqd", coef, vals)
     ch = np.einsum("ta,tqad->tqd", coef, curls)
-    xq = np.einsum("qa,tad->tqd", GM_POINTS, mesh.nodes[mesh.tets])
+    # The basis is written in sorted-vertex order, so the points are too. Post-hoc: as first run, the points
+    # were in the original vertex order, which compared the field and the closed form at different points.
+    xq = np.einsum("qa,tad->tqd", GM_POINTS, mesh.nodes[np.sort(mesh.tets, axis=1)])
     gz, dgz = field(xq[..., 2])
     sx, cx = np.sin(np.pi * xq[..., 0] / A), np.cos(np.pi * xq[..., 0] / A)
     e = np.zeros(eh.shape, dtype=complex)
@@ -282,3 +284,32 @@ def test_report_against_first_order():
         s1 = mx._EdgeSpace3D(guide(m1, slab=True)).num_edges
         s2 = mx._Nedelec2Space3D(guide(m2, slab=True)).num_dofs
         print(f"(b) lossy S21 rel: P1 m={m1} ({s1} edges) {e1:.3e}; P2 m={m2} ({s2} dofs) {e2:.3e}")
+
+
+@pytest.mark.parametrize("m", [2, 4])
+def test_error_helper_is_exact_on_the_space(m):
+    """Post-hoc check of the error helper: a complete linear field lies in the order-2 space, so its L2
+    projection is the field itself and the helper must report a rounding-level error."""
+    import scipy.sparse.linalg as sla
+    from galerkin._nedelec2_3d import Nedelec2Space3D
+
+    def linear(x):
+        return np.stack([1 + 2 * x[..., 1] - 30 * x[..., 2], 3 * x[..., 0] - x[..., 2] + 0.5,
+                         x[..., 0] + 40 * x[..., 1] + x[..., 2]], -1)
+
+    mesh = guide(m)
+    space = Nedelec2Space3D(mesh)
+    grads, volume = tet_gradients(mesh)
+    g = np.take_along_axis(grads, np.argsort(mesh.tets, axis=1)[:, :, None], axis=1)
+    vals, _ = _functions(GM_POINTS[None], g[:, None], TET_EDGES, TET_FACES)
+    xq = np.einsum("qa,tad->tqd", GM_POINTS, mesh.nodes[np.sort(mesh.tets, axis=1)])
+    load = np.zeros(space.num_dofs)
+    np.add.at(load, space.tet_dofs.ravel(),
+              np.einsum("q,t,tqad,tqd->ta", GM_WEIGHTS, volume, vals, linear(xq)).ravel())
+    c = sla.spsolve(space.mass(np.ones(mesh.num_tets)).tocsc(), load)
+
+    eh = np.einsum("ta,tqad->tqd", c[space.tet_dofs], vals)
+    wv = volume[:, None] * GM_WEIGHTS[None, :]
+    err = np.sqrt(np.sum(wv * np.sum((eh - linear(xq)) ** 2, -1)) / np.sum(wv * np.sum(linear(xq) ** 2, -1)))
+    print(f"m={m}: projected linear field, helper error {err:.2e}")
+    assert err <= 1e-12

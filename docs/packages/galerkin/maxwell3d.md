@@ -165,6 +165,17 @@ The second-order criteria were registered before the second-order code.
 The E L2 and curl rows are not met as run. These are the tests that assert them as
 registered, in a separate commit.
 
+**Post-hoc diagnosis.** This came after the results and does not change any criterion.
+As first run, the error helper evaluated the order-2 basis at points in sorted-vertex
+order but placed the physical points in the original vertex order. The field and the
+closed form were therefore compared at different points, which gave the E L2 and curl
+orders of 1.00–1.01 above.
+
+The corrected helper reports an error at rounding level for a field that lies in the
+space. Rerun with it, the E L2 orders are 1.98, 1.99 in (a), 1.99, 1.99 in (b) with
+ε_r = 2.0, and 1.98, 1.99 in (b) with ε_r = 2.0 + 0.1i. The curl orders are 1.98–2.00.
+These values are reported here and do not turn the rows into passes.
+
 **Measured cost.** At m = 8 the order-2 system has 164 720 unknowns. One symmetric-mode
 factorization takes about 90 s and 3.7 GB.
 
