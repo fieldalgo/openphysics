@@ -107,6 +107,18 @@ it: in the validation below the element size normal to a surface is at most `del
 within `3 delta` of it on the coarsest mesh, and each refinement halves every size. Under
 that condition the observed order of `R'` and `L'` is 2.0. Refine and compare.
 
+## Quadratic (P2) elements
+
+`impedance_matrix(..., element_order=2, curved_edges=None)` and `solve_eddy_current(...,
+element_order=2, curved_edges=None)` use quadratic triangles: the P2 space of
+`galerkin.magnetostatics` (vertex and edge-midpoint degrees of freedom), with `curved_edges`
+`{tag: (center, radius)}` turning the edges of circular boundaries or interfaces into
+isoparametric quadratic arcs. The stiffness, the conductor mass `i omega sigma`, the conductor
+column `sigma E_k` and the current row are all integrated with one rule (the 6x6 Gauss-Duffy
+product rule) through the same element map, so the current constraint and the conductance use
+the curved conductor area, not the polygon's. `A` is returned at the mesh nodes, `B` at the
+element centroid and `J` as the element mean. The default stays P1.
+
 ## Refusals
 
 Each raises a `ValueError` (a `str` for a quantity raises `TypeError`): a negative,
@@ -183,7 +195,16 @@ extrapolated values compared.
 
 ## Limits
 
-- P1, NumPy, planar only: no axisymmetric eddy currents, no 3D, no JAX/PyTorch derivatives.
+- P1 or P2 (`element_order=2`), NumPy, planar only: no axisymmetric eddy currents, no 3D, no
+  JAX/PyTorch derivatives.
+- P2 reaches its order only where curved boundaries and interfaces are given as `curved_edges`. For a
+  round wire (a = 1 mm in a wall at 3 mm, a/delta = 2, 2 to 16 cells across the conductor radius), Z'
+  converges at about order 4 (3.7 to 4.1 measured) with isoparametric edges (relative errors 1.1e-3 to
+  2.3e-7 in R', k = 1 to 8) and at about order 2 on the straight polygon (2.0 to 2.5 measured; 5.3e-3
+  to 6.7e-5), the order of P1 (1.8 to 2.0; 4.1e-2 to 7.4e-4).
+- The current-density profile converges at order 3 (2.8 to 2.9 measured on a slab at d/delta = 4, 6,
+  8), one below Z'. The conductor column must be integrated exactly: with a one-point rule there the
+  R' error on that slab is 3.1e-1 to 4.3e-2 (nx = 4 to 32) instead of 3.0e-3 to 4.8e-7.
 - Linear media: real `mu_r` and `sigma` per region; no nonlinear B-H, no complex
   permeability, no permanent magnets.
 - Magnetoquasistatic: no displacement current, no radiation, no dielectric; the line's
