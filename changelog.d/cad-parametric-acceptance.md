@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **Pre-registered acceptance cases for CAD parametric modelling.** Before the third stage of Studio CAD (basic parametric modelling) is written, 84 cases fix what it must do: solids from a blank document (cylinder, plates with through and blind holes, pocket, slot, revolved tube, sector and torus, join, cut and intersect extrusions, boolean union, cut and intersection) with their volumes, faces and hole diameters before and after dimension edits; sketches on built-in, explicit, offset and face planes; constraint diagnostics; refusals that keep the last valid model; face tracking through the new features with zero misplaced conditions; undo and redo; saving and upgrading; meshing scope; and face drags. Expected volumes, areas and centroids are exact closed forms with π, checked by an independent oracle; tolerances are fixed before any implementation, with their reasons. The cases follow the draft version 5 document contract and name five open questions. The two cases that main already supports run now; the other 82 are registered and reported as todo until the stage 3 tracks wire them. [CAD parametric modelling acceptance](docs/packages/simcase/cad_parametric_acceptance.md).
+
+## 한국어
+
+- `simcase`: **CAD 매개변수 모델링의 수용 사례를 미리 등록했습니다.** Studio CAD 3단계(기본 매개변수 모델링)를 작성하기 전에 84개 사례로 해야 할 일을 정합니다. 빈 문서에서 만드는 입체(원기둥, 관통 구멍과 막힌 구멍이 있는 판, 포켓, 슬롯, 회전한 관·부채꼴·원환, 결합·절삭·교차 돌출, 불리언 합집합·빼기·교집합)의 치수 변경 전후 부피, 면, 구멍 지름, 기본·명시적·띄운 평면과 면 위의 스케치, 구속 진단, 마지막 유효 모델을 지키는 거부, 잘못 놓인 조건이 0개인 새 특징의 면 추적, 실행 취소와 다시 실행, 저장과 업그레이드, 메시 생성 범위, 면 끌기를 다룹니다. 기대 부피, 넓이, 중심은 π를 포함한 정확한 닫힌 형식이며 독립 oracle이 확인합니다. 허용 오차는 구현 전에 근거와 함께 정했습니다. 사례는 버전 5 문서 계약 초안을 따르며 열린 질문 다섯 개를 적었습니다. main이 이미 지원하는 두 사례는 지금 실행되고, 나머지 82개는 3단계 트랙이 연결할 때까지 등록 상태로 todo로 보고됩니다. [CAD 매개변수 모델링 수용 기준](packages/simcase/cad_parametric_acceptance.md).

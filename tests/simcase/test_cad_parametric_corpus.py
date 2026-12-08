@@ -1,0 +1,198 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The CAD stage 3 acceptance corpus: its closed-form values and its bookkeeping.
+
+studio_cad_parametric.cjs runs the wired cases against the Studio modules and the CAD worker and
+reports every registered case as todo. This module checks that every expected volume, face area,
+face centroid, body volume and hole measure in cad_parametric_cases.json equals the independent
+oracle exactly; that every hole diameter can be recovered from both its wall area and the volume;
+that the diagnostics agree with an independent count of degrees of freedom; that the expected
+version 5 upgrade equals the contract's rule; that each case is wired or registered (never both,
+never silently dropped); and that the English and Korean pages list every case. It runs no Studio
+or worker code: registered cases have not run anywhere, and this test says so in its summary.
+"""
+import json
+import re
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from cad_parametric_oracle import PI, Pi, counted_dof, measure, upgrade_v4
+
+ROOT = Path(__file__).resolve().parents[2]
+CORPUS = json.loads(Path(__file__).with_name("cad_parametric_cases.json").read_text(encoding="utf-8"))
+STAGE2 = json.loads(Path(__file__).with_name("cad_face_tracking_cases.json").read_text(encoding="utf-8"))
+PAGES = [ROOT / "docs/packages/simcase/cad_parametric_acceptance.md",
+         ROOT / "docs/locales/ko/pages/packages/simcase/cad_parametric_acceptance.md"]
+CRITERIA = set(range(1, 10))
+TRACKS = {"A", "B", "C", "D"}
+STAGE2_REGISTERED = {"N3b", "T12", "T14", "A12", "U3"}
+QUESTIONS = {"Q1", "Q2", "Q3", "Q4", "Q5"}
+GEOMETRIES, MEASURES, FIXTURES = CORPUS["geometries"], CORPUS["measures"], CORPUS["fixtures"]
+
+
+def walk_steps(case):
+    for step in case.get("steps", []):
+        yield step
+        if isinstance(step.get("action"), dict):
+            yield step["action"]
+
+
+def exact(value):
+    return None if value is None else Pi.of(value if isinstance(value, str) else int(value))
+
+
+@pytest.mark.parametrize("name", sorted(GEOMETRIES))
+def test_expected_measures_equal_the_closed_form(name):
+    oracle, written = measure(GEOMETRIES[name]), MEASURES[name]
+    assert exact(written["volume_mm3"]) == oracle["volume"], name
+    assert set(written["faces"]) == set(oracle["faces"]), (name, set(written["faces"]) ^ set(oracle["faces"]))
+    for label, expected in oracle["faces"].items():
+        mine = written["faces"][label]
+        assert mine["surface"] == expected["surface"], label
+        assert exact(mine["area_mm2"]) == expected["area"], label
+        assert [exact(c) for c in mine["centroid_mm"]] == expected["centroid"], label
+        # a planar face's centroid is always fixed; only swept curved faces may leave components open
+        if mine["surface"] == "plane" and not label.startswith("?") and name not in {"sector_a", "sector_cap_a", "hole_pair_b"}:
+            assert None not in mine["centroid_mm"], label
+    assert {k: exact(v) for k, v in written.get("bodies", {}).items()} == oracle.get("bodies", {})
+    holes = written.get("holes", {})
+    assert set(holes) == set(oracle.get("holes", {}))
+    for key, hole in holes.items():
+        ref = oracle["holes"][key]
+        d, h = Fraction(hole["diameter_mm"]), Fraction(hole["depth_mm"])
+        assert (d, h) == (ref["diameter"], ref["depth"]), key
+        assert exact(hole["wall_area_mm2"]) == ref["wall_area"] == PI * d * h, key
+        assert exact(hole["removed_volume_mm3"]) == ref["removed_volume"] == PI * d * d * h / 4, key
+
+
+@pytest.mark.parametrize("name", sorted(g for g in GEOMETRIES if MEASURES[g].get("holes")))
+def test_hole_diameters_follow_from_the_wall_and_from_the_volume(name):
+    """The two ways a runner recovers a hole diameter give the registered value from exact data."""
+    import math
+    for hole in MEASURES[name]["holes"].values():
+        d, h = float(Fraction(hole["diameter_mm"])), float(Fraction(hole["depth_mm"]))
+        assert math.isclose(float(exact(hole["wall_area_mm2"])) / (math.pi * h), d, rel_tol=1e-15)
+        assert math.isclose(2 * math.sqrt(float(exact(hole["removed_volume_mm3"])) / (math.pi * h)), d, rel_tol=1e-15)
+
+
+def test_every_geometry_and_measure_is_used():
+    used = {s["geometry"] for c in CORPUS["cases"] for s in walk_steps(c) if s.get("op") == "check"}
+    assert set(MEASURES) == set(GEOMETRIES)
+    assert used == set(GEOMETRIES), set(GEOMETRIES) - used
+
+
+def test_fixtures_are_well_formed_version_5_documents():
+    for name, doc in FIXTURES.items():
+        assert doc["format"] == "openphysics-cad" and doc["version"] in (4, 5), name
+        ids = [c["id"] for c in doc["commands"]] + [w["id"] for w in doc["workplanes"]] + [c["id"] for c in doc["conditions"]]
+        for c in doc["commands"]:
+            if c["op"] == "sketch":
+                ids += [e["id"] for key in ("points", "lines", "arcs", "circles", "constraints") for e in c.get(key, [])]
+            if "body" in c and c.get("operation", "new") == "new" and c["op"] in ("extrude", "revolve"):
+                ids.append(c["body"])
+        assert len(ids) == len(set(ids)), (name, sorted(i for i in ids if ids.count(i) > 1))
+        suffixes = [int(m.group(1)) for i in ids if (m := re.search(r"(\d+)$", i))]
+        assert doc["next_id"] > max(suffixes, default=0), name
+        used = [c["sketch"] for c in doc["commands"] if "sketch" in c and c["op"] != "sketch"]
+        assert len(used) == len(set(used)), name
+
+
+def test_every_sketch_a_feature_uses_counts_zero_degrees_of_freedom():
+    """An independent count (2 per point, 1 per circle, -1 per arc, minus each constraint's
+    weight): a feature may use only a sketch with zero degrees of freedom (contract section 5)."""
+    for name, doc in FIXTURES.items():
+        used = {c["sketch"] for c in doc["commands"] if "sketch" in c and c["op"] != "sketch"}
+        for sketch in (c for c in doc["commands"] if c["op"] == "sketch" and c["id"] in used):
+            assert counted_dof(sketch) == 0, (name, sketch["id"])
+
+
+def test_expected_diagnostics_agree_with_the_count():
+    for c in CORPUS["cases"]:
+        sketches = {s["id"]: s for s in FIXTURES[c.get("start", "blank")]["commands"] if s["op"] == "sketch"}
+        for step in c.get("steps", []):
+            if step.get("op") == "edit_sketch" and step["sketch"] in sketches:  # added by an earlier step
+                s = sketches[step["sketch"]]
+                sketches[step["sketch"]] = {**s, "constraints": s["constraints"] + step.get("add_constraints", [])}
+            expect = step.get("expect") if step.get("op") == "diagnostics" else None
+            if not expect or "degrees_of_freedom" not in expect:
+                continue
+            sketch = sketches[step["sketch"]]
+            # a redundant constraint removes nothing that the ones before it had not removed
+            assert counted_dof(sketch) + len(expect["redundant"]) == expect["degrees_of_freedom"], (c["id"], step)
+            names = {e["id"] for key in ("points", "lines", "arcs", "circles") for e in sketch[key]}
+            assert set(expect["free"]) <= names, c["id"]
+            assert (expect["degrees_of_freedom"] == 0) == (not expect["free"]), c["id"]
+
+
+def test_the_expected_upgrade_is_the_contract_rule():
+    assert upgrade_v4(FIXTURES["v4_plate_caps"]) == FIXTURES["v5_plate_caps"]
+    case = next(c for c in CORPUS["cases"] if c["id"] == "V2")
+    assert case["expect"]["document"] == "v5_plate_caps"
+
+
+def current_faces(case):
+    """Yield (step, faces of the geometry last checked before it)."""
+    faces = None
+    for step in case.get("steps", []):
+        if step.get("op") == "check":
+            faces = set(MEASURES[step["geometry"]]["faces"])
+        yield step, faces
+
+
+def test_case_bookkeeping():
+    ids = [c["id"] for c in CORPUS["cases"]]
+    assert len(ids) == len(set(ids))
+    covered, stage2 = set(), set()
+    for c in CORPUS["cases"]:
+        assert c["status"] in {"wired", "registered"}, c["id"]
+        assert c["criteria"] and set(c["criteria"]) <= CRITERIA, c["id"]
+        assert c.get("expect_text"), c["id"]
+        covered |= set(c["criteria"])
+        stage2 |= set(c.get("covers_stage2", []))
+        if c["status"] == "registered":
+            assert c["blocked_on"] and set(c["blocked_on"]) <= TRACKS, c["id"]
+        else:
+            assert "blocked_on" not in c and "contract_question" not in c and c["steps"], c["id"]
+        if "contract_question" in c:
+            assert c["contract_question"] in QUESTIONS, c["id"]
+        if "start" in c:
+            assert c["start"] in FIXTURES, c["id"]
+        for step, faces in current_faces(c):
+            if step.get("op") == "set_condition":
+                assert faces and set(step["faces"]) <= faces, (c["id"], step)
+                assert not any(f.startswith("?") for f in step["faces"]), (c["id"], "a face without a reference takes no condition")
+            if step.get("op") == "check_conditions":
+                assert step["misplaced"] == 0, c["id"]
+                for item in step["conditions"]:
+                    assert set(item["faces"]) <= faces, (c["id"], item)
+            for key in ("fixture", "with"):
+                if key in step:
+                    assert step[key] in FIXTURES, (c["id"], step)
+    assert covered == CRITERIA
+    assert stage2 <= STAGE2_REGISTERED and stage2 == {"N3b", "T12", "A12", "U3"}
+    # every case the stage 2 corpus points here exists and says it covers that case
+    for c in STAGE2["cases"]:
+        if c.get("covered_by_stage3"):
+            target = next(x for x in CORPUS["cases"] if x["id"] == c["covered_by_stage3"])
+            assert c["id"] in target.get("covers_stage2", []), c["id"]
+
+
+def test_the_pages_list_every_case_and_question():
+    for page in PAGES:
+        text = page.read_text(encoding="utf-8")
+        for c in CORPUS["cases"]:
+            assert f"| {c['id']} |" in text, (page.name, c["id"])
+        for q in QUESTIONS:
+            assert f"**{q}**" in text, (page.name, q)
+        assert "cad_parametric_cases.json" in text
+
+
+def test_registered_cases_are_reported_as_not_run(capsys):
+    registered = [c["id"] for c in CORPUS["cases"] if c["status"] == "registered"]
+    wired = [c["id"] for c in CORPUS["cases"] if c["status"] == "wired"]
+    with capsys.disabled():
+        print(f"\nCAD stage 3 corpus: {len(wired)} wired ({', '.join(wired)}), "
+              f"{len(registered)} registered and not run by anything")
+    assert registered and wired

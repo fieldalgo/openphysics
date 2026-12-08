@@ -1,0 +1,86 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// CAD stage 3 acceptance corpus (cad_parametric_cases.json). The corpus was registered before any
+// stage 3 code existed, so almost every case is registered and reported here as todo: not a pass and
+// not a skip. The few wired cases pin behaviour that main already has and stage 3 must keep. They
+// apply their steps with the current Studio functions, replay the result in the native worker and
+// match faces by area and centroid against the closed-form values of the corpus (checked by
+// cad_parametric_oracle.py). Wired cases that need the worker are skipped without
+// OPENPHYSICS_CAD_WORKER; a skip is not a pass.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
+const STATIC='../../packages/simcase/src/simcase/studio/static/';
+const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
+const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
+let D,K;
+test.before(async()=>{
+ D=await import(STATIC+'workspace-cad-document.mjs');K=await import(STATIC+'workspace-cad-schema.mjs');
+});
+
+/** A corpus number ('4800 - 96*pi', '20 + 10/pi', '125/4*pi', 7) as a float. */
+function value(text){
+ if(typeof text==='number')return text;
+ const s=String(text).replace(/\s+/g,''),term=/([+-]?)(\d+(?:\/\d+)?)?(\*pi\^2|\*pi|\/pi|pi\^2|pi)?/y;
+ let total=0;term.lastIndex=0;
+ while(term.lastIndex<s.length){
+  const at=term.lastIndex,m=term.exec(s);
+  if(!m||term.lastIndex===at||!(m[2]||m[3]))throw new Error('cannot read corpus number '+text);
+  const [n,d]=(m[2]??'1').split('/').map(Number),k={'*pi':1,pi:1,'*pi^2':2,'pi^2':2,'/pi':-1}[m[3]]??0;
+  total+=(m[1]==='-'?-1:1)*(n/(d??1))*Math.PI**k;
+ }
+ return total;
+}
+
+function replay(doc,plc=false){
+ const job=spawnSync(WORKER,plc?['--plc']:[],{input:JSON.stringify(doc),encoding:'utf8',timeout:20000});
+ assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
+}
+
+const near=(a,b,rel)=>Math.abs(a-b)<=rel*Math.max(1,Math.abs(b));
+
+/** Every worker face matches exactly one expected face by area and centroid, and the volume holds. */
+function checkGeometry(doc,name){
+ const expected=CORPUS.measures[name],reply=replay(doc);
+ assert.ok(reply.ok,reply.refused);
+ const faces=Object.entries(expected.faces),planar=faces.every(([,f])=>f.surface==='plane');
+ const rel=planar?TOL.planar_area_rel:TOL.curved_area_rel,abs=planar?TOL.planar_centroid_abs_mm:TOL.curved_centroid_abs_mm;
+ assert.ok(near(reply.measure.volume,value(expected.volume_mm3),planar?TOL.planar_volume_rel:TOL.curved_volume_rel),
+  `${name} volume ${reply.measure.volume} vs ${expected.volume_mm3}`);
+ assert.equal(reply.face_table.length,faces.length,`${name} face count`);
+ const used=new Set();
+ for(const f of reply.face_table){
+  const hits=faces.filter(([,e])=>near(f.area_mm2,value(e.area_mm2),rel)
+   &&e.centroid_mm.every((c,i)=>c===null||Math.abs(f.centroid_mm[i]-value(c))<=abs));
+  assert.equal(hits.length,1,`${name}: face ${f.reference} (${f.area_mm2} mm² at ${f.centroid_mm}) matches ${hits.length} expected faces`);
+  assert.ok(!used.has(hits[0][0]),`${name}: ${hits[0][0]} matched twice`);used.add(hits[0][0]);
+ }
+ return reply;
+}
+
+function fixture(name){
+ const doc=CORPUS.fixtures[name];assert.ok(doc,'unknown fixture '+name);
+ return K.readCadDocument(structuredClone(doc));
+}
+
+/** Steps on main's version 4 functions (wired cases only). */
+function apply(doc,step){
+ switch(step.op){
+  case 'draw_rectangle':return D.drawCadRectangle(doc,step.first,step.opposite);
+  case 'extrude':return D.extrudeCad(doc,step.depth);
+  case 'set_dimension':return D.editCad(doc,[[step.name,step.value]]);
+  case 'set_depth':return D.editCad(doc,[],step.value);
+  case 'check':checkGeometry(doc,step.geometry);return doc;
+  case 'mesh':{const r=replay(doc,true);assert.ok(r.ok,r.refused);return doc;}
+  default:throw new Error('unknown wired op '+step.op);
+ }
+}
+
+for(const c of CORPUS.cases){
+ const name=`${c.id} ${c.title}`;
+ if(c.status!=='wired'){test(name,{todo:`registered, not wired: track ${c.blocked_on.join(', ')}`+(c.contract_question?`; contract question ${c.contract_question}`:'')});continue;}
+ test(name,c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{},()=>{
+  let doc=fixture(c.start);
+  for(const step of c.steps)doc=apply(doc,step);
+  if(c.expect?.mesh==='ok')assert.ok(replay(doc,true).ok);
+ });
+}
