@@ -74,13 +74,13 @@ export function describeCadEdit(before,after){
 
 /**
  * Replay doc in the worker and tag the answer with revision, the document revision the request was
- * made at: {revision, ok, reply} or {revision, ok: false, refused, code, path}. Never throws.
+ * made at: {revision, ok, reply} or {revision, ok: false, refused, code, path, params}. Never throws.
  */
 export async function replayAt(request,doc,revision){
  let reply;
  try{reply=await request(CAD_REPLAY,{doc});}
  catch(e){return {revision,ok:false,refused:e.message,code:null,path:null};}
- if(!reply?.ok)return {revision,ok:false,refused:reply?.refused||'CAD replay failed.',code:reply?.code??null,path:reply?.path??null};
+ if(!reply?.ok)return {revision,ok:false,refused:reply?.refused||'CAD replay failed.',code:reply?.code??null,path:reply?.path??null,params:reply?.params??null};
  return {revision,ok:true,reply};
 }
 
