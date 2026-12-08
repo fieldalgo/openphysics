@@ -59,7 +59,7 @@ boundary.
 
 | Case | Criterion | Measured |
 |---|---|---|
-| Spatial orders, `n = 8 ... 64` with `dt = T / round(8 (n/8)^(3/2))` (8, 23, 64, 181 steps), so that the `dt²` time error falls like `h³` | last orders velocity L2 `>= 2.8`, H1 `>= 1.8`, pressure L2 `>= 1.8` at `T` | SPATIAL |
+| Spatial orders, `n = 8 ... 64` with `dt = T / round(8 (n/8)^(3/2))` (8, 23, 64, 181 steps), so that the `dt²` time error falls like `h³` | last orders velocity L2 `>= 2.8`, H1 `>= 1.8`, pressure L2 `>= 1.8` at `T` | 2.99 / 2.00 / 2.01 (errors at `n = 64`: `6.59e-6`, `7.27e-4`, `1.80e-4`) |
 | Time orders on `n = 32`, `dt = T/8 ... T/128`, from the differences of successive halvings at `T` (the spatial error cancels) | last order `>= 1.8`, velocity and pressure | 2.05 (velocity), 2.00 (pressure); the errors against the exact solution level off at the spatial error, `5.24e-5` velocity L2 and `7.26e-4` pressure L2 (reported) |
 | A steady cavity solution (Re 100) as the initial velocity, 10 steps | stays within `1e-9` | pass |
 | Jacobian against a central difference; every step's residual | `1e-10` | pass |
