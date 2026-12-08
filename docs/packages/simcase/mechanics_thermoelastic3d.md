@@ -349,7 +349,7 @@ and these values:
 |---|---|
 | `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | as in `thermal.steady3d` ([a name that shares an edge with another](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) |
 | `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | W out of the body through the flux and convection faces |
-| `heat_rate_imbalance`, `relative_conservation_residual` | the heat balance with flux and convection included |
+| `heat_rate_imbalance`, `relative_conservation_residual` | the heat balance with flux and convection included (the residual can exceed 1e-10 on a large mesh: [the rounding floor](../galerkin/thermal3d.md)) |
 | `thermal_prescribed_nodes`, `prescribed_dofs` | the number of nodes held at a fixed temperature (`thermal_prescribed_node_ids`), and of (node, component) pairs held for the solid (`prescribed_node_ids`, `prescribed_components`) |
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | the largest nodal \|u\| (m), its node (the first on ties) and its position (m) |
 | `maximum_von_mises_stress_by_region` | the largest per-tetrahedron von Mises stress of each region (Pa) |

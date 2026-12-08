@@ -219,7 +219,7 @@ Boundary-layout balance values (each `{"value", "unit"}`) are
 `outward_convective_heat_rate_per_depth`, `outward_reaction_heat_rate_per_depth`,
 `outward_heat_rate_per_depth`, `heat_rate_imbalance_per_depth`,
 `relative_conservation_residual` and `maximum_residual_heat_rate_per_depth`. The signed
-imbalance is total outward minus source.
+imbalance is total outward minus source. An accepted run's `relative_conservation_residual` can exceed 1e-10 on a large mesh: the heat balance also allows the rounding floor of its own sum ([steady 2D heat](../galerkin/thermal_steady2d.md#limits)).
 The normalized defect divides its absolute value by the sum of absolute nodal
 source, reaction, G and C contributions, with a positive floating-point floor.
 The residual maximum is dimensional W/m (zero when no free nodes exist).

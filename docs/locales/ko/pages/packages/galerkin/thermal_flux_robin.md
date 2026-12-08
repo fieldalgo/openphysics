@@ -118,7 +118,8 @@ mode가 아닙니다. 보고된 절대 RHS·ambient 필드에는 내부 이동�
 
 자유 잔차의 무한대 norm은
 `max(norm(abs(A)@abs(increment)+abs(shifted_rhs), inf), tiny)`의 1e-10 이하여야 합니다.
-성분별 열 불균형은 체적·반력·처방·대류 열률의 절댓값 합(또는 tiny)의 1e-10 이하여야
+성분별 열 불균형은 체적·반력·처방·대류 열률의 절댓값 합(또는 tiny)의 1e-10에, 그 성분 절점 잔차 규모
+`abs(K+H)*abs(increment)+abs(shifted_rhs)` 합의 4 eps(합 자체의 반올림 바닥, [정상 2D 열](thermal_steady2d.md))를 더한 값 이하여야
 합니다. 유한하지 않은 조립·해 또는 품질 실패는 `ValueError`입니다. 이 검사는 FEM
 이산화 오차를 추정하지 않습니다. 요소 gradient는 H(div) flux 복원이 아니므로 점별
 경계 gradient가 약형 Robin trace와 정확히 같을 필요는 없습니다.

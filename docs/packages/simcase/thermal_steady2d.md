@@ -110,6 +110,7 @@ Flux/residual use the engine's equivalent component-offset coordinates.
 `thermal_conductivity`, `minimum_temperature`, `maximum_temperature`,
 `generated_heat_rate_per_depth`, `outward_heat_rate_per_depth`,
 `heat_rate_imbalance_per_depth`, `relative_conservation_residual` and `relative_residual`.
+An accepted run's `relative_conservation_residual` can exceed 1e-10 on a large mesh: the heat balance also allows the rounding floor of its own sum ([steady 2D heat](../galerkin/thermal_steady2d.md#limits)).
 With a `depth` each `*_per_depth` value is followed by its total (`generated_heat_rate`, ...,
 `per_depth x depth`). Numeric values must be finite. `fields.npz` also contains the scalar
 identifiers and `metadata_json`, without object arrays; `mesh_length_unit` is gone (the

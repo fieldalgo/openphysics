@@ -213,7 +213,7 @@ format/layout, 단위, shape, 유한한 수치 타입과 metadata를 검사해�
 `outward_reaction_heat_rate_per_depth`, `outward_heat_rate_per_depth`,
 `heat_rate_imbalance_per_depth`, `relative_conservation_residual`,
 `maximum_residual_heat_rate_per_depth`입니다. 부호 있는 불균형은 전체 외향 열량에서 열원을
-뺀 값입니다. 정규화 값은 그 절댓값을 절점 열원·반력·G·C 기여의 절댓값 합으로 나누며 양의
+뺀 값입니다. 수용된 실행의 `relative_conservation_residual`은 큰 메시에서 1e-10을 넘을 수 있습니다. 열수지가 그 합 자체의 반올림 바닥도 허용하기 때문입니다([정상 2D 열](../galerkin/thermal_steady2d.md#한계)). 정규화 값은 그 절댓값을 절점 열원·반력·G·C 기여의 절댓값 합으로 나누며 양의
 부동소수점 하한을 사용합니다. 잔차 최대값은 W/m 차원량이며 자유 절점이 없으면 0입니다. 경계
 layout은 기본 layout의 `relative_residual`을 게시하지 않습니다. K만 사용하는 정규화는 Robin
 엔진의 guard가 아닙니다. Summary 검사가 엔진의 원래 물리 residual·열수지 guard나 독립 수용을

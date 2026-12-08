@@ -133,7 +133,7 @@ the materials, the boundary values as given, and `balance`, in value objects:
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
 | `generated_heat_rate` | W | the nodal Joule load the heat solve received |
 | `outward_reaction_heat_rate`, `outward_convective_heat_rate`, `applied_heat_rate` | W | out through fixed temperatures, out by convection, in by `inward_heat_flux` |
-| `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | reaction + convective − applied; minus `generated_heat_rate`; galerkin's normalized balance |
+| `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | reaction + convective − applied; minus `generated_heat_rate`; galerkin's normalized balance (it can exceed 1e-10 on a large mesh: [the rounding floor](../galerkin/thermal3d.md)) |
 | `reaction_heat_rate_by_boundary` | W | per `prescribed_temperature` name, as in [`thermal.steady3d`](thermal_steady3d.md#heat-rate-per-fixed-temperature-name) (the same rule; measured there) |
 | `minimum_temperature`, `maximum_temperature`, `minimum_electric_potential`, `maximum_electric_potential` | K, V | extremes over the nodes |
 
