@@ -176,6 +176,19 @@ export function addPoint(doc,id,at){
  });
 }
 
+/**
+ * Add a point at coordinates [x, y] of the plane frame, fixed by two `coordinate` dimensions in the
+ * same edit (a hole centre typed in: the sketch stays fully constrained, so a feature that uses it
+ * still replays).
+ */
+export function addDimensionedPoint(doc,id,[x,y]){
+ for(const v of [x,y])if(typeof v!=='number'||!Number.isFinite(v))throw new CadRefusal('CAD_RANGE','A point needs finite coordinates.');
+ return editSketch(doc,id,['p','k','k'],(sketch,[p,kx,ky])=>{
+  sketch.points.push({id:p,xy:[x,y]});
+  sketch.constraints.push({id:kx,kind:'coordinate',point:p,axis:'x',value:x},{id:ky,kind:'coordinate',point:p,axis:'y',value:y});
+ });
+}
+
 /** Set or clear `construction` on a curve; false is written by leaving the key out. */
 export function setConstruction(doc,id,curveId,on){
  const found=curveOf(findSketch(doc,id),curveId);
@@ -522,7 +535,14 @@ function constraintEditor(doc,id,sketch,diag,{word,apply}){
   }
   run(()=>addConstraint(doc,id,rule),SKETCH_LABELS.constraint);
  };
- box.append(listing,form,add,note);
+ // a point typed in with its two coordinate dimensions, in one edit
+ const at=document.createElement('form');at.id='cad-point-at';at.className='cad-dimensions';
+ const px=document.createElement('input'),py=document.createElement('input');
+ for(const [input,axis] of [[px,'x'],[py,'y']]){input.type='number';input.step='any';input.required=true;input.setAttribute('aria-label',word(`Point ${axis} (${doc.unit})`,`점 ${axis} (${doc.unit})`));}
+ const place=document.createElement('button');place.textContent=word('Add point at x, y','x, y에 점 추가');
+ at.append(px,py,place);
+ at.onsubmit=e=>{e.preventDefault();run(()=>addDimensionedPoint(doc,id,[px.valueAsNumber,py.valueAsNumber]),SKETCH_LABELS.point);};
+ box.append(listing,form,add,at,note);
  return box;
 }
 

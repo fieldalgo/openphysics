@@ -200,6 +200,32 @@ function transfer(doc,next){
 /** Steps on the current Studio functions (wired cases only). */
 function apply(doc,step,c,history){
  if(Object.hasOwn(SPECIAL,step.op)){SPECIAL[step.op](step);return doc;}
+  // edit_sketch add_points: N (track D): Studio adds a point typed in with its two coordinate
+  // dimensions (the sketcher's addDimensionedPoint), so a sketch a feature uses stays fully
+  // constrained; the points go on the 5 mm grid at the first free spots at least 6 mm from the others
+ if(step.op==='edit_sketch'&&typeof step.add_points==='number'){
+  const {op,sketch,add_points,...rest}=step;assert.deepEqual(rest,{},'edit_sketch add_points takes nothing else');
+  let next=doc;
+  for(let n=0;n<add_points;n++){
+   const taken=next.commands.find(x=>x.id===sketch).points.map(p=>p.xy);
+   const spot=[...Array(16)].flatMap((_,i)=>[...Array(16)].map((_,j)=>[5*(i+1),5*(j+1)])).sort((a,b)=>a[1]-b[1]||a[0]-b[0])
+    .find(q=>taken.every(t=>Math.hypot(t[0]-q[0],t[1]-q[1])>=6));
+   next=SK.addDimensionedPoint(next,sketch,spot);
+  }
+  return next;
+ }
+ // undo_redo_all (track D): every step before it was one history entry; Undo walks back through every
+ // earlier document byte for byte (next_id included) and Redo walks forward the same way
+ if(step.op==='undo_redo_all'){
+  const at=c.steps.indexOf(step);
+  assert.equal(history.length,1+at,`each of the ${at} steps is one history entry`);
+  const texts=[...history.items];
+  for(let i=texts.length-1;i>=0;i--){assert.equal(history.text,texts[i]);assert.equal(JSON.stringify(history.doc),texts[i]);if(i)history.undo();}
+  assert.ok(!history.canUndo);
+  for(let i=1;i<texts.length;i++){history.redo();assert.equal(JSON.stringify(history.doc),texts[i]);}
+  assert.ok(!history.canRedo);
+  return JSON.parse(history.text);
+ }
  if(STEPS.DOCUMENT_STEPS.has(step.op)){
   const next=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history,index:c.steps.indexOf(step)},doc,step);
   // Track C: a document step of a case with conditions carries them over by the change record of
@@ -341,35 +367,40 @@ async function studioRefusals(step){
   let {doc,history}=begin(c);
   for(const s of c.steps){
    if(s.op!=='refused'){doc=stepOf(c,doc,s,history);continue;}
-   const shown=replay(doc);assert.ok(shown.ok,`${id}: the model on screen replays`);
-   const shownText=JSON.stringify(shown);
-   const first=(shown.bodies??[]).flatMap(b=>b.face_table).find(f=>f.reference);
-   const selection={faces:first?[first.reference]:[],camera:'iso'},kept=JSON.stringify(selection);
-   const before={text:history.text,length:history.length},docText=JSON.stringify(doc);
-   let refusal=null,candidate=null;
-   try{candidate=act(JSON.parse(history.text),s.action);}catch(e){refusal={code:e.code,path:e.path,params:e.params};}
-   if(!refusal){
-    const out=await T.runCadEdit({history,doc,reply:shown,request:(_,body)=>replay(body.doc)},candidate);
-    assert.equal(out.status,'refused',`${id}: ${s.action.op} was ${out.status}`);
-    refusal={code:out.code,path:out.path,params:out.params};
-   }
-   assert.equal(refusal.code,s.code,`${id}: ${JSON.stringify(refusal)}`);
-   if(s.path!==undefined)assert.equal(refusal.path,s.path,id);
-   assert.deepEqual({text:history.text,length:history.length},before,`${id}: the history is unchanged`);
-   assert.equal(JSON.stringify(doc),docText,`${id}: the document is unchanged`);
-   assert.equal(JSON.stringify(selection),kept,`${id}: the selection is unchanged`);
-   assert.equal(JSON.stringify(shown),shownText,`${id}: the model on screen is kept`);
-   if(first)assert.ok((shown.bodies??[]).some(b=>b.face_table.some(f=>f.reference===first.reference)),`${id}: the selected face is still shown`);
-   const words=W.cadRefusal(refusal,doc);
-   assert.ok(words,`${id}: ${refusal.code} has words`);
-   assert.match(words.ko,/[가-힣]/,id);assert.notEqual(words.en,words.ko,id);
-   const at=/^\/commands\/(\d+)/.exec(refusal.path??'');
-   const named=at&&doc.commands[Number(at[1])]?.id;
-   if(named){assert.ok(words.en.includes(named)&&words.ko.includes(named),`${id}: the words name ${named}: ${words.en}`);}
-   count++;
+   await studioRefusal(id,doc,s,history);count++;
   }
  }
  assert.ok(count>=step.cases.length,'every listed case has a refusal');
+}
+
+/** One refused step done through Studio with a face selected (see studioRefusals). */
+async function studioRefusal(id,doc,s,history){
+ const shown=replay(doc);assert.ok(shown.ok,`${id}: the model on screen replays`);
+ const shownText=JSON.stringify(shown);
+ const first=(shown.bodies??[]).flatMap(b=>b.face_table).find(f=>f.reference);
+ const selection={faces:first?[first.reference]:[],camera:'iso'},kept=JSON.stringify(selection);
+ const before={text:history.text,length:history.length},docText=JSON.stringify(doc);
+ let refusal=null,candidate=null;
+ try{candidate=act(JSON.parse(history.text),s.action);}catch(e){refusal={code:e.code,path:e.path,params:e.params};}
+ if(!refusal){
+  const out=await T.runCadEdit({history,doc,reply:shown,request:(_,body)=>replay(body.doc)},candidate);
+  assert.equal(out.status,'refused',`${id}: ${s.action.op} was ${out.status}`);
+  refusal={code:out.code,path:out.path,params:out.params};
+ }
+ assert.equal(refusal.code,s.code,`${id}: ${JSON.stringify(refusal)}`);
+ if(s.path!==undefined)assert.equal(refusal.path,s.path,id);
+ assert.deepEqual({text:history.text,length:history.length},before,`${id}: the history is unchanged`);
+ assert.equal(JSON.stringify(doc),docText,`${id}: the document is unchanged`);
+ // the same face, by reference, is selected before and after, and the model on screen still shows it
+ assert.equal(JSON.stringify(selection),kept,`${id}: the selection is unchanged`);
+ assert.equal(JSON.stringify(shown),shownText,`${id}: the model on screen is kept`);
+ if(first)assert.ok((shown.bodies??[]).some(b=>b.face_table.some(f=>f.reference===selection.faces[0])),`${id}: the selected face ${first.reference} is still shown`);
+ const words=W.cadRefusal(refusal,doc);
+ assert.ok(words,`${id}: ${refusal.code} has words`);
+ assert.match(words.ko,/[가-힣]/,id);assert.notEqual(words.en,words.ko,id);
+ const at=/^\/commands\/(\d+)/.exec(refusal.path??'');
+ const named=at&&doc.commands[Number(at[1])]?.id;
+ if(named)assert.ok(words.en.includes(named)&&words.ko.includes(named),`${id}: the words name ${named}: ${words.en}`);
 }
 
 /**
@@ -499,12 +530,22 @@ async function snapDraws(s){
 /** One step of case `c`: the next document, recorded in `history` when it changed. */
 function step(c,doc,s,history){
  if(s.op==='studio_refusals')return studioRefusals(s).then(()=>doc);
+ // a refused step whose `unchanged` names the selection is also done through Studio (track D): the
+ // document-side check of the runner first, then the same action through the panel's path
+ if(s.op==='refused'&&s.unchanged?.includes('selection')){
+  const after=stepOf(c,doc,s,history);
+  return studioRefusal(c.id,doc,s,history).then(()=>after);
+ }
  if(DRAG_STEPS.has(s.op))return dragStep(doc,s,history);
  if(s.op==='snap_draws')return snapDraws(s).then(()=>doc);
  return stepOf(c,doc,s,history);
 }
+const ASYNC_STEPS=new Set(['studio_refusals','snap_draws',...DRAG_STEPS]);   // and a refused step with selection
 function stepOf(c,doc,s,history){
  const next=apply(doc,s,c,history);
+ // only the steps listed in ASYNC_STEPS may be asynchronous, and step() returns their promise for the
+ // runner to await: a promise from any other step would let a failing check pass unseen
+ if(typeof next?.then==='function')throw new Error(`step ${s.op} returned a promise outside ASYNC_STEPS`);
  if(next&&JSON.stringify(next)!==history.text&&s.op!=='undo_redo_last')history.record(next);
  return next;
 }
