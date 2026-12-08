@@ -158,6 +158,8 @@ def test_case_bookkeeping():
         else:
             assert "blocked_on" not in c and c["steps"], c["id"]
         assert "contract_question" not in c, (c["id"], "every contract question is answered")
+        if "contract_dependent" in c:  # a pending contract amendment, named
+            assert c["status"] == "registered" and isinstance(c["contract_dependent"], str), c["id"]
         if "start" in c:
             assert c["start"] in FIXTURES, c["id"]
         for step, faces in current_faces(c):

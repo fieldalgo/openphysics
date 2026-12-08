@@ -4100,6 +4100,46 @@
    "expect_text": "The same hole as P6 from the side-face plane moved 3 mm outward: the plane may lie outside the body, and the through hole is the same (Q5)."
   },
   {
+   "id": "P9b",
+   "criteria": [2, 4],
+   "status": "registered",
+   "blocked_on": ["A", "B", "C"],
+   "title": "A hole from the same outside plane whose tool misses the body",
+   "start": "plate",
+   "steps": [
+    {"op": "check", "geometry": "plate"},
+    {
+     "op": "refused",
+     "code": "CAD_HOLE",
+     "action": {
+      "op": "add_commands",
+      "commands": [
+       {
+        "op": "sketch",
+        "id": "sketch5",
+        "plane": "wp4",
+        "points": [{"id": "p6", "xy": [30.2, 2.2]}],
+        "lines": [],
+        "arcs": [],
+        "circles": [],
+        "constraints": [
+         {"id": "p6-x", "kind": "coordinate", "point": "p6", "axis": "x", "value": 30},
+         {"id": "p6-y", "kind": "coordinate", "point": "p6", "axis": "y", "value": 2.5}
+        ]
+       },
+       {"op": "hole", "id": "hole7", "sketch": "sketch5", "body": "body3", "diameter": 2, "depth": "through"}
+      ],
+      "workplanes": [{"id": "wp4", "on_face": "body3/extrude2/sketch1/side/bottom", "offset": 3}]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/3",
+     "params": {"reason": "apart"}
+    },
+    {"op": "check", "geometry": "plate"}
+   ],
+   "expect_text": "The point lies at x = 30, beyond the 20 mm plate, so the tool never meets the body: CAD_HOLE with reason apart, and the plate stays (Q5)."
+  },
+  {
    "id": "P7",
    "criteria": [2, 1],
    "status": "registered",
@@ -5310,6 +5350,41 @@
     }
    ],
    "expect_text": "Both stay, also after reopening and mm → in → mm."
+  },
+  {
+   "id": "F12",
+   "criteria": [6],
+   "status": "registered",
+   "blocked_on": ["A", "C"],
+   "title": "Changing a feature's operation (join to cut) asks for the conditions on its faces",
+   "start": "boss_join",
+   "steps": [
+    {"op": "check", "geometry": "join_a"},
+    {"op": "set_condition", "kelvin": 300, "faces": ["body3/extrude6/sketch5/side/boss-rim"]},
+    {"op": "set_condition", "kelvin": 310, "faces": ["body3/extrude6/sketch5/end"]},
+    {"op": "set_condition", "kelvin": 320, "faces": ["body3/extrude2/sketch1/start"]},
+    {"op": "edit_feature", "feature": "extrude6", "set": {"operation": "cut", "flip": true}},
+    {"op": "check", "geometry": "cut_a"},
+    {
+     "op": "check_conditions",
+     "conditions": [
+      {
+       "kelvin": 300,
+       "faces": [],
+       "unresolved": [{"face": "body3/extrude6/sketch5/side/boss-rim", "reason": "deleted", "candidates": []}]
+      },
+      {
+       "kelvin": 310,
+       "faces": [],
+       "unresolved": [{"face": "body3/extrude6/sketch5/end", "reason": "deleted", "candidates": []}]
+      },
+      {"kelvin": 320, "faces": ["body3/extrude2/sketch1/start"], "unresolved": []}
+     ],
+     "misplaced": 0
+    }
+   ],
+   "expect_text": "The boss becomes a pocket of the same circle. Its side and end faces keep their sources, but the amended change record gives every face of a feature whose operation changed no successor. So 300 K and 310 K become unresolved (deleted) with no candidates rather than following to the pocket wall and floor; 320 K on the box's start cap stays.",
+   "contract_dependent": "the follow-up amendment of #649: a changed operation gives the feature's faces no successor (rule 2)"
   },
   {
    "id": "Z1",

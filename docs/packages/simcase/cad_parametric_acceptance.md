@@ -17,7 +17,7 @@ of the fixtures may change, but the expected volumes, areas, centroids, diagnost
 codes and condition outcomes do not.
 
 The corpus is [`tests/simcase/cad_parametric_cases.json`](../../../tests/simcase/cad_parametric_cases.json).
-It has 87 cases. Each case is either **wired** or **registered**:
+It has 89 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
@@ -26,7 +26,7 @@ It has 87 cases. Each case is either **wired** or **registered**:
   meshing of the stage 2 shape class (M0). A wired case that needs the native CAD worker is
   skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 85 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 87 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -229,6 +229,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | P5 | registered (A, B, C, D) | Sketch on the top cap, offset 2, new body; base depth 5 → 8 | Two bodies; the second box rises 3 mm with the cap. |
 | P6 | registered (A, B, C, D) | Sketch on a side face, Ø2 through hole; plate height 10 → 12 | 1000 − 10π → 1200 − 12π mm³; the hole runs along +Y. |
 | P9 | registered (A, B, C, D) | Ø2 through hole from the side-face plane moved 3 mm outward | Same as P6: the plane may lie outside the body (**Q5**). |
+| P9b | registered (A, B, C) | Ø2 hole from the same outside plane at x = 30, beyond the plate | CAD_HOLE apart; the plate stays (**Q5**). |
 | P7 | registered (A, B, C, D) | Sketch on the end cap of a quarter revolve; angle 90 → 180 | The cap frame turns with the angle; the box moves with it. |
 | P8 | registered (A, B, C, D) | Sketch on the start cap of an extrusion | Outward normal −Z; sketch y runs toward −Y. |
 
@@ -283,6 +284,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | F9 | registered (A, B, C) | Revolve caps and outer side; angle 90 → 180 | All stay. |
 | F10 | registered (A, B, C) | Two walls of one hole feature; one point moved | Both stay; walls told apart by point. |
 | F11 | registered (A, B, C) | Pocket wall and floor; width and depth edits, reopen, units | Both stay. |
+| F12 | registered (A, C) | Boss side 300 K, boss end 310 K, box start 320 K; change the boss from join to cut | 300 K and 310 K unresolved (deleted), no candidates; 320 K stays. *Contract follow-up.* |
 | Z1 | registered (A, C, D) | Every check_conditions step of the corpus | Misplaced conditions: 0. |
 
 ### 6. Undo and redo
@@ -347,10 +349,12 @@ the tracks, not failures.
   the end cap of a quarter revolve likewise has y along −Y (P7). Both frames are right-handed and
   follow the draft, but a user sketching on the bottom sees y mirrored. Studio should show the
   sketch axes.
-- Changing an extrusion's `operation` from `join` to `cut` keeps the sources of its swept faces. A
-  condition on a boss side would then follow to the wall of the pocket that replaces the boss,
-  because the transfer rule goes by source. No case expects this either way; the contract should
-  say whether such an edit asks.
+- Changing an extrusion's `operation` from `join` to `cut` keeps the sources of its swept faces. By
+  source alone, a condition on a boss side would follow to the wall of the pocket that replaces it.
+  The coordinator agreed that this edit must ask. A follow-up amendment of #649 will give every
+  face of a feature whose operation changes no successor. F12 is registered with that expectation
+  and marked as depending on the amendment.
+- Sketches on a start cap stay mirrored as specified; Studio is to draw the plane axes.
 - A feature refuses a sketch with a redundant constraint, even when the sketch has zero degrees of
   freedom (G7, contract section 5). A duplicated dimension therefore blocks an extrusion, and
   Studio's message has to say that the extra constraint is the reason.
@@ -376,8 +380,8 @@ wired cases are skipped.
 
 On 2026-12-08, at `main` `7ad1f87` plus this corpus, with a worker built by
 `tools/studio_cad/build.py` from SolidCraft `021f71592a29056834e713a49926b41980b15825`
-(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 87 tests, 2 pass, 0 fail,
-0 skipped and 85 todo. Without the worker it reported 2 skipped and 85 todo.
+(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 89 tests, 2 pass, 0 fail,
+0 skipped and 87 todo. Without the worker it reported 2 skipped and 87 todo.
 `test_cad_parametric_corpus.py` passed. In S0 the volumes were exact and the largest centroid
 deviation from the closed form was 3.6 × 10⁻¹⁵ mm. This is a snapshot of one run; check the CI
 logs of the exact commit for a current result.
