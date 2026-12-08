@@ -22,7 +22,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import eigsh
+from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
 
 from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
@@ -60,6 +60,10 @@ def _rule14():
 
 #: theta (1/lambda) at most this fraction of the largest |theta| counts as zero, not as a positive factor
 ZERO_THETA = 1e-10
+#: iteration cap of the largest-algebraic search before the largest-magnitude one takes over
+LA_ITERATIONS = 300
+#: largest set of the largest-magnitude search
+LM_LIMIT = 256
 #: (points, weights) of the positive degree-5 rule used for K_sigma on ten-node tetrahedra
 RULE14 = _rule14()
 _N14, _D14 = tet10_basis(RULE14[0])
@@ -136,18 +140,53 @@ def _stiffness(mesh, youngs_modulus, poisson_ratio):
     return QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio).stiffness
 
 
+class _NoPositive(ValueError):
+    """No positive theta among the largest |theta| searched: the words of the refusal and the depth."""
+
+
 def _largest_theta(minus_ksigma, stiffness, count):
-    """Ascending-lambda positive pairs: the largest positive theta of (-K_sigma) phi = theta K phi."""
+    """The ``count`` largest positive theta of (-K_sigma) phi = theta K phi and their vectors, descending.
+
+    Small pencils: dense. Otherwise ARPACK for the largest algebraic theta, with an iteration cap: it
+    converges when the wanted theta stand apart, but not when none is positive, because the largest
+    algebraic ones are then the cluster at theta = 0 of K_sigma's null directions. Then the largest
+    |theta| are taken in growing sets (they converge, the cluster being smallest in magnitude): a
+    positive theta of a set is a true largest one once it exceeds the smallest |theta| of the set (every
+    theta outside it is smaller in magnitude). If no positive theta is found by the cap, ``_NoPositive``
+    names how far down in |theta| the search went.
+    """
     size = stiffness.shape[0]
     if size <= 96 or count >= size - 1:
         theta, vectors = linalg.eigh(minus_ksigma.toarray(), stiffness.toarray())
         order = np.argsort(theta)[::-1]
         return theta[order], vectors[:, order]
-    k = min(size - 1, count + 4)
-    theta, vectors = eigsh(minus_ksigma, k=k, M=stiffness, which="LA",
-                           v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
-    order = np.argsort(theta)[::-1]
-    return theta[order], vectors[:, order]
+    factor = splu(stiffness.tocsc())
+    minv = LinearOperator(stiffness.shape, matvec=factor.solve, dtype=float)
+    start = np.random.default_rng(0).standard_normal(size)
+    try:
+        theta, vectors = eigsh(minus_ksigma, k=min(size - 1, count + 4), M=stiffness, Minv=minv, which="LA",
+                               v0=start, maxiter=LA_ITERATIONS, **arpack_rng("eigsh"))
+        order = np.argsort(theta)[::-1]
+        return theta[order], vectors[:, order]
+    except ArpackNoConvergence:
+        pass
+    k = count + 4
+    while True:
+        k = min(k, size - 1)
+        theta, vectors = eigsh(minus_ksigma, k=k, M=stiffness, Minv=minv, which="LM", v0=start,
+                               **arpack_rng("eigsh"))
+        floor = float(np.min(np.abs(theta)))
+        order = np.argsort(theta)[::-1]
+        theta, vectors = theta[order], vectors[:, order]
+        trusted = theta > floor
+        if np.sum(trusted) >= count:
+            return theta, vectors
+        if k >= min(size - 1, LM_LIMIT):
+            if np.any(trusted):
+                return theta[trusted], vectors[:, trusted]
+            raise _NoPositive(f"no positive load factor: the prestress does not compress any mode (none among the "
+                              f"{k} largest |1/load factor|, down to {floor:.6g})")
+        k *= 4
 
 
 def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, traction=None,
@@ -191,7 +230,10 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
         raise ValueError("the prestress is zero: there is no buckling load")
     stiffness = _stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
     ksigma = _geometric_stiffness(mesh, sigma)[free][:, free]
-    theta, vectors = _largest_theta(-ksigma, stiffness, count)
+    try:
+        theta, vectors = _largest_theta(-ksigma, stiffness, count)
+    except _NoPositive as exc:
+        raise ValueError(str(exc)) from None
     # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off
     # leaves them as tiny theta of either sign, so theta within 1e-10 of the largest |theta| counts as zero.
     positive = int(np.sum(theta > ZERO_THETA * np.max(np.abs(theta))))
