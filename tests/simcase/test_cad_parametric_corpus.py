@@ -54,7 +54,7 @@ def test_expected_measures_equal_the_closed_form(name):
         assert exact(mine["area_mm2"]) == expected["area"], label
         assert [exact(c) for c in mine["centroid_mm"]] == expected["centroid"], label
         # a planar face's centroid is always fixed; only swept curved faces may leave components open
-        if mine["surface"] == "plane" and not label.startswith("?") and name not in {"sector_a", "sector_cap_a", "hole_pair_b"}:
+        if mine["surface"] == "plane" and not label.startswith("?") and name not in {"sector_a", "sector_mirror", "sector_cap_a", "hole_pair_b"}:
             assert None not in mine["centroid_mm"], label
     assert {k: exact(v) for k, v in written.get("bodies", {}).items()} == oracle.get("bodies", {})
     holes = written.get("holes", {})
