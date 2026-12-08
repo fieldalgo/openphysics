@@ -260,8 +260,22 @@ test('a sketch edit with an unknown key or a wrong type is refused, never droppe
  assert.ok(before.points.some(p=>p.id==='p8')&&!after.points.some(p=>p.id==='p8'));
  assert.ok(!after.constraints.some(r=>r.point==='p8'));
  assert.ok(before.constraints.some(r=>r.point==='p8'),'the fixture constrains p8, so its constraints are removed with it');
+ // an unknown key in the step stops at the step's key set, before editSketch
  assert.throws(()=>STEPS.documentStep({D,F,K:S},CORPUS,{},doc,{op:'edit_sketch',sketch:'sketch5',remove_points:['p6'],recolour:true}),
-  e=>e.code==='CAD_SCHEMA'&&e.params.key==='recolour');
+  /edit_sketch has no key "recolour"/);
+});
+
+test('every document step refuses a key it does not take',()=>{
+ const STEPS=require('./cad_parametric_steps.cjs');
+ assert.deepEqual([...STEPS.DOCUMENT_STEPS].sort(),Object.keys(STEPS.STEP_KEYS).sort(),'each step has its key set');
+ const doc=fixture('plate');
+ // a misspelled key is an error, not a step that does nothing
+ for(const step of [{op:'edit_feature',feature:'extrude2',sets:{depth:9}},{op:'unit_change',units:'in'},{op:'delete_feature',feature:'extrude2',force:true},
+  {op:'build_from_blank',fixture:'plate'},{op:'edit_dimensions',value:{'sketch1/width':9}}])
+  assert.throws(()=>STEPS.documentStep({D,F,K:S},CORPUS,{start:'plate'},doc,step),new RegExp(`${step.op} has no key`),step.op);
+ // every key the corpus writes is accepted
+ for(const c of CORPUS.cases)for(const step of c.steps??[])if(STEPS.DOCUMENT_STEPS.has(step.op))
+  for(const key of Object.keys(step))assert.ok(key==='op'||key==='note'||STEPS.STEP_KEYS[step.op].includes(key),`${c.id} ${step.op}.${key}`);
 });
 
 test('editing a sketch adds, removes and moves in one operation',()=>{
