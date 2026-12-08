@@ -186,7 +186,7 @@ function addFeatureForm(doc,sketch,{word,run,ops}){
  const hasCurves=(sketch.lines?.length||sketch.arcs?.length||sketch.circles?.length);
  const op=field(form,word('Feature','형상'),selectInput(hasCurves?['extrude','revolve']:['hole'],hasCurves?'extrude':'hole'));
  const operation=field(form,word('Operation','연산'),selectInput(['new','join','cut','intersect'],'new'));
- const body=field(form,word('Body','바디'),selectInput(bodies.length?bodies:['(new)'],bodies[0]??'(new)'));
+ const body=field(form,word('Body','바디'),selectInput(bodies,bodies[0]));
  const depth=field(form,word(`Depth (${doc.unit})`,`깊이 (${doc.unit})`),numberInput());
  const angle=field(form,word('Angle (°)','각도 (°)'),numberInput(360));
  const axis=field(form,word('Axis','축'),selectInput(['x','y',...(sketch.lines??[]).filter(l=>l.construction).map(l=>l.id)],'y'));
@@ -202,7 +202,10 @@ function addFeatureForm(doc,sketch,{word,run,ops}){
  op.onchange=operation.onchange=through.onchange=sync;sync();
  const go=document.createElement('button');go.textContent=word('Add feature','형상 추가');form.append(go);
  form.onsubmit=e=>{e.preventDefault();
-  const spec={op:op.value,sketch:sketch.id,operation:operation.value,body:body.value};
+  // a new extrusion or revolve names no body: the feature list allocates it from next_id
+  const spec={op:op.value,sketch:sketch.id};
+  if(op.value!=='hole')spec.operation=operation.value;
+  if(op.value==='hole'||operation.value!=='new')spec.body=body.value;
   if(op.value==='extrude')spec.depth=depth.valueAsNumber;
   if(op.value==='revolve')Object.assign(spec,{angle:angle.valueAsNumber,axis:axis.value});
   if(op.value==='hole')Object.assign(spec,{diameter:diameter.valueAsNumber,depth:through.checked?'through':depth.valueAsNumber});
