@@ -309,7 +309,9 @@ def slot(p):
 def revolve_rectangle(p):
     """Rectangle r1 <= x <= r2, 0 <= y <= H on XY, revolved about the sketch y axis (world +Y)
     counterclockwise by ``angle`` degrees (360, 180 or another angle). r1 = 0 touches the axis,
-    whose line sweeps no face. Lines: inner (x = r1), bottom (y = 0), outer (x = r2), top."""
+    whose line sweeps no face. Lines: inner (x = r1), bottom (y = 0), outer (x = r2), top.
+    ``sense`` -1 turns the other way (an axis directed along -Y, or a flipped revolve): every
+    centroid's z changes sign."""
     r1, r2, H, ang = (Fraction(p[k]) for k in ("r1", "r2", "height", "angle"))
     pre, names = p["prefix"], p["lines"]
     t = ang / 360  # fraction of a full turn
@@ -339,6 +341,10 @@ def revolve_rectangle(p):
         faces[f"{pre}/start"] = face("plane", (r2 - r1) * H, (mid, H / 2, 0))
         end = {Fraction(1, 2): (-mid, H / 2, 0), Fraction(1, 4): (0, H / 2, -mid)}.get(t, (None, H / 2, None))
         faces[f"{pre}/end"] = face("plane", (r2 - r1) * H, end)
+    if p.get("sense", 1) == -1:  # the turn runs the other way about +Y: mirror z
+        faces = {k: {**f, "centroid": [f["centroid"][0], f["centroid"][1],
+                                       None if f["centroid"][2] is None else -f["centroid"][2]]}
+                 for k, f in faces.items()}
     return solid(ring * H, faces)
 
 

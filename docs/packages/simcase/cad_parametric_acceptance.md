@@ -17,7 +17,7 @@ of the fixtures may change, but the expected volumes, areas, centroids, diagnost
 codes and condition outcomes do not.
 
 The corpus is [`tests/simcase/cad_parametric_cases.json`](../../../tests/simcase/cad_parametric_cases.json).
-It has 96 cases. Each case is either **wired** or **registered**:
+It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
@@ -31,7 +31,7 @@ It has 96 cases. Each case is either **wired** or **registered**:
   reader; the recompute path itself is track D's. A wired case that needs the native CAD worker is
   skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 86 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 90 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -123,6 +123,7 @@ equals the contract's version 4 → 5 rule as the oracle implements it.
 | `tube_b` | `tube` | 2400π | 4 | 2 cylinder, 2 plane |
 | `sector_a` | `tube_sector` | 250π | 6 | 2 cylinder, 4 plane |
 | `sector_b` | `tube_sector` | 500π | 6 | 2 cylinder, 4 plane |
+| `sector_mirror` | `sector_axis_down` | 250π | 6 | 2 cylinder, 4 plane |
 | `rcyl` | `revolved_cylinder` | 200π | 3 | 1 cylinder, 2 plane |
 | `torus_a` | `torus` | 1000π² | 1 | 1 torus |
 | `torus_b` | `torus` | 800π² | 1 | 1 torus |
@@ -213,6 +214,10 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | S5 | registered (A, B, C, D) | Slot of two arcs and two tangent lines, centres 20 apart, r 5, depth 4; 30 and r 4 | 800 + 100π → 960 + 64π mm³; 6 faces. |
 | S6 | registered (A, B, C, D) | Full revolve of a 5 × 8 rectangle at r 10–15 (tube); outer radius 20 | 1000π → 2400π mm³; 4 faces, no caps. |
 | S7 | registered (A, B, C, D) | Quarter revolve of the same rectangle, then 180 degrees | 250π → 500π mm³; 6 faces with planar caps. |
+| S7b | registered (A, B, C, D) | Quarter revolve about a construction line on the sketch y axis, drawn up | End cap at (0, 4, −12.5); 250π mm³, six faces; the axis line sweeps no face. |
+| S7c | registered (A, B, C, D) | The same axis line drawn down | End cap at (0, 4, +12.5); mirrored in z. |
+| S7d | registered (A, B, C, D) | Drawn up, flipped | End cap at (0, 4, +12.5). |
+| S7e | registered (A, B, C, D) | Drawn down, flipped | End cap at (0, 4, −12.5). |
 | S8 | registered (A, B, C, D) | Revolve of a rectangle touching the axis (cylinder) | 200π mm³; 3 faces; the axis line sweeps none. |
 | S9 | registered (A, B, C, D) | Torus: circle Ø10 at 20 from the axis; 25 and Ø8 | 1000π² → 800π² mm³; one face of 400π² mm². |
 | S10 | registered (A, B, C, D) | Join: Ø10 boss on a 20 × 20 × 10 box; boss depth 6 → 9 | 4000 + 150π → 4000 + 225π mm³; 8 faces. |
@@ -393,8 +398,8 @@ wired cases that need it (S0 and M0) are skipped.
 
 On 2026-12-08, at `main` `7ad1f87` plus this corpus, with a worker built by
 `tools/studio_cad/build.py` from SolidCraft `021f71592a29056834e713a49926b41980b15825`
-(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 96 tests, 2 pass, 0 fail,
-0 skipped and 94 todo. Without the worker it reported 2 skipped and 94 todo.
+(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 100 tests, 2 pass, 0 fail,
+0 skipped and 98 todo. Without the worker it reported 2 skipped and 98 todo.
 `test_cad_parametric_corpus.py` passed. In S0 the volumes were exact and the largest centroid
 deviation from the closed form was 3.6 × 10⁻¹⁵ mm. This is a snapshot of one run; check the CI
 logs of the exact commit for a current result.
