@@ -1008,6 +1008,8 @@ _FLOOR = 8.0
 #: the line search takes a full step whose energy change is within _FLOOR_ENERGY * eps * (sum of |terms|)
 #: only if the trial is itself within the rounding floor
 _FLOOR_ENERGY = 1.0
+#: an iterate the NEWTON_TOLERANCE criteria accept above the floor is followed by at most this many more
+_FLOOR_CONTINUE = 3
 
 
 def _floor_ratio(system, nonlinear, load, absK, free, A, state, residual):
@@ -1040,25 +1042,41 @@ def _newton(system, nonlinear, load, iteration_limit, record, start=None):
 
     At each iterate the Newton correction is computed; the iteration stops at the first iterate whose
     free residual is within the rounding floor (every |r_i| <= _FLOOR eps s_i, s_i the sum of the
-    absolute terms r_i adds up), or whose free residual (over the load scale) and correction (over the
-    largest |A|) are both at most NEWTON_TOLERANCE; that iterate is returned (the correction is not
-    applied). The floor stop does not look at the correction. ``start`` (tests only) replaces the
-    linear solve as the first iterate. ``_newton.last`` holds how the last call stopped."""
-    A = system.solve(load) if start is None else np.array(start, dtype=float)
+    absolute terms r_i adds up); that iterate is returned (the correction is not applied). The floor
+    stop does not look at the correction. An iterate whose free residual (over the load scale) and
+    correction (over the largest |A|) are both at most NEWTON_TOLERANCE but which is above the floor
+    is accepted only provisionally: up to _FLOOR_CONTINUE more iterates (not counted in
+    iteration_limit) are taken, and the first one within the floor is returned; if none is, or the
+    line search fails among them, the provisionally accepted iterate is returned with the history as
+    it was there. ``start`` (tests only) replaces the linear solve as the first iterate.
+    ``_newton.last`` holds how the last call stopped."""
+    A = np.array(system.solve(load) if start is None else start, dtype=float)
     free = np.setdiff1d(np.arange(len(A)), system.fixed)
     absK = abs(system.K)
     history, fraction, extended = [], 1.0, 0
+    accepted, continued, count = None, 0, 0
 
     def functional(A, state):
         return system.quadratic_energy(A) + nonlinear.energy(A, state) - float(load@A)
 
-    for count in range(1, iteration_limit + 1):
+    def finish(result, last):
+        _newton.last = last
+        return result
+
+    while True:
+        count += 1
+        if accepted is None and count > iteration_limit:
+            break
+        if accepted is not None:
+            continued += 1
         state = nonlinear.material(A)
         internal = system.K@A + nonlinear.force(A, state)
         residual = internal - load
         scale = max(np.max(absK@np.abs(A) + np.abs(load) + np.abs(internal - system.K@A)), np.finfo(float).tiny)
         relative = float(np.max(np.abs(residual[free]))/scale) if len(free) else 0.0
         if not np.isfinite(relative):
+            if accepted is not None:
+                return finish(*accepted)
             raise MagnetostaticsConvergenceError(f"nonfinite residual at iteration {count}", history,
                                                  magnetic_vector_potential=A)
         step = _free_solve(system.K + nonlinear.tangent(A, state), -residual, free)
@@ -1066,12 +1084,14 @@ def _newton(system, nonlinear, load, iteration_limit, record, start=None):
         current = functional(A, state)
         history.append(record(count, relative, update, fraction, current + float(load@A)))
         floor, largest = _floor_ratio(system, nonlinear, load, absK, free, A, state, residual)
-        reason = ("floor" if floor <= _FLOOR else
-                  "tolerance" if relative <= NEWTON_TOLERANCE and update <= NEWTON_TOLERANCE else None)
-        if reason:
-            _newton.last = dict(stop=reason, iterates=count, relative=relative, update=update, floor=floor,
-                                scale_ratio=largest/scale, extension=extended)
-            return A, tuple(history), state
+        last = dict(stop="floor", iterates=count, relative=relative, update=update, floor=floor,
+                    scale_ratio=largest/scale, extension=extended, continued=continued, floor_reached=True)
+        if floor <= _FLOOR:
+            return finish((A, tuple(history), state), last)
+        if accepted is None and relative <= NEWTON_TOLERANCE and update <= NEWTON_TOLERANCE:
+            accepted = ((A, tuple(history), state), dict(last, stop="tolerance", floor_reached=False))
+        if accepted is not None and continued >= _FLOOR_CONTINUE:
+            return finish(*accepted)
         slope = float(residual@step)
         fraction = 1.0
         for _ in range(_HALVINGS):
@@ -1087,6 +1107,8 @@ def _newton(system, nonlinear, load, iteration_limit, record, start=None):
                 break
             fraction *= 0.5
         else:
+            if accepted is not None:
+                return finish(*accepted)
             raise MagnetostaticsConvergenceError(
                 f"the line search found no decrease of the energy after {_HALVINGS} halvings at iteration "
                 f"{count}", history, magnetic_vector_potential=A)

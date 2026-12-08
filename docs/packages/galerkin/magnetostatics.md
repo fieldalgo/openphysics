@@ -202,7 +202,10 @@ free residual (over the load scale) and Newton correction (over the largest `|A|
 terms the residual adds up there (`sum_j |K0_ij||A_j|`, the element contributions of the nonlinear
 force, the load). This floor stop is a behaviour change: it does not look at the correction, which
 near the floor is rounding noise; the residual it accepts is also at most `1e-10` over the load scale
-(asserted). Near the floor the line search also takes a full step whose energy change is within
+(asserted). An iterate that meets the `1e-10` criteria while still above the floor is accepted only
+provisionally: up to 3 more Newton iterates (not counted in `iteration_limit`) are taken and the
+first one within the floor is returned; if none is, the provisionally accepted iterate is returned
+unchanged. Near the floor the line search also takes a full step whose energy change is within
 `eps` times the sum of the absolute terms of the energy, but only when that step lands within the
 rounding floor. The quadratic energy is summed element
 by element from the gradients: on strongly stretched cells the assembled form `A^T K A` loses
