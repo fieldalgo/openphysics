@@ -243,7 +243,9 @@ the identity holds on every connected component separately; without them the
 G and C terms are absent. The free residual must stay within 1e-10 of the
 absolute term scale (now including |H|·|u|, |shifted B| and |G|) and each
 component's imbalance within 1e-10 of the sum of its absolute storage, source,
-reaction, prescribed and convective rates, else the step raises.
+reaction, prescribed and convective rates plus the rounding floor of the sum, 4 eps times the
+component's sum of |M| |rate| + |K| |centered T| + |load| (with the convective and radiative terms;
+[steady 3D heat](thermal3d.md)), else the step raises.
 Positive reaction injects heat. H is the linear constant-capacity sensible
 content with a chosen zero at0K, not a universal absolute enthalpy model.
 V is a quadratic functional, **not stored heat**. For homogeneous zero

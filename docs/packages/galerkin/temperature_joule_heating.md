@@ -144,7 +144,8 @@ supplied/Joule/outward heat `inward_electric_power_per_depth`,
 power defects `electric_power_imbalance_per_depth` and
 `heat_rate_imbalance_per_depth` W/m (simcase's iteration columns).
 Existing subsolves retain their normalized 1e-10 residual and per-component
-current/heat and electric-power gates; the one-way transfer retains its 1e-10
+current/heat and electric-power gates (the heat balance with the rounding floor of its sum,
+[steady 2D heat](thermal_steady2d.md)); the one-way transfer retains its 1e-10
 power gates. These checks do not replace the nonlinear fixed-point tests.
 Arrays are owned snapshots. The evaluated-temperature array is read-only.
 Rates are per unit out-of-plane depth; multiply W/m by depth in m for W.

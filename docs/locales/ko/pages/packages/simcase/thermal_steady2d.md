@@ -103,7 +103,7 @@ W/m^2입니다. 요소 열유속은 요소 경계에서 불연속이며 절점 �
 값 `thermal_conductivity`, `minimum_temperature`, `maximum_temperature`,
 `generated_heat_rate_per_depth`, `outward_heat_rate_per_depth`,
 `heat_rate_imbalance_per_depth`, `relative_conservation_residual`, `relative_residual`이
-있습니다. `depth`를 주면 각 `*_per_depth` 값 뒤에 총량(`generated_heat_rate` 등, `깊이당 값 x
+있습니다. 수용된 실행의 `relative_conservation_residual`은 큰 메시에서 1e-10을 넘을 수 있습니다. 열수지가 그 합 자체의 반올림 바닥도 허용하기 때문입니다([정상 2D 열](../galerkin/thermal_steady2d.md#한계)). `depth`를 주면 각 `*_per_depth` 값 뒤에 총량(`generated_heat_rate` 등, `깊이당 값 x
 depth`)이 붙습니다. 숫자는 유한해야 합니다. `fields.npz`에는 스칼라 식별자와
 `metadata_json`이 있고 객체 배열은 없으며, `mesh_length_unit`은 없어졌습니다(좌표는 SI이고
 `field_units`가 그렇게 밝힙니다). 소비자는 `numpy.load(path, allow_pickle=False)`를 쓰고 배열을
