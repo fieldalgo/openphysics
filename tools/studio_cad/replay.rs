@@ -77,7 +77,9 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             ));
         }
     }
-    if !doc.conditions.is_empty() {
+    // A condition that names faces needs a solid; one left with unresolved items only (after its
+    // feature was deleted) does not, so the model stays editable and savable.
+    if doc.conditions.iter().any(|c| !c.faces.is_empty()) {
         require(
             doc.commands
                 .iter()
