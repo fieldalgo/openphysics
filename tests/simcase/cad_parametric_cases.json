@@ -5057,8 +5057,7 @@
   {
    "id": "R18",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A"],
+   "status": "wired",
    "title": "A boolean whose tools are empty, include its own body or repeat a body",
    "start": "two_boxes",
    "steps": [

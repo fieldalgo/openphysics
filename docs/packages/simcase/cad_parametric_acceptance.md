@@ -21,17 +21,17 @@ It has 96 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  9 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  10 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
-  (M0). Track A wired the feature list refusals R8–R10b and the version cases V2, V3 and V6, which
-  run the document operations and the reader without the worker. R8–R10b check that the document
-  and a Studio history are unchanged: the operation runs on the history's document and what it
-  returns is recorded, as in stage 2's history cases. Studio's own entry point for feature tree
-  edits and the selection are checked by R15 (track D). V6 checks the
-  session save and the reader; the recompute path itself is track D's. A wired case that needs the
-  native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
+  (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
+  which run the document operations and the reader without the worker. R8–R10b and R18 check that
+  the document and a Studio history are unchanged: the operation runs on the history's document and
+  what it returns is recorded, as in stage 2's history cases. Studio's own entry point for feature
+  tree edits and the selection are checked by R15 (track D). V6 checks the session save and the
+  reader; the recompute path itself is track D's. A wired case that needs the native CAD worker is
+  skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 87 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 86 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -277,7 +277,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R15 | registered (D) | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages. |
 | R16 | registered (A, C) | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
 | R17 | registered (A, C) | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
-| R18 | registered (A) | Boolean tools empty, its own body, or a repeated body | CAD_SCHEMA at /commands/4/tools, each. |
+| R18 | wired | Boolean tools empty, its own body, or a repeated body | CAD_SCHEMA at /commands/4/tools, each. |
 | R19 | registered (A, C) | Cut, intersect or Ø2 hole touching the plate only along a face or a line | CAD_BOOLEAN or CAD_HOLE apart, each; the plate stays. |
 | R20 | registered (A, C) | Join of a box touching the plate only along an edge | CAD_BOOLEAN disconnected. |
 
