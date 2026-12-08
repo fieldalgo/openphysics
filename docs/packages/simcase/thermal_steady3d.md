@@ -470,8 +470,9 @@ together. The physics of the terms is validated in galerkin; the checks here are
 
 - The Studio 3D heat route (`/api/model3d/run`) takes `radiation` and `natural_convection` and solves them:
   its balance values come from this summary and count both rates (relative residual 4.6e-14 and 4.9e-14 on a
-  three-layer card, 2026-12-07). Its values have no rows for the radiative and natural convective rates,
-  as they have none for `convection`; adding them is the first item of the next Studio step.
+  three-layer card, 2026-12-07). Its values give the totals `outward_convective_heat_rate`,
+  `outward_radiative_heat_rate` and `outward_natural_convective_heat_rate` (W), each only when the document
+  gives its key, as the 2D results do: one total per key, no rate per face name.
 - The heat rate of one fixed-temperature name carries the discretization error of the solution;
   only the total over the names is exact. On the unstructured meshes measured, a name that shares
   an edge with another was 2e-4 to 4e-3 off ([how large](#how-large)).
