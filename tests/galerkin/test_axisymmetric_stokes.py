@@ -95,19 +95,21 @@ def test_a2_axial_couette_convergence(record_property):
     assert rates[-1, 0] >= 2.7 and rates[-1, 1] >= 1.8, rates
 
 
-def _manufactured_errors(rho, mu=0.05):
-    u, g, p, force = ac.manufactured(rho, mu)
+A3_WALLS = ("right", "bottom")                         # velocity on r = 1 and z = 0; exact traction on z = 1 (revision 2)
+
+
+def _manufactured_errors(rho, mu=0.05, ladder=(8, 16, 32, 64), pressure_in_traction=True):
+    u, g, p, force, traction = ac.manufactured(rho, mu, pressure_in_traction)
     out = []
-    for n in (8, 16, 32, 64):
+    for n in ladder:
         mesh = ac.grid(1.0, 1.0, n, n)
-        walls = {t: u for t in ("right", "bottom", "top")}
+        common = dict(dynamic_viscosity=mu, prescribed_velocity={t: u for t in A3_WALLS}, traction={"top": traction},
+                      body_force_density=force, coordinate_system="axisymmetric")
         if rho == 0:
-            result = solve_stokes(mesh, dynamic_viscosity=mu, prescribed_velocity=walls, body_force_density=force,
-                                  coordinate_system="axisymmetric")
+            result = solve_stokes(mesh, **common)
         else:
-            result = solve_navier_stokes(mesh, mass_density=rho, dynamic_viscosity=mu, prescribed_velocity=walls,
-                                         body_force_density=force, coordinate_system="axisymmetric")
-        out.append(ac.errors(mesh, result.edges, result.velocity, result.pressure, u, g, p, True))
+            result = solve_navier_stokes(mesh, mass_density=rho, **common)
+        out.append(ac.errors(mesh, result.edges, result.velocity, result.pressure, u, g, p, False))
     return out
 
 
@@ -144,9 +146,9 @@ def test_a4_sphere_drag_convergence(record_property):
 # -- A5 Navier–Stokes -------------------------------------------------------------------------
 
 def _manufactured_problem(n, rho=1.0, mu=0.05):
-    u, _g, _p, force = ac.manufactured(rho, mu)
+    u, _g, _p, force, traction = ac.manufactured(rho, mu)
     return ns._solve(ac.grid(1.0, 1.0, n, n), mass_density=rho, dynamic_viscosity=mu,
-                     prescribed_velocity={t: u for t in ("right", "bottom", "top")}, body_force_density=force,
+                     prescribed_velocity={t: u for t in A3_WALLS}, traction={"top": traction}, body_force_density=force,
                      coordinate_system="axisymmetric")
 
 
@@ -166,8 +168,8 @@ def test_a5_newton_quadratic_convergence(monkeypatch, record_property):
     r_{k+1} <= 0.1 r_k and max K / min K <= 100 with K = r_{k+1} / r_k^2; fewer than two pairs is not judgeable."""
     monkeypatch.setattr(ns, "_PICARD_STEPS", 0)
     problem, u, pressure, multiplier, _reaction, history = _manufactured_problem(32)
-    start = ns._NavierStokes(problem.mesh, 1.0, 0.05, {t: ac.manufactured(1.0)[0] for t in ("right", "bottom", "top")},
-                             None, ac.manufactured(1.0)[3], True)
+    mf = ac.manufactured(1.0)
+    start = ns._NavierStokes(problem.mesh, 1.0, 0.05, {t: mf[0] for t in A3_WALLS}, {"top": mf[4]}, mf[3], True)
     u0, p0, m0, _ = start.solve()
     fixed = np.concatenate([start.fixed, start.fixed + start.n2, start.axis_radial])
     free = np.setdiff1d(np.arange(2 * start.n2), fixed)
@@ -187,12 +189,13 @@ def test_a5_newton_quadratic_convergence(monkeypatch, record_property):
 
 def _energy_setups():
     us, _g, _p = ac.stokes_sphere()
-    um, _gm, _pm, force = ac.manufactured(1.0, 0.05)
+    um, _gm, _pm, force, traction = ac.manufactured(1.0, 0.05)
     return [
         ("a1", ac.grid(R, L, 8, 16), dict(mass_density=0.0, dynamic_viscosity=MU,
                                           prescribed_velocity={t: _pipe_velocity for t in PIPE_TAGS})),
         ("a3", ac.grid(1.0, 1.0, 16, 16), dict(mass_density=1.0, dynamic_viscosity=0.05, body_force_density=force,
-                                               prescribed_velocity={t: um for t in ("right", "bottom", "top")})),
+                                               prescribed_velocity={t: um for t in A3_WALLS},
+                                               traction={"top": traction})),
         ("a4", ac.sphere_mesh(8, 16), dict(mass_density=0.0, dynamic_viscosity=1.0,
                                            prescribed_velocity={"sphere": (0.0, 0.0), "outer": us}))]
 
@@ -230,20 +233,22 @@ def test_injection_divergence_r_term_breaks_a1(monkeypatch):
 
 def test_injection_axis_condition_is_refused_or_breaks_a3(monkeypatch, record_property):
     monkeypatch.setattr(st, "_AXIS_CONDITION", False)
-    u, g, p, force = ac.manufactured(0.0, 0.05)
-    errors = []
     try:
-        for n in (8, 16):
-            mesh = ac.grid(1.0, 1.0, n, n)
-            result = solve_stokes(mesh, dynamic_viscosity=0.05, prescribed_velocity={t: u for t in ("right", "bottom", "top")},
-                                  body_force_density=force, coordinate_system="axisymmetric")
-            errors.append(ac.errors(mesh, result.edges, result.velocity, result.pressure, u, g, p, True))
-    except ValueError:
-        record_property("without_axis_condition", "refused")
+        errors = _manufactured_errors(0.0, ladder=(8, 16, 32))
+    except ValueError as refusal:
+        record_property("without_axis_condition", f"refused: {refusal}")
         return
     rates = _rates(errors)
     record_property("without_axis_condition", {"errors": errors, "rates": rates.tolist()})
     assert rates[-1, 0] < 2.7 or not np.all(np.isfinite(errors)), ("sensitivity insufficient", errors)
+
+
+@pytest.mark.slow
+def test_injection_pressure_in_the_traction_breaks_a3(record_property):
+    """Injection (iv), registered in revision 2: the test's traction data without -p n must break A3."""
+    rates = _rates(_manufactured_errors(0.0, pressure_in_traction=False))
+    record_property("without_pressure_in_traction", rates.tolist())
+    assert rates[-1, 2] < 1.8 or rates[-1, 0] < 2.7, ("sensitivity insufficient", rates)
 
 
 # -- refusals ---------------------------------------------------------------------------------

@@ -81,9 +81,11 @@ def couette(r_inner=0.5, r_outer=1.0, speed=1.0):
     return u, g, p
 
 
-def manufactured(rho=0.0, mu=0.05):
-    """A3: psi = r^2 (1 - r^2/2) sin(z + 0.3); (velocity, gradient, pressure, force) callables; the force is the
-    sympy-simplified, division-free form (checked before results against a 40-digit evaluation of the raw one)."""
+def manufactured(rho=0.0, mu=0.05, pressure_in_traction=True):
+    """A3: psi = r^2 (1 - r^2/2) sin(z + 0.3); (velocity, gradient, pressure, force, traction on z = 1) callables.
+    The force is the sympy-simplified, division-free form (checked before results against a 40-digit evaluation
+    of the raw one). The traction is sigma n = -p n + 2 mu eps(u) n with n = (0, 1):
+    (mu (d_z u_r + d_r u_z), -p + 2 mu d_z u_z); pressure_in_traction=False drops -p n (injection test (iv))."""
     import sympy as s
     r, z = s.symbols("r z", positive=True)
     psi = r ** 2 * (1 - r ** 2 / 2) * s.sin(z + s.Rational(3, 10))
@@ -103,7 +105,9 @@ def manufactured(rho=0.0, mu=0.05):
     g = [[lam(s.diff(ur, r)), lam(s.diff(ur, z))], [lam(s.diff(uz, r)), lam(s.diff(uz, z))]]
     grad = lambda R, Z: np.stack([np.stack([np.broadcast_to(f(R, Z), np.shape(R)) for f in row], -1)    # noqa: E731
                                   for row in g], -2)
-    return vec([ur, uz]), grad, (lambda R, Z: np.broadcast_to(lam(p)(R, Z), np.shape(R))), vec([fr, fz])
+    tz = -p * (1 if pressure_in_traction else 0) + 2 * mu_ * s.diff(uz, z)
+    traction = vec([mu_ * (s.diff(ur, z) + s.diff(uz, r)), tz])
+    return vec([ur, uz]), grad, (lambda R, Z: np.broadcast_to(lam(p)(R, Z), np.shape(R))), vec([fr, fz]), traction
 
 
 def _rule(k=10):
