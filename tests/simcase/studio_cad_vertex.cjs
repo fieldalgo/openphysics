@@ -100,21 +100,21 @@ test('the worker replays vertex edits fully constrained with the expected shape'
  const solved=D.solvedPoints(doc,r);
  // insert: same solid, the bottom side now two faces of 50 and 50 mm²
  const inserted=D.insertVertex(doc,'bottom',solved),ri=replay(inserted);
- assert.ok(ri.ok,ri.refused);assert.equal(ri.degrees_of_freedom,0);assert.equal(ri.measure.volume,1000);assert.equal(ri.measure.faces,7);
- const area=ref=>ri.face_table.find(f=>f.reference===ref).area_mm2;
+ assert.ok(ri.ok,ri.refused);assert.equal(Object.values(ri.sketches)[0].degrees_of_freedom,0);assert.equal(ri.bodies[0].measure.volume,1000);assert.equal(ri.bodies[0].measure.faces,7);
+ const area=ref=>ri.bodies[0].face_table.find(f=>f.reference===ref).area_mm2;
  assert.equal(area(side('bottom')),50);assert.equal(area(side(inserted.commands[0].lines[1].id)),50);
  assert.deepEqual(ri.points_mm[inserted.commands[0].points.at(-1).id],[10,0]);
  // remove c: the triangle a, b, d of 100 mm² and 500 mm³; its unresolved condition blocks meshing
  const removed=D.removeVertex(doc,'c',solved),rr=replay(removed);
- assert.ok(rr.ok,rr.refused);assert.equal(rr.measure.faces,5);
- assert.ok(Math.abs(rr.measure.volume-500)<=1e-9*500);
- const hyp=rr.face_table.find(f=>f.reference===side('right'));
+ assert.ok(rr.ok,rr.refused);assert.equal(rr.bodies[0].measure.faces,5);
+ assert.ok(Math.abs(rr.bodies[0].measure.volume-500)<=1e-9*500);
+ const hyp=rr.bodies[0].face_table.find(f=>f.reference===side('right'));
  assert.ok(Math.abs(hyp.area_mm2-5*Math.hypot(20,10))<=1e-9*hyp.area_mm2);
  const mesh=JSON.parse(spawnSync(WORKER,['--plc'],{input:JSON.stringify(removed),encoding:'utf8'}).stdout);
  assert.equal(mesh.code,'CAD_UNRESOLVED');
  // insert then remove the new vertex: the rectangle again
  const back=D.removeVertex(inserted,inserted.commands[0].points.at(-1).id,D.solvedPoints(inserted,ri)),rb=replay(back);
- assert.ok(rb.ok,rb.refused);assert.equal(rb.measure.volume,1000);assert.equal(rb.measure.faces,6);
+ assert.ok(rb.ok,rb.refused);assert.equal(rb.bodies[0].measure.volume,1000);assert.equal(rb.bodies[0].measure.faces,6);
  assert.deepEqual(rb.points_mm,r.points_mm);
  // a trapezoid side without a direction: the fixed vertex keeps the shape
  const trap=S.readCadDocument({format:'openphysics-cad',version:1,name:'T',unit:'mm',commands:[
@@ -123,5 +123,5 @@ test('the worker replays vertex edits fully constrained with the expected shape'
    constraints:['a','b','c','d'].map(point=>({id:'fix-'+point,kind:'fixed',point}))},
   {op:'extrude',id:'e',sketch:'s',body:'B',depth:2}]});
  const rt=replay(trap),rt2=replay(D.insertVertex(trap,'bc',D.solvedPoints(trap,rt)));
- assert.ok(rt2.ok,rt2.refused);assert.equal(rt2.degrees_of_freedom,0);assert.ok(Math.abs(rt2.measure.volume-rt.measure.volume)<=1e-12*rt.measure.volume);
+ assert.ok(rt2.ok,rt2.refused);assert.equal(Object.values(rt2.sketches)[0].degrees_of_freedom,0);assert.ok(Math.abs(rt2.bodies[0].measure.volume-rt.bodies[0].measure.volume)<=1e-12*rt.bodies[0].measure.volume);
 });

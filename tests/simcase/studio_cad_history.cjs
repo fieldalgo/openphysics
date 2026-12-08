@@ -155,7 +155,7 @@ test('a face drag is one history entry recorded on release; Esc records nothing'
  const {cadPull}=await import(root+'workspace-cad-drag.mjs');
  const start=D.setCadTemperature(D.setCadTemperature(D.rectangleDocument(),END,320),BOTTOM,300);
  const h=new M.Model3dHistory(start,undefined,C.OPEN_LABEL);
- const reply={face_table:[{reference:END}],depth_mm:5,outline_mm:[[0,0],[20,0],[20,10],[0,10]]};
+ const reply={bodies:[{id:'body1',face_table:[{reference:END}]}],points_mm:{a:[0,0],b:[20,0],c:[20,10],d:[0,10]}};
  const context=()=>({document:start,reply,word:en=>en,drafts:new Map()});
  const finished=[];
  // a canvas and viewer stand-in that bindProjectedPull drives with pointer and key events

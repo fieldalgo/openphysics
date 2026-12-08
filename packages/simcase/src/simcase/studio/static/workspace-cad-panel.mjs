@@ -85,7 +85,7 @@ export function createCadPanel(){
   }
   if(reply && extrude){
    const metrics=document.createElement('p');metrics.id='cad-measure';
-   const m=reply.measure;
+   const m={faces:reply.bodies.reduce((n,b)=>n+b.measure.faces,0),volume:reply.bodies.reduce((v,b)=>v+b.measure.volume,0)};
    metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
    host.append(metrics);
    const surface=mesh.render(inspector,ctx,doc,drafts,word);
@@ -103,7 +103,7 @@ export function createCadPanel(){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
-   if(!surface&&reply.outline_mm){
+   if(!surface&&reply.bodies?.length===1){
     const toggle=document.createElement('button');toggle.type='button';toggle.id='cad-pull-mode';
     toggle.textContent=word('Push/pull face','면 밀기/당기기');toggle.setAttribute('aria-pressed',String(pullEnabled));
     toggle.onclick=()=>{pullEnabled=!pullEnabled;ctx.render();};host.insertBefore(toggle,canvas);

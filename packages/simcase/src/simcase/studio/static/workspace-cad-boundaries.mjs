@@ -44,7 +44,7 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
 
  const section=document.createElement('section');section.id='cad-boundaries';inspector.append(section);
  const dimForm=inspector.querySelector('.cad-dimensions');
- const choices=new Map(reply.face_table.filter(f=>f.reference).map(f=>[f.reference,f]));
+ const choices=new Map(reply.bodies.flatMap(b=>b.face_table).filter(f=>f.reference).map(f=>[f.reference,f]));
  const label=ref=>faceLabel(ref,word);
  let note='';
  const run=(change)=>{

@@ -49,13 +49,15 @@ const near=(a,b,rel)=>Math.abs(a-b)<=rel*Math.max(1,Math.abs(b));
 function checkGeometry(doc,name){
  const expected=CORPUS.measures[name],reply=replay(doc);
  assert.ok(reply.ok,reply.refused);
+ // Protocol 4: every body's faces, and the volume of all bodies together.
+ const table=reply.bodies.flatMap(b=>b.face_table),volume=reply.bodies.reduce((v,b)=>v+b.measure.volume,0);
  const faces=Object.entries(expected.faces),planar=faces.every(([,f])=>f.surface==='plane');
  const rel=planar?TOL.planar_area_rel:TOL.curved_area_rel,abs=planar?TOL.planar_centroid_abs_mm:TOL.curved_centroid_abs_mm;
- assert.ok(near(reply.measure.volume,value(expected.volume_mm3),planar?TOL.planar_volume_rel:TOL.curved_volume_rel),
-  `${name} volume ${reply.measure.volume} vs ${expected.volume_mm3}`);
- assert.equal(reply.face_table.length,faces.length,`${name} face count`);
+ assert.ok(near(volume,value(expected.volume_mm3),planar?TOL.planar_volume_rel:TOL.curved_volume_rel),
+  `${name} volume ${volume} vs ${expected.volume_mm3}`);
+ assert.equal(table.length,faces.length,`${name} face count`);
  const used=new Set();
- for(const f of reply.face_table){
+ for(const f of table){
   const hits=faces.filter(([,e])=>near(f.area_mm2,value(e.area_mm2),rel)
    &&e.centroid_mm.every((c,i)=>c===null||Math.abs(f.centroid_mm[i]-value(c))<=abs));
   assert.equal(hits.length,1,`${name}: face ${f.reference} (${f.area_mm2} mm² at ${f.centroid_mm}) matches ${hits.length} expected faces`);

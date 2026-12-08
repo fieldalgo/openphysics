@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Change records and protocol 3 face sources (CAD document contract, sections 5 and 6).
+// Change records and worker face sources (CAD document contract v4 sections 5 and 6, v5 section 7).
 // The first group needs no worker. The second runs the real SolidCore worker and is
 // skipped when OPENPHYSICS_CAD_WORKER is unset; a skip is not a pass.
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -117,7 +117,7 @@ function replay(doc,args=[]){
 const near=(a,b)=>a.every((x,i)=>Math.abs(x-b[i])<=1e-9);
 /** The face carrying `reference`, checked to be at the expected centroid and area. */
 function face(reply,reference,centroid,area){
- const found=reply.face_table.filter(f=>f.reference===reference);
+ const found=reply.bodies[0].face_table.filter(f=>f.reference===reference);
  assert.equal(found.length,1,reference);
  assert.ok(near(found[0].centroid_mm,centroid),`${reference} at ${found[0].centroid_mm}`);
  if(area!==undefined)assert.ok(Math.abs(found[0].area_mm2-area)<=1e-9*area,`${reference} area ${found[0].area_mm2}`);
@@ -127,9 +127,9 @@ function face(reply,reference,centroid,area){
 test('protocol 3 derives each reference from the one source its face alone carries',{skip:!worker},async()=>{
  const {rectangleDocument}=await load();
  const reply=replay(rectangleDocument());
- assert.equal(reply.ok,true);assert.equal(reply.protocol,3);
+ assert.equal(reply.ok,true);assert.equal(reply.protocol,4);
  assert.deepEqual(reply.unresolved_sources,[]);
- assert.deepEqual(Object.fromEntries(reply.face_table.map(f=>[f.reference,f.sources])),{
+ assert.deepEqual(Object.fromEntries(reply.bodies[0].face_table.map(f=>[f.reference,f.sources])),{
   [P+'start']:['extrude1/cap/start'],[P+'end']:['extrude1/cap/end'],
   [P+'side/bottom']:['sketch1/line/bottom'],[P+'side/right']:['sketch1/line/right'],
   [P+'side/top']:['sketch1/line/top'],[P+'side/left']:['sketch1/line/left']});
@@ -147,13 +147,13 @@ test('dimension edits that renumber kernel faces keep every reference on its fac
  rotated.commands[0].lines.push(rotated.commands[0].lines.shift());
  const narrow=editCad(rotated,[['width',5]],5);
  const before=replay(base),after=replay(narrow);
- const index=(reply,r)=>reply.face_table.find(f=>f.reference===r).index;
+ const index=(reply,r)=>reply.bodies[0].face_table.find(f=>f.reference===r).index;
  const sides=['bottom','right','top','left'].map(l=>P+'side/'+l);
  const renumbered=sides.filter(r=>index(before,r)!==index(after,r));
  assert.ok(renumbered.length>0,'the kernel kept every face index; this case no longer tests renumbering');
  face(after,P+'side/bottom',[2.5,0,2.5],25);face(after,P+'side/right',[5,5,2.5],50);
  face(after,P+'side/top',[2.5,10,2.5],25);face(after,P+'side/left',[0,5,2.5],50);
- assert.deepEqual(changeRecord(base,narrow,{beforeTable:before.face_table,afterTable:after.face_table}),[]);
+ assert.deepEqual(changeRecord(base,narrow,{beforeTable:before.bodies[0].face_table,afterTable:after.bodies[0].face_table}),[]);
  console.log(`# renumbered kernel faces: ${renumbered.map(r=>`${r.split('/').at(-1)} ${index(before,r)}→${index(after,r)}`).join(', ')}`);
 });
 
@@ -169,25 +169,25 @@ test('real-kernel split, merge, vertex insertion and removal agree with the docu
   const ra=replay(a),rb=replay(b);
   assert.equal(ra.ok&&rb.ok,true,name);
   assert.deepEqual(rb.unresolved_sources,[],name);
-  const byIds=changeRecord(a,b),withTables=changeRecord(a,b,{beforeTable:ra.face_table,afterTable:rb.face_table});
+  const byIds=changeRecord(a,b),withTables=changeRecord(a,b,{beforeTable:ra.bodies[0].face_table,afterTable:rb.bodies[0].face_table});
   assert.deepEqual(withTables,byIds,name);
   // Every parent and child of the record is a real face of its replay.
   for(const {from,to} of byIds){
-   for(const r of from)assert.ok(ra.face_table.some(f=>f.reference===r),`${name}: ${r}`);
-   for(const r of to)assert.ok(rb.face_table.some(f=>f.reference===r),`${name}: ${r}`);
+   for(const r of from)assert.ok(ra.bodies[0].face_table.some(f=>f.reference===r),`${name}: ${r}`);
+   for(const r of to)assert.ok(rb.bodies[0].face_table.some(f=>f.reference===r),`${name}: ${r}`);
   }
  }
  const inserted=replay(insertVertex(base,8));
- assert.equal(inserted.measure.faces,7);assert.equal(inserted.measure.volume,1000);
+ assert.equal(inserted.bodies[0].measure.faces,7);assert.equal(inserted.bodies[0].measure.volume,1000);
  face(inserted,P+'side/bottom',[4,0,2.5],40);face(inserted,P+'side/l6',[14,0,2.5],60);
  const removed=replay(removeVertex(base));
- assert.equal(removed.measure.faces,5);assert.ok(Math.abs(removed.measure.volume-500)<=1e-9*500);
+ assert.equal(removed.bodies[0].measure.faces,5);assert.ok(Math.abs(removed.bodies[0].measure.volume-500)<=1e-9*500);
  face(removed,P+'side/l5',[10,5,2.5],Math.hypot(20,10)*5);
  // Reversed winding: the child named by the record sits where the old child was.
  const split=withSplit(base,'bottom',['part1','part2']),rev=reverseLine(split,'bottom');
  const [r1,r2]=[replay(split),replay(rev)];
  for(const {from:[old],to:[now]} of changeRecord(split,rev)){
-  const c=r1.face_table.find(f=>f.reference===old).centroid_mm;
+  const c=r1.bodies[0].face_table.find(f=>f.reference===old).centroid_mm;
   face(r2,now,c,50);
  }
  face(r2,P+'side/part1',[15,0,2.5],50);
@@ -220,7 +220,8 @@ test('kernel and reference errors carry stable codes',{skip:!worker},async()=>{
   [[300,[],[{face:P+'side/bottom',reason:'split',candidates:[P+'side/part1',P+'side/part2']}]]]);
  assert.deepEqual(replay(pending,['--plc']).code,'CAD_UNRESOLVED');
  const mesh=replay(base,['--plc']);
- assert.equal(mesh.protocol,3);assert.deepEqual(mesh.unresolved_sources,[]);
+ assert.equal(mesh.protocol,4);assert.deepEqual(mesh.unresolved_sources,[]);
+ assert.deepEqual(mesh.plc.tags,mesh.bodies[0].face_table.map(f=>f.reference));
 });
 
 // ---- Version 5 features and protocol 4 face tables (contract version 5, sections 7 and 9) ----

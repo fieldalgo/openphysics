@@ -104,7 +104,7 @@ def test_split_identifies_the_half_at_the_authored_start(native, reverse, expect
     doc["commands"].append(dict(op="split_side", line="edge0", children=["halfA", "halfB"]))
     reply = TestClient(app).post("/api/model3d/cad/replay", json={"doc": doc}).json()
     assert reply["ok"], reply
-    faces = {f["reference"]: f for f in reply["face_table"]}
+    faces = {f["reference"]: f for b in reply["bodies"] for f in b["face_table"]}
     for name, x in zip(["halfA", "halfB"], expected_x):
         half = faces["plate/pad/profile/side/" + name]
         assert half["centroid_mm"] == pytest.approx([x, 3, 2.5])

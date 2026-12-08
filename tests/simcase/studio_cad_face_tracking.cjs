@@ -124,10 +124,10 @@ function apply(doc,step,ctx){
   case 'unit_round_trips':{
    const same=(mine,ref,what)=>{
     assert.ok(mine.ok&&ref.ok,what);const close=(a,b,w)=>assert.ok(Math.abs(a-b)<=TOL.unit_change_rel*Math.max(1,Math.abs(b)),`${what} ${w}: ${a} vs ${b}`);
-    close(mine.measure.volume,ref.measure.volume,'volume');
-    assert.deepEqual(mine.face_table.map(f=>[f.reference,f.kelvin]),ref.face_table.map(f=>[f.reference,f.kelvin]),what);
-    mine.face_table.forEach((f,i)=>{close(f.area_mm2,ref.face_table[i].area_mm2,'area');f.centroid_mm.forEach((c,k)=>close(c,ref.face_table[i].centroid_mm[k],'centroid'));});
-    const a=mine.mesh.vertices_mm.flat(),b=ref.mesh.vertices_mm.flat();assert.equal(a.length,b.length,what);
+    close(mine.bodies[0].measure.volume,ref.bodies[0].measure.volume,'volume');
+    assert.deepEqual(mine.bodies[0].face_table.map(f=>[f.reference,f.kelvin]),ref.bodies[0].face_table.map(f=>[f.reference,f.kelvin]),what);
+    mine.bodies[0].face_table.forEach((f,i)=>{close(f.area_mm2,ref.bodies[0].face_table[i].area_mm2,'area');f.centroid_mm.forEach((c,k)=>close(c,ref.bodies[0].face_table[i].centroid_mm[k],'centroid'));});
+    const a=mine.bodies[0].mesh.vertices_mm.flat(),b=ref.bodies[0].mesh.vertices_mm.flat();assert.equal(a.length,b.length,what);
     a.forEach((v,i)=>close(v,b[i],'vertex'));
    };
    for(const a of step.units){
@@ -158,13 +158,13 @@ function apply(doc,step,ctx){
      :{YZ:{o:[0,0,0],x:[0,1,0],n:[1,0,0]},ZX:{o:[0,0,0],x:[0,0,1],n:[0,1,0]}}[plane];
     const y=[frame.n[1]*frame.x[2]-frame.n[2]*frame.x[1],frame.n[2]*frame.x[0]-frame.n[0]*frame.x[2],frame.n[0]*frame.x[1]-frame.n[1]*frame.x[0]];
     const map=([u,v,w])=>[0,1,2].map(i=>frame.o[i]+u*frame.x[i]+v*y[i]+w*frame.n[i]);
-    const {min,max}=good.measure.bbox,corners=[];
+    const {min,max}=good.bodies[0].measure.bbox,corners=[];
     for(const u of [min[0],max[0]])for(const v of [min[1],max[1]])for(const w of [min[2],max[2]])corners.push(map([u,v,w]));
     const r=replay(d);assert.ok(r.ok,`${name}: ${r.refused}`);
-    assert.ok(Math.abs(r.measure.volume-good.measure.volume)<=1e-9*good.measure.volume,`${name} volume ${r.measure.volume}`);
+    assert.ok(Math.abs(r.bodies[0].measure.volume-good.bodies[0].measure.volume)<=1e-9*good.bodies[0].measure.volume,`${name} volume ${r.bodies[0].measure.volume}`);
     for(const i of [0,1,2]){
-     assert.ok(Math.abs(r.measure.bbox.min[i]-Math.min(...corners.map(c=>c[i])))<=1e-9,`${name} bbox min ${r.measure.bbox.min}`);
-     assert.ok(Math.abs(r.measure.bbox.max[i]-Math.max(...corners.map(c=>c[i])))<=1e-9,`${name} bbox max ${r.measure.bbox.max}`);
+     assert.ok(Math.abs(r.bodies[0].measure.bbox.min[i]-Math.min(...corners.map(c=>c[i])))<=1e-9,`${name} bbox min ${r.bodies[0].measure.bbox.min}`);
+     assert.ok(Math.abs(r.bodies[0].measure.bbox.max[i]-Math.max(...corners.map(c=>c[i])))<=1e-9,`${name} bbox max ${r.bodies[0].measure.bbox.max}`);
     }
     assert.deepEqual(replay(doc),good,'the last valid model is kept');
     ctx.planesChecked=(ctx.planesChecked??0)+1;
@@ -258,7 +258,7 @@ async function historyRun(c,start){
 async function dragCase(c,start){
  const history=new H.Model3dHistory(start,undefined,C.OPEN_LABEL),ref=reference(start,'end');let reply=replay(start);
  // the display faces as cad_replay.py builds them from the worker's table: face i has id i
- const faces=()=>reply.face_table.map((f,i)=>({id:i,names:f.reference?[f.reference]:[]}));
+ const faces=()=>reply.bodies[0].face_table.map((f,i)=>({id:i,names:f.reference?[f.reference]:[]}));
  const index=()=>{const i=faces().findIndex(f=>f.names[0]===ref);assert.ok(i>=0,'the end face is not in the face table');return i;};
  const canvas=new EventTarget();let captured=null;
  Object.assign(canvas,{hasPointerCapture:id=>captured===id,setPointerCapture:id=>{captured=id;},releasePointerCapture:()=>{captured=null;},
@@ -273,7 +273,8 @@ async function dragCase(c,start){
  const fire=(type,props={})=>{const e=new Event(type);Object.assign(e,{pointerId:1,button:0,isPrimary:true,shiftKey:false,clientX:0,clientY:0},props);canvas.dispatchEvent(e);};
  for(const step of c.steps){
   assert.equal(step.op,'drag_face');assert.equal(step.face,'end');
-  const pixels=Math.round(step.to_mm*10-reply.depth_mm*10);
+  const extrude=JSON.parse(history.text).commands.find(x=>x.op==='extrude');
+  const pixels=Math.round(step.to_mm*10-extrude.depth*10);
   fire('pointerdown');for(let i=1;i<=pixels;i++)fire('pointermove',{clientY:-i});
   assert.ok(previews.at(-1),'no preview during the drag');
   if(step.escape){fire('keydown',{key:'Escape'});assert.equal(previews.at(-1),null,'Esc left the preview');}
@@ -401,13 +402,13 @@ function labelOf(face,faces){
 function geometricState(doc,expect){
  const reply=replay(doc);assert.ok(reply.ok,reply.refused);
  const faces=CORPUS.faces[expect.geometry];assert.ok(faces,'no faces for '+expect.geometry);
- const byRef=new Map(reply.face_table.map(f=>[f.reference,f]));
- const labels=reply.face_table.map(f=>labelOf(f,faces));
+ const byRef=new Map(reply.bodies[0].face_table.map(f=>[f.reference,f]));
+ const labels=reply.bodies[0].face_table.map(f=>labelOf(f,faces));
  assert.equal(new Set(labels).size,labels.length,'two kernel faces have the same expected face');
- const conditions=Object.fromEntries(reply.face_table.filter(f=>f.kelvin!==null).map(f=>[labelOf(f,faces),f.kelvin]));
+ const conditions=Object.fromEntries(reply.bodies[0].face_table.filter(f=>f.kelvin!==null).map(f=>[labelOf(f,faces),f.kelvin]));
  const pending=items(doc).pending.map(p=>({kelvin:p.kelvin,reason:p.reason,
   candidates:p.candidates.map(r=>{assert.ok(byRef.has(r),'candidate '+r+' is not a face');return labelOf(byRef.get(r),faces);}).sort()}));
- return {reply,faces:reply.face_table.length,volume:reply.measure.volume,conditions,pending};
+ return {reply,faces:reply.bodies[0].face_table.length,volume:reply.bodies[0].measure.volume,conditions,pending};
 }
 
 const sortPending=list=>list.map(p=>({...p,candidates:[...p.candidates].sort()}))
@@ -493,7 +494,7 @@ for(const c of CORPUS.cases){
    const state=matches(doc,expect);
    if(expect.same_replay_as_start)assert.deepEqual(state.reply,replay(start));
    if(expect.compare_with_fixture){
-    const other=replay(fixture(expect.compare_with_fixture)).face_table,mine=state.reply.face_table;
+    const other=replay(fixture(expect.compare_with_fixture)).bodies[0].face_table,mine=state.reply.bodies[0].face_table;
     assert.equal(mine.length,other.length);
     for(const f of mine){
      const g=other.find(o=>o.reference===f.reference);assert.ok(g,f.reference);

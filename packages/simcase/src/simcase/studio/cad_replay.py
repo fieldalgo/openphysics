@@ -13,7 +13,7 @@ import numpy as np
 from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 3
+PROTOCOL = 4
 MAX_BYTES = 128 * 1024
 DOCUMENT_VERSION = 5  # docs/packages/simcase/cad_document_v5.md
 _slots = threading.BoundedSemaphore(2)
@@ -23,38 +23,51 @@ def _packed(values, dtype):
     return base64.b64encode(np.asarray(values, dtype=dtype).tobytes()).decode("ascii")
 
 
+def faces_of(result):
+    """Every face of a protocol 4 reply in body order, each with the ID of its body.
+
+    Display face IDs follow this order (cad_document_v5.md section 7)."""
+    return [dict(face, body=body["id"]) for body in result["bodies"] for face in body["face_table"]]
+
+
 def _display(result):
-    mesh = result.pop("mesh")
-    body = result["body"]
-    box = result["measure"]["bbox"]
-    lo, hi = (np.asarray(box[key]) / 1000 for key in ("min", "max"))
+    bodies = result["bodies"]
+    lo = np.min([np.asarray(b["measure"]["bbox"]["min"]) for b in bodies], axis=0) / 1000
+    hi = np.max([np.asarray(b["measure"]["bbox"]["max"]) for b in bodies], axis=0) / 1000
     origin = (lo + hi) / 2
-    xyz = np.asarray(mesh["vertices_mm"]) / 1000 - origin
-    owners = np.asarray(mesh["owners"])
-    order = np.argsort(owners, kind="stable")
-    indices = np.asarray(mesh["triangles"])[order]
-    faces, first = [], 0
-    table = result["face_table"]
-    if len(table) != result["measure"]["faces"] or any(f["index"] != i for i, f in enumerate(table)):
-        raise ValueError("Incomplete CAD boundary table")
-    if len(owners) != len(mesh["triangles"]) or np.any(owners < 0) or np.any(owners >= len(table)):
-        raise ValueError("Invalid display triangle owner")
-    for i, count in enumerate(np.bincount(owners, minlength=len(table))):
-        reference = table[i]["reference"]
-        faces.append(dict(id=i, axis=None, first_triangle=first, triangle_count=int(count),
-                          minus=[body], plus=[], names=[reference] if reference else []))
-        first += int(count)
-    edges, owners_of_edges = [], []
-    for line, adjacent in zip(mesh["edges_mm"], mesh["edge_faces"]):
-        for p, q in zip(line, line[1:]):
-            edges.extend((p, q))
-            owners_of_edges.append(adjacent[0] if adjacent else 0)
+    faces, positions, indices, triangle_faces, edges, edge_owners = [], [], [], [], [], []
+    first = offset = base = 0
+    for body in bodies:
+        mesh = body.pop("mesh")
+        table = body["face_table"]
+        if len(table) != body["measure"]["faces"] or any(f["index"] != i for i, f in enumerate(table)):
+            raise ValueError("Incomplete CAD boundary table")
+        owners = np.asarray(mesh["owners"])
+        if len(owners) != len(mesh["triangles"]) or np.any(owners < 0) or np.any(owners >= len(table)):
+            raise ValueError("Invalid display triangle owner")
+        order = np.argsort(owners, kind="stable")
+        xyz = np.asarray(mesh["vertices_mm"], dtype=float).reshape(-1, 3) / 1000 - origin
+        positions.append(xyz)
+        indices.append(np.asarray(mesh["triangles"]).reshape(-1, 3)[order] + offset)
+        triangle_faces.append(owners[order] + base)
+        for i, count in enumerate(np.bincount(owners, minlength=len(table))):
+            reference = table[i]["reference"]
+            faces.append(dict(id=base + i, axis=None, first_triangle=first, triangle_count=int(count),
+                              minus=[body["id"]], plus=[], names=[reference] if reference else []))
+            first += int(count)
+        for line, adjacent in zip(mesh["edges_mm"], mesh["edge_faces"]):
+            for p, q in zip(line, line[1:]):
+                edges.extend((p, q))
+                edge_owners.append(base + (adjacent[0] if adjacent else 0))
+        offset += len(xyz)
+        base += len(table)
     return dict(unit="mm", metres_per_unit=0.001, origin_m=origin.tolist(),
-                half_extent_m=((hi-lo)/2).tolist(), regions=[dict(name=body, void=False)],
-                faces=faces, positions=_packed(xyz, "<f4"), indices=_packed(indices, "<u4"),
-                triangle_faces=_packed(owners[order], "<u4"),
+                half_extent_m=((hi-lo)/2).tolist(), regions=[dict(name=b["id"], void=False) for b in bodies],
+                faces=faces, positions=_packed(np.concatenate(positions), "<f4"),
+                indices=_packed(np.concatenate(indices), "<u4"),
+                triangle_faces=_packed(np.concatenate(triangle_faces), "<u4"),
                 edges=_packed(np.asarray(edges).reshape(-1, 3)/1000-origin, "<f4"),
-                edge_faces=_packed(owners_of_edges, "<u4"))
+                edge_faces=_packed(edge_owners, "<u4"))
 
 
 def conditions(doc):
@@ -82,8 +95,9 @@ def check_document(doc):
 
 
 def _check_sources(result):
-    """Protocol 3: each reference is derived from the one source its face alone carries."""
-    table, unresolved = result["face_table"], result["unresolved_sources"]
+    """Protocol 3 and 4: each reference is derived from the one source its face alone carries,
+    over the faces of every body."""
+    table, unresolved = faces_of(result), result["unresolved_sources"]
     if not (isinstance(unresolved, list) and all(isinstance(s, str) for s in unresolved)):
         raise ValueError("Invalid unresolved CAD sources")
     carried = {}
