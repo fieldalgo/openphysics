@@ -274,7 +274,7 @@ h_ref입니다. 온도는 galerkin의 Newton 반복으로 비선형 수지를 �
 같은 이름의 (N,) NPZ 배열을 담습니다. 두 열률은 `outward_heat_rate_per_depth`, 불균형, 정규화 결손에 모두
 들어갑니다. 키가 없는 문서는 v3나 v4 그대로입니다. Studio 열 경로는 이런 문서를 실행하고 결과를 payload 형식
 `studio-thermal-steady-v3`(평면 영역은 `studio-thermal-steady-regions-v3`)로 보내며, 비어 있지 않은 키의 열률 배열을
-담습니다. 페이지는 그 배열을 검사하지만 아직 그리지 않습니다([Studio의 정상 열](thermal_studio.md)). 빈 객체는 키가
+담습니다. 페이지는 각 배열을 경계 절점에 그립니다([Studio의 정상 열](thermal_studio.md)). 빈 객체는 키가
 없는 것과 같습니다.
 `export_fields`는 배치를 이름을 밝혀 거부합니다: `layout '<layout>' holds radiation and natural convection heat
 rates; its VTU export is not supported yet: read them from fields.npz`.

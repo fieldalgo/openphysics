@@ -289,7 +289,7 @@ On this route, a nonempty key gives `thermal.steady2d-result-v5` and layout
 the same names. Both rates count in `outward_heat_rate_per_depth`, the imbalance and the normalized defect.
 Documents without the keys keep v3 or v4 unchanged. Studio's heat routes run such a document and send the
 result in the payload format `studio-thermal-steady-v3` (planar regions: `studio-thermal-steady-regions-v3`),
-with the rate arrays of the nonempty keys; the page checks them but does not draw them yet
+with the rate arrays of the nonempty keys; the page draws each on the boundary nodes
 ([steady heat in Studio](thermal_studio.md)). An empty object is the same as no key. `export_fields` refuses the layout by name:
 `layout '<layout>' holds radiation and natural convection heat rates; its VTU export is not supported yet:
 read them from fields.npz`.
