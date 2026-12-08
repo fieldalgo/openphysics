@@ -236,7 +236,10 @@ creates no faces of its own. Version 1–4 references are version 5 references w
 A face keeps its sources through later features by the kernel's exact face history: a face kept,
 or trimmed differently (`Modified`), keeps its sources; a face merged from several faces lists all of
 their sources; a face made new by an operation has none. A `join` or `union` merges coplanar faces
-that meet along an edge into one face, which lists the sources of both. A face split into pieces gives each piece the
+that meet along an edge into one face, which lists the sources of both. `cut` and `intersect` do
+not merge: a face that lies on coincident faces of both operands, such as the cap of an intersection
+of two boxes of equal height, is `Modified` from one operand's face as the kernel reports it (the
+operand named in `body`), lists that one source and has a reference. A face split into pieces gives each piece the
 same source. Where the kernel reports no exact history for a step, the worker refuses the feature with
 `CAD_WORKER` and `params.reason` `history`; it never falls back to a guess by position or by
 sampling. If this blocks a registered acceptance case, a fallback is decided by an amendment of this
