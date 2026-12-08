@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  20 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  24 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
@@ -31,10 +31,11 @@ It has 100 cases. Each case is either **wired** or **registered**:
   reader; the recompute path itself is track D's. Track B wired the sketch diagnostics G1–G5 and
   their save and reopen (V7), which replay their fixture in the worker, and the plates on `YZ`, `ZX`
   and explicit planes (P1–P4), rebuilt from a blank document with track A's steps, reopened and
-  converted mm → in → mm, each checked face by face. A wired case that needs
+  converted mm → in → mm, each checked face by face. Track C wired the meshing
+  scope of the worker's `--plc` replay (M1, M2, M4 and M6). A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 80 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 76 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -331,12 +332,12 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
 | M0 | wired | Version 4 plate with cap temperatures, worker --plc | Meshes. Runs on main; stage 3 must keep it. |
-| M1 | registered (A, C) | Two planar bodies | CAD_MESH_UNSUPPORTED bodies. |
-| M2 | registered (A, C) | Cylinder | CAD_MESH_UNSUPPORTED curved. |
+| M1 | wired | Two planar bodies | CAD_MESH_UNSUPPORTED bodies. |
+| M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED curved. |
 | M3 | registered (A, C) | Blind and through rectangular pockets | CAD_MESH_UNSUPPORTED inner_loop. |
-| M4 | registered (A, C) | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
+| M4 | wired | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
 | M5 | registered (A, C, D) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
-| M6 | registered (A, C) | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |
+| M6 | wired | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |
 | M7 | registered (A, C) | A hole wall's condition left unresolved by removing its point; mesh and heat | CAD_UNRESOLVED before CAD_MESH_UNSUPPORTED (**Q4**). |
 | M8 | registered (A, C) | Joined box with conditions on two sides; heat run; save | Meshes; merged faces insulated; no merged-face label or internal tag in the saved record. |
 

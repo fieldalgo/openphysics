@@ -6186,8 +6186,8 @@
   {
    "id": "M1",
    "criteria": [8],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Two bodies are not meshed: reason bodies",
    "start": "stacked",
    "steps": [
@@ -6199,8 +6199,8 @@
   {
    "id": "M2",
    "criteria": [8],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A curved face is not meshed: reason curved",
    "start": "cylinder",
    "steps": [{"op": "check", "geometry": "cyl_a"}, {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"}],
@@ -6225,8 +6225,8 @@
   {
    "id": "M4",
    "criteria": [8],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Version 5 models in the stage 2 class mesh",
    "steps": [
     {"op": "mesh_fixture", "fixture": "plate", "mesh": "ok"},
@@ -6256,8 +6256,8 @@
   {
    "id": "M6",
    "criteria": [8],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Several reasons at once give the first of bodies, curved, inner_loop",
    "start": "plate_hole",
    "steps": [
