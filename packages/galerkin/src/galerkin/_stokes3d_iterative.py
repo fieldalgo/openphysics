@@ -8,7 +8,7 @@ K = [[A, B^T], [B, 0]] on the free velocity components and every pressure vertex
 P = diag(P_v, P_p), symmetric positive definite:
 
 - P_v: per velocity component, an incomplete L D L^T of the mu-weighted scalar P2 stiffness S restricted to that
-  component's free nodes. The registered spilu L U (drop_tol 1e-4, fill_factor 10) is not symmetric; it is taken
+  component's free nodes. The spilu L U (drop_tol 1e-6, fill_factor 30) is not symmetric; it is taken
   with a symmetric ordering (MMD_AT_PLUS_A), no pivoting and no equilibration, S[q][:, q] = L U with q the inverse
   column permutation, and only L and D = diag(U) are used: P_v = Q^T L D L^T Q, symmetric, positive definite when
   D > 0 (refused otherwise, as are unequal row and column permutations). Components with the same free nodes share
@@ -23,11 +23,11 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import LinearOperator, minres, spilu, spsolve_triangular
 
-DROP_TOLERANCE = 1e-4
-FILL_FACTOR = 10
+DROP_TOLERANCE = 1e-6
+FILL_FACTOR = 30
 MAX_ITERATIONS = 5000
 
-#: the last solve's iteration count, true relative residual and MINRES info (read by tests)
+#: the last solve's iteration count, the count of each MINRES call, true relative residual and info (read by tests)
 LAST = {}
 #: test hooks for the registered injection checks: an identity preconditioner, a pressure-block scale
 INJECT = {"identity": False, "pressure_scale": 1.0}
@@ -103,13 +103,15 @@ def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_toler
     # or MAX_ITERATIONS iterations are spent in total.
     scale = max(np.linalg.norm(rhs), np.finfo(float).tiny)
     target = 10*relative_tolerance
-    x, rtol, info = None, relative_tolerance, 0
+    x, rtol, info, calls = None, relative_tolerance, 0, []
     while True:
+        start = count[0]
         x, info = minres(system, rhs, x0=x, rtol=rtol, maxiter=max(MAX_ITERATIONS - count[0], 1),
                          M=preconditioner, callback=tick)
+        calls.append(count[0] - start)
         residual = float(np.linalg.norm(rhs - system @ x)/scale)
         if residual <= target or count[0] >= MAX_ITERATIONS or not np.all(np.isfinite(x)):
             LAST.clear()
-            LAST.update(iterations=count[0], residual=residual, info=info)
+            LAST.update(iterations=count[0], calls=calls, residual=residual, info=info)
             return x, count[0], residual, info
         rtol = max(rtol*target/residual/10, np.finfo(float).eps)
