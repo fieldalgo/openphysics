@@ -98,6 +98,16 @@ from galerkin.eddy_current import impedance_matrix, solve_eddy_current
 거친 메시에서 표면으로부터 `3 delta` 안의 법선 방향 요소 크기가 `delta/2` 이하이고, 세분할마다 모든
 크기를 절반으로 줄입니다. 이 조건에서 `R'`와 `L'`의 관측 차수는 2.0입니다. 세분해서 비교하세요.
 
+## 2차(P2) 요소
+
+`impedance_matrix(..., element_order=2, curved_edges=None)`와 `solve_eddy_current(...,
+element_order=2, curved_edges=None)`는 2차 삼각형을 씁니다. `galerkin.magnetostatics`의 P2 공간
+(꼭짓점과 변 중점 자유도)을 쓰고, `curved_edges` `{tag: (center, radius)}`는 원형 경계나 계면의
+변을 등매개 2차 호로 바꿉니다. 강성, 도체 질량 `i omega sigma`, 도체 열 `sigma E_k`, 전류 행은
+모두 같은 요소 사상을 거쳐 한 규칙(6x6 Gauss-Duffy 곱 규칙)으로 적분하므로, 전류 구속과 컨덕턴스는
+다각형이 아니라 곡선 도체의 면적을 씁니다. `A`는 메시 절점에서, `B`는 요소 중심에서, `J`는 요소
+평균으로 돌려줍니다. 기본값은 P1 그대로입니다.
+
 ## 거부
 
 각각 `ValueError`(물리량에 `str`을 주면 `TypeError`): 음수·비유한·복소 주파수, 도체의 `sigma <= 0`이나

@@ -107,6 +107,18 @@ it: in the validation below the element size normal to a surface is at most `del
 within `3 delta` of it on the coarsest mesh, and each refinement halves every size. Under
 that condition the observed order of `R'` and `L'` is 2.0. Refine and compare.
 
+## Quadratic (P2) elements
+
+`impedance_matrix(..., element_order=2, curved_edges=None)` and `solve_eddy_current(...,
+element_order=2, curved_edges=None)` use quadratic triangles: the P2 space of
+`galerkin.magnetostatics` (vertex and edge-midpoint degrees of freedom), with `curved_edges`
+`{tag: (center, radius)}` turning the edges of circular boundaries or interfaces into
+isoparametric quadratic arcs. The stiffness, the conductor mass `i omega sigma`, the conductor
+column `sigma E_k` and the current row are all integrated with one rule (the 6x6 Gauss-Duffy
+product rule) through the same element map, so the current constraint and the conductance use
+the curved conductor area, not the polygon's. `A` is returned at the mesh nodes, `B` at the
+element centroid and `J` as the element mean. The default stays P1.
+
 ## Refusals
 
 Each raises a `ValueError` (a `str` for a quantity raises `TypeError`): a negative,
