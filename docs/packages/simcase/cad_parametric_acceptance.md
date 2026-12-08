@@ -9,14 +9,15 @@
 This page fixes the acceptance criteria and the case corpus for the third stage of Studio CAD:
 basic parametric modelling. It was registered on 2026-12-08 against `main` at `7ad1f87`, which
 reads and writes CAD documents of version 4. No stage 3 code existed when the cases were written.
-The cases follow the draft version 5 document contract, `cad_document_v5.md`, as drafted at
-`ee86507` and not yet merged. Five points of that draft are open questions (**Q1** to **Q5**
-below). The cases that depend on them say so and assert only what the draft already fixes.
-When the contract lands, the encoding of the fixtures may change, but the expected volumes,
-areas, centroids, diagnostics, refusal codes and condition outcomes do not.
+The cases follow the version 5 document contract proposed in
+[#649](https://github.com/fieldalgo/openphysics/pull/649) (`cad_document_v5.md` at `b631af1`).
+Writing the cases raised five questions about the draft (**Q1** to **Q5** below). The contract
+answers them at `b631af1`, and the cases follow the answers. When the contract lands, the encoding
+of the fixtures may change, but the expected volumes, areas, centroids, diagnostics, refusal
+codes and condition outcomes do not.
 
 The corpus is [`tests/simcase/cad_parametric_cases.json`](../../../tests/simcase/cad_parametric_cases.json).
-It has 84 cases. Each case is either **wired** or **registered**:
+It has 87 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
@@ -25,7 +26,7 @@ It has 84 cases. Each case is either **wired** or **registered**:
   meshing of the stage 2 shape class (M0). A wired case that needs the native CAD worker is
   skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 82 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 85 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -57,7 +58,7 @@ It runs no Studio or worker code and prints how many cases are registered and no
 
 ## Fixtures and face names
 
-Every fixture is a complete document in the draft version 5 encoding, except `v4_blank` and
+Every fixture is a complete document in the proposed version 5 encoding, except `v4_blank` and
 `v4_plate_caps`, which are version 4 documents that `main` reads today. `blank` is an empty
 version 5 document. `v5_plate_caps` is the version 5 document that the upgrade must produce from
 `v4_plate_caps`, written out by hand. The main sketch is always `sketch1`, its feature
@@ -166,25 +167,26 @@ page with a reason that does not come from the implementation's output.
 Diagnostics, refusal codes and paths, references, conditions, unresolved items and document text
 are compared exactly.
 
-## Contract questions
+## Contract questions and their answers
 
-These points of the draft are open. A case marked with a question asserts only what the draft
-already fixes, and is completed when the question is answered in the contract.
+Each question was raised while writing the cases and answered in the contract before any stage 3
+code ran. The cases named after each answer follow it.
 
-- **Q1** (diagnostics, G4 and R14). Does `conflicting` list every constraint of a minimal
-  inconsistent set, or only those that cannot hold given the constraints before them, as for
-  `redundant`? And what are the degrees of freedom of a conflicting sketch?
-- **Q2** (merged faces, S13, S15 and F4). Does the worker merge coplanar adjacent faces after a join
-  or a union? If it does, the merged face has no reference. What are then the candidates of the
-  `merge` item of a condition that was on one of the merged faces?
-- **Q3** (feature deletion, R10). Does `params.dependents` of `CAD_FEATURE_IN_USE` list only direct
-  referrers, such as the workplane on the feature's face, or also what depends on them? Does a feature
-  that only names the extrusion's body count as a referrer?
-- **Q4** (meshing, M6). Which `reason` does `CAD_MESH_UNSUPPORTED` give when several apply, for
-  example a round through hole (curved and inner loop)? Which comes first for a document that is
-  also unresolved, `CAD_UNRESOLVED` or `CAD_MESH_UNSUPPORTED`?
-- **Q5** (holes). May a `through` hole start on a workplane outside the body, for example on a face
-  plane with a positive offset, as long as its axis meets the body? No case relies on it yet.
+- **Q1** (diagnostics). `conflicting` and `redundant` are taken in document order. A constraint
+  is conflicting when it cannot hold together with the kept constraints before it, and redundant
+  when they already imply it. Neither is kept, and the degrees of freedom and free entities count
+  only the kept constraints. G4 and R14: only `top-length` conflicts, with zero degrees of freedom.
+- **Q2** (merged faces). A join or union merges coplanar faces that meet along an edge into one face
+  listing both sources. The merged face has no reference, so a condition on any parent becomes
+  unresolved (merge) with no candidates. S13, S15 and F4. Track C must confirm that the kernel
+  merges. If it does not, the contract is amended; these expectations are not changed silently.
+- **Q3** (feature deletion). `params.dependents` lists direct referrers only, in document order. A
+  field that names the feature, its sketch or a sketch entity, the body the feature creates, or a
+  face of the feature refers to it. R10 and R10b.
+- **Q4** (meshing). When several reasons apply, the first of `bodies`, `curved`, `inner_loop` is
+  given. `CAD_UNRESOLVED` is checked before `CAD_MESH_UNSUPPORTED`. M6 and M7.
+- **Q5** (holes). A hole's sketch plane may lie outside the body. Depth is measured from the plane,
+  and `apart` means only that the tool misses the body. P9.
 
 ## Cases
 
@@ -210,9 +212,9 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | S10 | registered (A, B, C, D) | Join: Ø10 boss on a 20 × 20 × 10 box; boss depth 6 → 9 | 4000 + 150π → 4000 + 225π mm³; 8 faces. |
 | S11 | registered (A, B, C, D) | Cut: Ø10 pocket from the top; depth 6 → 8 | 4000 − 150π → 4000 − 200π mm³; 8 faces. |
 | S12 | registered (A, B, C, D) | Intersect: the box with a cylinder spanning it; Ø16 | 250π → 640π mm³; 3 faces; the caps keep the box's references. |
-| S13 | registered (A, B, C, D), Q2 | Boolean union of two overlapping box bodies | 4,750 mm³; tool body consumed; 10 faces if coplanar caps merge (**Q2**). |
+| S13 | registered (A, B, C, D) | Boolean union of two overlapping box bodies | 4,750 mm³; tool body consumed; 10 faces, the coplanar caps merged (**Q2**). |
 | S14 | registered (A, B, C, D) | Boolean cut of one box body by the other | 3,750 mm³; 8 faces. |
-| S15 | registered (A, B, C, D), Q2 | Boolean intersection of the two box bodies | 250 mm³; 6 faces (**Q2** for the caps). |
+| S15 | registered (A, B, C, D) | Boolean intersection of the two box bodies | 250 mm³; 6 faces; the caps list both sources and have no reference. |
 | S16 | registered (A, B, C, D) | One hole feature at two points; one point moved to x = 32 | 4800 − 48π mm³; one wall reference per point. |
 | S17 | registered (C) | Face counts and surface kinds of every solid | Each replay reports exactly the faces of its measures entry with their surface kinds. |
 
@@ -226,6 +228,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | P4 | registered (B, A) | Box on an explicit plane with normal −Z | End at z = 2.5; sketch y runs toward −Y (N3b). |
 | P5 | registered (A, B, C, D) | Sketch on the top cap, offset 2, new body; base depth 5 → 8 | Two bodies; the second box rises 3 mm with the cap. |
 | P6 | registered (A, B, C, D) | Sketch on a side face, Ø2 through hole; plate height 10 → 12 | 1000 − 10π → 1200 − 12π mm³; the hole runs along +Y. |
+| P9 | registered (A, B, C, D) | Ø2 through hole from the side-face plane moved 3 mm outward | Same as P6: the plane may lie outside the body (**Q5**). |
 | P7 | registered (A, B, C, D) | Sketch on the end cap of a quarter revolve; angle 90 → 180 | The cap frame turns with the angle; the box moves with it. |
 | P8 | registered (A, B, C, D) | Sketch on the start cap of an extrusion | Outward normal −Z; sketch y runs toward −Y. |
 
@@ -236,7 +239,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | G1 | registered (B) | Rectangle without its height | 1 degree of freedom; free c, d, right, top, left. |
 | G2 | registered (B) | Circle centred on the origin with no size | 1 degree of freedom; free rim. |
 | G3 | registered (B) | A lone unconstrained point | 2 degrees of freedom; free p2. |
-| G4 | registered (B), Q1 | Top length 30 against bottom 20 | top-length conflicting; the rest waits for **Q1**. |
+| G4 | registered (B) | Top length 30 against bottom 20 | 0 degrees of freedom; only top-length conflicting (**Q1**). |
 | G5 | registered (B) | Top length 20 implied by the others | 0 degrees of freedom; top-length redundant. |
 | G6 | registered (A, B) | Extrude the under-constrained sketch | CAD_SKETCH_CONSTRAINTS with G1's diagnostics; nothing changes. |
 | G7 | registered (A, B) | Extrude the redundant sketch | Refused although dof is 0. |
@@ -257,11 +260,12 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R7 | registered (A, C) | Hole sketch with curves | CAD_HOLE. |
 | R8 | registered (A) | Sketch used by two features | CAD_SKETCH_REUSED. |
 | R9 | registered (A) | Move a command before what it refers to | CAD_FEATURE_ORDER, both ways. |
-| R10 | registered (A), Q3 | Delete an extrusion a workplane is on | CAD_FEATURE_IN_USE naming wp4 (**Q3**). |
+| R10 | registered (A) | Delete an extrusion a workplane is on | CAD_FEATURE_IN_USE, dependents exactly [wp4] (**Q3**). |
+| R10b | registered (A) | Delete an extrusion whose body a hole uses | CAD_FEATURE_IN_USE, dependents [wp4, hole7] in document order (**Q3**). |
 | R11 | registered (A, B, C) | Revolve angle 90 → 360 removes the cap a workplane is on | CAD_REF_UNRESOLVED at /workplanes/0/on_face; the 90 degree model stays. |
 | R12 | registered (B) | Workplane on a cylinder side | CAD_PLANE_FACE. |
 | R13 | registered (A, C) | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
-| R14 | registered (A, B), Q1 | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS (**Q1**). |
+| R14 | registered (A, B) | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS with G4's diagnostics. |
 | R15 | registered (D) | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages. |
 
 ### 5. Face tracking through features
@@ -271,7 +275,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | F1 | registered (A, B, C) | Cylinder side 300 K and end 320 K; Ø12, depth 15 | Both stay. |
 | F2 | registered (A, B, C) | Hole wall 310 K and start 300 K; Ø10, thickness 8 | Both stay. |
 | F3 | registered (A, C) | Start 300 K, end 320 K, bottom side 305 K; a strip cut splits the start cap | 300 K unresolved (split), no candidates; 320 K and 305 K stay. |
-| F4 | registered (A, C), Q2 | Start 300 K, left 310 K, right 315 K; a join merges coplanar faces | 300 K asks (merge, **Q2**); 310 K stays; 315 K unresolved (deleted). |
+| F4 | registered (A, C) | Start 300 K, left 310 K, right 315 K; a join merges coplanar faces | 300 K unresolved (merge), no candidates (**Q2**); 310 K stays; 315 K unresolved (deleted). |
 | F5 | registered (A, C) | Tool body side 330 K; boolean union | 330 K follows to body3 without asking. |
 | F6 | registered (A, C, D) | Caps 300/320 K; delete the extrusion; undo | Both unresolved (deleted); undo byte-identical (T12). |
 | F7 | registered (A, C) | Two hole walls 300/310 K; move features | Same geometry, same conditions. |
@@ -310,7 +314,8 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | M3 | registered (A, C) | Blind and through rectangular pockets | CAD_MESH_UNSUPPORTED inner_loop. |
 | M4 | registered (A, C) | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
 | M5 | registered (A, C, D) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
-| M6 | registered (A, C), Q4 | Round through hole (curved and inner loop) | Reason and order wait for **Q4**. |
+| M6 | registered (A, C) | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |
+| M7 | registered (A, C) | A hole wall's condition left unresolved by removing its point; mesh and heat | CAD_UNRESOLVED before CAD_MESH_UNSUPPORTED (**Q4**). |
 
 ### 9. Face drags
 
@@ -349,8 +354,10 @@ the tracks, not failures.
 - A feature refuses a sketch with a redundant constraint, even when the sketch has zero degrees of
   freedom (G7, contract section 5). A duplicated dimension therefore blocks an extrusion, and
   Studio's message has to say that the extra constraint is the reason.
-- A merged face has no reference, so a `merge` item cannot be resolved onto it (**Q2**). The same
-  holds for the coplanar caps of a boolean intersection (S15).
+- A merged face has no reference, so a condition on a merged face's parent can only be put back
+  on the merged face after a later version names merged faces (**Q2**). Until then the user
+  reselects a face or deletes the condition. The caps of a boolean intersection (S15) are trimmed
+  from both boxes' caps and have no reference either.
 
 ## Running the cases
 
@@ -369,8 +376,8 @@ wired cases are skipped.
 
 On 2026-12-08, at `main` `7ad1f87` plus this corpus, with a worker built by
 `tools/studio_cad/build.py` from SolidCraft `021f71592a29056834e713a49926b41980b15825`
-(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 84 tests, 2 pass, 0 fail,
-0 skipped and 82 todo. Without the worker it reported 2 skipped and 82 todo.
+(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 87 tests, 2 pass, 0 fail,
+0 skipped and 85 todo. Without the worker it reported 2 skipped and 85 todo.
 `test_cad_parametric_corpus.py` passed. In S0 the volumes were exact and the largest centroid
 deviation from the closed form was 3.6 × 10⁻¹⁵ mm. This is a snapshot of one run; check the CI
 logs of the exact commit for a current result.

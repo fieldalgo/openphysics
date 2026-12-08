@@ -119,8 +119,10 @@ def test_expected_diagnostics_agree_with_the_count():
             if not expect or "degrees_of_freedom" not in expect:
                 continue
             sketch = sketches[step["sketch"]]
-            # a redundant constraint removes nothing that the ones before it had not removed
-            assert counted_dof(sketch) + len(expect["redundant"]) == expect["degrees_of_freedom"], (c["id"], step)
+            # redundant and conflicting constraints are not kept (contract section 5), so they remove
+            # nothing from the count; every one of them in this corpus has weight 1
+            dropped = len(expect["redundant"]) + len(expect["conflicting"])
+            assert counted_dof(sketch) + dropped == expect["degrees_of_freedom"], (c["id"], step)
             names = {e["id"] for key in ("points", "lines", "arcs", "circles") for e in sketch[key]}
             assert set(expect["free"]) <= names, c["id"]
             assert (expect["degrees_of_freedom"] == 0) == (not expect["free"]), c["id"]
@@ -154,9 +156,8 @@ def test_case_bookkeeping():
         if c["status"] == "registered":
             assert c["blocked_on"] and set(c["blocked_on"]) <= TRACKS, c["id"]
         else:
-            assert "blocked_on" not in c and "contract_question" not in c and c["steps"], c["id"]
-        if "contract_question" in c:
-            assert c["contract_question"] in QUESTIONS, c["id"]
+            assert "blocked_on" not in c and c["steps"], c["id"]
+        assert "contract_question" not in c, (c["id"], "every contract question is answered")
         if "start" in c:
             assert c["start"] in FIXTURES, c["id"]
         for step, faces in current_faces(c):
