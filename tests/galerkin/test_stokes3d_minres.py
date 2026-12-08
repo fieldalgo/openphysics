@@ -1,0 +1,251 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D Stokes with solver="minres" (block-preconditioned MINRES) against the direct solve.
+
+Cases, gates and predictions were registered before any code or result; see docs/packages/galerkin/stokes3d.md.
+relative_tolerance = 1e-10 throughout. Gate 1 per case: ||x_it - x_dir||_1/||x_dir||_1 <= 10 kappa_1 r_rel and
+<= 1e-6, and the velocity and pressure max differences (relative to their max) <= 1e-6, where x = (velocity, pressure),
+r_rel = ||b - K x_it||_1/||b||_1 and kappa_1 = ||K||_1 ||K^-1||_1 (onenormest with the direct LU).
+"""
+import numpy as np
+import pytest
+import scipy.sparse as sp
+from scipy.sparse.linalg import LinearOperator, onenormest, splu
+
+import test_stokes3d as cases
+from galerkin import _stokes3d_iterative as iterative
+from galerkin import stokes3d
+from galerkin.mesh3d import box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.stokes3d import solve_stokes_3d
+
+TOLERANCE = 1e-10
+
+
+# -- cases ----------------------------------------------------------------------------------------------------------
+
+def _e1():
+    walls = {"y0": (0.0, 0.0, 0.0), "y1": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    return box_mesh(2.0, 1.0, 0.5, 4, 2, 1), dict(dynamic_viscosity=1.0, prescribed_velocity=walls,
+                                                    traction={"x0": cases._plane_traction(-1),
+                                                              "x1": cases._plane_traction(+1)})
+
+
+def _e2(n=4):
+    """Enclosed cavity: lid z1 moves along x on its interior P2 nodes, zero on every other boundary node."""
+    walls = ("x0", "x1", "y0", "y1", "z0", "z1")
+    mesh = cases.split_locked(box_mesh(1.0, 1.0, 1.0, n, n, n), walls)
+
+    def lid(x):
+        inside = (x[:, 0] > 1e-12) & (x[:, 0] < 1 - 1e-12) & (x[:, 1] > 1e-12) & (x[:, 1] < 1 - 1e-12)
+        return np.column_stack([inside.astype(float), 0*x[:, 0], 0*x[:, 0]])
+
+    prescribed = {tag: (0.0, 0.0, 0.0) for tag in walls if tag != "z1"}
+    prescribed["z1"] = lid
+    return mesh, dict(dynamic_viscosity=1.0, prescribed_velocity=prescribed)
+
+
+def _duct(n, b):
+    return cases.duct_mesh(n, b), dict(dynamic_viscosity=1.0, prescribed_velocity=cases.DUCT_WALLS,
+                                       traction=cases.duct_traction(b))
+
+
+def _manufactured(n, regions):
+    mesh = cases._two_regions(n) if regions else cases.cube(n)
+    mu = (lambda x: np.where(x[:, 0] > 0.5, 3.0, 1.0)) if regions else (lambda x: np.ones(len(x)))
+    velocity, _, _, force, traction_z1, *_ = cases.manufactured(mu)
+    return mesh, dict(dynamic_viscosity={"a": 1.0, "b": 3.0} if regions else 1.0,
+                      prescribed_velocity={tag: velocity for tag in cases.MANUFACTURED_WALLS},
+                      traction={"z1": traction_z1}, body_force_density=force)
+
+
+CASES = {"D1 b1 n4": lambda: _duct(4, 1.0), "D1 b1 n8": lambda: _duct(8, 1.0),
+         "D1 b0.5 n4": lambda: _duct(4, 0.5), "D1 b0.5 n8": lambda: _duct(8, 0.5),
+         "D2 mu1 n4": lambda: _manufactured(4, False), "D2 mu1 n8": lambda: _manufactured(8, False),
+         "D2 mu13 n4": lambda: _manufactured(4, True), "D2 mu13 n8": lambda: _manufactured(8, True),
+         "E1": _e1, "E2": _e2}
+
+
+# -- the system of a case (for kappa_1 and r_rel) ---------------------------------------------------------------------
+
+def system_of(mesh, kwargs):
+    """(K, b, free, enclosed) as solve_stokes_3d builds them (Lagrange multiplier row for an enclosed flow)."""
+    quad = QuadraticMesh3D(mesh)
+    problem = stokes3d._Problem(quad, stokes3d._viscosity(quad, kwargs["dynamic_viscosity"]))
+    held = problem.prescribe(kwargs.get("prescribed_velocity"))
+    keys = np.array(sorted(held), dtype=int)
+    load = problem.body_load(kwargs.get("body_force_density")) + problem.traction_load(kwargs.get("traction"))
+    u = np.zeros(3*problem.n2)
+    u[keys] = [held[k] for k in keys.tolist()]
+    free = np.setdiff1d(np.arange(3*problem.n2), keys)
+    counts = np.bincount(keys//3, minlength=problem.n2)
+    exterior = np.unique(quad.lift_faces(quad.linear_mesh.outward_boundary_faces()))
+    enclosed = bool(np.all(counts[exterior] == 3))
+    A, B = problem.A, problem.B
+    blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
+    rhs = [(load - A @ u)[free], -(B @ u)]
+    if enclosed:
+        c = sp.csr_matrix(problem.mean[None, :])
+        blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
+        rhs.append(np.zeros(1))
+    return sp.bmat(blocks, format="csc"), np.concatenate(rhs), free, enclosed, problem
+
+
+def compare(name, record=None):
+    mesh, kwargs = CASES[name]()
+    direct = solve_stokes_3d(mesh, **kwargs)
+    iterate = solve_stokes_3d(mesh, solver="minres", relative_tolerance=TOLERANCE, **kwargs)
+    last = dict(iterative.LAST)
+    K, b, free, enclosed, problem = system_of(mesh, kwargs)
+    lu = splu(K)
+    inverse = LinearOperator(K.shape, matvec=lu.solve, rmatvec=lambda y: lu.solve(y, trans="T"), dtype=float)
+    kappa = float(onenormest(K)*onenormest(inverse))
+    x_it = np.concatenate([iterate.velocity.ravel()[free], iterate.pressure] + ([np.zeros(1)] if enclosed else []))
+    r_rel = float(np.linalg.norm(b - K @ x_it, 1)/np.linalg.norm(b, 1))
+    xi = np.concatenate([iterate.velocity.ravel(), iterate.pressure])
+    xd = np.concatenate([direct.velocity.ravel(), direct.pressure])
+    row = {"kappa_1": kappa, "r_rel": r_rel, "difference_1": float(np.linalg.norm(xi - xd, 1)/np.linalg.norm(xd, 1)),
+           "velocity": float(np.max(np.abs(iterate.velocity - direct.velocity))/np.max(np.abs(direct.velocity))),
+           "pressure": float(np.max(np.abs(iterate.pressure - direct.pressure))/np.max(np.abs(direct.pressure))),
+           "iterations": last["iterations"], "residual_2": last["residual"]}
+    if enclosed:
+        row["pressure_mean"] = float(abs(problem.mean @ iterate.pressure)/np.sum(problem.mean)
+                                     / np.max(np.abs(iterate.pressure)))
+    return row
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_agreement_with_the_direct_solve(name, record_property):
+    # Registered gates 1, 2 (and 3 for E2).
+    row = compare(name)
+    record_property(name, row)
+    assert row["residual_2"] <= 10*TOLERANCE, row
+    assert row["difference_1"] <= 10*row["kappa_1"]*row["r_rel"], row
+    assert row["difference_1"] <= 1e-6 and row["velocity"] <= 1e-6 and row["pressure"] <= 1e-6, row
+    if name == "E2":
+        assert row["pressure_mean"] <= 1e-12, row
+
+
+def iterations_of(name):
+    mesh, kwargs = CASES[name]() if name in CASES else name
+    solve_stokes_3d(mesh, solver="minres", relative_tolerance=TOLERANCE, **kwargs)
+    return iterative.LAST["iterations"]
+
+
+def test_injection_is_detected(record_property):
+    # Registered gate 8 on D2 n = 8: an identity preconditioner raises the count >= 5 times or hits maxiter
+    # (refused); the pressure block scaled by 100 raises it >= 2 times.
+    base = iterations_of("D2 mu1 n8")
+    out = {"base": base}
+    iterative.INJECT["identity"] = True
+    try:
+        try:
+            out["identity"] = iterations_of("D2 mu1 n8")
+        except ValueError as exc:
+            out["identity"] = f"refused: {exc}"
+    finally:
+        iterative.INJECT["identity"] = False
+    iterative.INJECT["pressure_scale"] = 100.0
+    try:
+        out["pressure_x100"] = iterations_of("D2 mu1 n8")
+    finally:
+        iterative.INJECT["pressure_scale"] = 1.0
+    record_property("injection", out)
+    assert isinstance(out["identity"], str) or out["identity"] >= 5*base, out
+    assert out["pressure_x100"] >= 2*base, out
+
+
+def test_refusals():
+    mesh, kwargs = _e1()
+    with pytest.raises(ValueError, match="solver must be"):
+        solve_stokes_3d(mesh, solver="cg", **kwargs)
+    for bad in (0.0, 1.0, -1e-3):
+        with pytest.raises(ValueError, match="relative_tolerance"):
+            solve_stokes_3d(mesh, solver="minres", relative_tolerance=bad, **kwargs)
+    saved = iterative.MAX_ITERATIONS
+    iterative.MAX_ITERATIONS = 2
+    try:
+        with pytest.raises(ValueError, match="MINRES stopped after"):
+            solve_stokes_3d(*_manufactured(4, False)[:1], solver="minres", **_manufactured(4, False)[1])
+    finally:
+        iterative.MAX_ITERATIONS = saved
+    assert stokes3d.MAX_ITERATIVE_UNKNOWNS == 3_000_000
+    with pytest.raises(ValueError, match="all four vertices"):
+        solve_stokes_3d(box_mesh(1.0, 1.0, 1.0, 1, 1, 1), dynamic_viscosity=1.0, solver="minres",
+                        prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1", "z0", "z1")})
+
+
+# -- slow: n = 16, each in a fresh subprocess ---------------------------------------------------------------------
+
+_CHILD = r"""
+import json, resource, sys, time
+import numpy as np
+import test_stokes3d as cases, test_stokes3d_minres as m
+from galerkin import _stokes3d_iterative as iterative
+from galerkin.stokes3d import solve_stokes_3d
+task = sys.argv[1]
+start = time.perf_counter()
+out = {}
+if task == "D2_compare":
+    out = m.compare_large()
+elif task == "D2_iterations":
+    out = {"iterations": m.iterations_of(m._manufactured(16, False))}
+elif task.startswith("D1_b1_n"):
+    n = int(task.split("n")[-1])
+    mesh, kwargs = m._duct(n, 1.0)
+    result = solve_stokes_3d(mesh, solver="minres", relative_tolerance=m.TOLERANCE, **kwargs)
+    (eu, eg, ep), (nu, ng, np_) = cases.errors(result, *cases.duct_exact(1.0))
+    out = {"errors": [eu/nu, eg/ng, ep/np_], "flow": result.volumetric_flow_rate["x1"]/cases.duct_flow_rate(1.0) - 1,
+           "iterations": iterative.LAST["iterations"], "residual_2": iterative.LAST["residual"],
+           "unknowns": 3*result.mesh.num_nodes + result.mesh.linear_mesh.num_nodes}
+out["seconds"] = time.perf_counter() - start
+out["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024
+print(json.dumps(out))
+"""
+
+
+def compare_large():
+    CASES["D2 mu1 n16"] = lambda: _manufactured(16, False)
+    return compare("D2 mu1 n16")
+
+
+def run_child(task):
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(Path(__file__).parent), os.environ.get("PYTHONPATH", "")]))
+    done = subprocess.run([sys.executable, "-c", _CHILD, task], capture_output=True, text=True, env=env, check=True)
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.slow
+def test_large_agreement(record_property):
+    # Registered gate 1 on D2 mu = 1, n = 16 (115,700 unknowns), alone in a subprocess.
+    row = run_child("D2_compare")
+    record_property("D2 mu1 n16", row)
+    assert row["residual_2"] <= 10*TOLERANCE, row
+    assert row["difference_1"] <= 10*row["kappa_1"]*row["r_rel"], row
+    assert row["difference_1"] <= 1e-6 and row["velocity"] <= 1e-6 and row["pressure"] <= 1e-6, row
+
+
+@pytest.mark.slow
+def test_iterations_against_h(record_property):
+    # Registered gate 4: D2 mu = 1, count(n = 16) <= 3 count(n = 4) (prediction: about 2 times).
+    counts = {"n4": iterations_of("D2 mu1 n4"), "n8": iterations_of("D2 mu1 n8"),
+              "n16": run_child("D2_iterations")["iterations"]}
+    record_property("iterations", counts)
+    assert counts["n16"] <= 3*counts["n4"], counts
+
+
+@pytest.mark.slow
+def test_square_duct_n16_memory_and_gates(record_property):
+    # Registered gates 5 and 6: D1 b = 1, n = 16 by minres in a fresh subprocess: peak RSS <= 4 GB and converged;
+    # with n = 8 also by minres, finest-pair orders >= 2.8, 1.8, 1.8 and flow rate <= 1e-4 (prediction -3e-5).
+    coarse, fine = run_child("D1_b1_n8"), run_child("D1_b1_n16")
+    orders = np.log2(np.array(coarse["errors"])/np.array(fine["errors"]))
+    record_property("square_duct", {"n8": coarse, "n16": fine, "orders": orders.tolist()})
+    assert fine["peak_rss_mb"] <= 4096 and fine["residual_2"] <= 10*TOLERANCE, fine
+    assert orders[0] >= 2.8 and orders[1] >= 1.8 and orders[2] >= 1.8, orders
+    assert abs(fine["flow"]) <= 1e-4, fine

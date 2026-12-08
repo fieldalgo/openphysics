@@ -1,0 +1,114 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Block-preconditioned MINRES for the 3D Stokes saddle-point system (galerkin.stokes3d, solver="minres").
+
+Internal module, consistent units: not part of galerkin's public API.
+
+K = [[A, B^T], [B, 0]] on the free velocity components and every pressure vertex. The preconditioner is
+P = diag(P_v, P_p), symmetric positive definite:
+
+- P_v: per velocity component, an incomplete L D L^T of the mu-weighted scalar P2 stiffness S restricted to that
+  component's free nodes, from scipy's spilu (drop_tol 1e-4, fill_factor 10) with a symmetric ordering and no
+  pivoting: A[q][:, q] = L U with U = D L^T up to the drop rule, and only L and D = diag(U) are used, so the
+  factor is symmetric (positive definite when D > 0; refused otherwise). Components with the same free nodes
+  share one factor.
+- P_p: the lumped P1 pressure mass divided by mu (a diagonal).
+
+With every velocity component prescribed on the whole boundary the pressure constant lies in the kernel of K; the
+right side is consistent (the caller refuses a non-zero net flux), MINRES runs on the singular system, and the
+caller shifts the pressure to zero mean.
+"""
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import LinearOperator, minres, spilu, spsolve_triangular
+
+DROP_TOLERANCE = 1e-4
+FILL_FACTOR = 10
+MAX_ITERATIONS = 5000
+
+#: the last solve's iteration count, true relative residual and MINRES info (read by tests)
+LAST = {}
+#: test hooks for the registered injection checks: an identity preconditioner, a pressure-block scale
+INJECT = {"identity": False, "pressure_scale": 1.0}
+
+
+class _SymmetricILU:
+    """y = (Q^T L D L^T Q)^-1 x from spilu's L and the diagonal of U."""
+
+    def __init__(self, matrix):
+        factor = spilu(matrix.tocsc(), drop_tol=DROP_TOLERANCE, fill_factor=FILL_FACTOR,
+                       permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0)
+        if not np.array_equal(factor.perm_r, factor.perm_c):
+            raise ValueError("the incomplete factor of the velocity block has different row and column orderings")
+        self.order = np.argsort(factor.perm_c)
+        self.lower = sp.csr_matrix(factor.L)
+        self.upper_t = sp.csr_matrix(factor.L.T)
+        self.diagonal = np.asarray(factor.U.diagonal())
+        if not np.all(self.diagonal > 0):
+            raise ValueError("the incomplete L D L^T of the velocity block is not positive definite (D <= 0)")
+
+    def solve(self, x):
+        z = x[self.order]
+        y = spsolve_triangular(self.lower, z, lower=True, unit_diagonal=True)
+        y = spsolve_triangular(self.upper_t, y/self.diagonal, lower=False, unit_diagonal=True)
+        out = np.empty_like(y)
+        out[self.order] = y
+        return out
+
+
+def scalar_stiffness(mesh, gradients, volumes, viscosity, deriv):
+    """S_ab = int mu grad phi_a . grad phi_b on all P2 nodes (degree-two rule, weights V/4)."""
+    g = np.einsum("qnk,tki->tqni", deriv, gradients)
+    local = np.einsum("tqai,tqbi,t->tab", g, g, viscosity*volumes/4)
+    rows = np.repeat(mesh.tets, 10, axis=1).ravel()
+    cols = np.tile(mesh.tets, (1, 10)).ravel()
+    return sp.csr_matrix((local.ravel(), (rows, cols)), shape=(mesh.num_nodes,)*2)
+
+
+def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_tolerance):
+    """MINRES on ``system`` (free velocity components first, then pressures). Returns (x, iterations, residual)."""
+    component = free % 3
+    node = free//3
+    blocks = []
+    factors = {}
+    for c in range(3):
+        mask = component == c
+        nodes = node[mask]
+        key = nodes.tobytes()
+        if key not in factors and len(nodes):
+            factors[key] = _SymmetricILU(stiffness[nodes][:, nodes])
+        blocks.append((np.flatnonzero(mask), factors.get(key)))
+    n_u = len(free)
+
+    def apply(x):
+        x = np.asarray(x).ravel()
+        if INJECT["identity"]:
+            return x.copy()
+        out = np.empty_like(x)
+        for positions, factor in blocks:
+            if len(positions):
+                out[positions] = factor.solve(x[positions])
+        out[n_u:] = x[n_u:]/(lumped_pressure*INJECT["pressure_scale"])
+        return out
+
+    preconditioner = LinearOperator(system.shape, matvec=apply, dtype=float)
+    count = [0]
+
+    def tick(_):
+        count[0] += 1
+
+    # MINRES stops on the preconditioned residual norm; the acceptance is on the true residual. Restart from the
+    # last iterate with the tolerance scaled by the remaining gap until ||b - K x|| <= 10 relative_tolerance ||b||
+    # or MAX_ITERATIONS iterations are spent in total.
+    scale = max(np.linalg.norm(rhs), np.finfo(float).tiny)
+    target = 10*relative_tolerance
+    x, rtol, info = None, relative_tolerance, 0
+    while True:
+        x, info = minres(system, rhs, x0=x, rtol=rtol, maxiter=max(MAX_ITERATIONS - count[0], 1),
+                         M=preconditioner, callback=tick)
+        residual = float(np.linalg.norm(rhs - system @ x)/scale)
+        if residual <= target or count[0] >= MAX_ITERATIONS or not np.all(np.isfinite(x)):
+            LAST.clear()
+            LAST.update(iterations=count[0], residual=residual, info=info)
+            return x, count[0], residual, info
+        rtol = max(rtol*target/residual/10, np.finfo(float).eps)
