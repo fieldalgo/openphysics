@@ -1,13 +1,12 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // A test stub of track A's feature list module (workspace-cad-features.mjs: addSketch and addFeature
-// return {doc, id}; editFeature, moveFeature and deleteFeature return the document, without the
-// change record), adapted by the tree's treeOperations like the real module. Not shipped: it skips
+// return {doc, id}; editFeature, moveFeature and deleteFeature return the document; the view carries
+// the conditions across), adapted by the tree's treeOperations like the real module. Not shipped: it skips
 // A's validation, ordering and in-use checks.
 const S='../../packages/simcase/src/simcase/studio/static/';
 const {allocateIds}=await import(S+'workspace-cad-schema.mjs');
-const {CadRefusal,applyChangeRecord}=await import(S+'workspace-cad-selection.mjs');
-const {changeRecord}=await import(S+'workspace-cad-changes.mjs');
+const {CadRefusal}=await import(S+'workspace-cad-selection.mjs');
 const {FEATURE_PARAMETERS,treeOperations}=await import(S+'workspace-cad-tree.mjs');
 const index=(doc,id)=>{
  const i=doc.commands.findIndex(c=>c.id===id&&c.op!=='sketch');
@@ -56,4 +55,4 @@ export const FEATURES=Object.freeze({
 });
 
 /** The stub through the tree's adapter, as the panel adapts the real module. */
-export const TREE_OPERATIONS=treeOperations(FEATURES,{changeRecord,applyChangeRecord});
+export const TREE_OPERATIONS=treeOperations(FEATURES);

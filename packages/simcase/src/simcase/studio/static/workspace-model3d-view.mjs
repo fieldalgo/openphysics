@@ -14,9 +14,9 @@ import {isCadDocument} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,applyCadEdit,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
 import * as cadFeatures from './workspace-cad-features.mjs';
-import {treeOperations} from './workspace-cad-tree.mjs';
-import {changeRecord} from './workspace-cad-changes.mjs';
-import {applyChangeRecord} from './workspace-cad-selection.mjs';
+import {treeOperations,movesGeometry} from './workspace-cad-tree.mjs';
+import {transferThroughEdit} from './workspace-cad-changes.mjs';
+import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {mountSketch,newSketch} from './workspace-sketch-plane.mjs';
 import {bindFacePull} from './workspace-sketch-drag.mjs';
@@ -64,7 +64,7 @@ export function createModel3dView(ctx){
  const drafts=new Map();          // field key → {raw, problem}
  const treeView=treeState();
  let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
- const cadPanel=createCadPanel({ops:treeOperations(cadFeatures,{changeRecord,applyChangeRecord})}),cadDrafts=new Map();
+ const cadPanel=createCadPanel({ops:treeOperations(cadFeatures)}),cadDrafts=new Map();
  let cadResult=null,cadMessage='',cadCode=null,cadRefused=null;      // cadRefused: {code, params, path} of the last refusal
  // A CAD edit (edit: its label, or null for the label read from the change) is recorded only after its
  // replay succeeds, as one history entry; a check replays the current document. Either answer is
@@ -73,6 +73,18 @@ export function createModel3dView(ctx){
  async function checkCad(candidate,edit=false,label=null){
   const id=++request,h=history,current=()=>request===id&&history===h;
   checking=true;cadMessage='';cadCode=null;cadRefused=null;ctx.onHistory();if(shown&&cadResult)ctx.render();
+  // A version 5 edit that changes the geometry carries the conditions across first, on the one path
+  // changeRecord → applyChangeRecord (contract v5 section 9): the edit replays without conditions and
+  // the transferred document is what is replayed again and recorded.
+  if(edit&&candidate.version>=5&&movesGeometry(doc,candidate)){
+   const moved=await transferThroughEdit(doc,cadResult,candidate,d=>ctx.request(CAD_REPLAY,{doc:d}));
+   if(!current())return;
+   if(!moved.ok){
+    cadMessage=moved.refused??'';cadCode=moved.code;cadRefused={code:moved.code,params:moved.params??{},path:moved.path??null};
+    checking=false;ctx.onHistory();if(shown)ctx.render();return;
+   }
+   candidate=moved.doc;
+  }
   const answer=edit?await applyCadEdit(h,ctx.request,candidate,{label,current}):await checkCadAt(h,ctx.request,{current});
   if(answer.status==='stale')return;
   if(answer.ok){
