@@ -308,6 +308,9 @@ def test_refusals():
 
 
 # -- slow: n = 16, each in a fresh subprocess ---------------------------------------------------------------------
+#
+# Gates 4-6 keep their registered assertions as regression checks. They run with the restart rule chosen after the
+# first smoke result, so a pass here is a post-hoc pass and does not count as meeting the registered gates.
 
 _CHILD = r"""
 import json, resource, sys, time
