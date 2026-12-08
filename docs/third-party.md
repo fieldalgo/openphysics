@@ -307,6 +307,7 @@ its own file, are accepted, and the files stay unmodified.
 | NGSolve with Netgen (pip distributions `ngsolve` and `netgen-mesher`) | LGPL-2.1-only (their package metadata) | Reference tool for the [material cavity comparison](packages/galerkin/material_cavity.md#reference-tool-comparisons). Installed from PyPI wheels into a separate environment and run as a separate process; not a dependency and not installed by this repository's CI. Only numerical results are reported and no code is copied. Its wheels also install `netgen-occt` (LGPL by its classifier) and, outside macOS, `ngsolve-openblas` (BSD-3-Clause) |
 | modesolver 3.0.2 (git `6f54c5e`, no PyPI release) | MIT | Reference tool for the [SOI strip comparison](reference-comparisons.md#stored-comparisons). Installed from its git commit into a separate environment; not a dependency and not installed by this repository's CI. Only its numerical results are stored, in `tests/simcase/reference_values/modesolver/`; no code is copied |
 | EMpy 2.2.3 (PyPI distribution `ElectroMagneticPython`; the PyPI project named `EMpy` is unrelated) | MIT | Reference tool for the mode TE fraction and n_eff of the SOI strip and the square core (`tests/simcase/test_reference_empy_modes.py`). Installed from hash-pinned PyPI wheels (`tests/simcase/reference_values/empy/requirements.txt`) into a separate environment by its generator; not a dependency and not installed by this repository's CI. Only its numerical results are stored, in `tests/simcase/reference_values/empy/`; no code is copied |
+| basix 0.11.0 (PyPI distribution `fenics-basix`; the PyPI project named `basix` is unrelated) | MIT | Reference tool for the second-order maxwell3d comparison: only its degree-2 Nédélec basis tables are used, in a separate environment; not a dependency and not installed by this repository's CI. Only its numerical results are stored, in `tests/galerkin/reference_values/fenics-basix/`; no code is copied |
 | Node.js | MIT | Runs the Studio JavaScript checks in CI |
 | Chrome or Chromium | Chrome terms / BSD-3-Clause | Already-installed browser for the Studio browser check in CI |
 | Pyodide 314.0.8 (npm package `pyodide`, with its npm dependencies `ws` and `@types/emscripten`, and Pyodide's builds of NumPy 2.4.6 and SciPy 1.18.0 from its CDN) | MPL-2.0 (Pyodide); MIT (`ws`, `@types/emscripten`); BSD-3-Clause (NumPy and SciPy, with the components their wheels bundle) | Runs the [browser-runtime smoke check](development.md#what-ci-runs) in CI under Node (`tools/pyodide_smoke/`): fetched unmodified at run time, pinned by `package-lock.json` and by SHA-256, never copied into the repository or a distribution and never imported by package code |
@@ -393,7 +394,7 @@ Korean page, and record its package NOTICE if it is bundled or copied.
 ## Stored-tool inventory
 
 `external_tools` in `tools/third_party_licenses.json` records provenance separately from installed dependencies.
-NGSolve is stored-only and has no value records yet. modesolver is stored-only with one record, `soi_strip_modes`. EMpy is stored-only with one record, `strip_square_modes`, written by its tracked generator in a separate environment. The loader and audit follow
+NGSolve is stored-only and has no value records yet. basix (`fenics-basix`) is stored-only with one record, `maxwell3d_p2_lossy_m4`, written by a generator kept in the private research repository. modesolver is stored-only with one record, `soi_strip_modes`. EMpy is stored-only with one record, `strip_square_modes`, written by its tracked generator in a separate environment. The loader and audit follow
 [stored reference values](stored-reference-values.md); dependency admission rules are unchanged.
 
 ## Reference import boundaries
@@ -406,6 +407,7 @@ NGSolve is stored-only and has no value records yet. modesolver is stored-only w
 | `ngsolve` | stored | Separate generation environment; no value records committed yet |
 | `modesolver` | stored | Separate generation environment; one value record (`tests/simcase/reference_values/modesolver/soi_strip_modes.json`) |
 | `empy` | stored | Separate generation environment; one value record (`tests/simcase/reference_values/empy/strip_square_modes.json`); the tracked generator beside it is its only importer |
+| `fenics-basix` | stored | Separate generation environment; one value record (`tests/galerkin/reference_values/fenics-basix/maxwell3d_p2_lossy_m4.json`) |
 
 The static zone check reads git-tracked Python source without importing it.
 Non-permissive references may be loaded only lazily inside listed test functions,

@@ -1,0 +1,142 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "maxwell3d_p2_lossy_m4",
+ "physics": "time-harmonic 3D Maxwell (E field, second-order Nedelec edges) in a rectangular waveguide driven by the TE10 mode through first-order port conditions, with a lossy dielectric block: S11, S21 and E at every tetrahedron centroid on the m = 4 Kuhn mesh",
+ "comparison": "same-discretization",
+ "role": "report-only code-to-code value: the same space, mesh, weak form, port terms and face rule solved with basix's own degree-2 basis and an independent NumPy assembly and direct solve; compared by relative difference for S11 and S21 and by max |difference| over max |E| for the centroid field, threshold max(1e-10, 10 x (engine floor + independent floor)), which is 1e-10 here",
+ "references": [
+  {
+   "tool": "fenics-basix",
+   "version": "0.11.0",
+   "build": "PyPI wheel fenics_basix-0.11.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64 (SHA-256 fe1e1168f4b40b0c673e80d9063b844e7a779cb9b1cb74d195be0e696e59200a)",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "MIT",
+   "source": "https://github.com/FEniCS/basix",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install fenics-basix==0.11.0",
+    "lock": "pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "element": "create_element(ElementFamily.N1E, CellType.tetrahedron, 2, LagrangeVariant.legendre); only tabulate and the reference topology are used",
+    "assembly": "own NumPy, covariant Piola map, local vertices in ascending global id",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU), direct"
+   },
+   "discretization": {
+    "kind": "second-order first-kind Nedelec tetrahedra on the registered Kuhn mesh",
+    "m": 4
+   },
+   "arrays": [
+    "S11",
+    "S21",
+    "centroids",
+    "electric_field"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "mesh built by the generator's own Kuhn split and matched by the canonical hash; basis tables from basix, everything else the generator's own"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "f9c4623d3bc51a5feab13b4ae7f629b055e1d21f98bbe39382e76da75dc138fd",
+  "command": "python p2driven.py checks CHECKS.json; python p2driven.py floor FLOORS.json; python p2driven.py values OUTPUT.json OUTPUT.npz; python make_record.py RECORD_DIR",
+  "product_commit": "6d7db2838be7876d19424ca77e03d094ad3052d6",
+  "clean": true
+ },
+ "generated_utc": "2026-12-08T00:41:37Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "complex128",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 4.81,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "3D driven rectangular waveguide with a lossy dielectric block, second-order Nedelec elements, independent basix comparison",
+  "geometry": "box [0, 0.02] x [0, 0.01] x [0, 0.04] m; ports z = 0 (driven) and z = 0.04",
+  "mesh": "2m x m x 4m cells with m = 4, each split into six tetrahedra by the Kuhn split of galerkin box_mesh; canonical SHA-256 (per tetrahedron the four vertices sorted by (x, y, z), 12 float64 per row, rows sorted, C order) c0e31ea298ed9256eb0c7e2eae6929745f2b1a5553da62f38e8585136b131ca6",
+  "mesh_size": {
+   "tets": 3072,
+   "dofs": 21752,
+   "free_dofs": 17864
+  },
+  "material": "eps_r = 2.0 + 0.1i for tetrahedra with centroid z in (0.01, 0.03), 1 elsewhere; mu_r = 1",
+  "frequency_hz": 10000000000.0,
+  "c_m_per_s": 299792458.0,
+  "time_convention": "exp(-i omega t)",
+  "space": "first-kind Nedelec of degree 2 (20 functions per tetrahedron), conforming by global vertex order; the same space as the product's own basis, so S and E agree to rounding",
+  "weak_form": "int curl E . curl F - k0^2 eps_r E . F dV - i beta int_{z=0} E_t . F_t dS - i beta int_{z=0.04} E_t . F_t dS = -2 i beta int_{z=0} E_inc . F_t dS; bilinear (no conjugation); E_t = 0 on the four side walls; beta = sqrt(k0^2 - (pi/0.02)^2); E_inc = y sin(pi x/0.02)",
+  "integration": "volume mass and curl-curl exact (degree-4 rule; degree 8 agrees to 1.9e-13); port terms, load and projections by the collapsed 6 x 6 Gauss-Legendre rule on faces with vertices in lexicographic order",
+  "S": "S11 = P0 - 1, S21 = P1 with P = int E_t . y sin(pi x/0.02) dS divided by (0.02 x 0.01 divided by 2) on z = 0 and z = 0.04",
+  "electric_field": "E at every tetrahedron centroid, rows sorted by centroid coordinates rounded to 1e-12",
+  "independent_rounding_floor": {
+   "S11": 1.6105833036082148e-13,
+   "S21": 6.65270768195963e-14,
+   "electric_field_rel_to_max": 1.9880086108094138e-13,
+   "variants": "8 node renumberings with tetrahedron and vertex order shuffled, tetrahedron order reversed, Jacobi scaling"
+  }
+ },
+ "matched": [
+  "registered mesh (canonical SHA-256 matched by both sides)",
+  "registered space, weak form, port terms and face rule"
+ ],
+ "not_matched": [
+  "basis of the space (basix legendre variant against the product's own functions), assembly and linear solver"
+ ],
+ "reference_self_check": [
+  "span check: registered functions on the basix functions 5.9e-15, back 1.0e-14; interior-face tangential jump 2.7e-14",
+  "basis change to the gll_warped variant: S11 1.4e-13, S21 6.3e-14, E 1.5e-13",
+  "rounding floor: S11 1.6e-13, S21 6.7e-14, E 2.0e-13 of the largest magnitude; solve residual 1.4e-13"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "macOS x86_64 has no basix wheel (stored values only)",
+  "other mesh levels (only m = 4 is stored)"
+ ],
+ "payload": {
+  "file": "maxwell3d_p2_lossy_m4.npz",
+  "format": "npz",
+  "file_sha256": "547446ff508ff096a9a1e524b8698c9ea84ef62e05a85986daf01b984ef4b22e",
+  "arrays": [
+   "S11",
+   "S21",
+   "centroids",
+   "electric_field"
+  ]
+ },
+ "values_sha256": "a1c1d1de1b6f016fc55ea11f1a5e6c3e3f10d69605e13efefeab6eff1eb3bca4",
+ "content_sha256": "a3bec1ff6c14c3ddb1d0ad53ef4f813e7f440522f516a932aa6a7ddc99e43e9a",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_basix_maxwell3d_p2.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only wall time was recorded; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
