@@ -70,8 +70,12 @@ def _ground(a, p, charges, width, height, modes, order, direction):
 
 
 def solve(polygons, *, width, height, panels_per_edge, ground_modes, interpolation_degree, extrapolate,
-          extrapolation_stages=3):
-    """Internal implementation of the grounded-bottom corner-power solve."""
+          extrapolation_stages=3, ground=None):
+    """Internal implementation of the grounded-bottom corner-power solve.
+
+    ``ground``, if a list, receives each solved level's bottom cosine coefficients (see
+    ``_level``) in solve order; the returned result does not depend on it.
+    """
     from .laplace_boundary import RectangleBoundaryEdgesResult, RectangleBoundaryResult
     if not isinstance(polygons, (list, tuple)) or not 1 <= len(polygons) <= 16:
         raise ValueError('polygons must be a list or tuple of 1..16 convex conductor boundaries')
@@ -94,11 +98,11 @@ def solve(polygons, *, width, height, panels_per_edge, ground_modes, interpolati
     cache = {}
     if three:
         # Cancels the 1/n and 1/n**4 terms of the level error: (L(n/2) - 18 L(n) + 32 L(2n)) / 15.
-        half = _level(polygons, width, height, count // 2, modes, degree, cache)
-    coarse = _level(polygons, width, height, count, modes, degree, cache)
+        half = _level(polygons, width, height, count // 2, modes, degree, cache, ground)
+    coarse = _level(polygons, width, height, count, modes, degree, cache, ground)
     if not extrapolate:
         return coarse
-    fine = _level(polygons, width, height, 2 * count, modes, degree, cache)
+    fine = _level(polygons, width, height, 2 * count, modes, degree, cache, ground)
     levels = (half, coarse, fine) if three else (coarse, fine)
     for other in levels:
         if not (np.array_equal(coarse.edge_owners, other.edge_owners)
@@ -194,8 +198,12 @@ def _smooth_boxes(a, b, p, direction, labels, degree, width, height, images, cac
     return out
 
 
-def _level(polygons, width, height, count, modes, degree, cache):
-    """One corner-power solve at ``count`` cubic subdivisions per edge; ``cache`` keeps smooth kernels."""
+def _level(polygons, width, height, count, modes, degree, cache, ground=None):
+    """One corner-power solve at ``count`` cubic subdivisions per edge; ``cache`` keeps smooth kernels.
+
+    ``ground``, if a list, receives (order-16 and order-32 cosine coefficients of the bottom's
+    current density, normalized width, length unit in m) after this level's checks pass.
+    """
     from .laplace_boundary import RectangleBoundaryEdgesResult, RectangleBoundaryResult
     geometry, clear = _geometry(polygons, width, height, count)
     a, b = geometry.normalized_starts, geometry.normalized_ends
@@ -266,6 +274,8 @@ def _level(polygons, width, height, count, modes, degree, cache):
                         float(np.max(abs(ground_integral + integrals.sum(axis=0)))))
     field.require(max(ground_error, mode_error, current_error),
                   'corner ground refinement/current conservation failed')
+    if ground is not None:
+        ground.append((coefficients, w, unit))
     first = np.r_[0, np.flatnonzero(faces[1:] != faces[:-1]) + 1]
     last = np.r_[first[1:] - 1, len(faces) - 1]
     edge_owners = owners[first]
