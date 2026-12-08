@@ -77,8 +77,12 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
   - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least
     2 times, **not met**).
   - The count grows faster than predicted under refinement: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16
-    (registered: n = 16 at most 3 times n = 4, **not met**). The fixed drop tolerance makes the incomplete factor
-    weaker as the mesh is refined.
+    (registered: n = 16 at most 3 times n = 4, **not met**). A likely cause is the fixed drop tolerance, which
+    leaves the incomplete factor weaker on finer meshes; this is a diagnosis only, and no change was made.
+  - The pressure agrees less closely than the velocity: 2.6e-7 of its scale for D2 at n = 16 and 1.3e-7 at n = 8,
+    inside the 1e-6 bound but above the predicted 1e-8.
+  - The condition estimate `kappa_1` in the agreement gate comes from scipy's randomized `onenormest`; unseeded it
+    varied by up to about 18 percent between runs. The tests seed it; the gate margins are large either way.
   - Memory: the square duct at n = 16 (224,964 unknowns), beyond 15 GB with the direct solve, takes 1.3 GB and
     826 s with MINRES on one thread.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
