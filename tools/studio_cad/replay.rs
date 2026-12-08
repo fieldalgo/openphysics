@@ -100,9 +100,20 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                 plane,
                 points,
                 lines,
+                arcs,
+                circles,
                 constraints,
             } => sketch.add(
-                &mut ids, index, id, plane, points, lines, constraints, scale,
+                &mut ids,
+                index,
+                id,
+                plane,
+                points,
+                lines,
+                arcs,
+                circles,
+                constraints,
+                scale,
             )?,
             Command::SplitSide { line, children, .. } => {
                 model.split_side(&mut ids, &sketch, line, children)?
@@ -111,8 +122,30 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                 id,
                 sketch: of,
                 body,
+                operation,
                 depth,
-            } => model.extrude(&mut ids, sketch.id.as_ref(), id, of, body, depth, scale)?,
+                flip,
+            } => model.extrude(
+                &mut ids,
+                sketch.id.as_ref(),
+                index,
+                id,
+                of,
+                body,
+                operation,
+                depth,
+                flip,
+                scale,
+            )?,
+            Command::Revolve { .. } => {
+                return Err(features::unsupported(format!("/commands/{index}"), "a revolve"));
+            }
+            Command::Hole { .. } => {
+                return Err(features::unsupported(format!("/commands/{index}"), "a hole"));
+            }
+            Command::Boolean { .. } => {
+                return Err(features::unsupported(format!("/commands/{index}"), "a boolean"));
+            }
         }
     }
     let solved = sketch.solve()?;

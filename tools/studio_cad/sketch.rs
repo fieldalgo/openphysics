@@ -4,9 +4,10 @@
 //! the profile and the reply of a document that holds a sketch but no solid.
 //!
 //! This worker builds the version 4 shape class: one sketch on the XY plane with one closed
-//! straight-edged outline.
+//! straight-edged outline. A version 5 construct it cannot build yet (arcs, circles, construction
+//! curves, the constraints that version 5 adds) is refused with `CAD_REPLAY` and its path.
 use super::{Error, length, register, require};
-use crate::document::{Line, Point, Rule, check};
+use crate::document::{Arc, Circle, Line, Point, Rule, check};
 use kernel::api::record::Vec2;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
@@ -36,6 +37,15 @@ pub struct Solved {
     pub points_mm: serde_json::Map<String, Value>,
 }
 
+/// A version 5 construct this worker cannot build yet.
+fn unsupported(path: String, what: &str) -> Error {
+    Error::new(
+        "CAD_REPLAY",
+        path,
+        format!("The CAD worker cannot build {what} yet."),
+    )
+}
+
 impl Sketcher {
     pub fn new() -> Self {
         Sketcher {
@@ -58,6 +68,8 @@ impl Sketcher {
         plane: String,
         points: Vec<Point>,
         lines: Vec<Line>,
+        arcs: Vec<Arc>,
+        circles: Vec<Circle>,
         constraints: Vec<Rule>,
         scale: f64,
     ) -> Result<(), Error> {
@@ -69,7 +81,21 @@ impl Sketcher {
                 "The CAD worker builds sketches on the XY plane only.",
             ));
         }
-        require(self.id.is_none(), "Expected one XY sketch")?;
+        if self.id.is_some() {
+            return Err(unsupported(format!("/commands/{index}"), "a second sketch"));
+        }
+        if !arcs.is_empty() {
+            return Err(unsupported(format!("/commands/{index}/arcs"), "arcs"));
+        }
+        if !circles.is_empty() {
+            return Err(unsupported(format!("/commands/{index}/circles"), "circles"));
+        }
+        if let Some(j) = lines.iter().position(|l| l.construction) {
+            return Err(unsupported(
+                format!("/commands/{index}/lines/{j}/construction"),
+                "construction lines",
+            ));
+        }
         require(
             (3..=64).contains(&points.len()) && lines.len() == points.len(),
             "Expected a closed outline",
@@ -92,7 +118,7 @@ impl Sketcher {
         }
         let mut segments = HashMap::new();
         let mut degree = HashMap::new();
-        for Line { id, start, end } in lines {
+        for Line { id, start, end, .. } in lines {
             register(ids, &id)?;
             let a = *pts.get(&start).ok_or("Unknown start point")?;
             let b = *pts.get(&end).ok_or("Unknown end point")?;
@@ -107,7 +133,7 @@ impl Sketcher {
             "CAD_SKETCH_OPEN",
             "Open sketch outline",
         )?;
-        for rule in constraints {
+        for (j, rule) in constraints.into_iter().enumerate() {
             use ConstraintKind as C;
             let segment = |id: &str| segments.get(id).copied().ok_or("Unknown constraint line");
             let (id, kind) = match rule {
@@ -131,6 +157,12 @@ impl Sketcher {
                     self.dimensions.insert(id.clone(), length(value, scale)?);
                     self.lengths.push((id, segment(&line)?));
                     continue;
+                }
+                _ => {
+                    return Err(unsupported(
+                        format!("/commands/{index}/constraints/{j}"),
+                        "this sketch constraint",
+                    ));
                 }
             };
             register(ids, &id)?;

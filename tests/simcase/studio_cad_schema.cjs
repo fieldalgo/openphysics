@@ -1,7 +1,8 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD document version 4 (docs/packages/simcase/cad_document_v4.md): reading, upgrading versions
-// 1-3, refusal codes with JSON pointers, and the same answers from the native worker.
+// CAD document version 5 (docs/packages/simcase/cad_document_v5.md, extending version 4): reading,
+// upgrading versions 1-4, refusal codes with JSON pointers, and the same answers from the native
+// worker.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -38,12 +39,25 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
+/** A version 4 document from a version 5 one: the keys that version 5 adds are dropped. */
+function asV4(doc){
+ const out=structuredClone(doc);out.version=4;
+ for(const c of out.commands){
+  if(c.op==='sketch'){delete c.arcs;delete c.circles;}
+  if(c.op==='extrude'){delete c.operation;delete c.flip;}
+ }
+ return out;
+}
+/** The version 5 form of version 1-4 commands (contract section 12), in the writer's key order. */
+const v5Commands=commands=>commands.map(c=>c.op==='sketch'?{op:c.op,id:c.id,plane:c.plane,points:c.points,lines:c.lines,arcs:[],circles:[],constraints:c.constraints}
+ :c.op==='extrude'?{op:c.op,id:c.id,sketch:c.sketch,body:c.body,operation:'new',depth:c.depth,flip:false}:c);
+
 test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
  assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','workplanes','commands','conditions']);
- assert.equal(v1.version,4);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
- assert.deepEqual(v1.commands,f.v1.commands);
+ assert.equal(v1.version,5);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
  const edited=S.readCadDocument(f.edited);
  assert.deepEqual(D.cadDimensions(edited),new Map([['width',25],['height',12]]));
@@ -70,33 +84,50 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  assert.equal(S.readCadDocument(big).next_id,2);
 });
 
-test('saving writes version 4 and reopening keeps the document byte for byte',()=>{
+test('a version 4 file is upgraded to version 5 exactly as the contract says',()=>{
+ for(const doc of Object.values(legacyFixtures())){
+  const v5=S.readCadDocument(doc),v4=asV4(v5),again=S.readCadDocument(v4);
+  // version 5; arcs and circles [] on each sketch, operation new and flip false on each extrusion,
+  // in the writer's key order; IDs, next_id, workplanes, references and conditions unchanged
+  assert.equal(JSON.stringify(again),JSON.stringify({...v4,version:5,commands:v5Commands(v4.commands)}));
+  assert.equal(JSON.stringify(again),JSON.stringify(v5));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v5));
+  assert.equal(v4.version,4,'the input is left unchanged');
+ }
+ const planes={...asV4(S.readCadDocument(plate(1))),workplanes:[{id:'wp2',origin:[1,2,3],x_axis:[0,2,0],normal:[0,0,-3]}]};
+ assert.deepEqual(S.readCadDocument(planes).workplanes,planes.workplanes);
+});
+
+test('saving writes version 5 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,4);
+  assert.equal(JSON.parse(text).document.version,5);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
   assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 4 file is the identity');
  }
  // a session holding a version 1-3 document opens as version 4
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,4);
+ assert.equal(M.readModel3dSession(old).document.version,5);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
+ assert.throws(()=>M.writeModel3dSession(asV4(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 5 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:5,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 5/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:6,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 6/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
 /** Documents with one error each, with the code and JSON pointer both readers must give. */
 function refusals(){
- const v4=()=>S.readCadDocument(legacyFixtures().v2),out=[];
- const add=(name,change,code,path)=>{const doc=v4();change(doc);out.push({name,doc,code,path});};
+ const v5=()=>S.readCadDocument(legacyFixtures().v2),out=[];
+ const add=(name,change,code,path,params)=>{const doc=v5();change(doc);out.push({name,doc,code,path,params});};
+ // a version 4 file is checked against the version 4 grammar, then upgraded and checked as version 5
+ const add4=(name,change,code,path)=>{const doc=asV4(v5());change(doc);out.push({name:'version 4: '+name,doc,code,path});};
  add('unknown top-level key',d=>{d.colour='red';},'CAD_SCHEMA','/colour');
  add('missing next_id',d=>{delete d.next_id;},'CAD_SCHEMA','/next_id');
  add('unknown point key',d=>{d.commands[0].points[1].z=0;},'CAD_SCHEMA','/commands/0/points/1/z');
@@ -118,15 +149,98 @@ function refusals(){
  add('temperature above bounds',d=>{d.conditions[1].kelvin=2001;},'CAD_RANGE','/conditions/1/kelvin');
  add('degenerate workplane',d=>{d.workplanes.push({id:'wp9',origin:[0,0,0],x_axis:[1,0,0],normal:[1,1e-12,0]});},'CAD_PLANE_INVALID','/workplanes/0');
  add('zero workplane axis',d=>{d.workplanes.push({id:'wp9',origin:[0,0,0],x_axis:[0,0,0],normal:[0,0,1]});},'CAD_PLANE_INVALID','/workplanes/0');
- add('face-attached workplane',d=>{d.workplanes.push({id:'wp9',on_face:prefix+'end'});},'CAD_PLANE_UNSUPPORTED','/workplanes/0/on_face');
+ add('face-attached workplane without offset',d=>{d.workplanes.push({id:'wp9',on_face:prefix+'end'});},'CAD_SCHEMA','/workplanes/0/offset');
+ add('face-attached workplane offset beyond bounds',d=>{d.unit='m';d.workplanes.push({id:'wp9',on_face:prefix+'end',offset:-1001});},'CAD_RANGE','/workplanes/0/offset');
+ add('face reference that is no text',d=>{d.workplanes.push({id:'wp9',on_face:7,offset:0});},'CAD_SCHEMA','/workplanes/0/on_face');
  add('face in two conditions',d=>{d.conditions[1].faces.push(prefix+'start');},'CAD_CONDITION_OVERLAP','/conditions/1/faces/1');
  add('face listed twice',d=>{d.conditions[1].faces.push(prefix+'end');},'CAD_SCHEMA','/conditions/1/faces');
+ // version 5 keys and types (contract sections 1, 5 and 6)
+ const rule=(d,r)=>{d.commands[0].constraints.push(r);};
+ const circle=(d,r=2)=>{d.commands[0].circles.push({id:'circle9',center:'a',r});};
+ const holeSketch=d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]});};
+ const hole=(d,extra={})=>{holeSketch(d);d.commands.push({op:'hole',id:'hole10',sketch:'sketch8',body:'body1',diameter:2,depth:'through',...extra});};
+ const second=(d,extra={})=>{
+  d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
+   lines:[{id:'m1',start:'q1',end:'q2'},{id:'m2',start:'q2',end:'q3'},{id:'m3',start:'q3',end:'q1'}],arcs:[],circles:[],constraints:[]});
+  const feature={op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'new',depth:1,flip:false,...extra};
+  for(const k of Object.keys(feature))if(feature[k]===undefined)delete feature[k];
+  d.commands.push(feature);
+ };
+ add('missing arcs',d=>{delete d.commands[0].arcs;},'CAD_SCHEMA','/commands/0/arcs');
+ add('unknown extrusion operation',d=>{d.commands[1].operation='merge';},'CAD_SCHEMA','/commands/1/operation');
+ add('flip that is not a boolean',d=>{d.commands[1].flip='no';},'CAD_SCHEMA','/commands/1/flip');
+ add('construction that is not a boolean',d=>{d.commands[0].lines[0].construction=1;},'CAD_SCHEMA','/commands/0/lines/0/construction');
+ add('unknown arc key',d=>{d.commands[0].arcs.push({id:'arc9',center:'a',start:'b',end:'d',r:1});},'CAD_SCHEMA','/commands/0/arcs/0/r');
+ add('circle radius that is no number',d=>circle(d,'2'),'CAD_SCHEMA','/commands/0/circles/0/r');
+ add('circle radius below bounds',d=>circle(d,0),'CAD_RANGE','/commands/0/circles/0/r');
+ add('dangling arc centre',d=>{d.commands[0].arcs.push({id:'arc9',center:'z',start:'b',end:'d'});},'CAD_ID_UNKNOWN','/commands/0/arcs/0/center');
+ add('duplicate across new kinds',d=>{d.commands[0].circles.push({id:'bottom',center:'a',r:2});},'CAD_ID_DUPLICATE','/commands/0/circles/0/id');
+ add('unknown constraint kind',d=>rule(d,{id:'k9',kind:'symmetric',points:['a','b']}),'CAD_SCHEMA','/commands/0/constraints/7/kind');
+ add('pair of one',d=>rule(d,{id:'k9',kind:'coincident',points:['a']}),'CAD_SCHEMA','/commands/0/constraints/7/points');
+ add('coordinate axis z',d=>rule(d,{id:'k9',kind:'coordinate',point:'a',axis:'z',value:0}),'CAD_SCHEMA','/commands/0/constraints/7/axis');
+ add('coordinate beyond bounds',d=>rule(d,{id:'k9',kind:'coordinate',point:'a',axis:'x',value:-2e6}),'CAD_RANGE','/commands/0/constraints/7/value');
+ add('radius of a line',d=>rule(d,{id:'k9',kind:'radius',curve:'bottom',value:1}),'CAD_ID_UNKNOWN','/commands/0/constraints/7/curve');
+ add('point on a point',d=>rule(d,{id:'k9',kind:'point_on',point:'a',curve:'b'}),'CAD_ID_UNKNOWN','/commands/0/constraints/7/curve');
+ add('parallel with an unknown line',d=>rule(d,{id:'k9',kind:'parallel',lines:['bottom','mid']}),'CAD_ID_UNKNOWN','/commands/0/constraints/7/lines/1');
+ add('concentric with a line',d=>{circle(d);rule(d,{id:'k9',kind:'concentric',curves:['circle9','top']});},'CAD_ID_UNKNOWN','/commands/0/constraints/7/curves/1');
+ add('equal line and circle',d=>{circle(d);rule(d,{id:'k9',kind:'equal',curves:['bottom','circle9']});},'CAD_SCHEMA','/commands/0/constraints/7/curves');
+ add('tangent lines',d=>rule(d,{id:'k9',kind:'tangent',curves:['bottom','right']}),'CAD_SCHEMA','/commands/0/constraints/7/curves');
+ add('distance to a constraint',d=>rule(d,{id:'k9',kind:'distance',from:'a',to:'width',value:1}),'CAD_ID_UNKNOWN','/commands/0/constraints/7/to');
+ add('distance below bounds',d=>rule(d,{id:'k9',kind:'distance',from:'a',to:'top',value:0}),'CAD_RANGE','/commands/0/constraints/7/value');
+ add('straight angle',d=>rule(d,{id:'k9',kind:'angle',lines:['bottom','top'],value:180}),'CAD_RANGE','/commands/0/constraints/7/value');
+ add('hole depth word',d=>hole(d,{depth:'blind'}),'CAD_SCHEMA','/commands/3/depth');
+ add('hole diameter beyond bounds',d=>hole(d,{diameter:2e6}),'CAD_RANGE','/commands/3/diameter');
+ add('hole in an unknown body',d=>hole(d,{body:'body9'}),'CAD_ID_UNKNOWN','/commands/3/body');
+ add('revolve about an unknown axis',d=>second(d,{op:'revolve',operation:'new',axis:'k1',angle:90,depth:undefined,flip:false}),'CAD_ID_UNKNOWN','/commands/3/axis');
+ add('revolve beyond a full turn',d=>second(d,{op:'revolve',operation:'new',axis:'m3',angle:360.5,depth:undefined}),'CAD_RANGE','/commands/3/angle');
+ add('join of a body made nowhere',d=>second(d,{operation:'join',body:'body11'}),'CAD_ID_UNKNOWN','/commands/3/body');
+ add('boolean with an unknown operation',d=>{second(d);d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'join',tools:['body10']});},'CAD_SCHEMA','/commands/4/operation');
+ add('boolean without tools',d=>{second(d);d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'union',tools:[]});},'CAD_SCHEMA','/commands/4/tools');
+ add('boolean with its own body as a tool',d=>{second(d);d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'cut',tools:['body1']});},'CAD_SCHEMA','/commands/4/tools');
+ add('boolean with a tool twice',d=>{second(d);d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'cut',tools:['body10','body10']});},'CAD_SCHEMA','/commands/4/tools');
+ // a body that an earlier boolean consumed no longer exists (contract section 6)
+ const union=d=>{second(d);d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'union',tools:['body10']});};
+ add('a hole in a consumed body',d=>{union(d);d.commands.push({op:'sketch',id:'sketch12',plane:'XY',points:[{id:'p13',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]},
+  {op:'hole',id:'hole14',sketch:'sketch12',body:'body10',diameter:2,depth:'through'});},'CAD_FEATURE_ORDER','/commands/6',{body:'body10',consumed_by:'boolean11'});
+ add('a boolean on a consumed body',d=>{union(d);d.commands.push({op:'boolean',id:'boolean12',body:'body10',operation:'cut',tools:['body1']});},
+  'CAD_FEATURE_ORDER','/commands/5',{body:'body10',consumed_by:'boolean11'});
+ add('a consumed body as a tool',d=>{union(d);d.commands.push({op:'sketch',id:'sketch12',plane:'XY',points:[{id:'q4',xy:[0,0]},{id:'q5',xy:[1,0]},{id:'q6',xy:[0,1]}],
+  lines:[{id:'m4',start:'q4',end:'q5'},{id:'m5',start:'q5',end:'q6'},{id:'m6',start:'q6',end:'q4'}],arcs:[],circles:[],constraints:[]},
+  {op:'extrude',id:'extrude13',sketch:'sketch12',body:'body14',operation:'new',depth:1,flip:false},
+  {op:'boolean',id:'boolean15',body:'body14',operation:'cut',tools:['body10']});},'CAD_FEATURE_ORDER','/commands/7',{body:'body10',consumed_by:'boolean11'});
+ add('boolean with an unknown tool',d=>{second(d);d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'cut',tools:['body10','body12']});},'CAD_ID_UNKNOWN','/commands/4/tools/1');
+ // the feature list (contract section 6): order and one feature per sketch
+ add('a sketch used by two features',d=>{d.commands.push({op:'extrude',id:'extrude8',sketch:'sketch1',body:'body9',operation:'new',depth:3,flip:false});},'CAD_SKETCH_REUSED','/commands/2');
+ add('an extrusion before its sketch',d=>{d.commands.reverse();},'CAD_FEATURE_ORDER','/commands/0');
+ add('a hole before its body',d=>{hole(d);d.commands=[d.commands[0],d.commands[2],d.commands[3],d.commands[1]];},'CAD_FEATURE_ORDER','/commands/2');
+ add('a join before the body it changes',d=>{second(d,{operation:'join',body:'body11'});d.commands.push({op:'sketch',id:'sketch12',plane:'XY',points:[],lines:[],arcs:[],circles:[],constraints:[]},
+  {op:'extrude',id:'extrude13',sketch:'sketch12',body:'body11',operation:'new',depth:1,flip:false});},'CAD_FEATURE_ORDER','/commands/3');
+ add('a boolean before its tool',d=>{d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'union',tools:['body10']});second(d);},'CAD_FEATURE_ORDER','/commands/2');
+ add('a sketch on a face of a later feature',d=>{d.workplanes.push({id:'wp9',on_face:prefix+'end',offset:0});d.commands[0].plane='wp9';},'CAD_FEATURE_ORDER','/commands/0');
+ add('a split before its sketch line',d=>{d.commands.push({op:'split_side',id:'split11',line:'m1',children:['part12','part13']});second(d);},'CAD_FEATURE_ORDER','/commands/2');
+ // version 4 files keep the version 4 grammar and its pointers
+ add4('a version 5 key',d=>{d.commands[1].operation='new';},'CAD_SCHEMA','/commands/1/operation');
+ add4('arcs',d=>{d.commands[0].arcs=[];},'CAD_SCHEMA','/commands/0/arcs');
+ add4('a version 5 constraint',d=>rule(d,{id:'k9',kind:'coordinate',point:'a',axis:'x',value:0}),'CAD_SCHEMA','/commands/0/constraints/7/kind');
+ add4('face-attached workplane',d=>{d.workplanes.push({id:'wp9',on_face:prefix+'end'});},'CAD_PLANE_UNSUPPORTED','/workplanes/0/on_face');
+ add4('an extrusion before its sketch',d=>{d.commands.reverse();},'CAD_ID_UNKNOWN','/commands/0/sketch');
+ add4('a sketch used by two extrusions',d=>{d.commands.push({op:'extrude',id:'extrude8',sketch:'sketch1',body:'body9',depth:3});},'CAD_SKETCH_REUSED','/commands/2');
+ add4('dangling line end',d=>{d.commands[0].lines[0].end='z';},'CAD_ID_UNKNOWN','/commands/0/lines/0/end');
  return out;
 }
 
 test('document errors carry a stable code and a JSON pointer',()=>{
- for(const {name,doc,code,path} of refusals())
-  assert.throws(()=>S.readCadDocument(doc),e=>e instanceof S.CadDocumentError&&e.code===code&&e.path===path,name);
+ for(const {name,doc,code,path,params} of refusals())
+  assert.throws(()=>S.readCadDocument(doc),e=>{
+   assert.ok(e instanceof S.CadDocumentError,name);assert.deepEqual({code:e.code,path:e.path,params:e.params},{code,path,params},name);return true;});
+ // a boolean used in order is accepted, and the consumed body may be named before the boolean
+ const ok=S.readCadDocument(legacyFixtures().v2);
+ ok.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
+  lines:[{id:'m1',start:'q1',end:'q2'},{id:'m2',start:'q2',end:'q3'},{id:'m3',start:'q3',end:'q1'}],arcs:[],circles:[],constraints:[]},
+  {op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'join',depth:1,flip:false});
+ ok.commands[3].operation='new';
+ ok.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'union',tools:['body10']});
+ assert.equal(S.validateCadDocument(ok),ok);
  // legacy files: the version 1-3 rules and a dimension edit naming nothing
  const v1={...plate(1),fixed_temperatures:[{face:prefix+'end',kelvin:300}]};
  assert.throws(()=>S.readCadDocument(v1),e=>e.code==='CAD_VERSION'&&/boundary condition/.test(e.message));
@@ -170,15 +284,21 @@ test('new IDs come from next_id and are never reused',()=>{
  for(const d of [doc,split,merged,again])S.validateCadDocument(d);
 });
 
-test('saved heat runs keep their embedded document at version 2, 3 or 4',()=>{
+test('saved heat runs keep their embedded document at version 2, 3, 4 or 5',()=>{
  return import(root+'workspace-cad-heat-record.mjs').then(({isCadHeatRecord})=>{
   const f=legacyFixtures(),start=prefix+'start',end=prefix+'end';
   const record=document=>({result:'cad-steady-heat-v1',run:'r',mesh_key:'a'.repeat(64),document,settings:{h_mm:2,conductivity:10},
    mesh:{nodes:8,tetrahedra:6},maps:'not kept',values:{centre_k:310,centre_mm:[10,5,2.5],minimum_k:300,maximum_k:320,balance_w:0,
     outward_w:Object.fromEntries(S.conditionItems(document).fixed.map(c=>[c.face,1]))}});
-  for(const doc of [f.v2,f.split,S.readCadDocument(f.v2),S.readCadDocument(f.split)])assert.ok(isCadHeatRecord(record(doc)));
+  const v4=doc=>asV4(S.readCadDocument(doc));
+  for(const doc of [f.v2,f.split,v4(f.v2),v4(f.split),S.readCadDocument(f.v2),S.readCadDocument(f.split)]){
+   const r=record(doc),text=JSON.stringify(r);
+   assert.ok(isCadHeatRecord(r));assert.equal(JSON.stringify(r),text,'the record and its embedded document are not changed');
+  }
   assert.equal(record(S.readCadDocument(f.v2)).values.outward_w[start],1);assert.ok(end);
-  for(const doc of [f.pending,S.readCadDocument(f.pending),f.v1,{...S.readCadDocument(f.v2),version:5}])assert.equal(isCadHeatRecord(record(doc)),false);
+  // a version 5 document labelled 4, a version 4 one labelled 5, a newer one: refused
+  for(const doc of [f.pending,S.readCadDocument(f.pending),v4(f.pending),f.v1,{...S.readCadDocument(f.v2),version:4},
+   {...v4(f.v2),version:5},{...S.readCadDocument(f.v2),version:6}])assert.equal(isCadHeatRecord(record(doc)),false);
  });
 });
 
@@ -188,12 +308,14 @@ function replay(doc,plc=false){
 }
 
 test('the worker refuses each document error with the same code and pointer',{skip:!WORKER},()=>{
- for(const {name,doc,code,path} of refusals()){
+ for(const {name,doc,code,path,params} of refusals()){
   const r=replay(doc);assert.equal(r.ok,false,name);
-  assert.deepEqual({code:r.code,path:r.path},{code,path},name);
+  assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:5});
+ const newer=replay({...S.readCadDocument(plate(1)),version:6});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
+ // a version 4 file and its version 5 upgrade replay identically
+ for(const doc of Object.values(legacyFixtures())){const v5=S.readCadDocument(doc);assert.deepEqual(replay(asV4(v5)),replay(v5));}
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{
@@ -206,6 +328,29 @@ test('an upgraded file replays with the same measures and resolved references as
   if(name!=='pending')assert.deepEqual(replay(upgraded,true),replay(doc,true),name+' boundary');
  }
  const edited=replay(legacyFixtures().edited);assert.equal(edited.measure.volume,25*12*5);
+});
+
+test('the worker refuses the version 5 constructs it cannot build yet, with a path',{skip:!WORKER},()=>{
+ // a valid version 5 document beyond the version 4 shape class: CAD_REPLAY (or the version 4
+ // CAD_PLANE_UNSUPPORTED for a plane) and the path of the construct; the reader accepts each one
+ const base=()=>S.readCadDocument(plate(1)),cases=[];
+ const add=(name,change,code,path)=>{const d=base();change(d);S.validateCadDocument(d);cases.push([name,d,code,path]);};
+ add('circle',d=>{d.commands[0].circles.push({id:'circle9',center:'a',r:2});},'CAD_REPLAY','/commands/0/circles');
+ add('arc',d=>{d.commands[0].arcs.push({id:'arc9',center:'a',start:'b',end:'d'});},'CAD_REPLAY','/commands/0/arcs');
+ add('construction line',d=>{d.commands[0].lines[2].construction=true;},'CAD_REPLAY','/commands/0/lines/2/construction');
+ add('coordinate constraint',d=>{d.commands[0].constraints[0]={id:'origin',kind:'coordinate',point:'a',axis:'x',value:0};},'CAD_REPLAY','/commands/0/constraints/0');
+ add('flipped extrusion',d=>{d.commands[1].flip=true;},'CAD_REPLAY','/commands/1/flip');
+ add('revolve',d=>{d.commands[1]={op:'revolve',id:'extrude1',sketch:'sketch1',body:'body1',operation:'new',axis:'left',angle:90,flip:false};},'CAD_REPLAY','/commands/1');
+ add('hole',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]},
+  {op:'hole',id:'hole10',sketch:'sketch8',body:'body1',diameter:2,depth:'through'});},'CAD_REPLAY','/commands/2');
+ add('second extrusion',d=>{d.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
+  lines:[{id:'m1',start:'q1',end:'q2'},{id:'m2',start:'q2',end:'q3'},{id:'m3',start:'q3',end:'q1'}],arcs:[],circles:[],constraints:[]});
+  d.commands.splice(1,0,d.commands.pop());d.commands.push({op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'new',depth:1,flip:false});},'CAD_REPLAY','/commands/1');
+ add('face-attached plane',d=>{d.workplanes.push({id:'wp9',on_face:'body1/extrude1/sketch1/end',offset:0});
+  d.commands.push({op:'sketch',id:'sketch8',plane:'wp9',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]});},'CAD_PLANE_UNSUPPORTED','/commands/2/plane');
+ for(const [name,doc,code,path] of cases){const r=replay(doc);assert.deepEqual([r.ok,r.code,r.path],[false,code,path],name);}
+ const cut=base();cut.commands.push({op:'boolean',id:'boolean9',body:'body1',operation:'union',tools:['body1x']});
+ assert.throws(()=>S.validateCadDocument(cut),e=>e.code==='CAD_ID_UNKNOWN');
 });
 
 test('the worker builds XY only and blocks meshing an unresolved condition',{skip:!WORKER},()=>{

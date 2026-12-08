@@ -15,7 +15,7 @@ from simcase import reader
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 3
 MAX_BYTES = 128 * 1024
-DOCUMENT_VERSION = 4  # docs/packages/simcase/cad_document_v4.md
+DOCUMENT_VERSION = 5  # docs/packages/simcase/cad_document_v5.md
 _slots = threading.BoundedSemaphore(2)
 
 
@@ -58,7 +58,7 @@ def _display(result):
 
 
 def conditions(doc):
-    """The fixed faces {reference: kelvin} of a version 1-4 document and whether any condition is unresolved.
+    """The fixed faces {reference: kelvin} of a version 1-5 document and whether any condition is unresolved.
 
     The worker has checked the document before a caller relies on the faces."""
     if not isinstance(doc, dict):
