@@ -6376,7 +6376,7 @@
    "title": "Other faces are not draggable, and Studio names the dimension to edit",
    "steps": [
     {"op": "drag_refused", "fixture": "cylinder", "face": "body3/extrude2/sketch1/start"},
-    {"op": "drag_refused", "fixture": "cylinder", "face": "body3/extrude2/sketch1/side/rim"},
+    {"op": "drag_refused", "fixture": "cylinder", "face": "body3/extrude2/sketch1/side/rim", "names": "sketch1 dia"},
     {"op": "drag_refused", "fixture": "plate_hole", "face": "body3/hole7/sketch5/wall/p6"},
     {"op": "drag_refused", "fixture": "tube_sector", "face": "body3/revolve2/sketch1/end"},
     {"op": "drag_refused", "fixture": "torus", "face": "body3/revolve2/sketch1/side/ring"},
