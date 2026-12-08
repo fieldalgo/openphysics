@@ -145,7 +145,7 @@ def test_h5(name, record_property):
         aq = quantities(accepted, accepted.A, conductor)
         ad = [abs(b - a)/abs(a) for a, b in zip(values, aq)]
         report["i4_iii"] = dict(stop=accepted_last, dq=ad, passes_c_prime=all(d <= allowed for d in ad))
-    record_property(f"r2_{name}", json.dumps(report))
+    record_property(f"r2_{name}", json.dumps(report, default=lambda o: o.item()))   # numpy scalars
     assert all(items.values()), report
 
 
