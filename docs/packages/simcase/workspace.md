@@ -1887,7 +1887,12 @@ reads (versions 6–17). Open it in a newer Studio.”; versions 9 to 14 and 16 
 than six runs, version 17 one with [compact maps](#session-files-of-multiphysics-models-version-17), and a version 8 layout under version 9 is refused by its first unknown key), as are another `application` (“This session
 file holds a “…” model, which this Studio does not read.”), another result (“Run 2 was saved as
 result “multiphysics-run-v2”, which this Studio does not read.”) and another document envelope
-(the server reader's refusal, named in the run). Session files of versions 6 and 7 open as
+(the server reader's refusal, named in the run). A run of a one-physics steady heat model opens with
+the results the heat routes give: `thermal.steady2d-result-v3`, `-v4` and `thermal.steady2d-regions-result-v2`,
+and for a model with a nonempty `radiation` or `natural_convection` `thermal.steady2d-result-v5` and
+`thermal.steady2d-regions-result-v3`; a run whose result does not match its model's keys is refused (“Run 1's
+result “thermal.steady2d-regions-result-v3” does not match its model: the model gives no radiation or natural
+convection.”). Session files of versions 6 and 7 open as
 before; versions 1 to 5 keep their refusal. A Studio from before version 8 refuses a version 8
 file or recovery record with “Unsupported session format or run count.” and keeps its workspace,
 so multiphysics sessions need this Studio or a newer one.
