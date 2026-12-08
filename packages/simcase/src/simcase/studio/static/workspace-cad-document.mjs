@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-import {allocateIds,conditionItems,withConditionItems,CAD_DOCUMENT_VERSION,CAD_LENGTH_KINDS,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
+import {allocateIds,conditionItems,withConditionItems,validateCadDocument,CAD_DIMENSION_KINDS,CAD_DOCUMENT_VERSION,CAD_LENGTH_KINDS,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
 import {changeRecord} from './workspace-cad-changes.mjs';
 import {applyChangeRecord,CadRefusal} from './workspace-cad-selection.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
@@ -65,6 +65,28 @@ export function editCad(doc,dimensions,depth){
  const extrusion=next.commands.find(c=>c.op==='extrude');
  if(extrusion&&depth!==undefined)extrusion.depth=depth;
  return next;
+}
+
+/**
+ * One Apply of dimension values (contract version 5 section 5 and version 4 section 7): `values`
+ * maps "<sketch>/<constraint>" to the new value of a length, coordinate, distance, radius, diameter
+ * or angle constraint, in the document unit or degrees. Every value is written in place and the
+ * result is checked by the reader (bounds: CAD_RANGE at the value's path). A key that names no
+ * dimension is CAD_ID_UNKNOWN; a constraint that is not a dimension is CAD_SCHEMA at its path.
+ */
+export function editDimensions(doc,values){
+ const next=structuredClone(doc);
+ for(const [key,value] of values instanceof Map?values:Object.entries(values)){
+  const [sketchId,ruleId,...rest]=String(key).split('/');
+  const index=next.commands.findIndex(c=>c.op==='sketch'&&c.id===sketchId);
+  const j=index<0?-1:next.commands[index].constraints.findIndex(r=>r.id===ruleId);
+  if(rest.length||j<0)throw new CadDocumentError('CAD_ID_UNKNOWN','',`No dimension ${JSON.stringify(key)}.`,{dimension:key});
+  const rule=next.commands[index].constraints[j];
+  if(!CAD_DIMENSION_KINDS.includes(rule.kind))
+   throw new CadDocumentError('CAD_SCHEMA',`/commands/${index}/constraints/${j}`,`${ruleId} is a ${rule.kind} constraint, not a dimension.`);
+  rule.value=value;
+ }
+ return validateCadDocument(next);
 }
 
 /**

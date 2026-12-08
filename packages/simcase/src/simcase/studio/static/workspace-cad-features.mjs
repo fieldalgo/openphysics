@@ -32,16 +32,29 @@ export function addCommands(doc,commands){
 }
 
 /**
+ * Add a workplane (section 4): explicit {origin, x_axis, normal} or on a face {on_face, offset}.
+ * Its ID comes from next_id (prefix wp) unless `plane.id` gives one. Returns {doc, id}.
+ */
+export function addWorkplane(doc,plane){
+ let next={...doc},id=plane.id;
+ if(id===undefined){const made=allocateIds(next,['wp']);next=made.doc;id=made.ids[0];}
+ const {id:_,...rest}=structuredClone(plane);
+ const w=Object.hasOwn(rest,'on_face')?{id,on_face:rest.on_face,offset:rest.offset??0,...rest}:{id,...rest};
+ return {doc:validateCadDocument({...next,workplanes:[...next.workplanes,w]}),id};
+}
+
+/**
  * Append a sketch (section 5). Its ID comes from next_id; so do the IDs of points, curves and
  * constraints given without one (prefixes p, l, arc, circle, k), in that order. With `on_face`, a
- * face-attached workplane (offset default 0) is made first and the sketch lies on it.
+ * face-attached workplane (offset default 0) is made first and the sketch lies on it. `id` and
+ * `workplane` give the sketch's and that workplane's IDs instead of taking them from next_id.
  * Returns {doc, id, workplane?}.
  */
-export function addSketch(doc,{plane='XY',on_face,offset=0,points=[],lines=[],arcs=[],circles=[],constraints=[]}={}){
+export function addSketch(doc,{id:given,workplane:wpId,plane='XY',on_face,offset=0,points=[],lines=[],arcs=[],circles=[],constraints=[]}={}){
  let next={...doc},workplane;
  const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
- if(on_face!==undefined){workplane=take('wp');next.workplanes=[...next.workplanes,{id:workplane,on_face,offset}];plane=workplane;}
- const id=take('sketch');
+ if(on_face!==undefined){workplane=wpId??take('wp');next.workplanes=[...next.workplanes,{id:workplane,on_face,offset}];plane=workplane;}
+ const id=given??take('sketch');
  const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:structuredClone(x));
  const sketch={op:'sketch',id,plane,points:named(points,'p'),lines:named(lines,'l'),arcs:named(arcs,'arc'),
   circles:named(circles,'circle'),constraints:named(constraints,'k')};
@@ -137,4 +150,68 @@ export function deleteFeature(doc,id){
  const removed=new Set([command.id]);
  if(command.op!=='sketch'&&command.sketch!==undefined)removed.add(command.sketch);
  return validateCadDocument({...doc,commands:doc.commands.filter(c=>!removed.has(c.id))});
+}
+
+/**
+ * The document `target` rebuilt from a blank one, one add operation per workplane, sketch and
+ * feature, in its command order (the corpus's build_from_blank). An ID is taken from next_id where
+ * the target's ID is the one next_id gives at that point, and passed as written otherwise, so
+ * later steps that name the target's entities find them. Name and unit are the target's.
+ */
+export function rebuildFromBlank(target){
+ let doc={format:'openphysics-cad',version:target.version,name:target.name,unit:target.unit,next_id:1,workplanes:[],commands:[],conditions:[]};
+ let n=doc.next_id;
+ // the ID as written, or undefined where next_id gives exactly it
+ const take=(prefix,id)=>{if(id===`${prefix}${n}`){n++;return undefined;}return id;};
+ const sync=()=>{n=doc.next_id;};
+ for(const c of target.commands){
+  sync();
+  if(c.op==='sketch'){
+   const w=target.workplanes.find(x=>x.id===c.plane),fresh=w&&!doc.workplanes.some(x=>x.id===w.id);
+   const args={};
+   if(fresh&&Object.hasOwn(w,'on_face')){args.workplane=take('wp',w.id);args.on_face=w.on_face;args.offset=w.offset;}
+   else{
+    if(fresh){doc=addWorkplane(doc,{...w,id:take('wp',w.id)}).doc;sync();}
+    args.plane=c.plane;
+   }
+   args.id=take('sketch',c.id);
+   const prefixes={points:'p',lines:'l',arcs:'arc',circles:'circle',constraints:'k'};
+   for(const [key,prefix] of Object.entries(prefixes))
+    args[key]=c[key].map(x=>{const id=take(prefix,x.id);const {id:_,...rest}=x;return id===undefined?rest:{id,...rest};});
+   doc=addSketch(doc,args).doc;
+  }else{
+   const f={...c,id:take(CAD_COMMAND_PREFIXES[c.op],c.id)};
+   if(createsBody(c))f.body=take('body',c.body);
+   if(c.op==='split_side'&&c.children.every(x=>x===`part${n}`||x===`part${n+1}`)&&c.children[0]===`part${n}`){n+=2;delete f.children;}
+   for(const key of Object.keys(f))if(f[key]===undefined)delete f[key];
+   doc=addFeature(doc,f).doc;
+  }
+ }
+ // workplanes that no sketch lies on are added last
+ for(const w of target.workplanes)if(!doc.workplanes.some(x=>x.id===w.id))doc=addWorkplane(doc,w).doc;
+ return doc;
+}
+
+/**
+ * Edit a sketch in one operation (section 9): `plane` moves it to another plane or workplane;
+ * `add_points`, `add_lines`, `add_arcs`, `add_circles` and `add_constraints` append entities, each
+ * taking an ID from next_id when it has none (p, l, arc, circle, k); `remove` deletes entities of
+ * the sketch by ID, with the constraints that name them. The result is checked by the reader.
+ */
+export function editSketch(doc,id,{plane,remove=[],add_points=[],add_lines=[],add_arcs=[],add_circles=[],add_constraints=[]}={}){
+ const index=find(doc,id);
+ if(doc.commands[index].op!=='sketch')throw new CadDocumentError('CAD_SCHEMA','/commands/'+index,`${id} is not a sketch.`);
+ let next={...doc};
+ const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
+ const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:structuredClone(x));
+ const sketch=structuredClone(doc.commands[index]),gone=new Set(remove);
+ const names=r=>[r.point,r.line,r.curve,r.from,r.to,...(r.points??[]),...(r.lines??[]),...(r.curves??[])];
+ for(const key of ['points','lines','arcs','circles'])sketch[key]=sketch[key].filter(x=>!gone.has(x.id));
+ sketch.constraints=sketch.constraints.filter(r=>!gone.has(r.id)&&!names(r).some(n=>gone.has(n)));
+ if(plane!==undefined)sketch.plane=plane;
+ sketch.points.push(...named(add_points,'p'));sketch.lines.push(...named(add_lines,'l'));
+ sketch.arcs.push(...named(add_arcs,'arc'));sketch.circles.push(...named(add_circles,'circle'));
+ sketch.constraints.push(...named(add_constraints,'k'));
+ const commands=[...next.commands];commands[index]=sketch;
+ return validateCadDocument({...next,commands});
 }
