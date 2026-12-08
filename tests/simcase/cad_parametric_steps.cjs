@@ -73,9 +73,20 @@ function documentStep(m,corpus,{start,value,history},doc,step){
    if(feature.operation==='new')delete feature.body;
    return F.addFeature(doc,feature).doc;}
   case 'edit_sketch':{
-   const {op,sketch,...edit}=step;
-   if(typeof edit.add_points==='number')throw new Error('edit_sketch add_points by count is driven by Studio (track D)');
-   return F.editSketch(doc,sketch,edit);}
+   // The corpus names removals by kind (remove_points, remove_lines, ...); editSketch takes them
+   // as one `remove` list. Every other key goes through as written, and editSketch refuses a key it
+   // does not know, so no part of a step is dropped.
+   const {op,sketch,...given}=step,edit={},remove=[];
+   if(typeof given.add_points==='number')throw new Error('edit_sketch add_points by count is driven by Studio (track D)');
+   for(const [key,v] of Object.entries(given)){
+    if(/^remove_(points|lines|arcs|circles|constraints)$/.test(key)){assert.ok(Array.isArray(v),key);remove.push(...v);}
+    else edit[key]=v;
+   }
+   if(remove.length)edit.remove=remove;
+   const next=F.editSketch(doc,sketch,edit);
+   const sketchOf=d=>d.commands.find(c=>c.id===sketch);
+   for(const gone of remove)assert.ok(!['points','lines','arcs','circles','constraints'].some(k=>sketchOf(next)[k].some(x=>x.id===gone)),`${gone} was removed`);
+   return next;}
   case 'change_plane':return F.editSketch(doc,step.sketch,{plane:step.plane});
   case 'unit_change':return D.changeCadUnit(doc,step.unit);
   case 'unit_round_trip':return step.units.reduce((d,u)=>D.changeCadUnit(d,u),doc);
