@@ -15,8 +15,6 @@ to the whole bottom up to rounding. No quantity is approximated beyond the solve
 Use ``laplace_boundary.solve_grounded_rectangle_ground_bands`` and
 ``solve_grounded_corner_rectangle_ground_bands``.
 """
-from dataclasses import dataclass
-
 import numpy as np
 
 from . import _laplace_panels as kernel
@@ -27,37 +25,6 @@ __all__ = []
 MAX_BREAKS = 64
 #: rows of M built at once
 _ROWS = 256
-
-
-@dataclass(frozen=True)
-class RectangleBoundaryGroundBandsResult:
-    """A grounded-bottom edges result and its bottom split into bands along x.
-
-    ``edges`` is the edges result of the same solve, bit for bit. Band k spans
-    ``band_starts[k]``..``band_ends[k]`` (m), left to right, covering the bottom.
-    ``band_current_gram[k]`` is integral over the band of j_i*j_j dx (1/m) and
-    ``band_current_integrals[k]`` integral of j_i dx (dimensionless) for unit
-    integrated current on conductor i; the bands of conductor i sum to -1.
-    ``band_partition_error`` is the larger of the bands' Gram sum against the
-    whole bottom (entrywise, relative to sqrt(G_ii G_jj) of the whole bottom) and
-    their current sum (absolute); ``band_refinement_error`` the largest band
-    change between the Fourier/quadrature levels the solver already compares,
-    relative to the band's sqrt(G_ii G_jj).
-    """
-
-    edges: object
-    band_starts: np.ndarray
-    band_ends: np.ndarray
-    band_current_gram: np.ndarray
-    band_current_integrals: np.ndarray
-    band_partition_error: float
-    band_refinement_error: float
-
-    def __post_init__(self):
-        for name in ('band_starts', 'band_ends', 'band_current_gram', 'band_current_integrals'):
-            value = np.asarray(getattr(self, name), dtype=float)
-            frozen = np.frombuffer(value.tobytes(), dtype=float).reshape(value.shape)
-            object.__setattr__(self, name, frozen)
 
 
 def breaks_m(ground_breaks, width):
@@ -167,7 +134,7 @@ def constant(polygons, *, width, height, ground_breaks, panels_per_edge, ground_
     coarse_grams, _ = band_values(coarse, edges, w, unit)
     refinement = scaled_difference(coarse_grams, grams)
     partition = check(grams, integrals, whole.current_gram[n], whole.current_integrals[n], refinement)
-    return RectangleBoundaryGroundBandsResult(edges_result, edges[:-1] * unit, edges[1:] * unit, grams, integrals,
+    return boundary.RectangleBoundaryGroundBandsResult(edges_result, edges[:-1] * unit, edges[1:] * unit, grams, integrals,
                                               partition, refinement)
 
 
@@ -189,6 +156,7 @@ def _coefficients(a, b, current, w, h, modes, order):
 def corner(polygons, *, width, height, ground_breaks, panels_per_edge, ground_modes, interpolation_degree,
            extrapolate, extrapolation_stages):
     """Bands of ``laplace_boundary.solve_grounded_corner_rectangle_edges``, combined like its levels."""
+    from . import laplace_boundary as boundary
     from ._laplace_grounded_corner_field import solve
     width_m = kernel.positive(width, 'width')
     breaks = breaks_m(ground_breaks, width_m)
@@ -218,5 +186,5 @@ def corner(polygons, *, width, height, ground_breaks, panels_per_edge, ground_mo
     whole = edges_result.whole
     n = len(whole.capacitance_per_permittivity)
     partition = check(grams, integrals, whole.current_gram[n], whole.current_integrals[n], refinement)
-    return RectangleBoundaryGroundBandsResult(edges_result, edges[:-1] * unit, edges[1:] * unit, grams, integrals,
+    return boundary.RectangleBoundaryGroundBandsResult(edges_result, edges[:-1] * unit, edges[1:] * unit, grams, integrals,
                                               partition, refinement)
