@@ -1,0 +1,183 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Browser check of Studio CAD editing (cad_document_v4.md section 7, cad_document_v5.md sections 4, 5
+// and 9), in Chromium through Playwright, against a running Studio with the CAD worker:
+//   python -m simcase.studio --no-browser --port 8765 &   (OPENPHYSICS_CAD_WORKER set)
+//   node tools/studio_browser/cad_editing_browser.mjs http://127.0.0.1:8765 out-dir
+// K  keyboard only, on the Dimensioned sketch card: select a side in the face list, type a fixed
+//    temperature and apply it, then Undo and Redo, with no pointer or mouse event (0 allowed);
+//    one history entry per action.
+// C  the 3D canvas: drawn (more than 8 colours), arrow keys rotate it (the image changes and View
+//    direction reads Rotated view), a click on the solid selects that face in the face list.
+// S  the version 5 sketcher mounted in the Studio page with a version 5 document: a line drawn with
+//    two clicks whose end snaps onto an existing point writes one coincident constraint in the same
+//    edit; Esc cancels a started line; a sketch on an extrusion start cap names its mirrored y.
+// T  the feature tree on the same page: rows in order with the sketch under its feature; Delete
+//    hands the stand-in operation's document and its bilingual label to apply.
+// L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
+// Writes report.json and screenshots; exits non-zero when a check fails.
+import {createRequire} from 'node:module';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require('playwright');
+const base = process.argv[2] || 'http://127.0.0.1:8765';
+const out = process.argv[3] || 'cad-editing-browser';
+await mkdir(out, {recursive: true});
+const report = {base, checks: {}};
+const fail = [];
+const check = (name, ok, detail) => { report.checks[name] = {ok: !!ok, ...detail}; if (!ok) fail.push(name); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${JSON.stringify(detail)}`); };
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(String(e)));
+  // every pointer and mouse event the page sees, counted before any page script runs
+  await page.addInitScript(() => {
+    window.__pointer = 0;
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'])
+      addEventListener(type, e => { if (e.isTrusted && (type !== 'click' || e.detail > 0)) window.__pointer++; }, true);
+  });
+  await page.goto(base + '/workspace?card=cad-sketch&fresh=1&lang=en');
+  await page.waitForSelector('#cad-face-list button', {timeout: 30000});
+
+  // ---- K: keyboard-only condition editing ----
+  const face = 'body1/extrude1/sketch1/side/right';
+  // move focus with Tab only until test(arg) holds in the page
+  const tabTo = async (test, arg, limit = 300) => {
+    for (let i = 0; i < limit; i++) {
+      if (await page.evaluate(test, arg)) return true;
+      await page.keyboard.press('Tab');
+    }
+    return false;
+  };
+  const undoText = () => page.evaluate(() => [...document.querySelectorAll('button')].find(b => /^Undo/.test(b.title || ''))?.title ?? null);
+  const historyBefore = await undoText();
+  const reached = await tabTo(f => document.activeElement?.dataset?.face === f, face);
+  await page.keyboard.press('Enter');
+  const pressed = await page.evaluate(f => document.querySelector(`[data-face="${f}"]`)?.getAttribute('aria-pressed'), face);
+  const toInput = await tabTo(() => document.activeElement?.name === 'face-temperature', null, 40);
+  await page.keyboard.type('320');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-condition]', {timeout: 20000});
+  const legend = await page.evaluate(() => document.querySelector('[data-condition] legend')?.textContent);
+  const historyAfter = await undoText();
+  // Undo and Redo by keyboard: reach the buttons with Tab
+  const reachButton = name => tabTo(n => (document.activeElement?.title || document.activeElement?.textContent || '').trim().startsWith(n), name);
+  const undoReached = await reachButton('Undo');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('[data-condition]'), null, {timeout: 20000}).catch(() => {});
+  const undone = await page.evaluate(() => !document.querySelector('[data-condition]'));
+  const redoReached = await reachButton('Redo');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-condition]', {timeout: 20000}).catch(() => {});
+  const redone = await page.evaluate(() => document.querySelector('[data-condition] legend')?.textContent ?? null);
+  const pointer = await page.evaluate(() => window.__pointer);
+  check('K keyboard-only condition editing', reached && pressed === 'true' && toInput && /320 K/.test(legend ?? '') && undoReached && undone && redoReached && /320 K/.test(redone ?? '') && pointer === 0,
+    {reached, pressed, toInput, legend, historyBefore, historyAfter, undone, redone, pointerEvents: pointer});
+  await page.screenshot({path: join(out, 'k-condition.png')});
+
+  // ---- C: the 3D canvas ----
+  const canvas = page.locator('#cad-canvas');
+  const colours = async () => { const png = await canvas.screenshot(); return {png, n: await page.evaluate(async b64 => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data, seen = new Set();
+    for (let i = 0; i < d.length; i += 16) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+    return seen.size; }, png.toString('base64'))}; };
+  const first = await colours();
+  await canvas.focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(200);
+  const turned = await colours();
+  const view = await page.evaluate(() => document.querySelector('#cad-view')?.value);
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(200);
+  const picked = await page.evaluate(() => [...document.querySelectorAll('#cad-face-list button[aria-pressed="true"]')].map(b => b.dataset.face));
+  check('C 3D canvas drawn, rotated by keys and picked', first.n > 8 && !first.png.equals(turned.png) && view === 'orbit' && picked.length === 1,
+    {colours: first.n, changedByKeys: !first.png.equals(turned.png), view, picked});
+  await page.screenshot({path: join(out, 'c-canvas.png')});
+
+  // ---- S and T: the version 5 sketcher and tree mounted in the Studio page ----
+  const result = await page.evaluate(async () => {
+    const S = await import('/workspace-assets/workspace-cad-sketcher.mjs');
+    const T = await import('/workspace-assets/workspace-cad-tree.mjs');
+    const rect = (id, plane) => ({op: 'sketch', id, plane, points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [40, 0]}, {id: 'c', xy: [40, 20]}, {id: 'd', xy: [0, 20]}],
+      lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}],
+      arcs: [], circles: [], constraints: [{id: 'origin', kind: 'origin', point: 'a'}]});
+    const doc = {format: 'openphysics-cad', version: 5, name: 'Part', unit: 'mm', next_id: 4, workplanes: [{id: 'wp4', on_face: 'body3/extrude2/sketch1/start', offset: 0}],
+      commands: [rect('sketch1', 'XY'), {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 6, flip: false},
+        {op: 'sketch', id: 'sketch5', plane: 'wp4', points: [], lines: [], arcs: [], circles: [], constraints: []}], conditions: []};
+    const host = document.createElement('div'); host.id = 'v5-check'; host.style.cssText = 'position:fixed;inset:40px;background:#fff;z-index:9999;overflow:auto;width:700px';
+    document.body.append(host);
+    const applied = [];
+    const state = {};
+    const mount = (d, id) => { host.replaceChildren(); return S.mountSketcher(host, d, {sketches: [{sketch: id, degrees_of_freedom: 4, free: ['b', 'c'], conflicting: [], redundant: []}]}, id,
+      {word: en => en, apply: (next, label) => applied.push({next, label}), state}); };
+    mount(doc, 'sketch1');
+    const note = document.querySelector('#cad-plane-axes')?.textContent;
+    const diagnostics = document.querySelector('#cad-sketch-diagnostics');
+    window.__v5 = {doc, applied, state, mount, T};
+    return {note, diagnostics: diagnostics?.textContent, diagnosticsKo: diagnostics?.getAttribute('data-cad-ko'),
+      startCap: (() => { mount(doc, 'sketch5'); const n = document.querySelector('#cad-plane-axes'); const r = {text: n?.textContent, mirrored: n?.dataset.mirrored}; mount(doc, 'sketch1'); return r; })()};
+  });
+  // draw a line by clicking: start in open space, end onto point c (40, 20)
+  await page.click('#cad-sketcher [data-tool="line"]');
+  const at = async xy => page.evaluate(([x, y]) => {
+    const svg = document.querySelector('#cad-sketch-canvas'), m = svg.getScreenCTM(), p = new DOMPoint(x, -y).matrixTransform(m);
+    return [p.x, p.y]; }, xy);
+  const [sx, sy] = await at([10, 25]);
+  await page.mouse.click(sx, sy);
+  const started = await page.evaluate(() => window.__v5.state.pending.length);
+  await page.keyboard.press('Escape');
+  const cancelled = await page.evaluate(() => ({started: 0, pending: window.__v5.state.pending.length, applied: window.__v5.applied.length}));
+  cancelled.started = started;
+  await page.mouse.click(sx, sy);
+  const [ex, ey] = await at([40.3, 20.2]);
+  await page.mouse.click(ex, ey);
+  const drawn = await page.evaluate(() => {
+    const last = window.__v5.applied.at(-1), s = last?.next.commands[0];
+    return {count: window.__v5.applied.length, label: last?.label, lines: s?.lines.length, added: s?.constraints.slice(1)};
+  });
+  check('S sketcher: snap writes coincident in the same edit; Esc cancels; mirrored y named',
+    cancelled.started === 1 && cancelled.pending === 0 && cancelled.applied === 0 && drawn.count === 1 && drawn.lines === 5 && drawn.added.length === 1 && drawn.added[0].kind === 'coincident'
+      && drawn.added[0].points[0] === 'c' && drawn.label?.ko === '선 그리기' && /sketch x → \+X, sketch y → \+Y/.test(result.note)
+      && result.startCap.mirrored === 'sketch1' && /y → −Y/.test(result.startCap.text) && /4 degrees of freedom left; not yet fixed: b, c/.test(result.diagnostics) && /자유도가 4개/.test(result.diagnosticsKo ?? ''),
+    {cancelled, drawn, note: result.note, startCap: result.startCap, diagnostics: result.diagnostics, diagnosticsKo: result.diagnosticsKo});
+  await page.screenshot({path: join(out, 's-sketcher.png')});
+
+  const tree = await page.evaluate(() => {
+    const {doc, T} = window.__v5, host = document.querySelector('#v5-check'), applied = [];
+    host.replaceChildren();
+    T.mountFeatureTree(host, doc, null, {word: en => en, apply: (next, label) => applied.push({next, label}), openSketch: () => {}});
+    const rows = [...host.querySelectorAll('#cad-feature-tree > ol > li')].map(li => [li.dataset.kind, li.dataset.command, li.querySelector('ul button')?.dataset.sketch ?? null]);
+    host.querySelector('[aria-label="Delete extrude2"]').click();
+    return {rows, applied: applied.map(a => ({ids: a.next.commands.map(c => c.id), label: a.label}))};
+  });
+  check('T feature tree rows and delete', JSON.stringify(tree.rows) === JSON.stringify([['extrude', 'extrude2', 'sketch1'], ['sketch', 'sketch5', 'sketch5']])
+    && tree.applied.length === 1 && JSON.stringify(tree.applied[0].ids) === '["sketch5"]' && tree.applied[0].label.ko === 'extrude2 삭제', tree);
+
+  // ---- L: Korean from data-cad-ko ----
+  await page.evaluate(() => document.querySelector('#v5-check')?.remove());
+  await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
+  const korean = await page.evaluate(async () => {
+    const K = await import('/workspace-assets/workspace-cad-ko.mjs');
+    const p = document.createElement('p'); p.id = 'ko-check';
+    K.cadText(p, K.cadRefusal({code: 'CAD_FEATURE_IN_USE', params: {dependents: ['wp4']}, path: '/commands/1'},
+      {commands: [{op: 'sketch', id: 'sketch1'}, {op: 'extrude', id: 'extrude2'}]}));
+    document.querySelector('#mp-messages').append(p);
+    await new Promise(r => setTimeout(r, 100));
+    return {lang: document.documentElement.lang, text: p.textContent};
+  });
+  check('L Korean refusal from code and params', korean.lang === 'ko' && korean.text.startsWith('형상 extrude2을(를) wp4'), korean);
+  check('no console errors', errors.length === 0, {errors});
+} finally {
+  report.failed = fail;
+  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  await browser.close();
+}
+process.exit(fail.length ? 1 : 0);

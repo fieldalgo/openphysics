@@ -139,9 +139,10 @@ export function dragRefusalText({face,instead,why}){
 
 /** Start a version 5 face drag: {normal, label, update(delta mm)} as bindProjectedPull expects. */
 export function cadPull5({document:doc,reply,word},picked){
- const entry=replyFaces(reply)[picked.id];
+ // the display face carries its reference as its first name, as the condition editor reads it
+ const reference=picked.names?.[0]??replyFaces(reply)[picked.id]?.reference??null,entry={reference};
  let target;
- try{target=faceDragTarget(doc,entry?.reference);}
+ try{target=faceDragTarget(doc,reference);}
  catch(e){if(e instanceof CadDragRefusal){const t=dragRefusalText(e.params);const err=new Error(word(t.en,t.ko));err.code=e.code;err.params=e.params;throw err;}throw e;}
  const k=CAD_UNITS[doc.unit],frame=faceFrame(doc,entry.reference,reply);
  const initial=(target.kind==='depth'?target.feature.depth:target.rule.value)*k;

@@ -294,6 +294,16 @@ export function sketchDiagnostics(reply,id){
  return {sketch:id,degrees_of_freedom:r.degrees_of_freedom,free:r.free??[],conflicting:r.conflicting??[],redundant:r.redundant??[]};
 }
 
+/** Style an SVG node through the CSSOM (allowed under the page's style policy), in screen pixels. */
+function paint(node,{stroke=null,width=null,fill='none',dash=null}){
+ node.style.fill=fill;
+ if(stroke)node.style.stroke=stroke;
+ if(width)node.style.strokeWidth=String(width);
+ if(dash)node.style.strokeDasharray=dash;
+ node.style.vectorEffect='non-scaling-stroke';
+ return node;
+}
+
 function fitDomain(points){
  if(!points.length)return {xmin:-10,xmax:40,ymin:-10,ymax:25};
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
@@ -346,11 +356,11 @@ export function mountSketcher(host,doc,reply,id,{word,apply,state}){
  const svg=svgNode(section,'svg',{class:'sketch-plane',id:'cad-sketch-canvas',tabindex:0,
   'aria-label':word(`Sketch ${id} on ${sketch.plane}`,`${sketch.plane} 평면의 스케치 ${id}`)});
  host.append(section);
- const {span}=sketchGrid(svg,domain),ink=svgNode(svg,'g',{class:'sketch-ink'}),live=svgNode(svg,'g',{class:'sketch-live'});
+ const {span}=sketchGrid(svg,domain),ink=svgNode(svg,'g',{class:'cad-sketch-ink'}),live=svgNode(svg,'g',{class:'cad-sketch-live'});
  // sketch x and y at the plane origin, labelled with their model directions
  const arrow=span*.12,axisGroup=svgNode(svg,'g',{class:'sketch-frame','data-frame':'axes'});
- svgNode(axisGroup,'line',{x1:0,y1:0,x2:arrow,y2:0,class:'frame-x'});
- svgNode(axisGroup,'line',{x1:0,y1:0,x2:0,y2:-arrow,class:'frame-y'});
+ paint(svgNode(axisGroup,'line',{x1:0,y1:0,x2:arrow,y2:0,class:'frame-x'}),{stroke:'#c0392b',width:2.5});
+ paint(svgNode(axisGroup,'line',{x1:0,y1:0,x2:0,y2:-arrow,class:'frame-y'}),{stroke:'#1e8449',width:2.5});
  svgNode(axisGroup,'text',{x:arrow*1.05,y:span*.01,'font-size':span*.03},'x'+(axes?' '+axes.x:''));
  svgNode(axisGroup,'text',{x:span*.01,y:-arrow*1.08,'font-size':span*.03},'y'+(axes?' '+axes.y:''));
  const r0=span*.008,tol=span*.02,step=10**Math.floor(Math.log10(span/50));
@@ -358,29 +368,34 @@ export function mountSketcher(host,doc,reply,id,{word,apply,state}){
  function drawSketch(){
   ink.replaceChildren();
   const cls=(curve)=>[curve.construction?'construction':'',freeSet.has(curve.id)?'free':'',state.selected===curve.id?'selected':''].join(' ').trim();
+  // selected: amber; free (under-constrained): blue; fixed: dark teal; construction: dashed
+  const look=c=>({stroke:state.selected===c.id?'#d68910':freeSet.has(c.id)?'#2e86c1':'#0b5345',width:state.selected===c.id?3:2,dash:c.construction?'6 4':null});
   for(const l of sketch.lines){
    const a=pos(l.start),b=pos(l.end);
-   svgNode(ink,'line',{x1:a[0],y1:-a[1],x2:b[0],y2:-b[1],class:cls(l),'data-curve':l.id});
+   paint(svgNode(ink,'line',{x1:a[0],y1:-a[1],x2:b[0],y2:-b[1],class:cls(l),'data-curve':l.id}),look(l));
   }
-  for(const c of sketch.circles??[]){const o=pos(c.center);svgNode(ink,'circle',{cx:o[0],cy:-o[1],r:c.r,class:cls(c),'data-curve':c.id,fill:'none'});}
+  for(const c of sketch.circles??[]){const o=pos(c.center);paint(svgNode(ink,'circle',{cx:o[0],cy:-o[1],r:c.r,class:cls(c),'data-curve':c.id}),look(c));}
   for(const a of sketch.arcs??[]){
    const o=pos(a.center),s=pos(a.start),e=pos(a.end),r=near(s,o);
    const sweep=((angleOf(o,e)-angleOf(o,s))%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
    // y is drawn downward, so a counterclockwise sketch arc is a clockwise SVG arc (sweep flag 0)
-   svgNode(ink,'path',{d:`M${s[0]},${-s[1]} A${r},${r} 0 ${sweep>Math.PI?1:0} 0 ${e[0]},${-e[1]}`,class:cls(a),'data-curve':a.id,fill:'none'});
+   paint(svgNode(ink,'path',{d:`M${s[0]},${-s[1]} A${r},${r} 0 ${sweep>Math.PI?1:0} 0 ${e[0]},${-e[1]}`,class:cls(a),'data-curve':a.id}),look(a));
   }
   for(const p of sketch.points){
    const xy=pos(p.id);
-   svgNode(ink,'circle',{cx:xy[0],cy:-xy[1],r:r0,class:[freeSet.has(p.id)?'free':'',state.selected===p.id?'selected':''].join(' ').trim(),'data-point':p.id});
+   paint(svgNode(ink,'circle',{cx:xy[0],cy:-xy[1],r:r0,class:[freeSet.has(p.id)?'free':'',state.selected===p.id?'selected':''].join(' ').trim(),'data-point':p.id}),
+    {fill:state.selected===p.id?'#d68910':freeSet.has(p.id)?'#2e86c1':'#0b5345',stroke:'white',width:1});
   }
  }
  function redraw(cursor=null){
   live.replaceChildren();
   const pts=state.pending.map(p=>p.xy);
-  if(cursor&&state.tool==='line'&&pts.length===1)svgNode(live,'line',{x1:pts[0][0],y1:-pts[0][1],x2:cursor[0],y2:-cursor[1]});
-  if(cursor&&state.tool==='circle'&&pts.length===1)svgNode(live,'circle',{cx:pts[0][0],cy:-pts[0][1],r:near(pts[0],cursor),fill:'none'});
-  if(cursor&&state.tool==='arc'&&pts.length>=1)svgNode(live,'line',{x1:pts[0][0],y1:-pts[0][1],x2:cursor[0],y2:-cursor[1]});
-  for(const p of pts)svgNode(live,'circle',{cx:p[0],cy:-p[1],r:r0*1.4});
+  const guide={stroke:'#7d3c98',width:1.5,dash:'5 3'};
+  if(cursor&&state.tool==='line'&&pts.length===1)paint(svgNode(live,'line',{x1:pts[0][0],y1:-pts[0][1],x2:cursor[0],y2:-cursor[1]}),guide);
+  if(cursor&&state.tool==='circle'&&pts.length===1)paint(svgNode(live,'circle',{cx:pts[0][0],cy:-pts[0][1],r:near(pts[0],cursor)}),guide);
+  if(cursor&&state.tool==='arc'&&pts.length>=1)paint(svgNode(live,'line',{x1:pts[0][0],y1:-pts[0][1],x2:cursor[0],y2:-cursor[1]}),guide);
+  if(cursor)paint(svgNode(live,'circle',{cx:cursor[0],cy:-cursor[1],r:r0*1.2}),{fill:'none',stroke:'#7d3c98',width:1.5});
+  for(const p of pts)paint(svgNode(live,'circle',{cx:p[0],cy:-p[1],r:r0*1.4}),{fill:'#7d3c98',stroke:'white',width:1});
  }
  function hint(text){
   const steps={select:['Click a curve or point to select it.','곡선이나 점을 클릭해 선택하세요.'],
