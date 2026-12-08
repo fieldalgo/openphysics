@@ -618,6 +618,230 @@
    ],
    "conditions": []
   },
+  "sector_axis_up": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [10.4, -0.2]},
+      {"id": "b", "xy": [15.7, 0.9]},
+      {"id": "c", "xy": [14.4, 8.3]},
+      {"id": "d", "xy": [9.5, 7.2]},
+      {"id": "ax1", "xy": [0.2, -0.1]},
+      {"id": "ax2", "xy": [0.3, 4.4]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "outer", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "inner", "start": "d", "end": "a"},
+      {"id": "axis", "start": "ax1", "end": "ax2", "construction": true}
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {"id": "x0", "kind": "coordinate", "point": "a", "axis": "x", "value": 10},
+      {"id": "y0", "kind": "coordinate", "point": "a", "axis": "y", "value": 0},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-outer", "kind": "vertical", "line": "outer"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-inner", "kind": "vertical", "line": "inner"},
+      {"id": "thickness", "kind": "length", "line": "bottom", "value": 5},
+      {"id": "height", "kind": "length", "line": "outer", "value": 8},
+      {"id": "ax-origin", "kind": "origin", "point": "ax1"},
+      {"id": "ax-x", "kind": "coordinate", "point": "ax2", "axis": "x", "value": 0},
+      {"id": "ax-y", "kind": "coordinate", "point": "ax2", "axis": "y", "value": 4}
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "axis",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "sector_axis_down": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [10.4, -0.2]},
+      {"id": "b", "xy": [15.7, 0.9]},
+      {"id": "c", "xy": [14.4, 8.3]},
+      {"id": "d", "xy": [9.5, 7.2]},
+      {"id": "ax1", "xy": [0.2, -0.1]},
+      {"id": "ax2", "xy": [0.3, 4.4]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "outer", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "inner", "start": "d", "end": "a"},
+      {"id": "axis", "start": "ax2", "end": "ax1", "construction": true}
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {"id": "x0", "kind": "coordinate", "point": "a", "axis": "x", "value": 10},
+      {"id": "y0", "kind": "coordinate", "point": "a", "axis": "y", "value": 0},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-outer", "kind": "vertical", "line": "outer"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-inner", "kind": "vertical", "line": "inner"},
+      {"id": "thickness", "kind": "length", "line": "bottom", "value": 5},
+      {"id": "height", "kind": "length", "line": "outer", "value": 8},
+      {"id": "ax-origin", "kind": "origin", "point": "ax1"},
+      {"id": "ax-x", "kind": "coordinate", "point": "ax2", "axis": "x", "value": 0},
+      {"id": "ax-y", "kind": "coordinate", "point": "ax2", "axis": "y", "value": 4}
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "axis",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "sector_axis_up_flip": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [10.4, -0.2]},
+      {"id": "b", "xy": [15.7, 0.9]},
+      {"id": "c", "xy": [14.4, 8.3]},
+      {"id": "d", "xy": [9.5, 7.2]},
+      {"id": "ax1", "xy": [0.2, -0.1]},
+      {"id": "ax2", "xy": [0.3, 4.4]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "outer", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "inner", "start": "d", "end": "a"},
+      {"id": "axis", "start": "ax1", "end": "ax2", "construction": true}
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {"id": "x0", "kind": "coordinate", "point": "a", "axis": "x", "value": 10},
+      {"id": "y0", "kind": "coordinate", "point": "a", "axis": "y", "value": 0},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-outer", "kind": "vertical", "line": "outer"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-inner", "kind": "vertical", "line": "inner"},
+      {"id": "thickness", "kind": "length", "line": "bottom", "value": 5},
+      {"id": "height", "kind": "length", "line": "outer", "value": 8},
+      {"id": "ax-origin", "kind": "origin", "point": "ax1"},
+      {"id": "ax-x", "kind": "coordinate", "point": "ax2", "axis": "x", "value": 0},
+      {"id": "ax-y", "kind": "coordinate", "point": "ax2", "axis": "y", "value": 4}
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "axis",
+     "angle": 90,
+     "flip": true
+    }
+   ],
+   "conditions": []
+  },
+  "sector_axis_down_flip": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [10.4, -0.2]},
+      {"id": "b", "xy": [15.7, 0.9]},
+      {"id": "c", "xy": [14.4, 8.3]},
+      {"id": "d", "xy": [9.5, 7.2]},
+      {"id": "ax1", "xy": [0.2, -0.1]},
+      {"id": "ax2", "xy": [0.3, 4.4]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "outer", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "inner", "start": "d", "end": "a"},
+      {"id": "axis", "start": "ax2", "end": "ax1", "construction": true}
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {"id": "x0", "kind": "coordinate", "point": "a", "axis": "x", "value": 10},
+      {"id": "y0", "kind": "coordinate", "point": "a", "axis": "y", "value": 0},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-outer", "kind": "vertical", "line": "outer"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-inner", "kind": "vertical", "line": "inner"},
+      {"id": "thickness", "kind": "length", "line": "bottom", "value": 5},
+      {"id": "height", "kind": "length", "line": "outer", "value": 8},
+      {"id": "ax-origin", "kind": "origin", "point": "ax1"},
+      {"id": "ax-x", "kind": "coordinate", "point": "ax2", "axis": "x", "value": 0},
+      {"id": "ax-y", "kind": "coordinate", "point": "ax2", "axis": "y", "value": 4}
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "axis",
+     "angle": 90,
+     "flip": true
+    }
+   ],
+   "conditions": []
+  },
   "revolved_cylinder": {
    "format": "openphysics-cad",
    "version": 5,
@@ -2621,6 +2845,19 @@
     "angle": 180
    }
   },
+  "sector_mirror": {
+   "fixture": "sector_axis_down",
+   "shape": "revolve_rectangle",
+   "params": {
+    "prefix": "body3/revolve2/sketch1",
+    "lines": {"bottom": "bottom", "outer": "outer", "top": "top", "inner": "inner"},
+    "r1": 10,
+    "r2": 15,
+    "height": 8,
+    "angle": 90,
+    "sense": -1
+   }
+  },
   "rcyl": {
    "fixture": "revolved_cylinder",
    "shape": "revolve_rectangle",
@@ -3328,6 +3565,17 @@
     "body3/revolve2/sketch1/end": {"surface": "plane", "area_mm2": "40", "centroid_mm": ["0", "4", "-25/2"]}
    }
   },
+  "sector_mirror": {
+   "volume_mm3": "250*pi",
+   "faces": {
+    "body3/revolve2/sketch1/side/bottom": {"surface": "plane", "area_mm2": "125/4*pi", "centroid_mm": [null, "0", null]},
+    "body3/revolve2/sketch1/side/top": {"surface": "plane", "area_mm2": "125/4*pi", "centroid_mm": [null, "8", null]},
+    "body3/revolve2/sketch1/side/outer": {"surface": "cylinder", "area_mm2": "60*pi", "centroid_mm": [null, "4", null]},
+    "body3/revolve2/sketch1/side/inner": {"surface": "cylinder", "area_mm2": "40*pi", "centroid_mm": [null, "4", null]},
+    "body3/revolve2/sketch1/start": {"surface": "plane", "area_mm2": "40", "centroid_mm": ["25/2", "4", "0"]},
+    "body3/revolve2/sketch1/end": {"surface": "plane", "area_mm2": "40", "centroid_mm": ["0", "4", "25/2"]}
+   }
+  },
   "sector_b": {
    "volume_mm3": "500*pi",
    "faces": {
@@ -3860,6 +4108,46 @@
     {"op": "check", "geometry": "sector_b"}
    ],
    "expect_text": "250π → 500π mm³. Six faces with planar start and end caps; at 180 degrees the swept faces' centroids are −30/π, −20/π and −76/(3π) mm off the axis."
+  },
+  {
+   "id": "S7b",
+   "criteria": [1, 2],
+   "status": "registered",
+   "blocked_on": ["A", "B", "C", "D"],
+   "title": "Quarter revolve about a construction line along the sketch y axis, directed up",
+   "start": "sector_axis_up",
+   "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_a"}],
+   "expect_text": "As S7 about the axis y: the line runs from (0, 0) to (0, 4), so the turn is counterclockwise about +Y and the end cap lies at (0, 4, −12.5). The construction line sweeps no face; 250π mm³, six faces."
+  },
+  {
+   "id": "S7c",
+   "criteria": [1, 2],
+   "status": "registered",
+   "blocked_on": ["A", "B", "C", "D"],
+   "title": "The same construction line directed down",
+   "start": "sector_axis_down",
+   "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_mirror"}],
+   "expect_text": "The line runs from (0, 4) to (0, 0): the turn is counterclockwise about −Y, so the end cap lies at (0, 4, +12.5). Same volume and faces, mirrored in z."
+  },
+  {
+   "id": "S7d",
+   "criteria": [1, 2],
+   "status": "registered",
+   "blocked_on": ["A", "B", "C", "D"],
+   "title": "Directed up, flipped",
+   "start": "sector_axis_up_flip",
+   "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_mirror"}],
+   "expect_text": "flip turns clockwise about the axis direction: the end cap at (0, 4, +12.5), as S7c."
+  },
+  {
+   "id": "S7e",
+   "criteria": [1, 2],
+   "status": "registered",
+   "blocked_on": ["A", "B", "C", "D"],
+   "title": "Directed down, flipped",
+   "start": "sector_axis_down_flip",
+   "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "sector_a"}],
+   "expect_text": "Down and flipped: the two reversals cancel, and the end cap is at (0, 4, −12.5), as S7b."
   },
   {
    "id": "S8",
