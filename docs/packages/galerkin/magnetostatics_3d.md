@@ -71,7 +71,7 @@ names `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_energy` an
 - `conduction_current_density(...)` returns `(J, info)`; `curl_current_density(mesh, T)` returns J.
 
 Refused: a load above the compatibility limit; `mu_r` not finite or not positive, or given as a
-mapping; complex, JAX or PyTorch values; a conductor with both or neither of terminals and a cut, an
+mapping; complex values; JAX or PyTorch values off the linear path ([derivatives](#derivatives-jax-pytorch)); a conductor with both or neither of terminals and a cut, an
 empty or one-sided cut; an excitation with zero current. Not offered: nonlinear B–H, PEEC partial
 inductance, eddy currents (stage 2), domains with holes, an iterative solve of nonlinear or magnet
 problems.
@@ -305,6 +305,62 @@ On the toroid meshes from 104,124 free edges hx-pcg is as fast or faster and use
 without walls: 18 s each, 0.47 GB against 1.3 GB; n = 42 with walls: 80 s and 1.1 GB against 590 s
 and 10.2 GB). The projected iteration costs two vertex-Laplacian solves per
 iteration, so the n = 42 solve went from 17 s at stage 1 to 80 s.
+
+## Derivatives (JAX, PyTorch)
+
+On the linear path (no `magnetic_material`, no `permanent_magnet`), `relative_permeability` (a scalar or
+a per-tetrahedron array), `current_density` and the values returned by `wall_vector_potential` may be JAX
+or PyTorch arrays. The result's `vector_potential`, `magnetic_flux_density`, `load`, `magnetic_energy` and
+`source_work` then come back in that library with reverse-mode derivatives. `stiffness` stays the NumPy
+matrix and carries no derivative. Build a region permeability in the library, for example
+`jnp.where(mask, mu_core, mu_rest)`. A wall callable is evaluated once at the mesh nodes to see whether it
+returns live values.
+
+The ordinary NumPy solve runs first on the numbers and decides every number and check: compatibility,
+gauge, and the `"direct"` or `"hx-pcg"` path. One more solve then attaches the derivative. K(ν) with
+ν = 1/(μ0 μ_r) per tetrahedron, the load and the wall line integrals are formed in the inputs' library,
+and a = a0 + δ is solved on the cotree edges by SciPy's sparse LU with its adjoint. The tree edges are held
+and the wall edges take their live values. This correction factors the cotree block whatever path the
+NumPy solve took, so its memory is that of the direct solve:
+
+Time and peak memory of the gradient of W with respect to μ_core, μ_rest and I on the T1 toroid with the
+μ_r = 50 core (one process per run, one BLAS thread, Linux, 15 GiB, 2026-12-08):
+
+| Mesh (tetrahedra) | NumPy solve | JAX gradient | PyTorch gradient |
+|---|---|---|---|
+| n = 14 (11,760) | 0.56 s, 432 MiB | 6.0 s, 688 MiB | 1.7 s, 548 MiB |
+| n = 20 (33,600) | 3.2 s, 646 MiB | 17 s, 1,334 MiB | 13 s, 1,149 MiB |
+| n = 28 (94,080) | 34 s, 2,031 MiB | 136 s, 4,273 MiB | 130 s, 3,960 MiB |
+| n = 42 (317,520) | 625 s, 10,498 MiB | not run: out of memory | not run: out of memory |
+
+Use `solver="hx-pcg"` for large NumPy solves. The derivative's correction still factors the cotree block.
+
+Refused with a `TypeError`: live inputs with `magnetic_material` or `permanent_magnet` ("differentiated on
+the linear path only"); live inputs of `inductance_matrix_3d`, which used to convert them silently (form
+L from a live solve's energy instead, L = 2W/I²); JAX and PyTorch together; float32. Not provided:
+derivatives with respect to the remanent flux density, the force by virtual work, or node positions.
+
+Checks (`tests/galerkin/test_magnetostatics3d_derivatives.py`, 2026-12-08, criteria registered before the
+code ran):
+
+| Check | Criterion | Measured | Verdict |
+|---|---|---|---|
+| Fixed-flux identity dW/dμ_t = −\|B_t\|²V_t/(2μ0μ_t²) per tetrahedron, T4 sphere and two layered boxes | 1e-12 of the largest | ≤ 6.2e-13 | met |
+| Fixed-current identity (+ sign), T1 toroid μ_r = 1 | 1e-12 | 1.71e-12 (JAX), 2.50e-12 (PyTorch) | **missed** |
+| dW/dI = 2W/I (coax), dW/dB0 = 2W/B0 (sphere, boxes) | 1e-12 | within | met; on T1 not evaluated (an earlier assertion failed first) |
+| Layered boxes against their closed forms | 1e-10, if κε·100 ≤ 1e-10 | κ = 6.7e4 and 1.1e5: not decidable (errors ≤ 1.7e-15) | not decidable |
+| T4 sphere d(B_in)/dμ_r against 6B0/(μ_r+2)², clmax 0.1, 0.07, 0.05 | finest ≤ 2e-2, order ≥ 0.8 | −1.74e-2, order 2.1 | met |
+| Toroid with a μ_r = 50 core: Richardson differences, per (objective, input) | 1e-8 | ≤ 2.96e-10 | met |
+| Central-difference orders (μ inputs; steps 0.1, 0.05, 0.025) | [1.8, 2.2] | 2.000–2.009 | met |
+| Live solve against NumPy, every field | 1e-12 | vector potential 4.5e-13; B 1.22e-12 | B **missed**; load, energy and source work not evaluated |
+| Adjoint against the direct method (W), per pair | 1e-12 | μ_core, I ≤ 7.6e-13; μ_rest 4.79e-12 | μ_rest **missed**; L and the weighted B not evaluated |
+| JAX against PyTorch, per pair (W, L, weighted B) | 1e-12 | μ_core, I ≤ 1.1e-14; μ_rest 9.8e-12 to 7.1e-11 | μ_rest **missed** |
+
+Rows not evaluated were blocked by an earlier failing assertion in the same test; they and the misses are
+retried on unseen cases under a new registration. The misses sit at the level of the cotree system's conditioning (κ of 6.7e4 on a 6³ box). Only C1
+carried a condition-number rule; the 1e-12 thresholds of the others are below what the solve's rounding
+allows for the derivatives with respect to the large μ_r = 1 region. The values are not adjusted, and
+the thresholds stand.
 
 ## Size limits
 
