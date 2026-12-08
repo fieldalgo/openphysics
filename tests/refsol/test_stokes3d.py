@@ -229,7 +229,7 @@ def test_duct_truncation_bounds():
         bound = c_y / (4 * 801 ** 2) + c_z / (4 * 801 ** 2)
         assert abs(uy - uz) <= bound + mp.mpf("1e-14") * SCALE
     # flow rate: N against 4N terms
-    a, b = AD, BD
+    a, b = sorted((AD, BD))                                   # the orientation refsol sums in (a the smaller)
     cq = 4 * b * a ** 3 * GD / (3 * mp.mpf(MUD))
 
     def q(n):
@@ -450,7 +450,7 @@ def test_duct_flow_rate_bound_new_parameters(length):
     """Cases chosen after the flow-rate tail was changed and before computing them (G = mu = 1): the returned bound
     covers the actual tail to 4n terms, and Q matches the direct 200001-term series to 1e-13."""
     r = s3.rectangular_duct(np.zeros((1, 2)), length=length, pressure_gradient=1.0, dynamic_viscosity=1.0)
-    a, b = mp.mpf(length[0]) / 2, mp.mpf(length[1]) / 2
+    a, b = sorted((mp.mpf(length[0]) / 2, mp.mpf(length[1]) / 2))   # the orientation refsol sums in
     n = r.flow_rate_term_count
     cq = 4 * b * a ** 3 / 3
     k = mp.pi * b / (2 * a)
