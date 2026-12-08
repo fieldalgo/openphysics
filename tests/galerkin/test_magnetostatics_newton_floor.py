@@ -60,7 +60,8 @@ class Captured:
             if start_factor is not None:
                 start = start_factor*system.solve(load)
             A, history, state = original(system, nonlinear, load, iteration_limit, record, start)
-            self.calls.append((system, nonlinear, load, A, state, dict(original.last)))
+            # _newton sets .last on the name it is called under, which is this wrapper while patched
+            self.calls.append((system, nonlinear, load, A, state, dict(ms._newton.last)))
             return A, history, state
 
         wrapped.__wrapped__ = original
@@ -69,9 +70,10 @@ class Captured:
 
 
 def agree(A0, A1, quantities):
-    assert np.max(np.abs(A1 - A0)) <= 1e-9*np.max(np.abs(A0)), np.max(np.abs(A1 - A0))/np.max(np.abs(A0))
-    for a, b in quantities:
-        assert b == pytest.approx(a, rel=1e-11, abs=0)
+    """C3 / H-c: (passes, measured): max|dA| <= 1e-9 max|A| and each quantity within 1e-11 relative."""
+    dA = float(np.max(np.abs(A1 - A0))/np.max(np.abs(A0)))
+    dq = [abs(b - a)/abs(a) for a, b in quantities]
+    return dA <= 1e-9 and all(d <= 1e-11 for d in dq), dict(dA=dA, dq=dq)
 
 
 def digest(mesh):
@@ -135,15 +137,16 @@ def n3_solve(mesh, kwargs, order=2):
 
 
 def different_start(monkeypatch, solve):
-    """(A, quantities) from the default start and from 0.5 x the linear solve."""
+    """C3 / H-c from the default start and from 0.5 x the linear solve: (passes, measured)."""
     first = Captured(monkeypatch)
     _, q0 = solve()
     monkeypatch.undo()
     second = Captured(monkeypatch, start_factor=0.5)
     _, q1 = solve()
     monkeypatch.undo()
-    agree(first.calls[-1][3], second.calls[-1][3], list(zip(q0, q1)))
-    return first.calls[-1][5], second.calls[-1][5]
+    passes, measured = agree(first.calls[-1][3], second.calls[-1][3], list(zip(q0, q1)))
+    measured["stops"] = [first.calls[-1][5], second.calls[-1][5]]
+    return passes, measured
 
 
 def report(record_property, name, stops, extra=None):
@@ -162,7 +165,9 @@ def test_floor_n1_slab_light(monkeypatch, record_property):
         energies.append(energy)
     report(record_property, "floor_n1", stops)
     gates.check_q3(energies, reference, ("n1", LIGHT, "energy"), record_property)
-    different_start(monkeypatch, lambda: n1_solve(_graded_slab(3)))
+    passes, measured = different_start(monkeypatch, lambda: n1_solve(_graded_slab(3)))
+    record_property("different_start", json.dumps(measured))
+    assert passes, measured
 
 
 def test_floor_n2_coax_curved_light(monkeypatch, record_property):
@@ -178,7 +183,9 @@ def test_floor_n2_coax_curved_light(monkeypatch, record_property):
     report(record_property, "floor_n2", stops)
     gates.check_q3(energies, energy, ("n2", LIGHT, "energy"), record_property)
     gates.check_q3(linkages, linkage, ("n2", LIGHT, "linkage"), record_property)
-    different_start(monkeypatch, lambda: n2_solve(gates._coax(8), b))
+    passes, measured = different_start(monkeypatch, lambda: n2_solve(gates._coax(8), b))
+    record_property("different_start", json.dumps(measured))
+    assert passes, measured
 
 
 def test_floor_n3_solenoid_light(monkeypatch, record_property):
@@ -193,7 +200,9 @@ def test_floor_n3_solenoid_light(monkeypatch, record_property):
     report(record_property, "floor_n3", stops)
     gates.check_q3(energies, energy, ("n3", LIGHT, "energy"), record_property)
     gates.check_q3(linkages, linkage, ("n3", LIGHT, "linkage"), record_property)
-    different_start(monkeypatch, lambda: n3_solve(*_solenoid(16, IRON)))
+    passes, measured = different_start(monkeypatch, lambda: n3_solve(*_solenoid(16, IRON)))
+    record_property("different_start", json.dumps(measured))
+    assert passes, measured
 
 
 # -- I1/I2: injection ------------------------------------------------------------------------------
@@ -310,8 +319,8 @@ def test_holdout(case, monkeypatch, record_property):
     else:
         yardstick = _errors(solve(1)[1], references)
         bound = [e/10 for e in yardstick]
-    started = different_start(monkeypatch, lambda: solve(order))                        # H-c
-    record_property(f"holdout_{case}", json.dumps(dict(stop=last, errors=errors, yardstick=yardstick,
-                                                       started=started)))
-    assert last["stop"] == "floor", last                                               # H-a
-    assert all(e <= b for e, b in zip(errors, bound)), (errors, bound)                 # H-b
+    started, measured = different_start(monkeypatch, lambda: solve(order))              # H-c
+    items = dict(h_a=last["stop"] == "floor", h_b=all(e <= b for e, b in zip(errors, bound)), h_c=started)
+    record_property(f"holdout_{case}", json.dumps(dict(items=items, stop=last, errors=errors, bound=bound,
+                                                       different_start=measured)))
+    assert all(items.values()), items
