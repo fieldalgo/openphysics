@@ -87,8 +87,10 @@ function checkGeometry(doc,name){
   }
  }
  if(expected.holes)checkHoles(name,expected,table,volume);
+ VERIFIED.add(name);   // S17: this measure was verified through a real replay
  return reply;
 }
+const VERIFIED=new Set();
 
 /** Each hole's diameter from its wall and from the volume it removes, at the corpus's tolerances.
  * From the wall: d = A_wall / (pi depth). From the volume: d = 2 sqrt((V_box - V) / (pi depth)),
@@ -645,6 +647,38 @@ async function misplacedTotal(){
  assert.equal(steps,checked.reduce((n,k)=>n+k.steps.filter(x=>x.op==='check_conditions').length,0));
 }
 
+/**
+ * S17 (track D): every solid of the corpus (every key of `measures`) is verified through a real
+ * replay by checkGeometry, which asserts the face count, a one-to-one match of every face by surface
+ * kind, area and centroid (so the counts per surface kind are the measures'), the volume, the bodies
+ * and the references. For each measure the first wired case that names it is run, up to the last
+ * step that names one, in Node. In a case that runs in pytest (`runner`), the heat and
+ * save_heat_record steps are passed over: there they never change the document
+ * (test_studio_cad_parametric_heat.py keeps it), and pytest checks them. A heat step in any other case
+ * fails, as an unknown step.
+ */
+async function everyMeasureChecked(){
+ const names=Object.keys(CORPUS.measures),owners=new Map();
+ for(const name of names){
+  const owner=CORPUS.cases.find(k=>k.status==='wired'&&k.id!=='S17'&&(k.steps??[]).some(x=>JSON.stringify(x).includes(`"${name}"`)));
+  assert.ok(owner,`no wired case checks ${name}`);
+  if(!owners.has(owner))owners.set(owner,[]);
+  owners.get(owner).push(name);
+ }
+ VERIFIED.clear();
+ for(const [k,wanted] of owners){
+  const last=Math.max(...k.steps.map((x,i)=>wanted.some(n=>JSON.stringify(x).includes(`"${n}"`))?i:-1));
+  let {doc,history}=begin(k);
+  for(const x of k.steps.slice(0,last+1)){
+   if(k.runner&&(x.op==='heat'||x.op==='save_heat_record'))continue;
+   doc=await step(k,doc,x,history);
+  }
+ }
+ const missing=names.filter(n=>!VERIFIED.has(n));
+ assert.deepEqual(missing,[],'every measure verified through a replay');
+ return {measures:names.length,cases:owners.size};
+}
+
 /** One step of case `c`: the next document, recorded in `history` when it changed. */
 function step(c,doc,s,history){
  if(s.op==='studio_refusals')return studioRefusals(s).then(()=>doc);
@@ -657,9 +691,10 @@ function step(c,doc,s,history){
  if(DRAG_STEPS.has(s.op))return dragStep(doc,s,history);
  if(s.op==='snap_draws')return snapDraws(s).then(()=>doc);
  if(s.op==='misplaced_total')return misplacedTotal().then(()=>doc);
+ if(s.op==='every_measure_checked')return everyMeasureChecked().then(()=>doc);
  return stepOf(c,doc,s,history);
 }
-const ASYNC_STEPS=new Set(['studio_refusals','snap_draws','misplaced_total',...DRAG_STEPS]);   // and a refused step with selection
+const ASYNC_STEPS=new Set(['studio_refusals','snap_draws','misplaced_total','every_measure_checked',...DRAG_STEPS]);   // and a refused step with selection
 function stepOf(c,doc,s,history){
  const next=apply(doc,s,c,history);
  // only the steps listed in ASYNC_STEPS may be asynchronous, and step() returns their promise for the

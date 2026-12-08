@@ -4267,9 +4267,10 @@
   {
    "id": "S17",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Face counts and surface kinds of every solid of this corpus",
+   "steps": [{"op": "every_measure_checked"}],
    "expect": {"from_measures": true},
    "expect_text": "Each replay reports exactly the faces of its measures entry, each with its surface kind (plane, cylinder, torus). The counts follow from the measures; the bookkeeping test derives them."
   },
