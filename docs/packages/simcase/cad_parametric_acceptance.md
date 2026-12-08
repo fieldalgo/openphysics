@@ -17,7 +17,7 @@ of the fixtures may change, but the expected volumes, areas, centroids, diagnost
 codes and condition outcomes do not.
 
 The corpus is [`tests/simcase/cad_parametric_cases.json`](../../../tests/simcase/cad_parametric_cases.json).
-It has 89 cases. Each case is either **wired** or **registered**:
+It has 92 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
@@ -26,7 +26,7 @@ It has 89 cases. Each case is either **wired** or **registered**:
   meshing of the stage 2 shape class (M0). A wired case that needs the native CAD worker is
   skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 87 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 90 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -268,6 +268,9 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R13 | registered (A, C) | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
 | R14 | registered (A, B) | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS with G4's diagnostics. |
 | R15 | registered (D) | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages. |
+| R16 | registered (A) | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
+| R17 | registered (A) | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
+| R18 | registered (A) | Boolean tools empty, its own body, or a repeated body | CAD_SCHEMA at /commands/4/tools, each. |
 
 ### 5. Face tracking through features
 
@@ -380,8 +383,8 @@ wired cases are skipped.
 
 On 2026-12-08, at `main` `7ad1f87` plus this corpus, with a worker built by
 `tools/studio_cad/build.py` from SolidCraft `021f71592a29056834e713a49926b41980b15825`
-(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 89 tests, 2 pass, 0 fail,
-0 skipped and 87 todo. Without the worker it reported 2 skipped and 87 todo.
+(Linux x86-64, Node.js 22 and Python 3.12): the Node runner reported 92 tests, 2 pass, 0 fail,
+0 skipped and 90 todo. Without the worker it reported 2 skipped and 90 todo.
 `test_cad_parametric_corpus.py` passed. In S0 the volumes were exact and the largest centroid
 deviation from the closed form was 3.6 × 10⁻¹⁵ mm. This is a snapshot of one run; check the CI
 logs of the exact commit for a current result.

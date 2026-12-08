@@ -15,7 +15,7 @@
 거부 코드, 조건 결과는 바뀌지 않습니다.
 
 사례 모음은 [`tests/simcase/cad_parametric_cases.json`](../../../../../../tests/simcase/cad_parametric_cases.json)입니다.
-사례는 89개이고, 각 사례는 **연결됨** 또는 **등록됨**입니다.
+사례는 92개이고, 각 사례는 **연결됨** 또는 **등록됨**입니다.
 
 - **연결됨** 사례는 지금 `main`의 코드에 대해
   [`studio_cad_parametric.cjs`](../../../../../../tests/simcase/studio_cad_parametric.cjs)(Node)에서 실행됩니다.
@@ -23,7 +23,7 @@
   그린 상자의 치수 변경 전후 부피(S0)와 2단계 형상 범위의 메시 생성(M0)입니다. 네이티브 CAD worker가
   필요한 연결 사례는 `OPENPHYSICS_CAD_WORKER`가 없으면 건너뜁니다. 건너뜀은 통과가 아닙니다.
 - **등록됨** 사례는 아직 아무것도 실행하지 않았습니다. Node 실행기는 이를 통과나 건너뜀이 아니라
-  `todo`로 보고하고 기다리는 트랙을 적습니다. 등록된 사례는 87개입니다. 3단계를 구현하는 트랙이
+  `todo`로 보고하고 기다리는 트랙을 적습니다. 등록된 사례는 90개입니다. 3단계를 구현하는 트랙이
   자기 코드에 연결합니다. **A**(스키마와 특징 목록), **B**(worker 스케치와 평면), **C**(worker 특징과
   면 출처), **D**(Studio 편집)입니다.
 
@@ -255,6 +255,9 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | R13 | 등록됨 (A, C) | 멀리 떨어진 도구와 불리언: 빼기와 합치기 | CAD_BOOLEAN apart, 이어서 disconnected. |
 | R14 | 등록됨 (A, B) | 충돌 스케치 돌출 | G4 진단을 담은 CAD_SKETCH_CONSTRAINTS. |
 | R15 | 등록됨 (D) | Studio 패널에서의 모든 거부 | 선택, 기록, 문서 그대로. 두 언어로 메시지. |
+| R16 | 등록됨 (A) | boolean7이 body6을 소비한 뒤 body6에 결합 | /commands/6에서 CAD_FEATURE_ORDER, params {body6, boolean7}. 합집합은 그대로. |
+| R17 | 등록됨 (A) | 소비된 body6을 도구로 쓰는 이후 불리언 | /commands/5에서 CAD_FEATURE_ORDER, params {body6, boolean7}. |
+| R18 | 등록됨 (A) | 불리언 도구가 비었거나 자기 몸체이거나 중복 | 각각 /commands/4/tools에서 CAD_SCHEMA. |
 
 ### 5. 특징을 거치는 면 추적
 
@@ -360,7 +363,7 @@ Node 요약의 `pass`, `skipped`, `todo` 수를 따로 읽으세요. worker가 �
 
 2026-12-08, `main` `7ad1f87`에 이 사례 모음을 더하고 SolidCraft `021f71592a29056834e713a49926b41980b15825`에서
 `tools/studio_cad/build.py`로 빌드한 worker로(Linux x86-64, Node.js 22, Python 3.12) 실행했을 때 Node 실행기는
-시험 89개 중 통과 2, 실패 0, 건너뜀 0, todo 87을 보고했습니다. worker 없이는 건너뜀 2, todo 87이었습니다.
+시험 92개 중 통과 2, 실패 0, 건너뜀 0, todo 90을 보고했습니다. worker 없이는 건너뜀 2, todo 90이었습니다.
 `test_cad_parametric_corpus.py`는 통과했습니다. S0의 부피는 정확했고 닫힌 형식과의 최대 중심 편차는
 3.6 × 10⁻¹⁵ mm였습니다. 한 번 실행한 기록이므로 현재 결과는 해당 커밋의 CI 기록을 확인하세요.
 

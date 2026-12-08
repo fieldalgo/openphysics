@@ -4955,7 +4955,137 @@
    "status": "registered",
    "blocked_on": ["D"],
    "title": "The selection survives every refusal in Studio",
-   "expect_text": "With a face selected, each of R1-R14 done through the Studio panel leaves the selection, the history length and the document text unchanged, keeps the last valid model on screen and shows the refusal in English and Korean."
+   "expect_text": "With a face selected, each of R1-R14 and R16-R18 done through the Studio panel leaves the selection, the history length and the document text unchanged, keeps the last valid model on screen and shows the refusal in English and Korean."
+  },
+  {
+   "id": "R16",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": ["A"],
+   "title": "A later feature that changes a body an earlier boolean consumed",
+   "start": "boolean_union",
+   "steps": [
+    {"op": "check", "geometry": "union"},
+    {
+     "op": "refused",
+     "code": "CAD_FEATURE_ORDER",
+     "action": {
+      "op": "add_commands",
+      "commands": [
+       {
+        "op": "sketch",
+        "id": "sketch8",
+        "plane": "XY",
+        "points": [
+         {"id": "x-a", "xy": [0.4, -0.2]},
+         {"id": "x-b", "xy": [5.7, 0.9]},
+         {"id": "x-c", "xy": [4.4, 5.3]},
+         {"id": "x-d", "xy": [-0.5, 4.2]}
+        ],
+        "lines": [
+         {"id": "x-bottom", "start": "x-a", "end": "x-b"},
+         {"id": "x-right", "start": "x-b", "end": "x-c"},
+         {"id": "x-top", "start": "x-c", "end": "x-d"},
+         {"id": "x-left", "start": "x-d", "end": "x-a"}
+        ],
+        "arcs": [],
+        "circles": [],
+        "constraints": [
+         {"id": "x-x0", "kind": "coordinate", "point": "x-a", "axis": "x", "value": 0},
+         {"id": "x-y0", "kind": "coordinate", "point": "x-a", "axis": "y", "value": 0},
+         {"id": "x-align-x-bottom", "kind": "horizontal", "line": "x-bottom"},
+         {"id": "x-align-x-right", "kind": "vertical", "line": "x-right"},
+         {"id": "x-align-x-top", "kind": "horizontal", "line": "x-top"},
+         {"id": "x-align-x-left", "kind": "vertical", "line": "x-left"},
+         {"id": "x-width", "kind": "length", "line": "x-bottom", "value": 5},
+         {"id": "x-height", "kind": "length", "line": "x-right", "value": 5}
+        ]
+       },
+       {
+        "op": "extrude",
+        "id": "extrude9",
+        "sketch": "sketch8",
+        "body": "body6",
+        "operation": "join",
+        "depth": 5,
+        "flip": false
+       }
+      ]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/6",
+     "params": {"body": "body6", "consumed_by": "boolean7"}
+    },
+    {"op": "check", "geometry": "union"}
+   ],
+   "expect_text": "body6 no longer exists after boolean7, so the join is refused before any geometry is built; the union stays. A file written with this command is refused at the same path when it is opened."
+  },
+  {
+   "id": "R17",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": ["A"],
+   "title": "A later boolean that names a consumed body as a tool",
+   "start": "boolean_union",
+   "steps": [
+    {"op": "check", "geometry": "union"},
+    {
+     "op": "refused",
+     "code": "CAD_FEATURE_ORDER",
+     "action": {
+      "op": "add_commands",
+      "commands": [{"op": "boolean", "id": "boolean8", "body": "body3", "operation": "cut", "tools": ["body6"]}]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/5",
+     "params": {"body": "body6", "consumed_by": "boolean7"}
+    },
+    {"op": "check", "geometry": "union"}
+   ],
+   "expect_text": "Refused with the consumed body and the boolean that consumed it; Studio and the worker refuse alike."
+  },
+  {
+   "id": "R18",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": ["A"],
+   "title": "A boolean whose tools are empty, include its own body or repeat a body",
+   "start": "two_boxes",
+   "steps": [
+    {
+     "op": "refused",
+     "code": "CAD_SCHEMA",
+     "action": {
+      "op": "add_commands",
+      "commands": [{"op": "boolean", "id": "boolean7", "body": "body3", "operation": "union", "tools": []}]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/4/tools"
+    },
+    {
+     "op": "refused",
+     "code": "CAD_SCHEMA",
+     "action": {
+      "op": "add_commands",
+      "commands": [{"op": "boolean", "id": "boolean7", "body": "body3", "operation": "union", "tools": ["body3"]}]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/4/tools"
+    },
+    {
+     "op": "refused",
+     "code": "CAD_SCHEMA",
+     "action": {
+      "op": "add_commands",
+      "commands": [
+       {"op": "boolean", "id": "boolean7", "body": "body3", "operation": "union", "tools": ["body6", "body6"]}
+      ]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/4/tools"
+    }
+   ],
+   "expect_text": "Each of the three is refused with CAD_SCHEMA at /commands/4/tools from the document alone; the two bodies stay."
   },
   {
    "id": "F1",
