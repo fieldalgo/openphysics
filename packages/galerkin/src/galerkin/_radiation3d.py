@@ -346,6 +346,10 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
             raise ValueError(f"transient heat solve failed the free residual tolerance on interval {i}")
         reaction = np.zeros(n)
         reaction[fixed] = residual[fixed]
+        # The rounding floor of the balance sums scales with the products the residual forms: the conduction
+        # multiplies the centered temperature, not the interval's increment (galerkin._heat_balance).
+        balance_scale = (abs_mass @ np.abs(delta) / dt + abs_conduction @ np.abs(centered(current))
+                         + abs_robin @ np.abs(current) + np.abs(forcing) + radiating.magnitude(current + reference))
         rates = (load, reaction, -outward, -convective, -radiative, -storage)
         magnitude = radiating.magnitude(absolute)
         for component in range(count):
@@ -353,7 +357,7 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
             imbalance = sum(float(r[nodes].sum()) for r in rates)
             throughput = sum(float(np.abs(r[nodes]).sum()) for r in rates) + float(magnitude[nodes].sum())
             # 1e-10 of the throughput plus the rounding floor of the sum (galerkin._heat_balance)
-            if not balance_accepted(imbalance, throughput, float(nodal_scale[nodes].sum())):
+            if not balance_accepted(imbalance, throughput, float(balance_scale[nodes].sum())):
                 raise ValueError(f"transient heat solve failed the heat balance tolerance on interval {i}")
         temperature[i + 1] = absolute
         stored[i + 1] = stored[i] + dt * storage.sum()
