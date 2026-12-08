@@ -20,10 +20,11 @@ registered result; comparisons are relative (abs=0) unless the exact value is 0,
 - C2 the T1 toroid with a core (0.2 < rho < 0.5, 0 < z < 0.6; mu 50, the rest 1) and current I = 1 A, for W,
   the inductance L = 2W/I^2 and a weighted B sum (seed 20261208), per (objective, input): Richardson
   differences (relative steps 2e-3 and 1e-3) within 1e-8 of the objective's largest input-scaled
-  sensitivity; for mu (class N) central-difference error orders at 4e-3, 2e-3, 1e-3 in [1.8, 2.2], a step
-  left out when its error is within max(50 eps |J|, 10 s) / step (s: the spread of J over six evaluations
-  within 1e-12 relative), fewer than two orders left failing; for I on W and the weighted sum (class L,
-  quadratic or linear) every step's error within that floor; for I on L (class Z) |dL/dI| <= 1e-10 L/I.
+  sensitivity; for mu (class N) central-difference error orders at 0.1, 0.05, 0.025 (A8: the registered
+  4e-3, 2e-3, 1e-3 left them below the floor on the C0 probe) in [1.8, 2.2], a step left out when its error
+  is within max(50 eps |J|, 10 s) / step (s: the spread of J over six evaluations within 1e-12 relative),
+  fewer than two orders left failing; for I on W and the weighted sum (class L, quadratic or linear) every
+  step's error at 4e-3, 2e-3, 1e-3 within that floor; for I on L (class Z) |dL/dI| <= 1e-10 L/I.
 - C3 every field of the live solve against the NumPy solve: within 1e-12 of its largest magnitude.
 - C4 the adjoint against the direct method (unit-reluctivity region matrices, the tangent system solved by
   SciPy) and JAX against PyTorch, per pair: within 1e-12 of the pair's direct value; for the Z pair within
@@ -330,6 +331,7 @@ POINT = [50.0, 1.0, 1.0]                     # mu_core, mu_rest, I
 #: class of each (objective, input): N (order), L (no truncation: floor rule), Z (exactly 0: scale rule)
 CLASSES = {"W": "NNL", "L": "NNZ", "wB": "NNL"}
 OBJECTIVES = ("W", "L", "wB")
+N_STEPS, L_STEPS = (0.1, 0.05, 0.025), (4e-3, 2e-3, 1e-3)
 
 
 def toroid_objective(name, objective, mc, mr, current, case=CASE):
@@ -385,9 +387,9 @@ def test_c2_the_derivatives_match_richardson_differences_per_pair(name, objectiv
     assert not misses.any(), misses
 
 
-def step_errors(objective, i, grad_i, J, case=CASE, values=POINT):
+def step_errors(objective, i, grad_i, J, case=CASE, values=POINT, steps=L_STEPS):
     errors, floors = [], []
-    for h in (4e-3, 2e-3, 1e-3):
+    for h in steps:
         step = h * abs(values[i])
         central = (plain(objective, moved(values, i, step), case) - plain(objective, moved(values, i, -step), case)) / (2 * step)
         errors.append(abs(central - grad_i))
@@ -403,7 +405,7 @@ def test_c2_orders_floors_and_scales_per_pair(objective):
         if kind == "Z":
             assert abs(grad[i]) <= 1e-10 * abs(J) / POINT[2], (objective, i, grad[i])
             continue
-        errors, floors = step_errors(objective, i, grad[i], J)
+        errors, floors = step_errors(objective, i, grad[i], J, steps=N_STEPS if kind == "N" else L_STEPS)
         if kind == "N":
             kept = [e > f for e, f in zip(errors, floors)]
             orders = [np.log2(errors[k] / errors[k + 1]) for k in range(2) if kept[k] and kept[k + 1]]
