@@ -218,6 +218,11 @@ region (piecewise-constant regions are in [multimaterial](multimaterial.md)),
 anisotropic conductivity, 3D, thermoelastic coupling, simcase or Studio support
 is included. Only existing NumPy/SciPy and original mathematical formulas are
 used. No third-party solver source or new runtime dependency is introduced.
+
+The heat-balance check tolerates the rounding floor of its sum, which grows with the conductance terms: on the exact
+solution of a strip of 1 mm cells (1 mm wide, 300 K and 310 K at the ends, k = 130 W/(m K), 1e6 W/m^3 source) it
+accepts imbalances up to 3.98e-10, 1.29e-9, 4.84e-9 and 1.91e-8 of the throughput at 1000, 2000, 4000 and 8000
+cells (measured imbalances 1.79e-11, 3.59e-11, 4.07e-12 and 6.32e-11).
 Documents and examples stay in the repository and are not shipped in the
 distributions.
 

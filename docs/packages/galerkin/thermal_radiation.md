@@ -96,10 +96,12 @@ of 334.3 K, where `2.2e-16 * 334.3 K * 1e6 W/(m K) = 7.4e-8 W/m`; on a residual 
 below) converges at every step.
 
 The heat-balance check of a solve accepts `1e-10` of the throughput plus the rounding floor of its own sum, `4 eps`
-times the sum of the nodal residual scales ([steady 3D heat](thermal3d.md)). On such a conductive body the floor can
-dwarf the relative term: on the same lumped square cooling toward a near-zero ambient (transient 2D) it measured
-1252.13 times `1e-10` of the throughput, so there a result the relative test alone would refuse can be accepted by
-the floor.
+times the sum of the nodal residual scales ([steady 3D heat](thermal3d.md)). In the transient solves those scales are
+the products the residual forms: the conduction multiplies each component's centered temperature, which is nearly zero
+on such a conductive, nearly isothermal body. On the same lumped square cooling toward a near-zero ambient (transient
+2D) the floor measures 1.6e-5 of the relative term. A 3D cube of 1 cm with `k = 1e8 W/(m K)` following a lumped
+history from 600 K in 6 s steps stops at its third interval with `RadiationNewtonError` (the limit above); its two
+accepted balances have a floor of 9.0e-6 of the relative term.
 
 ## Steady 3D
 
