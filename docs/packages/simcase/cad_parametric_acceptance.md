@@ -273,7 +273,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | G6 | registered (A, B) | Extrude the under-constrained sketch | CAD_SKETCH_CONSTRAINTS with G1's diagnostics; nothing changes. |
 | G7 | registered (A, B) | Extrude the redundant sketch | Refused although dof is 0. |
 | G8 | wired | Add the missing height, then extrude | 0 dof, then the 1,000 mm³ plate. |
-| G9 | registered (D) | Studio explains diagnostics in English and Korean | From the reported fields only. |
+| G9 | wired | Studio explains diagnostics in English and Korean | From the reported fields only (G1, G4, G5 replayed in the worker). |
 | G10 | registered (D) | Snaps write explicit constraints | One history entry with the drawn curve; grid snap writes coordinates only. |
 
 ### 4. Refusals that keep the last valid model
