@@ -401,6 +401,17 @@ export function readCadDocument(doc){
  return validateCadDocument(structuredClone(doc));
 }
 
+/**
+ * The document with next_id past the integer suffix of each given ID (version 4 contract section 2,
+ * the rule an upgrade applies): an operation that adds an entity under an ID it was given calls
+ * this, so no later <prefix><n> from next_id can equal that ID. Returns a new object.
+ */
+export function reserveIds(doc,ids){
+ let next=doc.next_id;
+ for(const id of ids)if(typeof id==='string')next=Math.max(next,suffix(id)+1);
+ return next===doc.next_id?{...doc}:{...doc,next_id:next};
+}
+
 /** New entity IDs <prefix><n> from next_id, never reusing an earlier one (contract section 2). */
 export function allocateIds(doc,prefixes){
  const next={...doc},taken=new Set(entityIds(doc).map(([id])=>id));

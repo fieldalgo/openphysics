@@ -396,9 +396,9 @@ Node 요약의 `pass`, `skipped`, `todo` 수를 따로 읽으세요. worker가 �
   [`cad_parametric_steps.cjs`](../../../../../../tests/simcase/cad_parametric_steps.cjs)에서 Studio 문서
   함수로 실행하며, 실행기와 `studio_cad_features.cjs`의 시험 실행이 함께 씁니다. 시험 실행은 A가 붙은
   모든 등록 사례에서 이 단계를 실행하지만 사례를 연결하지는 않습니다. `build_from_blank`는 각 고정물을
-  그대로 다시 만듭니다. 다만 `plate_offset`, `plate_down`, `hole_pair`는 ID에 필요한 것보다 큰
-  `next_id`를 적어 두었으므로 다시 만든 문서의 `next_id`가 더 작습니다. `add_sketch`는 그 시점에
-  `next_id`가 주는 ID는 `next_id`에서 받고 나머지는 적힌 대로 둡니다. 실행기는 문서를 바꾸는 단계를
+  `next_id`까지 바이트 단위로 그대로 다시 만들고, `next_id`가 다시 만든 문서의 모든 정수 접미사보다
+  큰지 확인합니다. `add_sketch`는 그 시점에 `next_id`가 주는 ID는 `next_id`에서 받고 나머지는 적힌
+  대로 둡니다. 다른 모든 더하기 작업처럼, 적힌 대로 둔 ID는 `next_id`를 그 정수 접미사 뒤로 넘깁니다. 실행기는 문서를 바꾸는 단계를
   모두 Studio 이력에 기록하고, `undo_redo_last`는 이를 바이트 단위로 실행 취소·다시 실행합니다.
   `save_reopen`은 트랙 B의 실행기 단계입니다. 이 단계들은 문서를 바꾸고, 결과는 사례의 `check` 단계가
   oracle 값과 비교해 판단합니다. 스스로 독립 자료와 비교하는 단계는 `build_from_blank`(고정물과 비교)와

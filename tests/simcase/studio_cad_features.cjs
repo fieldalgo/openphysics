@@ -199,18 +199,38 @@ test('a unit change scales every version 5 length exactly and leaves angles alon
 });
 
 test('a fixture rebuilt from a blank document one action at a time is the fixture (build_from_blank)',()=>{
+ const STEPS=require('./cad_parametric_steps.cjs');
  const names=Object.keys(CORPUS.fixtures).filter(n=>CORPUS.fixtures[n].version===5&&CORPUS.fixtures[n].commands.length&&!CORPUS.fixtures[n].conditions.length);
- const behind=[];
  for(const name of names){
   const target=fixture(name),built=pure(target,d=>F.rebuildFromBlank(d));
-  assert.equal(JSON.stringify({...built,next_id:null}),JSON.stringify({...target,next_id:null}),name);
-  if(built.next_id!==target.next_id)behind.push(name);
-  assert.ok(built.next_id<=target.next_id,name);
+  assert.equal(JSON.stringify(built),JSON.stringify(target),name);
+  STEPS.nextIdIsFresh(built,name);
  }
  assert.equal(names.length,36);
- // three fixtures write a next_id beyond what their IDs need (a workplane numbered after the sketch
- // on it, or a skipped number); the rebuilt document is the same apart from next_id
- assert.deepEqual(behind,['plate_offset','plate_down','hole_pair']);
+});
+
+test('an ID given to an add operation is never allocated again (version 4 section 2)',()=>{
+ const plate=fixture('plate');
+ assert.equal(plate.next_id,4);
+ // an explicit workplane wp4, then one from next_id: wp5, not wp4
+ const one=pure(plate,d=>F.addWorkplane(d,{id:'wp4',origin:[0,0,1],x_axis:[1,0,0],normal:[0,0,1]}));
+ assert.equal(one.doc.next_id,5);
+ const two=F.addWorkplane(one.doc,{origin:[0,0,2],x_axis:[1,0,0],normal:[0,0,1]});
+ assert.equal(two.id,'wp5');
+ // the same for sketch entities, features, bodies, split children and appended commands
+ const sketch=F.addSketch(plate,{id:'sketch9',points:[{id:'p12',xy:[1,1]}]});
+ assert.equal(sketch.doc.next_id,13);
+ assert.equal(F.addSketch(sketch.doc,{points:[{xy:[2,2]}]}).id,'sketch13');
+ const feature=F.addFeature(F.addSketch(plate,{points:[{id:'q',xy:[1,1]}]}).doc,{op:'hole',id:'hole20',sketch:'sketch4',body:'body3',diameter:1,depth:'through'});
+ assert.equal(feature.doc.next_id,21);
+ const split=F.addFeature(plate,{op:'split_side',line:'bottom',children:['part30','part31']});
+ assert.deepEqual([split.id,split.doc.next_id],['split4',32]);
+ const appended=F.addCommands(plate,[{op:'sketch',id:'sketch40',plane:'XY',points:[{id:'p41',xy:[0,0]}],lines:[],arcs:[],circles:[],constraints:[]}]);
+ assert.equal(appended.next_id,42);
+ const edited=F.editSketch(plate,'sketch1',{add_points:[{id:'p50',xy:[3,3]}]});
+ assert.equal(edited.next_id,51);
+ // an ID without an integer suffix, or a smaller one, leaves next_id
+ assert.equal(F.addSketch(plate,{points:[{id:'corner',xy:[0,0]},{id:'p2',xy:[1,0]}]}).doc.next_id,5);
 });
 
 test('one Apply edits dimensions of every kind in place, checked by the reader',()=>{

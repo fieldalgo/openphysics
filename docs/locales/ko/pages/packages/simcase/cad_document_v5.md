@@ -436,4 +436,6 @@ Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
   `editSketch(doc, id, edit)`는 스케치의 평면을 바꾸고 개체를 더하거나 지우는 것을 한 작업으로 하며,
   개체를 지우면 그것을 가리키는 구속도 지웁니다. `addWorkplane`은 명시 작업면이나 면 위 작업면을
   `next_id`의 ID로 더합니다. `rebuildFromBlank(doc)`는 문서를 빈 문서에서 이 더하기 작업들로 다시
-  재생하며, 그 시점에 `next_id`가 주는 ID는 `next_id`에서 받습니다.
+  재생하며, 그 시점에 `next_id`가 주는 ID는 `next_id`에서 받습니다. ID가 주어진 더하기 작업은 모두
+  `next_id`를 그 ID의 정수 접미사 뒤로 넘기므로(`reserveIds`, 올리기와 같은 규칙, 버전 4 2절) 뒤에
+  `next_id`에서 오는 ID가 그것을 되풀이할 수 없습니다.
