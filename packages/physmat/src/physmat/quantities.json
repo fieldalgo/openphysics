@@ -315,6 +315,17 @@
    "hint": true,
    "description": {"en": "A length; the display group of every length and shape number.", "ko": "길이. 모든 길이와 형상 숫자의 표시 묶음."}
   },
+  "viscous_dissipation": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Rate of viscous dissipation in a 3D flow, int 2 mu eps(u):eps(u) dV (output).", "ko": "3D 유동의 점성 소산률, int 2 mu eps(u):eps(u) dV(출력)."}
+  },
   "viscous_dissipation_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -3},
    "unit": "W/m",

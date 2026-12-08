@@ -3048,6 +3048,7 @@
   "vacuum_wavenumber": "vacuum_wavenumber",
   "vapor_pressure": "vapor_pressure",
   "velocity": "velocity",
+  "viscous_dissipation": "viscous_dissipation",
   "viscous_dissipation_per_depth": "viscous_dissipation_per_depth",
   "volume": "volume",
   "volumetric_expansion_coefficient": "volumetric_expansion_coefficient",

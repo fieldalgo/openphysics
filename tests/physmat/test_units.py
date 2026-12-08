@@ -1301,6 +1301,7 @@ ACOUSTICS_MENUS = {"acoustic_pressure": ("Pa", "kPa"), "speed_of_sound": ("m/s",
 # The registry addition of refsol.acoustics: outputs of the closed forms and of the dispersion analysis.
 ACOUSTICS_OUTPUT_ONLY = {"particle_velocity": "m/s", "reflection_coefficient": "1", "acoustic_wavenumber": "rad/m",
                          "discrete_wavenumber": "rad/m", "relative_phase_error": "1", "accumulated_phase_error": "rad"}
+STOKES3D_OUTPUT_ONLY = {"viscous_dissipation": "W"}
 
 
 # The registry addition of refsol.piezoelectric: material constants of a piezoelectric (e-form and the strain-charge
@@ -1322,7 +1323,8 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
-              PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY)
+              PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY,
+              STOKES3D_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1336,7 +1338,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
-                       **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY}.items():
+                       **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
+                       **STOKES3D_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1633,7 +1636,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # discrete_wavenumber, relative_phase_error and accumulated_phase_error: 343 and 485 until then.
     assert units.quantity("acoustic_pressure").complex and units.quantity("specific_acoustic_impedance").complex
     assert units.q("1 Pa s/m", "specific_acoustic_impedance") == 1.0
-    assert len(units._ENTRIES) == 349 and len(names) == 491
+    # galerkin.stokes3d adds the output viscous_dissipation: 349 and 491 until then.
+    assert len(units._ENTRIES) == 350 and len(names) == 492
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
