@@ -859,11 +859,23 @@ class _Nonlinear:
     def reluctivity(self, size, H, dH):
         return np.where(size > 0, H/np.where(size > 0, size, 1.0), dH)
 
-    def force(self, A, state=None):
+    def _local_force(self, A, state=None):
         B, size, H, dH, _ = state or self.material(A)
         nu = self.reluctivity(size, H, dH)
-        local = (self.volume*(nu - self.nu0))[:, None]*np.einsum("eki,ek->ei", self.G, B)
+        return (self.volume*(nu - self.nu0))[:, None]*np.einsum("eki,ek->ei", self.G, B)
+
+    def force(self, A, state=None):
+        local = self._local_force(A, state)
         return np.bincount(self.tri.ravel(), weights=local.ravel(), minlength=self.n)
+
+    def force_scale(self, A, state=None):
+        """Per dof, the sum of |element contribution| the assembled force adds up."""
+        return np.bincount(self.tri.ravel(), weights=np.abs(self._local_force(A, state)).ravel(), minlength=self.n)
+
+    def energy_scale(self, A, state=None):
+        """The sum of |terms| of energy(): sum |V| (|w| + nu0 |B|^2/2)."""
+        _, size, _, _, w = state or self.material(A)
+        return float(np.sum(np.abs(self.volume)*(np.abs(w) + 0.5*self.nu0*size*size)))
 
     def tangent(self, A, state=None):
         B, size, H, dH, _ = state or self.material(A)
@@ -945,11 +957,14 @@ class _NonlinearP2(_Nonlinear):
             H[local], dH[local], w[local] = curve._h(s_), curve._dh(s_), curve._w(s_)
         return B, size, H, dH, w
 
-    def force(self, A, state=None):
+    def _local_force(self, A, state=None):
         B, size, H, dH, _ = state or self.material(A)
         nu = self.reluctivity(size, H, dH)
-        local = np.einsum("eq,eqki,eqk->ei", self.W*(nu - self.nu0[:, None]), self.G, B)
-        return np.bincount(self.tri.ravel(), weights=local.ravel(), minlength=self.n)
+        return np.einsum("eq,eqki,eqk->ei", self.W*(nu - self.nu0[:, None]), self.G, B)
+
+    def energy_scale(self, A, state=None):
+        _, size, _, _, w = state or self.material(A)
+        return float(np.sum(np.abs(self.W)*(np.abs(w) + 0.5*self.nu0[:, None]*size*size)))
 
     def tangent(self, A, state=None):
         B, size, H, dH, _ = state or self.material(A)
@@ -988,16 +1003,51 @@ def _free_solve(matrix, rhs, free):
     return out
 
 
-def _newton(system, nonlinear, load, iteration_limit, record):
+#: the rounding-floor stop: every free |r_i| <= _FLOOR * eps * s_i, s_i the sum of |terms| r_i adds up
+_FLOOR = 8.0
+#: the line search takes a full step whose energy change is within _FLOOR_ENERGY * eps * (sum of |terms|)
+#: only if the trial is itself within the rounding floor
+_FLOOR_ENERGY = 1.0
+
+
+def _floor_ratio(system, nonlinear, load, absK, free, A, state, residual):
+    """max over free i of |r_i|/(eps s_i), s_i = sum_j |K0_ij||A_j| + sum_e |g_e,i| + |f_i| (0/0 counts as 0)."""
+    if not len(free):
+        return 0.0, 0.0
+    scale = (absK@np.abs(A) + nonlinear.force_scale(A, state) + np.abs(load))[free]
+    r = np.abs(residual[free])
+    eps = np.finfo(float).eps
+    ratio = np.where(r == 0, 0.0, r/np.where(scale > 0, eps*scale, np.finfo(float).tiny))
+    return float(np.max(ratio)), float(np.max(scale))
+
+
+def _floor_step(system, nonlinear, load, absK, free, A, state, current, trial, trial_state, value):
+    """The line-search extension: the full step is taken when its energy change is within rounding
+    (_FLOOR_ENERGY eps times the larger sum of |terms| of the functional) and the trial is itself within
+    the rounding floor."""
+    def functional_scale(A, state):
+        return (0.5*float(np.abs(A)@(absK@np.abs(A))) + nonlinear.energy_scale(A, state)
+                + float(np.sum(np.abs(load*A))))
+    eps = np.finfo(float).eps
+    if abs(value - current) > _FLOOR_ENERGY*eps*max(functional_scale(A, state), functional_scale(trial, trial_state)):
+        return False
+    residual = system.K@trial + nonlinear.force(trial, trial_state) - load
+    return _floor_ratio(system, nonlinear, load, absK, free, trial, trial_state, residual)[0] <= _FLOOR
+
+
+def _newton(system, nonlinear, load, iteration_limit, record, start=None):
     """Newton with an Armijo line search on the energy functional, from the linear (nu0) solve.
 
-    At each iterate the Newton correction is computed; the iteration stops at the first iterate
-    whose free residual (over the load scale) and correction (over the largest |A|) are both at
-    most NEWTON_TOLERANCE, and that iterate is returned (the correction is not applied)."""
-    A = system.solve(load)
+    At each iterate the Newton correction is computed; the iteration stops at the first iterate whose
+    free residual is within the rounding floor (every |r_i| <= _FLOOR eps s_i, s_i the sum of the
+    absolute terms r_i adds up), or whose free residual (over the load scale) and correction (over the
+    largest |A|) are both at most NEWTON_TOLERANCE; that iterate is returned (the correction is not
+    applied). The floor stop does not look at the correction. ``start`` (tests only) replaces the
+    linear solve as the first iterate. ``_newton.last`` holds how the last call stopped."""
+    A = system.solve(load) if start is None else np.array(start, dtype=float)
     free = np.setdiff1d(np.arange(len(A)), system.fixed)
     absK = abs(system.K)
-    history, fraction = [], 1.0
+    history, fraction, extended = [], 1.0, 0
 
     def functional(A, state):
         return system.quadratic_energy(A) + nonlinear.energy(A, state) - float(load@A)
@@ -1015,15 +1065,25 @@ def _newton(system, nonlinear, load, iteration_limit, record):
         update = float(np.max(np.abs(step))/max(np.max(np.abs(A)), np.finfo(float).tiny))
         current = functional(A, state)
         history.append(record(count, relative, update, fraction, current + float(load@A)))
-        if relative <= NEWTON_TOLERANCE and update <= NEWTON_TOLERANCE:
+        floor, largest = _floor_ratio(system, nonlinear, load, absK, free, A, state, residual)
+        reason = ("floor" if floor <= _FLOOR else
+                  "tolerance" if relative <= NEWTON_TOLERANCE and update <= NEWTON_TOLERANCE else None)
+        if reason:
+            _newton.last = dict(stop=reason, iterates=count, relative=relative, update=update, floor=floor,
+                                scale_ratio=largest/scale, extension=extended)
             return A, tuple(history), state
         slope = float(residual@step)
         fraction = 1.0
         for _ in range(_HALVINGS):
             trial = A + fraction*step
-            value = functional(trial, nonlinear.material(trial))
+            trial_state = nonlinear.material(trial)
+            value = functional(trial, trial_state)
             # near convergence the functional changes below round-off; the full step is then taken
             if value <= current + _ARMIJO*fraction*slope or abs(slope) <= 1e-13*max(abs(current), 1e-300):
+                break
+            if fraction == 1.0 and _floor_step(system, nonlinear, load, absK, free, A, state, current,
+                                               trial, trial_state, value):
+                extended += 1
                 break
             fraction *= 0.5
         else:
@@ -1032,8 +1092,12 @@ def _newton(system, nonlinear, load, iteration_limit, record):
                 f"{count}", history, magnetic_vector_potential=A)
         A = trial
     raise MagnetostaticsConvergenceError(
-        f"Newton did not reach a relative residual and correction of {NEWTON_TOLERANCE:g} within "
-        f"iteration_limit = {iteration_limit} iterates", history, magnetic_vector_potential=A)
+        f"Newton did not reach the rounding floor, or a relative residual and correction of "
+        f"{NEWTON_TOLERANCE:g}, within iteration_limit = {iteration_limit} iterates", history,
+        magnetic_vector_potential=A)
+
+
+_newton.last = {}
 
 
 def _snapshot(mesh):
