@@ -372,9 +372,10 @@ def boss(p):
 
 def two_boxes(p):
     """Box A [0, a]^2 x [0, t] (body of ``pre_a``) and box B [b0, b0+b]^2 x [0, t] (``pre_b``),
-    b0 < a < b0 + b, combined by union, cut (A - B) or intersect. Coplanar caps of A and B
-    are one face where they touch (labels '?caps:start' and '?caps:end'); every side keeps the
-    source of the box it came from."""
+    b0 < a < b0 + b, combined by union, cut (A - B) or intersect. A union merges the coplanar caps of A and B
+    into one face with both sources (labels '?caps:start' and '?caps:end'). A cut or intersect
+    keeps the source of A, the operand named in ``body``, on caps where both operands' caps
+    coincide. Every side keeps the source of the box it came from."""
     a, b0, b, t = (Fraction(p[k]) for k in ("a", "b0", "b", "t"))
     A, B, op, bl = p["pre_a"], p["pre_b"], p["operation"], p["b_lines"]
     b1, ov = b0 + b, a - b0  # far corner of B and the overlap width
@@ -388,8 +389,8 @@ def two_boxes(p):
         centre = (b0 + ov / 2, b0 + ov / 2)
         faces = dict([side(f"{A}/side/right", ov, (a, b0 + ov / 2)), side(f"{A}/side/top", ov, (b0 + ov / 2, a)),
                       side(f"{B}/side/{bl['left']}", ov, (b0, b0 + ov / 2)), side(f"{B}/side/{bl['bottom']}", ov, (b0 + ov / 2, b0))])
-        faces["?caps:start"] = face("plane", cap, (*centre, 0))
-        faces["?caps:end"] = face("plane", cap, (*centre, t))
+        faces[f"{A}/start"] = face("plane", cap, (*centre, 0))
+        faces[f"{A}/end"] = face("plane", cap, (*centre, t))
         return solid(cap * t, faces)
     parts_a, parts_b, parts_o = (a * a, (a / 2, a / 2)), (b * b, (b0 + b / 2, b0 + b / 2)), (ov * ov, (b0 + ov / 2, b0 + ov / 2))
     if op == "union":
