@@ -731,3 +731,11 @@ ground_modes=512, interpolation_degree=24, extrapolate=True, extrapolation_stage
 상자(`wall_labels`, 최대 256개)를 쓴다. 계약, 체적 기준과의 측정 정확도, 한계:
 [패널 정전기, 아래 접지 코너 패널](panel_electrostatics.md#아래-접지-코너-패널).
 이 모듈의 다른 계산기는 바뀌지 않는다.
+
+## 아래 접지면 구간
+
+`solve_grounded_rectangle_ground_bands`와 `solve_grounded_corner_rectangle_ground_bands`는 확장하는
+계산기의 변 전류 결과를 비트 단위로 그대로 돌려주고, 아래 접지면을 `ground_breaks`(m, 1–64개)에서
+나눈 구간마다 전류 Gram과 부호 있는 전류를 더한다. 계산기 자신의 아래 접지면 밀도 코사인 급수를
+구간 위에서 닫힌 꼴로 적분한 값이다. 계약과 검사:
+[패널 정전기, 접지면 구간](panel_electrostatics.md#접지면-구간).

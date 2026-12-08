@@ -33,6 +33,7 @@ result.capacitance_per_permittivity   # dimensionless; times permittivity in F/m
 | `solve_grounded_rectangle` | grounded bottom; other walls zero normal flux | [`laplace_boundary`](laplace_boundary.md) |
 | `solve_grounded_rectangle_edges` | as above, with straight-edge currents | `laplace_boundary`; [edge currents](#edge-currents) |
 | `solve_grounded_corner_rectangle_edges` | as above, corner-power densities, three-level extrapolation (two levels selectable) | `laplace_boundary`; [grounded corner panels](#grounded-corner-panels) |
+| `solve_grounded_rectangle_ground_bands`, `solve_grounded_corner_rectangle_ground_bands` | the two solvers above, with the grounded bottom split into x bands | `laplace_boundary`; [ground-plane bands](#ground-plane-bands) |
 | `solve_two_ground_rectangle` | grounded bottom and top; side walls zero normal flux | [`laplace_two_ground`](two-ground.md) |
 | `solve_two_ground_rectangle_edges` | as above, with straight-edge currents | [`laplace_two_ground`](two-ground-edges.md) |
 | `solve_two_ground_corner_rectangle_edges` | as above, corner-power densities, 1–2 active conductors | `laplace_two_ground` |
@@ -57,6 +58,7 @@ solver's, unchanged; the linked pages state them.
 | `ground_indices` | `grounds` | `solve_open_rectangle` and `solve_open_rectangle_edges`: the indices into `polygons` of the conductors held at zero potential. |
 | `signal_indices` | `signals` | `solve_two_ground_harmonic_corner_guard_edges`: two ordered indices of the active conductors. |
 | `signal_index` | `signal` | `solve_two_ground_harmonic_corner_single_active_edges`: the index of the active conductor. |
+| `ground_breaks` | same | The two ground-band solvers: 1–64 strictly increasing x positions in m strictly inside (0, width) where the grounded bottom is split. |
 
 `box_size` must hold exactly two finite positive numbers (a sequence or an array
 of shape (2,)); otherwise the call raises `ValueError` naming `box_size`. Refusals
@@ -66,12 +68,13 @@ from the internal solvers name the public arguments (`box_size`, `ground_indices
 The registry has no single-length names for a rectangle's width or height, and
 `box_size` is the registry's name for the side lengths of an axis-aligned box with
 one corner at the origin, so the panel API uses it rather than adding two names.
-`polygons`, the counts and the conductor indices are structural names, scoped to
+`polygons`, `ground_breaks`, the counts and the conductor indices are structural names, scoped to
 this module (`tests/_support/api_units_structural.json`).
 
 ## Results
 
-The six result classes, `RectangleBoundaryResult`, `RectangleBoundaryEdgesResult`,
+The seven result classes, `RectangleBoundaryResult`, `RectangleBoundaryEdgesResult`,
+`RectangleBoundaryGroundBandsResult`,
 `TwoGroundRectangleResult`, `TwoGroundRectangleEdgesResult` (all two-ground edge
 solvers), `OpenRectangleResult` and `OpenRectangleEdgesResult`, are
 the internal modules' frozen records, re-exported unchanged and listed as result
@@ -346,11 +349,36 @@ The criteria committed before these measurements were met for bit identity and f
 the memory limit 1.5 times. Most of the remaining time (power-panel pairs, the exact `math.fsum`
 residual sums) is Python-level work that threads do not shorten.
 
+## Ground-plane bands
+
+`solve_grounded_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)` and
+`solve_grounded_corner_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)` take the
+arguments and defaults of `solve_grounded_rectangle_edges` and
+`solve_grounded_corner_rectangle_edges`, plus `ground_breaks`. They return
+`RectangleBoundaryGroundBandsResult`:
+
+| Field | Meaning |
+|---|---|
+| `edges` | the edges result of the same arguments, bit for bit |
+| `band_starts`, `band_ends` | each band's x extent in m, left to right, covering [0, width] |
+| `band_current_gram` | (bands, n, n): the integral over the band of j_i j_j dx, 1/m, for unit current on conductor i (the whole-bottom entry of `edges.whole.current_gram`, split) |
+| `band_current_integrals` | (bands, n): the integral of j_i over the band; each conductor's bands sum to −1 |
+| `band_partition_error`, `band_refinement_error` | the measured band-sum residual against the whole bottom and the band change between the solver's Fourier/quadrature levels |
+
+The bottom's current density is the solver's own Neumann cosine series, the one its whole-bottom
+Gram already sums by Parseval; each band integrates it in closed form, so no approximation is added
+and the bands sum to the whole bottom up to rounding (checked at 1e-12). Each band is checked against
+the coarser series the solver already compares (1e-10 of the band's own scale), for symmetry and
+positive semidefiniteness; the corner variant combines each level's bands with the same weights as
+the edges result. A failure raises `ValueError`. The band computation adds about 8–18 % to the
+default corner solve of a microstrip (measured, Linux). Accuracy against a volume reference:
+see the openphysics-lab study "ground-plane bands" (2026-12-08); not yet stated here.
+
 ## Validation
 
-`tests/galerkin/test_panel_electrostatics.py` runs the nine fast solvers through the
+`tests/galerkin/test_panel_electrostatics.py` runs the eleven fast solvers through the
 public function and the internal solver on the same inputs and requires every array
-of the results to be equal byte for byte. For all twelve solvers it checks that the
+of the results to be equal byte for byte. For all fourteen solvers it checks that the
 internal solver receives the caller's own `polygons`, width, height and counts (the
 same objects), and that the defaults match. The three harmonic corner solvers take
 about 27 s each at their smallest admitted size, so their numerical results are not
