@@ -205,11 +205,20 @@ export function rebuildFromBlank(target){
  * Edit a sketch in one operation (section 9): `plane` moves it to another plane or workplane;
  * `add_points`, `add_lines`, `add_arcs`, `add_circles` and `add_constraints` append entities, each
  * taking an ID from next_id when it has none (p, l, arc, circle, k); `remove` deletes entities of
- * the sketch by ID, with the constraints that name them. The result is checked by the reader.
+ * the sketch by ID, with the constraints that name them. The result is checked by the reader. An
+ * unknown key, or a value of the wrong type, is CAD_SCHEMA at the sketch's path with params.key, so
+ * an edit is never silently dropped.
  */
-export function editSketch(doc,id,{plane,remove=[],add_points=[],add_lines=[],add_arcs=[],add_circles=[],add_constraints=[]}={}){
- const index=find(doc,id);
- if(doc.commands[index].op!=='sketch')throw new CadDocumentError('CAD_SCHEMA','/commands/'+index,`${id} is not a sketch.`);
+export const CAD_SKETCH_EDIT_KEYS=Object.freeze(['plane','remove','add_points','add_lines','add_arcs','add_circles','add_constraints']);
+export function editSketch(doc,id,edit={}){
+ const index=find(doc,id),path='/commands/'+index;
+ if(doc.commands[index].op!=='sketch')throw new CadDocumentError('CAD_SCHEMA',path,`${id} is not a sketch.`);
+ for(const [key,value] of Object.entries(edit)){
+  if(!CAD_SKETCH_EDIT_KEYS.includes(key))throw new CadDocumentError('CAD_SCHEMA',path,`A sketch edit has no ${JSON.stringify(key)}.`,{key});
+  if(key==='plane'?typeof value!=='string':!Array.isArray(value))
+   throw new CadDocumentError('CAD_SCHEMA',path,`A sketch edit's ${JSON.stringify(key)} has the wrong type.`,{key});
+ }
+ const {plane,remove=[],add_points=[],add_lines=[],add_arcs=[],add_circles=[],add_constraints=[]}=edit;
  let next={...doc};
  const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
  const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:(next=reserveIds(next,[x.id]),structuredClone(x)));

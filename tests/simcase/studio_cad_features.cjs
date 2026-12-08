@@ -248,6 +248,22 @@ test('one Apply edits dimensions of every kind in place, checked by the reader',
  assert.equal(refusal(()=>D.editDimensions(slot,{['sketch1/'+slot.commands[0].constraints[horizontal].id]:1})).path,`/commands/0/constraints/${horizontal}`);
 });
 
+test('a sketch edit with an unknown key or a wrong type is refused, never dropped',()=>{
+ const doc=fixture('hole_pair');
+ assert.deepEqual(refusal(()=>F.editSketch(doc,'sketch5',{remove_points:['p8']})),{code:'CAD_SCHEMA',path:'/commands/2',params:{key:'remove_points'}});
+ assert.deepEqual(refusal(()=>F.editSketch(doc,'sketch5',{add_points:1})),{code:'CAD_SCHEMA',path:'/commands/2',params:{key:'add_points'}});
+ assert.deepEqual(refusal(()=>F.editSketch(doc,'sketch5',{plane:4})),{code:'CAD_SCHEMA',path:'/commands/2',params:{key:'plane'}});
+ // M7's corpus step: remove_points is translated to `remove`, and p8 and its constraints go
+ const STEPS=require('./cad_parametric_steps.cjs');
+ const before=doc.commands[2],next=STEPS.documentStep({D,F,K:S},CORPUS,{},doc,{op:'edit_sketch',sketch:'sketch5',remove_points:['p8']});
+ const after=next.commands[2];
+ assert.ok(before.points.some(p=>p.id==='p8')&&!after.points.some(p=>p.id==='p8'));
+ assert.ok(!after.constraints.some(r=>r.point==='p8'));
+ assert.ok(before.constraints.some(r=>r.point==='p8'),'the fixture constrains p8, so its constraints are removed with it');
+ assert.throws(()=>STEPS.documentStep({D,F,K:S},CORPUS,{},doc,{op:'edit_sketch',sketch:'sketch5',remove_points:['p6'],recolour:true}),
+  e=>e.code==='CAD_SCHEMA'&&e.params.key==='recolour');
+});
+
 test('editing a sketch adds, removes and moves in one operation',()=>{
  const doc=fixture('plate');
  const more=pure(doc,d=>F.editSketch(d,'sketch1',{add_points:[{xy:[5,5]}],add_constraints:[{kind:'fixed',point:'p4'}]}));
