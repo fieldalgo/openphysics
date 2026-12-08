@@ -243,17 +243,14 @@ def test_mixed_default(case, order):
 def test_mixed_slow(case, order):
     rows = _levels(case, order, (DEFAULT[order][-1], SLOW[order]), limit=RLIMIT_P2_16 if order == 2 else None)
     p_l2, p_h1 = _orders(order, rows[-2], rows[-1])
-    assert p_h1 >= GATES[order][1]
-    if order == 1:
-        assert p_l2 >= GATES[order][0]
-    # P2 L2 (registered gate 2.7) is not met (K1 2.3873, B1 2.6339): printed above, not asserted here
+    assert p_l2 >= GATES[order][0] and p_h1 >= GATES[order][1]   # registered; P2 L2 not met (fails)
 
 
-def test_injection_orders():
-    """Kelvin P1 on the default ladder with every traction x 1.01. Registered: at least one gate must fail; it does
-    not (L2 1.9360, H1 0.9989), so the orders are printed only and the run checks that the case is evaluable."""
+def test_injection_is_detected():
+    """Kelvin P1 on the default ladder with every traction x 1.01: at least one gate must fail (registered; it does
+    not: L2 1.9360, H1 0.9989, so this test fails)."""
     rows = _levels("K1", 1, DEFAULT[1], scale=1.01)
     a, b = rows[-2], rows[-1]
     p_l2, p_h1 = np.log2(a["l2"] / b["l2"]), np.log2(a["h1"] / b["h1"])
     print(f"\ninjected (traction x 1.01) P1 8->16: L2 {p_l2:.4f}, H1 {p_h1:.4f}")
-    assert np.isfinite(p_l2) and np.isfinite(p_h1)
+    assert p_l2 < GATES[1][0] or p_h1 < GATES[1][1], "the gates did not detect a 1 % traction error"
