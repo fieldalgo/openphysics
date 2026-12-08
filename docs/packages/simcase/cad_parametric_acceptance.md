@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  93 cases are wired (90 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  94 cases are wired (91 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -324,7 +324,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | F10 | wired | Two walls of one hole feature; one point moved | Both stay; walls told apart by point. |
 | F11 | wired | Pocket wall and floor; width and depth edits, reopen, units | Both stay. |
 | F12 | wired | Boss side 300 K, boss end 310 K, box start 320 K; change the boss from join to cut | 300 K and 310 K unresolved (deleted), no candidates; 320 K stays. |
-| Z1 | registered (A, C, D) | Every check_conditions step of the corpus | Misplaced conditions: 0. |
+| Z1 | wired | Every check_conditions step of the corpus | Misplaced conditions: 0. |
 
 ### 6. Undo and redo
 

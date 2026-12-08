@@ -595,6 +595,32 @@ async function snapDraws(s){
  }
 }
 
+/**
+ * Z1 (track D): every check_conditions step of every case of the corpus, run with the case's steps
+ * before it (and none after the last), here in Node, including the cases whose later heat steps run
+ * in pytest (M7): the conditions on a face the transfer rule does not give it, summed, are zero.
+ * Every case with a check_conditions step must run: a case that cannot is a failure, not a skip.
+ */
+async function misplacedTotal(){
+ const checked=CORPUS.cases.filter(k=>(k.steps??[]).some(x=>x.op==='check_conditions'));
+ assert.ok(checked.length>0);
+ let steps=0;
+ for(const k of checked){
+  assert.equal(k.status,'wired',`${k.id} has a check_conditions step but is not wired`);
+  const last=k.steps.map(x=>x.op).lastIndexOf('check_conditions');
+  const ops=k.steps.slice(0,last+1).map(x=>x.op);
+  assert.ok(!ops.includes('heat')&&!ops.includes('save_heat_record'),`${k.id}: a heat step comes before its conditions`);
+  MISPLACED.delete(k.id);
+  let {doc,history}=begin(k);
+  for(const x of k.steps.slice(0,last+1))doc=await step(k,doc,x,history);
+  steps+=ops.filter(o=>o==='check_conditions').length;
+  assert.ok(MISPLACED.has(k.id),`${k.id}: its conditions were checked`);
+ }
+ const total=checked.reduce((n,k)=>n+MISPLACED.get(k.id),0);
+ assert.equal(total,0,'conditions on a face the transfer rule does not give them');
+ assert.equal(steps,checked.reduce((n,k)=>n+k.steps.filter(x=>x.op==='check_conditions').length,0));
+}
+
 /** One step of case `c`: the next document, recorded in `history` when it changed. */
 function step(c,doc,s,history){
  if(s.op==='studio_refusals')return studioRefusals(s).then(()=>doc);
@@ -606,9 +632,10 @@ function step(c,doc,s,history){
  }
  if(DRAG_STEPS.has(s.op))return dragStep(doc,s,history);
  if(s.op==='snap_draws')return snapDraws(s).then(()=>doc);
+ if(s.op==='misplaced_total')return misplacedTotal().then(()=>doc);
  return stepOf(c,doc,s,history);
 }
-const ASYNC_STEPS=new Set(['studio_refusals','snap_draws',...DRAG_STEPS]);   // and a refused step with selection
+const ASYNC_STEPS=new Set(['studio_refusals','snap_draws','misplaced_total',...DRAG_STEPS]);   // and a refused step with selection
 function stepOf(c,doc,s,history){
  const next=apply(doc,s,c,history);
  // only the steps listed in ASYNC_STEPS may be asynchronous, and step() returns their promise for the
