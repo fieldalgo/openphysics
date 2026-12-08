@@ -9,7 +9,8 @@ errors use the floor 1e-6 B_r (1e-6 B_r/mu0 for H) where a value can be near 0.
 M1  on the axis against B_z = (B_r/2) [(z + h)/sqrt((z + h)^2 + a^2) - (z - h)/sqrt((z - h)^2 + a^2)] and
     B_x = B_y = 0 (H = B/mu0 - M inside): <= 1e-13;
 M2  rho <= 1e-3 a against the axis series B_z = f - rho^2 f''/4, B_rho = -rho f'/2 + rho^3 f'''/16 (f = B_z on the
-    axis, derivatives at 50 digits): <= 1e-13 (B_z), <= 1e-12 (B_rho);
+    axis, derivatives at 50 digits): <= 1e-13 (B_z), <= 1e-12 of |series| (B_rho); at the 30 mid-plane points
+    (z = 0, series exactly 0; revision before results) |B_rho| <= 1e-18 B_r;
 M3  against the face-charge Coulomb integral over the two end discs by mpmath quadrature (30 digits, n x n panels in
     (r, phi) per disc, n = 8 and 16; the 25 first outside and 25 first inside points of h = 5 mm): <= 1e-12 of |H|;
     a point whose two quadratures differ by more than 1e-13 is undecidable (not a pass), and with fewer than 40
@@ -122,7 +123,8 @@ def test_m1_axis_against_the_textbook_formula():
 def test_m2_small_rho_against_the_axis_series():
     d = data()
     br = d["remanent_flux_density"]
-    worst = dict(bz=0.0, brho=0.0)
+    worst = dict(bz=0.0, brho=0.0, brho_midplane=0.0)
+    count = 0
     for case in d["cases"]:
         a, h = case["radius"], case["half_length"]
         pts = [p for p in case["points"]["small_rho"] if math.hypot(p[0], p[1]) <= 1e-3 * a]
@@ -136,9 +138,14 @@ def test_m2_small_rho_against_the_axis_series():
             s_rho = -mp.mpf(rho) / 2 * d1 + mp.mpf(rho) ** 3 / 16 * d3
             b_rho = (b[0] * p[0] + b[1] * p[1]) / rho
             worst["bz"] = max(worst["bz"], float(abs(b[2] - s_z) / max(abs(s_z), 1e-6 * br)))
-            worst["brho"] = max(worst["brho"], float(abs(b_rho - s_rho) / max(abs(s_rho), 1e-6 * br)))
-    print("M2", worst)
-    assert worst["bz"] <= 1e-13 and worst["brho"] <= 1e-12, worst
+            if p[2] == 0.0:                             # mid-plane: the series is exactly 0 (revision before results)
+                worst["brho_midplane"] = max(worst["brho_midplane"], float(abs(b_rho) / br))
+                count += 1
+            else:
+                worst["brho"] = max(worst["brho"], float(abs(b_rho - s_rho) / abs(s_rho)))
+    print("M2", worst, "mid-plane points", count)
+    assert count == 30
+    assert worst["bz"] <= 1e-13 and worst["brho"] <= 1e-12 and worst["brho_midplane"] <= 1e-18, worst
 
 
 # ---- M3 ---------------------------------------------------------------------------------------------------------------
