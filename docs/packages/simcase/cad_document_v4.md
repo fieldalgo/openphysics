@@ -4,14 +4,12 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents)
 
-**Status: contract, implemented in part.** Studio and the CAD worker read, validate and save
-version 4. They upgrade versions 1–3 in memory (section 9) and refuse document errors with the codes
-and JSON pointers of section 8. The worker builds `XY` sketches only (section 4). Studio changes the
-unit as one edit (section 3). Not yet
-implemented: protocol 3 face sources, multi-face selection, the transfer
-rule of section 6 and the history of section 7. Until then a version 4 document follows the
-version 3 condition rules, as section 11 describes. A later change may amend this
-contract. The amending change must edit this page, its Korean counterpart and the
+**Status: contract, implemented.** Studio and the CAD worker read, validate and save version 4.
+They upgrade versions 1–3 in memory (section 9) and refuse document errors with the codes and JSON
+pointers of section 8. The worker builds `XY` sketches only (section 4). Protocol 3 face sources,
+multi-face selections, the transfer rule of section 6 and the history of section 7 are implemented.
+The planned [version 5](cad_document_v5.md) extends this page for stage 3. A later change may amend
+this contract. The amending change must edit this page, its Korean counterpart and the
 affected tests together.
 
 Version 4 makes four things explicit that versions 1–3 imply from the file's contents:
