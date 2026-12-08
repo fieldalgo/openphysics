@@ -54,6 +54,7 @@ import scipy.sparse.linalg as spla
 from scipy.constants import mu_0
 from scipy.sparse.csgraph import breadth_first_order, connected_components, depth_first_order
 
+from ._magnetostatics3d_live import live_inputs, solve_magnetostatics_3d_live
 from .core.checks import readonly_copy, real_array, refuse_live
 from .core.spaces import TET_LOCAL_EDGES, EdgeSpace3D, edge_ids
 from .core.tets import tet_gradients
@@ -466,6 +467,14 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     if solver == "hx-pcg":
         from . import _amg
         _amg.require()
+    if live_inputs(mesh, current_density, relative_permeability, wall_vector_potential):
+        if magnetic_material is not None or permanent_magnet is not None:
+            raise TypeError("solve_magnetostatics_3d: JAX or PyTorch inputs are differentiated on the linear path "
+                            "only; with magnetic_material or permanent_magnet pass NumPy numbers")
+        return solve_magnetostatics_3d_live(mesh, solve=solve_magnetostatics_3d, current_density=current_density,
+                                            relative_permeability=relative_permeability, flux_walls=flux_walls,
+                                            wall_vector_potential=wall_vector_potential, tree=tree, space=space,
+                                            solver=solver)
     if magnetic_material is not None and permanent_magnet is not None:
         raise ValueError("permanent_magnet and magnetic_material cannot be combined (linear magnets only)")
     if magnetic_material is not None:
@@ -765,6 +774,8 @@ def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_
     L_energy from the energies a_k K a_k / 2 and their polarisation. The walls carry zero
     tangential A (perfect conductors closing the loops).
     """
+    refuse_live(current_densities, "current_densities")
+    refuse_live(relative_permeability, "relative_permeability")
     J = np.stack([np.asarray(j, dtype=float) for j in current_densities], axis=2)
     I = real_array(currents, "currents") if np.ndim(currents) else np.zeros(0)
     if I.shape != (J.shape[2],) or not np.all(np.isfinite(I)) or np.any(I == 0):
