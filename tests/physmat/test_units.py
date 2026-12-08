@@ -1314,6 +1314,10 @@ PIEZO_OUTPUT_ONLY = {"surface_charge_density": "C/m^2", "electromechanical_coupl
 PERMANENT_MAGNET_MENUS = {"remanent_flux_density": ("mT", "T"), "recoil_relative_permeability": ("1",)}
 PERMANENT_MAGNET_OUTPUT_ONLY = {"magnetic_moment": "A m^2"}
 
+# The registry addition of galerkin.buckling3d: the prestress supports (input) and the load factor and mode (outputs).
+GALERKIN_BUCKLING_MENUS = {"prestress_displacement": ("pm", "nm", "um", "mm", "m", "in", "mil")}
+GALERKIN_BUCKLING_OUTPUT_ONLY = {"load_factor": "1", "buckling_displacement": "1"}
+
 
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
@@ -1322,12 +1326,14 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
-              PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY)
+              PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY, GALERKIN_BUCKLING_MENUS,
+              GALERKIN_BUCKLING_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
-                       **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS}.items():
+                       **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
+                       **GALERKIN_BUCKLING_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1336,7 +1342,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
-                       **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY}.items():
+                       **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
+                       **GALERKIN_BUCKLING_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1631,9 +1638,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # outward_) and specific_acoustic_impedance: 339 and 479 until then.
     # refsol.acoustics adds the outputs particle_velocity, reflection_coefficient, acoustic_wavenumber,
     # discrete_wavenumber, relative_phase_error and accumulated_phase_error: 343 and 485 until then.
+    # galerkin.buckling3d adds the input prestress_displacement and the outputs load_factor and
+    # buckling_displacement: 349 and 491 until then.
     assert units.quantity("acoustic_pressure").complex and units.quantity("specific_acoustic_impedance").complex
     assert units.q("1 Pa s/m", "specific_acoustic_impedance") == 1.0
-    assert len(units._ENTRIES) == 349 and len(names) == 491
+    assert len(units._ENTRIES) == 352 and len(names) == 494
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
