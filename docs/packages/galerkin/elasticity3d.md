@@ -173,4 +173,7 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
   Kelvin case and 2.7971 for the Boussinesq case, above the 2.7 gate, and the quadratic patch test
   still passes. The error at 12 cells per side grows by about 2 % and 19 %; only the constant changes.
 
+On a P1 mesh without interfaces, the materials and loads may be JAX or PyTorch values, with derivatives
+([derivatives with JAX and PyTorch](differentiation.md#3d-linear-elasticity)).
+
 For a bond with finite normal and tangential stiffness, see [linear elastic interfaces](elastic_interface3d.md).
