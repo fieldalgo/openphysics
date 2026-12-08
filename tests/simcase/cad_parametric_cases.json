@@ -6125,15 +6125,18 @@
      "op": "diagnostics",
      "sketch": "sketch1",
      "expect": {"degrees_of_freedom": 0, "free": [], "conflicting": [], "redundant": []}
-    }
+    },
+    {"op": "reopen_fixture", "fixture": "boolean_union", "geometry": "union"},
+    {"op": "reopen_fixture", "fixture": "hole_pair", "geometry": "hole_pair_a"},
+    {"op": "reopen_fixture", "fixture": "sector_on_cap", "geometry": "sector_cap_a"}
    ],
    "expect_text": "Also for boolean_union, hole_pair and sector_on_cap: the reopened document lists the same commands in the same order with the same constraints and replays to the same measures and diagnostics."
   },
   {
    "id": "V5",
    "criteria": [5, 2],
-   "status": "wired",
-   "needs_worker": true,
+   "status": "registered",
+   "blocked_on": ["A", "C", "D"],
    "title": "A unit change scales every version 5 length exactly and leaves angles alone",
    "start": "sector_on_cap",
    "steps": [
