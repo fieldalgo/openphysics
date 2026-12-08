@@ -421,9 +421,10 @@ logs of the exact commit for a current result.
   [`cad_parametric_steps.cjs`](../../../tests/simcase/cad_parametric_steps.cjs) on the Studio
   document functions, for the runner and for a dry run in `studio_cad_features.cjs`. The dry run
   executes them for every registered case tagged A and wires no case. `build_from_blank` rebuilds
-  each fixture exactly, except that `plate_offset`, `plate_down` and `hole_pair` write a `next_id`
-  beyond what their IDs need; the rebuilt document has the smaller `next_id`. `add_sketch` takes from
-  `next_id` each ID that `next_id` gives at that point and keeps the others as written. The runner
+  each fixture byte for byte, `next_id` included, and checks that `next_id` exceeds every integer
+  suffix of the rebuilt document. `add_sketch` takes from `next_id` each ID that `next_id` gives at
+  that point and keeps the others as written; like every add operation, a kept ID moves `next_id`
+  past its integer suffix. The runner
   records every step that changes the document in a Studio history, which `undo_redo_last` undoes and
   redoes byte for byte. `save_reopen` is track B's runner step. These steps change the document; a
   case's `check` steps judge the result against the oracle's values. Only `build_from_blank`

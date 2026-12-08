@@ -6,7 +6,7 @@
 // unchanged, or throws a CadDocumentError with a code, a JSON pointer and, where the contract names
 // them, params. The replay, the change record and the history are composed by the caller, as for
 // dimension edits.
-import {allocateIds,validateCadDocument,referenceFeature,CadDocumentError} from './workspace-cad-schema.mjs';
+import {allocateIds,reserveIds,validateCadDocument,referenceFeature,CadDocumentError} from './workspace-cad-schema.mjs';
 
 /** ID prefixes of the commands (contract sections 2 and 6 of versions 4 and 5). */
 export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split'});
@@ -18,6 +18,9 @@ export const CAD_FEATURE_PARAMETERS=Object.freeze({
  boolean:Object.freeze(['operation','tools','body'])});
 
 const createsBody=c=>(c.op==='extrude'||c.op==='revolve')&&c.operation==='new';
+/** The entity IDs that a command defines (version 5 section 2). */
+const definedIds=c=>c.op==='sketch'?[c.id,...['points','lines','arcs','circles','constraints'].flatMap(k=>(c[k]??[]).map(x=>x.id))]
+ :c.op==='split_side'?[c.id,...(c.children??[])]:[c.id,...(createsBody(c)?[c.body]:[])];
 const isFeature=c=>Object.hasOwn(CAD_FEATURE_PARAMETERS,c.op);
 
 function find(doc,id){
@@ -28,7 +31,8 @@ function find(doc,id){
 
 /** Append commands as they are and check the result; a refusal points into the new document. */
 export function addCommands(doc,commands){
- return validateCadDocument({...doc,commands:[...doc.commands,...structuredClone(commands)]});
+ const next=reserveIds(doc,commands.flatMap(definedIds));
+ return validateCadDocument({...next,commands:[...doc.commands,...structuredClone(commands)]});
 }
 
 /**
@@ -36,7 +40,7 @@ export function addCommands(doc,commands){
  * Its ID comes from next_id (prefix wp) unless `plane.id` gives one. Returns {doc, id}.
  */
 export function addWorkplane(doc,plane){
- let next={...doc},id=plane.id;
+ let next=reserveIds(doc,[plane.id]),id=plane.id;
  if(id===undefined){const made=allocateIds(next,['wp']);next=made.doc;id=made.ids[0];}
  const {id:_,...rest}=structuredClone(plane);
  const w=Object.hasOwn(rest,'on_face')?{id,on_face:rest.on_face,offset:rest.offset??0,...rest}:{id,...rest};
@@ -53,9 +57,11 @@ export function addWorkplane(doc,plane){
 export function addSketch(doc,{id:given,workplane:wpId,plane='XY',on_face,offset=0,points=[],lines=[],arcs=[],circles=[],constraints=[]}={}){
  let next={...doc},workplane;
  const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
- if(on_face!==undefined){workplane=wpId??take('wp');next.workplanes=[...next.workplanes,{id:workplane,on_face,offset}];plane=workplane;}
- const id=given??take('sketch');
- const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:structuredClone(x));
+ // an ID given is reserved where it comes, so a later one from next_id cannot repeat it
+ const keep=id=>{next=reserveIds(next,[id]);return id;};
+ if(on_face!==undefined){workplane=wpId===undefined?take('wp'):keep(wpId);next.workplanes=[...next.workplanes,{id:workplane,on_face,offset}];plane=workplane;}
+ const id=given===undefined?take('sketch'):keep(given);
+ const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:(keep(x.id),structuredClone(x)));
  const sketch={op:'sketch',id,plane,points:named(points,'p'),lines:named(lines,'l'),arcs:named(arcs,'arc'),
   circles:named(circles,'circle'),constraints:named(constraints,'k')};
  const out=validateCadDocument({...next,commands:[...next.commands,sketch]});
@@ -76,9 +82,10 @@ export function addFeature(doc,feature){
  if(f.op==='extrude'||f.op==='revolve'){f.operation??='new';f.flip??=false;}
  let next={...doc};
  const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
- const id=f.id??take(CAD_COMMAND_PREFIXES[f.op]);
- if(createsBody(f)&&f.body===undefined)f.body=take('body');
- if(f.op==='split_side'&&f.children===undefined)f.children=[take('part'),take('part')];
+ const keep=id=>{next=reserveIds(next,[id]);return id;};
+ const id=f.id===undefined?take(CAD_COMMAND_PREFIXES[f.op]):keep(f.id);
+ if(createsBody(f))f.body=f.body===undefined?take('body'):keep(f.body);
+ if(f.op==='split_side')f.children=f.children===undefined?[take('part'),take('part')]:f.children.map(keep);
  const order={extrude:['sketch','body','operation','depth','flip'],revolve:['sketch','body','operation','axis','angle','flip'],
   hole:['sketch','body','diameter','depth'],boolean:['body','operation','tools'],split_side:['line','children']}[f.op];
  const command={op:f.op,id};
@@ -155,14 +162,16 @@ export function deleteFeature(doc,id){
 /**
  * The document `target` rebuilt from a blank one, one add operation per workplane, sketch and
  * feature, in its command order (the corpus's build_from_blank). An ID is taken from next_id where
- * the target's ID is the one next_id gives at that point, and passed as written otherwise, so
- * later steps that name the target's entities find them. Name and unit are the target's.
+ * the target's ID is the one next_id gives at that point, and passed as written otherwise (which
+ * moves next_id past it, as every add does), so later steps that name the target's entities find
+ * them. Name and unit are the target's.
  */
 export function rebuildFromBlank(target){
  let doc={format:'openphysics-cad',version:target.version,name:target.name,unit:target.unit,next_id:1,workplanes:[],commands:[],conditions:[]};
  let n=doc.next_id;
  // the ID as written, or undefined where next_id gives exactly it
- const take=(prefix,id)=>{if(id===`${prefix}${n}`){n++;return undefined;}return id;};
+ const suffix=id=>{const m=/(\d+)$/.exec(id),k=m?Number(m[1]):0;return k<Number.MAX_SAFE_INTEGER?k:0;};
+ const take=(prefix,id)=>{if(id===`${prefix}${n}`){n++;return undefined;}n=Math.max(n,suffix(id)+1);return id;};
  const sync=()=>{n=doc.next_id;};
  for(const c of target.commands){
   sync();
@@ -182,7 +191,7 @@ export function rebuildFromBlank(target){
   }else{
    const f={...c,id:take(CAD_COMMAND_PREFIXES[c.op],c.id)};
    if(createsBody(c))f.body=take('body',c.body);
-   if(c.op==='split_side'&&c.children.every(x=>x===`part${n}`||x===`part${n+1}`)&&c.children[0]===`part${n}`){n+=2;delete f.children;}
+   if(c.op==='split_side'&&c.children[0]===`part${n}`&&c.children[1]===`part${n+1}`){n+=2;delete f.children;}
    for(const key of Object.keys(f))if(f[key]===undefined)delete f[key];
    doc=addFeature(doc,f).doc;
   }
@@ -203,7 +212,7 @@ export function editSketch(doc,id,{plane,remove=[],add_points=[],add_lines=[],ad
  if(doc.commands[index].op!=='sketch')throw new CadDocumentError('CAD_SCHEMA','/commands/'+index,`${id} is not a sketch.`);
  let next={...doc};
  const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
- const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:structuredClone(x));
+ const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:(next=reserveIds(next,[x.id]),structuredClone(x)));
  const sketch=structuredClone(doc.commands[index]),gone=new Set(remove);
  const names=r=>[r.point,r.line,r.curve,r.from,r.to,...(r.points??[]),...(r.lines??[]),...(r.curves??[])];
  for(const key of ['points','lines','arcs','circles'])sketch[key]=sketch[key].filter(x=>!gone.has(x.id));

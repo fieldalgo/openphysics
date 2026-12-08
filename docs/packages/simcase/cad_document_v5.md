@@ -465,4 +465,6 @@ version 5 implementation reads the rules above are added here by the implementin
   and adds or removes entities in one operation; removing an entity removes the constraints that
   name it. `addWorkplane` adds an explicit or face-attached workplane with an ID from `next_id`.
   `rebuildFromBlank(doc)` replays a document as these add operations from a blank one, taking from
-  `next_id` each ID that `next_id` gives at that point.
+  `next_id` each ID that `next_id` gives at that point. Every add operation that is given an ID moves
+  `next_id` past that ID's integer suffix (`reserveIds`, the rule an upgrade applies, version 4
+  section 2), so no later ID from `next_id` can repeat it.

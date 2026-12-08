@@ -13,6 +13,25 @@ const DOCUMENT_STEPS=new Set(['build_from_blank','edit_dimensions','edit_feature
  'add_sketch','add_feature','edit_sketch','change_plane','unit_change','unit_round_trip','expect_document_values','undo_redo_last']);
 // save_reopen is track B's runner step (studio_cad_parametric.cjs); it is not made twice.
 
+/** The integer suffix of an ID, as next_id counts it (version 4 contract section 2). */
+const suffix=id=>{const m=/(\d+)$/.exec(id),k=m?Number(m[1]):0;return k<Number.MAX_SAFE_INTEGER?k:0;};
+/** Every entity ID of a document, as the reader counts them. */
+function allIds(doc){
+ const out=[...doc.workplanes.map(w=>w.id),...doc.conditions.map(c=>c.id)];
+ for(const c of doc.commands){
+  out.push(c.id);
+  if(c.op==='sketch')for(const k of ['points','lines','arcs','circles','constraints'])out.push(...c[k].map(x=>x.id));
+  if(c.op==='split_side')out.push(...c.children);
+  if((c.op==='extrude'||c.op==='revolve')&&c.operation==='new')out.push(c.body);
+ }
+ return out;
+}
+/** next_id gives no ID that the document already has: it exceeds every integer suffix. */
+function nextIdIsFresh(doc,what){
+ const top=Math.max(0,...allIds(doc).map(suffix));
+ assert.ok(doc.next_id>top,`${what}: next_id ${doc.next_id} does not exceed the suffix ${top}`);
+}
+
 /** A JSON pointer's value in a document. */
 const at=(doc,pointer)=>pointer.split('/').slice(1).reduce((o,k)=>o?.[k.replaceAll('~1','/').replaceAll('~0','~')],doc);
 
@@ -29,9 +48,8 @@ function documentStep(m,corpus,{start,value,history},doc,step){
   case 'build_from_blank':{
    const target=K.readCadDocument(structuredClone(corpus.fixtures[start]));
    const built=F.rebuildFromBlank(target);
-   // the same commands and workplanes; next_id may run behind a fixture whose next_id skips a number
-   assert.equal(JSON.stringify({...built,next_id:null}),JSON.stringify({...target,next_id:null}),start);
-   assert.ok(built.next_id<=target.next_id);
+   assert.equal(JSON.stringify(built),JSON.stringify(target),start);
+   nextIdIsFresh(built,start);
    return built;}
   case 'edit_dimensions':return D.editDimensions(doc,step.values);
   case 'edit_feature':return F.editFeature(doc,step.feature,step.set);
@@ -44,8 +62,9 @@ function documentStep(m,corpus,{start,value,history},doc,step){
    const {id,op,plane,...sketch}=like(step.like);
    let n=doc.next_id+(step.on_face!==undefined?2:1);
    const prefixes={points:'p',lines:'l',arcs:'arc',circles:'circle',constraints:'k'};
+   // an ID kept as written moves next_id past it, as addSketch does
    for(const [key,prefix] of Object.entries(prefixes))
-    sketch[key]=sketch[key].map(x=>{if(x.id!==`${prefix}${n}`)return x;n++;const {id:_,...rest}=x;return rest;});
+    sketch[key]=sketch[key].map(x=>{if(x.id!==`${prefix}${n}`){n=Math.max(n,suffix(x.id)+1);return x;}n++;const {id:_,...rest}=x;return rest;});
    return F.addSketch(doc,step.on_face!==undefined?{...sketch,on_face:step.on_face,offset:step.offset??0}:{...sketch,plane}).doc;}
   case 'add_feature':{
    // a feature like a fixture's, on the last sketch: ID and a new body from next_id
@@ -79,4 +98,4 @@ function documentStep(m,corpus,{start,value,history},doc,step){
  }
 }
 
-module.exports={DOCUMENT_STEPS,documentStep};
+module.exports={DOCUMENT_STEPS,documentStep,nextIdIsFresh};
