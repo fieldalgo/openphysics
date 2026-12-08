@@ -84,21 +84,20 @@ function checkGeometry(doc,name){
 }
 
 /** Each hole's diameter from its wall and from the volume it removes, at the corpus's tolerances.
- * From the wall: d = A_wall / (pi depth). From the volume: d = 2 sqrt(removed / (pi depth)) with
- * removed = V_box - V_i, where V_box is the corpus volume plus every hole's exact removed volume and
- * V_i the replayed volume plus the exact removed volume of the other holes (with one hole, V_i is
- * the replayed volume). The volume tolerance is the corpus's expression, evaluated with V = V_i. */
+ * From the wall: d = A_wall / (pi depth). From the volume: d = 2 sqrt((V_box - V) / (pi depth)),
+ * with V the replayed volume and V_box the corpus volume plus this hole's exact removed volume (the
+ * other holes stay removed, so each hole stands alone). The volume tolerance is the corpus's
+ * expression evaluated with that V and V_box, so the error of V is bounded relative to the replayed
+ * volume. With one hole this is the page's formula as written. */
 function checkHoles(name,expected,table,volume){
  const holes=Object.entries(expected.holes);
- const removed=Object.fromEntries(holes.map(([k,h])=>[k,value(h.removed_volume_mm3)]));
- const box=value(expected.volume_mm3)+Object.values(removed).reduce((a,b)=>a+b,0);
  for(const [key,h] of holes){
   const d=value(h.diameter_mm),depth=value(h.depth_mm),wall=key.replace(/\/([^/]+)$/,'/wall/$1');
   const face=table.find(f=>f.reference===wall);
   assert.ok(face,`${name}: no face ${wall}`);
   const fromWall=face.area_mm2/(Math.PI*depth);
   assert.ok(Math.abs(fromWall-d)<=TOL.hole_diameter_from_wall_rel*d,`${name} ${key}: diameter from the wall ${fromWall} vs ${d}`);
-  const V=volume+holes.reduce((a,[k])=>k===key?a:a+removed[k],0);
+  const V=volume,box=value(expected.volume_mm3)+value(h.removed_volume_mm3);
   const fromVolume=2*Math.sqrt((box-V)/(Math.PI*depth));
   const rel=Function('curved_volume_rel','V','V_box',`return ${TOL.hole_diameter_from_volume_rel}`)(TOL.curved_volume_rel,V,box);
   assert.ok(Math.abs(fromVolume-d)<=rel*d,`${name} ${key}: diameter from the volume ${fromVolume} vs ${d} (rel ${rel})`);
