@@ -2,7 +2,7 @@
  "format": "openphysics-cad-parametric-acceptance",
  "version": 1,
  "registered": "2026-12-08",
- "registered_against": "main 7ad1f87 (CAD document version 4) and the draft version 5 contract (cad_document_v5.md at ee86507)",
+ "registered_against": "main 7ad1f87 (CAD document version 4) and the version 5 contract proposed in fieldalgo/openphysics#649 (cad_document_v5.md at b631af1)",
  "page": "docs/packages/simcase/cad_parametric_acceptance.md",
  "about": "Pre-registered acceptance cases for CAD stage 3 (basic parametric CAD), written before any stage 3 implementation existed. Fixtures are version 5 documents as the draft contract encodes them; faces are named by their version 5 references, and faces that the contract leaves without a reference (merged or split pieces) by labels starting with '?'. Expected volumes, areas and centroids are exact closed forms typed by hand and checked by cad_parametric_oracle.py, never values read from Studio or the worker. A registered case has not been run by anything; studio_cad_parametric.cjs reports it as todo. Runners match faces by surface kind, area and centroid, never by kernel order.",
  "number_form": "Exact values are strings 'a + b*pi + c*pi^2 + d/pi' with rational coefficients (for example '4800 - 96*pi', '20 + 10/pi', '125/4*pi'). Integers stand for themselves. A centroid component written null is not fixed by the corpus.",
@@ -1633,6 +1633,68 @@
    "unit": "mm",
    "next_id": 8,
    "workplanes": [{"id": "wp4", "on_face": "body3/extrude2/sketch1/side/bottom", "offset": 0}],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [0.4, -0.2]},
+      {"id": "b", "xy": [20.7, 0.9]},
+      {"id": "c", "xy": [19.4, 10.3]},
+      {"id": "d", "xy": [-0.5, 9.2]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "right", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "left", "start": "d", "end": "a"}
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {"id": "origin", "kind": "origin", "point": "a"},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-right", "kind": "vertical", "line": "right"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-left", "kind": "vertical", "line": "left"},
+      {"id": "width", "kind": "length", "line": "bottom", "value": 20},
+      {"id": "height", "kind": "length", "line": "right", "value": 10}
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [{"id": "p6", "xy": [10.2, 2.2]}],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {"id": "p6-x", "kind": "coordinate", "point": "p6", "axis": "x", "value": 10},
+      {"id": "p6-y", "kind": "coordinate", "point": "p6", "axis": "y", "value": 2.5}
+     ]
+    },
+    {"op": "hole", "id": "hole7", "sketch": "sketch5", "body": "body3", "diameter": 2, "depth": "through"}
+   ],
+   "conditions": []
+  },
+  "side_hole_offset": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [{"id": "wp4", "on_face": "body3/extrude2/sketch1/side/bottom", "offset": 3}],
    "commands": [
     {
      "op": "sketch",
@@ -3877,8 +3939,7 @@
    "title": "Boolean union of two overlapping box bodies",
    "start": "boolean_union",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "union"}],
-   "expect_text": "4,750 mm³; the tool body is consumed; ten faces if coplanar caps merge (contract question Q2).",
-   "contract_question": "Q2"
+   "expect_text": "4,750 mm³; the tool body is consumed; ten faces: the coplanar caps of the two boxes merge into one start and one end cap, which list both sources and have no reference (contract section 7, Q2)."
   },
   {
    "id": "S14",
@@ -3898,8 +3959,7 @@
    "title": "Boolean intersection of two box bodies",
    "start": "boolean_intersect",
    "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "isect_ab"}],
-   "expect_text": "250 mm³; six faces; the caps carry the sources of both boxes (Q2).",
-   "contract_question": "Q2"
+   "expect_text": "250 mm³; six faces. Each cap is one face trimmed from the caps of both boxes, so it lists both sources and has no reference; no case puts a condition on it."
   },
   {
    "id": "S16",
@@ -4030,6 +4090,16 @@
    "expect_text": "1000 − 10π → 1200 − 12π mm³; the hole runs along +Y at (x, z) = (10, 2.5) and lengthens with the plate."
   },
   {
+   "id": "P9",
+   "criteria": [2, 1],
+   "status": "registered",
+   "blocked_on": ["A", "B", "C", "D"],
+   "title": "A through hole drilled from a face plane outside the body",
+   "start": "side_hole_offset",
+   "steps": [{"op": "build_from_blank"}, {"op": "check", "geometry": "side_hole_a"}],
+   "expect_text": "The same hole as P6 from the side-face plane moved 3 mm outward: the plane may lie outside the body, and the through hole is the same (Q5)."
+  },
+  {
    "id": "P7",
    "criteria": [2, 1],
    "status": "registered",
@@ -4119,15 +4189,10 @@
     {
      "op": "diagnostics",
      "sketch": "sketch1",
-     "expect": {
-      "conflicting_includes": ["top-length"],
-      "conflicting_within": ["top-length", "width", "align-bottom", "align-right", "align-top", "align-left"],
-      "redundant": []
-     }
+     "expect": {"degrees_of_freedom": 0, "free": [], "conflicting": ["top-length"], "redundant": []}
     }
    ],
-   "expect_text": "top-length is reported as conflicting, and nothing outside the inconsistent set {top-length, width, align-*}. Which of these the list holds, and the degrees of freedom, wait for Q1.",
-   "contract_question": "Q1"
+   "expect_text": "Only top-length is conflicting: the lists are taken in document order, and it cannot hold with the kept constraints before it (Q1). It is not kept, so the kept rectangle has zero degrees of freedom and nothing free."
   },
   {
    "id": "G5",
@@ -4650,11 +4715,29 @@
      "action": {"op": "delete_feature", "feature": "extrude2"},
      "unchanged": ["document", "history", "selection"],
      "path": "/commands/1",
-     "params": {"dependents_include": ["wp4"]}
+     "params": {"dependents": ["wp4"]}
     }
    ],
-   "expect_text": "Refused; params.dependents names wp4 (whether it also names sketch5 and extrude6 waits for Q3).",
-   "contract_question": "Q3"
+   "expect_text": "Refused; params.dependents is exactly [wp4]: direct referrers only (Q3). sketch5 refers to wp4, not to extrude2, and extrude6 makes its own body."
+  },
+  {
+   "id": "R10b",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": ["A"],
+   "title": "Deleting an extrusion whose body a later hole uses",
+   "start": "plate_hole",
+   "steps": [
+    {
+     "op": "refused",
+     "code": "CAD_FEATURE_IN_USE",
+     "action": {"op": "delete_feature", "feature": "extrude2"},
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/1",
+     "params": {"dependents": ["wp4", "hole7"]}
+    }
+   ],
+   "expect_text": "Refused; params.dependents lists the direct referrers in document order: wp4 (on the extrusion's end cap) and hole7 (it names body3, which extrude2 creates). sketch5 refers only to wp4."
   },
   {
    "id": "R11",
@@ -4815,11 +4898,16 @@
      },
      "unchanged": ["document", "history", "selection"],
      "path": "/commands/1",
-     "params": {"sketch": "sketch1"}
+     "params": {
+      "sketch": "sketch1",
+      "degrees_of_freedom": 0,
+      "free": [],
+      "conflicting": ["top-length"],
+      "redundant": []
+     }
     }
    ],
-   "expect_text": "Refused; params carry the diagnostics of G4.",
-   "contract_question": "Q1"
+   "expect_text": "Refused; params carry the diagnostics of G4."
   },
   {
    "id": "R15",
@@ -5013,7 +5101,7 @@
       {
        "kelvin": 300,
        "faces": [],
-       "unresolved": [{"face": "body3/extrude2/sketch1/start", "reason": "merge", "candidates": "Q2"}]
+       "unresolved": [{"face": "body3/extrude2/sketch1/start", "reason": "merge", "candidates": []}]
       },
       {"kelvin": 310, "faces": ["body3/extrude2/sketch1/side/left"], "unresolved": []},
       {
@@ -5025,8 +5113,7 @@
      "misplaced": 0
     }
    ],
-   "expect_text": "300 K asks (merge); 310 K stays; 315 K is unresolved (deleted). The merge candidates wait for Q2.",
-   "contract_question": "Q2"
+   "expect_text": "The caps and the sides of lines bottom and top merge with the new box's. 300 K becomes unresolved (merge) with no candidates, because the merged face has no reference (Q2); 310 K stays; 315 K is unresolved (deleted)."
   },
   {
    "id": "F5",
@@ -5467,11 +5554,43 @@
    "criteria": [8],
    "status": "registered",
    "blocked_on": ["A", "C"],
-   "title": "Several reasons at once, and an unresolved condition with an unsupported model",
+   "title": "Several reasons at once give the first of bodies, curved, inner_loop",
    "start": "plate_hole",
-   "steps": [{"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "Q4"}],
-   "expect_text": "The plate with a round hole is both curved and inner_loop; the reported reason and the order against CAD_UNRESOLVED wait for Q4.",
-   "contract_question": "Q4"
+   "steps": [
+    {"op": "check", "geometry": "hole_a"},
+    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"},
+    {"op": "mesh_fixture", "fixture": "boss_join", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"},
+    {"op": "mesh_fixture", "fixture": "stacked", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"},
+    {"op": "mesh_fixture", "fixture": "sector_on_cap", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"}
+   ],
+   "expect_text": "A round through hole is curved and has inner loops: curved. Two bodies with curved faces: bodies (Q4)."
+  },
+  {
+   "id": "M7",
+   "criteria": [8, 6],
+   "status": "registered",
+   "blocked_on": ["A", "C"],
+   "title": "An unresolved condition is reported before an unsupported model",
+   "start": "hole_pair",
+   "steps": [
+    {"op": "check", "geometry": "hole_pair_a"},
+    {"op": "set_condition", "kelvin": 310, "faces": ["body3/hole7/sketch5/wall/p8"]},
+    {"op": "edit_sketch", "sketch": "sketch5", "remove_points": ["p8"]},
+    {
+     "op": "check_conditions",
+     "conditions": [
+      {
+       "kelvin": 310,
+       "faces": [],
+       "unresolved": [{"face": "body3/hole7/sketch5/wall/p8", "reason": "deleted", "candidates": []}]
+      }
+     ],
+     "misplaced": 0
+    },
+    {"op": "mesh", "code": "CAD_UNRESOLVED"},
+    {"op": "heat", "code": "CAD_UNRESOLVED"}
+   ],
+   "expect_text": "Removing point p8 (and its two coordinate constraints) deletes its wall, so 310 K is unresolved (deleted). The model still has a curved hole, but meshing and the heat solve report CAD_UNRESOLVED first (Q4)."
   },
   {
    "id": "D1",
@@ -5544,5 +5663,5 @@
    "expect_text": "As stage 2 U2 on a version 5 cylinder: the history is unchanged and the document text is byte-identical."
   }
  ],
- "contract": "docs/packages/simcase/cad_document_v5.md (draft, branch claude/magical-franklin-51p961 at ee86507); questions Q1-Q5 open, see the page"
+ "contract": "fieldalgo/openphysics#649, docs/packages/simcase/cad_document_v5.md at b631af1 (answers Q1-Q5 of this corpus)"
 }

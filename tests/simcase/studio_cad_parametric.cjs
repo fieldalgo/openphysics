@@ -77,7 +77,7 @@ function apply(doc,step){
 
 for(const c of CORPUS.cases){
  const name=`${c.id} ${c.title}`;
- if(c.status!=='wired'){test(name,{todo:`registered, not wired: track ${c.blocked_on.join(', ')}`+(c.contract_question?`; contract question ${c.contract_question}`:'')});continue;}
+ if(c.status!=='wired'){test(name,{todo:`registered, not wired: track ${c.blocked_on.join(', ')}`});continue;}
  test(name,c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{},()=>{
   let doc=fixture(c.start);
   for(const step of c.steps)doc=apply(doc,step);
