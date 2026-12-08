@@ -112,6 +112,7 @@ def where(name, mask, a, b):
     xp, const = library(name)
     if name is None:
         return np.where(mask, a, b)
+    a, b = (v if hasattr(v, "dtype") and not isinstance(v, np.ndarray) else const(v) for v in (a, b))
     return xp.where(const(mask) > 0.5, a, b)
 
 
