@@ -5102,8 +5102,8 @@
   {
    "id": "R12",
    "criteria": [4, 2],
-   "status": "registered",
-   "blocked_on": ["B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A workplane on a face that is not planar",
    "start": "cylinder",
    "steps": [
@@ -5214,8 +5214,8 @@
   {
    "id": "R14",
    "criteria": [4, 3],
-   "status": "registered",
-   "blocked_on": ["A", "B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A feature on a sketch with conflicting constraints",
    "start": "rect_conflicting",
    "steps": [
