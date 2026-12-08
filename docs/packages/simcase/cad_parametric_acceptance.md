@@ -415,6 +415,20 @@ logs of the exact commit for a current result.
   encoding to the merged contract, but not their expected outcomes.
 - Studio interaction (G9, G10, R15, D1–D5) is described in words. The track that wires it
   decides how it is driven, as stage 2 did with synthetic pointer events.
+- The document-side steps (`build_from_blank`, `edit_dimensions`, `edit_feature`, `edit_sketch`,
+  `change_plane`, `add_commands`, `add_sketch`, `add_feature`, `move_feature`, `delete_feature`,
+  `unit_change`, `unit_round_trip`, `expect_document_values`, `undo_redo_last`) run in
+  [`cad_parametric_steps.cjs`](../../../tests/simcase/cad_parametric_steps.cjs) on the Studio
+  document functions, for the runner and for a dry run in `studio_cad_features.cjs`. The dry run
+  executes them for every registered case tagged A and wires no case. `build_from_blank` rebuilds
+  each fixture exactly, except that `plate_offset`, `plate_down` and `hole_pair` write a `next_id`
+  beyond what their IDs need; the rebuilt document has the smaller `next_id`. `add_sketch` takes from
+  `next_id` each ID that `next_id` gives at that point and keeps the others as written. The runner
+  records every step that changes the document in a Studio history, which `undo_redo_last` undoes and
+  redoes byte for byte. `save_reopen` is track B's runner step. These steps change the document; a
+  case's `check` steps judge the result against the oracle's values. Only `build_from_blank`
+  (against the fixture) and `expect_document_values` (against the corpus's exact values) compare
+  with independent data themselves.
 - S0 and M0 start from version 4 documents, which Studio now upgrades to version 5 when it opens
   them; their expected values do not change.
 - V3 and V6 were registered without steps. Track A gave them one step each
