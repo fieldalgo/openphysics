@@ -61,6 +61,8 @@
     {"module": "refsol.cavity", "class": "AnalyticCavityMode", "reason": "one mode returned by rectangular_cavity_modes"},
     {"module": "refsol.eddy_current", "class": "SeriesImpedance", "reason": "returned by wire_impedance, wire_return_impedance, coax_impedance and slot_bar_impedance"},
     {"module": "refsol.eddy_current", "class": "EddyCurrentFields", "reason": "returned by wire_fields, wire_return_fields, coax_fields and slot_bar_fields"},
+    {"module": "refsol.elasticity3d", "class": "ElasticField3D", "reason": "returned by spherical_shell, kelvin_point_force and boussinesq_point_load"},
+    {"module": "refsol.elasticity3d", "class": "CylinderField3D", "reason": "returned by thick_cylinder"},
     {"module": "refsol.elasticity", "class": "ElasticityFields", "reason": "returned by affine and sine_manufactured"},
     {"module": "refsol.elasticity_multilayer", "class": "LayeredElasticFields", "reason": "returned by laminate_axial and series_bar"},
     {"module": "refsol.elasticity_multilayer", "class": "CylinderFields", "reason": "returned by composite_cylinder"},

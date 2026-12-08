@@ -53,6 +53,7 @@
       "refsol.cavity",
       "refsol.eddy_current",
       "refsol.elasticity",
+      "refsol.elasticity3d",
       "refsol.elasticity_multilayer",
       "refsol.elasticity_traction",
       "refsol.electrostatics",
