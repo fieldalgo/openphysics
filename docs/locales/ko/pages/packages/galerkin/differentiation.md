@@ -8,6 +8,7 @@
 `galerkin.thermal3d.solve_steady_heat_3d`), 정상 전기 전도
 (`galerkin.electric.solve_steady_electric`), 과도 열전도
 (`galerkin.transient_heat.solve_transient_heat`), 탄성(`galerkin.elasticity.solve_elasticity`),
+3차원 선형 탄성(`galerkin.elasticity3d.solve_elasticity_3d`, [아래](#3차원-선형-탄성)),
 열탄성(`galerkin.thermoelasticity.solve_thermoelasticity`), 도파관 모드
 (`galerkin.kernels.solve_modes`), PEC 상자 공진기(`galerkin.cavity.solve_cavity_box`)는
 NumPy 숫자 대신 JAX나
@@ -30,6 +31,7 @@ NumPy는 미분하지 않습니다.
 | `solve_transient_heat` | `thermal_conductivity`와 `volumetric_heat_capacity`(스칼라 또는 영역표); `heat_source_density`(스칼라, 영역표, 또는 살아 있는 값을 돌려주는 콜백 `(position, time)`); `prescribed_temperature` 값(스칼라 또는 살아 있는 값을 돌려주는 콜백 `(time)`); `initial_temperature` |
 | `solve_elasticity` | `youngs_modulus`와 `poisson_ratio`(스칼라 또는 영역표); `prescribed_displacement` 값; `body_force_density`와 `traction`(상수 벡터 또는 살아 있는 값을 돌려주는 콜백) |
 | `solve_thermoelasticity` | `solve_elasticity`와 같고, `stress_free_temperature`와 `linear_expansion_coefficient`(스칼라 또는 영역표)를 더함; 온도 스냅숏은 NumPy 기록으로 남음 |
+| `solve_elasticity_3d` | 접촉면이 없는 P1 `Mesh3D`에서: `youngs_modulus`와 `poisson_ratio`(스칼라 또는 영역표); `prescribed_displacement` 값; `body_force_density`와 각 상수 `traction` 벡터(성분 셋의 배열, 또는 숫자와 살아 있는 값을 섞은 시퀀스); 견인력 콜백은 NumPy 숫자를 돌려줘야 하고 상수 하중으로 다룹니다(살아 있는 값을 돌려주면 `TypeError`) |
 | `solve_modes` | `eps_r`와 `mu_r`(스칼라 또는 요소별 배열, 실수·복소수)와 `k0`; `n_eff`, `et`, `ez`를 그 라이브러리로 돌려줌. `n_target`은 모드를 고르기만 하므로 미분이 없음; `coordinate_factors`는 NumPy여야 함 |
 | `solve_cavity_box` | `box_size`(세 값의 배열, 또는 숫자와 살아 있는 값을 섞은 시퀀스); 주파수, 고유값, 모서리 계수, 중심 필드는 미분과 함께, 잔차(NumPy 풀이의 진단값)는 미분 없이 그 라이브러리로 돌려줌. `target_frequency`는 모드를 고르기만 함 |
 | `eval_edge_field` | `dofs`(실수 또는 복소수, 예: `solve_modes`의 `et[i]`); 중심 필드를 그 라이브러리의 float64 또는 complex128로 돌려줌. `EdgeSpace`는 NumPy 구조이므로 그 기하와 모서리 부호에는 미분이 없음 |
@@ -218,6 +220,41 @@ curl-curl 행렬과 질량 행렬은 정확히
 따릅니다. NaN 미분과 `DegenerateModeWarning`이며, `mode_count`가 쌍을 잘라도 마찬가지입니다.
 `result.mesh`와 `result.space`는 푼 기하의 숫자를 담고, 노드 좌표에는 미분이 없습니다.
 
+## 3차원 선형 탄성
+
+P1 `Mesh3D`의 `solve_elasticity_3d`는 위 표의 입력에 살아 있는 값을 받습니다. 먼저 일반
+NumPy 풀이가 그 숫자로 돌아 모든 숫자와 모든 검사를 정합니다. 지지, 강체 모드,
+[선형 풀이](elasticity3d.md#선형-풀이)의 직접·반복 경로가 그렇습니다. 그다음 풀이 한 번이 미분을
+붙입니다. 사면체마다 μ = E / (2(1 + ν)), λ = Eν / ((1 + ν)(1 − 2ν))인 P1 강성 K(μ, λ)와
+하중(체적력은 절점마다 V/4, 각 면의 견인력 합력은 절점마다 1/3)을 고정된 메시에서 입력의
+라이브러리로 조립하고, 규정값을 살아 있는 값으로 둔 채 자유 성분에서
+u = u0 + K⁻¹(f − K u0)를 SciPy 희소 LU와 그 adjoint로 풉니다. u는 반올림 범위에서 NumPy 변위와
+같습니다. 변형률, 응력, 작용력·반력·잔차력은 같은 라이브러리에서 u로부터 계산합니다.
+
+이 보정은 NumPy 풀이가 반복법을 쓸 때도 언제나 연산자 전체를 분해하므로, 비용은 3차원 희소
+LU처럼 늘어납니다. 대칭면 세 개로 잡은 단위 정육면체에서 평균 x 변위의 E·견인력 기울기를
+구하는 시간과 최대 메모리입니다(실행마다 프로세스 하나, BLAS 스레드 하나, Linux, 15 GiB;
+최대 메모리는 프로세스 전체):
+
+| 절점(미지수) | NumPy 풀이 | JAX 기울기 | PyTorch 기울기 |
+|---|---|---|---|
+| 1,331 (3,993) | 0.18초, 402 MiB | 3.5초, 696 MiB | 0.61초, 501 MiB |
+| 9,261 (27,783) | 1.7초, 649 MiB | 21초, 2,459 MiB | 17초, 1,956 MiB |
+| 24,389 (73,167) | 3.0초, 1,144 MiB | 173초, 8,117 MiB | 169초, 6,962 MiB |
+| 35,937 (107,811) | 6.6초, 1,533 MiB | 367초, 13,215 MiB | 358초, 11,450 MiB |
+| 50,653 (151,959) | 11초, 2,029 MiB | 실행 안 됨: 메모리 부족 | 실행 안 됨: 메모리 부족 |
+| 103,823 (311,469) | 41초, 3,832 MiB | 실행 안 됨: 메모리 부족 | 실행 안 됨: 메모리 부족 |
+
+이 장비에서 기울기는 절점 36,000개와 51,000개 사이에서 멈추고, 거기서 반복법을 쓰는 NumPy
+풀이는 멈추지 않습니다. 더 큰 모델의 미분에는 더 많은 메모리나 더 성긴 메시가 필요합니다.
+
+2차 메시(`QuadraticMesh3D`), `bonded_interfaces`, `interface_normal_stiffness`,
+`interface_tangential_stiffness`는 계속 살아 있는 값을 거부하고, `solve_thermoelasticity_3d`와
+`solve_structural_modes_3d`도 그렇습니다. `youngs_modulus`와 `poisson_ratio`는 "carries no
+derivative"로, 하중과 규정값은 "this computation runs on NumPy and would cut the derivative"로
+거부합니다. JAX와 PyTorch 값을 한 호출에 섞거나 float32 값을 주면 `TypeError`입니다. 여기서
+메시 좌표에는 미분이 없습니다([형상 미분](shape_derivative.md)은 3차원 정상 열을 다룹니다).
+
 ## 반복 solver
 
 어떤 solver는 연립방정식을 한 번 푸는 대신 되풀이해서 해를 찾습니다. 온도 의존 Joule 풀이
@@ -366,6 +403,27 @@ PyTorch 2.14.1 CPU):
   (u = alpha (T - Tref) L)의 Tref, alpha, E 미분입니다.
 - E, nu, Dirichlet 변위, 체적력·견인력 콜백과 상수, 영역표, 그리고 열탄성의 Tref와
   alpha 미분이 중심차분과 맞습니다.
+
+`tests/galerkin/test_elasticity3d_derivatives.py`(2026-12-08, Linux, NumPy 2.5.4, SciPy 1.18.1,
+JAX 0.12.0.1, PyTorch 2.14.1 CPU; 기준은 구현을 돌리기 전에 등록):
+
+- 대칭면 세 개로 잡아 P1이 정확한 1 × 0.2 × 0.2 m 막대(20 × 4 × 4 칸; 축소 계의 1-노름 조건수
+  추정 6.1e3): 끝단 견인력에서 끝·옆 방향 변위, 반력과 그 E, ν, σ 미분이 δ = σL/E, −νσw/E,
+  −σA와 1e-10으로 맞습니다(측정 7e-15). 끝단 규정 변위 d에서 R = EAd/L과 그 E·d 미분, 체적력에서
+  반력 −bV와 그 미분도 맞습니다. 정확히 0인 미분은 자기 크기의 1e-10 안에 있습니다.
+- 살아 있는 입력 아홉 개(영역별 E와 ν, 체적력 세 성분, 끝단 견인력, 규정 변위)의 두 영역 막대에서
+  가중 변위 합과 전체 x 반력: Richardson 차분과 1e-8 안(측정 5.1e-11, 3.6e-11); 가중 합의 E·ν
+  중심차분 오차 차수 2.000 ± 0.001; 하중의 차분은 모든 간격에서 반올림 안. **등록대로는 미달:**
+  전체 x 반력의 차수입니다. 거기서 E·ν는 잴 수 있는 차수를 남기지 않았고, 그 실행은 나머지 입력을
+  평가하지 않았습니다.
+- JAX와 PyTorch의 모든 필드가 NumPy와 1e-12로 맞습니다(측정 1.4e-14).
+- adjoint 대 직접법(단위 항 강성 행렬과 닫힌 식 ∂μ/∂E, ∂μ/∂ν, ∂λ/∂E, ∂λ/∂ν, 접선 계는 SciPy로
+  풂): 가장 큰 성분의 1.8e-14. JAX 대 PyTorch: 가중 합에서 8.6e-20. 전체 x 반력에서는 **등록대로는
+  미달:** 가장 큰 성분의 2.5e-7입니다.
+- 한계: 전체 x 반력의 E·ν 미분은 평형상 0입니다(작용 x 힘 합의 음수이므로). 계산하면 정확한 0이 아니라
+  반올림 수준의 값으로 나옵니다.
+- ν = 0.49(보고만)에서 견인력 막대의 닫힌 식이 1e-12로 맞습니다.
+- 위에 적은 거부는 문구를 유지합니다.
 
 `tests/galerkin/test_mode_gradients.py`(2026-10-27, Linux, NumPy 2.5, JAX 0.12.0.1,
 PyTorch 2.14.1 CPU):
