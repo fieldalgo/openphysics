@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  24 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  54 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
@@ -32,10 +32,14 @@ It has 100 cases. Each case is either **wired** or **registered**:
   their save and reopen (V7), which replay their fixture in the worker, and the plates on `YZ`, `ZX`
   and explicit planes (P1–P4), rebuilt from a blank document with track A's steps, reopened and
   converted mm → in → mm, each checked face by face. Track C wired the meshing
-  scope of the worker's `--plc` replay (M1, M2, M4 and M6). A wired case that needs
+  scope of the worker's `--plc` replay (M1, M2, M4 and M6), and, on top of track A's document steps,
+  the feature refusals (R1–R7, R11, R13, R16, R17, R19, R20, P9b), the face tracking cases F1–F5 and
+  F7–F11 (conditions carried through each edit by the change record of both replays), S18, G8, M3,
+  V1, V4 and V5. A refusal comes from the document reader or from the worker's replay of the edited
+  document; only a document that replays is recorded. A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 76 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 46 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -232,7 +236,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | S15 | registered (A, B, C, D) | Boolean intersection of the two box bodies | 250 mm³; 6 faces; each cap lists one source (body3's cap) and has a reference. |
 | S16 | registered (A, B, C, D) | One hole feature at two points; one point moved to x = 32 | 4800 − 48π mm³; one wall reference per point. |
 | S17 | registered (C) | Face counts and surface kinds of every solid | Each replay reports exactly the faces of its measures entry with their surface kinds. |
-| S18 | registered (A, C) | Join of two boxes sharing a face | One body, 1,500 mm³, with F4's merged faces. |
+| S18 | wired | Join of two boxes sharing a face | One body, 1,500 mm³, with F4's merged faces. |
 
 ### 2. Sketch planes
 
@@ -245,7 +249,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | P5 | registered (A, B, C, D) | Sketch on the top cap, offset 2, new body; base depth 5 → 8 | Two bodies; the second box rises 3 mm with the cap. |
 | P6 | registered (A, B, C, D) | Sketch on a side face, Ø2 through hole; plate height 10 → 12 | 1000 − 10π → 1200 − 12π mm³; the hole runs along +Y. |
 | P9 | registered (A, B, C, D) | Ø2 through hole from the side-face plane moved 3 mm outward | Same as P6: the plane may lie outside the body (**Q5**). |
-| P9b | registered (A, B, C) | Ø2 hole from the same outside plane at x = 30, beyond the plate | CAD_HOLE apart; the plate stays (**Q5**). |
+| P9b | wired | Ø2 hole from the same outside plane at x = 30, beyond the plate | CAD_HOLE apart; the plate stays (**Q5**). |
 | P7 | registered (A, B, C, D) | Sketch on the end cap of a quarter revolve; angle 90 → 180 | The cap frame turns with the angle; the box moves with it. |
 | P8 | registered (A, B, C, D) | Sketch on the start cap of an extrusion | Outward normal −Z; sketch y runs toward −Y. |
 
@@ -260,7 +264,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | G5 | wired | Top length 20 implied by the others | 0 degrees of freedom; top-length redundant. |
 | G6 | registered (A, B) | Extrude the under-constrained sketch | CAD_SKETCH_CONSTRAINTS with G1's diagnostics; nothing changes. |
 | G7 | registered (A, B) | Extrude the redundant sketch | Refused although dof is 0. |
-| G8 | registered (A, B, C) | Add the missing height, then extrude | 0 dof, then the 1,000 mm³ plate. |
+| G8 | wired | Add the missing height, then extrude | 0 dof, then the 1,000 mm³ plate. |
 | G9 | registered (D) | Studio explains diagnostics in English and Korean | From the reported fields only. |
 | G10 | registered (D) | Snaps write explicit constraints | One history entry with the drawn curve; grid snap writes coordinates only. |
 
@@ -268,43 +272,43 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| R1 | registered (A, C) | Revolve profile crossing the axis | CAD_REVOLVE. |
-| R2 | registered (A, C) | Revolve about a profile line | CAD_REVOLVE; the tube stays. |
-| R3 | registered (A, C) | Cut removing the whole body | CAD_BOOLEAN empty; the plate stays. |
-| R4 | registered (A, C) | Cut splitting the body in two | CAD_BOOLEAN disconnected. |
-| R5 | registered (A, C) | Depth edit that would split the body | CAD_BOOLEAN disconnected; the 880 mm³ model stays. |
-| R6 | registered (A, B, C) | Hole point off the body | CAD_HOLE apart. |
-| R7 | registered (A, C) | Hole sketch with curves | CAD_HOLE. |
+| R1 | wired | Revolve profile crossing the axis | CAD_REVOLVE. |
+| R2 | wired | Revolve about a profile line | CAD_REVOLVE; the tube stays. |
+| R3 | wired | Cut removing the whole body | CAD_BOOLEAN empty; the plate stays. |
+| R4 | wired | Cut splitting the body in two | CAD_BOOLEAN disconnected. |
+| R5 | wired | Depth edit that would split the body | CAD_BOOLEAN disconnected; the 880 mm³ model stays. |
+| R6 | wired | Hole point off the body | CAD_HOLE apart. |
+| R7 | wired | Hole sketch with curves | CAD_HOLE. |
 | R8 | wired | Sketch used by two features | CAD_SKETCH_REUSED. |
 | R9 | wired | Move a command before what it refers to | CAD_FEATURE_ORDER, both ways. |
 | R10 | wired | Delete an extrusion a workplane is on | CAD_FEATURE_IN_USE, dependents exactly [wp4] (**Q3**). |
 | R10b | wired | Delete an extrusion whose body a hole uses | CAD_FEATURE_IN_USE, dependents [wp4, hole7] in document order (**Q3**). |
-| R11 | registered (A, B, C) | Revolve angle 90 → 360 removes the cap a workplane is on | CAD_REF_UNRESOLVED at /workplanes/0/on_face; the 90 degree model stays. |
+| R11 | wired | Revolve angle 90 → 360 removes the cap a workplane is on | CAD_REF_UNRESOLVED at /workplanes/0/on_face; the 90 degree model stays. |
 | R12 | registered (B) | Workplane on a cylinder side | CAD_PLANE_FACE. |
-| R13 | registered (A, C) | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
+| R13 | wired | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
 | R14 | registered (A, B) | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS with G4's diagnostics. |
 | R15 | registered (D) | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages. |
-| R16 | registered (A, C) | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
-| R17 | registered (A, C) | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
+| R16 | wired | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
+| R17 | wired | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
 | R18 | wired | Boolean tools empty, its own body, or a repeated body | CAD_SCHEMA at /commands/4/tools, each. |
-| R19 | registered (A, C) | Cut, intersect or Ø2 hole touching the plate only along a face or a line | CAD_BOOLEAN or CAD_HOLE apart, each; the plate stays. |
-| R20 | registered (A, C) | Join of a box touching the plate only along an edge | CAD_BOOLEAN disconnected. |
+| R19 | wired | Cut, intersect or Ø2 hole touching the plate only along a face or a line | CAD_BOOLEAN or CAD_HOLE apart, each; the plate stays. |
+| R20 | wired | Join of a box touching the plate only along an edge | CAD_BOOLEAN disconnected. |
 
 ### 5. Face tracking through features
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| F1 | registered (A, B, C) | Cylinder side 300 K and end 320 K; Ø12, depth 15 | Both stay. |
-| F2 | registered (A, B, C) | Hole wall 310 K and start 300 K; Ø10, thickness 8 | Both stay. |
-| F3 | registered (A, C) | Start 300 K, end 320 K, bottom side 305 K; a strip cut splits the start cap | 300 K unresolved (split), no candidates; 320 K and 305 K stay. |
-| F4 | registered (A, C) | Start 300 K, left 310 K, right 315 K; a join merges coplanar faces | 300 K unresolved (merge), no candidates (**Q2**); 310 K stays; 315 K unresolved (deleted). |
-| F5 | registered (A, C) | Tool body side 330 K; boolean union | 330 K follows to body3 without asking. |
+| F1 | wired | Cylinder side 300 K and end 320 K; Ø12, depth 15 | Both stay. |
+| F2 | wired | Hole wall 310 K and start 300 K; Ø10, thickness 8 | Both stay. |
+| F3 | wired | Start 300 K, end 320 K, bottom side 305 K; a strip cut splits the start cap | 300 K unresolved (split), no candidates; 320 K and 305 K stay. |
+| F4 | wired | Start 300 K, left 310 K, right 315 K; a join merges coplanar faces | 300 K unresolved (merge), no candidates (**Q2**); 310 K stays; 315 K unresolved (deleted). |
+| F5 | wired | Tool body side 330 K; boolean union | 330 K follows to body3 without asking. |
 | F6 | registered (A, C, D) | Caps 300/320 K; delete the extrusion; undo | Both unresolved (deleted); undo byte-identical (T12). |
-| F7 | registered (A, C) | Two hole walls 300/310 K; move features | Same geometry, same conditions. |
-| F8 | registered (A, B, C) | A pocket edit breaks out through a side | Trimmed faces keep 300/320/310 K; the vanished wall's 305 K unresolved (deleted) (A12). |
-| F9 | registered (A, B, C) | Revolve caps and outer side; angle 90 → 180 | All stay. |
-| F10 | registered (A, B, C) | Two walls of one hole feature; one point moved | Both stay; walls told apart by point. |
-| F11 | registered (A, B, C) | Pocket wall and floor; width and depth edits, reopen, units | Both stay. |
+| F7 | wired | Two hole walls 300/310 K; move features | Same geometry, same conditions. |
+| F8 | wired | A pocket edit breaks out through a side | Trimmed faces keep 300/320/310 K; the vanished wall's 305 K unresolved (deleted) (A12). |
+| F9 | wired | Revolve caps and outer side; angle 90 → 180 | All stay. |
+| F10 | wired | Two walls of one hole feature; one point moved | Both stay; walls told apart by point. |
+| F11 | wired | Pocket wall and floor; width and depth edits, reopen, units | Both stay. |
 | F12 | registered (A, C) | Boss side 300 K, boss end 310 K, box start 320 K; change the boss from join to cut | 300 K and 310 K unresolved (deleted), no candidates; 320 K stays. *Contract follow-up.* |
 | Z1 | registered (A, C, D) | Every check_conditions step of the corpus | Misplaced conditions: 0. |
 
@@ -319,11 +323,11 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| V1 | registered (A, C) | Every stage 2 corpus file opened and saved as version 5 | Same measures, references and conditions. |
+| V1 | wired | Every stage 2 corpus file opened and saved as version 5 | Same measures, references and conditions. |
 | V2 | wired | Version 4 plate with cap temperatures opened | Exactly the hand-written version 5 document. |
 | V3 | wired | Every version 5 fixture saved after reopening | Byte-identical. |
-| V4 | registered (A, B, C) | Slot, union, hole pair and cap sketch reopened | Same commands, constraints, diagnostics and measures. |
-| V5 | registered (A, B, C) | mm → in → mm on a revolve with a cap sketch | Lengths × 1/25.4 exactly, angles unchanged; geometry within 10⁻¹². |
+| V4 | wired | Slot, union, hole pair and cap sketch reopened | Same commands, constraints, diagnostics and measures. |
+| V5 | wired | mm → in → mm on a revolve with a cap sketch | Lengths × 1/25.4 exactly, angles unchanged; geometry within 10⁻¹². |
 | V6 | wired | Saved version 4 heat run in a version 5 project | Embedded document stays version 4. |
 | V7 | wired | Under-constrained sketch reopened | Same diagnostics as G1. |
 
@@ -334,7 +338,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | M0 | wired | Version 4 plate with cap temperatures, worker --plc | Meshes. Runs on main; stage 3 must keep it. |
 | M1 | wired | Two planar bodies | CAD_MESH_UNSUPPORTED bodies. |
 | M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED curved. |
-| M3 | registered (A, C) | Blind and through rectangular pockets | CAD_MESH_UNSUPPORTED inner_loop. |
+| M3 | wired | Blind and through rectangular pockets | CAD_MESH_UNSUPPORTED inner_loop. |
 | M4 | wired | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
 | M5 | registered (A, C, D) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
 | M6 | wired | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |

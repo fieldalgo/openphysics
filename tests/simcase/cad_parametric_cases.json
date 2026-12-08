@@ -4276,8 +4276,8 @@
   {
    "id": "S18",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A join that shares a face with its body gives one body",
    "start": "joined",
    "steps": [
@@ -4404,8 +4404,8 @@
   {
    "id": "P9b",
    "criteria": [2, 4],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A hole from the same outside plane whose tool misses the body",
    "start": "plate",
    "steps": [
@@ -4631,8 +4631,8 @@
   {
    "id": "G8",
    "criteria": [3, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Adding the missing dimension makes the sketch usable",
    "start": "rect_under",
    "steps": [
@@ -4683,8 +4683,8 @@
   {
    "id": "R1",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Revolve whose profile crosses the axis",
    "start": "blank",
    "steps": [
@@ -4749,8 +4749,8 @@
   {
    "id": "R2",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Revolve about a profile line instead of a construction line or sketch axis",
    "start": "tube",
    "steps": [
@@ -4767,8 +4767,8 @@
   {
    "id": "R3",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A cut that removes the whole body",
    "start": "plate",
    "steps": [
@@ -4830,8 +4830,8 @@
   {
    "id": "R4",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A cut that splits the body in two",
    "start": "plate",
    "steps": [
@@ -4893,8 +4893,8 @@
   {
    "id": "R5",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A depth edit that would split the body is refused and the last valid model stays",
    "start": "strip_cut",
    "steps": [
@@ -4914,8 +4914,8 @@
   {
    "id": "R6",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A hole whose point misses the body",
    "start": "plate",
    "steps": [
@@ -4952,8 +4952,8 @@
   {
    "id": "R7",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A hole on a sketch with curves",
    "start": "plate",
    "steps": [
@@ -5080,8 +5080,8 @@
   {
    "id": "R11",
    "criteria": [4, 2],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "An edit that removes the face a workplane is on",
    "start": "sector_on_cap",
    "steps": [
@@ -5136,8 +5136,8 @@
   {
    "id": "R13",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Boolean with a tool apart from the body, and a union of disjoint bodies",
    "start": "plate",
    "steps": [
@@ -5258,8 +5258,8 @@
   {
    "id": "R16",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A later feature that changes a body an earlier boolean consumed",
    "start": "boolean_union",
    "steps": [
@@ -5321,8 +5321,8 @@
   {
    "id": "R17",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A later boolean that names a consumed body as a tool",
    "start": "boolean_union",
    "steps": [
@@ -5387,8 +5387,8 @@
   {
    "id": "R19",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A cut, intersection or hole whose tool only touches the body along a face or an edge",
    "start": "plate",
    "steps": [
@@ -5527,8 +5527,8 @@
   {
    "id": "R20",
    "criteria": [4],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A join that shares only an edge with its body",
    "start": "plate",
    "steps": [
@@ -5590,8 +5590,8 @@
   {
    "id": "F1",
    "criteria": [6, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Conditions on a cylinder's side and end cap stay through diameter and depth edits",
    "start": "cylinder",
    "steps": [
@@ -5615,8 +5615,8 @@
   {
    "id": "F2",
    "criteria": [6, 1],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A condition on a hole wall stays through hole and plate edits",
    "start": "plate_hole",
    "steps": [
@@ -5640,8 +5640,8 @@
   {
    "id": "F3",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A later cut splits the start cap: its condition becomes unresolved (split) with no candidates",
    "start": "plate",
    "steps": [
@@ -5712,8 +5712,8 @@
   {
    "id": "F4",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A join merges coplanar faces: the condition asks (merge); a vanished face's condition is deleted",
    "start": "plate",
    "steps": [
@@ -5788,8 +5788,8 @@
   {
    "id": "F5",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A boolean union moves the tool's faces into the kept body; their conditions follow",
    "start": "two_boxes",
    "steps": [
@@ -5848,8 +5848,8 @@
   {
    "id": "F7",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Moving features keeps conditions on hole walls",
    "start": "two_holes",
    "steps": [
@@ -5873,8 +5873,8 @@
   {
    "id": "F8",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A dimension edit that changes topology: a pocket breaks out through a side",
    "start": "pocket_open",
    "steps": [
@@ -5906,8 +5906,8 @@
   {
    "id": "F9",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Conditions on a partial revolve stay when its angle changes",
    "start": "tube_sector",
    "steps": [
@@ -5932,8 +5932,8 @@
   {
    "id": "F10",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Moving one hole point keeps both walls' conditions",
    "start": "hole_pair",
    "steps": [
@@ -5956,8 +5956,8 @@
   {
    "id": "F11",
    "criteria": [6, 5],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Pocket width and depth edits keep conditions on the pocket's walls and floor",
    "start": "pocket",
    "steps": [
@@ -6085,9 +6085,10 @@
   {
    "id": "V1",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Every stage 2 corpus file opens in the version 5 reader and saves as version 5 with the same measures, references and conditions",
+   "steps": [{"op": "open_save_every_stage2_file"}],
    "expect_text": "For every CAD fixture and legacy file of cad_face_tracking_cases.json: the saved version 5 file replays with the same volume, the same face references with the same areas and centroids, and every condition on the same faces with the same unresolved items as the file's own version 4 save."
   },
   {
@@ -6111,8 +6112,8 @@
   {
    "id": "V4",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Feature history and sketch constraints restore: order, constraints, diagnostics and measures",
    "start": "slot",
    "steps": [
@@ -6131,8 +6132,8 @@
   {
    "id": "V5",
    "criteria": [5, 2],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A unit change scales every version 5 length exactly and leaves angles alone",
    "start": "sector_on_cap",
    "steps": [
@@ -6212,8 +6213,8 @@
   {
    "id": "M3",
    "criteria": [8],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A face with a hole is not meshed: reason inner_loop",
    "start": "pocket",
    "steps": [
