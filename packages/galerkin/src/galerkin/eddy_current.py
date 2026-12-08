@@ -30,14 +30,17 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
+import scipy.sparse as sp
 from scipy.constants import mu_0
 from scipy.sparse.linalg import splu
 
+from . import _electrostatics_p2 as _p2
 from . import assembly as _assembly
 from . import magnetostatics as _magnetostatics
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
+from .core.quadrature import triangle_product_rule
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
 from ._conventions import to_kernel, to_public
@@ -135,11 +138,13 @@ def _frequencies(value, *, scalar):
 class _Problem:
     """The checked geometry, materials, conductors and assembled matrices of one setup."""
 
-    def __init__(self, mesh, conductivity, permeability, conductors, walls, ground):
+    def __init__(self, mesh, conductivity, permeability, conductors, walls, ground, element_order=1,
+                 curved_edges=None):
         if not isinstance(mesh, Mesh):
             raise ValueError("mesh must be a galerkin.mesh.Mesh")
+        space = _magnetostatics._space(mesh, element_order, curved_edges)
         p, t, area, _boundary, components, node_component = triangle_geometry(mesh)
-        self.mesh, self.t, self.area = mesh, t, area
+        self.mesh, self.t, self.area, self.space = mesh, t, area, space
         n_nodes, n_tri = len(p), len(t)
         if not isinstance(conductors, Mapping) or not conductors:
             raise ValueError("conductors must map conductor names to region names or element ids")
@@ -173,7 +178,7 @@ class _Problem:
             sigma = np.where(metal, float(value), 0.0)
         self.sigma = sigma
 
-        held = _magnetostatics._prescribed(mesh, walls, False)
+        held = _magnetostatics._prescribed(mesh, walls, False, space)
         if any(v != 0 for v in held.values()):
             raise ValueError("prescribed_magnetic_vector_potential takes flux walls only: every value must be 0")
         if held and ground is not None:
@@ -188,16 +193,23 @@ class _Problem:
                 raise ValueError("with a return conductor (ground) and no flux wall the mesh must be connected")
             self.reference = self.names.index(ground)
             self.fixed = np.zeros(0, dtype=int)
+            if space is not None:
+                node_component = _p2.labels(space, node_component)
         else:
             if not held:
                 raise ValueError("a return path is required: flux walls (prescribed_magnetic_vector_potential, "
                                  "{tag: 0.0}) or the name of the return conductor (ground)")
             self.reference = None
             self.fixed = np.array(sorted(held), dtype=int)
+            if space is not None:
+                node_component = _p2.labels(space, node_component)
             if len(np.unique(node_component[self.fixed])) != components:
                 raise ValueError("every connected part of the mesh needs a flux wall node")
         self.signals = [k for k in range(n_c) if k != self.reference]
 
+        if space is not None:
+            self._p2_matrices(space, labels, sigma, n_c)
+            return
         free = np.ones(n_nodes, dtype=bool)
         free[self.fixed] = False
         self.free = np.flatnonzero(free)
@@ -208,6 +220,41 @@ class _Problem:
         self.load = np.column_stack([_assembly.assemble_load(mesh, np.where(labels == k, sigma, 0.0))
                                      for k in range(n_c)])
         self.conductance = np.array([np.sum(sigma[labels == k] * area[labels == k]) for k in range(n_c)])
+        if not (np.all(np.isfinite(self.stiffness.data)) and np.all(np.isfinite(self.mass.data))
+                and np.all(np.isfinite(self.conductance)) and np.all(self.conductance > 0)):
+            raise ValueError("assembled eddy-current matrices exceed floating-point range")
+
+    def _p2_matrices(self, space, labels, sigma, n_c):
+        """The P2 matrices: every term integrated with the same product rule on the (isoparametric when
+        curved) element map, so the conductor column, row and conductance share one measure."""
+        mesh, n = self.mesh, space.size
+        free = np.ones(n, dtype=bool)
+        free[self.fixed] = False
+        self.free = np.flatnonzero(free)
+        bary, weights = triangle_product_rule()
+        phi = _p2._basis(bary)                                                        # (Q, 6)
+        if space.geometry is None:
+            grad, area, _, _, _ = _p2._geometry(mesh)
+            g = _p2._basis_gradients(grad, bary)                                      # (T, Q, 6, 2)
+            w = weights[None, :]*area[:, None]
+        else:
+            _, g, det = _p2._iso(space.geometry, bary)
+            w = weights[None, :]*det/2
+        self.weights, self.basis, self.basis_gradients = w, phi, g
+        cells = space.cells
+        rows, cols = np.repeat(cells, 6, axis=1).ravel(), np.tile(cells, (1, 6)).ravel()
+        nu = 1.0/(mu_0*self.mu_r)
+        stiff = nu[:, None, None]*np.einsum("tq,tqid,tqjd->tij", w, g, g)
+        mass = sigma[:, None, None]*np.einsum("tq,qi,qj->tij", w, phi, phi)
+        self.stiffness = sp.csr_array((stiff.ravel(), (rows, cols)), shape=(n, n))
+        self.mass = sp.csr_array((mass.ravel(), (rows, cols)), shape=(n, n))
+        unit = np.einsum("tq,qi->ti", w, phi)                                         # int phi_i
+        self.load = np.zeros((n, n_c))
+        for k in range(n_c):
+            local = np.where(labels == k, sigma, 0.0)[:, None]*unit
+            self.load[:, k] = np.bincount(cells.ravel(), weights=local.ravel(), minlength=n)
+        self.measure = w.sum(axis=1)                                                  # element areas
+        self.conductance = np.array([np.sum(sigma[labels == k]*self.measure[labels == k]) for k in range(n_c)])
         if not (np.all(np.isfinite(self.stiffness.data)) and np.all(np.isfinite(self.mass.data))
                 and np.all(np.isfinite(self.conductance)) and np.all(self.conductance > 0)):
             raise ValueError("assembled eddy-current matrices exceed floating-point range")
@@ -275,6 +322,8 @@ class _Problem:
 
     def post(self, omega, a, e):
         """Element B, element-mean J, time-averaged loss and magnetic energy (exp(+i omega t))."""
+        if self.space is not None:
+            return self._p2_post(omega, a, e)
         p, t = self.mesh.nodes, self.t
         x, y = p[t, 0], p[t, 1]
         twice = 2 * self.area
@@ -292,6 +341,21 @@ class _Problem:
         loss = 0.5 * np.sum(self.sigma * self.area / 12 * (squares + sums.real ** 2 + sums.imag ** 2))
         k = self.stiffness
         energy = 0.25 * (a.real @ (k @ a.real) + a.imag @ (k @ a.imag))
+        return b, j, float(loss), float(energy)
+
+    def _p2_post(self, omega, a, e):
+        """P2: B at the element centroid, the element mean of J, and the loss and energy by the element rule."""
+        space, w, phi = self.space, self.weights, self.basis
+        gradient = _p2.gradient_of(self.mesh, space, a.real) + 1j*_p2.gradient_of(self.mesh, space, a.imag)
+        b = np.stack([gradient[:, 1], -gradient[:, 0]], axis=1)
+        at = a[space.cells]
+        metal = self.labels >= 0
+        values = np.zeros(w.shape, dtype=complex)                                         # E_k - i omega A at the points
+        values[metal] = e[self.labels[metal], None] - 1j*omega*(at[metal] @ phi.T)
+        j = self.sigma*np.sum(w*values, axis=1)/self.measure
+        loss = 0.5*np.sum(self.sigma*np.sum(w*(values.real**2 + values.imag**2), axis=1))
+        k = self.stiffness
+        energy = 0.25*(a.real @ (k @ a.real) + a.imag @ (k @ a.imag))
         return b, j, float(loss), float(energy)
 
 
@@ -315,7 +379,7 @@ def _snapshot(mesh):
 # -- public functions ------------------------------------------------------------------------
 
 def impedance_matrix(mesh, *, frequency, electrical_conductivity, conductors, relative_permeability=1.0,
-                     prescribed_magnetic_vector_potential=None, ground=None):
+                     prescribed_magnetic_vector_potential=None, ground=None, element_order=1, curved_edges=None):
     """Series impedance per metre of long conductors at each frequency, in SI.
 
     mesh: a conforming P1 triangle mesh in metres with regions and region names; the
@@ -333,6 +397,9 @@ def impedance_matrix(mesh, *, frequency, electrical_conductivity, conductors, re
     ground: instead of walls, the name of the conductor that carries the return current;
         every exterior boundary is then natural (zero tangential H) and the mesh connected.
     Exactly one of the two is given.
+    element_order: 1 (linear P1, the default) or 2 (quadratic P2). curved_edges
+        (element_order=2): {tag of mesh.boundary_edges: (center, radius)} circular arcs whose
+        edges become isoparametric quadratic curves, as in galerkin.magnetostatics.
 
     Returns an ImpedanceMatrix: ``Z' = R' - i omega L'`` (exp(-i omega t)) in Ohm/m and the
     real ``R'`` (Ohm/m) and ``L'`` (H/m) of the signal conductors. Resolve the skin depth
@@ -346,7 +413,7 @@ def impedance_matrix(mesh, *, frequency, electrical_conductivity, conductors, re
                  relative_permeability=relative_permeability)
     f = _frequencies(frequency, scalar=False)
     problem = _Problem(mesh, electrical_conductivity, relative_permeability, conductors,
-                       prescribed_magnetic_vector_potential, ground)
+                       prescribed_magnetic_vector_potential, ground, element_order, curved_edges)
     zs, rs, ls = [], [], []
     for value in f:
         z, r, l, _unit = problem.impedance(2 * np.pi * value)
@@ -358,13 +425,15 @@ def impedance_matrix(mesh, *, frequency, electrical_conductivity, conductors, re
 
 
 def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, current, relative_permeability=1.0,
-                       prescribed_magnetic_vector_potential=None, ground=None):
+                       prescribed_magnetic_vector_potential=None, ground=None, element_order=1, curved_edges=None):
     """The fields, loss and energy of given conductor currents at one frequency, in SI.
 
     The arguments are those of ``impedance_matrix`` (``frequency`` a single number) and
     current: {conductor name: phasor in A} (exp(-i omega t)); a signal not named carries
     0 A. With a return conductor its current may be omitted; if given it must equal minus
-    the sum of the others (to 1e-12 of their largest magnitude).
+    the sum of the others (to 1e-12 of their largest magnitude). With element_order=2 the
+    vector potential is returned at the mesh nodes and B, J at the element centroid / as
+    the element mean.
 
     Returns an EddyCurrentResult.
     """
@@ -375,7 +444,7 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
                  relative_permeability=relative_permeability, current=current)
     f = float(_frequencies(frequency, scalar=True)[0])
     problem = _Problem(mesh, electrical_conductivity, relative_permeability, conductors,
-                       prescribed_magnetic_vector_potential, ground)
+                       prescribed_magnetic_vector_potential, ground, element_order, curved_edges)
     if not isinstance(current, Mapping):
         raise ValueError("current must map conductor names to phasors in A")
     unknown = [name for name in current if name not in problem.names]
@@ -398,7 +467,7 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
     b, j, loss, energy = problem.post(omega, a, e)
     frozen = lambda value: readonly_copy(to_public(value))   # noqa: E731
     return EddyCurrentResult(
-        _snapshot(mesh), f, frozen(a), frozen(b), frozen(j),
+        _snapshot(mesh), f, frozen(a[:len(mesh.nodes)]), frozen(b), frozen(j),
         {name: to_public(complex(e[k])) for k, name in enumerate(problem.names)},
         {name: to_public(complex(recovered[k])) for k, name in enumerate(problem.names)},
         loss, energy, readonly_copy(problem.mu_r), readonly_copy(problem.sigma))
