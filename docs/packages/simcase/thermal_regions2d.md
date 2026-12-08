@@ -242,8 +242,12 @@ v2 plus the inputs `radiation` and `natural_convection` (defaults filled in) and
 `outward_radiative_heat_rate_per_depth` and `outward_natural_convective_heat_rate_per_depth` (W/m; on the
 axisymmetric route `outward_radiative_heat_rate` and `outward_natural_convective_heat_rate`, W over the full
 revolution) as balance values and as (N,) NPZ arrays. The balance counts both. Documents without the keys
-keep v2 unchanged. `export_fields` and the Studio heat routes do not take the v3 layouts yet: export refuses
-them as an unsupported layout, and Studio solves the document and then reports `invalid_result`.
+keep v2 unchanged. Studio's heat routes refuse such a document before any job, by name
+(`invalid_document` at `physics.<name>.radiation` or `.natural_convection`, 200 with `ok: false` for
+validate, 400 for run): `Studio does not yet show radiation or natural convection in steady heat results;
+run this document with simcase`. An empty object is accepted. `export_fields` refuses the layout by name:
+`layout '<layout>' holds radiation and natural convection heat rates; its VTU export is not supported yet:
+read them from fields.npz`.
 
 ## Named boundaries
 
