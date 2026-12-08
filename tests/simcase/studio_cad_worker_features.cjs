@@ -79,6 +79,22 @@ test('a flipped extrusion keeps start on the sketch plane and end at the depth',
  assert.equal(at('start'),0);assert.equal(at('end'),-5);
 });
 
+test('revolves turn right-handed about their axis, clockwise when flipped',{skip},()=>{
+ // A quarter turn of a rectangle at x = 10..15 about +y ends at -z, flipped at +z (contract section 6).
+ const turn=flip=>{const d=fixture('tube_sector');d.commands[1].flip=flip;return replay(d);};
+ for(const [flip,z] of [[false,-12.5],[true,12.5]]){
+  const r=turn(flip);assert.equal(r.ok,true,r.refused);
+  const end=faces(r).find(f=>f.reference==='body3/revolve2/sketch1/end').centroid_mm;
+  assert.ok(Math.abs(end[0])<1e-9&&Math.abs(end[2]-z)<1e-9,`flip ${flip}: end at ${end}`);
+  assert.ok(Math.abs(r.bodies[0].measure.volume-250*Math.PI)<=1e-6*250*Math.PI);
+ }
+ // An axis that is not a construction line, and a profile across the axis, are refused.
+ const line=fixture('tube_sector');line.commands[1].axis='inner';
+ refused(replay(line),'CAD_REVOLVE','axis');
+ const across=fixture('tube_sector');across.commands[1].axis='x';
+ const r=replay(across);assert.equal(r.ok,true,'the profile touches the x axis along its bottom line: allowed');
+});
+
 test('refusal reasons: empty, disconnected, apart and the four contacts of contract section 6',{skip},()=>{
  const tool=(op,[x,y],[w,h],depth)=>plate(rect('sketch4','t-',[x,y],[w,h]),extrude('extrude5','sketch4','body3',op,depth));
  refused(replay(tool('cut',[-5,-5],[30,20],5)),'CAD_BOOLEAN','empty');

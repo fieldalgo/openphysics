@@ -18,7 +18,7 @@ use std::{
 };
 
 /// Studio accepts this reply protocol only from a worker at the pinned revision.
-const PROTOCOL: u32 = 3;
+const PROTOCOL: u32 = 4;
 
 /// One fixed face of a condition, as faces.rs assigns it.
 pub struct FixedTemperature {
@@ -81,7 +81,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         require(
             doc.commands
                 .iter()
-                .any(|c| matches!(c, Command::Extrude { .. })),
+                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. })),
             "A CAD boundary condition requires a solid",
         )?;
     }
@@ -93,8 +93,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     }
     let mut ids = HashSet::new();
     let mut sketches = sketch::Sketches::default();
-    let mut model = features::Features::default();
-    let frames = planes::Frames::default();
+    let mut model = features::Features::new(&doc.commands);
     for (index, cmd) in doc.commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {
@@ -121,7 +120,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                                     "Unknown sketch plane",
                                 )
                             })?;
-                        frames.workplane(&planes::Workplane::from(workplane), w, scale, &|r| model.lookup(r))?
+                        model.frames.workplane(&planes::Workplane::from(workplane), w, scale, &|r| model.lookup(r))?
                     }
                 };
                 sketches.add(
@@ -159,18 +158,35 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                 flip,
                 scale,
             )?,
-            Command::Revolve { .. } => {
-                return Err(features::unsupported(format!("/commands/{index}"), "a revolve"));
-            }
-            Command::Hole { .. } => {
-                return Err(features::unsupported(format!("/commands/{index}"), "a hole"));
-            }
-            Command::Boolean { .. } => {
-                return Err(features::unsupported(format!("/commands/{index}"), "a boolean"));
-            }
+            Command::Revolve {
+                id,
+                sketch: of,
+                body,
+                operation,
+                axis,
+                angle,
+                flip,
+            } => model.revolve(
+                &mut ids, &sketches, index, id, of, body, operation, axis, angle, flip,
+            )?,
+            Command::Hole {
+                id,
+                sketch: of,
+                body,
+                diameter,
+                depth,
+            } => model.hole(
+                &mut ids, &sketches, index, id, of, body, diameter, depth, scale,
+            )?,
+            Command::Boolean {
+                id,
+                body,
+                operation,
+                tools,
+            } => model.boolean(&mut ids, index, id, body, operation, tools)?,
         }
     }
-    if !model.has_extrusion() {
+    if !model.has_solid() {
         return Ok(sketches.reply(header));
     }
     model.build(&sketches, &conditions, pending, for_mesh)
