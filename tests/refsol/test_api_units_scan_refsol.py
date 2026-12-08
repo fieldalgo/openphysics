@@ -385,10 +385,20 @@ _ACOUSTICS = [
     ("acoustics", "discrete_dispersion", _AC_DISP),
     ("acoustics", "leading_phase_error", _AC_DISP),
 ]
+_E3 = dict(youngs_modulus=2.1e11, poisson_ratio=0.3)
+_ELASTICITY3D = [
+    ("elasticity3d", "spherical_shell", dict(_E3, points=[[0.06, 0.0, 0.0]], radius=(0.05, 0.08),
+                                            gauge_pressure=(1e6, 0.0))),
+    ("elasticity3d", "thick_cylinder", dict(_E3, points=[[0.06, 0.0, 0.0]], radius=(0.05, 0.08),
+                                           gauge_pressure=(1e6, 0.0), ends="open")),
+    ("elasticity3d", "kelvin_point_force", dict(_E3, points=[[1.0, 1.0, 1.0]], force=(0.0, 0.0, 1.0),
+                                               position=(0.0, 0.0, 0.0))),
+    ("elasticity3d", "boussinesq_point_load", dict(_E3, points=[[0.1, 0.0, 0.1]], force=1.0)),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
-                + _MAGNET + _ACOUSTICS}
+                + _MAGNET + _ACOUSTICS + _ELASTICITY3D}
 
 
 @pytest.fixture(scope="module")
