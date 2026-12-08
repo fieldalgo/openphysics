@@ -3,8 +3,8 @@
 """galerkin.panel_electrostatics, the public SI panel API, against the internal panel solvers.
 
 The public functions only read box_size and rename conductor selections, so every result must be
-the internal solver's, bit for bit: the nine fast solvers are run both ways and compared field by
-field (np.array_equal on every array, == on everything else); all twelve are checked to hand the
+the internal solver's, bit for bit: the eleven fast solvers are run both ways and compared field by
+field (np.array_equal on every array, == on everything else); all fourteen are checked to hand the
 internal solver exactly the caller's numbers (the three harmonic corner solves take about 27 s each,
 and test_laplace_corner_harmonic_*.py already run them). Refusals name the public arguments.
 """
@@ -28,6 +28,8 @@ INTERNAL = {
     "solve_grounded_rectangle": ("laplace_boundary", {}),
     "solve_grounded_rectangle_edges": ("laplace_boundary", {}),
     "solve_grounded_corner_rectangle_edges": ("laplace_boundary", {}),
+    "solve_grounded_rectangle_ground_bands": ("laplace_boundary", {}),
+    "solve_grounded_corner_rectangle_ground_bands": ("laplace_boundary", {}),
     "solve_two_ground_rectangle": ("laplace_two_ground", {}),
     "solve_two_ground_rectangle_edges": ("laplace_two_ground", {}),
     "solve_two_ground_corner_rectangle_edges": ("laplace_two_ground", {}),
@@ -46,6 +48,9 @@ CASES = {
     "solve_grounded_rectangle": ([SQUARE], dict(panels_per_edge=8)),
     "solve_grounded_rectangle_edges": ([SQUARE], dict(panels_per_edge=8)),
     "solve_grounded_corner_rectangle_edges": ([SQUARE], dict(panels_per_edge=32)),   # three-level minimum
+    "solve_grounded_rectangle_ground_bands": ([SQUARE], dict(panels_per_edge=8, ground_breaks=(0.0038, 0.0042))),
+    "solve_grounded_corner_rectangle_ground_bands": ([SQUARE], dict(panels_per_edge=32,
+                                                                    ground_breaks=(0.0038, 0.0042))),
     "solve_two_ground_rectangle": ([SQUARE], dict(panels_per_edge=8)),
     "solve_two_ground_rectangle_edges": ([SQUARE], dict(panels_per_edge=8)),
     "solve_two_ground_corner_rectangle_edges": ([SQUARE], dict(panels_per_edge=16)),
@@ -90,10 +95,11 @@ def _same(a, b, path="result"):
         assert a == b or (a != a and b != b), path
 
 
-def test_the_public_names_are_the_twelve_solvers_and_their_six_result_classes():
+def test_the_public_names_are_the_fourteen_solvers_and_their_seven_result_classes():
     solvers = [n for n in pe.__all__ if n.startswith("solve_")]
-    assert sorted(solvers) == sorted(INTERNAL) and len(pe.__all__) == 18
-    for name in ("RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "TwoGroundRectangleResult",
+    assert sorted(solvers) == sorted(INTERNAL) and len(pe.__all__) == 21
+    for name in ("RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "RectangleBoundaryGroundBandsResult",
+                 "TwoGroundRectangleResult",
                  "TwoGroundRectangleEdgesResult", "OpenRectangleResult", "OpenRectangleEdgesResult"):
         assert name in pe.__all__ and getattr(pe, name).__module__ != pe.__name__   # re-exported unchanged
 
