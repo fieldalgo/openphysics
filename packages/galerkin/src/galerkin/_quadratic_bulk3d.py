@@ -42,7 +42,7 @@ def _chunks(size):
         yield slice(first, first + _CHUNK)
 
 
-def _stiffness(mesh, gradients, volumes, shear, lame):
+def bulk_stiffness(mesh, gradients, volumes, shear, lame):
     """Assemble into nodal 3x3 blocks, bounding temporary storage by chunk size."""
     tets = mesh.tets
     incidence = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
@@ -112,7 +112,7 @@ class QuadraticBulk:
         young, poisson, self.shear, self.lame = elastic_moduli(
             mesh.linear_mesh, youngs_modulus, poisson_ratio)
         self.pressure_per_strain = young / (1 - 2 * poisson)
-        self.stiffness = _stiffness(mesh, self.gradients, self.volumes, self.shear, self.lame)
+        self.stiffness = bulk_stiffness(mesh, self.gradients, self.volumes, self.shear, self.lame)
         self.applied = _applied_load(mesh, self.volumes, body_force_density, traction)
 
     def thermal_strain(self, delta, alpha):
