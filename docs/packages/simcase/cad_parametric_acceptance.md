@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  53 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  54 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
@@ -34,12 +34,12 @@ It has 100 cases. Each case is either **wired** or **registered**:
   converted mm → in → mm, each checked face by face. Track C wired the meshing
   scope of the worker's `--plc` replay (M1, M2, M4 and M6), and, on top of track A's document steps,
   the feature refusals (R1–R7, R11, R13, R16, R17, R19, R20, P9b), the face tracking cases F1–F5 and
-  F7–F11 (conditions carried through each edit by the change record of both replays), S18, G8, M3,
+  F7–F12 (conditions carried through each edit by the change record of both replays), S18, G8, M3,
   V1 and V4. A refusal comes from the document reader or from the worker's replay of the edited
   document; only a document that replays is recorded. A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 47 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 46 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -309,7 +309,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | F9 | wired | Revolve caps and outer side; angle 90 → 180 | All stay. |
 | F10 | wired | Two walls of one hole feature; one point moved | Both stay; walls told apart by point. |
 | F11 | wired | Pocket wall and floor; width and depth edits, reopen, units | Both stay. |
-| F12 | registered (A, C) | Boss side 300 K, boss end 310 K, box start 320 K; change the boss from join to cut | 300 K and 310 K unresolved (deleted), no candidates; 320 K stays. *Contract follow-up.* |
+| F12 | wired | Boss side 300 K, boss end 310 K, box start 320 K; change the boss from join to cut | 300 K and 310 K unresolved (deleted), no candidates; 320 K stays. |
 | Z1 | registered (A, C, D) | Every check_conditions step of the corpus | Misplaced conditions: 0. |
 
 ### 6. Undo and redo
@@ -377,9 +377,9 @@ the tracks, not failures.
   sketch axes.
 - Changing an extrusion's `operation` from `join` to `cut` keeps the sources of its swept faces. By
   source alone, a condition on a boss side would follow to the wall of the pocket that replaces it.
-  The coordinator agreed that this edit must ask. A follow-up amendment of #649 will give every
-  face of a feature whose operation changes no successor. F12 is registered with that expectation
-  and marked as depending on the amendment.
+  The coordinator agreed that this edit must ask. The amendment that followed #649 (contract
+  version 5 section 7) gives every face of a feature whose operation changes no successor. F12 was
+  registered with that expectation and is wired now that the amendment has landed.
 - Sketches on a start cap stay mirrored as specified; Studio is to draw the plane axes.
 - A feature refuses a sketch with a redundant constraint, even when the sketch has zero degrees of
   freedom (G7, contract section 5). A duplicated dimension therefore blocks an extrusion, and

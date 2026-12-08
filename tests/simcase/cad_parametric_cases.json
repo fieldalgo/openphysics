@@ -5984,8 +5984,8 @@
   {
    "id": "F12",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": ["A", "C"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Changing a feature's operation (join to cut) asks for the conditions on its faces",
    "start": "boss_join",
    "steps": [
