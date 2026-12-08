@@ -95,12 +95,13 @@ result.save("out/")                               # summary.json, fields.npz, mo
 
 | 키 | 뜻 |
 |---|---|
-| `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. meshloom 경로에서는 [선택자 규칙](geometry_document.md#선택자-규칙동결)으로 이름을 풉니다. 태그, 이름 있는 경계 선택, 출처 이름(`domain.z0`, `via.x1`, `stack.c.top`), 피처 id입니다. 압출 경로에서는 위의 태그 가운데 하나입니다. builder 경로에서는 태그, 외부 부분(`via.bottom`, `sa.surface`, `domain.z0`), 피처 id(그 부분 모두)입니다. 하나 이상 필요합니다. |
+| `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. meshloom 경로에서는 [선택자 규칙](geometry_document.md#선택자-규칙동결)으로 이름을 풉니다. 태그, 이름 있는 경계 선택, 출처 이름(`domain.z0`, `via.x1`, `stack.c.top`), 피처 id입니다. 압출 경로에서는 위의 태그 가운데 하나입니다. builder 경로에서는 태그, 외부 부분(`via.bottom`, `sa.surface`, `domain.z0`), 피처 id(그 부분 모두)입니다. 하나 이상 필요합니다. 다만 `heat_transfer_coefficient`가 양수인 `convection`이 있으면 없어도 됩니다. |
+| `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>"}}`. 이름은 `prescribed_temperature`와 같이 풉니다(`joule.steady3d`, `mechanics.thermoelastic3d`와 같은 꼴). 면적당 h (T − T∞)의 열이 나갑니다. 없으면 대류 없음 |
 | `physics.<name>.heat_source_density` | 값 하나, 또는 `{키: 값}`. 키는 [선택자 규칙](geometry_document.md#선택자-규칙동결)의 영역 문자열입니다. 이름 붙인 영역 선택(meshloom 경로), 영역 이름, 또는 피처 id(그 피처가 가진 영역, `layers` id는 모든 층)입니다. 키는 언제나 영역 전체를 가리킵니다. 층 하나만 데우려면 그 층에 `region`을 줍니다(`{"name": "top", "material": "Si", "region": "Si_top"}`). 없으면 열원 없음 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율 |
 | `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls`도 받음. `layers` 피처 하나만 있는 구성 요소(압출 경로)는 `mesh.controls` 항목을 받지 않음: `estimate_mesh3d`, `build_thermal3d_mesh`, 실행이 항목마다 이름을 밝혀 거부함(`mesh.controls[i]`의 `E-CONTRACT`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature". 거리 등급은 자체 문구에 같은 해결 방법) |
 
-`prescribed_temperature`가 이름 짓지 않은 외부 면은 모두 단열입니다. 이름 없이 남은 기본 태그마다
+`prescribed_temperature`도 `convection`도 이름 짓지 않은 외부 면은 모두 단열입니다. 이름 없이 남은 기본 태그마다
 `I-DEFAULT-BOUNDARY`를 한 번 알립니다. 두 이름이 고정하는 노드는 온도가 하나여야 합니다.
 
 이름을 밝혀 거부하는 것:
@@ -108,7 +109,11 @@ result.save("out/")                               # summary.json, fields.npz, mo
   외부 노드만 고정합니다.
 - 아무 면도 고르지 않는 이름(`E-SELECTION-UNKNOWN`)
 - 알 수 없는 열원 키, 영역이면서 다른 피처의 id인 키, 영역의 일부만 고르는 키(`'<key>' selects part of region '<r>' (feature '<key>' shares it with '<other>'); a heat source key names whole regions`), 메시된 셀을 하나도 고르지 않는 키, 다른 키가 이미 고른 영역을 고르는 키(`E-SELECTION-UNKNOWN`, 그 키에서). 영역 키와 경계 키는 같은 방식으로 알립니다. 이름에 대한 엔진의 거부는 그 말을 그대로 두고 그 키에서 `E-SELECTION-UNKNOWN`으로 냅니다. meshloom 경로가 아니면 이름 붙인 선택을 키로 쓸 때 경로 이름을 밝혀 거부합니다.
-- `inward_heat_flux`, `convection`과 2D 종류의 그 밖의 키(`E-KEY-UNKNOWN`), 물리 항목의 `thermal_conductivity`
+- `prescribed_temperature`도, 계수가 양수인 `convection`도 없음(`physics.<n>.prescribed_temperature`에서 `E-KEY-MISSING`)
+- `prescribed_temperature` 이름이기도 한 `convection` 이름(`E-CONTRACT`: `<name> has a fixed temperature; a convection cannot
+  act on a fully prescribed-temperature face`), 또는 고정 이름이 붙든 면을 고르는 이름. 이것은 메시에서 확인합니다(`E-CONTRACT`:
+  `<name> names faces that <fixed> holds at a fixed temperature; …`)
+- `inward_heat_flux`와 2D 종류의 그 밖의 키(`E-KEY-UNKNOWN`), 물리 항목의 `thermal_conductivity`
   (`materials`에서 받음)
 - `thermal_conductivity`가 없는 재료(`E-PROPERTY-MISSING`)
 - `2d`나 축대칭 구성 요소, 구성 요소 둘 이상
@@ -146,6 +151,10 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `heat_flux` | (T, 3) | W/m² | 사면체 중심 |
 | `generated_heat_rate`, `reaction_heat_rate`, `residual_heat_rate` | (N,) | W | 노드 |
 | `prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | 지정 노드 |
+
+`convection`이 있는 문서는 `thermal.steady3d-result-v3`를 씁니다. v2에 더해 `summary.json`에 `convection`(입력)과
+`outward_convective_heat_rate`(W, 몸체 밖으로)를, `fields.npz`에 같은 이름의 (N,) 배열을 담습니다. `heat_rate_imbalance`와
+`relative_conservation_residual`은 대류 열률을 셉니다. `convection`이 없는 문서는 전처럼 바이트까지 같은 v2를 씁니다.
 
 `simcase export`는 아직 이 배치를 받지 않습니다. `fields.npz`를 읽으세요.
 
@@ -376,6 +385,20 @@ L2는 L3보다 낮으므로, 이 쪽에서 L2에 대어 잰 모든 차이는 L3�
 수동 dispatch가 X3와 함께 CI 작업 `geometry3d-full-grading`에서 실행합니다. 위의 수는 그 스위치로 로컬에서 실행한 값입니다. 이때 각 메시는 등급 없는
 카드의 사면체 수의 세 배 이상이어야 하며, 등급을 떨어뜨리면 거기서 실패해야 하는 시험이 함께 있습니다.
 
+### 대류(2026-12-07)
+
+`tests/simcase/test_thermal3d_convection.py`와 `test_thermal3d_convection_source.py`. 결과 전에 등록했습니다.
+10 × 10 × 1 mm 판이고 옆면은 단열이라 답은 z의 1D입니다.
+`z0`에 T0 = 300 K, `z1`에 대류 h = 5000 W/(m² K), T∞ = 350 K입니다.
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| C1 | 한 층 k = 2 W/(m K), 요소 크기 0.25 mm: T = T0 + (T∞ − T0) h z / (k + h L) | 절점 ≤ 1e-10 (T∞ − T0). 대류 열률을 h A (T_s − T∞) 및 `z0` 반력과 상대 1e-10 | 1.1e-15, 약 1e-15 |
+| C2 | 0.2 mm k = 2 위에 0.8 mm k = 150, 구간별 선형. 요소 크기 0.25 mm(처음 계획은 0.1 mm, 돌려 본 뒤 바꿈: 사면체 786,432개로 600,000 한도 초과) | 절점 ≤ 1e-10 (T∞ − T0) | 통과 |
+| C3 | 두 면 대류(300 K에 h = 1000, 350 K에 5000), 고정 온도 없음: 직렬 저항 | 절점 ≤ 주변 온도 차의 1e-10 | 통과 |
+| C4 | C1의 면에 원천 q = 1e9 W/m³, T = T0 + a z − q z² / (2k). 1 × 1 mm 바닥에서 요소 크기 0.25, 0.125, 0.0625 mm(등록은 10 × 10 mm, 돌려 본 뒤 바꿈: 0.0625 mm에서 사면체 약 260만 개) | 균형 ≤ 1e-10. 절점 오차: 가장 고운 메시가 상승의 1e-10보다 크면 차수 ≥ 1.8, 가장 고운 오차 ≤ 상승의 1e-3 | 균형 ≤ 3.6e-15. 절점 오차/상승 2.49e-2, 7.04e-3, 1.92e-3, 차수 1.82, 1.87. **등록 기준 1e-3 미달, 사용자 결정 대기**([한계](#한계)) |
+| C5 | meshloom 경로에서 x 방향 C1(상자 하나, `x0` 고정, `x1` 대류) | 절점 ≤ 1e-10 (T∞ − T0) | 통과 |
+
 ## 한계
 
 - 한 고정 온도 이름의 열률은 해의 이산화 오차를 지닙니다. 정확한 것은 이름들의 합뿐입니다. 잰 비구조
@@ -407,7 +430,13 @@ L2는 L3보다 낮으므로, 이 쪽에서 L2에 대어 잰 모든 차이는 L3�
   ([한계](geometry_engine3d.md#한계)). 비아에서 등급을 준 카드 1은 비아에서 먼 산화막이 여전히 사면체
   한 층인데도 `SiO2`를 알리지 않습니다.
 
-- 지정 온도와 체적 열원만 있는 정상 열전도입니다. 열유속, 대류, 과도, 결합은 아직 없습니다. Studio의 3D 보기는 이 종류를
+- **체적 원천이 있는 대류(위 C4):** 대류 면 가까이의 P1 온도에는 1D 모형에 없는 O(h²) 오차가 있습니다. 0.25,
+  0.125, 0.0625 mm에서 상승의 2.49e-2, 7.04e-3, 1.92e-3(차수 1.82, 1.87)이고, 가장 고운 메시의 등록 기준은
+  1e-3이었습니다. 등록 기준에 못 미쳤고, 사용자 결정을 기다립니다. 같은 메시에서 두 면을 고정하면
+  1e-14까지 정확합니다. 대류 대신 정확한 열유속을 줘도, galerkin의 `box_mesh`에서도 같은 크기의 오차가 납니다.
+  그래서 대류 항이 아니라 자연 조건 면 가까이에서 2차 장을 나타내는 P1 사면체의 오차입니다. 열 균형은 3.6e-15까지
+  맞습니다.
+- 지정 온도, 대류, 체적 열원이 있는 정상 열전도입니다. 열유속, 과도, 결합은 아직 없습니다. Studio의 3D 보기는 이 종류를
   실행하며, `thermal.transient3d`와 `joule.steady3d`는 아직 실행하지 않습니다.
 - meshloom 경로는 meshloom 수용 전까지 실험 단계이며 상자, 판 층, 사각형·사다리꼴·다각형 압출을 받습니다([3D 상자, 판 층, 압출](geometry_engine3d.md)). 압출 경로는 판 층으로 된 단독 스택을 받습니다.
   builder 경로는 meshloom builder 모양 넷을 크기 하나로 받습니다. 결과의 `mesh_route`는 `"builder"`이고, 진단에
