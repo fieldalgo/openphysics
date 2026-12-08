@@ -62,6 +62,16 @@ def _interior_point(points, facet_triangles):
     return inside[0]
 
 
+def _shown(tag):
+    """A face's name as shown and saved: its reference, or None for a face without one.
+
+    cad_document_v5.md section 10: such a face (a merged face or a piece of a split face) is meshed
+    under the worker's internal tag `?<body>/<n>`, which is never shown as a face name or saved.
+    The volume mesh keeps the tag; the solve needs every boundary face.
+    """
+    return None if tag.startswith("?") else tag
+
+
 def _build(solid, settings, key):
     import meshloom
 
@@ -103,7 +113,7 @@ def _build(solid, settings, key):
         a, b, c = mesh.nodes[face].transpose(1, 0, 2)
         area = float(np.linalg.norm(np.cross(b-a, c-a), axis=1).sum() * 5e5)
         _match(area, f["area_mm2"])
-        boundaries.append(dict(name=tag, triangles=len(face), area_mm2=area, cad_area_mm2=f["area_mm2"]))
+        boundaries.append(dict(name=_shown(tag), triangles=len(face), area_mm2=area, cad_area_mm2=f["area_mm2"]))
         triangles.append(face)
         owners.append(np.full(len(face), i))
     surface = np.concatenate(triangles)
@@ -113,7 +123,8 @@ def _build(solid, settings, key):
     lo, hi = np.array([measure["bbox"][k] for k in ("min", "max")]) * 0.001
     view = dict(origin_m=((hi+lo)/2).tolist(), half_extent_m=((hi-lo)/2).tolist(), metres_per_unit=0.001,
                 unit="mm", regions=[dict(name=body, void=False)],
-                faces=[dict(id=i, axis=None, minus=[body], plus=[], names=[tag]) for i, tag in enumerate(tags)])
+                faces=[dict(id=i, axis=None, minus=[body], plus=[], names=[tag] if _shown(tag) else [])
+                       for i, tag in enumerate(tags)])
     stats = dict(nodes=mesh.num_nodes, tetrahedra=len(cells), volume_mm3=volume,
                  cad_volume_mm3=measure["volume"], min_signed_volume_mm3=float(volumes.min()))
     display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=[body], stats=stats,

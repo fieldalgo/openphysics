@@ -161,3 +161,24 @@ def test_uniform_generation_refines_quadratic_slab(native):
         errors.append(np.sqrt(np.average((temp[cells].mean(axis=1)-exact)**2, weights=volumes)))
     assert errors[0] > errors[1] > errors[2]
     assert abs(v["centre_k"] - 312.5) < 0.1
+
+
+def test_a_face_without_a_reference_leaves_no_tag_in_the_record(native):
+    """cad_document_v5.md section 10: the joined box's merged faces are insulated under internal tags
+    that the saved record does not carry; its named faces keep their names and triangles."""
+    import json
+    left, right = "body3/extrude2/sketch1/side/left", "body3/extrude5/sketch4/side/e-right"
+    doc = dict(corpus_fixture("joined"), conditions=[
+        dict(id="bc9", kind="fixed_temperature", kelvin=300, faces=[left], unresolved=[]),
+        dict(id="bc10", kind="fixed_temperature", kelvin=320, faces=[right], unresolved=[])])
+    doc["next_id"] = max(doc["next_id"], 11)
+    reply = run(doc)
+    assert reply["ok"], reply
+    record = reply["record"]
+    assert "?" not in json.dumps(record)
+    faces = record["surface"]["faces"]
+    unnamed = [f for f in faces if not f["names"]]
+    assert len(unnamed) == 4 and all(f["triangle_count"] > 0 for f in unnamed)
+    named = {f["names"][0] for f in faces if f["names"]}
+    assert set(record["field"]["boundary_faces"]) == named and {left, right} <= named
+    assert set(record["values"]["outward_w"]) == {left, right}
