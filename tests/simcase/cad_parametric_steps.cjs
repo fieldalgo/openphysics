@@ -51,8 +51,29 @@ const at=(doc,pointer)=>pointer.split('/').slice(1).reduce((o,k)=>o?.[k.replaceA
  * (Model3dHistory) in which the runner records each step that changes the document. Returns the
  * next document.
  */
-function documentStep(m,corpus,{start,value,history},doc,step){
- const {D,F,K,M}=m;
+/**
+ * The command IDs that add_sketch and add_feature steps returned, by step index, per case run (keyed
+ * by its history). A later step names such a command as {"added_by_step": i}, since its ID comes
+ * from next_id and so depends on what Studio allocated before it.
+ */
+const ADDED=new WeakMap();
+const addedIn=history=>{assert.ok(history,'added_by_step needs the case history');if(!ADDED.has(history))ADDED.set(history,new Map());return ADDED.get(history);};
+function resolveAdded(step,history){
+ const out={...step};
+ for(const [key,v] of Object.entries(step)){
+  if(v===null||typeof v!=='object'||Array.isArray(v)||!Object.hasOwn(v,'added_by_step'))continue;
+  assert.deepEqual(Object.keys(v),['added_by_step'],`${step.op}.${key}`);
+  const id=addedIn(history).get(v.added_by_step);
+  assert.ok(typeof id==='string',`${step.op}.${key}: step ${v.added_by_step} added no sketch or feature`);
+  out[key]=id;
+ }
+ return out;
+}
+
+function documentStep(m,corpus,{start,value,history,index},doc,given){
+ const {D,F,K,M}=m,step=resolveAdded(given,history);
+ // the step index under which an add step records the ID it got
+ const remember=made=>{if(index!==undefined&&history)addedIn(history).set(index,made.id);return made.doc;};
  for(const key of Object.keys(step))
   if(key!=='op'&&key!=='note'&&!STEP_KEYS[step.op]?.includes(key))throw new Error(`${step.op} has no key ${JSON.stringify(key)}`);
  const like=ref=>{const [name,id]=ref.split('/');const c=corpus.fixtures[name].commands.find(x=>x.id===id);assert.ok(c,'unknown command '+ref);return structuredClone(c);};
@@ -77,13 +98,13 @@ function documentStep(m,corpus,{start,value,history},doc,step){
    // an ID kept as written moves next_id past it, as addSketch does
    for(const [key,prefix] of Object.entries(prefixes))
     sketch[key]=sketch[key].map(x=>{if(x.id!==`${prefix}${n}`){n=Math.max(n,suffix(x.id)+1);return x;}n++;const {id:_,...rest}=x;return rest;});
-   return F.addSketch(doc,step.on_face!==undefined?{...sketch,on_face:step.on_face,offset:step.offset??0}:{...sketch,plane}).doc;}
+   return remember(F.addSketch(doc,step.on_face!==undefined?{...sketch,on_face:step.on_face,offset:step.offset??0}:{...sketch,plane}));}
   case 'add_feature':{
    // a feature like a fixture's, on the last sketch: ID and a new body from next_id
    const {id,...feature}=like(step.like),sketches=doc.commands.filter(c=>c.op==='sketch');
    if(feature.sketch!==undefined)feature.sketch=sketches.at(-1).id;
    if(feature.operation==='new')delete feature.body;
-   return F.addFeature(doc,feature).doc;}
+   return remember(F.addFeature(doc,feature));}
   case 'edit_sketch':{
    // The corpus names removals by kind (remove_points, remove_lines, ...); editSketch takes them
    // as one `remove` list. Every other key goes through as written, and editSketch refuses a key it

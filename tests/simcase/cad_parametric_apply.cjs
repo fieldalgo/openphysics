@@ -198,7 +198,7 @@ function transfer(doc,next){
 function apply(doc,step,c,history){
  if(Object.hasOwn(SPECIAL,step.op)){SPECIAL[step.op](step);return doc;}
  if(STEPS.DOCUMENT_STEPS.has(step.op)){
-  const next=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history},doc,step);
+  const next=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history,index:c.steps.indexOf(step)},doc,step);
   // Track C: a document step of a case with conditions carries them over by the change record of
   // both replays (contract v5 section 9; workspace-cad-changes.mjs transferRecorded). Undo and Redo
   // return a recorded state and carry nothing.
