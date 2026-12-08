@@ -6,7 +6,8 @@
 (a) per column max |B_hx - B_direct| <= 1e-10 max |B_direct|; (b) max |Z_hx - Z_direct| <= 1e-10 max |Z_direct|
 and the loss per column within 1e-10; (c) the path is "hx-pcg" with at least one correction in every
 column. Each mesh is pinned to the judged one by its SHA-256 (nodes <f8 then tetrahedra <i8). All 15
-configurations met the gates; the records are in the documentation.
+configurations met the gates; the records are in the documentation. The last test is from the second
+registered study (large graded meshes): its smallest mesh, compared with the direct solve.
 
 The wire meshes are pinned on Linux as above. Gmsh does not promise the same mesh on another OS, so on macOS
 and Windows ``test_wire_three_skin_depths`` solves on the judged meshes stored in ``platform_values/`` (each
@@ -86,3 +87,41 @@ def test_transformer_two_ports_s04():
                         electrical_conductivity=region_conductivity(mesh, {"wire": g["sigma"]}),
                         flux_walls=["z0", "z1", "side"], conductors=(Conductor("wire", term),),
                         stranded_coils=(StrandedCoil(curl_current_density(mesh, transformer_winding_field), 0.0),)))
+
+
+@needs_gmsh
+@pytest.mark.slow
+def test_graded_sphere_wall_field_s075():
+    """The conducting sphere of E1 at a/delta = 3 with the wall-field excitation on a graded 3D mesh (58,939
+    cotree unknowns), against the direct solve: (a) B, (b) loss and dipole moment within 1e-10, (c) the hx-pcg
+    path. Judged: dB 1.4e-12, 145 iterations; hx-pcg 15 s and 0.36 GB against 89 s and 2.4 GB direct."""
+    from refsol.eddy_current_3d import sphere_fields
+    from galerkin.core.tets import tet_gradients
+    from galerkin._magnetostatics3d_common import EDGE_HEADS as _J, EDGE_TAILS as _I
+    from magnetostatics3d_cases import conducting_sphere_mesh
+    a, half, sigma, b0 = 0.1, 0.2, 5.8e7, 1e-3
+    delta = a / 3.0
+    omega = 2 / (mu_0 * sigma * delta ** 2)
+    kw = dict(radius=a, electrical_conductivity=sigma, frequency=omega / (2 * np.pi), magnetic_flux_density=b0)
+    mesh = conducting_sphere_mesh(a, half, min(a / 5, delta / 3) * 0.75, a / 2 * 0.75)
+    assert mesh_sha256(mesh) == "352f3b72ec82fa637a877580a3681dedcf58701d05566742122be0e7ef301893"
+    args = dict(angular_frequency=omega, electrical_conductivity=region_conductivity(mesh, {"sphere": sigma}),
+                flux_walls=["box"], wall_vector_potential=lambda p: np.conj(sphere_fields(p, **kw).magnetic_vector_potential))
+    g, vol = tet_gradients(mesh)
+    inside = mesh.regions == 0
+    q = np.full((4, 4), 0.1381966011250105)
+    np.fill_diagonal(q, 0.5854101966249685)
+
+    def moment(r):
+        W = ((q[None, :, _I, None] * g[inside][:, None, _J, :] - q[None, :, _J, None] * g[inside][:, None, _I, :])
+             * r.space.signs[inside][:, None, :, None])
+        E = np.einsum("tqed,te->tqd", W, r.electric_field[r.space.tet_edges[inside], 0])
+        pts = np.einsum("qa,tad->tqd", q, mesh.nodes[mesh.tets[inside]])
+        return complex(0.5 * np.sum(vol[inside, None] / 4 * np.cross(pts, sigma * E)[:, :, 2]))
+    d = solve_eddy_current_3d(mesh, **args)
+    h = solve_eddy_current_3d(mesh, solver="hx-pcg", **args)
+    assert h.solver_info["path"] == "hx-pcg" and h.solver_info["corrections"][0] >= 1, h.solver_info
+    Bd = d.magnetic_flux_density
+    assert np.abs(h.magnetic_flux_density - Bd).max() <= 1e-10 * np.abs(Bd).max()
+    assert abs(h.dissipated_power[0] / d.dissipated_power[0] - 1) <= 1e-10
+    assert abs(moment(h) / moment(d) - 1) <= 1e-10
