@@ -413,3 +413,150 @@ export function korean(source) {
   }
   return translation === undefined ? source : source.replace(key, () => translation);
 }
+
+// ---- CAD version 5 refusals and sketch diagnostics ------------------------------------------------
+// Both languages are written from the refusal's stable code, its params and its path (contract
+// cad_document_v5.md sections 5 and 11), never from the worker's English sentence. Each function
+// returns {en, ko}; Studio shows en and gives ko to the language switch (cadText below).
+
+const list = ids => ids.join(', ');
+/** The command or workplane a JSON pointer names, as "extrude2" or "workplane wp4", or null. */
+export function cadPathSubject(doc, path) {
+  const m = /^\/(commands|workplanes)\/(\d+)/.exec(path ?? '');
+  if (!m) return null;
+  const item = doc?.[m[1]]?.[Number(m[2])];
+  if (m[1] === 'workplanes') return {en: `workplane ${item?.id ?? '#' + m[2]}`, ko: `작업 평면 ${item?.id ?? '#' + m[2]}`};
+  if (item?.op === 'split_side') return {en: `the split of ${item.line}`, ko: `${item.line} 분할`};
+  if (!item?.id) return {en: `command ${Number(m[2]) + 1}`, ko: `명령 ${Number(m[2]) + 1}`};
+  return item.op === 'sketch' ? {en: `sketch ${item.id}`, ko: `스케치 ${item.id}`} : {en: `feature ${item.id}`, ko: `형상 ${item.id}`};
+}
+const capital = text => text[0].toUpperCase() + text.slice(1);
+
+/** The explanation of one sketch's diagnostics: {sketch, degrees_of_freedom, free, conflicting, redundant}. */
+export function cadDiagnostics(d) {
+  const dof = d.degrees_of_freedom ?? 0, free = d.free ?? [], conflicting = d.conflicting ?? [], redundant = d.redundant ?? [];
+  const name = d.sketch ? `Sketch ${d.sketch}` : 'The sketch', kname = d.sketch ? `스케치 ${d.sketch}` : '스케치';
+  if (!dof && !free.length && !conflicting.length && !redundant.length)
+    return {en: `${name} is fully constrained.`, ko: `${kname}는 완전히 구속되었습니다.`};
+  const en = [], ko = [];
+  if (dof || free.length) {
+    en.push(`${dof} degree${dof === 1 ? '' : 's'} of freedom left` + (free.length ? `; not yet fixed: ${list(free)}` : '') + '. Add a dimension or a constraint.');
+    ko.push(`자유도가 ${dof}개 남았습니다` + (free.length ? ` · 아직 정해지지 않은 항목: ${list(free)}` : '') + '. 치수나 구속을 추가하세요.');
+  } else {
+    en.push('No degrees of freedom left.');ko.push('남은 자유도가 없습니다.');
+  }
+  if (conflicting.length) {
+    en.push(`Conflicting: ${list(conflicting)}; ${conflicting.length === 1 ? 'it cannot hold' : 'they cannot hold'} together with the constraints before ${conflicting.length === 1 ? 'it' : 'them'}. Remove ${conflicting.length === 1 ? 'it' : 'them'} or change the value.`);
+    ko.push(`충돌하는 구속: ${list(conflicting)} · 앞선 구속과 함께 성립할 수 없습니다. 삭제하거나 값을 바꾸세요.`);
+  }
+  if (redundant.length) {
+    en.push(`Redundant: ${list(redundant)}; the constraints before ${redundant.length === 1 ? 'it already imply it' : 'them already imply them'}. Remove ${redundant.length === 1 ? 'it' : 'them'}.`);
+    ko.push(`중복된 구속: ${list(redundant)} · 앞선 구속으로 이미 정해집니다. 삭제하세요.`);
+  }
+  return {en: `${name}: ${en.join(' ')}`, ko: `${kname}: ${ko.join(' ')}`};
+}
+
+const REASONS = {
+  empty: ['the result would be empty', '결과가 비게 됩니다'],
+  disconnected: ['the result would fall into several pieces', '결과가 여러 조각으로 나뉩니다'],
+  apart: ['the tool does not meet the body', '도구가 바디와 만나지 않습니다'],
+  kernel: ['the geometry kernel could not compute it', '형상 커널이 계산하지 못했습니다'],
+  history: ['the kernel gave no exact face history for this step', '커널이 이 단계의 정확한 면 이력을 주지 않았습니다'],
+};
+const MESH_REASONS = {
+  bodies: ['it has more than one body', '바디가 둘 이상입니다'],
+  curved: ['it has a face that is not planar', '평면이 아닌 면이 있습니다'],
+  inner_loop: ['it has a face with a hole in it', '구멍이 있는 면이 있습니다'],
+};
+const KEPT = ['The last valid model is kept.', '마지막으로 유효한 모델을 유지합니다.'];
+
+/**
+ * The message of a refusal {code, params, path} of the CAD worker, the document reader or a Studio
+ * editing operation. doc (optional) names the command or workplane at path.
+ */
+export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
+  const p = params ?? {}, at = cadPathSubject(doc, path);
+  const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
+  const reason = (table, key) => table[key] ?? [String(key ?? 'unknown reason'), String(key ?? '알 수 없는 이유')];
+  const pair = (en, ko, kept = true) => ({en: kept ? `${en} ${KEPT[0]}` : en, ko: kept ? `${ko} ${KEPT[1]}` : ko});
+  switch (code) {
+    case 'CAD_PLANE_FACE': {
+      const face = p.face ?? (doc && path ? doc.workplanes?.[Number(/\/workplanes\/(\d+)/.exec(path)?.[1])]?.on_face : null);
+      const f = face ? ` ${face}` : '';
+      return pair(`Face${f} cannot host a sketch${where[0]}: only planar extrusion caps and sides, revolve caps (under 360 degrees) and hole floors can. Pick one of those, or a built-in or explicit plane.`,
+        `면${f}에는 스케치를 놓을 수 없습니다${where[1]}. 평면인 돌출 끝면·옆면, 360도 미만 회전의 끝면, 구멍 바닥면만 스케치 평면이 됩니다. 이 중 하나나 기본·명시 평면을 고르세요.`);
+    }
+    case 'CAD_REF_UNRESOLVED': {
+      if (/\/on_face$/.test(path ?? '')) {
+        const plane = doc?.workplanes?.[Number(/\/workplanes\/(\d+)/.exec(path)[1])];
+        const users = (doc?.commands ?? []).filter(c => c.op === 'sketch' && plane && c.plane === plane.id).map(c => c.id);
+        const face = plane?.on_face ?? p.face ?? '';
+        return pair(`This edit leaves workplane ${plane?.id ?? ''} without its face ${face}. Move ${users.length ? 'sketch ' + list(users) : 'its sketches'} to another plane first.`.replace(/ {2,}/g, ' '),
+          `이 편집을 하면 작업 평면 ${plane?.id ?? ''}이(가) 놓인 면 ${face}이(가) 사라집니다. 먼저 ${users.length ? '스케치 ' + list(users) + '을(를)' : '이 평면의 스케치를'} 다른 평면으로 옮기세요.`.replace(/ {2,}/g, ' '));
+      }
+      const face = p.face ? ` ${p.face}` : '';
+      return pair(`Face${face} has no unique name (it was split or merged by a later feature), so it cannot be used here${where[0]}.`,
+        `면${face}은(는) 이름이 하나로 정해지지 않아(뒤의 형상이 나누거나 합침) 여기에 쓸 수 없습니다${where[1]}.`);
+    }
+    case 'CAD_SKETCH_CONSTRAINTS': {
+      if (p.degrees_of_freedom === undefined && !p.free && !p.conflicting && !p.redundant)
+        return pair(`The sketch is not fully and consistently constrained${where[0]}.`, `스케치가 완전하고 모순 없이 구속되지 않았습니다${where[1]}.`);
+      const d = cadDiagnostics(p);
+      return pair(`A feature can only use a fully constrained sketch. ${d.en}`, `형상은 완전히 구속된 스케치만 쓸 수 있습니다. ${d.ko}`);
+    }
+    case 'CAD_SKETCH_OPEN':
+      return pair(`The sketch curves must form closed loops${where[0]}: every curve end meets exactly one other.`, `스케치 곡선이 닫힌 고리를 이뤄야 합니다${where[1]}. 곡선 끝점마다 다른 곡선 하나와 만나야 합니다.`);
+    case 'CAD_SKETCH_PROFILE':
+      return pair(`The sketch loops cross or touch${where[0]}.`, `스케치 고리가 서로 교차하거나 닿습니다${where[1]}.`);
+    case 'CAD_SKETCH_REUSED':
+      return pair(`Sketch ${p.sketch ?? ''} is already used by another feature${where[0]}; each sketch is used by one feature.`.replace('  ', ' '),
+        `스케치 ${p.sketch ?? ''}은(는) 이미 다른 형상이 쓰고 있습니다${where[1]}. 스케치 하나는 형상 하나만 쓸 수 있습니다.`.replace('  ', ' '));
+    case 'CAD_FEATURE_ORDER':
+      return pair(`${at ? capital(at.en) : 'A command'} would come before an entity it refers to${p.refers_to ? ' (' + p.refers_to + ')' : ''}. Features can only use what earlier commands make.`,
+        `${at ? at.ko : '명령'}이(가) 참조하는 항목${p.refers_to ? '(' + p.refers_to + ')' : ''}보다 앞에 오게 됩니다. 형상은 앞선 명령이 만든 것만 쓸 수 있습니다.`);
+    case 'CAD_FEATURE_IN_USE': {
+      const deps = p.dependents ?? [];
+      return pair(`${at ? capital(at.en) : 'This feature'} is used by ${deps.length ? list(deps) : 'a later command'}. Delete or change ${deps.length === 1 ? 'it' : 'them'} first, from the end of the chain.`,
+        `${at ? at.ko : '이 형상'}을(를) ${deps.length ? list(deps) : '뒤의 명령'}이(가) 참조합니다. 참조하는 쪽부터 먼저 삭제하거나 바꾸세요.`);
+    }
+    case 'CAD_REVOLVE':
+      return pair(`The revolve cannot be built${where[0]}: the profile must lie on one side of the axis, and the axis must be a construction line of the sketch or its x or y axis.`,
+        `회전 형상을 만들 수 없습니다${where[1]}. 윤곽은 축의 한쪽에 있어야 하고, 축은 스케치의 보조선이거나 스케치 x·y축이어야 합니다.`);
+    case 'CAD_HOLE': {
+      const [en, ko] = p.reason ? reason(REASONS, p.reason) : ['the hole sketch must hold points only and every hole must meet the body', '구멍 스케치는 점만 담아야 하고 모든 구멍이 바디와 만나야 합니다'];
+      return pair(`The hole cannot be made${where[0]}: ${en}.`, `구멍을 만들 수 없습니다${where[1]}: ${ko}.`);
+    }
+    case 'CAD_BOOLEAN': {
+      const [en, ko] = reason(REASONS, p.reason);
+      return pair(`The operation is refused${where[0]}: ${en}. Each body must stay one connected solid.`, `연산을 할 수 없습니다${where[1]}: ${ko}. 바디는 하나로 이어진 입체여야 합니다.`);
+    }
+    case 'CAD_EXTRUDE':
+      return pair(`The extrusion cannot be built${where[0]}.`, `돌출 형상을 만들 수 없습니다${where[1]}.`);
+    case 'CAD_WORKER':
+      if (p.reason === 'history') return pair(`The feature is refused${where[0]}: ${REASONS.history[0]}.`, `형상을 만들 수 없습니다${where[1]}: ${REASONS.history[1]}.`);
+      return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
+    case 'CAD_MESH_UNSUPPORTED': {
+      const [en, ko] = reason(MESH_REASONS, p.reason);
+      return pair(`This model is not meshed in this version: ${en}. The model itself is valid; you can keep editing and saving it.`,
+        `이 버전에서는 이 모델의 메시를 만들 수 없습니다: ${ko}. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
+    }
+    case 'CAD_PLANE_INVALID':
+      return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
+    case 'CAD_RANGE':
+      return pair(`A value is outside its bounds${where[0]}: lengths 0.00001–1,000,000 mm, angles (0, 360] for a revolve and (0, 180) for an angle constraint.`,
+        `값이 허용 범위를 벗어났습니다${where[1]}. 길이는 0.00001~1,000,000 mm, 회전 각도는 0 초과 360 이하, 각도 구속은 0 초과 180 미만입니다.`);
+    case 'CAD_ID_UNKNOWN':
+      return pair(`An entry refers to an ID that does not exist${where[0]}.`, `없는 ID를 참조합니다${where[1]}.`);
+    case 'CAD_VERSION_NEWER':
+      return pair('This CAD document was written by a newer Studio. Open it in a newer Studio.', '더 새로운 Studio에서 저장한 CAD 문서입니다. 새 Studio에서 여세요.', false);
+    default:
+      return null;
+  }
+}
+
+/** Show text {en, ko} in element: English in the page, Korean through the language switch. */
+export function cadText(element, text) {
+  element.textContent = text.en;
+  element.setAttribute('data-cad-ko', text.ko);
+  return element;
+}
