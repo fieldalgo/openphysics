@@ -98,3 +98,14 @@ Choose **New blank 3D model** in the model library or the 3D workspace. The new 
 **Push/pull face** is active after extrusion. Drag a cap to change its elevation, or drag a side to offset its sketch edge. The wire outline previews the edit. Release to apply it, or press Escape during the drag to cancel. Drag empty space to orbit and see the underside. Undo reverses one complete edit. **Sketch on XY** starts another solid, including at a different Z elevation. Enlarge **Domain** first if the new solid would extend beyond it.
 
 The generated solid is a polygon extrusion in the project file. Select **Mesh** to generate tetrahedra. For a steady heat study, pick an outer face, choose **Use for → Fixed temperature**, enter its temperature, and apply it before selecting **Run**.
+
+## Sketch on a face and cut a pocket (CAD version 5)
+
+Status: these steps need a Studio that reads CAD version 5 (the [version 5 contract](cad_document_v5.md) is being implemented). With a version 4 document, use the **Dimensioned sketch** card instead.
+
+1. In a version 5 CAD document, choose **New sketch**, plane `XY`, then **Sketch on plane**. The sketcher opens and says *sketch x → +X, sketch y → +Y, normal +Z*.
+2. With **Line**, draw the four sides of a rectangle. Start each side on the end of the last one, so that it snaps and writes a `coincident` constraint; keep each side close to horizontal or vertical so that it gets that constraint. Add an `origin` constraint on the first corner, then `length` 40 on the bottom and 20 on the right side. The diagnostics line reads *fully constrained*.
+3. Under the sketch, **Add feature** → `extrude`, operation `new`, depth 10. The solid has six faces and 8,000 mm³.
+4. Choose **Sketch on a face** and click the top face. Draw a 10 × 6 rectangle on it, fixed with two `coordinate` constraints at (15, 7) and two lengths. Add an `extrude` with operation `cut`, the plate's body, depth 4 and **Flip** on: a pocket of 240 mm³, so 7,760 mm³ remain.
+5. Turn on **Push/pull face** and drag the pocket floor down by 2 mm: the cut's depth becomes 6 and the volume 7,640 mm³. **Undo** takes it back in one step.
+6. Try a sketch on the plate's bottom face: the sketcher says that sketch y runs toward −Y, opposite to the first sketch, because the bottom face looks down.
