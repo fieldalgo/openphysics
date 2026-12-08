@@ -222,3 +222,80 @@ test('kernel and reference errors carry stable codes',{skip:!worker},async()=>{
  const mesh=replay(base,['--plc']);
  assert.equal(mesh.protocol,3);assert.deepEqual(mesh.unresolved_sources,[]);
 });
+
+// ---- Version 5 features and protocol 4 face tables (contract version 5, sections 7 and 9) ----
+
+/** A version 5 rectangle sketch `id` at (x, y) of size w × h, its lines prefixed by `p`. */
+function rect5(id,p,[x,y],[w,h]){
+ const pt=(n,xy)=>({id:p+n,xy});
+ return {op:'sketch',id,plane:'XY',points:[pt('a',[x,y]),pt('b',[x+w,y]),pt('c',[x+w,y+h]),pt('d',[x,y+h])],
+  lines:[['bottom','a','b'],['right','b','c'],['top','c','d'],['left','d','a']].map(([n,s,e])=>({id:p+n,start:p+s,end:p+e})),
+  arcs:[],circles:[],constraints:[]};
+}
+const doc5=commands=>({format:'openphysics-cad',version:5,name:'Part',unit:'mm',next_id:100,workplanes:[],commands,conditions:[]});
+const plate5=[rect5('sketch1','',[0,0],[20,10]),{op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:5,flip:false}];
+const Q='body3/extrude2/sketch1/';
+/** A protocol 4 face table entry. */
+const entry=(index,reference,sources)=>({index,reference,sources});
+
+test('v5: deleting a feature or changing its operation leaves its faces without a successor',async()=>{
+ const {changeRecord}=await load();
+ const boss=[...plate5,rect5('sketch4','e-',[20,0],[10,10]),
+  {op:'extrude',id:'extrude5',sketch:'sketch4',body:'body3',operation:'join',depth:5,flip:false}];
+ const cut=structuredClone(boss);cut[3].operation='cut';
+ const R='body3/extrude5/sketch4/';
+ const ended=['end','side/e-bottom','side/e-left','side/e-right','side/e-top','start'].map(x=>({from:[R+x],to:[]}));
+ assert.deepEqual(changeRecord(doc5(boss),doc5(cut)),ended);
+ assert.deepEqual(changeRecord(doc5(boss),doc5(plate5)),ended);
+ // A plate face is untouched by either edit.
+ assert.ok(!changeRecord(doc5(boss),doc5(cut)).some(i=>i.from.some(r=>r.startsWith(Q))));
+});
+
+test('v5: a boolean moves the tool body\'s faces one to one and removing it moves them back',async()=>{
+ const {changeRecord}=await load();
+ const two=[...plate5,rect5('sketch4','e-',[15,5],[10,10]),
+  {op:'extrude',id:'extrude5',sketch:'sketch4',body:'body6',operation:'new',depth:5,flip:false}];
+ const union=[...two,{op:'boolean',id:'boolean7',body:'body3',operation:'union',tools:['body6']}];
+ const record=changeRecord(doc5(two),doc5(union));
+ assert.equal(record.length,6);
+ for(const {from,to} of record){
+  assert.equal(from.length,1);assert.equal(to.length,1);
+  assert.ok(from[0].startsWith('body6/extrude5/sketch4/'));assert.equal(to[0],'body3'+from[0].slice(5));
+ }
+ assert.deepEqual(changeRecord(doc5(union),doc5(two)),record.map(({from,to})=>({from:to,to:from})));
+});
+
+test('v5: hole points that go and a through hole lose their walls and floors',async()=>{
+ const {changeRecord}=await load();
+ const sk={op:'sketch',id:'sketch4',plane:'XY',points:[{id:'p5',xy:[5,5]},{id:'p6',xy:[15,5]}],lines:[],arcs:[],circles:[],constraints:[]};
+ const blind=[...plate5,sk,{op:'hole',id:'hole7',sketch:'sketch4',body:'body3',diameter:2,depth:3}];
+ const one=structuredClone(blind);one[2].points.pop();
+ const H='body3/hole7/sketch4/';
+ assert.deepEqual(changeRecord(doc5(blind),doc5(one)),[{from:[H+'floor/p6'],to:[]},{from:[H+'wall/p6'],to:[]}]);
+ const through=structuredClone(blind);through[3].depth='through';
+ assert.deepEqual(changeRecord(doc5(blind),doc5(through)),[{from:[H+'floor/p5'],to:[]},{from:[H+'floor/p6'],to:[]}]);
+});
+
+test('v5: from the face tables, a merged face and split pieces are unnamed successors',async()=>{
+ const {changeRecord}=await load();
+ const joined=[...plate5,rect5('sketch4','e-',[20,0],[10,10]),
+  {op:'extrude',id:'extrude5',sketch:'sketch4',body:'body3',operation:'join',depth:5,flip:false}];
+ const plate=[{id:'body3',face_table:[entry(0,Q+'end',['extrude2/cap/end']),entry(1,Q+'side/top',['sketch1/line/top']),
+  entry(2,Q+'side/left',['sketch1/line/left']),entry(3,Q+'side/bottom',['sketch1/line/bottom']),
+  entry(4,Q+'side/right',['sketch1/line/right']),entry(5,Q+'start',['extrude2/cap/start'])]}];
+ // The kernel's history of the join (probe on SolidCraft 021f7159): caps and long sides merge.
+ const merged=[{id:'body3',face_table:[entry(0,null,['extrude2/cap/end','extrude5/cap/end']),
+  entry(1,null,['sketch1/line/top','sketch4/line/e-top']),entry(2,Q+'side/left',['sketch1/line/left']),
+  entry(3,null,['sketch1/line/bottom','sketch4/line/e-bottom']),entry(4,null,['extrude2/cap/start','extrude5/cap/start']),
+  entry(5,'body3/extrude5/sketch4/side/e-right',['sketch4/line/e-right'])]}];
+ assert.deepEqual(changeRecord(doc5(plate5),doc5(joined),{tables:{before:plate,after:merged}}),[
+  {from:[Q+'end'],to:['?body3#0']},{from:[Q+'side/bottom'],to:['?body3#3']},{from:[Q+'side/right'],to:[]},
+  {from:[Q+'side/top'],to:['?body3#1']},{from:[Q+'start'],to:['?body3#4']}]);
+ // A strip cut splits the start cap into two pieces of one source.
+ const strip=[...plate5,rect5('sketch4','s-',[8,-5],[4,20]),
+  {op:'extrude',id:'extrude5',sketch:'sketch4',body:'body3',operation:'cut',depth:2,flip:false}];
+ const pieces=[{id:'body3',face_table:[...plate[0].face_table.slice(0,5),entry(5,null,['extrude2/cap/start']),
+  entry(6,null,['extrude2/cap/start'])]}];
+ assert.deepEqual(changeRecord(doc5(plate5),doc5(strip),{beforeTable:plate,afterTable:{bodies:pieces}}),
+  [{from:[Q+'start'],to:['?body3#5','?body3#6']}]);
+});
