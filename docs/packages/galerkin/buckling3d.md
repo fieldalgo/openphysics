@@ -1,0 +1,93 @@
+# Linear buckling of 3D solids
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/buckling3d.md)
+
+`galerkin.buckling3d.solve_linear_buckling_3d` returns the lowest positive load
+factors λ of a supported solid under the prestress of given loads: the loads
+times λ make the linearized stiffness singular. The prestress σ₀ comes from the
+static solvers: `traction` (Pa, by face tag) and `body_force_density` (N/m³) go to
+`solve_elasticity_3d`; with a nodal `temperature` (K), `stress_free_temperature`
+(K) and `linear_expansion_coefficient` (1/K) the thermoelastic solver
+`solve_thermoelasticity_3d` is used, so a uniform temperature rise in a held
+bar gives λ as the critical rise in K. `youngs_modulus` (Pa) and
+`poisson_ratio` are scalars.
+
+Two sets of supports are kept apart. `prestress_displacement` maps
+`(node, component)` to metres for the static solve (default: the buckling
+supports); give it when the buckling supports would hold back the prestress,
+for example a column that must shorten freely under its end load.
+`prescribed_displacement` gives the buckling supports, which must all be zero.
+`mode_count` asks for that many factors.
+
+The result's `load_factor` holds the factors in ascending order,
+`buckling_displacement` the modes `(mode, node, 3)` scaled so that the largest
+component is +1, and `relative_residual` the residual of each pair in the
+pencil. All three are dimensionless.
+
+## Method
+
+The problem is (K + λ K_σ(σ₀)) φ = 0 with K_σ = ∫ ∇Nᵀ σ₀ ∇N dV applied to each
+displacement component. It is solved as (−K_σ) φ = θ K φ with θ = 1/λ, keeping
+the largest positive θ. On `Mesh3D` (linear tetrahedra) σ₀ is constant per
+element. On a straight-sided `QuadraticMesh3D` σ₀ is linear in each element and
+K_σ is integrated with a 14-point degree-5 rule with positive weights, exact for
+that integrand. Linear tetrahedra lock in bending: use the quadratic mesh for
+slender members.
+
+Small pencils (at most 96 free components) are solved densely. Larger ones use
+ARPACK for the largest algebraic θ with an iteration cap of 300; past it, the
+largest |θ| are taken in growing sets (up to 256) and a positive θ is accepted
+once it exceeds the smallest |θ| of its set.
+
+## Refusals
+
+- No load, or loads that give σ₀ = 0: "the prestress is zero: there is no
+  buckling load".
+- No positive θ found: "no positive load factor: the prestress does not
+  compress any mode (none among the N largest |1/load factor|, down to d)".
+  The refusal is about the searched range only: a positive factor λ > 1/d is
+  not excluded. Measured depths: a pinned steel column of L/b = 20 with
+  K_σ's sign flipped, N = 448, d = 9.9e-8 (λ > 1.0e7 not excluded); a
+  10 mm square column 0.2 m long with a fixed base in tension at 10 kPa,
+  N = 320, d = 4.6e-8; a 0.3 m × 6 m column with a fixed base in tension at 1 MPa,
+  N = 320, d = 1.1e-5 (λ > 9.3e4 not excluded). In that last case the fixed
+  base leaves compressive principal stresses near it (down to −0.18 MPa).
+- Nonzero buckling supports, temperature options without a temperature, fewer
+  positive factors than `mode_count`, and a relative residual above 1e-6.
+
+## Validation
+
+Steel, E = 200 GPa, ν = 0.3, α = 12e-6 1/K; criteria were fixed before the first
+run. Tests: `tests/galerkin/test_buckling3d*.py`.
+
+| Case | Reference | Result |
+|---|---|---|
+| Pinned square column, L/b = 20 and 40, P2, n = 1, 2, 4 cells across | Engesser shear-corrected Euler load | λ1, λ2 at n = 4 within −0.19 % and −0.05 %; order 3.5 to 3.6; tail ≤ 1.3e-5; centre-line mode within 6e-8 |
+| Clamped-free column, same meshes | Engesser | within +0.22 % and +0.12 %, tail ≤ 7.6e-5, mode within 7.4e-4; **order 2.1 to 2.2, below the required 3** |
+| Held bar, uniform rise of 1 K, L/b = 20 and 40 | π²b²/(12αL²) times the Engesser factor | −0.19 % and −0.05 %; order 3.6 |
+| Two P2 meshes (a column and a plate) | an independent scikit-fem 12.0.2 solution | six factors agree to 7.0e-14 to 5.0e-11 relative, each within 10× the summed renumbering floors |
+| Simply supported square plate, t/b = 0.02 and 0.05, m = 8, 16, 32 | Bryan's load reduced by a Mindlin estimate | one half wave each way; **−1.11 % and −2.94 % (bands 0.5 % and 1 %), order 2.75 and 2.21 (required 3)** |
+| σ₀ × 1.01, or σ₀ without its mean stress | the pinned column | seen: λ1 off by −1.2 % and +194 % |
+| Tension, K_σ with its sign flipped, in-plane shear | refusal or not | refused, refused, not refused (forced fallback within 1.2e-15 of the direct search) |
+
+## Limits
+
+- Plates: w = 0 on the four edge faces is a soft simple support in a solid
+  (the edges can rotate about their own line and slide in plane), and the
+  computed loads stay below the plate reference by 1.1 % and 2.9 % at m = 32.
+  The Mindlin reduction used in the criterion was twice the (1, 1)-mode
+  correction N_K/(1 + N_K/(2κGt)), which by itself puts the reference low by
+  about 0.2 % and 1.4 %. Holding the tangential displacement on the edge faces
+  as well (a hard simple support) gives, at m = 32, +0.03 % and −0.29 % from
+  Bryan's load with that correction, at order 3.4; with the soft support the
+  thinner plate is still −1.7 % from it at m = 64. These support comparisons
+  were measured once and are not tests.
+- Clamped-free columns converge at order 2.1 to 2.2 rather than 3, though the
+  n = 4 factors are within 0.25 % of Engesser. Up to n = 5 (measured once, not
+  a test) the order between successive meshes falls to 1.8 and the factor
+  settles about 0.21 % (L/b = 20) and 0.12 % (L/b = 40) above Engesser: the 3D
+  clamped face is not the beam's clamped end.
+- Linear buckling only: no imperfections, no post-buckling path, no follower
+  loads, and σ₀ from linear statics.
+- The refusal of a prestress without a positive factor covers the searched
+  range only (above).
