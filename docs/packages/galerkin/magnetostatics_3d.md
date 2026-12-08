@@ -275,6 +275,10 @@ Two registered fixes followed, each pre-registered with its own gates before cod
   and after one pass at most 2.7e-14, so no residual is accepted unprojected. Judged on every earlier
   mesh and on six meshes made only for the judged runs (H4).
 
+The stage-1 H2 meshes and the T1 toroid n = 24 did not meet criterion (c) as registered at the
+time; after the rounding floor both stay on the hx-pcg path (table below), so the tests that asserted
+those misses were not kept.
+
 | Case | Free edges | dB | dL linkage / energy | Iterations (corrections, AMG levels, Laplacian) | hx-pcg time, memory | direct time, memory | Verdict |
 |---|---|---|---|---|---|---|---|
 | H1 T1 toroid, all walls, n = 14 | 12,330 | 7.1e-14 | 1.9e-14 / 2.5e-14 | 48 (1, 3, 1,089) | 1.0 s, 0.12 GB | 0.6 s, 0.14 GB | met |
