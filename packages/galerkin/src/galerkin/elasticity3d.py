@@ -7,6 +7,9 @@ from types import MappingProxyType
 import numpy as np
 
 from . import _solid_elasticity3d
+from ._elasticity3d_live import live_leaves as _live_leaves
+from ._elasticity3d_live import solve_elasticity_3d_live as _solve_live
+from .mesh3d import Mesh3D
 from ._solid_section3d import measure_section
 from ._public import ResultSurface, refuse_text
 from .core.checks import real_array
@@ -136,7 +139,19 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     tangential stiffness in Pa/m. Their displacement difference sets the
     traction on each side, including constrained nodes. Other face pairs
     can share displacement exactly through bonded_interfaces.
+
+    On a Mesh3D without interfaces, youngs_modulus, poisson_ratio, body_force_density, the traction
+    values and the prescribed displacement values may be JAX or PyTorch values: the NumPy solve gives
+    the numbers and every check, and one more solve in that library carries the derivatives
+    (docs/packages/galerkin/differentiation.md). Elsewhere live values are refused (TypeError).
     """
+    if (isinstance(mesh, Mesh3D) and bonded_interfaces is None and interface_normal_stiffness is None
+            and interface_tangential_stiffness is None
+            and any(_live_leaves(value) for value in (youngs_modulus, poisson_ratio, prescribed_displacement,
+                                                       body_force_density, traction))):
+        return _solve_live(mesh, solve=solve_elasticity_3d, youngs_modulus=youngs_modulus,
+                           poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
+                           body_force_density=body_force_density, traction=traction)
     system = _solid_elasticity3d.equilibrium(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
