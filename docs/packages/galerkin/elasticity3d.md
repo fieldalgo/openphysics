@@ -16,6 +16,15 @@ and a `traction` mapping from exterior face tags to constant Cartesian vectors
 in Pa. Omitted loads are zero. Traction is the force per area applied to the
 body, so it can contribute to a support reaction on a prescribed component.
 
+A traction value may instead be a callable `field(points, outward_normals) -> (Q, 3)` in Pa, as in
+the 2D API: it is called once per tag with the (Q, 3) quadrature points of every face of the tag
+and the unit outward normals there (taken from the tetrahedron that owns each face, whatever the
+face winding), and must return finite real values of exactly that shape. On P1 and on
+straight-sided P2 (`QuadraticMesh3D`) faces the loads `sum N_i t` are integrated with Dunavant's
+12-point rule, exact for polynomials of degree 6 on a triangle: exact for a traction of degree up
+to 5 on P1 faces and up to 4 on P2 faces. Constant vectors keep their closed-form loads. Harmonic
+solves (`structural_harmonic3d`) take constant amplitudes only.
+
 The result gives nodal `displacement` in m and symmetric element `strain`
 and `stress` tensors with shape (T, 3, 3). Strain is total infinitesimal
 strain with physical shear components. Stress is in Pa with tension positive.

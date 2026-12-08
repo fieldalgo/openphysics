@@ -130,7 +130,12 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     where the Cartesian components are indexed 0, 1, 2. Each disconnected
     component must have all six rigid modes constrained. Body force density
     is a constant Cartesian vector in N/m^3. Traction maps exterior face
-    tags to constant Cartesian vectors in Pa. All quantities are SI numbers.
+    tags to constant Cartesian vectors in Pa or to callables
+    field(points (Q, 3), outward_normals (Q, 3)) -> (Q, 3) in Pa, called once
+    per tag and integrated with Dunavant's 12-point triangle rule, exact
+    for polynomials of degree 6: the load is exact for a traction that is a
+    polynomial of degree up to 5 on P1 faces and up to 4 on P2 faces. All
+    quantities are SI numbers.
     For linear, reversible springs on matching split triangular surfaces,
     map each ordered tag pair to both a positive normal and a positive
     tangential stiffness in Pa/m. Their displacement difference sets the
