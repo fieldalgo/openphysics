@@ -23,6 +23,8 @@ from .mesh3d import Mesh3D
 
 EDGE_TAILS = np.array([e[0] for e in TET_LOCAL_EDGES])
 EDGE_HEADS = np.array([e[1] for e in TET_LOCAL_EDGES])
+# The 6-point Gauss-Legendre rule of the wall line integrals (magnetostatics3d and its live path).
+EDGE_LINE_GAUSS = np.polynomial.legendre.leggauss(6)
 
 
 def face_edges(space: EdgeSpace3D, faces) -> np.ndarray:
