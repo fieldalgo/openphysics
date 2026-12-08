@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  98 cases are wired (95 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  All 100 cases are wired (97 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -32,7 +32,8 @@ It has 100 cases. Each case is either **wired** or **registered**:
   reader; the recompute path itself is track D's. Track B wired the sketch diagnostics G1–G5 and
   their save and reopen (V7), which replay their fixture in the worker, and the plates on `YZ`, `ZX`
   and explicit planes (P1–P4), rebuilt from a blank document with track A's steps, reopened and
-  converted mm → in → mm, each checked face by face. Track C wired the meshing
+  converted mm → in → mm, each checked face by face, and the refusals of a feature on an
+  under-constrained or redundant sketch (G6, G7) through track D's refusal path. Track C wired the meshing
   scope of the worker's `--plc` replay (M1, M2, M4 and M6), and, on top of track A's document steps,
   the feature refusals (R1–R7, R11, R13, R16, R17, R19, R20, P9b), the face tracking cases F1–F5 and
   F7–F12 (conditions carried through each edit by the change record of both replays), S18, G8, M3,
@@ -53,9 +54,10 @@ It has 100 cases. Each case is either **wired** or **registered**:
   runner skips them with that name. A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 18 cases are registered. The tracks
-  that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
-  sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
+  as a pass or a skip, and names the tracks it waits for. No case is registered now: the tracks
+  that implement stage 3 wired every case to their code: **A** (schema and feature list), **B**
+  (worker sketches and planes), **C** (worker features and face sources) and **D** (Studio
+  editing). A case added later starts as registered.
 
 [`test_cad_parametric_corpus.py`](../../../tests/simcase/test_cad_parametric_corpus.py) (pytest)
 checks the corpus itself: every expected value against the oracle, the bookkeeping and both pages.
@@ -414,7 +416,7 @@ python -m pytest -q tests/simcase/test_cad_parametric_corpus.py
 ```
 
 Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the worker, the
-wired cases that need it (S0, P1–P4, G1–G5, V7 and M0) are skipped.
+wired cases that need it (`needs_worker`) are skipped.
 
 ## Registration run
 
