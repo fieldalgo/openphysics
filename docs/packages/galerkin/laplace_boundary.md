@@ -837,3 +837,11 @@ than its own extent uses this module's wall-scaled boxes (`wall_labels`, at most
 measured accuracy against the volume references and limits:
 [panel electrostatics, grounded corner panels](panel_electrostatics.md#grounded-corner-panels).
 The other solvers here are unchanged.
+
+## Grounded-bottom bands
+
+`solve_grounded_rectangle_ground_bands` and `solve_grounded_corner_rectangle_ground_bands` return
+the edges result of the solver they extend, bit for bit, and the grounded bottom split at 1–64
+`ground_breaks` (m): each band's current Gram and signed current, from the solver's own cosine
+series of the bottom density integrated over the band in closed form. Contract and checks:
+[panel electrostatics, ground-plane bands](panel_electrostatics.md#ground-plane-bands).

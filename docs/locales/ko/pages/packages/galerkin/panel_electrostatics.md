@@ -24,6 +24,7 @@
 | `solve_grounded_rectangle` | 아래 벽 접지, 나머지 벽 법선 전속 0 | [`laplace_boundary`](laplace_boundary.md) |
 | `solve_grounded_rectangle_edges` | 위와 같고 직선 변 전류 포함 | `laplace_boundary`, [변 전류](#변-전류) |
 | `solve_grounded_corner_rectangle_edges` | 위와 같고 코너 멱 밀도, 세 단계 외삽(두 단계 선택 가능) | `laplace_boundary`, [아래 접지 코너 패널](#아래-접지-코너-패널) |
+| `solve_grounded_rectangle_ground_bands`, `solve_grounded_corner_rectangle_ground_bands` | 위 두 계산기에 아래 접지면을 x 구간으로 나눈 값 포함 | `laplace_boundary`, [접지면 구간](#접지면-구간) |
 | `solve_two_ground_rectangle` | 아래·위 접지, 좌우 벽 법선 전속 0 | [`laplace_two_ground`](two-ground.md) |
 | `solve_two_ground_rectangle_edges` | 위와 같고 직선 변 전류 포함 | [`laplace_two_ground`](two-ground-edges.md) |
 | `solve_two_ground_corner_rectangle_edges` | 위와 같고 코너 멱 밀도, 활성 도체 1–2개 | `laplace_two_ground` |
@@ -47,6 +48,7 @@
 | `ground_indices` | `grounds` | `solve_open_rectangle`, `solve_open_rectangle_edges`: 전위 0으로 묶는 도체의 `polygons` 인덱스. |
 | `signal_indices` | `signals` | `solve_two_ground_harmonic_corner_guard_edges`: 활성 도체 두 개의 순서 있는 인덱스. |
 | `signal_index` | `signal` | `solve_two_ground_harmonic_corner_single_active_edges`: 활성 도체의 인덱스. |
+| `ground_breaks` | 같음 | 접지면 구간 계산기 두 개: 아래 접지면을 나누는 x 위치(m) 1–64개, 엄격히 증가하고 (0, 너비) 안쪽. |
 
 `box_size`는 유한한 양수 두 개(시퀀스 또는 모양 (2,) 배열)여야 하며, 아니면
 `box_size`를 이름으로 든 `ValueError`가 난다. 내부 계산기의 거부 메시지도 공개 인자
@@ -54,12 +56,13 @@
 
 레지스트리에는 직사각형의 너비나 높이 하나를 뜻하는 이름이 없고, `box_size`는 한
 꼭짓점이 원점인 축 정렬 상자의 변 길이를 뜻하는 레지스트리 이름이다. 그래서 이름
-두 개를 새로 만들지 않고 `box_size`를 쓴다. `polygons`, 개수, 도체 인덱스는 이 모듈로
+두 개를 새로 만들지 않고 `box_size`를 쓴다. `polygons`, `ground_breaks`, 개수, 도체 인덱스는 이 모듈로
 범위를 한정한 구조명이다(`tests/_support/api_units_structural.json`).
 
 ## 결과
 
-여섯 결과 클래스 `RectangleBoundaryResult`, `RectangleBoundaryEdgesResult`,
+일곱 결과 클래스 `RectangleBoundaryResult`, `RectangleBoundaryEdgesResult`,
+`RectangleBoundaryGroundBandsResult`,
 `TwoGroundRectangleResult`, `TwoGroundRectangleEdgesResult`(양면 접지의 모든 변 전류
 계산기), `OpenRectangleResult`, `OpenRectangleEdgesResult`는 내부
 모듈의 고정 레코드를 그대로 다시 내보낸 것이며, 단위 스캔의 결과 클래스 목록에 있다.
@@ -290,11 +293,34 @@ Linux x86_64 컨테이너(4 CPU, Python 3.12, NumPy 2.5.4)에서 기본값(64, �
 **통과하지 못했다**: 시간 목표는 0.6배 이하, 메모리 한도는 1.5배였다. 남은 시간의 대부분(멱 패널 쌍,
 정확한 `math.fsum` 잔차 합)은 Python 수준 작업이라 스레드로 줄지 않는다.
 
+## 접지면 구간
+
+`solve_grounded_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)`와
+`solve_grounded_corner_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)`는
+`solve_grounded_rectangle_edges`, `solve_grounded_corner_rectangle_edges`의 인자와 기본값에
+`ground_breaks`를 더해 받고 `RectangleBoundaryGroundBandsResult`를 돌려준다.
+
+| 필드 | 뜻 |
+|---|---|
+| `edges` | 같은 인자의 변 전류 결과, 비트 단위로 같음 |
+| `band_starts`, `band_ends` | 각 구간의 x 범위(m), 왼쪽부터, [0, 너비]를 덮음 |
+| `band_current_gram` | (구간, n, n): 도체 i에 단위 전류일 때 구간 위 j_i j_j dx 적분, 1/m (`edges.whole.current_gram`의 아래 접지면 항목을 나눈 것) |
+| `band_current_integrals` | (구간, n): 구간 위 j_i 적분. 도체마다 구간 합은 −1 |
+| `band_partition_error`, `band_refinement_error` | 전체 아래 접지면 대비 구간 합 잔차, 계산기가 이미 비교하는 Fourier·구적 수준 사이의 구간 변화 |
+
+아래 접지면의 전류 밀도는 계산기 자신의 Neumann 코사인 급수(전체 아래 접지면 Gram을
+Parseval로 합하는 그 급수)이고, 구간마다 이를 닫힌 꼴로 적분하므로 근사가 더해지지 않으며
+구간 합은 반올림 범위에서 전체와 같다(1e-12로 검사). 구간마다 계산기가 이미 비교하는 성긴
+급수와의 차(구간 자체 척도의 1e-10), 대칭, 양의 준정부호를 검사하고, 코너 계산기는 각 수준의
+구간 값을 변 전류 결과와 같은 가중치로 묶는다. 실패하면 `ValueError`를 낸다. 구간 계산은
+마이크로스트립 기본 코너 풀이에 약 8–18 %를 더한다(Linux 측정). 체적 기준과의 정확도는
+openphysics-lab 연구 «ground-plane bands»(2026-12-08)를 보라. 여기에는 아직 적지 않는다.
+
 ## 검증
 
-`tests/galerkin/test_panel_electrostatics.py`는 빠른 계산기 아홉 개를 같은 입력으로
+`tests/galerkin/test_panel_electrostatics.py`는 빠른 계산기 열한 개를 같은 입력으로
 공개 함수와 내부 계산기에 각각 돌려, 결과의 모든 배열이 바이트 단위로 같아야 한다고
-검사한다. 열두 계산기 모두에 대해서는 내부 계산기가 호출자의 `polygons`, 너비, 높이,
+검사한다. 열네 계산기 모두에 대해서는 내부 계산기가 호출자의 `polygons`, 너비, 높이,
 개수를 같은 객체 그대로 받는지와 기본값이 같은지를 검사한다. 조화 코너 계산기 세
 개는 허용되는 가장 작은 크기에서도 각각 약 27초가 걸려 이 파일에서는 두 번 돌리지
 않는다. 위에 링크한 각자의 시험이 이를 돌린다. 물리 검증은 내부 계산기의 것이며
