@@ -165,8 +165,6 @@ pub struct Region {
 pub struct Solved {
     pub id: String,
     pub diagnostics: Diagnostics,
-    /// The largest constraint residual after the solve.
-    pub residual: f64,
     /// Point ID → solved position (mm), in document order.
     pub points: Vec<(String, Vec2)>,
     /// Curve ID → solved curve and whether it is construction geometry, in document order.
@@ -566,7 +564,6 @@ pub fn solve_sketch(input: &Input, scale: f64, path: &str) -> Result<Solved, Err
     Ok(Solved {
         id: input.id.clone(),
         diagnostics,
-        residual: report.max_residual,
         points,
         curves,
         vertex,
