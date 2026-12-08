@@ -20,6 +20,8 @@
 // record: it is never a reference, never a candidate and never takes a condition, so a condition
 // on its parent becomes unresolved (`split` or `merge`) with no candidates.
 
+import {applyChangeRecord} from './workspace-cad-selection.mjs';
+
 const commandsOf=doc=>Array.isArray(doc?.commands)?doc.commands:[];
 const sketchById=(doc,id)=>commandsOf(doc).find(c=>c.op==='sketch'&&c.id===id);
 const FEATURES=new Set(['extrude','revolve','hole']);
@@ -255,4 +257,35 @@ export function changeRecord(before,after,{beforeTable=null,afterTable=null,tabl
  const old=tableFaces(tables?.before??beforeTable),now=tableFaces(tables?.after??afterTable);
  if(old&&now)items.push(...sourceItems(before,old,now,gone));
  return complete(items);
+}
+
+/** The references of a protocol 4 reply's faces. */
+const referencesOf=reply=>new Set((tableFaces(reply)||[]).map(f=>f.reference).filter(Boolean));
+
+/**
+ * The document after an edit with the conditions of `before` transferred (contract version 5
+ * section 9: every editing operation computes its change record and applies the transfer rule in
+ * the same step). `beforeReply` is the worker's reply for `before` (or null when it had no solid),
+ * `afterReply` the reply for `after` replayed without conditions, since a condition may still name
+ * a face the edit removed. The one path is changeRecord → applyChangeRecord.
+ */
+export function transferRecorded(before,beforeReply,after,afterReply){
+ const record=changeRecord(before,after,beforeReply&&afterReply?{tables:{before:beforeReply,after:afterReply}}:{});
+ const live=referencesOf(afterReply);
+ return applyChangeRecord(before,after,record,{exists:ref=>live.has(ref)});
+}
+
+/**
+ * transferRecorded with the replay done here: `request(doc)` returns (or resolves to) the worker's
+ * reply for a document. Resolves to {ok: true, doc, reply} with `reply` the replay of `after`
+ * without conditions, or, when that replay is refused, to the refusal {ok: false, refused, code,
+ * path, params}: the edit is refused and nothing else changes.
+ */
+export async function transferThroughEdit(before,beforeReply,after,request){
+ const afterReply=await request({...after,conditions:[]});
+ if(!afterReply?.ok){
+  const {refused=null,code=null,path=null,params=null}=afterReply||{};
+  return {ok:false,refused,code,path,params};
+ }
+ return {ok:true,doc:transferRecorded(before,beforeReply,after,afterReply),reply:afterReply};
 }
