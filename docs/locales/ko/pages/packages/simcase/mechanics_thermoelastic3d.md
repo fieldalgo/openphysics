@@ -322,7 +322,7 @@ solve failed: heat solve failed the normalized heat balance tolerance"(카드에
 |---|---|
 | `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | `thermal.steady3d`와 같음([다른 이름과 모서리를 공유하는 이름](thermal_steady3d.md#고정-온도-이름별-열률)) |
 | `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | 열유속 면과 대류 면으로 물체 밖으로 나가는 W |
-| `heat_rate_imbalance`, `relative_conservation_residual` | 열유속과 대류를 넣은 열 수지 |
+| `heat_rate_imbalance`, `relative_conservation_residual` | 열유속과 대류를 넣은 열 수지(잔차는 큰 메시에서 1e-10을 넘을 수 있음: [반올림 바닥](../galerkin/thermal3d.md)) |
 | `thermal_prescribed_nodes`, `prescribed_dofs` | 고정 온도로 잡은 절점 수(`thermal_prescribed_node_ids`), 고체에 잡은 (절점, 성분) 쌍의 수(`prescribed_node_ids`, `prescribed_components`) |
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | 가장 큰 절점 \|u\|(m), 그 절점(같으면 첫 번째), 그 위치(m) |
 | `maximum_von_mises_stress_by_region` | 영역마다 사면체별 von Mises 응력의 최댓값(Pa) |

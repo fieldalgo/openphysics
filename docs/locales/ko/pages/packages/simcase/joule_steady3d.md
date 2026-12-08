@@ -123,7 +123,7 @@ and nothing is heated.`). 두 Joule 3D 종류가 똑같이 받으므로 0을 지
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
 | `generated_heat_rate` | W | 열 풀이가 받은 노드 Joule 하중 |
 | `outward_reaction_heat_rate`, `outward_convective_heat_rate`, `applied_heat_rate` | W | 고정 온도로 나감, 대류로 나감, `inward_heat_flux`로 들어옴 |
-| `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | 반력 + 대류 − 인가; 그것에서 `generated_heat_rate`를 뺀 값; galerkin의 정규화한 수지 |
+| `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | 반력 + 대류 − 인가; 그것에서 `generated_heat_rate`를 뺀 값; galerkin의 정규화한 수지(큰 메시에서는 1e-10을 넘을 수 있음: [반올림 바닥](../galerkin/thermal3d.md)) |
 | `reaction_heat_rate_by_boundary` | W | `prescribed_temperature` 이름마다, [`thermal.steady3d`](thermal_steady3d.md#고정-온도-이름별-열률)와 같음(같은 규칙, 그곳에서 잼) |
 | `minimum_temperature`, `maximum_temperature`, `minimum_electric_potential`, `maximum_electric_potential` | K, V | 노드에 걸친 극값 |
 
