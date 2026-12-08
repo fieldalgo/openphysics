@@ -128,7 +128,9 @@ may have larger cancellation than the internally shifted solve.
 The infinity-norm free residual must be <=1e-10 of
 `max(norm(abs(A)@abs(increment)+abs(shifted_rhs), inf), tiny)`.
 Each component's heat imbalance must be <=1e-10 of the sum of absolute
-volumetric/reaction/prescribed/convective rates (or tiny). Nonfinite assembly,
+volumetric/reaction/prescribed/convective rates (or tiny) plus 4 eps times the component's sum of the
+nodal residual scales `abs(K+H)*abs(increment)+abs(shifted_rhs)`, the rounding floor of the sum
+([steady 2D heat](thermal_steady2d.md)). Nonfinite assembly,
 solution or quality failure raises `ValueError`. These checks do not estimate
 FEM discretization error. Element gradients are not an H(div) flux recovery;
 raw pointwise boundary gradients need not equal the weak Robin trace exactly.

@@ -97,7 +97,8 @@ frozen 결과 `TemperatureJouleHeatResult`의 `coupled`는 기존 전기/열 결
 `inward_electric_power_per_depth`·`joule_power_per_depth`·`outward_heat_rate_per_depth` W/m와
 수지 오차 `electric_power_imbalance_per_depth`·`heat_rate_imbalance_per_depth` W/m가
 담긴다(simcase의 반복 열 이름과 같다).
-기존 해석기의 1e-10 정규화 잔차·성분별 보존·전력/열 수지 기준은 그대로 유지한다.
+기존 해석기의 1e-10 정규화 잔차·성분별 보존·전력/열 수지 기준은 그대로 유지한다(열수지는 합 자체의 반올림 바닥 포함,
+[정상 2D 열](thermal_steady2d.md)).
 온도 사본은 읽기 전용이다. 단위 깊이 W/m에 깊이 m를 곱하면 W다.
 
 ### 오류

@@ -158,6 +158,7 @@ tetrahedra, volume), the materials, the prescribed temperatures, `reaction_heat_
 `generated_heat_rate`, `outward_reaction_heat_rate`, `heat_rate_imbalance`,
 `relative_conservation_residual`, the temperature and conductivity extremes, and the mesh
 counts and tags. Rates are totals in W, under the plain names (there is no depth).
+An accepted run's `relative_conservation_residual` can exceed 1e-10 on a large mesh: the heat balance also allows the rounding floor of its own sum ([steady 3D heat](../galerkin/thermal3d.md)); the exact solution of a 3D rod of 8000 cells has 7.18e-10 and would be accepted up to 2.85e-8.
 
 `fields.npz` holds:
 
