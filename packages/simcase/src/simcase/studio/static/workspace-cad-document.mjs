@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-import {allocateIds,conditionItems,withConditionItems,CAD_DOCUMENT_VERSION,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
+import {allocateIds,conditionItems,withConditionItems,CAD_DOCUMENT_VERSION,CAD_LENGTH_KINDS,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
 import {changeRecord} from './workspace-cad-changes.mjs';
 import {applyChangeRecord,CadRefusal} from './workspace-cad-selection.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
@@ -68,9 +68,11 @@ export function editCad(doc,dimensions,depth){
 }
 
 /**
- * The same geometry in another length unit (contract section 3): every stored length (sketch
- * coordinates, length constraints, extrusion depths, workplane origins) is multiplied by the exact
- * ratio of the unit factors. Directions, temperatures, IDs and references do not change.
+ * The same geometry in another length unit (contract section 3 of versions 4 and 5): every stored
+ * length is multiplied by the exact ratio of the unit factors. These are sketch coordinates,
+ * circle radii, the values of length, coordinate, distance, radius and diameter constraints,
+ * extrusion depths, hole diameters and depths, and workplane origins and offsets. Angles (angle
+ * constraints, revolves), directions, temperatures, IDs and references do not change.
  */
 export function changeCadUnit(doc,unit){
  if(!Object.hasOwn(CAD_UNITS,unit))throw new CadDocumentError('CAD_UNIT','/unit');
@@ -79,12 +81,17 @@ export function changeCadUnit(doc,unit){
  // one rounding when the ratio is a power of ten or 25.4 itself, two otherwise; JSON keeps at most 17 digits
  const convert=v=>from>to?v*(from/to):v/(to/from);
  const next=structuredClone(doc);next.unit=unit;
- for(const w of next.workplanes)w.origin=w.origin.map(convert);
+ for(const w of next.workplanes){
+  if(w.origin)w.origin=w.origin.map(convert);
+  if(typeof w.offset==='number')w.offset=convert(w.offset);
+ }
  for(const c of next.commands){
   if(c.op==='sketch'){
    for(const p of c.points)p.xy=p.xy.map(convert);
-   for(const r of c.constraints)if(r.kind==='length')r.value=convert(r.value);
+   for(const o of c.circles??[])o.r=convert(o.r);
+   for(const r of c.constraints)if(CAD_LENGTH_KINDS.includes(r.kind)||r.kind==='coordinate')r.value=convert(r.value);
   }else if(c.op==='extrude')c.depth=convert(c.depth);
+  else if(c.op==='hole'){c.diameter=convert(c.diameter);if(typeof c.depth==='number')c.depth=convert(c.depth);}
  }
  return next;
 }

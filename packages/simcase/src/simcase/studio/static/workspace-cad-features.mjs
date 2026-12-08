@@ -1,0 +1,140 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// The document side of the feature tree (docs/packages/simcase/cad_document_v5.md section 9):
+// add a sketch or a feature, edit a feature's parameters, move a command and delete a feature with
+// its sketch. Each operation maps one valid version 5 document to another and leaves its input
+// unchanged, or throws a CadDocumentError with a code, a JSON pointer and, where the contract names
+// them, params. The replay, the change record and the history are composed by the caller, as for
+// dimension edits.
+import {allocateIds,validateCadDocument,referenceFeature,CadDocumentError} from './workspace-cad-schema.mjs';
+
+/** ID prefixes of the commands (contract sections 2 and 6 of versions 4 and 5). */
+export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split'});
+/** The parameters that editing a feature may change, by command (section 9). */
+export const CAD_FEATURE_PARAMETERS=Object.freeze({
+ extrude:Object.freeze(['depth','flip','operation','body']),
+ revolve:Object.freeze(['angle','flip','operation','axis','body']),
+ hole:Object.freeze(['diameter','depth','body']),
+ boolean:Object.freeze(['operation','tools','body'])});
+
+const createsBody=c=>(c.op==='extrude'||c.op==='revolve')&&c.operation==='new';
+const isFeature=c=>Object.hasOwn(CAD_FEATURE_PARAMETERS,c.op);
+
+function find(doc,id){
+ const index=doc.commands.findIndex(c=>c.id===id);
+ if(index<0)throw new CadDocumentError('CAD_ID_UNKNOWN','',`No CAD command ${JSON.stringify(id)}.`,{command:id});
+ return index;
+}
+
+/** Append commands as they are and check the result; a refusal points into the new document. */
+export function addCommands(doc,commands){
+ return validateCadDocument({...doc,commands:[...doc.commands,...structuredClone(commands)]});
+}
+
+/**
+ * Append a sketch (section 5). Its ID comes from next_id; so do the IDs of points, curves and
+ * constraints given without one (prefixes p, l, arc, circle, k), in that order. With `on_face`, a
+ * face-attached workplane (offset default 0) is made first and the sketch lies on it.
+ * Returns {doc, id, workplane?}.
+ */
+export function addSketch(doc,{plane='XY',on_face,offset=0,points=[],lines=[],arcs=[],circles=[],constraints=[]}={}){
+ let next={...doc},workplane;
+ const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
+ if(on_face!==undefined){workplane=take('wp');next.workplanes=[...next.workplanes,{id:workplane,on_face,offset}];plane=workplane;}
+ const id=take('sketch');
+ const named=(list,prefix)=>list.map(x=>x.id===undefined?{id:take(prefix),...structuredClone(x)}:structuredClone(x));
+ const sketch={op:'sketch',id,plane,points:named(points,'p'),lines:named(lines,'l'),arcs:named(arcs,'arc'),
+  circles:named(circles,'circle'),constraints:named(constraints,'k')};
+ const out=validateCadDocument({...next,commands:[...next.commands,sketch]});
+ return workplane===undefined?{doc:out,id}:{doc:out,id,workplane};
+}
+
+/**
+ * Append a feature (section 6). Its ID comes from next_id with the prefix of its `op`, and so does
+ * the body of an extrusion or revolve with operation new that names none, and the two children of
+ * a side split that names none (as the side split of version 4 does). An extrusion or revolve
+ * without `operation` or `flip` is new and not flipped. Keys are written in the order of section 1.
+ * Returns {doc, id}.
+ */
+export function addFeature(doc,feature){
+ if(!isFeature(feature)&&feature?.op!=='split_side')
+  throw new CadDocumentError('CAD_SCHEMA','',`Unknown CAD feature ${JSON.stringify(feature?.op)}.`);
+ const f=structuredClone(feature);
+ if(f.op==='extrude'||f.op==='revolve'){f.operation??='new';f.flip??=false;}
+ let next={...doc};
+ const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
+ const id=f.id??take(CAD_COMMAND_PREFIXES[f.op]);
+ if(createsBody(f)&&f.body===undefined)f.body=take('body');
+ if(f.op==='split_side'&&f.children===undefined)f.children=[take('part'),take('part')];
+ const order={extrude:['sketch','body','operation','depth','flip'],revolve:['sketch','body','operation','axis','angle','flip'],
+  hole:['sketch','body','diameter','depth'],boolean:['body','operation','tools'],split_side:['line','children']}[f.op];
+ const command={op:f.op,id};
+ for(const key of order)if(Object.hasOwn(f,key))command[key]=f[key];
+ for(const key of Object.keys(f))if(!Object.hasOwn(command,key))command[key]=f[key];  // refused by the reader
+ return {doc:validateCadDocument({...next,commands:[...next.commands,command]}),id};
+}
+
+/**
+ * Change parameters of a feature (section 9): `set` maps a parameter of CAD_FEATURE_PARAMETERS to
+ * its new value. Any other key is CAD_SCHEMA at its path.
+ */
+export function editFeature(doc,id,set){
+ const index=find(doc,id),command=doc.commands[index],path='/commands/'+index;
+ if(!isFeature(command))throw new CadDocumentError('CAD_SCHEMA',path,`${id} has no parameters to edit.`);
+ for(const key of Object.keys(set))
+  if(!CAD_FEATURE_PARAMETERS[command.op].includes(key))throw new CadDocumentError('CAD_SCHEMA',`${path}/${key}`,`A ${command.op} has no parameter ${JSON.stringify(key)}.`);
+ const commands=[...doc.commands];
+ commands[index]={...command,...structuredClone(set)};
+ return validateCadDocument({...doc,commands});
+}
+
+/**
+ * Move a command to position `to` of the resulting list (section 9). A command that would come
+ * before an entity it refers to, or after the boolean that consumed a body it names, is refused by
+ * the reader with CAD_FEATURE_ORDER at the path of the first such command.
+ */
+export function moveFeature(doc,id,to){
+ const from=find(doc,id);
+ if(!Number.isSafeInteger(to)||to<0||to>=doc.commands.length)
+  throw new CadDocumentError('CAD_RANGE','/commands/'+from,`Position ${to} is outside the feature list.`);
+ if(to===from)return doc;
+ const commands=[...doc.commands],[command]=commands.splice(from,1);
+ commands.splice(to,0,command);
+ return validateCadDocument({...doc,commands});
+}
+
+/**
+ * The direct referrers of a command (section 9): the workplanes and then the commands, in document
+ * order, that name the command, its sketch or an entity of that sketch, the body it creates, or a
+ * face reference whose feature part is the command. The command and its own sketch are left out.
+ */
+export function featureDependents(doc,id){
+ const index=find(doc,id),command=doc.commands[index];
+ const sketch=command.op==='sketch'?command:doc.commands.find(c=>c.op==='sketch'&&c.id===command.sketch);
+ const gone=new Set([command.id]);
+ if(sketch){gone.add(sketch.id);for(const key of ['points','lines','arcs','circles','constraints'])for(const x of sketch[key])gone.add(x.id);}
+ if(createsBody(command))gone.add(command.body);
+ const out=[];
+ for(const w of doc.workplanes)if(w.on_face!==undefined&&referenceFeature(w.on_face)===command.id)out.push(w.id);
+ for(const c of doc.commands){
+  if(c===command||c===sketch)continue;
+  const names=[c.sketch,c.line,c.plane,...(c.op==='boolean'?[c.body,...c.tools]:[]),...(c.op==='sketch'||createsBody(c)?[]:[c.body])];
+  if(names.some(n=>n!==undefined&&gone.has(n)))out.push(c.id);
+ }
+ return out;
+}
+
+/**
+ * Delete a command and the sketch it uses (section 9). A command that a later command or a
+ * workplane refers to is refused with CAD_FEATURE_IN_USE at its path, with params.dependents the
+ * direct referrers (featureDependents); the user deletes from the end of the chain. Deleting a
+ * sketch on its own is deleting it alone; a feature that uses it is its dependent.
+ */
+export function deleteFeature(doc,id){
+ const index=find(doc,id),command=doc.commands[index],dependents=featureDependents(doc,id);
+ if(dependents.length)throw new CadDocumentError('CAD_FEATURE_IN_USE','/commands/'+index,
+  `${id} is still used by ${dependents.join(', ')}. Delete ${dependents.length>1?'them':'it'} first.`,{dependents});
+ const removed=new Set([command.id]);
+ if(command.op!=='sketch'&&command.sketch!==undefined)removed.add(command.sketch);
+ return validateCadDocument({...doc,commands:doc.commands.filter(c=>!removed.has(c.id))});
+}
