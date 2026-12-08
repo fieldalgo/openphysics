@@ -37,14 +37,25 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
 - **Result.** `Stokes3DResult` holds the velocity at the vertices and edge midpoints and the pressure at the
   vertices. It also gives the outward `volumetric_flow_rate` per face tag, the `wall_shear_stress` (the
   tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W.
-- **Solver.** A sparse LU of the saddle-point system (COLAMD ordering, two refinement steps).
+- **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system (COLAMD ordering, two
+  refinement steps). `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
+  - The preconditioner is `diag(P_v, P_p)`. `P_v` is an incomplete `L D L^T` of the viscosity-weighted scalar P2
+    stiffness, one per velocity component (from SuperLU's incomplete LU with a symmetric ordering, drop tolerance
+    1e-4, fill factor 10, using only `L` and the diagonal of `U`). `P_p` is the lumped P1 pressure mass divided by
+    the viscosity.
+  - MINRES stops on the preconditioned residual, so the result is checked on the true residual: it is accepted when
+    `||b - K x||_2 <= 10 relative_tolerance ||b||_2`. Otherwise MINRES restarts from its last iterate with a
+    smaller tolerance, `rtol <- max(rtol (10 relative_tolerance / r) / 10, eps)`, until 5,000 iterations in total.
+  - An enclosed flow runs on the singular system (no multiplier) and the pressure is shifted to zero mean.
 
 Refusals:
 - an element order other than 2: equal-order P1–P1 fails the discrete inf-sup condition;
 - a tetrahedron whose four vertices all carry a fully prescribed velocity, a local loss of inf-sup stability
   (box meshes have them along wall corners; split them, see Validation);
 - a non-zero net flux with the velocity prescribed on the whole boundary;
-- more than 300,000 unknowns;
+- more than 300,000 unknowns with the direct solve, or 3,000,000 with MINRES;
+- a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
+  `relative_tolerance` outside (0, 1);
 - a disconnected mesh, non-exterior or empty tags, a tag with every component `None`;
 - a non-positive viscosity, and text for a quantity (TypeError).
 
@@ -54,12 +65,26 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
 ## Limits
 
 - Stokes only: no inertia (Navier–Stokes), transients, curved P2 geometry, slip on faces that are not
-  axis-aligned, periodic boundaries or iterative solvers.
+  axis-aligned or periodic boundaries.
 - **Memory of the direct solve.**
   - Measured on the manufactured case at n = 16 (115,700 unknowns): 617 s and a peak of 8.7 GB.
   - The square duct at n = 16 (about 2.2e5 unknowns) exceeded a 15 GB limit.
   - The 300,000-unknown refusal was set without a memory measurement. Larger 3D Stokes systems can run out of
     memory on a 15 GB machine before the refusal applies.
+- **MINRES.**
+  - The iteration count depends on the BLAS thread count: D2 at n = 8 with an identity preconditioner takes 4,298
+    iterations on one thread and 4,285 on four. The solution agrees with the direct solve either way.
+  - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least
+    2 times, **not met**).
+  - The count grows faster than predicted under refinement: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16
+    (registered: n = 16 at most 3 times n = 4, **not met**). A likely cause is the fixed drop tolerance, which
+    leaves the incomplete factor weaker on finer meshes; this is a diagnosis only, and no change was made.
+  - The pressure agrees less closely than the velocity: 2.6e-7 of its scale for D2 at n = 16 and 1.3e-7 at n = 8,
+    inside the 1e-6 bound but above the predicted 1e-8.
+  - The condition estimate `kappa_1` in the agreement gate comes from scipy's randomized `onenormest`; unseeded it
+    varied by up to about 18 percent between runs. The tests seed it; the gate margins are large either way.
+  - Memory: the square duct at n = 16 (224,964 unknowns), beyond 15 GB with the direct solve, takes 1.3 GB and
+    826 s with MINRES on one thread.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
   `|u| h^2` (duct, n = 4).
 
@@ -101,5 +126,48 @@ Relative errors and observed orders (finest pair 8 → 16; gates ≥ 2.8, ≥ 1.
   the same meshes, data and quadrature (`tests/galerkin/reference_values/scikit-fem/stokes3d_taylor_hood.json`),
   agrees to 4.9e-15 (duct), 6.0e-15 (manufactured) and 3.3e-15 (extruded). The threshold is 1e-10, fixed before
   the values from both sides' rounding floors (≤ 4.5e-15). The mesh hashes are checked first.
-- **Test runtime.** The default run takes about 2.5 minutes. The n = 16 levels are in the slow job: about 10
+### Iterative solver (MINRES)
+
+The cases and gates were registered before the code; the incomplete `L D L^T` replaced the registered
+(nonsymmetric) incomplete LU before any result. Gates per case, with `relative_tolerance = 1e-10`:
+- the 1-norm relative difference to the direct solve is at most `10 kappa_1 r_rel` and at most 1e-6, where
+  `r_rel` is the 1-norm relative residual and `kappa_1` the 1-norm condition estimate (seeded `onenormest`);
+- the velocity and pressure max differences are at most 1e-6 of their scales, and the true residual is at most
+  `10 relative_tolerance`;
+- an enclosed flow's pressure mean is at most 1e-12 of `max |p|`.
+
+**The restart rule was set after a result.** The registered method called MINRES once. In the first smoke run it
+stopped on the preconditioned residual with a true residual of 7.9e-9 on the extruded case E1, above the 1e-9
+acceptance, so **the registered method does not meet the gates on E1**. The restart rule was then registered as an
+amendment and judged on five new cases, never solved before, with their mesh hashes recorded first:
+
+| Case | Iterations | True residual | Difference (1-norm) | Pressure max difference |
+|---|---|---|---|---|
+| N1 duct b = 0.75, n = 4 | 129 | 5.7e-11 | 4.4e-10 | 2.0e-9 |
+| N1 duct b = 0.75, n = 8 | 163 | 6.5e-11 | 2.8e-10 | 5.8e-9 |
+| N2 manufactured, mu = (1, 10), n = 4 | 127 | 5.0e-11 | 4.7e-9 | 1.3e-8 |
+| N2 manufactured, mu = (1, 10), n = 8 | 167 | 4.5e-11 | 4.9e-9 | 7.6e-8 |
+| N3 enclosed cube, lid along y, mu = 2, n = 6 | 106 | 2.6e-11 | 1.7e-9 | 1.9e-9 |
+
+All five meet the gates; the N3 pressure mean is 7.0e-19. The run was repeated in fresh processes on one BLAS
+thread with identical results, and reproduced independently.
+
+- **Earlier cases (reported, not counted).** D1 (b = 1, 0.5), D2 (mu = 1 and (1, 3)) at n = 4, 8, E1 and an
+  enclosed lid cavity were solved with the restart rule after it was chosen. Differences are at most 6.2e-9, the
+  largest pressure difference is 1.3e-7 (D2, n = 8; predicted about 1e-8), and iterations are 86 to 207.
+- **Injection checks.** An identity preconditioner raises the D2 n = 8 count from 145 to 4,298 (gate: at least 5
+  times, met). Scaling the pressure block by 100 raises it to 230 (1.59 times; gate: at least 2 times, **not met**;
+  kept as a failing assertion in a separate commit outside the batch).
+- **Preconditioner checks.** With no dropping the factor reproduces an SPD matrix to 1e-12; it is symmetric to
+  1e-14 and positive definite on the real stiffness; a non-positive pivot or unequal row and column orderings are
+  refused.
+- **n = 16 (slow job; restart rule, so reported, not counted).**
+  - D2, mu = 1 (115,700 unknowns): difference 2.2e-9, pressure 2.6e-7 (predicted about 1e-8), 590 iterations.
+  - Square duct by MINRES: orders 2.86, 1.84 and 2.44 (8 → 16; gates 2.8, 1.8, 1.8), flow rate −2.8e-5
+    (predicted −3e-5; gate 1e-4), 729 iterations, peak memory 1.3 GB (gate 4 GB).
+  - Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**; kept
+    as a failing assertion in a separate commit outside the batch).
+
+- **Test runtime.** The default run takes about 2.5 minutes, and the MINRES tests about 3.5 minutes more. The MINRES slow
+  tests take about 45 minutes on one thread. The n = 16 levels are in the slow job: about 10
   minutes and 9 GB each.
