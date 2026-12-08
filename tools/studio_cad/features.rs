@@ -9,11 +9,9 @@
 //! its path.
 use super::{Error, FixedTemperature, PROTOCOL, faces, length, register, require};
 use crate::document::{Operation, Unresolved, check};
-use crate::sketch::{Sketcher, Solved};
-use kernel::api::{
-    OpKind,
-    record::{Plane, Seg2},
-};
+use crate::planes::FaceLookup;
+use crate::sketch::{Curve, Sketches};
+use kernel::api::{OpKind, record::Seg2};
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 use std::collections::{HashMap, HashSet};
@@ -21,8 +19,8 @@ use std::collections::{HashMap, HashSet};
 /// The feature state that the command loop builds.
 #[derive(Default)]
 pub struct Features {
-    /// (feature ID, body ID, depth in mm) of the one extrusion.
-    extrusion: Option<(String, String, f64)>,
+    /// (feature ID, body ID, depth in mm, sketch ID, command index) of the one extrusion.
+    extrusion: Option<(String, String, f64, String, usize)>,
     /// The two children of each split sketch line.
     splits: HashMap<String, [String; 2]>,
 }
@@ -41,16 +39,24 @@ impl Features {
         self.extrusion.is_some()
     }
 
+    /// Whether a face reference resolves in the model built so far, and what made it. This
+    /// worker builds its one extrusion after the command loop, so no face exists while a
+    /// sketch is placed: a plane on a face is unresolved.
+    pub fn lookup(&self, _reference: &str) -> FaceLookup {
+        FaceLookup::Unresolved
+    }
+
     /// A `split_side` command: one extruded sketch line in two halves.
     pub fn split_side(
         &mut self,
         ids: &mut HashSet<String>,
-        sketch: &Sketcher,
+        sketches: &Sketches,
         line: String,
         children: [String; 2],
     ) -> Result<(), Error> {
+        let extruded = self.extrusion.as_ref().and_then(|e| sketches.get(&e.3));
         require(
-            self.extrusion.is_some() && sketch.lines.iter().any(|(id, _, _)| *id == line),
+            extruded.is_some_and(|e| matches!(e.solved.curve(&line), Some(Curve::Line { .. }))),
             "Select an original extruded side",
         )?;
         for id in &children {
@@ -67,7 +73,7 @@ impl Features {
     pub fn extrude(
         &mut self,
         ids: &mut HashSet<String>,
-        sketch_id: Option<&String>,
+        sketches: &Sketches,
         index: usize,
         id: String,
         sketch: String,
@@ -93,12 +99,12 @@ impl Features {
             return Err(unsupported(format!("/commands/{index}"), "a second feature"));
         }
         require(
-            sketch_id == Some(&sketch),
-            "Expected one extrusion of the preceding sketch",
+            sketches.get(&sketch).is_some(),
+            "Expected one extrusion of a preceding sketch",
         )?;
         register(ids, &id)?;
         register(ids, &body)?;
-        self.extrusion = Some((id, body, length(depth, scale)?));
+        self.extrusion = Some((id, body, length(depth, scale)?, sketch, index));
         Ok(())
     }
 
@@ -106,31 +112,47 @@ impl Features {
     /// planar boundary for meshing.
     pub fn build(
         self,
-        sketch: Sketcher,
-        solved: Solved,
+        sketches: &Sketches,
         conditions: &[FixedTemperature],
         pending: Vec<(usize, usize, &Unresolved)>,
         for_mesh: bool,
     ) -> Result<Value, Error> {
-        let (feature, body_id, depth) = self.extrusion.ok_or("Missing extrusion")?;
+        let (feature, body_id, depth, sketch_id, index) =
+            self.extrusion.ok_or("Missing extrusion")?;
         let splits = self.splits;
-        let sk = &sketch.sk;
-        let profile = &solved.profiles.profiles[0];
+        let entry = sketches.get(&sketch_id).ok_or("Missing sketch")?;
+        let regions = entry.profile(&format!("/commands/{index}"))?;
+        // Temporary guard: faces.rs names the faces of one straight-edged outline (the version
+        // 4 shape class) until it names arc and circle sides, holes and several regions.
+        let straight = |r: &crate::sketch::Region| {
+            r.region.holes.is_empty() && r.region.outer.segs.iter().all(|s| matches!(s, Seg2::Line { .. }))
+        };
+        if !(regions.len() == 1 && straight(&regions[0])) {
+            return Err(unsupported(
+                format!("/commands/{index}"),
+                "an extrusion of arcs, circles, holes or several regions",
+            ));
+        }
+        let profile = &regions[0];
         check(
             kernel::which(OpKind::Extrude) == kernel::Which::Solidcore,
             "CAD_EXTRUDE",
             "SolidCore backend unavailable",
         )?;
-        let source_lines = sketch
-            .lines
+        let source_lines = entry
+            .solved
+            .curves
             .iter()
-            .map(|(id, a, b)| faces::SketchLine {
-                id: id.clone(),
-                a: sk.points[*a].pos,
-                b: sk.points[*b].pos,
+            .filter_map(|(id, curve, construction)| match curve {
+                Curve::Line { a, b } if !construction => Some(faces::SketchLine {
+                    id: id.clone(),
+                    a: *a,
+                    b: *b,
+                }),
+                _ => None,
             })
             .collect::<Vec<_>>();
-        let sketch_id = sketch.id.as_ref().ok_or("Missing sketch")?;
+        let sketch_id = &sketch_id;
         let (region, sources) =
             faces::extrusion_profile(&profile.region, &source_lines, &splits, sketch_id)?;
         let outline: Vec<_> = region
@@ -142,8 +164,13 @@ impl Features {
                 _ => None,
             })
             .collect();
-        let bodies = kernel::extrude(&Plane::XY, std::slice::from_ref(&region), 0., depth)
-            .map_err(|e| Error::coded("CAD_EXTRUDE", e.to_string()))?;
+        // faces.rs has oriented the region's segments for naming; sweep that region.
+        let tool = crate::sketch::Region {
+            region,
+            sources: profile.sources.clone(),
+            area: profile.area,
+        };
+        let bodies = crate::sketch::extrude_tool(std::slice::from_ref(&tool), &entry.plane, depth, false)?;
         check(
             bodies.len() == 1 && bodies[0].validity().is_empty(),
             "CAD_EXTRUDE",
@@ -229,9 +256,9 @@ impl Features {
             .map_err(|e| e.to_string())?;
         Ok(
             json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
-            "body":body_id,"feature":feature,"unresolved_sources":unresolved_sources,"degrees_of_freedom":solved.report.dof,"residual":solved.report.max_residual,
+            "body":body_id,"feature":feature,"unresolved_sources":unresolved_sources,"degrees_of_freedom":entry.solved.diagnostics.degrees_of_freedom,"residual":entry.solved.residual,"sketches":sketches.diagnostics(),
             "area_mm2":profile.area,"depth_mm":depth,"measure":measure,"face_table":face_table,"prescribed_temperature":prescribed_temperature,
-            "outline_mm":outline,"points_mm":solved.points_mm,"mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
+            "outline_mm":outline,"points_mm":sketches.points_mm(),"mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
                     "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces}}),
         )
     }
