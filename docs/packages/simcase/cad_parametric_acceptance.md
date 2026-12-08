@@ -21,7 +21,8 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  79 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  82 cases are wired (79 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
@@ -38,10 +39,15 @@ It has 100 cases. Each case is either **wired** or **registered**:
   V1 and V4, and the geometry cases S1–S16, S7b–S7e and P5–P9. Each geometry check matches every
   face by surface, area and centroid and checks its reference (none for a merged face or a piece),
   and checks each hole's diameter from its wall and from its removed volume. A refusal comes from the document reader or from the worker's replay of the edited
-  document; only a document that replays is recorded. A wired case that needs
+  document; only a document that replays is recorded. The heat cases M5, M7 and M8 need Studio's
+  heat route, so pytest runs them
+  ([`test_studio_cad_parametric_heat.py`](../../../tests/simcase/test_studio_cad_parametric_heat.py)):
+  each reads its steps from the corpus by ID, runs the heat steps through the route and every other
+  step in Node exactly as the Node runner does. Their `runner` key names the test, and the Node
+  runner skips them with that name. A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 21 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 18 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -342,10 +348,10 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED curved. |
 | M3 | wired | Blind and through rectangular pockets | CAD_MESH_UNSUPPORTED inner_loop. |
 | M4 | wired | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
-| M5 | registered (A, C, D) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
+| M5 | wired (pytest) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
 | M6 | wired | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |
-| M7 | registered (A, C) | A hole wall's condition left unresolved by removing its point; mesh and heat | CAD_UNRESOLVED before CAD_MESH_UNSUPPORTED (**Q4**). |
-| M8 | registered (A, C) | Joined box with conditions on two sides; heat run; save | Meshes; merged faces insulated; no merged-face label or internal tag in the saved record. |
+| M7 | wired (pytest) | A hole wall's condition left unresolved by removing its point; mesh and heat | CAD_UNRESOLVED before CAD_MESH_UNSUPPORTED (**Q4**). |
+| M8 | wired (pytest) | Joined box with conditions on two sides; heat run; save | Meshes; merged faces insulated; no merged-face label or internal tag in the saved record. |
 
 ### 9. Face drags
 

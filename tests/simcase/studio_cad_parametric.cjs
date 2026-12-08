@@ -17,6 +17,8 @@ test.before(load);
 for(const c of CORPUS.cases){
  const name=`${c.id} ${c.title}`;
  if(c.status!=='wired'){test(name,{todo:`registered, not wired: track ${c.blocked_on.join(', ')}`});continue;}
+ // a wired case that needs Studio's heat route runs in pytest, from these same steps
+ if(c.runner){test(name,{skip:`runs in pytest: ${c.runner.replace(/^pytest:/,'')}`});continue;}
  test(name,c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{},()=>{
   // every step that changes the document is one entry of a Studio history (for undo_redo_last)
   let {doc,history}=begin(c);
