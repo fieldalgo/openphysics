@@ -96,10 +96,25 @@ solid's balance keeps its `32 eps` term), so a returned result has passed both. 
 conductance terms dwarf the throughput: an exact solution of a 4 m rod in 1 mm cells has a relative imbalance of
 2.3e-10 and is accepted. Where a refused balance leads to another solve in the same call (the solve from
 re-estimated references, or the direct solve after the iteration), the relative `1e-10` alone still decides whether
-it does; the floor decides only the solve that ends the call. A balance refusal carries the value that failed as
+it does; the floor decides only the solve that ends the call.
+A balance refusal carries the value that failed as
 the exception's `balance_error` attribute (a float): |the sum of the nodal heat rates (sources,
 reactions at prescribed nodes, prescribed flux, convection)| divided by the sum of their
-magnitudes; its message and type (`ValueError`) are as before. The solver works with the increment from each
+magnitudes; its message and type (`ValueError`) are as before.
+
+The floor is the real rounding of the sum, so on long, finely meshed bodies it is what the check tolerates. The
+largest imbalance accepted, relative to the throughput, on the exact solution of a rod of 1 mm cells (1 mm x 1 mm
+section, 300 K and 310 K at the ends, k = 130 W/(m K), 1e6 W/m^3 source), with the measured imbalance:
+
+| cells | P1: imbalance | P1: accepted up to | P2: imbalance | P2: accepted up to |
+|---|---|---|---|---|
+| 1000 | 2.19e-11 | 5.48e-10 | 5.84e-11 | 2.39e-9 |
+| 2000 | 5.38e-11 | 1.88e-9 | 5.7e-11 | 9.2e-9 |
+| 3000 | 1.16e-10 | 4.1e-9 | | |
+| 4000 | 2.33e-10 | 7.21e-9 | 1.55e-10 | 3.64e-8 |
+| 8000 | 7.18e-10 | 2.85e-8 | | |
+
+The solver works with the increment from each
 connected component's reference temperature (with thermal contact, of each strongly linked
 region): its first prescribed temperature, or the ambient of a positive convection when it has none. The stiffness annihilates constants, so the shift is
 exact. The residual and the reactions then carry rounding of the increment instead of the

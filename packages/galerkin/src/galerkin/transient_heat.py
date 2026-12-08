@@ -884,16 +884,20 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         spatial = stiffness@centered(current)
         residual = stored+spatial-load
         terms = abs(mass)@abs(rate)+abs(stiffness)@abs(current)+abs(load)
+        # The rounding floor of the balance sums scales with the products the residual forms: the stiffness
+        # multiplies the centered temperature, not the increment from the offset (galerkin._heat_balance).
+        balance_terms = abs(mass)@abs(rate)+abs(stiffness)@abs(centered(current))+abs(load)
         convective = None
         if natural:
             convective, outward = natural_outward(current, boundary)
             residual = residual+outward
-            terms = terms+abs(robin_matrix)@abs(current)+abs(shifted_ambient)+abs(outward_load)
+            extra = abs(robin_matrix)@abs(current)+abs(shifted_ambient)+abs(outward_load)
+            terms, balance_terms = terms+extra, balance_terms+extra
         radiative = None if radiating is None else radiating.outward(current+offsets)
         if rad_active:
             radiative_scale = radiating.magnitude(current+offsets)
             residual = residual+radiative
-            terms = terms+radiative_scale
+            terms, balance_terms = terms+radiative_scale, balance_terms+radiative_scale
         reaction = np.zeros(n)
         reaction[fixed] = residual[fixed]
         _finite(current, rate, stored, spatial, residual, reaction)
@@ -915,7 +919,7 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 balance_scale += float(np.sum(radiative_scale[selected]))
             _finite(balance, balance_scale)
             # 1e-10 of the throughput plus the rounding floor of the sum (galerkin._heat_balance)
-            if not balance_accepted(balance, balance_scale, float(np.sum(terms[selected]))):
+            if not balance_accepted(balance, balance_scale, float(np.sum(balance_terms[selected]))):
                 raise ValueError("transient solve failed component heat balance tolerance")
         if radiating is not None:
             radiative_history[len(newton_history)] = radiative
