@@ -315,29 +315,36 @@ class _Stokes:
             load += self._edge_load(edges, value, f"traction[{tag!r}]")
         self.load = load
 
-    def _hoop(self):
-        """(T, 6, 6) element matrices of the hoop term 2 mu int N_i N_j / r^2 2 pi r dr dz = 4 pi mu int N_i N_j / r,
-        by a Gauss-Duffy rule collapsed at each triangle's vertex of smallest r."""
+    def _hoop_rule(self):
+        """The hoop rule's barycentrics (T, Q, 3) on the triangle's local vertices, the reference weights (Q,) and
+        twice the areas (T,). Each triangle's vertices are sorted by (r, z) ascending (r first, ties by smaller z)
+        into v0, v1, v2; with s, t the 12-point Gauss-Legendre nodes on [0, 1] (s outer, t inner), the point is
+        (1 - s) v0 + s (1 - t) v1 + s t v2 and the weight w_s w_t s (times 2A): a Duffy rule collapsed at v0."""
         g, w = np.polynomial.legendre.leggauss(_HOOP_RULE)
         g, w = (g + 1) / 2, w / 2
         s_, t_ = np.meshgrid(g, g, indexing="ij")
         ws, wt = np.meshgrid(w, w, indexing="ij")
         s_, t_ = s_.ravel(), t_.ravel()
         weight = (ws * wt).ravel() * s_                                    # Duffy Jacobian factor s (times 2 area)
-        rotated = np.stack([1 - s_, s_ * (1 - t_), s_ * t_], axis=1)      # barycentrics from the collapse vertex
+        rotated = np.stack([1 - s_, s_ * (1 - t_), s_ * t_], axis=1)      # barycentrics on (v0, v1, v2)
         tri = np.asarray(self.mesh.triangles)
         p = self.mesh.nodes[tri]                                           # (T, 3, 2)
-        first = np.argmin(p[:, :, 0], axis=1)                              # the collapse vertex (smallest r)
-        # rotated barycentric k belongs to the triangle's vertex (first + k) % 3
-        index = (first[:, None] + np.arange(3)[None, :]) % 3                # (T, 3)
+        order = np.lexsort((p[:, :, 1], p[:, :, 0]), axis=1)               # local index of v0, v1, v2
         bary = np.zeros((len(tri), len(weight), 3))
         for k in range(3):
-            np.put_along_axis(bary, np.broadcast_to(index[:, None, k:k + 1], (len(tri), len(weight), 1)),
+            np.put_along_axis(bary, np.broadcast_to(order[:, None, k:k + 1], (len(tri), len(weight), 1)),
                               rotated[None, :, k:k + 1].repeat(len(tri), axis=0), axis=2)
         d1, d2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
         area2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])
+        return bary, weight, area2
+
+    def _hoop(self):
+        """(T, 6, 6) element matrices of the hoop term 2 mu int N_i N_j / r^2 2 pi r dr dz = 4 pi mu int N_i N_j / r,
+        by the Gauss-Duffy rule of _hoop_rule."""
+        bary, weight, area2 = self._hoop_rule()
+        p = self.mesh.nodes[np.asarray(self.mesh.triangles)]
         r = np.einsum("tqa,ta->tq", bary, p[:, :, 0])
-        values = _p2._basis(bary.reshape(-1, 3)).reshape(len(tri), len(weight), 6)
+        values = _p2._basis(bary.reshape(-1, 3)).reshape(len(p), len(weight), 6)
         wq = 4 * np.pi * self.mu[:, None] * area2[:, None] * weight[None, :] / r
         return np.einsum("tq,tqi,tqj->tij", wq, values, values)
 
