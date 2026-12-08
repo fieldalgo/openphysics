@@ -10,8 +10,8 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 // the imported simcase package's, which is the installed wheel in the installed-package run); without
 // it, the source tree's.
 const STATIC=require('node:url').pathToFileURL(process.env.OPENPHYSICS_STUDIO_STATIC
- ?process.env.OPENPHYSICS_STUDIO_STATIC+path.sep:path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/')).href;
-const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
+ ?process.env.OPENPHYSICS_STUDIO_STATIC+path.sep:path.join(__dirname,'../../../packages/simcase/src/simcase/studio/static/')).href;
+const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'..','cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
 const STEPS=require('./cad_parametric_steps.cjs');
 let D,K,F,M,R,H,C,V,X,W,SK,T,G,P;
@@ -143,7 +143,7 @@ const SPECIAL={
  // version 5, replays exactly as the file itself: the same measures, references, conditions and
  // unresolved items (the version 4 save of stage 2 replays as the file, stage 2 case O8)
  open_save_every_stage2_file(){
-  const stage2=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_face_tracking_cases.json'),'utf8'));
+  const stage2=JSON.parse(fs.readFileSync(path.join(__dirname,'..','cad_face_tracking_cases.json'),'utf8'));
   const files=[...Object.entries(stage2.fixtures).filter(([,d])=>d.format==='openphysics-cad'),
    ...Object.entries(stage2.legacy_files).filter(([name])=>name!=='about')];
   for(const [name,file] of files){

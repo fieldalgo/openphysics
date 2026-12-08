@@ -4,7 +4,7 @@
 
 Each case is read by its ID from cad_parametric_cases.json, the one source of its steps and
 expected values. The heat steps run here through Studio's heat route; every other step runs in Node
-exactly as in the Node runner (drivers/cad_parametric_driver.cjs, cad_parametric_apply.cjs). The Node
+exactly as in the Node runner (drivers/cad_parametric_driver.cjs, lib/cad_parametric_apply.cjs). The Node
 runner skips these cases ("runs in pytest").
 """
 import json
@@ -23,7 +23,7 @@ from simcase.studio import app  # noqa: E402
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_parametric_driver.cjs"
 # The Studio modules the steps import: the imported simcase package's, so the installed-package run
-# uses the installed wheel's (cad_parametric_apply.cjs reads OPENPHYSICS_STUDIO_STATIC).
+# uses the installed wheel's (lib/cad_parametric_apply.cjs reads OPENPHYSICS_STUDIO_STATIC).
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
 NODE_ENV = {**os.environ, "OPENPHYSICS_STUDIO_STATIC": str(STATIC)}
 CORPUS = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
