@@ -149,7 +149,7 @@ def _half(a, b, p, g):
     constant = np.flatnonzero(p == 1)
 
     def power_rows(i):
-        # Every entry of power panel i's row and column; panels are independent (worker threads).
+        # Every entry of power panel i's row and column.
         batches = []
         for first in range(0, len(constant), 128):
             j = constant[first:first + 128]
@@ -162,7 +162,8 @@ def _half(a, b, p, g):
             image = _weighted_pair(g, i, j, p[i], p[j], True)
             pairs.append((j, image[0] - real[0], image[1] - real[1]))
         return i, batches, pairs
-    for i, batches, pairs in _parallel.ordered_map(power_rows, sorted(selected)):
+    # Serial: these units are mostly Python-level work, which worker threads only slow down.
+    for i, batches, pairs in map(power_rows, sorted(selected)):
         for j, x, y in batches:
             coarse[i, j] = x
             fine[i, j] = y
