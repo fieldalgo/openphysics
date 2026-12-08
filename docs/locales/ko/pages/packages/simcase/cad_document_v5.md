@@ -431,3 +431,9 @@ Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
 - **단위 변경.** `changeCadUnit`은 원의 반지름, `coordinate`·`distance`·`radius`·`diameter` 구속의 값,
   구멍 지름과 깊이, 작업면 오프셋도 버전 4 11절처럼 한 번의 반올림으로 바꿉니다. 각도는 바꾸지
   않습니다.
+- **치수, 스케치 편집, 작업면.** `editDimensions(doc, values)`는 `<sketch>/<constraint>` 키로 치수 값을
+  한 번의 적용으로 쓰며, 5절의 모든 종류를 다룹니다(치수가 아닌 구속은 그 경로에서 `CAD_SCHEMA`).
+  `editSketch(doc, id, edit)`는 스케치의 평면을 바꾸고 개체를 더하거나 지우는 것을 한 작업으로 하며,
+  개체를 지우면 그것을 가리키는 구속도 지웁니다. `addWorkplane`은 명시 작업면이나 면 위 작업면을
+  `next_id`의 ID로 더합니다. `rebuildFromBlank(doc)`는 문서를 빈 문서에서 이 더하기 작업들로 다시
+  재생하며, 그 시점에 `next_id`가 주는 ID는 `next_id`에서 받습니다.

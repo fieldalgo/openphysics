@@ -459,3 +459,10 @@ version 5 implementation reads the rules above are added here by the implementin
 - **Unit change.** `changeCadUnit` also scales circle radii, the values of `coordinate`, `distance`,
   `radius` and `diameter` constraints, hole diameters and depths, and workplane offsets, with one
   rounding as in version 4 section 11. Angles are not changed.
+- **Dimensions, sketch edits and workplanes.** `editDimensions(doc, values)` writes one Apply of
+  dimension values keyed `<sketch>/<constraint>`, for every kind of section 5 (a constraint that is
+  not a dimension is `CAD_SCHEMA` at its path). `editSketch(doc, id, edit)` changes a sketch's plane
+  and adds or removes entities in one operation; removing an entity removes the constraints that
+  name it. `addWorkplane` adds an explicit or face-attached workplane with an ID from `next_id`.
+  `rebuildFromBlank(doc)` replays a document as these add operations from a blank one, taking from
+  `next_id` each ID that `next_id` gives at that point.
