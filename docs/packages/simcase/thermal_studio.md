@@ -106,6 +106,11 @@ layout IDs. V1 has nine raw arrays, v2 thirteen; Robin-only v2 can have zero
 Dirichlet nodes. Require the exact allowed version pair, units, locations,
 shapes, finite nonboolean arrays and valid CCW connectivity. Unknown layouts,
 missing fields and malformed payloads must not reach the display.
+A document with a nonempty `radiation` or `natural_convection` gives the pair
+`thermal.steady2d-result-v5`, `thermal2d-p1-node-cell-boundary-v4` and its own
+payload format `studio-thermal-steady-v3`: the thirteen v2 arrays plus
+`outward_radiative_heat_rate_per_depth` and `outward_natural_convective_heat_rate_per_depth`
+(W/m, nodes), one for each nonempty key; the summary carries their totals.
 
 ## Fixed wire envelope
 
@@ -119,8 +124,10 @@ summary
 arrays
 ```
 
-These are top-level fields; there is **no nested coordinates object**.
-`arrays` contains exactly the nine v1 or thirteen v2 headless arrays.
+These are top-level fields; there is **no nested coordinates object**. A v3 result
+has `payload_format = "studio-thermal-steady-v3"` and the same fields.
+`arrays` contains exactly the nine v1 or thirteen v2 headless arrays, or for v3
+the thirteen v2 arrays and one or two rate arrays.
 `summary` carries matching units, locations and shapes; coordinates are metres
 (`summary.mesh_length_unit="m"`), while `summary.units.length` supplies the
 document display declaration. Run identity is kind/job/result_id plus the two
@@ -230,21 +237,22 @@ are unchanged; `tests/simcase/test_studio_rectangle_invariants.py` pins them.
 A region document with `mesh.subdivision_count` is refused (`invalid_document`,
 path `mesh.subdivision_count`), and so is a rectangle document with a stray
 `geometry.shapes` key, because that key makes it a region document.
-A rectangle or region document with a nonempty `radiation` or `natural_convection` is refused after it
-reads, before any job (`invalid_document` at the key, 200 with `ok: false` for validate, 400 for run):
-`Studio does not yet show radiation or natural convection in steady heat results; run this document with
-simcase`. Their result layouts have no Studio payload yet
+A rectangle or planar region document with a nonempty `radiation` or `natural_convection` runs, with
+the v3 pair and payload of its family
 ([radiation and natural convection](thermal_steady_boundary2d.md#radiation-and-natural-convection)).
+The page checks the two rate arrays as it checks every array but does not draw them yet: the views and
+the hover show the fields they show for a v2 result. The result table lists the two totals, as it lists
+every outward rate of the summary.
 
 ### Wire format
 
 | Item | Region result |
 | --- | --- |
-| Result and layout IDs | `thermal.steady2d-regions-result-v2`, `thermal2d-p1-node-cell-regions-v2` (the `-v1` pair of format 0.2 is retired) |
-| Payload | `payload_format = "studio-thermal-steady-regions-v2"`, the 12 top-level fields of the rectangle payload, `length_unit` included |
-| `arrays` | The thirteen boundary arrays under their registry names (`node_coordinates`, `temperature`, `heat_flux`, ...) plus `triangle_regions`: one region index per triangle (no unit, location `triangles`, shape `[M]`); D=0 is allowed (Robin-only anchoring) |
+| Result and layout IDs | `thermal.steady2d-regions-result-v2`, `thermal2d-p1-node-cell-regions-v2` (the `-v1` pair of format 0.2 is retired); with a nonempty `radiation` or `natural_convection`, `thermal.steady2d-regions-result-v3`, `thermal2d-p1-node-cell-regions-v3` |
+| Payload | `payload_format = "studio-thermal-steady-regions-v2"` (`"studio-thermal-steady-regions-v3"` for the v3 pair), the 12 top-level fields of the rectangle payload, `length_unit` included |
+| `arrays` | The thirteen boundary arrays under their registry names (`node_coordinates`, `temperature`, `heat_flux`, ...) plus `triangle_regions`: one region index per triangle (no unit, location `triangles`, shape `[M]`); D=0 is allowed (Robin-only anchoring). A v3 payload adds the rate array of each nonempty key, as the rectangle v3 payload does |
 | `summary` | The producer's summary, including `region_names` (the order of the indices), `regions` (per name: `material`, `triangles`, `area` as `{value, unit}` in m^2), the whole `materials` table with `{value, unit}` properties, `heat_source_density`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity` and `mesh` (`nodes`, `triangles`) |
-| Capability | A nested `regions` key in the steady block: `supported`, `run_enabled`, `result_formats`, `field_layouts`, `payload_formats` and the five `limits` below |
+| Capability | A nested `regions` key in the steady block: `supported`, `run_enabled`, `result_formats`, `field_layouts`, `payload_formats` (the v2 entries, then the v3 entries) and the five `limits` below |
 
 The region pair is not added to the block's outer `result_formats`, which the
 rectangle client reads, so a page without region support ignores the nested

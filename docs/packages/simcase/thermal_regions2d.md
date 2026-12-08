@@ -242,10 +242,10 @@ v2 plus the inputs `radiation` and `natural_convection` (defaults filled in) and
 `outward_radiative_heat_rate_per_depth` and `outward_natural_convective_heat_rate_per_depth` (W/m; on the
 axisymmetric route `outward_radiative_heat_rate` and `outward_natural_convective_heat_rate`, W over the full
 revolution) as balance values and as (N,) NPZ arrays. The balance counts both. Documents without the keys
-keep v2 unchanged. Studio's heat routes refuse such a document before any job, by name
-(`invalid_document` at `physics.<name>.radiation` or `.natural_convection`, 200 with `ok: false` for
-validate, 400 for run): `Studio does not yet show radiation or natural convection in steady heat results;
-run this document with simcase`. An empty object is accepted. `export_fields` refuses the layout by name:
+keep v2 unchanged. Studio's heat routes run a planar region document with the keys and send the result in
+the payload format `studio-thermal-steady-regions-v3`, with the rate arrays of the nonempty keys; the page
+checks them but does not draw them yet ([steady heat in Studio](thermal_studio.md)). An axisymmetric region
+document stays refused by Studio. An empty object is the same as no key. `export_fields` refuses the layout by name:
 `layout '<layout>' holds radiation and natural convection heat rates; its VTU export is not supported yet:
 read them from fields.npz`.
 

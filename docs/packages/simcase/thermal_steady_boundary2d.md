@@ -202,6 +202,8 @@ The format 0.2 identifiers (`-result-v1`, `-result-v2`, `-cell-v1`, `-boundary-v
 | `ambient_convective_heat_rate_per_depth` | (N,) | nodes, B; boundary layout only | W/m |
 | `outward_convective_heat_rate_per_depth` | (N,) | nodes, C; boundary layout only | W/m |
 | `applied_heat_rate_per_depth` | (N,) | nodes, fQ+B-G; boundary layout only | W/m |
+| `outward_radiative_heat_rate_per_depth` | (N,) | nodes; with a nonempty `radiation` only | W/m |
+| `outward_natural_convective_heat_rate_per_depth` | (N,) | nodes; with a nonempty `natural_convection` only | W/m |
 
 For Robin-only anchoring, both prescribed arrays have shape (0,); node IDs
 remain integer. Full residual uses A and rhs above. Consumers must check
@@ -285,10 +287,10 @@ On this route, a nonempty key gives `thermal.steady2d-result-v5` and layout
 `natural_convection`, defaults filled in), the balance values `outward_radiative_heat_rate_per_depth` and
 `outward_natural_convective_heat_rate_per_depth` (W/m, positive out of the body), and the (N,) NPZ arrays of
 the same names. Both rates count in `outward_heat_rate_per_depth`, the imbalance and the normalized defect.
-Documents without the keys keep v3 or v4 unchanged. Studio's heat routes refuse such a document before any job, by name
-(`invalid_document` at `physics.<name>.radiation` or `.natural_convection`, 200 with `ok: false` for
-validate, 400 for run): `Studio does not yet show radiation or natural convection in steady heat results;
-run this document with simcase`. An empty object is accepted. `export_fields` refuses the layout by name:
+Documents without the keys keep v3 or v4 unchanged. Studio's heat routes run such a document and send the
+result in the payload format `studio-thermal-steady-v3` (planar regions: `studio-thermal-steady-regions-v3`),
+with the rate arrays of the nonempty keys; the page checks them but does not draw them yet
+([steady heat in Studio](thermal_studio.md)). An empty object is the same as no key. `export_fields` refuses the layout by name:
 `layout '<layout>' holds radiation and natural convection heat rates; its VTU export is not supported yet:
 read them from fields.npz`.
 
