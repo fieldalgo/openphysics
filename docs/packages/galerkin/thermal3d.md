@@ -307,6 +307,22 @@ unknowns) the AMG iteration is accepted after 46 iterations and one correction (
 2026-12-07). PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux aarch64 or
 Windows ARM64. macOS and Windows were not run.
 
+### Iteration for the ten-node solve
+
+The internal ten-node (P2) solve, `galerkin._thermal3d_p2.solve_steady_heat(..., preconditioner=None)`,
+keeps the direct solve at every size by default. `"diagonal"` or `"amg"` take the P1 iteration above
+10,000 free unknowns (correction limit 1e-10; `"amg"` builds one smoothed-aggregation hierarchy on the
+P2 matrix with a constant near-null vector). A result that is not accepted, or that the residual or
+heat-balance check refuses (including a balance accepted only by the rounding floor), goes to the direct
+solve, which decides; the retry with estimated regional references does the same. At or below the
+threshold the result is the direct one, bit for bit. The default never imports PyAMG.
+
+On the harmonic field of `test_thermal3d_p2_order.py` (12 x 12 x 12 Kuhn mesh, 12,167 free unknowns)
+`"amg"` takes 61 iterations on 3 levels and `"diagonal"` 276, one correction each, 9.4e-16 and 1.2e-15 of
+the largest increment from the exact solution of the assembled system; two fresh single-thread `"amg"`
+processes give the same bytes (Linux x86_64, PyAMG 5.4.1). The size ladder and the high-contrast cases
+above the threshold were not part of these checks; macOS and Windows were not run.
+
 ## Finite thermal contact between solids
 
 Give the two sides separate node IDs so that their temperatures can differ. Tag each side as an outward-facing surface of its own solid. Both sides must have the same triangle geometry and vertex coordinates, with opposite outward normals. The solver matches triangles geometrically, so the tags can list their faces in different orders. Shared nodes enforce continuous temperature for a perfectly bonded interface.
