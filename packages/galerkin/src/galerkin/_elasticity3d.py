@@ -17,6 +17,7 @@ from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
+from .core.quadrature import triangle_symmetric_rule
 from .core.tets import refuse_subnormal_volumes, tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
@@ -347,6 +348,64 @@ def traction_geometry(mesh, tag):
     return faces, area
 
 
+#: the face rule of callable traction: Dunavant's 12-point rule, exact for polynomials of degree 6 on a triangle
+TRACTION_RULE_DEGREE = 6
+
+
+def outward_normals(nodes, tets, faces):
+    """Unit outward normals (F, 3) of exterior faces (F, 3 corner ids), from the tetrahedron owning each face."""
+    n = np.int64(len(nodes))
+    local = ((1, 2, 3, 0), (0, 2, 3, 1), (0, 1, 3, 2), (0, 1, 2, 3))
+    keys, opposite = [], []
+    for a, b, c, o in local:
+        tri = np.sort(tets[:, [a, b, c]], axis=1).astype(np.int64)
+        keys.append((tri[:, 0]*n + tri[:, 1])*n + tri[:, 2])
+        opposite.append(tets[:, o])
+    keys, opposite = np.concatenate(keys), np.concatenate(opposite)
+    order = np.argsort(keys, kind="stable")
+    keys, opposite = keys[order], opposite[order]
+    tri = np.sort(faces, axis=1).astype(np.int64)
+    wanted = (tri[:, 0]*n + tri[:, 1])*n + tri[:, 2]
+    where = np.searchsorted(keys, wanted)
+    if np.any(where >= len(keys)) or np.any(keys[np.minimum(where, len(keys) - 1)] != wanted):
+        raise ValueError("a traction face is not a face of the mesh")
+    p = nodes[faces]
+    normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    inward = nodes[opposite[where]] - p.mean(axis=1)
+    return np.where((np.einsum("fi,fi->f", normal, inward) > 0)[:, None], -normal, normal)
+
+
+def callable_traction_load(nodes, tets, faces, field, *, quadratic):
+    """Nodal loads sum_q w_q |F| N_i(q) t(q, n) of a callable traction on straight faces (F, 3) or (F, 6).
+
+    ``field(points (Q, 3), outward_normals (Q, 3)) -> (Q, 3)`` in Pa is called once with every point of the
+    tag; Dunavant's degree-6 rule (12 points per face) integrates N_i t exactly when t is a polynomial of
+    degree up to 6 - p (5 on P1 faces, 4 on P2 faces)."""
+    corners = faces[:, :3]
+    bary, weights = triangle_symmetric_rule(TRACTION_RULE_DEGREE)
+    p = nodes[corners]
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)/2
+    points = np.einsum("qa,fad->fqd", bary, p)
+    normals = np.broadcast_to(outward_normals(nodes, tets, corners)[:, None, :], points.shape)
+    count = points.shape[0]*points.shape[1]
+    values = field(points.reshape(-1, 3).copy(), normals.reshape(-1, 3).copy())
+    values = np.asarray(values)
+    if values.dtype.kind not in "iuf" or values.shape != (count, 3) or not np.all(np.isfinite(values)):
+        raise ValueError(f"a traction callback must return finite real values of shape ({count}, 3) in Pa")
+    values = values.astype(float).reshape(points.shape)
+    if quadratic:
+        lam = bary
+        shape = np.concatenate([lam*(2*lam - 1), 4*np.stack([lam[:, 0]*lam[:, 1], lam[:, 1]*lam[:, 2],
+                                                               lam[:, 2]*lam[:, 0]], axis=1)], axis=1)
+    else:
+        shape = bary
+    local = np.einsum("f,q,qi,fqd->fid", area, weights, shape, values)
+    load = np.zeros((len(nodes), 3))
+    np.add.at(load, faces, local)
+    return load
+
+
 def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitude=False):
     force = np.zeros((mesh.num_nodes, 3), dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
@@ -358,6 +417,11 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
         raise ValueError("traction must map exterior face tags to Cartesian vectors")
     for tag, value in traction.items():
         faces, area = traction_geometry(mesh, tag)
+        if callable(value):
+            if complex_amplitude:
+                raise ValueError("traction callbacks are not taken by harmonic solves; give constant amplitudes")
+            force += callable_traction_load(mesh.nodes, mesh.tets, faces, value, quadratic=False)
+            continue
         np.add.at(force, faces, area[:, None, None] * load_vector(value, "traction", complex_amplitude) / 3)
     return force
 
