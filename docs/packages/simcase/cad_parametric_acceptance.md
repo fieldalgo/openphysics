@@ -295,7 +295,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R12 | registered (B) | Workplane on a cylinder side | CAD_PLANE_FACE. |
 | R13 | wired | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
 | R14 | registered (A, B) | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS with G4's diagnostics. |
-| R15 | registered (D) | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages. |
+| R15 | wired | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages (24 refusals of R1–R14, R16–R18 through runCadEdit or the feature list). |
 | R16 | wired | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
 | R17 | wired | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
 | R18 | wired | Boolean tools empty, its own body, or a repeated body | CAD_SCHEMA at /commands/4/tools, each. |

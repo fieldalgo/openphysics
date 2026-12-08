@@ -14,7 +14,7 @@ const STATIC=require('node:url').pathToFileURL(process.env.OPENPHYSICS_STUDIO_ST
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
 const STEPS=require('./cad_parametric_steps.cjs');
-let D,K,F,M,R,H,C,V,X,W,SK;
+let D,K,F,M,R,H,C,V,X,W,SK,T;
 /** Load the Studio modules (once). */
 async function load(){
  if(D)return;
@@ -24,6 +24,7 @@ async function load(){
  H=await import(STATIC+'workspace-model3d.mjs');C=await import(STATIC+'workspace-cad-history.mjs');
  V=await import(STATIC+'workspace-cad-selection.mjs');X=await import(STATIC+'workspace-cad-changes.mjs');
  W=await import(STATIC+'workspace-cad-ko.mjs');SK=await import(STATIC+'workspace-cad-sketcher.mjs');
+ T=await import(STATIC+'workspace-cad-tree.mjs');
 }
 
 /** A corpus number ('4800 - 96*pi', '20 + 10/pi', '125/4*pi', 7) as a float. */
@@ -322,8 +323,60 @@ function begin(c){
  return {doc,history:new H.Model3dHistory(doc??{},undefined,C.OPEN_LABEL)};
 }
 
+/**
+ * R15 (track D): the refusals of the listed cases done through Studio's own edit path. Each case runs
+ * its steps as usual; at each `refused` step, with a face of the model on screen selected, the action
+ * is done as the panel does it: the feature list operation (a document refusal is shown and nothing is
+ * applied), else Studio's one entry point runCadEdit (transfer of conditions, replay, record) with the
+ * worker. The refusal's code (and path) must be the case's; the history (text and length), the
+ * document text, the selection and the model on screen must be unchanged; and the panel's words for
+ * the refusal must exist in English and Korean, built from code, params and path (naming the command
+ * or workplane at the path).
+ */
+async function studioRefusals(step){
+ let count=0;
+ for(const id of step.cases){
+  const c=CORPUS.cases.find(k=>k.id===id);assert.ok(c,'no case '+id);
+  let {doc,history}=begin(c);
+  for(const s of c.steps){
+   if(s.op!=='refused'){doc=stepOf(c,doc,s,history);continue;}
+   const shown=replay(doc);assert.ok(shown.ok,`${id}: the model on screen replays`);
+   const shownText=JSON.stringify(shown);
+   const first=(shown.bodies??[]).flatMap(b=>b.face_table).find(f=>f.reference);
+   const selection={faces:first?[first.reference]:[],camera:'iso'},kept=JSON.stringify(selection);
+   const before={text:history.text,length:history.length},docText=JSON.stringify(doc);
+   let refusal=null,candidate=null;
+   try{candidate=act(JSON.parse(history.text),s.action);}catch(e){refusal={code:e.code,path:e.path,params:e.params};}
+   if(!refusal){
+    const out=await T.runCadEdit({history,doc,reply:shown,request:(_,body)=>replay(body.doc)},candidate);
+    assert.equal(out.status,'refused',`${id}: ${s.action.op} was ${out.status}`);
+    refusal={code:out.code,path:out.path,params:out.params};
+   }
+   assert.equal(refusal.code,s.code,`${id}: ${JSON.stringify(refusal)}`);
+   if(s.path!==undefined)assert.equal(refusal.path,s.path,id);
+   assert.deepEqual({text:history.text,length:history.length},before,`${id}: the history is unchanged`);
+   assert.equal(JSON.stringify(doc),docText,`${id}: the document is unchanged`);
+   assert.equal(JSON.stringify(selection),kept,`${id}: the selection is unchanged`);
+   assert.equal(JSON.stringify(shown),shownText,`${id}: the model on screen is kept`);
+   if(first)assert.ok((shown.bodies??[]).some(b=>b.face_table.some(f=>f.reference===first.reference)),`${id}: the selected face is still shown`);
+   const words=W.cadRefusal(refusal,doc);
+   assert.ok(words,`${id}: ${refusal.code} has words`);
+   assert.match(words.ko,/[가-힣]/,id);assert.notEqual(words.en,words.ko,id);
+   const at=/^\/commands\/(\d+)/.exec(refusal.path??'');
+   const named=at&&doc.commands[Number(at[1])]?.id;
+   if(named){assert.ok(words.en.includes(named)&&words.ko.includes(named),`${id}: the words name ${named}: ${words.en}`);}
+   count++;
+  }
+ }
+ assert.ok(count>=step.cases.length,'every listed case has a refusal');
+}
+
 /** One step of case `c`: the next document, recorded in `history` when it changed. */
 function step(c,doc,s,history){
+ if(s.op==='studio_refusals')return studioRefusals(s).then(()=>doc);
+ return stepOf(c,doc,s,history);
+}
+function stepOf(c,doc,s,history){
  const next=apply(doc,s,c,history);
  if(next&&JSON.stringify(next)!==history.text&&s.op!=='undo_redo_last')history.record(next);
  return next;

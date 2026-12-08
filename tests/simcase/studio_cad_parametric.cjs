@@ -19,10 +19,11 @@ for(const c of CORPUS.cases){
  if(c.status!=='wired'){test(name,{todo:`registered, not wired: track ${c.blocked_on.join(', ')}`});continue;}
  // a wired case that needs Studio's heat route runs in pytest, from these same steps
  if(c.runner){test(name,{skip:`runs in pytest: ${c.runner.replace(/^pytest:/,'')}`});continue;}
- test(name,c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{},()=>{
-  // every step that changes the document is one entry of a Studio history (for undo_redo_last)
+ test(name,c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{},async()=>{
+  // every step that changes the document is one entry of a Studio history (for undo_redo_last);
+  // a step that drives Studio's asynchronous edit path (R15) is awaited
   let {doc,history}=begin(c);
-  for(const s of c.steps)doc=step(c,doc,s,history);
+  for(const s of c.steps)doc=await step(c,doc,s,history);
   if(c.expect?.mesh==='ok')assert.ok(replay(doc,true).ok);
  });
 }

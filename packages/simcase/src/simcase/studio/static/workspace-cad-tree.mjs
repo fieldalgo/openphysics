@@ -9,7 +9,9 @@
 // The document side of the operations belongs to the feature list (track A,
 // workspace-cad-features.mjs): the panel passes them in as `ops` {addSketch, addFeature,
 // editFeature, moveFeature, deleteFeature}. Without them the tree is shown read-only.
-import {cadLabel} from './workspace-cad-history.mjs';
+import {cadLabel,applyCadEdit} from './workspace-cad-history.mjs';
+import {transferThroughEdit} from './workspace-cad-changes.mjs';
+import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 
 export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side']);
@@ -79,6 +81,24 @@ export function treeOperations(features){
 export function movesGeometry(before,after){
  const shape=d=>JSON.stringify([d?.unit,d?.workplanes,d?.commands]);
  return shape(before)!==shape(after);
+}
+
+/**
+ * Studio's one entry point for a CAD edit, as the view runs it: a version 5 edit that moves geometry
+ * first carries the conditions across (transferThroughEdit, with the reply of the model on screen),
+ * then the transferred document is replayed and recorded as one history entry (applyCadEdit). The
+ * outcome is applyCadEdit's ({status: recorded | unchanged | refused | stale, ...}) plus `doc`, the
+ * document recorded. A refused edit leaves the history and the document as they were; the caller
+ * keeps the last valid reply on screen and words the refusal from its code, params and path.
+ */
+export async function runCadEdit({history,doc,reply,request,label=null,current=()=>true},candidate){
+ if(candidate?.version>=5&&movesGeometry(doc,candidate)){
+  const moved=await transferThroughEdit(doc,reply,candidate,d=>request(CAD_REPLAY,{doc:d}));
+  if(!current())return {status:'stale'};
+  if(!moved.ok)return {status:'refused',ok:false,refused:moved.refused,code:moved.code,path:moved.path,params:moved.params};
+  candidate=moved.doc;
+ }
+ return {...await applyCadEdit(history,request,candidate,{label,current}),doc:candidate};
 }
 
 /** History labels of the tree operations, in both languages. */
