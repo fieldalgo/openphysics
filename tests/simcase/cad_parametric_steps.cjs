@@ -1,0 +1,82 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// The document-side steps of the CAD stage 3 corpus (cad_parametric_cases.json): the steps that
+// change or check the document only, run with the Studio document functions
+// (workspace-cad-document.mjs, workspace-cad-features.mjs, workspace-cad-schema.mjs and the 3D
+// session file). Steps that need the worker (check, diagnostics, mesh, heat), the change record
+// (set_condition, check_conditions) or Studio's own editing (drag, undo, selection) belong to the
+// runner of the track that wires them. Shared by studio_cad_parametric.cjs and studio_cad_features.cjs.
+const assert=require('node:assert/strict');
+
+/** The step names this module runs. */
+const DOCUMENT_STEPS=new Set(['build_from_blank','edit_dimensions','edit_feature','add_commands','move_feature','delete_feature',
+ 'add_sketch','add_feature','edit_sketch','change_plane','unit_change','unit_round_trip','expect_document_values','undo_redo_last']);
+// save_reopen is track B's runner step (studio_cad_parametric.cjs); it is not made twice.
+
+/** A JSON pointer's value in a document. */
+const at=(doc,pointer)=>pointer.split('/').slice(1).reduce((o,k)=>o?.[k.replaceAll('~1','/').replaceAll('~0','~')],doc);
+
+/**
+ * Run one document step. `m` holds the modules {D, F, K, M}, `corpus` the parsed corpus, `start`
+ * the case's start fixture name, `value` the corpus number reader and `history` the Studio history
+ * (Model3dHistory) in which the runner records each step that changes the document. Returns the
+ * next document.
+ */
+function documentStep(m,corpus,{start,value,history},doc,step){
+ const {D,F,K,M}=m;
+ const like=ref=>{const [name,id]=ref.split('/');const c=corpus.fixtures[name].commands.find(x=>x.id===id);assert.ok(c,'unknown command '+ref);return structuredClone(c);};
+ switch(step.op){
+  case 'build_from_blank':{
+   const target=K.readCadDocument(structuredClone(corpus.fixtures[start]));
+   const built=F.rebuildFromBlank(target);
+   // the same commands and workplanes; next_id may run behind a fixture whose next_id skips a number
+   assert.equal(JSON.stringify({...built,next_id:null}),JSON.stringify({...target,next_id:null}),start);
+   assert.ok(built.next_id<=target.next_id);
+   return built;}
+  case 'edit_dimensions':return D.editDimensions(doc,step.values);
+  case 'edit_feature':return F.editFeature(doc,step.feature,step.set);
+  case 'add_commands':return F.addCommands(doc,step.commands);
+  case 'move_feature':return F.moveFeature(doc,step.feature,step.to);
+  case 'delete_feature':return F.deleteFeature(doc,step.feature);
+  case 'add_sketch':{
+   // a sketch like a fixture's: its ID, and each entity ID that next_id gives at that point, from
+   // next_id (the rule of rebuildFromBlank); other entity IDs as written
+   const {id,op,plane,...sketch}=like(step.like);
+   let n=doc.next_id+(step.on_face!==undefined?2:1);
+   const prefixes={points:'p',lines:'l',arcs:'arc',circles:'circle',constraints:'k'};
+   for(const [key,prefix] of Object.entries(prefixes))
+    sketch[key]=sketch[key].map(x=>{if(x.id!==`${prefix}${n}`)return x;n++;const {id:_,...rest}=x;return rest;});
+   return F.addSketch(doc,step.on_face!==undefined?{...sketch,on_face:step.on_face,offset:step.offset??0}:{...sketch,plane}).doc;}
+  case 'add_feature':{
+   // a feature like a fixture's, on the last sketch: ID and a new body from next_id
+   const {id,...feature}=like(step.like),sketches=doc.commands.filter(c=>c.op==='sketch');
+   if(feature.sketch!==undefined)feature.sketch=sketches.at(-1).id;
+   if(feature.operation==='new')delete feature.body;
+   return F.addFeature(doc,feature).doc;}
+  case 'edit_sketch':{
+   const {op,sketch,...edit}=step;
+   if(typeof edit.add_points==='number')throw new Error('edit_sketch add_points by count is driven by Studio (track D)');
+   return F.editSketch(doc,sketch,edit);}
+  case 'change_plane':return F.editSketch(doc,step.sketch,{plane:step.plane});
+  case 'unit_change':return D.changeCadUnit(doc,step.unit);
+  case 'unit_round_trip':return step.units.reduce((d,u)=>D.changeCadUnit(d,u),doc);
+  case 'expect_document_values':
+   for(const [pointer,want] of Object.entries(step.values)){
+    const got=at(doc,pointer),v=value(want);
+    assert.ok(typeof got==='number'&&Math.abs(got-v)<=4*Number.EPSILON*Math.max(1,Math.abs(v)),`${pointer}: ${got} vs ${want}`);
+   }
+   return doc;
+  case 'undo_redo_last':{
+   // Undo restores the byte-identical document before the last recorded step, Redo the one after
+   // it (contract version 4 section 7); the runner records every step that changes the document
+   assert.ok(history&&history.canUndo,'undo_redo_last needs a recorded step');
+   const after=history.text,before=history.items[history.at-1];
+   assert.equal(JSON.stringify(history.undo()),before,'undo gives the document before the step');
+   assert.equal(JSON.stringify(history.redo()),after,'redo gives the document after it');
+   assert.equal(history.text,after);
+   return JSON.parse(after);}
+  default:throw new Error('not a document step: '+step.op);
+ }
+}
+
+module.exports={DOCUMENT_STEPS,documentStep};

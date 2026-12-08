@@ -15,6 +15,7 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
+const STEPS=require('./cad_parametric_steps.cjs');
 let D,K,F,M,R,H,C;
 test.before(async()=>{
  D=await import(STATIC+'workspace-cad-document.mjs');K=await import(STATIC+'workspace-cad-schema.mjs');
@@ -74,6 +75,7 @@ function act(doc,action){
   case 'add_commands':return F.addCommands(doc,action.commands);
   case 'move_feature':return F.moveFeature(doc,action.feature,action.to);
   case 'delete_feature':return F.deleteFeature(doc,action.feature);
+  case 'edit_feature':return F.editFeature(doc,action.feature,action.set);
   default:throw new Error('unknown wired action '+action.op);
  }
 }
@@ -116,8 +118,9 @@ const SPECIAL={
 };
 
 /** Steps on the current Studio functions (wired cases only). */
-function apply(doc,step){
+function apply(doc,step,c,history){
  if(Object.hasOwn(SPECIAL,step.op)){SPECIAL[step.op](step);return doc;}
+ if(STEPS.DOCUMENT_STEPS.has(step.op))return STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history},doc,step);
  switch(step.op){
   case 'draw_rectangle':return D.drawCadRectangle(doc,step.first,step.opposite);
   case 'extrude':return D.extrudeCad(doc,step.depth);
@@ -162,7 +165,12 @@ for(const c of CORPUS.cases){
  if(c.status!=='wired'){test(name,{todo:`registered, not wired: track ${c.blocked_on.join(', ')}`});continue;}
  test(name,c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{},()=>{
   let doc=c.start===undefined?null:fixture(c.start);
-  for(const step of c.steps)doc=apply(doc,step);
+  // every step that changes the document is one entry of a Studio history (for undo_redo_last)
+  const history=new H.Model3dHistory(doc??{},undefined,C.OPEN_LABEL);
+  for(const step of c.steps){
+   doc=apply(doc,step,c,history);
+   if(doc&&JSON.stringify(doc)!==history.text&&step.op!=='undo_redo_last')history.record(doc);
+  }
   if(c.expect?.mesh==='ok')assert.ok(replay(doc,true).ok);
  });
 }

@@ -197,3 +197,73 @@ test('a unit change scales every version 5 length exactly and leaves angles alon
  const inch=D.changeCadUnit(fixture('sector_on_cap'),'in');
  assert.equal(inch.commands[0].constraints[6].value,25/127);assert.equal(inch.commands[1].angle,90);assert.equal(inch.workplanes[0].offset,0);
 });
+
+test('a fixture rebuilt from a blank document one action at a time is the fixture (build_from_blank)',()=>{
+ const names=Object.keys(CORPUS.fixtures).filter(n=>CORPUS.fixtures[n].version===5&&CORPUS.fixtures[n].commands.length&&!CORPUS.fixtures[n].conditions.length);
+ const behind=[];
+ for(const name of names){
+  const target=fixture(name),built=pure(target,d=>F.rebuildFromBlank(d));
+  assert.equal(JSON.stringify({...built,next_id:null}),JSON.stringify({...target,next_id:null}),name);
+  if(built.next_id!==target.next_id)behind.push(name);
+  assert.ok(built.next_id<=target.next_id,name);
+ }
+ assert.equal(names.length,36);
+ // three fixtures write a next_id beyond what their IDs need (a workplane numbered after the sketch
+ // on it, or a skipped number); the rebuilt document is the same apart from next_id
+ assert.deepEqual(behind,['plate_offset','plate_down','hole_pair']);
+});
+
+test('one Apply edits dimensions of every kind in place, checked by the reader',()=>{
+ const slot=fixture('slot');
+ const edited=pure(slot,d=>D.editDimensions(d,{'sketch1/centres':30,'sketch1/radius':4}));
+ const value=(doc,id)=>doc.commands[0].constraints.find(r=>r.id===id).value;
+ assert.deepEqual([value(edited,'centres'),value(edited,'radius')],[30,4]);
+ assert.deepEqual({...edited,commands:null},{...slot,commands:null});
+ const tube=fixture('tube_sector');
+ assert.equal(D.editDimensions(tube,new Map([['sketch1/x0',-3]])).commands[0].constraints[0].value,-3,'a coordinate may be negative');
+ assert.deepEqual(refusal(()=>D.editDimensions(slot,{'sketch1/radius':0})),{code:'CAD_RANGE',path:'/commands/0/constraints/'+slot.commands[0].constraints.findIndex(r=>r.id==='radius')+'/value',params:undefined});
+ assert.equal(refusal(()=>D.editDimensions(slot,{'sketch1/nothing':1})).code,'CAD_ID_UNKNOWN');
+ assert.equal(refusal(()=>D.editDimensions(slot,{'sketch9/radius':1})).code,'CAD_ID_UNKNOWN');
+ const horizontal=slot.commands[0].constraints.findIndex(r=>r.kind==='horizontal'||r.kind==='tangent');
+ assert.equal(refusal(()=>D.editDimensions(slot,{['sketch1/'+slot.commands[0].constraints[horizontal].id]:1})).path,`/commands/0/constraints/${horizontal}`);
+});
+
+test('editing a sketch adds, removes and moves in one operation',()=>{
+ const doc=fixture('plate');
+ const more=pure(doc,d=>F.editSketch(d,'sketch1',{add_points:[{xy:[5,5]}],add_constraints:[{kind:'fixed',point:'p4'}]}));
+ assert.deepEqual(more.commands[0].points.at(-1),{id:'p4',xy:[5,5]});
+ assert.deepEqual(more.commands[0].constraints.at(-1),{id:'k5',kind:'fixed',point:'p4'});
+ const less=F.editSketch(more,'sketch1',{remove:['p4']});
+ assert.deepEqual({...less,next_id:null},{...doc,next_id:null},'removing a point removes the constraints that name it');
+ assert.equal(F.editSketch(doc,'sketch1',{plane:'YZ'}).commands[0].plane,'YZ');
+ assert.equal(refusal(()=>F.editSketch(doc,'sketch1',{plane:'wp9'})).code,'CAD_ID_UNKNOWN');
+ assert.equal(refusal(()=>F.editSketch(doc,'extrude2',{plane:'YZ'})).code,'CAD_SCHEMA');
+ // an explicit workplane takes its ID from next_id
+ const planes=F.addWorkplane(doc,{origin:[0,0,1],x_axis:[1,0,0],normal:[0,0,1]});
+ assert.equal(planes.id,'wp4');assert.equal(F.editSketch(planes.doc,'sketch1',{plane:'wp4'}).commands[0].plane,'wp4');
+});
+
+test('the document steps of every registered case tagged A run on the document functions',async()=>{
+ // A dry run of the corpus: the steps that change or check the document only, in order, with
+ // every other step left out (they need the worker, change records or Studio). It shows that
+ // what track A owns is in place for each case; it does not wire any case.
+ const STEPS=require('./cad_parametric_steps.cjs');
+ const M=await import(root+'workspace-model3d-session.mjs'),K=S,H=await import(root+'workspace-model3d.mjs');
+ const value=t=>typeof t==='number'?t:Function(`return ${String(t).replace(/pi\^2/g,'Math.PI**2').replace(/pi/g,'Math.PI')}`)();
+ let cases=0,steps=0;const stops=[];
+ for(const c of CORPUS.cases){
+  if(c.status!=='registered'||!c.blocked_on.includes('A'))continue;
+  let doc=c.start?fixture(c.start):null,ran=0;
+  const history=new H.Model3dHistory(doc??{});
+  for(const step of c.steps??[]){
+   if(!STEPS.DOCUMENT_STEPS.has(step.op))continue;
+   try{doc=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history},doc,step);ran++;}
+   catch(e){stops.push(`${c.id} ${step.op}: ${e.message}`);break;}
+   S.validateCadDocument(doc);
+   if(step.op!=='undo_redo_last')history.record(doc);
+  }
+  if(ran)cases++;steps+=ran;
+ }
+ assert.deepEqual(stops,['U1 edit_sketch: edit_sketch add_points by count is driven by Studio (track D)']);
+ assert.deepEqual([cases,steps],[47,84],'cases and document steps run');
+});
