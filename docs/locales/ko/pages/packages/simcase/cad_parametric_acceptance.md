@@ -19,7 +19,7 @@
 
 - **연결됨** 사례는 지금 `main`의 코드에 대해
   [`studio_cad_parametric.cjs`](../../../../../../tests/simcase/studio_cad_parametric.cjs)(Node)에서 실행됩니다.
-  연결된 사례는 95개입니다(Node에서 92개, pytest에서 3개). 둘은 3단계도 지켜야 할 동작을 고정합니다. 빈 문서에서 그린 상자의 치수
+  연결된 사례는 97개입니다(Node에서 94개, pytest에서 3개). 둘은 3단계도 지켜야 할 동작을 고정합니다. 빈 문서에서 그린 상자의 치수
   변경 전후 부피(S0)와 2단계 형상 범위의 메시 생성(M0)입니다. 트랙 A가 특징 목록 거부 R8–R10b, R18과 버전
   사례 V2, V3, V6을 연결했고, 이들은 worker 없이 문서 작업과 읽기를 실행합니다. R8–R10b와 R18은 문서와
   Studio 이력이 그대로인지 확인합니다. 작업은 이력의 문서에서 실행되고 돌려준 문서는 2단계 이력 사례처럼
@@ -277,9 +277,9 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | R10 | 연결됨 | 작업 평면이 붙은 돌출 삭제 | CAD_FEATURE_IN_USE, dependents는 정확히 [wp4] (**Q3**). |
 | R10b | 연결됨 | 구멍이 몸체를 쓰는 돌출 삭제 | CAD_FEATURE_IN_USE, 문서 순서로 dependents [wp4, hole7] (**Q3**). |
 | R11 | 연결됨 | 회전 각도 90 → 360으로 작업 평면의 끝면이 사라짐 | /workplanes/0/on_face에서 CAD_REF_UNRESOLVED. 90도 모델이 남습니다. |
-| R12 | 등록됨 (B) | 원기둥 옆면 위 작업 평면 | CAD_PLANE_FACE. |
+| R12 | 연결됨 | 원기둥 옆면 위 작업 평면 | CAD_PLANE_FACE. |
 | R13 | 연결됨 | 멀리 떨어진 도구와 불리언: 빼기와 합치기 | CAD_BOOLEAN apart, 이어서 disconnected. |
-| R14 | 등록됨 (A, B) | 충돌 스케치 돌출 | G4 진단을 담은 CAD_SKETCH_CONSTRAINTS. |
+| R14 | 연결됨 | 충돌 스케치 돌출 | G4 진단을 담은 CAD_SKETCH_CONSTRAINTS. |
 | R15 | 연결됨 | Studio 패널에서의 모든 거부 | 선택, 기록, 문서 그대로. 두 언어로 메시지(R1–R14, R16–R18의 거부 24건을 runCadEdit 또는 형상 목록으로). |
 | R16 | 연결됨 | boolean7이 body6을 소비한 뒤 body6에 결합 | /commands/6에서 CAD_FEATURE_ORDER, params {body6, boolean7}. 합집합은 그대로. |
 | R17 | 연결됨 | 소비된 body6을 도구로 쓰는 이후 불리언 | /commands/5에서 CAD_FEATURE_ORDER, params {body6, boolean7}. |

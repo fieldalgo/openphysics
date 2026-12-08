@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  95 cases are wired (92 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  97 cases are wired (94 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -298,9 +298,9 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | R10 | wired | Delete an extrusion a workplane is on | CAD_FEATURE_IN_USE, dependents exactly [wp4] (**Q3**). |
 | R10b | wired | Delete an extrusion whose body a hole uses | CAD_FEATURE_IN_USE, dependents [wp4, hole7] in document order (**Q3**). |
 | R11 | wired | Revolve angle 90 → 360 removes the cap a workplane is on | CAD_REF_UNRESOLVED at /workplanes/0/on_face; the 90 degree model stays. |
-| R12 | registered (B) | Workplane on a cylinder side | CAD_PLANE_FACE. |
+| R12 | wired | Workplane on a cylinder side | CAD_PLANE_FACE. |
 | R13 | wired | Boolean with a far tool: cut and union | CAD_BOOLEAN apart, then disconnected. |
-| R14 | registered (A, B) | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS with G4's diagnostics. |
+| R14 | wired | Extrude the conflicting sketch | CAD_SKETCH_CONSTRAINTS with G4's diagnostics. |
 | R15 | wired | Every refusal through the Studio panel | Selection, history and document unchanged; message in both languages (24 refusals of R1–R14, R16–R18 through runCadEdit or the feature list). |
 | R16 | wired | Join into body6 after boolean7 consumed it | CAD_FEATURE_ORDER at /commands/6, params {body6, boolean7}; the union stays. |
 | R17 | wired | A later boolean with the consumed body6 as tool | CAD_FEATURE_ORDER at /commands/5, params {body6, boolean7}. |
