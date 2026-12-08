@@ -3986,6 +3986,20 @@
    "expect_text": "Each replay reports exactly the faces of its measures entry, each with its surface kind (plane, cylinder, torus). The counts follow from the measures; the bookkeeping test derives them."
   },
   {
+   "id": "S18",
+   "criteria": [1],
+   "status": "registered",
+   "blocked_on": ["A", "C"],
+   "title": "A join that shares a face with its body gives one body",
+   "start": "joined",
+   "steps": [
+    {"op": "build_from_blank"},
+    {"op": "check", "geometry": "joined"},
+    {"op": "check_body_count", "bodies": 1}
+   ],
+   "expect_text": "Two 5 mm boxes side by side share the face x = 20: one body of 1,500 mm³, the merged faces of F4."
+  },
+  {
    "id": "P1",
    "criteria": [2, 1],
    "status": "registered",
@@ -5088,6 +5102,209 @@
    "expect_text": "Each of the three is refused with CAD_SCHEMA at /commands/4/tools from the document alone; the two bodies stay."
   },
   {
+   "id": "R19",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": ["A", "C"],
+   "title": "A cut, intersection or hole whose tool only touches the body along a face or an edge",
+   "start": "plate",
+   "steps": [
+    {"op": "check", "geometry": "plate"},
+    {
+     "op": "refused",
+     "code": "CAD_BOOLEAN",
+     "action": {
+      "op": "add_commands",
+      "commands": [
+       {
+        "op": "sketch",
+        "id": "sketch4",
+        "plane": "XY",
+        "points": [
+         {"id": "e-a", "xy": [20.4, -0.2]},
+         {"id": "e-b", "xy": [30.7, 0.9]},
+         {"id": "e-c", "xy": [29.4, 10.3]},
+         {"id": "e-d", "xy": [19.5, 9.2]}
+        ],
+        "lines": [
+         {"id": "e-bottom", "start": "e-a", "end": "e-b"},
+         {"id": "e-right", "start": "e-b", "end": "e-c"},
+         {"id": "e-top", "start": "e-c", "end": "e-d"},
+         {"id": "e-left", "start": "e-d", "end": "e-a"}
+        ],
+        "arcs": [],
+        "circles": [],
+        "constraints": [
+         {"id": "e-x0", "kind": "coordinate", "point": "e-a", "axis": "x", "value": 20},
+         {"id": "e-y0", "kind": "coordinate", "point": "e-a", "axis": "y", "value": 0},
+         {"id": "e-align-e-bottom", "kind": "horizontal", "line": "e-bottom"},
+         {"id": "e-align-e-right", "kind": "vertical", "line": "e-right"},
+         {"id": "e-align-e-top", "kind": "horizontal", "line": "e-top"},
+         {"id": "e-align-e-left", "kind": "vertical", "line": "e-left"},
+         {"id": "e-width", "kind": "length", "line": "e-bottom", "value": 10},
+         {"id": "e-height", "kind": "length", "line": "e-right", "value": 10}
+        ]
+       },
+       {
+        "op": "extrude",
+        "id": "extrude5",
+        "sketch": "sketch4",
+        "body": "body3",
+        "operation": "cut",
+        "depth": 5,
+        "flip": false
+       }
+      ]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/3",
+     "params": {"reason": "apart"}
+    },
+    {
+     "op": "refused",
+     "code": "CAD_BOOLEAN",
+     "action": {
+      "op": "add_commands",
+      "commands": [
+       {
+        "op": "sketch",
+        "id": "sketch4",
+        "plane": "XY",
+        "points": [
+         {"id": "e-a", "xy": [20.4, -0.2]},
+         {"id": "e-b", "xy": [30.7, 0.9]},
+         {"id": "e-c", "xy": [29.4, 10.3]},
+         {"id": "e-d", "xy": [19.5, 9.2]}
+        ],
+        "lines": [
+         {"id": "e-bottom", "start": "e-a", "end": "e-b"},
+         {"id": "e-right", "start": "e-b", "end": "e-c"},
+         {"id": "e-top", "start": "e-c", "end": "e-d"},
+         {"id": "e-left", "start": "e-d", "end": "e-a"}
+        ],
+        "arcs": [],
+        "circles": [],
+        "constraints": [
+         {"id": "e-x0", "kind": "coordinate", "point": "e-a", "axis": "x", "value": 20},
+         {"id": "e-y0", "kind": "coordinate", "point": "e-a", "axis": "y", "value": 0},
+         {"id": "e-align-e-bottom", "kind": "horizontal", "line": "e-bottom"},
+         {"id": "e-align-e-right", "kind": "vertical", "line": "e-right"},
+         {"id": "e-align-e-top", "kind": "horizontal", "line": "e-top"},
+         {"id": "e-align-e-left", "kind": "vertical", "line": "e-left"},
+         {"id": "e-width", "kind": "length", "line": "e-bottom", "value": 10},
+         {"id": "e-height", "kind": "length", "line": "e-right", "value": 10}
+        ]
+       },
+       {
+        "op": "extrude",
+        "id": "extrude5",
+        "sketch": "sketch4",
+        "body": "body3",
+        "operation": "intersect",
+        "depth": 5,
+        "flip": false
+       }
+      ]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/3",
+     "params": {"reason": "apart"}
+    },
+    {
+     "op": "refused",
+     "code": "CAD_HOLE",
+     "action": {
+      "op": "add_commands",
+      "commands": [
+       {
+        "op": "sketch",
+        "id": "sketch5",
+        "plane": "wp4",
+        "points": [{"id": "p6", "xy": [21.2, 4.7]}],
+        "lines": [],
+        "arcs": [],
+        "circles": [],
+        "constraints": [
+         {"id": "p6-x", "kind": "coordinate", "point": "p6", "axis": "x", "value": 21},
+         {"id": "p6-y", "kind": "coordinate", "point": "p6", "axis": "y", "value": 5}
+        ]
+       },
+       {"op": "hole", "id": "hole7", "sketch": "sketch5", "body": "body3", "diameter": 2, "depth": "through"}
+      ],
+      "workplanes": [{"id": "wp4", "on_face": "body3/extrude2/sketch1/end", "offset": 0}]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/3",
+     "params": {"reason": "apart"}
+    },
+    {"op": "check", "geometry": "plate"}
+   ],
+   "expect_text": "A tool meets its body only when their volumes overlap. A 10 × 10 box against the side x = 20 touches along a face; a Ø2 hole at x = 21 touches the side along a line. Each is refused with reason apart, and the plate stays."
+  },
+  {
+   "id": "R20",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": ["A", "C"],
+   "title": "A join that shares only an edge with its body",
+   "start": "plate",
+   "steps": [
+    {"op": "check", "geometry": "plate"},
+    {
+     "op": "refused",
+     "code": "CAD_BOOLEAN",
+     "action": {
+      "op": "add_commands",
+      "commands": [
+       {
+        "op": "sketch",
+        "id": "sketch4",
+        "plane": "XY",
+        "points": [
+         {"id": "e-a", "xy": [20.4, 9.8]},
+         {"id": "e-b", "xy": [30.7, 10.9]},
+         {"id": "e-c", "xy": [29.4, 20.3]},
+         {"id": "e-d", "xy": [19.5, 19.2]}
+        ],
+        "lines": [
+         {"id": "e-bottom", "start": "e-a", "end": "e-b"},
+         {"id": "e-right", "start": "e-b", "end": "e-c"},
+         {"id": "e-top", "start": "e-c", "end": "e-d"},
+         {"id": "e-left", "start": "e-d", "end": "e-a"}
+        ],
+        "arcs": [],
+        "circles": [],
+        "constraints": [
+         {"id": "e-x0", "kind": "coordinate", "point": "e-a", "axis": "x", "value": 20},
+         {"id": "e-y0", "kind": "coordinate", "point": "e-a", "axis": "y", "value": 10},
+         {"id": "e-align-e-bottom", "kind": "horizontal", "line": "e-bottom"},
+         {"id": "e-align-e-right", "kind": "vertical", "line": "e-right"},
+         {"id": "e-align-e-top", "kind": "horizontal", "line": "e-top"},
+         {"id": "e-align-e-left", "kind": "vertical", "line": "e-left"},
+         {"id": "e-width", "kind": "length", "line": "e-bottom", "value": 10},
+         {"id": "e-height", "kind": "length", "line": "e-right", "value": 10}
+        ]
+       },
+       {
+        "op": "extrude",
+        "id": "extrude5",
+        "sketch": "sketch4",
+        "body": "body3",
+        "operation": "join",
+        "depth": 5,
+        "flip": false
+       }
+      ]
+     },
+     "unchanged": ["document", "history", "selection"],
+     "path": "/commands/3",
+     "params": {"reason": "disconnected"}
+    },
+    {"op": "check", "geometry": "plate"}
+   ],
+   "expect_text": "The new box meets the plate only along the edge x = 20, y = 10, so the joined body is not one solid: reason disconnected."
+  },
+  {
    "id": "F1",
    "criteria": [6, 1],
    "status": "registered",
@@ -5796,6 +6013,22 @@
     {"op": "heat", "code": "CAD_UNRESOLVED"}
    ],
    "expect_text": "Removing point p8 (and its two coordinate constraints) deletes its wall, so 310 K is unresolved (deleted). The model still has a curved hole, but meshing and the heat solve report CAD_UNRESOLVED first (Q4)."
+  },
+  {
+   "id": "M8",
+   "criteria": [8, 5],
+   "status": "registered",
+   "blocked_on": ["A", "C"],
+   "title": "Faces without a reference mesh as insulated faces and never reach a saved record",
+   "start": "joined",
+   "steps": [
+    {"op": "check", "geometry": "joined"},
+    {"op": "set_condition", "kelvin": 300, "faces": ["body3/extrude2/sketch1/side/left"]},
+    {"op": "set_condition", "kelvin": 320, "faces": ["body3/extrude5/sketch4/side/e-right"]},
+    {"op": "heat", "mesh": "ok"},
+    {"op": "save_heat_record", "no_internal_face_tags": true}
+   ],
+   "expect_text": "The joined box meshes: the merged caps and sides have no reference and are insulated. The saved heat record and its embedded document name only references (no merged-face or piece label, no internal tag), and its outward rates are keyed by the two conditioned faces only."
   },
   {
    "id": "D1",
