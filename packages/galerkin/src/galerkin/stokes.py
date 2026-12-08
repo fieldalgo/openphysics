@@ -36,10 +36,18 @@ from .core.triangles import triangle_geometry
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["StokesResult", "solve_stokes"]
+__all__ = ["AxisymmetricStokesResult", "StokesResult", "solve_stokes"]
 
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 _EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
+# axisymmetric (r, z) form: the hoop term 2 mu u_r v_r / r^2 (times the weight 2 pi r) is integrated by a 12 x 12
+# Gauss-Duffy rule collapsed at each triangle's vertex of smallest r (registered: the 6 x 6 rule differs from 12 x 12
+# by up to 4.3e-7, 12 x 12 from 24 x 24 by <= 1.1e-14). The three switches exist for the registered injection tests
+# (each must break a criterion when turned off); they are always on otherwise.
+_HOOP_RULE = 12
+_HOOP_TERM = True               # the hoop term of the viscous form
+_DIVERGENCE_R_TERM = True       # the -int q v_r term of b(v, q) (from d_r(r v_r) / r with the weight r)
+_AXIS_CONDITION = True          # u_r = 0 at every velocity dof on the axis r = 0
 _ORDERING = "COLAMD"            # SuperLU column ordering of the saddle-point system
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
 
@@ -75,6 +83,44 @@ class StokesResult(ResultSurface):
         "viscous_dissipation_per_depth": "W/m"})
 
 
+@dataclass(frozen=True)
+class AxisymmetricStokesResult(ResultSurface):
+    """An axisymmetric Stokes solution over the full revolution, in (r, z) coordinates.
+
+    Fields: velocity (N + E, 2) in m/s, (u_r, u_z) at the P2 degrees of freedom (the N nodes, then the midpoints
+    of ``edges``); edges (E, 2); pressure (N,) in Pa at the nodes; volumetric_flow_rate {tag: m^3/s}, the outward
+    flux ``int u . n 2 pi r ds`` through every boundary edge tag; wall_shear_stress {tag: (E_tag,) Pa}, as in
+    StokesResult (the meridional component along each listed edge); viscous_dissipation, ``int 2 mu eps:eps 2 pi r``
+    in W, the hoop strain u_r / r included; reaction_force {tag: N}, the axial (z) component of the consistent
+    reaction at the tag's prescribed degrees of freedom summed over the revolution: the force the boundary exerts on
+    the fluid, so the fluid's drag on a body held by that tag is its negative. Arrays are read-only.
+    """
+    mesh: Mesh
+    velocity: np.ndarray
+    edges: np.ndarray
+    pressure: np.ndarray
+    volumetric_flow_rate: dict
+    wall_shear_stress: dict
+    viscous_dissipation: float
+    reaction_force: dict
+
+    coordinate_system = "axisymmetric"
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "flow rates, powers and forces"
+    UNITS = MappingProxyType({
+        "velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s", "wall_shear_stress": "Pa",
+        "viscous_dissipation": "W", "reaction_force": "N"})
+
+
+_COORDINATE_SYSTEMS = ("cartesian", "axisymmetric")
+
+
+def _coordinate_system(value):
+    if value not in _COORDINATE_SYSTEMS:
+        raise ValueError(f"coordinate_system must be one of {_COORDINATE_SYSTEMS}, got {value!r}")
+    return value == "axisymmetric"
+
+
 # -- element integrals -----------------------------------------------------------------------
 
 def _element_arrays(mesh, space):
@@ -98,7 +144,7 @@ def _vector_field(value, x, y, name):
 
 
 class _Stokes:
-    def __init__(self, mesh, viscosity, prescribed, traction, force):
+    def __init__(self, mesh, viscosity, prescribed, traction, force, axisymmetric=False):
         if not isinstance(mesh, Mesh):
             raise ValueError("mesh must be a galerkin.mesh.Mesh")
         p, t, _area, _boundary, components, _labels = triangle_geometry(mesh)
@@ -111,6 +157,10 @@ class _Stokes:
         mu = region_property(mesh, viscosity, "dynamic_viscosity", positive=True)
         self.mu = np.broadcast_to(np.asarray(mu, dtype=float), (len(t),)).copy()
         self.coords = np.concatenate([p, 0.5 * (p[self.space.edges[:, 0]] + p[self.space.edges[:, 1]])])
+        self.axisymmetric = bool(axisymmetric)
+        if self.axisymmetric and np.any(p[:, 0] < 0):
+            raise ValueError("coordinate_system='axisymmetric' takes (r, z) coordinates with r >= 0; a node has r < 0")
+        self.on_axis = (self.coords[:, 0] == 0.0) if self.axisymmetric else np.zeros(len(self.coords), dtype=bool)
         self._exterior()
         self.fixed = self._dirichlet(prescribed)
         self.traction = self._traction_tags(traction)
@@ -182,6 +232,15 @@ class _Stokes:
                              "Taylor–Hood loses inf-sup stability there (a spurious pressure mode); split or "
                              "flip it so every triangle has a vertex off that boundary")
         self.held = held
+        self.axis_radial = np.zeros(0, dtype=int)
+        if self.axisymmetric:
+            for dof, v in held.items():
+                if self.on_axis[dof] and abs(v[0]) > 1e-12 * max(np.max(np.abs(v)), np.finfo(float).tiny):
+                    raise ValueError(f"prescribed_velocity gives u_r = {v[0]:.3e} on the axis at {self.coords[dof]}: "
+                                     "the radial velocity vanishes on the axis r = 0")
+            if _AXIS_CONDITION:
+                self.axis_radial = np.array([d for d in np.flatnonzero(self.on_axis).tolist() if d not in held],
+                                            dtype=int)
         return np.array(sorted(held), dtype=int)
 
     def _traction_tags(self, traction):
@@ -192,6 +251,9 @@ class _Stokes:
         out = {}
         for tag, value in traction.items():
             edges = self._tag_edges(tag, "traction")
+            if self.axisymmetric and np.any(self.on_axis[edges[:, 0]] & self.on_axis[edges[:, 1]]):
+                raise ValueError(f"traction tag {tag!r} lies on the axis r = 0, which is not a boundary of the "
+                                 "axisymmetric body")
             if not len(edges):
                 raise ValueError(f"traction tag {tag!r} has no exterior edges")
             out[tag] = (edges, value)
@@ -201,6 +263,8 @@ class _Stokes:
     def _assemble(self, force):
         t, space = self.t, self.space
         gradients, weights, p1, points, p2 = _element_arrays(self.mesh, space)
+        if self.axisymmetric:
+            weights = weights * (2 * np.pi * points[..., 0])          # the measure 2 pi r dr dz
         self.gradients, self.weights, self.p1_values, self.points, self.p2_values = gradients, weights, p1, points, p2
         mu = self.mu
         # 2 mu eps(u):eps(v) = mu (grad u : grad v + grad u : grad v^T); blocks (c, d) of the 12 x 12 element matrix
@@ -216,6 +280,10 @@ class _Stokes:
             rows.append((np.repeat(cells, 6, axis=1) + c * self.n2).ravel())
             cols.append((np.tile(cells, (1, 6)) + d * self.n2).ravel())
             vals.append(block.ravel())
+        if self.axisymmetric and _HOOP_TERM:
+            rows.append((np.repeat(cells, 6, axis=1)).ravel())
+            cols.append((np.tile(cells, (1, 6))).ravel())
+            vals.append(self._hoop().ravel())
         n_u = 2 * self.n2
         self.A = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (n_u, n_u))
         # B[q, (d, i)] = -int psi_q dphi_i/dx_d
@@ -225,8 +293,17 @@ class _Stokes:
             brows.append(np.repeat(t, 6, axis=1).ravel())
             bcols.append((np.tile(cells, (1, 3)) + d * self.n2).ravel())
             bvals.append(block.ravel())
+        if self.axisymmetric and _DIVERGENCE_R_TERM:          # -int q v_r 2 pi dr dz: the weight r of (1/r) d_r(r v_r)
+            plain = weights / (2 * np.pi * points[..., 0]) * 2 * np.pi
+            block = -np.einsum("tq,qa,qi->tai", plain, p1, p2)
+            brows.append(np.repeat(t, 6, axis=1).ravel())
+            bcols.append(np.tile(cells, (1, 3)).ravel())
+            bvals.append(block.ravel())
         self.B = sp.csr_matrix((np.concatenate(bvals), (np.concatenate(brows), np.concatenate(bcols))), (self.n1, n_u))
-        self.mean = np.bincount(t.ravel(), weights=np.repeat(weights.sum(axis=1) / 3.0, 3), minlength=self.n1)
+        if self.axisymmetric:                                  # int psi_q 2 pi r: not a third of the weighted area
+            self.mean = np.bincount(t.ravel(), weights=np.einsum("tq,qa->ta", weights, p1).ravel(), minlength=self.n1)
+        else:
+            self.mean = np.bincount(t.ravel(), weights=np.repeat(weights.sum(axis=1) / 3.0, 3), minlength=self.n1)
         # loads
         load = np.zeros(n_u)
         if force is not None:
@@ -237,6 +314,36 @@ class _Stokes:
         for tag, (edges, value) in self.traction.items():
             load += self._edge_load(edges, value, f"traction[{tag!r}]")
         self.load = load
+
+    def _hoop(self):
+        """(T, 6, 6) element matrices of the hoop term 2 mu int N_i N_j / r^2 2 pi r dr dz = 4 pi mu int N_i N_j / r,
+        by a Gauss-Duffy rule collapsed at each triangle's vertex of smallest r."""
+        g, w = np.polynomial.legendre.leggauss(_HOOP_RULE)
+        g, w = (g + 1) / 2, w / 2
+        s_, t_ = np.meshgrid(g, g, indexing="ij")
+        ws, wt = np.meshgrid(w, w, indexing="ij")
+        s_, t_ = s_.ravel(), t_.ravel()
+        weight = (ws * wt).ravel() * s_                                    # Duffy Jacobian factor s (times 2 area)
+        rotated = np.stack([1 - s_, s_ * (1 - t_), s_ * t_], axis=1)      # barycentrics from the collapse vertex
+        tri = np.asarray(self.mesh.triangles)
+        p = self.mesh.nodes[tri]                                           # (T, 3, 2)
+        first = np.argmin(p[:, :, 0], axis=1)                              # the collapse vertex (smallest r)
+        # rotated barycentric k belongs to the triangle's vertex (first + k) % 3
+        index = (first[:, None] + np.arange(3)[None, :]) % 3                # (T, 3)
+        bary = np.zeros((len(tri), len(weight), 3))
+        for k in range(3):
+            np.put_along_axis(bary, np.broadcast_to(index[:, None, k:k + 1], (len(tri), len(weight), 1)),
+                              rotated[None, :, k:k + 1].repeat(len(tri), axis=0), axis=2)
+        d1, d2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+        area2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])
+        r = np.einsum("tqa,ta->tq", bary, p[:, :, 0])
+        values = _p2._basis(bary.reshape(-1, 3)).reshape(len(tri), len(weight), 6)
+        wq = 4 * np.pi * self.mu[:, None] * area2[:, None] * weight[None, :] / r
+        return np.einsum("tq,tqi,tqj->tij", wq, values, values)
+
+    def _edge_measure(self, pts):
+        """The boundary measure at edge points (B, S, 2): 1, or 2 pi r in the axisymmetric form."""
+        return 2 * np.pi * pts[..., 0] if self.axisymmetric else np.ones(pts.shape[:-1])
 
     def _edge_basis(self, edges):
         """Edge dofs (B, 3) [a, b, mid], P2 trace values (S, 3), physical points (B, S, 2), lengths (B,), normals (B, 2)."""
@@ -256,7 +363,10 @@ class _Stokes:
         tr = _vector_field(value, pts[..., 0], pts[..., 1], name)        # (B, S, 2)
         out = np.zeros(2 * self.n2)
         for d in range(2):
-            local = np.einsum("s,si,bs,b->bi", _EDGE_WEIGHTS, values, tr[..., d], length)
+            if self.axisymmetric:
+                local = np.einsum("s,si,bs,b->bi", _EDGE_WEIGHTS, values, tr[..., d] * self._edge_measure(pts), length)
+            else:
+                local = np.einsum("s,si,bs,b->bi", _EDGE_WEIGHTS, values, tr[..., d], length)
             out += np.bincount((dofs + d * self.n2).ravel(), weights=local.ravel(), minlength=2 * self.n2)
         return out
 
@@ -265,7 +375,7 @@ class _Stokes:
         """The velocity, pressure, mean-pressure multiplier and reactions; ``matrix`` and ``load`` replace the
         velocity block A and the load (galerkin.navier_stokes passes its linearized ones)."""
         n_u, n1 = 2 * self.n2, self.n1
-        fixed_u = np.concatenate([self.fixed, self.fixed + self.n2])
+        fixed_u = np.concatenate([self.fixed, self.fixed + self.n2, self.axis_radial])   # axis: u_r = 0 only
         u = np.zeros(n_u)
         if len(self.fixed):
             values = np.array([self.held[d] for d in self.fixed.tolist()])
@@ -308,13 +418,17 @@ class _Stokes:
         """Whether the velocity is prescribed on every exterior edge (nodes and midpoint): no natural
         boundary fixes the pressure, so its mean is set to zero."""
         held = self.held
-        return all(a in held and b in held and self._edge_dof(a, b) in held for a, b in self.exterior.tolist())
+        return all((a in held and b in held and self._edge_dof(a, b) in held)
+                   or (self.on_axis[a] and self.on_axis[b])            # the axis is not a boundary of the body
+                   for a, b in self.exterior.tolist())
 
     def boundary_flux(self, u, edges=None, absolute=False):
         """int u . n ds over the given (all exterior) edges, exact for P2 u."""
         edges = self.exterior if edges is None else edges
-        dofs, values, _pts, length, normal = self._edge_basis(edges)
+        dofs, values, pts, length, normal = self._edge_basis(edges)
         un = sum(np.einsum("si,bi->bs", values, u[dofs + d * self.n2]) * normal[:, d, None] for d in range(2))
+        if self.axisymmetric:
+            un = un * self._edge_measure(pts)
         if absolute:
             un = np.abs(un)
         return float(np.einsum("s,bs,b->", _EDGE_WEIGHTS, un, length))
@@ -361,19 +475,20 @@ def _refuse(**values):
 
 
 def _solve(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
-           element_order=2):
+           element_order=2, coordinate_system="cartesian"):
     """The solve and its raw outputs: (problem, velocity, pressure, mean-pressure multiplier, reactions)."""
     _refuse(dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity, traction=traction,
             body_force_density=body_force_density)
     if isinstance(element_order, (bool, np.bool_)) or element_order != 2:
         raise ValueError("element_order must be 2 (Taylor–Hood P2 velocity, P1 pressure): equal-order P1–P1 "
                          "violates the discrete inf-sup condition and is not offered")
-    problem = _Stokes(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    axisymmetric = _coordinate_system(coordinate_system)
+    problem = _Stokes(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density, axisymmetric)
     return (problem, *problem.solve())
 
 
 def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
-                 element_order=2):
+                 element_order=2, coordinate_system="cartesian"):
     """Solve 2D steady Stokes flow on Taylor–Hood triangles, per metre of depth, in SI.
 
     dynamic_viscosity: mu in Pa s, a positive real scalar or an exact region table.
@@ -387,17 +502,38 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
         outlet. Boundaries in neither mapping are stress-free as well.
     body_force_density: f in N/m^3, a constant 2-vector or a callback (x, y) -> (..., 2).
     element_order: 2, Taylor–Hood (the only element offered).
+    coordinate_system: "cartesian" (planar, per metre of depth; a StokesResult) or "axisymmetric": the mesh
+        is the (r, z) half plane, r >= 0, the velocity (u_r, u_z) without swirl, the measure 2 pi r and the
+        hoop strain u_r / r included, u_r = 0 imposed on every degree of freedom on the axis r = 0 (which is
+        not a boundary: no traction there); an AxisymmetricStokesResult over the full revolution.
 
-    With velocity prescribed on the whole boundary the pressure has zero mean (int p = 0) and the
-    prescribed velocity must carry zero net flux. Returns a StokesResult.
+    With velocity prescribed on the whole boundary (the axis aside) the pressure has zero mean (int p = 0,
+    with the measure of the coordinate system) and the prescribed velocity must carry zero net flux.
     """
-    problem, u, pressure, _multiplier, _reaction = _solve(
+    problem, u, pressure, _multiplier, reaction = _solve(
         mesh, dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity, traction=traction,
-        body_force_density=body_force_density, element_order=element_order)
+        body_force_density=body_force_density, element_order=element_order, coordinate_system=coordinate_system)
     snapshot, flow, shear = _boundary_summaries(problem, mesh, u)
+    if problem.axisymmetric:
+        return AxisymmetricStokesResult(
+            snapshot, readonly_copy(np.stack([u[:problem.n2], u[problem.n2:]], axis=1)),
+            readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear, problem.dissipation(u),
+            _axial_reactions(problem, mesh, reaction))
     return StokesResult(snapshot, readonly_copy(np.stack([u[:problem.n2], u[problem.n2:]], axis=1)),
                         readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
                         problem.dissipation(u))
+
+
+def _axial_reactions(problem, mesh, reaction):
+    """{tag: N}: the axial reaction summed over each prescribed edge tag's held degrees of freedom."""
+    out = {}
+    held = set(problem.held)
+    for tag in mesh.boundary_edges:
+        edges = problem._tag_edges(tag, "boundary_edges")
+        dofs = {d for a, b in edges.tolist() for d in (a, b, problem._edge_dof(a, b)) if d in held}
+        if dofs:
+            out[tag] = float(np.sum(reaction[np.array(sorted(dofs)) + problem.n2]))
+    return out
 
 
 def _boundary_summaries(problem, mesh, u):

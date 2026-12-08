@@ -316,6 +316,17 @@
    "places": ["result"],
    "description": {"en": "Viscous dissipation per metre of depth, int 2 mu eps(u):eps(u) (output).", "ko": "깊이 1 m당 점성 소산 int 2 mu eps(u):eps(u)(출력)."}
   },
+  "viscous_dissipation": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Viscous dissipation of an axisymmetric flow over the full revolution, int 2 mu eps(u):eps(u) 2 pi r dr dz, the hoop strain included (output).", "ko": "축대칭 유동의 한 바퀴 전체 점성 소산 int 2 mu eps(u):eps(u) 2 pi r dr dz, 둘레 변형 포함(출력)."}
+  },
   "position": {
    "dimension": {"L": 1},
    "unit": "m",
