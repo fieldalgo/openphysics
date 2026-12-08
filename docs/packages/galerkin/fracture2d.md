@@ -49,7 +49,6 @@ In crack-tip coordinates (x1 along `crack_direction`, x2 to its left), with a we
 - The annulus may meet the boundary only along the crack faces. Behind the tip, both faces must reach r_out.
 - Material: on every triangle with a node inside r_out, the result's stress must be the given E, ν and plane times its strain, to 1e-9 of the largest stress there. That is what J's path independence needs. It refuses:
   - a region of another material, even one 1e-6 off in E
-  - a thermal strain (a thermoelastic result)
   - a result solved for the other plane
   
   Regions themselves are not counted: a notched mesh is often two regions of one material.
@@ -64,6 +63,8 @@ Text quantities, JAX and PyTorch values and 3D meshes raise `TypeError`.
     J = ∫ (σ_ij ∂u_i/∂x1 − W δ_1j) ∂q/∂x_j dA + ∫ α σ_kk ∂θ/∂x1 q dA,   W = ½ σ_ij ε^m_ij,  ε^m = ε − α θ δ_ij
     I = ∫ (σ_ij ∂u^aux_i/∂x1 + σ^aux_ij ∂u_i/∂x1 − σ_kl ε^aux_kl δ_1j) ∂q/∂x_j dA + ∫ α σ^aux_kk ∂θ/∂x1 q dA
 
+- The thermal terms carry q itself, not ∂q/∂x. They are integrated over the whole disc r < r_out (every triangle with a node where q > 0), the triangles at the tip included, not only over the annulus where ∂q/∂x ≠ 0. Integrated over the annulus alone, J would depend on the path.
+- Inside r_in the auxiliary trace σ^aux_kk grows like r^(−1/2). The 7-point rule integrates it there only approximately, which is part of the discretization error the validation measures.
 - σ_kk is the 3D trace: σ_zz enters in plane strain, and so does W's zz term.
 - The stress is linear inside a triangle, so every term is evaluated at the 7 Dunavant points.
 - The material check becomes stress = D (ε − ε^th).
@@ -76,7 +77,6 @@ The thermal path's own limits:
 ## Limits
 
 - 2D, P1, small strain, homogeneous isotropic linear elasticity around the tip, a straight crack inside the annulus.
-- No thermal strain term in J.
 - No interface (bimaterial) crack, the delamination case.
 - No crack growth or fatigue law.
 - No 3D crack front.
