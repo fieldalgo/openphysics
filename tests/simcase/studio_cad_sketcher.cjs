@@ -275,3 +275,16 @@ test('other faces are not draggable, and the refusal names the dimension to edit
   assert.ok(words.ko.includes(names)&&/[가-힣]/.test(words.ko),words.ko);
  }
 });
+
+test('treeOperations composes the change record: a deleted feature leaves its face condition unresolved',async()=>{
+ const {FEATURES}=await import('./studio_cad_tree_stub.mjs');
+ const {changeRecord}=await import(base+'workspace-cad-changes.mjs');
+ const {applyChangeRecord}=await import(base+'workspace-cad-selection.mjs');
+ const ops=T.treeOperations(FEATURES,{changeRecord,applyChangeRecord});
+ const doc={...plate(),conditions:[{id:'bc9',kind:'fixed_temperature',kelvin:320,faces:['body3/extrude2/sketch1/end'],unresolved:[]}]};
+ const gone=ops.deleteFeature(doc,'extrude2');
+ assert.deepEqual(gone.commands,[]);
+ assert.deepEqual(gone.conditions[0].faces,[]);
+ assert.deepEqual(gone.conditions[0].unresolved.map(u=>[u.face,u.reason]),[['body3/extrude2/sketch1/end','deleted']]);
+ assert.equal(ops.addSketch(plate(),{plane:'YZ'}).commands.at(-1).plane,'YZ','adds return the document, not {doc, id}');
+});
