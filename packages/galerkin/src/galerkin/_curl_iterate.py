@@ -30,8 +30,12 @@ leaves a kernel component in the recomputed residual that makes the correction e
 inconsistent); G^T G is grounded at one vertex and solved by conjugate gradients with
 ``galerkin._amg.preconditioner`` to CG_RTOL. One such solve leaves a kernel part of the order of
 CG_RTOL, still above the load's own, so the projection is repeated (at most PROJECTION_PASSES) until
-the residual's kernel measure is at most the load's (``kernel_measure``); otherwise not accepted. The
-load itself is not projected. Because A is fixed only
+the residual's kernel measure is at most the load's (``kernel_measure``), or the rounding floor
+PROJECTION_FLOOR = 64 eps if that is larger; otherwise not accepted. The measure is relative (both of
+its sides scale with the vector), so the floor scales with the projected vector. Measured before it was
+fixed: after two passes the measure stops decreasing and stays at rounding level (at most about 9 eps
+on the meshes seen), above the load's own measure on some meshes; the floor sits above that but below
+any residual that has not been projected at all. The load itself is not projected. Because A is fixed only
 up to the kernel, a correction is accepted on B:
 max over tetrahedra |curl e| <= ACCEPT_B * max |B|.
 
@@ -55,6 +59,7 @@ from ._spd_solve import CG_RTOL, CORRECTION_ROUNDS, iteration_cap  # noqa: F401 
 
 ACCEPT_B = 1e-12
 PROJECTION_PASSES = 3
+PROJECTION_FLOOR = 64 * 2.0 ** -52     # rounding floor of the residual projection's acceptance target
 
 
 def kernel_measure(G, v) -> float:
@@ -212,7 +217,7 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
             continue
         load_exponent = _spd_solve._exponent(largest_load)
         b = np.ldexp(rhs[:, k], -load_exponent)
-        target = kernel_measure(project.G, b)
+        target = max(kernel_measure(project.G, b), PROJECTION_FLOOR)
         left = cap - counts["iterations"]
         x, converged, used = projected_pcg(A, b, left, apply, project, counts)
         counts["iterations"] += used
