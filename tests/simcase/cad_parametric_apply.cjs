@@ -14,7 +14,7 @@ const STATIC=require('node:url').pathToFileURL(process.env.OPENPHYSICS_STUDIO_ST
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
 const STEPS=require('./cad_parametric_steps.cjs');
-let D,K,F,M,R,H,C,V,X;
+let D,K,F,M,R,H,C,V,X,W,SK;
 /** Load the Studio modules (once). */
 async function load(){
  if(D)return;
@@ -23,6 +23,7 @@ async function load(){
  R=await import(STATIC+'workspace-cad-heat-record.mjs');
  H=await import(STATIC+'workspace-model3d.mjs');C=await import(STATIC+'workspace-cad-history.mjs');
  V=await import(STATIC+'workspace-cad-selection.mjs');X=await import(STATIC+'workspace-cad-changes.mjs');
+ W=await import(STATIC+'workspace-cad-ko.mjs');SK=await import(STATIC+'workspace-cad-sketcher.mjs');
 }
 
 /** A corpus number ('4800 - 96*pi', '20 + 10/pi', '125/4*pi', 7) as a float. */
@@ -217,6 +218,43 @@ function apply(doc,step,c,history){
   case 'diagnostics':{const r=replay(doc);assert.ok(r.ok,r.refused);
    const unordered=d=>d&&{...d,free:[...d.free].sort()};
    assert.deepEqual(unordered(r.sketches[step.sketch]),unordered(step.expect));return doc;}
+  // G9: Studio's explanation of a sketch's diagnostics, through the panel's own path (the reply's
+  // `sketches` entry → sketchDiagnostics → cadDiagnostics). What the panel reads must equal the
+  // registered expectation of the case that owns the fixture (G1, G4, G5); both languages then give
+  // exactly that number of degrees of freedom and every expected free, conflicting and redundant ID;
+  // the words come from those fields alone (the same text from a copy that holds only them, and
+  // unchanged by any other key of the reply).
+  case 'explain_diagnostics':{
+   for(const name of step.fixtures){
+    // the expectation of the corpus case that registers this fixture's diagnostics (G1, G4, G5)
+    const owner=CORPUS.cases.find(k=>k.start===name&&k.steps?.some(x=>x.op==='diagnostics'&&x.sketch===step.sketch));
+    assert.ok(owner,`${name}: no corpus case with its diagnostics`);
+    const want=owner.steps.find(x=>x.op==='diagnostics'&&x.sketch===step.sketch).expect;
+    const r=replay(fixture(name));assert.ok(r.ok,r.refused);
+    const d=SK.sketchDiagnostics(r,step.sketch);assert.ok(d,`${name}: no diagnostics for ${step.sketch}`);
+    const unordered=x=>({...x,free:[...x.free].sort()});
+    const {sketch,...got}=d;
+    assert.deepEqual(unordered(got),unordered(want),`${name}: the panel reads ${owner.id}'s diagnostics`);
+    const text=W.cadDiagnostics(d),fields=r.sketches[step.sketch];
+    // the number of degrees of freedom, read back exactly from each language
+    const dofEn=/(\d+) degrees? of freedom left/.exec(text.en),dofKo=/자유도가 (\d+)개/.exec(text.ko);
+    if(want.degrees_of_freedom){
+     assert.equal(Number(dofEn?.[1]),want.degrees_of_freedom,text.en);assert.equal(Number(dofKo?.[1]),want.degrees_of_freedom,text.ko);
+    }else{
+     assert.equal(dofEn,null,text.en);assert.equal(dofKo,null,text.ko);
+     assert.match(text.en,/No degrees of freedom left|fully constrained/);assert.match(text.ko,/남은 자유도가 없습니다|완전히 구속/);
+    }
+    for(const [lang,t] of Object.entries(text))
+     for(const id of [...want.free,...want.conflicting,...want.redundant])assert.ok(t.includes(id),`${name} ${lang} names ${id}: ${t}`);
+    assert.match(text.ko,/[가-힣]/);assert.notEqual(text.en,text.ko);
+    assert.equal(/Conflicting/.test(text.en),want.conflicting.length>0);assert.equal(/충돌/.test(text.ko),want.conflicting.length>0);
+    assert.equal(/Redundant/.test(text.en),want.redundant.length>0);assert.equal(/중복/.test(text.ko),want.redundant.length>0);
+    const only={sketches:{[step.sketch]:{degrees_of_freedom:fields.degrees_of_freedom,free:fields.free,conflicting:fields.conflicting,redundant:fields.redundant}}};
+    assert.deepEqual(W.cadDiagnostics(SK.sketchDiagnostics(only,step.sketch)),text);
+    const noisy={...r,refused:'any sentence',sketches:{[step.sketch]:{...fields,note:'ignored'}}};
+    assert.deepEqual(W.cadDiagnostics(SK.sketchDiagnostics(noisy,step.sketch)),text);
+   }
+   return doc;}
   // V4's "Also for" fixtures: the fixture opens and replays to its measures; saved and reopened
   // through the session file it has the same commands in the same order (the whole document is
   // unchanged) and replays to the same measures; every sketch's diagnostics are zero before and after.

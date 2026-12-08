@@ -4667,9 +4667,10 @@
   {
    "id": "G9",
    "criteria": [3],
-   "status": "registered",
-   "blocked_on": ["D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Studio explains each diagnostic in English and Korean from the reported fields",
+   "steps": [{"op": "explain_diagnostics", "sketch": "sketch1", "fixtures": ["rect_under", "rect_conflicting", "rect_redundant"]}],
    "expect_text": "For G1, G4 and G5 the sketch panel names the number of free degrees, the free entities, and the conflicting and redundant constraints by ID, in both languages; nothing is worded from anything but these fields."
   },
   {
