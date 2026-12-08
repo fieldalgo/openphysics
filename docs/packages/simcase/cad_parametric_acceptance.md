@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  16 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  20 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
@@ -29,10 +29,12 @@ It has 100 cases. Each case is either **wired** or **registered**:
   what it returns is recorded, as in stage 2's history cases. Studio's own entry point for feature
   tree edits and the selection are checked by R15 (track D). V6 checks the session save and the
   reader; the recompute path itself is track D's. Track B wired the sketch diagnostics G1–G5 and
-  their save and reopen (V7), which replay their fixture in the worker. A wired case that needs
+  their save and reopen (V7), which replay their fixture in the worker, and the plates on `YZ`, `ZX`
+  and explicit planes (P1–P4), rebuilt from a blank document with track A's steps, reopened and
+  converted mm → in → mm, each checked face by face. A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 84 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 80 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -235,10 +237,10 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| P1 | registered (B, A) | Box on YZ; reopen; mm → in → mm | Start on the plane, end at +X 5, sides on their lines (N3b). |
-| P2 | registered (B, A) | Box on ZX; reopen; unit round trip | End at +Y 5 (N3b). |
-| P3 | registered (B, A) | Box on an explicit plane at z = 7.5 | Start at z = 7.5, end at 12.5 (N3b). |
-| P4 | registered (B, A) | Box on an explicit plane with normal −Z | End at z = 2.5; sketch y runs toward −Y (N3b). |
+| P1 | wired | Box on YZ; reopen; mm → in → mm | Start on the plane, end at +X 5, sides on their lines (N3b). |
+| P2 | wired | Box on ZX; reopen; unit round trip | End at +Y 5 (N3b). |
+| P3 | wired | Box on an explicit plane at z = 7.5 | Start at z = 7.5, end at 12.5 (N3b). |
+| P4 | wired | Box on an explicit plane with normal −Z | End at z = 2.5; sketch y runs toward −Y (N3b). |
 | P5 | registered (A, B, C, D) | Sketch on the top cap, offset 2, new body; base depth 5 → 8 | Two bodies; the second box rises 3 mm with the cap. |
 | P6 | registered (A, B, C, D) | Sketch on a side face, Ø2 through hole; plate height 10 → 12 | 1000 − 10π → 1200 − 12π mm³; the hole runs along +Y. |
 | P9 | registered (A, B, C, D) | Ø2 through hole from the side-face plane moved 3 mm outward | Same as P6: the plane may lie outside the body (**Q5**). |
@@ -393,7 +395,7 @@ python -m pytest -q tests/simcase/test_cad_parametric_corpus.py
 ```
 
 Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the worker, the
-wired cases that need it (S0, G1–G5, V7 and M0) are skipped.
+wired cases that need it (S0, P1–P4, G1–G5, V7 and M0) are skipped.
 
 ## Registration run
 
