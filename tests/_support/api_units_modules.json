@@ -27,6 +27,7 @@
       "galerkin.structural_transient3d",
       "galerkin.thermoelasticity",
       "galerkin.thermoelasticity3d",
+      "galerkin.buckling3d",
       "galerkin.transient_thermoelasticity3d",
       "galerkin.thermal_mechanical",
       "galerkin.transient_thermal_mechanical",

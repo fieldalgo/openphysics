@@ -1,0 +1,217 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Linear buckling of a supported 3D solid under a mechanical or thermal prestress.
+
+The prestress sigma0 is the linear static solution of the given loads (tractions, a body force, a
+temperature change) under ``prestress_displacement``. The buckling problem is
+
+    (K + lambda K_sigma(sigma0)) phi = 0,    K_sigma = int grad(N)^T sigma0 grad(N) dV (per component),
+
+on the free components of ``prescribed_displacement``. With theta = 1/lambda it is the symmetric
+pencil (-K_sigma) phi = theta K phi with K positive definite; the lowest positive load factors are the
+largest positive theta. A load factor multiplies every given load (for a temperature, the change from
+the stress-free temperature).
+
+Quadrature of K_sigma: one point on linear tetrahedra (sigma0 and the gradients are constant there);
+on straight-sided ten-node tetrahedra the 14-point degree-5 rule with positive weights (``RULE14``),
+exact for the integrand of degree 4 that a quadratic sigma0 gives (temperatures on all ten nodes).
+K is the existing assembly of the static solvers.
+"""
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+from scipy import linalg, sparse
+from scipy.sparse.linalg import eigsh
+
+from . import _elasticity3d
+from ._public import ResultSurface, refuse_text
+from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
+from .core.checks import positive_integer
+from .core.eigen import arpack_rng
+from .elasticity3d import solve_elasticity_3d
+from .mesh3d import Mesh3D
+from .quadratic_mesh3d import QuadraticMesh3D
+from .thermoelasticity3d import solve_thermoelasticity_3d
+
+__all__ = ["LinearBuckling3DResult", "solve_linear_buckling_3d", "RULE14", "ZERO_THETA"]
+
+
+def _rule14():
+    """The 14-point degree-5 rule for the tetrahedron with positive weights: barycentric points (14, 4),
+    weights (14,) summing to 1 (multiply by the volume). Walkington, "Quadrature on simplices of
+    arbitrary dimension" (2000), five-point-orbit rule of degree 5; the same values are tabulated by
+    Jaskowiec and Sukumar, Int. J. Numer. Meth. Eng. 121 (2020) 2418-2436."""
+    points, weights = [], []
+    for a, w in ((0.0927352503108912, 0.0734930431163619), (0.3108859192633006, 0.1126879257180159)):
+        for i in range(4):
+            p = np.full(4, a)
+            p[i] = 1 - 3 * a
+            points.append(p)
+            weights.append(w)
+    a = 0.0455037041256496
+    for i, j in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)):
+        p = np.full(4, a)
+        p[[i, j]] = 0.5 - a
+        points.append(p)
+        weights.append(0.0425460207770815)
+    return np.array(points), np.array(weights)
+
+
+#: theta (1/lambda) at most this fraction of the largest |theta| counts as zero, not as a positive factor
+ZERO_THETA = 1e-10
+#: (points, weights) of the positive degree-5 rule used for K_sigma on ten-node tetrahedra
+RULE14 = _rule14()
+_N14, _D14 = tet10_basis(RULE14[0])
+
+
+@dataclass(frozen=True, eq=False)
+class LinearBuckling3DResult(ResultSurface):
+    """Ascending positive load factors, nodal Cartesian modes (mode, node, xyz) with max |u| = 1 and
+    the largest-magnitude component positive, and the relative residuals of the pencil."""
+
+    load_factor: np.ndarray
+    buckling_displacement: np.ndarray
+    relative_residual: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"load_factor": "1", "buckling_displacement": "1", "relative_residual": "1"})
+
+
+def _prestress(mesh, *, youngs_modulus, poisson_ratio, prestress_displacement, traction, body_force_density,
+               temperature, stress_free_temperature, linear_expansion_coefficient):
+    """(sigma0 at the quadrature points (T, Q, 3, 3), the static solution)."""
+    common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                  prescribed_displacement=prestress_displacement, body_force_density=body_force_density,
+                  traction=traction)
+    if temperature is None:
+        if stress_free_temperature is not None or linear_expansion_coefficient is not None:
+            raise ValueError("stress_free_temperature and linear_expansion_coefficient need a temperature")
+        static = solve_elasticity_3d(mesh, **common)
+    else:
+        static = solve_thermoelasticity_3d(mesh, temperature=temperature, stress_free_temperature=stress_free_temperature,
+                                           linear_expansion_coefficient=linear_expansion_coefficient, **common)
+    if isinstance(mesh, Mesh3D):
+        return np.asarray(static.stress, dtype=float)[:, None], static        # one point: the element stress
+    bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
+    grad = np.einsum("qak,tkj->tqaj", _D14, bulk.gradients)             # (T, Q, 10, 3)
+    u = np.asarray(static.displacement, dtype=float)[mesh.tets]          # (T, 10, 3)
+    du = np.einsum("tqaj,tai->tqij", grad, u)                            # d u_i / d x_j
+    strain = (du + du.swapaxes(-1, -2)) / 2
+    if temperature is not None:
+        from ._tetra_materials import region_property
+        alpha = region_property(mesh.linear_mesh, linear_expansion_coefficient, "linear_expansion_coefficient",
+                                positive=False)
+        delta = np.asarray(temperature, dtype=float) - float(stress_free_temperature)
+        local = bulk.thermal_strain(delta, alpha)                        # (T, 10)
+        strain = strain - np.einsum("qa,ta->tq", _N14, local)[:, :, None, None] * np.eye(3)
+    trace = np.trace(strain, axis1=-2, axis2=-1)
+    sigma = (bulk.lame[:, None, None, None] * trace[:, :, None, None] * np.eye(3)
+             + 2 * bulk.shear[:, None, None, None] * strain)
+    return sigma, static
+
+
+def _geometric_stiffness(mesh, sigma):
+    """K_sigma (3N, 3N): the same scalar block int grad(N_a) . sigma0 grad(N_b) dV on each component."""
+    if isinstance(mesh, Mesh3D):
+        gradients, volumes = _elasticity3d.element_geometry(mesh)
+        grad, weights, tets = gradients[:, None], volumes[:, None], mesh.tets      # one point
+    else:
+        gradients, volumes = _elasticity3d.element_geometry(mesh.linear_mesh)
+        grad = np.einsum("qak,tkj->tqaj", _D14, gradients)
+        weights, tets = volumes[:, None] * RULE14[1][None, :], mesh.tets
+    scalar = np.einsum("tq,tqai,tqij,tqbj->tab", weights, grad, sigma, grad)   # (T, n, n)
+    n = tets.shape[1]
+    rows = np.repeat(tets, n, axis=1).ravel()
+    cols = np.tile(tets, (1, n)).ravel()
+    s = sparse.coo_matrix((scalar.ravel(), (rows, cols)), shape=(mesh.num_nodes, mesh.num_nodes)).tocsr()
+    return sparse.kron(s, sparse.identity(3, format="csr"), format="csr")
+
+
+def _stiffness(mesh, youngs_modulus, poisson_ratio):
+    if isinstance(mesh, Mesh3D):
+        gradients, volumes = _elasticity3d.element_geometry(mesh)
+        _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+        return _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)
+    return QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio).stiffness
+
+
+def _largest_theta(minus_ksigma, stiffness, count):
+    """Ascending-lambda positive pairs: the largest positive theta of (-K_sigma) phi = theta K phi."""
+    size = stiffness.shape[0]
+    if size <= 96 or count >= size - 1:
+        theta, vectors = linalg.eigh(minus_ksigma.toarray(), stiffness.toarray())
+        order = np.argsort(theta)[::-1]
+        return theta[order], vectors[:, order]
+    k = min(size - 1, count + 4)
+    theta, vectors = eigsh(minus_ksigma, k=k, M=stiffness, which="LA",
+                           v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+    order = np.argsort(theta)[::-1]
+    return theta[order], vectors[:, order]
+
+
+def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, traction=None,
+                             body_force_density=None, temperature=None, stress_free_temperature=None,
+                             linear_expansion_coefficient=None, prestress_displacement=None, mode_count=1):
+    """The lowest positive load factors and modes of a supported solid under the prestress of the given loads.
+
+    ``mesh`` is a ``Mesh3D`` (linear tetrahedra; they lock in bending, so slender members need a
+    ``QuadraticMesh3D``) or a straight-sided ``QuadraticMesh3D``, in metres. E (Pa), Poisson's ratio,
+    tractions, a body force and temperatures are those of ``solve_elasticity_3d`` and
+    ``solve_thermoelasticity_3d``. The prestress is solved with ``prestress_displacement`` (default:
+    ``prescribed_displacement``); the buckling problem with the zero values of ``prescribed_displacement``.
+    A load factor multiplies every given load. Only positive load factors are returned (a negative one is
+    a positive one of the reversed load). Refused: a zero prestress (before any eigensolve), and fewer
+    positive load factors than ``mode_count`` (theta = 1/lambda within ``ZERO_THETA`` of the largest |theta|
+    counts as zero).
+    """
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("prescribed_displacement", prescribed_displacement), ("mode_count", mode_count)):
+        refuse_text(name, value)
+    if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
+        raise TypeError("buckling takes a galerkin.Mesh3D or a QuadraticMesh3D")
+    count = positive_integer(mode_count, "mode_count")
+    if traction is None and body_force_density is None and temperature is None:
+        raise ValueError("the prestress is zero: there is no buckling load (give a traction, a body force or a "
+                         "temperature)")
+    fixed = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+    if any(value != 0 for value in fixed.values()):
+        raise ValueError("buckling supports (prescribed_displacement) must be zero")
+    free = np.setdiff1d(np.arange(3 * mesh.num_nodes), np.fromiter(fixed, dtype=int))
+    if count > free.size:
+        raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    sigma, _static = _prestress(
+        mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+        prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
+        traction=traction, body_force_density=body_force_density, temperature=temperature,
+        stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
+    if not np.isfinite(sigma).all():
+        raise ValueError("the prestress is not finite")
+    if not np.any(sigma):
+        raise ValueError("the prestress is zero: there is no buckling load")
+    stiffness = _stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
+    ksigma = _geometric_stiffness(mesh, sigma)[free][:, free]
+    theta, vectors = _largest_theta(-ksigma, stiffness, count)
+    # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off
+    # leaves them as tiny theta of either sign, so theta within 1e-10 of the largest |theta| counts as zero.
+    positive = int(np.sum(theta > ZERO_THETA * np.max(np.abs(theta))))
+    if positive == 0:
+        raise ValueError("no positive load factor: the prestress does not compress any mode")
+    if positive < count:
+        raise ValueError(f"only {positive} positive load factor(s) found, fewer than mode_count = {count}")
+    theta, vectors = theta[:count], vectors[:, :count]
+    factor = 1 / theta
+    elastic = stiffness @ vectors
+    geometric = (ksigma @ vectors) * factor
+    residual = np.linalg.norm(elastic + geometric, axis=0) / (
+        np.linalg.norm(elastic, axis=0) + np.linalg.norm(geometric, axis=0))
+    if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
+        raise ValueError("buckling eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+    shapes = np.zeros((count, 3 * mesh.num_nodes))
+    shapes[:, free] = vectors.T
+    shapes = shapes.reshape(count, mesh.num_nodes, 3)
+    for k in range(count):
+        flat = shapes[k].ravel()
+        big = flat[np.argmax(np.abs(flat))]
+        shapes[k] /= big
+    return LinearBuckling3DResult(factor, shapes, residual)
