@@ -60,6 +60,22 @@ export function featureText(doc,c){
 }
 
 
+/**
+ * The tree's operations from the feature list module (track A, workspace-cad-features.mjs): adds
+ * return the new document; edits, moves and deletes carry the conditions across through the change
+ * record in the same step (section 9), as the dimension edits do.
+ */
+export function treeOperations(features,{changeRecord,applyChangeRecord}){
+ const finish=(before,after)=>applyChangeRecord(before,after,changeRecord(before,after));
+ return Object.freeze({
+  addSketch:(doc,{plane='XY',onFace=null,offset=0}={})=>features.addSketch(doc,onFace?{on_face:onFace,offset}:{plane}).doc,
+  addFeature:(doc,spec)=>features.addFeature(doc,spec).doc,
+  editFeature:(doc,id,set)=>finish(doc,features.editFeature(doc,id,set)),
+  moveFeature:(doc,id,to)=>finish(doc,features.moveFeature(doc,id,to)),
+  deleteFeature:(doc,id)=>finish(doc,features.deleteFeature(doc,id)),
+ });
+}
+
 /** History labels of the tree operations, in both languages. */
 export const treeLabels={
  addSketch:plane=>cadLabel(`New sketch on ${plane}`,`${plane}에 새 스케치`),
