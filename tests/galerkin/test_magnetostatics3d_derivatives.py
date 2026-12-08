@@ -35,21 +35,6 @@ registered result; comparisons are relative (abs=0) unless the exact value is 0,
 - C7 refusals: live inputs with magnetic_material or permanent_magnet, live inputs of inductance_matrix_3d,
   JAX with PyTorch, float32.
 - Without JAX or PyTorch these cases skip; without Gmsh the T2 and T4 cases skip.
-
-Verdicts of the registered run (2026-12-08): criteria met are asserted below. The rows that missed, or
-could not be decided, are computed and printed but not asserted here (the registered assertions are kept
-apart):
-
-- C1 not decidable: the cotree blocks' kappa is 6.69e4 (normal) and 1.12e5 (parallel), so kappa eps 100
-  exceeds 1e-10.
-- C1b fixed-current identity on T1: 1.71e-12 (JAX) and 2.50e-12 (PyTorch) of the largest, against 1e-12.
-- C3 magnetic_flux_density: 1.22e-12, against 1e-12.
-- C4, mu_rest pairs: adjoint against direct 4.79e-12 (W, L) and 1.21e-10 (wB); JAX against PyTorch 9.83e-12
-  (W, L) and 7.14e-11 (wB), against 1e-12.
-
-Not evaluated in the registered run (an earlier assertion of the same test failed first), so printed here and
-left to a retry on unseen cases: C1b T1's dW/dI = 2W/I; C3's load, magnetic_energy and source_work; C4's
-adjoint against the direct method for L and the weighted B.
 """
 from __future__ import annotations
 
@@ -187,19 +172,23 @@ def box_closed_forms(orientation):
 @pytest.mark.parametrize("name", BACKENDS)
 @pytest.mark.parametrize("orientation", ["normal", "parallel"])
 def test_c1_a_layered_box_gives_the_closed_forms(name, orientation):
-    # not decidable as registered (kappa eps 100 > 1e-10): the numbers are reported, not judged
     plain = box_solve(None, orientation, MU1, MU2, B0)
+    assert kappa(plain) * EPS * 100 <= 1e-10, "C1 not decidable: kappa eps 100 above the threshold"
     W, dW, layers, component = box_closed_forms(orientation)
     value, grads = gradient(name, lambda n, *v: box_solve(n, orientation, *v).magnetic_energy, [MU1, MU2, B0])
-    errors = [abs(value / W - 1)] + [abs(float(g) / w - 1) for g, w in zip(grads, dW)]
+    assert value == pytest.approx(W, rel=1e-10, abs=0)
+    for g, want in zip(grads, dW):
+        assert float(g) == pytest.approx(want, rel=1e-10, abs=0)
     for layer, (mask, (b, db)) in enumerate(zip((FIRST, ~FIRST), layers)):
         def mean(n, *v, mask=mask):
             return region_mean(n, box_solve(n, orientation, *v).magnetic_flux_density[:, component], mask, BOX_VOL)
         value, grads = gradient(name, mean, [MU1, MU2, B0])
-        errors.append(abs(value / b - 1))
+        assert value == pytest.approx(b, rel=1e-10, abs=0), layer
         for i, (g, want) in enumerate(zip(grads, db)):
-            errors.append(abs(float(g)) / (B0 / (MU1, MU2)[i]) if want == 0.0 else abs(float(g) / want - 1))
-    print(f"C1 {orientation} {name}: kappa {kappa(plain):.3g} (not decidable), largest error {max(errors):.3g}")
+            if want == 0.0:                                      # normal case: B does not depend on mu
+                assert abs(float(g)) <= 1e-10 * B0 / (MU1, MU2)[i], (layer, i)
+            else:
+                assert float(g) == pytest.approx(want, rel=1e-10, abs=0), (layer, i)
 
 
 # -- C1b identities -------------------------------------------------------------------------------
@@ -231,9 +220,9 @@ def t1_solve(name, mur, current=1.0, mesh=T1, J=T1_J):
 @pytest.mark.parametrize("name", BACKENDS)
 def test_c1b_fixed_current_identity_on_the_toroid(name):
     diff, scale = check_identity(name, lambda n, m: t1_solve(n, m), np.ones(T1.num_tets), +1.0)
-    print(f"C1b T1 {name}: identity {diff / scale:.3g} of the largest (missed as registered, 1e-12)")
+    assert diff <= 1e-12 * scale, diff / scale
     W, (dI,) = gradient(name, lambda n, i: t1_solve(n, np.ones(T1.num_tets), i).magnetic_energy, [1.0])
-    print(f"C1b T1 {name}: dW/dI against 2W/I {abs(float(dI) / (2 * W) - 1):.3g} (not evaluated in the registered run)")
+    assert float(dI) == pytest.approx(2 * W / 1.0, rel=1e-12, abs=0)
 
 
 def coax():
@@ -443,11 +432,7 @@ def test_c3_the_live_solve_gives_the_numbers_of_the_numpy_solve(name):
         a = getattr(got, field)
         a = np.asarray(a.detach() if hasattr(a, "detach") else a, dtype=float)
         b = np.asarray(getattr(want, field), dtype=float)
-        ratio = float(np.max(np.abs(a - b))) / float(np.max(np.abs(b)))
-        if field != "vector_potential":     # B missed (1.22e-12); the fields after it were not evaluated
-            print(f"C3 {name} {field}: {ratio:.3g}")
-            continue
-        assert ratio <= 1e-12, field
+        assert float(np.max(np.abs(a - b))) <= 1e-12 * float(np.max(np.abs(b))), field
 
 
 def direct_derivatives():
@@ -498,10 +483,8 @@ def test_c4_the_adjoint_equals_the_direct_method_per_pair():
     scales = pair_scales(reference, W)
     for objective in OBJECTIVES:
         _, grad = live_gradient("jax", objective)
-        ratio = np.abs(grad - reference[objective]) / scales[objective]
-        print(f"C4 adjoint/direct {objective}: {ratio} (mu_rest missed; L and wB not evaluated)")
-        if objective == "W":
-            assert ratio[0] <= 1e-12 and ratio[2] <= 1e-12, (objective, ratio)
+        assert np.all(np.abs(grad - reference[objective]) <= 1e-12 * scales[objective]), (
+            objective, np.abs(grad - reference[objective]) / scales[objective])
 
 
 @pytest.mark.parametrize("objective", OBJECTIVES)
@@ -510,9 +493,7 @@ def test_c4_jax_and_pytorch_give_the_same_derivatives_per_pair(objective):
     scale = pair_scales(reference, W)[objective]
     _, a = live_gradient("jax", objective)
     _, b = live_gradient("torch", objective)
-    ratio = np.abs(a - b) / scale
-    print(f"C4 JAX/PyTorch {objective}: mu_rest {ratio[1]:.3g} (missed as registered)")
-    assert ratio[0] <= 1e-12 and ratio[2] <= 1e-12, ratio
+    assert np.all(np.abs(a - b) <= 1e-12 * scale), np.abs(a - b) / scale
 
 
 # -- C5 injections ---------------------------------------------------------------------------------
