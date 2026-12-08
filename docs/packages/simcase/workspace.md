@@ -398,7 +398,7 @@ For a version 5 document the model tree shows the **feature tree**: the commands
 - Under an open sketch, **Add feature** adds an extrusion or revolve (operation `new`, `join`, `cut` or `intersect`) or, on a sketch of points only, a hole (diameter, depth or **Through**). Each feature's parameters are edited in its row with **Apply**; **Up** and **Down** move it, **Delete** removes it with its sketch. A move that puts a command before what it refers to is refused (`CAD_FEATURE_ORDER`); a delete is refused while a later command or a workplane refers to the feature (`CAD_FEATURE_IN_USE`, naming them: delete from the end of the chain). **Combine bodies** unites, cuts or intersects two bodies.
 - With **Push/pull face**, dragging an extrusion's end cap edits its depth (also the floor of a cut pocket), and dragging a rectangle side edits the one length that sets it, as in version 4. Every other face is not draggable, and Messages names the dimension to edit instead, for example *sketch1 dia* for a cylinder's side or *revolve2 angle* for a revolve's end cap. Esc during a drag records nothing.
 
-The browser check `tools/studio_browser/cad_editing_browser.mjs` drives condition editing with the keyboard only, the 3D canvas, the sketcher and the tree in Chromium against a running Studio with the CAD worker.
+The browser check `tools/studio_browser/cad_browser.mjs` drives condition editing with the keyboard only, the 3D canvas, the sketcher and the tree in Chromium against a running Studio with the CAD worker.
 
 ### Steady heat on a CAD extrusion
 

@@ -7,12 +7,8 @@
 // last valid model and names the command or workplane by the refusal's path.
 //
 // The document side of the operations belongs to the feature list (track A,
-// workspace-cad-features.mjs). Until it lands, TREE_OPERATIONS holds plain stand-ins with the
-// contract's shapes; the ordering and in-use checks are left to the replay. The panel passes the
-// operations in, so the stand-ins are replaced in one place.
-import {allocateIds} from './workspace-cad-schema.mjs';
-import {CadRefusal,applyChangeRecord} from './workspace-cad-selection.mjs';
-import {changeRecord} from './workspace-cad-changes.mjs';
+// workspace-cad-features.mjs): the panel passes them in as `ops` {addSketch, addFeature,
+// editFeature, moveFeature, deleteFeature}. Without them the tree is shown read-only.
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 
@@ -63,53 +59,6 @@ export function featureText(doc,c){
  }
 }
 
-const finish=(before,after)=>applyChangeRecord(before,after,changeRecord(before,after));
-const index=(doc,id)=>{
- const i=doc.commands.findIndex(c=>c.id===id&&c.op!=='sketch');
- if(i<0)throw new CadRefusal('CAD_ID_UNKNOWN',`No feature ${id}.`,{feature:id});
- return i;
-};
-
-/** Stand-ins for track A's document operations (section 9), with the contract's shapes. */
-export const TREE_OPERATIONS=Object.freeze({
- /** A new empty sketch on plane (built-in or workplane ID), or on a face with an offset (a new workplane). */
- addSketch(doc,{plane=null,onFace=null,offset=0}={}){
-  const {doc:named,ids}=allocateIds(doc,onFace?['wp','sketch']:['sketch']);
-  const next=structuredClone(named),sketchId=ids.at(-1);
-  if(onFace)next.workplanes=[...next.workplanes,{id:ids[0],on_face:onFace,offset}];
-  next.commands.push({op:'sketch',id:sketchId,plane:onFace?ids[0]:plane,points:[],lines:[],arcs:[],circles:[],constraints:[]});
-  return next;
- },
- /** Append a feature: spec {op, sketch, operation, ...}; a new body takes a fresh ID. */
- addFeature(doc,spec){
-  const fresh=spec.op!=='boolean'&&(spec.operation??'new')==='new'&&spec.op!=='hole';
-  const {doc:named,ids}=allocateIds(doc,[spec.op,...(fresh?['body']:[])]);
-  const command={op:spec.op,id:ids[0],...(spec.op==='boolean'?{}:{sketch:spec.sketch}),body:fresh?ids[1]:spec.body};
-  if(spec.op==='extrude')Object.assign(command,{operation:spec.operation??'new',depth:spec.depth,flip:!!spec.flip});
-  if(spec.op==='revolve')Object.assign(command,{operation:spec.operation??'new',axis:spec.axis,angle:spec.angle,flip:!!spec.flip});
-  if(spec.op==='hole')Object.assign(command,{diameter:spec.diameter,depth:spec.depth});
-  if(spec.op==='boolean')Object.assign(command,{operation:spec.operation,tools:[...spec.tools]});
-  const next=structuredClone(named);next.commands.push(command);
-  return next;
- },
- editFeature(doc,id,set){
-  const i=index(doc,id),next=structuredClone(doc),allowed=FEATURE_PARAMETERS[next.commands[i].op]??[];
-  for(const key of Object.keys(set))if(!allowed.includes(key))throw new CadRefusal('CAD_SCHEMA',`${key} is not a parameter of ${id}.`,{feature:id,key});
-  Object.assign(next.commands[i],structuredClone(set));
-  return finish(doc,next);
- },
- moveFeature(doc,id,to){
-  const i=index(doc,id);
-  if(!Number.isInteger(to)||to<0||to>=doc.commands.length)throw new CadRefusal('CAD_RANGE',`No position ${to}.`,{feature:id});
-  const next=structuredClone(doc),[command]=next.commands.splice(i,1);next.commands.splice(to,0,command);
-  return finish(doc,next);
- },
- deleteFeature(doc,id){
-  const i=index(doc,id),command=doc.commands[i],next=structuredClone(doc);
-  next.commands=next.commands.filter(c=>c.id!==id&&!(c.op==='sketch'&&c.id===command.sketch));
-  return finish(doc,next);
- },
-});
 
 /** History labels of the tree operations, in both languages. */
 export const treeLabels={
@@ -121,11 +70,11 @@ export const treeLabels={
 };
 
 /**
- * Mount the tree in `host`. options: word, apply(next, label), ops (TREE_OPERATIONS by default),
+ * Mount the tree in `host`. options: word, apply(next, label), ops (track A's operations; null: read-only),
  * openSketch(id) (shows the sketcher), selected (the sketch shown), refusal ({code, params, path}
  * of the last refused operation, to mark its row), facePick (true while a face is being picked).
  */
-export function mountFeatureTree(host,doc,reply,{word,apply,ops=TREE_OPERATIONS,openSketch,selected=null,refusal=null,startFacePick=null,facePick=false}){
+export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,selected=null,refusal=null,startFacePick=null,facePick=false}){
  const root=document.createElement('div');root.className='cad-tree';root.id='cad-feature-tree';
  const list=document.createElement('ol');list.setAttribute('aria-label',word('Feature tree','형상 트리'));root.append(list);
  const note=document.createElement('p');note.setAttribute('role','status');note.id='cad-tree-note';
@@ -167,6 +116,11 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=TREE_OPERATIONS,
   list.append(item);
  });
  root.append(newSketchForm(doc,reply,{word,run,ops,startFacePick,facePick}),booleanForm(doc,{word,run,ops}),note);
+ if(!ops){
+  // no document operations yet: the tree shows the model but edits nothing
+  for(const control of root.querySelectorAll('form button,form input,form select,button[aria-label^="Move"],button[aria-label^="Delete"]'))control.disabled=true;
+  note.textContent=word('Feature editing is not available in this Studio build.','이 Studio 빌드에서는 형상 편집을 쓸 수 없습니다.');
+ }
  host.append(root);
  return root;
 }

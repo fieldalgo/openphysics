@@ -6,10 +6,11 @@
 // No worker is needed: these check what Studio writes and says, not what the kernel builds.
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';
-let S,P,T,K,D,H;
+let S,P,T,K,D,H,STUB;
 test.before(async()=>{
  [S,P,T,K,D,H]=await Promise.all(['workspace-cad-sketcher.mjs','workspace-cad-plane.mjs','workspace-cad-tree.mjs',
   'workspace-cad-ko.mjs','workspace-cad-drag.mjs','workspace-cad-history.mjs'].map(f=>import(base+f)));
+ ({TREE_OPERATIONS:STUB}=await import('./studio_cad_tree_stub.mjs'));
 });
 
 const v5=(commands,extra={})=>({format:'openphysics-cad',version:5,name:'Part',unit:'mm',next_id:10,workplanes:[],commands,conditions:[],...extra});
@@ -106,9 +107,9 @@ test('diagnostics are worded in English and Korean from the reported fields only
  assert.match(g5.en,/Redundant: top-length/);assert.match(g5.ko,/중복된 구속: top-length/);
  assert.doesNotMatch(g5.en,/Conflicting/);
  assert.equal(K.cadDiagnostics({sketch:'s',degrees_of_freedom:0,free:[],conflicting:[],redundant:[]}).en,'Sketch s is fully constrained.');
- // the panel's diagnostics come from the reply's sketches, as a list or keyed by sketch
- for(const reply of [{sketches:[{sketch:'s',degrees_of_freedom:2,free:['p'],conflicting:[],redundant:[]}]},{sketches:{s:{degrees_of_freedom:2,free:['p'],conflicting:[],redundant:[]}}}])
-  assert.deepEqual(S.sketchDiagnostics(reply,'s'),{sketch:'s',degrees_of_freedom:2,free:['p'],conflicting:[],redundant:[]});
+ // the panel's diagnostics come from the reply's sketches, an object keyed by sketch ID (section 7)
+ assert.deepEqual(S.sketchDiagnostics({sketches:{s:{degrees_of_freedom:2,free:['p'],conflicting:[],redundant:[]}}},'s'),
+  {sketch:'s',degrees_of_freedom:2,free:['p'],conflicting:[],redundant:[]});
  assert.equal(S.sketchDiagnostics({},'s'),null);
 });
 
@@ -162,7 +163,7 @@ test('plane frames follow section 4; start caps and revolve end caps are flagged
  const flipped={...on('body3/extrude2/sketch1/end'),commands:[rectangle(),extrude('extrude2','sketch1','body3',6,{flip:true})]};
  const fe=P.planeAxes(flipped,'wp4');assert.deepEqual([fe.normal,fe.y],['−Z','−Y']);close(fe.frame.origin,[0,0,-6]);
  // side of a line: origin at the solved start, x along the line, normal outward
- const reply={sketches:[{sketch:'sketch1',points_mm:{a:[0,0],b:[40,0],c:[40,20],d:[0,20]}}]};
+ const reply={points_mm:{a:[0,0],b:[40,0],c:[40,20],d:[0,20]}};
  const side=P.planeAxes(on('body3/extrude2/sketch1/side/bottom'),'wp4',reply);
  assert.deepEqual([side.x,side.y,side.normal],['+X','+Z','−Y']);close(side.frame.origin,[0,0,0]);
  const right=P.planeFrame(on('body3/extrude2/sketch1/side/right'),'wp4',reply);close(right.origin,[40,0,0]);close(right.normal,[1,0,0]);
@@ -206,20 +207,20 @@ test('the tree lists commands in order with each sketch under its feature',()=>{
  assert.equal(T.featureText(doc,doc.commands[3]),'hole7 · body3 · ⌀ 8 mm · through');
 });
 
-test('tree operations keep the contract shapes and are labelled in both languages',()=>{
+test('the injected tree operations (test stubs until track A lands) keep the contract shapes; labels in both languages',()=>{
  const doc=plate();
- const onFace=T.TREE_OPERATIONS.addSketch(doc,{onFace:'body3/extrude2/sketch1/end',offset:2});
+ const onFace=STUB.addSketch(doc,{onFace:'body3/extrude2/sketch1/end',offset:2});
  assert.deepEqual(onFace.workplanes,[{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:2}]);
  assert.deepEqual(onFace.commands.at(-1),{op:'sketch',id:'sketch5',plane:'wp4',points:[],lines:[],arcs:[],circles:[],constraints:[]});
- const cut=T.TREE_OPERATIONS.addFeature(onFace,{op:'extrude',sketch:'sketch5',operation:'cut',body:'body3',depth:4,flip:true});
+ const cut=STUB.addFeature(onFace,{op:'extrude',sketch:'sketch5',operation:'cut',body:'body3',depth:4,flip:true});
  assert.deepEqual(cut.commands.at(-1),{op:'extrude',id:'extrude6',sketch:'sketch5',body:'body3',operation:'cut',depth:4,flip:true});
- const fresh=T.TREE_OPERATIONS.addFeature(onFace,{op:'extrude',sketch:'sketch5',operation:'new',depth:3});
+ const fresh=STUB.addFeature(onFace,{op:'extrude',sketch:'sketch5',operation:'new',depth:3});
  assert.equal(fresh.commands.at(-1).body,'body7','a new body takes a fresh ID');
- const edited=T.TREE_OPERATIONS.editFeature(doc,'extrude2',{depth:9});
+ const edited=STUB.editFeature(doc,'extrude2',{depth:9});
  assert.equal(edited.commands[1].depth,9);assert.equal(doc.commands[1].depth,6);
- assert.throws(()=>T.TREE_OPERATIONS.editFeature(doc,'extrude2',{sketch:'x'}),e=>e.code==='CAD_SCHEMA');
- assert.deepEqual(T.TREE_OPERATIONS.moveFeature(cut,'extrude6',2).commands.map(c=>c.id),['sketch1','extrude2','extrude6','sketch5']);
- assert.deepEqual(T.TREE_OPERATIONS.deleteFeature(cut,'extrude6').commands.map(c=>c.id),['sketch1','extrude2'],'a delete takes the feature\'s sketch with it');
+ assert.throws(()=>STUB.editFeature(doc,'extrude2',{sketch:'x'}),e=>e.code==='CAD_SCHEMA');
+ assert.deepEqual(STUB.moveFeature(cut,'extrude6',2).commands.map(c=>c.id),['sketch1','extrude2','extrude6','sketch5']);
+ assert.deepEqual(STUB.deleteFeature(cut,'extrude6').commands.map(c=>c.id),['sketch1','extrude2'],'a delete takes the feature\'s sketch with it');
  for(const label of [T.treeLabels.addSketch('XY'),T.treeLabels.addFeature('hole'),T.treeLabels.edit('extrude2',['depth']),T.treeLabels.move('hole7',true),T.treeLabels.remove('hole7')]){
   assert.ok(label.en&&label.ko&&label.en!==label.ko);assert.equal(H.koreanLabel(label.en),label.ko);
  }
@@ -227,7 +228,7 @@ test('tree operations keep the contract shapes and are labelled in both language
 
 // ---- face drags -------------------------------------------------------------------------------------
 
-const drag=(doc,reference,delta,reply={})=>D.cadPull5({document:doc,reply:{face_table:[{reference}],...reply},word:en=>en},{id:0}).update(delta);
+const drag=(doc,reference,delta,reply={})=>D.cadPull5({document:doc,reply,word:en=>en},{id:0,names:[reference]}).update(delta);
 test('an end cap drag edits only its extrusion depth (D1, D2)',()=>{
  const doc=cylinder(),before=text(doc),edit=drag(doc,'body3/extrude2/sketch1/end',5);
  assert.equal(text(doc),before);
@@ -237,7 +238,7 @@ test('an end cap drag edits only its extrusion depth (D1, D2)',()=>{
  // the pocket floor is the end cap of a flipped cut: the drag pulls along −Z
  const pocket=v5([rectangle(),extrude('extrude2','sketch1','body3',10),rectangle('sketch5','wp4',[10,6]),extrude('extrude6','sketch5','body3',4,{operation:'cut',flip:true})],
   {workplanes:[{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:0}]});
- const pull=D.cadPull5({document:pocket,reply:{face_table:[{reference:'body3/extrude6/sketch5/end'}]},word:en=>en},{id:0});
+ const pull=D.cadPull5({document:pocket,reply:{},word:en=>en},{id:0,names:['body3/extrude6/sketch5/end']});
  assert.deepEqual(pull.normal,[0,0,-1]);
  assert.equal(pull.update(2).value.commands[3].depth,6);
  // lengths are converted from the drag's millimetres to the document unit
@@ -245,9 +246,10 @@ test('an end cap drag edits only its extrusion depth (D1, D2)',()=>{
  assert.equal(drag(inches,'body3/extrude2/sketch1/end',25.4).value.commands[1].depth,11);
 });
 
-test('a rectangle side drag edits the one length that sets it (D3); protocol 4 bodies are read too',()=>{
- const doc=plate(),reply={sketches:[{sketch:'sketch1',points_mm:{a:[0,0],b:[40,0],c:[40,20],d:[0,20]}}]};
- const pull=D.cadPull5({document:doc,reply:{bodies:[{id:'body3',face_table:[{reference:'body3/extrude2/sketch1/side/right'}]}],...reply},word:en=>en},{id:0});
+test('a rectangle side drag edits the one length that sets it (D3), on solved points',()=>{
+ const doc=plate(),reply={points_mm:{a:[0,0],b:[40,0],c:[40,20],d:[0,20]}};
+ const pull=D.cadPull5({document:doc,reply,word:en=>en},{id:0,names:['body3/extrude2/sketch1/side/right']});
+ assert.deepEqual(D.replyFaces({bodies:[{id:'body3',face_table:[{index:0}]},{id:'body4',face_table:[{index:0}]}]}).length,2);
  assert.deepEqual(pull.normal,[1,0,0]);
  const edit=pull.update(-15);
  assert.equal(edit.value.commands[0].constraints.find(r=>r.id==='width').value,25);

@@ -3,7 +3,8 @@
 // Browser check of Studio CAD editing (cad_document_v4.md section 7, cad_document_v5.md sections 4, 5
 // and 9), in Chromium through Playwright, against a running Studio with the CAD worker:
 //   python -m simcase.studio --no-browser --port 8765 &   (OPENPHYSICS_CAD_WORKER set)
-//   node tools/studio_browser/cad_editing_browser.mjs http://127.0.0.1:8765 out-dir
+//   node tools/studio_browser/cad_browser.mjs http://127.0.0.1:8765 out-dir
+// A local check, not wired into CI: it needs Playwright with a Chromium it can launch and the CAD worker.
 // K  keyboard only, on the Dimensioned sketch card: select a side in the face list, type a fixed
 //    temperature and apply it, then Undo and Redo, with no pointer or mouse event (0 allowed);
 //    one history entry per action.
@@ -12,8 +13,9 @@
 // S  the version 5 sketcher mounted in the Studio page with a version 5 document: a line drawn with
 //    two clicks whose end snaps onto an existing point writes one coincident constraint in the same
 //    edit; Esc cancels a started line; a sketch on an extrusion start cap names its mirrored y.
-// T  the feature tree on the same page: rows in order with the sketch under its feature; Delete
-//    hands the stand-in operation's document and its bilingual label to apply.
+// T  the feature tree on the same page: rows in order with the sketch under its feature; without
+//    document operations it is read-only; with an injected delete, Delete hands its document and its
+//    bilingual label to apply.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -23,7 +25,7 @@ import {join} from 'node:path';
 const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
-const out = process.argv[3] || 'cad-editing-browser';
+const out = process.argv[3] || 'cad-browser';
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}};
 const fail = [];
@@ -116,7 +118,7 @@ try {
     document.body.append(host);
     const applied = [];
     const state = {};
-    const mount = (d, id) => { host.replaceChildren(); return S.mountSketcher(host, d, {sketches: [{sketch: id, degrees_of_freedom: 4, free: ['b', 'c'], conflicting: [], redundant: []}]}, id,
+    const mount = (d, id) => { host.replaceChildren(); return S.mountSketcher(host, d, {sketches: {[id]: {degrees_of_freedom: 4, free: ['b', 'c'], conflicting: [], redundant: []}}}, id,
       {word: en => en, apply: (next, label) => applied.push({next, label}), state}); };
     mount(doc, 'sketch1');
     const note = document.querySelector('#cad-plane-axes')?.textContent;
@@ -153,13 +155,18 @@ try {
   const tree = await page.evaluate(() => {
     const {doc, T} = window.__v5, host = document.querySelector('#v5-check'), applied = [];
     host.replaceChildren();
-    T.mountFeatureTree(host, doc, null, {word: en => en, apply: (next, label) => applied.push({next, label}), openSketch: () => {}});
+    // an injected stub of track A's delete (removes the feature and its sketch), to drive the tree's own button
+    const ops = {deleteFeature: (d, id) => ({...d, commands: d.commands.filter(c => c.id !== id && c.id !== d.commands.find(x => x.id === id).sketch)})};
+    const readOnly = document.createElement('div');
+    T.mountFeatureTree(readOnly, doc, null, {word: en => en, apply: () => applied.push('read-only'), openSketch: () => {}});
+    const disabled = readOnly.querySelector('[aria-label="Delete extrude2"]').disabled;
+    T.mountFeatureTree(host, doc, null, {word: en => en, apply: (next, label) => applied.push({next, label}), ops, openSketch: () => {}});
     const rows = [...host.querySelectorAll('#cad-feature-tree > ol > li')].map(li => [li.dataset.kind, li.dataset.command, li.querySelector('ul button')?.dataset.sketch ?? null]);
     host.querySelector('[aria-label="Delete extrude2"]').click();
-    return {rows, applied: applied.map(a => ({ids: a.next.commands.map(c => c.id), label: a.label}))};
+    return {rows, disabled, applied: applied.map(a => ({ids: a.next.commands.map(c => c.id), label: a.label}))};
   });
   check('T feature tree rows and delete', JSON.stringify(tree.rows) === JSON.stringify([['extrude', 'extrude2', 'sketch1'], ['sketch', 'sketch5', 'sketch5']])
-    && tree.applied.length === 1 && JSON.stringify(tree.applied[0].ids) === '["sketch5"]' && tree.applied[0].label.ko === 'extrude2 삭제', tree);
+    && tree.disabled && tree.applied.length === 1 && JSON.stringify(tree.applied[0].ids) === '["sketch5"]' && tree.applied[0].label.ko === 'extrude2 삭제', tree);
 
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
