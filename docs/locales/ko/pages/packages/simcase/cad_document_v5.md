@@ -177,6 +177,13 @@
 (`CAD_SKETCH_REUSED`). 모든 피처는 `body`에 자기가 만드는 바디(연산 `new`) 또는 바꾸는 기존 바디를
 적습니다.
 
+앞의 `boolean`이 소비한 바디는 더는 없습니다. 뒤의 명령이 그 바디를 `body`나 `tools`에 적으면 그
+명령의 경로에서 `CAD_FEATURE_ORDER`로 거부하고, `params`는
+`{"body": <그 바디>, "consumed_by": <그 불리언의 ID>}`입니다. 명령을 그 불리언 앞으로 옮기면
+풀립니다. `boolean`의 `tools`에는 바디가 하나 이상 있어야 하며, 자기 `body`를 넣거나 같은 바디를 두
+번 넣을 수 없습니다(아니면 `/commands/<i>/tools`에서 `CAD_SCHEMA`). 두 검사 모두 문서만 보고 하므로
+Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
+
 | 명령 | 필드 | 설명 |
 |---|---|---|
 | `extrude` | `sketch`, `body`, `operation`, `depth`, `flip` | 스케치 법선 방향(`flip`이면 반대)으로 `depth`만큼. `start`는 스케치 평면의 덮개, `end`는 깊이 끝의 덮개입니다. |
@@ -303,7 +310,7 @@
 |---|---|
 | `CAD_PLANE_FACE` | 평평하지 않거나 이 문서가 틀을 정하지 않은 면 위의 작업면 |
 | `CAD_SKETCH_REUSED` | 두 피처가 쓰는 스케치 |
-| `CAD_FEATURE_ORDER` | 명령이 뒤의 개체를 가리킴, 또는 옮기면 그렇게 됨 |
+| `CAD_FEATURE_ORDER` | 명령이 뒤의 개체나 앞의 불리언이 소비한 바디를 가리킴, 또는 옮기면 그렇게 됨 |
 | `CAD_FEATURE_IN_USE` | 뒤의 명령이나 작업면이 가리키는 피처는 지울 수 없음 |
 | `CAD_REVOLVE` | 윤곽이 축을 가로지름, 축이 잘못됨, 또는 커널이 회전을 거부함 |
 | `CAD_HOLE` | 곡선이 있는 구멍 스케치, 바디에 닿지 않는 구멍, 또는 커널 실패 |
