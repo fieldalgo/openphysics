@@ -36,6 +36,7 @@ from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 __all__ = ["Stokes3DResult", "solve_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
+MAX_ITERATIVE_UNKNOWNS = 3_000_000
 _ORDERING = "COLAMD"
 _REFINEMENT_STEPS = 2
 
@@ -227,7 +228,7 @@ def _viscosity(mesh, value):
 
 
 def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
-                    element_order=2) -> Stokes3DResult:
+                    element_order=2, solver="direct", relative_tolerance=1e-10) -> Stokes3DResult:
     """Steady Stokes flow on a Mesh3D (lifted to P2) or a QuadraticMesh3D, in SI.
 
     dynamic_viscosity: mu > 0 in Pa s, or {region: mu}.
@@ -236,10 +237,14 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     traction: {exterior face tag: (3,) Pa or a callable of (n, 3) points}; faces without data are stress free.
     body_force_density: (3,) N/m^3 or a callable of (n, 3) points.
     element_order: 2 (Taylor-Hood); anything else is refused.
+    solver: "direct" (sparse LU, the default) or "minres" (block-preconditioned MINRES, for systems whose direct
+        factor does not fit in memory; up to 3,000,000 unknowns). relative_tolerance: MINRES's stopping tolerance
+        (0 < value < 1); the result is accepted when the recomputed residual ||b - K x|| <= 10 relative_tolerance
+        ||b||, refused otherwise. Ignored by "direct".
 
     Returns a Stokes3DResult. Refuses: P1-P1, a tetrahedron whose four vertices carry a fully prescribed
     velocity, a non-zero net flux with every component prescribed on the whole boundary, more than 300,000
-    unknowns, a disconnected mesh, and text for a quantity (TypeError).
+    unknowns (direct), a disconnected mesh, and text for a quantity (TypeError).
     """
     for name, value in (("dynamic_viscosity", dynamic_viscosity), ("prescribed_velocity", prescribed_velocity),
                         ("traction", traction), ("body_force_density", body_force_density)):
@@ -248,13 +253,22 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     if element_order != 2 or isinstance(element_order, bool):
         raise ValueError("element_order must be 2 (Taylor-Hood P2 velocity, P1 pressure): equal-order P1-P1 "
                          "fails the discrete inf-sup condition")
+    if solver not in ("direct", "minres"):
+        raise ValueError(f"solver must be 'direct' or 'minres', not {solver!r}")
+    refuse_text("relative_tolerance", relative_tolerance)
+    tolerance = float(relative_tolerance)
+    if not 0 < tolerance < 1:
+        raise ValueError("relative_tolerance must lie strictly between 0 and 1")
     if isinstance(mesh, Mesh3D):
         mesh = QuadraticMesh3D(mesh)
     elif not isinstance(mesh, QuadraticMesh3D):
         raise TypeError("solve_stokes_3d takes a galerkin.Mesh3D or a galerkin.QuadraticMesh3D")
     unknowns = 3*mesh.num_nodes + mesh.linear_mesh.num_nodes
-    if unknowns > MAX_UNKNOWNS:
+    if solver == "direct" and unknowns > MAX_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+    if solver == "minres" and unknowns > MAX_ITERATIVE_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the iterative-solve limit of "
+                         f"{MAX_ITERATIVE_UNKNOWNS}")
     problem = _Problem(mesh, _viscosity(mesh, dynamic_viscosity))
     held = problem.prescribe(prescribed_velocity)
     full = np.zeros(problem.n2, dtype=bool)
@@ -280,6 +294,8 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     A, B = problem.A, problem.B
     blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
     rhs = [(load - A @ u)[free], -(B @ u)]
+    if solver == "minres":
+        return _finish(problem, mesh, u, free, *_iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance))
     if enclosed:
         c = sp.csr_matrix(problem.mean[None, :])
         blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
@@ -343,3 +359,38 @@ def _wall_shear(problem, faces, velocity, pressure):
         traction = -(stress @ normals[f])
         out[f] = traction - (traction @ normals[f])*normals[f]
     return out
+
+
+def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance):
+    """MINRES on the saddle-point system; the zero-mean pressure shift when enclosed."""
+    from . import _stokes3d_iterative as iterative
+    system = sp.bmat(blocks, format="csr")
+    b = np.concatenate(rhs)
+    _, deriv = adapter.tet10_basis(_GAUSS2)
+    stiffness = iterative.scalar_stiffness(mesh, problem.gradients, problem.volumes, problem.viscosity, deriv)
+    lumped = np.bincount(mesh.linear_mesh.tets.ravel(), weights=np.repeat(problem.volumes/(4*problem.viscosity), 4),
+                         minlength=problem.nv)
+    x, iterations, residual, _ = iterative.solve(system, b, free, problem.n2, stiffness, lumped, tolerance)
+    if not np.all(np.isfinite(x)) or residual > 10*tolerance:
+        raise ValueError(f"MINRES stopped after {iterations} iterations at a relative residual of {residual:.3e}, "
+                         f"above 10 relative_tolerance ({10*tolerance:.1e})")
+    pressure = x[len(free):]
+    if enclosed:
+        pressure = pressure - (problem.mean @ pressure)/np.sum(problem.mean)
+    return x[:len(free)], pressure
+
+
+def _finish(problem, mesh, u, free, velocity_free, pressure):
+    u[free] = velocity_free
+    velocity = u.reshape(-1, 3)
+    flow, shear = {}, {}
+    for tag, faces in mesh.tagged_faces.items():
+        if len(faces):
+            flow[tag], _ = _boundary_flux(problem, np.asarray(faces), u)
+            shear[tag] = _wall_shear(problem, np.asarray(faces), velocity, pressure)
+    dissipation = float(u @ (problem.A @ u))
+    pressure = np.array(pressure)
+    for array in (velocity, pressure, *shear.values()):
+        array.setflags(write=False)
+    return Stokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow), MappingProxyType(shear),
+                          dissipation)
