@@ -67,6 +67,7 @@
       "refsol.scattering",
       "refsol.slab",
       "refsol.stokes",
+      "refsol.stokes3d",
       "refsol.thermal",
       "refsol.thermal3d",
       "refsol.thermal_boundary",
