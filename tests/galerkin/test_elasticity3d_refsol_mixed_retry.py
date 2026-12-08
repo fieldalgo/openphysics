@@ -5,9 +5,12 @@ Registered before any result (kept outside the repository): new cases K2 (Kelvin
 sigma(u) n given to the engine as a callable on the traction face. Gates unchanged from the first mixed
 registration on new pairs: P1 12 -> 24 L2 >= 1.8, H1 >= 0.9; P2 6 -> 12 L2 >= 2.7, H1 >= 1.8. Necessary conditions
 at the finest level, as assertions ("not evaluable" fails): algebraic floor from the test's own direct solve with the
-same traction integrated by an 8 x 8 triangle rule (<= 1e-3 of the error), the 6^3 quadrature check of the error
-norms (<= 1e-3), the test's load integration 10 x 10 against 8 x 8 (<= 1e-10) and the engine's applied load against the
-test's 8 x 8 integral (<= 1e-10). Patch tests with the callable load:
+same traction integrated by a 10 x 10 triangle rule (<= 1e-3 of the error) and the 6^3 quadrature check of the error
+norms (<= 1e-3). Amendment R1 (face integration by degree): at every level of the judged pair, the test's 10 x 10
+(degree 19) load against 12 x 12 (degree 23) and the engine's applied load against the 10 x 10 integral, both
+<= 1e-12 relative; and, for a polynomial traction of degree d_E - order (d_E the engine's stated face-rule degree),
+the engine's load equals the 10 x 10 integral to <= 1e-12 (ENGINE_FACE_DEGREE below, set from the engine's
+documentation when it exists). Patch tests with the callable load:
 patch1 (linear) and patch2 (u = (yz, xz, xy), linear traction), P1 (patch1 only) and P2, n = 2 and 4, <= 1e-12.
 Injections (run once, expected effects registered): the per-triangle averaged load of the first registration
 (caught if either case's P2 6 -> 12 L2 order drops below 2.7 or the P2 patch2 test fails), the traction with its
@@ -52,6 +55,8 @@ FACE = {"K2": ("y0", np.array([0.0, -1.0, 0.0])), "B2": ("x1", np.array([1.0, 0.
         "patch1": ("y0", np.array([0.0, -1.0, 0.0])), "patch2": ("x1", np.array([1.0, 0.0, 0.0]))}
 GATES = {1: (1.8, 0.9), 2: (2.7, 1.8)}
 LADDER = {1: (6, 12, 24), 2: (3, 6, 12)}
+ENGINE_FACE_DEGREE = None          # the engine's documented degree of its face rule for callable tractions
+POLY_COEF = np.array([0.7, -0.3, 0.45, 0.2, -0.6, 0.35, 0.15, -0.25, 0.5, -0.4, 0.3, 0.1])
 
 
 def exact(case, x):
@@ -224,13 +229,13 @@ def run(case, order, n, *, checks=False, scale=1.0, averaged=False):
     if checks:
         e6 = errors(case, order, nodes, elem, uh, n_rule=6)
         out["quad_l2"], out["quad_h1"] = e6["l2"], e6["h1"]
-        f8 = consistent_load(case, order, nodes, tri, tri_mid, 8, scale)
         f10 = consistent_load(case, order, nodes, tri, tri_mid, 10, scale)
-        out["load_change"] = float(np.max(np.abs(f10 - f8)) / np.max(np.abs(f8)))
-        # registered load check: the engine's consistent load against the test's 8 x 8 integral
+        f12 = consistent_load(case, order, nodes, tri, tri_mid, 12, scale)
+        out["load_change"] = float(np.max(np.abs(f12 - f10)) / np.max(np.abs(f10)))
+        # amendment R1 (b): the engine's consistent load against the test's 10 x 10 (degree 19) integral
         fa = np.asarray(res.applied_force, float)
-        out["engine_load"] = float(np.max(np.abs(fa - f8)) / np.max(np.abs(f8))) if not averaged else float("nan")
-        ud = direct(order, nodes, elem, dn, ue, consistent_load(case, order, nodes, tri, tri_mid, 8, scale,
+        out["engine_load"] = float(np.max(np.abs(fa - f10)) / np.max(np.abs(f10))) if not averaged else float("nan")
+        ud = direct(order, nodes, elem, dn, ue, consistent_load(case, order, nodes, tri, tri_mid, 10, scale,
                                                                 averaged=averaged))
         d = errors_of_difference(order, nodes, elem, uh - ud)
         out["floor_l2"], out["floor_h1"] = d
@@ -264,7 +269,7 @@ def in_child(*args, **kwargs):
 def ladder(case, order, **kw):
     rows = []
     for k, n in enumerate(LADDER[order]):
-        r = in_child(case, order, n, checks=(k == len(LADDER[order]) - 1), **kw)
+        r = in_child(case, order, n, checks=(k >= len(LADDER[order]) - 2), **kw)
         print(f"\nretry {case} P{order} n={n} {kw}: " + ", ".join(
             f"{a}={v:.6e}" if isinstance(v, float) else f"{a}={v}" for a, v in r.items()
             if a not in ("case", "order", "n")))
@@ -283,6 +288,53 @@ def test_patch_callable(case, order, n):
     assert r["max_nodal"] <= 1e-12 * r["max_u"] and r["l2"] <= 1e-12 * r["l2u"]
 
 
+def poly_traction(q):
+    """A traction whose three components are fixed polynomials of total degree q in the face coordinates."""
+    def field(points, normals):
+        x = np.asarray(points, float)
+        out = np.zeros_like(x)
+        for c in range(3):
+            v = np.zeros(len(x))
+            for k in range(q + 1):
+                a = POLY_COEF[(4 * c + k) % len(POLY_COEF)]
+                v += a * (x[:, 0] + 0.5 * x[:, 2] + 0.3 * c) ** k
+            out[:, c] = v
+        return out
+    return field
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("n", [2, 4])
+def test_engine_face_rule_exactness(order, n):
+    """R1 exactness: for a traction of degree d_E - order the engine's load equals the test's 10 x 10 integral."""
+    assert ENGINE_FACE_DEGREE is not None, "not evaluable: the engine's face-rule degree is not stated"
+    q = ENGINE_FACE_DEGREE - order
+    mesh, nodes, _elem, dn, tri, tri_mid = build(order, n, "patch2")
+    face, _ = FACE["patch2"]
+    field = poly_traction(q)
+    presc = {(int(v), c): 0.0 for v in dn for c in range(3)}
+    res = solve_elasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=presc,
+                              traction={face: field})
+    lam, w = tri_rule(10)
+    P = nodes[tri]
+    area = 0.5 * np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+    pts = np.einsum("qa,fad->fqd", lam, P).reshape(-1, 3)
+    t = field(pts, np.zeros_like(pts)).reshape(len(tri), len(w), 3)
+    l0, l1, l2 = lam.T
+    if order == 1:
+        phi, ids = np.array([l0, l1, l2]), tri
+    else:
+        phi = np.array([l0 * (2 * l0 - 1), l1 * (2 * l1 - 1), l2 * (2 * l2 - 1), 4 * l0 * l1, 4 * l1 * l2, 4 * l2 * l0])
+        ids = np.hstack([tri, tri_mid])
+    contrib = 2 * area[:, None, None] * np.einsum("q,aq,fqi->fai", w, phi, t)
+    f = np.zeros((len(nodes), 3))
+    for c in range(3):
+        np.add.at(f[:, c], ids.ravel(), contrib[:, :, c].ravel())
+    rel = np.max(np.abs(np.asarray(res.applied_force, float) - f)) / np.max(np.abs(f))
+    print(f"\nface rule exactness P{order} n={n} degree {q}: {rel:.3e}")
+    assert rel <= 1e-12
+
+
 @pytest.mark.parametrize("case", ["K2", "B2"])
 @pytest.mark.parametrize("order", [1, 2])
 def test_retry_orders(case, order):
@@ -292,8 +344,9 @@ def test_retry_orders(case, order):
     assert b["boundary_exact"]
     assert b["floor_l2"] <= 1e-3 * b["l2"] and b["floor_h1"] <= 1e-3 * b["h1"], "not evaluable: floor"
     assert abs(b["quad_l2"] / b["l2"] - 1) <= 1e-3 and abs(b["quad_h1"] / b["h1"] - 1) <= 1e-3, "not evaluable: quad"
-    assert b["load_change"] <= 1e-10, "not evaluable: load integration"
-    assert b["engine_load"] <= 1e-10, "engine load against the 8 x 8 integral"
+    for r in rows[-2:]:                                               # R1: every level of the judged pair
+        assert r["load_change"] <= 1e-12, f"not evaluable: reference load not converged at n={r['n']}"
+        assert r["engine_load"] <= 1e-12, f"not evaluable: engine face rule at n={r['n']}"
     assert p_l2 >= GATES[order][0] and p_h1 >= GATES[order][1]
 
 
