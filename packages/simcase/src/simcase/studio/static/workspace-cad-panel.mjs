@@ -205,12 +205,14 @@ export function createCadPanel({ops=null}={}){
      pullNote.textContent=word('Drag an end cap or a rectangle side in 0.1 mm steps. Esc cancels.','끝면이나 직사각형 옆면을 끌어 0.1 mm 단위로 조절합니다. Esc로 취소합니다.');host.insertBefore(pullNote,canvas);
     }
    }
-   if(reply.measure){
-    const metrics=document.createElement('p');metrics.id='cad-measure';const m=reply.measure;
+   if(reply.bodies?.length){
+    // protocol 4: faces and volume summed over the bodies (contract section 7)
+    const metrics=document.createElement('p');metrics.id='cad-measure';
+    const m={faces:reply.bodies.reduce((n,b)=>n+b.measure.faces,0),volume:reply.bodies.reduce((v,b)=>v+b.measure.volume,0)};
     metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
     host.insertBefore(metrics,host.firstChild);
    }
-   editor=mountBoundaryEditor(inspector,host,target,doc,{...reply,face_table:replyFaces(reply)},selection,{word,apply,drafts,onDraft,discard});
+   editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
   if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking);
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;

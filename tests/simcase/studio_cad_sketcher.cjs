@@ -143,6 +143,11 @@ test('every new refusal code has both languages, built from code, params and pat
  assert.doesNotMatch(K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params:{reason:'bodies'}}).en,/last valid model/);
  assert.match(K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params:{reason:'inner_loop'}}).ko,/구멍이 있는 면/);
  assert.equal(K.cadRefusal({code:'CAD_NOT_A_CODE'}),null,'an unknown code falls back to the worker sentence');
+ // the reasons approved for track C: CAD_REVOLVE axis, crosses, kernel; CAD_HOLE sketch, apart, kernel
+ for(const [code,reason,en,ko] of [['CAD_REVOLVE','axis',/construction line/,/보조선/],['CAD_REVOLVE','crosses',/crosses the axis/,/가로지릅니다/],
+   ['CAD_REVOLVE','kernel',/kernel/,/커널/],['CAD_HOLE','sketch',/points only/,/점만/],['CAD_HOLE','apart',/does not meet/,/만나지 않습니다/],['CAD_HOLE','kernel',/kernel/,/커널/]]){
+  const t=K.cadRefusal({code,params:{reason}});assert.match(t.en,en,code+' '+reason);assert.match(t.ko,ko,code+' '+reason);
+ }
 });
 
 // ---- planes ---------------------------------------------------------------------------------------

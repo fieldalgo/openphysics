@@ -468,6 +468,19 @@ const MESH_REASONS = {
   curved: ['it has a face that is not planar', '평면이 아닌 면이 있습니다'],
   inner_loop: ['it has a face with a hole in it', '구멍이 있는 면이 있습니다'],
 };
+// CAD_REVOLVE and CAD_HOLE reasons as approved for track C (params.reason)
+const REVOLVE_REASONS = {
+  axis: ['the axis must be a construction line of the sketch, or its x or y axis', '축은 스케치의 보조선이거나 스케치 x·y축이어야 합니다'],
+  crosses: ['the profile crosses the axis; it must lie on one side of it and may touch it', '윤곽이 축을 가로지릅니다. 윤곽은 축의 한쪽에 있어야 하며 축에 닿는 것은 됩니다'],
+  kernel: REASONS.kernel,
+  any: ['the profile must lie on one side of the axis, and the axis must be a construction line of the sketch or its x or y axis', '윤곽은 축의 한쪽에 있어야 하고, 축은 스케치의 보조선이거나 스케치 x·y축이어야 합니다'],
+};
+const HOLE_REASONS = {
+  sketch: ['a hole sketch holds points only, with no curves', '구멍 스케치에는 곡선 없이 점만 있어야 합니다'],
+  apart: ['a hole does not meet the body', '구멍이 바디와 만나지 않습니다'],
+  kernel: REASONS.kernel,
+  any: ['the hole sketch must hold points only and every hole must meet the body', '구멍 스케치는 점만 담아야 하고 모든 구멍이 바디와 만나야 합니다'],
+};
 const KEPT = ['The last valid model is kept.', '마지막으로 유효한 모델을 유지합니다.'];
 
 /**
@@ -519,11 +532,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       return pair(`${at ? capital(at.en) : 'This feature'} is used by ${deps.length ? list(deps) : 'a later command'}. Delete or change ${deps.length === 1 ? 'it' : 'them'} first, from the end of the chain.`,
         `${at ? at.ko : '이 형상'}을(를) ${deps.length ? list(deps) : '뒤의 명령'}이(가) 참조합니다. 참조하는 쪽부터 먼저 삭제하거나 바꾸세요.`);
     }
-    case 'CAD_REVOLVE':
-      return pair(`The revolve cannot be built${where[0]}: the profile must lie on one side of the axis, and the axis must be a construction line of the sketch or its x or y axis.`,
-        `회전 형상을 만들 수 없습니다${where[1]}. 윤곽은 축의 한쪽에 있어야 하고, 축은 스케치의 보조선이거나 스케치 x·y축이어야 합니다.`);
+    case 'CAD_REVOLVE': {
+      const [en, ko] = p.reason ? reason(REVOLVE_REASONS, p.reason) : REVOLVE_REASONS.any;
+      return pair(`The revolve cannot be built${where[0]}: ${en}.`, `회전 형상을 만들 수 없습니다${where[1]}: ${ko}.`);
+    }
     case 'CAD_HOLE': {
-      const [en, ko] = p.reason ? reason(REASONS, p.reason) : ['the hole sketch must hold points only and every hole must meet the body', '구멍 스케치는 점만 담아야 하고 모든 구멍이 바디와 만나야 합니다'];
+      const [en, ko] = p.reason ? reason(HOLE_REASONS, p.reason) : HOLE_REASONS.any;
       return pair(`The hole cannot be made${where[0]}: ${en}.`, `구멍을 만들 수 없습니다${where[1]}: ${ko}.`);
     }
     case 'CAD_BOOLEAN': {
