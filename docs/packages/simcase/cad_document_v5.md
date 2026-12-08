@@ -331,6 +331,12 @@ given. An unresolved condition is checked first: `CAD_UNRESOLVED` (version 4 sec
 `CAD_MESH_UNSUPPORTED`. Stage 4 widens this class. The refusal is not an
 error in the model, so the model stays editable and savable.
 
+A face without a reference (a merged face, or a piece of a split face) is meshed and solved as an
+insulated face, like every face without a condition. It is tagged internally by its body and its
+position in that body's `face_table`; the tag is not a reference, cannot take a condition and is not
+written to a document or a saved result. Sources left with no face, as when a cut removes a tool's
+caps, do not by themselves refuse meshing; a condition that does not resolve still does.
+
 ## 11. Refusal codes
 
 The version 4 section 8 codes apply. Refusals may carry `params`, an object of values that Studio
