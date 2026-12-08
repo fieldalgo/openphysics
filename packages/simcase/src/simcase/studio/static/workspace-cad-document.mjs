@@ -18,6 +18,7 @@ function rectangleSketch(id,seeds,width,height,anchor){
  return {op:'sketch',id,plane:'XY',
   points:corners.map((id,i)=>({id,xy:seeds[i]})),
   lines:sides.map((id,i)=>({id,start:corners[i],end:corners[(i+1)%4]})),
+  arcs:[],circles:[],
   constraints:[{id:anchor,kind:anchor,point:'a'},
    ...sides.map((line,i)=>({id:'align-'+line,kind:i%2?'vertical':'horizontal',line})),
    {id:'width',kind:'length',line:'bottom',value:width},{id:'height',kind:'length',line:'right',value:height}]};
@@ -36,14 +37,14 @@ export function drawCadRectangle(doc,first,opposite){
 export function extrudeCad(doc,depth){
  const sketch=doc.commands.find(c=>c.op==='sketch');
  const {doc:next,ids:[id,body]}=allocateIds(doc,['extrude','body']);
- return {...next,commands:[...doc.commands,{op:'extrude',id,sketch:sketch.id,body,depth}]};
+ return {...next,commands:[...doc.commands,{op:'extrude',id,sketch:sketch.id,body,operation:'new',depth,flip:false}]};
 }
 
 /** The card model, written as a file would be: body1/extrude1/sketch1. */
 export function rectangleDocument(){
  const sketch=rectangleSketch('sketch1',[[0.4,-0.2],[17.2,0.9],[18.1,8.3],[-0.6,9.1]],20,10,'origin');
  return {...blankCadDocument(),name:CAD_CARD.title,next_id:2,
-  commands:[sketch,{op:'extrude',id:'extrude1',sketch:'sketch1',body:'body1',depth:5}]};
+  commands:[sketch,{op:'extrude',id:'extrude1',sketch:'sketch1',body:'body1',operation:'new',depth:5,flip:false}]};
 }
 
 export function cadDimensions(doc){
@@ -53,7 +54,7 @@ export function cadDimensions(doc){
  return values;
 }
 
-/** Dimensions are edited in place on their length constraints (version 4 has no set_dimension). */
+/** Dimensions are edited in place on their length constraints (versions 4 and 5 have no set_dimension). */
 export function editCad(doc,dimensions,depth){
  const next=structuredClone(doc),rules=new Map();
  for(const c of next.commands)if(c.op==='sketch')for(const r of c.constraints)if(r.kind==='length')rules.set(r.id,r);

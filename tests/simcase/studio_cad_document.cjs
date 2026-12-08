@@ -93,7 +93,7 @@ test('fixed temperatures resolve from extrusion history after reordering and rev
   const job=spawnSync(process.env.OPENPHYSICS_CAD_WORKER,[],{encoding:'utf8',input:JSON.stringify(d)});
   assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
  }
- assert.equal(doc.version,4);
+ assert.equal(doc.version,5);
  assert.deepEqual(readModel3dSession(JSON.parse(writeModel3dSession(doc))).document,doc);
  const edited=editCad(doc,[['width',25]],8);
  edited.commands[0].lines.reverse();
@@ -116,7 +116,9 @@ test('fixed temperatures resolve from extrusion history after reordering and rev
  const twice={...doc,conditions:[...doc.conditions,{...doc.conditions[0],id:'bc99'}]};
  assert.deepEqual((({ok,code,path})=>({ok,code,path}))(replay(twice)),{ok:false,code:'CAD_CONDITION_OVERLAP',path:'/conditions/2/faces/0'});
  bad(setCadTemperature(doc,side,0),/between/);
- const legacy={format:'openphysics-cad',version:1,name:doc.name,unit:doc.unit,commands:doc.commands,
+ // the same model as a version 1 file: the commands without the keys that version 5 adds
+ const v1Commands=doc.commands.map(({arcs,circles,operation,flip,...c})=>c);
+ const legacy={format:'openphysics-cad',version:1,name:doc.name,unit:doc.unit,commands:v1Commands,
   fixed_temperatures:[{face:side,kelvin:307}]};
  bad(legacy,/Invalid CAD boundary condition/);assert.ok(replay({...legacy,version:2}).ok);
  bad({...doc,commands:[]},/requires a solid/);

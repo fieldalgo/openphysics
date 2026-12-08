@@ -4,9 +4,11 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 4](cad_document_v4.md)
 
-**Status: contract, not implemented yet.** This page is the contract for the third stage of Studio
-CAD, basic parametric modelling. Studio and the CAD worker still read and write version 4. The tracks
-listed in section 13 implement this page. A later change may amend it. The amending change must edit
+**Status: contract, partly implemented.** This page is the contract for the third stage of Studio
+CAD, basic parametric modelling. Studio and the CAD worker read, validate and save version 5 and
+upgrade versions 1–4 (sections 1–6, 11 and 12). The worker still builds only the version 4 shape class
+and refuses the other version 5 constructs (section 14). The tracks listed in section 13 implement
+the rest of this page. A later change may amend it. The amending change must edit
 this page, its Korean counterpart and the affected tests together.
 
 Version 5 extends [version 4](cad_document_v4.md). It keeps the version 4 identifiers, units, face
@@ -393,3 +395,37 @@ values are registered separately from all four tracks.
 
 Version 4 section 11 applies where it does not conflict with this page. Notes that record how the
 version 5 implementation reads the rules above are added here by the implementing tracks.
+
+- **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
+  (worker) apply the same checks and the same upgrade, and give the same code and pointer for each
+  document error (`tests/simcase/studio_cad_schema.cjs`). A version 4 file is checked against the
+  version 4 grammar first, with pointers into the file as written: a key that version 5 adds is
+  `CAD_SCHEMA`, a face-attached plane is still `CAD_PLANE_UNSUPPORTED`, and a command that names a
+  later sketch is `CAD_ID_UNKNOWN`. It is then upgraded (section 12) and checked as version 5.
+  Versions 1–3 are upgraded to version 4 as before, then to version 5. The upgrade writes the keys in
+  the order of section 1.
+- **Order and reuse.** A field that names an entity defined by a later command (a sketch, a line of a
+  sketch, a body that a `new` feature creates, or the feature part of a face reference on which the
+  sketch's workplane lies) is `CAD_FEATURE_ORDER` at the command's path, `/commands/<i>`; the first
+  such command in document order is named. A name that no command defines stays `CAD_ID_UNKNOWN` at
+  the field's path. The second feature that uses a sketch is `CAD_SKETCH_REUSED` at its command path.
+  The body of `join`, `cut`, `intersect`, a hole and a boolean, and each boolean tool, must be made by
+  an earlier `new` feature and not consumed by an earlier boolean; a consumed body is refused as
+  section 6 says, with `params` `{body, consumed_by}`, in both readers.
+- **Sketch entities.** A constraint field of the wrong kind (a `line` that names an arc, the `curve`
+  of a `radius` that names a line) is `CAD_ID_UNKNOWN` at that field. A pair that the constraint
+  cannot join (`equal` of a line and a circle, `tangent` of two lines) is `CAD_SCHEMA` at its
+  `curves`. A revolve
+  `axis` must be `x`, `y` or a line of its sketch (`CAD_ID_UNKNOWN`); that the line is a construction
+  line is checked by the worker (`CAD_REVOLVE`), and so is a hole sketch with curves (`CAD_HOLE`).
+  `construction: false` is accepted and kept as written; writers leave it out.
+- **Face-attached planes.** The reader checks that `on_face` is a reference string and that its
+  feature part is not made after the sketch that uses the plane. Whether the face exists and is
+  planar is decided by the worker (`CAD_REF_UNRESOLVED`, `CAD_PLANE_FACE`).
+- **Worker scope.** Until the tracks that build them land, the worker builds the version 4 shape class
+  with the same replies and floats as before. It refuses arcs, circles, construction curves, the
+  constraint kinds that version 5 adds, operations other than `new`, a flipped extrusion, a second
+  sketch or feature, a revolve, a hole and a boolean with `CAD_REPLAY` and the path of the construct,
+  and a plane other than `XY` with `CAD_PLANE_UNSUPPORTED` at the sketch's `plane`.
+- **Saved heat results.** Studio checks an embedded version 4 or 5 document with the full reader of
+  its own version. `cad_heat.py` reads the conditions of version 4 and 5 documents alike.

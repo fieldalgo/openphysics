@@ -47,13 +47,13 @@ def _conditions(doc):
 
 
 def unresolved_refusal(doc):
-    """The CAD_UNRESOLVED refusal for a version 4 document with an unresolved condition, else None.
+    """The CAD_UNRESOLVED refusal for a version 4 or 5 document with an unresolved condition, else None.
 
     Meshing, solving and recomputing from the current model all refuse such a document
     (cad_document_v4.md section 6). The message names the first such condition and its face.
     The document need not be validated yet: this check only reads.
     """
-    if not isinstance(doc, dict) or doc.get("version") != 4:
+    if not isinstance(doc, dict) or doc.get("version") not in (4, 5):
         return None
     for c in _conditions(doc):
         if isinstance(c.get("unresolved"), list) and c["unresolved"]:
@@ -70,7 +70,7 @@ def _precheck(doc):
     blocked = unresolved_refusal(doc)
     if blocked:
         return blocked
-    if isinstance(doc, dict) and doc.get("version") == 4:
+    if isinstance(doc, dict) and doc.get("version") in (4, 5):
         anchored = any(isinstance(c.get("faces"), list) and c["faces"] for c in _conditions(doc))
     else:
         if isinstance(doc, dict) and doc.get("pending_temperatures"):
@@ -84,10 +84,10 @@ def _precheck(doc):
 def fixed_temperatures(doc):
     """The named-boundary input {reference: kelvin} of a validated document, and a refusal or None.
 
-    Every face of a version 4 condition gets its condition's temperature. A face in two
+    Every face of a version 4 or 5 condition gets its condition's temperature. A face in two
     conditions is refused with CAD_CONDITION_OVERLAP.
     """
-    if doc.get("version") != 4:
+    if doc.get("version") not in (4, 5):
         return {bc["face"]: float(bc["kelvin"]) for bc in doc["fixed_temperatures"]}, None
     fixed, owner = {}, {}
     for c in doc["conditions"]:

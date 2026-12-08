@@ -14,12 +14,12 @@ function packed(s,bytes){
 }
 /**
  * The fixed faces of the document a run was made from, kept at its version: 2 or 3 (before
- * version 4) or 4. Null for any other document, or one with an unresolved condition.
+ * version 4), 4 or 5. Null for any other document, or one with an unresolved condition.
  */
 function embeddedFaces(d){
  if(!isCadDocument(d)||!Array.isArray(d.commands))return null;
- if(d.version===4){
-  try{validateCadDocument(d);}catch{return null;}
+ if(d.version===4||d.version===5){
+  try{validateCadDocument(d,d.version);}catch{return null;}
   if(d.conditions.some(c=>c.unresolved.length)||!d.commands.some(c=>c.op==='extrude'))return null;
   return d.conditions.flatMap(c=>c.faces.map(face=>({face,kelvin:c.kelvin})));
  }

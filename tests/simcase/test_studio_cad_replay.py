@@ -32,9 +32,9 @@ def test_newer_document_version_refused_before_the_worker(monkeypatch):
         pytest.fail("a newer document reached the worker")
     monkeypatch.setattr(cad_replay.subprocess, "run", unexpected)
     monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/nonexistent/worker")
-    reply = TestClient(app).post(URL, json={"doc": {"format": "openphysics-cad", "version": 5}}).json()
+    reply = TestClient(app).post(URL, json={"doc": {"format": "openphysics-cad", "version": 6}}).json()
     assert reply["ok"] is False and reply["code"] == "CAD_VERSION_NEWER" and reply["path"] == "/version"
-    assert "version 5" in reply["refused"]
+    assert "version 6" in reply["refused"] and "(version 5)" in reply["refused"]
 
 
 def test_conditions_of_every_document_version():
@@ -51,3 +51,5 @@ def test_conditions_of_every_document_version():
     assert cad_replay.conditions(v4) == ({face + "start": 300, face + "end": 300}, True)
     v4["conditions"].pop()
     assert cad_replay.conditions(v4) == ({face + "start": 300, face + "end": 300}, False)
+    v5 = dict(v4, version=5)
+    assert cad_replay.conditions(v5) == cad_replay.conditions(v4)

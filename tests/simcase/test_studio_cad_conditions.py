@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Version 4 condition input of the CAD heat route (cad_document_v4.md section 6).
+"""Version 4 and 5 condition input of the CAD heat route (cad_document_v4.md section 6, which
+cad_document_v5.md section 8 keeps).
 
 These checks need no worker: an unresolved or empty condition list is refused before any
 geometry is built, and the face sets become the named-boundary input after it.
@@ -12,8 +13,8 @@ from simcase.studio import cad_heat
 P = "body1/extrude1/sketch1/"
 
 
-def doc(conditions):
-    return dict(format="openphysics-cad", version=4, name="Plate", unit="mm", next_id=9,
+def doc(conditions, version=4):
+    return dict(format="openphysics-cad", version=version, name="Plate", unit="mm", next_id=9,
                 workplanes=[], commands=[], conditions=conditions)
 
 
@@ -61,6 +62,19 @@ def test_a_face_in_two_conditions_is_refused():
     d = doc([bc("bc1", 300, [P + "end"]), bc("bc2", 300, [P + "start", P + "end"])])
     fixed, refusal = cad_heat.fixed_temperatures(d)
     assert fixed is None and refusal["code"] == "CAD_CONDITION_OVERLAP" and refusal["face"] == P + "end"
+
+
+def test_version_5_conditions_are_read_as_version_4(monkeypatch):
+    monkeypatch.setattr(cad_heat.cad_mesh, "generate", lambda *_, **__: pytest.fail("meshed"))
+    item = dict(face=P + "side/bottom", reason="split", candidates=[])
+    blocked = [bc("bc1", 320, [P + "end"]), bc("bc2", 300, [], [item])]
+    assert cad_heat.unresolved_refusal(doc(blocked, 5)) == cad_heat.unresolved_refusal(doc(blocked))
+    assert cad_heat.run(doc(blocked, 5), 2, 10, jobs=NoJobs())["code"] == "CAD_UNRESOLVED"
+    assert cad_heat.run(doc([], 5), 2, 10, jobs=NoJobs())["code"] == "CAD_HEAT_ANCHOR"
+    sets = [bc("bc1", 300, [P + "side/part2", P + "side/part3"]), bc("bc2", 320.5, [P + "end"])]
+    assert cad_heat.fixed_temperatures(doc(sets, 5)) == cad_heat.fixed_temperatures(doc(sets))
+    overlap = [bc("bc1", 300, [P + "end"]), bc("bc2", 300, [P + "start", P + "end"])]
+    assert cad_heat.fixed_temperatures(doc(overlap, 5))[1]["code"] == "CAD_CONDITION_OVERLAP"
 
 
 @pytest.mark.parametrize("bad", [None, [], "x", dict(version=4, conditions="x"), dict(version=4, conditions=[1, None])])

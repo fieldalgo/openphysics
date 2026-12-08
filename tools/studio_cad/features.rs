@@ -3,10 +3,12 @@
 //! The feature steps of a replay: side splits and the extrusion, the SolidCore body, its named
 //! faces and the reply of a solid.
 //!
-//! This worker builds the version 4 shape class: one extrusion of the one sketch along its normal,
-//! with optional side splits.
+//! This worker builds the version 4 shape class: one new extrusion of the one sketch along its
+//! normal, with optional side splits. A version 5 construct it cannot build yet (another
+//! operation, a flipped extrusion, a revolve, a hole, a boolean) is refused with `CAD_REPLAY` and
+//! its path.
 use super::{Error, FixedTemperature, PROTOCOL, faces, length, register, require};
-use crate::document::{Unresolved, check};
+use crate::document::{Operation, Unresolved, check};
 use crate::sketch::{Sketcher, Solved};
 use kernel::api::{
     OpKind,
@@ -23,6 +25,15 @@ pub struct Features {
     extrusion: Option<(String, String, f64)>,
     /// The two children of each split sketch line.
     splits: HashMap<String, [String; 2]>,
+}
+
+/// A version 5 construct this worker cannot build yet.
+pub fn unsupported(path: String, what: &str) -> Error {
+    Error::new(
+        "CAD_REPLAY",
+        path,
+        format!("The CAD worker cannot build {what} yet."),
+    )
 }
 
 impl Features {
@@ -52,18 +63,37 @@ impl Features {
     }
 
     /// An `extrude` command of the preceding sketch.
+    #[allow(clippy::too_many_arguments)]
     pub fn extrude(
         &mut self,
         ids: &mut HashSet<String>,
         sketch_id: Option<&String>,
+        index: usize,
         id: String,
         sketch: String,
         body: String,
+        operation: Operation,
         depth: f64,
+        flip: bool,
         scale: f64,
     ) -> Result<(), Error> {
+        if operation != Operation::New {
+            return Err(unsupported(
+                format!("/commands/{index}/operation"),
+                "this extrusion operation",
+            ));
+        }
+        if flip {
+            return Err(unsupported(
+                format!("/commands/{index}/flip"),
+                "a flipped extrusion",
+            ));
+        }
+        if self.extrusion.is_some() {
+            return Err(unsupported(format!("/commands/{index}"), "a second feature"));
+        }
         require(
-            self.extrusion.is_none() && sketch_id == Some(&sketch),
+            sketch_id == Some(&sketch),
             "Expected one extrusion of the preceding sketch",
         )?;
         register(ids, &id)?;

@@ -1,13 +1,14 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! CAD document version 4 (docs/packages/simcase/cad_document_v4.md): the input types, the
-//! in-memory upgrade of versions 1-3 and the document checks with a refusal code and a JSON
-//! pointer. Mirrors workspace-cad-schema.mjs.
+//! CAD document version 5 (docs/packages/simcase/cad_document_v5.md): the input types, the
+//! in-memory upgrade of versions 1-4 and the document checks with a refusal code and a JSON
+//! pointer. Mirrors workspace-cad-schema.mjs: both give the same code and pointer for each
+//! document error (tests/simcase/studio_cad_schema.cjs).
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: u64 = 4;
+pub const VERSION: u64 = 5;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -15,6 +16,8 @@ pub struct Error {
     pub code: &'static str,
     pub message: String,
     pub path: Option<String>,
+    /// Values that Studio uses to word the message (contract section 11); sent only when set.
+    pub params: Option<Value>,
 }
 /// The worker's single refusal type: a stable code, an English sentence and, for a document
 /// error, a JSON pointer.
@@ -24,7 +27,14 @@ impl Error {
             code,
             message: message.into(),
             path: Some(path.into()),
+            params: None,
         }
+    }
+    /// The same refusal with `params`.
+    #[allow(dead_code)]
+    pub fn with_params(mut self, params: Value) -> Self {
+        self.params = Some(params);
+        self
     }
     /// A refusal that points at no part of the document.
     #[allow(dead_code)]
@@ -33,13 +43,17 @@ impl Error {
             code,
             message: message.into(),
             path: None,
+            params: None,
         }
     }
-    /// The reply line: {"ok": false, "code", "refused", "path"?}.
+    /// The reply line: {"ok": false, "code", "refused", "path"?, "params"?}.
     pub fn reply(&self) -> Value {
         let mut reply = json!({"ok":false,"code":self.code,"refused":self.message});
         if let Some(path) = self.path.as_ref().filter(|p| !p.is_empty()) {
             reply["path"] = json!(path);
+        }
+        if let Some(params) = &self.params {
+            reply["params"] = params.clone();
         }
         reply
     }
@@ -60,6 +74,7 @@ impl From<&str> for Error {
             code: "CAD_REPLAY",
             message: message.into(),
             path: None,
+            params: None,
         }
     }
 }
@@ -69,6 +84,7 @@ impl From<String> for Error {
             code: "CAD_REPLAY",
             message,
             path: None,
+            params: None,
         }
     }
 }
@@ -89,17 +105,30 @@ pub struct Document {
     pub commands: Vec<Command>,
     pub conditions: Vec<Condition>,
 }
+/// An explicit plane, or a plane on a planar face moved by `offset` along its outward normal.
+#[derive(Deserialize)]
+#[serde(untagged)]
+#[allow(dead_code)]
+pub enum Workplane {
+    OnFace(FacePlane),
+    Explicit(ExplicitPlane),
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Workplane {
-    #[allow(dead_code)]
+#[allow(dead_code)]
+pub struct ExplicitPlane {
     pub id: String,
-    #[allow(dead_code)]
     pub origin: [f64; 3],
-    #[allow(dead_code)]
     pub x_axis: [f64; 3],
-    #[allow(dead_code)]
     pub normal: [f64; 3],
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct FacePlane {
+    pub id: String,
+    pub on_face: String,
+    pub offset: f64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -122,16 +151,18 @@ pub struct Unresolved {
 }
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
 pub enum Command {
     Sketch {
         id: String,
         plane: String,
         points: Vec<Point>,
         lines: Vec<Line>,
+        arcs: Vec<Arc>,
+        circles: Vec<Circle>,
         constraints: Vec<Rule>,
     },
     SplitSide {
-        #[allow(dead_code)]
         id: String,
         line: String,
         children: [String; 2],
@@ -140,8 +171,57 @@ pub enum Command {
         id: String,
         sketch: String,
         body: String,
+        operation: Operation,
         depth: f64,
+        flip: bool,
     },
+    Revolve {
+        id: String,
+        sketch: String,
+        body: String,
+        operation: Operation,
+        axis: String,
+        angle: f64,
+        flip: bool,
+    },
+    Hole {
+        id: String,
+        sketch: String,
+        body: String,
+        diameter: f64,
+        depth: HoleDepth,
+    },
+    Boolean {
+        id: String,
+        body: String,
+        operation: BooleanOperation,
+        tools: Vec<String>,
+    },
+}
+/// How an extrusion or a revolve combines its solid with `body`.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Operation {
+    New,
+    Join,
+    Cut,
+    Intersect,
+}
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum BooleanOperation {
+    Union,
+    Cut,
+    Intersect,
+}
+/// A hole's depth: a length from the sketch plane, or "through".
+#[derive(Deserialize, Clone, Debug)]
+#[serde(untagged)]
+#[allow(dead_code)]
+pub enum HoleDepth {
+    Length(f64),
+    Through(String),
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -155,15 +235,52 @@ pub struct Line {
     pub id: String,
     pub start: String,
     pub end: String,
+    #[serde(default)]
+    pub construction: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Arc {
+    pub id: String,
+    pub center: String,
+    pub start: String,
+    pub end: String,
+    #[serde(default)]
+    pub construction: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Circle {
+    pub id: String,
+    pub center: String,
+    pub r: f64,
+    #[serde(default)]
+    pub construction: bool,
 }
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
 pub enum Rule {
     Fixed { id: String, point: String },
     Origin { id: String, point: String },
+    Coincident { id: String, points: [String; 2] },
+    PointOn { id: String, point: String, curve: String },
+    Midpoint { id: String, point: String, line: String },
     Horizontal { id: String, line: String },
     Vertical { id: String, line: String },
+    Parallel { id: String, lines: [String; 2] },
+    Perpendicular { id: String, lines: [String; 2] },
+    Equal { id: String, curves: [String; 2] },
+    Tangent { id: String, curves: [String; 2] },
+    Concentric { id: String, curves: [String; 2] },
     Length { id: String, line: String, value: f64 },
+    Coordinate { id: String, point: String, axis: String, value: f64 },
+    Distance { id: String, from: String, to: String, value: f64 },
+    Radius { id: String, curve: String, value: f64 },
+    Diameter { id: String, curve: String, value: f64 },
+    Angle { id: String, lines: [String; 2], value: f64 },
 }
 
 /// Exact millimetres per document unit.
@@ -236,32 +353,88 @@ fn vector(v: &Value, path: &str, n: usize) -> Result<Vec<f64>> {
         .map(|(i, x)| number(x, &format!("{path}/{i}")))
         .collect()
 }
+/// Two names, as a constraint's `points`, `lines` or `curves`.
+fn pair(v: &Value, path: &str) -> Result<()> {
+    let a = list(v, path, 2)?;
+    if a.len() != 2 {
+        return Err(schema(path));
+    }
+    for (k, x) in a.iter().enumerate() {
+        text(x, &format!("{path}/{k}"))?;
+    }
+    Ok(())
+}
+fn construction(curve: &Map<String, Value>, path: &str) -> Result<()> {
+    match curve.get("construction") {
+        Some(v) if !v.is_boolean() => Err(schema(&format!("{path}/construction"))),
+        _ => Ok(()),
+    }
+}
 
 const REASONS: [&str; 3] = ["split", "merge", "deleted"];
-fn rule_keys(kind: &str) -> Option<&'static [&'static str]> {
-    Some(match kind {
-        "fixed" | "origin" => &["id", "kind", "point"],
-        "horizontal" | "vertical" => &["id", "kind", "line"],
-        "length" => &["id", "kind", "line", "value"],
+const OPERATIONS: [&str; 4] = ["new", "join", "cut", "intersect"];
+const BOOLEANS: [&str; 3] = ["union", "cut", "intersect"];
+/// Constraint values that are lengths, bounded 1e-5 to 1e6 mm.
+const LENGTH_KINDS: [&str; 4] = ["length", "distance", "radius", "diameter"];
+
+/// The keys of a constraint kind in a grammar: 3 (versions 1-3), 4 or 5.
+fn rule_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
+    Some(match (kind, grammar >= 5) {
+        ("fixed" | "origin", _) => &["id", "kind", "point"],
+        ("horizontal" | "vertical", _) => &["id", "kind", "line"],
+        ("length", _) => &["id", "kind", "line", "value"],
+        ("coincident", true) => &["id", "kind", "points"],
+        ("point_on", true) => &["id", "kind", "point", "curve"],
+        ("midpoint", true) => &["id", "kind", "point", "line"],
+        ("parallel" | "perpendicular", true) => &["id", "kind", "lines"],
+        ("equal" | "tangent" | "concentric", true) => &["id", "kind", "curves"],
+        ("coordinate", true) => &["id", "kind", "point", "axis", "value"],
+        ("distance", true) => &["id", "kind", "from", "to", "value"],
+        ("radius" | "diameter", true) => &["id", "kind", "curve", "value"],
+        ("angle", true) => &["id", "kind", "lines", "value"],
         _ => return None,
     })
 }
-fn op_keys(op: &str, legacy: bool) -> Option<&'static [&'static str]> {
-    Some(match (op, legacy) {
+fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
+    Some(match (op, grammar) {
+        ("sketch", 5) => &[
+            "op",
+            "id",
+            "plane",
+            "points",
+            "lines",
+            "arcs",
+            "circles",
+            "constraints",
+        ],
         ("sketch", _) => &["op", "id", "plane", "points", "lines", "constraints"],
+        ("extrude", 5) => &["op", "id", "sketch", "body", "operation", "depth", "flip"],
         ("extrude", _) => &["op", "id", "sketch", "body", "depth"],
-        ("split_side", true) => &["op", "line", "children"],
-        ("split_side", false) => &["op", "id", "line", "children"],
-        ("set_dimension", true) => &["op", "target", "value"],
+        ("revolve", 5) => &[
+            "op",
+            "id",
+            "sketch",
+            "body",
+            "operation",
+            "axis",
+            "angle",
+            "flip",
+        ],
+        ("hole", 5) => &["op", "id", "sketch", "body", "diameter", "depth"],
+        ("boolean", 5) => &["op", "id", "body", "operation", "tools"],
+        ("split_side", 3) => &["op", "line", "children"],
+        ("split_side", _) => &["op", "id", "line", "children"],
+        ("set_dimension", 3) => &["op", "target", "value"],
         _ => return None,
     })
 }
 
-fn check_commands(v: &Value, legacy: bool) -> Result<()> {
+/// Keys and types of the commands of one grammar; pointers into the file as written.
+fn check_commands(v: &Value, grammar: u64) -> Result<()> {
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
         let op = c.get("op").and_then(Value::as_str).unwrap_or("");
-        let keys = op_keys(op, legacy).ok_or_else(|| {
+        let keys = op_keys(op, grammar).ok_or_else(|| {
             Error::new(
                 "CAD_SCHEMA",
                 format!("{path}/op"),
@@ -269,7 +442,7 @@ fn check_commands(v: &Value, legacy: bool) -> Result<()> {
             )
         })?;
         let map = object(c, &path, keys, &[])?;
-        for k in ["id", "plane", "sketch", "body", "line", "target"] {
+        for k in ["id", "plane", "sketch", "body", "line", "target", "axis"] {
             if let Some(x) = map.get(k) {
                 text(x, &key(&path, k))?;
             }
@@ -285,14 +458,30 @@ fn check_commands(v: &Value, legacy: bool) -> Result<()> {
                     text(&p["id"], &format!("{q}/id"))?;
                     vector(&p["xy"], &format!("{q}/xy"), 2)?;
                 }
-                for (j, l) in list(&map["lines"], &format!("{path}/lines"), 64)?
-                    .iter()
-                    .enumerate()
-                {
-                    let q = format!("{path}/lines/{j}");
-                    let l = object(l, &q, &["id", "start", "end"], &[])?;
-                    for k in ["id", "start", "end"] {
-                        text(&l[k], &format!("{q}/{k}"))?;
+                let optional: &[&str] = if grammar == 5 { &["construction"] } else { &[] };
+                let curves: &[(&str, &[&str])] = if grammar == 5 {
+                    &[
+                        ("lines", &["id", "start", "end"]),
+                        ("arcs", &["id", "center", "start", "end"]),
+                        ("circles", &["id", "center", "r"]),
+                    ]
+                } else {
+                    &[("lines", &["id", "start", "end"])]
+                };
+                for (name, keys) in curves {
+                    for (j, l) in list(&map[*name], &format!("{path}/{name}"), 64)?
+                        .iter()
+                        .enumerate()
+                    {
+                        let q = format!("{path}/{name}/{j}");
+                        let l = object(l, &q, keys, optional)?;
+                        for k in keys.iter().filter(|k| **k != "r") {
+                            text(&l[*k], &format!("{q}/{k}"))?;
+                        }
+                        if *name == "circles" {
+                            number(&l["r"], &format!("{q}/r"))?;
+                        }
+                        construction(l, &q)?;
                     }
                 }
                 for (j, r) in list(&map["constraints"], &format!("{path}/constraints"), 192)?
@@ -301,7 +490,7 @@ fn check_commands(v: &Value, legacy: bool) -> Result<()> {
                 {
                     let q = format!("{path}/constraints/{j}");
                     let kind = r.get("kind").and_then(Value::as_str).unwrap_or("");
-                    let keys = rule_keys(kind).ok_or_else(|| {
+                    let keys = rule_keys(kind, grammar).ok_or_else(|| {
                         Error::new(
                             "CAD_SCHEMA",
                             format!("{q}/kind"),
@@ -309,18 +498,62 @@ fn check_commands(v: &Value, legacy: bool) -> Result<()> {
                         )
                     })?;
                     let r = object(r, &q, keys, &[])?;
-                    for k in ["id", "point", "line"] {
+                    for k in ["id", "point", "line", "curve", "from", "to", "axis"] {
                         if let Some(x) = r.get(k) {
                             text(x, &format!("{q}/{k}"))?;
                         }
                     }
-                    if kind == "length" {
-                        number(&r["value"], &format!("{q}/value"))?;
+                    for k in ["points", "lines", "curves"] {
+                        if let Some(x) = r.get(k) {
+                            pair(x, &format!("{q}/{k}"))?;
+                        }
+                    }
+                    if kind == "coordinate" && !matches!(r["axis"].as_str(), Some("x" | "y")) {
+                        return Err(schema(&format!("{q}/axis")));
+                    }
+                    if let Some(x) = r.get("value") {
+                        number(x, &format!("{q}/value"))?;
                     }
                 }
             }
-            "extrude" => {
-                number(&map["depth"], &format!("{path}/depth"))?;
+            "extrude" | "revolve" => {
+                if grammar == 5 {
+                    if !OPERATIONS.contains(&map["operation"].as_str().unwrap_or("")) {
+                        return Err(schema(&format!("{path}/operation")));
+                    }
+                    if !map["flip"].is_boolean() {
+                        return Err(schema(&format!("{path}/flip")));
+                    }
+                }
+                let k = if op == "extrude" { "depth" } else { "angle" };
+                number(&map[k], &format!("{path}/{k}"))?;
+            }
+            "hole" => {
+                number(&map["diameter"], &format!("{path}/diameter"))?;
+                if map["depth"] != "through" {
+                    number(&map["depth"], &format!("{path}/depth"))?;
+                }
+            }
+            "boolean" => {
+                if !BOOLEANS.contains(&map["operation"].as_str().unwrap_or("")) {
+                    return Err(schema(&format!("{path}/operation")));
+                }
+                let tools = list(&map["tools"], &format!("{path}/tools"), 32)?;
+                let mut unique = HashSet::new();
+                for (k, x) in tools.iter().enumerate() {
+                    unique.insert(text(x, &format!("{path}/tools/{k}"))?);
+                }
+                // At least one tool, none twice and not its own body (contract section 6).
+                if tools.is_empty()
+                    || unique.len() != tools.len()
+                    || map["body"].as_str().is_some_and(|b| unique.contains(b))
+                {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/tools"),
+                        "A boolean needs distinct tool bodies other than its own body.",
+                    ));
+                }
             }
             "set_dimension" => {
                 number(&map["value"], &format!("{path}/value"))?;
@@ -339,6 +572,12 @@ fn check_commands(v: &Value, legacy: bool) -> Result<()> {
     Ok(())
 }
 
+/// Whether a feature creates the body it names: every extrusion before version 5, and operation new.
+fn creates_body(c: &Value) -> bool {
+    matches!(c["op"].as_str(), Some("extrude" | "revolve"))
+        && matches!(c.get("operation").and_then(Value::as_str), None | Some("new"))
+}
+
 /// Every entity ID with its JSON pointer, in document order.
 fn entity_ids(doc: &Value) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -348,15 +587,17 @@ fn entity_ids(doc: &Value) -> Vec<(String, String)> {
         match c["op"].as_str() {
             Some("sketch") => {
                 out.push((s(&c["id"]), format!("{path}/id")));
-                for k in ["points", "lines", "constraints"] {
-                    for (j, x) in c[k].as_array().into_iter().flatten().enumerate() {
+                for k in ["points", "lines", "arcs", "circles", "constraints"] {
+                    for (j, x) in c
+                        .get(k)
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                    {
                         out.push((s(&x["id"]), format!("{path}/{k}/{j}/id")));
                     }
                 }
-            }
-            Some("extrude") => {
-                out.push((s(&c["id"]), format!("{path}/id")));
-                out.push((s(&c["body"]), format!("{path}/body")));
             }
             Some("split_side") => {
                 if c.get("id").is_some() {
@@ -366,7 +607,13 @@ fn entity_ids(doc: &Value) -> Vec<(String, String)> {
                     out.push((s(x), format!("{path}/children/{j}")));
                 }
             }
-            _ => {}
+            Some("set_dimension") => {}
+            _ => {
+                out.push((s(&c["id"]), format!("{path}/id")));
+                if creates_body(c) {
+                    out.push((s(&c["body"]), format!("{path}/body")));
+                }
+            }
         }
     }
     for k in ["workplanes", "conditions"] {
@@ -392,9 +639,8 @@ fn suffix(id: &str) -> u64 {
         .filter(|n| *n < MAX_SAFE)
         .unwrap_or(0)
 }
-
-/// Version 1-3 to version 4 (contract section 9), as workspace-cad-schema.mjs upgrades it.
-fn upgrade(doc: &Value) -> Result<Value> {
+/// Version 1-3 to version 4 (version 4 contract section 9), as workspace-cad-schema.mjs upgrades it.
+fn upgrade_legacy(doc: &Value) -> Result<Value> {
     let version = doc["version"].as_u64().unwrap_or(0);
     let map = object(
         doc,
@@ -410,7 +656,7 @@ fn upgrade(doc: &Value) -> Result<Value> {
             "The CAD length unit must be mm, cm, m or in.",
         ));
     }
-    check_commands(&map["commands"], true)?;
+    check_commands(&map["commands"], 3)?;
     let empty = Value::Array(vec![]);
     let fixed = list(
         map.get("fixed_temperatures").unwrap_or(&empty),
@@ -521,7 +767,7 @@ fn upgrade(doc: &Value) -> Result<Value> {
         conditions.push(json!({"id":claim("bc")?,"kind":"fixed_temperature","kelvin":c["kelvin"],"faces":[],
             "unresolved":[{"face":c["face"],"reason":c["reason"],"candidates":c["candidates"]}]}));
     }
-    Ok(json!({"format":map["format"],"version":VERSION,"name":map["name"],"unit":map["unit"],
+    Ok(json!({"format":map["format"],"version":4,"name":map["name"],"unit":map["unit"],
         "next_id":next_id,"workplanes":[],"commands":out,"conditions":conditions}))
 }
 
@@ -553,15 +799,49 @@ fn length(value: f64, scale: f64, path: String) -> Result<()> {
     }
 }
 
-fn check_plane(w: &Value, path: &str, scale: f64) -> Result<()> {
+/// Version 4 to version 5 (contract section 12): each sketch gains empty arcs and circles, each
+/// extrusion operation new and flip false. Nothing else changes.
+fn upgrade_v4(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(VERSION);
+    for c in out["commands"].as_array_mut().into_iter().flatten() {
+        match c["op"].as_str() {
+            Some("sketch") => {
+                c["arcs"] = json!([]);
+                c["circles"] = json!([]);
+            }
+            Some("extrude") => {
+                c["operation"] = json!("new");
+                c["flip"] = json!(false);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn check_plane(w: &Value, path: &str, scale: f64, grammar: u64) -> Result<()> {
     if w.get("on_face").is_some() {
-        object(w, path, &["id", "on_face"], &[])?;
+        if grammar == 4 {
+            object(w, path, &["id", "on_face"], &[])?;
+            text(&w["id"], &format!("{path}/id"))?;
+            return Err(Error::new(
+                "CAD_PLANE_UNSUPPORTED",
+                format!("{path}/on_face"),
+                "Sketching on a face is not supported in version 4.",
+            ));
+        }
+        object(w, path, &["id", "on_face", "offset"], &[])?;
         text(&w["id"], &format!("{path}/id"))?;
-        return Err(Error::new(
-            "CAD_PLANE_UNSUPPORTED",
-            format!("{path}/on_face"),
-            "Sketching on a face is not supported yet.",
-        ));
+        reference(&w["on_face"], &format!("{path}/on_face"))?;
+        let offset = number(&w["offset"], &format!("{path}/offset"))?;
+        if (offset * scale).abs() > 1e6 {
+            return Err(range(
+                format!("{path}/offset"),
+                "A CAD length or temperature is outside its bounds.",
+            ));
+        }
+        return Ok(());
     }
     object(w, path, &["id", "origin", "x_axis", "normal"], &[])?;
     text(&w["id"], &format!("{path}/id"))?;
@@ -587,8 +867,20 @@ fn check_plane(w: &Value, path: &str, scale: f64) -> Result<()> {
     Ok(())
 }
 
-/// Check a version 4 document; the error carries a code and a JSON pointer.
-fn validate(doc: &Value) -> Result<()> {
+/// The feature part of a face reference `<body>/<feature>/...`; "" if it has none.
+pub fn reference_feature(reference: &str) -> &str {
+    reference.split('/').nth(1).unwrap_or("")
+}
+
+/// Check a document of `grammar` 4 or 5; the error carries a code and a JSON pointer.
+fn validate(doc: &Value, grammar: u64) -> Result<()> {
+    if doc["version"].as_u64() != Some(grammar) || doc["version"].is_f64() {
+        return Err(Error::new(
+            "CAD_VERSION",
+            "/version",
+            "Unsupported CAD document version",
+        ));
+    }
     let map = object(
         doc,
         "",
@@ -604,7 +896,7 @@ fn validate(doc: &Value) -> Result<()> {
         ],
         &[],
     )?;
-    if !matches!(map["name"].as_str(), Some(n) if !n.is_empty() && n.chars().count() <= 256) {
+    if !matches!(map["name"].as_str(), Some(n) if !n.is_empty() && n.encode_utf16().count() <= 256) {
         return Err(schema("/name"));
     }
     let scale = map["unit"]
@@ -625,9 +917,9 @@ fn validate(doc: &Value) -> Result<()> {
         .iter()
         .enumerate()
     {
-        check_plane(w, &format!("/workplanes/{i}"), scale)?;
+        check_plane(w, &format!("/workplanes/{i}"), scale, grammar)?;
     }
-    check_commands(&map["commands"], false)?;
+    check_commands(&map["commands"], grammar)?;
     for (i, c) in list(&map["conditions"], "/conditions", 130)?
         .iter()
         .enumerate()
@@ -686,93 +978,7 @@ fn validate(doc: &Value) -> Result<()> {
             ));
         }
     }
-    let planes: HashSet<&str> = map["workplanes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|w| w["id"].as_str())
-        .collect();
-    let unknown = |path: String| {
-        Error::new(
-            "CAD_ID_UNKNOWN",
-            path,
-            "A CAD entry refers to an ID that does not exist.",
-        )
-    };
-    let (mut sketches, mut lines) = (HashSet::new(), HashSet::new());
-    for (i, c) in map["commands"].as_array().unwrap().iter().enumerate() {
-        let path = format!("/commands/{i}");
-        let s = |k: &str| c[k].as_str().unwrap_or_default();
-        match s("op") {
-            "sketch" => {
-                let plane = s("plane");
-                if !matches!(plane, "XY" | "YZ" | "ZX") && !planes.contains(plane) {
-                    return Err(unknown(format!("{path}/plane")));
-                }
-                let points: HashSet<&str> = c["points"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|p| p["id"].as_str().unwrap())
-                    .collect();
-                let own: HashSet<&str> = c["lines"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|l| l["id"].as_str().unwrap())
-                    .collect();
-                for (j, p) in c["points"].as_array().unwrap().iter().enumerate() {
-                    if p["xy"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|v| (v.as_f64().unwrap() * scale).abs() > 1e6)
-                    {
-                        return Err(range(
-                            format!("{path}/points/{j}/xy"),
-                            "Sketch point out of bounds",
-                        ));
-                    }
-                }
-                for (j, l) in c["lines"].as_array().unwrap().iter().enumerate() {
-                    for k in ["start", "end"] {
-                        if !points.contains(l[k].as_str().unwrap()) {
-                            return Err(unknown(format!("{path}/lines/{j}/{k}")));
-                        }
-                    }
-                }
-                for (j, r) in c["constraints"].as_array().unwrap().iter().enumerate() {
-                    let q = format!("{path}/constraints/{j}");
-                    if let Some(p) = r.get("point").and_then(Value::as_str) {
-                        if !points.contains(p) {
-                            return Err(unknown(format!("{q}/point")));
-                        }
-                    }
-                    if let Some(l) = r.get("line").and_then(Value::as_str) {
-                        if !own.contains(l) {
-                            return Err(unknown(format!("{q}/line")));
-                        }
-                    }
-                    if r["kind"] == "length" {
-                        length(r["value"].as_f64().unwrap(), scale, format!("{q}/value"))?;
-                    }
-                }
-                sketches.insert(s("id"));
-                lines.extend(own);
-            }
-            "extrude" => {
-                if !sketches.contains(s("sketch")) {
-                    return Err(unknown(format!("{path}/sketch")));
-                }
-                length(c["depth"].as_f64().unwrap(), scale, format!("{path}/depth"))?;
-            }
-            _ => {
-                if !lines.contains(s("line")) {
-                    return Err(unknown(format!("{path}/line")));
-                }
-            }
-        }
-    }
+    check_features(map, scale, grammar)?;
     let mut owner = HashSet::new();
     for (i, c) in map["conditions"].as_array().unwrap().iter().enumerate() {
         let kelvin = c["kelvin"].as_f64().unwrap();
@@ -795,7 +1001,270 @@ fn validate(doc: &Value) -> Result<()> {
     Ok(())
 }
 
-/// Read a document of version 1-4 as a checked version 4 document.
+fn unknown(path: String) -> Error {
+    Error::new(
+        "CAD_ID_UNKNOWN",
+        path,
+        "A CAD entry refers to an ID that does not exist.",
+    )
+}
+
+/// The command index that first defines each sketch, feature, created body and sketch line.
+#[derive(Default)]
+struct Definitions<'a> {
+    sketches: HashMap<&'a str, usize>,
+    features: HashMap<&'a str, usize>,
+    bodies: HashMap<&'a str, usize>,
+    lines: HashMap<&'a str, usize>,
+}
+fn definitions(commands: &[Value]) -> Definitions<'_> {
+    fn s(v: &Value) -> &str {
+        v.as_str().unwrap_or_default()
+    }
+    let mut d = Definitions::default();
+    for (i, c) in commands.iter().enumerate() {
+        match s(&c["op"]) {
+            "sketch" => {
+                d.sketches.entry(s(&c["id"])).or_insert(i);
+                for l in c["lines"].as_array().into_iter().flatten() {
+                    d.lines.entry(s(&l["id"])).or_insert(i);
+                }
+            }
+            "split_side" | "set_dimension" => {}
+            _ => {
+                d.features.entry(s(&c["id"])).or_insert(i);
+                if creates_body(c) {
+                    d.bodies.entry(s(&c["body"])).or_insert(i);
+                }
+            }
+        }
+    }
+    d
+}
+
+/// The references between commands, and the sketch contents (contract sections 4-6).
+fn check_features(map: &Map<String, Value>, scale: f64, grammar: u64) -> Result<()> {
+    let v5 = grammar == 5;
+    let commands = map["commands"].as_array().unwrap();
+    let defs = definitions(commands);
+    let planes: HashMap<&str, &Value> = map["workplanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| (w["id"].as_str().unwrap(), w))
+        .collect();
+    let mut used = HashSet::new();
+    // Bodies that an earlier boolean consumed, with the boolean (contract section 6).
+    let mut consumed: HashMap<&str, &str> = HashMap::new();
+    let alive = |consumed: &HashMap<&str, &str>, body: &str, i: usize, path: &str| -> Result<()> {
+        match consumed.get(body) {
+            Some(by) => Err(Error::new(
+                "CAD_FEATURE_ORDER",
+                path,
+                format!("Command {i} names {body:?}, which {by} consumed."),
+            )
+            .with_params(json!({"body": body, "consumed_by": by}))),
+            None => Ok(()),
+        }
+    };
+    // A name defined by a later command is out of order; a name defined nowhere is unknown.
+    let earlier =
+        |table: &HashMap<&str, usize>, id: &str, i: usize, path: &str, field: &str| -> Result<()> {
+            match table.get(id) {
+                Some(at) if *at < i => Ok(()),
+                Some(_) if v5 => Err(Error::new(
+                    "CAD_FEATURE_ORDER",
+                    path,
+                    format!("Command {i} refers to {id:?}, which a later command defines."),
+                )),
+                _ => Err(unknown(format!("{path}{field}"))),
+            }
+        };
+    for (i, c) in commands.iter().enumerate() {
+        let path = format!("/commands/{i}");
+        let s = |k: &str| c[k].as_str().unwrap_or_default();
+        match s("op") {
+            "sketch" => {
+                let plane = s("plane");
+                if !matches!(plane, "XY" | "YZ" | "ZX") {
+                    let w = planes
+                        .get(plane)
+                        .ok_or_else(|| unknown(format!("{path}/plane")))?;
+                    if let (true, Some(face)) = (v5, w.get("on_face").and_then(Value::as_str)) {
+                        let feature = reference_feature(face);
+                        if defs.features.get(feature).is_some_and(|at| *at >= i) {
+                            return Err(Error::new(
+                                "CAD_FEATURE_ORDER",
+                                path,
+                                format!("The sketch lies on a face of {feature}, which a later command makes."),
+                            ));
+                        }
+                    }
+                }
+                check_sketch(c, &path, scale)?;
+            }
+            op @ ("extrude" | "revolve" | "hole") => {
+                let sketch = s("sketch");
+                earlier(&defs.sketches, sketch, i, &path, "/sketch")?;
+                if v5 && used.contains(sketch) {
+                    return Err(Error::new(
+                        "CAD_SKETCH_REUSED",
+                        path,
+                        format!("Sketch {sketch} is used by two features."),
+                    ));
+                }
+                used.insert(sketch);
+                if !creates_body(c) {
+                    earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                    alive(&consumed, s("body"), i, &path)?;
+                }
+                if op == "extrude" {
+                    length(c["depth"].as_f64().unwrap(), scale, format!("{path}/depth"))?;
+                }
+                if op == "revolve" {
+                    let axis = s("axis");
+                    let lines = &commands[defs.sketches[sketch]]["lines"];
+                    if !matches!(axis, "x" | "y")
+                        && !lines.as_array().unwrap().iter().any(|l| l["id"] == axis)
+                    {
+                        return Err(unknown(format!("{path}/axis")));
+                    }
+                    let angle = c["angle"].as_f64().unwrap();
+                    if !(angle > 0. && angle <= 360.) {
+                        return Err(range(
+                            format!("{path}/angle"),
+                            "A revolve angle must be above 0 and at most 360 degrees.",
+                        ));
+                    }
+                }
+                if op == "hole" {
+                    length(c["diameter"].as_f64().unwrap(), scale, format!("{path}/diameter"))?;
+                    if let Some(depth) = c["depth"].as_f64() {
+                        length(depth, scale, format!("{path}/depth"))?;
+                    }
+                }
+            }
+            "boolean" => {
+                earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                alive(&consumed, s("body"), i, &path)?;
+                let tools = c["tools"].as_array().unwrap();
+                for (k, t) in tools.iter().enumerate() {
+                    let t = t.as_str().unwrap();
+                    earlier(&defs.bodies, t, i, &path, &format!("/tools/{k}"))?;
+                    alive(&consumed, t, i, &path)?;
+                }
+                for t in tools {
+                    consumed.insert(t.as_str().unwrap(), c["id"].as_str().unwrap());
+                }
+            }
+            "split_side" => earlier(&defs.lines, s("line"), i, &path, "/line")?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A sketch refers only to its own entities, with values within their bounds.
+fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
+    let ids = |k: &str| -> HashSet<&str> {
+        c.get(k)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|x| x["id"].as_str().unwrap())
+            .collect()
+    };
+    let points = ids("points");
+    let lines = ids("lines");
+    let round: HashSet<&str> = ids("arcs").union(&ids("circles")).copied().collect();
+    let curves: HashSet<&str> = lines.union(&round).copied().collect();
+    let ends: HashSet<&str> = points.union(&lines).copied().collect();
+    let own = |set: &HashSet<&str>, v: &Value, at: String| -> Result<()> {
+        if set.contains(v.as_str().unwrap()) {
+            Ok(())
+        } else {
+            Err(unknown(at))
+        }
+    };
+    let items = |k: &str| c.get(k).and_then(Value::as_array).into_iter().flatten();
+    for (j, p) in items("points").enumerate() {
+        if p["xy"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| (v.as_f64().unwrap() * scale).abs() > 1e6)
+        {
+            return Err(range(
+                format!("{path}/points/{j}/xy"),
+                "Sketch point out of bounds",
+            ));
+        }
+    }
+    for (name, keys) in [
+        ("lines", &["start", "end"][..]),
+        ("arcs", &["center", "start", "end"][..]),
+        ("circles", &["center"][..]),
+    ] {
+        for (j, x) in items(name).enumerate() {
+            for k in keys {
+                own(&points, &x[*k], format!("{path}/{name}/{j}/{k}"))?;
+            }
+            if name == "circles" {
+                length(x["r"].as_f64().unwrap(), scale, format!("{path}/circles/{j}/r"))?;
+            }
+        }
+    }
+    for (j, r) in items("constraints").enumerate() {
+        let q = format!("{path}/constraints/{j}");
+        let kind = r["kind"].as_str().unwrap();
+        for (k, set) in [("point", &points), ("from", &points), ("to", &ends), ("line", &lines)] {
+            if let Some(x) = r.get(k) {
+                own(set, x, format!("{q}/{k}"))?;
+            }
+        }
+        if let Some(x) = r.get("curve") {
+            own(if kind == "point_on" { &curves } else { &round }, x, format!("{q}/curve"))?;
+        }
+        for (k, set) in [("points", &points), ("lines", &lines)] {
+            for (n, x) in r.get(k).and_then(Value::as_array).into_iter().flatten().enumerate() {
+                own(set, x, format!("{q}/{k}/{n}"))?;
+            }
+        }
+        if let Some(pair) = r.get("curves").and_then(Value::as_array) {
+            let set = if kind == "concentric" { &round } else { &curves };
+            for (n, x) in pair.iter().enumerate() {
+                own(set, x, format!("{q}/curves/{n}"))?;
+            }
+            let straight = pair
+                .iter()
+                .filter(|x| lines.contains(x.as_str().unwrap()))
+                .count();
+            if (kind == "equal" && straight == 1) || (kind == "tangent" && straight == 2) {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    format!("{q}/curves"),
+                    format!("A {kind} constraint cannot join these two curves."),
+                ));
+            }
+        }
+        let value = r.get("value").and_then(Value::as_f64);
+        if LENGTH_KINDS.contains(&kind) {
+            length(value.unwrap(), scale, format!("{q}/value"))?;
+        }
+        if kind == "coordinate" && (value.unwrap() * scale).abs() > 1e6 {
+            return Err(range(format!("{q}/value"), "Sketch point out of bounds"));
+        }
+        if kind == "angle" && !(value.unwrap() > 0. && value.unwrap() < 180.) {
+            return Err(range(
+                format!("{q}/value"),
+                "An angle constraint must lie strictly between 0 and 180 degrees.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Read a document of version 1-5 as a checked version 5 document.
 pub fn read(raw: &[u8]) -> Result<Document> {
     let value: Value = serde_json::from_slice(raw).map_err(|e| {
         Error::new(
@@ -818,7 +1287,11 @@ pub fn read(raw: &[u8]) -> Result<Document> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade(&value)?,
+        Some(1..=3) => upgrade_v4(&upgrade_legacy(&value)?),
+        Some(4) => {
+            validate(&value, 4)?;
+            upgrade_v4(&value)
+        }
         Some(VERSION) => value,
         _ => {
             return Err(Error::new(
@@ -828,7 +1301,7 @@ pub fn read(raw: &[u8]) -> Result<Document> {
             ));
         }
     };
-    validate(&doc)?;
+    validate(&doc, VERSION)?;
     serde_json::from_value(doc).map_err(|e| {
         Error::new(
             "CAD_SCHEMA",
