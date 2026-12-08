@@ -397,6 +397,17 @@ Node 요약의 `pass`, `skipped`, `todo` 수를 따로 읽으세요. worker가 �
 `test_cad_parametric_corpus.py`는 통과했습니다. S0의 부피는 정확했고 닫힌 형식과의 최대 중심 편차는
 3.6 × 10⁻¹⁵ mm였습니다. 한 번 실행한 기록이므로 현재 결과는 해당 커밋의 CI 기록을 확인하세요.
 
+## 모든 사례를 연결한 뒤의 실행
+
+2026-12-08, 3단계 트랙이 모든 사례를 연결한 뒤의 `main` `16befd7`에서 Node 실행기는 시험 100개 중 통과 97,
+실패 0, 건너뜀 3, todo 0을 보고했습니다. 건너뛴 세 사례는 M5, M7, M8이며, 실행기는 이들이 pytest에서
+실행된다고 알리고 `test_studio_cad_parametric_heat.py`가 실행합니다. `test_cad_parametric_corpus.py`는
+연결 100개(Node 97, pytest 3), 등록 0개를 보고했습니다. worker는 같은 SolidCraft 리비전에서
+`tools/studio_cad/build.py`로 빌드했습니다. 저장소의 Validate 워크플로가 그 커밋에서 통과했고(실행 48165270883),
+`test_studio_cad_parametric_heat.py`를 담은 설치 패키지 조각이 통과 1,393, 건너뜀 0을 보고했으므로 세 pytest 사례는
+worker와 컴파일된 mesher로 실행되었습니다. 등록 시 실행처럼 한 번의 기록이므로 현재 결과는 해당 커밋의
+CI 기록을 확인하세요.
+
 ## 한계
 
 - oracle은 이 사례 모음의 형상 종류만 다룹니다. 축 정렬 좌표계 위의 각기둥, 원기둥, 구멍, 직사각형 포켓,

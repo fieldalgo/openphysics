@@ -428,6 +428,18 @@ On 2026-12-08, at `main` `7ad1f87` plus this corpus, with a worker built by
 deviation from the closed form was 3.6 × 10⁻¹⁵ mm. This is a snapshot of one run; check the CI
 logs of the exact commit for a current result.
 
+## Fully wired run
+
+On 2026-12-08, at `main` `16befd7`, after the stage 3 tracks had wired every case: the Node runner
+reported 100 tests, 97 pass, 0 fail, 3 skipped and 0 todo. The three skips are M5, M7 and M8, which
+it names as running in pytest; `test_studio_cad_parametric_heat.py` runs them.
+`test_cad_parametric_corpus.py` reported 100 wired (97 Node, 3 pytest) and 0 registered. The worker
+was built by `tools/studio_cad/build.py` from the same SolidCraft revision. The repository's
+Validate workflow passed on that commit (run 48165270883); its installed-package shard that holds
+`test_studio_cad_parametric_heat.py` reported 1,393 passed and nothing skipped, so the three pytest
+cases ran with the worker and the compiled mesher. Like the registration run, this is a snapshot; check the CI logs of the exact commit
+for a current result.
+
 ## Limits
 
 - The oracle covers the shape families of this corpus only: prisms on axis-aligned frames,
