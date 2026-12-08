@@ -564,7 +564,45 @@ def _axisymmetric_inductance():
                                                electrical_conductivity=5.8e7, relative_permeability=1.0)
 
 
+def _crack_tip_integrals():
+    import numpy as np
+    from galerkin.elasticity import solve_elasticity
+    from galerkin.fracture import crack_tip_integrals
+    from galerkin.mesh import Mesh
+    # a square with a notch from the left edge to the centre (the lower face 1e-9 below the upper)
+    n = 8
+    x = np.linspace(-1.0, 1.0, n + 1)
+    nodes = np.array([(a, b) for b in x for a in x])
+    index = np.arange(len(nodes)).reshape(n + 1, n + 1)
+    tris = []
+    for j in range(n):
+        for i in range(n):
+            a, b, c, d = index[j, i], index[j, i + 1], index[j + 1, i + 1], index[j + 1, i]
+            tris += [(a, b, c), (a, c, d)]
+    tris = np.array(tris)
+    mid = n // 2
+    slit = [index[mid, i] for i in range(mid)]                     # y = 0, x < 0
+    copies = nodes[slit].copy()
+    copies[:, 1] -= 1e-9
+    new = {int(s): len(nodes) + k for k, s in enumerate(slit)}
+    nodes = np.vstack([nodes, copies])
+    below = nodes[tris].mean(axis=1)[:, 1] < 0
+    sub = tris[below]
+    for a, b in new.items():
+        sub[sub == a] = b
+    tris[below] = sub
+    outer = [int(i) for i in range(len(nodes)) if abs(abs(nodes[i, 0]) - 1) < 1e-12 or abs(abs(nodes[i, 1]) - 1) < 1e-12]
+    mesh = Mesh(nodes, tris, boundary={"outer": np.array(outer)})
+    result = solve_elasticity(mesh, youngs_modulus=2e11, poisson_ratio=0.3, plane="strain",
+                              prescribed_displacement={(n_, c): 1e-6 * nodes[n_, 1] * (c == 1) for n_ in outer for c in (0, 1)})
+    return crack_tip_integrals, dict(result=result, mesh=mesh, position=(0.0, 0.0), crack_direction=(1.0, 0.0),
+                                     youngs_modulus=2e11, poisson_ratio=0.3, plane="strain",
+                                     integration_annulus_radii=[(0.5, 0.75)], body_force_density=(0.0, 0.0),
+                                     traction={})
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
+                "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
                 "galerkin.transient_heat3d:solve_transient_heat_3d": _transient_heat_3d,
