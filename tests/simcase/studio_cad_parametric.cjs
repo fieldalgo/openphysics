@@ -78,6 +78,13 @@ function checkGeometry(doc,name){
  return reply;
 }
 
+/** The worker's meshing replay (--plc): it meshes, or refuses with the step's code and reason. */
+function meshes(doc,step){
+ const r=replay(doc,true);
+ if(!step.code){assert.ok(r.ok,r.refused);return;}
+ assert.deepEqual([r.ok,r.code,r.params?.reason],[false,step.code,step.reason],r.refused);
+}
+
 function fixture(name){
  const doc=CORPUS.fixtures[name];assert.ok(doc,'unknown fixture '+name);
  return K.readCadDocument(structuredClone(doc));
@@ -141,7 +148,8 @@ function apply(doc,step,c,history){
   case 'set_dimension':return D.editCad(doc,[[step.name,step.value]]);
   case 'set_depth':return D.editCad(doc,[],step.value);
   case 'check':checkGeometry(doc,step.geometry);return doc;
-  case 'mesh':{const r=replay(doc,true);assert.ok(r.ok,r.refused);return doc;}
+  case 'mesh':meshes(doc,step);return doc;
+  case 'mesh_fixture':meshes(fixture(step.fixture),step);return doc;
   // The worker's per-sketch diagnostics (contract section 5), compared exactly: `free` as a set
   // (the contract gives it no order), conflicting and redundant in document order.
   case 'diagnostics':{const r=replay(doc);assert.ok(r.ok,r.refused);
