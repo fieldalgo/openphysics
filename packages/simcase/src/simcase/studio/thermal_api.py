@@ -23,7 +23,10 @@ KIND = "thermal.steady2d"
 # Rectangle documents are format 0.3: arrays under registry names, SI values.
 V1 = ("thermal.steady2d-result-v3", "thermal2d-p1-node-cell-v2")
 V2 = ("thermal.steady2d-result-v4", "thermal2d-p1-node-cell-boundary-v3")
+#: a result whose document gives radiation or natural_convection (its own payload format)
+V3 = ("thermal.steady2d-result-v5", "thermal2d-p1-node-cell-boundary-v4")
 PAYLOAD = "studio-thermal-steady-v2"
+PAYLOAD_V3 = "studio-thermal-steady-v3"
 PROPERTIES = {key: key for key in (
     "node_coordinates", "triangles", "temperature", "heat_flux", "generated_heat_rate_per_depth",
     "reaction_heat_rate_per_depth", "residual_heat_rate_per_depth", "prescribed_node_ids", "prescribed_temperature",
@@ -31,6 +34,9 @@ PROPERTIES = {key: key for key in (
     "outward_convective_heat_rate_per_depth", "applied_heat_rate_per_depth")}
 BASE_FIELDS = tuple(PROPERTIES)[:9]
 BOUNDARY_FIELDS = tuple(PROPERTIES)[9:]
+#: (document key, array) of the arrays a V3 or region v3 result adds, each only when its key is given
+NONLINEAR_FIELDS = (("radiation", "outward_radiative_heat_rate_per_depth"),
+                    ("natural_convection", "outward_natural_convective_heat_rate_per_depth"))
 #: arrays without a unit (connectivity and node indices)
 STRUCTURAL = ("triangles", "prescribed_node_ids")
 FORMAT_03 = ('thermal Studio reads format 0.3 rectangle documents ("openphysics": "0.3", values with their '
@@ -193,21 +199,6 @@ def _counter(value, name):
 
 
 #: the refusal of a steady document with radiation or natural convection (no Studio payload yet)
-NONLINEAR_REFUSAL = ("Studio does not yet show radiation or natural convection in steady heat results; run this "
-                     "document with simcase")
-
-
-def refuse_nonlinear(view, for_run):
-    """Refuse a read steady heat document with a nonempty ``radiation`` or ``natural_convection`` key
-    (``invalid_document`` at the key, 200 for validate and 400 for run, as the axisymmetric refusal of the
-    region route): its result pair has no Studio payload yet. An empty object is the same as no key."""
-    name, p = next(iter(view["physics"].items()))
-    for key in ("radiation", "natural_convection"):
-        if p.get(key):
-            raise ThermalAPIError("invalid_document", NONLINEAR_REFUSAL, 400 if for_run else 200,
-                                  path=f"physics.{name}.{key}")
-
-
 def _preflight(doc, limits):
     if not isinstance(doc, dict):
         raise ThermalAPIError("invalid_envelope", "doc must be an object", path="doc")
@@ -306,8 +297,6 @@ async def read_request(request, limits, *, for_run, preflight=None, runtime_chec
         except (DocumentError, ValueError, TypeError, OverflowError) as exc:
             raise ThermalAPIError("invalid_document", reply_text(exc, "thermal document"),
                                   400 if for_run else 200) from exc
-        if preflight is None:   # the steady thermal routes (the Joule route reads its own kind)
-            refuse_nonlinear(view, for_run)
         return ThermalInput(doc, **tags)
     except ThermalAPIError as exc:
         exc.tags = dict(tags)
@@ -366,6 +355,12 @@ def domain_input(summary, doc):
     return summary.get("resolved_inputs", {}).get(geometry_block(doc)[0] + ".domain.xmin", {})
 
 
+def nonlinear_keys(result):
+    """The arrays of ``NONLINEAR_FIELDS`` whose document key the result's document gives (nonempty)."""
+    p = next(iter(result.doc.si["physics"].values()))
+    return tuple(field for key, field in NONLINEAR_FIELDS if p.get(key))
+
+
 def _unit_03(key):
     from physmat.units import quantity
     return quantity(key).unit
@@ -396,14 +391,15 @@ def capture_result(result, identity, limits):
     public_format = result.result_format
     public_layout = result.field_layout
     pair = (public_format, public_layout)
-    _require(pair in (V1, V2) and summary.get("physics_type") == KIND,
+    _require(pair in (V1, V2, V3) and summary.get("physics_type") == KIND,
              "unsupported public thermal result/layout pair")
     _require(pair == (summary.get("result_format"), summary.get("field_layout")),
              "public and summary result/layout pair disagree")
-    keys = BASE_FIELDS+BOUNDARY_FIELDS if pair == V2 else BASE_FIELDS
+    keys = (BASE_FIELDS+BOUNDARY_FIELDS if pair == V2 else BASE_FIELDS+BOUNDARY_FIELDS+nonlinear_keys(result)
+            if pair == V3 else BASE_FIELDS)
     arrays = {}
     for key in keys:
-        value = getattr(result, PROPERTIES[key])  # one property read
+        value = getattr(result, PROPERTIES.get(key, key))  # one property read
         _require(isinstance(value, np.ndarray), key+": expected a numeric ndarray")
         _require(value.dtype.kind in "iuf", key+": expected real nonboolean dtype")
         # Refuse malformed oversized producers before allocating another owned copy.
@@ -436,7 +432,7 @@ def capture_result(result, identity, limits):
     _require(n <= limits.max_nodes and m <= limits.max_triangles, "result exceeds configured mesh limits")
     _require(not np.any(triangles < 0) and not np.any(triangles >= n), "triangle index outside nodes")
     _require(fixed.ndim == 1 and fixed.dtype.kind in "iu"
-             and (pair == V2 or len(fixed) > 0), "invalid prescribed node IDs")
+             and (pair in (V2, V3) or len(fixed) > 0), "invalid prescribed node IDs")
     _require(not np.any(fixed < 0) and not np.any(fixed >= n), "prescribed node index outside nodes")
     _require(not np.any(np.diff(fixed.astype(np.int64)) <= 0), "prescribed node IDs must be sorted unique")
     shapes = {"node_coordinates": (n, 2), "triangles": (m, 3), "temperature": (n,),
@@ -468,7 +464,7 @@ def capture_result(result, identity, limits):
     _require(not isinstance(length_in_m, bool) and math.isfinite(length_in_m) and length_in_m > 0,
              "invalid display length scale")
     payload = {
-        "payload_format": PAYLOAD, **identity,
+        "payload_format": PAYLOAD_V3 if pair == V3 else PAYLOAD, **identity,
         "result_format": pair[0], "field_layout": pair[1],
         "length_unit": unit, "display_length_in_m": float(length_in_m),
         "summary": summary, "arrays": {key: arrays[key].tolist() for key in keys},

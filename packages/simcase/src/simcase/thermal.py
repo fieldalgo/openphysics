@@ -510,6 +510,17 @@ class ThermalRunResult:
     def applied_heat_rate_per_depth(self): return views.heat_field(self.solution, 'applied_heat_rate_per_depth')
 
     @property
+    def outward_radiative_heat_rate_per_depth(self):
+        """The outward radiative heat rate per node (W/m); only a result whose document gives radiation has it."""
+        return views.heat_field(self.solution, 'outward_radiative_heat_rate_per_depth')
+
+    @property
+    def outward_natural_convective_heat_rate_per_depth(self):
+        """The outward natural convective heat rate per node (W/m); only a result whose document gives
+        natural_convection has it."""
+        return views.heat_field(self.solution, 'outward_natural_convective_heat_rate_per_depth')
+
+    @property
     def prescribed_node_ids(self): return self.dirichlet_node_ids
 
     @property
