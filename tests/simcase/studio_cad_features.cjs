@@ -206,7 +206,7 @@ test('a fixture rebuilt from a blank document one action at a time is the fixtur
   assert.equal(JSON.stringify(built),JSON.stringify(target),name);
   STEPS.nextIdIsFresh(built,name);
  }
- assert.equal(names.length,36);
+ assert.equal(names.length,40);
 });
 
 test('an ID given to an add operation is never allocated again (version 4 section 2)',()=>{
@@ -285,5 +285,5 @@ test('the document steps of every registered case tagged A run on the document f
   if(ran)cases++;steps+=ran;
  }
  assert.deepEqual(stops,['U1 edit_sketch: edit_sketch add_points by count is driven by Studio (track D)']);
- assert.deepEqual([cases,steps],[47,84],'cases and document steps run');
+ assert.deepEqual([cases,steps],[51,88],'cases and document steps run');
 });
