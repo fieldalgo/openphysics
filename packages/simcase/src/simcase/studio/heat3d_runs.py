@@ -171,6 +171,11 @@ def bounded_number(text: str, what: str, words: str) -> None:
         raise Refused(400, what + OUT_OF_RANGE)
 
 
+#: the outward heat rate totals of a thermal.steady3d result that the values answer, each only when the
+#: document gives its key (the summary names of ``simcase.thermal3d``; 2D results give the same totals)
+OUTWARD_RATES = ("outward_convective_heat_rate", "outward_radiative_heat_rate", "outward_natural_convective_heat_rate")
+
+
 def _answers(run):
     """The run's kind's answers module (``run_kinds.RunKind.answers``; J1: ``joule3d_runs``), or None."""
     row = run_kinds.for_document(run.doc)
@@ -452,6 +457,10 @@ class Heat3DRuns:
                 "temperature_max": extreme(int(np.argmax(T)), "maximum_temperature"),
                 "mesh": {**stats, "route": run.route, "reused": run.reused, "key": run.key,
                          "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes), "digest": mesh_digest(mesh)}}
+        if not joule:                                 # thermal.steady3d: the boundary condition totals it gives
+            for key in OUTWARD_RATES:
+                if key in summary:
+                    out[key] = {"value": float(summary[key]["value"]), "unit": "W"}
         extra = getattr(answers, "extra_values", None)
         if extra is not None:                         # S1: the kind's values after F3's heat keys
             out.update(extra(result, run))
