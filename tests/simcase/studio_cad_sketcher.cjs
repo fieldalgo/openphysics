@@ -295,3 +295,24 @@ test('treeOperations composes the change record: a deleted feature leaves its fa
  assert.deepEqual(gone.conditions[0].unresolved.map(u=>[u.face,u.reason]),[['body3/extrude2/sketch1/end','deleted']]);
  assert.equal(ops.addSketch(plate(),{plane:'YZ'}).commands.at(-1).plane,'YZ','adds return the document, not {doc, id}');
 });
+
+test("the tree's operations from track A's module: shapes, change record and refusals with path and params",async()=>{
+ const features=await import(base+'workspace-cad-features.mjs');
+ const {changeRecord}=await import(base+'workspace-cad-changes.mjs');
+ const {applyChangeRecord}=await import(base+'workspace-cad-selection.mjs');
+ const ops=T.treeOperations(features,{changeRecord,applyChangeRecord});
+ const doc=plate(),before=text(doc);
+ const onFace=ops.addSketch(doc,{onFace:'body3/extrude2/sketch1/end',offset:2});
+ assert.equal(text(doc),before,'the input is unchanged');
+ assert.deepEqual(onFace.workplanes.at(-1),{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:2});
+ assert.equal(onFace.commands.at(-1).plane,'wp4');
+ assert.equal(ops.editFeature(doc,'extrude2',{depth:9}).commands[1].depth,9);
+ // deleting the extrusion that a workplane stands on is refused with its dependents (R10)
+ assert.throws(()=>ops.deleteFeature(onFace,'extrude2'),e=>e.code==='CAD_FEATURE_IN_USE'&&e.path==='/commands/1'&&e.params.dependents.includes('wp4'));
+ assert.throws(()=>ops.moveFeature(doc,'extrude2',0),e=>e.code==='CAD_FEATURE_ORDER');
+ const t=K.cadRefusal({code:'CAD_FEATURE_IN_USE',params:{dependents:['wp4']},path:'/commands/1'},onFace);
+ assert.match(t.en,/^Feature extrude2 is used by wp4\./);assert.match(t.ko,/wp4/);
+ // the condition on the end cap is carried across a delete through the change record
+ const held={...doc,conditions:[{id:'bc9',kind:'fixed_temperature',kelvin:320,faces:['body3/extrude2/sketch1/end'],unresolved:[]}]};
+ assert.equal(ops.deleteFeature(held,'extrude2').conditions[0].unresolved[0].reason,'deleted');
+});
