@@ -4556,8 +4556,8 @@
   {
    "id": "G6",
    "criteria": [3, 4],
-   "status": "registered",
-   "blocked_on": ["A", "B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A feature on the under-constrained sketch is refused with the diagnostics in params",
    "start": "rect_under",
    "steps": [
@@ -4594,8 +4594,8 @@
   {
    "id": "G7",
    "criteria": [3, 4],
-   "status": "registered",
-   "blocked_on": ["A", "B"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A feature on the redundant sketch is refused",
    "start": "rect_redundant",
    "steps": [
