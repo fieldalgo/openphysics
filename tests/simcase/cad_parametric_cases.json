@@ -6032,8 +6032,8 @@
   {
    "id": "U1",
    "criteria": [7],
-   "status": "registered",
-   "blocked_on": ["A", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Undo and redo of every new editing operation are byte-identical",
    "start": "blank",
    "steps": [
