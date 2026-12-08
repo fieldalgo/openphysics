@@ -33,7 +33,7 @@
 | `sphere_above_iron` | mu = ∞인 반공간 z < 0 위, 높이 `position[2]` > a의 mu_rec = 1 구 | `SphereAboveIron`: z ≥ 0의 B와 H, `force`, 중심 기준 `moment`, `magnetic_moment` |
 | `sphere_in_uniform_field` | 균일 B0 속의 구 | `UniformFieldTorque`: `force`(0), `moment`, `magnetic_moment` |
 | `cuboid` | 축 정렬 직육면체: `box_size`(전체 변 a, b, c), `position`(중심), B_r, mu_rec = 1 | `CuboidMagnet`: `magnetic_flux_density`, `magnetic_field`, `magnetic_moment`(M V) |
-| `two_cuboids` | 직육면체 둘: `box_size`, `position`, `remanent_flux_density`(2, 3), mu_rec = 1 | `TwoCuboids`: 각 직육면체의 `force`, `magnetic_moment` |
+| `two_cuboids` | 직육면체 둘: `box_size`, `position`, `remanent_flux_density`(2, 3), mu_rec = 1 | `TwoCuboids`: 각 직육면체의 `force`, 각 직육면체 중심 기준 `torque`, `magnetic_moment` |
 | `two_cuboids_fields` | 같은 직육면체 | `MagnetFields`: B와 H 중첩 |
 
 ## 해
@@ -77,6 +77,10 @@
   - 수직인 면: `Psi_perp(s1, b, s2)`, `d/ds1 d/ds2 d2/db2 Psi_perp = 1/R`(식은 모듈 설명문에 있음)
 
   직육면체 2가 받는 힘은 직육면체 2의 위치에 대한 `−grad U`이고, Psi의 닫힌 꼴 도함수로 구합니다. 그 도함수 중 하나는 Nagy 프리즘 핵입니다.
+- **토크(등록 R2-3).** 직육면체 2의 면 위 힘 밀도의 모멘트는 면이 걸친 각 축 방향으로 Psi를 한 번 더 적분한 부정적분(`d Psi^{+j}/dj = Psi`; 셋은 새로 유도, 나머지 둘은 대칭으로 얻음, 식은 모듈 본문)으로 부분 적분해 구합니다.
+  `∫∫ (x_j − c_j) f_k dS = w Σ s [−(x_j − c_j) dPsi/dk + dPsi^{+j}/dk]`, `w = mu0 sigma1 sigma2/(4 pi)`.
+  이 항등식에는 유리식 항을 포함한 정확한 도함수가 필요합니다. 컴퓨터 대수로 생성하고 50자리 수치 미분과 대조했습니다(2.1e-50). 정확히 0인 모서리 좌표는 가장 긴 변의 1e-40에서 계산하고(함수가 그곳에서 연속), 이 합은 120자리로 계산합니다.
+  면전하는 중심력으로 상호작용하므로 직육면체 1의 토크는 공통 기준점에 대한 `tau1 + tau2 = 0`에서 얻습니다. 각 토크는 그 직육면체 중심 기준입니다.
 - **정밀도.** 모서리 항 하나의 크기는 대략 d³ ln d인데 그 합은 몇 자릿수나 작아서, 배정밀도에서는 합이 자릿수의 약 (d/L)³을 잃습니다. 그래서 모서리 합을 mpmath 32자리에서 계산하고(등록 R2) 결과만 배정밀도로 돌려줍니다.
   - mpmath는 선택 의존성이며 `refsol.bent_slab`처럼 늦게 import합니다.
   - 장 한 점에 약 1.5 ms가 듭니다.
@@ -126,11 +130,16 @@
 | K5(d): 힘 대 직육면체 2 면 위 sigma2 mu0 H1 구적(24 대 48 패널 1.3e-13) | 9.9e-14 | 1e-10 |
 | K5(e): 원거리 힘 대 쌍극자–쌍극자, 10·20·40 L | 차수 2.02, 2.00 | ≥ 1.9 |
 | 32자리 대 50자리(보고): K1 장, K5 힘 | 배정밀도 값 동일 | — |
+| K6(a): 두 직육면체 중심 각각에 대한 토크 대 직육면체 2 면 위 (r − o) × sigma2 mu0 H1 구적(K5(d) 규칙, 24 대 48 패널 2.1e-13) | 1.3e-13, 통과 40, 판정 불가 0 | 1e-10 |
+| K6(b): 기준점 이동 tau(c2) = tau(c1) + (c1 − c2) × F | 8.8e-17 | 1e-13 |
+| K6(c): tau1 + tau2 = 0에서 얻은 직육면체 1 토크 대 두 직육면체를 바꾼 닫힌 꼴 | 7.9e-17 | 1e-13 |
+
+K6는 첫 실행에서 통과했습니다.
 
 ## 한계
 
 - 비선형 B-H와 비균일 자화는 범위 밖입니다.
-- 원통 자석, 회전된 직육면체, mu_rec ≠ 1인 직육면체는 범위 밖입니다. 두 직육면체 사이 토크는 아직 제공하지 않습니다. 닫힌 꼴에 한 차수 높은 부정적분이 필요해 별도 단계로 둡니다.
+- 원통 자석, 회전된 직육면체, mu_rec ≠ 1인 직육면체는 범위 밖입니다.
 - 두 구와 평면 위 경우는 mu_rec = 1이어야 합니다.
 - 상자 벽 영향은 구형 벽으로 한 추정이며 보고만 합니다.
 - 다른 브랜치의 2D 자석 기준(`refsol.magnetostatics_magnets`)과 구 공식이 겹칩니다. 둘이 모두 들어오면 겹치는 닫힌 꼴을 대조하는 시험을 더합니다.
