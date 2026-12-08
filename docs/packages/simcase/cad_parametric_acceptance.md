@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  90 cases are wired (87 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  91 cases are wired (88 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -44,7 +44,8 @@ It has 100 cases. Each case is either **wired** or **registered**:
   functions; G10 draws lines with the sketcher's snap and edit functions, each recorded through
   Studio's edit entry point; R15 does every refusal of R1–R14 and R16–R18 through the feature list or Studio's one
   edit entry point (`runCadEdit`) with a face selected; D1–D5 drive the face drag through the CAD
-  view's gesture binding with synthetic pointer and key events, as stage 2's U2 did. The heat cases M5, M7 and M8 need Studio's
+  view's gesture binding with synthetic pointer and key events, as stage 2's U2 did. A refused step
+  whose `unchanged` names the selection (U2 and the refusal cases) is also done through Studio's path. The heat cases M5, M7 and M8 need Studio's
   heat route, so pytest runs them
   ([`test_studio_cad_parametric_heat.py`](../../../tests/simcase/test_studio_cad_parametric_heat.py)):
   each reads its steps from the corpus by ID, runs the heat steps through the route and every other
@@ -330,7 +331,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
 | U1 | registered (A, D) | Every new editing operation, one history entry each; undo all, redo all | Byte-identical in both directions, next_id included (U3). |
-| U2 | registered (A, D) | Three refused operations | History length and document text unchanged. |
+| U2 | wired | Three refused operations | History length and document text unchanged. |
 
 ### 7. Saving and restoring
 

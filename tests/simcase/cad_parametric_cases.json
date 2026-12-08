@@ -6058,8 +6058,8 @@
   {
    "id": "U2",
    "criteria": [7, 4],
-   "status": "registered",
-   "blocked_on": ["A", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A refused operation records nothing",
    "start": "strip_cut",
    "steps": [
