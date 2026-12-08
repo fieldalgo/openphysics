@@ -6034,7 +6034,7 @@
    "id": "D1",
    "criteria": [9, 7],
    "status": "registered",
-   "blocked_on": ["D"],
+   "blocked_on": ["B", "C", "D"],
    "title": "Dragging an extrusion's end cap edits its depth; one history entry",
    "start": "cylinder",
    "steps": [
@@ -6048,7 +6048,7 @@
    "id": "D2",
    "criteria": [9],
    "status": "registered",
-   "blocked_on": ["D"],
+   "blocked_on": ["A", "B", "C", "D"],
    "title": "Dragging the floor of a cut pocket edits the cut's depth",
    "start": "pocket",
    "steps": [
@@ -6061,7 +6061,7 @@
    "id": "D3",
    "criteria": [9],
    "status": "registered",
-   "blocked_on": ["D"],
+   "blocked_on": ["A", "D"],
    "title": "Dragging a rectangle side still edits the one length that sets it (version 4 drag)",
    "start": "plate",
    "steps": [
