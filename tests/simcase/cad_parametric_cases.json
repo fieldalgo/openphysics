@@ -6326,8 +6326,8 @@
   {
    "id": "D1",
    "criteria": [9, 7],
-   "status": "registered",
-   "blocked_on": ["B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Dragging an extrusion's end cap edits its depth; one history entry",
    "start": "cylinder",
    "steps": [
@@ -6340,8 +6340,8 @@
   {
    "id": "D2",
    "criteria": [9],
-   "status": "registered",
-   "blocked_on": ["A", "B", "C", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Dragging the floor of a cut pocket edits the cut's depth",
    "start": "pocket",
    "steps": [
@@ -6353,8 +6353,8 @@
   {
    "id": "D3",
    "criteria": [9],
-   "status": "registered",
-   "blocked_on": ["A", "D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Dragging a rectangle side still edits the one length that sets it (version 4 drag)",
    "start": "plate",
    "steps": [
@@ -6371,8 +6371,8 @@
   {
    "id": "D4",
    "criteria": [9, 4],
-   "status": "registered",
-   "blocked_on": ["D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Other faces are not draggable, and Studio names the dimension to edit",
    "steps": [
     {"op": "drag_refused", "fixture": "cylinder", "face": "body3/extrude2/sketch1/start"},
@@ -6387,9 +6387,10 @@
   {
    "id": "D5",
    "criteria": [9, 7],
-   "status": "registered",
-   "blocked_on": ["D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Esc during a drag records nothing",
+   "steps": [{"op": "drag_escape", "face": "body3/extrude2/sketch1/end", "depth": 15}],
    "start": "cylinder",
    "expect_text": "As stage 2 U2 on a version 5 cylinder: the history is unchanged and the document text is byte-identical."
   }

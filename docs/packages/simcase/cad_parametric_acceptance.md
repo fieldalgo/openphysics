@@ -21,7 +21,7 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  82 cases are wired (79 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
+  89 cases are wired (86 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
@@ -39,7 +39,11 @@ It has 100 cases. Each case is either **wired** or **registered**:
   V1 and V4, and the geometry cases S1–S16, S7b–S7e and P5–P9. Each geometry check matches every
   face by surface, area and centroid and checks its reference (none for a merged face or a piece),
   and checks each hole's diameter from its wall and from its removed volume. A refusal comes from the document reader or from the worker's replay of the edited
-  document; only a document that replays is recorded. The heat cases M5, M7 and M8 need Studio's
+  document; only a document that replays is recorded. Track D wired the Studio interaction cases on
+  Studio's own code: G9 words the worker's diagnostics of G1, G4 and G5 through the sketch panel's
+  functions; R15 does every refusal of R1–R14 and R16–R18 through the feature list or Studio's one
+  edit entry point (`runCadEdit`) with a face selected; D1–D5 drive the face drag through the CAD
+  view's gesture binding with synthetic pointer and key events, as stage 2's U2 did. The heat cases M5, M7 and M8 need Studio's
   heat route, so pytest runs them
   ([`test_studio_cad_parametric_heat.py`](../../../tests/simcase/test_studio_cad_parametric_heat.py)):
   each reads its steps from the corpus by ID, runs the heat steps through the route and every other
@@ -357,11 +361,11 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| D1 | registered (B, C, D) | Drag the cylinder's end cap 10 → 15 | Only extrude2 depth changes; one entry. |
-| D2 | registered (A, B, C, D) | Drag a pocket floor 4 → 6 | Cut depth 6; 7,640 mm³. |
-| D3 | registered (A, D) | Drag a rectangle side to width 25 | 1,250 mm³ (version 4 drag). |
-| D4 | registered (D) | Drag the start cap, a cylinder side, a hole wall, a revolve cap, a torus, an arc side | Not draggable; Studio names the dimension. |
-| D5 | registered (D) | Esc during a drag | Nothing recorded. |
+| D1 | wired | Drag the cylinder's end cap 10 → 15 | Only extrude2 depth changes; one entry. |
+| D2 | wired | Drag a pocket floor 4 → 6 | Cut depth 6; 7,640 mm³. |
+| D3 | wired | Drag a rectangle side to width 25 | 1,250 mm³ (version 4 drag). |
+| D4 | wired | Drag the start cap, a cylinder side, a hole wall, a revolve cap, a torus, an arc side | Not draggable; Studio names the dimension. |
+| D5 | wired | Esc during a drag | Nothing recorded. |
 
 ## Stage 2 cases covered here
 
