@@ -4676,9 +4676,10 @@
   {
    "id": "G10",
    "criteria": [3, 7],
-   "status": "registered",
-   "blocked_on": ["D"],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A snap writes an explicit constraint in the same history entry; a grid snap writes coordinates only",
+   "steps": [{"op": "snap_draws", "fixture": "blank"}],
    "expect_text": "Snapping a line end onto a point adds one coincident constraint; onto a curve, point_on; onto horizontal, horizontal; onto a midpoint, midpoint. Each is one history entry with the drawn curve. Undo removes both."
   },
   {

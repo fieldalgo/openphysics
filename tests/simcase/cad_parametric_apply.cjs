@@ -452,10 +452,55 @@ async function dragStep(doc,s,history){
 }
 const DRAG_STEPS=new Set(['drag_face','drag_escape','drag_refused']);
 
+/**
+ * G10 (track D): lines drawn with the sketcher's own snap and edit functions (snapPoint, axisSnap,
+ * addLine) on a new sketch, each recorded through Studio's entry point runCadEdit with the worker.
+ * A grid snap writes coordinates only; a snap onto a point writes one coincident, onto a curve one
+ * point_on, onto a line's midpoint one midpoint, onto the horizontal one horizontal - each in the same
+ * history entry as its line, and Undo takes the line and its constraint back byte-identically.
+ */
+async function snapDraws(s){
+ const start=fixture(s.fixture),history=new H.Model3dHistory(start,undefined,C.OPEN_LABEL);
+ const request=(_,body)=>replay(body.doc);
+ const record=async next=>{const out=await T.runCadEdit({history,doc:JSON.parse(history.text),reply:replay(JSON.parse(history.text)),request},next);
+  assert.equal(out.status,'recorded',out.refused);return out.doc;};
+ let doc=await record(F.addSketch(start,{plane:'XY'}).doc);
+ const id=doc.commands.at(-1).id,sketch=()=>doc.commands.find(c=>c.id===id),tol=0.5,grid=1;
+ const at=p=>{const hit=SK.snapPoint(sketch(),new Map(),p,tol,grid);return {xy:hit.xy,snap:hit};};
+ // a grid line: coordinates only
+ const before0=sketch().constraints.length;
+ doc=await record(SK.addLine(doc,id,at([0.2,-0.3]),at([20.4,0.3])));
+ assert.equal(sketch().constraints.length,before0,'a grid snap writes no constraint');
+ assert.deepEqual(sketch().points.slice(-2).map(p=>p.xy),[[0,0],[20,0]],'a grid snap sets the coordinates');
+ const base=sketch().lines.at(-1);
+ for(const [what,from,to,want,axis] of [
+   ['point',[0,10],[20.2,0.1],r=>r.kind==='coincident'&&r.points[0]===base.end,null],
+   ['curve',[5,10],[5,0.2],r=>r.kind==='point_on'&&r.curve===base.id,null],
+   ['midpoint',[10,15],[10.1,0.2],r=>r.kind==='midpoint'&&r.line===base.id,null],
+   ['horizontal',[30,7],[40,7.3],r=>r.kind==='horizontal',true]]){
+  const kept={text:history.text,length:history.length};
+  let a=at(from),b=at(to);
+  assert.equal(a.snap.kind,'grid',`${what}: the start is on the grid`);
+  if(axis){const ax=SK.axisSnap(a.xy,b.xy,tol);assert.equal(ax?.kind,'horizontal');b={xy:ax.xy,snap:{kind:'grid',xy:ax.xy}};}
+  else assert.equal(b.snap.kind,what,`${what}: the end snaps`);
+  doc=await record(SK.addLine(doc,id,a,b,{axis:axis?'horizontal':null}));
+  assert.equal(history.length,kept.length+1,`${what}: one history entry`);
+  const added=sketch().constraints.slice(-1),line=sketch().lines.at(-1);
+  assert.equal(sketch().constraints.length,JSON.parse(kept.text).commands.find(c=>c.id===id).constraints.length+1,`${what}: one constraint`);
+  assert.ok(want(added[0]),`${what}: ${JSON.stringify(added[0])}`);
+  if(axis)assert.equal(added[0].line,line.id,'the horizontal constraint is on the drawn line');
+  else assert.ok([added[0].point,...(added[0].points??[])].includes(line.end),'the constraint holds the drawn end');
+  // Undo removes the line and its constraint together; Redo brings both back
+  history.undo();assert.equal(history.text,kept.text,`${what}: Undo is byte-identical`);
+  history.redo();assert.equal(JSON.stringify(history.doc),JSON.stringify(doc));
+ }
+}
+
 /** One step of case `c`: the next document, recorded in `history` when it changed. */
 function step(c,doc,s,history){
  if(s.op==='studio_refusals')return studioRefusals(s).then(()=>doc);
  if(DRAG_STEPS.has(s.op))return dragStep(doc,s,history);
+ if(s.op==='snap_draws')return snapDraws(s).then(()=>doc);
  return stepOf(c,doc,s,history);
 }
 function stepOf(c,doc,s,history){
