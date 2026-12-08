@@ -158,15 +158,15 @@ sketch:
 | `radius`, `diameter` | `curve`, `value` | of an arc or circle |
 | `angle` | `lines: [l, m]`, `value` | angle in degrees from `l` to `m`, counterclockwise |
 
-`length`, `coordinate`, `distance`, `radius`, `diameter` and `angle` are **dimensions**: Studio edits their `value`
-in place (version 4 section 7).
+`length`, `coordinate`, `distance`, `radius`, `diameter` and `angle` are **dimensions**: Studio edits
+their `value` in place (version 4 section 7).
 
 **Diagnostics.** Every replay that solves a sketch reports, for each sketch, `degrees_of_freedom`,
 `free` (the IDs of points and curves that the constraints do not fully determine), `conflicting` (the
 IDs of constraints that cannot all hold) and `redundant` (the IDs of constraints implied by the ones
 before them). A feature may only use a sketch that has zero degrees of freedom and no conflicting or
-redundant constraints. Otherwise the feature is refused with `CAD_SKETCH_CONSTRAINTS`, and the refusal's
-`params` carry `sketch`, `degrees_of_freedom`, `free`, `conflicting` and `redundant`. A sketch that no
+redundant constraints. Otherwise the feature is refused with `CAD_SKETCH_CONSTRAINTS`, and the
+refusal's `params` carry `sketch`, `degrees_of_freedom`, `free`, `conflicting` and `redundant`. A sketch that no
 feature uses yet may be under-constrained: it replays from its stored positions and reports its
 diagnostics, so the user can see what is still free. Studio writes the explanation in English and
 Korean from these fields.
@@ -267,7 +267,7 @@ order, with each sketch shown under the feature that uses it. Its editing operat
 | edit a sketch | change its curves, constraints or `plane` as one operation per user action; a snap is part of the action that made it | the replay's code |
 | edit dimensions | one Apply writes the `value` of one or more dimensions | the replay's code |
 | move a feature | moves a command to another position | `CAD_FEATURE_ORDER` if a command would come before one it refers to |
-| delete a feature | removes the command, and its sketch if no other command uses it | `CAD_FEATURE_IN_USE` while a later command or a workplane refers to it; `params.dependents` lists them |
+| delete a feature | removes the command and the sketch it uses | `CAD_FEATURE_IN_USE` while a later command or a workplane refers to it; `params.dependents` lists them |
 | drag a face | see below | the replay's code |
 
 Each operation computes its change record (section 7) and applies the transfer rule in the same step.
@@ -328,7 +328,7 @@ extrusions. A change that adds a code adds it to this table in both languages.
 | A — schema and feature list | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, a new `workspace-cad-features.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py` input checks, `workspace-cad-heat-record.mjs` | Version 5 read, validate and save; upgrades from versions 1–4; unit change for the new lengths; the document side of the section 9 operations (add, edit, move, delete, with `CAD_FEATURE_ORDER`, `CAD_FEATURE_IN_USE`, `CAD_SKETCH_REUSED`) |
 | B — worker sketches and planes | a new `tools/studio_cad/sketch.rs` and `tools/studio_cad/planes.rs`, the sketch part of the `replay.rs` command loop | Circles, arcs, construction curves and the section 5 constraints; profiles with holes and several regions; diagnostics; built-in, explicit and face-attached planes with offsets; extrusions on any plane; case N3b |
 | C — worker features and face sources | `tools/studio_cad/faces.rs`, a new `tools/studio_cad/features.rs`, the feature part of the `replay.rs` command loop and the reply, `cad_mesh.py`, `workspace-cad-changes.mjs` | Extrusion operations, revolve, hole and boolean; protocol 4 sources and references through the kernel history; change records for the section 9 edits; the section 10 refusal |
-| D — Studio editing | `workspace-cad-panel.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, new `workspace-cad-sketcher.mjs` and `workspace-cad-tree.mjs` | Picking a plane or a planar face; line, circle and arc tools with snaps; dimension and constraint editing with the diagnostics in English and Korean; the feature tree; face drags; one history entry per action |
+| D — Studio editing | `workspace-cad-panel.mjs`, `workspace-cad-plane.mjs` (the sketch canvas), `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, new `workspace-cad-sketcher.mjs` and `workspace-cad-tree.mjs` | Picking a plane or a planar face; line, circle and arc tools with snaps; dimension and constraint editing with the diagnostics in English and Korean; the feature tree; face drags; one history entry per action |
 
 `workspace-cad-selection.mjs`, `workspace-cad-boundaries.mjs`, `workspace-cad-topology.mjs`,
 `workspace-cad-history.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs` and `cad_heat.py` keep
