@@ -156,3 +156,21 @@ test('section 10: the meshing class is refused with the first reason, after unre
   table.forEach((f,n)=>assert.equal(r.plc.tags[n],f.reference??`?${r.bodies[0].id}/${n}`,name));
  }
 });
+
+test('a condition that names faces still needs a solid; one with unresolved items only does not',{skip},()=>{
+ // A condition naming faces in a document without a solid is refused as before (the same code and
+ // message as the version 4 worker), for a version 4 and a version 5 document.
+ const v4=fixture('v4_plate_caps');v4.commands=v4.commands.filter(c=>c.op==='sketch');
+ const sketchOnly=()=>{const d=fixture('plate');d.commands=d.commands.filter(c=>c.op==='sketch');return d;};
+ const v5=sketchOnly();
+ v5.conditions=[{id:'bc90',kind:'fixed_temperature',kelvin:300,faces:['body3/extrude2/sketch1/start'],unresolved:[]}];
+ for(const d of [v4,v5])assert.deepEqual(replay(d),{ok:false,code:'CAD_REPLAY',refused:'A CAD boundary condition requires a solid'});
+ // After its extrusion is deleted (case F6), a condition holds unresolved items only: the document
+ // replays, and meshing it is CAD_UNRESOLVED first (contract section 10).
+ const left=sketchOnly();
+ left.conditions=[{id:'bc90',kind:'fixed_temperature',kelvin:300,faces:[],
+  unresolved:[{face:'body3/extrude2/sketch1/start',reason:'deleted',candidates:[]}]}];
+ assert.equal(replay(left).ok,true);
+ const mesh=replay(left,true);
+ assert.deepEqual([mesh.ok,mesh.code,mesh.path],[false,'CAD_UNRESOLVED','/conditions/0/unresolved']);
+});

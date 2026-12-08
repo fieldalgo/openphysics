@@ -447,7 +447,9 @@ version 5 implementation reads the rules above are added here by the implementin
   `split_side` is applied when its line's extrusion replays, although the command comes later in the
   list. Face areas and centroids in the face table are integrated over each face's exact surface and
   trim, not taken from a display tessellation. `--plc` tags each facet with its face's reference, or
-  with `?<body>/<n>` (n, the face's position in that body's face table) for a face without one.
+  with `?<body>/<n>` (n, the face's position in that body's face table) for a face without one. A
+  condition that names faces needs a solid; one left with unresolved items only (its feature was
+  deleted) does not, so such a document replays and is refused for meshing with `CAD_UNRESOLVED`.
 - **Saved heat results.** Studio checks an embedded version 4 or 5 document with the full reader of
   its own version. `cad_heat.py` reads the conditions of version 4 and 5 documents alike. In a run
   saved with its maps, a surface face with a reference has that one name and its boundary triangles
