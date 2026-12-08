@@ -15,6 +15,7 @@ import math
 import numpy as np
 from numpy.polynomial.legendre import leggauss
 from galerkin import _laplace_panels as kernel
+from galerkin import _parallel
 from galerkin.laplace_corner import (power_panel_self_log,power_panel_shared_vertex_log,
     power_panel_separated_log,power_panel_constant_log)
 
@@ -57,12 +58,14 @@ def _constant_halves(a,g,orders,near_pairs=True):
     values=[np.zeros((len(a),len(a))) for _ in orders];rules=[leggauss(order) for order in orders]
     # Form compensated relative displacements before quadrature motion.
     # Binary input coordinates are retained without snapping.
-    for first in range(0,len(a),128):
+    def rows(first):
+        # One fixed 128-row block for every order; blocks are independent (worker threads).
         last=min(first+128,len(a));sl=slice(first,last)
         relative=_relative_displacements(g,sl);mask=near[sl]
         dx,dy,term=(np.empty((last-first,len(a))) for _ in range(3))
-        for value,(nodes,weights) in zip(values,rules):
-            block=value[sl];points=(nodes+1)/2
+        blocks=[]
+        for nodes,weights in rules:
+            block=np.zeros((last-first,len(a)));points=(nodes+1)/2
             # (relative + t*v_source) - u*v_target, as the expression it replaces.
             moved_x=[relative[:,:,0]+t*v[None,:,0] for t in points]
             moved_y=[relative[:,:,1]+t*v[None,:,1] for t in points]
@@ -75,6 +78,11 @@ def _constant_halves(a,g,orders,near_pairs=True):
                     dx[mask]=1.
                     np.multiply(scaled,source_y[k][None,:],out=term);np.divide(term,dx,out=term)
                     np.log1p(term,out=term);term*=wu*wt*.5;block+=term
+            blocks.append(block)
+        return sl,blocks
+    for sl,blocks in _parallel.ordered_map(rows,range(0,len(a),128)):
+        for value,block in zip(values,blocks):
+            value[sl]=block
     if near_pairs:
         i,j=np.nonzero(near);origin=np.zeros((len(i),2));real=_offsets(g,i,j);image=_offsets(g,i,j,True)
         for value,order in zip(values,orders):

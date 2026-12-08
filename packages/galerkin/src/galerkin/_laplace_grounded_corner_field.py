@@ -15,6 +15,7 @@ from scipy.linalg import cho_factor, cho_solve
 
 from . import _laplace_corner_field as field
 from . import _laplace_panels as kernel
+from . import _parallel
 from .dense_residual import bounded_dense_residual
 from .laplace_corner import power_panel_gram
 from .laplace_corner_geometry import prepare_grounded as _prepare_grounded
@@ -214,12 +215,16 @@ def _level(polygons, width, height, count, modes, degree, cache):
     # A cluster closer to the side/top walls than its extent is interpolated on boxes no wider
     # than each conductor's wall distance (laplace_boundary's rule); others keep one box.
     labels = None if clear else kernel.wall_labels(a, b, owners, w, h, bottom=False)
-    for half_matrix, d, im in zip(halves, (degree - 4, degree), (images, images + 2)):
+
+    def smooth(d, im):
+        # The two interpolation degrees use different grids and kernel keys (worker threads).
         if labels is None:
             grid, project = field.projection(a, b, p, d, direction)
-            matrix = half_matrix + _smooth(a, b, grid, project, w, h, im, cache)
-        else:
-            matrix = half_matrix + _smooth_boxes(a, b, p, direction, labels, d, w, h, im, cache)
+            return _smooth(a, b, grid, project, w, h, im, cache)
+        return _smooth_boxes(a, b, p, direction, labels, d, w, h, im, cache)
+    smooths = _parallel.ordered_map(lambda args: smooth(*args), ((degree - 4, images), (degree, images + 2)))
+    for half_matrix, smooth_matrix in zip(halves, smooths):
+        matrix = half_matrix + smooth_matrix
         if not np.isfinite(matrix).all():
             raise ValueError('corner field matrix must be finite')
         reciprocity.append(float(np.max(abs(matrix - matrix.T)) / np.max(abs(matrix))))
@@ -254,7 +259,7 @@ def _level(polygons, width, height, count, modes, degree, cache):
                             for j in range(n)])
     integrals = np.array([currents[owners == j].sum(axis=0) for j in range(n)])
     face_integrals = np.array([currents[faces == j].sum(axis=0) for j in np.unique(faces)])
-    coefficients = [_ground(a, p, currents, w, h, modes, order, direction) for order in (16, 32)]
+    coefficients = _parallel.ordered_map(lambda order: _ground(a, p, currents, w, h, modes, order, direction), (16, 32))
 
     def plane(c):
         return w / unit * (np.outer(c[0], c[0]) + .5 * c[1:].T @ c[1:])

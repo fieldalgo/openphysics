@@ -11,6 +11,7 @@ import math
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 from . import _laplace_panels as kernel
+from . import _parallel
 from . import laplace_two_ground as two
 from .laplace_corner import power_panel_quadrature, power_panel_gram
 from .laplace_corner import (
@@ -39,7 +40,9 @@ def _constant_means(a, b, offset):
     fine = np.empty(len(a))
     coarse[same] = fine[same] = np.log(la[same]) - 1.5
     selected = np.flatnonzero(~same)
-    for first in range(0, len(selected), 512):
+
+    def chunk(first):
+        # Fixed chunks of 512 pairs, independent of one another (worker threads).
         ix = selected[first:first + 512]
         swap = la[ix] > lb[ix]
         aa = np.where(swap[:, None], b[ix], a[ix])
@@ -64,6 +67,8 @@ def _constant_means(a, b, offset):
         x, y = estimates
         if not np.isfinite(x).all() or not np.isfinite(y).all() or np.any(abs(x - y) > 1e-12 * np.maximum(1, abs(y))):
             raise ValueError('constant panel integration did not converge')
+        return ix, x, y
+    for ix, x, y in _parallel.ordered_map(chunk, range(0, len(selected), 512)):
         coarse[ix] = x
         fine[ix] = y
     return (coarse, fine)
@@ -142,20 +147,30 @@ def _half(a, b, p, g):
     fine[i, j] = image[1] - real[1]
     selected = set(map(int, np.flatnonzero(p < 1)))
     constant = np.flatnonzero(p == 1)
-    for i in sorted(selected):
+
+    def power_rows(i):
+        # Every entry of power panel i's row and column; panels are independent (worker threads).
+        batches = []
         for first in range(0, len(constant), 128):
             j = constant[first:first + 128]
             ii = np.full(len(j), i)
             x, y = _power_constant_means(g['direction'][ii], g['direction'][j], _offsets(g, ii, j), _offsets(g, ii, j, True), np.column_stack((a[ii, 1], a[j, 1])), p[i])
+            batches.append((j, x, y))
+        pairs = []
+        for j in sorted(selected):
+            real = _weighted_pair(g, i, j, p[i], p[j])
+            image = _weighted_pair(g, i, j, p[i], p[j], True)
+            pairs.append((j, image[0] - real[0], image[1] - real[1]))
+        return i, batches, pairs
+    for i, batches, pairs in _parallel.ordered_map(power_rows, sorted(selected)):
+        for j, x, y in batches:
             coarse[i, j] = x
             fine[i, j] = y
             coarse[j, i] = x
             fine[j, i] = y
-        for j in sorted(selected):
-            real = _weighted_pair(g, i, j, p[i], p[j])
-            image = _weighted_pair(g, i, j, p[i], p[j], True)
-            coarse[i, j] = image[0] - real[0]
-            fine[i, j] = image[1] - real[1]
+        for j, x, y in pairs:
+            coarse[i, j] = x
+            fine[i, j] = y
     return (coarse, fine)
 
 def _mixed_difference(matrix, left, right, anchor):
