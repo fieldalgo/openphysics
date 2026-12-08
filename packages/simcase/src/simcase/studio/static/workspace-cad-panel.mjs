@@ -1,6 +1,10 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-import {cadPull} from './workspace-cad-drag.mjs';
+import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
+import {mountFeatureTree,TREE_OPERATIONS,treeLabels} from './workspace-cad-tree.mjs';
+import {mountSketcher} from './workspace-cad-sketcher.mjs';
+import {faceHostRefusal} from './workspace-cad-plane.mjs';
+import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bindProjectedPull} from './workspace-sketch-drag.mjs';
 import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
@@ -12,13 +16,19 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 
-export function createCadPanel(){
+/** The panel of a CAD document. ops: the feature tree's document operations (track A's when landed). */
+export function createCadPanel({ops=TREE_OPERATIONS}={}){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
- const controls={onPick:i=>editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
+ // version 5: the sketch shown in the sketcher (with its tool state) and a pending pick of a face to sketch on
+ const sketching={open:null,tool:'select',pending:[],selected:null};
+ let facePick=null,pickNote=null,knownSketches=null;
+ const controls={onPick:i=>facePick?facePick.pick(i):editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
  const selection={face:null,faces:[],camera:'iso'};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';}
- function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking){
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+  Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
+ function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
+  if(doc.version>=5)return render5(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal);
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
   stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
@@ -121,6 +131,90 @@ export function createCadPanel(){
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   box.textContent=message||'';
   $('sequence').textContent=word('Sketch → Extrude','스케치 → 돌출');
+  $('breadcrumb').textContent=doc.name;
+  $('solver-log').hidden=true;$('workflow').hidden=true;
+  if(ctx.ui.page==='Applications'){ctx.applications(host);}
+ }
+
+ // ---- version 5: the feature tree, the sketcher and the 3D view with face picks and drags ----------
+ function render5(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal){
+  const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
+  stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
+  const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
+  tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
+  if(sketching.open&&!doc.commands.some(c=>c.op==='sketch'&&c.id===sketching.open))Object.assign(sketching,{open:null,pending:[],selected:null});
+  // a sketch new since the last render (a new sketch, or one restored by Undo of its feature) opens by itself
+  const ids=doc.commands.filter(c=>c.op==='sketch').map(c=>c.id),fresh=knownSketches&&ids.filter(id=>!knownSketches.has(id));
+  if(reply){if(fresh?.length)Object.assign(sketching,{open:fresh.at(-1),pending:[],selected:null});knownSketches=new Set(ids);}
+  const openSketch=id=>{Object.assign(sketching,{open:sketching.open===id?null:id,pending:[],selected:null});facePick=null;ctx.render();};
+  const startFacePick=offset=>{
+   if(facePick){facePick=null;ctx.render();return;}
+   facePick={pick(i){
+    const ref=reply.display?.faces?.[i]?.names?.[0]??null;
+    const entry=replyFaces(reply).find(f=>f.reference&&f.reference===ref)??{reference:ref},refused=faceHostRefusal(doc,entry,reply);
+    if(refused){const t=cadRefusal(refused,doc);if(pickNote)cadText(pickNote,t);return;}
+    facePick=null;sketching.open=null;
+    try{apply(ops.addSketch(doc,{onFace:entry.reference,offset:offset()}),treeLabels.addSketch(entry.reference));}
+    catch(e){const t=cadRefusal({code:e.code,params:e.params},doc);if(pickNote){if(t)cadText(pickNote,t);else pickNote.textContent=e.message;}}
+   }};
+   ctx.render();
+  };
+  mountFeatureTree(tree,doc,reply,{word,apply,ops,openSketch,selected:sketching.open,refusal,startFacePick,facePick:!!facePick});
+  if(reply){
+   // one unit change is one edit: it replays, then becomes one history entry
+   const unitLabel=document.createElement('label'),unit=document.createElement('select');
+   unitLabel.textContent=word('Length unit ','길이 단위 ');unit.id='cad-unit';
+   for(const u of Object.keys(CAD_UNITS))unit.add(new Option(u,u));
+   unit.value=doc.unit;unit.disabled=drafts.size>0;
+   unit.onchange=()=>{if(drafts.size){unit.value=doc.unit;return;}apply(changeCadUnit(doc,unit.value));};
+   unitLabel.append(unit);inspector.append(unitLabel);
+  }
+  if(sketching.open)mountSketcher(host,doc,reply,sketching.open,{word,apply,state:sketching});
+  else if(reply?.display){
+   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||reply.display;
+   if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
+   else if(!viewer){
+    viewer=new View3D(document.createElement('canvas'),controls);
+    stopPull=bindProjectedPull(viewer,()=>pullContext&&!pullContext.drafts.size?pullContext:null,(c,picked)=>c.document.version>=5?cadPull5(c,picked):cadPull(c,picked),
+     text=>{if(pullNote)pullNote.textContent=text;},next=>pullContext?.apply(next),word('Face edit cancelled.','면 편집을 취소했습니다.'));
+   }
+   const target=surface?meshViewer:viewer,canvas=target.canvas;
+   canvas.id='cad-canvas';canvas.tabIndex=0;canvas.dataset.surface=surface?'mesh':'cad';
+   canvas.setAttribute('aria-label',surface?word('Tetrahedral mesh surface','사면체 메시 경계면'):word('CAD solid','CAD 입체'));host.append(canvas);
+   if(target!==activeViewer||target.view!==display){
+    if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
+    target.load(display,{keep:!!activeViewer});activeViewer=target;
+   }else target.render();
+   pickNote=document.createElement('p');pickNote.id='cad-face-pick-note';pickNote.setAttribute('role','status');
+   if(facePick){
+    pickNote.textContent=word('Click a planar face to sketch on. Esc cancels.','스케치할 평면 면을 클릭하세요. Esc로 취소합니다.');
+    canvas.onkeydown=e=>{if(e.key==='Escape'&&facePick){e.preventDefault();facePick=null;ctx.render();}};
+   }else canvas.onkeydown=null;
+   host.insertBefore(pickNote,canvas);
+   if(!surface){
+    const toggle=document.createElement('button');toggle.type='button';toggle.id='cad-pull-mode';
+    toggle.textContent=word('Push/pull face','면 밀기/당기기');toggle.setAttribute('aria-pressed',String(pullEnabled));
+    toggle.onclick=()=>{pullEnabled=!pullEnabled;ctx.render();};host.insertBefore(toggle,canvas);
+    canvas.classList.toggle('pull-mode',pullEnabled);
+    if(pullEnabled){
+     if(!isChecking())pullContext={document:doc,reply,word,apply,drafts};
+     pullNote=document.createElement('p');pullNote.id='cad-pull-note';pullNote.setAttribute('role','status');
+     pullNote.textContent=word('Drag an end cap or a rectangle side in 0.1 mm steps. Esc cancels.','끝면이나 직사각형 옆면을 끌어 0.1 mm 단위로 조절합니다. Esc로 취소합니다.');host.insertBefore(pullNote,canvas);
+    }
+   }
+   if(reply.measure){
+    const metrics=document.createElement('p');metrics.id='cad-measure';const m=reply.measure;
+    metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
+    host.insertBefore(metrics,host.firstChild);
+   }
+   editor=mountBoundaryEditor(inspector,host,target,doc,{...reply,face_table:replyFaces(reply)},selection,{word,apply,drafts,onDraft,discard});
+  }
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking);
+  if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
+  const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
+  const text=refusal?.code?cadRefusal(refusal,doc):null;
+  if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
+  $('sequence').textContent=word('Sketch → Feature','스케치 → 형상');
   $('breadcrumb').textContent=doc.name;
   $('solver-log').hidden=true;$('workflow').hidden=true;
   if(ctx.ui.page==='Applications'){ctx.applications(host);}
