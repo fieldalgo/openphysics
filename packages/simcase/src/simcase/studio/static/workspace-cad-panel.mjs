@@ -29,7 +29,9 @@ export function createCadPanel({ops=null}={}){
  function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
-  if(doc.version>=5)return render5(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal);
+  // the version 5 editor takes over once the feature list's operations are passed in; until then a
+  // version 5 document in the version 4 shape class keeps the version 4 panel
+  if(doc.version>=5&&ops)return render5(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal);
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
   stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');

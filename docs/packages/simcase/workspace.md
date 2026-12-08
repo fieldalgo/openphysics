@@ -386,7 +386,7 @@ Undo and Redo restore the exact text of the earlier document, so saving after an
 
 ### Parametric CAD editing (version 5)
 
-Status: the version 5 editor is in Studio, but Studio opens and saves version 5 documents only once the version 5 reader and worker land (see the [version 5 contract](cad_document_v5.md), section 13). Until then a version 4 document keeps the panel described above.
+Status: the version 5 editor is in Studio. It replaces the panel described above once the feature list's editing operations, the version 5 reader and the protocol 4 worker are in Studio (see the [version 5 contract](cad_document_v5.md), section 13). Until then every CAD document keeps that panel.
 
 For a version 5 document the model tree shows the **feature tree**: the commands in order, each sketch under the feature that uses it, and a sketch that no feature uses yet as a row of its own. Every action below is one **Undo** step with an English and a Korean name. If the worker refuses an edit, the document, the history and the selected faces stay, the last valid model stays on screen, the tree marks the refused row, and Messages names the feature or workplane by the refusal's path in the page's language.
 
