@@ -21,17 +21,18 @@ It has 100 cases. Each case is either **wired** or **registered**:
 
 - A **wired** case runs today against the code on `main`, in
   [`studio_cad_parametric.cjs`](../../../tests/simcase/studio_cad_parametric.cjs) (Node).
-  10 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
+  16 cases are wired. Two pin behaviour that stage 3 must keep: a box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
   (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
   the document and a Studio history are unchanged: the operation runs on the history's document and
   what it returns is recorded, as in stage 2's history cases. Studio's own entry point for feature
   tree edits and the selection are checked by R15 (track D). V6 checks the session save and the
-  reader; the recompute path itself is track D's. A wired case that needs the native CAD worker is
-  skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
+  reader; the recompute path itself is track D's. Track B wired the sketch diagnostics G1–G5 and
+  their save and reopen (V7), which replay their fixture in the worker. A wired case that needs
+  the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. 90 cases are registered. The tracks
+  as a pass or a skip, and names the tracks it waits for. 84 cases are registered. The tracks
   that implement stage 3 wire them to their code: **A** (schema and feature list), **B** (worker
   sketches and planes), **C** (worker features and face sources) and **D** (Studio editing).
 
@@ -249,11 +250,11 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| G1 | registered (B) | Rectangle without its height | 1 degree of freedom; free c, d, right, top, left. |
-| G2 | registered (B) | Circle centred on the origin with no size | 1 degree of freedom; free rim. |
-| G3 | registered (B) | A lone unconstrained point | 2 degrees of freedom; free p2. |
-| G4 | registered (B) | Top length 30 against bottom 20 | 0 degrees of freedom; only top-length conflicting (**Q1**). |
-| G5 | registered (B) | Top length 20 implied by the others | 0 degrees of freedom; top-length redundant. |
+| G1 | wired | Rectangle without its height | 1 degree of freedom; free c, d, right, top, left. |
+| G2 | wired | Circle centred on the origin with no size | 1 degree of freedom; free rim. |
+| G3 | wired | A lone unconstrained point | 2 degrees of freedom; free p2. |
+| G4 | wired | Top length 30 against bottom 20 | 0 degrees of freedom; only top-length conflicting (**Q1**). |
+| G5 | wired | Top length 20 implied by the others | 0 degrees of freedom; top-length redundant. |
 | G6 | registered (A, B) | Extrude the under-constrained sketch | CAD_SKETCH_CONSTRAINTS with G1's diagnostics; nothing changes. |
 | G7 | registered (A, B) | Extrude the redundant sketch | Refused although dof is 0. |
 | G8 | registered (A, B, C) | Add the missing height, then extrude | 0 dof, then the 1,000 mm³ plate. |
@@ -321,7 +322,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | V4 | registered (A, B, C) | Slot, union, hole pair and cap sketch reopened | Same commands, constraints, diagnostics and measures. |
 | V5 | registered (A, B, C) | mm → in → mm on a revolve with a cap sketch | Lengths × 1/25.4 exactly, angles unchanged; geometry within 10⁻¹². |
 | V6 | wired | Saved version 4 heat run in a version 5 project | Embedded document stays version 4. |
-| V7 | registered (A, B) | Under-constrained sketch reopened | Same diagnostics as G1. |
+| V7 | wired | Under-constrained sketch reopened | Same diagnostics as G1. |
 
 ### 8. Meshing scope
 
@@ -392,7 +393,7 @@ python -m pytest -q tests/simcase/test_cad_parametric_corpus.py
 ```
 
 Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the worker, the
-wired cases that need it (S0 and M0) are skipped.
+wired cases that need it (S0, G1–G5, V7 and M0) are skipped.
 
 ## Registration run
 
