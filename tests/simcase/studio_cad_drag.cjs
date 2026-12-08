@@ -48,8 +48,9 @@ test('drag uses solved geometry and the correct driving constraint in reversed m
  const {blankCadDocument,drawCadRectangle,extrudeCad,cadDimensions}=await import(base+'workspace-cad-document.mjs');
  const {cadPull}=await import(base+'workspace-cad-drag.mjs');
  const doc=extrudeCad(drawCadRectangle({...blankCadDocument(),unit:'m'},[.003,.004],[-.017,-.006]),.005);
- const reply={face_table:[{reference:side('right'),centroid_mm:[-17,-1,2.5]},{reference:side('bottom')},{reference:prefix+'end'}],
-  depth_mm:5,outline_mm:[[3,4],[-17,4],[-17,-6],[3,-6]],measure:{bbox:{min:[-17,-6,0],max:[3,4,5]}}};
+ const ex=doc.commands[1],pre=[ex.body,ex.id,ex.sketch,''].join('/'),at=id=>pre+'side/'+id;
+ const reply={bodies:[{id:ex.body,face_table:[{reference:at('right'),centroid_mm:[-17,-1,2.5]},{reference:at('bottom')},{reference:pre+'end'}],
+  measure:{bbox:{min:[-17,-6,0],max:[3,4,5]}}}],points_mm:Object.fromEntries(doc.commands[0].lines.map((l,i)=>[l.start,[[3,4],[-17,4],[-17,-6],[3,-6]][i]]))};
  const context={document:doc,reply,word:en=>en};
  const drag=cadPull(context,{id:0});assert.deepEqual(drag.normal,[-1,0,0]);
  const edit=drag.update(5);assert.equal(cadDimensions(edit.value).get('width'),.025);assert.equal(edit.value.commands[1].depth,.005);

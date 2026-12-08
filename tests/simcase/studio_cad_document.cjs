@@ -28,11 +28,11 @@ test('native replay of a saved session preserves the measured B-rep and refuses 
   return JSON.parse(result.stdout);
  }
  const baseline=rectangleDocument(),before=replay(baseline);
- assert.equal(before.ok,true);assert.equal(before.degrees_of_freedom,0);
- assert.equal(before.measure.faces,6);assert.equal(before.measure.volume,1000);
+ assert.equal(before.ok,true);assert.equal(before.sketches.sketch1.degrees_of_freedom,0);
+ assert.equal(before.bodies[0].measure.faces,6);assert.equal(before.bodies[0].measure.volume,1000);
  const restored=readModel3dSession(JSON.parse(writeModel3dSession(baseline))).document;
  assert.deepEqual(replay(restored),before);
- assert.equal(replay(editCad(restored,[['width',25]],8)).measure.volume,2000);
+ assert.equal(replay(editCad(restored,[['width',25]],8)).bodies[0].measure.volume,2000);
  const bad=structuredClone(restored);bad.commands[0].lines.pop();
  assert.equal(replay(bad).ok,false);
  const missing=structuredClone(restored);missing.commands[1].sketch='missing';
@@ -72,11 +72,11 @@ test('native replay keeps the picked corner and drawing direction across sketch 
  assert.equal(sketch.degrees_of_freedom,0);assert.equal(sketch.area_mm2,250);
  assert.deepEqual(sketch.lines_mm[0],[[3,4],[-22,4]]);
  const solid=replay(extrudeCad(editCad(drawn,[['width',.025]]),.005));
- assert.deepEqual(solid.measure.bbox,{min:[-22,-6,0],max:[3,4,5]});
- assert.equal(solid.measure.faces,6);assert.equal(solid.measure.volume,1250);
+ assert.deepEqual(solid.bodies[0].measure.bbox,{min:[-22,-6,0],max:[3,4,5]});
+ assert.equal(solid.bodies[0].measure.faces,6);assert.equal(solid.bodies[0].measure.volume,1250);
  const origin=drawCadRectangle(blank,[0,0],[.020,-.010]);
  assert.equal(origin.commands[0].constraints[0].kind,'origin');
- assert.equal(replay(extrudeCad(origin,.005)).measure.volume,1000);
+ assert.equal(replay(extrudeCad(origin,.005)).bodies[0].measure.volume,1000);
 });
 
 test('fixed temperatures resolve from extrusion history after reordering and reversing sketch lines',
@@ -101,7 +101,7 @@ test('fixed temperatures resolve from extrusion history after reordering and rev
  for(const [d,z,area] of [[doc,5,100],[edited,8,200]]){
   const r=replay(d);assert.ok(r.ok,r.refused);
   assert.deepEqual(r.prescribed_temperature,{[side]:'307 K',[prefix+'end']:'320 K'});
-  const table=new Map(r.face_table.map(f=>[f.reference,f]));assert.equal(table.size,6);
+  const table=new Map(r.bodies[0].face_table.map(f=>[f.reference,f]));assert.equal(table.size,6);
   assert.equal(table.get(side).area_mm2,area);assert.equal(table.get(side).kelvin,307);
   assert.ok(Math.abs(table.get(side).centroid_mm[1]-4)<1e-9);
   assert.equal(table.get(prefix+'end').kelvin,320);assert.ok(Math.abs(table.get(prefix+'end').centroid_mm[2]-z)<1e-12);

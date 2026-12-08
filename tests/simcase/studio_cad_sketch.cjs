@@ -66,7 +66,7 @@ test('every constraint kind solves to its closed form',opts,()=>{
  const inch=replay(doc({...RECT,unit:'in',extrude:1,constraints:[['o','origin',{point:'a'}],['h','horizontal',{line:'bottom'}],
   ['p1','perpendicular',{lines:['bottom','right']}],['p2','parallel',{lines:['bottom','top']}],['p3','perpendicular',{lines:['top','left']}],
   ['w','length',{line:'bottom',value:20}],['t','distance',{from:'d',to:'bottom',value:10}]]}));
- near(inch.measure.volume,200*25.4**3,1e-9,'inch plate volume');
+ near(inch.bodies[0].measure.volume,200*25.4**3,1e-9,'inch plate volume');
  // concentric circles, point_on, diameter and radius: a ring, one region with a hole.
  const ring=replay(doc({points:[['c1',[0,0]],['c2',[0.1,0.1]],['p',[3,0.5]]],circles:[['inner','c1',2],['outer','c2',5]],
   constraints:[['o','origin',{point:'c1'}],['cc','concentric',{curves:['inner','outer']}],['r','radius',{curve:'inner',value:2}],
@@ -77,7 +77,7 @@ test('every constraint kind solves to its closed form',opts,()=>{
  const diag=replay(rect({points:[...RECT.points,['m',[9,6]]],lines:[...RECT.lines,['diag','a','c',true]],extrude:2,
   constraints:[['mid','midpoint',{point:'m',line:'diag'}]]}));
  assert.deepEqual(diag.points_mm.m.map(v=>Math.round(v*1e9)/1e9),[10,5]);
- near(diag.measure.volume,400,1e-9,'plate under a construction diagonal');
+ near(diag.bodies[0].measure.volume,400,1e-9,'plate under a construction diagonal');
 });
 
 test('profiles: holes, touching and crossing loops',opts,()=>{
@@ -98,8 +98,8 @@ test('profiles: holes, touching and crossing loops',opts,()=>{
 });
 
 test('planes: built-in and explicit frames',opts,()=>{
- const box=(r,min,max,what)=>{assert.ok(r.ok,r.refused);near(r.measure.volume,1000,1e-9,what+' volume');
-  r.measure.bbox.min.forEach((v,i)=>near(v,min[i],1e-9,what+' min'));r.measure.bbox.max.forEach((v,i)=>near(v,max[i],1e-9,what+' max'));};
+ const box=(r,min,max,what)=>{assert.ok(r.ok,r.refused);near(r.bodies[0].measure.volume,1000,1e-9,what+' volume');
+  r.bodies[0].measure.bbox.min.forEach((v,i)=>near(v,min[i],1e-9,what+' min'));r.bodies[0].measure.bbox.max.forEach((v,i)=>near(v,max[i],1e-9,what+' max'));};
  // YZ: x -> +Y, y -> +Z, normal +X; ZX: x -> +Z, y -> +X, normal +Y.
  box(replay(rect({plane:'YZ',extrude:5})),[0,0,0],[5,20,10],'YZ');
  box(replay(rect({plane:'ZX',extrude:5})),[0,0,0],[10,5,20],'ZX');
@@ -107,9 +107,9 @@ test('planes: built-in and explicit frames',opts,()=>{
  box(replay(rect({plane:'wp4',workplanes:[{id:'wp4',origin:[0,0,7.5],x_axis:[1,0,0],normal:[0,0,-1]}],extrude:5})),[0,-10,2.5],[20,0,7.5],'normal -Z');
  // An explicit plane in centimetres: the origin scales with the unit.
  const cm=replay(doc({...RECT,unit:'cm',plane:'wp4',workplanes:[{id:'wp4',origin:[0,0,1],x_axis:[1,0,0],normal:[0,0,1]}],extrude:0.5,constraints:RECT.constraints}));
- near(cm.measure.bbox.min[2],10,1e-9,'cm origin');near(cm.measure.bbox.max[2],15,1e-9,'cm top');
+ near(cm.bodies[0].measure.bbox.min[2],10,1e-9,'cm origin');near(cm.bodies[0].measure.bbox.max[2],15,1e-9,'cm top');
  // The plate's faces keep their references on any plane: start on the plane, end at the depth.
- const yz=replay(rect({plane:'YZ',extrude:5})),face=ref=>yz.face_table.find(f=>f.reference==='body3/extrude2/sketch1/'+ref).centroid_mm;
+ const yz=replay(rect({plane:'YZ',extrude:5})),face=ref=>yz.bodies[0].face_table.find(f=>f.reference==='body3/extrude2/sketch1/'+ref).centroid_mm;
  assert.deepEqual(face('start').map(v=>Math.round(v*1e9)/1e9),[0,10,5]);
  assert.deepEqual(face('end').map(v=>Math.round(v*1e9)/1e9),[5,10,5]);
  assert.deepEqual(face('side/bottom').map(v=>Math.round(v*1e9)/1e9),[2.5,10,0]);
