@@ -200,7 +200,7 @@ worker refuse alike, before any geometry is built.
 | Command | Fields | Notes |
 |---|---|---|
 | `extrude` | `sketch`, `body`, `operation`, `depth`, `flip` | Along the sketch normal (`flip`: opposite) by `depth`. `start` is the cap on the sketch plane, `end` the cap at the depth. |
-| `revolve` | `sketch`, `body`, `operation`, `axis`, `angle`, `flip` | `axis` is a construction line of the sketch, directed start to end, or `"x"` or `"y"` for a sketch axis through the plane origin. Turns counterclockwise about the axis direction (right-handed; `flip`: clockwise) by `angle` degrees. The profile must lie on one side of the axis and may touch it (else `CAD_REVOLVE`). At 360 degrees there are no caps. |
+| `revolve` | `sketch`, `body`, `operation`, `axis`, `angle`, `flip` | `axis` is a construction line of the sketch, directed start to end, or `"x"` or `"y"` for a sketch axis through the plane origin. Turns counterclockwise about the axis direction (right-handed; `flip`: clockwise) by `angle` degrees. The profile must lie on one side of the axis and may touch it (else `CAD_REVOLVE`, `params.reason` `crosses`); an axis line that is not a construction line is `CAD_REVOLVE` `axis`, and a revolve the kernel refuses `CAD_REVOLVE` `kernel`. At 360 degrees there are no caps. |
 | `hole` | `sketch`, `body`, `diameter`, `depth` | One cylindrical hole at each point of a points-only sketch, from the sketch plane against its normal. `depth` is a length from the sketch plane (flat floor) or `"through"` (on through the whole body). The plane may lie outside the body; a hole is `apart` only if its tool does not meet the body. |
 | `boolean` | `body`, `operation`, `tools` | `union`, `cut` or `intersect` of `body` with the listed bodies, which are consumed. |
 | `split_side` | `line`, `children` | As in version 4, on a side of any extrusion. |
@@ -353,8 +353,8 @@ uses to word the message. New codes:
 | `CAD_SKETCH_REUSED` | a sketch used by two features |
 | `CAD_FEATURE_ORDER` | a command refers to a later entity or to a body an earlier boolean consumed, or a move would make it do so |
 | `CAD_FEATURE_IN_USE` | a feature that a later command or a workplane refers to cannot be deleted |
-| `CAD_REVOLVE` | the profile crosses the axis, the axis is invalid, or the kernel refused the revolve |
-| `CAD_HOLE` | a hole sketch with curves, a hole that misses its body, or a kernel failure |
+| `CAD_REVOLVE` | the profile crosses the axis, the axis is invalid, or the kernel refused the revolve; `params.reason` `crosses`, `axis` or `kernel` |
+| `CAD_HOLE` | a hole sketch with curves or without points, a hole that misses its body, or a kernel failure; `params.reason` `sketch` or one of section 6 (`empty`, `disconnected`, `apart`, `kernel`) |
 | `CAD_BOOLEAN` | an empty, disconnected or kernel-refused result, or a tool apart from its body |
 | `CAD_MESH_UNSUPPORTED` | a model outside the meshing class of section 10 |
 
@@ -423,15 +423,9 @@ version 5 implementation reads the rules above are added here by the implementin
   feature part is not made after the sketch that uses the plane. Whether the face exists and is
   planar is decided by the worker (`CAD_REF_UNRESOLVED`, `CAD_PLANE_FACE`).
 - **Worker scope.** The worker solves every sketch, with all curves and constraint kinds of section 5,
-  on `XY`, `YZ`, `ZX` and explicit workplanes, and reports its diagnostics. It still builds one `new`
-  extrusion, after all sketches, of one region bounded by straight lines, and replies as for version
-  4. Until the tracks that build them land, it refuses an extruded profile with arcs, circles, holes
-  or several regions at the extrusion's path, and operations other than `new`, a flipped extrusion, a
-  second feature, a revolve, a hole and a boolean at the path of the construct, all with
-  `CAD_REPLAY`. No face exists while the sketches are placed, so a sketch on a face-attached plane is
-  `CAD_REF_UNRESOLVED` at the workplane's `on_face`. The reply keeps the version 4 fields
-  `degrees_of_freedom`, `area_mm2`, `lines_mm` and `closed_profiles` (of the last sketch) next to
-  `sketches` until protocol 4 replaces them.
+  on `XY`, `YZ`, `ZX`, explicit and face-attached workplanes, and reports its diagnostics. It builds the
+  features in document order, so a sketch on a face finds the face in the model built so far, and
+  replies with worker protocol 4 (section 7).
 - **Sketch steps.** A `coordinate` is held by a fixed helper point at the value on the axis and the
   solver's "same x" or "same y" relation, because the solver's axis distance is unsigned. When all
   constraints solve together, `redundant` is the solver's order-based list plus exact repeats of an
@@ -441,6 +435,19 @@ version 5 implementation reads the rules above are added here by the implementin
   finds must consist of whole curves, so crossing or touching loops are `CAD_SKETCH_PROFILE`. A
   feature checks `CAD_SKETCH_OPEN` (at the sketch's path), then `CAD_SKETCH_CONSTRAINTS` (at its own
   path), then `CAD_SKETCH_PROFILE` (at the sketch's path).
+- **Features (track C).** The kernel turns a partial revolve toward the sketch normal for a positive
+  angle, whatever the sign of the axis direction it is given. The worker therefore gives it the angle
+  with the sign of the side of the axis the profile lies on (the axis direction × the profile's
+  radial points along the normal on the positive side), negated for `flip`; reversing a construction
+  axis line mirrors the solid. A cut or intersection whose tool's box does not meet the body's box is
+  `apart` before any boolean; a cut whose result keeps every face of the body unchanged and takes no
+  face from the tool is `apart` too (a tool that only touches a face or an edge). Bodies that share
+  only an edge leave two material regions: `disconnected`. A through hole's cylinder runs from the
+  sketch plane against its normal to 1% of the body's box diagonal beyond the box's far corner. A
+  `split_side` is applied when its line's extrusion replays, although the command comes later in the
+  list. Face areas and centroids in the face table are integrated over each face's exact surface and
+  trim, not taken from a display tessellation. `--plc` tags each facet with its face's reference, or
+  with `?<body>/<n>` (n, the face's position in that body's face table) for a face without one.
 - **Saved heat results.** Studio checks an embedded version 4 or 5 document with the full reader of
   its own version. `cad_heat.py` reads the conditions of version 4 and 5 documents alike. In a run
   saved with its maps, a surface face with a reference has that one name and its boundary triangles
