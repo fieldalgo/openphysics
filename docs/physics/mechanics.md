@@ -48,6 +48,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Two-dimensional steady Stokes (creeping) flow](../packages/galerkin/stokes.md)
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md)
+- [Two-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes.md)
 
 
 ## Validation records

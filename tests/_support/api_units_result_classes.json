@@ -22,6 +22,7 @@
     {"module": "galerkin.eddy_current", "class": "ImpedanceMatrix", "reason": "returned by impedance_matrix"},
     {"module": "galerkin.stokes", "class": "StokesResult", "reason": "returned by solve_stokes"},
     {"module": "galerkin.navier_stokes", "class": "NavierStokesResult", "reason": "returned by solve_navier_stokes"},
+    {"module": "galerkin.transient_navier_stokes", "class": "TransientNavierStokesResult", "reason": "returned by solve_transient_navier_stokes"},
     {"module": "galerkin.axisymmetric_inductance", "class": "AxisymmetricInductanceResult", "reason": "returned by solve_axisymmetric_inductance"},
     {"module": "galerkin.magnetostatics", "class": "MagnetostaticsIteration", "reason": "the Newton records of a planar nonlinear solve (MagnetostaticsResult.history)"},
     {"module": "galerkin.magnetostatics", "class": "AxisymmetricMagnetostaticsIteration", "reason": "the Newton records of an axisymmetric nonlinear solve"},
