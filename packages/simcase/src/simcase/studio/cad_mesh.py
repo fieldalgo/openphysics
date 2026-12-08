@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Mesh the named planar boundary of one replayed CAD extrusion."""
+"""Mesh the named planar boundary of one replayed CAD body."""
 import hashlib
 import json
 import math
@@ -67,13 +67,16 @@ def _build(solid, settings, key):
 
     points = np.asarray(solid["plc"]["vertices_mm"], dtype=float) * 1e-3
     facets = solid["plc"]["facets"]
-    table = solid["face_table"]
-    tags = [f["reference"] for f in table]
-    if not all(tags) or len(set(tags)) != len(tags) or len(tags) != len(facets):
+    # Meshing takes one body (cad_document_v5.md section 10). A face without a reference is
+    # tagged ?<body>/<n> by the worker: meshed and solved as an insulated face, never a reference.
+    (only,) = solid["bodies"]
+    table = only["face_table"]
+    tags = solid["plc"]["tags"]
+    if not all(tags) or len(set(tags)) != len(tags) or len(tags) != len(facets) or len(tags) != len(table):
         raise ValueError("Each CAD facet needs a unique boundary name.")
     seed = _interior_point(points, [points[meshloom.triangulate_facet(points, f).triangles] for f in facets])
 
-    body, measure = solid["body"], solid["measure"]
+    body, measure = only["id"], only["measure"]
     raw = meshloom.generate3d(points, facets, h=settings["h_mm"] * 1e-3, facet_tags=tags,
                               region_points=[(seed, body)], quality=settings["quality"], alpha=settings["alpha"],
                               max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
@@ -141,16 +144,16 @@ def generate(doc, h_mm=None, *, jobs):
     solid = cad_replay.replay(doc, for_mesh=True)
     if not solid["ok"]:
         return solid
-    if solid["unresolved_sources"]:
-        return dict(ok=False, code="CAD_REF_UNRESOLVED",
-                    refused="Every CAD source must name exactly one face before meshing.")
-    if h < (solid["measure"]["volume"] * TETRAHEDRA_PER_VOLUME / DEFAULT_ELEMENT_COUNT_LIMIT) ** (1/3):
+    # Sources left with no face do not refuse meshing (section 10); conditions that do not resolve
+    # were refused by the worker, and unresolved conditions above.
+    (only,) = solid["bodies"]
+    if h < (only["measure"]["volume"] * TETRAHEDRA_PER_VOLUME / DEFAULT_ELEMENT_COUNT_LIMIT) ** (1/3):
         return dict(ok=False, code="CAD_MESH_LIMIT", refused="Estimated tetrahedron count exceeds the Studio limit.")
     versions = dict(cad_kernel=solid["kernel_commit"], cad_protocol=solid["protocol"],
                     adapter=ADAPTER_VERSION, meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version())
     settings = dict(h_mm=h, quality="practical", alpha=meshloom.ALPHA)
-    identity = dict(versions=versions, settings=settings, body=solid["body"], plc=solid["plc"],
-                    tags=[f["reference"] for f in solid["face_table"]])
+    identity = dict(versions=versions, settings=settings, body=only["id"], plc=solid["plc"],
+                    tags=solid["plc"]["tags"])
     key = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     metadata = dict(key=key, versions=versions, settings=settings)
     owner = "cad-mesh-" + key
