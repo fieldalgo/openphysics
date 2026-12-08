@@ -155,4 +155,7 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
   machines and thread counts give results that differ in the last digits. macOS and Windows were not
   measured.
 
+On a P1 mesh without interfaces, the materials and loads may be JAX or PyTorch values, with derivatives
+([derivatives with JAX and PyTorch](differentiation.md#3d-linear-elasticity)).
+
 For a bond with finite normal and tangential stiffness, see [linear elastic interfaces](elastic_interface3d.md).

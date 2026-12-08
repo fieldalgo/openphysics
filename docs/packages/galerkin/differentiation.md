@@ -7,7 +7,8 @@
 Steady heat conduction (`galerkin.thermal.solve_steady_heat`), steady electric
 conduction (`galerkin.electric.solve_steady_electric`), transient heat conduction
 (`galerkin.transient_heat.solve_transient_heat`), elasticity
-(`galerkin.elasticity.solve_elasticity`), thermoelasticity
+(`galerkin.elasticity.solve_elasticity`), 3D linear elasticity
+(`galerkin.elasticity3d.solve_elasticity_3d`, [below](#3d-linear-elasticity)), thermoelasticity
 (`galerkin.thermoelasticity.solve_thermoelasticity`), waveguide modes
 (`galerkin.kernels.solve_modes`) and the PEC box cavity
 (`galerkin.cavity.solve_cavity_box`) accept JAX or PyTorch values
@@ -29,6 +30,7 @@ Install an array library with the matching extra, `pip install "galerkin[jax]"` 
 | `solve_transient_heat` | `thermal_conductivity` and `volumetric_heat_capacity` (scalars or region tables); `heat_source_density` (scalar, region table or a callback `(position, time)` returning live values); `prescribed_temperature` values (scalars or callbacks `(time)` returning live values); `initial_temperature` |
 | `solve_elasticity` | `youngs_modulus` and `poisson_ratio` (scalars or region tables); `prescribed_displacement` values; `body_force_density` and `traction` (constant vectors or callbacks returning live values) |
 | `solve_thermoelasticity` | as `solve_elasticity`, plus `stress_free_temperature` and `linear_expansion_coefficient` (scalar or region table); the temperature snapshot stays a NumPy record |
+| `solve_elasticity_3d` | on a P1 `Mesh3D` without interfaces: `youngs_modulus` and `poisson_ratio` (scalars or region tables); `prescribed_displacement` values; `body_force_density` and each `traction` vector (an array of three, or a sequence mixing numbers and live values) |
 | `solve_modes` | `eps_r` and `mu_r` (scalars or per-element arrays, real or complex) and `k0`; `n_eff`, `et` and `ez` are returned in that library. `n_target` only selects the modes and has no derivative; `coordinate_factors` must be NumPy |
 | `solve_cavity_box` | `box_size` (an array of three, or a sequence mixing numbers and live values); frequencies, eigenvalues, edge coefficients and centroid fields are returned in that library with derivatives, the residuals (a diagnostic of the NumPy solve) without. `target_frequency` only selects the modes |
 | `eval_edge_field` | `dofs` (real or complex), such as `et[i]` of `solve_modes`; the centroid field is returned in that library as float64 or complex128. The `EdgeSpace` is NumPy structure: its geometry and edge signs carry no derivative |
@@ -197,6 +199,48 @@ follow the same rule as the waveguide: NaN derivatives and a
 `DegenerateModeWarning`, also when `mode_count` cuts the pair. `result.mesh` and
 `result.space` hold the numbers of the solved geometry; node coordinates carry
 no derivative.
+
+## 3D linear elasticity
+
+`solve_elasticity_3d` on a P1 `Mesh3D` takes live values for the inputs of the
+table above. The ordinary NumPy solve runs first on their numbers and decides
+every number and every check: supports, rigid modes, the direct or iterative
+path of [its linear solve](elasticity3d.md#linear-solve). One more solve then
+attaches the derivative: the P1 stiffness K(μ, λ) per tetrahedron, with
+μ = E / (2(1 + ν)) and λ = Eν / ((1 + ν)(1 − 2ν)), and the loads (V/4 of the body
+force per node, a third of each face's traction force per node) are assembled in
+the inputs' library on the fixed mesh, and u = u0 + K⁻¹(f − K u0) is solved on the
+free components with the prescribed values live, by SciPy's sparse LU with its
+adjoint. u equals the NumPy displacement up to rounding. Strain, stress, applied,
+reaction and residual forces follow from u in the same library.
+
+That correction always factors the whole operator, also when the NumPy solve
+iterates, so its cost grows like a 3D sparse LU's. Time and peak memory of a
+gradient of the mean x displacement with respect to E and the traction on a unit
+cube held by three symmetry planes (one process per run, one BLAS thread, Linux,
+15 GiB; peak memory of the whole process):
+
+| Nodes (unknowns) | NumPy solve | JAX gradient | PyTorch gradient |
+|---|---|---|---|
+| 1,331 (3,993) | 0.18 s, 402 MiB | 3.5 s, 696 MiB | 0.61 s, 501 MiB |
+| 9,261 (27,783) | 1.7 s, 649 MiB | 21 s, 2,459 MiB | 17 s, 1,956 MiB |
+| 24,389 (73,167) | 3.0 s, 1,144 MiB | 173 s, 8,117 MiB | 169 s, 6,962 MiB |
+| 35,937 (107,811) | 6.6 s, 1,533 MiB | 367 s, 13,215 MiB | 358 s, 11,450 MiB |
+| 50,653 (151,959) | 11 s, 2,029 MiB | out of memory | out of memory |
+| 103,823 (311,469) | 41 s, 3,832 MiB | out of memory | out of memory |
+
+On this machine the gradient stops between 36,000 and 51,000 nodes; the NumPy
+solve, which iterates there, does not. Larger models need more memory or a
+coarser mesh for the derivative.
+
+Quadratic meshes (`QuadraticMesh3D`), `bonded_interfaces`,
+`interface_normal_stiffness` and `interface_tangential_stiffness` keep refusing
+live values, as do `solve_thermoelasticity_3d` and `solve_structural_modes_3d`:
+`youngs_modulus` and `poisson_ratio` with "carries no derivative", the loads and
+prescribed values with "this computation runs on NumPy and would cut the
+derivative". JAX and PyTorch values in one call, and float32 values, are a
+`TypeError`. Mesh coordinates carry no derivative here ([shape derivatives](shape_derivative.md)
+cover 3D steady heat).
 
 ## Iterative solvers
 
@@ -369,6 +413,35 @@ PyTorch 2.14.1 CPU):
   alpha and E.
 - Central differences for E, nu, Dirichlet displacements, body-force and traction
   callbacks and constants, region tables, and for thermoelasticity Tref and alpha.
+
+`tests/galerkin/test_elasticity3d_derivatives.py` (2026-12-08, Linux, NumPy 2.5.4, SciPy 1.18.1,
+JAX 0.12.0.1, PyTorch 2.14.1 CPU; criteria registered before the implementation ran):
+
+- A bar 1 × 0.2 × 0.2 m (20 × 4 × 4 cells) held by three symmetry planes, so that
+  P1 is exact (the reduced system's 1-norm condition estimate is 6.1e3): under end
+  traction the end and lateral displacements, the reaction and their derivatives
+  with respect to E, ν and σ match δ = σL/E, −νσw/E and −σA to 1e-10 (measured
+  7e-15); under a prescribed end displacement d, R = EAd/L and its E and d
+  derivatives; under a body force, the reaction −bV and its derivatives. The
+  derivatives that are exactly zero stay within 1e-10 of their scale.
+- A two-region bar with nine live inputs (E and ν per region, three body-force
+  components, the end traction, a prescribed displacement), for a weighted
+  displacement sum and the total x reaction: Richardson differences within 1e-8
+  (measured 5.1e-11 and 3.6e-11); central-difference error orders 2.000 ± 0.001 for
+  E and ν on the weighted sum; the loads' differences within rounding at every step.
+  **Missed as registered:** the total x reaction does not depend on E or ν
+  (equilibrium makes it minus the total applied x force), so those four inputs leave
+  no order to measure; their errors are within rounding at every step.
+- Every field on JAX and PyTorch matches NumPy to 1e-12 (measured 1.4e-14).
+- The adjoint against the direct method (unit-term stiffness matrices and closed-form
+  ∂μ/∂E, ∂μ/∂ν, ∂λ/∂E, ∂λ/∂ν, the tangent system solved by SciPy): 1.8e-14 of the
+  largest entry. JAX against PyTorch: 8.6e-20 on the weighted sum. **Missed as
+  registered** on the total x reaction: its exactly-zero E and ν entries come out as
+  rounding (up to 2.2e-8 N per unit ν, 1.4e-15 of the reaction once scaled by ν),
+  2.5e-7 of the largest entry, which is in other units (m²); over the five load
+  entries they agree to 7.7e-32, and the input-scaled sensitivities to 6.3e-16.
+- At ν = 0.49 (report only) the traction bar's closed forms hold to 1e-12.
+- The refusals listed above keep their words.
 
 `tests/galerkin/test_mode_gradients.py` (2026-10-27, Linux, NumPy 2.5, JAX 0.12.0.1,
 PyTorch 2.14.1 CPU):
