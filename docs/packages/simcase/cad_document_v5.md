@@ -132,7 +132,9 @@ starting values; the constraints decide the shape.
   in constraints but not in profiles.
 
 **Profiles.** The non-construction curves must form closed loops: every endpoint is shared by exactly
-two curve ends, and a circle is a loop by itself (else `CAD_SKETCH_OPEN`). The loops must not cross
+two curve ends, and a circle is a loop by itself (else `CAD_SKETCH_OPEN`). Two curve ends share an
+endpoint when they name the same point, or points joined by kept `coincident` constraints (a snap
+onto a point writes one, see below); such a group of points is one vertex of the loop. The loops must not cross
 or touch. A loop inside another loop is a hole in it, and a loop inside a hole is a new region. The
 regions found this way are the sketch's profile. A feature uses every region of its sketch. A sketch
 with no curves holds only points; it is valid only for a hole.
@@ -248,8 +250,10 @@ pieces of a split face is left for a later version; `#` stays reserved for it.
 
 **Reply.** A protocol 4 reply of a model lists `bodies`, each `{"id", "measure", "face_table"}`. A
 `face_table` entry is the protocol 3 entry plus `surface` (`plane`, `cylinder`, `cone`, `sphere`,
-`torus` or `other`). Each sketch reports its diagnostics (section 5) under `sketches`. Solved sketch
-points keep the `points_mm` form of version 4, keyed by point ID, in the plane frame.
+`torus` or `other`). `sketches` is an object keyed by sketch ID; each value holds that sketch's
+diagnostics (section 5): `degrees_of_freedom`, `free`, `conflicting` and `redundant`. Solved sketch
+points keep the `points_mm` form of version 4: one object keyed by point ID (IDs are unique in the
+document), each point in its own sketch's plane frame.
 
 **Change records.** `changeRecord(before, after, {tables})` builds the version 4 section 6 change
 record for any edit, including the feature tree edits of section 9, from the protocol 4 face tables of
