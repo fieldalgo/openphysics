@@ -331,9 +331,9 @@ from `next_id`. Every refused step expects the document, the history and the sel
 
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
-| D1 | registered (D) | Drag the cylinder's end cap 10 → 15 | Only extrude2 depth changes; one entry. |
-| D2 | registered (D) | Drag a pocket floor 4 → 6 | Cut depth 6; 7,640 mm³. |
-| D3 | registered (D) | Drag a rectangle side to width 25 | 1,250 mm³ (version 4 drag). |
+| D1 | registered (B, C, D) | Drag the cylinder's end cap 10 → 15 | Only extrude2 depth changes; one entry. |
+| D2 | registered (A, B, C, D) | Drag a pocket floor 4 → 6 | Cut depth 6; 7,640 mm³. |
+| D3 | registered (A, D) | Drag a rectangle side to width 25 | 1,250 mm³ (version 4 drag). |
 | D4 | registered (D) | Drag the start cap, a cylinder side, a hole wall, a revolve cap, a torus, an arc side | Not draggable; Studio names the dimension. |
 | D5 | registered (D) | Esc during a drag | Nothing recorded. |
 
