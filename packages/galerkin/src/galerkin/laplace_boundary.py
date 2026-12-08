@@ -16,9 +16,6 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
 from . import _laplace_panels as kernel
-from ._laplace_ground_bands import (
-    RectangleBoundaryGroundBandsResult,  # noqa: F401  (result type of the band solvers)
-)
 
 
 @dataclass(frozen=True)
@@ -237,6 +234,37 @@ class RectangleBoundaryEdgesResult:
         kernel.freeze_edges(self)
 
 
+@dataclass(frozen=True)
+class RectangleBoundaryGroundBandsResult:
+    """A grounded-bottom edges result and its bottom split into bands along x.
+
+    ``edges`` is the edges result of the same solve, bit for bit. Band k spans
+    ``band_starts[k]``..``band_ends[k]`` (m), left to right, covering the bottom.
+    ``band_current_gram[k]`` is integral over the band of j_i*j_j dx (1/m) and
+    ``band_current_integrals[k]`` integral of j_i dx (dimensionless) for unit
+    integrated current on conductor i; the bands of conductor i sum to -1.
+    ``band_partition_error`` is the larger of the bands' Gram sum against the
+    whole bottom (entrywise, relative to sqrt(G_ii G_jj) of the whole bottom) and
+    their current sum (absolute); ``band_refinement_error`` the largest band
+    change between the Fourier/quadrature levels the solver already compares,
+    relative to the band's sqrt(G_ii G_jj).
+    """
+
+    edges: RectangleBoundaryEdgesResult
+    band_starts: np.ndarray
+    band_ends: np.ndarray
+    band_current_gram: np.ndarray
+    band_current_integrals: np.ndarray
+    band_partition_error: float
+    band_refinement_error: float
+
+    def __post_init__(self):
+        for name in ('band_starts', 'band_ends', 'band_current_gram', 'band_current_integrals'):
+            value = np.asarray(getattr(self, name), dtype=float)
+            frozen = np.frombuffer(value.tobytes(), dtype=float).reshape(value.shape)
+            object.__setattr__(self, name, frozen)
+
+
 def solve_grounded_rectangle_edges(polygons, *, width, height, panels_per_edge=32, ground_modes=512,
                                    interpolation_degree=10):
     """Add straight-edge currents to one :func:`solve_grounded_rectangle` solve.
@@ -333,7 +361,7 @@ def solve_grounded_rectangle_ground_bands(polygons, *, width, height, ground_bre
     of the whole bottom's sqrt(G_ii G_jj), currents within 1e-12), agree with the solver's
     coarse series (``ground_modes``, order 6) within 1e-10 of each band's own scale, and be
     symmetric and positive semidefinite (1e-10 of the trace). Failure raises ValueError.
-    Return ``_laplace_ground_bands.RectangleBoundaryGroundBandsResult``.
+    Return :class:`RectangleBoundaryGroundBandsResult`.
     """
     from ._laplace_ground_bands import constant
     return constant(polygons, width=width, height=height, ground_breaks=ground_breaks,
