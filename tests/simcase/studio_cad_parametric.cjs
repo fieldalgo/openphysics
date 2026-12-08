@@ -16,12 +16,13 @@ const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_parametric_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
 const STEPS=require('./cad_parametric_steps.cjs');
-let D,K,F,M,R,H,C;
+let D,K,F,M,R,H,C,V,X;
 test.before(async()=>{
  D=await import(STATIC+'workspace-cad-document.mjs');K=await import(STATIC+'workspace-cad-schema.mjs');
  F=await import(STATIC+'workspace-cad-features.mjs');M=await import(STATIC+'workspace-model3d-session.mjs');
  R=await import(STATIC+'workspace-cad-heat-record.mjs');
  H=await import(STATIC+'workspace-model3d.mjs');C=await import(STATIC+'workspace-cad-history.mjs');
+ V=await import(STATIC+'workspace-cad-selection.mjs');X=await import(STATIC+'workspace-cad-changes.mjs');
 });
 
 /** A corpus number ('4800 - 96*pi', '20 + 10/pi', '125/4*pi', 7) as a float. */
@@ -39,7 +40,7 @@ function value(text){
 }
 
 function replay(doc,plc=false){
- const job=spawnSync(WORKER,plc?['--plc']:[],{input:JSON.stringify(doc),encoding:'utf8',timeout:20000});
+ const job=spawnSync(WORKER,plc?['--plc']:[],{input:JSON.stringify(doc),encoding:'utf8',timeout:20000,maxBuffer:1<<28});
  assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
 }
 
@@ -93,7 +94,8 @@ function fixture(name){
 /** A document operation of a `refused` step or of the feature tree (workspace-cad-features.mjs). */
 function act(doc,action){
  switch(action.op){
-  case 'add_commands':return F.addCommands(doc,action.commands);
+  // workplanes first (a sketch of the action may lie on one), then the commands
+  case 'add_commands':return F.addCommands((action.workplanes??[]).reduce((d,w)=>F.addWorkplane(d,w).doc,doc),action.commands);
   case 'move_feature':return F.moveFeature(doc,action.feature,action.to);
   case 'delete_feature':return F.deleteFeature(doc,action.feature);
   case 'edit_feature':return F.editFeature(doc,action.feature,action.set);
@@ -103,6 +105,21 @@ function act(doc,action){
 
 /** A case's own steps that need no starting fixture. */
 const SPECIAL={
+ // V1 (track C): every CAD file of the stage 2 corpus, opened in the version 5 reader and saved as
+ // version 5, replays exactly as the file itself: the same measures, references, conditions and
+ // unresolved items (the version 4 save of stage 2 replays as the file, stage 2 case O8)
+ open_save_every_stage2_file(){
+  const stage2=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_face_tracking_cases.json'),'utf8'));
+  const files=[...Object.entries(stage2.fixtures).filter(([,d])=>d.format==='openphysics-cad'),
+   ...Object.entries(stage2.legacy_files).filter(([name])=>name!=='about')];
+  for(const [name,file] of files){
+   const saved=JSON.parse(M.writeModel3dSession(K.readCadDocument(structuredClone(file)))).document;
+   assert.equal(saved.version,K.CAD_DOCUMENT_VERSION,name);
+   const before=replay(file);assert.ok(before.ok,`${name}: ${before.refused}`);
+   assert.deepEqual(replay(saved),before,name);
+  }
+  assert.ok(files.length>=8,'the stage 2 corpus has its files');
+ },
  // V3: every version 5 fixture reads unchanged and saves the same text after reopening, twice
  save_reopen_every_v5_fixture(){
   let n=0;
@@ -138,10 +155,26 @@ const SPECIAL={
  },
 };
 
+/** Misplaced conditions counted by each case's check_conditions steps (Z1). */
+const MISPLACED=new Map();
+
+/** The document after `next` with the conditions of `doc` transferred through both replays. */
+function transfer(doc,next){
+ const before=replay({...doc,conditions:[]}),after=replay({...next,conditions:[]});
+ assert.ok(before.ok,before.refused);assert.ok(after.ok,`${after.code}: ${after.refused}`);
+ return X.transferRecorded(doc,before,next,after);
+}
+
 /** Steps on the current Studio functions (wired cases only). */
 function apply(doc,step,c,history){
  if(Object.hasOwn(SPECIAL,step.op)){SPECIAL[step.op](step);return doc;}
- if(STEPS.DOCUMENT_STEPS.has(step.op))return STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history},doc,step);
+ if(STEPS.DOCUMENT_STEPS.has(step.op)){
+  const next=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history},doc,step);
+  // Track C: a document step of a case with conditions carries them over by the change record of
+  // both replays (contract v5 section 9; workspace-cad-changes.mjs transferRecorded). Undo and Redo
+  // return a recorded state and carry nothing.
+  return step.op!=='undo_redo_last'&&doc?.conditions?.length?transfer(doc,next):next;
+ }
  switch(step.op){
   case 'draw_rectangle':return D.drawCadRectangle(doc,step.first,step.opposite);
   case 'extrude':return D.extrudeCad(doc,step.depth);
@@ -167,15 +200,35 @@ function apply(doc,step,c,history){
    const before=JSON.stringify(doc),history=new H.Model3dHistory(doc,undefined,C.OPEN_LABEL);
    const kept={text:history.text,length:history.length};
    let refusal=null;
-   try{history.record(act(JSON.parse(history.text),step.action));}catch(e){refusal=e;}
+   try{
+    const next=act(JSON.parse(history.text),step.action);
+    // A document the reader accepts goes to the worker, as Studio's edit does (transferThroughEdit
+    // replays it without conditions): only a document that replays is recorded (track C).
+    const r=replay({...next,conditions:[]});
+    if(r.ok)history.record(next);
+    else refusal={worker:true,code:r.code,path:r.path,params:r.params,message:r.refused};
+   }catch(e){refusal=e;}
    if(step.unchanged?.includes('history'))assert.deepEqual({text:history.text,length:history.length},kept,'the history is unchanged');
    if(step.unchanged?.includes('document'))assert.equal(JSON.stringify(doc),before);
    assert.ok(refusal,`${step.action.op} was not refused`);
-   assert.ok(refusal instanceof K.CadDocumentError,refusal.message);
+   assert.ok(refusal.worker||refusal instanceof K.CadDocumentError,refusal.message);
    assert.equal(refusal.code,step.code,refusal.message);
    if(step.path!==undefined)assert.equal(refusal.path,step.path);
    if(step.params!==undefined)assert.deepEqual(refusal.params,step.params);
    return doc;}
+  // Track C: conditions (contract v4 section 6 and v5 section 9).
+  case 'set_condition':return V.applyTemperature(doc,step.faces,step.kelvin);
+  case 'check_conditions':{
+   const got=(doc.conditions??[]).map(x=>({kelvin:x.kelvin,faces:x.faces,unresolved:x.unresolved}));
+   // a condition on a face the transfer rule does not give it: a face of `got` outside the
+   // expected faces of the condition with the same value
+   const misplaced=got.reduce((n,g)=>n+g.faces.filter(f=>!step.conditions.find(e=>e.kelvin===g.kelvin)?.faces.includes(f)).length,0);
+   MISPLACED.set(c.id,(MISPLACED.get(c.id)??0)+misplaced);
+   assert.equal(misplaced,step.misplaced??0,'misplaced conditions');
+   assert.deepEqual(got,step.conditions);
+   assert.ok(!JSON.stringify(doc).includes('"?'),'an unnamed successor reached the document');
+   return doc;}
+  case 'check_body_count':{const r=replay(doc);assert.ok(r.ok,r.refused);assert.equal(r.bodies.length,step.bodies);return doc;}
   case 'open':return K.readCadDocument(doc);
   case 'compare_document':assert.equal(JSON.stringify(doc),JSON.stringify(CORPUS.fixtures[step.with]));return doc;
   default:throw new Error('unknown wired op '+step.op);
