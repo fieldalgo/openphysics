@@ -47,6 +47,16 @@ ledger and never a free equation. The system is always solved for the rise above
 temperature per connected component (its first prescribed value, or the ambient of a convecting
 face), as the P1 solver does, so that a rise far smaller than the temperature keeps its digits
 and a body at one temperature is solved, not refused by the rounding of K T.
+
+The linear solve is direct at every size unless ``preconditioner`` is given. With "diagonal" or
+"amg" a system of more than ``_spd_solve.ITERATIVE_ABOVE`` (10,000) free dofs takes the P1 solver's
+iteration (``_spd_solve.iterate_dirichlet``, the same correction limit 1e-10); "amg" builds one
+smoothed-aggregation hierarchy on the P2 matrix with a constant near-null vector (``galerkin._amg``).
+A result that is not accepted, or that the residual or balance check refuses (a balance accepted
+only by the rounding floor included), is replaced by the direct solve, which decides; the retry
+with estimated regional references does the same. Measured on the harmonic field of the order test
+(12 x 12 x 12 Kuhn mesh, 12,167 free dofs, 2026-12-08): "amg" 61 iterations and "diagonal" 276,
+both with one correction and within 1.3e-15 of the exact solution (tests/galerkin/test_thermal3d_p2_iterate.py).
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -55,6 +65,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
+from . import _spd_solve
 from ._public import refuse_text
 from ._heat_balance import FloorOnlyAcceptance, balance_decision
 from ._tetra_materials import refuse_live_3d, region_property
@@ -72,6 +83,8 @@ _CHECK_FIRST = ("element_order=2 needs a mesh that passes Mesh3D.check() (every 
                 "outward, as from_mesher and box_mesh give); element_order=1 does not:")
 _RESIDUAL_TOLERANCE = 1e-10
 _BALANCE_TOLERANCE = 1e-10
+#: the iteration's correction limit, as the P1 solve (thermal3d._CORRECTION_LIMIT)
+_CORRECTION_LIMIT = 1e-10
 
 LOCAL_EDGES = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
 _FACE_EDGES = LOCAL_EDGES[:3]
@@ -323,7 +336,7 @@ class Tet10Heat:
 
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
-                      inward_heat_flux=None, convection=None) -> Tet10Heat:
+                      inward_heat_flux=None, convection=None, preconditioner=None) -> Tet10Heat:
     """Solve -div(k grad T) = Q with prescribed temperatures, inward flux and convection on the
     10-node space of ``mesh``.
 
@@ -335,7 +348,19 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     is not constant on a tag is given node by node, evaluated at ``QuadraticMesh3D(mesh).nodes``.
     Raises ValueError as the P1 solver does, in its words, and on a failed residual or heat-balance
     check. A mesh that fails ``Mesh3D.check`` is refused first, as that check's ``MeshCheckError``
-    with a first line that says the quadratic space needs it (the P1 solver does not run it)."""
+    with a first line that says the quadratic space needs it (the P1 solver does not run it).
+
+    ``preconditioner``: None (the default) keeps the direct solve at every size, as before the
+    keyword existed. "diagonal" or "amg" (PyAMG smoothed aggregation, the optional extra
+    ``galerkin[amg]``) solves a system of more than 10,000 free dofs by the P1 solver's iteration
+    (``galerkin._spd_solve``: conjugate gradients accepted by a correction of at most 1e-10 of the
+    largest unknown); a result that is not accepted, or that the residual or balance check refuses,
+    goes to the direct solve, which decides."""
+    if not (preconditioner is None or (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg"))):
+        raise ValueError('preconditioner must be None, "diagonal" or "amg"')
+    if preconditioner == "amg":
+        from . import _amg
+        _amg.require()
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
@@ -404,6 +429,24 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
             rhs = rhs - cross - straddle
         if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
             raise ValueError("assembled heat system exceeds floating-point range")
+        def finish(increment, final):
+            return _finish(increment, final, stiffness, rhs, dof_offsets, robin, outward, ambient, straddle,
+                           cross_scale)
+
+        if preconditioner is not None and len(free) > _spd_solve.ITERATIVE_ABOVE:
+            # Above _spd_solve.ITERATIVE_ABOVE free dofs, when asked for: the P1 rule (thermal3d) -- conjugate
+            # gradients with the chosen preconditioner, accepted by a correction; a result that is not
+            # accepted, or that a check below refuses, goes to the direct solve, which decides. An iterated
+            # balance that only the rounding floor accepts is not final (galerkin._heat_balance).
+            accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, dict(zip(fixed.tolist(),
+                                                                             (values - dof_offsets[fixed]).tolist())),
+                                                    correction_limit=_CORRECTION_LIMIT, preconditioner=preconditioner)
+            if accepted is not None:
+                try:
+                    return finish(accepted, False)
+                except ValueError:
+                    pass
+            solved.clear()
         try:
             # for the rise above each region's reference, with or without natural faces (the linear
             # solver's rule): K annihilates constants, so the shift is exact, and K T at T ~ 300 K, whose
@@ -411,6 +454,9 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
             increment = _solve_dirichlet(stiffness, rhs, {tuple(fixed.tolist()): values - dof_offsets[fixed]})
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned constrained heat system") from exc
+        return finish(increment, final)
+
+    def _finish(increment, final, stiffness, rhs, dof_offsets, robin, outward, ambient, straddle, cross_scale):
         temperature = increment + dof_offsets
         temperature[fixed] = values
         residual = stiffness @ increment - rhs
