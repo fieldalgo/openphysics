@@ -216,7 +216,7 @@ function apply(doc,step,c,history){
  }
   // V5 (track D): the stored lengths and angles of a version 5 document, by the contract's list
   // (cad_document_v5.md section 3), each as [pointer, value]; independent of changeCadUnit
- if(['expect_unit_scaled','expect_round_trip','unit_change_case'].includes(step.op))return unitStep(doc,step,c,history);
+ if(['expect_unit_scaled','expect_round_trip','expect_replay_round_trip','unit_change_case'].includes(step.op))return unitStep(doc,step,c,history);
  // expect_command_ids: the IDs of the commands, in order (a deleted feature takes its sketch along)
  if(step.op==='expect_command_ids'){assert.deepEqual(doc.commands.map(x=>x.id),step.ids);return doc;}
  // undo_redo_all (track D): every step before it was one history entry; Undo walks back through every
@@ -533,9 +533,33 @@ function checkRoundTrip(doc,reference){
  assert.deepEqual(a.angles,b.angles);
 }
 
+/**
+ * The replayed geometry of two documents compared within unit_change_rel·max(1, |x|) (as stage 2's N2):
+ * total and per-body volume, and every face's area and centroid matched by reference.
+ */
+function sameReplay(a,b,what){
+ const ra=replay(a),rb=replay(b),rel=CORPUS.tolerances.unit_change_rel;
+ assert.ok(ra.ok&&rb.ok,`${what}: both replay`);
+ const close=(x,y,label)=>assert.ok(Math.abs(x-y)<=rel*Math.max(1,Math.abs(y)),`${what} ${label}: ${x} vs ${y} (rel ${Math.abs(x-y)/Math.max(1,Math.abs(y))})`);
+ const vol=r=>r.bodies.reduce((v,x)=>v+x.measure.volume,0);
+ close(vol(ra),vol(rb),'volume');
+ assert.deepEqual(ra.bodies.map(x=>x.id),rb.bodies.map(x=>x.id),`${what} bodies`);
+ ra.bodies.forEach((x,i)=>close(x.measure.volume,rb.bodies[i].measure.volume,`${x.id} volume`));
+ const faces=r=>new Map(r.bodies.flatMap(x=>x.face_table).map(f=>[f.reference,f]));
+ const fa=faces(ra),fb=faces(rb);
+ assert.ok(![...fb.keys()].includes(null)&&![...fb.keys()].includes(undefined),`${what}: every face has a reference`);
+ assert.deepEqual([...fa.keys()].sort(),[...fb.keys()].sort(),`${what} face references`);
+ for(const [ref,f] of fb){
+  const g=fa.get(ref);close(g.area_mm2,f.area_mm2,`${ref} area`);
+  f.centroid_mm.forEach((v,i)=>close(g.centroid_mm[i],v,`${ref} centroid ${'xyz'[i]}`));
+ }
+ return fb.size;
+}
+
 function unitStep(doc,step,c,history){
  if(step.op==='expect_unit_scaled'){checkScaled(JSON.parse(history.items[history.at-1]),doc);return doc;}
  if(step.op==='expect_round_trip'){checkRoundTrip(doc,CORPUS.fixtures[step.with]);return doc;}
+ if(step.op==='expect_replay_round_trip'){sameReplay(doc,CORPUS.fixtures[step.with],step.with);return doc;}
  // unit_change_case: the same checks on another fixture: its geometry, each unit change one undo step
  // scaling every length exactly, the round trip within unit_change_rel and the geometry again
  const start=fixture(step.fixture),h=new H.Model3dHistory(start,undefined,C.OPEN_LABEL);
@@ -547,7 +571,7 @@ function unitStep(doc,step,c,history){
   assert.equal(JSON.stringify(h.undo()),JSON.stringify(d));assert.equal(JSON.stringify(h.redo()),JSON.stringify(next));
   d=next;
  }
- checkRoundTrip(d,start);checkGeometry(d,step.geometry);
+ checkRoundTrip(d,start);sameReplay(d,start,step.fixture);checkGeometry(d,step.geometry);
  return doc;
 }
 

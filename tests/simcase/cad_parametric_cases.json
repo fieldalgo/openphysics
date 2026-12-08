@@ -6156,6 +6156,7 @@
     {"op": "expect_unit_scaled"},
     {"op": "undo_redo_last"},
     {"op": "expect_round_trip", "with": "sector_on_cap"},
+    {"op": "expect_replay_round_trip", "with": "sector_on_cap"},
     {"op": "check", "geometry": "sector_cap_a"},
     {"op": "unit_change_case", "fixture": "plate_hole", "geometry": "hole_a", "units": ["in", "mm"]},
     {"op": "unit_change_case", "fixture": "slot", "geometry": "slot_a", "units": ["in", "mm"]},
