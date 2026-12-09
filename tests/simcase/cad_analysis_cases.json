@@ -5070,7 +5070,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A8]",
    "title": "A revolved half annulus meshes as a spherical shell",
    "start": "shell",
    "steps": [
@@ -5099,7 +5100,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A9]",
    "title": "A box with a closed cavity meshes the solid only",
    "start": "cavity_box",
    "steps": [
@@ -5176,7 +5178,8 @@
     2,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A10]",
    "title": "A closed cavity enclosed by two bonded bodies meshes the solid only and carries the series field exactly",
    "start": "split_cavity",
    "steps": [
@@ -5787,7 +5790,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[H4]",
    "title": "Spherical shell: Q = 4πkΔT/(1/r1 − 1/r2)",
    "start": "shell",
    "steps": [
