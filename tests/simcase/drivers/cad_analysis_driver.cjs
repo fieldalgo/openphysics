@@ -10,6 +10,8 @@
 //   save_reopen     {doc}                     the document written to a session file and read back
 //   run_status      {record, doc, settings}   runStatus: whether a result is current (section 9 History)
 //   heat_record     {record}                  isCadHeatRecord: Studio's record reader accepts it
+//   open_session    {doc, runs}               a session file with these runs written and read back by
+//                                             Studio: {document, runs} as Studio opened them
 // OPENPHYSICS_STUDIO_STATIC names the Studio static folder to import from, so the installed-package
 // run uses the installed wheel's modules. It lives outside tests/simcase/*.cjs: a command, not a test.
 const path=require('node:path'),fs=require('node:fs');
@@ -35,6 +37,10 @@ const KEYS={set_material:['body','thermal_conductivity','code'],set_source:['bod
     const M=await import(STATIC+'workspace-model3d-session.mjs');
     return out({doc:M.readModel3dSession(JSON.parse(M.writeModel3dSession(input.doc))).document});}
    case 'run_status':{const R=await import(STATIC+'workspace-cad-materials.mjs');return out(R.runStatus(input.record,input.doc,input.settings));}
+   case 'open_session':{
+    const M=await import(STATIC+'workspace-model3d-session.mjs');
+    const opened=M.readModel3dSession(JSON.parse(M.writeModel3dSession(input.doc,null,input.runs)));
+    return out({document:opened.document,runs:opened.runs});}
    case 'heat_record':{const R=await import(STATIC+'workspace-cad-heat-record.mjs');return out(R.isCadHeatRecord(input.record));}
    case 'step':return out({doc:await step(S,P,input.doc,input.step)});
   }
