@@ -35,8 +35,8 @@ from scipy.constants import mu_0
 from scipy.sparse.linalg import splu
 
 from . import _electrostatics_p2 as _p2
+from . import _magnetostatics_common as _common
 from . import assembly as _assembly
-from . import magnetostatics as _magnetostatics
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
@@ -142,13 +142,13 @@ class _Problem:
                  curved_edges=None):
         if not isinstance(mesh, Mesh):
             raise ValueError("mesh must be a galerkin.mesh.Mesh")
-        space = _magnetostatics._space(mesh, element_order, curved_edges)
+        space = _common.field_space(mesh, element_order, curved_edges)
         p, t, area, _boundary, components, node_component = triangle_geometry(mesh)
         self.mesh, self.t, self.area, self.space = mesh, t, area, space
         n_nodes, n_tri = len(p), len(t)
         if not isinstance(conductors, Mapping) or not conductors:
             raise ValueError("conductors must map conductor names to region names or element ids")
-        sets = _magnetostatics._conductor_sets(mesh, conductors, with_current=False)
+        sets = _common.conductor_sets(mesh, conductors, with_current=False)
         self.names = list(sets)
         n_c = len(self.names)
         labels = np.full(n_tri, -1)
@@ -161,7 +161,7 @@ class _Problem:
             owner[nodes] = k
         self.labels = labels
 
-        self.mu_r = _magnetostatics._relative_permeability(mesh, permeability)
+        self.mu_r = _common.relative_permeability(mesh, permeability)
         metal = labels >= 0
         if isinstance(conductivity, Mapping):
             sigma = np.asarray(region_property(mesh, conductivity, "electrical_conductivity"), dtype=float)
@@ -178,7 +178,7 @@ class _Problem:
             sigma = np.where(metal, float(value), 0.0)
         self.sigma = sigma
 
-        held = _magnetostatics._prescribed(mesh, walls, False, space)
+        held = _common.prescribed_potential(mesh, walls, False, space)
         if any(v != 0 for v in held.values()):
             raise ValueError("prescribed_magnetic_vector_potential takes flux walls only: every value must be 0")
         if held and ground is not None:
@@ -232,13 +232,13 @@ class _Problem:
         free[self.fixed] = False
         self.free = np.flatnonzero(free)
         bary, weights = triangle_product_rule()
-        phi = _p2._basis(bary)                                                        # (Q, 6)
+        phi = _p2.basis(bary)                                                        # (Q, 6)
         if space.geometry is None:
-            grad, area, _, _, _ = _p2._geometry(mesh)
-            g = _p2._basis_gradients(grad, bary)                                      # (T, Q, 6, 2)
+            grad, area, _, _, _ = _p2.affine_geometry(mesh)
+            g = _p2.basis_gradients(grad, bary)                                      # (T, Q, 6, 2)
             w = weights[None, :]*area[:, None]
         else:
-            _, g, det = _p2._iso(space.geometry, bary)
+            _, g, det = _p2.iso_geometry(space.geometry, bary)
             w = weights[None, :]*det/2
         self.weights, self.basis, self.basis_gradients = w, phi, g
         cells = space.cells
