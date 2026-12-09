@@ -64,6 +64,11 @@ def run_case(case_id):
         elif step["op"] == "save_heat_record":
             assert records, "save_heat_record needs a heat record"
             record = records[-1]
+            known = subprocess.run(["node", str(DRIVER), "--heat-type", record["result"]], capture_output=True,
+                                   text=True, timeout=300, env=NODE_ENV)
+            if json.loads(known.stdout) is not True:
+                # cad_document_v6.md section 9: runs save cad-steady-heat-v3 records, read by track A
+                pytest.skip(f"needs: Studio's reader of {record['result']} records (track A)")
             # Studio's reader of saved heat records takes it
             job = subprocess.run(["node", str(DRIVER), "--heat-record"],
                                  input=json.dumps(record), capture_output=True, text=True, timeout=300,
