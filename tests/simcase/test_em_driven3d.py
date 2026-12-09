@@ -62,6 +62,7 @@ def test_element_order_defaults_to_one():
     ({"ports": ["a", "a"]}, "E-CONTRACT", "physics.em1.ports[1]", "listed twice"),
     ({"element_order": 3}, "E-VALUE-FORM", "physics.em1.element_order", "not one of 1, 2"),
     ({"driven_port": "a"}, "E-KEY-UNKNOWN", "physics.em1.driven_port", ""),
+    ({"ports": ["a", "b c"]}, "E-CONTRACT", "physics.em1.ports[1]", "VTU array"),
 ])
 def test_document_refusals(physics, code, path, words):
     got = refusal(toy(physics))
@@ -93,3 +94,48 @@ def test_a_flat_geometry_block_is_refused():
     data["mesh"] = {"subdivision_count": [2, 2, 2]}
     with pytest.raises(DocumentError):
         Document.from_dict(data).validate()
+
+
+# ---------------------------------------------------------------- export layouts, on toy arrays (no solve)
+
+def test_the_scattering_layout_round_trips(tmp_path):
+    from simcase import em_driven3d as ed
+    ports = ["a", "b"]
+    s = [[complex(-0.0210, 0.00186), complex(0.7380, -0.6413)], [complex(0.7380, -0.6413), complex(1e-300, -0.0)]]
+    json_path, csv_path = ed.write_scattering(tmp_path, ports, [7e9], [s], 2)
+    got_ports, frequencies, matrices, order = ed.read_scattering_json(json_path)
+    assert (got_ports, frequencies, order) == (ports, [7e9], 2)
+    assert matrices[0].tolist() == s
+    frequencies, matrices = ed.read_scattering_csv(csv_path, ports)
+    assert frequencies == [7e9] and matrices[0].tolist() == s
+    header = csv_path.read_text(encoding="utf-8").splitlines()[0]
+    assert header == "frequency_hz,port_out,port_in,magnitude,phase_degrees,re,im"
+    record = __import__("json").loads(json_path.read_text(encoding="utf-8"))
+    assert record["layout"] == "em-driven3d-s-v1" and record["time_convention"] == "exp(-i omega t)"
+
+
+def test_the_scattering_layout_refuses_a_misshaped_matrix(tmp_path):
+    from simcase import em_driven3d as ed
+    with pytest.raises(ValueError):
+        ed.write_scattering(tmp_path, ["a", "b"], [7e9], [[[1, 0]]], 1)
+
+
+def test_the_centroid_layout_exports_real_and_imaginary_parts(tmp_path):
+    import numpy as np
+    pytest.importorskip("meshio")
+    from simcase import export
+    nodes = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)
+    field = np.array([[[1 + 2j, 3 - 4j, 0.5j]], [[-1, 0, 2 + 0.25j]]])
+    path = tmp_path / "fields.npz"
+    np.savez_compressed(path, node_coordinates=nodes, tetrahedra=np.array([[0, 1, 2, 3]]), electric_field=field,
+                        ports=np.array(["a", "b"]), element_order=np.int64(2),
+                        field_layout=np.array("em-driven3d-centroid-v1"))
+    out = export.export_fields(path, tmp_path / "e.vtu")
+    meta = export.read_field_data(out)
+    assert meta["units"] == {"E_re_a": "V/m", "E_im_a": "V/m", "E_re_b": "V/m", "E_im_b": "V/m"}
+    assert meta["conventions"]["time_convention"] == "exp(-i omega t)"
+    assert meta["conventions"]["element_order"] == 2 and meta["conventions"]["ports"] == ["a", "b"]
+    mesh = __import__("meshio").read(out)
+    assert np.array_equal(mesh.cell_data["E_re_a"][0], field[0].real)
+    assert np.array_equal(mesh.cell_data["E_im_b"][0], field[1].imag)
+    assert export.SUPPORTED_LAYOUTS[-1] == "em-driven3d-centroid-v1"
