@@ -207,9 +207,14 @@ def test_a_version_1_to_4_run_needs_the_worker_upgrade(plc, monkeypatch):
     plc.solid = single_box()
     v4 = dict(format="openphysics-cad", version=4, name="Part", unit="mm", next_id=6, workplanes=[], commands=[],
               conditions=[cond(1, "fixed_temperature", ["A/box/bottom"], kelvin=300)])
-    if hasattr(cad_mesh.cad_replay, "upgrade"):
-        pytest.skip("needs: the worker upgrade's own cases (track A) cover the upgraded bytes")
-    assert run(v4, conductivity=10)["code"] == "CAD_WORKER"
+    if not hasattr(cad_mesh.cad_replay, "upgrade"):
+        assert run(v4, conductivity=10)["code"] == "CAD_WORKER"
+        return
+    # with the upgrade: the run embeds the upgraded version 6 document with the run material
+    document = run(v4, conductivity=10)["record"]["document"]
+    assert document["version"] == 6 and document["next_id"] == 7
+    assert document["materials"] == [{"id": "mat6", "name": "Material", "thermal_conductivity": 10}]
+    assert document["bodies"] == [{"body": "A", "material": "mat6"}]
 
 
 def test_one_face_takes_one_value_of_each_category(plc):
