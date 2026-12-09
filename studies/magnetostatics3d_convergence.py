@@ -155,33 +155,46 @@ def t4(sizes, radius=0.3, half=0.6, mur=4.0):
             "L2_orders": orders(h, [r["L2_B_relative_error"] for r in rows])}
 
 
+def t5_row(half, s, L_ref, M_ref, major=0.5, minor=0.05, dz=0.2, near=0.04, far=0.4):
+    """One T5 mesh: both rings, their 2x2 matrix, errors and checks."""
+    t0 = time.time()
+    mesh = rings_mesh(major, minor, half, near * s, far * s, dz)
+    h, _ = mesh_size(mesh)
+    J = [conduction_current_density(mesh, name, current=1.0, cut_faces=ring_cut_faces(mesh, name))[0]
+         for name in ("ring1", "ring2")]
+    try:
+        link, energy, res = inductance_matrix_3d(mesh, current_densities=J, currents=[1.0, 1.0],
+                                                 flux_walls=["box"])
+    except ValueError as err:                 # a refused load is recorded with its residual
+        row = {"half_width": half, "scale": s, "near": near * s, "far": far * s, "h": h,
+               "tets": mesh.num_tets, "refused": str(err), "seconds": time.time() - t0, "peak_mb": peak_mb()}
+        print("T5", row, flush=True)
+        return row
+    ev = np.linalg.eigvalsh(0.5 * (link + link.T))
+    row = {"half_width": half, "scale": s, "near": near * s, "far": far * s, "h": h,
+           "tets": mesh.num_tets, "unknowns": len(res.gauge.cotree_edges),
+           "L11": link[0, 0], "L22": link[1, 1], "M": link[0, 1],
+           "L11_error": link[0, 0] / L_ref - 1, "L22_error": link[1, 1] / L_ref - 1, "M_error": link[0, 1] / M_ref - 1,
+           "symmetry": abs(link[0, 1] - link[1, 0]) / np.abs(link).max(),
+           "energy_vs_linkage": float(np.abs(energy - link).max() / np.abs(link).max()),
+           "min_eigenvalue_ratio": float(ev.min() / ev.max()), "compatibility": res.compatibility,
+           "seconds": time.time() - t0, "peak_mb": peak_mb()}
+    print("T5", row, flush=True)
+    return row
+
+
 def t5(boxes, scales, major=0.5, minor=0.05, dz=0.2, near=0.04, far=0.4, box_for_h=2.0, scale_for_box=0.625):
     L_ref = torus_self_inductance(major, minor)
     M_ref = torus_mutual_inductance(major, minor, dz)
 
     def run(half, s):
-        t0 = time.time()
-        mesh = rings_mesh(major, minor, half, near * s, far * s, dz)
-        h, _ = mesh_size(mesh)
-        J = [conduction_current_density(mesh, name, current=1.0, cut_faces=ring_cut_faces(mesh, name))[0]
-             for name in ("ring1", "ring2")]
-        link, energy, res = inductance_matrix_3d(mesh, current_densities=J, currents=[1.0, 1.0],
-                                                 flux_walls=["box"])
-        ev = np.linalg.eigvalsh(0.5 * (link + link.T))
-        row = {"half_width": half, "scale": s, "near": near * s, "far": far * s, "h": h,
-               "tets": mesh.num_tets, "unknowns": len(res.gauge.cotree_edges),
-               "L11": link[0, 0], "L22": link[1, 1], "M": link[0, 1],
-               "L11_error": link[0, 0] / L_ref - 1, "L22_error": link[1, 1] / L_ref - 1, "M_error": link[0, 1] / M_ref - 1,
-               "symmetry": abs(link[0, 1] - link[1, 0]) / np.abs(link).max(),
-               "energy_vs_linkage": float(np.abs(energy - link).max() / np.abs(link).max()),
-               "min_eigenvalue_ratio": float(ev.min() / ev.max()), "compatibility": res.compatibility,
-               "seconds": time.time() - t0, "peak_mb": peak_mb()}
-        print("T5", row, flush=True)
-        return row
+        return t5_row(half, s, L_ref, M_ref, major, minor, dz, near, far)
 
-    box_rows = [run(half, scale_for_box) for half in boxes]
-    h_rows = [run(box_for_h, s) for s in scales]
-    out = {"L_reference": L_ref, "M_reference": M_ref, "box_rows": box_rows, "h_rows": h_rows}
+    box_rows = [r for r in (run(half, scale_for_box) for half in boxes) if "refused" not in r]
+    all_h = [run(box_for_h, s) for s in scales]
+    h_rows = [r for r in all_h if "refused" not in r]
+    out = {"L_reference": L_ref, "M_reference": M_ref, "box_rows": box_rows, "h_rows": h_rows,
+           "refused_rows": [r for r in all_h if "refused" in r]}
     # truncation: e(L) = e_inf + c L^-3 through the two largest boxes
     for key in ("L11_error", "M_error"):
         (l1, e1), (l2, e2) = [(r["half_width"], r[key]) for r in box_rows[-2:]]
