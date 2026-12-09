@@ -89,3 +89,76 @@ def test_registered_mesh_finest():
 
 def test_levels_cover_the_registration():
     assert sorted({m for ms in LEVELS.values() for m in ms}) == sorted(MESHES)
+
+
+# ---------------------------------------------------------------- the kind's unknown-count limit (E-MESH-COUNT)
+# The exact free unknowns of the registered levels (order 1 at m = 2, 4, 8 and order 2 at m = 1, 2, 4 are the
+# registered ones; the others are counted for the record), from the mesh alone, before any assembly.
+FREE_UNKNOWNS = {1: {1: 57, 2: 555, 4: 3545, 8: 24772}, 2: {1: 438, 2: 3404, 4: 20822, 8: 140750}}
+
+
+def driven(m, element_order):
+    return guide({"type": "em.driven3d", "frequency": "10 GHz", "ports": ["port_in", "port_out"],
+                  "element_order": element_order}, m)
+
+
+def driven_mesh(m, element_order):
+    from simcase import Document, em_driven3d
+    from simcase import thermal3d as t3
+    doc = Document.from_dict(driven(m, element_order))
+    doc.validate()
+    mesh, _route, built = t3.build(doc)
+    return em_driven3d.solver_call(doc, mesh, built)
+
+
+@pytest.mark.parametrize("element_order", [1, 2])
+@pytest.mark.parametrize("m", [1, 2, 4])
+def test_free_unknowns_of_the_registered_levels(m, element_order):
+    from simcase import em_driven3d
+    mesh, kwargs, _tags = driven_mesh(m, element_order)
+    assert em_driven3d.check_size(mesh, kwargs) == FREE_UNKNOWNS[element_order][m]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("element_order", [1, 2])
+def test_free_unknowns_of_the_finest_level(element_order):
+    from simcase import em_driven3d
+    mesh, kwargs, _tags = driven_mesh(8, element_order)
+    count = em_driven3d.free_unknowns(mesh, kwargs["port_faces"], element_order)
+    assert count == FREE_UNKNOWNS[element_order][8]
+    assert (count <= em_driven3d.MAXIMUM_UNKNOWNS[element_order]) == (element_order == 1)
+
+
+@pytest.mark.parametrize("element_order", [1, 2])
+@pytest.mark.parametrize("m", [1, 2])
+def test_free_unknowns_equal_the_solver_free_block(m, element_order):
+    from galerkin import maxwell3d
+    from simcase import em_driven3d
+    mesh, kwargs, _tags = driven_mesh(m, element_order)
+    free = maxwell3d._setup(mesh, kwargs["frequency"], kwargs["relative_permittivity"], kwargs["port_faces"],
+                            kwargs["absorbing_faces"], element_order)[6]
+    assert em_driven3d.free_unknowns(mesh, kwargs["port_faces"], element_order) == len(free)
+
+
+@pytest.mark.parametrize("element_order", [1, 2])
+def test_a_mesh_over_the_limit_is_refused_before_the_solve(monkeypatch, element_order):
+    """Toy limits one below and at the m = 1 count: over it the document is refused by name and the solver is
+    never called; at it the check passes and the solver is reached."""
+    from galerkin import maxwell3d
+    from simcase import Document, DocumentError, em_driven3d
+
+    class Reached(Exception):
+        pass
+
+    def solver(*args, **kwargs):
+        raise Reached
+    monkeypatch.setattr(maxwell3d, "scattering_matrix_3d", solver)
+    count = FREE_UNKNOWNS[element_order][1]
+    monkeypatch.setitem(em_driven3d.MAXIMUM_UNKNOWNS, element_order, count - 1)
+    with pytest.raises(DocumentError) as err:
+        em_driven3d.run(Document.from_dict(driven(1, element_order)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-MESH-COUNT", "mesh.element_size")
+    assert f"{count:,} free unknowns at element_order {element_order}" in str(err.value)
+    monkeypatch.setitem(em_driven3d.MAXIMUM_UNKNOWNS, element_order, count)
+    with pytest.raises(Reached):
+        em_driven3d.run(Document.from_dict(driven(1, element_order)), verbose=False)
