@@ -258,6 +258,7 @@ const labels = new Map(Object.entries({
   'A 3D computation is running. Try again when it finishes.': '다른 3D 계산이 진행 중입니다. 끝난 뒤 다시 시도하세요.',
   'Steady heat exceeded its time limit.': '정상 열해석이 제한 시간을 넘었습니다.',
   'The steady heat worker did not finish.': '정상 열해석 작업이 끝나지 않았습니다.',
+  'The steady heat solve failed its heat balance check.': '정상 열해석 해가 열수지 검사를 통과하지 못했습니다.',
   'Provide a positive target size in mm.': '목표 요소 크기는 0보다 큰 값(mm)으로 입력하세요.',
   'Provide a curve tolerance in mm that is positive and at most the target size.': '곡선 허용오차(mm)는 0보다 크고 목표 요소 크기 이하인 값으로 입력하세요.',
   'Install meshloom with its compiled kernel to generate a mesh.': '메시를 생성하려면 컴파일된 커널이 포함된 meshloom을 설치하세요.',
