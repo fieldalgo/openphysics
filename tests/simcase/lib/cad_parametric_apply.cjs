@@ -122,33 +122,54 @@ function meshes(doc,step){
  if(step.face)assert.equal(r.params.face,step.face,r.refused);
 }
 
-/** A PLC version 2 (contract v6 section 8) against measure `name` of a model whose bodies do not
- * touch: the facets tagged with a face's reference add up to its exact area, those of faces without
- * a reference (tags `?<body>/<n>`) to theirs together, and each body's facets enclose its exact
- * volume (divergence theorem over the facets' area vectors). A facet's area vector is the sum of its
- * loops' Newell vectors, so a hole, traversed the other way, subtracts. Planar tolerances only. */
+/** A PLC version 2 (contract v6 section 8) against measure `name`. Every body's facets are closed
+ * (each segment used twice, a contact facet counting for both bodies), each body's facets enclose
+ * its exact volume (divergence theorem over the facets' area vectors, a hole traversed the other
+ * way subtracting, a contact facet counted against its second body), and the tags are the measure's
+ * faces (`?<body>/<n>` for those without a reference) that a contact does not cover wholly, plus
+ * the contact tags. Planar models: each
+ * face's facets add up to its exact area and the volume holds at the corpus's planar tolerances
+ * (1e-9 relative), with a contact covering one face pair adding its area back. A model with curved
+ * faces: their triangles are locked and listed in `curved` with a positive deviation, and the
+ * volume holds within 2 x deviation x area of each body's curved facets; the chords of curved
+ * edges change the areas of the faces they bound, so areas are not compared there. */
 function checkPlc(r,name){
  const expected=CORPUS.measures[name],{plc}=r;
  assert.equal(plc.version,2,`${name}: PLC version`);
- assert.deepEqual(r.contacts,[],`${name}: the bodies touch nowhere`);
  assert.equal(plc.regions.length,r.bodies.length,`${name}: one region per body`);
- const V=plc.vertices_mm,area=new Map(),volume=new Map(),add=(m,k,v)=>m.set(k,(m.get(k)??0)+v);
+ const V=plc.vertices_mm,add=(m,k,v)=>m.set(k,(m.get(k)??0)+v);
+ const owners=t=>t.startsWith('~')?t.slice(1).split('|'):[t.replace(/^\?/,'').split('/')[0]];
+ const deviation=new Map(plc.curved.map(c=>[c.tag,c.deviation_mm]));
+ for(const i of plc.locked)assert.ok(deviation.get(plc.tags[i])>0,`${name}: locked ${plc.tags[i]} has a deviation`);
+ const area=new Map(),volume=new Map(),slack=new Map(),uses=new Map();
  plc.facets.forEach((loops,i)=>{
   const A=[0,0,0];
-  for(const loop of loops)loop.forEach((v,j)=>{const p=V[v],q=V[loop[(j+1)%loop.length]];
-   A[0]+=(p[1]*q[2]-p[2]*q[1])/2;A[1]+=(p[2]*q[0]-p[0]*q[2])/2;A[2]+=(p[0]*q[1]-p[1]*q[0])/2;});
-  const tag=plc.tags[i];
-  add(area,tag.startsWith('?')?'?':tag,Math.hypot(...A));
-  const p=V[loops[0][0]];add(volume,tag.replace(/^\?/,'').split('/')[0],(p[0]*A[0]+p[1]*A[1]+p[2]*A[2])/3);
+  for(const loop of loops)loop.forEach((v,j)=>{const w=loop[(j+1)%loop.length],p=V[v],q=V[w];
+   A[0]+=(p[1]*q[2]-p[2]*q[1])/2;A[1]+=(p[2]*q[0]-p[0]*q[2])/2;A[2]+=(p[0]*q[1]-p[1]*q[0])/2;
+   for(const b of owners(plc.tags[i]))add(uses,`${b}:${Math.min(v,w)},${Math.max(v,w)}`,1);});
+  const tag=plc.tags[i],p=V[loops[0][0]],flux=(p[0]*A[0]+p[1]*A[1]+p[2]*A[2])/3,a=Math.hypot(...A);
+  add(area,tag.startsWith('?')?'?':tag,a);
+  owners(tag).forEach((b,k)=>{add(volume,b,k===0?flux:-flux);add(slack,b,2*(deviation.get(tag)??0)*a);});
  });
+ const open=[...uses].filter(([,n])=>n!==2).map(([k])=>k);
+ assert.deepEqual(open,[],`${name}: segments not used by exactly two facets of their body`);
+ const contacts=new Map(r.contacts.map(c=>[c.tag,c]));
+ // a face that a contact covers wholly (exposed_area_mm2 0) has no facet of its own
+ const covered=new Set(r.bodies.flatMap(b=>b.face_table.filter(f=>f.exposed_area_mm2===0).map(f=>f.reference)));
  const want=new Map();
- for(const [label,f] of Object.entries(expected.faces))add(want,label.startsWith('?')?'?':label,value(f.area_mm2));
- assert.deepEqual([...area.keys()].sort(),[...want.keys()].sort(),`${name}: PLC tags`);
- for(const [tag,a] of want)assert.ok(near(area.get(tag),a,TOL.planar_area_rel),`${name}: facets of ${tag} ${area.get(tag)} mm² vs ${a}`);
+ for(const [label,f] of Object.entries(expected.faces))if(!covered.has(label))add(want,label.startsWith('?')?'?':label,value(f.area_mm2));
+ assert.deepEqual([...area.keys()].filter(t=>!contacts.has(t)).sort(),[...want.keys()].sort(),`${name}: PLC tags`);
+ if(!deviation.size)for(const [tag,a] of want){
+  let got=area.get(tag);
+  for(const [t,c] of contacts)if(c.faces.length===1&&c.faces[0].includes(tag))got+=area.get(t);
+  assert.ok(near(got,a,TOL.planar_area_rel),`${name}: facets of ${tag} ${got} mm² vs ${a}`);
+ }
  const bodies=expected.bodies??{[r.bodies[0].id]:expected.volume_mm3};
  assert.deepEqual([...volume.keys()].sort(),Object.keys(bodies).sort(),`${name}: PLC bodies`);
- for(const [id,v] of Object.entries(bodies))
-  assert.ok(near(volume.get(id),value(v),TOL.planar_volume_rel),`${name}: ${id} encloses ${volume.get(id)} mm³ vs ${v}`);
+ for(const [id,v] of Object.entries(bodies)){
+  const exact=value(v),bound=slack.get(id)||TOL.planar_volume_rel*Math.max(1,exact);
+  assert.ok(Math.abs(volume.get(id)-exact)<=bound,`${name}: ${id} encloses ${volume.get(id)} mm³ vs ${v} (bound ${bound})`);
+ }
 }
 
 function fixture(name){

@@ -6225,12 +6225,12 @@
    "criteria": [8],
    "status": "wired",
    "needs_worker": true,
-   "title": "A curved face is not meshed until curved faces are sampled: reason surface",
+   "title": "A curved face meshes: its triangles sampled on the exact surface and locked",
    "start": "cylinder",
-   "steps": [{"op": "check", "geometry": "cyl_a"}, {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "surface", "face": "body3/extrude2/sketch1/side/rim"},
-    {"op": "mesh_fixture", "fixture": "torus", "code": "CAD_MESH_UNSUPPORTED", "reason": "surface", "face": "body3/revolve2/sketch1/side/ring"},
-    {"op": "mesh_fixture", "fixture": "slot", "code": "CAD_MESH_UNSUPPORTED", "reason": "surface", "face": "body3/extrude2/sketch1/side/arc-left"}],
-   "expect_text": "Also for torus and slot. Version 6 drops the reason curved (contract v6 section 8); until the worker samples curved faces it refuses the first face that is not planar, in face-table order, as surface with params.face. Once curved faces are sampled these steps mesh (stage 4 case A3)."
+   "steps": [{"op": "check", "geometry": "cyl_a"}, {"op": "mesh", "plc": "cyl_a"},
+    {"op": "mesh_fixture", "fixture": "torus", "plc": "torus_a"},
+    {"op": "mesh_fixture", "fixture": "slot", "plc": "slot_a"}],
+   "expect_text": "Also for torus and slot. Version 6 meshes curved faces (contract v6 section 8, stage 4 case A3): every body's facets are closed, the curved faces' triangles are locked with a positive deviation, the PLC's tags are the measure's faces, and the facets enclose the exact volume within twice the deviation times the curved area."
   },
   {
    "id": "M3",
@@ -6272,7 +6272,7 @@
    "title": "The meshing refusal is not a model error",
    "start": "cylinder",
    "steps": [
-    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "surface", "face": "body3/extrude2/sketch1/side/rim"},
+    {"op": "mesh", "plc": "cyl_a"},
     {"op": "heat", "code": "CAD_MESH_UNSUPPORTED"},
     {"op": "edit_dimensions", "values": {"sketch1/dia": 12}},
     {"op": "save_reopen"},
@@ -6285,16 +6285,16 @@
    "criteria": [8],
    "status": "wired",
    "needs_worker": true,
-   "title": "Several bodies and curved faces: the first face that cannot be sampled",
+   "title": "Several bodies and curved faces mesh",
    "start": "plate_hole",
    "steps": [
     {"op": "check", "geometry": "hole_a"},
-    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "surface", "face": "body3/hole7/sketch5/wall/p6"},
-    {"op": "mesh_fixture", "fixture": "boss_join", "code": "CAD_MESH_UNSUPPORTED", "reason": "surface", "face": "body3/extrude6/sketch5/side/boss-rim"},
+    {"op": "mesh", "plc": "hole_a"},
+    {"op": "mesh_fixture", "fixture": "boss_join", "plc": "join_a"},
     {"op": "mesh_fixture", "fixture": "stacked", "plc": "stacked_a"},
-    {"op": "mesh_fixture", "fixture": "sector_on_cap", "code": "CAD_MESH_UNSUPPORTED", "reason": "surface", "face": "body3/revolve2/sketch1/side/outer"}
+    {"op": "mesh_fixture", "fixture": "sector_on_cap", "plc": "sector_cap_a"}
    ],
-   "expect_text": "Version 6 drops bodies, curved and inner_loop (contract v6 section 8, stage 4 cases L3, L6): two bodies apart mesh (stacked, checked against stacked_a); a round through hole, a boss and two touching bodies with curved faces are refused, until curved faces are sampled, as surface at the first face that is not planar in body and face-table order."
+   "expect_text": "Version 6 drops bodies, curved and inner_loop (contract v6 section 8, stage 4 cases L3, L6): two bodies apart (stacked), a round through hole, a boss and two touching bodies with curved faces all mesh, checked as in M1 and M2."
   },
   {
    "id": "M7",
