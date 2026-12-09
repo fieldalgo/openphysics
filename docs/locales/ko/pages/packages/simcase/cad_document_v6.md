@@ -438,9 +438,17 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
 - **재료 이름.** 이름은 코드 포인트로 세고, 모든 문자가 유니코드 `White_Space` 속성을 가지면
   거부합니다(Studio는 `\p{White_Space}`, 작업기는 `char::is_whitespace`).
 - **작업기.** 작업기는 버전 6의 모든 키를 읽습니다. `prescribed_temperature`와 면 표의 `kelvin`은
-  `fixed_temperature` 조건에서만 옵니다. 다른 종류는 메시와 풀이가 읽습니다. 어느 종류든 해결되지 않은
-  항목은 메시 생성을 막습니다(`CAD_UNRESOLVED`). `cad_replay.conditions`는 고정 온도의 면만 주고,
+  `fixed_temperature` 조건에서만 옵니다. 다른 종류는 메시와 풀이가 읽습니다. 어느 종류든 조건의 면은
+  모두 모델의 면으로 풀려야 하며, 아니면 고정 온도처럼 `CAD_REF_UNRESOLVED`입니다. 다른 종류의 면은
+  모델을 만든 뒤 검사하므로, 메시 요청에서는 메시 가능 범위의 거부가 먼저 옵니다. 어느 종류든 해결되지
+  않은 항목은 메시 생성을 막습니다(`CAD_UNRESOLVED`). `cad_replay.conditions`는 고정 온도의 면만 주고,
   어느 종류든 해결되지 않은 항목을 알립니다.
+- **올리기 요청.** `openphysics-cad-worker --upgrade`는 표준 입력에서 버전 1–6 문서를 읽어, 검사한
+  버전 6 문서를 담은 `{"ok": true, "protocol", "kernel_commit", "document"}`이나 재생과 같은 거부로
+  답합니다. 문서의 키는 모든 개체에서 1절과 버전 5의 쓰기 순서로 쓰므로, 답은 Studio의
+  `readCadDocument`와 키마다 값마다 같습니다(`tests/simcase/test_studio_cad_upgrade.py`, 버전 4·5
+  파일은 독립 오라클과도 비교). `cad_replay.upgrade(doc)`가 이를 실행해 `{ok: true, document}`를
+  돌려주고, 열해석 경로는 그 문서를 기록에 담습니다.
 - **저장된 결과.** `cad-steady-heat-v1`이나 `-v2` 기록은 그 기록이 쓰인 버전 2–5의 문서를 담을 때만
   받습니다. 버전 6 문서는 `-v3` 기록만 담습니다.
 - **편집 연산(A 갈래).** `workspace-cad-physics.mjs`에 7절의 연산이 있습니다. `addMaterial`,

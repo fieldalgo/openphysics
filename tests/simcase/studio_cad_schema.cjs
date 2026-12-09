@@ -365,6 +365,15 @@ test('the worker reads version 6 lists and the new condition kinds',{skip:!WORKE
  assert.deepEqual(reply.prescribed_temperature,{[prefix+'start']:'300 K',[prefix+'end']:'320 K'});
  const v5=replay(asV5(S.readCadDocument(legacyFixtures().v2)));
  assert.deepEqual(reply.bodies.find(b=>b.id==='body1')??reply.bodies[0],v5.bodies[0]);
+ // a face of any kind of condition must resolve, as the faces of a fixed temperature must
+ for(const kind of ['convection','heat_flux','mesh_size']){
+  const values={convection:{coefficient:10,ambient_kelvin:300},heat_flux:{flux:1},mesh_size:{size:1}}[kind];
+  const bad=twoBodies();bad.conditions.push({id:'bc16',kind,...values,faces:[side('nowhere')],unresolved:[]});bad.next_id=17;
+  const r=replay(bad);assert.deepEqual([r.ok,r.code],[false,'CAD_REF_UNRESOLVED'],kind);
+  // the mesh request too (one body: the mesh refusals of several bodies come first)
+  const one=S.readCadDocument(legacyFixtures().v2);one.conditions.push({id:'bc9',kind,...values,faces:[side('nowhere')],unresolved:[]});
+  const m=replay(one,true);assert.deepEqual([m.ok,m.code],[false,'CAD_REF_UNRESOLVED'],kind+' mesh');
+ }
 });
 
 test('units, workplanes and multi-face conditions that version 4 allows are kept',()=>{

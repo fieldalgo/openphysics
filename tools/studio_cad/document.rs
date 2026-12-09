@@ -1570,6 +1570,16 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
 
 /// Read a document of version 1-6 as a checked version 6 document.
 pub fn read(raw: &[u8]) -> Result<Document> {
+    serde_json::from_value(upgrade(raw)?).map_err(|e| {
+        Error::new(
+            "CAD_SCHEMA",
+            "",
+            format!("The CAD document has a wrongly typed entry: {e}"),
+        )
+    })
+}
+/// A document of version 1-6, checked and upgraded to version 6, as JSON (version 6 section 11).
+pub fn upgrade(raw: &[u8]) -> Result<Value> {
     let value: Value = serde_json::from_slice(raw).map_err(|e| {
         Error::new(
             "CAD_SCHEMA",
@@ -1610,11 +1620,108 @@ pub fn read(raw: &[u8]) -> Result<Document> {
         }
     };
     validate(&doc, VERSION)?;
-    serde_json::from_value(doc).map_err(|e| {
-        Error::new(
-            "CAD_SCHEMA",
-            "",
-            format!("The CAD document has a wrongly typed entry: {e}"),
-        )
-    })
+    Ok(doc)
+}
+
+/// Where an object lies in a document: it decides the order of its keys.
+#[derive(Clone, Copy)]
+enum Place {
+    Top,
+    Workplane,
+    Command,
+    Point,
+    Line,
+    Arc,
+    Circle,
+    Rule,
+    Material,
+    Body,
+    Interface,
+    Condition,
+    Unresolved,
+    Other,
+}
+/// The keys of an object in the order a writer uses (version 6 section 1, and version 5 for the
+/// commands and their entities); keys not listed follow in sorted order.
+fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
+    let s = |k: &str| map.get(k).and_then(Value::as_str).unwrap_or("");
+    match place {
+        Place::Top => TOP6.to_vec(),
+        Place::Workplane if map.contains_key("on_face") => vec!["id", "on_face", "offset"],
+        Place::Workplane => vec!["id", "origin", "x_axis", "normal"],
+        Place::Command => op_keys(s("op"), 5).unwrap_or(&[]).to_vec(),
+        Place::Point => vec!["id", "xy"],
+        Place::Line => vec!["id", "start", "end", "construction"],
+        Place::Arc => vec!["id", "center", "start", "end", "construction"],
+        Place::Circle => vec!["id", "center", "r", "construction"],
+        Place::Rule => rule_keys(s("kind"), 5).unwrap_or(&[]).to_vec(),
+        Place::Material => vec!["id", "name", "thermal_conductivity"],
+        Place::Body => vec!["body", "material", "heat_source_density", "mesh_size"],
+        Place::Interface => vec!["bodies", "state"],
+        Place::Condition => {
+            let mut keys = vec!["id", "kind"];
+            keys.extend_from_slice(condition_fields(s("kind")).unwrap_or(&[]));
+            keys.extend_from_slice(&["faces", "unresolved"]);
+            keys
+        }
+        Place::Unresolved => vec!["face", "reason", "candidates"],
+        Place::Other => vec![],
+    }
+}
+/// The place of the values under `key` of an object at `place`.
+fn child(place: Place, key: &str) -> Place {
+    match (place, key) {
+        (Place::Top, "workplanes") => Place::Workplane,
+        (Place::Top, "commands") => Place::Command,
+        (Place::Top, "materials") => Place::Material,
+        (Place::Top, "bodies") => Place::Body,
+        (Place::Top, "interfaces") => Place::Interface,
+        (Place::Top, "conditions") => Place::Condition,
+        (Place::Command, "points") => Place::Point,
+        (Place::Command, "lines") => Place::Line,
+        (Place::Command, "arcs") => Place::Arc,
+        (Place::Command, "circles") => Place::Circle,
+        (Place::Command, "constraints") => Place::Rule,
+        (Place::Condition, "unresolved") => Place::Unresolved,
+        _ => Place::Other,
+    }
+}
+fn write_at(out: &mut String, v: &Value, place: Place) {
+    match v {
+        Value::Object(map) => {
+            let listed = key_order(place, map);
+            let mut keys: Vec<&str> = listed.iter().copied().filter(|k| map.contains_key(*k)).collect();
+            let mut rest: Vec<&str> = map.keys().map(String::as_str).filter(|k| !listed.contains(k)).collect();
+            rest.sort_unstable();
+            keys.extend(rest);
+            out.push('{');
+            for (i, k) in keys.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::from(*k).to_string());
+                out.push(':');
+                write_at(out, &map[*k], child(place, k));
+            }
+            out.push('}');
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for (i, x) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_at(out, x, place);
+            }
+            out.push(']');
+        }
+        _ => out.push_str(&v.to_string()),
+    }
+}
+/// A checked version 6 document as compact JSON with every object's keys in the order a writer
+/// uses, as Studio writes it; serde_json alone would sort them.
+pub fn write(doc: &Value) -> String {
+    let mut out = String::new();
+    write_at(&mut out, doc, Place::Top);
+    out
 }
