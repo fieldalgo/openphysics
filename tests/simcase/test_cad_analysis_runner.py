@@ -20,8 +20,10 @@ What each check reads (the corpus's ``steps`` say what it means):
   nodes at the positions of the contact's mesh nodes.
 - Balance (N3 and every ``balance`` item): |sum of the outward face rates - generated heat| <= the
   larger of 1e-9 times the largest of |each rate| and the generated heat, and 1e-11 W.
-- A recorded document is compared with Studio's version 6 reading of the fixture (the reader is the
-  reference for upgrades, contract section 11) plus exactly the keys the case lists.
+- A recorded document is compared with Studio's version 6 reading of the fixture plus exactly the
+  keys the case lists. Studio's reader stands for the oracle's upgrade here: test_studio_cad_upgrade.py
+  ties the reader to the oracle's upgrade_v5(upgrade_v4(...)) for every stage 2 and 3 version 4 and 5
+  file, so the comparison holds against the oracle by transitivity.
 
 Not run here: the cases on curved geometry, which stay registered until the sampling of curved
 faces has its quality refusals (B4-3), and X1. Tests need OPENPHYSICS_CAD_WORKER, the compiled
@@ -418,6 +420,16 @@ def stage3_corpus_passes():
     assert job.returncode == 0, job.stdout[-4000:] + job.stderr[-2000:]
 
 
+def same_key_order(a, b):
+    """Whether two equal JSON values list their object keys in the same order at every level (a
+    number written 310.0 in Python comes back from Node as 310: equal, so not compared as text)."""
+    if isinstance(a, dict):
+        return list(a) == list(b) and all(same_key_order(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return all(same_key_order(x, y) for x, y in zip(a, b))
+    return True
+
+
 def saved_v1_record(doc, conductivity):
     """A cad-steady-heat-v1 record of a version 5 document as stage 3 saved it, values only (maps not
     kept): the form Studio's reader accepts for a version 5 run (workspace-cad-heat-record.mjs)."""
@@ -489,6 +501,12 @@ def run_case(case_id, balance_log=None):
             assert step["result"] == "cad-steady-heat-v1" and step["document_version"] == 5
             saved = saved_v1_record(copy.deepcopy(CORPUS["fixtures"][case["start"]]), step["conductivity"])
             assert node("heat_record", record=saved) is True, "Studio's reader refuses the saved record"
+            # "opens unchanged": Studio opens a session file holding the record and gives back the
+            # same record, its values and its embedded version 5 document included
+            opened = node("open_session", doc=run.doc, runs=[saved])
+            assert opened["runs"] == [saved], "Studio changed the saved record when opening it"
+            assert same_key_order(opened["runs"][0], saved), "key order"
+            assert opened["runs"][0]["document"]["version"] == 5
             run.saved = saved
         elif op == "recompute_saved_result":
             reply = run.heat(run.saved["document"], h_mm=run.saved["settings"]["h_mm"],
