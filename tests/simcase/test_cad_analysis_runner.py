@@ -19,7 +19,8 @@ What each check reads (the corpus's ``steps`` say what it means):
   of every node of its boundary triangles in the record's field; a contact's are those of the field
   nodes at the positions of the contact's mesh nodes.
 - Balance (N3 and every ``balance`` item): |sum of the outward face rates - generated heat| <= the
-  larger of 1e-9 times the largest of |each rate| and the generated heat, and 1e-11 W.
+  larger of 1e-9 times the largest of |each rate| and the generated heat, and 1e-11 W; the record's
+  own balance_w agrees with that difference within the same bound.
 - A recorded document is compared with Studio's version 6 reading of the fixture plus exactly the
   keys the case lists. Studio's reader stands for the oracle's upgrade here: test_studio_cad_upgrade.py
   ties the reader to the oracle's upgrade_v5(upgrade_v4(...)) for every stage 2 and 3 version 4 and 5
@@ -293,7 +294,10 @@ def balance_ok(values, tol):
     rates = list(values["outward_w"].values())
     generated = sum(b["generated_w"] for b in values["bodies"].values())
     bound = max(tol["rel"] * max([abs(r) for r in rates] + [abs(generated)]), tol["abs_floor_w"])
-    return abs(sum(rates) - generated) <= bound, (sum(rates), generated, bound)
+    residual = sum(rates) - generated
+    # the record's own balance_w (outward minus generated, section 9) agrees with the computed one
+    ok = abs(residual) <= bound and abs(values["balance_w"] - residual) <= bound
+    return ok, (sum(rates), generated, values["balance_w"], bound)
 
 
 def check_item(run, step, record, item, fixture=None):
