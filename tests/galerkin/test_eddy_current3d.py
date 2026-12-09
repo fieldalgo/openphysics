@@ -154,7 +154,7 @@ def test_wire_internal_impedance(ratio, bound):
     ref = wire_impedance_per_length(a, b, SIGMA, omega) * length
     assert abs(Z.real / ref.real - 1) <= bound
     assert abs(Z.imag / ref.imag - 1) <= bound
-    assert 0.5 * np.real(np.conj(r.current[0, 0])) == pytest.approx(r.dissipated_power[0], rel=1e-10)
+    assert 0.5 * np.real(np.conj(r.current[0, 0])) == pytest.approx(r.dissipated_power[0], rel=1e-10, abs=0)
 
 
 @needs_gmsh
@@ -175,3 +175,50 @@ def test_dc_limit_matches_magnetostatics_and_dc_resistance():
     Z = r.impedance[0, 0]
     assert abs(Z.imag / omega / L1[0, 0] - 1) <= 1e-6
     assert abs(Z.real / r_dc - 1) <= 1e-6
+
+
+@needs_gmsh
+@pytest.mark.parametrize("ratio", [0.5, 2.0])
+def test_conducting_sphere_in_a_uniform_field(ratio):
+    """E1 at s = 1 (the coarse end): loss and dipole moment against refsol.eddy_current_3d.
+
+    refsol works in exp(-i omega t); this module in exp(+j omega t), so its wall potential and
+    moment are the complex conjugates. The moment is m = 1/2 int r x J dV over the sphere.
+    """
+    from refsol.eddy_current_3d import sphere_fields, sphere_response
+    from galerkin._magnetostatics3d_common import EDGE_HEADS as _J, EDGE_TAILS as _I
+    from magnetostatics3d_cases import conducting_sphere_mesh
+    a, half, b0 = 0.1, 0.2, 1e-3
+    delta = a / ratio
+    omega = 2 / (mu_0 * SIGMA * delta ** 2)
+    kw = dict(radius=a, electrical_conductivity=SIGMA, frequency=omega / (2 * np.pi), magnetic_flux_density=b0)
+    response = sphere_response(**kw)
+    mesh = conducting_sphere_mesh(a, half, min(a / 5, delta / 3), a / 2)
+    r = solve_eddy_current_3d(mesh, angular_frequency=omega,
+                              electrical_conductivity=region_conductivity(mesh, {"sphere": SIGMA}),
+                              flux_walls=["box"],
+                              wall_vector_potential=lambda p: np.conj(sphere_fields(p, **kw).magnetic_vector_potential))
+    g, vol = tet_gradients(mesh)
+    inside = mesh.regions == 0
+    q = np.full((4, 4), 0.1381966011250105)
+    np.fill_diagonal(q, 0.5854101966249685)
+    W = ((q[None, :, _I, None] * g[inside][:, None, _J, :] - q[None, :, _J, None] * g[inside][:, None, _I, :])
+         * r.space.signs[inside][:, None, :, None])
+    E = np.einsum("tqed,te->tqd", W, r.electric_field[r.space.tet_edges[inside], 0])
+    points = np.einsum("qa,tad->tqd", q, mesh.nodes[mesh.tets[inside]])
+    moment = 0.5 * np.sum(vol[inside, None] / 4 * np.cross(points, SIGMA * E)[:, :, 2])
+    reference = np.conj(response.magnetic_dipole_moment)
+    assert abs(r.dissipated_power[0] / response.absorbed_power - 1) <= 3e-2   # record: 2.4e-2, 8.3e-3
+    assert abs(moment / reference - 1) <= 3e-2                                # record: 2.4e-2, 2.2e-2
+    assert r.dissipated_power[0] > 0
+
+
+def test_sphere_reference_low_frequency_limit():
+    """refsol's sphere loss tends to pi sigma omega^2 B0^2 a^5 / 15 (uniform-field induction)."""
+    from refsol.eddy_current_3d import sphere_response
+    a, b0 = 0.1, 1e-3
+    delta = a / 0.01
+    omega = 2 / (mu_0 * SIGMA * delta ** 2)
+    p = sphere_response(radius=a, electrical_conductivity=SIGMA, frequency=omega / (2 * np.pi),
+                        magnetic_flux_density=b0).absorbed_power
+    assert p == pytest.approx(np.pi * SIGMA * omega ** 2 * b0 ** 2 * a ** 5 / 15, rel=1e-6, abs=0)
