@@ -10,7 +10,7 @@ const {spawnSync}=require('node:child_process');
 const WORKER=process.env.OPENPHYSICS_CAD_WORKER,opts={skip:!WORKER&&'OPENPHYSICS_CAD_WORKER is not set'};
 
 function plc(doc,args=['--plc']){
- const job=spawnSync(WORKER,args,{input:JSON.stringify(doc),encoding:'utf8',timeout:60000});
+ const job=spawnSync(WORKER,args,{input:JSON.stringify(doc),encoding:'utf8',timeout:60000,maxBuffer:1<<28});
  assert.equal(job.status,0,job.stderr);const r=JSON.parse(job.stdout);assert.ok(r.ok,`${r.code} ${r.refused}`);
  assert.equal(r.plc.version,2);return r;
 }
@@ -156,9 +156,29 @@ function within(r,h){
  }
 }
 
+/** No two locked triangles of one tag that share a side form a convex quad in one plane (six
+ * times the tetrahedron of its four points below 1e-9 of its longest side cubed, the diagonals
+ * crossing strictly): a mesher that must keep the locked diagonal leaves a flat tetrahedron there. */
+function noFlatQuads(r){
+ const V=r.plc.vertices_mm,bySide=new Map(),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],L=a=>Math.hypot(...a);
+ lockedTriangles(r).forEach(({tag,v})=>{for(let k=0;k<3;k++){const a=v[k],c=v[(k+1)%3],key=`${tag}:${Math.min(a,c)},${Math.max(a,c)}`;
+  if(!bySide.has(key))bySide.set(key,[]);bySide.get(key).push(v.find(x=>x!==a&&x!==c));}});
+ const crosses=(p,q,x,y)=>{const u=cross(sub(q,p),sub(x,p)),w=cross(sub(q,p),sub(y,p));
+  return L(u)>1e-6*L(sub(q,p))*L(sub(x,p))&&L(w)>1e-6*L(sub(q,p))*L(sub(y,p))&&dot(u,w)<0;};
+ let flat=0;
+ for(const [key,opp] of bySide){
+  if(opp.length!==2)continue;
+  const [a,c]=key.split(':').pop().split(',').map(Number),[pa,pc,pb,pd]=[V[a],V[c],V[opp[0]],V[opp[1]]];
+  const six=Math.abs(dot(sub(pb,pa),cross(sub(pc,pa),sub(pd,pa))));
+  const longest=Math.max(...[[pb,pa],[pc,pa],[pd,pa],[pc,pb],[pd,pb],[pd,pc]].map(([x,y])=>L(sub(x,y))));
+  if(six<=1e-9*longest**3&&crosses(pa,pc,pb,pd)&&crosses(pb,pd,pa,pc))flat++;
+ }
+ assert.equal(flat,0,'flat convex quads of locked triangles');
+}
+
 test('a cylinder: its side is locked triangles on the exact surface, no side longer than h',opts,()=>{
  const r=plc(doc([circle('sketch1','XY',0,0,5,'c'),extrude('extrude2','sketch1','body3',10)]),['--plc','--h-mm=1']);
- closed(r);within(r,1);
+ closed(r);within(r,1);noFlatQuads(r);
  const V=r.plc.vertices_mm,side=P+'side/crim',tris=lockedTriangles(r);
  assert.deepEqual([...new Set(tris.map(t=>t.tag))],[side]);
  assert.deepEqual(r.plc.tags.filter((t,i)=>!r.plc.locked.includes(i)).sort(),[P+'end',P+'start'],'the caps are facets, not locked');
@@ -183,7 +203,7 @@ test('a cylinder: its side is locked triangles on the exact surface, no side lon
 test('a curve tolerance caps the deviation; without one it follows from the size',opts,()=>{
  const d=doc([circle('sketch1','XY',0,0,5,'c'),extrude('extrude2','sketch1','body3',10)]);
  const coarse=plc(d,['--plc','--h-mm=5']),fine=plc(d,['--plc','--h-mm=5','--curve-tolerance-mm=0.01']);
- closed(coarse);closed(fine);within(coarse,5);within(fine,5);
+ closed(coarse);closed(fine);within(coarse,5);within(fine,5);noFlatQuads(coarse);noFlatQuads(fine);
  const dev=r=>r.plc.curved[0].deviation_mm;
  assert.ok(dev(fine)<=0.01&&dev(fine)>0,`deviation ${dev(fine)} with tolerance 0.01`);
  // a chord of at most 5 on radius 5 deviates at most 5 - sqrt(25 - 2.5^2)
@@ -216,11 +236,13 @@ test('a cylinder standing on a plate: the plate keeps the rim samples as its con
  assert.deepEqual([...end[1]].sort((x,y)=>x-y),[...rim].sort((x,y)=>x-y));
 });
 
-test('every curved model of the stage 3 corpus samples into closed bodies',opts,()=>{
+test('every curved model of the stage 3 corpus samples into closed bodies without flat quads',opts,()=>{
  for(const name of ['cylinder','plate_hole','torus','slot','boss_join','sector_on_cap']){
-  const r=plc(CORPUS.fixtures[name],['--plc','--h-mm=2']);
-  closed(r);within(r,2);
+  for(const args of [['--plc','--h-mm=2'],['--plc','--h-mm=2','--curve-tolerance-mm=0.01']]){
+  const r=plc(CORPUS.fixtures[name],args);
+  closed(r);within(r,2);noFlatQuads(r);
   assert.ok(r.plc.curved.length>0&&r.plc.curved.every(c=>c.deviation_mm>0),name);
+  }
  }
 });
 
@@ -246,7 +268,7 @@ test('a cone in its seat and a ball in its cup: contacts on a cone and a sphere,
    k('ct3','horizontal',{line:'c3'}),k('ctx','coordinate',{point:'ct',axis:'x',value:0}),k('cv4','vertical',{line:'c4'})]};
  const sphere=plc(doc([ball,revolve('revolve2','sketch1','body3'),cup,revolve('revolve5','sketch4','body6')]),['--plc','--h-mm=1']);
  for(const [r,surface] of [[cone,'cone'],[sphere,'sphere']]){
-  closed(r);within(r,1);
+  closed(r);within(r,1);noFlatQuads(r);
   const contact=lockedTriangles(r).filter(t=>t.tag==='~body3|body6');
   assert.ok(contact.length>0,`${surface}: contact triangles`);
   assert.ok(r.plc.curved.some(c=>c.tag==='~body3|body6'&&c.deviation_mm>0),`${surface}: contact deviation`);
