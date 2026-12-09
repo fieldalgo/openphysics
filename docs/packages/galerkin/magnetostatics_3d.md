@@ -62,7 +62,10 @@ names `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_energy` an
   wall_vector_potential=None, tree="bfs")` returns `Magnetostatics3DResult` with
   `vector_potential` (E,) Wb, `magnetic_flux_density` (T, 3) T, `magnetic_energy` J, `source_work`
   `b.a` J, the `load`, the `stiffness`, the `gauge` and the `compatibility` residual. A
-  `current_density` of shape (T, 3, k) solves k excitations at once.
+  `current_density` of shape (T, 3, k) solves k excitations at once. `solver="hx-pcg"` (linear problems
+  without magnets or nonlinear materials; needs the optional `galerkin[amg]`) solves iteratively
+  instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports `solver_info`; the default
+  `"direct"` is unchanged.
 - `inductance_matrix_3d(mesh, *, current_densities, currents, relative_permeability=1.0,
   flux_walls=())` returns `(L_linkage, L_energy, result)` in H.
 - `conduction_current_density(...)` returns `(J, info)`; `curl_current_density(mesh, T)` returns J.
@@ -70,7 +73,8 @@ names `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_energy` an
 Refused: a load above the compatibility limit; `mu_r` not finite or not positive, or given as a
 mapping; complex, JAX or PyTorch values; a conductor with both or neither of terminals and a cut, an
 empty or one-sided cut; an excitation with zero current. Not offered: nonlinear B–H, PEEC partial
-inductance, eddy currents (stage 2), domains with holes, iterative or AMS preconditioned solves.
+inductance, eddy currents (stage 2), domains with holes, an iterative solve of nonlinear or magnet
+problems.
 
 ## Validation
 
@@ -213,6 +217,47 @@ So volume and position do not explain the P2/P3 behaviour; its cause is not iden
 shell force equals the derivative of the discrete energy (virtual work above), so the variation is in
 the discrete energy, not in the force post-processing.
 
+## Iterative solve (hx-pcg)
+
+`solver="hx-pcg"` solves every edge off the flux walls (no tree gauge) by the conjugate gradients of
+the steady 3D heat iteration (`galerkin._spd_solve`: power-of-two scaling, relative tolerance 1e-13,
+iteration cap, up to three corrections) with an auxiliary-space (Hiptmair–Xu) preconditioner: one
+symmetric Gauss–Seidel sweep on the curl-curl block plus the nodal vector interpolation with one
+smoothed-aggregation V-cycle (PyAMG 5.4.1, the fixed setup of the heat AMG option, three constant
+near-null vectors). The block is semidefinite; the load is checked for compatibility as in the direct
+solve and is not projected. A correction is accepted on B (`max |curl e| <= 1e-12 max |B|`); before
+each correction the residual is projected onto the range of the block (its rounding-level kernel part
+otherwise makes the correction equation inconsistent), by a grounded vertex Laplacian solved with the
+heat AMG preconditioner, repeated up to three times until its kernel measure is at most the load's.
+An iteration that is not accepted falls back to the direct solve; `solver_info["path"]` says which ran.
+
+Registered before any code (the pre-registration; the residual projection and its repetition were
+amendments recorded before the registered runs, after development meshes outside the series).
+Gates against the direct solve on the same mesh: (a) `max |dB| / max |B| <= 1e-10`; (b) linkage and
+energy inductances within 1e-10; (c) no fallback; (d) bitwise determinism of two fresh single-thread
+processes; (e) the default path's B bytes unchanged; (f) refusals and the fallback. The 1e-10 margin
+is a size estimate (the accepted correction is at most 1e-12 of B; the direct solve's own rounding
+was 1e-13 to 2.2e-12 in earlier records), not a proven bound.
+
+| Case | Free edges | dB | dL linkage / energy | Iterations (corrections, AMG levels, Laplacian) | hx-pcg time, memory | direct time, memory | Verdict |
+|---|---|---|---|---|---|---|---|
+| H1 T1 toroid, Kuhn n = 14 | 12,330 | 7.0e-14 | 1.9e-14 / 2.5e-14 | 48 (1, 3, 11) | 0.5 s, 0.12 GB | 0.5 s, 0.14 GB | met |
+| H1, n = 28 | 104,124 | 4.9e-13 | 1.8e-13 / 3.5e-13 | 59 (1, 4, 15) | 3.7 s, 0.39 GB | 36 s, 1.7 GB | met |
+| H1, n = 42 | 357,702 | 1.6e-12 | 1.9e-14 / 9.1e-14 | 72 (1, 4, 17) | 17 s, 1.1 GB | 605 s, 10.2 GB | met |
+| H2 S1 solenoid with sigma = 0, no flux walls, s = 1, 0.8, 0.63, 0.5 | 22,549 – 80,740 | — | — | first iteration stops after 18, 7, 30, 32 | — | 0.3 – 1.1 s | **(c) not met**: direct fallback on every mesh (B and L are then the direct solve's) |
+
+Times are the solve call alone, one process at a time, one BLAS thread; memory is the peak of the
+whole process. (d) was met on H1 n = 14 (and on H2 s = 1, on its fallback path); (e) and (f) were met.
+One projection pass sufficed on every H1 mesh.
+
+Diagnosis after the result (it does not change the verdict): on the H2 meshes the AMG hierarchy of
+the nodal block has four levels and the preconditioner is neither symmetric nor positive definite
+(`u . M u < 0` for a random u), so conjugate gradients stop; the development mesh of the same case
+with three levels converged. Without flux walls the nodal block keeps a large kernel, which the
+coarsest pseudo-inverse of the fixed setup does not handle; this is the likely cause, not verified.
+The criterion not met is asserted unchanged by `tests/galerkin/test_magnetostatics3d_hx_registered.py`,
+which fails on purpose and sits in its own commit at the tip of the branch.
+
 ## Size limits
 
 SuperLU on the cotree block, peak resident memory of the whole process:
@@ -230,5 +275,6 @@ process each, in sequence). The first record (37 s and 1.75 GB, 678 s and 10.2 G
 was taken while a second solve ran on the same cores; its times are not representative, though here
 they differ little. The two box rows were measured alone.
 
-Uniform meshes above about 3e5 unknowns do not fit a 16 GB machine comfortably. An AMS/AMG
-preconditioned iterative solve is out of scope.
+Uniform meshes above about 3e5 unknowns do not fit a 16 GB machine comfortably with the direct
+solve; `solver="hx-pcg"` solved T1 n = 42 (357,702 free edges) in 17 s and 1.1 GB against 605 s and
+10.2 GB, but falls back to the direct solve where its preconditioner fails (H2 above).
