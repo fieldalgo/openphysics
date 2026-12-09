@@ -28,7 +28,8 @@ current. Conductors are named groups of elements carrying a total current I (A),
 distributed as a uniform current density I/S over their meridional or cross-sectional
 area S (one turn). See docs/packages/galerkin/magnetostatics.md.
 """
-from collections.abc import Mapping, Sequence
+import weakref
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
@@ -44,6 +45,13 @@ from .core.triangles import triangle_geometry
 from ._public import ResultSurface, refuse_text
 from . import _electrostatics_p2 as p2
 from . import _magnetostatics_p2 as mp2
+from . import _bh_laws
+from ._magnetostatics_common import conductor_sets as _conductor_sets
+from ._magnetostatics_common import field_space as _space
+from ._magnetostatics_common import positive_real as _positive_real
+from ._magnetostatics_common import prescribed_potential as _prescribed
+from ._magnetostatics_common import region_ids as _region_ids
+from ._magnetostatics_common import relative_permeability as _relative_permeability
 
 __all__ = ["MagnetostaticsResult", "AxisymmetricMagnetostaticsResult", "MagnetostaticsIteration",
            "AxisymmetricMagnetostaticsIteration", "MagnetostaticsConvergenceError", "FrohlichBH", "BHCurve",
@@ -140,20 +148,13 @@ def _coordinate_system(value):
     return value == "axisymmetric"
 
 
-def _positive_real(value, name):
-    if isinstance(value, (complex, np.complexfloating)) or np.iscomplexobj(value):
-        raise ValueError(f"{name} must be real: a complex permeability (loss) is outside linear magnetostatics")
-    number = real_array(value, name)
-    if number.shape != ():
-        raise ValueError(f"{name} must be a scalar")
-    if not number > 0:
-        raise ValueError(f"{name} must be strictly positive")
-    return float(number)
-
-
 # -- nonlinear B-H materials ---------------------------------------------------------------------
-# A material curve gives, elementwise for |B| = B >= 0: _h(B) = H (A/m), _dh(B) = dH/dB, _w(B) =
-# int_0^B H dB' (J/m^3), _coenergy(B, H) = int_0^H B dH' (J/m^3) and _nu0() = dH/dB at 0.
+# A material curve gives, elementwise for |B| = B >= 0: h(B) = H (A/m), dh(B) = dH/dB, w(B) =
+# int_0^B H dB' (J/m^3), coenergy(B, H) = int_0^H B dH' (J/m^3) and nu0() = dH/dB at 0, through the
+# law it registers in _LAWS when it is built (galerkin._bh_laws); the solve takes the laws from
+# _magnetic_material and so reads no private member of a curve.
+_LAWS = weakref.WeakKeyDictionary()
+
 
 class FrohlichBH:
     """Single-valued, isotropic B-H curve ``B = mu0 H + H / (a + b H)`` (Froehlich with a vacuum term).
@@ -172,48 +173,31 @@ class FrohlichBH:
             raise ValueError("initial_relative_permeability of a FrohlichBH curve must exceed 1")
         self.initial_relative_permeability = mu_i
         self.saturation_flux_density = _positive_real(saturation_flux_density, "saturation_flux_density")
-        self._a = 1.0/(mu_0*(mu_i - 1.0))
-        self._b = 1.0/self.saturation_flux_density
+        self._law = _bh_laws.FrohlichLaw(1.0/(mu_0*(mu_i - 1.0)), 1.0/self.saturation_flux_density)
+        _LAWS[self] = self._law
 
     def __repr__(self):
         return (f"FrohlichBH(initial_relative_permeability={self.initial_relative_permeability!r}, "
                 f"saturation_flux_density={self.saturation_flux_density!r})")
 
+    def __setstate__(self, state):          # a copied or unpickled curve registers its law too
+        self.__dict__.update(state)
+        _LAWS[self] = self._law
+
     def _h(self, B):
-        B = np.asarray(B, dtype=float)
-        a, b = self._a, self._b
-        c2, c1, c0 = mu_0*b, mu_0*a + 1.0 - b*B, a*B
-        disc = np.sqrt(c1*c1 + 4.0*c2*c0)
-        safe = np.where(c1 > 0, c1 + disc, 1.0)
-        return np.where(c1 > 0, 2.0*c0/safe, (disc - c1)/(2.0*c2))
+        return _material_law(self).h(B)
 
     def _dh(self, B):
-        H = self._h(B)
-        return 1.0/(mu_0 + self._a/(self._a + self._b*H)**2)
+        return _material_law(self).dh(B)
 
     def _w(self, B):
-        # int_0^B H dB' = int_0^H h B'(h) dh with B'(h) = mu0 + a/(a + b h)^2: a closed form found
-        # independently of the coenergy's (their sum H B is checked):
-        # mu0 H^2/2 + (a/b^2) [ln(1 + x) - x/(1 + x)], x = b H / a (a series for x < 0.1).
-        a, b = self._a, self._b
-        H = self._h(B)
-        x = b*H/a
-        k = np.arange(2, 40)
-        series = np.sum(((-1.0)**k*(k - 1)/k)*np.minimum(x, 0.1)[..., None]**k, axis=-1)
-        bracket = np.where(x < 0.1, series, np.log1p(x) - x/(1.0 + x))
-        return 0.5*mu_0*H*H + a/(b*b)*bracket
+        return _material_law(self).w(B)
 
     def _coenergy(self, B, H):
-        a, b = self._a, self._b
-        H = np.asarray(H, dtype=float)
-        # mu0 H^2/2 + H/b - (a/b^2) ln(1 + x) = mu0 H^2/2 + (a/b^2) [x - ln(1 + x)], x = b H / a
-        x = b*H/a
-        k = np.arange(2, 40)
-        series = np.sum(((-1.0)**k/k)*np.minimum(x, 0.1)[..., None]**k, axis=-1)
-        return 0.5*mu_0*H*H + a/(b*b)*np.where(x < 0.1, series, x - np.log1p(x))
+        return _material_law(self).coenergy(B, H)
 
     def _nu0(self):
-        return 1.0/(mu_0*self.initial_relative_permeability)
+        return _material_law(self).nu0()
 
 
 class BHCurve:
@@ -226,7 +210,6 @@ class BHCurve:
     """
 
     def __init__(self, *, magnetic_flux_density, magnetic_field):
-        from scipy.interpolate import PchipInterpolator
         refuse_text("magnetic_flux_density", magnetic_flux_density)
         refuse_text("magnetic_field", magnetic_field)
         for name, value in (("magnetic_flux_density", magnetic_flux_density), ("magnetic_field", magnetic_field)):
@@ -249,35 +232,31 @@ class BHCurve:
                              "saturation (the curve continues with the slope mu0)")
         self.magnetic_flux_density = readonly_copy(B)
         self.magnetic_field = readonly_copy(H)
-        self._H = PchipInterpolator(B, H, extrapolate=False)
-        self._dH = self._H.derivative()
-        self._W = self._H.antiderivative()
+        self._law = _bh_laws.TableLaw(B, H)
+        _LAWS[self] = self._law
+
+    def __setstate__(self, state):          # a copied or unpickled curve registers its law too
+        self.__dict__.update(state)
+        _LAWS[self] = self._law
 
     def _h(self, B):
-        B = np.asarray(B, dtype=float)
-        top, end = self.magnetic_flux_density[-1], self.magnetic_field[-1]
-        return np.where(B > top, end + (B - top)/mu_0, self._H(np.minimum(B, top)))
+        return _material_law(self).h(B)
 
     def _dh(self, B):
-        B = np.asarray(B, dtype=float)
-        top = self.magnetic_flux_density[-1]
-        return np.where(B > top, 1.0/mu_0, self._dH(np.minimum(B, top)))
+        return _material_law(self).dh(B)
 
     def _w(self, B):
-        B = np.asarray(B, dtype=float)
-        top, end = self.magnetic_flux_density[-1], self.magnetic_field[-1]
-        d = B - top
-        return np.where(B > top, float(self._W(top)) + end*d + d*d/(2*mu_0), self._W(np.minimum(B, top)))
+        return _material_law(self).w(B)
 
     def _coenergy(self, B, H):
-        return np.asarray(H)*np.asarray(B) - self._w(B)     # the Legendre transform (no independent form)
+        return _material_law(self).coenergy(B, H)
 
     def _nu0(self):
-        return float(self._dH(0.0))
+        return _material_law(self).nu0()
 
 
 def _magnetic_material(mesh, value, relative_permeability):
-    """{region index: curve} of magnetic_material, and the element mask of nonlinear elements."""
+    """{region index: B-H law} of magnetic_material, and the element mask of nonlinear elements."""
     if value is None:
         return {}, np.zeros(len(mesh.triangles), dtype=bool)
     if not isinstance(value, Mapping) or not value:
@@ -291,98 +270,17 @@ def _magnetic_material(mesh, value, relative_permeability):
             raise ValueError(f"magnetic_material[{name!r}] must be a FrohlichBH or a BHCurve")
         if isinstance(relative_permeability, Mapping) and name in relative_permeability:
             raise ValueError(f"region {name!r} has both a relative_permeability and a magnetic_material")
-        curves[names.index(name)] = curve
+        curves[names.index(name)] = _material_law(curve)
     return curves, np.isin(regions, list(curves))
 
 
-def _element_order(value):
-    if isinstance(value, (bool, np.bool_)) or value not in (1, 2):
-        raise ValueError("element_order must be 1 (linear P1) or 2 (quadratic P2)")
-    return int(value)
-
-
-def _space(mesh, element_order, curved_edges):
-    """None for P1, or the P2 space (curved by curved_edges) for element_order=2."""
-    if _element_order(element_order) == 1:
-        if curved_edges is not None:
-            raise ValueError("curved_edges needs element_order=2")
-        return None
-    triangle_geometry(mesh)
-    return p2.curve(p2.space(mesh), mesh, curved_edges)
-
-
-def _region_ids(mesh):
-    if mesh.regions is None or mesh.region_names is None:
-        raise ValueError("a region table needs a mesh with regions and region_names")
-    return np.asarray(mesh.regions, dtype=int), list(mesh.region_names)
-
-
-def _relative_permeability(mesh, value, nonlinear=()):
-    """(M,) positive real relative permeability from a scalar or an exact region-name table; the regions
-    named in ``nonlinear`` (magnetic_material) are left out of the table and get 1 here."""
-    if isinstance(value, Mapping):
-        regions, names = _region_ids(mesh)
-        unknown = [k for k in value if k not in names]
-        missing = [n for n in names if n not in value and n not in nonlinear]
-        if unknown or missing:
-            raise ValueError("relative_permeability regions must match mesh.region_names exactly; "
-                             f"missing {missing}, unknown {unknown}")
-        table = np.array([1.0 if n in nonlinear else _positive_real(value[n], f"relative_permeability in region {n!r}")
-                          for n in names])
-        return table[regions]
-    if isinstance(value, np.ndarray) and value.ndim > 0:
-        raise ValueError("relative_permeability must be a scalar or a region-name table, not an element array")
-    return np.full(len(mesh.triangles), _positive_real(value, "relative_permeability"))
-
-
-def _selection(mesh, selection, name):
-    """Sorted element ids of a conductor: a region name, a sequence of region names or element ids."""
-    if isinstance(selection, str):
-        selection = [selection]
-    if isinstance(selection, Sequence) and selection and all(isinstance(s, str) for s in selection):
-        regions, names = _region_ids(mesh)
-        unknown = [s for s in selection if s not in names]
-        if unknown:
-            raise ValueError(f"conductor {name!r} names regions {unknown} that are not in mesh.region_names")
-        ids = np.flatnonzero(np.isin(regions, [names.index(s) for s in selection]))
-    else:
-        raw = np.asarray(selection)
-        if raw.dtype.kind not in "iu" or raw.ndim != 1:
-            raise ValueError(f"conductor {name!r} must be given by region names or a 1-D array of element ids")
-        ids = np.unique(raw.astype(int))
-        if len(ids) != len(raw):
-            raise ValueError(f"conductor {name!r} repeats an element id")
-        if len(ids) and (ids[0] < 0 or ids[-1] >= len(mesh.triangles)):
-            raise ValueError(f"conductor {name!r} has element ids outside the mesh")
-    if not len(ids):
-        raise ValueError(f"conductor {name!r} has no elements")
-    return ids
-
-
-def _conductor_sets(mesh, conductors, with_current):
-    """{name: (element ids, current)}; conductors must not share elements."""
-    if conductors is None:
-        return {}
-    if not isinstance(conductors, Mapping) or not all(isinstance(k, str) for k in conductors):
-        raise ValueError("conductors must map conductor names to " +
-                         ("(region names or element ids, current)" if with_current else "region names or element ids"))
-    sets, owner = {}, {}
-    for name, spec in conductors.items():
-        if with_current:
-            if not isinstance(spec, tuple) or len(spec) != 2:
-                raise ValueError(f"conductor {name!r} must be (region names or element ids, current in A)")
-            selection, current = spec
-            refuse_text(f"current of conductor {name!r}", current)     # the selection may name regions
-            current = float(real_array(current, f"current of conductor {name!r}"))
-        else:
-            selection, current = spec, 1.0
-        ids = _selection(mesh, selection, name)
-        for e in ids:
-            if int(e) in owner:
-                raise ValueError(f"conductors {owner[int(e)]!r} and {name!r} overlap (they share element {int(e)})")
-            owner[int(e)] = name
-        sets[name] = (ids, current)
-    return sets
+def _material_law(curve):
+    """The law a curve registered when it was built, bound to the curve's current public attributes
+    (as its own methods read them)."""
+    law = _LAWS[curve]
+    if isinstance(curve, FrohlichBH):
+        return law.bind(curve.initial_relative_permeability)
+    return law.bind(curve.magnetic_flux_density, curve.magnetic_field)
 
 
 # -- geometry -----------------------------------------------------------------------------------
@@ -574,56 +472,6 @@ def _current_density(mesh, value, axisymmetric):
     return np.full(count, float(number)), None
 
 
-def _prescribed(mesh, data, axisymmetric, space=None):
-    """{dof: A} of prescribed_magnetic_vector_potential ({tag: Wb/m or callback (x, y) -> Wb/m}); with a P2
-    ``space`` an edge tag also holds its edges' midpoint dofs (a callback is read at the midpoint, on the
-    circle for a curved edge) and a node tag every edge between two of its nodes."""
-    if data is None:
-        return {}
-    if not isinstance(data, Mapping):
-        raise ValueError("prescribed_magnetic_vector_potential must map boundary edge or node tags to values")
-    held = {}
-    nodes = mesh.nodes
-    points = nodes if space is None else np.concatenate([nodes, nodes[space.edges].mean(axis=1)])
-    if space is not None and space.moved:
-        for dof, point in space.moved.items():
-            points[dof] = point
-    for tag, value in data.items():
-        if tag in mesh.boundary_edges:
-            edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
-            ids = np.unique(edges)
-            if axisymmetric and len(edges) and np.all(nodes[edges, 0] == 0):
-                raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} lies only on the symmetry "
-                                 "axis r = 0, where A_phi = 0 is already enforced; prescribe A on a boundary "
-                                 "with r > 0")
-            if space is not None and len(edges):
-                ids = np.concatenate([ids, [space.edge_dof[(int(a), int(b))] for a, b in np.sort(edges, axis=1)]])
-        elif tag in mesh.boundary:
-            ids = np.unique(np.asarray(mesh.boundary[tag], dtype=int))
-            if axisymmetric and len(ids) and np.all(nodes[ids, 0] == 0):
-                raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} lies only on the symmetry "
-                                 "axis r = 0, where A_phi = 0 is already enforced; prescribe A on a boundary "
-                                 "with r > 0")
-            if space is not None and len(ids):
-                ids = p2.extend(space, ids)
-        else:
-            raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} is not a tag of "
-                             "mesh.boundary_edges or mesh.boundary")
-        if not len(ids):
-            raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} has no nodes")
-        if callable(value):
-            values = real_array(value(points[ids, 0], points[ids, 1]), f"prescribed_magnetic_vector_potential[{tag!r}]")
-            values = np.broadcast_to(values, ids.shape)
-        else:
-            values = np.full(len(ids), float(real_array(value, f"prescribed_magnetic_vector_potential[{tag!r}]")))
-        for i, v in zip(ids, values):
-            i = int(i)
-            if i in held and held[i] != v:
-                raise ValueError(f"prescribed_magnetic_vector_potential gives node {i} two values")
-            held[i] = float(v)
-    return held
-
-
 def _reference(data, n):
     if data is None:
         return {}
@@ -660,8 +508,8 @@ class _System:
         else:
             self.labels = p2.labels(space, labels)
             self.cells, self.size = space.cells, space.size
-            self._local = mp2.element_matrices(mesh, space, self.nu, axisymmetric)
-            self.K = _assemble(p, space.cells, self._local, space.size)
+            self.local_matrices = mp2.element_matrices(mesh, space, self.nu, axisymmetric)
+            self.K = _assemble(p, space.cells, self.local_matrices, space.size)
             on_axis = np.flatnonzero(mp2.axis_dofs(p, space)) if axisymmetric else np.array([], dtype=int)
         labels = self.labels
         if not np.all(np.isfinite(self.K.data)):
@@ -730,7 +578,7 @@ class _System:
         """``A^T K A / 2`` summed element by element from the gradients, without the cancellation of
         the assembled form (its entries grow as 1/h on stretched cells while the energy does not)."""
         if self.space is not None:
-            return 0.5*float(np.sum(np.einsum("ti,tij,tj->t", A[self.cells], self._local, A[self.cells])))
+            return 0.5*float(np.sum(np.einsum("ti,tij,tj->t", A[self.cells], self.local_matrices, A[self.cells])))
         local = A[self.triangles]
         g = np.einsum("ti,tid->td", local, self._grad)
         if not self.axisymmetric:
@@ -839,10 +687,10 @@ class _Nonlinear:
             G[:, 1, :] = -g[:, :, 0]
             self.volume = area[self.elements]
         self.G, self.tri, self.n = G, tri, len(system.nodes)
-        self.groups = [(curve, np.flatnonzero(regions[self.elements] == index)) for index, curve in curves.items()]
+        self.groups = [(law, np.flatnonzero(regions[self.elements] == index)) for index, law in curves.items()]
         self.nu0 = np.empty(len(self.elements))
-        for curve, local in self.groups:
-            self.nu0[local] = curve._nu0()
+        for law, local in self.groups:
+            self.nu0[local] = law.nu0()
 
     def flux_density(self, A):
         return np.einsum("eki,ei->ek", self.G, A[self.tri])
@@ -852,8 +700,8 @@ class _Nonlinear:
         B = self.flux_density(A)
         size = np.linalg.norm(B, axis=1)
         H, dH, w = np.empty_like(size), np.empty_like(size), np.empty_like(size)
-        for curve, local in self.groups:
-            H[local], dH[local], w[local] = curve._h(size[local]), curve._dh(size[local]), curve._w(size[local])
+        for law, local in self.groups:
+            H[local], dH[local], w[local] = law.h(size[local]), law.dh(size[local]), law.w(size[local])
         return B, size, H, dH, w
 
     def reluctivity(self, size, H, dH):
@@ -880,8 +728,8 @@ class _Nonlinear:
     def coenergy(self, A, state=None):
         B, size, H, _, _ = state or self.material(A)
         wstar = np.empty_like(size)
-        for curve, local in self.groups:
-            wstar[local] = curve._coenergy(size[local], H[local])
+        for law, local in self.groups:
+            wstar[local] = law.coenergy(size[local], H[local])
         return float(np.sum(self.volume*(wstar - 0.5*self.nu0*size*size)))
 
     def work(self, A, state=None):
@@ -1048,8 +896,8 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     names = [] if not curves else [mesh.region_names[i] for i in curves]
     mu_r = _relative_permeability(mesh, relative_permeability, names)
     regions = None if mesh.regions is None else np.asarray(mesh.regions, dtype=int)
-    for index, curve in curves.items():
-        mu_r[regions == index] = 1.0/(mu_0*curve._nu0())       # the operator K0 holds the initial reluctivity
+    for index, law in curves.items():
+        mu_r[regions == index] = 1.0/(mu_0*law.nu0())       # the operator K0 holds the initial reluctivity
     sets = _conductor_sets(mesh, conductors, with_current=True)
     density, callback = _current_density(mesh, current_density, axisymmetric)
     _, area = _gradients(mesh.nodes, mesh.triangles)
@@ -1188,4 +1036,4 @@ def _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_
     if space is None:
         return F.T@A, A.T@(system.K@A)
     local = A[system.cells]                                          # (T, 6, n): the energy route element by element
-    return F.T@A, np.einsum("tim,tij,tjn->mn", local, system._local, local)
+    return F.T@A, np.einsum("tim,tij,tjn->mn", local, system.local_matrices, local)

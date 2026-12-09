@@ -20,7 +20,7 @@ import numpy as np
 from .core.backend import is_live, namespace, scatter_add
 from .core.quadrature import triangle_product_rule
 
-_LOCAL_EDGES = ((0, 1), (1, 2), (2, 0))
+LOCAL_EDGES = ((0, 1), (1, 2), (2, 0))
 
 
 class P2Space(NamedTuple):
@@ -44,7 +44,7 @@ class P2Space(NamedTuple):
 def space(mesh):
     tri = np.asarray(mesh.triangles)
     n = len(mesh.nodes)
-    local = np.sort(np.stack([tri[:, list(pair)] for pair in _LOCAL_EDGES], axis=1), axis=2)   # (T, 3, 2)
+    local = np.sort(np.stack([tri[:, list(pair)] for pair in LOCAL_EDGES], axis=1), axis=2)   # (T, 3, 2)
     edges, inverse = np.unique(local.reshape(-1, 2), axis=0, return_inverse=True)
     cells = np.concatenate([tri, n + inverse.reshape(-1, 3)], axis=1)
     edge_dof = {(int(a), int(b)): n + k for k, (a, b) in enumerate(edges)}
@@ -64,7 +64,7 @@ def extend(space_, nodes):
     return np.concatenate([np.asarray(nodes, dtype=int), space_.nodes + inside])
 
 
-def _geometry(mesh):
+def affine_geometry(mesh):
     """Barycentric gradients (T, 3, 2), areas (T,), quadrature barycentrics (Q, 3), weights (Q,) and the
     physical quadrature points (T, Q, 2)."""
     p = np.asarray(mesh.nodes)[np.asarray(mesh.triangles)]
@@ -79,20 +79,20 @@ def _geometry(mesh):
     return grad, np.abs(det)/2, bary, weights, points
 
 
-def _basis(bary):
+def basis(bary):
     """(Q, 6) values of the P2 basis at barycentric points (Q, 3)."""
     lam = bary
     vertex = lam*(2*lam - 1)
-    edge = np.stack([4*lam[:, i]*lam[:, j] for i, j in _LOCAL_EDGES], axis=1)
+    edge = np.stack([4*lam[:, i]*lam[:, j] for i, j in LOCAL_EDGES], axis=1)
     return np.concatenate([vertex, edge], axis=1)
 
 
-def _basis_gradients(grad, bary):
+def basis_gradients(grad, bary):
     """(T, Q, 6, 2) gradients of the P2 basis at barycentric points (Q, 3)."""
     lam = bary[None, :, :, None]                                                 # (1, Q, 3, 1)
     g = grad[:, None, :, :]                                                      # (T, 1, 3, 2)
     vertex = (4*lam - 1)*g
-    edge = [4*(lam[:, :, j]*g[:, :, i] + lam[:, :, i]*g[:, :, j]) for i, j in _LOCAL_EDGES]
+    edge = [4*(lam[:, :, j]*g[:, :, i] + lam[:, :, i]*g[:, :, j]) for i, j in LOCAL_EDGES]
     return np.concatenate([np.broadcast_to(vertex, (grad.shape[0], bary.shape[0], 3, 2)),
                            np.stack(edge, axis=2)], axis=2)
 
@@ -132,23 +132,23 @@ def gradient_of(mesh, space_, values):
 
 def unit_stiffness(mesh, axisymmetric):
     """(T, 6, 6) int grad phi_i . grad phi_j (times 2 pi r when axisymmetric), per unit coefficient."""
-    grad, area, bary, weights, points = _geometry(mesh)
-    g = _basis_gradients(grad, bary)
+    grad, area, bary, weights, points = affine_geometry(mesh)
+    g = basis_gradients(grad, bary)
     w = weights[None, :]*area[:, None]*_measure(points, axisymmetric)
     return np.einsum("tq,tqid,tqjd->tij", w, g, g)
 
 
 def unit_load(mesh, axisymmetric):
     """(T, 6) int phi_i (times 2 pi r when axisymmetric), per unit density."""
-    _, area, bary, weights, points = _geometry(mesh)
+    _, area, bary, weights, points = affine_geometry(mesh)
     w = weights[None, :]*area[:, None]*_measure(points, axisymmetric)
-    return np.einsum("tq,qi->ti", w, _basis(bary))
+    return np.einsum("tq,qi->ti", w, basis(bary))
 
 
 def centroid_gradient(mesh, space_, values):
     """(T, 2) gradient of the P2 field ``values`` (size,) at each triangle's centroid, in its library."""
-    grad = _geometry(mesh)[0]
-    g = _basis_gradients(grad, np.full((1, 3), 1/3))[:, 0]                       # (T, 6, 2)
+    grad = affine_geometry(mesh)[0]
+    g = basis_gradients(grad, np.full((1, 3), 1/3))[:, 0]                       # (T, 6, 2)
     if is_live(values):
         xp = namespace(values)
         return xp.einsum("tid,ti->td", xp.asarray(g), values[space_.cells])
@@ -237,11 +237,11 @@ def _reference_gradients(bary):
     """(Q, 6, 2) gradients of the P2 basis with respect to the reference coordinates (xi, eta)."""
     dlam = np.array([[-1.0, -1.0], [1.0, 0.0], [0.0, 1.0]])                    # d lambda_k / d(xi, eta)
     vertex = (4*bary - 1)[:, :, None]*dlam[None]
-    edge = np.stack([4*(bary[:, j, None]*dlam[i] + bary[:, i, None]*dlam[j]) for i, j in _LOCAL_EDGES], axis=1)
+    edge = np.stack([4*(bary[:, j, None]*dlam[i] + bary[:, i, None]*dlam[j]) for i, j in LOCAL_EDGES], axis=1)
     return np.concatenate([vertex, edge], axis=1)
 
 
-def _iso(X, bary):
+def iso_geometry(X, bary):
     """Physical points (T, Q, 2), basis gradients (T, Q, 6, 2) and |det J| (T, Q) of the quadratic map."""
     ref = _reference_gradients(bary)
     J = np.einsum("tka,qkb->tqab", X, ref)                                       # d x_a / d xi_b
@@ -252,26 +252,26 @@ def _iso(X, bary):
     inv = np.stack([np.stack([J[..., 1, 1], -J[..., 0, 1]], axis=-1),
                     np.stack([-J[..., 1, 0], J[..., 0, 0]], axis=-1)], axis=-2)/det[..., None, None]
     grad = np.einsum("qkb,tqba->tqka", ref, inv)
-    points = np.einsum("qk,tka->tqa", _basis(bary), X)
+    points = np.einsum("qk,tka->tqa", basis(bary), X)
     return points, grad, np.abs(det)
 
 
 def iso_unit_stiffness(X, axisymmetric):
     bary, weights = triangle_product_rule()
-    points, grad, det = _iso(X, bary)
+    points, grad, det = iso_geometry(X, bary)
     w = weights[None, :]*det/2*_measure(points, axisymmetric)                    # the reference area is 1/2
     return np.einsum("tq,tqid,tqjd->tij", w, grad, grad)
 
 
 def iso_unit_load(X, axisymmetric):
     bary, weights = triangle_product_rule()
-    points, _, det = _iso(X, bary)
+    points, _, det = iso_geometry(X, bary)
     w = weights[None, :]*det/2*_measure(points, axisymmetric)
-    return np.einsum("tq,qi->ti", w, _basis(bary))
+    return np.einsum("tq,qi->ti", w, basis(bary))
 
 
 def iso_centroid_gradient(X, space_, values):
-    grad = _iso(X, np.full((1, 3), 1/3))[1][:, 0]                                # (T, 6, 2)
+    grad = iso_geometry(X, np.full((1, 3), 1/3))[1][:, 0]                                # (T, 6, 2)
     if is_live(values):
         xp = namespace(values)
         return xp.einsum("tid,ti->td", xp.asarray(grad), values[space_.cells])

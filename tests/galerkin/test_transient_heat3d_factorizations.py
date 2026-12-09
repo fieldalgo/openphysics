@@ -365,7 +365,7 @@ def test_an_exact_key_grid_reproduces_the_previous_step_arithmetic_bit_for_bit(m
     (mesh, _, steps, initial, reference, free, fixed, mass, stiffness, _, outward, ambient, source) = captured["args"][:13]
     assert np.any((outward[free] != 0) & (ambient[free] != 0))
     mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
-    load = thermal._source_load(mesh, source)
+    load = thermal.source_load(mesh, source)
     shifted = initial - reference
     temperature, storage, residual = [initial], [], []
     factors = {}

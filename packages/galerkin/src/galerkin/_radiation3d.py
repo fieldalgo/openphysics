@@ -272,7 +272,7 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
     balance checks of the 2D radiating solve apply. ``radiating_at(t)``, when given, rebuilds the
     radiating faces with the ambient temperature at the end of each interval (t_{n+1}).
     """
-    from ._thermal3d import _source_load        # package-private: the linear solve's source load
+    from ._thermal3d import source_load        # package-private: the linear solve's source load
     n = mesh.num_nodes
     pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
     graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
@@ -290,7 +290,7 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
         return u - u[first][labels]
 
     dynamic = callable(source)
-    load = None if dynamic else _source_load(mesh, source)
+    load = None if dynamic else source_load(mesh, source)
     temperature = np.empty((len(times), n))
     temperature[0] = initial
     stored = np.empty(len(times))
@@ -304,7 +304,7 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
         if radiating_at is not None:
             radiating = radiating_at(float(times[i + 1]))
         if dynamic:
-            load = _source_load(mesh, source(float(times[i] + dt / 2)))
+            load = source_load(mesh, source(float(times[i] + dt / 2)))
         forcing = load - outward + ambient
         if not np.all(np.isfinite(forcing)):
             raise ValueError(f"nonfinite heat load on interval {i}")

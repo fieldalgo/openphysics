@@ -43,7 +43,7 @@ from .core.spaces import EdgeSpace3D as _EdgeSpace3D
 from .core.spaces import edge_ids as _edge_ids
 from .edge3d import (assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d,
                      eval_edge_field_3d as _eval_edge_field_3d)
-from .material_cavity import _wall_mass
+from ._cavity_common import wall_mass as _wall_mass
 from .mesh3d import Mesh3D
 
 __all__ = ["TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult",

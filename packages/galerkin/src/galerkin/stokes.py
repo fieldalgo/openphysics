@@ -79,8 +79,8 @@ class StokesResult(ResultSurface):
 
 def _element_arrays(mesh, space):
     """Velocity gradient basis (T,Q,6,2), weights (T,Q), P1 values (Q,3), points (T,Q,2), P2 values (Q,6)."""
-    grad, area, bary, weights, points = _p2._geometry(mesh)
-    return _p2._basis_gradients(grad, bary), area[:, None] * weights[None, :], bary, points, _p2._basis(bary)
+    grad, area, bary, weights, points = _p2.affine_geometry(mesh)
+    return _p2.basis_gradients(grad, bary), area[:, None] * weights[None, :], bary, points, _p2.basis(bary)
 
 
 def _vector_field(value, x, y, name):
@@ -130,7 +130,7 @@ class _Stokes:
     def _edge_dof(self, a, b):
         return self.space.edge_dof[(min(a, b), max(a, b))]
 
-    def _tag_edges(self, tag, name):
+    def tag_edges(self, tag, name):
         mesh = self.mesh
         if tag in mesh.boundary_edges:
             edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
@@ -157,7 +157,7 @@ class _Stokes:
             dofs = set()
             if tag in self.mesh.boundary and tag not in self.mesh.boundary_edges:
                 dofs.update(np.asarray(self.mesh.boundary[tag], dtype=int).tolist())
-            for a, b in self._tag_edges(tag, "prescribed_velocity").tolist():
+            for a, b in self.tag_edges(tag, "prescribed_velocity").tolist():
                 dofs.update((a, b, self._edge_dof(a, b)))
             dofs = np.array(sorted(dofs), dtype=int)
             if not len(dofs):
@@ -191,7 +191,7 @@ class _Stokes:
             raise ValueError("traction must map boundary tags to tractions (Pa)")
         out = {}
         for tag, value in traction.items():
-            edges = self._tag_edges(tag, "traction")
+            edges = self.tag_edges(tag, "traction")
             if not len(edges):
                 raise ValueError(f"traction tag {tag!r} has no exterior edges")
             out[tag] = (edges, value)
@@ -325,14 +325,14 @@ class _Stokes:
         for k, tri in enumerate(self.t.tolist()):
             for x, y in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
                 owner[(x, y)] = k
-        grad, _area, _bary, _w, _pts2 = _p2._geometry(self.mesh)
+        grad, _area, _bary, _w, _pts2 = _p2.affine_geometry(self.mesh)
         out = []
         for (a, b), n in zip(edges.tolist(), normal):
             k = owner[(a, b)]
             tri = self.t[k].tolist()
             bary = np.zeros((1, 3))
             bary[0, tri.index(a)] = bary[0, tri.index(b)] = 0.5
-            g = _p2._basis_gradients(grad[k:k + 1], bary)[0, 0]          # (6, 2)
+            g = _p2.basis_gradients(grad[k:k + 1], bary)[0, 0]          # (6, 2)
             cell = self.space.cells[k]
             du = np.stack([g.T @ u[cell + c * self.n2] for c in range(2)])  # du_c/dx_d
             strain = 0.5 * (du + du.T)
@@ -394,7 +394,7 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
     velocity = np.stack([u[:problem.n2], u[problem.n2:]], axis=1)
     flow, shear = {}, {}
     for tag in mesh.boundary_edges:
-        edges = problem._tag_edges(tag, "boundary_edges")
+        edges = problem.tag_edges(tag, "boundary_edges")
         if len(edges):
             flow[tag] = problem.boundary_flux(u, edges)
             listed = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
