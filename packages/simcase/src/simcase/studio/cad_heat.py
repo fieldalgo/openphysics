@@ -429,9 +429,20 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         jobs.release_slot(run_id)
 
 
-if __name__ == "__main__":
+def _reply(volume_mesh, inputs):
+    """The solve subprocess's reply: the solved values, or a refusal (CAD_HEAT; a failed heat balance
+    has reason balance and the ratio that failed, cad_document_v6.md section 10)."""
     try:
-        result = _solve(*json.load(sys.stdin))
-    except (ValueError, ArithmeticError, RuntimeError) as exc:
-        result = dict(ok=False, code="CAD_HEAT", refused=str(exc))
-    print(json.dumps(result, separators=(",", ":"), allow_nan=False))
+        return _solve(volume_mesh, inputs)
+    except ValueError as exc:
+        error = getattr(exc, "balance_error", None)
+        if error is None:
+            return dict(ok=False, code="CAD_HEAT", refused=str(exc))
+        return dict(ok=False, code="CAD_HEAT", refused="The steady heat solve failed its heat balance check.",
+                    params=dict(reason="balance", error_rel=error if math.isfinite(error) else None))
+    except (ArithmeticError, RuntimeError) as exc:
+        return dict(ok=False, code="CAD_HEAT", refused=str(exc))
+
+
+if __name__ == "__main__":
+    print(json.dumps(_reply(*json.load(sys.stdin)), separators=(",", ":"), allow_nan=False))

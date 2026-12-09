@@ -85,7 +85,8 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   an optional heat source density per region (W/m³), a fixed temperature (K) per node and an optional inward heat
   flux (W/m²) and convection (h in W/(m² K), ambient in K) per boundary name, faces without data insulated, and
   returns `(solution, solver_version)`. Studio's CAD heat route meshes with `mesh3d_from_mesher` and solves every
-  body of a model with this (CAD document version 6).
+  body of a model with this (CAD document version 6). A solve refused at the heat balance raises `ValueError` with a
+  `balance_error` attribute, the normalized balance that failed ([galerkin's rule](../galerkin/thermal3d.md)).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself
