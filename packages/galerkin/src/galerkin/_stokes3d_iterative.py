@@ -7,8 +7,9 @@ Internal module, consistent units: not part of galerkin's public API.
 K = [[A, B^T], [B, 0]] on the free velocity components and every pressure vertex. The preconditioner is
 P = diag(P_v, P_p), symmetric positive definite:
 
-- P_v: per velocity component, an incomplete L D L^T of the mu-weighted scalar P2 stiffness S restricted to that
-  component's free nodes. The registered spilu L U (drop_tol 1e-4, fill_factor 10) is not symmetric; it is taken
+- P_v: per velocity component, an L D L^T of the mu-weighted scalar P2 stiffness S restricted to that component's
+  free nodes, exact in practice: spilu with drop_tol 0 and fill_factor 1000 (an incomplete factor at drop 1e-4 lost
+  its quality as h fell, and the iteration count grew). The spilu L U is not symmetric; it is taken
   with a symmetric ordering (MMD_AT_PLUS_A), no pivoting and no equilibration, S[q][:, q] = L U with q the inverse
   column permutation, and only L and D = diag(U) are used: P_v = Q^T L D L^T Q, symmetric, positive definite when
   D > 0 (refused otherwise, as are unequal row and column permutations). Components with the same free nodes share
@@ -23,8 +24,8 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import LinearOperator, minres, spilu, spsolve_triangular
 
-DROP_TOLERANCE = 1e-4
-FILL_FACTOR = 10
+DROP_TOLERANCE = 0.0
+FILL_FACTOR = 1000
 MAX_ITERATIONS = 5000
 
 #: the last solve's iteration count, the count of each MINRES call, the (nnz S, nnz L) of each distinct

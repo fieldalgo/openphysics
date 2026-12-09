@@ -301,7 +301,7 @@ def test_refusals():
             solve_stokes_3d(*_manufactured(4, False)[:1], solver="minres", **_manufactured(4, False)[1])
     finally:
         iterative.MAX_ITERATIONS = saved
-    assert stokes3d.MAX_ITERATIVE_UNKNOWNS == 3_000_000
+    assert stokes3d.MAX_ITERATIVE_UNKNOWNS == 250_000
     with pytest.raises(ValueError, match="all four vertices"):
         solve_stokes_3d(box_mesh(1.0, 1.0, 1.0, 1, 1, 1), dynamic_viscosity=1.0, solver="minres",
                         prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1", "z0", "z1")})
