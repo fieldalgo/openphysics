@@ -352,9 +352,9 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
 | M0 | wired | Version 4 plate with cap temperatures, worker --plc | Meshes. Runs on main; stage 3 must keep it. |
-| M1 | wired | Two planar bodies | CAD_MESH_UNSUPPORTED bodies; two overlapping bodies (two_boxes) overlap, first since version 6 (stage 4 L3). |
+| M1 | wired | Two planar bodies | Since version 6 (stage 4 A5, L3) they mesh as two regions: each face's facets add up to its exact area and each body's facets enclose its exact volume. Two overlapping bodies (two_boxes): overlap. |
 | M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED curved. |
-| M3 | wired | Blind and through rectangular pockets | CAD_MESH_UNSUPPORTED inner_loop. |
+| M3 | wired | Blind and through rectangular pockets | Since version 6 (stage 4 A2) they mesh: the face with the pocket outline is one facet with a hole; exact face areas and volume as M1. |
 | M4 | wired | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
 | M5 | wired (pytest) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
 | M6 | wired | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |

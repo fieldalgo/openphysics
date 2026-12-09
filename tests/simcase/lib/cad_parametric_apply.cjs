@@ -113,11 +113,42 @@ function checkHoles(name,expected,table,volume){
  }
 }
 
-/** The worker's meshing replay (--plc): it meshes, or refuses with the step's code and reason. */
+/** The worker's meshing replay (--plc): it meshes, or refuses with the step's code, reason and,
+ * when the step names one, face. A step with `plc` checks the PLC against that measure. */
 function meshes(doc,step){
  const r=replay(doc,true);
- if(!step.code){assert.ok(r.ok,r.refused);return;}
+ if(!step.code){assert.ok(r.ok,r.refused);if(step.plc)checkPlc(r,step.plc);return;}
  assert.deepEqual([r.ok,r.code,r.params?.reason],[false,step.code,step.reason],r.refused);
+ if(step.face)assert.equal(r.params.face,step.face,r.refused);
+}
+
+/** A PLC version 2 (contract v6 section 8) against measure `name` of a model whose bodies do not
+ * touch: the facets tagged with a face's reference add up to its exact area, those of faces without
+ * a reference (tags `?<body>/<n>`) to theirs together, and each body's facets enclose its exact
+ * volume (divergence theorem over the facets' area vectors). A facet's area vector is the sum of its
+ * loops' Newell vectors, so a hole, traversed the other way, subtracts. Planar tolerances only. */
+function checkPlc(r,name){
+ const expected=CORPUS.measures[name],{plc}=r;
+ assert.equal(plc.version,2,`${name}: PLC version`);
+ assert.deepEqual(r.contacts,[],`${name}: the bodies touch nowhere`);
+ assert.equal(plc.regions.length,r.bodies.length,`${name}: one region per body`);
+ const V=plc.vertices_mm,area=new Map(),volume=new Map(),add=(m,k,v)=>m.set(k,(m.get(k)??0)+v);
+ plc.facets.forEach((loops,i)=>{
+  const A=[0,0,0];
+  for(const loop of loops)loop.forEach((v,j)=>{const p=V[v],q=V[loop[(j+1)%loop.length]];
+   A[0]+=(p[1]*q[2]-p[2]*q[1])/2;A[1]+=(p[2]*q[0]-p[0]*q[2])/2;A[2]+=(p[0]*q[1]-p[1]*q[0])/2;});
+  const tag=plc.tags[i];
+  add(area,tag.startsWith('?')?'?':tag,Math.hypot(...A));
+  const p=V[loops[0][0]];add(volume,tag.replace(/^\?/,'').split('/')[0],(p[0]*A[0]+p[1]*A[1]+p[2]*A[2])/3);
+ });
+ const want=new Map();
+ for(const [label,f] of Object.entries(expected.faces))add(want,label.startsWith('?')?'?':label,value(f.area_mm2));
+ assert.deepEqual([...area.keys()].sort(),[...want.keys()].sort(),`${name}: PLC tags`);
+ for(const [tag,a] of want)assert.ok(near(area.get(tag),a,TOL.planar_area_rel),`${name}: facets of ${tag} ${area.get(tag)} mm² vs ${a}`);
+ const bodies=expected.bodies??{[r.bodies[0].id]:expected.volume_mm3};
+ assert.deepEqual([...volume.keys()].sort(),Object.keys(bodies).sort(),`${name}: PLC bodies`);
+ for(const [id,v] of Object.entries(bodies))
+  assert.ok(near(volume.get(id),value(v),TOL.planar_volume_rel),`${name}: ${id} encloses ${volume.get(id)} mm³ vs ${v}`);
 }
 
 function fixture(name){
