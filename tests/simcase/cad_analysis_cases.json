@@ -2665,6 +2665,268 @@
     }
    ],
    "conditions": []
+  },
+  "cavity_box": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "origin": [
+      0,
+      0,
+      5
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 20,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "v-a",
+       "xy": [
+        5.4,
+        4.8
+       ]
+      },
+      {
+       "id": "v-b",
+       "xy": [
+        15.7,
+        5.9
+       ]
+      },
+      {
+       "id": "v-c",
+       "xy": [
+        14.4,
+        15.3
+       ]
+      },
+      {
+       "id": "v-d",
+       "xy": [
+        4.5,
+        14.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "v-bottom",
+       "start": "v-a",
+       "end": "v-b"
+      },
+      {
+       "id": "v-right",
+       "start": "v-b",
+       "end": "v-c"
+      },
+      {
+       "id": "v-top",
+       "start": "v-c",
+       "end": "v-d"
+      },
+      {
+       "id": "v-left",
+       "start": "v-d",
+       "end": "v-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "v-x0",
+       "kind": "coordinate",
+       "point": "v-a",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "v-y0",
+       "kind": "coordinate",
+       "point": "v-a",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "v-align-bottom",
+       "kind": "horizontal",
+       "line": "v-bottom"
+      },
+      {
+       "id": "v-align-right",
+       "kind": "vertical",
+       "line": "v-right"
+      },
+      {
+       "id": "v-align-top",
+       "kind": "horizontal",
+       "line": "v-top"
+      },
+      {
+       "id": "v-align-left",
+       "kind": "vertical",
+       "line": "v-left"
+      },
+      {
+       "id": "v-width",
+       "kind": "length",
+       "line": "v-bottom",
+       "value": 10
+      },
+      {
+       "id": "v-height",
+       "kind": "length",
+       "line": "v-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body3",
+     "operation": "cut",
+     "depth": 10,
+     "flip": false
+    }
+   ],
+   "conditions": []
   }
  },
  "geometries": {
@@ -2867,6 +3129,25 @@
     "inner": "inner",
     "r1": 5,
     "r2": 10
+   }
+  },
+  "cavity_box": {
+   "fixture": "cavity_box",
+   "shape": "box_with_cavity",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "cavity_prefix": "body3/extrude6/sketch5",
+    "cavity_lines": {
+     "bottom": "v-bottom",
+     "right": "v-right",
+     "top": "v-top",
+     "left": "v-left"
+    },
+    "width": 20,
+    "cavity": 10,
+    "x0": 5,
+    "y0": 5,
+    "z0": 5
    }
   }
  },
@@ -3555,6 +3836,119 @@
     }
    },
    "chord_volume_per_sag_mm2": "500*pi"
+  },
+  "cavity_box": {
+   "volume_mm3": "7000",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "400",
+     "centroid_mm": [
+      "10",
+      "10",
+      "0"
+     ]
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "400",
+     "centroid_mm": [
+      "10",
+      "10",
+      "20"
+     ]
+    },
+    "body3/extrude2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "400",
+     "centroid_mm": [
+      "10",
+      "0",
+      "10"
+     ]
+    },
+    "body3/extrude2/sketch1/side/right": {
+     "surface": "plane",
+     "area_mm2": "400",
+     "centroid_mm": [
+      "20",
+      "10",
+      "10"
+     ]
+    },
+    "body3/extrude2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "400",
+     "centroid_mm": [
+      "10",
+      "20",
+      "10"
+     ]
+    },
+    "body3/extrude2/sketch1/side/left": {
+     "surface": "plane",
+     "area_mm2": "400",
+     "centroid_mm": [
+      "0",
+      "10",
+      "10"
+     ]
+    },
+    "body3/extrude6/sketch5/start": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "10",
+      "5"
+     ]
+    },
+    "body3/extrude6/sketch5/end": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "10",
+      "15"
+     ]
+    },
+    "body3/extrude6/sketch5/side/v-bottom": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "5",
+      "10"
+     ]
+    },
+    "body3/extrude6/sketch5/side/v-right": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "15",
+      "10",
+      "10"
+     ]
+    },
+    "body3/extrude6/sketch5/side/v-top": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "15",
+      "10"
+     ]
+    },
+    "body3/extrude6/sketch5/side/v-left": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "5",
+      "10",
+      "10"
+     ]
+    }
+   }
   }
  },
  "cases": [
@@ -3918,6 +4312,82 @@
    "contract_question": [
     "Q1",
     "Q6"
+   ]
+  },
+  {
+   "id": "A9",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "A box with a closed cavity meshes the solid only",
+   "start": "cavity_box",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "cavity_box"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "cavity_box",
+      "regions": [
+       "body3"
+      ]
+     }
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/extrude6/sketch5/start",
+      "body3/extrude6/sketch5/end",
+      "body3/extrude6/sketch5/side/v-bottom",
+      "body3/extrude6/sketch5/side/v-right",
+      "body3/extrude6/sketch5/side/v-top",
+      "body3/extrude6/sketch5/side/v-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/end",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "A 20 mm cube with a closed 10 mm cubic cavity cut from inside (z 5–15): the mesh fills only the solid, 7,000 mm³ within the planar tolerance (a meshed cavity would give 8,000), one region body3 with the twelve planar faces; 350 K on the six cavity walls and 300 K outside solve with the heat balance. Planar on purpose, so the cavity's handling (the PLC's hole points, contract section 8) is tested apart from curved sampling. Registered 2026-12-09, after the spherical shell (A8) stopped on main with a region without a seed.",
+   "needs": [
+    "mesh",
+    "heat",
+    "cavity"
    ]
   },
   {

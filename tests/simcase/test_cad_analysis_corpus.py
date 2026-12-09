@@ -32,7 +32,7 @@ PAGES = [ROOT / "docs/packages/simcase/cad_analysis_acceptance.md",
          ROOT / "docs/locales/ko/pages/packages/simcase/cad_analysis_acceptance.md"]
 CRITERIA = set(range(1, 10))
 NEEDS = {"mesh", "curved", "bodies", "interface", "units", "heat", "document", "source", "convection", "flux",
-         "convergence", "local_size", "quality", "mesh_key", "reference"}
+         "convergence", "local_size", "quality", "mesh_key", "reference", "cavity"}
 GEOMETRIES, MEASURES, FIXTURES = CORPUS["geometries"], CORPUS["measures"], CORPUS["fixtures"]
 CASES = {c["id"]: c for c in CORPUS["cases"]}
 
