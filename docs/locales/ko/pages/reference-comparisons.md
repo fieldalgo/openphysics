@@ -188,6 +188,20 @@ T의 변 보간은 scikit-fem 자신의 변을 따라 계산합니다. 1e-6 기�
 |---|---|---|---|
 | T1 토로이드, n = 8 | 인덕턴스(쇄교, 에너지); 사면체별 B | 1e-6 | 통과(≤ 4.6e-12) |
 
+### 3D 와전류
+
+`tests/galerkin/test_crosscheck_skfem_eddy_current3d.py`는 같은 메시에서
+`galerkin.eddy_current3d.solve_eddy_current_3d`를 scikit-fem `ElementTetN0`과 비교합니다. 사례 E2는 반지름 3a의
+완전 도체 귀로 안에 있는 둥근 도선(a = 10 mm, 5.8e7 S/m)을 a/delta = 3에서 끝 벽 위 단자 사이 1 V로 구동합니다.
+scikit-fem은 자기 직류 전위(도선 안 `ElementTetP1`, 단자는 좌표로 찾음)를 따로 계산하고, 같은 A*–V 계를 자체
+구적으로 조립하며, 게이지는 공기 트리 대신 공기 변에 `eps M`(eps = 1e-10 nu / b^2)으로 고정합니다. 1e-6 기준은
+측정 전에 정했습니다. 이것은 코드 대 코드 확인이고 해석적 근거는 `test_eddy_current3d.py`에 있습니다
+([3D 와전류](packages/galerkin/eddy_current_3d.md#검증)).
+
+| 사례 | 비교 | 기준 | 결과 |
+|---|---|---|---|
+| E2 도선, a/delta = 3, s = 1 | 저항, 리액턴스, 손실 | 1e-6 | 통과(≤ 1.5e-11) |
+
 ### 하중이 있는 3D 고체역학
 
 `tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py`는 `simcase.run`으로 실행한
