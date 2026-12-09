@@ -24,6 +24,7 @@ import pytest
 
 from refsol import permanent_magnet_3d as pm
 
+_IMPORT_DPS = mp.mp.dps     # restored at the end of this module; the constants below are built at 50 digits
 mp.mp.dps = 50
 MU0 = mp.mpf(pm.MU0)                  # the same double mu0, carried exactly
 PI = mp.pi
@@ -500,3 +501,13 @@ def test_refusals():
         pm.sphere_in_flux_wall(p, **{**base, "radius": (0.02, 0.01)})
     with pytest.raises(ValueError, match="inside the wall"):
         pm.sphere_in_flux_wall(p, **{**base, "radius": (0.01, 0.1)})
+
+
+@pytest.fixture(autouse=True)
+def _fifty_digits():
+    """Every mpmath reference here works at 50 digits, whatever global precision earlier tests left."""
+    with mp.workdps(50):
+        yield
+
+
+mp.mp.dps = _IMPORT_DPS
