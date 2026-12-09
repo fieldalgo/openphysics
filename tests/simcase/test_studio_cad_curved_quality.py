@@ -1,0 +1,66 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Mesh quality of models with curved faces on the pinned worker (cad_document_v6.md section 8).
+
+Each model is meshed through the mesh route at h 2 and 1 mm, without a curve tolerance and with 0.01
+mm. A mesh is accepted only if every tetrahedron's exact orientation is positive and its smallest
+V / h_loc^3 is at least 1e-12 (reason sliver): so an accepted mesh here is also checked to that
+floor. The ball in its cup and the cone in its seat at curve tolerance 0.01 still sample their
+curved contact with slivers (an open item of the worker's sampling); they are expected to be refused
+as slivers, before any solve, with their ratio below the floor. On a worker before the sampling fix
+(track B, e59116d and earlier) the cylinder and the shaft at h 2 and 0.01 were refused here as
+slivers (8.8e-18 and 8.3e-18), so this test fails there. It needs OPENPHYSICS_CAD_WORKER, the
+compiled mesher and a worker that samples curved faces; without them it is skipped, not passed.
+"""
+import copy
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent / "lib"))
+from cad_curved_models import ball_cup, cone_seat, shaft_in_hole  # noqa: E402
+
+from simcase.studio import cad_mesh  # noqa: E402
+from test_studio_cad_heat import corpus_fixture  # noqa: E402
+
+MODELS = {"cylinder": lambda: corpus_fixture("cylinder"), "shaft in hole": shaft_in_hole,
+          "ball cup": ball_cup, "cone seat": cone_seat}
+#: models whose curved contact is still sampled with slivers at curve tolerance 0.01
+SLIVERED = {("ball cup", 0.01), ("cone seat", 0.01)}
+
+
+class Jobs:
+    def claim_slot(self, owner):
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+@pytest.fixture
+def native():
+    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+@pytest.mark.parametrize("tol", [None, 0.01])
+@pytest.mark.parametrize("h", [2.0, 1.0])
+@pytest.mark.parametrize("model", list(MODELS))
+def test_curved_meshes_have_no_slivers(native, model, h, tol):
+    cad_mesh._cache.clear()
+    reply = cad_mesh.generate(copy.deepcopy(MODELS[model]()), h, tol, jobs=Jobs())
+    if reply.get("code") == "CAD_MESH_UNSUPPORTED" and reply["params"]["reason"] == "surface":
+        pytest.skip("this worker does not sample curved faces yet (B4-3)")
+    if (model, tol) in SLIVERED:
+        assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_MESH_QUALITY", "sliver"), reply
+        assert 0 < reply["params"]["min_ratio"] < cad_mesh.SLIVER_RATIO
+        return
+    assert reply["ok"], reply
+    mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
+    p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
+    # an independent recount of the floor with the global size (h_loc <= h, so V / h^3 <= V / h_loc^3
+    # is the stricter ratio here: no mesh_size condition makes h_loc smaller than h)
+    assert (np.linalg.det(p[:, 1:] - p[:, :1]) / 6 / h ** 3).min() >= cad_mesh.SLIVER_RATIO
