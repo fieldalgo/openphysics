@@ -210,8 +210,8 @@ const idText=text=>el('span',{translate:false},text);
  * Mount the physics panels of a version 6 document in host. options: word(en, ko), apply(next,
  * label), ops (track A's workspace-cad-physics.mjs; null: read-only), state (kept across renders:
  * {bodies: Set of selected bodies}), records (saved runs), settings (the run settings shown),
- * notice ({en, ko} of the last edit, or null), onNotice(notice) (kept by the caller for the next
- * render), selection ({faces}: the face selection of the boundary editor).
+ * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
+ * render of next), selection ({faces}: the face selection of the boundary editor).
  */
 export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]}}){
  state.bodies??=new Set();
@@ -222,7 +222,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  const run=(make,label,after=null)=>{
   let next;
   try{next=make();}catch(e){refuse(e);return;}
-  onNotice(after);apply(next,label);
+  onNotice(after,next);apply(next,label);
  };
  root.append(materialsSection(doc,{word,run,ops}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
   conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings}),note);
