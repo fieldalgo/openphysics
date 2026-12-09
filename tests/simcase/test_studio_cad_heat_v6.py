@@ -271,3 +271,44 @@ def test_a_tilted_slab_conducts_across_its_thickness(plc):
     assert v["outward_w"]["A/p/i0"] == pytest.approx(rate, rel=TIGHT)
     assert v["outward_w"]["A/p/i1"] == pytest.approx(-rate, rel=TIGHT)
     assert abs(v["balance_w"]) < TIGHT * rate and np.isclose(v["bodies"]["A"]["maximum_k"], 340, rtol=0, atol=1e-9)
+
+
+def test_a_failed_heat_balance_is_refused_with_its_ratio(plc, monkeypatch):
+    """Section 10: a solve galerkin refuses at its heat balance is CAD_HEAT with params {reason:
+    "balance", error_rel}, the normalized balance galerkin computed (simcase.solve_steady_heat3d
+    passes it as the ValueError's balance_error). The gate is closed to force the refusal; the
+    subprocess's reply is made in-process so the injection reaches it."""
+    import types
+
+    import galerkin.thermal3d
+    import simcase
+    plc.solid = stacked(top_lo=(0, 0), top_hi=(10, 10), side=False)
+    doc = two_layers(conditions=[cond(1, "fixed_temperature", ["A/box/bottom"], kelvin=300),
+                                 cond(2, "fixed_temperature", ["B/box/top"], kelvin=400)])
+    seen, real_solve, real_run = [], simcase.solve_steady_heat3d, cad_heat.subprocess.run
+
+    def solve(*a, **kw):
+        try:
+            return real_solve(*a, **kw)
+        except ValueError as exc:
+            seen.append(exc)
+            raise
+
+    def in_process(args, **kw):
+        if args[-1] != cad_heat.__spec__.name:
+            return real_run(args, **kw)
+        reply = cad_heat._reply(*json.loads(kw["input"]))
+        return types.SimpleNamespace(stdout=json.dumps(reply, allow_nan=False).encode())
+    monkeypatch.setattr(simcase, "solve_steady_heat3d", solve)
+    monkeypatch.setattr(cad_heat.subprocess, "run", in_process)
+    monkeypatch.setattr(galerkin.thermal3d, "_BALANCE_TOLERANCE", -1.0)
+    reply = run(doc)
+    assert len(seen) == 1 and 0 <= seen[0].balance_error <= 1e-10
+    assert (reply["ok"], reply["code"]) == (False, "CAD_HEAT")
+    assert reply["params"] == {"reason": "balance", "error_rel": seen[0].balance_error}
+    assert "tolerance" not in reply["refused"]
+    # any other refusal of the solve keeps CAD_HEAT without a reason
+    monkeypatch.setattr(galerkin.thermal3d, "_BALANCE_TOLERANCE", 1e-10)
+    monkeypatch.setattr(simcase, "solve_steady_heat3d", lambda *a, **kw: (_ for _ in ()).throw(ValueError("other")))
+    other = run(doc)
+    assert other["code"] == "CAD_HEAT" and "params" not in other
