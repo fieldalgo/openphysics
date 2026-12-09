@@ -33,6 +33,8 @@ INTERNAL = {
     "solve_two_ground_rectangle": ("laplace_two_ground", {}),
     "solve_two_ground_rectangle_edges": ("laplace_two_ground", {}),
     "solve_two_ground_corner_rectangle_edges": ("laplace_two_ground", {}),
+    "solve_two_ground_rectangle_ground_bands": ("laplace_two_ground", {}),
+    "solve_two_ground_corner_rectangle_ground_bands": ("laplace_two_ground", {}),
     "solve_two_ground_linear_corner_rectangle_edges": ("laplace_corner_linear_field", {}),
     "solve_two_ground_harmonic_corner_three_active_edges": ("laplace_corner_harmonic_field", {}),
     "solve_two_ground_harmonic_corner_guard_edges": ("laplace_corner_harmonic_guard_field",
@@ -54,6 +56,9 @@ CASES = {
     "solve_two_ground_rectangle": ([SQUARE], dict(panels_per_edge=8)),
     "solve_two_ground_rectangle_edges": ([SQUARE], dict(panels_per_edge=8)),
     "solve_two_ground_corner_rectangle_edges": ([SQUARE], dict(panels_per_edge=16)),
+    "solve_two_ground_rectangle_ground_bands": ([SQUARE], dict(panels_per_edge=8, ground_breaks=(0.0038, 0.0042))),
+    "solve_two_ground_corner_rectangle_ground_bands": ([SQUARE], dict(panels_per_edge=16,
+                                                                      ground_breaks=(0.0038, 0.0042))),
     "solve_two_ground_linear_corner_rectangle_edges": ([SQUARE], dict(panels_per_edge=16)),
     "solve_two_ground_harmonic_corner_three_active_edges": (THREE, dict(panels_per_edge=16)),
     "solve_two_ground_harmonic_corner_guard_edges": (THREE, dict(panels_per_edge=16, signal_indices=(0, 1))),
@@ -95,11 +100,11 @@ def _same(a, b, path="result"):
         assert a == b or (a != a and b != b), path
 
 
-def test_the_public_names_are_the_fourteen_solvers_and_their_seven_result_classes():
+def test_the_public_names_are_the_sixteen_solvers_and_their_eight_result_classes():
     solvers = [n for n in pe.__all__ if n.startswith("solve_")]
-    assert sorted(solvers) == sorted(INTERNAL) and len(pe.__all__) == 21
+    assert sorted(solvers) == sorted(INTERNAL) and len(pe.__all__) == 24
     for name in ("RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "RectangleBoundaryGroundBandsResult",
-                 "TwoGroundRectangleResult",
+                 "TwoGroundRectangleResult", "TwoGroundRectangleGroundBandsResult",
                  "TwoGroundRectangleEdgesResult", "OpenRectangleResult", "OpenRectangleEdgesResult"):
         assert name in pe.__all__ and getattr(pe, name).__module__ != pe.__name__   # re-exported unchanged
 

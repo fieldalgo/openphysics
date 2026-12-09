@@ -264,8 +264,12 @@ def _gram_checks(parts):
 
 
 def solve(polygons, *, width, height, panels_per_edge, ground_modes,
-          interpolation_degree):
-    """Internal implementation of the explicitly bounded all-active solve."""
+          interpolation_degree, ground=None):
+    """Internal implementation of the explicitly bounded all-active solve.
+
+    With a list ``ground``, the solve also appends (order-16 and order-32 plane cosine
+    coefficients, normalized width, length unit) to it; the result is unchanged.
+    """
     if not isinstance(polygons, (list, tuple)) or not 1 <= len(polygons) <= 2:
         raise ValueError('corner field requires one or two all-active conductors')
     width, height = two.positive(width, 'width'), two.positive(height, 'height')
@@ -340,6 +344,8 @@ def solve(polygons, *, width, height, panels_per_edge, ground_modes,
     current_error = max(float(np.max(abs(integrals-np.eye(n)))),
         float(np.max(abs(w*coefficients[1][:, 0].sum(axis=0)+integrals.sum(axis=0)))))
     _require(max(ground_error, mode_error, current_error), 'corner ground refinement/current conservation failed')
+    if ground is not None:
+        ground.append((coefficients, w, unit))
     first = np.r_[0, np.flatnonzero(faces[1:] != faces[:-1])+1]
     last = np.r_[first[1:]-1, len(faces)-1]
     edge_owners = owners[first]

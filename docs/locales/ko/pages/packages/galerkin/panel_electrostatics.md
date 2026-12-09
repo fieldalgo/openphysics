@@ -28,6 +28,7 @@
 | `solve_two_ground_rectangle` | 아래·위 접지, 좌우 벽 법선 전속 0 | [`laplace_two_ground`](two-ground.md) |
 | `solve_two_ground_rectangle_edges` | 위와 같고 직선 변 전류 포함 | [`laplace_two_ground`](two-ground-edges.md) |
 | `solve_two_ground_corner_rectangle_edges` | 위와 같고 코너 멱 밀도, 활성 도체 1–2개 | `laplace_two_ground` |
+| `solve_two_ground_rectangle_ground_bands`, `solve_two_ground_corner_rectangle_ground_bands` | `solve_two_ground_rectangle_edges`와 위 계산기에 두 접지면을 x 구간으로 나눈 값 포함 | `laplace_two_ground`, [접지면 구간](#접지면-구간) |
 | `solve_two_ground_linear_corner_rectangle_edges` | 위와 같고 선형 코너 멱 밀도 | `laplace_corner_linear_field` |
 | `solve_two_ground_harmonic_corner_three_active_edges` | 위와 같고 활성 도체 3개 | [`laplace_corner_harmonic_field`](laplace_corner_harmonic_field.md) |
 | `solve_two_ground_harmonic_corner_guard_edges` | 위와 같고 활성 도체 2개와 전위 0 가드 1개 | [`laplace_corner_harmonic_guard_field`](laplace_corner_harmonic_guard_field.md) |
@@ -48,7 +49,7 @@
 | `ground_indices` | `grounds` | `solve_open_rectangle`, `solve_open_rectangle_edges`: 전위 0으로 묶는 도체의 `polygons` 인덱스. |
 | `signal_indices` | `signals` | `solve_two_ground_harmonic_corner_guard_edges`: 활성 도체 두 개의 순서 있는 인덱스. |
 | `signal_index` | `signal` | `solve_two_ground_harmonic_corner_single_active_edges`: 활성 도체의 인덱스. |
-| `ground_breaks` | 같음 | 접지면 구간 계산기 두 개: 아래 접지면을 나누는 x 위치(m) 1–64개, 엄격히 증가하고 (0, 너비) 안쪽. |
+| `ground_breaks` | 같음 | 접지면 구간 계산기 네 개: 아래 접지면(양면 접지 계산기는 같은 위치에서 위 접지면도)을 나누는 x 위치(m) 1–64개, 엄격히 증가하고 (0, 너비) 안쪽. |
 
 `box_size`는 유한한 양수 두 개(시퀀스 또는 모양 (2,) 배열)여야 하며, 아니면
 `box_size`를 이름으로 든 `ValueError`가 난다. 내부 계산기의 거부 메시지도 공개 인자
@@ -324,11 +325,32 @@ Parseval로 합하는 그 급수)이고, 구간마다 이를 닫힌 꼴로 적�
 못했기 때문이다(구간 전류 합이 −1과 1.6e-5, 좌우 대칭 구간이 1.1e-5 차이). 그래서 이 수치는 두
 사례에서 잰 일치이며 통과가 아니다.
 
+### 양면 접지 직사각형의 두 접지면
+
+`solve_two_ground_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)`와
+`solve_two_ground_corner_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)`는 아래와
+위 접지면을 같은 `ground_breaks`에서 나누고 `TwoGroundRectangleGroundBandsResult`를 돌려준다. 필드는
+위와 같다. `edges`는 같은 인자의 양면 접지 변 전류 결과이며 비트 단위로 같다.
+`band_current_gram`(2, 구간, n, n)과 `band_current_integrals`(2, 구간, n)은 맨 앞에 면 축이 있다.
+면 0은 아래, 1은 위다. 검사는 위와 같고, 면마다 `edges.whole.current_gram`의 그 면 전체 항목과 비교한다.
+
+- 상수 패널: 전체 면은 실공간에서 적분한다(좌우 벽 영상을 포함한 띠 Poisson 핵, 원천과의 거리에
+  맞춘 x 구간에서 Gauss 16 대 12). 구간은 같은 밀도와 규칙을 쓰되 구간 크기를 그 2/3(비율 0.75
+  대신 0.5)로 줄이고 구간 경계를 더한다. 그래야 도체에서 먼 작은 구간도 자기 척도의 1e-10 검사를
+  맞춘다.
+- 코너 패널: 면마다 전체 면 Gram을 Parseval로 합하는 차수 32 코사인 계수를 구간마다 닫힌 꼴로
+  적분하고, 차수 16 및 `ground_modes`의 절반과 비교한다. 여기서 `ground_modes` 기본값은 512다(변
+  전류 계산기는 256). 6 mm 상자 아래 접지면 위 0.2 mm 띠에서 256으로는 128과 256 모드 사이 구간 값
+  변화가 구간 척도의 1e-7이어서 검사가 거부했고, 512에서는 3e-14였다.
+
+열린 상자(`solve_open_rectangle*`)에는 접지면이 없으므로 접지면 구간도 없다. 체적 비교:
+openphysics-lab 연구 «ground bands of the two-ground planes»(2026-12-09), 기준은 결과 전에 고정.
+
 ## 검증
 
-`tests/galerkin/test_panel_electrostatics.py`는 빠른 계산기 열한 개를 같은 입력으로
+`tests/galerkin/test_panel_electrostatics.py`는 빠른 계산기 열세 개를 같은 입력으로
 공개 함수와 내부 계산기에 각각 돌려, 결과의 모든 배열이 바이트 단위로 같아야 한다고
-검사한다. 열네 계산기 모두에 대해서는 내부 계산기가 호출자의 `polygons`, 너비, 높이,
+검사한다. 열여섯 계산기 모두에 대해서는 내부 계산기가 호출자의 `polygons`, 너비, 높이,
 개수를 같은 객체 그대로 받는지와 기본값이 같은지를 검사한다. 조화 코너 계산기 세
 개는 허용되는 가장 작은 크기에서도 각각 약 27초가 걸려 이 파일에서는 두 번 돌리지
 않는다. 위에 링크한 각자의 시험이 이를 돌린다. 물리 검증은 내부 계산기의 것이며
