@@ -169,3 +169,50 @@ def test_orientation_is_decided_exactly_near_zero():
     assert not cad_mesh.nonpositive(nodes, cells, wrong)[2]
     assert cad_mesh.nonpositive(nodes, cells, np.array([np.nan] * 4))[1]
 
+
+@pytest.mark.parametrize("kind,message,stage", [
+    ("RecoveryError", "locked facets: moving S point 7", "recovery"),
+    ("RoundingError", "rounding made two points equal", "rounding"),
+    ("RefineError", "refinement: the cavity of facet point 9 is not star-shaped", "insertion"),
+    ("InvalidPLC", "point 3 is not in the facet's plane", "plc"),
+    ("NotClosed", "segment 1-2 lies on one facet", "plc"),
+    ("RegionError", "a point outside every region", "regions"),
+    ("MeshError", "internal", "internal"),
+])
+def test_a_mesher_failure_is_refused_by_stage(mesher, monkeypatch, kind, message, stage):
+    """Section 8, reason mesher: a failure of meshloom on a valid PLC is CAD_MESH_QUALITY with the stage
+    its exception names; meshloom's own words go to the log, not to the refusal."""
+    import meshloom
+    cls = getattr(meshloom, kind, None) or getattr(meshloom._core, kind)
+
+    def fail(*a, **kw):
+        if kind == "InvalidPLC":
+            raise cls(message, 3)
+        if kind == "NotClosed":
+            raise cls(message, {"type": 6, "segment": (1, 2), "facets": (0,)})
+        raise cls(message)
+    monkeypatch.setattr(meshloom, "generate3d", fail)
+    one, two = cylinder(h=1.0), stacked(side=False)
+    with pytest.raises(cad_mesh.Quality) as refused:
+        cad_mesh.build(one, DOC, SETTINGS)
+    assert refused.value.params == {"reason": "mesher", "body": "body3", "stage": stage}
+    assert message not in str(refused.value) and kind in refused.value.log and message in refused.value.log
+    # with several bodies the failure is not tied to one: no body
+    with pytest.raises(cad_mesh.Quality) as refused:
+        cad_mesh.build(two, DOC, SETTINGS)
+    assert refused.value.params == {"reason": "mesher", "stage": stage}
+    # the subprocess's reply: CAD_MESH_QUALITY with those params and the mesher's words kept apart
+    reply = cad_mesh._main(two, DOC, SETTINGS, "k" * 64)
+    assert (reply["code"], reply["params"]) == ("CAD_MESH_QUALITY", {"reason": "mesher", "stage": stage})
+    assert message not in reply["refused"] and message in reply["log"]
+
+
+def test_the_point_cap_stays_a_mesh_limit(mesher, monkeypatch):
+    import meshloom
+
+    def cap(*a, **kw):
+        raise meshloom._core.RefineError("refinement inserted more than 1000 points (segment 3, facet 2)")
+    monkeypatch.setattr(meshloom, "generate3d", cap)
+    with pytest.raises(cad_mesh.TooLarge):
+        cad_mesh.build(cylinder(h=1.0), DOC, SETTINGS)
+
