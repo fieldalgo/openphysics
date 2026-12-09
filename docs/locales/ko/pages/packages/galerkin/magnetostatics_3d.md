@@ -312,6 +312,9 @@ on the linear path only"), `inductance_matrix_3d`의 살아 있는 입력(전에
 살아 있는 필드와 미분 쌍 행은 아직 보지 않은 사례에서 다시 판정했습니다(2026-12-09 실행 전 등록,
 `tests/galerkin/test_magnetostatics3d_derivatives_retry.py`). 사례는 n = 12의 T1 토로이드, 코어 μ_r = 30,
 I = 1.5 A입니다. 각 양을 long double로 개선한 참조와 비교했고, 문턱은 거기서 float64 직접법이 내는 오차의 10배입니다.
+이 재시도는 Linux x86_64에서 BLAS 스레드 하나로만 검증했습니다(CI는 `OPENBLAS_NUM_THREADS=1`,
+`OMP_NUM_THREADS=1`로 돌립니다). 다른 플랫폼이나 더 많은 스레드에서는 마지막 자릿수가 달라질 수 있고, 문턱에 가까운
+행은 판정이 바뀔 수 있습니다.
 
 | 재시도 검사 | 판정 |
 |---|---|

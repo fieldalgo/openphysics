@@ -365,7 +365,10 @@ Rows not evaluated were blocked by an earlier failing assertion in the same test
 A retry of the live-field and derivative-pair rows (registered 2026-12-09 before it ran,
 `tests/galerkin/test_magnetostatics3d_derivatives_retry.py`) ran on an unseen case: the T1 toroid at
 n = 12, core μ_r = 30, I = 1.5 A. Each quantity was compared with a long-double refined reference, the
-threshold being 10× the float64 direct method's own error there.
+threshold being 10× the float64 direct method's own error there. The retry was verified on Linux x86_64
+only, with one BLAS thread (CI runs with `OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1`). On other
+platforms, or with more threads, the last digits can change, and rows close to their threshold can
+change verdict.
 
 | Retry check | Verdict |
 |---|---|
