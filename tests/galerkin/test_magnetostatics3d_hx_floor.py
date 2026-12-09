@@ -126,6 +126,8 @@ def test_injection_i_ii_kernel_part_is_rejected_then_projected():
 
 
 def test_injection_iii_no_projection_passes_falls_back(monkeypatch):
+    """(iii) is the fallback path. The equality of the fallback B with the direct B was added after
+    the results; it is not a registered criterion."""
     mesh, J, d = _toroid_system()
     monkeypatch.setattr(curl_iterate, "PROJECTION_PASSES", 0)
     h = solve_magnetostatics_3d(mesh, current_density=J, flux_walls=BOX_WALLS, solver="hx-pcg")
