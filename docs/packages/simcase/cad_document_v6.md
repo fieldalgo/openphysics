@@ -468,3 +468,13 @@ change, in a commit of its own that names the reason and the stage 4 cases.
 
 Notes that record how the version 6 implementation reads the rules above are added here by the
 implementing tracks.
+
+- **Contact areas (protocol 5).** For each pair of bodies whose exact boxes touch, the worker first
+  intersects them: an intersection above 10⁻⁹ of the smaller volume is an overlap, and the pair is
+  not listed in `contacts`. Otherwise SMLib imprints each body with the other, which cuts each face
+  where the other body meets it, and every piece whose interior point lies on the other body's
+  boundary, with opposite outward normals, is part of the contact area. `area_mm2` is the sum of the
+  exact areas of those pieces on the first body. When the two faces coincide completely, the imprint
+  cuts nothing and returns no body; the worker then classifies the faces of the body itself. A face's
+  `exposed_area_mm2` is its exact area minus the areas of its pieces, and reads 0 when that difference
+  is within 10⁻⁹ of the face's area.
