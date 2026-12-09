@@ -48,7 +48,7 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
     )?;
     Ok(mm)
 }
-fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
+fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> {
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
     let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
@@ -69,7 +69,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         .enumerate()
         .flat_map(|(i, c)| c.unresolved.iter().enumerate().map(move |(j, u)| (i, j, u)))
         .collect();
-    if for_mesh {
+    if request.is_some() {
         if let Some((i, _, _)) = pending.first() {
             return Err(Error::new(
                 "CAD_UNRESOLVED",
@@ -192,23 +192,25 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     if !model.has_solid() {
         return Ok(sketches.reply(header));
     }
-    model.build(&sketches, &conditions, pending, for_mesh)
+    model.build(&sketches, &conditions, pending, request)
 }
 fn main() {
     let mut raw = Vec::new();
-    let result = io::stdin()
-        .take(131073)
-        .read_to_end(&mut raw)
-        .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
-        .and_then(|n| {
-            if n <= 131072 {
-                Ok(())
-            } else {
-                Err(Error::new("CAD_SIZE", "", "CAD document too large"))
-            }
-        })
-        .and_then(|()| document::read(&raw))
-        .and_then(|doc| replay(doc, std::env::args().nth(1).as_deref() == Some("--plc")));
+    let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
+        io::stdin()
+            .take(131073)
+            .read_to_end(&mut raw)
+            .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
+            .and_then(|n| {
+                if n <= 131072 {
+                    Ok(())
+                } else {
+                    Err(Error::new("CAD_SIZE", "", "CAD document too large"))
+                }
+            })
+            .and_then(|()| document::read(&raw))
+            .and_then(|doc| replay(doc, request))
+    });
     println!(
         "{}",
         result.unwrap_or_else(|e| e.reply())

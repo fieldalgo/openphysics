@@ -115,7 +115,12 @@ def _check_sources(result):
         raise ValueError("A shared CAD source is not reported as unresolved")
 
 
-def replay(doc, *, for_mesh=False):
+def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
+    """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
+
+    ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
+    curved faces; both go to the worker's ``--plc`` request, which checks them.
+    """
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
@@ -131,7 +136,13 @@ def replay(doc, *, for_mesh=False):
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        args = [worker, "--plc"] if for_mesh else [worker]
+        args = [worker]
+        if for_mesh:
+            args.append("--plc")
+            if h_mm is not None:
+                args.append(f"--h-mm={float(h_mm)!r}")
+            if curve_tolerance_mm is not None:
+                args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
         job = subprocess.run(args, input=raw, capture_output=True, timeout=20, check=True)
         result = json.loads(job.stdout)
         if not result["ok"]:
