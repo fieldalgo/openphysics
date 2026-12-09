@@ -93,9 +93,14 @@ positive leaving the body.
   radius of curvature: three times the first-order deficit s/(3ρ) of an inscribed polygon's
   perimeter. A planar face's factor is the length of its curved edges, since the sliver between an
   edge and its chords is at most s wide. A body's is the sum of its curved areas, since the gap
-  between a surface and its inscribed triangles is at most s thick. With nodes on the surface, a
-  curved face's area is at most its CAD value; a convex body's volume is at most its CAD value and
-  a body around a hole at least. The contract's checks after meshing are bounds for accepting a mesh
+  between a surface and its inscribed triangles is at most s thick. With nodes on the surface, signs are
+  expected only where geometry makes them certain: a disc cap's area and a convex body's volume are
+  at most their CAD values, a cap around a hole and a plate with holes at least, and an annulus or a
+  body with curved faces of both kinds (a ring, a shell) unsigned. A curved face's area carries no
+  sign: a triangulation with every vertex on a curved surface can have more area than the surface
+  (Schwarz's lantern), so the chord bound alone holds it. This was corrected on 2026-12-09, before
+  any curved case ran: the registered text also signed curved face areas, and the runner measured
+  +5.0e-5 relative on the ring's cylinders at h = 1 mm, within the chord bound. The contract's checks after meshing are bounds for accepting a mesh
   (tag area against the PLC, body volume); these are the cases' accuracy targets against the exact
   CAD values, and agree with the contract's volume bound.
 - **Solutions linear in space** (A7, H1, B1, B3, C1–C3, C6, C7, K1, K2, V3, V5): P1 reproduces them, so
@@ -207,9 +212,9 @@ passing (V4).
 | ID | Status | Case | Expected |
 |---|---|---|---|
 | A1 | wired | A planar plate meshes with its exact volume and face areas | Mesh volume 1,000 mm³ and the six face areas equal the CAD values within the planar tolerances; one region, body3. |
-| A2 | registered | A plate with a through hole meshes: a curved wall and two caps with an inner loop | Volume 4800 − 96π mm³ and wall 48π mm² within the chord bounds of the sag s; the wall's mesh area is below the CAD value, the caps' and the volume above it (nodes on the hole's surface). (Q1) |
-| A3 | registered | A cylinder meshes: one curved side and two discs | Volume 250π mm³ and the side 100π mm² within the chord bounds; volume and every face area at or below the CAD value. (Q1) |
-| A4 | registered | A revolved ring meshes: two cylinders and two annuli | Volume 250π mm³, outer side 60π and inner side 40π mm² within the chord bounds; the curved faces' mesh areas are below the CAD values. (Q1) |
+| A2 | registered | A plate with a through hole meshes: a curved wall and two caps with an inner loop | Volume 4800 − 96π mm³ and wall 48π mm² within the chord bounds of the sag s; the caps' mesh areas and the volume are at least the CAD values (inscribed hole polygons leave more material); the wall's area is unsigned. (Q1) |
+| A3 | registered | A cylinder meshes: one curved side and two discs | Volume 250π mm³ and the side 100π mm² within the chord bounds; the volume and the two discs' mesh areas are at most the CAD values; the side's area is unsigned. (Q1) |
+| A4 | registered | A revolved ring meshes: two cylinders and two annuli | Volume 250π mm³, outer side 60π and inner side 40π mm² within the chord bounds; no sign (the ring has curved faces of both kinds and annular caps). (Q1) |
 | A5 | wired | Two stacked bodies mesh as two regions that share the nodes of their bonded contact | Two regions of 1,000 mm³ each (planar tolerance); the worker reports one contact ~body3|body7 of 200 mm² covering body3's end cap and body7's start cap; its facets carry one node set for both bodies; no tetrahedron belongs to both. (Q2) |
 | A6 | registered | Concentric rings mesh as two regions bonded along a cylinder | Body volumes 250π and 350π mm³ within the chord bounds; one contact of 60π mm² on the r = 15 mm cylinder, locked and sampled once, with one node set. (Q1, Q2) |
 | A7 | wired | A unit change mm → m → mm leaves the mesh measures and the heat rate | The run size h_mm stays in millimetres; 8 W leaves the 300 K face both times and the mesh volume is the same within 1e-12. Back in mm the measures are the plate's. (Q9) |
