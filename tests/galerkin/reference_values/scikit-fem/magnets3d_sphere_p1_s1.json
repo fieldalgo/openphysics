@@ -1,0 +1,137 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnets3d_sphere_p1_s1",
+ "physics": "magnetostatics.3d A with lowest-order Nedelec edges and a permanent magnet: mean B_z inside a uniformly magnetised sphere on the registered coarsest mesh",
+ "comparison": "same-discretization",
+ "role": "report-only code-to-code value: the same mesh, element family, magnet load and wall data solved by an independent scikit-fem assembly, gauge and direct solve",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "hash-pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "element": "ElementTetN0",
+    "gauge": "tree-cotree (boundary nodes merged into the root, BFS tree)",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU), direct"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec tetrahedra on the registered mesh",
+    "cotree_unknowns": 12226
+   },
+   "arrays": [
+    "mean_Bz"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": true,
+    "note": "mesh built from the registered .geo by the gmsh wheel and read by the product's mesh reader in a separate process; assembly, load, wall data, gauge and solve are the generator's own"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "610361103481fbc50f2b75cf2ae9d2ff9ab715aa1c76528796d1b50b86f569c7",
+  "command": "python extract_mesh.py MESH.npz; python magnet3d.py MESH.npz OUTPUT.json; python make_record.py OUTPUT.json FLOOR.json RECORD.json",
+  "product_commit": "b9f51fb56d7945db6dcdcc69aeb1d56e9cf94751",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T21:58:15Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 1.98,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "3D magnet registration, P1 uniformly magnetised sphere, coarsest mesh s = 1",
+  "mesh": "registered .geo (box 0.6 m, sphere a = 0.1 m, Ball field VIn 0.02 VOut 0.05), gmsh 4.15.2 -3 -format msh41 -clmax 0.05, read by galerkin.gmsh.read_msh; SHA-256(nodes <f8 C || tets <i8 C) 1a0769f39718118a6adb5992804c82fa2e9a7c44715fe7bab5d7b53ed173a1b2",
+  "mesh_size": {
+   "nodes": 2708,
+   "tets": 13262,
+   "sphere_tets": 2569
+  },
+  "sphere": "tets with centroid |x| < a",
+  "B_r_T": [
+   0.0,
+   0.0,
+   1.2
+  ],
+  "mu_rec": 1.0,
+  "mu_r_elsewhere": 1.0,
+  "load": "int nu B_r . curl v over the sphere",
+  "wall": "tangential A on the box: edge integrals (lower to higher node number, 6-point Gauss-Legendre) of the dipole A = mu0/(4 pi) m x r/r^3, m = 4 pi a^3 B_r/(3 mu0)",
+  "quantity": "volume-weighted mean B_z over the sphere tets",
+  "mu0": "scipy.constants.mu_0"
+ },
+ "matched": [
+  "registered mesh (SHA-256 matched by both sides)",
+  "registered load, wall data and scalar"
+ ],
+ "not_matched": [
+  "assembly, gauge and solver are independent implementations"
+ ],
+ "reference_self_check": [
+  "volume load against the equivalent surface-current load: 2.3e-15 relative",
+  "compatibility residual: 1.4e-15",
+  "full equation residual including tree edges: 5.4e-13",
+  "round-off floor over 8 node and tet reorderings: 1.4e-14 relative",
+  "closed form 2 B_r/3 (reported only): -2.29e-02 relative on this polygonal sphere"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "values": [
+  {
+   "name": "mean_Bz",
+   "unit": "T",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    0.7817188514178672
+   ]
+  }
+ ],
+ "values_sha256": "4535681aca9c4f3f0ca88329a6e4453fc0b0b1b7d73df24cd6562bb34c8efa08",
+ "content_sha256": "8f16b0595d5b9dbc8d489037d5214591b1acfe34d69efdf6cf5964c57e1b2d6f",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_magnets3d.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only wall time was recorded; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
