@@ -52,10 +52,12 @@ from ._magnetostatics_common import positive_real as _positive_real
 from ._magnetostatics_common import prescribed_potential as _prescribed
 from ._magnetostatics_common import region_ids as _region_ids
 from ._magnetostatics_common import relative_permeability as _relative_permeability
+from . import _magnetostatics_force as mforce
 
 __all__ = ["MagnetostaticsResult", "AxisymmetricMagnetostaticsResult", "MagnetostaticsIteration",
            "AxisymmetricMagnetostaticsIteration", "MagnetostaticsConvergenceError", "FrohlichBH", "BHCurve",
-           "solve_magnetostatics", "inductance_matrix", "incremental_inductance_matrix"]
+           "MagneticForceResult", "AxisymmetricMagneticForceResult",
+           "solve_magnetostatics", "inductance_matrix", "incremental_inductance_matrix", "magnetic_force"]
 
 #: agreement of the energy and flux-linkage routes of the inductance matrix, relative to its largest entry
 ROUTE_TOLERANCE = 1e-10
@@ -103,6 +105,14 @@ class MagnetostaticsResult(ResultSurface):
         "current": "A", "magnetic_coenergy_per_depth": "J/m", "flux_linkage_per_depth": "Wb/m",
         "secant_inductance_per_depth": "H/m"})
 
+    def magnetic_force(self, *, body, thickness, moment_origin=None):
+        """The magnetic force on ``body`` from this result; see galerkin.magnetostatics.magnetic_force."""
+        try:
+            state = self._force_state
+        except AttributeError:
+            raise ValueError("magnetic_force needs a result of solve_magnetostatics") from None
+        return _magnetic_force(self, state, body=body, thickness=thickness, moment_origin=moment_origin)
+
 
 @dataclass(frozen=True)
 class AxisymmetricMagnetostaticsResult(ResultSurface):
@@ -138,6 +148,14 @@ class AxisymmetricMagnetostaticsResult(ResultSurface):
         "magnetic_vector_potential": "Wb/m", "magnetic_flux_density": "T", "magnetic_field": "A/m",
         "relative_permeability": "1", "current_density": "A/m^2", "magnetic_energy": "J", "current": "A",
         "magnetic_coenergy": "J", "flux_linkage": "Wb", "secant_inductance": "H"})
+
+    def magnetic_force(self, *, body, thickness, moment_origin=None):
+        """The magnetic force on ``body`` from this result; see galerkin.magnetostatics.magnetic_force."""
+        try:
+            state = self._force_state
+        except AttributeError:
+            raise ValueError("magnetic_force needs a result of solve_magnetostatics") from None
+        return _magnetic_force(self, state, body=body, thickness=thickness, moment_origin=moment_origin)
 
 
 # -- input checks -------------------------------------------------------------------------------
@@ -281,6 +299,43 @@ def _material_law(curve):
     if isinstance(curve, FrohlichBH):
         return law.bind(curve.initial_relative_permeability)
     return law.bind(curve.magnetic_flux_density, curve.magnetic_field)
+
+
+def _permanent_magnets(mesh, value, relative_permeability, magnetic_material, axisymmetric):
+    """(remanence (M, 2), {region index: recoil mu_r}) of permanent_magnet ({region: (B_r (2,), mu_rec)})."""
+    remanence = np.zeros((len(mesh.triangles), 2))
+    if value is None:
+        return remanence, {}
+    if not isinstance(value, Mapping) or not value:
+        raise ValueError("permanent_magnet must map region names to (remanent_flux_density (2,), "
+                         "recoil_relative_permeability)")
+    if magnetic_material is not None:
+        raise ValueError("permanent_magnet and magnetic_material (nonlinear B-H) in one solve are outside the scope")
+    regions, names = _region_ids(mesh)
+    recoil = {}
+    for name, spec in value.items():
+        if name not in names:
+            raise ValueError(f"permanent_magnet names region {name!r} that is not in mesh.region_names")
+        if isinstance(relative_permeability, Mapping) and name in relative_permeability:
+            raise ValueError(f"region {name!r} has both a relative_permeability and a permanent_magnet")
+        if not isinstance(spec, tuple) or len(spec) != 2:
+            raise ValueError(f"permanent_magnet[{name!r}] must be (remanent_flux_density (2,), "
+                             "recoil_relative_permeability)")
+        refuse_text(f"permanent_magnet[{name!r}]", spec)
+        if np.iscomplexobj(spec[0]):
+            raise ValueError(f"permanent_magnet[{name!r}] remanent_flux_density must be real")
+        br = real_array(spec[0], f"permanent_magnet[{name!r}] remanent_flux_density")
+        if br.shape != (2,):
+            raise ValueError(f"permanent_magnet[{name!r}] remanent_flux_density must have two components")
+        mu = _positive_real(spec[1], f"permanent_magnet[{name!r}] recoil_relative_permeability")
+        index = names.index(name)
+        cells = regions == index
+        if axisymmetric and br[0] != 0 and np.any(mesh.nodes[mesh.triangles[cells], 0] == 0):
+            raise ValueError(f"permanent_magnet[{name!r}] touches the axis r = 0 with a radial remanence; "
+                             "the field there would not be regular")
+        remanence[cells] = br
+        recoil[index] = mu
+    return remanence, recoil
 
 
 # -- geometry -----------------------------------------------------------------------------------
@@ -502,7 +557,7 @@ class _System:
             self.labels = labels
             self.cells, self.size = t, len(p)
             self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric))
-            self._grad, self._area = _gradients(p, t)
+            self._grad, self.element_area = _gradients(p, t)
             self._mass = _inverse_radius_mass(p, t) if axisymmetric else None
             on_axis = np.flatnonzero(p[:, 0] == 0)
         else:
@@ -582,10 +637,10 @@ class _System:
         local = A[self.triangles]
         g = np.einsum("ti,tid->td", local, self._grad)
         if not self.axisymmetric:
-            return 0.5*float(np.sum(self.nu*self._area*np.einsum("td,td->t", g, g)))
+            return 0.5*float(np.sum(self.nu*self.element_area*np.einsum("td,td->t", g, g)))
         rbar = self.nodes[self.triangles, 0].mean(axis=1)
         mass = np.einsum("ti,tij,tj->t", local, self._mass, local)
-        density = (self._area*rbar*np.einsum("td,td->t", g, g) + 2.0*self._area*g[:, 0]*local.mean(axis=1) + mass)
+        density = (self.element_area*rbar*np.einsum("td,td->t", g, g) + 2.0*self.element_area*g[:, 0]*local.mean(axis=1) + mass)
         return float(np.pi*np.sum(self.nu*density))
 
     def fields(self, A, mu_r):
@@ -817,7 +872,7 @@ def _refuse_text(**values):
 def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, current_density=None,
                          prescribed_magnetic_vector_potential=None, reference_magnetic_vector_potential=None,
                          coordinate_system="cartesian", magnetic_material=None, iteration_limit=50, element_order=1,
-                         curved_edges=None):
+                         curved_edges=None, permanent_magnet=None):
     """Solve 2D linear magnetostatics on a conforming P1 mesh in metres, in SI.
 
     relative_permeability: mu_r, a positive real scalar or an exact region-name table.
@@ -847,6 +902,11 @@ def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, curren
         linear solve with each curve's initial permeability, and stops when the free residual
         (over the load scale) and the last update (over the largest |A|) are both at most 1e-10.
         The reluctivity of a nonlinear element is that of its centroid B.
+    permanent_magnet: ``{region: (remanent_flux_density (2,), recoil_relative_permeability)}``, linear
+        magnets B = mu0 mu_rec H + B_r with a constant B_r in T ((x, y), or (r, z) axisymmetric; a magnet
+        touching the axis must have B_r along z). These regions take no relative_permeability; with
+        magnets the energy is ``1/2 int nu |B - B_r|^2 dV`` and H = nu (B - B_r). Not with
+        magnetic_material.
     element_order: 1 (linear P1, the default) or 2 (quadratic P2 on straight-sided triangles, linear
         media only): the unknowns are the nodes and the edge midpoints; the result keeps its shape
         (A at the nodes, B and H at the centroids). curved_edges (element_order=2): {tag of
@@ -863,7 +923,7 @@ def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, curren
     point = _operating_point(mesh, relative_permeability, conductors, current_density,
                              prescribed_magnetic_vector_potential, reference_magnetic_vector_potential,
                              coordinate_system, magnetic_material, iteration_limit, element_order=element_order,
-                             curved_edges=curved_edges)
+                             curved_edges=curved_edges, permanent_magnet=permanent_magnet)
     return point.result
 
 
@@ -878,7 +938,7 @@ class _Point(NamedTuple):
 
 def _operating_point(mesh, relative_permeability, conductors, current_density, prescribed_magnetic_vector_potential,
                      reference_magnetic_vector_potential, coordinate_system, magnetic_material, iteration_limit,
-                     require_anchor_only=False, element_order=1, curved_edges=None):
+                     require_anchor_only=False, element_order=1, curved_edges=None, permanent_magnet=None):
     _refuse_text(relative_permeability=relative_permeability, current_density=current_density,
                  prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential,
                  reference_magnetic_vector_potential=reference_magnetic_vector_potential,
@@ -890,14 +950,18 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
             or iteration_limit < 1:
         raise ValueError("iteration_limit must be a positive integer")
     space = _space(mesh, element_order, curved_edges)
+    remanence, recoil = _permanent_magnets(mesh, permanent_magnet, relative_permeability, magnetic_material,
+                                           axisymmetric)
     curves, mask = _magnetic_material(mesh, magnetic_material, relative_permeability)
     if curves and space is not None:
         raise ValueError("magnetic_material (nonlinear B-H) needs element_order=1: P2 is linear media only")
-    names = [] if not curves else [mesh.region_names[i] for i in curves]
+    names = [mesh.region_names[i] for i in [*curves, *recoil]]
     mu_r = _relative_permeability(mesh, relative_permeability, names)
     regions = None if mesh.regions is None else np.asarray(mesh.regions, dtype=int)
     for index, law in curves.items():
         mu_r[regions == index] = 1.0/(mu_0*law.nu0())       # the operator K0 holds the initial reluctivity
+    for index, mu in recoil.items():
+        mu_r[regions == index] = mu
     sets = _conductor_sets(mesh, conductors, with_current=True)
     density, callback = _current_density(mesh, current_density, axisymmetric)
     _, area = _gradients(mesh.nodes, mesh.triangles)
@@ -908,14 +972,18 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     reference = _reference(reference_magnetic_vector_potential, len(mesh.nodes))
     system = _System(mesh, mu_r, axisymmetric, prescribed, reference, require_anchor_only=require_anchor_only,
                      space=space)
-    load = _system_load(system, element_j, callback)
+    current_load = _system_load(system, element_j, callback)
+    magnet = mforce.magnet_load(system, remanence, system.nu)
+    load = current_load + magnet
     if not np.all(np.isfinite(load)):
         raise ValueError("assembled current exceeds floating-point range")
     nonlinear = _Nonlinear(system, curves, mask, regions) if curves else None
     Iteration = AxisymmetricMagnetostaticsIteration if axisymmetric else MagnetostaticsIteration
     if nonlinear is None:
         A, history, state = system.solve(load), (), None
-        energy = coenergy = system.quadratic_energy(A)
+        # 1/2 int nu |B - B_r|^2 dV (the magnet terms vanish without magnets)
+        energy = coenergy = (system.quadratic_energy(A) - float(magnet@A)
+                             + mforce.remanence_energy(system, remanence, system.nu))
     else:
         A, history, state = _newton(system, nonlinear, load, int(iteration_limit),
                                     lambda *values: Iteration(*values))
@@ -923,6 +991,7 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
         energy = quadratic + nonlinear.energy(A, state)
         coenergy = quadratic + nonlinear.coenergy(A, state)
     B, H = system.fields(A, mu_r)
+    H = H - remanence/(mu_0*mu_r)[:, None]                       # H = nu (B - B_r) in magnets
     mu_out = mu_r.copy()
     if nonlinear is not None:
         Bn, size, Hn, dH, _ = state
@@ -950,6 +1019,7 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
                  {name: readonly_copy(ids) for name, (ids, _) in sets.items()},
                  {name: current for name, (_, current) in sets.items()},
                  coenergy, linkage, secant, tuple(history))
+    object.__setattr__(result, "_force_state", (system, A, remanence, element_j, mask))
     return _Point(result, system, nonlinear, state, A, unit_loads)
 
 
@@ -1037,3 +1107,97 @@ def _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_
         return F.T@A, A.T@(system.K@A)
     local = A[system.cells]                                          # (T, 6, n): the energy route element by element
     return F.T@A, np.einsum("tim,tij,tjn->mn", local, system.local_matrices, local)
+
+
+# -- force and moment -------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class MagneticForceResult(ResultSurface):
+    """The magnetic force on a body of a planar solve, per metre of depth: force_per_depth (2,) N/m in
+    (x, y); moment_per_depth, the z moment about moment_origin in N m/m (N); shell_element_ids, the
+    elements of the shell the stress was integrated over."""
+    force_per_depth: np.ndarray
+    moment_per_depth: float
+    shell_element_ids: np.ndarray
+
+    BASIS = "planar"
+    PER_DEPTH_KIND = "forces"
+    UNITS = MappingProxyType({"force_per_depth": "N/m", "moment_per_depth": "N"})
+
+
+@dataclass(frozen=True)
+class AxisymmetricMagneticForceResult(ResultSurface):
+    """The magnetic force on a body of revolution: force (2,) N in (r, z) over the full revolution (the
+    r component is 0 by symmetry); shell_element_ids as for MagneticForceResult. No moment."""
+    force: np.ndarray
+    shell_element_ids: np.ndarray
+
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "forces"
+    UNITS = MappingProxyType({"force": "N"})
+
+
+def magnetic_force(result, *, body, thickness, moment_origin=None):
+    """The magnetic force (and planar z moment) on ``body`` from a solve_magnetostatics result.
+
+    body: a region name or a list of region names. The force is the shell (virtual-work) integral of
+    the Maxwell stress, ``F = -int T . grad g dV`` with ``T = nu0 (B (x) B - |B|^2 I / 2)``: g is 1 on
+    the body's nodes and ``max(0, 1 - d/thickness)`` at a distance d (m) from the body (its boundary
+    polygon). The shell (the elements where g varies) must be current-free vacuum: mu_r = 1, no
+    magnet, no magnetic_material, no current density; it may not reach the outer boundary. The body's
+    own materials, magnets and currents are free. moment_origin: (x, y) in m of the planar z moment (the
+    origin by default). Axisymmetric: the axial force; the radial component is 0 and there is no moment.
+    """
+    if not isinstance(result, (MagnetostaticsResult, AxisymmetricMagnetostaticsResult)):
+        raise ValueError("magnetic_force needs a result of solve_magnetostatics")
+    return result.magnetic_force(body=body, thickness=thickness, moment_origin=moment_origin)
+
+
+def _magnetic_force(result, state, *, body, thickness, moment_origin):
+    """magnetic_force on a result and the solve state it carries (the system, A, remanence, element
+    current density and nonlinear mask)."""
+    refuse_text("moment_origin", moment_origin)
+    refuse_text("thickness", thickness)
+    system, A, remanence, element_j, nonlinear_mask = state
+    mesh = result.mesh
+    if isinstance(body, str):
+        body = [body]
+    if not isinstance(body, (list, tuple)) or not body or not all(isinstance(b, str) for b in body):
+        raise ValueError("body must be a region name or a list of region names")
+    regions, names = _region_ids(mesh)
+    unknown = [b for b in body if b not in names]
+    if unknown:
+        raise ValueError(f"body names regions {unknown} that are not in mesh.region_names")
+    thickness = _positive_real(thickness, "thickness")
+    origin = np.zeros(2) if moment_origin is None else real_array(moment_origin, "moment_origin")
+    if origin.shape != (2,):
+        raise ValueError("moment_origin must be a point (x, y)")
+    inside = np.isin(regions, [names.index(b) for b in body])
+    g = mforce.shell_weight(system.nodes, system.triangles, inside, thickness)
+    boundary = np.unique(np.concatenate([np.asarray(e).reshape(-1) for e in mesh.boundary_edges.values()])) \
+        if mesh.boundary_edges else np.array([], dtype=int)
+    t = system.triangles
+    shell = np.flatnonzero(np.ptp(g[t], axis=1) > 0)
+    exterior = _exterior_nodes(t)
+    if system.axisymmetric:                                      # the axis is no boundary of the field
+        exterior = exterior[system.nodes[exterior, 0] > 0]
+        boundary = boundary[system.nodes[boundary, 0] > 0] if len(boundary) else boundary
+    if np.any(g[exterior] > 0) or (len(boundary) and np.any(g[boundary] > 0)):
+        raise ValueError("the body and its shell reach the outer boundary; keep a margin of thickness inside "
+                         "the domain around the body")
+    bad = (np.abs(system.nu[shell]*mu_0 - 1.0) > 1e-12) | np.any(remanence[shell] != 0, axis=1) | \
+        (element_j[shell] != 0) | nonlinear_mask[shell] | inside[shell]
+    if np.any(bad):
+        raise ValueError("the shell around the body must be current-free vacuum (mu_r = 1, no magnet, no "
+                         "magnetic_material, no current density); give the body a vacuum margin of "
+                         "thickness or name more regions as body")
+    force, moment, shell = mforce.shell_force(system, A, g, origin)
+    if system.axisymmetric:
+        return AxisymmetricMagneticForceResult(readonly_copy(np.array([0.0, force[1]])), readonly_copy(shell))
+    return MagneticForceResult(readonly_copy(force), float(moment), readonly_copy(shell))
+
+
+def _exterior_nodes(triangles):
+    edges = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
+    edges, counts = np.unique(edges, axis=0, return_counts=True)
+    return np.unique(edges[counts == 1])
