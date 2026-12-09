@@ -22,6 +22,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _flow_coordinates
 from . import stokes as _stokes
 from .core.checks import readonly_copy
 from .core.materials import region_property
@@ -163,7 +164,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         raise ValueError("element_order must be 2 (Taylor–Hood P2 velocity, P1 pressure): equal-order P1–P1 "
                          "violates the discrete inf-sup condition and is not offered")
     problem = _NavierStokes(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
-                            _stokes._coordinate_system(coordinate_system))
+                            _flow_coordinates.is_axisymmetric(coordinate_system))
     n_u = 2 * problem.n2
     fixed = np.concatenate([problem.fixed, problem.fixed + problem.n2, problem.axis_radial])     # axis: u_r = 0
     free = np.setdiff1d(np.arange(n_u), fixed)
@@ -244,7 +245,7 @@ def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         return AxisymmetricNavierStokesResult(
             snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
             readonly_copy(pressure), flow, shear, problem.dissipation(u),
-            _stokes._axial_reactions(problem, mesh, _reaction), tuple(history), len(history))
+            problem.axial_reactions(_reaction), tuple(history), len(history))
     return NavierStokesResult(snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)),
                               readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
                               problem.dissipation(u), tuple(history), len(history))

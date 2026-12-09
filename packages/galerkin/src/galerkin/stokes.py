@@ -29,6 +29,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _electrostatics_p2 as _p2
+from . import _flow_coordinates
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
@@ -110,15 +111,6 @@ class AxisymmetricStokesResult(ResultSurface):
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s", "wall_shear_stress": "Pa",
         "viscous_dissipation": "W", "reaction_force": "N"})
-
-
-_COORDINATE_SYSTEMS = ("cartesian", "axisymmetric")
-
-
-def _coordinate_system(value):
-    if value not in _COORDINATE_SYSTEMS:
-        raise ValueError(f"coordinate_system must be one of {_COORDINATE_SYSTEMS}, got {value!r}")
-    return value == "axisymmetric"
 
 
 # -- element integrals -----------------------------------------------------------------------
@@ -344,7 +336,7 @@ class _Stokes:
         bary, weight, area2 = self._hoop_rule()
         p = self.mesh.nodes[np.asarray(self.mesh.triangles)]
         r = np.einsum("tqa,ta->tq", bary, p[:, :, 0])
-        values = _p2._basis(bary.reshape(-1, 3)).reshape(len(p), len(weight), 6)
+        values = _p2.basis(bary.reshape(-1, 3)).reshape(len(p), len(weight), 6)
         wq = 4 * np.pi * self.mu[:, None] * area2[:, None] * weight[None, :] / r
         return np.einsum("tq,tqi,tqj->tij", wq, values, values)
 
@@ -467,6 +459,17 @@ class _Stokes:
             out = out * np.where(np.asarray(listed)[:, 0] == edges[:, 0], 1.0, -1.0)
         return out
 
+    def axial_reactions(self, reaction):
+        """{tag: N}: the axial reaction summed over each prescribed edge tag's held degrees of freedom."""
+        out = {}
+        held = set(self.held)
+        for tag in self.mesh.boundary_edges:
+            edges = self._tag_edges(tag, "boundary_edges")
+            dofs = {d for a, b in edges.tolist() for d in (a, b, self._edge_dof(a, b)) if d in held}
+            if dofs:
+                out[tag] = float(np.sum(reaction[np.array(sorted(dofs)) + self.n2]))
+        return out
+
     def dissipation(self, u):
         return float(u @ (self.A @ u))
 
@@ -489,7 +492,7 @@ def _solve(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, 
     if isinstance(element_order, (bool, np.bool_)) or element_order != 2:
         raise ValueError("element_order must be 2 (Taylor–Hood P2 velocity, P1 pressure): equal-order P1–P1 "
                          "violates the discrete inf-sup condition and is not offered")
-    axisymmetric = _coordinate_system(coordinate_system)
+    axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
     problem = _Stokes(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density, axisymmetric)
     return (problem, *problem.solve())
 
@@ -525,22 +528,10 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
         return AxisymmetricStokesResult(
             snapshot, readonly_copy(np.stack([u[:problem.n2], u[problem.n2:]], axis=1)),
             readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear, problem.dissipation(u),
-            _axial_reactions(problem, mesh, reaction))
+            problem.axial_reactions(reaction))
     return StokesResult(snapshot, readonly_copy(np.stack([u[:problem.n2], u[problem.n2:]], axis=1)),
                         readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
                         problem.dissipation(u))
-
-
-def _axial_reactions(problem, mesh, reaction):
-    """{tag: N}: the axial reaction summed over each prescribed edge tag's held degrees of freedom."""
-    out = {}
-    held = set(problem.held)
-    for tag in mesh.boundary_edges:
-        edges = problem._tag_edges(tag, "boundary_edges")
-        dofs = {d for a, b in edges.tolist() for d in (a, b, problem._edge_dof(a, b)) if d in held}
-        if dofs:
-            out[tag] = float(np.sum(reaction[np.array(sorted(dofs)) + problem.n2]))
-    return out
 
 
 def _boundary_summaries(problem, mesh, u):

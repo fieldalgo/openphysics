@@ -87,6 +87,9 @@ def _basis(bary):
     return np.concatenate([vertex, edge], axis=1)
 
 
+basis = _basis          # the P2 basis values, for callers outside this module
+
+
 def _basis_gradients(grad, bary):
     """(T, Q, 6, 2) gradients of the P2 basis at barycentric points (Q, 3)."""
     lam = bary[None, :, :, None]                                                 # (1, Q, 3, 1)
