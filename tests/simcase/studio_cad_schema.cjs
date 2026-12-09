@@ -325,10 +325,11 @@ test('document errors carry a stable code and a JSON pointer',()=>{
  assert.throws(()=>S.readCadDocument({...plate(1),unit:'cm'}),e=>e.code==='CAD_UNIT','cm and in are version 4 units');
 });
 
-/** A version 6 document with two bodies and every list in use (version 6 sections 1 and 4-6). */
+/** A version 6 document with two bodies and every list in use (version 6 sections 1 and 4-6). The
+ * second body stands apart from the plate, so the plate's faces are the same as alone. */
 function twoBodies(){
  const doc=S.readCadDocument(legacyFixtures().v2);
- doc.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
+ doc.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[30,0]},{id:'q2',xy:[31,0]},{id:'q3',xy:[30,1]}],
   lines:[{id:'m1',start:'q1',end:'q2'},{id:'m2',start:'q2',end:'q3'},{id:'m3',start:'q3',end:'q1'}],arcs:[],circles:[],
   constraints:[{id:'k1',kind:'fixed',point:'q1'},{id:'k2',kind:'horizontal',line:'m1'},{id:'k3',kind:'vertical',line:'m3'},
    {id:'k4',kind:'length',line:'m1',value:1},{id:'k5',kind:'length',line:'m3',value:1}]},
