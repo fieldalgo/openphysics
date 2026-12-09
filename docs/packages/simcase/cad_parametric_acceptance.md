@@ -357,7 +357,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED surface at the first curved face, until curved faces are sampled (stage 4 A3); also torus and slot. |
 | M3 | wired | Blind and through rectangular pockets | Since version 6 (stage 4 A2) they mesh: the face with the pocket outline is one facet with a hole; exact face areas and volume as M1. |
 | M4 | wired | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
-| M5 | wired (pytest) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
+| M5 | wired (pytest) | Cylinder: mesh, heat, then edit and save | Since version 6 the cylinder meshes (stage 4 L2 and L3 carry the meshing refusals); the heat route refuses CAD_HEAT_ANCHOR before meshing, no face holding a temperature; the model stays editable. |
 | M6 | wired | Round through hole; boss; two bodies, one curved | Since version 6 (stage 4 L3, L6): surface at the first curved face for the hole, the boss and the curved pair, until curved faces are sampled; the two planar bodies mesh (as M1). |
 | M7 | wired (pytest) | A hole wall's condition left unresolved by removing its point; mesh and heat | CAD_UNRESOLVED before CAD_MESH_UNSUPPORTED (**Q4**). |
 | M8 | wired (pytest) | Joined box with conditions on two sides; heat run; save | Meshes; merged faces insulated; no merged-face label or internal tag in the saved record. |
