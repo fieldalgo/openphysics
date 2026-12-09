@@ -30,7 +30,7 @@ a stage 4 track connects it to a runner, and the corpus then names that runner.
 [`test_cad_analysis_corpus.py`](../../../tests/simcase/test_cad_analysis_corpus.py) (pytest) checks
 the corpus itself: every expected value against its formula, the parameters against the geometry,
 the measures and chord bounds against exact closed forms, the fixtures, the tolerances against the
-calibration rule, the stored reference record and its threshold rule, the bookkeeping and both
+calibration rule, the bookkeeping and both
 pages. It runs no Studio, worker, mesher or solver code, and prints how many cases are registered
 and not run.
 
@@ -157,8 +157,10 @@ record bit for bit in its compare mode (run once, Linux).
 | Q_end (W) | 5.504028 | 5.502700 | 5.503150 | 5.503150 | 2.46e-04 | 5.521587 | 0.02 | 0.02 |
 | T_mean_right (K) | 320.950840 | 321.031109 | 321.055632 | 321.066420 | 3.36e-05 | 321.095872 | 0.005 | 0.005 |
 
-No reference tool is imported by product code, conftest files or shared helpers; the test reads the
-record with the unshipped loader only.
+No reference tool is imported by product code, conftest files or shared helpers.
+[`test_reference_cad_analysis.py`](../../../tests/simcase/test_reference_cad_analysis.py), the record's
+consumer, reads it with the unshipped loader and checks its provenance, the threshold rule and the
+balance; the track that wires X1 adds the comparison of our run there.
 
 ## Contract questions and answers
 
@@ -283,5 +285,6 @@ passing (V4).
 
 ## Run at registration
 
-`python -m pytest -q tests/simcase/test_cad_analysis_corpus.py` passed on 2026-12-09 (Linux,
-Python 3.12) with every case registered. It checks the corpus and the reference record only.
+`python -m pytest -q tests/simcase/test_cad_analysis_corpus.py tests/simcase/test_reference_cad_analysis.py`
+passed on 2026-12-09 (Linux, Python 3.12) with every case registered. They check the corpus and the
+reference record only.

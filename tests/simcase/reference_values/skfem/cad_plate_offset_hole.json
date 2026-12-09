@@ -85,12 +85,12 @@
  ],
  "generator": {
   "path": "studies/cad_analysis_reference_values.py",
-  "sha256": "cd5ebed82b4a1a02ac6edfb7c604096656c516ed56c4a5c05ecbe86cb172799d",
+  "sha256": "8dd3750e0de413c414eb05e11b1c8259f3bf1d9491337c3f6eb7df090f91196a",
   "command": "python studies/cad_analysis_reference_values.py --write OUTPUT_DIR",
   "product_commit": "0f53d77d",
   "clean": true
  },
- "generated_utc": "2026-12-09T03:08:35Z",
+ "generated_utc": "2026-12-09T03:45:11Z",
  "environment": {
   "python": "3.12.3",
   "numpy": "2.5.4",
@@ -101,9 +101,9 @@
  },
  "cost": {
   "compile_s": null,
-  "compute_s": 24.4,
-  "wall_time_s": 34.3,
-  "peak_rss_mb": 1489.4,
+  "compute_s": 29.3,
+  "wall_time_s": 38.9,
+  "peak_rss_mb": 1487.6,
   "threads": null,
   "not_measured": [
    "BLAS thread count"
@@ -112,7 +112,7 @@
    "h=2 mm": {
     "tetrahedra": 3345,
     "unknowns": 6021,
-    "solve_s": 0.06,
+    "solve_s": 0.08,
     "solve_log": {
      "iterations": 254,
      "true_relative_residual": 4.339702431743172e-14,
@@ -122,13 +122,13 @@
     },
     "balance_W": -5.577760475716786e-13,
     "area_right_m2": 0.00012000000000000025,
-    "mesh_s": 0.25,
-    "peak_rss_mb_so_far": 90.1
+    "mesh_s": 3.36,
+    "peak_rss_mb_so_far": 89.5
    },
    "h=1 mm": {
     "tetrahedra": 22060,
     "unknowns": 34991,
-    "solve_s": 0.6,
+    "solve_s": 0.65,
     "solve_log": {
      "iterations": 476,
      "true_relative_residual": 5.0344396347783574e-14,
@@ -138,13 +138,13 @@
     },
     "balance_W": -7.096545573404001e-13,
     "area_right_m2": 0.00012000000000000026,
-    "mesh_s": 0.66,
-    "peak_rss_mb_so_far": 257.4
+    "mesh_s": 0.8,
+    "peak_rss_mb_so_far": 255.7
    },
    "h=0.5 mm": {
     "tetrahedra": 166926,
     "unknowns": 242866,
-    "solve_s": 18.1,
+    "solve_s": 19.22,
     "solve_log": {
      "iterations": 926,
      "true_relative_residual": 5.0685779284263754e-14,
@@ -154,8 +154,8 @@
     },
     "balance_W": -3.8902214782865485e-13,
     "area_right_m2": 0.00012000000000000023,
-    "mesh_s": 4.76,
-    "peak_rss_mb_so_far": 1489.4
+    "mesh_s": 5.21,
+    "peak_rss_mb_so_far": 1487.6
    }
   },
   "p1_h1mm": {
@@ -197,7 +197,7 @@
   "a repeated run for determinism"
  ],
  "consumers": [
-  "tests/simcase/test_cad_analysis_corpus.py"
+  "tests/simcase/test_reference_cad_analysis.py"
  ],
  "provenance_status": "complete",
  "regeneration": [],

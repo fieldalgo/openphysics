@@ -56,7 +56,7 @@ from skfem.helpers import dot, grad
 
 SCHEMA = "openphysics.reference-values/1"
 GENERATOR = "studies/cad_analysis_reference_values.py"
-CONSUMER = "tests/simcase/test_cad_analysis_corpus.py"
+CONSUMER = "tests/simcase/test_reference_cad_analysis.py"
 RECORD_DIR = "tests/simcase/reference_values/skfem"
 RECORD_FILE = "cad_plate_offset_hole.json"
 CASE = "cad_x1_plate_offset_hole"
