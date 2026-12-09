@@ -9,7 +9,8 @@ criteria: E L2 and curl order 2, S errors order 4. Criteria: E L2 and curl 2 +- 
 (one-sided); reciprocity <= 1e-10 at every level. If a level-8 solve fails for lack of memory, that row
 is reported as "no direct value" and left out of the judgement (rule fixed before running); the test
 would then fail visibly rather than skip.
-Order 1 must be bit-unchanged: values recorded from the first-order commit are compared with ==.
+Order 1 must be unchanged: the default call and element_order=1 agree bit for bit in one process, and the
+values recorded from the first-order commit agree to a relative 1e-10 (post-hoc, see the test).
 This file asserts the criteria that are met; the E L2 and curl orders of (a) and (b) were not met as run
 and are asserted as registered in test_maxwell3d_p2_unmet.py.
 """
@@ -45,18 +46,47 @@ P1_D_S11 = _c("0x1.e55b009fdec20p-4", "-0x1.e6c2c8a840952p-3")
 P1_D_SHA = "200bd5e458aec73ad04a5929b861d8e2d248d2cc29afd30dbfd50d91d03d5f0c"
 
 
-@pytest.mark.parametrize("explicit", [False, True])
-def test_order_1_is_bit_unchanged(explicit):
-    kw = {"element_order": 1} if explicit else {}
-    s = scattering_matrix_3d(guide(3), frequency=F10, relative_permittivity=1.0, port_faces=["z0", "z1"], **kw)
-    assert list(s.scattering_parameter.ravel()) == P1_A
-    s = scattering_matrix_3d(guide(3, slab=True), frequency=F10, relative_permittivity={"vacuum": 1.0, "slab": 2.0 + 0.1j},
+# Post-hoc change (after a rerun on another numerical stack): the recorded values were first compared with ==.
+# They are the first-order commit's values on the recording machine; on another machine (numpy 2.5.4,
+# scipy 1.18.1, scipy-openblas 0.3.34, one thread) the same first-order code gives S differing in the last
+# bits (relative 8e-14, the LU's rounding under another BLAS build), while the commits before and after the
+# second-order code agree bit for bit there. So == against stored values tests the numerical stack, not the
+# code. The environment-independent check is now that the default call and element_order=1 agree bit for
+# bit in one process; the recorded values are compared to a relative 1e-10: about 1000 times the observed
+# rounding difference, and far below any change of the first-order discretization (a changed quadrature
+# or matrix moves these S values by 1e-6 or more on this coarse mesh). The registered E, S and reciprocity
+# criteria are unchanged.
+TOLERANCE = 1e-10
+
+
+def _order_1_calls(**kw):
+    a = scattering_matrix_3d(guide(3), frequency=F10, relative_permittivity=1.0, port_faces=["z0", "z1"], **kw)
+    b = scattering_matrix_3d(guide(3, slab=True), frequency=F10, relative_permittivity={"vacuum": 1.0, "slab": 2.0 + 0.1j},
                              port_faces=["z0", "z1"], **kw)
-    assert list(s.scattering_parameter.ravel()) == P1_B
-    r = solve_time_harmonic_electric_field_3d(guide(3), frequency=9e9, relative_permittivity=1.0, port_faces=["z0"],
+    d = solve_time_harmonic_electric_field_3d(guide(3), frequency=9e9, relative_permittivity=1.0, port_faces=["z0"],
                                               driven_port="z0", absorbing_faces=["z1"], **kw)
-    assert complex(r.scattering_parameter[0]) == P1_D_S11
-    assert hashlib.sha256(np.ascontiguousarray(r.electric_field_line_integral).tobytes()).hexdigest() == P1_D_SHA
+    return a, b, d
+
+
+def test_order_1_default_and_explicit_agree_bit_for_bit():
+    default, explicit = _order_1_calls(), _order_1_calls(element_order=1)
+    for x, y in zip(default[:2], explicit[:2]):
+        assert np.array_equal(x.scattering_parameter, y.scattering_parameter)
+    for name in ("scattering_parameter", "electric_field_line_integral", "electric_field"):
+        assert np.array_equal(getattr(default[2], name), getattr(explicit[2], name)), name
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_order_1_matches_the_first_order_commit(explicit):
+    a, b, d = _order_1_calls(**({"element_order": 1} if explicit else {}))
+    for got, want in ((a.scattering_parameter.ravel(), P1_A), (b.scattering_parameter.ravel(), P1_B),
+                      ([d.scattering_parameter[0]], [P1_D_S11])):
+        for g, w in zip(got, want):
+            assert complex(g) == pytest.approx(w, rel=TOLERANCE, abs=0)
+    # the recording machine's line-integral digest, kept for reference; on that stack the field is bit-equal
+    # (a stack-dependent check, reported, not asserted)
+    digest = hashlib.sha256(np.ascontiguousarray(d.electric_field_line_integral).tobytes()).hexdigest()
+    print(f"line-integral SHA-256 {digest} (recording machine: {P1_D_SHA})")
 
 
 # ---------------------------------------------------------------- second-order solves
