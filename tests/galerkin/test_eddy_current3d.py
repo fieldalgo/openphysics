@@ -154,6 +154,23 @@ def test_wire_internal_impedance(ratio, bound):
     ref = wire_impedance_per_length(a, b, SIGMA, omega) * length
     assert abs(Z.real / ref.real - 1) <= bound
     assert abs(Z.imag / ref.imag - 1) <= bound
+    # the 2D twin: galerkin.eddy_current on the z0 cross-section (flux wall at r = b)
+    from galerkin.eddy_current import impedance_matrix
+    from galerkin.mesh import Mesh
+    f = mesh.tagged_faces["z0"]
+    nodes = np.unique(f)
+    loc = np.full(mesh.num_nodes, -1)
+    loc[nodes] = np.arange(len(nodes))
+    xy = mesh.nodes[nodes][:, :2]
+    tri = loc[f]
+    plane = Mesh(xy, tri, {"side": np.flatnonzero(np.isclose(np.hypot(xy[:, 0], xy[:, 1]), b, rtol=1e-6))},
+                 regions=(np.hypot(*xy[tri].mean(axis=1).T) > a).astype(int), region_names=["wire", "air"])
+    twin = impedance_matrix(plane, frequency=omega / (2 * np.pi), electrical_conductivity={"wire": SIGMA, "air": 0.0},
+                            conductors={"wire": "wire"}, prescribed_magnetic_vector_potential={"side": 0.0})
+    r2, l2 = twin.resistance_per_length[0, 0, 0] * length, twin.inductance_per_length[0, 0, 0] * length
+    r_err, l_err = Z.real / ref.real - 1, Z.imag / ref.imag - 1
+    assert abs(Z.real / r2 - 1) <= max(abs(r_err), abs(r2 / ref.real - 1))
+    assert abs(Z.imag / omega / l2 - 1) <= max(abs(l_err), abs(l2 * omega / ref.imag - 1))
     assert 0.5 * np.real(np.conj(r.current[0, 0])) == pytest.approx(r.dissipated_power[0], rel=1e-10, abs=0)
 
 
