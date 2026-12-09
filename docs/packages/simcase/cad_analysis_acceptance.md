@@ -26,9 +26,9 @@ values, refusal codes and their order do not.
 
 The corpus is [`tests/simcase/cad_analysis_cases.json`](../../../tests/simcase/cad_analysis_cases.json).
 It has 43 cases. A case is **registered** until a stage 4 track connects it to a runner; it is then
-**wired** and the corpus names that runner. The cases on planar geometry run in
+**wired** and the corpus names that runner. The wired cases run in
 [`test_cad_analysis_runner.py`](../../../tests/simcase/test_cad_analysis_runner.py) (pytest, one
-`test_case[<ID>]` per case); the cases on curved geometry and X1 stay registered, and the status column below says which.
+`test_case[<ID>]` per case); a case stays registered while a finding about it is open, and the status column below says which.
 [`test_cad_analysis_corpus.py`](../../../tests/simcase/test_cad_analysis_corpus.py) (pytest) checks
 the corpus itself: every expected value against its formula, the parameters against the geometry,
 the measures and chord bounds against exact closed forms, the fixtures, the tolerances against the
@@ -212,11 +212,11 @@ passing (V4).
 | ID | Status | Case | Expected |
 |---|---|---|---|
 | A1 | wired | A planar plate meshes with its exact volume and face areas | Mesh volume 1,000 mm³ and the six face areas equal the CAD values within the planar tolerances; one region, body3. |
-| A2 | registered | A plate with a through hole meshes: a curved wall and two caps with an inner loop | Volume 4800 − 96π mm³ and wall 48π mm² within the chord bounds of the sag s; the caps' mesh areas and the volume are at least the CAD values (inscribed hole polygons leave more material); the wall's area is unsigned. (Q1) |
-| A3 | registered | A cylinder meshes: one curved side and two discs | Volume 250π mm³ and the side 100π mm² within the chord bounds; the volume and the two discs' mesh areas are at most the CAD values; the side's area is unsigned. (Q1) |
-| A4 | registered | A revolved ring meshes: two cylinders and two annuli | Volume 250π mm³, outer side 60π and inner side 40π mm² within the chord bounds; no sign (the ring has curved faces of both kinds and annular caps). (Q1) |
+| A2 | wired | A plate with a through hole meshes: a curved wall and two caps with an inner loop | Volume 4800 − 96π mm³ and wall 48π mm² within the chord bounds of the sag s; the caps' mesh areas and the volume are at least the CAD values (inscribed hole polygons leave more material); the wall's area is unsigned. (Q1) |
+| A3 | wired | A cylinder meshes: one curved side and two discs | Volume 250π mm³ and the side 100π mm² within the chord bounds; the volume and the two discs' mesh areas are at most the CAD values; the side's area is unsigned. (Q1) |
+| A4 | wired | A revolved ring meshes: two cylinders and two annuli | Volume 250π mm³, outer side 60π and inner side 40π mm² within the chord bounds; no sign (the ring has curved faces of both kinds and annular caps). (Q1) |
 | A5 | wired | Two stacked bodies mesh as two regions that share the nodes of their bonded contact | Two regions of 1,000 mm³ each (planar tolerance); the worker reports one contact ~body3|body7 of 200 mm² covering body3's end cap and body7's start cap; its facets carry one node set for both bodies; no tetrahedron belongs to both. (Q2) |
-| A6 | registered | Concentric rings mesh as two regions bonded along a cylinder | Body volumes 250π and 350π mm³ within the chord bounds; one contact of 60π mm² on the r = 15 mm cylinder, locked and sampled once, with one node set. (Q1, Q2) |
+| A6 | wired | Concentric rings mesh as two regions bonded along a cylinder | Body volumes 250π and 350π mm³ within the chord bounds; one contact of 60π mm² on the r = 15 mm cylinder, locked and sampled once, with one node set. (Q1, Q2) |
 | A7 | wired | A unit change mm → m → mm leaves the mesh measures and the heat rate | The run size h_mm stays in millimetres; 8 W leaves the 300 K face both times and the mesh volume is the same within 1e-12. Back in mm the measures are the plate's. (Q9) |
 | A8 | registered | A revolved half annulus meshes as a spherical shell | Volume 3500π/3 mm³; spheres of 400π and 100π mm² within the chord bounds; the lines on the axis sweep no face. (Q1, Q6) |
 | A9 | registered | A box with a closed cavity meshes the solid only | A 20 mm cube with a closed 10 mm cubic cavity cut from inside (z 5–15): the mesh fills only the solid, 7,000 mm³ within the planar tolerance (a meshed cavity would give 8,000), one region body3 with the twelve planar faces; 350 K on the six cavity walls and 300 K outside solve with the heat balance. Planar on purpose, so the cavity's handling (the PLC's hole points, contract section 8) is tested apart from curved sampling. Registered 2026-12-09, after the spherical shell (A8) stopped on main with a region without a seed. Measured on main 5551de9 (worker and mesher built from main, 2026-12-09): the replay gives exactly the twelve faces of the measures and 7,000 mm³; meshing stops at h = 2 and 1 mm with CAD_MESH "a region has no seed", the cavity. |
@@ -226,8 +226,8 @@ passing (V4).
 | ID | Status | Case | Expected |
 |---|---|---|---|
 | H1 | wired | Version 4 plates keep their rates (5 mm → 8 W, 8 mm → 5 W) and get the pinned run material | Run on the version 4 files with a conductivity of 10 in the request: +8/−8 W, then +5/−5 W at 8 mm, as the stage 2 records do. The saved cad-steady-heat-v3 record embeds the upgraded document with exactly the run material {id mat6, name Material, thermal_conductivity 10}, one body entry and next_id 7. A version 6 document with a conductivity in the request is CAD_SCHEMA at that field. (Q9) |
-| H2 | registered | Hollow cylinder: Q = 2πkLΔT/ln(r2/r1) and the logarithmic profile | Q = 2π/ln 1.5 ≈ 15.496 W flows from the inner wall to the outer one within 3e-3 (outward rates −Q on the inner wall, +Q on the outer); every node within 0.6 K of T(r) = 350 − 50 ln(r/r1)/ln 1.5 (r from the y axis). (Q1) |
-| H3 | registered | Solid cylinder with a body source: T(r) = Ts + q(R² − r²)/(4k), generated = outflow | Generated 0.5π ≈ 1.5708 W within 4e-3 of the CAD volume's value and equal to q times the mesh volume within 1e-9; it all leaves through the side; the maximum 306.25 K within 0.2 K. (Q1, Q7) |
+| H2 | wired | Hollow cylinder: Q = 2πkLΔT/ln(r2/r1) and the logarithmic profile | Q = 2π/ln 1.5 ≈ 15.496 W flows from the inner wall to the outer one within 3e-3 (outward rates −Q on the inner wall, +Q on the outer); every node within 0.6 K of T(r) = 350 − 50 ln(r/r1)/ln 1.5 (r from the y axis). (Q1) |
+| H3 | wired | Solid cylinder with a body source: T(r) = Ts + q(R² − r²)/(4k), generated = outflow | Generated 0.5π ≈ 1.5708 W within 4e-3 of the CAD volume's value and equal to q times the mesh volume within 1e-9; it all leaves through the side; the maximum 306.25 K within 0.2 K. (Q1, Q7) |
 | H4 | registered | Spherical shell: Q = 4πkΔT/(1/r1 − 1/r2) | Q = 20π ≈ 62.832 W enters through the inner sphere within 4e-2 (outward rate −Q there). (Q1, Q6) |
 
 ### 3. Bodies and interfaces
@@ -235,7 +235,7 @@ passing (V4).
 | ID | Status | Case | Expected |
 |---|---|---|---|
 | B1 | wired | Series walls bonded (k1 ≠ k2): one heat rate, interface temperature and flux continuous | 6.4 W from body3 to body7: R = L1/(k1A) + L2/(k2A) = 2.5 + 0.625 K/W for 20 K; every interface node at 304 K; the rate across the interface equals the rate through either fixed face. (Q8) |
-| B2 | registered | Concentric cylindrical walls bonded | Q = 2πLΔT/(ln 1.5/k1 + ln(4/3)/k2) ≈ 13.162 W within 2e-3; interface nodes within 0.08 K of 307.533 K. (Q1) |
+| B2 | wired | Concentric cylindrical walls bonded | Q = 2πLΔT/(ln 1.5/k1 + ln(4/3)/k2) ≈ 13.162 W within 2e-3; interface nodes within 0.08 K of 307.533 K. (Q1) |
 | B3 | wired | Separated interface with both bodies anchored: no heat crosses it | Both sides of the contact are insulated and its nodes are split: body3 is uniformly 300 K and body7 320 K, every face rate is zero within 1e-9 W and the interface reports 0 W, state separated. (Q3, Q8) |
 | B4 | wired | Separated interface with one body unanchored is refused by name; bonding it solves | body7 has no temperature, convection or flux of its own and no bonded neighbour: its thermal group is refused naming [body7], before meshing. The model stays editable and saves; bonded, both bodies sit at 300 K. (Q3) |
 | B5 | wired | A source in one bonded body leaves through the other | 10 W generated in body7 (1,000 mm³ × 10⁷ W/m³) leaves through body3's start face within 1e-9; the interface near 325 K (0.08 K) and the top near 328.125 K (0.2 K). (Q7) |
@@ -248,7 +248,7 @@ passing (V4).
 | C2 | wired | Prescribed inward flux on one face | 2 W enters through the 10⁴ W/m² face and leaves through the 300 K face; the flux face at 305 K. (Q7) |
 | C3 | wired | Flux in and convection out, no fixed temperature: convection anchors the solve | No CAD_HEAT_ANCHOR: the convective face anchors the temperature. 2 W leaves by convection; faces at 320 K and 325 K. (Q7) |
 | C4 | wired | Flux and insulation only: refused by name, model editable | Without a fixed temperature or a convective face no steady solution exists: CAD_HEAT_ANCHOR before meshing. The model saves and reopens unchanged. (Q3, Q7) |
-| C5 | registered | Convection on a curved face | Q = 2πL(T1 − T∞)/(ln(r2/r1)/k + 1/(h r2)) ≈ 5.860 W within 6e-4. (Q1, Q7) |
+| C5 | wired | Convection on a curved face | Q = 2πL(T1 − T∞)/(ln(r2/r1)/k + 1/(h r2)) ≈ 5.860 W within 6e-4. (Q1, Q7) |
 | C6 | wired | Condition values out of range are refused by name | h ≤ 0, an ambient temperature ≤ 0 K, a negative source and a conductivity ≤ 0 are each refused with the contract's range code and change nothing; a negative inward flux is heat leaving (2 W enters through the 300 K face). (Q7) |
 | C7 | wired | Two fixed temperatures that meet at an edge do not solve, but mesh | 300 K on the start cap and 320 K on the left side meet along their edge: the mesh route does not check values and meshes; the solve refuses with CAD_CONDITION_CONFLICT naming both faces. With 300 K on both, the plate is 300 K. |
 
@@ -257,7 +257,7 @@ passing (V4).
 | ID | Status | Case | Expected |
 |---|---|---|---|
 | N1 | registered | P1 convergence on the hollow cylinder at h, h/2, h/4 | RMS error over the volume, divided by ΔT = 50 K: decreasing, observed order ≥ 1.5 between h = 1 and 0.5 mm, at most 2e-3 at 0.5 mm. Relative error of Q: decreasing, at most 7e-4 at 0.5 mm. (Q1) |
-| N2 | registered | P1 convergence of the source cylinder at h, h/2, h/4 | RMS error over 6.25 K and the generated heat's error against q times the CAD volume: decreasing, order ≥ 1.5 between 0.5 and 0.25 mm, at most 3e-3 and 1e-3 at 0.25 mm. (Q1) |
+| N2 | wired | P1 convergence of the source cylinder at h, h/2, h/4 | RMS error over 6.25 K and the generated heat's error against q times the CAD volume: decreasing, order ≥ 1.5 between 0.5 and 0.25 mm, at most 3e-3 and 1e-3 at 0.25 mm. (Q1) |
 | N3 | wired | Every heat run of this corpus conserves heat | In every heat step: |Σ outward face rates − generated| ≤ max(1e-9 × the largest of |each rate| and the generated heat, 1e-11 W). Convective and flux faces count as faces. The absolute floor only acts in runs without heat flow (B3, B4, C7), where every rate is rounding. |
 
 ### 6. Mesh control and refusals
@@ -277,14 +277,14 @@ passing (V4).
 |---|---|---|---|
 | K1 | wired | A material change reuses the mesh and makes a new result | Same mesh key and reused: true; a new run ID; the heat rate exactly doubles (16 W, relative 1e-12 to twice the first run's value). |
 | K2 | wired | A shape change makes a new mesh key; the earlier result stays as it was | The depth edit gives a new mesh key. The 8 W record keeps its own key and its embedded 5 mm document, so it is history (listed under earlier runs, geometry differs); the 5 W record is current. (Q10) |
-| K3 | registered | A condition-only change reuses the mesh | Same mesh; ΔT doubles from 50 to 100 K, so the inner wall's rate doubles exactly on the same mesh (relative 1e-9). (Q1) |
+| K3 | wired | A condition-only change reuses the mesh | Same mesh; ΔT doubles from 50 to 100 K, so the inner wall's rate doubles exactly on the same mesh (relative 1e-9). (Q1) |
 
 ### 8. Documents and stage 3 regressions
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
 | V1 | wired | Version 5 documents open as version 6 with the same measures and conditions | Every version 5 fixture of the stage 3 corpus reads, converts to version 6 and replays with the same measures, references and conditions; saving writes version 6 and reopening is byte-identical. (Q9) |
-| V2 | registered | An unresolved condition is still reported first (stage 3 M7) | The curved holes now mesh, but the deleted wall's condition still gives CAD_UNRESOLVED before meshing and solving. |
+| V2 | wired | An unresolved condition is still reported first (stage 3 M7) | The curved holes now mesh, but the deleted wall's condition still gives CAD_UNRESOLVED before meshing and solving. |
 | V3 | wired | Faces without a reference are insulated and never saved (stage 3 M8) | The joined box (30 × 10 × 5 mm) conducts end to end: 1/3 W ≈ 0.3333 W; the merged faces are insulated; the saved record names references only. |
 | V4 | wired | The stage 3 corpus keeps passing (S17, Z1) | S17 (every measure's faces and surface kinds) and Z1 (no condition on a face the transfer rule does not give it) hold on the stage 4 build; M1, M2, M3, M5 and M6 expected refusals that stage 4 removes and are replaced as `superseded` says. |
 | V5 | wired | Saved heat results of version 5 documents stay readable and recompute | A cad-steady-heat-v1 record of the version 5 plate (300/320 K, k = 10) opens with its values and embedded version 5 document unchanged. Recomputing it upgrades the document in memory with the run material of the saved conductivity and gives the same 8 W in a -v3 record. (Q9) |
@@ -293,7 +293,7 @@ passing (V4).
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| X1 | registered | Plate with an off-centre hole, convection on top: against a stored independent reference | No closed form. Q into the hole wall, Q out of the left face, Q out by convection and the mean temperature of the right face against the stored scikit-fem P2 reference on Gmsh meshes (Richardson over three levels); each within τ = max(3 e_R, τ_design) of the record. |
+| X1 | wired | Plate with an off-centre hole, convection on top: against a stored independent reference | No closed form. Q into the hole wall, Q out of the left face, Q out by convection and the mean temperature of the right face against the stored scikit-fem P2 reference on Gmsh meshes (Richardson over three levels); each within τ = max(3 e_R, τ_design) of the record. |
 
 ## Run at registration
 
