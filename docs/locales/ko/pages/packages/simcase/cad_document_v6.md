@@ -452,6 +452,18 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   돌려주고, 열해석 경로는 그 문서를 기록에 담습니다.
 - **저장된 결과.** `cad-steady-heat-v1`이나 `-v2` 기록은 그 기록이 쓰인 버전 2–5의 문서를 담을 때만
   받습니다. 버전 6 문서는 `-v3` 기록만 담습니다.
+- **`-v3` 기록 읽기.** `workspace-cad-heat-record.mjs`는 열해석 경로가 쓰는 필드를 읽습니다.
+  `versions`는 정확히 `cad_kernel`, `cad_protocol`, `plc`(PLC 버전), `adapter`, `meshloom`,
+  `meshloom_kernel`, `galerkin`, 그리고 3인 `heat_adapter`입니다. `mesh`는 메시 통계를 담고 절점과
+  사면체 개수만 검사합니다. 담긴 문서는 해결되지 않은 항목이 없고 모든 바디에 재료가 있는 올바른 버전 6
+  문서입니다. `outward_w`의 키는 문서의 면 참조이고 열 조건의 모든 면이 그 안에 있습니다.
+  `conditions_w`는 정확히 열 조건들이고, 각각 그 면들의 열량 합과 크기 합의 10⁻⁹ 안에서 같습니다.
+  `interfaces`의 키는 모델의 두 바디를 `new` 피처 순서로 적은 접촉 태그이고, 문서의 `interfaces`가 그
+  쌍을 가질 때에만 `separated`이며 그때 열량은 0입니다. `bodies`는 정확히 모델의 바디들이고, 열원이 없는
+  바디의 `generated_w`는 0입니다. `balance_w`는 두 합의 차이로, 항들의 10⁻⁹ 안에서 같습니다. 맵이 있으면
+  `field.region_names`는 `new` 피처 순서의 바디들이고, 필드의 절점 수는 `nodes_m`에서 정해지며(절점
+  나누기 뒤라 메시의 수보다 클 수 있음), `field.boundary_faces`의 키는 정확히 `outward_w`의 키이고, 표면의
+  각 면은 한 바디 위에 있습니다. 맵이 없는 기록에는 `field`도 `surface`도 없습니다.
 - **편집 연산(A 갈래).** `workspace-cad-physics.mjs`에 7절의 연산이 있습니다. `addMaterial`,
   `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`(`null`로 둔 필드는
   지우고, 기본값과 같은 값은 쓰지 않으며, 새 항목은 기존 항목 뒤에 바디의 `new` 피처 순서로 붙음),
