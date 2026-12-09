@@ -243,3 +243,74 @@ test('the file assembled from cached run texts is the session object written who
  const lone={...state,runs:[],baselines:{modes1:{...baselineOf(documentOf()),document:{...MP.uncoupledDocument(documentOf('9e14 W/m^3'),'modes1'),name:'other'}}}};
  assert.equal(M.writeMultiphysicsSession(lone).baselines,0);assert.equal(M.writeMultiphysicsSession(state).baselines,1);
 });
+
+// ---- one-physics steady heat runs with radiation or natural convection ---------------------------
+// A format 0.3 thermal.steady2d document run in the multiphysics view replies with the engine's
+// result format: with a nonempty radiation or natural_convection, thermal.steady2d-result-v5
+// (rectangle) or thermal.steady2d-regions-result-v3 (regions); without, v3, v4 or regions-v2.
+const heatDocumentOf=(keys={})=>({openphysics:'0.3',name:'Heated block',
+ geometry:{version:1,components:{xs:{dimension:'2d',length_unit:'um',depth:null,domain:{xmin:-3,xmax:3,ymin:-2,ymax:2.5},background:{material:'physmat:SiO2'},
+  features:[{name:'core',type:'rect',x:-0.25,y:0,w:0.5,h:0.22,material:'physmat:Si'}]}}},
+ materials:{},mesh:{element_size:'0.25 um'},physics:{heat1:{type:'thermal.steady2d',prescribed_temperature:{bottom:'300 K'},heat_source_density:{core:'2e14 W/m^3'},...keys}}});
+const HEAT_T=[300,301.5000000000001,302.25,-0];
+const heatResultOf=(format,T=HEAT_T)=>({result:format,name:'Heated block',solve_order:[['heat1']],couplings:{},loops:[],timing:{},diagnostics:[],
+ mesh:{node_coordinates:[[0,0],[1e-6,0],[0,1.0000000000000002e-6],[1e-6,1e-6]],field_units:{node_coordinates:'m'},triangles:[[0,1,2],[1,3,2]],regions:[0,1],region_names:['background','core']},
+ physics:{heat1:{type:'thermal.steady2d',temperature:{unit:'K',location:'node',values:T.slice()},range:{min:Math.min(...T),max:Math.max(...T),unit:'K'},summary:{}}}});
+const heatRunOf=(format,keys,T)=>({job:'mp-000000000001',number:1,label:'',pinned:false,completedAt:'2026-12-08T00:00:00.000Z',serverVersion:'0.0.2',
+ doc:heatDocumentOf(keys),events:[{event:'physics_started',physics:'heat1'}],order:[['heat1']],result:heatResultOf(format,T),maps:'kept',origin:'local'});
+const heatSession=(format,keys,T)=>{
+ const run=heatRunOf(format,keys,T);
+ return M.writeMultiphysicsSession({document:heatDocumentOf(keys),runs:[run],baselines:{},selected:run.job,
+  view:{page:'Results',selection:'results:heat1',index_map:'change',baseline_option:true}});
+};
+const RADIATION={radiation:{top:{emissivity:0.8,ambient_temperature:'300 K'}}};
+const NATURAL={natural_convection:{top:{heat_transfer_coefficient:'5 W/(m^2 K)',ambient_temperature:'300 K'}}};
+const BOTH={...RADIATION,...NATURAL};
+const HEAT_CASES=[['thermal.steady2d-regions-result-v3',RADIATION],['thermal.steady2d-regions-result-v3',NATURAL],
+ ['thermal.steady2d-regions-result-v3',BOTH],['thermal.steady2d-result-v5',RADIATION],['thermal.steady2d-result-v5',NATURAL],
+ ['thermal.steady2d-result-v5',BOTH]];
+const keyWords=keys=>Object.keys(keys).join(' and ')||'no new key';
+// M1: the run opens again, its arrays bit for bit, and the second file is byte-identical
+for(const [format,keys] of HEAT_CASES)
+test('M1 a one-physics heat run saved as '+format+' ('+keyWords(keys)+') opens again bit for bit',()=>{
+ const written=heatSession(format,keys);assert.equal(written.ok,true);
+ const read=N.parseSession(written.text),got=read.runs[0].result,want=heatResultOf(format);
+ assert.equal(read.runs.length,1);assert.equal(got.result,format);
+ assert.deepEqual(read.runs[0].doc,heatDocumentOf(keys));
+ for(const path of [['mesh','node_coordinates'],['mesh','triangles'],['mesh','regions'],['physics','heat1','temperature','values']]){
+  const get=o=>path.reduce((x,k)=>x[k],o);assert.deepEqual(flat(get(got)).map(bits),flat(get(want)).map(bits),path.join('.'));}
+ assert.ok(Object.is(got.physics.heat1.temperature.values[3],-0));
+ const again=M.writeMultiphysicsSession({document:read.document,runs:read.runs,baselines:read.baselines,selected:read.selected,view:read.view});
+ assert.equal(again.text,written.text,'the second file is byte-identical');
+});
+// M3: the earlier formats open as before
+for(const [format,keys] of [['thermal.steady2d-regions-result-v2',{}],['thermal.steady2d-result-v4',{}],['thermal.steady2d-result-v3',{}],
+  ['thermal.steady2d-regions-result-v2',{radiation:{},natural_convection:{}}]])
+test('M3 a one-physics heat run saved as '+format+' ('+(Object.keys(keys).length?'empty objects':'no new key')+') opens as before',()=>{
+ const written=heatSession(format,keys);const read=N.parseSession(written.text);
+ assert.equal(read.runs[0].result.result,format);
+ assert.deepEqual(flat(read.runs[0].result.physics.heat1.temperature.values).map(bits),HEAT_T.map(bits));
+ assert.equal(M.writeMultiphysicsSession({document:read.document,runs:read.runs,baselines:read.baselines,selected:read.selected,view:read.view}).text,written.text);
+});
+// M2: each injection is refused by name
+const M2=[
+ ['a temperature that is one value short','thermal.steady2d-regions-result-v3',RADIATION,HEAT_T.slice(0,3),/node temperature has 3 values for 4 nodes/],
+ ['an unknown format','thermal.steady2d-result-v9',RADIATION,undefined,/which this Studio does not read/],
+ ['a regions-v2 result of a document with radiation','thermal.steady2d-regions-result-v2',RADIATION,undefined,/does not match its model/],
+ ['a v4 result of a document with natural convection','thermal.steady2d-result-v4',NATURAL,undefined,/does not match its model/],
+ ['a regions-v3 result of a document without the keys','thermal.steady2d-regions-result-v3',{},undefined,/does not match its model/],
+ ['a v5 result of a document without the keys','thermal.steady2d-result-v5',{},undefined,/does not match its model/],
+ ['a regions-v3 result of a document with empty objects','thermal.steady2d-regions-result-v3',{radiation:{},natural_convection:{}},undefined,/does not match its model/]];
+for(const [what,format,keys,T,words] of M2)
+test('M2 a session holding '+what+' is refused by name',()=>{
+ const written=heatSession(format,keys,T);assert.equal(written.ok,true);
+ assert.throws(()=>N.parseSession(written.text),words);
+});
+test('the one-physics heat formats a session opens: v3, v4, v5, regions-v2 and regions-v3',()=>{
+ assert.deepEqual(M.SINGLE_RESULT_FORMATS['thermal.steady2d'],['thermal.steady2d-result-v3','thermal.steady2d-result-v4',
+  'thermal.steady2d-result-v5','thermal.steady2d-regions-result-v2','thermal.steady2d-regions-result-v3']);
+});
+test('the mismatch refusal reads as the workspace page quotes it',()=>{
+ assert.throws(()=>N.parseSession(heatSession('thermal.steady2d-regions-result-v3',{}).text),
+  {message:'Run 1\'s result “thermal.steady2d-regions-result-v3” does not match its model: the model gives no radiation or natural convection.'});
+});

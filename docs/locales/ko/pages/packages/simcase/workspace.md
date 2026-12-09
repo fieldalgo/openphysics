@@ -1466,6 +1466,11 @@ file, not recomputed; input undo starts here.”이고, 실행에는 “from fil
 여섯 개보다 많은 다중물리 세션, 버전 17은 [압축 맵](#다중물리-모델의-세션-파일버전-17)을 가진 다중물리 세션이며, 버전 9 아래의 버전 8 구성은 처음 만난 모르는 키로 거부합니다). 다른 `application`(“This session file holds a “…” model,
 which this Studio does not read.”), 다른 결과(“Run 2 was saved as result “multiphysics-run-v2”, which
 this Studio does not read.”), 다른 문서 봉투(서버 읽기기의 거부를 실행 이름과 함께)도 마찬가지입니다.
+물리 하나인 정상 열 모델의 실행은 열 경로가 내는 결과로 열립니다: `thermal.steady2d-result-v3`, `-v4`,
+`thermal.steady2d-regions-result-v2`, 그리고 비어 있지 않은 `radiation`이나 `natural_convection`이 있는 모델이면
+`thermal.steady2d-result-v5`와 `thermal.steady2d-regions-result-v3`입니다. 결과가 모델의 키와 맞지 않는 실행은
+거부합니다(“Run 1's result “thermal.steady2d-regions-result-v3” does not match its model: the model gives no
+radiation or natural convection.”).
 버전 6과 7 세션 파일은 이전처럼 열리고, 버전 1–5는 이전의 거부를 유지합니다. 버전 8 이전의 Studio는
 버전 8 파일이나 복구 기록을 “Unsupported session format or run count.”로 거부하고 작업공간을
 유지하므로, 다중물리 세션에는 이 Studio 이상이 필요합니다.
