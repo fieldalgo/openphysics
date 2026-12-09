@@ -533,8 +533,9 @@ implementing tracks.
   model is built, so on a mesh request a refusal of the meshing class comes first. An unresolved item
   of any kind blocks meshing (`CAD_UNRESOLVED`). `cad_replay.conditions` gives the faces of fixed
   temperatures only and reports an unresolved item of any kind.
-- **Upgrade request.** `openphysics-cad-worker --upgrade` reads a document of version 1–6 from stdin
-  and replies `{"ok": true, "protocol", "kernel_commit", "document"}` with the checked version 6
+- **Upgrade request.** `openphysics-cad-worker --upgrade` takes no option (an argument after it is
+  refused with `CAD_WORKER` before the document is read, as an unknown option of `--plc` is), reads a
+  document of version 1–6 from stdin and replies `{"ok": true, "protocol", "kernel_commit", "document"}` with the checked version 6
   document, or the refusal that a replay gives. The document's keys are written in the writer's order
   of section 1 and version 5 for every object, so the reply equals Studio's `readCadDocument` key for
   key and value for value (`tests/simcase/test_studio_cad_upgrade.py`, which also compares the

@@ -241,7 +241,16 @@ fn main() {
     // --upgrade: the checked version 6 form of a version 1-6 document, keys in the writer's order
     // (cad_document_v6.md section 13); the heat route embeds it in a record.
     if std::env::args().nth(1).as_deref() == Some("--upgrade") {
-        match read_input(&mut raw).and_then(|()| document::upgrade(&raw)) {
+        // --upgrade takes no option: anything after it is refused before the document is read,
+        // as plc::Request::parse refuses an unknown option of --plc.
+        let extra = match std::env::args().nth(2) {
+            Some(arg) => Err(Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}"))),
+            None => Ok(()),
+        };
+        match extra
+            .and_then(|()| read_input(&mut raw))
+            .and_then(|()| document::upgrade(&raw))
+        {
             Ok(doc) => println!(
                 "{{\"ok\":true,\"protocol\":{PROTOCOL},\"kernel_commit\":{},\"document\":{}}}",
                 Value::from(env!("SOLIDCRAFT_REVISION")),
