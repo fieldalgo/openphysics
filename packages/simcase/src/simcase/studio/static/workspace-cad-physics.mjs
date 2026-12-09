@@ -1,0 +1,266 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// The document side of CAD physics (docs/packages/simcase/cad_document_v6.md sections 4-7 and 9):
+// materials, body entries, interface states and the condition kinds, as editing operations. Each
+// operation maps one valid version 6 document to another and leaves its input unchanged, or throws
+// a CadDocumentError with a code, a JSON pointer and, where the contract names them, params. An
+// operation that changes nothing returns its input, so it records no history entry. What an
+// operation removed or moved besides its own edit is returned with its document by
+// cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
+import {allocateIds,conditionCategory,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,CAD_CONDITION_FIELDS} from './workspace-cad-schema.mjs';
+
+const fail=(code,path,message,params)=>{throw new CadDocumentError(code,path,message,params);};
+const unique=list=>[...new Set(list)];
+/** The optional fields of a body entry in the order writers use (section 4). */
+export const CAD_BODY_FIELDS=Object.freeze(['material','heat_source_density','mesh_size']);
+/** The default of an optional body field; a field equal to it is not written (section 1). */
+const DEFAULTS={heat_source_density:0};
+
+// ---- what an operation returns besides its document ------------------------------------------------
+const notices=new WeakMap();
+const withNotice=(doc,notice)=>{notices.set(doc,notice);return doc;};
+/**
+ * What the operation that returned `doc` removed or moved besides its own edit, or null: the body
+ * entries and interfaces a feature edit removed (section 7) as {bodies, interfaces}, or the
+ * conditions a replacement took faces from (section 6) as {left}. Studio shows it as a notice with
+ * the history entry, not as a refusal.
+ */
+export const cadOperationNotice=doc=>notices.get(doc)??null;
+
+// ---- bodies ----------------------------------------------------------------------------------------
+const createsBody=c=>(c.op==='extrude'||c.op==='revolve')&&c.operation==='new';
+/** The bodies of the model: made by a `new` feature and not consumed by a boolean, in the order of their `new` features. */
+export function liveBodies(doc){
+ const consumed=new Set(doc.commands.filter(c=>c.op==='boolean').flatMap(c=>c.tools));
+ return unique(doc.commands.filter(createsBody).map(c=>c.body)).filter(b=>!consumed.has(b));
+}
+/** A pair of bodies in the order of their `new` features (section 5); a body made nowhere goes last. */
+function ordered(doc,a,b){
+ const at=body=>{const i=doc.commands.findIndex(c=>createsBody(c)&&c.body===body);return i<0?Infinity:i;};
+ return at(b)<at(a)?[b,a]:[a,b];
+}
+const samePair=(x,a,b)=>(x.bodies[0]===a&&x.bodies[1]===b)||(x.bodies[0]===b&&x.bodies[1]===a);
+
+/**
+ * `after`, a feature edit of `before`, with `bodies` and `interfaces` kept consistent (section 7): a
+ * body renamed by the edit (`rename` old -> new) is renamed in its entry and its interfaces; the entry
+ * and interfaces of a body that is no longer made, or is consumed, are removed. Returns {doc, removed},
+ * removed = {bodies, interfaces} as they were in `before`.
+ */
+export function keepBodiesConsistent(before,after,rename=null){
+ let bodies=after.bodies??[],interfaces=after.interfaces??[];
+ if(rename&&rename.from!==rename.to){
+  const to=body=>body===rename.from?rename.to:body;
+  bodies=bodies.map(b=>b.body===rename.from?{...b,body:rename.to}:b);
+  interfaces=interfaces.map(x=>x.bodies.includes(rename.from)?{...x,bodies:x.bodies.map(to)}:x);
+ }
+ const live=new Set(liveBodies(after));
+ const removed={bodies:bodies.filter(b=>!live.has(b.body)),interfaces:interfaces.filter(x=>!x.bodies.every(b=>live.has(b)))};
+ if(!removed.bodies.length&&!removed.interfaces.length&&bodies===(after.bodies??[])&&interfaces===(after.interfaces??[]))
+  return {doc:after,removed};
+ return {doc:{...after,bodies:bodies.filter(b=>live.has(b.body)),interfaces:interfaces.filter(x=>x.bodies.every(b=>live.has(b)))},
+  removed:structuredClone(removed)};
+}
+/** Mark a feature edit's result with what it removed, when it removed anything. */
+export function noteRemovals(doc,removed){
+ return removed.bodies.length||removed.interfaces.length?withNotice(doc,{bodies:removed.bodies,interfaces:removed.interfaces}):doc;
+}
+
+// ---- materials -------------------------------------------------------------------------------------
+function materialIndex(doc,id){
+ const i=doc.materials.findIndex(m=>m.id===id);
+ if(i<0)fail('CAD_ID_UNKNOWN','',`No material ${JSON.stringify(id)}.`,{material:id});
+ return i;
+}
+/**
+ * Add a material {name, thermal_conductivity} (section 4). Its ID comes from next_id (prefix mat)
+ * unless `id` gives one. The values are checked by the reader. Returns {doc, id}.
+ */
+export function addMaterial(doc,{id:given,name,thermal_conductivity}){
+ let next=reserveIds(doc,[given]),id=given;
+ if(id===undefined){const made=allocateIds(next,['mat']);next=made.doc;id=made.ids[0];}
+ return {doc:validateCadDocument({...next,materials:[...next.materials,{id,name,thermal_conductivity}]}),id};
+}
+function changeMaterial(doc,id,key,value){
+ const i=materialIndex(doc,id);
+ if(doc.materials[i][key]===value)return doc;
+ const materials=[...doc.materials];materials[i]={...materials[i],[key]:value};
+ return validateCadDocument({...doc,materials});
+}
+/** Rename a material; names need not be unique (section 4). */
+export const renameMaterial=(doc,id,name)=>changeMaterial(doc,id,'name',name);
+/** Change the thermal conductivity of a material, in W/(m·K). */
+export const setMaterialConductivity=(doc,id,k)=>changeMaterial(doc,id,'thermal_conductivity',k);
+/**
+ * Delete a material (section 7). A material that a body entry names is refused with
+ * CAD_FEATURE_IN_USE at /materials/<i>, params {material, dependents}: the bodies, in document order.
+ */
+export function deleteMaterial(doc,id){
+ const i=materialIndex(doc,id),dependents=doc.bodies.filter(b=>b.material===id).map(b=>b.body);
+ if(dependents.length)fail('CAD_FEATURE_IN_USE','/materials/'+i,
+  `Material ${id} is assigned to ${dependents.join(', ')}. Assign another material first.`,{material:id,dependents});
+ return validateCadDocument({...doc,materials:doc.materials.filter(m=>m.id!==id)});
+}
+
+// ---- body settings ---------------------------------------------------------------------------------
+/**
+ * Set or clear the material, heat source density or mesh size of a selection of bodies (section 7):
+ * `set` maps a field of CAD_BODY_FIELDS to its value, or to null to clear it. An entry is created
+ * when missing, after the existing entries and in the order of the bodies' `new` features; an entry
+ * left with `body` alone is removed. A value equal to its default is not written. The values and the
+ * bodies are checked by the reader.
+ */
+export function setBodySettings(doc,selection,set){
+ const bodies=unique(selection);
+ if(!bodies.length)fail('CAD_SCHEMA','','Select at least one body.');
+ for(const key of Object.keys(set))if(!CAD_BODY_FIELDS.includes(key))fail('CAD_SCHEMA','',`A body has no setting ${JSON.stringify(key)}.`,{key});
+ const apply=entry=>{
+  const out={body:entry.body};
+  for(const key of CAD_BODY_FIELDS){
+   const value=Object.hasOwn(set,key)?set[key]:entry[key];
+   if(value!==undefined&&value!==null&&!(Object.hasOwn(set,key)&&value===DEFAULTS[key]))out[key]=value;
+  }
+  return out;
+ };
+ const known=new Set(doc.bodies.map(b=>b.body)),order=liveBodies(doc);
+ const fresh=bodies.filter(b=>!known.has(b)).sort((a,b)=>{const i=order.indexOf(a),j=order.indexOf(b);return (i<0?Infinity:i)-(j<0?Infinity:j);});
+ const entries=[...doc.bodies.map(b=>bodies.includes(b.body)?apply(b):b),...fresh.map(body=>apply({body}))]
+  .filter(b=>CAD_BODY_FIELDS.some(k=>Object.hasOwn(b,k)));
+ if(JSON.stringify(entries)===JSON.stringify(doc.bodies))return doc;
+ return validateCadDocument({...doc,bodies:entries});
+}
+
+// ---- interfaces ------------------------------------------------------------------------------------
+/**
+ * Set the state of a pair of bodies (section 7): `separated` adds an entry with the bodies in the
+ * order of their `new` features, `bonded` removes the entry in either order. Any two distinct bodies
+ * of the model are accepted; Studio offers the pairs the worker reports as touching.
+ */
+export function setInterfaceState(doc,a,b,state){
+ if(state!=='separated'&&state!=='bonded')fail('CAD_SCHEMA','',`An interface is bonded or separated, not ${JSON.stringify(state)}.`,{state});
+ if(a===b)fail('CAD_SCHEMA','','An interface joins two different bodies.',{bodies:[a,b]});
+ const present=doc.interfaces.some(x=>samePair(x,a,b));
+ if(state==='bonded')return present?validateCadDocument({...doc,interfaces:doc.interfaces.filter(x=>!samePair(x,a,b))}):doc;
+ if(present)return doc;
+ return validateCadDocument({...doc,interfaces:[...doc.interfaces,{bodies:ordered(doc,a,b),state:'separated'}]});
+}
+
+// ---- conditions ------------------------------------------------------------------------------------
+function conditionOf(kind,id,values,faces){
+ if(!Object.hasOwn(CAD_CONDITION_FIELDS,kind))fail('CAD_SCHEMA','',`Unknown CAD condition ${JSON.stringify(kind)}.`,{kind});
+ const out={id,kind};
+ for(const key of Object.keys(values??{}))if(!CAD_CONDITION_FIELDS[kind].includes(key))
+  fail('CAD_SCHEMA','',`A ${kind} condition has no value ${JSON.stringify(key)}.`,{key});
+ for(const key of CAD_CONDITION_FIELDS[kind])out[key]=values?.[key];
+ return {...out,faces,unresolved:[]};
+}
+const valuesOf=c=>Object.fromEntries(CAD_CONDITION_FIELDS[c.kind].map(k=>[k,c[k]]));
+const sameValues=(c,values)=>CAD_CONDITION_FIELDS[c.kind].every(k=>c[k]===values[k]);
+const overlap=(face,c)=>fail('CAD_CONDITION_OVERLAP','',
+ `Face ${face} belongs to ${c.kind} condition ${c.id}. Edit the whole condition, or remove the face from it first.`,
+ {face,condition:c.id,kind:c.kind});
+
+/**
+ * Apply a value of one kind to a selection of faces in one step (section 6, after version 4 section
+ * 6 with "a condition" read as "a condition of the same kind"):
+ * - no selected face has a condition of the kind: a new condition holds them all;
+ * - the selection equals one condition's faces: that condition takes the new value;
+ * - the selection is one condition's faces plus faces without a condition of the kind: that
+ *   condition is extended and takes the value;
+ * - a proper subset of a condition, faces of two conditions, or a face of a condition of another
+ *   kind in the same category: CAD_CONDITION_OVERLAP with params {face, condition, kind}, no change.
+ * `values` holds the kind's value fields; they are checked by the reader.
+ */
+export function applyCondition(doc,selection,kind,values){
+ const faces=unique(selection);
+ if(!faces.length)fail('CAD_REF_UNRESOLVED','','Select at least one face.');
+ const category=conditionCategory(kind),draft=conditionOf(kind,'',values,faces);
+ const inCategory=doc.conditions.filter(c=>conditionCategory(c.kind)===category);
+ const holder=face=>inCategory.find(c=>c.faces.includes(face));
+ for(const face of faces){const c=holder(face);if(c&&c.kind!==kind)overlap(face,c);}
+ const owners=unique(faces.map(holder).filter(Boolean));
+ if(!owners.length){
+  const {doc:next,ids:[id]}=allocateIds(doc,['bc']);
+  return validateCadDocument({...next,conditions:[...doc.conditions,{...draft,id}]});
+ }
+ const owner=owners[0];
+ if(owners.length>1)overlap(faces.find(f=>owners[1].faces.includes(f)),owners[1]);
+ if(!owner.faces.every(f=>faces.includes(f)))overlap(faces.find(f=>owner.faces.includes(f)),owner);
+ const value=valuesOf(draft);
+ if(sameValues(owner,value)&&owner.faces.length===faces.length)return doc;
+ const next={...owner,...value,faces:[...owner.faces,...faces.filter(f=>!owner.faces.includes(f))]};
+ return validateCadDocument({...doc,conditions:doc.conditions.map(c=>c===owner?next:c)});
+}
+
+/** The document with the faces removed from the conditions of `category` that hold them; a condition
+ * left with no faces and no unresolved item is deleted. Returns {conditions, left}. */
+function withoutFaces(doc,faces,category,keep=()=>false){
+ const drop=new Set(faces),left=[];
+ const conditions=doc.conditions.flatMap(c=>{
+  if(conditionCategory(c.kind)!==category||keep(c)||!c.faces.some(f=>drop.has(f)))return [c];
+  left.push(c.id);
+  const rest=c.faces.filter(f=>!drop.has(f));
+  return rest.length||c.unresolved.length?[{...c,faces:rest}]:[];
+ });
+ return {conditions,left};
+}
+
+/**
+ * Replace a kind (section 6): the selected faces leave their conditions of the other kinds in the
+ * kind's category, as removing would, then take the new value as applyCondition does. One history
+ * entry; cadOperationNotice gives {left}, the conditions the faces left, in document order.
+ */
+export function replaceCondition(doc,selection,kind,values){
+ const faces=unique(selection),category=conditionCategory(kind);
+ const {conditions,left}=withoutFaces(doc,faces,category,c=>c.kind===kind);
+ const out=applyCondition(left.length?{...doc,conditions}:doc,faces,kind,values);
+ return left.length?withNotice(out,{left}):out;
+}
+
+/**
+ * Remove the selected faces from their condition of one category, 'thermal' or 'mesh_size'
+ * (section 6); their condition of the other category is unchanged. A condition left with no faces
+ * and no unresolved item is deleted; one with unresolved items stays (it still blocks meshing).
+ */
+export function removeConditionFaces(doc,selection,category){
+ if(category!=='thermal'&&category!=='mesh_size')fail('CAD_SCHEMA','',`A condition category is thermal or mesh_size, not ${JSON.stringify(category)}.`,{category});
+ const {conditions,left}=withoutFaces(doc,unique(selection),category);
+ return left.length?validateCadDocument({...doc,conditions}):doc;
+}
+
+/**
+ * Resolve unresolved item `index` of condition `id` onto the faces the user chose (version 4 section
+ * 6): they join the condition's faces and the item is removed. A chosen face that is in another
+ * condition of the same category is refused with CAD_CONDITION_OVERLAP; a condition of the other
+ * category does not count.
+ */
+export function resolveConditionItem(doc,id,index,chosen){
+ const c=doc.conditions.find(x=>x.id===id);
+ if(!c)fail('CAD_ID_UNKNOWN','',`No condition ${id}.`,{id});
+ if(!c.unresolved[index])fail('CAD_ID_UNKNOWN','',`Condition ${id} has no unresolved item ${index}.`,{id,index});
+ const faces=unique(chosen);
+ if(!faces.length)fail('CAD_REF_UNRESOLVED','','Choose at least one face.');
+ const category=conditionCategory(c.kind);
+ for(const face of faces){
+  const other=doc.conditions.find(x=>x!==c&&conditionCategory(x.kind)===category&&x.faces.includes(face));
+  if(other)overlap(face,other);
+ }
+ const next={...c,faces:unique([...c.faces,...faces]),unresolved:c.unresolved.filter((_,i)=>i!==index)};
+ return validateCadDocument({...doc,conditions:doc.conditions.map(x=>x===c?next:x)});
+}
+
+// ---- the run material ------------------------------------------------------------------------------
+/**
+ * The run material of section 9: a version 1-5 document upgraded in memory to version 6, with one
+ * material {"id": "mat<n>", "name": "Material", "thermal_conductivity": k}, n the document's next_id,
+ * which then increases by 1, and one body entry per body of the model, in the order of their `new`
+ * features, {"body", "material": "mat<n>"} plus `heat_source_density` only when it is not 0. The heat
+ * route writes the same bytes (cad_heat.py); this is the reference. The input is left unchanged.
+ */
+export function assignRunMaterial(doc,conductivity,heatSourceDensity=0){
+ if(doc?.version===6)fail('CAD_VERSION','/version','A version 6 document takes its materials from the document, not from the run.');
+ const v6=readCadDocument(doc),id='mat'+v6.next_id;
+ const entry=body=>heatSourceDensity===0?{body,material:id}:{body,material:id,heat_source_density:heatSourceDensity};
+ return validateCadDocument({...v6,next_id:v6.next_id+1,
+  materials:[{id,name:'Material',thermal_conductivity:conductivity}],bodies:liveBodies(v6).map(entry)});
+}

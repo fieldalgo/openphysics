@@ -443,3 +443,17 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   어느 종류든 해결되지 않은 항목을 알립니다.
 - **저장된 결과.** `cad-steady-heat-v1`이나 `-v2` 기록은 그 기록이 쓰인 버전 2–5의 문서를 담을 때만
   받습니다. 버전 6 문서는 `-v3` 기록만 담습니다.
+- **편집 연산(A 갈래).** `workspace-cad-physics.mjs`에 7절의 연산이 있습니다. `addMaterial`,
+  `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`(`null`로 둔 필드는
+  지우고, 기본값과 같은 값은 쓰지 않으며, 새 항목은 기존 항목 뒤에 바디의 `new` 피처 순서로 붙음),
+  `setInterfaceState`, 그리고 조건에 대해 `applyCondition`, `replaceCondition`,
+  `removeConditionFaces`(범주별), `resolveConditionItem`입니다. 마지막 것은 버전 5의 `resolveItem`과
+  달리 조건의 범주 안에서만 겹침을 검사합니다. 아무것도 바꾸지 않는 연산은 입력을 그대로 돌려줍니다.
+  읽기가 주는 거부는 결과 문서를 가리킵니다. 연산의 겹침 거부는 경로가 `''`이고 6절의 `params`를
+  가지며, 그 면을 가진 조건을 알립니다.
+- **연산이 돌려주는 것.** `workspace-cad-features.mjs`의 피처 연산은 버전 5처럼 문서를 돌려줍니다.
+  피처 편집은 없어진 바디의 항목과 경계면을 지우고, 이름이 바뀐 바디의 것은 이름을 바꿉니다. 지운
+  것과, 바꾸기에서 면이 빠져나간 조건은 `cadOperationNotice(doc)`가 문서와 함께
+  `{bodies, interfaces}`나 `{left}`로, 없으면 null로 돌려줍니다.
+- **실행 재료.** `assignRunMaterial(doc, conductivity, heatSourceDensity)`가 9절의 기준입니다. 버전
+  1–5 문서를 받고, 버전 6은 `CAD_VERSION`으로 거부합니다.
