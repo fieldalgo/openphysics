@@ -483,3 +483,25 @@ implementing tracks.
   cuts nothing and returns no body; the worker then classifies the faces of the body itself. A face's
   `exposed_area_mm2` is its exact area minus the areas of its pieces, and reads 0 when that difference
   is within 10⁻⁹ of the face's area.
+- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+  `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
+  code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
+  5 file is checked against the version 5 grammar first, with pointers into the file as written, then
+  upgraded and checked as version 6; versions 1–4 are upgraded to version 5 first, as before.
+- **Order of checks.** Keys and types come first, for the whole document in key order (workplanes,
+  commands, materials, body entries, interfaces, conditions); a missing or extra value field of a
+  condition is reported after its kind, so an unknown kind is `CAD_SCHEMA` at its `kind`. Then the
+  identifiers, in one namespace, are checked in the order commands, workplanes, materials, conditions.
+  Then the commands as in version 5 section 14, then each material's conductivity, the body entries in
+  the steps of section 4, the interfaces (steps 1 and 2 of section 4 for each body in order, then the
+  same body twice or a repeated pair, `CAD_SCHEMA` at `/interfaces/<i>`), and last the conditions in
+  document order, each with its values and then its faces. The first failure is reported.
+- **Material names.** A name is counted in code points and is refused when every character has the
+  Unicode `White_Space` property (`\p{White_Space}` in Studio, `char::is_whitespace` in the worker).
+- **Worker.** The worker reads every version 6 key. `prescribed_temperature` and the `kelvin` of the
+  face table come from `fixed_temperature` conditions only; the other kinds are read by the mesh and the
+  solve. An unresolved item of any kind blocks meshing (`CAD_UNRESOLVED`). `cad_replay.conditions`
+  gives the faces of fixed temperatures only and reports an unresolved item of any kind.
+- **Saved results.** A `cad-steady-heat-v1` or `-v2` record is accepted only with an embedded document
+  of version 2–5, the versions those records were written with; a version 6 document is embedded only
+  by a `-v3` record.
