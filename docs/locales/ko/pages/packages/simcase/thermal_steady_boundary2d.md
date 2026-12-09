@@ -198,6 +198,8 @@ Context가 끝나면 임시 출력을 제거합니다. 결과를 보존하려면
 | `ambient_convective_heat_rate_per_depth` | (N,) | 절점, B; 경계 layout만 | W/m |
 | `outward_convective_heat_rate_per_depth` | (N,) | 절점, C; 경계 layout만 | W/m |
 | `applied_heat_rate_per_depth` | (N,) | 절점, fQ+B-G; 경계 layout만 | W/m |
+| `outward_radiative_heat_rate_per_depth` | (N,) | 절점; 비어 있지 않은 `radiation`이 있을 때만 | W/m |
+| `outward_natural_convective_heat_rate_per_depth` | (N,) | 절점; 비어 있지 않은 `natural_convection`이 있을 때만 | W/m |
 
 Robin만으로 고정하면 두 지정 배열의 shape은 (0,)이며 node ID는 정수입니다.
 전체 residual은 위 A와 rhs를 사용합니다. 소비자는 `allow_pickle=False`로 읽고
@@ -270,9 +272,10 @@ h_ref입니다. 온도는 galerkin의 Newton 반복으로 비선형 수지를 �
 냅니다. 경계 배치에 더해 입력(`radiation`, `natural_convection`, 기본값 채움), 열수지 값
 `outward_radiative_heat_rate_per_depth`와 `outward_natural_convective_heat_rate_per_depth`(W/m, 몸체 밖이 양수),
 같은 이름의 (N,) NPZ 배열을 담습니다. 두 열률은 `outward_heat_rate_per_depth`, 불균형, 정규화 결손에 모두
-들어갑니다. 키가 없는 문서는 v3나 v4 그대로입니다. Studio 열 경로는 이런 문서를 job 전에 이름을 밝혀 거부합니다(`physics.<name>.radiation`이나
-`.natural_convection`에서 `invalid_document`, validate는 200·`ok: false`, run은 400): `Studio does not yet show
-radiation or natural convection in steady heat results; run this document with simcase`. 빈 객체는 받습니다.
+들어갑니다. 키가 없는 문서는 v3나 v4 그대로입니다. Studio 열 경로는 이런 문서를 실행하고 결과를 payload 형식
+`studio-thermal-steady-v3`(평면 영역은 `studio-thermal-steady-regions-v3`)로 보내며, 비어 있지 않은 키의 열률 배열을
+담습니다. 페이지는 그 배열을 검사하지만 아직 그리지 않습니다([Studio의 정상 열](thermal_studio.md)). 빈 객체는 키가
+없는 것과 같습니다.
 `export_fields`는 배치를 이름을 밝혀 거부합니다: `layout '<layout>' holds radiation and natural convection heat
 rates; its VTU export is not supported yet: read them from fields.npz`.
 
