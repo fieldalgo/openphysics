@@ -1,0 +1,559 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "cad_x1_plate_offset_hole",
+ "physics": "steady conduction, CAD stage 4 X1: plate with an off-centre through hole, fixed temperatures on one side and the hole wall, convection on top",
+ "comparison": "different-discretization",
+ "role": "converged code-to-code reference with an independent mesh and solve, extrapolated by the registered Richardson rule with its error estimate e_R",
+ "references": [
+  {
+   "tool": "gmsh",
+   "version": "4.15.2",
+   "build": "PyPI wheel gmsh-4.15.2, the gmsh command",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "GPL-2.0-or-later",
+   "source": "https://gmsh.info",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install gmsh==4.15.2",
+    "lock": null
+   },
+   "settings": {
+    "command": "gmsh -3 case.geo -format msh41 -clmax h -v 1 -o case.msh",
+    "kernel": "OpenCASCADE, a box minus a cylinder",
+    "size": "uniform -clmax h; sizes from points, curvature and boundary extension off",
+    "geo": "SetFactory(\"OpenCASCADE\");\nMesh.MeshSizeFromPoints = 0;\nMesh.MeshSizeFromCurvature = 0;\nMesh.MeshSizeExtendFromBoundary = 0;\nBox(1) = {0, 0, 0, 0.04, 0.02, 0.006};\nCylinder(2) = {0.012, 0.008, -0.001, 0, 0, 0.008, 0.004};\nBooleanDifference{ Volume{1}; Delete; }{ Volume{2}; Delete; }\nPhysical Volume(\"body3\") = Volume{:};\n"
+   },
+   "discretization": {
+    "kind": "unstructured linear tetrahedra (Gmsh default 3D Delaunay)"
+   },
+   "arrays": [
+    "tetrahedra"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "the .msh is read by gmshio's parser (first-party); no product mesher or solver"
+   }
+  },
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": null
+   },
+   "settings": {
+    "forms": "k grad u . grad v; convection h u v and h (T_amb - 300 K) v on z = 6 mm",
+    "boundary": "Dirichlet on the P2 (P1) DOFs of x = 0 and of the hole wall; other faces natural",
+    "unknown": "theta = T - 300 K",
+    "linear solver": "P2: scipy.sparse.linalg.cg, Jacobi preconditioner, until the normwise backward error |b - A u|/(| |A| |u| | + |b|) <= 1e-12 and the true relative residual is within 10 times its rounding level; P1: SuperLU",
+    "rates": "Dirichlet faces: minus the sum of A u - b over their DOFs (A with the convection term); Q_end: the facet integral of h (T - 290 K); T_mean_right: the facet integral of T over x = 40 mm divided by its area"
+   },
+   "discretization": {
+    "kind": "quadratic Lagrange tetrahedra (ElementTetP2) on Gmsh tetrahedra; linear (ElementTetP1) at h = 1 mm for tau_design",
+    "levels_h_mm": [
+     2.0,
+     1.0,
+     0.5
+    ]
+   },
+   "arrays": [
+    "grid_h_mm",
+    "Q_*",
+    "T_mean_right*",
+    "e_R",
+    "tau"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false
+   }
+  }
+ ],
+ "generator": {
+  "path": "studies/cad_analysis_reference_values.py",
+  "sha256": "cd5ebed82b4a1a02ac6edfb7c604096656c516ed56c4a5c05ecbe86cb172799d",
+  "command": "python studies/cad_analysis_reference_values.py --write OUTPUT_DIR",
+  "product_commit": "0f53d77d",
+  "clean": true
+ },
+ "generated_utc": "2026-12-09T03:08:35Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 24.4,
+  "wall_time_s": 34.3,
+  "peak_rss_mb": 1489.4,
+  "threads": null,
+  "not_measured": [
+   "BLAS thread count"
+  ],
+  "per_level": {
+   "h=2 mm": {
+    "tetrahedra": 3345,
+    "unknowns": 6021,
+    "solve_s": 0.06,
+    "solve_log": {
+     "iterations": 254,
+     "true_relative_residual": 4.339702431743172e-14,
+     "rounding_level": 7.441547713170527e-15,
+     "backward_error": 1.2573835767245924e-15,
+     "cg_info": 0
+    },
+    "balance_W": -5.577760475716786e-13,
+    "area_right_m2": 0.00012000000000000025,
+    "mesh_s": 0.25,
+    "peak_rss_mb_so_far": 90.1
+   },
+   "h=1 mm": {
+    "tetrahedra": 22060,
+    "unknowns": 34991,
+    "solve_s": 0.6,
+    "solve_log": {
+     "iterations": 476,
+     "true_relative_residual": 5.0344396347783574e-14,
+     "rounding_level": 1.1568282509757668e-14,
+     "backward_error": 9.481248050625975e-16,
+     "cg_info": 0
+    },
+    "balance_W": -7.096545573404001e-13,
+    "area_right_m2": 0.00012000000000000026,
+    "mesh_s": 0.66,
+    "peak_rss_mb_so_far": 257.4
+   },
+   "h=0.5 mm": {
+    "tetrahedra": 166926,
+    "unknowns": 242866,
+    "solve_s": 18.1,
+    "solve_log": {
+     "iterations": 926,
+     "true_relative_residual": 5.0685779284263754e-14,
+     "rounding_level": 1.683866212120089e-14,
+     "backward_error": 6.596739523842287e-16,
+     "cg_info": 0
+    },
+    "balance_W": -3.8902214782865485e-13,
+    "area_right_m2": 0.00012000000000000023,
+    "mesh_s": 4.76,
+    "peak_rss_mb_so_far": 1489.4
+   }
+  },
+  "p1_h1mm": {
+   "tetrahedra": 22060,
+   "unknowns": 5049,
+   "solve_s": 0.07,
+   "solve_log": {
+    "superlu": {
+     "true_relative_residual": 4.04138150935409e-15,
+     "rounding_level": 6.566877874341216e-15,
+     "backward_error": 1.3218105867852594e-16
+    }
+   },
+   "balance_W": 5.3290705182007514e-14,
+   "area_right_m2": 0.00012
+  }
+ },
+ "matched": [
+  "geometry: the CAD plate_offset_hole fixture's measures (40 x 20 x 6 mm, diameter 8 at (12, 8))",
+  "conductivity, both fixed temperatures and the convection",
+  "the quantities' definitions"
+ ],
+ "not_matched": [
+  "mesher: Gmsh Delaunay against the CAD worker and meshloom",
+  "element: quadratic Lagrange here, linear on our path",
+  "the hole: Gmsh's own sampling of the cylinder against the CAD worker's"
+ ],
+ "reference_self_check": [
+  "balance Q_wall + Q_left + Q_end per P2 level (W): -5.58e-13, -7.10e-13, -3.89e-13; P1 at 1 mm: 5.33e-14",
+  "area of x = 40 mm per level (m^2): 0.00012000000000000025, 0.00012000000000000026, 0.00012000000000000023 (exact 0.00012)",
+  "Q_wall: P2 [-13.481273778451367, -13.52528333734977, -13.539187553449494], observed order 1.6622945020292845, q* -13.545609244995765, e_R 4.74e-04; P1 at 1 mm -13.585905470604903, error 2.97e-03, tau_design 0.009, tau 0.009",
+  "Q_left: P2 [7.977246026472221, 8.022583413098765, 8.036037143238056], observed order 1.7526950071339902, q* 8.04171412243689, e_R 7.06e-04; P1 at 1 mm 8.064318361741282, error 2.81e-03, tau_design 0.009, tau 0.009",
+  "Q_end: P2 [5.5040277519785885, 5.502699924250295, 5.503150410211049], observed order None, q* 5.503150410211049, e_R 2.46e-04; P1 at 1 mm 5.521587108863674, error 3.35e-03, tau_design 0.02, tau 0.02",
+  "T_mean_right: P2 [320.95083978843513, 321.03110883172906, 321.0556321118578], observed order 1.7106917419620615, q* 321.06642021904526, e_R 3.36e-05; P1 at 1 mm 321.09587177685387, error 1.40e-03, tau_design 0.005, tau 0.005"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for determinism"
+ ],
+ "consumers": [
+  "tests/simcase/test_cad_analysis_corpus.py"
+ ],
+ "provenance_status": "complete",
+ "regeneration": [],
+ "inputs": {
+  "case": "X1 of tests/simcase/cad_analysis_cases.json (fixture plate_offset_hole)",
+  "geometry_m": {
+   "plate": [
+    0.04,
+    0.02,
+    0.006
+   ],
+   "hole_centre": [
+    0.012,
+    0.008
+   ],
+   "hole_diameter": 0.008,
+   "hole": "through, along z"
+  },
+  "thermal_conductivity_W_per_m_K": 15.0,
+  "faces": {
+   "left": "x = 0: 300 K",
+   "wall": "the hole wall: 350 K",
+   "end": "z = 6 mm: convection h = 200 W/(m^2 K), ambient 290 K",
+   "other faces": "insulated"
+  },
+  "quantities": {
+   "Q_wall": "outward heat rate through the hole wall (W; negative: heat enters)",
+   "Q_left": "outward heat rate through x = 0 (W)",
+   "Q_end": "outward convective rate through z = 6 mm, the integral of h (T - 290 K) (W)",
+   "T_mean_right": "area mean of T over x = 40 mm (K)"
+  },
+  "levels_h_mm": [
+   2.0,
+   1.0,
+   0.5
+  ],
+  "richardson": {
+   "Q_wall": {
+    "q": [
+     -13.481273778451367,
+     -13.52528333734977,
+     -13.539187553449494
+    ],
+    "h": [
+     2.0,
+     1.0,
+     0.5
+    ],
+    "trusted_order": [
+     1.0,
+     4.5
+    ],
+    "rule": "ratio 2 (registered)",
+    "observed_order": 1.6622945020292845,
+    "d12_over_d23": 3.165195260398238,
+    "q_star": -13.545609244995765,
+    "e_R": 0.00047407919644831657,
+    "extrapolated": true,
+    "note": "asymptotic: same-sign differences and the order in the trusted range"
+   },
+   "Q_left": {
+    "q": [
+     7.977246026472221,
+     8.022583413098765,
+     8.036037143238056
+    ],
+    "h": [
+     2.0,
+     1.0,
+     0.5
+    ],
+    "trusted_order": [
+     1.0,
+     4.5
+    ],
+    "rule": "ratio 2 (registered)",
+    "observed_order": 1.7526950071339902,
+    "d12_over_d23": 3.3698748344993885,
+    "q_star": 8.04171412243689,
+    "e_R": 0.0007059414339281516,
+    "extrapolated": true,
+    "note": "asymptotic: same-sign differences and the order in the trusted range"
+   },
+   "Q_end": {
+    "q": [
+     5.5040277519785885,
+     5.502699924250295,
+     5.503150410211049
+    ],
+    "h": [
+     2.0,
+     1.0,
+     0.5
+    ],
+    "trusted_order": [
+     1.0,
+     4.5
+    ],
+    "rule": "ratio 2 (registered)",
+    "observed_order": null,
+    "q_star": 5.503150410211049,
+    "e_R": 0.00024557894688010187,
+    "extrapolated": false,
+    "note": "not in the asymptotic range: the two differences change sign (or one is zero); q* = q3, e_R = 3 |q3 - q2|/|q3|"
+   },
+   "T_mean_right": {
+    "q": [
+     320.95083978843513,
+     321.03110883172906,
+     321.0556321118578
+    ],
+    "h": [
+     2.0,
+     1.0,
+     0.5
+    ],
+    "trusted_order": [
+     1.0,
+     4.5
+    ],
+    "rule": "ratio 2 (registered)",
+    "observed_order": 1.7106917419620615,
+    "d12_over_d23": 3.273177277776815,
+    "q_star": 321.06642021904526,
+    "e_R": 3.360085797856314e-05,
+    "extrapolated": true,
+    "note": "asymptotic: same-sign differences and the order in the trusted range"
+   }
+  },
+  "tau_design": {
+   "Q_wall": {
+    "p1_error": 0.0029748551637885923,
+    "scale": "|q*|",
+    "tau_design": 0.009000000000000001
+   },
+   "Q_left": {
+    "p1_error": 0.0028108732740604815,
+    "scale": "|q*|",
+    "tau_design": 0.009000000000000001
+   },
+   "Q_end": {
+    "p1_error": 0.0033502080223749373,
+    "scale": "|q*|",
+    "tau_design": 0.02
+   },
+   "T_mean_right": {
+    "p1_error": 0.0013980333394274323,
+    "scale": "|q* - 300 K|",
+    "tau_design": 0.005
+   }
+  },
+  "tau_rule": "tau = max(3 e_R, tau_design); tau_design = 3 times the P1 error at h = 1 mm against q*, rounded up to one significant figure; relative to |q*| for a rate and to |q* - 300 K| for a temperature; e_R order and tau order: Q_wall, Q_left, Q_end, T_mean_right"
+ },
+ "values": [
+  {
+   "name": "grid_h_mm",
+   "unit": "mm",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    2.0,
+    1.0,
+    0.5
+   ]
+  },
+  {
+   "name": "Q_wall",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    -13.481273778451367,
+    -13.52528333734977,
+    -13.539187553449494
+   ]
+  },
+  {
+   "name": "Q_wall_reference",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    -13.545609244995765
+   ]
+  },
+  {
+   "name": "Q_wall_p1_h1mm",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    -13.585905470604903
+   ]
+  },
+  {
+   "name": "Q_left",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    7.977246026472221,
+    8.022583413098765,
+    8.036037143238056
+   ]
+  },
+  {
+   "name": "Q_left_reference",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    8.04171412243689
+   ]
+  },
+  {
+   "name": "Q_left_p1_h1mm",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    8.064318361741282
+   ]
+  },
+  {
+   "name": "Q_end",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    5.5040277519785885,
+    5.502699924250295,
+    5.503150410211049
+   ]
+  },
+  {
+   "name": "Q_end_reference",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    5.503150410211049
+   ]
+  },
+  {
+   "name": "Q_end_p1_h1mm",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    5.521587108863674
+   ]
+  },
+  {
+   "name": "T_mean_right",
+   "unit": "K",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    320.95083978843513,
+    321.03110883172906,
+    321.0556321118578
+   ]
+  },
+  {
+   "name": "T_mean_right_reference",
+   "unit": "K",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    321.06642021904526
+   ]
+  },
+  {
+   "name": "T_mean_right_p1_h1mm",
+   "unit": "K",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    321.09587177685387
+   ]
+  },
+  {
+   "name": "e_R",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    0.00047407919644831657,
+    0.0007059414339281516,
+    0.00024557894688010187,
+    3.360085797856314e-05
+   ]
+  },
+  {
+   "name": "tau",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    0.009000000000000001,
+    0.009000000000000001,
+    0.02,
+    0.005
+   ]
+  },
+  {
+   "name": "tetrahedra",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    3
+   ],
+   "data": [
+    3345,
+    22060,
+    166926
+   ]
+  }
+ ],
+ "values_sha256": "afe70278422c8a29941d7ce47ec7cfe4744ecd8e7d7b9dd089d553280dd148f1",
+ "content_sha256": "73c16ae7929f3eeb089a99d13ce9e95f835d44f336ca5b5d03e9f53f9b603d41",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator",
+  "inputs.richardson.Q_end.observed_order": "no observed order: the differences change sign or one is zero; source: generator",
+  "references[0].install.lock": "no hash-pinned lock beside the generator; the versions are the repository's pinned environment (tools/requirements-py312-linux.txt); source: generator",
+  "references[1].install.lock": "no hash-pinned lock beside the generator; the versions are the repository's pinned environment (tools/requirements-py312-linux.txt); source: generator"
+ }
+}

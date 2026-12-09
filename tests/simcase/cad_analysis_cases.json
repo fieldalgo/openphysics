@@ -1,0 +1,6378 @@
+{
+ "format": "openphysics-cad-analysis-acceptance",
+ "version": 1,
+ "registered": "2026-12-09",
+ "registered_against": "main 0f53d77 (CAD document version 5; meshing limited to one planar body) before the version 6 contract was published",
+ "page": "docs/packages/simcase/cad_analysis_acceptance.md",
+ "about": "Pre-registered acceptance cases for CAD stage 4 (meshes for analysis and steady heat on them), written before any stage 4 implementation existed. Fixtures are version 5 documents (geometry only); the version 6 reader converts them. Steps use this corpus's own vocabulary (see steps); a runner maps it onto the version 6 contract's fields. Expected values are closed forms evaluated by cad_analysis_oracle.py from the parameters written beside them, measures are exact numbers checked by cad_parametric_oracle.py, and one case is held to a stored independent reference. A registered case has not been run by anything.",
+ "number_form": "Measures use the stage 3 form: exact strings 'a + b*pi + c*pi^2 + d/pi'. Heat values are floats beside the formula and SI parameters that give them; the bookkeeping test re-evaluates every one.",
+ "units": "Lengths in fixtures and h_mm in mm (h in the document unit after a unit change, as written in that step); formula parameters in SI: m, W/(m K), W/(m^2 K), W/m^2, W/m^3, K.",
+ "tolerances": {
+  "planar_area_rel": 1e-09,
+  "planar_volume_rel": 1e-09,
+  "chord": "With s the largest sag of the mesh's curved-face sampling (the contract's chord tolerance, Q1): |A_mesh - A_cad| <= s * chord_area_per_sag_mm for every face that has it, |V_mesh - V_cad| <= s * chord_volume_per_sag_mm2 for each body. A curved face's bound is A/rho (rho its smallest radius of curvature), three times the first-order deficit s/(3 rho) of an inscribed polygon's perimeter. A planar face's is its curved edges' length (the sliver between an edge and its chords is at most s wide). A body's is the sum of its curved face areas (the gap between a surface and its inscribed triangles is at most s thick).",
+  "inscribed": "With nodes on the curved surfaces (Q1), a curved face's mesh area is at most its CAD area; a convex body's volume is at most its CAD volume and a body around a hole at least.",
+  "linear_rate_rel": 1e-08,
+  "linear_temperature_abs_k": 1e-06,
+  "linear_basis": "P1 reproduces a solution linear in space exactly, so the plane-wall cases (fixed, convective and flux faces, walls in series with the interface on mesh faces) differ from the closed form only by the linear solve and rounding: 1e-8 relative on rates, 1e-6 K on temperatures of about 300 K.",
+  "balance_rel": 1e-09,
+  "curved_basis": "Cases on curved bodies use 3 times the error that an independent P1 solve (scikit-fem 12.0.2 on Gmsh 4.15.2 meshes with -clmax h, curvature sizing off) shows at the same h, rounded up to one significant figure; where that error is not monotone in h, the coarser level's is used. The measured values are in calibration.",
+  "order_basis": "P1 converges at order 2 in the L2 norm and in a reaction heat rate, and inscribed sampling adds an O(h^2) geometric error when the sag follows h (Q1). The independent runs show 1.68 (Q) and 1.86 (RMS) between h = 1 and 0.5 mm on the ring and 1.92 to 1.99 on the disc, and below 1 on coarser pairs; so the order is required on the finest pair only, at 1.5, and every error must decrease.",
+  "reference": "X1: tau = max(3 e_R, tau_design) as in the stage 5 stored references, with tau_design three times the independent P1 error at h = 1 mm against the extrapolated value, rounded up to one significant figure; both are in the record."
+ },
+ "calibration": {
+  "tool": "scikit-fem 12.0.2 (BSD-3-Clause), P1 tetrahedra, SciPy 1.18.1 SuperLU; meshes by Gmsh 4.15.2 (GPL-2.0-or-later) run as a separate program, -clmax h, sizes from points, curvature and boundary extension off; one run on Linux x86_64, 2026-12-09",
+  "note": "Measured to choose the tolerances; not a reference for any value. Same geometry and conditions as the cases, axis along z.",
+  "ring_rate_rel": {
+   "2": 0.00127,
+   "1": 0.000693,
+   "0.5": 0.000216
+  },
+  "ring_rms_over_dT": {
+   "2": 0.00272,
+   "1": 0.00143,
+   "0.5": 0.000394
+  },
+  "ring_nodal_max_k": {
+   "1": 0.192,
+   "0.5": 0.0723
+  },
+  "ring_convection_rate_rel": {
+   "1": 0.000168,
+   "0.5": 6.1e-05
+  },
+  "disc_generated_rel": {
+   "1": -0.00474,
+   "0.5": -0.00125,
+   "0.25": -0.000314
+  },
+  "disc_max_temperature_rel": {
+   "1": -0.00834,
+   "0.5": 0.000633,
+   "0.25": 0.00032
+  },
+  "disc_rms_over_dTc": {
+   "1": 0.0111,
+   "0.5": 0.00294,
+   "0.25": 0.000792
+  },
+  "disc_balance_rel": {
+   "1": 2.8e-14,
+   "0.5": 1.1e-13,
+   "0.25": 3.2e-13
+  },
+  "concentric_rate_rel": {
+   "1": 0.000618,
+   "0.5": 0.000199
+  },
+  "concentric_interface_max_k": {
+   "1": 0.0248,
+   "0.5": 0.00726
+  },
+  "shell_rate_rel": {
+   "2": 0.0343,
+   "1": 0.0132
+  },
+  "source_top_max_k_error": {
+   "2": 0.0715,
+   "1": 0.0344
+  },
+  "source_top_interface_max_k": {
+   "2": 0.0772,
+   "1": 0.0263
+  }
+ },
+ "steps": {
+  "mesh": "Mesh at h_mm (the document unit after change_unit); expect.geometry names a measures entry: each body's volume and each face's area against it (planar tolerances, or the chord bounds); regions, shared_nodes (pairs of faces whose node sets are equal), face triangle counts and circumradii as written; code: the refusal expected instead.",
+  "heat": "Mesh and solve steady conduction; each expect item: outward_rate_w (sum over faces, positive leaving the body, times factor; relative_to a labelled step multiplies that step's value by the formula's factor instead), temperature_k_on_faces (every node of the faces), temperature_k_in_body (every node of the body), max_temperature_k, generated_w, generated_w_mesh (w_per_m3 times the mesh volume), generated_w_in_body, outward_rate_w_equals_generated, interface_rate_w (from the first body to the second across their interface), nodal_max_error_k (against the profile, r the distance from the axis), balance, reference, mesh_key_same_as, mesh_key_differs_from, mesh_reused, run_differs_from, mesh_volume_m3 (same_as a labelled step).",
+  "converge": "Heat at each h_mm in order. rms_over_scale: sqrt(volume mean of (T_h - T)^2) over the mesh, T_h the P1 field, quadrature of degree 4 or more, divided by scale_k. rate_rel and generated_rel: relative error against the formula. decreasing: strictly from level to level; order_min_finest_pair: log(e2/e3)/log(h2/h3); finest_max: bound at the last level.",
+  "set_material": "Conductivity in W/(m K) for one body.",
+  "set_condition": "kind temperature (kelvin), convection (h_w_per_m2k, ambient_kelvin) or heat_flux (inward_w_per_m2, positive into the body) on faces; code: the refusal expected (the document is unchanged).",
+  "set_source": "Uniform volumetric source in W/m^3 for one body.",
+  "set_interface": "bonded (perfect contact, shared nodes) or separated (both sides insulated) for the coincident faces of two bodies.",
+  "set_local_size": "A target size in mm for the tetrahedra at the named faces.",
+  "other": "check, edit_dimensions, edit_sketch, save_reopen, change_unit: as in the stage 3 corpus; edit_feature changes one feature parameter; edit_condition changes the temperature of the condition on the faces; results lists the stored results; balance_all, open_all_stage3_fixtures, stage3_corpus and open_saved_result are described in their cases."
+ },
+ "questions": {
+  "Q1": "Curved faces: are mesh nodes on the exact surface (inscribed sampling), what is the largest sag s, and does s follow h so that the geometric error is O(h^2)? A1-A4, A6, A8 bound the measures by s; H2-H4, B2, C5, N1, N2, K3 need s to follow h.",
+  "Q2": "Two bodies that overlap in volume: refused for meshing, and by which code (CAD_MESH_OVERLAP here)?",
+  "Q3": "A body with no temperature, convective face or bonded path to one: which code and params (CAD_HEAT_ANCHOR with params.body here), and is it checked before meshing?",
+  "Q4": "Which quality measure and bound refuse a mesh, and by which code (CAD_MESH_QUALITY here)?",
+  "Q5": "Face-local size: its field, and does it bound the circumradius of the tetrahedra touching the face (as meshloom's h_field does at circumcentres)?",
+  "Q6": "Does a revolved arc centred on the axis make a face of kind sphere?",
+  "Q7": "Field names and range codes for body conductivity, body source, convection (h, ambient) and heat flux (sign convention: positive into the body here).",
+  "Q8": "Does a result report the heat rate across a bonded interface, and under which name?",
+  "Q9": "How do the run-level conductivity and source of version 5 heat runs map to version 6 body materials when a version 4 or 5 document opens; is h given in mm or in the document unit?",
+  "Q10": "How is a result made from an earlier model shown (stale)?"
+ },
+ "superseded_stage3": {
+  "M1": {
+   "was": "two bodies refused with reason bodies",
+   "now": [
+    "A5",
+    "L3"
+   ]
+  },
+  "M2": {
+   "was": "a curved face refused with reason curved",
+   "now": [
+    "A3"
+   ]
+  },
+  "M3": {
+   "was": "a face with a hole refused with reason inner_loop",
+   "now": [
+    "A2"
+   ]
+  },
+  "M5": {
+   "was": "the curved cylinder's meshing refusal is not a model error",
+   "now": [
+    "L2"
+   ]
+  },
+  "M6": {
+   "was": "the first of bodies, curved, inner_loop",
+   "now": [
+    "L3"
+   ]
+  }
+ },
+ "fixtures": {
+  "plate": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "v4_plate_caps": {
+   "format": "openphysics-cad",
+   "version": 4,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 6,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "depth": 5
+    }
+   ],
+   "conditions": [
+    {
+     "id": "bc4",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "unresolved": []
+    },
+    {
+     "id": "bc5",
+     "kind": "fixed_temperature",
+     "kelvin": 320,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "unresolved": []
+    }
+   ]
+  },
+  "plate_hole": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        20.2,
+        9.7
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 8,
+     "depth": "through"
+    }
+   ],
+   "conditions": []
+  },
+  "cylinder": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "centre",
+       "xy": [
+        0.3,
+        -0.2
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "centre",
+       "r": 4.5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "centre"
+      },
+      {
+       "id": "dia",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "tube": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        15.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        14.4,
+        8.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        9.5,
+        7.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "outer",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "inner",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-outer",
+       "kind": "vertical",
+       "line": "outer"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-inner",
+       "kind": "vertical",
+       "line": "inner"
+      },
+      {
+       "id": "thickness",
+       "kind": "length",
+       "line": "bottom",
+       "value": 5
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "outer",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "joined": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 6,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "e-a",
+       "xy": [
+        20.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "e-b",
+       "xy": [
+        30.7,
+        0.9
+       ]
+      },
+      {
+       "id": "e-c",
+       "xy": [
+        29.4,
+        10.3
+       ]
+      },
+      {
+       "id": "e-d",
+       "xy": [
+        19.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e-bottom",
+       "start": "e-a",
+       "end": "e-b"
+      },
+      {
+       "id": "e-right",
+       "start": "e-b",
+       "end": "e-c"
+      },
+      {
+       "id": "e-top",
+       "start": "e-c",
+       "end": "e-d"
+      },
+      {
+       "id": "e-left",
+       "start": "e-d",
+       "end": "e-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "e-x0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "e-y0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "e-align-e-bottom",
+       "kind": "horizontal",
+       "line": "e-bottom"
+      },
+      {
+       "id": "e-align-e-right",
+       "kind": "vertical",
+       "line": "e-right"
+      },
+      {
+       "id": "e-align-e-top",
+       "kind": "horizontal",
+       "line": "e-top"
+      },
+      {
+       "id": "e-align-e-left",
+       "kind": "vertical",
+       "line": "e-left"
+      },
+      {
+       "id": "e-width",
+       "kind": "length",
+       "line": "e-bottom",
+       "value": 10
+      },
+      {
+       "id": "e-height",
+       "kind": "length",
+       "line": "e-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "hole_pair": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 9,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        10.2,
+        9.7
+       ]
+      },
+      {
+       "id": "p8",
+       "xy": [
+        30.2,
+        9.7
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "p8-x",
+       "kind": "coordinate",
+       "point": "p8",
+       "axis": "x",
+       "value": 30
+      },
+      {
+       "id": "p8-y",
+       "kind": "coordinate",
+       "point": "p8",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 4,
+     "depth": "through"
+    }
+   ],
+   "conditions": []
+  },
+  "two_boxes": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "e-a",
+       "xy": [
+        15.4,
+        14.8
+       ]
+      },
+      {
+       "id": "e-b",
+       "xy": [
+        25.7,
+        15.9
+       ]
+      },
+      {
+       "id": "e-c",
+       "xy": [
+        24.4,
+        25.3
+       ]
+      },
+      {
+       "id": "e-d",
+       "xy": [
+        14.5,
+        24.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e-bottom",
+       "start": "e-a",
+       "end": "e-b"
+      },
+      {
+       "id": "e-right",
+       "start": "e-b",
+       "end": "e-c"
+      },
+      {
+       "id": "e-top",
+       "start": "e-c",
+       "end": "e-d"
+      },
+      {
+       "id": "e-left",
+       "start": "e-d",
+       "end": "e-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "e-x0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "x",
+       "value": 15
+      },
+      {
+       "id": "e-y0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "y",
+       "value": 15
+      },
+      {
+       "id": "e-align-e-bottom",
+       "kind": "horizontal",
+       "line": "e-bottom"
+      },
+      {
+       "id": "e-align-e-right",
+       "kind": "vertical",
+       "line": "e-right"
+      },
+      {
+       "id": "e-align-e-top",
+       "kind": "horizontal",
+       "line": "e-top"
+      },
+      {
+       "id": "e-align-e-left",
+       "kind": "vertical",
+       "line": "e-left"
+      },
+      {
+       "id": "e-width",
+       "kind": "length",
+       "line": "e-bottom",
+       "value": 10
+      },
+      {
+       "id": "e-height",
+       "kind": "length",
+       "line": "e-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "disc": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "centre",
+       "xy": [
+        0.3,
+        -0.2
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "centre",
+       "r": 4.5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "centre"
+      },
+      {
+       "id": "dia",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "ring": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        15.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        14.4,
+        2.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        9.5,
+        1.8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "outer",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "inner",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-outer",
+       "kind": "vertical",
+       "line": "outer"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-inner",
+       "kind": "vertical",
+       "line": "inner"
+      },
+      {
+       "id": "thickness",
+       "kind": "length",
+       "line": "bottom",
+       "value": 5
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "outer",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "wedge": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        15.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        14.4,
+        2.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        9.5,
+        1.8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "outer",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "inner",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-outer",
+       "kind": "vertical",
+       "line": "outer"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-inner",
+       "kind": "vertical",
+       "line": "inner"
+      },
+      {
+       "id": "thickness",
+       "kind": "length",
+       "line": "bottom",
+       "value": 5
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "outer",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 1,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "plate_offset_hole": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        12.2,
+        7.7
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 12
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 8,
+     "depth": "through"
+    }
+   ],
+   "conditions": []
+  },
+  "stacked_bond": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 20
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "concentric": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        15.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        14.4,
+        2.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        9.5,
+        1.8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "outer",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "inner",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-outer",
+       "kind": "vertical",
+       "line": "outer"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-inner",
+       "kind": "vertical",
+       "line": "inner"
+      },
+      {
+       "id": "thickness",
+       "kind": "length",
+       "line": "bottom",
+       "value": 5
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "outer",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "e-a",
+       "xy": [
+        15.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "e-b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "e-c",
+       "xy": [
+        19.4,
+        2.3
+       ]
+      },
+      {
+       "id": "e-d",
+       "xy": [
+        14.5,
+        1.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e-bottom",
+       "start": "e-a",
+       "end": "e-b"
+      },
+      {
+       "id": "e-right",
+       "start": "e-b",
+       "end": "e-c"
+      },
+      {
+       "id": "e-top",
+       "start": "e-c",
+       "end": "e-d"
+      },
+      {
+       "id": "e-left",
+       "start": "e-d",
+       "end": "e-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "e-x0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "x",
+       "value": 15
+      },
+      {
+       "id": "e-y0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "e-align-bottom",
+       "kind": "horizontal",
+       "line": "e-bottom"
+      },
+      {
+       "id": "e-align-right",
+       "kind": "vertical",
+       "line": "e-right"
+      },
+      {
+       "id": "e-align-top",
+       "kind": "horizontal",
+       "line": "e-top"
+      },
+      {
+       "id": "e-align-left",
+       "kind": "vertical",
+       "line": "e-left"
+      },
+      {
+       "id": "e-width",
+       "kind": "length",
+       "line": "e-bottom",
+       "value": 5
+      },
+      {
+       "id": "e-height",
+       "kind": "length",
+       "line": "e-right",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "shell": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "o",
+       "xy": [
+        0.2,
+        -0.1
+       ]
+      },
+      {
+       "id": "in-top",
+       "xy": [
+        0.3,
+        5.2
+       ]
+      },
+      {
+       "id": "out-top",
+       "xy": [
+        -0.2,
+        9.7
+       ]
+      },
+      {
+       "id": "out-bottom",
+       "xy": [
+        0.4,
+        -10.3
+       ]
+      },
+      {
+       "id": "in-bottom",
+       "xy": [
+        -0.3,
+        -4.8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "axis-top",
+       "start": "in-top",
+       "end": "out-top"
+      },
+      {
+       "id": "axis-bottom",
+       "start": "out-bottom",
+       "end": "in-bottom"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "outer",
+       "center": "o",
+       "start": "out-bottom",
+       "end": "out-top"
+      },
+      {
+       "id": "inner",
+       "center": "o",
+       "start": "in-bottom",
+       "end": "in-top"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "o"
+      },
+      {
+       "id": "r-outer",
+       "kind": "radius",
+       "curve": "outer",
+       "value": 10
+      },
+      {
+       "id": "r-inner",
+       "kind": "radius",
+       "curve": "inner",
+       "value": 5
+      },
+      {
+       "id": "align-top",
+       "kind": "vertical",
+       "line": "axis-top"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "vertical",
+       "line": "axis-bottom"
+      },
+      {
+       "id": "in-top-x",
+       "kind": "coordinate",
+       "point": "in-top",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "in-bottom-x",
+       "kind": "coordinate",
+       "point": "in-bottom",
+       "axis": "x",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  }
+ },
+ "geometries": {
+  "plate": {
+   "fixture": "plate",
+   "shape": "box",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "width": 20,
+    "height": 10,
+    "depth": 5
+   }
+  },
+  "plate_d8": {
+   "fixture": "plate",
+   "shape": "box",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "width": 20,
+    "height": 10,
+    "depth": 8
+   }
+  },
+  "plate_hole": {
+   "fixture": "plate_hole",
+   "shape": "plate_with_holes",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "width": 40,
+    "height": 20,
+    "thickness": 6,
+    "holes": [
+     {
+      "prefix": "body3/hole7/sketch5",
+      "point": "p6",
+      "centre": [
+       20,
+       10
+      ],
+      "diameter": 8,
+      "depth": "through"
+     }
+    ]
+   }
+  },
+  "plate_offset_hole": {
+   "fixture": "plate_offset_hole",
+   "shape": "plate_with_holes",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "width": 40,
+    "height": 20,
+    "thickness": 6,
+    "holes": [
+     {
+      "prefix": "body3/hole7/sketch5",
+      "point": "p6",
+      "centre": [
+       12,
+       8
+      ],
+      "diameter": 8,
+      "depth": "through"
+     }
+    ]
+   }
+  },
+  "cylinder": {
+   "fixture": "cylinder",
+   "shape": "cylinder",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "circle": "rim",
+    "diameter": 10,
+    "depth": 10
+   }
+  },
+  "disc": {
+   "fixture": "disc",
+   "shape": "cylinder",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "circle": "rim",
+    "diameter": 10,
+    "depth": 2
+   }
+  },
+  "ring": {
+   "fixture": "ring",
+   "shape": "revolve_rectangle",
+   "params": {
+    "prefix": "body3/revolve2/sketch1",
+    "lines": {
+     "bottom": "bottom",
+     "outer": "outer",
+     "top": "top",
+     "inner": "inner"
+    },
+    "r1": 10,
+    "r2": 15,
+    "height": 2,
+    "angle": 360
+   }
+  },
+  "wedge": {
+   "fixture": "wedge",
+   "shape": "revolve_rectangle",
+   "params": {
+    "prefix": "body3/revolve2/sketch1",
+    "lines": {
+     "bottom": "bottom",
+     "outer": "outer",
+     "top": "top",
+     "inner": "inner"
+    },
+    "r1": 10,
+    "r2": 15,
+    "height": 2,
+    "angle": 1
+   }
+  },
+  "wedge_90": {
+   "fixture": "wedge",
+   "shape": "revolve_rectangle",
+   "params": {
+    "prefix": "body3/revolve2/sketch1",
+    "lines": {
+     "bottom": "bottom",
+     "outer": "outer",
+     "top": "top",
+     "inner": "inner"
+    },
+    "r1": 10,
+    "r2": 15,
+    "height": 2,
+    "angle": 90
+   }
+  },
+  "stacked_bond": {
+   "fixture": "stacked_bond",
+   "shape": "two_bodies",
+   "params": {
+    "base_body": "body3",
+    "top_body": "body7",
+    "base": {
+     "shape": "box",
+     "params": {
+      "prefix": "body3/extrude2/sketch1",
+      "width": 20,
+      "height": 10,
+      "depth": 5
+     }
+    },
+    "top": {
+     "shape": "box",
+     "params": {
+      "prefix": "body7/extrude6/sketch5",
+      "width": 20,
+      "height": 10,
+      "depth": 5,
+      "lines": {
+       "bottom": "r-bottom",
+       "right": "r-right",
+       "top": "r-top",
+       "left": "r-left"
+      },
+      "plane": {
+       "origin": [
+        0,
+        0,
+        5
+       ],
+       "x_axis": [
+        1,
+        0,
+        0
+       ],
+       "normal": [
+        0,
+        0,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "concentric": {
+   "fixture": "concentric",
+   "shape": "two_bodies",
+   "params": {
+    "base_body": "body3",
+    "top_body": "body6",
+    "base": {
+     "shape": "revolve_rectangle",
+     "params": {
+      "prefix": "body3/revolve2/sketch1",
+      "lines": {
+       "bottom": "bottom",
+       "outer": "outer",
+       "top": "top",
+       "inner": "inner"
+      },
+      "r1": 10,
+      "r2": 15,
+      "height": 2,
+      "angle": 360
+     }
+    },
+    "top": {
+     "shape": "revolve_rectangle",
+     "params": {
+      "prefix": "body6/revolve5/sketch4",
+      "lines": {
+       "bottom": "e-bottom",
+       "outer": "e-right",
+       "top": "e-top",
+       "inner": "e-left"
+      },
+      "r1": 15,
+      "r2": 20,
+      "height": 2,
+      "angle": 360
+     }
+    }
+   }
+  },
+  "shell": {
+   "fixture": "shell",
+   "shape": "spherical_shell",
+   "params": {
+    "prefix": "body3/revolve2/sketch1",
+    "outer": "outer",
+    "inner": "inner",
+    "r1": 5,
+    "r2": 10
+   }
+  }
+ },
+ "measures": {
+  "plate": {
+   "volume_mm3": "1000",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "0"
+     ]
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "5"
+     ]
+    },
+    "body3/extrude2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "0",
+      "5/2"
+     ]
+    },
+    "body3/extrude2/sketch1/side/right": {
+     "surface": "plane",
+     "area_mm2": "50",
+     "centroid_mm": [
+      "20",
+      "5",
+      "5/2"
+     ]
+    },
+    "body3/extrude2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "10",
+      "5/2"
+     ]
+    },
+    "body3/extrude2/sketch1/side/left": {
+     "surface": "plane",
+     "area_mm2": "50",
+     "centroid_mm": [
+      "0",
+      "5",
+      "5/2"
+     ]
+    }
+   }
+  },
+  "plate_d8": {
+   "volume_mm3": "1600",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "0"
+     ]
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "8"
+     ]
+    },
+    "body3/extrude2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "160",
+     "centroid_mm": [
+      "10",
+      "0",
+      "4"
+     ]
+    },
+    "body3/extrude2/sketch1/side/right": {
+     "surface": "plane",
+     "area_mm2": "80",
+     "centroid_mm": [
+      "20",
+      "5",
+      "4"
+     ]
+    },
+    "body3/extrude2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "160",
+     "centroid_mm": [
+      "10",
+      "10",
+      "4"
+     ]
+    },
+    "body3/extrude2/sketch1/side/left": {
+     "surface": "plane",
+     "area_mm2": "80",
+     "centroid_mm": [
+      "0",
+      "5",
+      "4"
+     ]
+    }
+   }
+  },
+  "plate_hole": {
+   "volume_mm3": "4800 - 96*pi",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "800 - 16*pi",
+     "centroid_mm": [
+      "20",
+      "10",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      4
+     ],
+     "chord_area_per_sag_mm": "8*pi"
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "800 - 16*pi",
+     "centroid_mm": [
+      "20",
+      "10",
+      "6"
+     ],
+     "curved_edge_radii_mm": [
+      4
+     ],
+     "chord_area_per_sag_mm": "8*pi"
+    },
+    "body3/extrude2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "240",
+     "centroid_mm": [
+      "20",
+      "0",
+      "3"
+     ]
+    },
+    "body3/extrude2/sketch1/side/right": {
+     "surface": "plane",
+     "area_mm2": "120",
+     "centroid_mm": [
+      "40",
+      "10",
+      "3"
+     ]
+    },
+    "body3/extrude2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "240",
+     "centroid_mm": [
+      "20",
+      "20",
+      "3"
+     ]
+    },
+    "body3/extrude2/sketch1/side/left": {
+     "surface": "plane",
+     "area_mm2": "120",
+     "centroid_mm": [
+      "0",
+      "10",
+      "3"
+     ]
+    },
+    "body3/hole7/sketch5/wall/p6": {
+     "surface": "cylinder",
+     "area_mm2": "48*pi",
+     "centroid_mm": [
+      "20",
+      "10",
+      "3"
+     ],
+     "radius_mm": 4,
+     "chord_area_per_sag_mm": "12*pi"
+    }
+   },
+   "chord_volume_per_sag_mm2": "48*pi"
+  },
+  "plate_offset_hole": {
+   "volume_mm3": "4800 - 96*pi",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "800 - 16*pi",
+     "centroid_mm": [
+      null,
+      null,
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      4
+     ],
+     "chord_area_per_sag_mm": "8*pi"
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "800 - 16*pi",
+     "centroid_mm": [
+      null,
+      null,
+      "6"
+     ],
+     "curved_edge_radii_mm": [
+      4
+     ],
+     "chord_area_per_sag_mm": "8*pi"
+    },
+    "body3/extrude2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "240",
+     "centroid_mm": [
+      "20",
+      "0",
+      "3"
+     ]
+    },
+    "body3/extrude2/sketch1/side/right": {
+     "surface": "plane",
+     "area_mm2": "120",
+     "centroid_mm": [
+      "40",
+      "10",
+      "3"
+     ]
+    },
+    "body3/extrude2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "240",
+     "centroid_mm": [
+      "20",
+      "20",
+      "3"
+     ]
+    },
+    "body3/extrude2/sketch1/side/left": {
+     "surface": "plane",
+     "area_mm2": "120",
+     "centroid_mm": [
+      "0",
+      "10",
+      "3"
+     ]
+    },
+    "body3/hole7/sketch5/wall/p6": {
+     "surface": "cylinder",
+     "area_mm2": "48*pi",
+     "centroid_mm": [
+      "12",
+      "8",
+      "3"
+     ],
+     "radius_mm": 4,
+     "chord_area_per_sag_mm": "12*pi"
+    }
+   },
+   "chord_volume_per_sag_mm2": "48*pi"
+  },
+  "cylinder": {
+   "volume_mm3": "250*pi",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "25*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      5
+     ],
+     "chord_area_per_sag_mm": "10*pi"
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "25*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "10"
+     ],
+     "curved_edge_radii_mm": [
+      5
+     ],
+     "chord_area_per_sag_mm": "10*pi"
+    },
+    "body3/extrude2/sketch1/side/rim": {
+     "surface": "cylinder",
+     "area_mm2": "100*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "5"
+     ],
+     "radius_mm": 5,
+     "chord_area_per_sag_mm": "20*pi"
+    }
+   },
+   "chord_volume_per_sag_mm2": "100*pi"
+  },
+  "disc": {
+   "volume_mm3": "50*pi",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "25*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      5
+     ],
+     "chord_area_per_sag_mm": "10*pi"
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "25*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "2"
+     ],
+     "curved_edge_radii_mm": [
+      5
+     ],
+     "chord_area_per_sag_mm": "10*pi"
+    },
+    "body3/extrude2/sketch1/side/rim": {
+     "surface": "cylinder",
+     "area_mm2": "20*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "1"
+     ],
+     "radius_mm": 5,
+     "chord_area_per_sag_mm": "4*pi"
+    }
+   },
+   "chord_volume_per_sag_mm2": "20*pi"
+  },
+  "ring": {
+   "volume_mm3": "250*pi",
+   "faces": {
+    "body3/revolve2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "125*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "50*pi"
+    },
+    "body3/revolve2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "125*pi",
+     "centroid_mm": [
+      "0",
+      "2",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "50*pi"
+    },
+    "body3/revolve2/sketch1/side/outer": {
+     "surface": "cylinder",
+     "area_mm2": "60*pi",
+     "centroid_mm": [
+      "0",
+      "1",
+      "0"
+     ],
+     "radius_mm": 15,
+     "chord_area_per_sag_mm": "4*pi"
+    },
+    "body3/revolve2/sketch1/side/inner": {
+     "surface": "cylinder",
+     "area_mm2": "40*pi",
+     "centroid_mm": [
+      "0",
+      "1",
+      "0"
+     ],
+     "radius_mm": 10,
+     "chord_area_per_sag_mm": "4*pi"
+    }
+   },
+   "chord_volume_per_sag_mm2": "100*pi"
+  },
+  "wedge": {
+   "volume_mm3": "25/36*pi",
+   "faces": {
+    "body3/revolve2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "25/72*pi",
+     "centroid_mm": [
+      null,
+      "0",
+      null
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "5/36*pi"
+    },
+    "body3/revolve2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "25/72*pi",
+     "centroid_mm": [
+      null,
+      "2",
+      null
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "5/36*pi"
+    },
+    "body3/revolve2/sketch1/side/outer": {
+     "surface": "cylinder",
+     "area_mm2": "1/6*pi",
+     "centroid_mm": [
+      null,
+      "1",
+      null
+     ],
+     "radius_mm": 15,
+     "chord_area_per_sag_mm": "1/90*pi"
+    },
+    "body3/revolve2/sketch1/side/inner": {
+     "surface": "cylinder",
+     "area_mm2": "1/9*pi",
+     "centroid_mm": [
+      null,
+      "1",
+      null
+     ],
+     "radius_mm": 10,
+     "chord_area_per_sag_mm": "1/90*pi"
+    },
+    "body3/revolve2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "10",
+     "centroid_mm": [
+      "25/2",
+      "1",
+      "0"
+     ]
+    },
+    "body3/revolve2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "10",
+     "centroid_mm": [
+      null,
+      "1",
+      null
+     ]
+    }
+   },
+   "chord_volume_per_sag_mm2": "5/18*pi"
+  },
+  "wedge_90": {
+   "volume_mm3": "125/2*pi",
+   "faces": {
+    "body3/revolve2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "125/4*pi",
+     "centroid_mm": [
+      null,
+      "0",
+      null
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "25/2*pi"
+    },
+    "body3/revolve2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "125/4*pi",
+     "centroid_mm": [
+      null,
+      "2",
+      null
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "25/2*pi"
+    },
+    "body3/revolve2/sketch1/side/outer": {
+     "surface": "cylinder",
+     "area_mm2": "15*pi",
+     "centroid_mm": [
+      null,
+      "1",
+      null
+     ],
+     "radius_mm": 15,
+     "chord_area_per_sag_mm": "pi"
+    },
+    "body3/revolve2/sketch1/side/inner": {
+     "surface": "cylinder",
+     "area_mm2": "10*pi",
+     "centroid_mm": [
+      null,
+      "1",
+      null
+     ],
+     "radius_mm": 10,
+     "chord_area_per_sag_mm": "pi"
+    },
+    "body3/revolve2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "10",
+     "centroid_mm": [
+      "25/2",
+      "1",
+      "0"
+     ]
+    },
+    "body3/revolve2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "10",
+     "centroid_mm": [
+      "0",
+      "1",
+      "-25/2"
+     ]
+    }
+   },
+   "chord_volume_per_sag_mm2": "25*pi"
+  },
+  "stacked_bond": {
+   "volume_mm3": "2000",
+   "faces": {
+    "body3/extrude2/sketch1/start": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "0"
+     ]
+    },
+    "body3/extrude2/sketch1/end": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "5"
+     ]
+    },
+    "body3/extrude2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "0",
+      "5/2"
+     ]
+    },
+    "body3/extrude2/sketch1/side/right": {
+     "surface": "plane",
+     "area_mm2": "50",
+     "centroid_mm": [
+      "20",
+      "5",
+      "5/2"
+     ]
+    },
+    "body3/extrude2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "10",
+      "5/2"
+     ]
+    },
+    "body3/extrude2/sketch1/side/left": {
+     "surface": "plane",
+     "area_mm2": "50",
+     "centroid_mm": [
+      "0",
+      "5",
+      "5/2"
+     ]
+    },
+    "body7/extrude6/sketch5/start": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "5"
+     ]
+    },
+    "body7/extrude6/sketch5/end": {
+     "surface": "plane",
+     "area_mm2": "200",
+     "centroid_mm": [
+      "10",
+      "5",
+      "10"
+     ]
+    },
+    "body7/extrude6/sketch5/side/r-bottom": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "0",
+      "15/2"
+     ]
+    },
+    "body7/extrude6/sketch5/side/r-right": {
+     "surface": "plane",
+     "area_mm2": "50",
+     "centroid_mm": [
+      "20",
+      "5",
+      "15/2"
+     ]
+    },
+    "body7/extrude6/sketch5/side/r-top": {
+     "surface": "plane",
+     "area_mm2": "100",
+     "centroid_mm": [
+      "10",
+      "10",
+      "15/2"
+     ]
+    },
+    "body7/extrude6/sketch5/side/r-left": {
+     "surface": "plane",
+     "area_mm2": "50",
+     "centroid_mm": [
+      "0",
+      "5",
+      "15/2"
+     ]
+    }
+   },
+   "bodies": {
+    "body3": "1000",
+    "body7": "1000"
+   }
+  },
+  "concentric": {
+   "volume_mm3": "600*pi",
+   "faces": {
+    "body3/revolve2/sketch1/side/bottom": {
+     "surface": "plane",
+     "area_mm2": "125*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "50*pi"
+    },
+    "body3/revolve2/sketch1/side/top": {
+     "surface": "plane",
+     "area_mm2": "125*pi",
+     "centroid_mm": [
+      "0",
+      "2",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      10,
+      15
+     ],
+     "chord_area_per_sag_mm": "50*pi"
+    },
+    "body3/revolve2/sketch1/side/outer": {
+     "surface": "cylinder",
+     "area_mm2": "60*pi",
+     "centroid_mm": [
+      "0",
+      "1",
+      "0"
+     ],
+     "radius_mm": 15,
+     "chord_area_per_sag_mm": "4*pi"
+    },
+    "body3/revolve2/sketch1/side/inner": {
+     "surface": "cylinder",
+     "area_mm2": "40*pi",
+     "centroid_mm": [
+      "0",
+      "1",
+      "0"
+     ],
+     "radius_mm": 10,
+     "chord_area_per_sag_mm": "4*pi"
+    },
+    "body6/revolve5/sketch4/side/e-bottom": {
+     "surface": "plane",
+     "area_mm2": "175*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      15,
+      20
+     ],
+     "chord_area_per_sag_mm": "70*pi"
+    },
+    "body6/revolve5/sketch4/side/e-top": {
+     "surface": "plane",
+     "area_mm2": "175*pi",
+     "centroid_mm": [
+      "0",
+      "2",
+      "0"
+     ],
+     "curved_edge_radii_mm": [
+      15,
+      20
+     ],
+     "chord_area_per_sag_mm": "70*pi"
+    },
+    "body6/revolve5/sketch4/side/e-right": {
+     "surface": "cylinder",
+     "area_mm2": "80*pi",
+     "centroid_mm": [
+      "0",
+      "1",
+      "0"
+     ],
+     "radius_mm": 20,
+     "chord_area_per_sag_mm": "4*pi"
+    },
+    "body6/revolve5/sketch4/side/e-left": {
+     "surface": "cylinder",
+     "area_mm2": "60*pi",
+     "centroid_mm": [
+      "0",
+      "1",
+      "0"
+     ],
+     "radius_mm": 15,
+     "chord_area_per_sag_mm": "4*pi"
+    }
+   },
+   "bodies": {
+    "body3": "250*pi",
+    "body6": "350*pi"
+   },
+   "chord_volume_per_sag_mm2": "240*pi"
+  },
+  "shell": {
+   "volume_mm3": "3500/3*pi",
+   "faces": {
+    "body3/revolve2/sketch1/side/outer": {
+     "surface": "sphere",
+     "area_mm2": "400*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "0"
+     ],
+     "radius_mm": 10,
+     "chord_area_per_sag_mm": "40*pi"
+    },
+    "body3/revolve2/sketch1/side/inner": {
+     "surface": "sphere",
+     "area_mm2": "100*pi",
+     "centroid_mm": [
+      "0",
+      "0",
+      "0"
+     ],
+     "radius_mm": 5,
+     "chord_area_per_sag_mm": "20*pi"
+    }
+   },
+   "chord_volume_per_sag_mm2": "500*pi"
+  }
+ },
+ "cases": [
+  {
+   "id": "A1",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A planar plate meshes with its exact volume and face areas",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "plate"
+     }
+    }
+   ],
+   "expect_text": "Mesh volume 1,000 mm³ and the six face areas equal the CAD values within the planar tolerances; one region, body3.",
+   "needs": [
+    "mesh"
+   ]
+  },
+  {
+   "id": "A2",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A plate with a through hole meshes: a curved wall and two caps with an inner loop",
+   "start": "plate_hole",
+   "steps": [
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "plate_hole",
+      "inscribed": true
+     }
+    }
+   ],
+   "expect_text": "Volume 4800 − 96π mm³ and wall 48π mm² within the chord bounds of the sag s; the wall's mesh area is below the CAD value, the caps' and the volume above it (nodes on the hole's surface).",
+   "needs": [
+    "mesh",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1"
+   ],
+   "covers_stage3": [
+    "M3"
+   ]
+  },
+  {
+   "id": "A3",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A cylinder meshes: one curved side and two discs",
+   "start": "cylinder",
+   "steps": [
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "cylinder",
+      "inscribed": true
+     }
+    }
+   ],
+   "expect_text": "Volume 250π mm³ and the side 100π mm² within the chord bounds; volume and every face area at or below the CAD value.",
+   "needs": [
+    "mesh",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1"
+   ],
+   "covers_stage3": [
+    "M2"
+   ]
+  },
+  {
+   "id": "A4",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A revolved ring meshes: two cylinders and two annuli",
+   "start": "ring",
+   "steps": [
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "ring",
+      "inscribed": true
+     }
+    }
+   ],
+   "expect_text": "Volume 250π mm³, outer side 60π and inner side 40π mm² within the chord bounds; the curved faces' mesh areas are below the CAD values.",
+   "needs": [
+    "mesh",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "A5",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "Two stacked bodies mesh as two regions that share the nodes of their bonded interface",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "mode": "bonded"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "stacked_bond",
+      "regions": [
+       "body3",
+       "body7"
+      ],
+      "shared_nodes": [
+       [
+        "body3/extrude2/sketch1/end",
+        "body7/extrude6/sketch5/start"
+       ]
+      ]
+     }
+    }
+   ],
+   "expect_text": "Two regions of 1,000 mm³ each (planar tolerance); the two interface faces of 200 mm² each have the same node set; no tetrahedron belongs to both bodies.",
+   "needs": [
+    "mesh",
+    "bodies",
+    "interface"
+   ],
+   "covers_stage3": [
+    "M1"
+   ]
+  },
+  {
+   "id": "A6",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "Concentric rings mesh as two regions bonded along a cylinder",
+   "start": "concentric",
+   "steps": [
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "mode": "bonded"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "concentric",
+      "regions": [
+       "body3",
+       "body6"
+      ],
+      "shared_nodes": [
+       [
+        "body3/revolve2/sketch1/side/outer",
+        "body6/revolve5/sketch4/side/e-left"
+       ]
+      ]
+     }
+    }
+   ],
+   "expect_text": "Body volumes 250π and 350π mm³ within the chord bounds; the curved interface's two faces have one node set.",
+   "needs": [
+    "mesh",
+    "bodies",
+    "curved",
+    "interface"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "A7",
+   "criteria": [
+    1,
+    8
+   ],
+   "status": "registered",
+   "title": "A unit change mm → m → mm leaves the mesh measures and the heat rate",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 320,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "label": "mm",
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.005
+       },
+       "value": 8.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      }
+     ]
+    },
+    {
+     "op": "change_unit",
+     "unit": "m"
+    },
+    {
+     "op": "heat",
+     "h_mm": 0.002,
+     "label": "m",
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.005
+       },
+       "value": 8.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "mesh_volume_m3",
+       "same_as": "mm",
+       "tol": {
+        "rel": 1e-12
+       }
+      }
+     ]
+    },
+    {
+     "op": "change_unit",
+     "unit": "mm"
+    },
+    {
+     "op": "check",
+     "geometry": "plate"
+    }
+   ],
+   "expect_text": "In metres the size is given in the document unit (0.002 m); 8 W leaves the 300 K face both times and the mesh volume is the same within 1e-12. Back in mm the measures are the plate's.",
+   "needs": [
+    "mesh",
+    "units"
+   ],
+   "contract_question": [
+    "Q9"
+   ]
+  },
+  {
+   "id": "A8",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A revolved half annulus meshes as a spherical shell",
+   "start": "shell",
+   "steps": [
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "shell",
+      "inscribed": true
+     }
+    }
+   ],
+   "expect_text": "Volume 3500π/3 mm³; spheres of 400π and 100π mm² within the chord bounds; the lines on the axis sweep no face.",
+   "needs": [
+    "mesh",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1",
+    "Q6"
+   ]
+  },
+  {
+   "id": "H1",
+   "criteria": [
+    2,
+    8
+   ],
+   "status": "registered",
+   "title": "The version 4 plate keeps its rates: 5 mm → 8 W, 8 mm → 5 W",
+   "start": "v4_plate_caps",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "label": "d5",
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.005
+       },
+       "value": 8.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "factor": -1,
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.005
+       },
+       "value": 8.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    },
+    {
+     "op": "edit_feature",
+     "feature": "extrude2",
+     "set": {
+      "depth": 8
+     }
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "label": "d8",
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.008
+       },
+       "value": 5.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "factor": -1,
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.008
+       },
+       "value": 5.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The version 4 file opens (read as version 6), keeps its two conditions, and gives +8/−8 W, then +5/−5 W after the depth edit, as the stage 2 records do.",
+   "needs": [
+    "heat",
+    "document"
+   ],
+   "contract_question": [
+    "Q9"
+   ]
+  },
+  {
+   "id": "H2",
+   "criteria": [
+    2
+   ],
+   "status": "registered",
+   "title": "Hollow cylinder: Q = 2πkLΔT/ln(r2/r1) and the logarithmic profile",
+   "start": "ring",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/revolve2/sketch1/side/outer"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ],
+       "formula": "cylinder_wall_rate",
+       "params": {
+        "k": 10,
+        "L": 0.002,
+        "r1": 0.01,
+        "r2": 0.015,
+        "T1": 350,
+        "T2": 300
+       },
+       "value": 15.496241677849738,
+       "tol": {
+        "rel": 0.003
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/revolve2/sketch1/side/outer"
+       ],
+       "factor": -1,
+       "formula": "cylinder_wall_rate",
+       "params": {
+        "k": 10,
+        "L": 0.002,
+        "r1": 0.01,
+        "r2": 0.015,
+        "T1": 350,
+        "T2": 300
+       },
+       "value": 15.496241677849738,
+       "tol": {
+        "rel": 0.003
+       }
+      },
+      {
+       "quantity": "nodal_max_error_k",
+       "profile": "cylinder_wall_temperature",
+       "axis": "y",
+       "params": {
+        "r1": 0.01,
+        "r2": 0.015,
+        "T1": 350,
+        "T2": 300
+       },
+       "tol": {
+        "abs_k": 0.6
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Q = 2π/ln 1.5 ≈ 15.496 W out of the inner wall within 3e-3; every node within 0.6 K of T(r) = 350 − 50 ln(r/r1)/ln 1.5 (r from the y axis).",
+   "needs": [
+    "heat",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "H3",
+   "criteria": [
+    2,
+    4
+   ],
+   "status": "registered",
+   "title": "Solid cylinder with a body source: T(r) = Ts + q(R² − r²)/(4k), generated = outflow",
+   "start": "disc",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "disc"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_source",
+     "body": "body3",
+     "w_per_m3": 10000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/side/rim"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 0.5,
+     "expect": [
+      {
+       "quantity": "generated_w",
+       "formula": "rod_source_generated",
+       "params": {
+        "q": 10000000.0,
+        "R": 0.005,
+        "L": 0.002
+       },
+       "value": 1.5707963267948968,
+       "tol": {
+        "rel": 0.004
+       }
+      },
+      {
+       "quantity": "generated_w_mesh",
+       "w_per_m3": 10000000.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "outward_rate_w_equals_generated",
+       "faces": [
+        "body3/extrude2/sketch1/side/rim"
+       ],
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "max_temperature_k",
+       "formula": "rod_source_temperature",
+       "params": {
+        "Ts": 300,
+        "q": 10000000.0,
+        "R": 0.005,
+        "k": 10,
+        "r": 0
+       },
+       "value": 306.25,
+       "tol": {
+        "abs_k": 0.2
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Generated 0.5π ≈ 1.5708 W within 4e-3 of the CAD volume's value and equal to q times the mesh volume within 1e-9; it all leaves through the side; the maximum 306.25 K within 0.2 K.",
+   "needs": [
+    "heat",
+    "curved",
+    "source"
+   ],
+   "contract_question": [
+    "Q1",
+    "Q7"
+   ]
+  },
+  {
+   "id": "H4",
+   "criteria": [
+    2
+   ],
+   "status": "registered",
+   "title": "Spherical shell: Q = 4πkΔT/(1/r1 − 1/r2)",
+   "start": "shell",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/revolve2/sketch1/side/outer"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ],
+       "formula": "sphere_wall_rate",
+       "params": {
+        "k": 10,
+        "r1": 0.005,
+        "r2": 0.01,
+        "T1": 350,
+        "T2": 300
+       },
+       "value": 62.831853071795855,
+       "tol": {
+        "rel": 0.04
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Q = 20π ≈ 62.832 W out of the inner sphere within 4e-2.",
+   "needs": [
+    "heat",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1",
+    "Q6"
+   ]
+  },
+  {
+   "id": "B1",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Series walls bonded (k1 ≠ k2): one heat rate, interface temperature and flux continuous",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "conductivity": 40
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "mode": "bonded"
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 320,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "factor": -1,
+       "formula": "series_slab_rate",
+       "params": {
+        "k1": 10,
+        "k2": 40,
+        "L1": 0.005,
+        "L2": 0.005,
+        "area": 0.0002,
+        "dT": 20,
+        "T1": 320
+       },
+       "value": 6.4,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body7/extrude6/sketch5/end"
+       ],
+       "formula": "series_slab_rate",
+       "params": {
+        "k1": 10,
+        "k2": 40,
+        "L1": 0.005,
+        "L2": 0.005,
+        "area": 0.0002,
+        "dT": 20,
+        "T1": 320
+       },
+       "value": 6.4,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "formula": "series_slab_interface",
+       "params": {
+        "k1": 10,
+        "k2": 40,
+        "L1": 0.005,
+        "L2": 0.005,
+        "area": 0.0002,
+        "dT": 20,
+        "T1": 320
+       },
+       "value": 304.0,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "interface_rate_w",
+       "bodies": [
+        "body3",
+        "body7"
+       ],
+       "formula": "series_slab_rate",
+       "params": {
+        "k1": 10,
+        "k2": 40,
+        "L1": 0.005,
+        "L2": 0.005,
+        "area": 0.0002,
+        "dT": 20,
+        "T1": 320
+       },
+       "value": 6.4,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "6.4 W from body3 to body7: R = L1/(k1A) + L2/(k2A) = 2.5 + 0.625 K/W for 20 K; every interface node at 304 K; the rate across the interface equals the rate through either fixed face.",
+   "needs": [
+    "heat",
+    "bodies",
+    "interface"
+   ],
+   "contract_question": [
+    "Q8"
+   ]
+  },
+  {
+   "id": "B2",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Concentric cylindrical walls bonded",
+   "start": "concentric",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "conductivity": 40
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "mode": "bonded"
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body6/revolve5/sketch4/side/e-right"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ],
+       "formula": "composite_cylinder_rate",
+       "params": {
+        "k1": 10,
+        "k2": 40,
+        "L": 0.002,
+        "r1": 0.01,
+        "r2": 0.015,
+        "r3": 0.02,
+        "T1": 350,
+        "T3": 300
+       },
+       "value": 13.161655823020984,
+       "tol": {
+        "rel": 0.002
+       }
+      },
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/revolve2/sketch1/side/outer"
+       ],
+       "formula": "composite_cylinder_interface",
+       "params": {
+        "k1": 10,
+        "k2": 40,
+        "L": 0.002,
+        "r1": 0.01,
+        "r2": 0.015,
+        "r3": 0.02,
+        "T1": 350,
+        "T3": 300
+       },
+       "value": 307.5327485959573,
+       "tol": {
+        "abs_k": 0.08
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Q = 2πLΔT/(ln 1.5/k1 + ln(4/3)/k2) ≈ 13.162 W within 2e-3; interface nodes within 0.08 K of 307.533 K.",
+   "needs": [
+    "heat",
+    "bodies",
+    "interface",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "B3",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Separated interface with both bodies anchored: no heat crosses it",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "conductivity": 40
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "mode": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 320,
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "value": 0,
+       "tol": {
+        "abs_w": 1e-09
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body7/extrude6/sketch5/end"
+       ],
+       "value": 0,
+       "tol": {
+        "abs_w": 1e-09
+       }
+      },
+      {
+       "quantity": "temperature_k_in_body",
+       "body": "body3",
+       "value": 300,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "temperature_k_in_body",
+       "body": "body7",
+       "value": 320,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "interface_rate_w",
+       "bodies": [
+        "body3",
+        "body7"
+       ],
+       "value": 0,
+       "tol": {
+        "abs_w": 1e-09
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Both sides of the interface are insulated: body3 is uniformly 300 K and body7 320 K, and every rate is zero within 1e-9 W.",
+   "needs": [
+    "heat",
+    "bodies",
+    "interface"
+   ],
+   "contract_question": [
+    "Q3",
+    "Q8"
+   ]
+  },
+  {
+   "id": "B4",
+   "criteria": [
+    3,
+    6
+   ],
+   "status": "registered",
+   "title": "Separated interface with one body unanchored is refused by name; bonding it solves",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "conductivity": 40
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "mode": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "code": "CAD_HEAT_ANCHOR",
+     "params": {
+      "body": "body7"
+     }
+    },
+    {
+     "op": "save_reopen"
+    },
+    {
+     "op": "check",
+     "geometry": "stacked_bond"
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "mode": "bonded"
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "temperature_k_in_body",
+       "body": "body7",
+       "value": 300,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "value": 0,
+       "tol": {
+        "abs_w": 1e-09
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "body7 has no temperature, convection or flux of its own and no bonded neighbour: the solve is refused naming body7, before any matrix is singular. The model stays editable and saves; bonded, both bodies sit at 300 K.",
+   "needs": [
+    "heat",
+    "bodies",
+    "interface"
+   ],
+   "contract_question": [
+    "Q3"
+   ]
+  },
+  {
+   "id": "B5",
+   "criteria": [
+    3,
+    4
+   ],
+   "status": "registered",
+   "title": "A source in one bonded body leaves through the other",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "conductivity": 40
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "mode": "bonded"
+    },
+    {
+     "op": "set_source",
+     "body": "body7",
+     "w_per_m3": 10000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "source_total",
+       "params": {
+        "q": 10000000.0,
+        "V": 1e-06
+       },
+       "value": 10.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "generated_w",
+       "formula": "source_total",
+       "params": {
+        "q": 10000000.0,
+        "V": 1e-06
+       },
+       "value": 10.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "generated_w_in_body",
+       "body": "body3",
+       "value": 0,
+       "tol": {
+        "abs_w": 0
+       }
+      },
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "formula": "source_slab_top",
+       "params": {
+        "T0": 300,
+        "q": 10000000.0,
+        "L1": 0.005,
+        "L2": 0.005,
+        "k1": 10,
+        "k2": 40
+       },
+       "value": 325.0,
+       "tol": {
+        "abs_k": 0.08
+       }
+      },
+      {
+       "quantity": "max_temperature_k",
+       "formula": "source_slab_top",
+       "params": {
+        "T0": 300,
+        "q": 10000000.0,
+        "L1": 0.005,
+        "L2": 0.005,
+        "k1": 10,
+        "k2": 40,
+        "at": "far"
+       },
+       "value": 328.125,
+       "tol": {
+        "abs_k": 0.2
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "10 W generated in body7 (1,000 mm³ × 10⁷ W/m³) leaves through body3's start face within 1e-9; the interface near 325 K (0.08 K) and the top near 328.125 K (0.2 K).",
+   "needs": [
+    "heat",
+    "bodies",
+    "interface",
+    "source"
+   ],
+   "contract_question": [
+    "Q7"
+   ]
+  },
+  {
+   "id": "C1",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "Convection on one face: Q = AΔT/(L/k + 1/h)",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "h_w_per_m2k": 500,
+     "ambient_kelvin": 350,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "convection_slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "L": 0.005,
+        "h": 500,
+        "T_amb": 350,
+        "Tf": 300
+       },
+       "value": 4.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "factor": -1,
+       "formula": "convection_slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "L": 0.005,
+        "h": 500,
+        "T_amb": 350,
+        "Tf": 300
+       },
+       "value": 4.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "formula": "convection_slab_surface",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "L": 0.005,
+        "h": 500,
+        "T_amb": 350,
+        "Tf": 300
+       },
+       "value": 310.0,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "4 W from the 350 K fluid through h = 500 W/(m² K) and 5 mm of k = 10; the convective face at 310 K.",
+   "needs": [
+    "heat",
+    "convection"
+   ],
+   "contract_question": [
+    "Q7"
+   ]
+  },
+  {
+   "id": "C2",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "Prescribed inward flux on one face",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "heat_flux",
+     "inward_w_per_m2": 10000.0,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "flux_rate",
+       "params": {
+        "k": 10,
+        "L": 0.005,
+        "Tf": 300,
+        "flux": 10000.0,
+        "area": 0.0002
+       },
+       "value": 2.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "factor": -1,
+       "formula": "flux_rate",
+       "params": {
+        "k": 10,
+        "L": 0.005,
+        "Tf": 300,
+        "flux": 10000.0,
+        "area": 0.0002
+       },
+       "value": 2.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "formula": "flux_slab_surface",
+       "params": {
+        "k": 10,
+        "L": 0.005,
+        "Tf": 300,
+        "flux": 10000.0,
+        "area": 0.0002
+       },
+       "value": 305.0,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "2 W enters through the 10⁴ W/m² face and leaves through the 300 K face; the flux face at 305 K.",
+   "needs": [
+    "heat",
+    "flux"
+   ],
+   "contract_question": [
+    "Q7"
+   ]
+  },
+  {
+   "id": "C3",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "Flux in and convection out, no fixed temperature: convection anchors the solve",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "heat_flux",
+     "inward_w_per_m2": 10000.0,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "h_w_per_m2k": 500,
+     "ambient_kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "formula": "flux_rate",
+       "params": {
+        "flux": 10000.0,
+        "area": 0.0002
+       },
+       "value": 2.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "formula": "flux_convection_surface",
+       "params": {
+        "k": 10,
+        "L": 0.005,
+        "h": 500,
+        "T_amb": 300,
+        "flux": 10000.0
+       },
+       "value": 320.0,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "flux_convection_heated",
+       "params": {
+        "k": 10,
+        "L": 0.005,
+        "h": 500,
+        "T_amb": 300,
+        "flux": 10000.0
+       },
+       "value": 325.0,
+       "tol": {
+        "abs_k": 1e-06
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "No CAD_HEAT_ANCHOR: the convective face anchors the temperature. 2 W leaves by convection; faces at 320 K and 325 K.",
+   "needs": [
+    "heat",
+    "flux",
+    "convection"
+   ],
+   "contract_question": [
+    "Q7"
+   ]
+  },
+  {
+   "id": "C4",
+   "criteria": [
+    4,
+    6
+   ],
+   "status": "registered",
+   "title": "Flux and insulation only: refused by name, model editable",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "heat_flux",
+     "inward_w_per_m2": 10000.0,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "code": "CAD_HEAT_ANCHOR",
+     "params": {
+      "body": "body3"
+     }
+    },
+    {
+     "op": "save_reopen"
+    },
+    {
+     "op": "check",
+     "geometry": "plate"
+    }
+   ],
+   "expect_text": "Without a fixed temperature or a convective face no steady solution exists: CAD_HEAT_ANCHOR before meshing. The model saves and reopens unchanged.",
+   "needs": [
+    "heat",
+    "flux"
+   ],
+   "contract_question": [
+    "Q3",
+    "Q7"
+   ]
+  },
+  {
+   "id": "C5",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "Convection on a curved face",
+   "start": "ring",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "h_w_per_m2k": 1000,
+     "ambient_kelvin": 300,
+     "faces": [
+      "body3/revolve2/sketch1/side/outer"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ],
+       "formula": "cylinder_wall_convection_rate",
+       "params": {
+        "k": 10,
+        "L": 0.002,
+        "r1": 0.01,
+        "r2": 0.015,
+        "T1": 350,
+        "h": 1000,
+        "T_amb": 300
+       },
+       "value": 5.860459931335567,
+       "tol": {
+        "rel": 0.0006
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Q = 2πL(T1 − T∞)/(ln(r2/r1)/k + 1/(h r2)) ≈ 5.860 W within 6e-4.",
+   "needs": [
+    "heat",
+    "convection",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1",
+    "Q7"
+   ]
+  },
+  {
+   "id": "C6",
+   "criteria": [
+    4,
+    6
+   ],
+   "status": "registered",
+   "title": "Condition values out of range are refused by name",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "h_w_per_m2k": 0,
+     "ambient_kelvin": 350,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "code": "CAD_RANGE"
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "h_w_per_m2k": 500,
+     "ambient_kelvin": 0,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "code": "CAD_RANGE"
+    },
+    {
+     "op": "set_source",
+     "body": "body3",
+     "w_per_m3": -1,
+     "code": "CAD_RANGE"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 0,
+     "code": "CAD_RANGE"
+    },
+    {
+     "op": "set_condition",
+     "kind": "heat_flux",
+     "inward_w_per_m2": -10000.0,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "flux_rate",
+       "params": {
+        "flux": -10000.0,
+        "area": 0.0002
+       },
+       "value": -2.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "h ≤ 0, an ambient temperature ≤ 0 K, a negative source and a conductivity ≤ 0 are each refused with the contract's range code and change nothing; a negative inward flux is heat leaving (2 W enters through the 300 K face).",
+   "needs": [
+    "heat",
+    "convection",
+    "flux",
+    "source"
+   ],
+   "contract_question": [
+    "Q7"
+   ]
+  },
+  {
+   "id": "N1",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "P1 convergence on the hollow cylinder at h, h/2, h/4",
+   "start": "ring",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/revolve2/sketch1/side/outer"
+     ]
+    },
+    {
+     "op": "converge",
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "errors": [
+      {
+       "error": "rms_over_scale",
+       "profile": "cylinder_wall_temperature",
+       "axis": "y",
+       "params": {
+        "r1": 0.01,
+        "r2": 0.015,
+        "T1": 350,
+        "T2": 300
+       },
+       "scale_k": 50,
+       "decreasing": true,
+       "order_min_finest_pair": 1.5,
+       "finest_max": 0.002
+      },
+      {
+       "error": "rate_rel",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ],
+       "formula": "cylinder_wall_rate",
+       "params": {
+        "k": 10,
+        "L": 0.002,
+        "r1": 0.01,
+        "r2": 0.015,
+        "T1": 350,
+        "T2": 300
+       },
+       "decreasing": true,
+       "finest_max": 0.0007
+      }
+     ]
+    }
+   ],
+   "expect_text": "RMS error over the volume, divided by ΔT = 50 K: decreasing, observed order ≥ 1.5 between h = 1 and 0.5 mm, at most 2e-3 at 0.5 mm. Relative error of Q: decreasing, at most 7e-4 at 0.5 mm.",
+   "needs": [
+    "heat",
+    "curved",
+    "convergence"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "N2",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "P1 convergence of the source cylinder at h, h/2, h/4",
+   "start": "disc",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_source",
+     "body": "body3",
+     "w_per_m3": 10000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/side/rim"
+     ]
+    },
+    {
+     "op": "converge",
+     "h_mm": [
+      1,
+      0.5,
+      0.25
+     ],
+     "errors": [
+      {
+       "error": "rms_over_scale",
+       "profile": "rod_source_temperature",
+       "axis": "z",
+       "params": {
+        "Ts": 300,
+        "q": 10000000.0,
+        "R": 0.005,
+        "k": 10
+       },
+       "scale_k": 6.25,
+       "decreasing": true,
+       "order_min_finest_pair": 1.5,
+       "finest_max": 0.003
+      },
+      {
+       "error": "generated_rel",
+       "formula": "rod_source_generated",
+       "params": {
+        "q": 10000000.0,
+        "R": 0.005,
+        "L": 0.002
+       },
+       "decreasing": true,
+       "order_min_finest_pair": 1.5,
+       "finest_max": 0.001
+      }
+     ]
+    }
+   ],
+   "expect_text": "RMS error over 6.25 K and the generated heat's error against q times the CAD volume: decreasing, order ≥ 1.5 between 0.5 and 0.25 mm, at most 3e-3 and 1e-3 at 0.25 mm.",
+   "needs": [
+    "heat",
+    "curved",
+    "source",
+    "convergence"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "N3",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Every heat run of this corpus conserves heat",
+   "steps": [
+    {
+     "op": "balance_all"
+    }
+   ],
+   "expect_text": "In every heat step: |Σ outward face rates − generated| ≤ 1e-9 × the largest of |each rate| and the generated heat. Convective and flux faces count as faces.",
+   "needs": [
+    "heat"
+   ],
+   "expect": {
+    "rel": 1e-09
+   }
+  },
+  {
+   "id": "L1",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "A face-local size refines that face only",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "label": "global",
+     "expect": {
+      "geometry": "plate"
+     }
+    },
+    {
+     "op": "set_local_size",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "h_mm": 0.5
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "label": "local",
+     "expect": {
+      "geometry": "plate",
+      "face_triangles_at_least": {
+       "face": "body3/extrude2/sketch1/end",
+       "times": 4,
+       "than": "global"
+      },
+      "face_circumradius_max_mm": {
+       "face": "body3/extrude2/sketch1/end",
+       "value": 0.5
+      }
+     }
+    }
+   ],
+   "expect_text": "With 0.5 mm on the end cap the cap has at least four times its triangles at 2 mm (sixteen by area), each with a circumradius ≤ ALPHA × 0.5 mm (ALPHA = 1); measures unchanged.",
+   "needs": [
+    "mesh",
+    "local_size"
+   ],
+   "contract_question": [
+    "Q5"
+   ]
+  },
+  {
+   "id": "L2",
+   "criteria": [
+    6,
+    8
+   ],
+   "status": "registered",
+   "title": "A mesh that fails the quality check is refused by name; the model stays editable",
+   "start": "wedge",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "wedge"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "code": "CAD_MESH_QUALITY"
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "code": "CAD_MESH_QUALITY"
+    },
+    {
+     "op": "save_reopen"
+    },
+    {
+     "op": "edit_feature",
+     "feature": "revolve2",
+     "set": {
+      "angle": 90
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "wedge_90"
+     }
+    }
+   ],
+   "expect_text": "A 1° wedge (0.17 mm thick at r = 10 mm) cannot be meshed within the quality bound: a named refusal, not a model error. It saves; at 90° it meshes with the wedge_90 measures.",
+   "needs": [
+    "mesh",
+    "quality"
+   ],
+   "contract_question": [
+    "Q4"
+   ],
+   "covers_stage3": [
+    "M5"
+   ]
+  },
+  {
+   "id": "L3",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Overlapping bodies are refused for meshing by name",
+   "start": "two_boxes",
+   "steps": [
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "code": "CAD_MESH_OVERLAP"
+    },
+    {
+     "op": "save_reopen"
+    }
+   ],
+   "expect_text": "body3 and body6 overlap in 5 × 5 × 10 mm: a volume cannot belong to two bodies, so meshing is refused by name; the document is unchanged.",
+   "needs": [
+    "mesh",
+    "bodies"
+   ],
+   "contract_question": [
+    "Q2"
+   ],
+   "covers_stage3": [
+    "M1",
+    "M6"
+   ]
+  },
+  {
+   "id": "L4",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "The tetrahedron count limit still refuses before meshing",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "mode": "bonded"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.01,
+     "code": "CAD_MESH_LIMIT"
+    }
+   ],
+   "expect_text": "2,000 mm³ at 0.01 mm is about 1.3e10 tetrahedra: CAD_MESH_LIMIT before meshing, counted over all bodies.",
+   "needs": [
+    "mesh",
+    "bodies"
+   ]
+  },
+  {
+   "id": "K1",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "A material change reuses the mesh and makes a new result",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 320,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "label": "k10",
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.005
+       },
+       "value": 8.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      }
+     ]
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 20
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "label": "k20",
+     "expect": [
+      {
+       "quantity": "mesh_key_same_as",
+       "step": "k10"
+      },
+      {
+       "quantity": "mesh_reused",
+       "value": true
+      },
+      {
+       "quantity": "run_differs_from",
+       "step": "k10"
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "relative_to": "k10",
+       "formula": "ratio",
+       "params": {
+        "value": 8,
+        "factor": 2
+       },
+       "value": 16,
+       "tol": {
+        "rel": 1e-12
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Same mesh key and reused: true; a new run ID; the heat rate exactly doubles (16 W, relative 1e-12 to twice the first run's value).",
+   "needs": [
+    "heat",
+    "mesh_key"
+   ]
+  },
+  {
+   "id": "K2",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "A shape change makes a new mesh key; the earlier result stays as it was",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 320,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "label": "d5",
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.005
+       },
+       "value": 8.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      }
+     ]
+    },
+    {
+     "op": "edit_feature",
+     "feature": "extrude2",
+     "set": {
+      "depth": 8
+     }
+    },
+    {
+     "op": "check",
+     "geometry": "plate_d8"
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "label": "d8",
+     "expect": [
+      {
+       "quantity": "mesh_key_differs_from",
+       "step": "d5"
+      },
+      {
+       "quantity": "mesh_reused",
+       "value": false
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 0.0002,
+        "dT": 20,
+        "L": 0.008
+       },
+       "value": 5.0,
+       "tol": {
+        "rel": 1e-08
+       }
+      }
+     ]
+    },
+    {
+     "op": "results",
+     "expect": [
+      {
+       "step": "d5",
+       "stale": true,
+       "document_depth_mm": 5
+      },
+      {
+       "step": "d8",
+       "stale": false,
+       "document_depth_mm": 8
+      }
+     ]
+    }
+   ],
+   "expect_text": "The depth edit gives a new mesh key. The 8 W result keeps its own key and embedded 5 mm document and is shown as made from an earlier model; the 5 W result is current.",
+   "needs": [
+    "heat",
+    "mesh_key"
+   ],
+   "contract_question": [
+    "Q10"
+   ]
+  },
+  {
+   "id": "K3",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "A condition-only change reuses the mesh",
+   "start": "ring",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/revolve2/sketch1/side/outer"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "label": "t350",
+     "expect": [
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    },
+    {
+     "op": "edit_condition",
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ],
+     "kelvin": 400
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "mesh_key_same_as",
+       "step": "t350"
+      },
+      {
+       "quantity": "mesh_reused",
+       "value": true
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ],
+       "relative_to": "t350",
+       "formula": "ratio",
+       "params": {
+        "value": 1,
+        "factor": 2
+       },
+       "value": 2,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Same mesh; ΔT doubles from 50 to 100 K, so the inner wall's rate doubles exactly on the same mesh (relative 1e-9).",
+   "needs": [
+    "heat",
+    "mesh_key",
+    "curved"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "V1",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "Version 5 documents open as version 6 with the same measures and conditions",
+   "steps": [
+    {
+     "op": "open_all_stage3_fixtures",
+     "expect": "same_measures_references_conditions"
+    }
+   ],
+   "expect_text": "Every version 5 fixture of the stage 3 corpus reads, converts to version 6 and replays with the same measures, references and conditions; saving writes version 6 and reopening is byte-identical.",
+   "needs": [
+    "document"
+   ],
+   "contract_question": [
+    "Q9"
+   ]
+  },
+  {
+   "id": "V2",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "An unresolved condition is still reported first (stage 3 M7)",
+   "start": "hole_pair",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "stage3:hole_pair_a"
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 310,
+     "faces": [
+      "body3/hole7/sketch5/wall/p8"
+     ]
+    },
+    {
+     "op": "edit_sketch",
+     "sketch": "sketch5",
+     "remove_points": [
+      "p8"
+     ]
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "code": "CAD_UNRESOLVED"
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "code": "CAD_UNRESOLVED"
+    }
+   ],
+   "expect_text": "The curved holes now mesh, but the deleted wall's condition still gives CAD_UNRESOLVED before meshing and solving.",
+   "needs": [
+    "document",
+    "curved"
+   ],
+   "covers_stage3": [
+    "M7"
+   ]
+  },
+  {
+   "id": "V3",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "Faces without a reference are insulated and never saved (stage 3 M8)",
+   "start": "joined",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 320,
+     "faces": [
+      "body3/extrude5/sketch4/side/e-right"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 10,
+        "area": 5e-05,
+        "dT": 20,
+        "L": 0.03
+       },
+       "value": 0.33333333333333337,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    },
+    {
+     "op": "save_heat_record",
+     "no_internal_face_tags": true
+    }
+   ],
+   "expect_text": "The joined box (30 × 10 × 5 mm) conducts end to end: 1/3 W ≈ 0.3333 W; the merged faces are insulated; the saved record names references only.",
+   "needs": [
+    "heat",
+    "document"
+   ],
+   "covers_stage3": [
+    "M8"
+   ]
+  },
+  {
+   "id": "V4",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "The stage 3 corpus keeps passing (S17, Z1)",
+   "steps": [
+    {
+     "op": "stage3_corpus",
+     "expect": "every wired case passes except the superseded ones, which follow this corpus"
+    }
+   ],
+   "expect_text": "S17 (every measure's faces and surface kinds) and Z1 (no condition on a face the transfer rule does not give it) hold on the stage 4 build; M1, M2, M3, M5 and M6 expected refusals that stage 4 removes and are replaced as `superseded` says.",
+   "needs": [
+    "document"
+   ],
+   "covers_stage3": [
+    "S17",
+    "Z1"
+   ]
+  },
+  {
+   "id": "V5",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "Saved heat results of version 5 documents stay readable",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "open_saved_result",
+     "document_version": 5,
+     "result": "cad-steady-heat-v1",
+     "expect": "unchanged"
+    }
+   ],
+   "expect_text": "A stage 3 cad-steady-heat-v1 run with its embedded version 5 document opens, shows the same values and keeps version 5 inside the record; a new run of the same model is a version 6 record.",
+   "needs": [
+    "document"
+   ],
+   "contract_question": [
+    "Q9"
+   ]
+  },
+  {
+   "id": "X1",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "Plate with an off-centre hole, convection on top: against a stored independent reference",
+   "start": "plate_offset_hole",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "plate_offset_hole"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "conductivity": 15
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/hole7/sketch5/wall/p6"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "h_w_per_m2k": 200,
+     "ambient_kelvin": 290,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "reference",
+       "record": "tests/simcase/reference_values/skfem/cad_plate_offset_hole.json",
+       "names": [
+        "Q_wall",
+        "Q_left",
+        "Q_end",
+        "T_mean_right"
+       ]
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "No closed form. Q into the hole wall, Q out of the left face, Q out by convection and the mean temperature of the right face against the stored scikit-fem P2 reference on Gmsh meshes (Richardson over three levels); each within τ = max(3 e_R, τ_design) of the record.",
+   "needs": [
+    "heat",
+    "curved",
+    "convection",
+    "reference"
+   ]
+  }
+ ]
+}
