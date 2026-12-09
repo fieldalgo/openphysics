@@ -646,6 +646,20 @@ impl Features {
             }
         }
         if for_mesh {
+            // Contract version 6 section 8: overlapping volumes, then contact areas the worker
+            // cannot compute, are refused before meshing.
+            if let Some(&(i, j)) = meeting.overlaps.first() {
+                return Err(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.")
+                    .with_params(json!({"reason":"overlap","bodies":[ids[i], ids[j]]})));
+            }
+            let other = |c: &plc::Contact| {
+                c.pieces_a.iter().any(|p| faces::surface(kernels[c.a], p.face) == "other")
+                    || c.pieces_b.iter().any(|p| faces::surface(kernels[c.b], p.face) == "other")
+            };
+            if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
+                return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
+                    .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
+            }
             if let Some(reason) = faces::mesh_reason(&kernels) {
                 return Err(Error::coded(
                     "CAD_MESH_UNSUPPORTED",
