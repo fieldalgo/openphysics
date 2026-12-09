@@ -54,6 +54,7 @@ import scipy.sparse.linalg as spla
 from scipy.constants import mu_0
 from scipy.sparse.csgraph import connected_components
 
+from . import _bh_laws
 from .core.checks import real_array, refuse_live
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
@@ -251,6 +252,9 @@ class Magnetostatics3DResult:
     magnetic_energy: np.ndarray | float
     source_work: np.ndarray | float    # b . a (the linkage form, twice the energy when walls are 0)
     compatibility: float
+    magnetic_coenergy: float | None = None   # nonlinear solves: int w*(H) dV (J)
+    newton_history: tuple = ()               # nonlinear solves: (count, residual, update, fraction, energy)
+    tangent: sp.csr_array | None = None      # nonlinear solves: the consistent tangent at the solution
 
 
 def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.ndarray:
@@ -263,13 +267,23 @@ def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.
 
 def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeability=1.0,
                             flux_walls=(), wall_vector_potential=None, tree="bfs",
-                            space: EdgeSpace3D | None = None) -> Magnetostatics3DResult:
+                            space: EdgeSpace3D | None = None, magnetic_material=None,
+                            iteration_limit=50) -> Magnetostatics3DResult:
     """curl(nu curl A) = J with n x A = n x A_wall on ``flux_walls`` and n x H = 0 elsewhere.
 
     current_density: (T, 3) A/m^2, or (T, 3, k) for k excitations solved with one factorisation.
     relative_permeability: scalar or (T,). wall_vector_potential: optional callable
     (P, 3) -> (P, 3) in Wb/m whose tangential trace is imposed on the flux walls.
+    magnetic_material: {region name: FrohlichBH or BHCurve} (galerkin.magnetostatics), nonlinear
+    single-valued isotropic curves; relative_permeability must then be 1 on those tetrahedra (a
+    region takes one or the other). The solve is a Newton iteration with an Armijo line search on
+    the energy functional (see _newton3d); one excitation only.
     """
+    if magnetic_material is not None:
+        return _solve_nonlinear(mesh, current_density=current_density,
+                                relative_permeability=relative_permeability, flux_walls=flux_walls,
+                                wall_vector_potential=wall_vector_potential, tree=tree, space=space,
+                                magnetic_material=magnetic_material, iteration_limit=iteration_limit)
     refuse_live(current_density, "current_density")
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
@@ -308,6 +322,175 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         return Magnetostatics3DResult(mesh, space, gauge, a[:, 0], B[:, :, 0], b[:, 0], K,
                                       float(energy[0]), float(work[0]), compat)
     return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K, energy, work, compat)
+
+
+# ----------------------------------------------------------------------------- nonlinear B-H
+
+#: Newton stops at the first iterate whose free residual (max-norm over the load scale) and Newton
+#: correction (max-norm over max |a|) are both at most this; the rule of galerkin.magnetostatics.
+NEWTON_TOLERANCE = 1e-10
+_ARMIJO = 1e-4
+_HALVINGS = 30
+
+
+class _Material3D:
+    """Nonlinear tetrahedra: B = curl A is constant on each, so every integral below is exact.
+
+    Functional: 1/2 a.K0 a + sum_T V_T [w(|B_T|) - nu0_T |B_T|^2/2] - b.a, K0 the curl-curl matrix
+    with the curves' initial reluctivity nu0 on these tetrahedra.
+    """
+
+    def __init__(self, space, curves, tets, vol, curls):
+        self.space, self.tets = space, tets
+        self.vol, self.curls = vol[tets], curls[tets]            # (n,), (n, 6, 3)
+        self.edges = space.tet_edges[tets]
+        self.groups = curves                                       # [(B-H law, local index array)]
+        self.nu0 = np.empty(len(tets))
+        for law, local in curves:
+            self.nu0[local] = law.nu0()
+
+    def state(self, a):
+        B = np.einsum("te,ted->td", a[self.edges], self.curls)
+        size = np.linalg.norm(B, axis=1)
+        H, dH, w = (np.empty_like(size) for _ in range(3))
+        for law, local in self.groups:
+            H[local], dH[local], w[local] = law.h(size[local]), law.dh(size[local]), law.w(size[local])
+        nu = np.where(size > 0, H / np.where(size > 0, size, 1.0), dH)
+        return B, size, H, dH, w, nu
+
+    def force(self, st):
+        B, _, _, _, _, nu = st
+        local = (self.vol * (nu - self.nu0))[:, None] * np.einsum("ted,td->te", self.curls, B)
+        return np.bincount(self.edges.ravel(), weights=local.ravel(), minlength=self.space.num_edges)
+
+    def tangent(self, st):
+        B, size, _, dH, _, nu = st
+        unit = np.where(size[:, None] > 0, B / np.where(size > 0, size, 1.0)[:, None], 0.0)
+        D = (nu - self.nu0)[:, None, None] * np.eye(3)[None] + (dH - nu)[:, None, None] * np.einsum(
+            "tk,tl->tkl", unit, unit)
+        local = self.vol[:, None, None] * np.einsum("tek,tkl,tfl->tef", self.curls, D, self.curls)
+        rows = np.repeat(self.edges, 6, axis=1).ravel()
+        cols = np.tile(self.edges, (1, 6)).ravel()
+        n = self.space.num_edges
+        return sp.coo_array((local.ravel(), (rows, cols)), shape=(n, n)).tocsr()
+
+    def energy(self, st):
+        _, size, _, _, w, _ = st
+        return float(np.sum(self.vol * (w - 0.5 * self.nu0 * size * size)))
+
+    def coenergy(self, st):
+        _, size, H, _, _, _ = st
+        ws = np.empty_like(size)
+        for law, local in self.groups:
+            ws[local] = law.coenergy(size[local], H[local])
+        return float(np.sum(self.vol * ws))
+
+
+def _material_tets(mesh, magnetic_material, mur):
+    from .magnetostatics import BHCurve, FrohlichBH
+    if not isinstance(magnetic_material, dict) or not magnetic_material:
+        raise ValueError("magnetic_material must map region names to FrohlichBH or BHCurve curves")
+    curves, tets = [], []
+    taken = np.zeros(mesh.num_tets, dtype=bool)
+    offset = 0
+    for name, curve in magnetic_material.items():
+        if not isinstance(curve, (FrohlichBH, BHCurve)):
+            raise ValueError(f"magnetic_material[{name!r}] must be a FrohlichBH or a BHCurve")
+        mask = _region_mask(mesh, name)
+        if np.any(mur[mask] != 1.0):
+            raise ValueError(f"region {name!r} has both a relative_permeability and a magnetic_material")
+        if np.any(taken & mask):
+            raise ValueError(f"region {name!r} is named twice in magnetic_material")
+        taken |= mask
+        ids = np.flatnonzero(mask)
+        curves.append((_bh_laws.material_law(curve), offset + np.arange(len(ids))))
+        tets.append(ids)
+        offset += len(ids)
+    return curves, np.concatenate(tets)
+
+
+def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls, wall_vector_potential,
+                     tree, space, magnetic_material, iteration_limit):
+    refuse_live(current_density, "current_density")
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("mesh must be a galerkin Mesh3D")
+    if np.asarray(current_density).ndim != 2:
+        raise ValueError("a nonlinear solve takes one excitation: current_density of shape (T, 3)")
+    if isinstance(iteration_limit, bool) or not isinstance(iteration_limit, (int, np.integer)) or iteration_limit < 1:
+        raise ValueError("iteration_limit must be a positive integer")
+    space = space or EdgeSpace3D(mesh)
+    mur, nu = _nu(mesh, relative_permeability)
+    curves, tets = _material_tets(mesh, magnetic_material, mur)
+    walls = _wall_faces(mesh, flux_walls)
+    gauge = _gauge(space, walls, tree)
+    b = _load(space, current_density)[:, 0]
+    compat = compatibility_residual(gauge, b)
+    if not compat <= COMPATIBILITY_LIMIT:
+        raise ValueError(f"the current density is not discretely divergence free on this mesh and "
+                         f"wall set (compatibility residual {compat:.3e} > {COMPATIBILITY_LIMIT:g})")
+    g, vol = tet_gradients(mesh)
+    curls = _curls(g, space.signs)
+    material = _Material3D(space, curves, tets, vol, curls)
+    nu0 = nu.copy()
+    nu0[tets] = material.nu0
+    K0 = assemble_curlcurl_3d(space, nu0).tocsr()
+    a = np.zeros(space.num_edges)
+    if wall_vector_potential is not None:
+        a[gauge.wall_edges] = _edge_line_integrals(space, wall_vector_potential)[gauge.wall_edges]
+    cot = gauge.cotree_edges
+
+    def factor_solve(matrix, rhs):
+        lu = spla.splu(matrix[cot][:, cot].tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                       options={"SymmetricMode": True})
+        out = lu.solve(rhs)
+        if not np.all(np.isfinite(out)):
+            raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+        return out
+
+    a[cot] = factor_solve(K0, b[cot] - K0[cot][:, gauge.wall_edges] @ a[gauge.wall_edges])
+    absK = abs(K0)
+
+    def functional(a, st):
+        return 0.5 * float(a @ (K0 @ a)) + material.energy(st) - float(b @ a)
+
+    history, fraction = [], 1.0
+    for count in range(1, iteration_limit + 1):
+        st = material.state(a)
+        fnl = material.force(st)
+        internal = K0 @ a + fnl
+        residual = internal - b
+        scale = max(float(np.max(absK @ np.abs(a) + np.abs(b) + np.abs(fnl))), np.finfo(float).tiny)
+        relative = float(np.max(np.abs(residual[cot])) / scale) if len(cot) else 0.0
+        if not np.isfinite(relative):
+            raise ValueError(f"nonfinite residual at Newton iteration {count}")
+        T = (K0 + material.tangent(st)).tocsr()
+        step = np.zeros_like(a)
+        step[cot] = factor_solve(T, -residual[cot])
+        update = float(np.max(np.abs(step)) / max(float(np.max(np.abs(a))), np.finfo(float).tiny))
+        current = functional(a, st)
+        history.append((count, relative, update, fraction, current + float(b @ a)))
+        if relative <= NEWTON_TOLERANCE and update <= NEWTON_TOLERANCE:
+            B = np.einsum("te,ted->td", a[space.tet_edges], curls)
+            energy = current + float(b @ a)
+            lin = np.ones(mesh.num_tets, dtype=bool)
+            lin[tets] = False
+            co = material.coenergy(st) + 0.5 * float(np.sum(vol[lin] * nu[lin] * np.sum(B[lin] ** 2, axis=1)))
+            return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K0, energy, float(b @ a), compat,
+                                          magnetic_coenergy=co, newton_history=tuple(history), tangent=T)
+        slope = float(residual @ step)
+        fraction = 1.0
+        for _ in range(_HALVINGS):
+            trial = a + fraction * step
+            value = functional(trial, material.state(trial))
+            if value <= current + _ARMIJO * fraction * slope or abs(slope) <= 1e-13 * max(abs(current), 1e-300):
+                break
+            fraction *= 0.5
+        else:
+            raise ValueError(f"the line search found no decrease of the energy after {_HALVINGS} halvings "
+                             f"at Newton iteration {count}")
+        a = trial
+    raise ValueError(f"Newton did not reach a relative residual and correction of {NEWTON_TOLERANCE:g} "
+                     f"within iteration_limit = {iteration_limit} iterates")
 
 
 def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_permeability=1.0,

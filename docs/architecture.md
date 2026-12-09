@@ -109,7 +109,8 @@ heat-to-mechanics workflows), `_cavity_common` (the two box cavities), `_electro
 (the 2D and 3D electrostatic solvers' conductor, gauge and permittivity inputs), `_electrostatics_p2` (the P2
 triangle space, basis and geometry of the 2D electrostatic, magnetostatic, eddy-current and Stokes solvers),
 `_magnetostatics_common` (the 2D magnetostatic and eddy-current solvers' permeability, conductor and flux-wall
-inputs), `_bh_laws` (the B-H laws of `FrohlichBH` and `BHCurve`), `_magnetostatics3d_common` (the Whitney integrals and curls,
+inputs), `_bh_laws` (the B-H laws of `FrohlichBH` and `BHCurve`, which
+the 2D and 3D magnetostatic solves read), `_magnetostatics3d_common` (the Whitney integrals and curls,
 flux walls, tree-cotree gauge, permeability and current load of the 3D magnetostatic and eddy-current solvers), `_stokes_common` (the Taylor–Hood Stokes
 system, its input checks and boundary summaries), `_heat_kernels`
 (the heat solvers' boundary system, 3D source load and face map), `_mechanics_kernels`

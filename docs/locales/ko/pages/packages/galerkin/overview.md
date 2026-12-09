@@ -124,7 +124,7 @@ src/galerkin/
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
   magnetostatics.py # 2D magnetostatics (A_z, A_phi) and the inductance matrix
   _magnetostatics_common.py # Permeability, conductor and flux-wall inputs and the P1/P2 space shared with eddy_current (package-private)
-  _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve (package-private)
+  _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve, read by the 2D and 3D solves (package-private)
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
   _stokes_common.py # The Taylor–Hood system, input checks and boundary flow and shear summaries behind stokes (package-private)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix

@@ -28,7 +28,6 @@ current. Conductors are named groups of elements carrying a total current I (A),
 distributed as a uniform current density I/S over their meridional or cross-sectional
 area S (one turn). See docs/packages/galerkin/magnetostatics.md.
 """
-import weakref
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -169,9 +168,8 @@ def _coordinate_system(value):
 # -- nonlinear B-H materials ---------------------------------------------------------------------
 # A material curve gives, elementwise for |B| = B >= 0: h(B) = H (A/m), dh(B) = dH/dB, w(B) =
 # int_0^B H dB' (J/m^3), coenergy(B, H) = int_0^H B dH' (J/m^3) and nu0() = dH/dB at 0, through the
-# law it registers in _LAWS when it is built (galerkin._bh_laws); the solve takes the laws from
-# _magnetic_material and so reads no private member of a curve.
-_LAWS = weakref.WeakKeyDictionary()
+# law it registers with galerkin._bh_laws when it is built; the 2D and 3D solves take the laws through
+# _bh_laws.material_law and so read no private member of a curve.
 
 
 class FrohlichBH:
@@ -192,7 +190,7 @@ class FrohlichBH:
         self.initial_relative_permeability = mu_i
         self.saturation_flux_density = _positive_real(saturation_flux_density, "saturation_flux_density")
         self._law = _bh_laws.FrohlichLaw(1.0/(mu_0*(mu_i - 1.0)), 1.0/self.saturation_flux_density)
-        _LAWS[self] = self._law
+        _bh_laws.register(self, self._law)
 
     def __repr__(self):
         return (f"FrohlichBH(initial_relative_permeability={self.initial_relative_permeability!r}, "
@@ -200,22 +198,22 @@ class FrohlichBH:
 
     def __setstate__(self, state):          # a copied or unpickled curve registers its law too
         self.__dict__.update(state)
-        _LAWS[self] = self._law
+        _bh_laws.register(self, self._law)
 
     def _h(self, B):
-        return _material_law(self).h(B)
+        return _bh_laws.material_law(self).h(B)
 
     def _dh(self, B):
-        return _material_law(self).dh(B)
+        return _bh_laws.material_law(self).dh(B)
 
     def _w(self, B):
-        return _material_law(self).w(B)
+        return _bh_laws.material_law(self).w(B)
 
     def _coenergy(self, B, H):
-        return _material_law(self).coenergy(B, H)
+        return _bh_laws.material_law(self).coenergy(B, H)
 
     def _nu0(self):
-        return _material_law(self).nu0()
+        return _bh_laws.material_law(self).nu0()
 
 
 class BHCurve:
@@ -251,26 +249,26 @@ class BHCurve:
         self.magnetic_flux_density = readonly_copy(B)
         self.magnetic_field = readonly_copy(H)
         self._law = _bh_laws.TableLaw(B, H)
-        _LAWS[self] = self._law
+        _bh_laws.register(self, self._law)
 
     def __setstate__(self, state):          # a copied or unpickled curve registers its law too
         self.__dict__.update(state)
-        _LAWS[self] = self._law
+        _bh_laws.register(self, self._law)
 
     def _h(self, B):
-        return _material_law(self).h(B)
+        return _bh_laws.material_law(self).h(B)
 
     def _dh(self, B):
-        return _material_law(self).dh(B)
+        return _bh_laws.material_law(self).dh(B)
 
     def _w(self, B):
-        return _material_law(self).w(B)
+        return _bh_laws.material_law(self).w(B)
 
     def _coenergy(self, B, H):
-        return _material_law(self).coenergy(B, H)
+        return _bh_laws.material_law(self).coenergy(B, H)
 
     def _nu0(self):
-        return _material_law(self).nu0()
+        return _bh_laws.material_law(self).nu0()
 
 
 def _magnetic_material(mesh, value, relative_permeability):
@@ -288,17 +286,8 @@ def _magnetic_material(mesh, value, relative_permeability):
             raise ValueError(f"magnetic_material[{name!r}] must be a FrohlichBH or a BHCurve")
         if isinstance(relative_permeability, Mapping) and name in relative_permeability:
             raise ValueError(f"region {name!r} has both a relative_permeability and a magnetic_material")
-        curves[names.index(name)] = _material_law(curve)
+        curves[names.index(name)] = _bh_laws.material_law(curve)
     return curves, np.isin(regions, list(curves))
-
-
-def _material_law(curve):
-    """The law a curve registered when it was built, bound to the curve's current public attributes
-    (as its own methods read them)."""
-    law = _LAWS[curve]
-    if isinstance(curve, FrohlichBH):
-        return law.bind(curve.initial_relative_permeability)
-    return law.bind(curve.magnetic_flux_density, curve.magnetic_field)
 
 
 def _permanent_magnets(mesh, value, relative_permeability, magnetic_material, axisymmetric):
