@@ -831,6 +831,8 @@ pub fn build(
     }
     // The facets: a planar piece is one facet with all its loops; a curved piece its triangles.
     let mut facets: Vec<Vec<Vec<u32>>> = Vec::new();
+    // The piece each facet comes from.
+    let mut facet_piece: Vec<usize> = Vec::new();
     let mut tags: Vec<String> = Vec::new();
     let mut locked: Vec<usize> = Vec::new();
     let mut snaps: Vec<(Vec<u32>, (usize, f64))> = Vec::new();
@@ -887,6 +889,7 @@ pub fn build(
             if !loops.is_empty() {
                 planar.push((facets.len(), pc.face));
                 facets.push(loops);
+                facet_piece.push(piece);
                 tags.push(pc.tag.clone());
             }
         }
@@ -917,6 +920,7 @@ pub fn build(
         }
         locked.push(facets.len());
         facets.push(vec![tri.to_vec()]);
+        facet_piece.push(s.tri_piece[t]);
         tags.push(piece.tag.clone());
     }
     // A planar facet's points must lie exactly in one plane (the mesher checks it exactly, on the
@@ -944,9 +948,21 @@ pub fn build(
         let sd = seed(body, &facets, &tags, ids[i], &s.pool.points).ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
         regions.push(json!({"body":ids[i],"seed_mm":[sd.x, sd.y, sd.z]}));
     }
+    // One point in each cavity: a bounded space outside every body, closed by one body's inner
+    // shell or by the faces of several bodies; the mesher leaves it empty.
+    let mut face_of = vec![(0, 0); s.pieces.len()];
+    for (i, pieces) in body_pieces.iter().enumerate() {
+        for (f, &piece) in pieces.iter().enumerate() {
+            face_of[piece] = (i, f);
+        }
+    }
+    let holes: Vec<Value> = cavities(&s, bodies, ids, &facets, &tags, &facet_piece, &face_of, &body_points, size)
+        .into_iter()
+        .map(|q| json!({"seed_mm":[q.x, q.y, q.z]}))
+        .collect();
     let vertices: Vec<[f64; 3]> = s.pool.points.iter().map(|p| [p.x, p.y, p.z]).collect();
     let curved: Vec<Value> = curved.into_iter().map(|(tag, d)| json!({"tag":tag,"deviation_mm":d})).collect();
-    Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"curved":curved})))
+    Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved})))
 }
 
 /// The signed solid angle of triangle `a`, `b`, `c` seen from the origin (Van Oosterom and
@@ -977,6 +993,108 @@ fn winding(facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3],
         }
     }
     w / (4. * std::f64::consts::PI)
+}
+
+/// A point in each cavity of the facets: the facets that are not contact areas fall into closed
+/// surfaces (joined by shared sides); one whose winding number about a point just off one of its
+/// faces, on the side its outward normal points to, is -1 bounds a cavity (an outer surface gives
+/// 0 there). The point is a face's interior point stepped along the face's outward normal (the
+/// largest step that works first), kept only when every body's exact classification puts it
+/// outside and every body's facets wind 0 about it. A surface on which no step works gives no
+/// point (the mesher then names an unseeded region).
+#[allow(clippy::too_many_arguments)]
+fn cavities(
+    s: &Sampler,
+    bodies: &[&kernel::Body],
+    ids: &[&str],
+    facets: &[Vec<Vec<u32>>],
+    tags: &[String],
+    facet_piece: &[usize],
+    face_of: &[(usize, usize)],
+    body_points: &[Vec<Option<Vec3>>],
+    size: f64,
+) -> Vec<Vec3> {
+    let points = &s.pool.points;
+    // Closed surfaces: union-find over the facets outside contact areas, by shared sides.
+    let open: Vec<usize> = (0..facets.len()).filter(|&f| !tags[f].starts_with('~')).collect();
+    let mut parent: Vec<usize> = (0..facets.len()).collect();
+    fn root(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    let mut first: HashMap<(u32, u32), usize> = HashMap::new();
+    for &f in &open {
+        for ring in &facets[f] {
+            for k in 0..ring.len() {
+                let side = key(ring[k], ring[(k + 1) % ring.len()]);
+                match first.get(&side) {
+                    Some(&g) => {
+                        let (a, b) = (root(&mut parent, f), root(&mut parent, g));
+                        parent[a] = b;
+                    }
+                    None => {
+                        first.insert(side, f);
+                    }
+                }
+            }
+        }
+    }
+    let mut surfaces: Vec<Vec<usize>> = Vec::new();
+    let mut index: HashMap<usize, usize> = HashMap::new();
+    for &f in &open {
+        let r = root(&mut parent, f);
+        let k = *index.entry(r).or_insert_with(|| {
+            surfaces.push(Vec::new());
+            surfaces.len() - 1
+        });
+        surfaces[k].push(f);
+    }
+    // The winding number of a set of facets, each turning about its own body's outward normal.
+    let wind = |set: &[usize], q: Vec3| {
+        let mut w = 0.;
+        for &f in set {
+            for ring in &facets[f] {
+                let a = points[ring[0] as usize] - q;
+                for pair in ring[1..].windows(2) {
+                    w += solid_angle(a, points[pair[0] as usize] - q, points[pair[1] as usize] - q);
+                }
+            }
+        }
+        w / (4. * std::f64::consts::PI)
+    };
+    let mut out = Vec::new();
+    for set in &surfaces {
+        let mut pieces: Vec<usize> = set.iter().map(|&f| facet_piece[f]).collect();
+        pieces.sort_unstable();
+        pieces.dedup();
+        let mut found = None;
+        'steps: for step in [1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4, 1e-5] {
+            for &piece in &pieces {
+                let (i, f) = face_of[piece];
+                let Some(p) = body_points[i][f] else { continue };
+                let Some(n) = s.cuts[i].face_normal_at(f, p).ok().flatten() else { continue };
+                let q = p + n * (step * size);
+                if !bodies.iter().all(|b| matches!(b.classify_point(q), Ok(kernel::PointClass::Outside)))
+                    || ids.iter().any(|id| winding(facets, tags, id, points, q).abs() > 0.25)
+                {
+                    continue;
+                }
+                let w = wind(set, q);
+                if (w + 1.).abs() < 0.25 {
+                    found = Some(q);
+                } else if w.abs() >= 0.25 {
+                    continue;
+                }
+                // a point outside every body about which this surface winds 0 or -1 decides it
+                break 'steps;
+            }
+        }
+        out.extend(found);
+    }
+    out
 }
 
 /// A point strictly inside `body` and inside its facets: from the interior point of one of its

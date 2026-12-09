@@ -310,7 +310,7 @@ and edges of different bodies are one vertex and one sampled edge in the PLC.
 
 ```json
 "plc": {"version": 2, "vertices_mm": [[x, y, z]], "facets": [[[0, 1, 2]]], "tags": ["body3/extrude2/sketch1/start"],
-        "locked": [5, 6], "regions": [{"body": "body3", "seed_mm": [x, y, z]}],
+        "locked": [5, 6], "regions": [{"body": "body3", "seed_mm": [x, y, z]}], "holes": [{"seed_mm": [x, y, z]}],
         "curved": [{"tag": "body3/hole4/sketch3/wall/p5", "deviation_mm": 0.0012}]}
 ```
 
@@ -320,6 +320,13 @@ and edges of different bodies are one vertex and one sampled edge in the PLC.
   tagged `~<a>|<b>`, the tag of its pair in `contacts`.
 - `locked` lists the indices of the locked facets.
 - `regions` gives one point strictly inside each body, in the order of the reply's `bodies`.
+- `holes` gives one point in each cavity, a bounded space outside every body: closed by an inner
+  shell of one body (a box with a closed void, a hollow sphere) or by the faces of several bodies (a
+  pocket under a lid). A model with cavities is meshed with each cavity left empty (meshloom's
+  hole points); a cavity's faces are boundary faces of the bodies around it, and a body floating in a
+  cavity is a body like any other. The list is empty when there is no cavity; a reply without it
+  reads as empty. A cavity the worker finds no hole point for (section 13) is refused by the mesher
+  as an unseeded region: `CAD_MESH_QUALITY`, reason `mesher`, stage `regions`.
 - `curved` lists every tag with locked facets (curved faces, and contact areas on curved surfaces) with
   its `deviation_mm`: the largest distance to the exact surface measured at the edge midpoints and the
   centroid of each of its triangles, and for planes, cylinders, cones, spheres and tori not less than
@@ -364,7 +371,7 @@ has one body (the mesher does not say which region failed). `stage` is one of:
 | `insertion` | insert a point while refining | as `recovery` |
 | `rounding` | round the exact result to doubles without equal points or flat tetrahedra | as `recovery` |
 | `plc` | accept the PLC (not closed, or not a valid complex) | ours: the worker's PLC or the adapter; report it |
-| `regions` | tell the regions apart from their seeds | ours: the adapter; report it |
+| `regions` | tell the regions apart from their seeds and holes (a space with neither, such as a cavity the worker found no hole point in) | ours: the worker or the adapter; report it |
 | `internal` | finish for any other reason | ours; report it |
 
 Reaching the mesher's point cap is `CAD_MESH_LIMIT`, not a stage. The mesher's own message is
@@ -632,4 +639,9 @@ implementing tracks.
   edges are not flipped. Splitting, sharing, flipping and the fans above repeat until none changes
   anything, at most 8 rounds; a face still changing then is `surface`. A region's seed
   lies inside the exact body and inside the body's facets (their winding number about it is 1).
+  Holes: the facets outside contact areas fall into closed surfaces joined by shared sides; a surface
+  whose winding number is -1 about a point just off one of its faces, on its outward side, bounds a
+  cavity (an outer surface gives 0). That point, a face's interior point stepped along its outward
+  normal, is the cavity's hole when every body classifies it as outside and every body's facets wind
+  0 about it.
   `mesh_size` conditions are not read by the worker yet: the size is `h` everywhere.
