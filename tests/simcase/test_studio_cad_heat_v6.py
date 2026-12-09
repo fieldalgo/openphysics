@@ -9,6 +9,7 @@ field of the source at its nodes (the 1D P1 solution is nodally exact), so the r
 solver's precision."""
 import copy
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -210,7 +211,10 @@ def test_a_version_1_to_4_run_needs_the_worker_upgrade(plc, monkeypatch):
     if not hasattr(cad_mesh.cad_replay, "upgrade"):
         assert run(v4, conductivity=10)["code"] == "CAD_WORKER"
         return
-    # with the upgrade: the run embeds the upgraded version 6 document with the run material
+    # with the upgrade: the worker upgrades the document (the PLC replay stays the hand-built one)
+    if not os.environ.get("OPENPHYSICS_CAD_WORKER"):
+        pytest.skip("the worker's --upgrade needs OPENPHYSICS_CAD_WORKER")
+    # the run embeds the upgraded version 6 document with the run material
     document = run(v4, conductivity=10)["record"]["document"]
     assert document["version"] == 6 and document["next_id"] == 7
     assert document["materials"] == [{"id": "mat6", "name": "Material", "thermal_conductivity": 10}]
