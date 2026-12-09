@@ -177,6 +177,7 @@ prefactor × 1.001, a changed K/E mix) each broke the axis or small-rho check.
 | M4: H × n continuous at face points | 36.2: missed (reported) | 1e-12 |
 | M5: far field against the dipole at 10, 20, 40 L | orders 2.0000–2.0001 (length/diameter √3/2, reported: 4.00) | ≥ 1.9 |
 | M6: against the test's own 50-digit transcription in Carlson integrals, all point sets (edge points down to 1e-6 L: 1.5e-16) | 4.6e-15 | 1e-13 |
+| M8: against stored magpylib 6.3.0 values at 569 judged points (outside, inside, axis), compared blind; gate 10 × the two round-off floors | B 5.2e-13, H 5.2e-13 (small rho 3.2e-13, edge 9.0e-12, reported) | 2.0e-12 |
 
 The two misses are kept as they were registered. M2 missed only at rho = 1e-3 a, where the first series term the
 check leaves out is of the same size (5.0e-13); at rho ≤ 1e-4 a the differences are about 1e-16. The H × n miss
