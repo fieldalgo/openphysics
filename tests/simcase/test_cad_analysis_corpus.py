@@ -45,7 +45,7 @@ def exact(value):
 def expectations(case):
     """(step, item) for every expectation item of every heat step."""
     for step in case.get("steps", []):
-        if step.get("op") == "heat" and isinstance(step.get("expect"), list):
+        if step.get("op") in ("heat", "heat_document", "recompute_saved_result") and isinstance(step.get("expect"), list):
             for item in step["expect"]:
                 yield step, item
 
@@ -164,7 +164,7 @@ def test_fixtures_are_well_formed_version_5_documents():
         used = {c["sketch"] for c in doc["commands"] if "sketch" in c and c["op"] != "sketch"}
         for sketch in (c for c in doc["commands"] if c["op"] == "sketch" and c["id"] in used):
             assert counted_dof(sketch) == 0, (name, sketch["id"])
-    for name in ("plate", "v4_plate_caps", "plate_hole", "cylinder", "tube", "joined", "hole_pair", "two_boxes"):
+    for name in ("plate", "v4_plate_caps", "v5_plate_caps", "plate_hole", "cylinder", "tube", "joined", "hole_pair", "two_boxes"):
         assert FIXTURES[name] == STAGE3["fixtures"][name], name
 
 
@@ -184,8 +184,8 @@ CALIBRATED = [
     ("H3", ("max_temperature_k", "abs_k"), "disc_max_temperature_rel", "1", 6.25),  # 0.5 is not monotone: the coarser level
     ("H4", ("outward_rate_w", "rel"), "shell_rate_rel", "1", 1),
     ("B2", ("outward_rate_w", "rel"), "concentric_rate_rel", "1", 1),
-    ("B2", ("temperature_k_on_faces", "abs_k"), "concentric_interface_max_k", "1", 1),
-    ("B5", ("temperature_k_on_faces", "abs_k"), "source_top_interface_max_k", "1", 1),
+    ("B2", ("temperature_k_on_contact", "abs_k"), "concentric_interface_max_k", "1", 1),
+    ("B5", ("temperature_k_on_contact", "abs_k"), "source_top_interface_max_k", "1", 1),
     ("B5", ("max_temperature_k", "abs_k"), "source_top_max_k_error", "1", 1),
     ("C5", ("outward_rate_w", "rel"), "ring_convection_rate_rel", "1", 1),
 ]
@@ -223,7 +223,7 @@ def test_linear_cases_use_the_linear_tolerances():
         for _, item in expectations(CASES[cid]):
             if item.get("formula") and item["quantity"] == "outward_rate_w":
                 assert item["tol"] == {"rel": tol["linear_rate_rel"]}, (cid, item)
-            if item.get("formula") and item["quantity"] == "temperature_k_on_faces":
+            if item.get("formula") and item["quantity"] in ("temperature_k_on_faces", "temperature_k_on_contact"):
                 assert item["tol"] == {"abs_k": tol["linear_temperature_abs_k"]}, (cid, item)
         for _, item in expectations(CASES[cid]):
             if item["quantity"] == "balance":
@@ -248,6 +248,8 @@ def test_case_bookkeeping():
             assert c["start"] in FIXTURES, c["id"]
             m = geometry_of(c["start"]) or {"faces": {}}
             for step in c["steps"]:
+                if step.get("op") == "start":
+                    m = geometry_of(step["fixture"])
                 for face in step.get("faces", []) if m["faces"] else []:
                     assert face in m["faces"], (c["id"], face)
         if c["status"] == "wired":
@@ -258,6 +260,8 @@ def test_case_bookkeeping():
         assert stage3[sid]["status"] == "wired", sid
         assert entry["now"] and set(entry["now"]) <= set(CASES), sid
         assert all(sid in CASES[n].get("covers_stage3", []) for n in entry["now"]), sid
+    for q, entry in CORPUS["questions"].items():
+        assert entry["asked"] and entry["answer"], q
     asked = {q for c in CORPUS["cases"] for q in c.get("contract_question", [])}
     assert asked == set(CORPUS["questions"]), set(CORPUS["questions"]) - asked
 
