@@ -4383,7 +4383,7 @@
      ]
     }
    ],
-   "expect_text": "A 20 mm cube with a closed 10 mm cubic cavity cut from inside (z 5–15): the mesh fills only the solid, 7,000 mm³ within the planar tolerance (a meshed cavity would give 8,000), one region body3 with the twelve planar faces; 350 K on the six cavity walls and 300 K outside solve with the heat balance. Planar on purpose, so the cavity's handling (the PLC's hole points, contract section 8) is tested apart from curved sampling. Registered 2026-12-09, after the spherical shell (A8) stopped on main with a region without a seed.",
+   "expect_text": "A 20 mm cube with a closed 10 mm cubic cavity cut from inside (z 5–15): the mesh fills only the solid, 7,000 mm³ within the planar tolerance (a meshed cavity would give 8,000), one region body3 with the twelve planar faces; 350 K on the six cavity walls and 300 K outside solve with the heat balance. Planar on purpose, so the cavity's handling (the PLC's hole points, contract section 8) is tested apart from curved sampling. Registered 2026-12-09, after the spherical shell (A8) stopped on main with a region without a seed. Measured on main 5551de9 (worker and mesher built from main, 2026-12-09): the replay gives exactly the twelve faces of the measures and 7,000 mm³; meshing stops at h = 2 and 1 mm with CAD_MESH \"a region has no seed\", the cavity.",
    "needs": [
     "mesh",
     "heat",
