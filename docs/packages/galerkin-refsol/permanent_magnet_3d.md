@@ -26,6 +26,9 @@ The first argument, where there is one, is `points` (N, 3). Every other argument
 | `two_spheres_fields` | the same magnets | `MagnetFields`: superposed B and H everywhere |
 | `sphere_above_iron` | a sphere with mu_rec = 1 at height `position[2]` > a above the mu = ∞ half-space z < 0 | `SphereAboveIron`: B and H for z ≥ 0, `force`, `moment` about the centre, `magnetic_moment` |
 | `sphere_in_uniform_field` | a sphere in a uniform B0 | `UniformFieldTorque`: `force` (zero), `moment`, `magnetic_moment` |
+| `cuboid` | an axis-aligned block: `box_size` (full edges a, b, c), `position` (centre), B_r; mu_rec = 1 | `CuboidMagnet`: `magnetic_flux_density`, `magnetic_field`, `magnetic_moment` (M V) |
+| `two_cuboids` | two blocks: `box_size`, `position`, `remanent_flux_density` (2, 3); mu_rec = 1 | `TwoCuboids`: `force` on each block, `magnetic_moment` |
+| `two_cuboids_fields` | the same blocks | `MagnetFields`: superposed B and H |
 
 ## Solutions
 
@@ -61,6 +64,34 @@ The first argument, where there is one, is `points` (N, 3). Every other argument
 mu_rec ≠ 1 is refused for two spheres and above the plane. There each magnet is magnetized again by the other or by
 its image, an infinite series that refsol does not truncate.
 
+## Blocks
+
+An axis-aligned block with uniform magnetization M = B_r/mu0 (mu_rec = 1) carries the face charge sigma = M.n on its
+faces. Inside a block H = B/mu0 − M. The closed forms were derived for this module, and each antiderivative was checked
+by symbolic differentiation before use.
+
+- **Field.** Take a face normal to axis k at z, spanning the axes (p, q). With `a = x_p − p'`, `b = x_q − q'`,
+  `c = x_k − z` and `R = |(a, b, c)|`:
+  - `H_p = −sigma/(4 pi) S[ln(b + R)]`
+  - `H_q = −sigma/(4 pi) S[ln(a + R)]`
+  - `H_k = sigma/(4 pi) S[atan(a b/(c R))]`
+
+  S sums over the face's four corners, with sign +1 at each lower bound and −1 at each upper bound.
+- **Interaction.** Two faces have the energy `U = mu0 sigma1 sigma2/(4 pi) ∫∫ 1/|x − x'|`. This is a signed 16-corner sum
+  of the difference coordinates:
+  - parallel faces: `Psi_par = a (b^2 − c^2)/2 ln(a + R) + b (a^2 − c^2)/2 ln(b + R) − a b c atan(a b/(c R))
+    + (2 c^2 − a^2 − b^2) R/6`, with `d2/da2 d2/db2 Psi_par = 1/R`;
+  - perpendicular faces: `Psi_perp(s1, b, s2)` with `d/ds1 d/ds2 d2/db2 Psi_perp = 1/R` (formula in the module text).
+
+  The force on block 2 is `−grad U` in block 2's position, from closed-form derivatives of Psi. One of those
+  derivatives is Nagy's prism kernel.
+- **Precision.** Each corner term is of size about d³ ln d, while their sum is many orders smaller, so in double
+  precision the sum loses about (d/L)³ of its digits. The corner sums are therefore evaluated in mpmath at 32 digits,
+  and only the results are returned as doubles. mpmath is an optional dependency, imported lazily
+  as in `refsol.bent_slab`. A field point costs about 1.5 ms.
+- **Refused:** mu_rec ≠ 1, since the magnetization of a block is then not uniform and has no closed form; blocks that
+  touch or overlap; points within 1e-12 of the longest side from a surface.
+
 ## Self-checks
 
 `tests/refsol/test_permanent_magnet_3d.py` rewrites every formula in mpmath (50 digits) from the text above. The
@@ -80,11 +111,31 @@ The same file tests the refusals: text quantities, non-finite or non-positive ra
 spheres, a sphere touching the plane, mu_rec ≠ 1 for two spheres or above the plane, points below the plane or
 outside the wall.
 
+### Block checks
+
+`tests/refsol/test_permanent_magnet_3d_cuboid.py` rewrites the face-charge formulas in mpmath (50 digits). The gates
+were fixed before the results. A first implementation that summed the corners in double precision missed K1 and
+K5(a)(b) (1.07e-11, 1.9e-12 and 2.2e-12 against 1e-13), and its K3 was undecidable under its quadrature rule. That
+record stands. In the revised implementation, the mpmath rewrite first confirmed that the formulas themselves are symmetric
+(Newton 2.1e-47, mirror 2.5e-47). The corner sums then moved to 32-digit mpmath, with the gates unchanged.
+
+| check | measured | gate |
+|---|---|---|
+| K1: double against the rewrite, 200 points 0.05 L or more from the surface and within 10 L | 1.9e-16 | 1e-13 |
+| K2: div B, curl H (200 points); B.n and H × n continuous at 100 face points 0.05 L or more from edges | 1.2e-30, 8.8e-31; 2.2e-29 | 1e-12 |
+| K3: field against the face-charge Coulomb integral by mpmath quadrature at 20 and 30 digits, 50 points | 50 pass, 0 undecidable; identical doubles | 1e-12 |
+| K4: 1 : 0.6 : 0.3 block against the dipole at 10, 20, 40 L | orders 2.00, 2.00 (cube, reported: 4.00, 4.00) | ≥ 1.9 |
+| K5(a), (b): Newton's third law, mirror symmetry (20 arrangements, each axis pair of magnetization twice) | 0.0, 0.0 | 1e-13 |
+| K5(c): force against the co-energy's position derivative (mpmath, fourth order, h = 1e-8 L) | 9.1e-17 | 1e-10 |
+| K5(d): force against the quadrature of sigma2 mu0 H1 over block 2's faces (24 panels vs 48: 1.3e-13) | 9.9e-14 | 1e-10 |
+| K5(e): far force against dipole-dipole at 10, 20, 40 L | orders 2.02, 2.00 | ≥ 1.9 |
+| 32 against 50 digits (report): K1 fields, K5 forces | identical doubles | — |
+
 ## Limits
 
 - Nonlinear B-H and non-uniform magnetization are out of scope.
-- Cylindrical and rectangular magnets are out of scope. A rectangular block's closed form (Akoun–Yonnet forces) is a
-  candidate for a separate piece.
+- Cylindrical magnets, rotated blocks and blocks with mu_rec ≠ 1 are out of scope. The torque between two blocks is
+  not yet provided: its closed form needs higher-order antiderivatives and is a separate step.
 - Two spheres and the sphere above the plane require mu_rec = 1.
 - The box-wall effect is an estimate from the spherical wall, reported only.
 - The 2D magnet references on another branch (`refsol.magnetostatics_magnets`) share the sphere formulas. Once both
