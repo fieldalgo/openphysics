@@ -159,11 +159,14 @@ function within(r,h){
 /** No two locked triangles of one tag that share a side form a convex quad in one plane (six
  * times the tetrahedron of its four points below 1e-9 of its longest side cubed, the diagonals
  * crossing strictly): a mesher that must keep the locked diagonal leaves a flat tetrahedron there.
- * Contact areas (tags `~a|b`) are not checked: the worker leaves their flat quads, because the
- * mesher could not recover them fanned (open work). */
+ * One exception, on contact areas (tags `~a|b`) only: the worker keeps a flat quad there whose fan
+ * about its centre would hold a triangle of shape quality (4 sqrt 3 area / sum of squared sides)
+ * below 0.5, because the mesher could not recover such thin fans on a surface with tetrahedra on
+ * both sides (open work). Its centre is taken unprojected here, so the exception is granted below
+ * 0.55, a margin for the projection. */
 function noFlatQuads(r){
  const V=r.plc.vertices_mm,bySide=new Map(),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],L=a=>Math.hypot(...a);
- lockedTriangles(r).filter(t=>!t.tag.startsWith('~')).forEach(({tag,v})=>{for(let k=0;k<3;k++){const a=v[k],c=v[(k+1)%3],key=`${tag}:${Math.min(a,c)},${Math.max(a,c)}`;
+ lockedTriangles(r).forEach(({tag,v})=>{for(let k=0;k<3;k++){const a=v[k],c=v[(k+1)%3],key=`${tag}:${Math.min(a,c)},${Math.max(a,c)}`;
   if(!bySide.has(key))bySide.set(key,[]);bySide.get(key).push(v.find(x=>x!==a&&x!==c));}});
  const crosses=(p,q,x,y)=>{const u=cross(sub(q,p),sub(x,p)),w=cross(sub(q,p),sub(y,p));
   return L(u)>1e-6*L(sub(q,p))*L(sub(x,p))&&L(w)>1e-6*L(sub(q,p))*L(sub(y,p))&&dot(u,w)<0;};
@@ -173,7 +176,13 @@ function noFlatQuads(r){
   const [a,c]=key.split(':').pop().split(',').map(Number),[pa,pc,pb,pd]=[V[a],V[c],V[opp[0]],V[opp[1]]];
   const six=Math.abs(dot(sub(pb,pa),cross(sub(pc,pa),sub(pd,pa))));
   const longest=Math.max(...[[pb,pa],[pc,pa],[pd,pa],[pc,pb],[pd,pb],[pd,pc]].map(([x,y])=>L(sub(x,y))));
-  if(six<=1e-9*longest**3&&crosses(pa,pc,pb,pd)&&crosses(pb,pd,pa,pc))flat++;
+  if(!(six<=1e-9*longest**3&&crosses(pa,pc,pb,pd)&&crosses(pb,pd,pa,pc)))continue;
+  if(key.startsWith('~')){
+   const e=[0,1,2].map(i=>(pa[i]+pb[i]+pc[i]+pd[i])/4);
+   const q=(x,y,z)=>2*Math.sqrt(3)*L(cross(sub(y,x),sub(z,x)))/(dot(sub(y,x),sub(y,x))+dot(sub(z,y),sub(z,y))+dot(sub(x,z),sub(x,z)));
+   if(Math.min(q(pa,pb,e),q(pb,pc,e),q(pc,pd,e),q(pd,pa,e))<0.55)continue;
+  }
+  flat++;
  }
  assert.equal(flat,0,'flat convex quads of locked triangles');
 }
@@ -216,7 +225,7 @@ test('a shaft through part of a hole: the cylindrical contact is locked and shar
  const plate=rect('sketch1','XY',-10,-10,20,20,'a'),hole=circle('x','XY',0,0,5,'h');
  for(const key of ['points','circles','constraints'])plate[key].push(...hole[key]);
  const r=plc(doc([plate,extrude('extrude2','sketch1','body3',5),circle('sketch4','wp9',0,0,5,'s'),extrude('extrude5','sketch4','body6',5)],at(2)),['--plc','--h-mm=1']);
- closed(r);within(r,1);
+ closed(r);within(r,1);noFlatQuads(r);
  const V=r.plc.vertices_mm,contact=lockedTriangles(r).filter(t=>t.tag==='~body3|body6');
  assert.ok(contact.length>0,'contact triangles');
  assert.equal(r.plc.tags.filter(t=>t==='~body3|body6').length,contact.length,'the contact area is only locked triangles');
