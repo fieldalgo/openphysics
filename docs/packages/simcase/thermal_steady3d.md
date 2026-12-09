@@ -79,7 +79,13 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   that mesh with one conductivity (W/(m K)), a uniform heat source density (W/m³) and a fixed temperature (K) per
   boundary name of `fixed`, and returns `(solution, rates, solver_version)`: galerkin's solution, the heat rate into the
   solid per name (`heat_rates_by_name`) and galerkin's version. Two names that share a node must give it the same
-  temperature (`ValueError`). Studio's CAD heat route uses these two on its CAD volume mesh.
+  temperature (`ValueError`).
+- `simcase.solve_steady_heat3d(mesh, prescribed_temperature, thermal_conductivity, heat_source_density=None,
+  inward_heat_flux=None, convection=None)` solves steady heat on that mesh with a conductivity per region (W/(m K)),
+  an optional heat source density per region (W/m³), a fixed temperature (K) per node and an optional inward heat
+  flux (W/m²) and convection (h in W/(m² K), ambient in K) per boundary name, faces without data insulated, and
+  returns `(solution, solver_version)`. Studio's CAD heat route meshes with `mesh3d_from_mesher` and solves every
+  body of a model with this (CAD document version 6).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself

@@ -238,9 +238,7 @@ def _gradients(xyz):
 
 
 def _solve(volume_mesh, inputs):
-    from galerkin import __version__ as solver_version
-    from galerkin.thermal3d import solve_steady_heat_3d
-    from simcase import heat_rates_by_name, mesh3d_from_mesher
+    from simcase import heat_rates_by_name, mesh3d_from_mesher, solve_steady_heat3d
 
     built = cad_mesh.unpack_mesh(volume_mesh)
     split = cad_mesh.split_nodes(built, set(inputs["bonded"]))
@@ -258,10 +256,9 @@ def _solve(volume_mesh, inputs):
             prescribed[int(node)] = kelvin
     k = {b: inputs["bodies"][b]["k"] for b in bodies}
     q = {b: inputs["bodies"][b]["q"] for b in bodies}
-    solution = solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=prescribed,
-                                    heat_source_density=q if any(q.values()) else None,
-                                    inward_heat_flux=dict(inputs["flux"]) or None,
-                                    convection={t: tuple(v) for t, v in inputs["convection"].items()} or None)
+    solution, solver_version = solve_steady_heat3d(mesh, prescribed, k, heat_source_density=q if any(q.values()) else None,
+                                                   inward_heat_flux=dict(inputs["flux"]) or None,
+                                                   convection={t: tuple(v) for t, v in inputs["convection"].items()} or None)
     T = solution.temperature
     xyz = nodes[cells]
     grads, vol = _gradients(xyz)
