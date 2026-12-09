@@ -18,8 +18,8 @@ What each check reads (the corpus's ``steps`` say what it means):
 - Heat values: the cad-steady-heat-v3 record (values and field). A face's temperatures are those
   of every node of its boundary triangles in the record's field; a contact's are those of the field
   nodes at the positions of the contact's mesh nodes.
-- Balance (N3 and every ``balance`` item): |sum of the outward face rates - generated heat| <= 1e-9
-  times the largest of |each rate| and the generated heat.
+- Balance (N3 and every ``balance`` item): |sum of the outward face rates - generated heat| <= the
+  larger of 1e-9 times the largest of |each rate| and the generated heat, and 1e-11 W.
 - A recorded document is compared with Studio's version 6 reading of the fixture (the reader is the
   reference for upgrades, contract section 11) plus exactly the keys the case lists.
 
@@ -156,6 +156,8 @@ class Run:
     """One case's run: its document, client, labelled heat records and mesh replies."""
 
     def __init__(self, case):
+        # each case starts as a fresh Studio: no mesh kept from another case (K1 and K2 check reuse)
+        cad_mesh._cache.clear()
         self.case, self.client = case, TestClient(app)
         self.doc = node("read", doc=CORPUS["fixtures"][case["start"]])["doc"] if "start" in case else None
         self.labelled, self.records, self.reused = {}, [], []
@@ -281,11 +283,15 @@ def contact_temperatures(run, record, bodies):
     return f["T"][hit]
 
 
-def balance_ok(values, rel):
+def balance_ok(values, tol):
+    """N3's bound: |sum of outward rates - generated| <= max(rel x the largest of |each rate| and
+    |generated|, abs_floor_w). The floor is the corpus's (tolerances.balance_abs_floor_w), for runs
+    where no heat flows and every rate is rounding."""
+    assert set(tol) == {"rel", "abs_floor_w"}, tol
     rates = list(values["outward_w"].values())
     generated = sum(b["generated_w"] for b in values["bodies"].values())
-    scale = max([abs(r) for r in rates] + [abs(generated)])
-    return abs(sum(rates) - generated) <= rel * scale, (sum(rates), generated, scale)
+    bound = max(tol["rel"] * max([abs(r) for r in rates] + [abs(generated)]), tol["abs_floor_w"])
+    return abs(sum(rates) - generated) <= bound, (sum(rates), generated, bound)
 
 
 def check_item(run, step, record, item, fixture=None):
@@ -335,7 +341,7 @@ def check_item(run, step, record, item, fixture=None):
         sides = [set(np.unique(split["sides"][x][c["tag"]])) for x in c["bodies"]]
         assert (sides[0] == sides[1]) is item["value"], c["tag"]
     elif q == "balance":
-        ok, detail = balance_ok(v, tol["rel"])
+        ok, detail = balance_ok(v, tol)
         assert ok, detail
     elif q == "record_kind":
         assert record["result"] == item["value"]
@@ -498,7 +504,7 @@ def run_case(case_id, balance_log=None):
                     run_case(other, log)
             assert log
             for cid, values in log:
-                ok, detail = balance_ok(values, case["expect"]["rel"])
+                ok, detail = balance_ok(values, case["expect"])
                 assert ok, (cid, detail)
         else:
             raise AssertionError(f"{case_id}: no runner for step {op}")
