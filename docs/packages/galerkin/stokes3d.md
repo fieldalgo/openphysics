@@ -163,7 +163,11 @@ thread with identical results, and reproduced independently.
   largest pressure difference is 1.3e-7 (D2, n = 8; predicted about 1e-8), and iterations are 86 to 207.
 - **Injection checks.** An identity preconditioner raises the D2 n = 8 count from 145 to 4,298 (gate: at least 5
   times, met). Scaling the pressure block by 100 raises it to 230 (1.59 times; gate: at least 2 times, **not met**;
-  kept as a failing assertion in a separate commit outside the batch).
+  kept as a failing assertion in a separate commit outside the batch). A constant scale only moves the negative
+  eigenvalue cluster of the preconditioned system toward zero, which MINRES barely feels. An injection registered
+  after that failure scales the pressure block by 100 on the vertices with x < 0.5 only, which widens the cluster:
+  145 to 901 iterations (6.21 times; gate at least 2 times, met; predicted 3–10). A pressure block built with
+  mu = 1 on the region table mu = (1, 3) raises the count only 1.40 times (reported), so such a bug is not caught.
 - **Preconditioner checks.** With no dropping the factor reproduces an SPD matrix to 1e-12; it is symmetric to
   1e-14 and positive definite on the real stiffness; a non-positive pivot or unequal row and column orderings are
   refused.
