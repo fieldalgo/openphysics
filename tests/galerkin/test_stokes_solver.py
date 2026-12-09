@@ -180,7 +180,7 @@ def test_pressure_does_not_depend_on_the_column_ordering(monkeypatch):
     iterative refinement the S3 pressure (n = 16) moved by up to 3.9e-10 relative between SuperLU column
     orderings (MMD_AT_PLUS_A against COLAMD); two refinement steps bring it to 1.3e-13. The 1e-12 threshold
     was set after that measurement; the stored-value and registered thresholds are unchanged."""
-    import galerkin.stokes as stokes
+    import galerkin._stokes_common as stokes
     mesh = cases.box_mesh(1.0, 1.0, 16, 16)
     arguments = dict(dynamic_viscosity=1.0, body_force_density=cases.s3_force(),
                      prescribed_velocity={t: (0.0, 0.0) for t in WALLS})
