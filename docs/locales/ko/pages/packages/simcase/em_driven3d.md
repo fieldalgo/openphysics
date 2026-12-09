@@ -23,7 +23,7 @@
 | 키 | 의미 |
 |---|---|
 | `frequency` | 단위를 붙인 주파수 하나(`"10 GHz"`). 문서 하나는 주파수 하나를 풀고, sweep은 거부합니다. |
-| `ports` | 경계 이름(상자 태그, 이름 붙은 선택, 출처 이름). S 행렬 순서이며 하나 이상입니다. |
+| `ports` | 경계 이름(상자 태그, 이름 붙은 선택, 출처 이름). S 행렬 순서이며 하나 이상입니다. 포트 이름은 VTU 배열 이름이 되므로 글자, 숫자, `_`, `-`, `.`만 씁니다. |
 | `absorbing` | 1차 흡수 조건을 줄 경계 이름. 선택 사항입니다. |
 | `element_order` | `1`(Whitney 변 요소, 기본값) 또는 `2`(2차 Nédélec). |
 | `materials.*.relative_permittivity` | 숫자 또는 Im ≥ 0(손실)인 `{re, im}`. |
@@ -34,7 +34,7 @@
 ## 거부
 
 메싱 전(따로 적지 않으면 `E-CONTRACT`): 포트 없음(`E-KEY-MISSING`), 경계 이름이 아닌 이름
-(`E-SELECTION-UNKNOWN`), 두 번 적은 이름이나 포트이면서 흡수 면인 이름, 1이나 2가 아닌 `element_order`
+(`E-SELECTION-UNKNOWN`), 글자·숫자·`_`·`-`·`.` 밖의 문자가 있는 포트 이름, 두 번 적은 이름이나 포트이면서 흡수 면인 이름, 1이나 2가 아닌 `element_order`
 (`E-VALUE-FORM`), 이득 재료(`E-GAIN`), `relative_permeability`, 한 점이 아닌 study, `mesh.element_size`로
 메싱하는 `3d` 구성 요소 하나가 아닌 형상, 원기둥이나 구.
 
@@ -51,8 +51,17 @@
 사면체 무게중심의 장(V/m)입니다.
 
 `save`는 `summary.json`(결과 형식 `simcase-em-driven3d-result/1`, `{re, im}` 쌍의 S 행렬, 시간 규약, 포트,
-메시 개수), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 저장했다면 구동 포트별로 쌓은 장)를
-씁니다.
+메시 개수), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
+구동 포트별로 쌓은 장)와 산란 배치를 씁니다.
+
+**산란 배치 `em-driven3d-s-v1`:** `scattering.json`에는 포트, 주파수(Hz), 요소 차수, 시간 규약과 주파수마다
+`{re, im}` 쌍의 `S[q][d]`가 들어갑니다. `scattering.csv`는 주파수와 포트 쌍마다 한 줄이며 열은
+`frequency_hz, port_out, port_in, magnitude, phase_degrees, re, im`입니다. 모든 수는 `repr`로 써서 다시 읽으면
+같은 부동소수가 됩니다. `simcase.em_driven3d.read_scattering_json`과 `read_scattering_csv`가 읽습니다.
+
+**장 배치 `em-driven3d-centroid-v1`:** 장을 저장했다면 `simcase.export.export_fields`가 사면체의 VTU를
+쓰고, 구동 포트마다 셀 데이터 `E_re_<port>`와 `E_im_<port>`(무게중심의 V/m, exp(−iωt))를 둡니다. FieldData
+블록에는 단위와 규약(시간 규약, 요소 차수, 포트 순서)이 들어갑니다.
 
 ## 한계
 

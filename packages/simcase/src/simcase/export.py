@@ -50,6 +50,10 @@ Supported layouts:
   ``relative_permeability_real``/``_imag`` (dimensionless); the FieldData block adds
   the time convention. Complex frequencies, quality factors and wall conductivities
   are not per cell and stay in ``fields.npz`` and ``summary.json``
+- driven 3D guide, format 0.3 (``em-driven3d-centroid-v1``, ``em.driven3d`` with saved fields):
+  tetrahedra on the saved ``node_coordinates`` (m) with cell data ``E_re_<port>`` and
+  ``E_im_<port>`` per driven port (V/m at centroids, exp(-i omega t)); the FieldData block holds
+  ``units`` and ``conventions`` (time convention, element order, port order)
 - electric conduction and Joule heating, format 0.3 (``electric-joule2d-p1-v2``, the
   layout of ``electric.steady2d``, ``joule.steady2d`` and ``joule.temperature2d``; and
   ``electric2d-p1-node-cell-regions-v2`` of region ``electric.steady2d`` and
@@ -159,6 +163,7 @@ _HEAT_03 = (_STEADY, _STEADY_BOUNDARY, _TRANSIENT, _TRANSIENT_BOUNDARY, _STEADY_
             _AXISYMMETRIC_REGIONS, _TRANSIENT_AXISYMMETRIC_REGIONS)
 _CAVITY = "cavity3d-edge-v2"
 _CAVITY_COMPLEX = "cavity3d-edge-complex-v2"
+_DRIVEN = "em-driven3d-centroid-v1"
 # electric and Joule (format 0.3): arrays under registry names, SI, with VTU unit metadata
 _ELECTRIC_JOULE = "electric-joule2d-p1-v2"
 _ELECTRIC_REGIONS = "electric2d-p1-node-cell-regions-v2"   # electric.steady2d on material regions
@@ -178,7 +183,7 @@ _REGION_LAYOUTS = (_STEADY_REGIONS, _TRANSIENT_REGIONS, _AXISYMMETRIC_REGIONS, _
 SUPPORTED_LAYOUTS = (_STEADY, _STEADY_BOUNDARY, _TRANSIENT, _CAVITY, _STEADY_REGIONS, _TRANSIENT_REGIONS,
                      _ELECTRIC_JOULE, _CAVITY_COMPLEX, _TRANSIENT_BOUNDARY, _MODES, *_MECHANICS_LAYOUTS,
                      _AXISYMMETRIC_REGIONS, _TRANSIENT_AXISYMMETRIC_REGIONS, _ELECTRIC_REGIONS, _JOULE_REGIONS,
-                     _JOULE_TEMPERATURE_REGIONS)
+                     _JOULE_TEMPERATURE_REGIONS, _DRIVEN)
 #: nodal arrays of the format 0.3 heat layouts; the steps rates start at the second stored time
 _RATES_03 = ("generated_heat_rate", "reaction_heat_rate", "residual_heat_rate", "heat_storage_rate",
              "outward_prescribed_heat_rate", "ambient_convective_heat_rate", "outward_convective_heat_rate",
@@ -401,6 +406,32 @@ def _cavity_complex(data):
         cell_data[f"{name}_real"] = [real]
         cell_data[f"{name}_imag"] = [imag]
     return points, cells, {}, cell_data
+
+
+def _driven(data):
+    """em-driven3d-centroid-v1: tetrahedra on the saved nodes with, per driven port p in the saved port order,
+    cell data ``E_re_<p>`` and ``E_im_<p>`` (the complex centroid field of unit TE10 incidence at p, V/m)."""
+    points = _points(data["node_coordinates"])
+    tetrahedra = np.asarray(data["tetrahedra"], dtype=np.int64)
+    ports = [str(p) for p in data["ports"]]
+    fields = np.asarray(data["electric_field"])
+    if fields.shape != (len(ports), len(tetrahedra), 3):
+        raise ValueError(f"electric_field: expected shape (ports, tetrahedra, 3), got {fields.shape}")
+    cell_data = {}
+    for port, field in zip(ports, fields):
+        real, imag = _real_imag(field)
+        cell_data[f"E_re_{port}"] = [real]
+        cell_data[f"E_im_{port}"] = [imag]
+    return points, [("tetra", tetrahedra)], {}, cell_data
+
+
+def _driven_metadata(data, names):
+    from .results_common import TIME_CONVENTION
+    units = {name: "V/m" for name in names}
+    conventions = {"time_convention": TIME_CONVENTION, "element_order": int(data["element_order"]),
+                   "ports": [str(p) for p in data["ports"]], "electric_field_location": "tetrahedron_centroid",
+                   "driven": "E_re_<p>, E_im_<p>: the field for unit TE10 incidence at port p, other ports matched"}
+    return units, conventions
 
 
 def _modes_mesh(data):
@@ -626,6 +657,8 @@ def export_fields(fields_npz, output, *, time_index=-1):
         parts = _cavity_complex(data)
     elif layout == _MODES:
         parts = _modes(data)
+    elif layout == _DRIVEN:
+        parts = _driven(data)
     elif layout == _MODES_SUBSPACE:
         _refuse_subspace()
     else:
@@ -639,6 +672,8 @@ def export_fields(fields_npz, output, *, time_index=-1):
                                                    if name not in _STRUCTURAL]))
     elif layout in (_MODES, _CAVITY, _CAVITY_COMPLEX):
         inject_field_data(output, *_modes_metadata([*point_data, *cell_data]))
+    elif layout == _DRIVEN:
+        inject_field_data(output, *_driven_metadata(data, [*cell_data]))
     return output
 
 

@@ -24,7 +24,7 @@ exp(−iωt).
 | Key | Meaning |
 |---|---|
 | `frequency` | One frequency with its unit (`"10 GHz"`). One document solves one frequency; a sweep is refused. |
-| `ports` | Boundary names (box tags, named selections, provenance names), in S-matrix order. At least one. |
+| `ports` | Boundary names (box tags, named selections, provenance names), in S-matrix order. At least one. A port name names VTU arrays, so it holds letters, digits, `_`, `-` and `.` only. |
 | `absorbing` | Boundary names with the first-order absorbing condition. Optional. |
 | `element_order` | `1` (Whitney edges, the default) or `2` (second-order Nédélec). |
 | `materials.*.relative_permittivity` | A number or `{re, im}` with Im ≥ 0 (loss). |
@@ -35,7 +35,8 @@ Every other outer face is a perfect electric conductor. The solver takes μr = 1
 ## Refusals
 
 Before meshing (`E-CONTRACT` unless noted): no port (`E-KEY-MISSING`); a name that is not a boundary name
-(`E-SELECTION-UNKNOWN`); a name listed twice, or both as a port and as an absorbing face; an
+(`E-SELECTION-UNKNOWN`); a port name with a character other than letters, digits, `_`, `-` and `.`; a name
+listed twice, or both as a port and as an absorbing face; an
 `element_order` other than 1 or 2 (`E-VALUE-FORM`); a gain material (`E-GAIN`); a
 `relative_permeability`; a study other than a single point; a geometry that is not one `3d` component
 meshed by `mesh.element_size`; cylinders or spheres.
@@ -55,8 +56,20 @@ The scattering matrix comes from `scattering_matrix_3d`, one factorization for a
 field at tetrahedron centroids (V/m).
 
 `save` writes `summary.json` (result format `simcase-em-driven3d-result/1`, the S matrix as `{re, im}`
-pairs, the time convention, the ports and the mesh counts), `log.txt`, `model.json` and `fields.npz`
-(node coordinates, tetrahedra, the S matrix and, when saved, the fields stacked by driven port).
+pairs, the time convention, the ports and the mesh counts), `log.txt`, `model.json`, `fields.npz`
+(node coordinates, tetrahedra, the S matrix, the ports, the frequency, the element order and, when saved,
+the fields stacked by driven port) and the scattering layout.
+
+**Scattering layout `em-driven3d-s-v1`:** `scattering.json` holds the ports, the frequencies (Hz), the
+element order, the time convention and, per frequency, `S[q][d]` as `{re, im}`. `scattering.csv` has one
+row per frequency and port pair: `frequency_hz, port_out, port_in, magnitude, phase_degrees, re, im`,
+every number written with `repr`, so reading it back gives the same floats.
+`simcase.em_driven3d.read_scattering_json` and `read_scattering_csv` read them.
+
+**Field layout `em-driven3d-centroid-v1`:** with saved fields, `simcase.export.export_fields` writes a VTU
+of the tetrahedra with cell data `E_re_<port>` and `E_im_<port>` per driven port (V/m at centroids,
+exp(−iωt)). Its FieldData block holds the units and the conventions: the time convention, the element
+order and the port order.
 
 ## Limits
 
