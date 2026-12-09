@@ -61,11 +61,14 @@ def corpus_fixture(name):
 
 
 def test_refusal_order_without_a_fixed_temperature(native):
-    """cad_document_v5.md section 10: CAD_UNRESOLVED, then CAD_MESH_UNSUPPORTED, then CAD_HEAT_ANCHOR."""
+    """cad_document_v6.md section 9: CAD_UNRESOLVED, then CAD_MESH_UNSUPPORTED, then CAD_HEAT_ANCHOR."""
     cylinder, plate = corpus_fixture("cylinder"), corpus_fixture("plate")
     assert cylinder["conditions"] == [] and plate["conditions"] == []
     curved = run(cylinder)
-    assert (curved["code"], curved["params"]["reason"]) == ("CAD_MESH_UNSUPPORTED", "curved")
+    # v6 section 8 drops the reason curved: until the worker samples curved faces, it refuses the wall
+    # with reason surface (stage 4 cases L2 and L3 supersede stage 3 M5, which this test followed)
+    assert (curved["code"], curved["params"]["reason"], curved["params"]["face"]) == (
+        "CAD_MESH_UNSUPPORTED", "surface", "body3/extrude2/sketch1/side/rim")
     assert run(plate)["code"] == "CAD_HEAT_ANCHOR"
     lost = dict(id="bc9", kind="fixed_temperature", kelvin=310, faces=[],
                 unresolved=[dict(face="body3/extrude2/sketch1/side/rim", reason="deleted", candidates=[])])
