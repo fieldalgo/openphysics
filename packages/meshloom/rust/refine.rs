@@ -264,6 +264,28 @@ const PROJECT_GAP: f64 = 0.5;
 ///   feature (3e-8 of the diagonal at the geometry engine's tolerance) for R up to the
 ///   domain's size.
 const SAME_POINT: f64 = 1.0 / (1u64 << 40) as f64;
+/// A facet point within NEAR_POINT times its subfacet's circumradius R of any vertex of the
+/// subfacets its 2D cavity removes is not inserted either (split_facet_toward leaves the
+/// subfacet, counted in exempt_subfacets, as for SAME_POINT). A facet's triangulation is
+/// constrained, not Delaunay, so two subfacets on one edge can have nearly the same circumcircle
+/// without either being empty: their circumcentres lie far from every vertex but close to each
+/// other, the second split puts a point next to the first, and the short edge they make starts a
+/// cascade of skinny subfacets halving towards that point. Measured on a CAD hollow cylinder's
+/// cap at h = 0.5 (R 0.24, circumcentres 1.1e-4 apart): about 40 facet splits, then a column of
+/// tetrahedron splits above them, tetrahedra of 1.2e-11 h^3 and edges of 1.8e-4. 0.1:
+/// - such a point makes an edge at least 10 times shorter than R, so the subfacets on it have
+///   radius-edge ratios of 5 or more, over three times SUB_RATIO (1.5): they are split again and
+///   the case repeats one scale down; the point never makes the facet better;
+/// - measured on that cap: 1e-2 left part of the cascade (85,042 tetrahedra, 1.5e-6 h^3, 152
+///   accepted points within 0.03 R), 0.1 removed it (78,944, 6.1e-6 h^3); 0.25 also changed the
+///   mesh at h = 1, 0.1 did not; six other CAD meshes (a torus, a plate with a hole, a cylinder,
+///   a slot, concentric rings, the hollow cylinder at h = 2) were unchanged or within one
+///   tetrahedron, and a boss join lost 110 of 35,314 with the same smallest tetrahedron.
+/// Termination: it only refuses points, so it adds no insertion and changes no bound on the
+/// insertion radii of the points inserted; the subfacet it leaves is queued again when a later
+/// insertion changes its neighbourhood, as for SAME_POINT. The tetrahedra's radius-edge bound
+/// (V7) is checked as before.
+const NEAR_POINT: f64 = 0.1;
 /// Pile-up refusal P(N): when more than PILEUP_N accepted points lie within PILEUP_R x (the largest absolute input
 /// coordinate) of one apex of a small input angle, refinement is splitting towards that apex without end (the
 /// concentric-shell cascade down to the doubles' ulps; three inputs measured ran past 600 s) and stops with a named error.
@@ -3504,6 +3526,12 @@ impl State<'_> {
             return Ok(());
         }
         let plane = self.plane_cavity(p, &[cur]);
+        if plane.iter().flatten().any(|v| { let d = sub3(&self.xyz[*v as usize], &pp); dot(&d, &d).sqrt() <= rc * NEAR_POINT }) {
+            // a vertex of the cavity is that close to the circumcentre (NEAR_POINT): f stays
+            self.drop_point(p);
+            self.stats.exempt_faces += 1;
+            return Ok(());
+        }
         if target.is_none() && !plane.contains(&f) {
             // the 2D cavity p sees leaves f (an obtuse f whose circumcentre lies in another
             // subfacet, past a facet triangulation that is not Delaunay): inserting p would
