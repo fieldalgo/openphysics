@@ -546,3 +546,30 @@ implementing tracks.
   `{left}`, or null.
 - **Run material.** `assignRunMaterial(doc, conductivity, heatSourceDensity)` is the reference of
   section 9. It takes a document of version 1–5 and refuses version 6 with `CAD_VERSION`.
+**Track C (mesh and solve: `cad_mesh.py`, `cad_heat.py`).**
+
+- The distance `d(x, f)` of the size field is to the facets tagged with the face's reference and to
+  the contact facets of every contact whose `faces` include it, so the covered part counts, as
+  section 8 says.
+- The expected tetrahedron count is exact without `mesh_size` faces: 6.3 Σ V_b / s_b³ with the exact
+  volumes. With them, the excess of 1/size³ over 1/s_b³ is integrated on an octree, only where a face
+  lowers the size. Each cell is refined until its edge is no longer than the smallest size the field
+  can take in it, the field changing by at most half the distance. Each leaf uses 2 × 2 × 2 Gauss
+  points and counts for the body holding its centre (generalized winding number). On a graded box the
+  estimate is within 0.25 % of the closed form.
+- The mesh is cached before the node split. The split and the heat solve read the interface states
+  of the run. The two traces of a separated contact are insulated faces under internal tags of the
+  form `~<a>|<b>@<body>`, which are never written.
+- `CAD_CONDITION_CONFLICT` is decided on the PLC before meshing. Two fixed faces meet when they share
+  a PLC vertex that stays one node: faces of one body, or of bodies joined at that vertex through
+  bonded contact facets, transitively.
+- Heat rates come from each body's element residual, `K T − F` minus that body's flux and convection
+  loads, assembled with the same P1 integrals as galerkin's. The consistent boundary flux over the
+  body's fixed faces and bonded contact sides gives the fixed faces and the contacts. Flux and
+  convection faces report the integral of the applied flux, and insulated faces 0.
+  `bodies[].volume_mm3` is the volume of the tetrahedra solved, the volume `generated_w` uses.
+- `CAD_CONDITION_OVERLAP` is also checked by the heat route itself, with `params`
+  `{face, condition, kind}`, before `CAD_UNRESOLVED`.
+- A run of a version 5 document is upgraded to version 6 in Python. Versions 1–4 use the worker's
+  upgrade (`cad_replay.upgrade`, track A), so the bytes are Studio's; without it such a run is refused
+  with `CAD_WORKER`.
