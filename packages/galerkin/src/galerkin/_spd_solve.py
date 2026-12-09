@@ -25,7 +25,11 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
   solved by the same iteration, ``x`` becomes ``x + e``, and the result is accepted when
   ``max|e| <= correction_limit * max|x|`` (the caller's limit; x is the solver's own variable, the
   increment from the reference temperature). Up to ``CORRECTION_ROUNDS`` corrections;
-- every solve of one call together takes at most ``iteration_cap(n)`` iterations.
+- every solve of one call together takes at most ``iteration_cap(n)`` iterations;
+- ``preconditioner="amg"`` (heat only, opt-in) replaces the diagonal by one V-cycle of smoothed
+  aggregation from the optional PyAMG dependency (``galerkin._amg``), built once per call on the
+  scaled block; everything else above is unchanged. The default ``"diagonal"`` performs exactly the
+  operations it did before the option existed.
 
 Not accepted: the cap reached; a number that is not finite or a step of the recurrence that is
 not a descent (``p . K p`` or ``r . z`` not positive); a diagonal entry below the floor or not finite;
@@ -74,8 +78,10 @@ def _enterable(diagonal) -> bool:
     return bool(np.all(np.isfinite(diagonal)) and np.all(diagonal >= DIAGONAL_FLOOR))
 
 
-def _pcg(A, diagonal, b, maxiter):
+def _pcg(A, diagonal, b, maxiter, apply=None):
     """``(x, converged, iterations)``: conjugate gradients with the diagonal as preconditioner, from zero.
+
+    ``apply``, when given, is used as the preconditioner instead (``z = apply(r)``).
 
     Converged when the recursively updated residual has ``||r||_2 <= CG_RTOL ||b||_2``. Not converged
     when ``maxiter`` is reached, when a number is not finite, or when ``r . z`` or ``p . A p`` is not
@@ -87,7 +93,7 @@ def _pcg(A, diagonal, b, maxiter):
         return x, False, 0                         # the norm overflowed, or underflowed to zero: not a solve
     if float(np.linalg.norm(r)) <= target:
         return x, True, 0
-    z = r / diagonal
+    z = r / diagonal if apply is None else apply(r)
     p = z.copy()
     rz = float(r @ z)
     for iteration in range(1, maxiter + 1):
@@ -105,7 +111,7 @@ def _pcg(A, diagonal, b, maxiter):
             return x, False, iteration
         if norm <= target:
             return x, True, iteration
-        z = r / diagonal
+        z = r / diagonal if apply is None else apply(r)
         rz_next = float(r @ z)
         p *= rz_next / rz
         p += z
@@ -113,11 +119,13 @@ def _pcg(A, diagonal, b, maxiter):
     return x, False, maxiter
 
 
-def _iterate(A, b, correction_limit, counts):
+def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
     """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done."""
     n = A.shape[0]
     cap = iteration_cap(n)
     counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None)
+    if preconditioner == "amg":
+        counts.update(preconditioner="amg", levels=None)
     diagonal = A.diagonal()
     largest_load = float(np.max(np.abs(b)))
     if not (_enterable(diagonal) and np.all(np.isfinite(A.data)) and np.isfinite(largest_load)):
@@ -128,7 +136,12 @@ def _iterate(A, b, correction_limit, counts):
     A.data = np.ldexp(A.data, -matrix_exponent)
     diagonal = np.ldexp(diagonal, -matrix_exponent)
     b = np.ldexp(b, -load_exponent)
-    x, converged, used = _pcg(A, diagonal, b, cap)
+    apply = None
+    if preconditioner == "amg":
+        from . import _amg
+        apply, counts["levels"] = _amg.preconditioner(A)
+    # the default calls keep the exact form of earlier releases (no preconditioner argument)
+    x, converged, used = _pcg(A, diagonal, b, cap) if apply is None else _pcg(A, diagonal, b, cap, apply)
     counts["iterations"] = used
     if not converged:
         return None
@@ -139,7 +152,9 @@ def _iterate(A, b, correction_limit, counts):
         if not np.any(residual):
             x = np.ldexp(x, back)                 # the residual is exactly zero: nothing to correct
             return x if np.all(np.isfinite(x)) else None
-        correction, converged, used = _pcg(A, diagonal, residual, cap - counts["iterations"])
+        left = cap - counts["iterations"]
+        correction, converged, used = (_pcg(A, diagonal, residual, left) if apply is None
+                                       else _pcg(A, diagonal, residual, left, apply))
         counts["iterations"] += used
         counts["corrections"] += 1
         if not converged:
@@ -155,14 +170,16 @@ def _iterate(A, b, correction_limit, counts):
     return None
 
 
-def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None):
+def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None, preconditioner="diagonal"):
     """``V`` with ``K V = f`` on the free nodes and ``V = g`` on the keys of ``dirichlet``, or None.
 
     K: real symmetric (N, N) SciPy CSR whose free block is positive definite; f: (N,) real.
     dirichlet: {node index: value}; the split into free and fixed nodes is
     ``galerkin.solver.solve_dirichlet``'s. None when the iteration is not accepted (module docstring):
     the caller then solves directly. ``counts``, a dict, receives ``unknowns``, ``cap``,
-    ``iterations``, ``corrections`` and ``last_correction``.
+    ``iterations``, ``corrections`` and ``last_correction`` (with ``preconditioner="amg"`` also
+    ``preconditioner`` and ``levels``, the number of AMG levels). ``preconditioner`` is ``"diagonal"``
+    (default) or ``"amg"`` (module docstring).
     """
     counts = {} if counts is None else counts
     n = K.shape[0]
@@ -185,7 +202,8 @@ def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None):
         counts.update(unknowns=len(free), cap=iteration_cap(len(free)), iterations=0, corrections=0,
                       last_correction=None)
         return V if _enterable(A.diagonal()) else None        # the solution of a definite block with b = 0
-    x = _iterate(A, b, correction_limit, counts)
+    x = (_iterate(A, b, correction_limit, counts) if preconditioner == "diagonal"
+         else _iterate(A, b, correction_limit, counts, preconditioner))
     if x is None:
         return None
     V[free] = x
