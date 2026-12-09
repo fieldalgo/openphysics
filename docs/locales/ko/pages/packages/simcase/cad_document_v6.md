@@ -482,7 +482,8 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   모델을 만든 뒤 검사하므로, 메시 요청에서는 메시 가능 범위의 거부가 먼저 옵니다. 어느 종류든 해결되지
   않은 항목은 메시 생성을 막습니다(`CAD_UNRESOLVED`). `cad_replay.conditions`는 고정 온도의 면만 주고,
   어느 종류든 해결되지 않은 항목을 알립니다.
-- **올리기 요청.** `openphysics-cad-worker --upgrade`는 표준 입력에서 버전 1–6 문서를 읽어, 검사한
+- **올리기 요청.** `openphysics-cad-worker --upgrade`는 옵션을 받지 않으며(뒤에 붙은 인자는 `--plc`의
+  모르는 옵션처럼 문서를 읽기 전에 `CAD_WORKER`로 거부), 표준 입력에서 버전 1–6 문서를 읽어, 검사한
   버전 6 문서를 담은 `{"ok": true, "protocol", "kernel_commit", "document"}`이나 재생과 같은 거부로
   답합니다. 문서의 키는 모든 개체에서 1절과 버전 5의 쓰기 순서로 쓰므로, 답은 Studio의
   `readCadDocument`와 키마다 값마다 같습니다(`tests/simcase/test_studio_cad_upgrade.py`, 버전 4·5

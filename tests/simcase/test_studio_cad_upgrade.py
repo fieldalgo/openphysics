@@ -105,3 +105,20 @@ def test_the_run_material_reference(tools):
     assert out["bodies"] == [{"body": "body3", "material": "mat6"}]
     assert ordered({**out, "next_id": upgraded["next_id"], "materials": [], "bodies": []}) == ordered(upgraded)
     assert studio("run-material", v4, 10, 8e6)["bodies"] == [{"body": "body3", "material": "mat6", "heat_source_density": 8e6}]
+
+
+def test_the_upgrade_request_takes_no_option(tools):
+    # Studio builds the worker's arguments, so an extra one is a worker error (CAD_WORKER) refused
+    # before the document is read, as an unknown option of --plc is
+    worker = os.environ["OPENPHYSICS_CAD_WORKER"]
+    v5 = json.dumps(STAGE3["fixtures"]["v5_plate_caps"])
+    for extra in (["--h-mm=1"], ["--plc"], ["x", "y"]):
+        job = subprocess.run([worker, "--upgrade", *extra], input=v5, capture_output=True, text=True, timeout=20)
+        reply = json.loads(job.stdout)
+        assert (reply["ok"], reply["code"]) == (False, "CAD_WORKER"), extra
+        assert reply["refused"] == f"Unknown worker option {extra[0]}", extra
+    # an invalid document with an extra argument: the argument is refused first
+    job = subprocess.run([worker, "--upgrade", "--h-mm=1"], input="{}", capture_output=True, text=True, timeout=20)
+    assert json.loads(job.stdout)["code"] == "CAD_WORKER"
+    job = subprocess.run([worker, "--upgrade"], input=v5, capture_output=True, text=True, timeout=20)
+    assert json.loads(job.stdout)["ok"] is True
