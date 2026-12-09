@@ -203,7 +203,7 @@ export const PHYSICS_LABELS=Object.freeze({
 const WHAT={material:{en:'material',ko:'재료'},heat_source_density:{en:'heat source',ko:'열원'},mesh_size:{en:'mesh size',ko:'메시 크기'}};
 
 const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n&&k!=='list')n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
-const numberInput=(value,label)=>el('input',{type:'number',step:'any',value:value===null||value===undefined?'':String(value),'aria-label':label});
+const numberInput=(value,label)=>el('input',{type:'number',step:'any',value:value===null||value===undefined?'':String(value),'aria-label':label,placeholder:label});
 const idText=text=>el('span',{translate:false},text);
 
 /**
@@ -246,10 +246,10 @@ function materialsSection(doc,{word,run,ops}){
   del.onclick=()=>run(()=>ops.deleteMaterial(doc,m.id),PHYSICS_LABELS.deleteMaterial(m.id));
   const used=materialUsers(doc,m.id);
   list.append(el('li',{dataset:{material:m.id}},idText(m.id),' ',name,' ',k,' W/(m·K) ',save,' ',del,
-   used.length?el('span',{},' · '+word('used by','사용: '),idText(used.join(', '))):''));
+   used.length?el('span',{},' · '+word('used by ','사용: '),idText(used.join(', '))):''));
  }
  const add=el('form',{id:'cad-material-add',className:'cad-dimensions'});
- const name=el('input',{type:'text',required:true,maxLength:80,'aria-label':word('New material name','새 재료 이름')});
+ const name=el('input',{type:'text',required:true,maxLength:80,'aria-label':word('New material name','새 재료 이름'),placeholder:word('New material name','새 재료 이름')});
  const k=numberInput('',word('Thermal conductivity (W/(m·K))','열전도율 (W/(m·K))'));k.required=true;
  add.append(name,' ',k,' W/(m·K) ',el('button',{},word('Add material','재료 추가')));
  add.onsubmit=e=>{e.preventDefault();run(()=>ops.addMaterial(doc,{name:name.value,thermal_conductivity:k.valueAsNumber}).doc,PHYSICS_LABELS.addMaterial(name.value));};
