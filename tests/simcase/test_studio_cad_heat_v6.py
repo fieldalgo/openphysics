@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
-from cad_plc_v2 import single_box, stacked  # noqa: E402
+from cad_plc_v2 import parallelepiped, single_box, stacked  # noqa: E402
 
 from simcase.studio import cad_heat, cad_mesh  # noqa: E402
 
@@ -250,3 +250,20 @@ def test_the_routes_take_the_curve_tolerance(plc, monkeypatch):
     assert seen == {"h_mm": 2.0, "curve_tolerance_mm": 0.25}
     assert reply["record"]["settings"] == {"h_mm": 2.0, "curve_tolerance_mm": 0.25}
     assert client.post("/api/model3d/cad/mesh", json=dict(doc=doc, h_mm=2, curve_tolerance_mm=3)).json()["code"] == "CAD_MESH_SIZE"
+
+
+def test_a_tilted_slab_conducts_across_its_thickness(plc):
+    """Fixed temperatures on the two faces across a, with a along b x c = (75, 18, -3) so that the four
+    tilted sides contain the slab's normal: the field is linear across the slab and tangent to the
+    insulated sides, so the rate is k dT A / d exactly, d = V / A the distance between the planes."""
+    import numpy as np
+    plc.solid = parallelepiped(a=(25, 6, -1))
+    doc = doc6({"m": 3}, [dict(body="A", material="m")], [cond(1, "fixed_temperature", ["A/p/i0"], kelvin=300),
+                                                        cond(2, "fixed_temperature", ["A/p/i1"], kelvin=340)])
+    v = run(doc, h=2.0)["record"]["values"]
+    area = plc.solid["bodies"][0]["face_table"][4]["area_mm2"]       # i0
+    distance = plc.solid["bodies"][0]["measure"]["volume"] / area
+    rate = 3 * 40 * area * 1e-6 / (distance * 1e-3)
+    assert v["outward_w"]["A/p/i0"] == pytest.approx(rate, rel=TIGHT)
+    assert v["outward_w"]["A/p/i1"] == pytest.approx(-rate, rel=TIGHT)
+    assert abs(v["balance_w"]) < TIGHT * rate and np.isclose(v["bodies"]["A"]["maximum_k"], 340, rtol=0, atol=1e-9)
