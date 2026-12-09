@@ -131,6 +131,7 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 | `networkx`, `jinja2`, `fsspec` | torch | BSD-3-Clause |
 | `markupsafe` | jinja2 | BSD-3-Clause |
 | `sympy`, `mpmath` | torch | [시험](#시험) 참고 |
+| `pyamg` | `galerkin[amg]`(`>=5.4.1,<6`) | MIT | 정상 3D 열 반복의 AMG 전처리(`preconditioner="amg"`). 휠은 Linux x86_64, macOS, Windows x86_64만 있음. 휠에 라이선스 파일이 없음(아래 원문) |
 
 `pydantic-core`는 MIT, Apache-2.0, Unlicense OR MIT, Unicode-3.0(icu_normalizer) 조건의 Rust
 crate를 정적으로 링크하며, 휠에는 자기 MIT 라이선스만 들어 있습니다. `pyyaml`은 libyaml(MIT)을
@@ -139,6 +140,36 @@ crate를 정적으로 링크하며, 휠에는 자기 MIT 라이선스만 들어 
 CI는 `torch`의 CPU 빌드를 `download.pytorch.org/whl/cpu`에서 설치하고, 묶인 라이브러리도 그 휠
 기준으로 기록합니다. Linux의 PyPI `torch` 휠은 대신 NVIDIA CUDA 패키지(`cuda-toolkit`,
 `nvidia-*-cu13`)를 요구합니다. 이것은 torch 자신의 의존성이며 CI가 설치하지도, 여기 적지도 않습니다.
+
+
+`pyamg` 휠(5.4.1)에는 라이선스 파일이 없어, sdist의 `LICENSE.txt`에 있는 MIT 원문을 아래에 옮깁니다.
+네이티브 파일은 PyAMG 자체 확장 모듈(`pyamg/amg_core`)이며 시스템 C++ 런타임에 링크됩니다.
+Linux x86_64, macOS, Windows x86_64에서 다른 공유 라이브러리는 묶여 있지 않습니다. Linux aarch64와
+Windows ARM64용 휠은 없어 `galerkin[amg]`는 소스에서 빌드해야 하며, 그곳에서도 기본 전처리는 그대로 쓸 수 있습니다.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2008-2015 PyAMG Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ### 시험
 
