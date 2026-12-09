@@ -112,7 +112,7 @@
   },
   "Q4": {
    "asked": "Which quality checks refuse a mesh, and by which code?",
-   "answer": "CAD_MESH_QUALITY with params {reason, body, face} for orientation, missing, area (tag against PLC, 1e-6 A) and volume (1e-6 V + sum A_f d_f). No case can force one from a valid model, so the successor of stage 3 M5 is a guaranteed refusal (L2, L3) (section 8)."
+   "answer": "CAD_MESH_QUALITY with params {reason, body, face} for orientation, missing, area (tag against PLC, 1e-6 A) and volume (1e-6 V + sum A_f d_f). No case can force one from a valid model, so the successor of stage 3 M5 is a guaranteed refusal (L2, L3) (section 8). Since the contract amendment that landed with #678 (main d1305b7), two more reasons: sliver (params adds min_ratio, the smallest V / h_loc^3, refused below 1e-12) and mesher (params {stage, body}; stages recovery, insertion, rounding, plc, regions, internal); and a solve refused at its heat balance is CAD_HEAT with params {reason: balance, error_rel}, the last refusal of a run (sections 8-10). No case of this corpus expects any of them: a case that meets one at its own size fails."
   },
   "Q5": {
    "asked": "Face-local size: its field, and what does it bound?",
