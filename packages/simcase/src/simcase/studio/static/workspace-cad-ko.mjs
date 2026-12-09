@@ -422,6 +422,14 @@ export function korean(source) {
 const list = ids => ids.join(', ');
 /** The command or workplane a JSON pointer names, as "extrude2" or "workplane wp4", or null. */
 export function cadPathSubject(doc, path) {
+  const v6 = /^\/(materials|bodies|interfaces|conditions)\/(\d+)/.exec(path ?? '');
+  if (v6) {
+    const entry = doc?.[v6[1]]?.[Number(v6[2])], n = Number(v6[2]) + 1;
+    if (v6[1] === 'materials') return entry?.id ? {en: `material ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, ko: `재료 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`} : {en: `material ${n}`, ko: `재료 ${n}`};
+    if (v6[1] === 'bodies') return entry?.body ? {en: `the settings of ${entry.body}`, ko: `${entry.body}의 설정`} : {en: `body entry ${n}`, ko: `바디 항목 ${n}`};
+    if (v6[1] === 'interfaces') return entry?.bodies ? {en: `the interface of ${entry.bodies.join(' and ')}`, ko: `${entry.bodies.join('·')} 경계면`} : {en: `interface ${n}`, ko: `경계면 ${n}`};
+    return entry?.id ? {en: `condition ${entry.id}`, ko: `조건 ${entry.id}`} : {en: `condition ${n}`, ko: `조건 ${n}`};
+  }
   const m = /^\/(commands|workplanes)\/(\d+)/.exec(path ?? '');
   if (!m) return null;
   const item = doc?.[m[1]]?.[Number(m[2])];
@@ -462,6 +470,39 @@ const REASONS = {
   apart: ['the tool does not meet the body', '도구가 바디와 만나지 않습니다'],
   kernel: ['the geometry kernel could not compute it', '형상 커널이 계산하지 못했습니다'],
   history: ['the kernel gave no exact face history for this step', '커널이 이 단계의 정확한 면 이력을 주지 않았습니다'],
+};
+// The words of a condition kind (cad_document_v6.md section 6).
+export const CONDITION_KINDS = Object.freeze({
+  fixed_temperature: ['fixed temperature', '고정 온도'], convection: ['convection', '대류'],
+  heat_flux: ['heat flux', '열유속'], mesh_size: ['mesh size', '메시 크기'],
+});
+const kindWords = kind => CONDITION_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
+// The physical fields of version 6 section 3, by the last key of a path: words and range.
+const FIELDS = {
+  thermal_conductivity: ['thermal conductivity', '열전도율', '(0, 100,000] W/(m·K)', '0 초과 100,000 이하 W/(m·K)'],
+  heat_source_density: ['heat source density', '열원 밀도', '0–10¹² W/m³', '0~10¹² W/m³'],
+  coefficient: ['convection coefficient', '대류 계수', '(0, 1,000,000] W/(m²·K)', '0 초과 1,000,000 이하 W/(m²·K)'],
+  ambient_kelvin: ['ambient temperature', '주변 온도', '1–2,000 K', '1~2,000 K'],
+  kelvin: ['temperature', '온도', '1–2,000 K', '1~2,000 K'],
+  flux: ['heat flux', '열유속', '−10⁹ to 10⁹ W/m²', '−10⁹~10⁹ W/m²'],
+  mesh_size: ['mesh size', '메시 크기', '0.00001–1,000,000 mm', '0.00001~1,000,000 mm'],
+  size: ['mesh size', '메시 크기', '0.00001–1,000,000 mm', '0.00001~1,000,000 mm'],
+};
+const V6_MESH_REASONS = {
+  overlap: p => [`the volumes of ${list(p.bodies ?? [])} overlap. Join, cut or move them`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 합치거나 빼거나 옮기세요`],
+  contact: p => [`the contact area of ${list(p.bodies ?? [])} cannot be computed`, `${list(p.bodies ?? [])}의 맞닿은 면적을 계산할 수 없습니다`],
+  surface: p => {
+    const f = String(p.face ?? ''), unnamed = f.startsWith('?');
+    const en = unnamed ? `a face without a name on ${f.slice(1).split('/')[0]}` : `face ${f}`;
+    const ko = unnamed ? `${f.slice(1).split('/')[0]}의 이름 없는 면을` : `면 ${f}을(를)`;
+    return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용 오차를 키워 보세요`];
+  },
+};
+const QUALITY_REASONS = {
+  orientation: ['a tetrahedron has no positive volume', '부피가 양수가 아닌 사면체가 있습니다'],
+  missing: ['a body or a face is missing from the mesh', '메시에 빠진 바디나 면이 있습니다'],
+  volume: ['the mesh volume of the body differs from the model', '바디의 메시 부피가 모델과 다릅니다'],
+  area: ['the mesh area of the face differs from the model', '면의 메시 넓이가 모델과 다릅니다'],
 };
 const MESH_REASONS = {
   bodies: ['it has more than one body', '바디가 둘 이상입니다'],
@@ -529,6 +570,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `${at ? at.ko : '명령'}이(가) 참조하는 항목${p.refers_to ? '(' + p.refers_to + ')' : ''}보다 앞에 오게 됩니다. 형상은 앞선 명령이 만든 것만 쓸 수 있습니다.`);
     case 'CAD_FEATURE_IN_USE': {
       const deps = p.dependents ?? [];
+      if (p.material) {
+        const m = (doc?.materials ?? []).find(x => x.id === p.material), name = m?.name ? ` (${m.name})` : '', kname = m?.name ? `(${m.name})` : '';
+        return pair(`Material ${p.material}${name} is assigned to ${deps.length ? list(deps) : 'a body'}. Give ${deps.length === 1 ? 'it' : 'them'} another material first.`,
+          `재료 ${p.material}${kname}을(를) ${deps.length ? list(deps) : '바디'}에 쓰고 있습니다. 먼저 다른 재료로 바꾸세요.`);
+      }
       return pair(`${at ? capital(at.en) : 'This feature'} is used by ${deps.length ? list(deps) : 'a later command'}. Delete or change ${deps.length === 1 ? 'it' : 'them'} first, from the end of the chain.`,
         `${at ? at.ko : '이 형상'}을(를) ${deps.length ? list(deps) : '뒤의 명령'}이(가) 참조합니다. 참조하는 쪽부터 먼저 삭제하거나 바꾸세요.`);
     }
@@ -550,15 +596,58 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       if (p.reason === 'history') return pair(`The feature is refused${where[0]}: ${REASONS.history[0]}.`, `형상을 만들 수 없습니다${where[1]}: ${REASONS.history[1]}.`);
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
     case 'CAD_MESH_UNSUPPORTED': {
+      if (V6_MESH_REASONS[p.reason]) {
+        const [en, ko] = V6_MESH_REASONS[p.reason](p);
+        return pair(`This model cannot be meshed: ${en}. The model itself is valid; you can keep editing and saving it.`,
+          `이 모델의 메시를 만들 수 없습니다: ${ko}. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
+      }
       const [en, ko] = reason(MESH_REASONS, p.reason);
       return pair(`This model is not meshed in this version: ${en}. The model itself is valid; you can keep editing and saving it.`,
         `이 버전에서는 이 모델의 메시를 만들 수 없습니다: ${ko}. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
     }
+    case 'CAD_MESH_QUALITY': {
+      const [en, ko] = reason(QUALITY_REASONS, p.reason);
+      const what = [p.body, p.face].filter(Boolean).join(', ');
+      return pair(`The mesh failed its checks${what ? ' (' + what + ')' : ''}: ${en}. Try a smaller size; the model is unchanged.`,
+        `메시가 검사를 통과하지 못했습니다${what ? '(' + what + ')' : ''}: ${ko}. 크기를 줄여 보세요. 모델은 바뀌지 않았습니다.`, false);
+    }
+    case 'CAD_MESH_LIMIT':
+      return pair('The mesh would exceed the element limit. Use a larger size, or larger body and face mesh sizes.',
+        '메시가 요소 한도를 넘습니다. 크기나 바디·면의 메시 크기를 키우세요.', false);
+    case 'CAD_MATERIAL_MISSING':
+      return pair(`${p.body ?? 'A body'} has no material. Choose one under Bodies before solving.`,
+        `${p.body ?? '바디'}에 재료가 없습니다. 해석하기 전에 바디에서 재료를 고르세요.`, false);
+    case 'CAD_CONDITION_INTERFACE':
+      return pair(`Face ${p.face ?? ''} is covered by a touching body, so it has no outer part for a condition. Remove it from its condition, or separate or move the bodies.`.replace('  ', ' '),
+        `면 ${p.face ?? ''}은(는) 맞닿은 바디에 덮여 조건을 둘 바깥 부분이 없습니다. 조건에서 빼거나 바디를 분리하거나 옮기세요.`.replace('  ', ' '), false);
+    case 'CAD_CONDITION_CONFLICT': {
+      const faces = p.faces ?? [];
+      return pair(`Faces ${list(faces)} have different fixed temperatures and meet at an edge or a point. Give them the same temperature, or make one of them another kind.`,
+        `면 ${list(faces)}에 서로 다른 고정 온도가 있고 모서리나 점에서 만납니다. 같은 온도를 주거나 한쪽을 다른 종류로 바꾸세요.`, false);
+    }
+    case 'CAD_HEAT_ANCHOR': {
+      const bodies = p.bodies ?? [];
+      if (!bodies.length) return pair('Assign a fixed temperature or convection to an outer face before solving.', '해석하기 전에 바깥 면에 고정 온도나 대류를 지정하세요.', false);
+      return pair(`${list(bodies)} ${bodies.length === 1 ? 'has' : 'have'} no face with a fixed temperature or convection, so the temperature is not determined. Add one to ${bodies.length === 1 ? 'one of its' : 'one of their'} exposed faces.`,
+        `${list(bodies)}에는 고정 온도나 대류가 있는 면이 없어 온도가 정해지지 않습니다. 드러난 면 하나에 지정하세요.`, false);
+    }
+    case 'CAD_CONDITION_OVERLAP': {
+      if (p.kind) {
+        const [en, ko] = kindWords(p.kind);
+        return pair(`Face ${p.face} already has a ${en} condition, ${p.condition}. Remove it from that condition first, or choose Replace.`,
+          `면 ${p.face}에는 이미 ${ko} 조건 ${p.condition}이(가) 있습니다. 먼저 그 조건에서 빼거나 바꾸기를 고르세요.`);
+      }
+      return pair(`Face ${p.face} belongs to condition ${p.condition}. Edit the whole condition, or remove these faces from it first.`,
+        `면 ${p.face}은(는) 조건 ${p.condition}에 속합니다. 조건 전체를 고치거나, 먼저 그 조건에서 이 면들을 빼세요.`);
+    }
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
-    case 'CAD_RANGE':
+    case 'CAD_RANGE': {
+      const field = FIELDS[String(path ?? '').split('/').at(-1)];
+      if (field) return pair(`The ${field[0]} is outside its range${where[0]}: ${field[2]}.`, `${field[1]} 값이 허용 범위를 벗어났습니다${where[1]}: ${field[3]}.`);
       return pair(`A value is outside its bounds${where[0]}: lengths 0.00001–1,000,000 mm, angles (0, 360] for a revolve and (0, 180) for an angle constraint.`,
         `값이 허용 범위를 벗어났습니다${where[1]}. 길이는 0.00001~1,000,000 mm, 회전 각도는 0 초과 360 이하, 각도 구속은 0 초과 180 미만입니다.`);
+    }
     case 'CAD_ID_UNKNOWN':
       return pair(`An entry refers to an ID that does not exist${where[0]}.`, `없는 ID를 참조합니다${where[1]}.`);
     case 'CAD_ID_INVALID':
@@ -576,6 +665,24 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     default:
       return null;
   }
+}
+
+/**
+ * The notice of a feature edit that removed body entries (cad_document_v6.md section 7): it names
+ * each body and the material it had, read from the document before the edit. Not a refusal: the edit
+ * is recorded. removed: the body entries the operation returned. Null when nothing was removed.
+ */
+export function cadRemovedNotice(removed, before) {
+  const entries = (removed ?? []).filter(e => e?.body);
+  if (!entries.length) return null;
+  const material = id => (before?.materials ?? []).find(m => m.id === id);
+  const one = (e, lang) => {
+    const m = e.material ? material(e.material) : null, name = m?.name ? `${m.name}, ${m.id}` : e.material;
+    return name ? (lang === 'en' ? `${e.body} (material ${name})` : `${e.body}(재료 ${name})`) : e.body;
+  };
+  const en = entries.map(e => one(e, 'en')).join(', '), ko = entries.map(e => one(e, 'ko')).join(', ');
+  return {en: `This edit removed the settings of ${en}, since ${entries.length === 1 ? 'that body no longer exists' : 'those bodies no longer exist'}. Undo restores them.`,
+    ko: `이 편집으로 ${ko}의 설정을 지웠습니다. 그 바디가 더 이상 없기 때문입니다. 실행 취소로 되돌릴 수 있습니다.`};
 }
 
 /** Show text {en, ko} in element: English in the page, Korean through the language switch. */
