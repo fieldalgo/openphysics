@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from cad_parametric_oracle import PI, Pi, counted_dof, measure, upgrade_v4
+from cad_parametric_oracle import PI, Pi, counted_dof, measure, upgrade_v4, upgrade_v5
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = json.loads(Path(__file__).with_name("cad_parametric_cases.json").read_text(encoding="utf-8"))
@@ -132,6 +132,17 @@ def test_the_expected_upgrade_is_the_contract_rule():
     assert upgrade_v4(FIXTURES["v4_plate_caps"]) == FIXTURES["v5_plate_caps"]
     case = next(c for c in CORPUS["cases"] if c["id"] == "V2")
     assert case["expect"]["document"] == "v5_plate_caps"
+    # stage 4: Studio reads into version 6, and V2 and V3 compare with the version 6 form of a
+    # version 5 document (cad_document_v6.md section 11), key order included
+    for name, doc in FIXTURES.items():
+        if doc.get("version") != 5:
+            continue
+        v6 = upgrade_v5(doc)
+        assert list(v6) == ["format", "version", "name", "unit", "next_id", "workplanes", "commands",
+                            "materials", "bodies", "interfaces", "conditions"], name
+        assert v6["version"] == 6 and v6["materials"] == v6["bodies"] == v6["interfaces"] == [], name
+        assert {k: v for k, v in v6.items() if k not in ("materials", "bodies", "interfaces", "version")} == \
+            {k: v for k, v in doc.items() if k != "version"}, name
 
 
 def current_faces(case):
