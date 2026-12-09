@@ -99,6 +99,7 @@
     {"module": "refsol.permanent_magnet_3d", "class": "SphereAboveIron", "reason": "returned by sphere_above_iron"},
     {"module": "refsol.permanent_magnet_3d", "class": "UniformFieldTorque", "reason": "returned by sphere_in_uniform_field"},
     {"module": "refsol.permanent_magnet_3d", "class": "CuboidMagnet", "reason": "returned by cuboid"},
+    {"module": "refsol.permanent_magnet_3d", "class": "CylinderMagnet", "reason": "returned by cylinder"},
     {"module": "refsol.permanent_magnet_3d", "class": "TwoCuboids", "reason": "returned by two_cuboids"},
     {"module": "refsol.view_factors_2d", "class": "ViewFactors", "reason": "returned by concentric_cylinders, concentric_arc, parallel_strips, wedge and strips_with_cylinder_enclosure"},
     {"module": "refsol.view_factors_2d", "class": "PairViewFactor", "reason": "returned by eccentric_cylinder_arc, parallel_cylinders, cylinder_strip and strips_with_cylinder"},
