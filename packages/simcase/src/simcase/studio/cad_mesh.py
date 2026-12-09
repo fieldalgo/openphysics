@@ -489,10 +489,12 @@ def interface_refusal(doc, solid):
     return None
 
 
-def prepare(doc, h_mm=None, curve_tolerance_mm=None):
+def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None):
     """The checks before meshing that the mesh and heat routes share (cad_document_v6.md section 9):
-    CAD_UNRESOLVED, the settings, the worker's --plc replay (CAD_MESH_UNSUPPORTED and the document's
-    own refusals), CAD_CONDITION_INTERFACE. Returns (prepared, None) or (None, refusal)."""
+    CAD_UNRESOLVED, the settings, the worker's --plc replay of ``doc`` (CAD_MESH_UNSUPPORTED and the
+    document's own refusals), CAD_CONDITION_INTERFACE. ``model`` is the version 6 form whose sizes and
+    conditions apply (``doc`` itself by default). Returns (prepared, None) or (None, refusal)."""
+    model = doc if model is None else model
     from .cad_heat import unresolved_refusal  # cad_heat imports this module
     blocked = unresolved_refusal(doc)  # cad_document_v4.md section 6: an unresolved condition blocks meshing
     if blocked:
@@ -509,11 +511,11 @@ def prepare(doc, h_mm=None, curve_tolerance_mm=None):
     solid = _replay_plc(doc, settings)
     if not solid["ok"]:
         return None, solid
-    refusal = interface_refusal(doc, solid)
+    refusal = interface_refusal(model, solid)
     if refusal:
         return None, refusal
     settings.update(quality="practical", alpha=meshloom.ALPHA)
-    return dict(doc=doc, solid=solid, settings=settings), None
+    return dict(doc=model, solid=solid, settings=settings), None
 
 
 def _size_inputs(doc):
