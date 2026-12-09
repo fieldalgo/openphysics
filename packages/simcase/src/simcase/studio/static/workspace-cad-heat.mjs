@@ -89,7 +89,8 @@ export function createCadHeatControls(){
   const status=element('p',error);status.setAttribute('role','status');section.append(status);
   for(const [i,r] of records.entries()){
    const article=document.createElement('article');article.dataset.cadHeatResult=String(i);
-   const v=r.values,d=depth(r.document),title=word('Run','결과')+' '+(i+1)+(d===null?'':' · '+format(d)+' mm');
+   // a -v3 run may hold several bodies: its title gives no single depth
+   const v=r.values,d=isV3(r)?null:depth(r.document),title=word('Run','결과')+' '+(i+1)+(d===null?'':' · '+format(d)+' mm');
    article.append(element('h4',title));
    if(isV3(r)){
     // the tables of a -v3 run are in the Results panel; here: its settings and whether it is current
