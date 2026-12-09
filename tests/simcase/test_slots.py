@@ -52,6 +52,7 @@ def test_the_frozen_table_equals_its_generator():
                               "electric_joule": ["electric.steady2d", "joule.steady2d", "joule.temperature2d"],
                               "mechanics": ["mechanics.elasticity2d", "mechanics.thermoelastic2d"],
                               "em.modes2d": ["em.modes2d"], "em.cavity3d": ["em.cavity3d"],
+                              "em.driven3d": ["em.driven3d"],
                               "thermal.steady3d": ["thermal.steady3d"],
                               "thermal.transient3d": ["thermal.transient3d"], "joule3d": ["joule.steady3d", "joule.transient3d"],
                               "mechanics.thermoelastic3d": ["mechanics.thermoelastic3d"],

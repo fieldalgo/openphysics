@@ -56,6 +56,7 @@ DOCUMENTS = {
     "mechanics.thermoelastic3d": lambda: __import__("test_mechanics_thermoelastic3d").card1(),
     "mechanics3d": lambda: __import__("test_mechanics_elasticity3d").card1(),
     "em.cavity3d": lambda: examples.EXAMPLES["cavity_box"],
+    "em.driven3d": lambda: __import__("test_em_driven3d").toy(),
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
 }
 
