@@ -192,8 +192,8 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
   단계이고, Studio는 면들이 빠져나온 조건을 알려 줍니다.
 - **빼기.** 면을 뺄 때는 범주(열 또는 `mesh_size`)를 정합니다. 다른 범주의 조건은 그대로입니다.
 - **만나는 고정 온도.** 값이 다른 두 `fixed_temperature` 조건의 드러난 부분이 모서리나 점에서
-  만나면(8절의 절점 나누기 뒤) 메시와 풀이를 `CAD_CONDITION_CONFLICT`와 `params.faces`(문서 순서로 첫
-  쌍)로 거부합니다.
+  만나면(8절의 절점 나누기 뒤) 풀이를 `CAD_CONDITION_CONFLICT`와 `params.faces`(문서 순서로 첫 쌍)로
+  거부합니다. 메시 경로는 이것을 검사하지 않습니다: 메시는 조건 값에 달려 있지 않습니다.
 - **면 따라가기.** 버전 4의 6절 이전 규칙과 버전 5의 7절 변경 기록은 모든 종류에 똑같이, 한 경로
   `changeRecord → applyChangeRecord`로 적용됩니다.
 - **막기.** 어떤 종류든 `unresolved`가 비지 않은 조건은 버전 4의 6절처럼 `CAD_UNRESOLVED`로 메시와
@@ -246,7 +246,8 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 `size(x) = min(h, mesh_size(b), mesh_size 면 f 전체에 대한 min(size_f + d(x, f) / 2))`
 
 입니다. `h`는 실행의 목표 크기(mm), `mesh_size(b)`는 바디의 값(없으면 상한 없음), `size_f`는 면 f의
-`mesh_size` 조건의 `size`, `d(x, f)`는 x에서 PLC에 있는 그 면의 facet까지의 거리입니다. 문서 단위의
+`mesh_size` 조건의 `size`, `d(x, f)`는 x에서 PLC에 있는 그 면의 facet까지의 거리입니다. 표본을 뽑는 동안 작업기는 대신 정확한
+면까지 재고, 둘의 차이는 그 면의 `deviation_mm` 이하입니다. 문서 단위의
 크기는 먼저 밀리미터로 바꿉니다. 작업기(표본)와 메시 생성기는 `size(x)`를 똑같이 계산합니다. 메시 전에
 바디 부피 위에서 가장 작은 크기보다 성기지 않은 격자로 적분한 예상 사면체 수 `6.3 × ∫ dV / size(x)³`를
 요소 한도와 비교하고, 넘으면 `CAD_MESH_LIMIT`으로 거부합니다.
@@ -318,8 +319,10 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 **입력.** 풀이는 문서에서 바디마다 재료와 열원 밀도, 열 조건, 경계면 상태를, 실행에서 `h_mm`과 있으면
 `curve_tolerance_mm`을 받습니다. 버전 6 문서의 실행 요청이 열전도율이나 열원 밀도도 실으면 그 요청
 필드에서 `CAD_SCHEMA`로 거부해, 문서만이 값의 출처가 되게 합니다. 버전 1–5 문서의 실행은 요청의
-열전도율과 열원 밀도를 받아, 문서를 메모리에서 올리고(11절) 모든 바디에 그 열전도율과 열원을 가진 재료
-하나를 줍니다. 담은 문서가 올린 문서인 `cad-steady-heat-v3` 기록을 저장합니다.
+열전도율과 열원 밀도를 받아, 문서를 메모리에서 올리고(11절) **실행 재료**를 더합니다: 재료 하나
+`{"id": "mat<n>", "name": "Material", "thermal_conductivity": <k>}`(n은 문서의 `next_id`, 그 뒤
+`next_id`는 1 늘어남)와, 만들어지고 소비되지 않은 바디마다 그 `new` 피처 순서로 `bodies` 항목
+`{"body", "material": "mat<n>"}`, 그리고 0이 아닐 때만 `heat_source_density`. 담은 문서가 올린 문서인 `cad-steady-heat-v3` 기록을 저장합니다.
 
 **거부 순서.** 열해석 경로는 `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_OVERLAP`,
 `CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`, `CAD_HEAT_ANCHOR`,
@@ -359,7 +362,8 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 - `field.boundary_faces`: 버전 5처럼 면 참조마다 그 드러난 부분 하나씩; 내부 이름(`?…`, `~…`)은 쓰지
   않습니다.
 
-읽는 쪽은 이 절에 없는 필드가 있는 `-v3` 기록을 거부합니다.
+읽는 쪽은 맨 위, `settings`, `values`, `values`의 각 항목에 이 절에 없는 필드가 있는 `-v3` 기록을
+거부합니다. `versions`는 정확히 메시 키의 버전들, `galerkin`, `heat_adapter`를 담습니다.
 
 **이력.** 결과는 그것이 담은 문서의 것입니다. 기록의 `document`가 모델 `name`과 모든 재료 `name`을 뺀
 뒤 지금 문서와 같고, `settings`가 보이는 실행 설정과 같으면 그 기록은 **현재** 결과입니다. 아니면 이력입니다:
@@ -394,7 +398,7 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   바디에 재료를 주면 풀립니다.
 - **이전 Studio**는 버전 5까지 읽고 버전 6은 `CAD_VERSION_NEWER`로 거부합니다.
 - **저장된 결과**의 종류 `cad-steady-heat-v1`과 `-v2`는 담은 문서와 설정을 그대로 둡니다. 다시 계산하면
-  문서를 메모리에서 올리고, 그 한 바디에 저장된 `conductivity`와 저장된 열원 밀도를 가진 재료를 주므로,
+  문서를 메모리에서 올리고, 저장된 `conductivity`와 저장된 열원 밀도로 9절의 실행 재료를 더하므로,
   다시 계산한 값이 맞습니다.
 
 ## 12. 누가 무엇을 바꾸는가
@@ -405,6 +409,9 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
 | B — 작업기 | 새 `tools/studio_cad/plc.rs`, `features.rs`의 `for_mesh` 갈래와 응답, `faces.rs`의 `mesh_reason`, `cad_replay.py`의 PLC 버전 검사 | 프로토콜 5 `contacts`와 `exposed_area_mm2`; `--plc` 버전 2: 곡선 모서리와 곡면의 표본, 구멍 난 facet, 씨앗점이 있는 여러 바디, 접촉 영역과 그 새김, 공유 꼭짓점과 모서리, `curved` 편차; `overlap`·`contact`·`surface` 거부 |
 | C — 메시와 풀이 | `cad_mesh.py`, `cad_heat.py`, 그리고 이들이 쓰는 `thermal3d.py`의 공용 도우미 | 크기 분포와 고정 facet을 쓰는 다중 영역 메시; 크기 분포의 `CAD_MESH_LIMIT`; 절점 나누기; 검사와 `CAD_MESH_QUALITY`; 재료, 열원, 대류, 열유속; `CAD_CONDITION_CONFLICT`; 고정점; 열량; `-v3` 기록과 메시 키; 버전 1–5 문서의 실행과 v1·v2 기록 다시 계산 |
 | D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-materials.mjs` | 패널 상태인 바디 고르기와 재료·바디 설정; 알린 쌍의 경계면 상태; 덮인 면; 면의 조건 종류, 바꾸기, 메시 크기; 면·조건·경계면·바디별 결과; 현재 결과와 이전 결과; 새 거부와 알림의 영어·한국어 문구. A의 작업은 3단계 피처 트리처럼 `ops`로 주입 |
+
+9절의 실행 재료는 열해석 경로(C)에서만 만듭니다. A는 그것을 기준 함수 `workspace-cad-physics.mjs`의
+`assignRunMaterial`로 주고, C의 Python은 같은 바이트를 씁니다. 인수 사례가 그것을 고정합니다.
 
 `workspace-cad-changes.mjs`, `workspace-cad-history.mjs`, `workspace-cad-selection.mjs`는 버전 5의 동작을
 유지합니다. 그중 하나를 바꿔야 하는 갈래는 이 문서를 통해 맞춥니다. B와 C는 이 문서가 정한 PLC 버전 2에서

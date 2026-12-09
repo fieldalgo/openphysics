@@ -209,8 +209,9 @@ thermal condition is insulated. An unknown kind, or a value field missing or ext
 - **Removing.** Removing faces names a category (thermal or `mesh_size`); the faces' condition in the
   other category is unchanged.
 - **Meeting fixed temperatures.** Two `fixed_temperature` conditions with different values whose
-  exposed parts meet at an edge or a point (after the node split of section 8) are refused for meshing
-  and solving with `CAD_CONDITION_CONFLICT` and `params.faces`, the first such pair in document order.
+  exposed parts meet at an edge or a point (after the node split of section 8) are refused for solving
+  with `CAD_CONDITION_CONFLICT` and `params.faces`, the first such pair in document order. The mesh
+  route does not check this: a mesh does not depend on condition values.
 - **Following faces.** The transfer rule of version 4 section 6 and the change records of version 5
   section 7 apply to every kind alike, through the one path `changeRecord → applyChangeRecord`.
 - **Blocking.** A condition of any kind with a nonempty `unresolved` list blocks meshing and solving
@@ -267,7 +268,8 @@ the model stays editable and savable.
 
 where `h` is the run's target size in mm, `mesh_size(b)` the body's (absent: no cap), `size_f` the
 `size` of the `mesh_size` condition on face f and `d(x, f)` the distance from x to that face's facets
-in the PLC. Sizes in the document unit are converted to millimetres first. The worker (sampling) and
+in the PLC; while sampling, the worker measures it to the exact face instead, and the two differ by at
+most the face's `deviation_mm`. Sizes in the document unit are converted to millimetres first. The worker (sampling) and
 the mesher compute `size(x)` alike. Before meshing, the expected tetrahedron count
 `6.3 × ∫ dV / size(x)³` over the bodies' volumes, integrated on a grid no coarser than the smallest
 size, is compared with the element limit; above it the run is refused with `CAD_MESH_LIMIT`.
@@ -350,8 +352,11 @@ the thermal conditions and the interface states, and from the run `h_mm` and `cu
 when given. For a version 6 document a run request that also carries a conductivity or a heat source
 density is refused with `CAD_SCHEMA` at that request field, so the document is the only source. A run
 of a version 1–5 document takes the conductivity and heat source density of the request, upgrades the
-document in memory (section 11) and gives every body one material with that conductivity and that
-source; it saves a `cad-steady-heat-v3` record whose embedded document is the upgraded one.
+document in memory (section 11) and adds the **run material**: one material
+`{"id": "mat<n>", "name": "Material", "thermal_conductivity": <k>}`, with n the document's `next_id`,
+which then increases by 1, and one `bodies` entry per body that is made and not consumed, in the order
+of their `new` features, `{"body", "material": "mat<n>"}` plus `heat_source_density` only when it is
+not 0. It saves a `cad-steady-heat-v3` record whose embedded document is the upgraded one.
 
 **Order of refusals.** The heat route checks `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`,
 `CAD_CONDITION_OVERLAP`, `CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`,
@@ -396,7 +401,9 @@ equals its `generated_w` within the solver's precision.
 - `field.boundary_faces`: as in version 5, one entry per face reference for its exposed part; internal
   tags (`?…`, `~…`) are never written.
 
-A reader refuses a `-v3` record with a field that this section does not list.
+A reader refuses a `-v3` record with a field that this section does not list, at the top level, in
+`settings`, in `values` and in each entry of `values`; `versions` holds exactly the versions of the
+mesh key, `galerkin` and `heat_adapter`.
 
 **History.** A result belongs to the document it embeds. A record is **current** when its `document`
 equals the current document after removing the model `name` and every material `name`, and its
@@ -433,8 +440,8 @@ A change that adds a code adds it to this table in both languages.
   conditions as the original. It meshes, and solves once its bodies have materials.
 - **Older Studio builds** read at most version 5 and refuse version 6 with `CAD_VERSION_NEWER`.
 - **Saved results** of kinds `cad-steady-heat-v1` and `-v2` keep their embedded document and their
-  settings. Recomputing one upgrades the document in memory and gives its one body a material with
-  the saved `conductivity` and the saved heat source density, so the recomputed values match.
+  settings. Recomputing one upgrades the document in memory and adds the run material of section 9
+  with the saved `conductivity` and the saved heat source density, so the recomputed values match.
 
 ## 12. Who changes what
 
@@ -444,6 +451,10 @@ A change that adds a code adds it to this table in both languages.
 | B — worker | a new `tools/studio_cad/plc.rs`, the `for_mesh` branch and the reply of `features.rs`, `faces.rs` `mesh_reason`, the PLC version check in `cad_replay.py` | Protocol 5 `contacts` and `exposed_area_mm2`; `--plc` version 2: sampling of curved edges and faces, facets with holes, several bodies with seeds, contact areas and their imprint, shared vertices and edges, `curved` deviations; the `overlap`, `contact` and `surface` refusals |
 | C — mesh and solve | `cad_mesh.py`, `cad_heat.py`, and the shared helpers of `thermal3d.py` they use | Multi-region meshing with the size field and locked facets; the size-field `CAD_MESH_LIMIT`; the node split; the checks and `CAD_MESH_QUALITY`; materials, sources, convection and flux; `CAD_CONDITION_CONFLICT`; anchors; heat rates; the `-v3` record and the mesh key; runs of version 1–5 documents and recomputing v1 and v2 records |
 | D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-materials.mjs` | Materials and body settings with body selection as panel state; interface states for the reported pairs; covered faces; condition kinds, replacement and mesh sizes on faces; results per face, condition, interface and body; current and earlier results; the new refusals and notices in English and Korean. A's operations are injected as `ops`, as for the stage 3 feature tree |
+
+The run material of section 9 is created only on the heat route (C). A provides it as a reference
+function, `assignRunMaterial` in `workspace-cad-physics.mjs`, and C's Python writes the same bytes; an
+acceptance case pins them.
 
 `workspace-cad-changes.mjs`, `workspace-cad-history.mjs` and `workspace-cad-selection.mjs` keep their
 version 5 behaviour; a track that must change one of them coordinates through this page. B and C meet
