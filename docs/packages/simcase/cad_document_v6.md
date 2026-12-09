@@ -343,9 +343,9 @@ components of the split mesh.
 - no tetrahedron is a sliver: for each body, `min_ratio`, the smallest `V / h_loc³` over its
   tetrahedra, with `V` the tetrahedron's volume and `h_loc` the size field `size(x)` above at its
   centroid (both in millimetres, so the ratio has no unit), is at least `10⁻¹²` (`sliver`). Below it
-  the conduction matrix is too ill-conditioned to solve: on curved contact meshes ratios of
-  `2.9 × 10⁻¹⁷` and below failed the solve's heat balance by 2.5 % to 10 %, ratios of `4.7 × 10⁻¹¹` and
-  above solved with residuals at rounding.
+  the conduction matrix is too ill-conditioned to solve: on curved meshes (contacts and a tube)
+  ratios of `2.9 × 10⁻¹⁷` and below failed the solve's heat balance by 0.45 % to 10 %, ratios of
+  `4.7 × 10⁻¹¹` and above solved with residuals at rounding.
 
 That each tag's PLC area matches its exact face is the worker's own test, bounded by its deviation. A
 failed check is refused with `CAD_MESH_QUALITY` and `params` `{"reason", "body", "face"}` (`face` only
