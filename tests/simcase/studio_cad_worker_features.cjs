@@ -142,10 +142,12 @@ test('booleans consume their tools and move their faces to the target body',{ski
 });
 
 test('section 10: the meshing class is refused with the first reason, after unresolved conditions',{skip},()=>{
- const reason=d=>{const r=replay(d,true);refused(r,'CAD_MESH_UNSUPPORTED');return r.params.reason;};
- assert.equal(reason(fixture('cylinder')),'curved');
- assert.equal(reason(fixture('plate_hole')),'curved');
- assert.equal(reason(fixture('sector_on_cap')),'bodies');
+ // Version 6 drops bodies, curved and inner_loop (contract v6 section 8). Until curved faces are
+ // sampled, the first face that is not planar (body, then face-table order) is refused as surface.
+ const reason=d=>{const r=replay(d,true);refused(r,'CAD_MESH_UNSUPPORTED');return [r.params.reason,r.params.face];};
+ assert.deepEqual(reason(fixture('cylinder')),['surface','body3/extrude2/sketch1/side/rim']);
+ assert.deepEqual(reason(fixture('plate_hole')),['surface','body3/hole7/sketch5/wall/p6']);
+ assert.deepEqual(reason(fixture('sector_on_cap')),['surface','body3/revolve2/sketch1/side/outer']);
  // Version 6 meshes several bodies and faces with holes (contract v6 section 8, stage 4 cases A2,
  // A5): stacked (two bodies apart) and pocket (faces with a hole) mesh like the single-loop models.
  for(const name of ['plate','boolean_cut','joined','stacked','pocket']){

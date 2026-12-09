@@ -215,7 +215,8 @@ code ran. The cases named after each answer follow it.
   field that names the feature, its sketch or a sketch entity, the body the feature creates, or a
   face of the feature refers to it. R10 and R10b.
 - **Q4** (meshing). When several reasons apply, the first of `bodies`, `curved`, `inner_loop` is
-  given. `CAD_UNRESOLVED` is checked before `CAD_MESH_UNSUPPORTED`. M6 and M7.
+  given. `CAD_UNRESOLVED` is checked before `CAD_MESH_UNSUPPORTED`. M6 and M7. Version 6 replaces these
+  reasons with `overlap`, `contact` and `surface` (CAD v6 contract, section 8); M1, M2, M3, M5 and M6 follow it.
 - **Q5** (holes). A hole's sketch plane may lie outside the body. Depth is measured from the plane,
   and `apart` means only that the tool misses the body. P9.
 
@@ -353,11 +354,11 @@ from `next_id`. Every refused step expects the document, the history and the sel
 |---|---|---|---|
 | M0 | wired | Version 4 plate with cap temperatures, worker --plc | Meshes. Runs on main; stage 3 must keep it. |
 | M1 | wired | Two planar bodies | Since version 6 (stage 4 A5, L3) they mesh as two regions: each face's facets add up to its exact area and each body's facets enclose its exact volume. Two overlapping bodies (two_boxes): overlap. |
-| M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED curved. |
+| M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED surface at the first curved face, until curved faces are sampled (stage 4 A3); also torus and slot. |
 | M3 | wired | Blind and through rectangular pockets | Since version 6 (stage 4 A2) they mesh: the face with the pocket outline is one facet with a hole; exact face areas and volume as M1. |
 | M4 | wired | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
 | M5 | wired (pytest) | Cylinder: mesh, heat, then edit and save | Same code on both routes; the model stays editable. |
-| M6 | wired | Round through hole; boss; two bodies, one curved | curved, curved, bodies, bodies: the first of bodies, curved, inner_loop (**Q4**). |
+| M6 | wired | Round through hole; boss; two bodies, one curved | Since version 6 (stage 4 L3, L6): surface at the first curved face for the hole, the boss and the curved pair, until curved faces are sampled; the two planar bodies mesh (as M1). |
 | M7 | wired (pytest) | A hole wall's condition left unresolved by removing its point; mesh and heat | CAD_UNRESOLVED before CAD_MESH_UNSUPPORTED (**Q4**). |
 | M8 | wired (pytest) | Joined box with conditions on two sides; heat run; save | Meshes; merged faces insulated; no merged-face label or internal tag in the saved record. |
 
