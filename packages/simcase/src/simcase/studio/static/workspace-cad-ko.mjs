@@ -264,6 +264,8 @@ const labels = new Map(Object.entries({
   'The compiled meshloom kernel is unavailable.': '컴파일된 meshloom 커널을 사용할 수 없습니다.',
   'Estimated tetrahedron count exceeds the Studio limit.': '예상 사면체 수가 Studio 한도를 넘습니다.',
   'The tetrahedron count exceeds the Studio limit.': '사면체 수가 Studio 한도를 넘습니다.',
+  'A version 6 document carries its own materials and heat sources.': '버전 6 문서는 재료와 열원을 문서 안에 담습니다.',
+  'This Studio server cannot upgrade a CAD document of this version yet.': '이 Studio 서버는 아직 이 버전의 CAD 문서를 올릴 수 없습니다.',
   'CAD volume meshing timed out.': 'CAD 체적 메시 생성이 제한 시간을 넘었습니다.',
   'The volume mesh worker did not finish.': '체적 메시 작업이 끝나지 않았습니다.',
   'Extrude a solid before meshing.': '메시를 생성하기 전에 입체를 돌출하세요.',
