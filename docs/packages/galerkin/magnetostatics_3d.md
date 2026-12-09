@@ -228,8 +228,12 @@ near-null vectors). The block is semidefinite; the load is checked for compatibi
 solve and is not projected. A correction is accepted on B (`max |curl e| <= 1e-12 max |B|`); before
 each correction the residual is projected onto the range of the block (its rounding-level kernel part
 otherwise makes the correction equation inconsistent), by a grounded vertex Laplacian solved with the
-heat AMG preconditioner, repeated up to three times until its kernel measure is at most the load's.
-An iteration that is not accepted falls back to the direct solve; `solver_info["path"]` says which ran.
+heat AMG preconditioner, repeated up to three times until its kernel measure is at most the load's
+or the rounding floor `64 * 2**-52`, whichever is larger (the measure is relative, so the floor scales
+with the vector). Each iteration also projects the updated residual and the preconditioner output
+onto the range with one such pass (the projected iteration): without flux walls the recursive residual
+otherwise drifts into the kernel and the iteration stops early. An iteration that is not accepted
+falls back to the direct solve; `solver_info["path"]` says which ran.
 
 Registered before any code (the pre-registration; the residual projection and its repetition were
 amendments recorded before the registered runs, after development meshes outside the series).
@@ -255,8 +259,47 @@ the nodal block has four levels and the preconditioner is neither symmetric nor 
 (`u . M u < 0` for a random u), so conjugate gradients stop; the development mesh of the same case
 with three levels converged. Without flux walls the nodal block keeps a large kernel, which the
 coarsest pseudo-inverse of the fixed setup does not handle; this is the likely cause, not verified.
-The criterion not met is asserted unchanged by `tests/galerkin/test_magnetostatics3d_hx_registered.py`,
-which fails on purpose and sits in its own commit at the tip of the branch.
+
+Two registered fixes followed, each pre-registered with its own gates before code and results.
+
+- **Projected iteration.** The diagnosis above was revised: on the H2 meshes the recursive residual
+  drifts into the kernel (its kernel measure grew from 1e-15 to 1e-1 near the target), so the
+  iteration loses consistency. Projecting the residual and the preconditioner output each iteration
+  kept every earlier mesh on the hx-pcg path, but the held-out T1 toroid without flux walls, n = 24,
+  fell back: the first iteration converged in 31 iterations, and the residual projection before the
+  correction stopped at rounding level (8.1e-16 to 9.1e-16) above the load's own measure (3.6e-16).
+  Criterion not met.
+- **Rounding floor.** The acceptance target of that projection became the larger of the load's
+  measure and `64 * 2**-52`. The constant was fixed from meshes already seen: after two or more passes
+  the measure stayed at or below 2.0e-15 (about 9 eps); before any projection it was at least 4.5e-3
+  and after one pass at most 2.7e-14, so no residual is accepted unprojected. Judged on every earlier
+  mesh and on six meshes made only for the judged runs (H4).
+
+| Case | Free edges | dB | dL linkage / energy | Iterations (corrections, AMG levels, Laplacian) | hx-pcg time, memory | direct time, memory | Verdict |
+|---|---|---|---|---|---|---|---|
+| H1 T1 toroid, all walls, n = 14 | 12,330 | 7.1e-14 | 1.9e-14 / 2.5e-14 | 48 (1, 3, 1,089) | 1.0 s, 0.12 GB | 0.6 s, 0.14 GB | met |
+| H1, n = 28 | 104,124 | 4.9e-13 | 1.8e-13 / 3.5e-13 | 59 (1, 4, 1,755) | 17 s, 0.39 GB | 33 s, 1.7 GB | met |
+| H1, n = 42 | 357,702 | 1.6e-12 | 1.9e-14 / 9.0e-14 | 72 (1, 4, 2,539) | 80 s, 1.1 GB | 590 s, 10.2 GB | met |
+| H2 S1 solenoid, no walls, s = 1, 0.8, 0.63, 0.5 | 22,549 – 80,740 | 1.2e-12 – 2.2e-11 | ≤ 4.6e-12 / ≤ 8.8e-12 | 67 – 82 (1, 4) | 4.0 – 17 s, ≤ 0.29 GB | 0.2 – 1.1 s, ≤ 0.23 GB | met |
+| H3a G3 solenoid, no walls, s = 0.75, 0.45 | 41,206; 103,699 | 2.3e-11; 9.4e-11 | ≤ 1.7e-12 / ≤ 1.1e-11 | 91; 102 (1, 4) | 11 s; 28 s | 0.4 s; 1.5 s | met |
+| H3b G3, flux wall on the side, s = 0.75, 0.45 | 40,666; 102,803 | 3.7e-12; 1.1e-11 | ≤ 7.8e-13 / ≤ 1.6e-12 | 91; 102 (1, 4) | 9.6 s; 26 s | 0.5 s; 1.3 s | met |
+| H3c T1 toroid, no walls, n = 18, 24 | 31,909; 72,785 | 2.2e-13; 4.4e-13 | ≤ 6.0e-15 / ≤ 1.0e-14 | 55; 61 (1) | 3.2 s; 8.4 s | 1.0 s; 6.5 s | met |
+| H4a T1 toroid, no walls, n = 30, 36 | 138,861; 245,474 | 9.9e-13; 8.9e-13 | ≤ 2.5e-14 / ≤ 3.7e-14 | 67; 73 (1, 4) | 18 s, 0.47 GB; 36 s, 0.76 GB | 18 s, 1.3 GB; 67 s, 2.8 GB | met |
+| H4b G4 solenoid, no walls, s = 0.6, 0.4 | 79,588; 171,033 | 2.1e-11; 4.0e-11 | ≤ 6.9e-12 / ≤ 1.7e-11 | 87; 98 (1, 4) | 18 s; 47 s | 0.9 s; 2.4 s | met |
+| H4c G4, flux wall on the side, s = 0.5 | 111,112 | 8.3e-12 | 2.6e-13 / 5.5e-14 | 92 (1, 4) | 26 s | 1.4 s | met |
+| H4d T1 toroid, all walls, n = 32 | 157,463 | 6.1e-13 | 6.1e-14 / 1.5e-14 | 64 (1, 4) | 29 s, 0.55 GB | 57 s, 2.6 GB | met |
+
+G3: core 0.03 m, winding 0.045 – 0.06 m, outer 0.08 m; G4: core 0.04 m, winding 0.05 – 0.065 m, outer
+0.11 m (both n = 1000 /m, the S1 mesh rule). (d) was met on H1 n = 14 and H4b s = 0.6; (e), (f) and the
+injection checks of the floor were met. The narrowest margin is H3a s = 0.45 (dB 9.4e-11 against
+1e-10).
+
+Performance, reported only (not a gate). On the solenoid meshes (S1, G3, G4) the direct solve is
+faster by a factor of 15 to 27, and on the small toroid meshes (up to 72,785 free edges) by up to 3.2.
+On the toroid meshes from 104,124 free edges hx-pcg is as fast or faster and uses less memory (n = 30
+without walls: 18 s each, 0.47 GB against 1.3 GB; n = 42 with walls: 80 s and 1.1 GB against 590 s
+and 10.2 GB). The projected iteration costs two vertex-Laplacian solves per
+iteration, so the n = 42 solve went from 17 s at stage 1 to 80 s.
 
 ## Size limits
 
