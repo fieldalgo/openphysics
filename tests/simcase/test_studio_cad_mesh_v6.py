@@ -150,3 +150,22 @@ def test_tilted_planar_faces_mesh_in_the_workers_millimetres(mesher):
     mesh = cad_mesh.build(solid, DOC, dict(SETTINGS, h_mm=2.0))
     assert mesh["volumes_mm3"]["A"] == pytest.approx(solid["bodies"][0]["measure"]["volume"], rel=1e-12)
     assert np.allclose(mesh["nodes_m"].max(axis=0) * 1e3, np.asarray(solid["bodies"][0]["measure"]["bbox"]["max"]), atol=1e-9)
+
+
+def test_orientation_is_decided_exactly_near_zero():
+    """Section 8, orientation: a volume the float determinant cannot sign is recomputed exactly from
+    the mesher's millimetre doubles; only an exact volume <= 0 refuses."""
+    nodes = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1],          # a unit tetrahedron
+                      [0.25, 0.25, 0], [1e-300, 0, 1e-300], [0, 0, 1e-17]], float)
+    cells = np.array([[0, 1, 2, 3],            # volume 1/6: never rechecked
+                      [0, 1, 2, 4],            # flat, all four in z = 0: exactly 0
+                      [0, 1, 2, 6],            # 1e-17 / 6: positive, below every float threshold here
+                      [0, 2, 1, 6]])           # the same, inverted: exactly negative
+    volumes = np.linalg.det(nodes[cells][:, 1:] - nodes[cells][:, :1]) / 6
+    assert list(cad_mesh.nonpositive(nodes, cells, volumes)) == [False, True, False, True]
+    # a float determinant that rounds a positive volume to zero or below does not refuse it
+    wrong = volumes.copy()
+    wrong[2] = -0.0
+    assert not cad_mesh.nonpositive(nodes, cells, wrong)[2]
+    assert cad_mesh.nonpositive(nodes, cells, np.array([np.nan] * 4))[1]
+
