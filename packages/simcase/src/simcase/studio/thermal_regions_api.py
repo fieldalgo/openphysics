@@ -234,6 +234,8 @@ def _accept(raw, kind, limits, rlimits, nt, tags, for_run, exact=None):
             raise common.ThermalAPIError("invalid_document", "Studio shows Cartesian region results only; an "
                                          "axisymmetric component has no Studio payload yet (run it with simcase)",
                                          400 if for_run else 200)
+        if kind == common.KIND:
+            common.refuse_nonlinear(raw, for_run)
         count = check_mesh_limits(doc, max_input_vertices=rlimits.max_input_vertices)
         _summary_floor(doc, limits)
         common.check_document_lists(doc, *result_limit(kind, limits))
