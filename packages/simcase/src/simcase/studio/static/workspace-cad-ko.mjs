@@ -689,6 +689,18 @@ export function cadRemovedNotice(removed, before) {
     ko: `이 편집으로 ${ko}의 설정을 지웠습니다. 그 바디가 더 이상 없기 때문입니다. 실행 취소로 되돌릴 수 있습니다.`};
 }
 
+/**
+ * The notice after Replace (section 6): the conditions the selected faces left, from Studio's own
+ * plan [{face, condition, kind}]; null when they left none.
+ */
+export function cadReplaceNotice(others) {
+  if (!others?.length) return null;
+  const en = others.map(o => `${o.face} from ${o.condition} (${kindWords(o.kind)[0]})`).join(', ');
+  const ko = others.map(o => `${o.face}: ${o.condition}(${kindWords(o.kind)[1]})`).join(', ');
+  return {en: `Replace took ${others.length === 1 ? 'this face out of its earlier condition' : 'these faces out of their earlier conditions'}: ${en}. Undo puts ${others.length === 1 ? 'it' : 'them'} back.`,
+    ko: `바꾸기로 면을 이전 조건에서 뺐습니다. ${ko}. 실행 취소로 되돌릴 수 있습니다.`};
+}
+
 /** Show text {en, ko} in element: English in the page, Korean through the language switch. */
 export function cadText(element, text) {
   element.textContent = text.en;
