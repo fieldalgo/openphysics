@@ -255,6 +255,8 @@ class Magnetostatics3DResult:
     magnetic_coenergy: float | None = None   # nonlinear solves: int w*(H) dV (J)
     newton_history: tuple = ()               # nonlinear solves: (count, residual, update, fraction, energy)
     tangent: sp.csr_array | None = None      # nonlinear solves: the consistent tangent at the solution
+    residual: np.ndarray | None = None       # nonlinear solves: internal force - load at the solution
+    last_step: np.ndarray | None = None      # nonlinear solves: the Newton correction not applied at the stop
 
 
 def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.ndarray:
@@ -476,7 +478,8 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
             lin[tets] = False
             co = material.coenergy(st) + 0.5 * float(np.sum(vol[lin] * nu[lin] * np.sum(B[lin] ** 2, axis=1)))
             return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K0, energy, float(b @ a), compat,
-                                          magnetic_coenergy=co, newton_history=tuple(history), tangent=T)
+                                          magnetic_coenergy=co, newton_history=tuple(history), tangent=T,
+                                          residual=residual, last_step=step)
         slope = float(residual @ step)
         fraction = 1.0
         for _ in range(_HALVINGS):
