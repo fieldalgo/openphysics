@@ -172,6 +172,11 @@ applies to the whole face, including its covered part.
 - in each `face_table` entry, `exposed_area_mm2` when part of the face lies in a contact area (absent:
   the whole face is exposed; 0: the face is covered).
 
+If the worker cannot compute the contact of a touching pair, the ordinary reply lists that pair with
+`"area_mm2": null` and `"faces": []`. Whether the faces of those two bodies are covered is then unknown,
+so a reader does not take a face of theirs without `exposed_area_mm2` as wholly exposed. `--plc` refuses
+such a pair with `contact` (section 8).
+
 Protocol 5 is protocol 4 plus these keys. Studio lists the touching pairs from `contacts` together with
 the `interfaces` entries, offers a state only for a listed pair, marks covered and partly covered faces,
 and refuses in its own words to apply a thermal condition to a covered face. Studio need not draw the
