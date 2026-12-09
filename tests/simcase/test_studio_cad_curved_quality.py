@@ -59,7 +59,9 @@ def test_curved_meshes_have_no_slivers(native, model, h, tol):
         pytest.skip("this worker does not sample curved faces yet (B4-3)")
     if (model, tol) in SLIVERED:
         assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_MESH_QUALITY", "sliver"), reply
-        assert 0 < reply["params"]["min_ratio"] < cad_mesh.SLIVER_RATIO
+        # below the floor; not necessarily > 0 in floating point: an exactly positive tetrahedron (the
+        # orientation check is exact) can have a float volume that rounds to 0 or below
+        assert reply["params"]["min_ratio"] < cad_mesh.SLIVER_RATIO
         return
     assert reply["ok"], reply
     mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
