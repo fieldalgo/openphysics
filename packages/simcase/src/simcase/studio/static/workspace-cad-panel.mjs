@@ -15,10 +15,13 @@ import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
+import {mountPhysicsPanels} from './workspace-cad-materials.mjs';
 
 /** The panel of a CAD document. ops: the feature tree's document operations (track A's
- * workspace-cad-features.mjs); without them the version 5 tree is read-only. */
-export function createCadPanel({ops=null}={}){
+ * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
+ * operations on materials, body settings, interfaces and conditions (track A's
+ * workspace-cad-physics.mjs); without them the physics panels are read-only. */
+export function createCadPanel({ops=null,physics=null}={}){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
  // version 5: the sketch shown in the sketcher (with its tool state) and a pending pick of a face to sketch on
@@ -26,7 +29,9 @@ export function createCadPanel({ops=null}={}){
  let facePick=null,pickNote=null,knownSketches=null;
  const controls={onPick:i=>facePick?facePick.pick(i):editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
  const selection={face:null,faces:[],camera:'iso'};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ // version 6: the bodies selected for settings, and the notice of the last physics edit with its document
+ const physicsState={bodies:new Set()};let physicsNotice=null;
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
@@ -214,7 +219,13 @@ export function createCadPanel({ops=null}={}){
    }
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking);
+  if(doc.version>=6&&reply){
+   // the notice of a physics edit shows while its document is the current one
+   const shownNotice=physicsNotice&&JSON.stringify(physicsNotice.doc)===JSON.stringify(doc)?physicsNotice.notice:null;
+   mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),
+    notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection});
+  }
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings);
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,doc):null;
