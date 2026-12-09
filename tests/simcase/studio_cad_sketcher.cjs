@@ -13,7 +13,9 @@ test.before(async()=>{
  ({TREE_OPERATIONS:STUB}=await import('./studio_cad_tree_stub.mjs'));
 });
 
-const v5=(commands,extra={})=>({format:'openphysics-cad',version:5,name:'Part',unit:'mm',next_id:10,workplanes:[],commands,conditions:[],...extra});
+/** A document of the current version (6 since stage 4; the stage 3 sketcher rules apply unchanged). */
+const doc6=(commands,extra={})=>({format:'openphysics-cad',version:6,name:'Part',unit:'mm',next_id:10,workplanes:[],commands,
+ materials:[],bodies:[],interfaces:[],conditions:[],...extra});
 const sketch=(id,plane,more={})=>({op:'sketch',id,plane,points:[],lines:[],arcs:[],circles:[],constraints:[],...more});
 /** The 40 × 20 rectangle of the contract's example, anchored at the origin. */
 const rectangle=(id='sketch1',plane='XY',[w,h]=[40,20])=>sketch(id,plane,{
@@ -23,15 +25,15 @@ const rectangle=(id='sketch1',plane='XY',[w,h]=[40,20])=>sketch(id,plane,{
   {id:'align-top',kind:'horizontal',line:'top'},{id:'align-left',kind:'vertical',line:'left'},
   {id:'width',kind:'length',line:'bottom',value:w},{id:'height',kind:'length',line:'right',value:h}]});
 const extrude=(id,sk,body,depth,more={})=>({op:'extrude',id,sketch:sk,body,operation:'new',depth,flip:false,...more});
-const plate=()=>v5([rectangle(),extrude('extrude2','sketch1','body3',6)],{next_id:4});
-const cylinder=()=>v5([sketch('sketch1','XY',{points:[{id:'centre',xy:[0,0]}],circles:[{id:'rim',center:'centre',r:5}],
+const plate=()=>doc6([rectangle(),extrude('extrude2','sketch1','body3',6)],{next_id:4});
+const cylinder=()=>doc6([sketch('sketch1','XY',{points:[{id:'centre',xy:[0,0]}],circles:[{id:'rim',center:'centre',r:5}],
  constraints:[{id:'origin',kind:'origin',point:'centre'},{id:'dia',kind:'diameter',curve:'rim',value:10}]}),extrude('extrude2','sketch1','body3',10)],{next_id:4});
 const text=doc=>JSON.stringify(doc);
 
 // ---- sketcher -------------------------------------------------------------------------------------
 
 test('every snap writes its explicit constraint in the same edit; a grid snap writes coordinates only (G10)',()=>{
- const blank=v5([sketch('sketch1','XY')],{next_id:2}),before=text(blank);
+ const blank=doc6([sketch('sketch1','XY')],{next_id:2}),before=text(blank);
  const grid={kind:'grid'};
  let doc=S.addLine(blank,'sketch1',{xy:[0,0],snap:grid},{xy:[20,0],snap:grid});
  assert.equal(text(blank),before,'the input document is unchanged');
@@ -58,7 +60,7 @@ test('every snap writes its explicit constraint in the same edit; a grid snap wr
 });
 
 test('circles, arcs, points, construction and deletion',()=>{
- let doc=v5([sketch('sketch1','XY')],{next_id:2});
+ let doc=doc6([sketch('sketch1','XY')],{next_id:2});
  doc=S.addCircle(doc,'sketch1',{xy:[5,5],snap:{kind:'grid'}},2);
  assert.deepEqual(doc.commands[0].circles,[{id:'circle3',center:'p2',r:2}]);
  doc=S.addArc(doc,'sketch1',{xy:[0,10]},{xy:[2,10]},{xy:[0,17]});
@@ -114,7 +116,7 @@ test('diagnostics are worded in English and Korean from the reported fields only
 });
 
 test('every new refusal code has both languages, built from code, params and path',()=>{
- const doc=v5([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','wp4'),{op:'hole',id:'hole7',sketch:'sketch5',body:'body3',diameter:8,depth:'through'}],
+ const doc=doc6([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','wp4'),{op:'hole',id:'hole7',sketch:'sketch5',body:'body3',diameter:8,depth:'through'}],
   {workplanes:[{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:0}]});
  const cases=[
   [{code:'CAD_PLANE_FACE',params:{face:'body3/extrude2/sketch1/side/rim'}},'body3/extrude2/sketch1/side/rim'],
@@ -175,7 +177,7 @@ test('plane frames follow section 4; start caps and revolve end caps are flagged
  assert.deepEqual([side.x,side.y,side.normal],['+X','+Z','−Y']);close(side.frame.origin,[0,0,0]);
  const right=P.planeFrame(on('body3/extrude2/sketch1/side/right'),'wp4',reply);close(right.origin,[40,0,0]);close(right.normal,[1,0,0]);
  // revolve end at 90 degrees about sketch y (the P7 fixture): x −Z, normal −X, y mirrored
- const sector=v5([sketch('sketch1','XY',{points:[{id:'a',xy:[10,0]},{id:'b',xy:[15,0]},{id:'c',xy:[15,8]},{id:'d',xy:[10,8]}],
+ const sector=doc6([sketch('sketch1','XY',{points:[{id:'a',xy:[10,0]},{id:'b',xy:[15,0]},{id:'c',xy:[15,8]},{id:'d',xy:[10,8]}],
   lines:[{id:'bottom',start:'a',end:'b'},{id:'outer',start:'b',end:'c'},{id:'top',start:'c',end:'d'},{id:'inner',start:'d',end:'a'}]}),
   {op:'revolve',id:'revolve2',sketch:'sketch1',body:'body3',operation:'new',axis:'y',angle:90,flip:false}],{workplanes:[{id:'wp4',on_face:'body3/revolve2/sketch1/end',offset:0}]});
  const cap=P.planeAxes(sector,'wp4');
@@ -185,7 +187,7 @@ test('plane frames follow section 4; start caps and revolve end caps are flagged
  const startCap=structuredClone(sector);startCap.workplanes[0].on_face='body3/revolve2/sketch1/start';
  assert.deepEqual([P.planeAxes(startCap,'wp4').normal,P.planeAxes(startCap,'wp4').mirroredFrom],['+Z',null]);
  // an explicit plane with normal −Z (the P4 fixture): y toward −Y
- const down=v5([rectangle('sketch1','wp4')],{workplanes:[{id:'wp4',origin:[0,0,7.5],x_axis:[1,0,0],normal:[0,0,-1]}]});
+ const down=doc6([rectangle('sketch1','wp4')],{workplanes:[{id:'wp4',origin:[0,0,7.5],x_axis:[1,0,0],normal:[0,0,-1]}]});
  assert.deepEqual(P.planeAxes(down,'wp4').y,'−Y');
 });
 
@@ -194,7 +196,7 @@ test('faces that cannot host a sketch are named before anything is written',()=>
  assert.equal(P.faceHostRefusal(doc,{reference:'body3/extrude2/sketch1/end',surface:'plane'}),null);
  assert.deepEqual(P.faceHostRefusal(doc,{reference:'body3/extrude2/sketch1/side/rim',surface:'cylinder'}),{code:'CAD_PLANE_FACE',params:{face:'body3/extrude2/sketch1/side/rim'}});
  assert.deepEqual(P.faceHostRefusal(doc,{reference:null,surface:'plane'}),{code:'CAD_REF_UNRESOLVED',params:{}});
- const holed=v5([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','XY',{points:[{id:'p6',xy:[20,10]}]}),
+ const holed=doc6([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','XY',{points:[{id:'p6',xy:[20,10]}]}),
   {op:'hole',id:'hole7',sketch:'sketch5',body:'body3',diameter:8,depth:3}]);
  assert.equal(P.faceHostRefusal(holed,{reference:'body3/hole7/sketch5/floor/p6',surface:'plane'}),null);
  assert.equal(P.faceHostRefusal(holed,{reference:'body3/hole7/sketch5/wall/p6',surface:'plane'}).code,'CAD_PLANE_FACE');
@@ -205,7 +207,7 @@ test('faces that cannot host a sketch are named before anything is written',()=>
 // ---- the feature tree -------------------------------------------------------------------------------
 
 test('the tree lists commands in order with each sketch under its feature',()=>{
- const doc=v5([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','wp4',{points:[{id:'p6',xy:[20,10]}]}),
+ const doc=doc6([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','wp4',{points:[{id:'p6',xy:[20,10]}]}),
   {op:'hole',id:'hole7',sketch:'sketch5',body:'body3',diameter:8,depth:'through'},sketch('sketch8','XY')],
   {workplanes:[{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:2}]});
  assert.deepEqual(T.featureTree(doc).map(r=>[r.kind,r.command.id,r.sketch?.id??null]),
@@ -243,7 +245,7 @@ test('an end cap drag edits only its extrusion depth (D1, D2)',()=>{
  assert.deepEqual(edit.value,expected,'only extrude2.depth changes, 10 → 15');
  assert.equal(drag(doc,'body3/extrude2/sketch1/end',0.04).value,null,'a drag under 0.05 mm records nothing');
  // the pocket floor is the end cap of a flipped cut: the drag pulls along −Z
- const pocket=v5([rectangle(),extrude('extrude2','sketch1','body3',10),rectangle('sketch5','wp4',[10,6]),extrude('extrude6','sketch5','body3',4,{operation:'cut',flip:true})],
+ const pocket=doc6([rectangle(),extrude('extrude2','sketch1','body3',10),rectangle('sketch5','wp4',[10,6]),extrude('extrude6','sketch5','body3',4,{operation:'cut',flip:true})],
   {workplanes:[{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:0}]});
  const pull=D.cadPull5({document:pocket,reply:{},word:en=>en},{id:0,names:['body3/extrude6/sketch5/end']});
  assert.deepEqual(pull.normal,[0,0,-1]);
@@ -265,11 +267,11 @@ test('a rectangle side drag edits the one length that sets it (D3), on solved po
 });
 
 test('other faces are not draggable, and the refusal names the dimension to edit (D4)',()=>{
- const slot=v5([sketch('sketch1','XY',{points:[{id:'c1',xy:[0,0]},{id:'c2',xy:[20,0]},{id:'p1',xy:[0,-5]},{id:'p2',xy:[20,-5]},{id:'p3',xy:[20,5]},{id:'p4',xy:[0,5]}],
+ const slot=doc6([sketch('sketch1','XY',{points:[{id:'c1',xy:[0,0]},{id:'c2',xy:[20,0]},{id:'p1',xy:[0,-5]},{id:'p2',xy:[20,-5]},{id:'p3',xy:[20,5]},{id:'p4',xy:[0,5]}],
   lines:[{id:'bottom',start:'p1',end:'p2'},{id:'top',start:'p3',end:'p4'}],arcs:[{id:'arc-right',center:'c2',start:'p2',end:'p3'},{id:'arc-left',center:'c1',start:'p4',end:'p1'}],
   constraints:[{id:'same-radius',kind:'equal',curves:['arc-right','arc-left']},{id:'radius',kind:'radius',curve:'arc-left',value:5}]}),extrude('extrude2','sketch1','body3',4)]);
- const holed=v5([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','XY',{points:[{id:'p6',xy:[20,10]}]}),{op:'hole',id:'hole7',sketch:'sketch5',body:'body3',diameter:8,depth:'through'}]);
- const sector=v5([rectangle(),{op:'revolve',id:'revolve2',sketch:'sketch1',body:'body3',operation:'new',axis:'y',angle:90,flip:false}]);
+ const holed=doc6([rectangle(),extrude('extrude2','sketch1','body3',6),sketch('sketch5','XY',{points:[{id:'p6',xy:[20,10]}]}),{op:'hole',id:'hole7',sketch:'sketch5',body:'body3',diameter:8,depth:'through'}]);
+ const sector=doc6([rectangle(),{op:'revolve',id:'revolve2',sketch:'sketch1',body:'body3',operation:'new',axis:'y',angle:90,flip:false}]);
  for(const [doc,face,names] of [[cylinder(),'body3/extrude2/sketch1/start','extrude2 depth'],[cylinder(),'body3/extrude2/sketch1/side/rim','sketch1 dia'],
    [holed,'body3/hole7/sketch5/wall/p6','hole7 diameter'],[sector,'body3/revolve2/sketch1/end','revolve2 angle'],
    [slot,'body3/extrude2/sketch1/side/arc-left','sketch1 radius'],[slot,'body3/extrude2/sketch1/side/arc-right','sketch1 radius'],

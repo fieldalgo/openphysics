@@ -37,9 +37,14 @@ function reference(doc,label){
  return prefix+'side/'+split.children[Number(half)];
 }
 
+/** A version 1 record embeds the version 5 document it was made from (cad_document_v6.md section
+ * 11): since stage 4 that is the current document without its empty version 6 lists. */
+function savedV5({materials,bodies,interfaces,...doc}){
+ assert.ok(!materials.length&&!bodies.length&&!interfaces.length);return {...doc,version:5};
+}
 function heatRuns(doc,depths){
  const start=reference(doc,'start'),end=reference(doc,'end');
- return depths.map(L=>({result:'cad-steady-heat-v1',run:'run-'+L,mesh_key:'a'.repeat(64),document:D.editCad(doc,[],L),
+ return depths.map(L=>({result:'cad-steady-heat-v1',run:'run-'+L,mesh_key:'a'.repeat(64),document:savedV5(D.editCad(doc,[],L)),
   settings:{h_mm:2,conductivity:10},mesh:{nodes:8,tetrahedra:6},maps:'not kept',
   values:{centre_k:310,centre_mm:[10,5,L/2],minimum_k:300,maximum_k:320,balance_w:0,outward_w:{[start]:40/L,[end]:-40/L}}}));
 }
