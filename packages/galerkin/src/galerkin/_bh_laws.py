@@ -8,7 +8,12 @@ evaluation (Froehlich's initial reluctivity, the table's last point) comes in as
 law evaluates exactly as the curve's own methods did. ``BHLaw`` bundles one curve's evaluations:
 h(B) = H (A/m), dh(B) = dH/dB, w(B) = int_0^B H dB' (J/m^3), coenergy(B, H) = int_0^H B dH' (J/m^3)
 and nu0() = dH/dB at 0. Moved unchanged from galerkin.magnetostatics.
+
+A curve registers its law when it is built (and again when it is copied or unpickled), keyed by the
+curve object itself, so the 2D and 3D solves take the law through ``material_law`` and read no
+private member of a curve.
 """
+import weakref
 from functools import partial
 from typing import Callable, NamedTuple
 
@@ -22,6 +27,20 @@ class BHLaw(NamedTuple):
     w: Callable
     coenergy: Callable
     nu0: Callable
+
+
+_LAWS = weakref.WeakKeyDictionary()
+
+
+def register(curve, law):
+    """Record the law a curve fixed when it was built."""
+    _LAWS[curve] = law
+
+
+def material_law(curve):
+    """The law a curve registered when it was built, bound to the curve's current public attributes
+    (as its own methods read them)."""
+    return _LAWS[curve].bind_to(curve)
 
 
 class FrohlichLaw:
@@ -67,6 +86,9 @@ class FrohlichLaw:
         nu0 = 1.0/(mu_0*initial_relative_permeability)
         return BHLaw(self.h, self.dh, self.w, self.coenergy, lambda: nu0)
 
+    def bind_to(self, curve):
+        return self.bind(curve.initial_relative_permeability)
+
 
 class TableLaw:
     """H(B) the PCHIP interpolant of the table the curve was built from, continued beyond the
@@ -101,3 +123,6 @@ class TableLaw:
         def coenergy(B, H):
             return np.asarray(H)*np.asarray(B) - w(B)     # the Legendre transform (no independent form)
         return BHLaw(partial(self.h, top=top, end=end), partial(self.dh, top=top), w, coenergy, self.nu0)
+
+    def bind_to(self, curve):
+        return self.bind(curve.magnetic_flux_density, curve.magnetic_field)
