@@ -21,7 +21,7 @@ export function createCadMeshControls(){
   // version 6 (cad_document_v6.md section 8): an optional chord tolerance for curved faces and edges
   const v6=doc.version>=6,tolLabel=document.createElement('label'),tol=document.createElement('input');
   if(v6){
-   tolLabel.textContent=word('Curve tolerance (mm, optional) ','곡면 허용 오차 (mm, 선택) ');
+   tolLabel.textContent=word('Curve tolerance (mm, optional) ','곡선 허용오차 (mm, 선택) ');
    tol.type='number';tol.step='any';tol.name='curve-tolerance-mm';tol.value=tolerance;tolLabel.append(tol);
    tol.oninput=()=>{tolerance=tol.value;if(result||busy||error){clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('[name=curve-tolerance-mm]')?.focus();}};
   }
@@ -42,7 +42,7 @@ export function createCadMeshControls(){
    const h=input.valueAsNumber;
    if(!(h>0)){status.textContent=word('Enter a positive size.','양수 크기를 입력하세요.');return;}
    const t=v6&&tol.value!==''?tol.valueAsNumber:null;
-   if(t!==null&&!(t>0&&t<=h)){status.textContent=word('The curve tolerance must be positive and at most the target size.','곡면 허용 오차는 양수이고 목표 요소 크기 이하여야 합니다.');return;}
+   if(t!==null&&!(t>0&&t<=h)){status.textContent=word('Provide a curve tolerance in mm that is positive and at most the target size.','곡선 허용오차(mm)는 0보다 크고 목표 요소 크기 이하인 값으로 입력하세요.');return;}
    const ticket=++generation;busy=true;error='';ctx.render();
    try{
     const response=await ctx.request('/api/model3d/cad/mesh',{doc,h_mm:h,...(t===null?{}:{curve_tolerance_mm:t})});
@@ -70,9 +70,12 @@ export function createCadMeshControls(){
  return {documentChanged,render,reset,sizeMm:()=>Number(size),settings};
 }
 
-/** A refusal reply {code, params, refused} as an Error worded in the page language: for a version 6
- * document from the code and params when Studio knows the code, else the reply's own sentence. */
+// the stage 4 codes and params (cad_document_v6.md section 10), which a version 5 document can meet too
+const V6_CODES=new Set(['CAD_MESH_QUALITY','CAD_CONDITION_INTERFACE','CAD_CONDITION_CONFLICT','CAD_MATERIAL_MISSING']);
+/** A refusal reply {code, params, refused} as an Error worded in the page language: from the code and
+ * params for a version 6 document or a stage 4 code, else the reply's own sentence. */
 export function refusalError(reply,doc,fallback,word){
- const t=doc?.version>=6&&reply.code?cadRefusal({code:reply.code,params:reply.params,path:reply.path},doc):null;
+ const byCode=reply.code&&(doc?.version>=6||V6_CODES.has(reply.code));
+ const t=byCode?cadRefusal({code:reply.code,params:reply.params,path:reply.path},doc):null;
  const e=new Error(t?word(t.en,t.ko):(reply.refused||fallback));e.code=reply.code;return e;
 }
