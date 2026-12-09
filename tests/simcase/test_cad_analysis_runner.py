@@ -273,7 +273,7 @@ def check_mesh(run, step):
     if not planar(m):
         log_min_ratio(f"mesh {expect['geometry']}", mesh["nodes_m"], mesh["tetrahedra"], step["h_mm"], run.doc)
     if expect.get("inscribed"):
-        check_inscribed(m, bodies, area, volume, want, nodes_split, triangles)
+        check_inscribed(m, bodies, area, volume, want)
     if "regions" in expect:
         assert bodies == expect["regions"], bodies
     if "contacts" in expect:
@@ -313,39 +313,22 @@ def log_min_ratio(what, nodes_m, tets, h_mm, doc):
     return ratio
 
 
-def check_inscribed(m, bodies, area, volume, want, nodes, triangles):
-    """Q1's inscribed sampling (tolerances.inscribed): a curved face's mesh area is at most its CAD
-    area; a body whose curved faces are all convex has at most its CAD volume, one whose curved faces
-    all bound a hole at least; a planar face whose curved edges all border convex faces of its body has
-    at most its CAD area, all hole faces at least. A curved face is convex when its outward normals point
-    away from its axis or centre (the CAD centroid of a full turn lies on it). Mixed: no direction."""
+def check_inscribed(m, bodies, area, volume, want):
+    """Q1's inscribed sampling, signed only where the corpus's measures write a sign
+    (tolerances.inscribed): inscribed_volume_sign on the body, inscribed_area_sign on a planar face,
+    'le' at most the CAD value and 'ge' at least; no sign without the field. A curved face's area has
+    no sign (Schwarz's lantern): its chord bound alone holds it."""
     rounding = 1e-12
-    convex = {}
+    holds = {"le": lambda got, exact: got <= exact * (1 + rounding), "ge": lambda got, exact: got >= exact * (1 - rounding)}
+    if "inscribed_volume_sign" in m:
+        assert "bodies" not in m and len(bodies) == 1, "a volume sign on a measure of several bodies"
+        sign = m["inscribed_volume_sign"]
+        assert holds[sign](volume[bodies[0]], want[bodies[0]]), (bodies[0], sign, volume[bodies[0]], want[bodies[0]])
     for label, f in m["faces"].items():
-        if f["surface"] == "plane":
-            continue
-        assert area[label] <= value(f["area_mm2"]) * (1 + rounding), (label, area[label], f["area_mm2"])
-        p = nodes[triangles(label)]
-        normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-        away = np.einsum("ij,ij->i", normal, p.mean(axis=1) - np.array([value(c) for c in f["centroid_mm"]]))
-        assert np.all(away > 0) or np.all(away < 0), f"{label}: neither convex nor a hole throughout"
-        convex[label] = bool(away[0] > 0)
-
-    def direction(kinds):
-        return "below" if kinds == {True} else "above" if kinds == {False} else None
-
-    def holds(got, exact, way):
-        return way is None or (got <= exact * (1 + rounding) if way == "below" else got >= exact * (1 - rounding))
-    for b in bodies:
-        way = direction({c for label, c in convex.items() if label.split("/")[0] == b})
-        assert holds(volume[b], want[b], way), (b, way, volume[b], want[b])
-    for label, f in m["faces"].items():
-        if f["surface"] == "plane" and f.get("curved_edge_radii_mm"):
-            body = label.split("/")[0]
-            kinds = {convex[other] for other, g in m["faces"].items() if other in convex and other.split("/")[0] == body
-                     and g.get("radius_mm") in f["curved_edge_radii_mm"]}
-            assert kinds, f"{label}: no curved face of its body has the radius of its curved edges"
-            assert holds(area[label], value(f["area_mm2"]), direction(kinds)), (label, area[label], f["area_mm2"])
+        if "inscribed_area_sign" in f:
+            assert f["surface"] == "plane", label
+            sign = f["inscribed_area_sign"]
+            assert holds[sign](area[label], value(f["area_mm2"])), (label, sign, area[label], f["area_mm2"])
 
 
 # ---- heat steps --------------------------------------------------------------------------------
