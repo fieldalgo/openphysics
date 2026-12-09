@@ -5,9 +5,10 @@
 //   python -m simcase.studio --no-browser --port 8765 &   (OPENPHYSICS_CAD_WORKER set)
 //   node tools/studio_browser/cad_browser.mjs http://127.0.0.1:8765 out-dir
 // A local check, not wired into CI: it needs Playwright with a Chromium it can launch and the CAD worker.
-// K  keyboard only, on the Dimensioned sketch card: select a side in the face list, type a fixed
-//    temperature and apply it, then Undo and Redo, with no pointer or mouse event (0 allowed);
-//    one history entry per action.
+// K  keyboard only, on the Dimensioned sketch card (read as version 6): select a side in the face list,
+//    Tab to the temperature of the Conditions on selected faces section (kind fixed temperature),
+//    type it and apply it, then Undo and Redo, with no pointer or mouse event (0 allowed); one
+//    history entry per action.
 // C  the 3D canvas: drawn (more than 8 colours), arrow keys rotate it (the image changes and View
 //    direction reads Rotated view), a click on the solid selects that face in the face list.
 // S  the version 5 sketcher mounted in the Studio page with a version 5 document: a line drawn with
@@ -67,7 +68,7 @@ try {
   const reached = await tabTo(f => document.activeElement?.dataset?.face === f, face);
   await page.keyboard.press('Enter');
   const pressed = await page.evaluate(f => document.querySelector(`[data-face="${f}"]`)?.getAttribute('aria-pressed'), face);
-  const toInput = await tabTo(() => document.activeElement?.name === 'face-temperature', null, 40);
+  const toInput = await tabTo(() => document.activeElement?.closest?.('#cad-condition-form') && document.activeElement.dataset.field === 'kelvin', null, 120);
   await page.keyboard.type('320');
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-condition]', {timeout: 20000});
