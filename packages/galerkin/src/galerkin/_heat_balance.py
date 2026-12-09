@@ -14,18 +14,26 @@ purely relative tolerance then refuses exact solutions. The accepted imbalance i
 The relative tolerance is unchanged; the second term bounds the rounding of the sum itself (the thermal-contact
 balances already add 32 eps * sum(nodal scale), unchanged). Measured on a 3D rod (500 to 8000 cells), the exact
 discrete solution's imbalance is 0.10 to 0.20 of eps * sum(nodal scale).
+
+The floor counts at most 1e-6 of the throughput (FLOOR_CAP). A floor larger than that means the rates themselves are
+dominated by rounding, so the balance certifies nothing: a conductivity of 1e300 or 1e-300 W/(m K) gives nodal scales
+of about 1e14 against a throughput of 1e-3 to 1 and a floor 28 to 124 times the throughput, and an imbalance equal to
+the throughput was accepted. The cap leaves every measured legitimate floor unchanged (the largest, a 3D P2 rod of
+4000 cells, is 3.6e-8 of its throughput); 1e-6 is also the level at which simcase refuses a run's relative
+conservation residual.
 """
 import numpy as np
 
-__all__ = ["BALANCE_TOLERANCE", "ROUNDING_FACTOR", "FloorOnlyAcceptance", "balance_accepted", "balance_decision"]
+__all__ = ["BALANCE_TOLERANCE", "ROUNDING_FACTOR", "FLOOR_CAP", "FloorOnlyAcceptance", "balance_accepted", "balance_decision"]
 
 BALANCE_TOLERANCE = 1e-10
 ROUNDING_FACTOR = 4
+FLOOR_CAP = 1e-6
 
 
 def balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance=BALANCE_TOLERANCE) -> bool:
-    """Whether |imbalance| <= tolerance * throughput + 4 eps * nodal_scale_sum (False for a non-finite input;
-    ``tolerance`` 1e-10 unless a solve passes its own).
+    """Whether |imbalance| <= tolerance * throughput + min(4 eps * nodal_scale_sum, 1e-6 * throughput) (False for a
+    non-finite input; ``tolerance`` 1e-10 unless a solve passes its own).
 
     ``throughput`` is the sum of the absolute rates (floored at the smallest normal double, as the solves did);
     ``nodal_scale_sum`` the sum over the same nodes of each node's residual scale.
@@ -34,8 +42,8 @@ def balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance=BALANCE_T
     if not all(np.isfinite(v) for v in values):
         return False
     imbalance, throughput, nodal_scale_sum = values
-    limit = (tolerance * max(throughput, np.finfo(float).tiny)
-             + ROUNDING_FACTOR * np.finfo(float).eps * nodal_scale_sum)
+    scale = max(throughput, np.finfo(float).tiny)
+    limit = tolerance * scale + min(ROUNDING_FACTOR * np.finfo(float).eps * nodal_scale_sum, FLOOR_CAP * scale)
     return bool(abs(imbalance) <= limit)
 
 
