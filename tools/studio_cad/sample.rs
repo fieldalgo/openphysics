@@ -1,0 +1,826 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+//! PLC version 2 (CAD document version 6, section 8): every body's boundary as facets, with curved
+//! edges and faces sampled on their exact geometry.
+//!
+//! Each body is first imprinted with every body it touches, so that its faces are cut at each
+//! contact outline. The kernel's tessellation of the cut body gives the first samples: edge
+//! polylines whose points lie on the exact edges, and, on each face that is not planar, triangles
+//! whose vertices lie on the exact surface and whose boundary runs along those polylines. The
+//! samples are then refined. A segment of a curved edge, or a side of a triangle of a curved face,
+//! that is longer than the size at its midpoint, or whose chord deviates more than the curve
+//! tolerance, is split at its midpoint projected onto the exact edge or surface; every polyline and
+//! triangle that uses it is split with it, so the faces that share an edge keep the same samples.
+//! Edges of different bodies that coincide are given each other's samples, so they are one sampled
+//! edge. A planar face becomes one facet with all its loops; a curved face its triangles, locked.
+use super::{Error, Meeting, Pool, dot, face_points, tag};
+use kernel::api::record::Vec3;
+use serde_json::{Value, json};
+use solidcraft_kernel as kernel;
+use std::collections::HashMap;
+
+/// Most triangles on curved faces (all bodies together) before sampling is refused as `surface`:
+/// a closed boundary of this many triangles already bounds about as many tetrahedra as Studio's
+/// element limit allows.
+const MAX_TRIANGLES: usize = 300_000;
+
+/// The run's sizes (contract section 8): `h` and the curve tolerance.
+#[derive(Clone, Copy, Debug)]
+pub struct Sizing {
+    pub h: f64,
+    pub tolerance: Option<f64>,
+}
+
+impl Sizing {
+    /// The target element size at `x` (mm). `mesh_size` conditions of version 6 documents are
+    /// not read by this worker yet, so the size is `h` everywhere.
+    fn at(&self, _x: Vec3) -> f64 {
+        self.h
+    }
+}
+
+fn len(a: Vec3) -> f64 {
+    dot(a, a).sqrt()
+}
+fn unit(a: Vec3) -> Option<Vec3> {
+    let l = len(a);
+    (l > 0. && l.is_finite()).then(|| a / l)
+}
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+fn mid(a: Vec3, b: Vec3) -> Vec3 {
+    (a + b) * 0.5
+}
+
+/// The exact surface of a curved face, to project points onto and read normals from.
+#[derive(Clone, Copy, Debug)]
+enum Surf {
+    Cylinder { origin: Vec3, axis: Vec3, radius: f64 },
+    Cone { apex: Vec3, axis: Vec3, half_angle: f64 },
+    Sphere { center: Vec3, radius: f64 },
+    Torus { center: Vec3, axis: Vec3, major: f64, minor: f64 },
+    /// Any other surface: the kernel's closest point on face `face` of cut body `body`.
+    Other { body: usize, face: usize },
+}
+
+impl Surf {
+    fn of(cut: &kernel::Body, body: usize, face: usize) -> Option<Surf> {
+        use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+        Some(match kernel::face_surface_kind(cut, face) {
+            K::Analytic(S::Plane { .. }) => return None,
+            K::Analytic(S::Cylinder { origin, axis, radius }) => Surf::Cylinder { origin, axis: axis.vec(), radius },
+            K::Analytic(S::Cone { apex, axis, half_angle }) => Surf::Cone { apex, axis: axis.vec(), half_angle },
+            K::Analytic(S::Sphere { center, radius }) => Surf::Sphere { center, radius },
+            K::Analytic(S::Torus { center, axis, major, minor }) => Surf::Torus { center, axis: axis.vec(), major, minor },
+            _ => Surf::Other { body, face },
+        })
+    }
+
+    /// The closest point of the surface to `p`, and the surface's unit normal there (for the
+    /// analytic kinds the normal of the surface's own sense, for others the outward normal).
+    fn project(&self, cuts: &[kernel::Body], p: Vec3) -> Option<(Vec3, Vec3)> {
+        match *self {
+            Surf::Cylinder { origin, axis, radius } => {
+                let w = p - origin;
+                let along = axis * dot(w, axis);
+                let n = unit(w - along)?;
+                Some((origin + along + n * radius, n))
+            }
+            Surf::Sphere { center, radius } => {
+                let n = unit(p - center)?;
+                Some((center + n * radius, n))
+            }
+            Surf::Cone { apex, axis, half_angle } => {
+                let w = p - apex;
+                let r = unit(w - axis * dot(w, axis))?;
+                let g = axis * half_angle.cos() + r * half_angle.sin();
+                let n = r * half_angle.cos() - axis * half_angle.sin();
+                Some((apex + g * dot(w, g).max(0.), n))
+            }
+            Surf::Torus { center, axis, major, minor } => {
+                let w = p - center;
+                let r = unit(w - axis * dot(w, axis))?;
+                let ring = center + r * major;
+                let n = unit(p - ring)?;
+                Some((ring + n * minor, n))
+            }
+            Surf::Other { body, face } => {
+                let cut = &cuts[body];
+                let c = cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??;
+                let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
+                let n = cut.face_normal_at(face, q).ok()??;
+                Some((q, n))
+            }
+        }
+    }
+
+    /// The largest distance from the chord `a`–`b` (both on the surface) to the surface: at the
+    /// midpoint for a cylinder or sphere, where it is largest; by a search along the chord for a
+    /// cone or torus; at the midpoint for other surfaces.
+    fn sagitta(&self, cuts: &[kernel::Body], a: Vec3, b: Vec3) -> Option<f64> {
+        let at = |t: f64| -> Option<f64> {
+            let x = a + (b - a) * t;
+            Some(len(self.project(cuts, x)?.0 - x))
+        };
+        match self {
+            Surf::Cylinder { .. } | Surf::Sphere { .. } | Surf::Other { .. } => at(0.5),
+            Surf::Cone { .. } | Surf::Torus { .. } => {
+                // The best of eight points, then a golden-section search around it.
+                let mut best = (0.5, at(0.5)?);
+                for k in 1..8 {
+                    let t = k as f64 / 8.;
+                    let d = at(t)?;
+                    if d > best.1 {
+                        best = (t, d);
+                    }
+                }
+                let (mut lo, mut hi) = ((best.0 - 0.125).max(0.), (best.0 + 0.125).min(1.));
+                let g = 0.5 * (5f64.sqrt() - 1.);
+                let (mut x1, mut x2) = (hi - g * (hi - lo), lo + g * (hi - lo));
+                let (mut f1, mut f2) = (at(x1)?, at(x2)?);
+                for _ in 0..40 {
+                    if f1 < f2 {
+                        lo = x1;
+                        x1 = x2;
+                        f1 = f2;
+                        x2 = lo + g * (hi - lo);
+                        f2 = at(x2)?;
+                    } else {
+                        hi = x2;
+                        x2 = x1;
+                        f2 = f1;
+                        x1 = hi - g * (hi - lo);
+                        f1 = at(x1)?;
+                    }
+                }
+                Some(best.1.max(f1).max(f2))
+            }
+        }
+    }
+}
+
+/// The exact curve of an edge, to project points onto.
+#[derive(Clone, Copy, Debug)]
+enum Curve {
+    Line { point: Vec3, along: Vec3 },
+    Circle { center: Vec3, axis: Vec3, radius: f64 },
+    /// Any other curve: the kernel's closest point on edge `edge` of cut body `body`.
+    Other { body: usize, edge: usize },
+}
+
+impl Curve {
+    fn project(&self, cuts: &[kernel::Body], p: Vec3) -> Option<Vec3> {
+        match *self {
+            Curve::Line { point, along } => Some(point + along * dot(p - point, along)),
+            Curve::Circle { center, axis, radius } => {
+                let w = p - center;
+                Some(center + unit(w - axis * dot(w, axis))? * radius)
+            }
+            Curve::Other { body, edge } => {
+                let c = cuts[body].closest_to_point(&[], &[edge], [p.x, p.y, p.z]).ok()??;
+                Some(Vec3::new(c.to[0], c.to[1], c.to[2]))
+            }
+        }
+    }
+}
+
+/// A face piece of a cut body: what it becomes in the PLC.
+struct Piece {
+    /// Its tag: the face's reference or `?<body>/<n>`, or `~<a>|<b>` in a contact area.
+    tag: String,
+    /// The body's position and the face of the original body it is part of (for refusals).
+    face: (usize, usize),
+    /// Its surface when it is not planar.
+    surf: Option<Surf>,
+    /// +1 when the surface's own normal points out of the body, -1 when the reverse.
+    sense: f64,
+    /// Whether the piece is kept (a contact piece is kept once, on the body that comes first).
+    kept: bool,
+    /// For a planar piece whose plane is normal to a coordinate axis: that axis and the plane's
+    /// coordinate on it.
+    level: Option<(usize, f64)>,
+}
+
+/// The axis and coordinate of face `face`'s plane when it is normal to a coordinate axis.
+fn level(cut: &kernel::Body, face: usize) -> Option<(usize, f64)> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let K::Analytic(S::Plane { normal, point }) = kernel::face_surface_kind(cut, face) else { return None };
+    let (n, p) = (normal.vec(), point);
+    let (n, p) = ([n.x, n.y, n.z], [p.x, p.y, p.z]);
+    let axis = (0..3).find(|&k| n[k].abs() > 1. - 1e-12)?;
+    (0..3).all(|k| k == axis || n[k].abs() < 1e-12).then_some((axis, p[axis]))
+}
+
+/// What stops a PLC from being built: the face (body position, face of the original body) the
+/// worker cannot sample (contract section 8, `surface`).
+pub struct Unsampled(pub usize, pub usize);
+
+struct Sampler {
+    pool: Pool,
+    cuts: Vec<kernel::Body>,
+    sizing: Sizing,
+    /// Edge polylines (vertices along the edge), their curves and the face they bound (for refusals).
+    lines: Vec<Vec<u32>>,
+    curves: Vec<Curve>,
+    curved_line: Vec<bool>,
+    line_body: Vec<usize>,
+    line_face: Vec<(usize, usize)>,
+    /// Triangles of curved pieces, counter-clockwise seen from outside, and their piece.
+    tris: Vec<[u32; 3]>,
+    tri_piece: Vec<usize>,
+    alive: Vec<bool>,
+    pieces: Vec<Piece>,
+    /// Which polylines and triangles use each segment (vertex pair, lower first).
+    segs: HashMap<(u32, u32), Vec<usize>>,
+    sides: HashMap<(u32, u32), Vec<usize>>,
+}
+
+fn key(a: u32, b: u32) -> (u32, u32) {
+    if a < b { (a, b) } else { (b, a) }
+}
+
+impl Sampler {
+    fn p(&self, v: u32) -> Vec3 {
+        self.pool.points[v as usize]
+    }
+
+    fn add_tri(&mut self, t: [u32; 3], piece: usize) {
+        let i = self.tris.len();
+        self.tris.push(t);
+        self.tri_piece.push(piece);
+        self.alive.push(true);
+        for k in 0..3 {
+            self.sides.entry(key(t[k], t[(k + 1) % 3])).or_default().push(i);
+        }
+    }
+
+    fn drop_tri(&mut self, i: usize) {
+        self.alive[i] = false;
+        let t = self.tris[i];
+        for k in 0..3 {
+            if let Some(v) = self.sides.get_mut(&key(t[k], t[(k + 1) % 3])) {
+                v.retain(|&x| x != i);
+            }
+        }
+    }
+
+    /// Splits segment `a`–`b` at vertex `m` in every polyline and triangle that uses it.
+    fn split(&mut self, a: u32, b: u32, m: u32) {
+        let k = key(a, b);
+        for line in self.segs.remove(&k).unwrap_or_default() {
+            let l = &mut self.lines[line];
+            if let Some(at) = (0..l.len() - 1).find(|&i| key(l[i], l[i + 1]) == k) {
+                l.insert(at + 1, m);
+                self.segs.entry(key(a, m)).or_default().push(line);
+                self.segs.entry(key(m, b)).or_default().push(line);
+            }
+        }
+        for t in self.sides.get(&k).cloned().unwrap_or_default() {
+            let tri = self.tris[t];
+            let piece = self.tri_piece[t];
+            let Some(s) = (0..3).find(|&s| key(tri[s], tri[(s + 1) % 3]) == k) else { continue };
+            let (x, y, z) = (tri[s], tri[(s + 1) % 3], tri[(s + 2) % 3]);
+            self.drop_tri(t);
+            self.add_tri([x, m, z], piece);
+            self.add_tri([m, y, z], piece);
+        }
+    }
+
+    fn triangles(&self) -> usize {
+        self.alive.iter().filter(|&&a| a).count()
+    }
+
+    /// The face to name when the segment `a`–`b` cannot be sampled.
+    fn face_of(&self, a: u32, b: u32) -> (usize, usize) {
+        let k = key(a, b);
+        if let Some(&t) = self.sides.get(&k).and_then(|v| v.first()) {
+            return self.pieces[self.tri_piece[t]].face;
+        }
+        match self.segs.get(&k).and_then(|v| v.first()) {
+            Some(&l) => self.line_face[l],
+            None => (0, 0),
+        }
+    }
+
+    /// The point to split segment `a`–`b` at: its midpoint on the exact edge, or on the exact
+    /// surface of a triangle side inside a face.
+    fn split_point(&self, a: u32, b: u32) -> Option<Vec3> {
+        let k = key(a, b);
+        let m = mid(self.p(a), self.p(b));
+        if let Some(&l) = self.segs.get(&k).and_then(|v| v.first()) {
+            return self.curves[l].project(&self.cuts, m);
+        }
+        let t = *self.sides.get(&k)?.first()?;
+        let surf = self.pieces[self.tri_piece[t]].surf?;
+        Some(surf.project(&self.cuts, m)?.0)
+    }
+
+    /// How far the chord `a`–`b` lies from the geometry it samples: its curve when it is a
+    /// segment of an edge, else the surface of the face it lies in.
+    fn deviation(&self, a: u32, b: u32) -> Option<f64> {
+        let k = key(a, b);
+        let (pa, pb) = (self.p(a), self.p(b));
+        let mut d: f64 = 0.;
+        if let Some(&l) = self.segs.get(&k).and_then(|v| v.first()) {
+            let m = mid(pa, pb);
+            d = d.max(len(self.curves[l].project(&self.cuts, m)? - m));
+        }
+        for &t in self.sides.get(&k).into_iter().flatten() {
+            if let Some(surf) = self.pieces[self.tri_piece[t]].surf {
+                d = d.max(surf.sagitta(&self.cuts, pa, pb)?);
+            }
+        }
+        Some(d)
+    }
+
+    /// The segments to sample: those of curved edges, and every side of a triangle of a curved
+    /// face (straight edges between planar faces are left to the mesher).
+    fn segments(&self) -> Vec<(u32, u32)> {
+        let mut out = Vec::new();
+        for (l, line) in self.lines.iter().enumerate() {
+            if self.curved_line[l] {
+                out.extend(line.windows(2).map(|w| key(w[0], w[1])));
+            }
+        }
+        for (t, tri) in self.tris.iter().enumerate() {
+            if self.alive[t] {
+                out.extend((0..3).map(|k| key(tri[k], tri[(k + 1) % 3])));
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// Splits every segment longer than the size at its midpoint, or farther from its geometry
+    /// than the curve tolerance, until none is; the longest first in each pass.
+    fn refine(&mut self) -> Result<(), Unsampled> {
+        loop {
+            let mut todo: Vec<(f64, u32, u32)> = Vec::new();
+            for (a, b) in self.segments() {
+                let (pa, pb) = (self.p(a), self.p(b));
+                let l = len(pb - pa);
+                let long = l > self.sizing.at(mid(pa, pb)) * (1. + 1e-9);
+                let off = match self.sizing.tolerance {
+                    Some(tol) => self.deviation(a, b).ok_or_else(|| self.unsampled(a, b))? > tol,
+                    None => false,
+                };
+                if long {
+                    todo.push((l, a, b));
+                } else if off {
+                    // A side too far from the surface splits the longest side of each triangle it
+                    // bounds (longest-edge bisection), which keeps the triangles' angles bounded
+                    // where splitting the short side would leave slivers.
+                    let mut any = false;
+                    for &t in self.sides.get(&key(a, b)).into_iter().flatten() {
+                        let tri = self.tris[t];
+                        let (x, y) = (0..3)
+                            .map(|k| (tri[k], tri[(k + 1) % 3]))
+                            .max_by(|p, q| len(self.p(p.1) - self.p(p.0)).total_cmp(&len(self.p(q.1) - self.p(q.0))).then(key(q.0, q.1).cmp(&key(p.0, p.1))))
+                            .expect("a triangle has sides");
+                        todo.push((len(self.p(y) - self.p(x)), x.min(y), x.max(y)));
+                        any = true;
+                    }
+                    if !any {
+                        todo.push((l, a, b));
+                    }
+                }
+            }
+            todo.sort_by(|x, y| (x.1, x.2).cmp(&(y.1, y.2)));
+            todo.dedup_by(|x, y| (x.1, x.2) == (y.1, y.2));
+            if todo.is_empty() {
+                return Ok(());
+            }
+            todo.sort_by(|x, y| y.0.total_cmp(&x.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+            for (_, a, b) in todo {
+                let k = key(a, b);
+                if !self.segs.contains_key(&k) && self.sides.get(&k).is_none_or(|v| v.is_empty()) {
+                    continue;
+                }
+                let p = self.split_point(a, b).ok_or_else(|| self.unsampled(a, b))?;
+                let m = self.pool.at(p);
+                if m == a || m == b {
+                    // The segment is shorter than the welding distance: it cannot be split.
+                    return Err(self.unsampled(a, b));
+                }
+                self.split(a, b, m);
+                if self.tris.len() > 2 * MAX_TRIANGLES && self.triangles() > MAX_TRIANGLES {
+                    return Err(self.unsampled(a, b));
+                }
+            }
+            if self.triangles() > MAX_TRIANGLES {
+                let t = self.alive.iter().rposition(|&x| x).unwrap_or(0);
+                return Err(Unsampled(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1));
+            }
+        }
+    }
+
+    fn unsampled(&self, a: u32, b: u32) -> Unsampled {
+        let (body, face) = self.face_of(a, b);
+        Unsampled(body, face)
+    }
+
+    /// Gives coincident edges of different bodies each other's samples: every vertex of a
+    /// polyline of one body that lies on a segment of a polyline of another body, on its exact
+    /// curve, is inserted into that segment. Returns whether anything was inserted.
+    fn share(&mut self) -> bool {
+        let tol = self.pool.tol * 16.;
+        let boxes: Vec<(Vec3, Vec3, f64)> = self
+            .lines
+            .iter()
+            .map(|l| {
+                let (mut lo, mut hi) = (self.p(l[0]), self.p(l[0]));
+                let mut longest: f64 = 0.;
+                for w in l.windows(2) {
+                    let q = self.p(w[1]);
+                    lo = Vec3::new(lo.x.min(q.x), lo.y.min(q.y), lo.z.min(q.z));
+                    hi = Vec3::new(hi.x.max(q.x), hi.y.max(q.y), hi.z.max(q.z));
+                    longest = longest.max(len(q - self.p(w[0])));
+                }
+                (lo, hi, longest + tol)
+            })
+            .collect();
+        let near = |i: usize, j: usize| {
+            let (a, b) = (&boxes[i], &boxes[j]);
+            let g = a.2.max(b.2);
+            a.0.x <= b.1.x + g && b.0.x <= a.1.x + g && a.0.y <= b.1.y + g && b.0.y <= a.1.y + g && a.0.z <= b.1.z + g && b.0.z <= a.1.z + g
+        };
+        let mut inserted = false;
+        for i in 0..self.lines.len() {
+            for j in 0..self.lines.len() {
+                if self.line_body[i] == self.line_body[j] || !near(i, j) {
+                    continue;
+                }
+                let others: Vec<u32> = self.lines[j].clone();
+                for v in others {
+                    if self.lines[i].contains(&v) {
+                        continue;
+                    }
+                    let pv = self.p(v);
+                    let Some(on) = self.curves[i].project(&self.cuts, pv) else { continue };
+                    if len(on - pv) > tol {
+                        continue;
+                    }
+                    let l = &self.lines[i];
+                    let found = l.windows(2).map(|w| (w[0], w[1])).find(|&(a, b)| dot(self.p(a) - pv, self.p(b) - pv) < 0.);
+                    if let Some((a, b)) = found {
+                        self.split(a, b, v);
+                        inserted = true;
+                    }
+                }
+            }
+        }
+        inserted
+    }
+}
+
+/// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
+/// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared.
+pub fn build(
+    ids: &[&str],
+    bodies: &[&kernel::Body],
+    meeting: &Meeting,
+    name: &dyn Fn(usize, usize) -> String,
+    sizing: Sizing,
+) -> Result<Result<Value, Unsampled>, Error> {
+    let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
+    let mut s = Sampler {
+        pool: Pool::new((size * 1e-9).max(1e-9)),
+        cuts: Vec::new(),
+        sizing,
+        lines: Vec::new(),
+        curves: Vec::new(),
+        curved_line: Vec::new(),
+        line_body: Vec::new(),
+        line_face: Vec::new(),
+        tris: Vec::new(),
+        tri_piece: Vec::new(),
+        alive: Vec::new(),
+        pieces: Vec::new(),
+        segs: HashMap::new(),
+        sides: HashMap::new(),
+    };
+    // The first samples: the kernel's tessellation, no coarser than a quarter of the size or the
+    // curve tolerance, and refined below.
+    let chord = [sizing.h * 0.25, sizing.tolerance.unwrap_or(f64::INFINITY), size * 0.01]
+        .into_iter()
+        .fold(f64::INFINITY, f64::min)
+        .max(size * 1e-5);
+    // Per body: its pieces (by cut face) and the first polyline of each of its edges.
+    let mut body_pieces: Vec<Vec<usize>> = Vec::new();
+    let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
+    let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
+    let mut regions = Vec::new();
+    for (i, body) in bodies.iter().enumerate() {
+        let neighbours: Vec<usize> = meeting
+            .contacts
+            .iter()
+            .filter_map(|c| if c.a == i { Some(c.b) } else if c.b == i { Some(c.a) } else { None })
+            .collect();
+        // The body imprinted with each body it touches, in turn: its faces cut at every contact
+        // outline.
+        let mut cut = (*body).clone();
+        for &j in &neighbours {
+            let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
+            let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
+            if let Some(next) = next {
+                cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
+            }
+        }
+        let tol = (size * 1e-6).max(1e-6);
+        let points = face_points(&cut)?;
+        let mut pieces = Vec::new();
+        for (f, p) in points.iter().enumerate() {
+            let Some(p) = *p else { return Err(format!("face {f} of {} has no interior point", ids[i]).into()) };
+            let original = body.face_at(p, tol).ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
+            let surf = Surf::of(&cut, i, f);
+            let outward = cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?;
+            let sense = match surf {
+                Some(sf) => match sf.project(&[], p).filter(|_| !matches!(sf, Surf::Other { .. })) {
+                    Some((_, n)) if dot(n, outward) < 0. => -1.,
+                    _ => 1.,
+                },
+                None => 1.,
+            };
+            // A piece in a contact area with body j: kept once, on the body that comes first.
+            let mut contact = None;
+            for &j in &neighbours {
+                if matches!(bodies[j].classify_point(p), Ok(kernel::PointClass::OnBoundary)) {
+                    let other = bodies[j].face_at(p, tol);
+                    let facing = match other.map(|o| bodies[j].face_normal_at(o, p)) {
+                        Some(Ok(Some(nb))) => dot(outward, nb) < 0.,
+                        _ => false,
+                    };
+                    if facing {
+                        contact = Some(j);
+                    }
+                }
+            }
+            let (tag, kept) = match contact {
+                Some(j) if j < i => (String::new(), false),
+                Some(j) => (tag(ids[i], ids[j]), true),
+                None => (name(i, original), true),
+            };
+            pieces.push(s.pieces.len());
+            let level = if surf.is_none() { level(&cut, f) } else { None };
+            s.pieces.push(Piece { tag, face: (i, original), surf, sense, kept, level });
+        }
+        // The first samples, welded into the shared pool.
+        let mesh = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
+        let topo = cut.topology();
+        let first_face = edge_faces(topo);
+        let mut lines = vec![None; mesh.edges.len()];
+        for (e, poly) in mesh.edges.iter().enumerate() {
+            let Some(curve) = cut.edge_curve(e) else { return Ok(Err(Unsampled(i, s.pieces[pieces[0]].face.1))) };
+            let ends = topo.edge_vertices(e).ok_or("Missing CAD edge")?;
+            let start = cut.vertex_point(ends[0] as usize).ok_or("Missing CAD vertex")?;
+            let mut line: Vec<u32> = poly.iter().map(|q| s.pool.at(*q)).collect();
+            line.dedup();
+            if line.first() != Some(&s.pool.at(start)) {
+                line.reverse();
+            }
+            let face = first_face.get(e).copied().flatten().map(|f| s.pieces[pieces[f]].face).unwrap_or((i, 0));
+            if line.len() < 2 {
+                return Ok(Err(Unsampled(face.0, face.1)));
+            }
+            let (kind, curved) = match curve.kind() {
+                kernel::EdgeCurveKind::Line => {
+                    let (a, b) = (s.p(line[0]), s.p(*line.last().unwrap()));
+                    let along = unit(b - a).ok_or("a straight edge has no length")?;
+                    (Curve::Line { point: a, along }, false)
+                }
+                kernel::EdgeCurveKind::Circle { center, axis, radius, .. } => (Curve::Circle { center, axis: axis.vec(), radius }, true),
+                _ => (Curve::Other { body: i, edge: e }, true),
+            };
+            let l = s.lines.len();
+            for w in line.windows(2) {
+                s.segs.entry(key(w[0], w[1])).or_default().push(l);
+            }
+            s.lines.push(line);
+            s.curves.push(kind);
+            s.curved_line.push(curved);
+            s.line_body.push(i);
+            s.line_face.push(face);
+            lines[e] = Some(l);
+        }
+        // The triangles of every kept piece that is not planar.
+        let mut meshed = vec![false; points.len()];
+        for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+            let f = f as usize;
+            let piece = pieces[f];
+            meshed[f] = true;
+            if s.pieces[piece].surf.is_none() || !s.pieces[piece].kept {
+                continue;
+            }
+            let v = t.map(|k| s.pool.at(mesh.positions[k as usize]));
+            if v[0] != v[1] && v[1] != v[2] && v[2] != v[0] {
+                s.add_tri(v, piece);
+            }
+        }
+        if let Some(f) = meshed.iter().position(|m| !m) {
+            return Ok(Err(Unsampled(i, s.pieces[pieces[f]].face.1)));
+        }
+        s.cuts.push(cut);
+        body_points.push(points);
+        body_pieces.push(pieces);
+        body_lines.push(lines);
+    }
+    // Coincident edges share samples; then every segment is refined, and shared again.
+    s.share();
+    for _ in 0..4 {
+        if let Err(u) = s.refine() {
+            return Ok(Err(u));
+        }
+        if !s.share() {
+            break;
+        }
+    }
+    // Folds: every triangle turns about the outward normal of its surface at its centroid.
+    for (t, tri) in s.tris.iter().enumerate() {
+        if !s.alive[t] {
+            continue;
+        }
+        let piece = &s.pieces[s.tri_piece[t]];
+        let (a, b, c) = (s.p(tri[0]), s.p(tri[1]), s.p(tri[2]));
+        let n = cross(b - a, c - a);
+        let centroid = (a + b + c) / 3.;
+        let Some((_, normal)) = piece.surf.and_then(|sf| sf.project(&s.cuts, centroid)) else {
+            return Ok(Err(Unsampled(piece.face.0, piece.face.1)));
+        };
+        if dot(n, normal * piece.sense) <= 0. {
+            return Ok(Err(Unsampled(piece.face.0, piece.face.1)));
+        }
+    }
+    // The facets: a planar piece is one facet with all its loops; a curved piece its triangles.
+    let mut facets: Vec<Vec<Vec<u32>>> = Vec::new();
+    let mut tags: Vec<String> = Vec::new();
+    let mut locked: Vec<usize> = Vec::new();
+    let mut snaps: Vec<(Vec<u32>, (usize, f64))> = Vec::new();
+    for (i, pieces) in body_pieces.iter().enumerate() {
+        let cut = &s.cuts[i];
+        let topo = cut.topology();
+        for (f, &piece) in pieces.iter().enumerate() {
+            let pc = &s.pieces[piece];
+            if !pc.kept || pc.surf.is_some() {
+                continue;
+            }
+            let mut loops: Vec<Vec<u32>> = Vec::new();
+            for uses in topo.face_edge_loops(f).ok_or("Missing CAD face loops")? {
+                let mut ring: Vec<u32> = Vec::new();
+                for (edge, forward) in uses {
+                    let Some(l) = body_lines[i][edge as usize] else {
+                        return Ok(Err(Unsampled(pc.face.0, pc.face.1)));
+                    };
+                    let mut run = s.lines[l].clone();
+                    if !forward {
+                        run.reverse();
+                    }
+                    // Chain onto the loop so far (a closed edge has no direction to read).
+                    if let Some(&last) = ring.last() {
+                        if run.first() != Some(&last) && run.last() == Some(&last) {
+                            run.reverse();
+                        }
+                    }
+                    ring.extend(run);
+                }
+                ring.dedup();
+                if ring.len() > 1 && ring.first() == ring.last() {
+                    ring.pop();
+                }
+                if ring.len() >= 3 {
+                    loops.push(ring);
+                }
+            }
+            // The outer loop first, turning about the outward normal; holes against it.
+            let area = |l: &Vec<u32>| len(super::newell(&l.iter().map(|&v| s.p(v)).collect::<Vec<_>>()));
+            loops.sort_by(|a, b| area(b).total_cmp(&area(a)));
+            let p = body_points[i][f].ok_or("a face has no interior point")?;
+            let outward = cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?;
+            for (k, ring) in loops.iter_mut().enumerate() {
+                let n = super::newell(&ring.iter().map(|&v| s.p(v)).collect::<Vec<_>>());
+                if (dot(n, outward) < 0.) == (k == 0) {
+                    ring.reverse();
+                }
+            }
+            if let Some(level) = pc.level {
+                snaps.push((loops.iter().flatten().copied().collect::<Vec<u32>>(), level));
+            }
+            if !loops.is_empty() {
+                facets.push(loops);
+                tags.push(pc.tag.clone());
+            }
+        }
+    }
+    // Curved pieces: their triangles, locked, and the largest deviation of each tag.
+    let mut curved: Vec<(String, f64)> = Vec::new();
+    for (t, tri) in s.tris.iter().enumerate() {
+        if !s.alive[t] {
+            continue;
+        }
+        let piece = &s.pieces[s.tri_piece[t]];
+        let surf = piece.surf.expect("curved piece");
+        let (a, b, c) = (s.p(tri[0]), s.p(tri[1]), s.p(tri[2]));
+        let centroid = (a + b + c) / 3.;
+        let mut d = match surf.project(&s.cuts, centroid) {
+            Some((q, _)) => len(q - centroid),
+            None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
+        };
+        for (x, y) in [(a, b), (b, c), (c, a)] {
+            match surf.sagitta(&s.cuts, x, y) {
+                Some(e) => d = d.max(e),
+                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
+            }
+        }
+        match curved.iter_mut().find(|(g, _)| *g == piece.tag) {
+            Some((_, e)) => *e = e.max(d),
+            None => curved.push((piece.tag.clone(), d)),
+        }
+        locked.push(facets.len());
+        facets.push(vec![tri.to_vec()]);
+        tags.push(piece.tag.clone());
+    }
+    // A planar facet's points must lie exactly in one plane (the mesher checks it exactly, on the
+    // doubles): on a plane normal to a coordinate axis every vertex takes the plane's coordinate.
+    for (k, value) in snaps {
+        for v in k {
+            let p = &mut s.pool.points[v as usize];
+            match value.0 {
+                0 => p.x = value.1,
+                1 => p.y = value.1,
+                _ => p.z = value.1,
+            }
+        }
+    }
+    // One point strictly inside each body and inside its facets: the facets of a curved face cut
+    // the chords of the exact surface, so a point just inside the exact body may lie outside them.
+    for (i, body) in bodies.iter().enumerate() {
+        let sd = seed(body, &facets, &tags, ids[i], &s.pool.points).ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
+        regions.push(json!({"body":ids[i],"seed_mm":[sd.x, sd.y, sd.z]}));
+    }
+    let vertices: Vec<[f64; 3]> = s.pool.points.iter().map(|p| [p.x, p.y, p.z]).collect();
+    let curved: Vec<Value> = curved.into_iter().map(|(tag, d)| json!({"tag":tag,"deviation_mm":d})).collect();
+    Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"curved":curved})))
+}
+
+/// The signed solid angle of triangle `a`, `b`, `c` seen from the origin (Van Oosterom and
+/// Strackee), positive when it turns counter-clockwise seen from the origin's far side.
+fn solid_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
+    let (la, lb, lc) = (len(a), len(b), len(c));
+    let det = dot(a, cross(b, c));
+    let div = la * lb * lc + dot(a, b) * lc + dot(a, c) * lb + dot(b, c) * la;
+    2. * det.atan2(div)
+}
+
+/// How many times the facets of body `id` wind about `q` (1 inside, 0 outside): every facet
+/// fanned from its first vertex, a contact facet counted against its second body.
+fn winding(facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3], q: Vec3) -> f64 {
+    let mut w = 0.;
+    for (f, t) in facets.iter().zip(tags) {
+        let owners: Vec<&str> = match t.strip_prefix('~') {
+            Some(pair) => pair.split('|').collect(),
+            None => vec![t.trim_start_matches('?').split('/').next().unwrap_or("")],
+        };
+        let Some(k) = owners.iter().position(|o| *o == id) else { continue };
+        let sign = if k == 0 { 1. } else { -1. };
+        for ring in f {
+            let a = points[ring[0] as usize] - q;
+            for pair in ring[1..].windows(2) {
+                w += sign * solid_angle(a, points[pair[0] as usize] - q, points[pair[1] as usize] - q);
+            }
+        }
+    }
+    w / (4. * std::f64::consts::PI)
+}
+
+/// A point strictly inside `body` and inside its facets: from the interior point of one of its
+/// faces, a step against the face's outward normal (the largest that works first), checked by the
+/// kernel's exact classification and by the winding number of the body's facets.
+fn seed(body: &kernel::Body, facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3]) -> Option<Vec3> {
+    let starts = face_points(body).ok()?;
+    let size = body.size();
+    for step in [1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4, 1e-5] {
+        for (f, p) in starts.iter().enumerate() {
+            let Some(p) = *p else { continue };
+            let Some(n) = body.face_normal_at(f, p).ok().flatten() else { continue };
+            let q = p - n * (step * size);
+            if matches!(body.classify_point(q), Ok(kernel::PointClass::Inside)) && (winding(facets, tags, id, points, q) - 1.).abs() < 0.25 {
+                return Some(q);
+            }
+        }
+    }
+    None
+}
+
+/// For each edge of the cut body, the first face that uses it.
+fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
+    let mut out = vec![None; topo.edge_count()];
+    for f in 0..topo.face_count() {
+        for &(edge, _) in topo.face_edge_loops(f).iter().flatten().flatten() {
+            if let Some(slot) = out.get_mut(edge as usize) {
+                slot.get_or_insert(f);
+            }
+        }
+    }
+    out
+}
