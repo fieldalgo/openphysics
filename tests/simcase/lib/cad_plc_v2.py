@@ -73,6 +73,9 @@ def add_box(b, body, lo, hi, covered=None):
         ref = f"{body}/box/{name}"
         if name in covered:
             hole, _ = covered[name]
+            if abs(_area(hole) - _area(loop)) < 1e-12:      # wholly covered: no exposed facet
+                faces.append((ref, _area(loop), 0.0))
+                continue
             b.facet(ref, loop, holes=[hole[::-1]])
             faces.append((ref, _area(loop), _area(loop) - _area(hole)))
         else:
@@ -132,4 +135,11 @@ def cylinder(r=5.0, height=10.0, n=None, h=None, body="body3"):
              (f"{body}/extrude2/sketch1/end", math.pi * r * r, None),
              (wall, 2 * math.pi * r * height, None)]
     b.body(body, math.pi * r * r * height, (-r, -r, 0), (r, r, height), faces, seed=(0, 0, height / 2))
+    return b.solid()
+
+
+def single_box(lo=(0, 0, 0), hi=(10, 10, 5), body="A"):
+    """One box body."""
+    b = Builder()
+    add_box(b, body, lo, hi)
     return b.solid()

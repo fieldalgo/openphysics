@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Steady conduction on the actual named tetrahedra of a CAD extrusion."""
+"""Steady conduction on the tetrahedra of every body of a CAD model (cad_document_v6.md section 9)."""
 import base64
+import copy
 import json
 import math
 import os
@@ -13,32 +14,15 @@ from decimal import Decimal
 import numpy as np
 
 from . import cad_mesh, cad_replay
-from .heat3d_slice import probe
+
+THERMAL = cad_mesh.THERMAL
+HEAT_ADAPTER_VERSION = 3
+#: a request field that was not sent (None is a value the request carried)
+ABSENT = object()
 
 
-def _array(encoded, dtype):
-    return np.frombuffer(base64.b64decode(encoded), dtype=dtype)
-
-
-def _solve(volume_mesh, fixed, conductivity, heat_source_density):
-    from simcase import mesh3d_from_mesher, solve_fixed_temperature_heat3d
-
-    mesh = mesh3d_from_mesher(dict(nodes=_array(volume_mesh["nodes_m"], "<f8").reshape(-1, 3),
-                                   tetrahedra=_array(volume_mesh["tetrahedra"], "<u4").reshape(-1, 4),
-                                   regions=_array(volume_mesh["regions"], "<u4"), region_names=volume_mesh["region_names"],
-                                   boundary_faces={name: _array(a, "<u4").reshape(-1, 3)
-                                                   for name, a in volume_mesh["boundary_faces"].items()}))
-    solution, by_name, solver_version = solve_fixed_temperature_heat3d(mesh, fixed, conductivity, heat_source_density)
-    # Reactions are positive into the solid. The reported boundary rates are positive outward.
-    generated = math.fsum(solution.generated_heat_rate)
-    T = solution.temperature
-    centre = (mesh.nodes.min(axis=0) + mesh.nodes.max(axis=0)) / 2
-    hit = probe(mesh.nodes, mesh.tets, T, centre)
-    surface_nodes = np.unique(np.concatenate(list(mesh.tagged_faces.values())))
-    return dict(solver_version=solver_version, centre_mm=(centre * 1000).tolist(), centre_k=hit.value if hit else None,
-                minimum_k=float(T.min()), maximum_k=float(T.max()), outward_w={name: -q for name, q in by_name.items()},
-                generated_w=generated, balance_w=-math.fsum(by_name.values()) - generated, temperature_k=cad_replay._packed(T, "<f8"),
-                surface_temperature=cad_replay._packed(T[surface_nodes], "<f4"))
+def _refused(code, message, **params):
+    return dict(ok=False, code=code, refused=message, **({"params": params} if params else {}))
 
 
 def _conditions(doc):
@@ -47,13 +31,13 @@ def _conditions(doc):
 
 
 def unresolved_refusal(doc):
-    """The CAD_UNRESOLVED refusal for a version 4 or 5 document with an unresolved condition, else None.
+    """The CAD_UNRESOLVED refusal for a version 4–6 document with an unresolved condition, else None.
 
     Meshing, solving and recomputing from the current model all refuse such a document
-    (cad_document_v4.md section 6). The message names the first such condition and its face.
-    The document need not be validated yet: this check only reads.
+    (cad_document_v4.md section 6, v6 section 6 for every kind). The message names the first such
+    condition and its face. The document need not be validated yet: this check only reads.
     """
-    if not isinstance(doc, dict) or doc.get("version") not in (4, 5):
+    if not isinstance(doc, dict) or doc.get("version") not in (4, 5, 6):
         return None
     for c in _conditions(doc):
         if isinstance(c.get("unresolved"), list) and c["unresolved"]:
@@ -65,101 +49,385 @@ def unresolved_refusal(doc):
     return None
 
 
-def _precheck(doc):
-    """Refusals that need no geometry: an unresolved condition, or no fixed temperature at all."""
-    blocked = unresolved_refusal(doc)
-    if blocked:
-        return blocked
-    if isinstance(doc, dict) and doc.get("version") in (4, 5):
-        anchored = any(isinstance(c.get("faces"), list) and c["faces"] for c in _conditions(doc))
-    else:
-        if isinstance(doc, dict) and doc.get("pending_temperatures"):
-            return dict(ok=False, code="CAD_BOUNDARY_RESELECT", refused="Reselect every unresolved temperature face before solving.")
-        anchored = isinstance(doc, dict) and bool(doc.get("fixed_temperatures"))
-    if not anchored:
-        return dict(ok=False, code="CAD_HEAT_ANCHOR", refused="Assign a fixed face temperature before running.")
+def _number(value, low=None, high=None, low_open=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)) or not math.isfinite(float(value)):
+        return False
+    v = float(value)
+    return (low is None or (v > low if low_open else v >= low)) and (high is None or v <= high)
+
+
+# ---- version 1-5 runs (section 9): the request's conductivity and source, upgraded in memory -------
+
+def upgrade_to_v6(doc):
+    """A version 1–5 document as version 6 (section 11), or a refusal: (document, refusal).
+
+    Version 5 takes `version` 6 and empty `materials`, `bodies` and `interfaces`, here. Versions 1–4
+    go through the worker's upgrade (track A's document reader, ``cad_replay.upgrade``), which gives
+    the same bytes as Studio's; without it such a run is refused."""
+    if doc.get("version") == 5:
+        out = {k: copy.deepcopy(v) for k, v in doc.items()}
+        out.update(version=6, materials=[], bodies=[], interfaces=[])
+        order = ["format", "version", "name", "unit", "next_id", "workplanes", "commands", "materials", "bodies",
+                 "interfaces", "conditions"]
+        return {k: out[k] for k in order if k in out}, None
+    upgrade = getattr(cad_replay, "upgrade", None)
+    if upgrade is None:
+        return None, _refused("CAD_WORKER", "This Studio server cannot upgrade a CAD document of this version yet.")
+    reply = upgrade(doc)
+    return (reply["document"], None) if reply.get("ok") else (None, reply)
+
+
+def assign_run_material(doc6, bodies, conductivity, source):
+    """Section 9: one material {"id": "mat<next_id>", "name": "Material", "thermal_conductivity": k}
+    (next_id then advances by one) and, for every body the model makes and does not consume, in the
+    order of its `new` feature, {"body", "material"} with `heat_source_density` only when it is not 0.
+    The bytes match track A's assignRunMaterial (workspace-cad-physics.mjs)."""
+    out = copy.deepcopy(doc6)
+    material = f"mat{out['next_id']}"
+    out["next_id"] += 1
+    k = int(conductivity) if float(conductivity).is_integer() else float(conductivity)
+    out["materials"] = [{"id": material, "name": "Material", "thermal_conductivity": k}]
+    q = int(source) if float(source).is_integer() else float(source)
+    out["bodies"] = [dict(body=b, material=material, **({"heat_source_density": q} if source else {})) for b in bodies]
+    return out
+
+
+# ---- the checks between the PLC and the mesh (section 9 order) ---------------------------------------
+
+def separated_pairs(doc):
+    return {frozenset(i["bodies"]) for i in doc.get("interfaces", []) if i.get("state") == "separated"}
+
+
+def bonded_contacts(doc, solid):
+    """The contact tags of the touching pairs that are bonded (no `separated` entry; section 5)."""
+    separated = separated_pairs(doc)
+    return [c["tag"] for c in solid.get("contacts", []) if frozenset(c["bodies"]) not in separated]
+
+
+def conflict_refusal(doc, plc, bonded):
+    """CAD_CONDITION_CONFLICT (section 6): two fixed temperatures with different values whose exposed
+    parts meet, that is share a PLC vertex that stays one node after the node split of section 8:
+    both faces of one body, or of bodies joined at that vertex through bonded contact facets."""
+    fixed = []
+    for c in _conditions(doc):
+        if c.get("kind", "fixed_temperature") == "fixed_temperature":
+            fixed += [(face, float(c["kelvin"])) for face in c.get("faces", [])]
+    if len(fixed) < 2:
+        return None
+    vertices = {}
+    for tag, facet in zip(plc.tags, plc.facets):
+        vertices.setdefault(tag, set()).update(v for loop in facet for v in loop)
+    joined = {}                          # vertex -> {body: group}, through bonded contact facets
+    for tag, facet in zip(plc.tags, plc.facets):
+        if tag in bonded:
+            a, b = cad_mesh.tag_bodies(tag)
+            for v in {v for loop in facet for v in loop}:
+                groups = joined.setdefault(v, {})
+                ga, gb = groups.get(a, {a}), groups.get(b, {b})
+                merged = ga | gb
+                for body in merged:
+                    groups[body] = merged
+
+    def meet(f, g):
+        bf, bg = cad_mesh.tag_bodies(f)[0], cad_mesh.tag_bodies(g)[0]
+        for v in vertices.get(f, set()) & vertices.get(g, set()):
+            if bf == bg or bg in joined.get(v, {}).get(bf, {bf}):
+                return True
+        return False
+
+    for i, (f, kf) in enumerate(fixed):
+        for g, kg in fixed[i + 1:]:
+            if kf != kg and meet(f, g):
+                return _refused("CAD_CONDITION_CONFLICT", f"Faces {f} and {g} meet but have different fixed "
+                                "temperatures.", faces=[f, g])
     return None
 
 
-def fixed_temperatures(doc):
-    """The named-boundary input {reference: kelvin} of a validated document, and a refusal or None.
-
-    Every face of a version 4 or 5 condition gets its condition's temperature. A face in two
-    conditions is refused with CAD_CONDITION_OVERLAP.
-    """
-    if doc.get("version") not in (4, 5):
-        return {bc["face"]: float(bc["kelvin"]) for bc in doc["fixed_temperatures"]}, None
-    fixed, owner = {}, {}
-    for c in doc["conditions"]:
-        for face in c["faces"]:
-            if face in owner:
-                return None, dict(ok=False, code="CAD_CONDITION_OVERLAP", face=face,
-                                  refused=f"Face {face} is in conditions {owner[face]} and {c['id']}.")
-            owner[face] = c["id"]
-            fixed[face] = float(c["kelvin"])
-    return fixed, None
+def overlap_refusal(doc):
+    """CAD_CONDITION_OVERLAP (section 6): a face in two thermal conditions, or in two mesh_size
+    conditions. The document reader refuses such a document first; this guards the solve's own
+    input, since one face can take one value of each category only."""
+    seen = {}
+    for c in _conditions(doc):
+        kind = c.get("kind", "fixed_temperature")
+        category = "mesh_size" if kind == "mesh_size" else "thermal"
+        for face in c.get("faces", []) if isinstance(c.get("faces"), list) else []:
+            if (category, face) in seen:
+                return _refused("CAD_CONDITION_OVERLAP", f"Face {face} is in conditions {seen[(category, face)]} and {c.get('id')}.",
+                                face=face, condition=c.get("id"), kind=kind)
+            seen[(category, face)] = c.get("id")
+    return None
 
 
-def run(doc, h_mm=None, conductivity=None, heat_source_density=0, *, jobs):
-    if (isinstance(conductivity, bool) or not isinstance(conductivity, (int, float, Decimal))
-            or not math.isfinite(float(conductivity)) or conductivity <= 0):
-        return dict(ok=False, code="CAD_HEAT_K", refused="Provide a positive finite conductivity in W/(m K).")
-    if (isinstance(heat_source_density, bool) or not isinstance(heat_source_density, (int, float, Decimal))
-            or not math.isfinite(float(heat_source_density)) or heat_source_density < 0):
-        return dict(ok=False, code="CAD_HEAT_SOURCE", refused="Provide a nonnegative finite heat source in W/m³.")
-    refusal = _precheck(doc)
-    if refusal and refusal["code"] == "CAD_HEAT_ANCHOR":
-        # cad_document_v5.md section 10: a model outside the meshing class is refused with
-        # CAD_MESH_UNSUPPORTED before meshing, after an unresolved condition only; so it comes
-        # before the missing fixed temperature. Any other replay outcome keeps CAD_HEAT_ANCHOR.
-        scope = cad_replay.replay(doc, for_mesh=True)
-        if scope.get("code") == "CAD_MESH_UNSUPPORTED":
-            return scope
+def material_refusal(doc, solid):
+    """CAD_MATERIAL_MISSING (section 4): the first body of the model without a material entry."""
+    has = {e["body"] for e in doc.get("bodies", []) if e.get("material")}
+    for b in solid["bodies"]:
+        if b["id"] not in has:
+            return _refused("CAD_MATERIAL_MISSING", f"Body {b['id']} has no material; assign one before solving.",
+                            body=b["id"])
+    return None
+
+
+def thermal_groups(solid, bonded):
+    """The bodies joined by bonded contact areas (section 9), each group in the reply's order."""
+    order = [b["id"] for b in solid["bodies"]]
+    group = {b: {b} for b in order}
+    for c in solid.get("contacts", []):
+        if c["tag"] in bonded:
+            merged = group[c["bodies"][0]] | group[c["bodies"][1]]
+            for b in merged:
+                group[b] = merged
+    out, seen = [], set()
+    for b in order:
+        if b not in seen:
+            seen |= group[b]
+            out.append([x for x in order if x in group[b]])
+    return out
+
+
+def anchor_refusal(doc, solid, bonded):
+    """CAD_HEAT_ANCHOR (section 9): a thermal group without an exposed face of a fixed temperature or
+    convection condition."""
+    faces = cad_mesh.faces_of_solid(solid)
+    anchored = set()
+    for c in _conditions(doc):
+        if c.get("kind", "fixed_temperature") in ("fixed_temperature", "convection"):
+            for face in c.get("faces", []):
+                entry = faces.get(face)
+                if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) > 0:
+                    anchored.add(cad_mesh.tag_bodies(face)[0])
+    for group in thermal_groups(solid, bonded):
+        if not anchored & set(group):
+            return _refused("CAD_HEAT_ANCHOR", "Assign a fixed face temperature before running.", bodies=group)
+    return None
+
+
+# ---- the solve (subprocess) ---------------------------------------------------------------------------
+
+def solver_inputs(doc, solid, bonded):
+    """What the solve takes from the document and the reply, in SI units and PLC tags."""
+    materials = {m["id"]: float(m["thermal_conductivity"]) for m in doc.get("materials", [])}
+    entries = {e["body"]: e for e in doc.get("bodies", [])}
+    bodies = {b["id"]: dict(k=materials[entries[b["id"]]["material"]],
+                            q=float(entries[b["id"]].get("heat_source_density", 0))) for b in solid["bodies"]}
+    fixed, flux, convection = {}, {}, {}
+    for c in _conditions(doc):
+        kind = c.get("kind", "fixed_temperature")
+        for face in c.get("faces", []):
+            if kind == "fixed_temperature":
+                fixed[face] = float(c["kelvin"])
+            elif kind == "heat_flux":
+                flux[face] = float(c["flux"])
+            elif kind == "convection":
+                convection[face] = [float(c["coefficient"]), float(c["ambient_kelvin"])]
+    faces = cad_mesh.faces_of_solid(solid)
+    references = [r for r, f in faces.items() if not r.startswith("?") and f.get("exposed_area_mm2", f["area_mm2"]) > 0]
+    conditions = {c["id"]: list(c["faces"]) for c in _conditions(doc) if c.get("kind", "fixed_temperature") in THERMAL}
+    contacts = [dict(tag=c["tag"], bodies=list(c["bodies"]), area_mm2=float(c["area_mm2"]),
+                     state="bonded" if c["tag"] in bonded else "separated") for c in solid.get("contacts", [])]
+    return dict(bodies=bodies, fixed=fixed, flux=flux, convection=convection, references=references,
+                conditions=conditions, contacts=contacts, bonded=list(bonded))
+
+
+def _gradients(xyz):
+    """The P1 basis gradients (T, 4, 3) and volumes (T,) of tetrahedra with corners ``xyz`` (T, 4, 3)."""
+    edges = xyz[:, 1:] - xyz[:, :1]                         # rows p1 - p0, p2 - p0, p3 - p0
+    upper = np.linalg.inv(edges).transpose(0, 2, 1)          # gradients of the barycentrics 1..3
+    return np.concatenate([-upper.sum(axis=1, keepdims=True), upper], axis=1), np.linalg.det(edges) / 6
+
+
+def _solve(volume_mesh, inputs):
+    from galerkin import __version__ as solver_version
+    from galerkin.thermal3d import solve_steady_heat_3d
+    from simcase import heat_rates_by_name, mesh3d_from_mesher
+
+    built = cad_mesh.unpack_mesh(volume_mesh)
+    split = cad_mesh.split_nodes(built, set(inputs["bonded"]))
+    nodes, cells, regions, bodies = split["nodes_m"], split["tetrahedra"], split["regions"], split["bodies"]
+    contact_tags = {c["tag"] for c in inputs["contacts"]}
+    exposed = {t: tri for b in bodies for t, tri in split["sides"].get(b, {}).items() if t not in contact_tags}
+    # A separated contact is two insulated traces after the split; galerkin names every exterior face.
+    traces = {f"{t}@{b}": tri for b in bodies for t, tri in split["sides"].get(b, {}).items()
+              if t in contact_tags and t not in inputs["bonded"]}
+    mesh = mesh3d_from_mesher(dict(nodes=nodes, tetrahedra=cells, regions=regions, region_names=bodies,
+                                   boundary_faces={**exposed, **traces}))
+    prescribed = {}
+    for tag, kelvin in inputs["fixed"].items():
+        for node in np.unique(exposed[tag]):
+            prescribed[int(node)] = kelvin
+    k = {b: inputs["bodies"][b]["k"] for b in bodies}
+    q = {b: inputs["bodies"][b]["q"] for b in bodies}
+    solution = solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=prescribed,
+                                    heat_source_density=q if any(q.values()) else None,
+                                    inward_heat_flux=dict(inputs["flux"]) or None,
+                                    convection={t: tuple(v) for t, v in inputs["convection"].items()} or None)
+    T = solution.temperature
+    xyz = nodes[cells]
+    grads, vol = _gradients(xyz)
+    area = lambda tri: 0.5 * np.linalg.norm(np.cross(nodes[tri[:, 1]] - nodes[tri[:, 0]], nodes[tri[:, 2]] - nodes[tri[:, 0]]), axis=1)
+    outward, generated, interfaces, per_body = {}, {}, {}, {}
+    for i, b in enumerate(bodies):
+        mine = regions == i
+        # this body's element residual R = K T - F - natural loads, positive into the body (section 9)
+        g, v = grads[mine], vol[mine]
+        local = np.einsum("tad,tbd,t->tab", g, g, v * k[b]) @ T[cells[mine]][..., None]
+        residual = np.zeros(len(nodes))
+        np.add.at(residual, cells[mine], local[..., 0] - (q[b] * v / 4)[:, None])
+        for tag, tri in split["sides"].get(b, {}).items():
+            if tag in inputs["flux"]:
+                np.add.at(residual, tri, -(inputs["flux"][tag] * area(tri) / 3)[:, None])
+            elif tag in inputs["convection"]:
+                h, ambient = inputs["convection"][tag]
+                a = area(tri)
+                load = h * a[:, None] * (ambient / 3 - (T[tri] + T[tri].sum(axis=1, keepdims=True)) / 12)
+                np.add.at(residual, tri, -load)
+        keys = {t: tri for t, tri in split["sides"].get(b, {}).items()
+                if t in inputs["fixed"] or t in inputs["bonded"]}
+        into = heat_rates_by_name(nodes, keys, {t: np.unique(tri) for t, tri in keys.items()}, residual) if keys else {}
+        generated[b] = q[b] * float(v.sum())
+        for tag, tri in split["sides"].get(b, {}).items():
+            if tag in contact_tags:
+                if tag.startswith(f"~{b}|"):
+                    interfaces[tag] = -float(into[tag]) if tag in into else 0.0
+                continue
+            if tag in into:
+                rate = -float(into[tag])
+            elif tag in inputs["flux"]:
+                rate = -inputs["flux"][tag] * float(area(tri).sum())
+            elif tag in inputs["convection"]:
+                h, ambient = inputs["convection"][tag]
+                rate = h * float((area(tri) * (T[tri].mean(axis=1) - ambient)).sum())
+            else:
+                rate = 0.0
+            outward[tag] = outward.get(tag, 0.0) + rate
+        body_nodes = np.unique(cells[mine])
+        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(v.sum()) * 1e9,
+                           minimum_k=float(T[body_nodes].min()), maximum_k=float(T[body_nodes].max()))
+    values = dict(outward_w={r: outward.get(r, 0.0) for r in inputs["references"]},
+                  conditions_w={c: math.fsum(outward.get(f, 0.0) for f in faces) for c, faces in inputs["conditions"].items()},
+                  interfaces={c["tag"]: dict(w=interfaces.get(c["tag"], 0.0) if c["state"] == "bonded" else 0.0,
+                                             area_mm2=c["area_mm2"], state=c["state"]) for c in inputs["contacts"]},
+                  bodies=per_body,
+                  balance_w=math.fsum(outward.values()) - math.fsum(generated.values()))
+    # the field and the surface keep the faces with a reference only (section 9)
+    pack = cad_replay._packed
+    shown = [t for t in exposed if cad_mesh._shown(t)]
+    field = dict(nodes_m=pack(nodes, "<f8"), tetrahedra=pack(cells, "<u4"), regions=pack(regions, "<u4"),
+                 region_names=bodies, boundary_faces={t: pack(exposed[t], "<u4") for t in shown},
+                 temperature_k=pack(T, "<f8"))
+    surface_tags = list(exposed)
+    tris = [exposed[t] for t in surface_tags]
+    used, local = np.unique(np.concatenate(tris), return_inverse=True)
+    surface = dict(tags=surface_tags, nodes=pack(nodes, "<f8"), surface_nodes=pack(used, "<u4"),
+                   surface_triangles=pack(local.reshape(-1, 3), "<u4"),
+                   surface_faces=pack(np.concatenate([np.full(len(t), i) for i, t in enumerate(tris)]), "<u4"),
+                   surface_regions=pack(np.concatenate([np.full(len(t), bodies.index(cad_mesh.tag_bodies(g)[0]))
+                                                        for g, t in zip(surface_tags, tris)]), "<u4"),
+                   temperature=pack(T[used], "<f4"))
+    return dict(solver_version=solver_version, values=values, field=field, surface=surface)
+
+
+def _surface(surface, solid, key):
+    """The record's surface (as in version 5): the exposed faces of every body with their temperatures."""
+    from .mesh3d_jobs import pack_surface_view
+
+    arr = lambda e, d: np.frombuffer(base64.b64decode(e), dtype=d)
+    arrays = dict(nodes=arr(surface["nodes"], "<f8").reshape(-1, 3), surface_nodes=arr(surface["surface_nodes"], "<u4"),
+                  surface_triangles=arr(surface["surface_triangles"], "<u4").reshape(-1, 3),
+                  surface_faces=arr(surface["surface_faces"], "<u4"), surface_regions=arr(surface["surface_regions"], "<u4"))
+    bodies = [b["id"] for b in solid["bodies"]]
+    lo = np.min([b["measure"]["bbox"]["min"] for b in solid["bodies"]], axis=0) * 0.001
+    hi = np.max([b["measure"]["bbox"]["max"] for b in solid["bodies"]], axis=0) * 0.001
+    view = dict(origin_m=((hi + lo) / 2).tolist(), half_extent_m=((hi - lo) / 2).tolist(), metres_per_unit=0.001,
+                unit="mm", regions=[dict(name=b, void=False) for b in bodies],
+                faces=[dict(id=i, axis=None, minus=[cad_mesh.tag_bodies(t)[0]], plus=[], names=[t] if cad_mesh._shown(t) else [])
+                       for i, t in enumerate(surface["tags"])])
+    view = pack_surface_view(view, arrays, dict(region_names=bodies, stats={}, diagnostics=[], estimate=None), key)
+    return {k: view[k] for k in ("origin_m", "unit", "faces", "regions", "counts", "positions", "indices", "triangle_faces")}
+
+
+def _request_refusal(doc, conductivity, heat_source_density):
+    """Section 9: a version 6 document is the only source of materials and sources; a version 1–5 run
+    takes a positive conductivity and a nonnegative source from the request."""
+    if isinstance(doc, dict) and doc.get("version") == 6:
+        for name, value in (("conductivity", conductivity), ("heat_source_density", heat_source_density)):
+            if value is not ABSENT:
+                return dict(ok=False, code="CAD_SCHEMA", path="/" + name,
+                            refused="A version 6 document carries its own materials and heat sources.")
+        return None
+    if conductivity is ABSENT or not _number(conductivity, 0, None, low_open=True):
+        return _refused("CAD_HEAT_K", "Provide a positive finite conductivity in W/(m K).")
+    if heat_source_density is not ABSENT and not _number(heat_source_density, 0):
+        return _refused("CAD_HEAT_SOURCE", "Provide a nonnegative finite heat source in W/m³.")
+    return None
+
+
+def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs):
+    """The heat route (cad_document_v6.md section 9)."""
+    if not isinstance(doc, dict):            # the worker's reader names what is wrong with it
+        return cad_replay.replay(doc)
+    refusal = _request_refusal(doc, conductivity, heat_source_density)
     if refusal:
         return refusal
-    built = cad_mesh.generate(doc, h_mm, jobs=jobs)
+    if doc.get("version") != 6 and doc.get("pending_temperatures"):
+        return _refused("CAD_BOUNDARY_RESELECT", "Reselect every unresolved temperature face before solving.")
+    refusal = overlap_refusal(doc)
+    if refusal:
+        return refusal
+    blocked = unresolved_refusal(doc)
+    if blocked:
+        return blocked
+    # The worker replays the document as written; a version 1-5 run solves its in-memory upgrade.
+    model = doc
+    if doc.get("version") != 6:
+        model, refusal = upgrade_to_v6(doc)
+        refusal = refusal or overlap_refusal(model)
+        if refusal:
+            return refusal
+    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model)
+    if refusal:
+        return refusal
+    solid = prepared["solid"]
+    if doc.get("version") != 6:
+        source = 0 if heat_source_density is ABSENT else heat_source_density
+        model = assign_run_material(model, [b["id"] for b in solid["bodies"]], conductivity, source)
+    bonded = bonded_contacts(model, solid)
+    for check in (lambda: conflict_refusal(model, cad_mesh.Plc(solid), set(bonded)),
+                  lambda: material_refusal(model, solid), lambda: anchor_refusal(model, solid, bonded)):
+        refusal = check()
+        if refusal:
+            return refusal
+    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs)
     if not built["ok"]:
         return built
-    # The geometry worker has now checked the assignments against this document's face history.
-    fixed, refusal = fixed_temperatures(doc)
-    if refusal:
-        return refusal
     run_id = uuid.uuid4().hex
     if not jobs.claim_slot(run_id):
-        return dict(ok=False, code="CAD_HEAT_BUSY", refused="A 3D computation is running. Try again when it finishes.")
+        return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
         job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=180,
-                             input=json.dumps([built["volume_mesh"], fixed, float(conductivity), float(heat_source_density)]).encode(),
+                             input=json.dumps([built["volume_mesh"], solver_inputs(model, solid, bonded)]).encode(),
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
-        values = json.loads(job.stdout)
-        if "refused" in values:
-            return values
-        display = built["display"]
-        surface = {k: display[k] for k in ("origin_m", "unit", "faces", "regions", "counts", "positions", "indices", "triangle_faces")}
-        surface.update(temperature=values.pop("surface_temperature"), temperature_min=dict(value=values["minimum_k"], unit="K"),
-                       temperature_max=dict(value=values["maximum_k"], unit="K"))
-        # The saved field keeps the boundary triangles of faces with a reference only: a face without
-        # one keeps its internal tag in the solve and is not written (cad_document_v5.md section 10).
-        field = dict(**built["volume_mesh"], temperature_k=values.pop("temperature_k"))
-        field["boundary_faces"] = {name: faces for name, faces in field["boundary_faces"].items()
-                                   if cad_mesh._shown(name)}
-        versions = dict(**built["versions"], galerkin=values.pop("solver_version"), heat_adapter=1)
-        settings = dict(h_mm=float(h_mm), conductivity=float(conductivity))
-        kind = "cad-steady-heat-v1"
-        if heat_source_density:
-            kind = "cad-steady-heat-v2"
-            settings["heat_source_density"] = float(heat_source_density)
-            versions["heat_adapter"] = 2
-        else:
-            values.pop("generated_w")
-        record = dict(result=kind, run=run_id, document=doc, settings=settings,
+        solved = json.loads(job.stdout)
+        if "refused" in solved:
+            return solved
+        values = solved["values"]
+        surface = _surface(solved["surface"], solid, built["key"])
+        temperatures = [b["minimum_k"] for b in values["bodies"].values()] + [b["maximum_k"] for b in values["bodies"].values()]
+        surface.update(temperature=solved["surface"]["temperature"], temperature_min=dict(value=min(temperatures), unit="K"),
+                       temperature_max=dict(value=max(temperatures), unit="K"))
+        settings = dict(h_mm=built["settings"]["h_mm"],
+                        **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
+                           if "curve_tolerance_mm" in built["settings"] else {}))
+        versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
+        record = dict(result="cad-steady-heat-v3", run=run_id, document=model, settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
-                      maps="kept", field=field, surface=surface)
+                      maps="kept", field=solved["field"], surface=surface)
         return dict(ok=True, record=record)
     except subprocess.TimeoutExpired:
-        return dict(ok=False, code="CAD_HEAT_TIMEOUT", refused="Steady heat exceeded its time limit.")
+        return _refused("CAD_HEAT_TIMEOUT", "Steady heat exceeded its time limit.")
     except (OSError, ValueError, subprocess.CalledProcessError):
-        return dict(ok=False, code="CAD_HEAT", refused="The steady heat worker did not finish.")
+        return _refused("CAD_HEAT", "The steady heat worker did not finish.")
     finally:
         jobs.release_slot(run_id)
 
