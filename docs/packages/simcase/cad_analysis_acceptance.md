@@ -25,7 +25,7 @@ which the contract answers. When the contract lands, its encoding may change, bu
 values, refusal codes and their order do not.
 
 The corpus is [`tests/simcase/cad_analysis_cases.json`](../../../tests/simcase/cad_analysis_cases.json).
-It has 42 cases. A case is **registered** until a stage 4 track connects it to a runner; it is then
+It has 43 cases. A case is **registered** until a stage 4 track connects it to a runner; it is then
 **wired** and the corpus names that runner. The cases on planar geometry run in
 [`test_cad_analysis_runner.py`](../../../tests/simcase/test_cad_analysis_runner.py) (pytest, one
 `test_case[<ID>]` per case); the cases on curved geometry and X1 stay registered, and the status column below says which.
@@ -219,6 +219,7 @@ passing (V4).
 | A6 | registered | Concentric rings mesh as two regions bonded along a cylinder | Body volumes 250π and 350π mm³ within the chord bounds; one contact of 60π mm² on the r = 15 mm cylinder, locked and sampled once, with one node set. (Q1, Q2) |
 | A7 | wired | A unit change mm → m → mm leaves the mesh measures and the heat rate | The run size h_mm stays in millimetres; 8 W leaves the 300 K face both times and the mesh volume is the same within 1e-12. Back in mm the measures are the plate's. (Q9) |
 | A8 | registered | A revolved half annulus meshes as a spherical shell | Volume 3500π/3 mm³; spheres of 400π and 100π mm² within the chord bounds; the lines on the axis sweep no face. (Q1, Q6) |
+| A9 | registered | A box with a closed cavity meshes the solid only | A 20 mm cube with a closed 10 mm cubic cavity cut from inside (z 5–15): the mesh fills only the solid, 7,000 mm³ within the planar tolerance (a meshed cavity would give 8,000), one region body3 with the twelve planar faces; 350 K on the six cavity walls and 300 K outside solve with the heat balance. Planar on purpose, so the cavity's handling (the PLC's hole points, contract section 8) is tested apart from curved sampling. Registered 2026-12-09, after the spherical shell (A8) stopped on main with a region without a seed. |
 
 ### 2. One body against closed forms
 
