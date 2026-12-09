@@ -1,0 +1,63 @@
+# 구동 3D 도파관 문서(`em.driven3d`)
+
+[English original](../../../../../packages/simcase/em_driven3d.md)
+
+`em.driven3d`는 직사각형 TE10 포트가 있는 3D 도파관에서 구동 시간 조화 전기장을 풀고, 포트의 산란 행렬을
+돌려줍니다. 버전 1 `3d` 형상 구성 요소 하나를 `mesh.element_size`로 메싱한 메시(`thermal.steady3d`,
+`em.cavity3d`의 메시 경로와 같은 방식)에서 `galerkin.maxwell3d`([3D Maxwell](../galerkin/maxwell3d.md))를
+실행합니다. 복소값은 exp(−iωt) 규약을 따릅니다.
+
+## 문서
+
+```json
+{"openphysics": "0.3", "name": "rectangular guide",
+ "geometry": {"version": 1, "components": {"guide": {
+   "dimension": "3d", "length_unit": "m",
+   "domain": {"xmin": 0, "xmax": 0.02, "ymin": 0, "ymax": 0.01, "zmin": 0, "zmax": 0.04},
+   "background": {"material": "physmat:vacuum"}, "features": [],
+   "selections": {"port_in": {"boundary": "domain.z0"}, "port_out": {"boundary": "domain.z1"}}}}},
+ "physics": {"em1": {"type": "em.driven3d", "frequency": "10 GHz", "ports": ["port_in", "port_out"]}},
+ "mesh": {"element_size": "2.5 mm"}}
+```
+
+| 키 | 의미 |
+|---|---|
+| `frequency` | 단위를 붙인 주파수 하나(`"10 GHz"`). 문서 하나는 주파수 하나를 풀고, sweep은 거부합니다. |
+| `ports` | 경계 이름(상자 태그, 이름 붙은 선택, 출처 이름). S 행렬 순서이며 하나 이상입니다. |
+| `absorbing` | 1차 흡수 조건을 줄 경계 이름. 선택 사항입니다. |
+| `element_order` | `1`(Whitney 변 요소, 기본값) 또는 `2`(2차 Nédélec). |
+| `materials.*.relative_permittivity` | 숫자 또는 Im ≥ 0(손실)인 `{re, im}`. |
+
+나머지 바깥 면은 모두 완전 전기 도체입니다. 풀이기는 μr = 1이라 `relative_permeability`는 이름을 밝혀
+거부합니다.
+
+## 거부
+
+메싱 전(따로 적지 않으면 `E-CONTRACT`): 포트 없음(`E-KEY-MISSING`), 경계 이름이 아닌 이름
+(`E-SELECTION-UNKNOWN`), 두 번 적은 이름이나 포트이면서 흡수 면인 이름, 1이나 2가 아닌 `element_order`
+(`E-VALUE-FORM`), 이득 재료(`E-GAIN`), `relative_permeability`, 한 점이 아닌 study, `mesh.element_size`로
+메싱하는 `3d` 구성 요소 하나가 아닌 형상, 원기둥이나 구.
+
+메싱 뒤, 인수분해 전(`E-GEOMETRY`, 포트 이름을 밝힘): 축에 수직인 평면 직사각형이 아닌 포트, 정사각형 포트,
+진공이 아닌 영역에 닿는 포트나 흡수 면, 포트의 단일 모드 대역 밖의 주파수(두 차단 주파수를 Hz로 표시). 이
+거부들은 풀이기 자체의 점검에서 나오며, 종류가 풀이기의 면 태그를 문서의 경계 이름으로 바꿔 적습니다.
+
+## 결과
+
+`run`은 `DrivenRunResult`를 돌려줍니다. `scattering_parameter`(P × P, S[q, d]는 포트 d에 단위 입사가 있을 때
+포트 q의 TE10 진폭이며 포트는 문서 순서), `frequency`(Hz), `element_order`, `ports`가 들어 있습니다. 산란
+행렬은 모든 포트에 인수분해 한 번을 쓰는 `scattering_matrix_3d`에서 나옵니다. `results.save_fields`(기본값)이면
+포트마다 차례로 구동한 장도 풉니다(`solve_time_harmonic_electric_field_3d`, 포트마다 인수분해 한 번). 변 선적분(V)과
+사면체 무게중심의 장(V/m)입니다.
+
+`save`는 `summary.json`(결과 형식 `simcase-em-driven3d-result/1`, `{re, im}` 쌍의 S 행렬, 시간 규약, 포트,
+메시 개수), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 저장했다면 구동 포트별로 쌓은 장)를
+씁니다.
+
+## 한계
+
+- 상자와 평판 층만 받습니다. 원기둥, 구, 빈 공간 특징은 받지 않습니다.
+- 문서 하나에 주파수 하나이며 sweep 실행기는 없습니다.
+- 풀이 전 메시 한도 점검이 없습니다. 2차 요소의 메모리는 미지수 개수와 함께 빠르게 늘어납니다
+  ([3D Maxwell](../galerkin/maxwell3d.md)에 측정한 크기가 있습니다).
+- TE10 포트만, 진공 안의 정사각형이 아닌 직사각형에서만 받습니다.

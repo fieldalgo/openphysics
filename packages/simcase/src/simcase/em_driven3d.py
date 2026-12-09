@@ -1,0 +1,363 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``em.driven3d``: a driven time-harmonic electric field in a 3D guide with rectangular TE10 ports.
+
+A format 0.3 document with one version 1 ``3d`` component meshed by ``mesh.element_size`` (the route of
+``thermal.steady3d`` and ``em.cavity3d``'s mesh route) is solved with ``galerkin.maxwell3d``: the TE10
+scattering matrix of the ports (``scattering_matrix_3d``) and, when fields are saved, the driven field
+of each port in turn (``solve_time_harmonic_electric_field_3d``). Ports and absorbing faces are boundary
+names of the component (box tags, named selections, provenance names); every other outer face is a
+perfect electric conductor. Materials give ``relative_permittivity`` (real, or {re, im} with Im >= 0
+under exp(-i omega t)); the solver takes mu_r = 1, so ``relative_permeability`` is refused.
+
+Refused before meshing: no port, a name given twice or as both a port and an absorbing face, a name that
+is not a boundary name, an element_order other than 1 or 2, a gain material or a permeability. Refused
+after meshing, before any solve (``E-GEOMETRY``, naming the port): a port that is not a planar rectangle
+perpendicular to an axis, a square port, a port or absorbing face touching a non-vacuum region, and a
+frequency outside the single-mode band of a port (both cutoffs printed). The solver's own checks make
+these refusals; the kind names the boundary they concern.
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import results_common
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+from .schema import Document
+
+TYPE = "em.driven3d"
+RESULT_FORMAT = "simcase-em-driven3d-result/1"
+_PERMEABILITY = ("em.driven3d takes non-magnetic materials (relative_permeability 1): the guide solver has no "
+                 "permeability; remove relative_permeability")
+_GAIN = ("the guide solver is passive: give Im relative_permittivity >= 0 (loss) under exp(-i omega t)")
+
+
+def driven_slots():
+    """The physics slots of em.driven3d (``simcase.slots``), data only."""
+    p = "physics.*{" + TYPE + "}"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+           {"pattern": f"{p}.frequency", "kind": "quantity", "quantity": "frequency", "forms": ["QS", "AV"],
+            "required": True},
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": [1, 2], "default": 1,
+            "default_reason": "structural default: Whitney edge elements (element_order 1)"},
+           {"pattern": f"{p}.ports", "kind": "structural", "forms": ["LIST"], "required": True},
+           {"pattern": f"{p}.ports[]", "kind": "string"},
+           {"pattern": f"{p}.absorbing", "kind": "structural", "forms": ["LIST"]},
+           {"pattern": f"{p}.absorbing[]", "kind": "string"}]
+    results = {"save_fields": True, "plots": False}
+    out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
+             "reads": {TYPE: ["relative_permittivity"]}},
+            {"pattern": "materials.*.relative_permittivity", "kind": "override", "required": True},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": results,
+             "default_reason": "structural default of driven guide documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of driven guide documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of driven guide documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one frequency"}]
+    return tuple(out)
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    if code != "E-CONTRACT" and path and message.startswith(path + ": "):
+        message = message[len(path) + 2:]
+    raise DocumentError(message, path=path, code=code)
+
+
+def entry(doc):
+    """``(name, SI entry, path)`` of the one physics entry."""
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    return name, p, f"physics.{name}"
+
+
+def _reads_3d(tree) -> bool:
+    from .cavity_mesh import is_mesh_route_tree
+    return is_mesh_route_tree(tree)
+
+
+def _names(p, key):
+    return list(p.get(key) or [])
+
+
+def validate(doc) -> None:
+    from . import geometry_builders3d as builders
+    from . import thermal3d as t3
+    from .mechanics3d import _check_name
+    if doc.si is None:
+        _refuse(f"{TYPE} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    name, p, path = entry(doc)
+    if not _reads_3d(doc.data):
+        _refuse(f"{TYPE} takes one version 1 3d geometry component meshed by mesh.element_size", "geometry")
+    if "subdivision_count" in (doc.data.get("mesh") or {}):
+        _refuse(f"mesh.subdivision_count: {TYPE} is meshed by mesh.element_size only", "mesh.subdivision_count")
+    comp = doc.component
+    where = f"geometry.components.{comp.name}"
+    if builders.has_curved(comp):
+        _refuse(f"{where}: {TYPE} takes boxes and slab layers; cylinders and spheres are not taken yet", where)
+    background = comp.background.get("material") if isinstance(comp.background, dict) else None
+    if background is None:
+        _refuse(f"{TYPE} names its background: \"physmat:vacuum\" or a local material",
+                f"{where}.background.material", "E-KEY-MISSING")
+    materials = doc.si["materials"]
+    used = [background]
+    for i, feature in enumerate(comp.features):
+        named = [lay.get("material") for lay in feature.data.get("layers", [])] if feature.type == "layers" \
+            else [feature.material]
+        if any(m is None for m in named):
+            _refuse(f"{where}.features[{i}].material: {TYPE} takes no void (material null) yet",
+                    f"{where}.features[{i}].material")
+        used += named
+    for mname in dict.fromkeys(used):
+        if mname != "physmat:vacuum" and mname not in materials:
+            _refuse(f"{where}: material {mname!r} is not \"physmat:vacuum\" or a name of materials",
+                    f"{where}.background.material", "E-MATERIAL-UNKNOWN")
+    authored_materials = doc.data.get("materials") or {}
+    for mname, record in materials.items():
+        if "relative_permeability" in ((authored_materials.get(mname) or {})):
+            _refuse(f"materials.{mname}.relative_permeability: {_PERMEABILITY}",
+                    f"materials.{mname}.relative_permeability")
+        eps = complex(record.get("relative_permittivity", 1))
+        authored = (authored_materials.get(mname) or {}).get("relative_permittivity")
+        at = f"materials.{mname}.relative_permittivity"
+        if eps.imag < 0:
+            _refuse(f"{at}: {_GAIN}", at + (".im" if isinstance(authored, dict) else ""), "E-DOMAIN")
+        if not eps.real > 0:
+            _refuse(f"{at}: the guide solver takes a real part > 0 (got {eps.real:g})",
+                    at + (".re" if isinstance(authored, dict) else ""), "E-DOMAIN")
+    ports, absorbing = _names(p, "ports"), _names(p, "absorbing")
+    if not ports:
+        _refuse(f"{path}.ports: name at least one port (a boundary name)", f"{path}.ports", "E-KEY-MISSING")
+    for key, names in (("ports", ports), ("absorbing", absorbing)):
+        seen = set()
+        for i, boundary in enumerate(names):
+            if boundary in seen:
+                _refuse(f"{path}.{key}[{i}]: {boundary!r} is listed twice", f"{path}.{key}[{i}]")
+            seen.add(boundary)
+    for i, boundary in enumerate(absorbing):
+        if boundary in ports:
+            _refuse(f"{path}.absorbing[{i}]: {boundary!r} is also a port; give each face one condition",
+                    f"{path}.absorbing[{i}]")
+    plan = t3._plan(doc, TYPE)
+    for key, names in (("ports", ports), ("absorbing", absorbing)):
+        for i, boundary in enumerate(names):
+            _check_name(plan, comp, boundary, f"{path}.{key}[{i}]", "A port" if key == "ports" else "An absorbing face")
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (one frequency per document)", "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {TYPE} plotting is not supported; set results.plots to false", "results.plots")
+
+
+def tagged_mesh(doc, mesh, built, names, path):
+    """``(mesh, {name: tag})``: a name that is a face tag keeps it; any other name's triangles go under
+    ``selection:<name>`` on a shallow copy, taken out of the tags they overlap."""
+    from . import thermal3d_natural
+    from .mechanics3d import _retagged
+    extra, tags = {}, {}
+    for name in names:
+        if name in mesh.tagged_faces:
+            tags[name] = name
+            continue
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, name)
+        if not len(faces):
+            _refuse(f"{name!r} selects no mesh face", path, "E-SELECTION-UNKNOWN")
+        key = tuple(sorted(map(tuple, np.sort(np.asarray(faces, dtype=int), axis=1))))
+        same = next((t for t, f in extra.items()
+                     if tuple(sorted(map(tuple, np.sort(np.asarray(f, dtype=int), axis=1)))) == key), None)
+        tags[name] = same or f"selection:{name}"
+        if same is None:
+            extra[tags[name]] = faces
+    if not extra:
+        return mesh, tags
+    out = copy.copy(mesh)
+    out.tagged_faces = _retagged(mesh.tagged_faces, extra)
+    out.boundary = {tag: np.unique(faces) for tag, faces in out.tagged_faces.items()}
+    return out, tags
+
+
+def solver_call(doc, mesh, built):
+    """``(its mesh, the keyword arguments of scattering_matrix_3d, {name: tag})`` of a validated document on
+    its mesh. Nothing is solved."""
+    from . import thermal3d as t3
+    _name, p, path = entry(doc)
+    ports, absorbing = _names(p, "ports"), _names(p, "absorbing")
+    mesh, tags = tagged_mesh(doc, mesh, built, ports + absorbing, f"{path}.ports")
+    table = t3._region_materials(doc, mesh)
+    local = doc.si["materials"]
+
+    def eps(material):
+        return complex(1.0) if material == "physmat:vacuum" else complex(local[material]["relative_permittivity"])
+    values = {region: eps(m) for region, m in table.items()}
+    permittivity = next(iter(values.values())) if len(set(values.values())) == 1 else values
+    kwargs = {"frequency": float(p["frequency"]), "relative_permittivity": permittivity,
+              "port_faces": [tags[n] for n in ports], "absorbing_faces": [tags[n] for n in absorbing] or None,
+              "element_order": int(p.get("element_order", 1))}
+    return mesh, kwargs, tags
+
+
+def _geometry_refusal(exc, doc, tags):
+    """A solver ValueError about a face, as E-GEOMETRY naming the boundary name it concerns."""
+    _name, _p, path = entry(doc)
+    message = str(exc)
+    for name, tag in tags.items():
+        message = message.replace(repr(tag), repr(name))
+    raise DocumentError(f"{path}: {message}", path=f"{path}.ports", code="E-GEOMETRY") from exc
+
+
+def run(doc, verbose=True):
+    from galerkin import maxwell3d
+    from . import thermal3d as t3
+    from .geometry_document import GeometryError
+    doc.validate()
+    start = time.perf_counter()
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    solve_mesh, kwargs, tags = solver_call(doc, mesh, built)
+    meshed = time.perf_counter()
+    try:
+        matrix = maxwell3d.scattering_matrix_3d(solve_mesh, **kwargs)
+    except ValueError as exc:
+        _geometry_refusal(exc, doc, tags)
+    fields = []
+    if doc.si["results"]["save_fields"]:
+        for d in range(len(kwargs["port_faces"])):
+            fields.append(maxwell3d.solve_time_harmonic_electric_field_3d(solve_mesh, driven_port=d, **kwargs))
+    timings = {"mesh": meshed - start, "solve": time.perf_counter() - meshed}
+    result = DrivenRunResult(doc, solve_mesh, route, kwargs, tags, np.asarray(matrix.scattering_parameter),
+                             fields, timings, [])
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
+@dataclass
+class DrivenRunResult:
+    """An em.driven3d result in SI under exp(-i omega t).
+
+    ``scattering_parameter`` is the (P, P) TE10 scattering matrix of ``ports`` (in the document's order):
+    S[q, d] is the amplitude at port q for unit incidence at port d. ``fields`` holds, when saved, galerkin's
+    driven result for each port d in turn (edge line integrals in V, centroid field in V/m).
+    """
+    doc: Document
+    mesh: object
+    route: str
+    solver_arguments: dict
+    tags: dict
+    scattering_parameter: np.ndarray
+    fields: list
+    timings: dict
+    log: list
+
+    @property
+    def ports(self) -> list:
+        return _names(entry(self.doc)[1], "ports")
+
+    @property
+    def frequency(self) -> float:
+        return float(self.solver_arguments["frequency"])
+
+    @property
+    def element_order(self) -> int:
+        return int(self.solver_arguments["element_order"])
+
+    def result_lines(self) -> list:
+        s = self.scattering_parameter
+        lines = [f"frequency (Hz): {self.frequency:.12g}; element_order {self.element_order}; ports {self.ports}",
+                 "time convention exp(-i omega t); S[q, d] = TE10 amplitude at port q for unit incidence at port d"]
+        for q, out in enumerate(self.ports):
+            for d, inc in enumerate(self.ports):
+                z = s[q, d]
+                lines.append(f"S[{out}, {inc}] = {z.real:.12g}{z.imag:+.12g}i (|S| {abs(z):.8g})")
+        return lines
+
+    def arrays(self) -> dict:
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+               "scattering_parameter": self.scattering_parameter}
+        if self.fields:
+            out["electric_field"] = np.stack([np.asarray(f.electric_field) for f in self.fields])
+            out["electric_field_line_integral"] = np.stack([np.asarray(f.electric_field_line_integral)
+                                                            for f in self.fields])
+        return out
+
+    def summary(self) -> dict:
+        doc = self.doc
+        name, p, path = entry(doc)
+        s = self.scattering_parameter
+        out = {"result_format": RESULT_FORMAT, "name": doc.si["name"], "physics_type": TYPE,
+               "time_convention": results_common.TIME_CONVENTION,
+               "diagnostics": [d.as_dict() for d in doc.diagnostics],
+               "defaults_applied": list(doc.defaults_applied), "resolved_inputs": doc.resolved_inputs(),
+               "timing": results_common.timing(self.timings["mesh"], self.timings["solve"]),
+               "frequency": results_common.value_object(self.frequency, "frequency"),
+               "element_order": self.element_order, "ports": self.ports,
+               "absorbing": _names(p, "absorbing"), "other_faces": "pec",
+               "mesh_route": self.route,
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "tetrahedra": int(len(self.mesh.tets))},
+               "scattering_parameter": [[{"re": float(z.real), "im": float(z.imag)} for z in row] for row in s],
+               "scattering_parameter_layout": "S[q][d]: port q of ports, driven at port d of ports",
+               "fields_saved": bool(self.fields)}
+        if self.fields:
+            out.update({"electric_field_location": "tetrahedron_centroid",
+                        "electric_field_unit": "V/m", "electric_field_line_integral_unit": "V",
+                        "edge_orientation": "low_node_index_to_high_node_index",
+                        "field_driven_ports": self.ports})
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{TYPE} output already contains result paths: {', '.join(existing)}; choose a "
+                                  "fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        np.savez_compressed(outdir / "fields.npz", **self.arrays(), metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+def summary_text(doc) -> str:
+    from .cavity import _shown
+    from . import thermal3d as t3
+    doc.validate()
+    name, p, path = entry(doc)
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom"
+    absorbing = _names(p, "absorbing")
+    return (f"{doc.si['name']} (openphysics 0.3)\n"
+            f"  physics {name}: {TYPE} on a 3d component, background {comp.background.get('material')}; "
+            f"ports {_names(p, 'ports')}" + (f", absorbing {absorbing}" if absorbing else "")
+            + "; every other outer face PEC\n"
+            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+            f"{_shown(doc, 'mesh.element_size')}\n"
+            f"  frequency {_shown(doc, f'{path}.frequency')}, element_order {int(p.get('element_order', 1))}")
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=TYPE, types=frozenset({TYPE}), precedence=41,
+    validate=validate, run=run, summary=summary_text, result_types=(DrivenRunResult,), fresh_output=True,
+    stage_refusal="{stage} is a 2D stage; use run(document) for em.driven3d", slots=driven_slots(),
+    geometry_3d=_reads_3d))
