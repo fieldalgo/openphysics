@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_analysis_acceptance.md) | **한국어**
 
-[CAD 매개변수 모델링 수용 기준](cad_parametric_acceptance.md) · [CAD 문서 버전 5](cad_document_v5.md) · [저장된 참조값](../../stored-reference-values.md) · [검증·벤치마크](../../validation/index.md)
+[CAD 매개변수 모델링 수용 기준](cad_parametric_acceptance.md) · [CAD 문서 버전 6](cad_document_v6.md) · [저장된 참조값](../../stored-reference-values.md) · [검증·벤치마크](../../validation/index.md)
 
 ## 상태와 범위
 
@@ -13,8 +13,8 @@
 열저항은 범위 밖입니다. 문서는 버전 6이 되며 버전 5를 읽습니다.
 
 2026-12-09에 한 평면 바디만 메시하는 `main`의 `0f53d77`과
-[#664](https://github.com/fieldalgo/openphysics/pull/664)에서 제안한 버전 6 계약(`7b4c119`의
-`cad_document_v6.md`)을 기준으로 등록했습니다. 4단계 코드는 없었습니다. 픽스처는 기하만 있는 버전 4·5
+[#664](https://github.com/fieldalgo/openphysics/pull/664)에서 제안한 [버전 6 계약](cad_document_v6.md)을
+기준으로 등록했습니다(그대로 `0d7117a`로 착지). 4단계 코드는 없었습니다. 픽스처는 기하만 있는 버전 4·5
 문서로 버전 6 리더가 올리며, 단계는 계약의 필드(재료, 바디 설정, 경계면, 조건 종류, `mesh_size`)와 거부
 코드를 쓰고, 결과 값은 `cad-steady-heat-v3` 기록에서 읽습니다. 사례를 쓰며 질문 열 개(아래 **Q1**–**Q10**)가
 나왔고 계약이 답했습니다. 계약이 착지할 때 인코딩은 바뀔 수 있지만 기대값, 거부 코드와 그 순서는
@@ -139,7 +139,7 @@ X1은 닫힌 형식이 없습니다: 40 × 20 × 6 mm 판, (12, 8) mm의 Ø8 mm 
 ## 계약 질문과 답
 
 사례를 쓰며 초안에 대해 질문 열 개가 나왔습니다.
-[#664](https://github.com/fieldalgo/openphysics/pull/664)에서 제안한 계약(`7b4c119`의 `cad_document_v6.md`)이
+[버전 6 계약](cad_document_v6.md)([#664](https://github.com/fieldalgo/openphysics/pull/664)로 main `0d7117a`에 착지)이
 답하며, 사례는 그 답을 따릅니다.
 
 - **Q1** 곡면: 메시 절점이 정확한 면 위에 있는가, 가장 큰 처짐은 얼마인가, 처짐이 h를 따라가서 기하 오차가 O(h²)인가? *답:* 예: 곡면은 정확한 면 위에서 표본되고 고정된다. curve_tolerance_mm가 없으면 처짐은 약 size²/(8ρ)로 h를 따르고, 작업기가 곡면 태그마다 deviation_mm를 보고한다(계약 8절).

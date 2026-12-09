@@ -2,7 +2,7 @@
  "format": "openphysics-cad-analysis-acceptance",
  "version": 1,
  "registered": "2026-12-09",
- "registered_against": "main 0f53d77 (CAD document version 5; meshing limited to one planar body) and the version 6 contract proposed in fieldalgo/openphysics#664 (cad_document_v6.md at 7b4c119)",
+ "registered_against": "main 0f53d77 (CAD document version 5; meshing limited to one planar body) and the version 6 contract proposed in fieldalgo/openphysics#664 (cad_document_v6.md at 7b4c119, landed unchanged as main 0d7117a)",
  "page": "docs/packages/simcase/cad_analysis_acceptance.md",
  "about": "Pre-registered acceptance cases for CAD stage 4 (meshes for analysis and steady heat on them), written before any stage 4 implementation existed. Fixtures are version 4 and 5 documents (geometry only); the version 6 reader upgrades them. Steps name the version 6 fields (see steps); a runner applies them through the contract's editing operations. Expected values are closed forms evaluated by cad_analysis_oracle.py from the parameters written beside them, measures are exact numbers checked by cad_parametric_oracle.py, and one case is held to a stored independent reference. A registered case has not been run by anything.",
  "number_form": "Measures use the stage 3 form: exact strings 'a + b*pi + c*pi^2 + d/pi'. Heat values are floats beside the formula and SI parameters that give them; the bookkeeping test re-evaluates every one.",

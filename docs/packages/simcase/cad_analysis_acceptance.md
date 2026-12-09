@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_analysis_acceptance.md)
 
-[CAD parametric modelling acceptance](cad_parametric_acceptance.md) · [CAD document version 5](cad_document_v5.md) · [Stored reference values](../../stored-reference-values.md) · [Validation and benchmarks](../../validation/index.md)
+[CAD parametric modelling acceptance](cad_parametric_acceptance.md) · [CAD document version 6](cad_document_v6.md) · [Stored reference values](../../stored-reference-values.md) · [Validation and benchmarks](../../validation/index.md)
 
 ## Status and scope
 
@@ -15,8 +15,8 @@ nodes) or **separated** (both sides insulated). Contact resistance is out of sco
 becomes version 6, which reads version 5.
 
 The corpus was registered on 2026-12-09 against `main` at `0f53d77`, which meshes one planar
-body only, and the version 6 contract proposed in
-[#664](https://github.com/fieldalgo/openphysics/pull/664) (`cad_document_v6.md` at `7b4c119`). No
+body only, and the [version 6 contract](cad_document_v6.md) as proposed in
+[#664](https://github.com/fieldalgo/openphysics/pull/664), which landed unchanged as `0d7117a`. No
 stage 4 code existed. The fixtures are version 4 and 5 documents with geometry only, which the
 version 6 reader upgrades; the steps name the contract's fields (materials, body settings,
 interfaces, condition kinds, `mesh_size`) and its refusal codes, and the result values are read from
@@ -162,9 +162,9 @@ record with the unshipped loader only.
 
 ## Contract questions and answers
 
-Writing the cases raised ten questions about the draft. The contract proposed in
-[#664](https://github.com/fieldalgo/openphysics/pull/664) (`cad_document_v6.md` at `7b4c119`) answers
-them, and the cases follow the answers.
+Writing the cases raised ten questions about the draft. The [version 6 contract](cad_document_v6.md)
+(landed in [#664](https://github.com/fieldalgo/openphysics/pull/664), main `0d7117a`) answers them, and
+the cases follow the answers.
 
 - **Q1** Curved faces: are mesh nodes on the exact surface, what is the largest sag, and does it follow h so that the geometric error is O(h^2)? *Answer:* Yes: curved faces are sampled on the exact surface and locked; with no curve_tolerance_mm the sag is about size^2/(8 rho), so it follows h; the worker reports deviation_mm per curved tag (contract section 8).
 - **Q2** Two bodies that overlap in volume, and bodies that touch: how are they meshed or refused? *Answer:* Overlap above 1e-9 of the smaller volume: CAD_MESH_UNSUPPORTED, reason overlap, params.bodies. Touching bodies: protocol 5 contacts with an exact area; bonded by default (shared nodes), separated by an interfaces entry (section 5, 8).
