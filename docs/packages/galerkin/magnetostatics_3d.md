@@ -160,6 +160,49 @@ contrast. The registered judgements that were not met are asserted unchanged in
 An independent scikit-fem comparison (same coarsest M1 mesh, I2, gate 1e-8 on Λ) is assigned to a
 separate record.
 
+## Permanent magnets and force
+
+`solve_magnetostatics_3d(..., permanent_magnet={region: (remanent_flux_density (3,), recoil_relative_permeability)})`
+adds linear magnets `B = mu0 mu_rec H + B_r` (the names of [2D magnetostatics](magnetostatics.md)). The
+load `int nu B_r . curl W_e` is exact (B_r and nu constant per tetrahedron) and compatible for any
+B_r; the energy is `1/2 int nu |B - B_r|^2`. Refused: magnets with `magnetic_material`, a magnet region
+with `relative_permeability != 1`, a complex, non-finite or non-3-vector B_r, `mu_rec <= 0`.
+
+`magnetic_force_3d(result, *, body, thickness, moment_origin=None)` returns `force` (N), `moment`
+(N m), the shell's tetrahedra and the shell weight g. `F = -sum_T V_T T_T grad g_T` with the Maxwell
+stress `T = nu0 (B (x) B - |B|^2 I / 2)` and `g = max(0, 1 - d/thickness)`, d the exact point–triangle
+distance to the body's surface (g = 1 on the body). The moment is the virtual work of the interpolated
+rotation `u_n = g_n w x (x_n - x0)`, the exact derivative of the discrete energy when the body's
+magnetisation turns with it. The shell must be current-free vacuum (mu_r = 1, no magnet) and clear of
+the outer boundary.
+
+Registered before results (2026-12-07), with a mesh-definition supplement before results (numbers as
+`repr(round(x, 12))`, `-clmax = h_out`). All cases use `mu_rec = 1` (rigid magnetisation), so the
+closed forms are exact for the sphere; the mesh is a faceted sphere, whose O(h²) volume difference is
+part of the error. Exact tangential A on the box walls (no truncation error). Meshes s = 1 → 0.5
+(Ball fields h_in = a/5 s, h_out = a/2 s), at most 155,678 unknowns; one process at a time.
+
+| Case | Reference | Finest error | Last orders | Extrapolated | Criterion | Verdict |
+|---|---|---|---|---|---|---|
+| P1 magnetised sphere (a = 0.1 m, B_r = 1.2 T), mean B_z inside | `2 B_r / 3` | -6.59e-3 | 1.71, 1.83 (L2(B) 0.84, 0.91) | +1.9e-3 | ≤ 1e-2, ≥ 1.2, ≤ 3e-3; L2 order ≥ 0.8 | met |
+| P2 two spheres 0.35 m apart, force on sphere 2 (shell 0.03 / 0.06 m) | dipole–dipole `grad(m2 . B1)`, -639.73 N | -9.24e-3 / -5.96e-3 | **30.0, -25.8 / 4.41, -2.16** | **-1.35e-2 / no fit** | ≤ 2e-2, ≥ 1.0, ≤ 5e-3 | final met; **orders and extrapolation not met** (values -598, -659, -640, -634 N: not monotone) |
+| P3 sphere 0.2 m over a `mu = inf` plane (natural face), F_z | image dipole, -375.00 N | -1.27e-3 / -3.73e-3 | 2.75, 11.6 / 4.16, 2.44 | **no fit / no fit** | as P2 | final and orders met; **extrapolation not met** |
+| P4 sphere in B0 = 0.5 T x̂, moment | `m x B0`, 2000.0 N m | -3.66e-3 / -3.57e-3 | 2.07, 1.93 / 1.98, 2.11 | -7.3e-4 / +8.8e-4 | as P2 | met |
+
+Shell difference (finest mesh, criterion ≤ 2e-2): P2 3.3e-3, P3 2.5e-3, P4 8.6e-5 (met; on the
+coarsest meshes 2.9e-2, 1.1e-2, 1.7e-5). Components that vanish by symmetry, finest: P2 8.9e-3,
+P3 4.8e-3 of |F|, P4 force 1.1e-4 of |tau|/a (≤ 1e-2, met). Load against the independent
+surface-current path `int (M x n) . W dS` (three-point face rule): ≤ 4.3e-15 on every mesh;
+compatibility ≤ 3.8e-16. Virtual work (s = 1, steps 1e-4 a and 5e-5 a, Richardson, ≤ 1e-6): P2 force
+2.5e-9 and moment 5.6e-8 (met), P4 moment 3.8e-10 (met), **P4 force 1.6e-6 (not met)** — a force
+that is zero by symmetry (|F| = 9.1 N against |tau|/a = 2e4 N), so the relative measure divides by a
+discretisation residue. Post hoc (after the first results): the first difference harness rotated
+the mesh but not the body's B_r, which is not the motion the moment is the derivative of (it gave
+0.136 and 0.9994 relative); the harness now turns B_r with the body. P5 (reported only): with
+`n x A = 0` walls the mean-field shift is -2.3e-2, -6.8e-3, -2.9e-3 at box half-widths 0.3, 0.45,
+0.6 m, exponent 3.00 in a/L (the dipole's). The registered judgements not met are asserted in
+`tests/galerkin/test_magnet_force3d_registered.py`, kept out of batches.
+
 ## Size limits
 
 SuperLU on the cotree block, peak resident memory of the whole process:
