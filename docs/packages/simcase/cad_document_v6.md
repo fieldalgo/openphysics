@@ -261,8 +261,10 @@ of version 5 section 7, and faces with any number of loops. A model is refused b
 - `contact`: the worker cannot compute a contact area, because the imprint fails or a contact piece
   lies on a surface of kind `other` (`params.bodies`);
 - `surface`: the worker cannot sample a face: projecting a sample onto the exact surface or edge
-  fails, a projected triangle folds, or meeting the size or the tolerance would exceed the element
-  limit (`params.face`, the face's reference or its `?<body>/<n>` tag).
+  fails, a projected triangle folds, meeting the size or the tolerance would exceed the element
+  limit, or the points of a planar face are not exactly coplanar on the doubles (exact orient3d;
+  the mesher accepts no other planar facet), as on most planes not normal to a coordinate axis
+  (`params.face`, the face's reference or its `?<body>/<n>` tag).
 
 When several apply, the first in that order is given. The refusal is not an error in the model, so
 the model stays editable and savable.
@@ -587,6 +589,6 @@ implementing tracks.
   normal at its centroid, more than 300,000 triangles on curved faces, or a segment too short to
   split is `surface`. The mesher requires a facet's points to lie exactly in one plane on the
   doubles, so on a plane normal to a coordinate axis every vertex takes the plane's coordinate;
-  planar faces on other planes are not made exactly coplanar. A region's seed lies inside the exact
+  planar faces on other planes are not made exactly coplanar, and one that is not is `surface`. A region's seed lies inside the exact
   body and inside the body's facets (their winding number about it is 1). `mesh_size` conditions
   are not read by the worker yet: the size is `h` everywhere.
