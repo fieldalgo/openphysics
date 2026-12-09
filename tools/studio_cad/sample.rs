@@ -421,7 +421,7 @@ impl Sampler {
         Unsampled(body, face)
     }
 
-    /// Splits every side shared by two triangles of one curved piece whose four points form a convex
+    /// Replaces every pair of triangles of one curved piece (not a contact area) whose four points form a convex
     /// quad in one plane, or nearly (six times the tetrahedron's volume below 1e-9 of its longest
     /// side cubed):
     /// such a quad, a rectangle between two rows of samples on a cylinder or between two circles on
@@ -445,7 +445,11 @@ impl Sampler {
                 }
                 let Some(pair) = self.sides.get(&side).filter(|v| v.len() == 2) else { continue };
                 let (t1, t2) = (pair[0], pair[1]);
-                if self.tri_piece[t1] != self.tri_piece[t2] {
+                // Not on a contact area: its triangles are locked with tetrahedra of both bodies on
+                // them, and the mesher could not recover them once flat quads there were fanned
+                // (the ball in its cup, tolerance 0.01, refused with RecoveryError). Flat quads
+                // there are left as they are (open work).
+                if self.tri_piece[t1] != self.tri_piece[t2] || self.pieces[self.tri_piece[t1]].tag.starts_with('~') {
                     continue;
                 }
                 let opposite = |t: usize| self.tris[t].into_iter().find(|&v| v != a && v != c);
