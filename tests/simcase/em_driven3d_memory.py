@@ -11,8 +11,9 @@ resource.getrusage(RUSAGE_CHILDREN).ru_maxrss (KiB on Linux). One thread.
 
     python tests/simcase/em_driven3d_memory.py measure <element_order> <element_size_m> <length_m>
 
-prints one line: element order, element size, length, tetrahedra, free unknowns, peak GiB, seconds,
-numpy, scipy and the BLAS configuration.
+prints one line: element order, element size, length, tetrahedra, free unknowns, the factor's nonzeros
+nnz(L) + nnz(U) (a fill-in diagnostic, reported only), peak GiB, seconds, numpy, scipy and the BLAS
+configuration.
 """
 import json
 import os
@@ -47,8 +48,9 @@ def child(element_order, element_size, length):
     solve_mesh, kwargs, _tags = em_driven3d.solver_call(doc, mesh, built)
     setup = maxwell3d._setup(solve_mesh, kwargs["frequency"], kwargs["relative_permittivity"], kwargs["port_faces"],
                              kwargs["absorbing_faces"], kwargs["element_order"])
-    free = setup[6]
-    print(json.dumps({"tetrahedra": int(solve_mesh.num_tets), "free_unknowns": int(len(free))}))
+    free, lu = setup[6], setup[7]
+    print(json.dumps({"tetrahedra": int(solve_mesh.num_tets), "free_unknowns": int(len(free)),
+                      "lu_nonzeros": int(lu.L.nnz + lu.U.nnz)}))
 
 
 def measure(element_order, element_size, length):
