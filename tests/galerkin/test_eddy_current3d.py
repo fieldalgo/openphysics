@@ -124,6 +124,15 @@ def test_refusals():
 
 
 def _wire(ratio, s, a=0.01, b=0.03):
+    """E2 mesh: one layer whose height equals the skin mesh size delta/4 * s (decided after results).
+
+    The registration fixed one or two layers but no length. With a fixed 0.002 m slab, refining only
+    the cross-section left R stuck at 1.7 % (a/delta = 3): the in-plane parts of the vertical-edge
+    basis functions put an O((dz/delta)^2) floor on the error. Exploration on the registered series
+    (s = 1 -> 0.18) with the height tied to the skin size: a/delta = 1, R 1.18e-2 -> 4.1e-4 and
+    L 1.6e-3 -> 9.6e-5; a/delta = 3, R 6.2e-3 -> 3.2e-4 and L 2.3e-3 -> 2.5e-4. Z' is per length,
+    so the reference values are unaffected.
+    """
     delta = a / ratio
     skin = delta / 4 * s
     mesh = wire_mesh(a, b, skin, skin, a / 3 * s, 1)
