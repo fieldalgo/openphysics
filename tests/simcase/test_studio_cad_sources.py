@@ -19,7 +19,7 @@ def _reply(**changes):
              dict(index=1, reference=P + "end", sources=["extrude1/cap/end"]),
              dict(index=2, reference=P + "side/bottom", sources=["sketch1/line/bottom"])]
     reply = dict(ok=True, protocol=5, kernel_commit=cad_replay.REVISION, stage=None,
-                 bodies=[dict(id="body1", face_table=table)], unresolved_sources=[], plc=dict(version=1))
+                 bodies=[dict(id="body1", face_table=table)], unresolved_sources=[], plc=dict(version=2))
     reply.update(changes)
     return reply
 
@@ -43,6 +43,12 @@ def test_protocol_5_reply_with_consistent_sources_is_accepted(worker):
 @pytest.mark.parametrize("protocol", [2, 3, 4])
 def test_older_protocol_worker_is_refused_by_version(worker, protocol):
     worker.append(_reply(protocol=protocol))
+    assert cad_replay.replay({}, for_mesh=True)["code"] == "CAD_VERSION"
+
+
+@pytest.mark.parametrize("plc", [dict(version=1), dict(version=3), None])
+def test_meshing_reply_without_plc_version_2_is_refused_by_version(worker, plc):
+    worker.append(_reply(plc=plc) if plc else {k: v for k, v in _reply().items() if k != "plc"})
     assert cad_replay.replay({}, for_mesh=True)["code"] == "CAD_VERSION"
 
 
@@ -81,7 +87,7 @@ def test_meshing_replay_sends_the_target_size_and_curve_tolerance(monkeypatch):
 
     def run(args, **kwargs):
         sent.append(args[1:])
-        return subprocess.CompletedProcess(args, 0, json.dumps(_reply(plc=dict(version=2))).encode(), b"")
+        return subprocess.CompletedProcess(args, 0, json.dumps(_reply()).encode(), b"")
     monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/nonexistent/worker")
     monkeypatch.setattr(cad_replay.subprocess, "run", run)
     cad_replay.replay({}, for_mesh=True, h_mm=2.5, curve_tolerance_mm=0.1)
