@@ -196,21 +196,21 @@ fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> 
 }
 fn main() {
     let mut raw = Vec::new();
-    let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
-        io::stdin()
-            .take(131073)
-            .read_to_end(&mut raw)
-            .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
-            .and_then(|n| {
-                if n <= 131072 {
-                    Ok(())
-                } else {
-                    Err(Error::new("CAD_SIZE", "", "CAD document too large"))
-                }
-            })
-            .and_then(|()| document::read(&raw))
-            .and_then(|doc| replay(doc, request))
-    });
+    let result = io::stdin()
+        .take(131073)
+        .read_to_end(&mut raw)
+        .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
+        .and_then(|n| {
+            if n <= 131072 {
+                Ok(())
+            } else {
+                Err(Error::new("CAD_SIZE", "", "CAD document too large"))
+            }
+        });
+    // --plc and its options (contract version 6 section 8), checked before the document.
+    let result = result
+        .and_then(|()| plc::Request::parse(std::env::args().skip(1)))
+        .and_then(|request| document::read(&raw).and_then(|doc| replay(doc, request)));
     println!(
         "{}",
         result.unwrap_or_else(|e| e.reply())
