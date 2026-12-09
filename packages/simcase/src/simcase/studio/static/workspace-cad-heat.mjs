@@ -65,7 +65,7 @@ export function createCadHeatControls(){
    button.disabled=busy||!!blocked||!!missing;
    form.onsubmit=e=>{e.preventDefault();if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve();};
    const s=runSettings();
-   form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡면 허용 오차')+' '+format(s.curve_tolerance_mm)+' mm':'')),button);
+   form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')),button);
    section.append(form);
    if(blocked)section.append(element('p',refusalText(blocked,word)));
    else if(missing){const t=cadRefusal({code:'CAD_MATERIAL_MISSING',params:{body:missing.body}},doc);
@@ -95,7 +95,7 @@ export function createCadHeatControls(){
     // the tables of a -v3 run are in the Results panel; here: its settings and whether it is current
     const st=v6?runStatus(r,doc,runSettings()):{current:false,differs:[]},[lo,hi]=range(v);
     article.dataset.current=String(st.current);
-    article.append(element('p','h = '+format(r.settings.h_mm)+' mm'+(r.settings.curve_tolerance_mm?' · '+word('curve tolerance','곡면 허용 오차')+' '+format(r.settings.curve_tolerance_mm)+' mm':'')+
+    article.append(element('p','h = '+format(r.settings.h_mm)+' mm'+(r.settings.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(r.settings.curve_tolerance_mm)+' mm':'')+
      ' · '+format(lo)+'–'+format(hi)+' K'),element('p',st.current?word('Current model','현재 모델'):word('Earlier model','이전 모델')));
    }else{
    article.append(element('p',word('Centre','중앙')+' ('+v.centre_mm.map(format).join(', ')+' mm) · '+

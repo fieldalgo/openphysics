@@ -499,7 +499,7 @@ const V6_MESH_REASONS = {
     const f = String(p.face ?? ''), unnamed = f.startsWith('?');
     const en = unnamed ? `a face without a name on ${f.slice(1).split('/')[0]}` : `face ${f}`;
     const ko = unnamed ? `${f.slice(1).split('/')[0]}의 이름 없는 면을` : `면 ${f}을(를)`;
-    return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용 오차를 키워 보세요`];
+    return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용오차를 키워 보세요`];
   },
 };
 const QUALITY_REASONS = {
