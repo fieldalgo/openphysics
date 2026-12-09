@@ -12,7 +12,8 @@
   // array (connectivity, node indices) has no unit.
   const PAIRS = {
     'thermal.steady2d-result-v3': 'thermal2d-p1-node-cell-v2',
-    'thermal.steady2d-result-v4': 'thermal2d-p1-node-cell-boundary-v3'
+    'thermal.steady2d-result-v4': 'thermal2d-p1-node-cell-boundary-v3',
+    'thermal.steady2d-result-v5': 'thermal2d-p1-node-cell-boundary-v4'
   };
   const BASE = {
     node_coordinates: ['m','nodes',2], triangles: [null,'triangle_connectivity',3],
@@ -23,9 +24,13 @@
   };
   const ADDED = ['outward_prescribed_heat_rate_per_depth','ambient_convective_heat_rate_per_depth',
     'outward_convective_heat_rate_per_depth','applied_heat_rate_per_depth'];
+  // A result whose document gives radiation or natural_convection: the boundary arrays plus one array
+  // per nonempty key, in its own payload format.
+  const NONLINEAR = ['outward_radiative_heat_rate_per_depth','outward_natural_convective_heat_rate_per_depth'];
   const LAYOUT = {payload_format:'studio-thermal-steady-v2', pairs:PAIRS, base:BASE, added:ADDED,
     boundary:'thermal.steady2d-result-v4', nodes:'node_coordinates', fixed:'prescribed_node_ids',
-    flux:'heat_flux', format:'0.3'};
+    flux:'heat_flux', format:'0.3', nonlinear_result:'thermal.steady2d-result-v5', nonlinear:NONLINEAR,
+    payloads:{'thermal.steady2d-result-v5':'studio-thermal-steady-v3'}};
   // The arrays of a view under the names the views use.
   function named(a) {
     return {nodes:a.node_coordinates, triangles:a.triangles, temperature:a.temperature, flux:a.heat_flux};
@@ -34,8 +39,12 @@
   // nested capability block so that a rectangle-only client never sees them.
   const REGION = {result_format:'thermal.steady2d-regions-result-v2',
     field_layout:'thermal2d-p1-node-cell-regions-v2', payload_format:'studio-thermal-steady-regions-v2'};
-  const REGION_CAPABILITY = {result_formats:[REGION.result_format], field_layouts:[REGION.field_layout],
-    payload_formats:[REGION.payload_format]};
+  // A planar region result whose document gives radiation or natural_convection.
+  const REGION_V3 = {result_format:'thermal.steady2d-regions-result-v3',
+    field_layout:'thermal2d-p1-node-cell-regions-v3', payload_format:'studio-thermal-steady-regions-v3'};
+  const REGIONS = [REGION, REGION_V3];
+  const REGION_CAPABILITY = {result_formats:REGIONS.map(r=>r.result_format),
+    field_layouts:REGIONS.map(r=>r.field_layout), payload_formats:REGIONS.map(r=>r.payload_format)};
   const REGION_LIMITS = ['max_shapes','max_circles','max_polygon_points','max_boundary_crossings','max_input_vertices'];
   // Okabe-Ito colours, cycled by region index; names, legend and hover tell regions apart.
   const PALETTE = ['#E69F00','#56B4E9','#009E73','#F0E442','#0072B2','#D55E00','#CC79A7','#999999'];
@@ -163,7 +172,9 @@
     if(['neff','group_index','wavelength','modes','parameter','time_s','time'].some(k=>k in (input.summary||{})))
       fail('optical/transient summary keys are unsupported');
 
-    if (!object(input) || input.payload_format !== L.payload_format
+    const form = (L.payloads && Object.hasOwn(L.payloads, input?.result_format)) ? L.payloads[input.result_format]
+      : L.payload_format;
+    if (!object(input) || input.payload_format !== form
         || input.kind !== TYPE || L.pairs[input.result_format] !== input.field_layout || !identity(input))
       fail('unsupported payload, result/layout pair or identity');
     if (expected && ['job','result_id','client_revision','request_seq'].some(k=>input[k]!==expected[k]))
@@ -172,8 +183,14 @@
     if (!object(a) || !object(s) || s.physics_type !== TYPE
         || s.result_format !== input.result_format || s.field_layout !== input.field_layout)
       fail('summary and arrays do not match the typed result');
-    const spec = {...L.base}, boundary = input.result_format === L.boundary;
+    const nonlinear = !!L.nonlinear_result && input.result_format === L.nonlinear_result;
+    const spec = {...L.base}, boundary = input.result_format === L.boundary || nonlinear;
     if (boundary) L.added.forEach(k=>spec[k]=['W/m','nodes',0]);
+    if (nonlinear) {
+      const given = L.nonlinear.filter(k=>Object.hasOwn(a,k));
+      if (!given.length) fail('a radiation or natural convection result needs its heat rate array');
+      given.forEach(k=>spec[k]=['W/m','nodes',0]);
+    }
     if (Object.keys(a).length !== Object.keys(spec).length || Object.keys(a).some(k=>!spec[k]))
       fail('unexpected or missing physical arrays');
     const N = a[L.nodes]?.length, M = a.triangles?.length, D = a[L.fixed]?.length;
@@ -282,11 +299,11 @@
   const METADATA = ['field_units','field_locations','field_shapes'];
   function validateRegionPayload(input, expected, limits=null) {
     finiteJSON(input);
-    if (!object(input) || input.payload_format!==REGION.payload_format
-        || input.result_format!==REGION.result_format || input.field_layout!==REGION.field_layout)
-      fail('unsupported region payload or result/layout pair');
+    const R = object(input) ? REGIONS.find(r=>input.payload_format===r.payload_format
+      && input.result_format===r.result_format && input.field_layout===r.field_layout) : undefined;
+    if (!R) fail('unsupported region payload or result/layout pair');
     const s=input.summary, a=input.arrays;
-    if (!object(s) || !object(a) || s.result_format!==REGION.result_format || s.field_layout!==REGION.field_layout)
+    if (!object(s) || !object(a) || s.result_format!==R.result_format || s.field_layout!==R.field_layout)
       fail('region summary and payload pairs disagree');
     if (!Object.hasOwn(a,'triangle_regions')
         || ['field_locations','field_shapes'].some(m=>!object(s[m])||!Object.hasOwn(s[m],'triangle_regions')))
@@ -294,8 +311,8 @@
     // Relabel a copy as a boundary rectangle payload, top-level and summary pair alike, and
     // reuse every unchanged check (D=0, connectivity, CCW, units, ownership). The region ids
     // are structural: no unit.
-    const rect=clone(input), V4=LAYOUT.boundary;
-    rect.payload_format=LAYOUT.payload_format;
+    const rect=clone(input), V4=R===REGION_V3 ? LAYOUT.nonlinear_result : LAYOUT.boundary;
+    rect.payload_format=LAYOUT.payloads[V4] || LAYOUT.payload_format;
     rect.result_format=rect.summary.result_format=V4;
     rect.field_layout=rect.summary.field_layout=LAYOUT.pairs[V4];
     delete rect.arrays.triangle_regions;
@@ -556,5 +573,5 @@
   }
   return {TYPE,PAIRS,BASE,ADDED,LAYOUT,domainUnit,named,soleType,capability,validatePayload,Ownership,
     strictParse,viewModel,barycentric,sample,transform,color,draw,createController,
-    REGION,PALETTE,hasRegionGeometry,regionCapability,validateRegionPayload,regionTable,regionEdges,locate};
+    REGION,REGION_V3,REGIONS,PALETTE,hasRegionGeometry,regionCapability,validateRegionPayload,regionTable,regionEdges,locate};
 });

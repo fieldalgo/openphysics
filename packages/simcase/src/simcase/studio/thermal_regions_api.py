@@ -166,10 +166,11 @@ def runtime_available(kind, limits):
 
 
 def capability(kind, limits, rlimits):
-    pair = STEADY_PAIR if kind == common.KIND else TRANSIENT_PAIR
-    formats = [STEADY_PAYLOAD] if kind == common.KIND else [TRANSIENT_MANIFEST, transient.FRAME, transient.HISTORY]
+    pairs = (STEADY_PAIR, STEADY_PAIR_V3) if kind == common.KIND else (TRANSIENT_PAIR,)
+    formats = ([STEADY_PAYLOAD, STEADY_PAYLOAD_V3] if kind == common.KIND
+               else [TRANSIENT_MANIFEST, transient.FRAME, transient.HISTORY])
     return {"supported": True, "run_enabled": runtime_available(kind, limits),
-            "result_formats": [pair[0]], "field_layouts": [pair[1]], "payload_formats": formats,
+            "result_formats": [p[0] for p in pairs], "field_layouts": [p[1] for p in pairs], "payload_formats": formats,
             "limits": asdict(rlimits)}
 
 

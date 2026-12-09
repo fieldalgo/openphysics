@@ -101,7 +101,7 @@ def v2_available():
 
 
 def capabilities(limits):
-    pairs = ((V1, V2) if v2_available() else (V1,)) if runtime_available() else ()
+    pairs = ((V1, V2, V3) if v2_available() else (V1,)) if runtime_available() else ()
     return {
         "capability_format": "studio-capabilities-v1",
         KIND: {
