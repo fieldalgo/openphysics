@@ -4,6 +4,8 @@
 import base64
 import math
 import os
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -230,3 +232,32 @@ def test_a_face_without_a_reference_leaves_no_tag_in_the_record(native):
     named = {f["names"][0] for f in faces if f["names"]}
     assert set(record["field"]["boundary_faces"]) == named and {left, right} <= named
     assert set(record["values"]["outward_w"]) == {left, right}
+
+
+def test_tilted_boxes_mesh_and_conduct_exactly(native):
+    """Track B's boxes at 45 and 30 degrees (studio_cad_plc.cjs), whose corners lie exactly in their
+    tilted planes, mesh through Studio's mesh route in the worker's millimetres with their exact
+    volume, and with 300/320 K on their caps conduct k dT A / L exactly (P1 reproduces the linear
+    field: the sides contain the extrusion direction), 1e-9. A box on a skew plane, whose caps are not
+    exactly planar after rounding, is refused for meshing as surface at a planar face."""
+    sys.path.insert(0, str(Path(__file__).parent / "lib"))
+    from cad_curved_models import tilted_box
+    s = math.sqrt(0.5)
+    client, faces = TestClient(app), [f"body3/extrude2/sketch1/{side}" for side in ("start", "end")]
+    for normal in ([0, s, s], [0, 0.5, math.sqrt(3) / 2]):
+        doc = tilted_box(normal, [1, 0, 0])
+        meshed = client.post("/api/model3d/cad/mesh", json=dict(doc=doc, h_mm=2)).json()
+        assert meshed["ok"], meshed
+        assert meshed["stats"]["volume_mm3"] == pytest.approx(1000, rel=1e-9)
+        doc = dict(doc, next_id=200, conditions=[
+            dict(id="bc101", kind="fixed_temperature", kelvin=300, faces=[faces[0]], unresolved=[]),
+            dict(id="bc102", kind="fixed_temperature", kelvin=320, faces=[faces[1]], unresolved=[])])
+        reply = run(doc, size=2, k=10)
+        assert reply["ok"], reply
+        rate = 10 * 200e-6 * 20 / 0.005                        # 16 W through 20 x 10 mm over 5 mm
+        assert reply["record"]["values"]["outward_w"][faces[0]] == pytest.approx(rate, rel=1e-9)
+        assert reply["record"]["values"]["outward_w"][faces[1]] == pytest.approx(-rate, rel=1e-9)
+    skew = client.post("/api/model3d/cad/mesh", json=dict(doc=tilted_box([1 / 3, 2 / 3, 2 / 3], [2 / 3, 1 / 3, -2 / 3]),
+                                                           h_mm=2)).json()
+    assert (skew["ok"], skew["code"], skew["params"]["reason"]) == (False, "CAD_MESH_UNSUPPORTED", "surface")
+    assert skew["params"]["face"].startswith("body3/extrude2/sketch1/")
