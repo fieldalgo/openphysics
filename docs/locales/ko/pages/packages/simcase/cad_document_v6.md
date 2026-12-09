@@ -328,10 +328,11 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 `next_id`는 1 늘어남)와, 만들어지고 소비되지 않은 바디마다 그 `new` 피처 순서로 `bodies` 항목
 `{"body", "material": "mat<n>"}`, 그리고 0이 아닐 때만 `heat_source_density`. 담은 문서가 올린 문서인 `cad-steady-heat-v3` 기록을 저장합니다.
 
-**거부 순서.** 열해석 경로는 `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_OVERLAP`,
-`CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`, `CAD_HEAT_ANCHOR`,
-`CAD_MESH_LIMIT` 순서로 검사한 뒤 메시하고 `CAD_MESH_QUALITY`를 검사합니다. 메시 경로는
-`CAD_CONDITION_INTERFACE`까지 같게 검사한 뒤 `CAD_MESH_LIMIT`과 `CAD_MESH_QUALITY`를 검사합니다.
+**거부 순서.** 4–6절의 문서 검사(`CAD_CONDITION_OVERLAP` 포함) 뒤에 열해석 경로는 `CAD_UNRESOLVED`,
+`CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`,
+`CAD_HEAT_ANCHOR`, `CAD_MESH_LIMIT` 순서로 검사한 뒤 메시하고 `CAD_MESH_QUALITY`를 검사합니다. 같은 문서
+검사 뒤에 메시 경로는 `CAD_CONDITION_INTERFACE`까지 같게 검사한 뒤 `CAD_MESH_LIMIT`과
+`CAD_MESH_QUALITY`를 검사합니다.
 `CAD_HEAT_ANCHOR`까지의 검사는 문서와 PLC만 있으면 되므로, 거부될 실행을 위해 메시를 만들지 않습니다.
 각 거부는 문서 순서로 첫 문제 항목을 가리킵니다.
 
