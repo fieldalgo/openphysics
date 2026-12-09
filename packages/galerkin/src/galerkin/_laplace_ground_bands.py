@@ -13,7 +13,8 @@ by Parseval. On a band [a, b] the same coefficients integrate in closed form:
 Bands that cover [0, W] sum to diag(W, W/2, ...), the Parseval weights, so the band values sum
 to the whole bottom up to rounding. No quantity is approximated beyond the solvers' own series.
 Use ``laplace_boundary.solve_grounded_rectangle_ground_bands`` and
-``solve_grounded_corner_rectangle_ground_bands``.
+``solve_grounded_corner_rectangle_ground_bands``. The two-ground corner solver's planes use the
+same closed form (``laplace_two_ground.solve_two_ground_corner_rectangle_ground_bands``).
 """
 import numpy as np
 
@@ -90,12 +91,12 @@ def scaled_difference(a, b):
     return float(np.max(np.divide(difference, scale, out=np.where(difference == 0, 0.0, np.inf), where=scale > 0)))
 
 
-def check(grams, integrals, whole_gram, whole_integral, refinement):
+def check(grams, integrals, whole_gram, whole_integral, refinement, surface='bottom'):
     """Partition, symmetry/PSD and refinement checks at 1e-12 / 1e-10; return the partition error."""
     partition = max(scaled_difference(grams.sum(axis=0)[None], whole_gram[None]),
                     float(np.max(abs(integrals.sum(axis=0) - whole_integral))))
     if not partition <= 1e-12:
-        raise ValueError('ground bands do not sum to the whole bottom')
+        raise ValueError(f'ground bands do not sum to the whole {surface}')
     if not refinement <= 1e-10:
         raise ValueError('ground band Fourier/quadrature refinement did not converge')
     for gram in grams:

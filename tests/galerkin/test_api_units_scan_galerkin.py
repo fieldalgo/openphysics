@@ -456,6 +456,11 @@ _PANEL_CASES = {
     "solve_two_ground_rectangle_edges": _panel("solve_two_ground_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_corner_rectangle_edges": _panel("solve_two_ground_corner_rectangle_edges", [_SQUARE],
                                                       panels_per_edge=16),
+    "solve_two_ground_rectangle_ground_bands": _panel("solve_two_ground_rectangle_ground_bands", [_SQUARE],
+                                                      panels_per_edge=8, ground_breaks=(0.0038, 0.0042)),
+    "solve_two_ground_corner_rectangle_ground_bands": _panel("solve_two_ground_corner_rectangle_ground_bands",
+                                                             [_SQUARE], panels_per_edge=16,
+                                                             ground_breaks=(0.0038, 0.0042)),
     "solve_two_ground_linear_corner_rectangle_edges": _panel("solve_two_ground_linear_corner_rectangle_edges",
                                                              [_SQUARE], panels_per_edge=16),
     "solve_two_ground_harmonic_corner_three_active_edges": _panel(

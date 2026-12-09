@@ -24,6 +24,7 @@
     {"module": "galerkin.laplace_boundary", "class": "RectangleBoundaryResult", "reason": "returned by galerkin.panel_electrostatics.solve_grounded_rectangle (re-exported there; defined in the internal module)"},
     {"module": "galerkin.laplace_boundary", "class": "RectangleBoundaryEdgesResult", "reason": "returned by galerkin.panel_electrostatics.solve_grounded_rectangle_edges (re-exported there)"},
     {"module": "galerkin.laplace_boundary", "class": "RectangleBoundaryGroundBandsResult", "reason": "returned by the ground-band solvers of galerkin.panel_electrostatics (re-exported there)"},
+    {"module": "galerkin.laplace_two_ground", "class": "TwoGroundRectangleGroundBandsResult", "reason": "returned by the two-ground ground-band solvers of galerkin.panel_electrostatics (re-exported there)"},
     {"module": "galerkin.laplace_two_ground", "class": "TwoGroundRectangleResult", "reason": "returned by galerkin.panel_electrostatics.solve_two_ground_rectangle and held as TwoGroundRectangleEdgesResult.whole (re-exported there)"},
     {"module": "galerkin.laplace_two_ground", "class": "TwoGroundRectangleEdgesResult", "reason": "returned by the edge solvers of galerkin.panel_electrostatics (re-exported there)"},
     {"module": "galerkin.laplace_open_box", "class": "OpenRectangleResult", "reason": "returned by galerkin.panel_electrostatics.solve_open_rectangle (re-exported there)"},

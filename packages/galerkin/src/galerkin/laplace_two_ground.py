@@ -264,6 +264,9 @@ def _ground_coefficients(a, b, charges, width, height, *, modes, order):
 
 GROUND_INTERVAL_FRACTION = 0.75
 GROUND_IMAGE_FLOOR = 1e-30
+# Bands use finer intervals than the whole plane: a small band far from the conductors is
+# checked against its own scale, not the whole plane's.
+BAND_INTERVAL_FRACTION = 0.5
 
 def _ground_intervals(xs, distance, width, fraction=GROUND_INTERVAL_FRACTION):
     """Edges of x intervals over [0, width] for one grounded plane.
@@ -283,6 +286,45 @@ def _ground_intervals(xs, distance, width, fraction=GROUND_INTERVAL_FRACTION):
         edges.append(min(width, edges[-1] + step))
     return np.asarray(edges)
 
+def _ground_sources(a, b, charges, order):
+    """Gauss rule, its points on every panel, their weighted charges and x positions."""
+    nodes, weights = leggauss(order)
+    points = a[:, None] + ((nodes + 1) / 2)[None, :, None] * (b - a)[:, None]
+    sources = np.repeat(charges, order, axis=0) * np.tile(weights / 2, len(a))[:, None]
+    xs = points[..., 0].ravel()
+    return nodes, weights, points, sources, xs
+
+def _interval_rule(edges, nodes, weights):
+    """Gauss points and weights on each x interval between ``edges``."""
+    middle, half = (edges[:-1] + edges[1:]) / 2, (edges[1:] - edges[:-1]) / 2
+    x = (middle[:, None] + half[:, None] * nodes[None]).ravel()
+    dx_weights = (half[:, None] * weights[None]).ravel()
+    return x, dx_weights
+
+def _plane_density(x, xs, distance, sources, width, height):
+    """Plane charge density at ``x`` of point charges ``sources`` at (xs, distance from the plane)."""
+    angle = np.pi * distance / height
+    numerator, half_sine = np.sin(angle) / height, 4 * np.sin(angle / 2) ** 2
+    images = []
+    # Beyond |m| > reach every image factor is below the floor: exp(-pi(2|m|w - 2w)/H) < floor.
+    reach = int(np.ceil(-np.log(GROUND_IMAGE_FLOOR) * height / (2 * np.pi * width))) + 2
+    for m in range(-reach, reach + 1):
+        for sign in (1, -1):
+            low = x.min() - (xs.max() if sign == 1 else -xs.min()) - 2 * m * width
+            high = x.max() - (xs.min() if sign == 1 else -xs.max()) - 2 * m * width
+            nearest = 0.0 if low <= 0 <= high else min(abs(low), abs(high))
+            if np.exp(-np.pi * nearest / height) > GROUND_IMAGE_FLOOR:
+                images.append((sign, 2 * m * width))
+    density = np.empty((len(x), sources.shape[1]))
+    for first in range(0, len(x), 256):
+        target = x[first:first + 256, None]
+        kernel_values = np.zeros((len(target), len(xs)))
+        for sign, shift in images:
+            e = np.exp(-np.pi / height * np.abs(target - sign * xs[None] - shift))
+            kernel_values += numerator * e / ((1 - e) ** 2 + half_sine * e)
+        density[first:first + 256] = -(kernel_values @ sources)
+    return density
+
 def _ground_gram(a, b, charges, width, height, *, order):
     """Plane current Gram int sigma_i sigma_j dx of both grounded planes.
 
@@ -296,39 +338,41 @@ def _ground_gram(a, b, charges, width, height, *, order):
     little overlap is not left by cancellation, so it keeps its own relative
     accuracy. Normalized coordinates; divide by the length unit for 1/metre.
     """
-    nodes, weights = leggauss(order)
-    points = a[:, None] + ((nodes + 1) / 2)[None, :, None] * (b - a)[:, None]
-    sources = np.repeat(charges, order, axis=0) * np.tile(weights / 2, len(a))[:, None]
-    xs = points[..., 0].ravel()
+    nodes, weights, points, sources, xs = _ground_sources(a, b, charges, order)
     result = []
     for plane in range(2):
         distance = (points[..., 1] if plane == 0 else height - points[..., 1]).ravel()
         edges = _ground_intervals(xs, distance, width)
-        middle, half = (edges[:-1] + edges[1:]) / 2, (edges[1:] - edges[:-1]) / 2
-        x = (middle[:, None] + half[:, None] * nodes[None]).ravel()
-        dx_weights = (half[:, None] * weights[None]).ravel()
-        angle = np.pi * distance / height
-        numerator, half_sine = np.sin(angle) / height, 4 * np.sin(angle / 2) ** 2
-        images = []
-        # Beyond |m| > reach every image factor is below the floor: exp(-pi(2|m|w - 2w)/H) < floor.
-        reach = int(np.ceil(-np.log(GROUND_IMAGE_FLOOR) * height / (2 * np.pi * width))) + 2
-        for m in range(-reach, reach + 1):
-            for sign in (1, -1):
-                low = x.min() - (xs.max() if sign == 1 else -xs.min()) - 2 * m * width
-                high = x.max() - (xs.min() if sign == 1 else -xs.max()) - 2 * m * width
-                nearest = 0.0 if low <= 0 <= high else min(abs(low), abs(high))
-                if np.exp(-np.pi * nearest / height) > GROUND_IMAGE_FLOOR:
-                    images.append((sign, 2 * m * width))
-        density = np.empty((len(x), charges.shape[1]))
-        for first in range(0, len(x), 256):
-            target = x[first:first + 256, None]
-            kernel_values = np.zeros((len(target), len(xs)))
-            for sign, shift in images:
-                e = np.exp(-np.pi / height * np.abs(target - sign * xs[None] - shift))
-                kernel_values += numerator * e / ((1 - e) ** 2 + half_sine * e)
-            density[first:first + 256] = -(kernel_values @ sources)
+        x, dx_weights = _interval_rule(edges, nodes, weights)
+        density = _plane_density(x, xs, distance, sources, width, height)
         result.append((density * dx_weights[:, None]).T @ density)
     return np.asarray(result)
+
+def _ground_band_values(a, b, charges, width, height, *, order, bands):
+    """Per plane and x band: Gram int sigma_i sigma_j dx and signed int sigma_i dx.
+
+    The density and rule are those of :func:`_ground_gram`; the band boundaries
+    ``bands`` (normalized, 0 .. width) are added to each plane's x intervals, so
+    every interval lies in one band. Shapes (2, B, n, n) and (2, B, n).
+    """
+    nodes, weights, points, sources, xs = _ground_sources(a, b, charges, order)
+    count = len(bands) - 1
+    grams = np.zeros((2, count, charges.shape[1], charges.shape[1]))
+    integrals = np.zeros((2, count, charges.shape[1]))
+    for plane in range(2):
+        distance = (points[..., 1] if plane == 0 else height - points[..., 1]).ravel()
+        edges = np.union1d(_ground_intervals(xs, distance, width, BAND_INTERVAL_FRACTION), bands)
+        x, dx_weights = _interval_rule(edges, nodes, weights)
+        density = _plane_density(x, xs, distance, sources, width, height)
+        middle = np.repeat((edges[:-1] + edges[1:]) / 2, len(nodes))
+        owner = np.clip(np.searchsorted(bands, middle, side='right') - 1, 0, count - 1)
+        weighted = density * dx_weights[:, None]
+        for band in range(count):
+            selected = owner == band
+            gram = weighted[selected].T @ density[selected]
+            grams[plane, band] = (gram + gram.T) / 2
+            integrals[plane, band] = weighted[selected].sum(axis=0)
+    return grams, integrals
 
 def _factors(solution, width, height, *, order=16):
     a = solution['normalized_panel_starts']
@@ -447,6 +491,10 @@ def solve_two_ground_rectangle_edges(polygons, *, width, height,
     whole, raw = _rectangle_result(polygons, width=width, height=height,
         panels_per_edge=panels_per_edge, ground_modes=ground_modes,
         interpolation_degree=interpolation_degree)
+    return _edges_result(whole, raw, panels_per_edge)
+
+def _edges_result(whole, raw, panels_per_edge):
+    """The straight-edge decomposition of one checked solve (``whole`` and its ``raw`` panels)."""
     n = len(whole.capacitance_per_permittivity)
     count = panels_per_edge  # Already admitted by the original solve.
     q = raw['panel_charge_per_permittivity'] @ np.linalg.inv(
@@ -479,6 +527,117 @@ def solve_two_ground_rectangle_edges(polygons, *, width, height,
         raise ValueError('edge current Gram must be reciprocal and positive semidefinite')
     return TwoGroundRectangleEdgesResult(whole, owners, a[::count]*unit,
         b[count-1::count]*unit, grams, currents, partition)
+
+@dataclass(frozen=True)
+class TwoGroundRectangleGroundBandsResult:
+    """A two-ground edges result and both grounded planes split into the same x bands.
+
+    ``edges`` is the edges result of the same solve, bit for bit. Band k spans
+    ``band_starts[k]``..``band_ends[k]`` (m), left to right, on both planes.
+    ``band_current_gram[p, k]`` is integral over band k of plane p (0 bottom,
+    1 top) of j_i*j_j dx (1/m) and ``band_current_integrals[p, k]`` integral of
+    j_i dx (dimensionless) for unit integrated current on conductor i.
+    ``band_partition_error`` is the larger, over both planes, of the bands' Gram
+    sum against the whole plane (entrywise, relative to the whole plane's
+    sqrt(G_ii G_jj)) and their current sum (absolute); ``band_refinement_error``
+    the largest band change between the levels the solver already compares,
+    relative to the band's sqrt(G_ii G_jj).
+    """
+    edges: TwoGroundRectangleEdgesResult
+    band_starts: np.ndarray
+    band_ends: np.ndarray
+    band_current_gram: np.ndarray
+    band_current_integrals: np.ndarray
+    band_partition_error: float
+    band_refinement_error: float
+
+    def __post_init__(self):
+        for name in ('band_starts', 'band_ends', 'band_current_gram', 'band_current_integrals'):
+            value = np.asarray(getattr(self, name), dtype=float)
+            frozen = np.frombuffer(value.tobytes(), dtype=float).reshape(value.shape)
+            object.__setattr__(self, name, frozen)
+
+def _bands_result(bands, edges_result, normalized, unit, grams, integrals, refinement):
+    whole = edges_result.whole
+    n = len(whole.capacitance_per_permittivity)
+    partition = max(bands.check(grams[plane], integrals[plane], whole.current_gram[n + plane],
+                                whole.current_integrals[n + plane], refinement, surface)
+                    for plane, surface in enumerate(('bottom plane', 'top plane')))
+    return TwoGroundRectangleGroundBandsResult(edges_result, normalized[:-1] * unit, normalized[1:] * unit,
+                                               grams, integrals, partition, refinement)
+
+def solve_two_ground_rectangle_ground_bands(polygons, *, width, height, ground_breaks,
+        panels_per_edge=32, ground_modes=128, interpolation_degree=12):
+    """:func:`solve_two_ground_rectangle_edges` with both grounded planes split into x bands.
+
+    ``ground_breaks`` are 1..64 strictly increasing x positions in metres strictly
+    inside (0, width); they split the bottom and the top plane alike into len+1
+    bands, left to right. Each band is integrated like the whole plane (the same
+    physical-space density and Gauss rules, 16 points checked against 12), on the
+    plane's own x intervals with the band breaks added. ``edges`` is the
+    :func:`solve_two_ground_rectangle_edges` result of the same arguments, bit for
+    bit. Per plane, bands must sum to the whole plane (Gram entrywise within 1e-12
+    of the whole plane's sqrt(G_ii G_jj), currents within 1e-12), agree between
+    the two rules within 1e-10 of each band's own scale, and be symmetric and
+    positive semidefinite (1e-10 of the trace). Failure raises ValueError.
+    Return :class:`TwoGroundRectangleGroundBandsResult`.
+    """
+    from . import _laplace_ground_bands as bands
+    breaks = bands.breaks_m(ground_breaks, _positive(width, 'width'))
+    whole, raw = _rectangle_result(polygons, width=width, height=height,
+        panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+        interpolation_degree=interpolation_degree)
+    edges_result = _edges_result(whole, raw, panels_per_edge)
+    a, b = raw['normalized_panel_starts'], raw['normalized_panel_ends']
+    unit = raw['length_unit_m']
+    w, h = _positive(width, 'width') / unit, _positive(height, 'height') / unit
+    normalized = bands.normalized_edges(breaks, unit, w)
+    charges = raw['panel_charge_per_permittivity'] @ np.linalg.inv(raw['capacitance_per_permittivity'])
+    grams, integrals = _ground_band_values(a, b, charges, w, h, order=16, bands=normalized)
+    coarse, _ = _ground_band_values(a, b, charges, w, h, order=12, bands=normalized)
+    grams, coarse = grams / unit, coarse / unit
+    refinement = max(bands.scaled_difference(coarse[plane], grams[plane]) for plane in range(2))
+    return _bands_result(bands, edges_result, normalized, unit, grams, integrals, refinement)
+
+def solve_two_ground_corner_rectangle_ground_bands(polygons, *, width, height, ground_breaks,
+        panels_per_edge=128, ground_modes=512, interpolation_degree=24):
+    """:func:`solve_two_ground_corner_rectangle_edges` with both planes split into x bands.
+
+    ``ground_breaks`` as in :func:`solve_two_ground_rectangle_ground_bands`. Each
+    plane's cosine coefficients of that solve (order 32, the ones its whole-plane
+    Gram sums by Parseval) are integrated over each band in closed form, checked
+    against order 16 and against half of ``ground_modes`` within 1e-10 of each
+    band's scale; partition (1e-12), symmetry and PSD (1e-10) are checked as there.
+    ``edges`` is the :func:`solve_two_ground_corner_rectangle_edges` result of the
+    same arguments, bit for bit. ``ground_modes`` defaults to 512, not the edges
+    solver's 256: a band's value is linear in the cosine coefficients, so 128
+    modes against 256 left 1e-7 of a band's scale for a strip 0.2 mm over the
+    bottom of a 6 mm box, and the check refuses that; 512 against 256 left 3e-14.
+    """
+    from . import _laplace_ground_bands as bands
+    from ._laplace_corner_field import solve
+    breaks = bands.breaks_m(ground_breaks, _positive(width, 'width'))
+    levels = []
+    try:
+        edges_result = solve(polygons, width=width, height=height,
+            panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+            interpolation_degree=interpolation_degree, ground=levels)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError('corner boundary system must be positive definite and nonsingular') from exc
+    (low, high), w, unit = levels[0]
+    modes = high.shape[1] - 1
+    normalized = bands.normalized_edges(breaks, unit, w)
+    planes, refinement = [], 0.0
+    for plane in range(2):
+        grams, integrals = bands.band_values(high[plane], normalized, w, unit)
+        quadrature, _ = bands.band_values(low[plane], normalized, w, unit)
+        truncated, _ = bands.band_values(high[plane][:modes // 2 + 1], normalized, w, unit)
+        refinement = max(refinement, bands.scaled_difference(quadrature, grams),
+                         bands.scaled_difference(truncated, grams))
+        planes.append((grams, integrals))
+    grams = np.asarray([plane[0] for plane in planes])
+    integrals = np.asarray([plane[1] for plane in planes])
+    return _bands_result(bands, edges_result, normalized, unit, grams, integrals, refinement)
 
 def _entrywise_relative(a, b):
     """No diagonal floor: each finite entry retains its own relative scale."""

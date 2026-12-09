@@ -3,8 +3,8 @@
 
 """Homogeneous 2D Laplace boundary panels in a rectangle: galerkin's public panel API, in SI.
 
-Twelve solvers for convex closed conductors inside an axis-aligned rectangle
-[0, width] x [0, height], one per wall condition:
+Sixteen solvers for convex closed conductors inside an axis-aligned rectangle
+[0, width] x [0, height], grouped by wall condition:
 
 - ``solve_grounded_rectangle`` and ``solve_grounded_rectangle_edges``: grounded bottom, zero
   normal flux on the other walls; ``solve_grounded_corner_rectangle_edges`` adds corner-power
@@ -13,6 +13,8 @@ Twelve solvers for convex closed conductors inside an axis-aligned rectangle
   and top, zero normal flux on the side walls; ``solve_two_ground_corner_rectangle_edges``,
   ``solve_two_ground_linear_corner_rectangle_edges`` and the three
   ``solve_two_ground_harmonic_corner_*`` solvers add corner-power densities;
+  ``solve_two_ground_rectangle_ground_bands`` and ``solve_two_ground_corner_rectangle_ground_bands``
+  split both grounded planes into x bands;
 - ``solve_open_rectangle`` and ``solve_open_rectangle_edges``: zero normal flux on all four
   walls, with conductors held at zero potential (``ground_indices``) as the reference.
 
@@ -70,17 +72,23 @@ from .laplace_boundary import (
     RectangleBoundaryResult,
 )
 from .laplace_open_box import OpenRectangleEdgesResult, OpenRectangleResult
-from .laplace_two_ground import TwoGroundRectangleEdgesResult, TwoGroundRectangleResult
+from .laplace_two_ground import (
+    TwoGroundRectangleEdgesResult,
+    TwoGroundRectangleGroundBandsResult,
+    TwoGroundRectangleResult,
+)
 
 __all__ = [
     "RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "RectangleBoundaryGroundBandsResult",
     "TwoGroundRectangleResult",
-    "TwoGroundRectangleEdgesResult", "OpenRectangleResult", "OpenRectangleEdgesResult",
+    "TwoGroundRectangleEdgesResult", "TwoGroundRectangleGroundBandsResult", "OpenRectangleResult",
+    "OpenRectangleEdgesResult",
     "solve_grounded_rectangle", "solve_grounded_rectangle_edges", "solve_grounded_corner_rectangle_edges",
     "solve_grounded_rectangle_ground_bands", "solve_grounded_corner_rectangle_ground_bands",
     "solve_two_ground_rectangle",
     "solve_two_ground_rectangle_edges",
     "solve_two_ground_corner_rectangle_edges", "solve_two_ground_linear_corner_rectangle_edges",
+    "solve_two_ground_rectangle_ground_bands", "solve_two_ground_corner_rectangle_ground_bands",
     "solve_two_ground_harmonic_corner_three_active_edges", "solve_two_ground_harmonic_corner_guard_edges",
     "solve_two_ground_harmonic_corner_single_active_edges", "solve_open_rectangle", "solve_open_rectangle_edges",
 ]
@@ -234,6 +242,39 @@ def solve_two_ground_corner_rectangle_edges(polygons, *, box_size, panels_per_ed
     """
     return _call(_two_ground.solve_two_ground_corner_rectangle_edges, polygons, box_size,
                  panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+                 interpolation_degree=interpolation_degree)
+
+
+def solve_two_ground_rectangle_ground_bands(polygons, *, box_size, ground_breaks, panels_per_edge=32,
+                                            ground_modes=128,
+                                            interpolation_degree=12) -> TwoGroundRectangleGroundBandsResult:
+    """``solve_two_ground_rectangle_edges`` with both grounded planes split into x bands.
+
+    ground_breaks: 1..64 strictly increasing x positions in m strictly inside (0, width); they
+        split the bottom and the top plane alike into len+1 bands, left to right.
+
+    ``edges`` is the ``solve_two_ground_rectangle_edges`` result of the same arguments, bit for
+    bit; ``band_current_gram[p, k]`` (1/m) and ``band_current_integrals[p, k]`` are band k's share
+    of plane p (0 bottom, 1 top), integrated like the whole plane in physical space.
+    As ``galerkin.laplace_two_ground.solve_two_ground_rectangle_ground_bands``.
+    """
+    return _call(_two_ground.solve_two_ground_rectangle_ground_bands, polygons, box_size,
+                 ground_breaks=ground_breaks, panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+                 interpolation_degree=interpolation_degree)
+
+
+def solve_two_ground_corner_rectangle_ground_bands(polygons, *, box_size, ground_breaks, panels_per_edge=128,
+                                                   ground_modes=512,
+                                                   interpolation_degree=24) -> TwoGroundRectangleGroundBandsResult:
+    """``solve_two_ground_corner_rectangle_edges`` with both grounded planes split into x bands.
+
+    ``ground_breaks`` and the band fields as in ``solve_two_ground_rectangle_ground_bands``; each
+    plane's cosine series is integrated over the bands in closed form. ``ground_modes`` defaults to
+    512 (the edges solver's default is 256; the bands need the finer series).
+    As ``galerkin.laplace_two_ground.solve_two_ground_corner_rectangle_ground_bands``.
+    """
+    return _call(_two_ground.solve_two_ground_corner_rectangle_ground_bands, polygons, box_size,
+                 ground_breaks=ground_breaks, panels_per_edge=panels_per_edge, ground_modes=ground_modes,
                  interpolation_degree=interpolation_degree)
 
 

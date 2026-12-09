@@ -37,6 +37,7 @@ result.capacitance_per_permittivity   # dimensionless; times permittivity in F/m
 | `solve_two_ground_rectangle` | grounded bottom and top; side walls zero normal flux | [`laplace_two_ground`](two-ground.md) |
 | `solve_two_ground_rectangle_edges` | as above, with straight-edge currents | [`laplace_two_ground`](two-ground-edges.md) |
 | `solve_two_ground_corner_rectangle_edges` | as above, corner-power densities, 1–2 active conductors | `laplace_two_ground` |
+| `solve_two_ground_rectangle_ground_bands`, `solve_two_ground_corner_rectangle_ground_bands` | `solve_two_ground_rectangle_edges` and the solver above, with both grounded planes split into x bands | `laplace_two_ground`; [ground-plane bands](#ground-plane-bands) |
 | `solve_two_ground_linear_corner_rectangle_edges` | as above, linear corner-power densities | `laplace_corner_linear_field` |
 | `solve_two_ground_harmonic_corner_three_active_edges` | as above, three active conductors | [`laplace_corner_harmonic_field`](laplace_corner_harmonic_field.md) |
 | `solve_two_ground_harmonic_corner_guard_edges` | as above, two active conductors and one zero-potential guard | [`laplace_corner_harmonic_guard_field`](laplace_corner_harmonic_guard_field.md) |
@@ -58,7 +59,7 @@ solver's, unchanged; the linked pages state them.
 | `ground_indices` | `grounds` | `solve_open_rectangle` and `solve_open_rectangle_edges`: the indices into `polygons` of the conductors held at zero potential. |
 | `signal_indices` | `signals` | `solve_two_ground_harmonic_corner_guard_edges`: two ordered indices of the active conductors. |
 | `signal_index` | `signal` | `solve_two_ground_harmonic_corner_single_active_edges`: the index of the active conductor. |
-| `ground_breaks` | same | The two ground-band solvers: 1–64 strictly increasing x positions in m strictly inside (0, width) where the grounded bottom is split. |
+| `ground_breaks` | same | The four ground-band solvers: 1–64 strictly increasing x positions in m strictly inside (0, width) where the grounded bottom (and, for the two-ground solvers, the top plane at the same positions) is split. |
 
 `box_size` must hold exactly two finite positive numbers (a sequence or an array
 of shape (2,)); otherwise the call raises `ValueError` naming `box_size`. Refusals
@@ -383,11 +384,36 @@ pre-registered verdict is **withheld**: the volume reference did not meet its ow
 self-checks at 1e-6 (its band currents sum to −1 only within 1.6e-5, and mirror bands differ by
 1.1e-5), so these numbers are a measured agreement on two cases, not a pass.
 
+### Both planes of the two-ground rectangle
+
+`solve_two_ground_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)` and
+`solve_two_ground_corner_rectangle_ground_bands(polygons, *, box_size, ground_breaks, ...)` split the
+bottom and the top plane at the same `ground_breaks` and return `TwoGroundRectangleGroundBandsResult`:
+the fields above, with `edges` the two-ground edges result of the same arguments, bit for bit, and a
+leading plane axis on `band_current_gram` (2, bands, n, n) and `band_current_integrals` (2, bands, n),
+plane 0 the bottom and 1 the top. The checks are those above, per plane, against that plane's whole
+entry of `edges.whole.current_gram`.
+
+- Constant panels: the whole planes are integrated in physical space (strip Poisson kernel with
+  side-wall images, Gauss 16 against 12 on x intervals sized to the distance from the sources). Each
+  band uses the same density and rules on intervals at two thirds of that size (fraction 0.5 instead
+  of 0.75) with the band breaks added, so a small band far from the conductors also meets the 1e-10
+  check on its own scale.
+- Corner panels: each plane's order-32 cosine coefficients, the ones the whole-plane Gram sums by
+  Parseval, are integrated over each band in closed form and checked against order 16 and half of
+  `ground_modes`. `ground_modes` defaults to 512 here (256 for the edges solver): with 256 a band's
+  value changed by 1e-7 of its scale between 128 and 256 modes for a strip 0.2 mm over the bottom of
+  a 6 mm box, and the check refuses that; with 512 the change was 3e-14.
+
+The open box (`solve_open_rectangle*`) has no grounded plane, so it has no ground bands. Volume
+comparison: openphysics-lab study "ground bands of the two-ground planes" (2026-12-09), criteria fixed
+before any result.
+
 ## Validation
 
-`tests/galerkin/test_panel_electrostatics.py` runs the eleven fast solvers through the
+`tests/galerkin/test_panel_electrostatics.py` runs the thirteen fast solvers through the
 public function and the internal solver on the same inputs and requires every array
-of the results to be equal byte for byte. For all fourteen solvers it checks that the
+of the results to be equal byte for byte. For all sixteen solvers it checks that the
 internal solver receives the caller's own `polygons`, width, height and counts (the
 same objects), and that the defaults match. The three harmonic corner solvers take
 about 27 s each at their smallest admitted size, so their numerical results are not
