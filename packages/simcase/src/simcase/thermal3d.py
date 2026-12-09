@@ -780,7 +780,11 @@ def solve_steady_heat3d(mesh, prescribed_temperature, thermal_conductivity, heat
     optional inward heat flux in W/m² and convection (h in W/(m² K), ambient in K) per boundary name;
     faces without data are insulated. Returns ``(solution, solver_version)``: galerkin's steady
     solution (``temperature``, ``reaction_heat_rate``, ``generated_heat_rate``) and galerkin's
-    version. Studio's CAD heat route solves several bodies with this."""
+    version. Studio's CAD heat route solves several bodies with this.
+
+    A solve refused at the heat balance raises ``ValueError`` with a ``balance_error`` attribute:
+    the normalized balance that failed (galerkin's |sum of the nodal heat rates| / sum of their
+    magnitudes, refused above 1e-10). Other refusals have no such attribute."""
     from galerkin import __version__ as solver_version
     from galerkin.thermal3d import solve_steady_heat_3d
     solution = solve_steady_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
