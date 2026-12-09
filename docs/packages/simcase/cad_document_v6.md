@@ -505,3 +505,19 @@ implementing tracks.
 - **Saved results.** A `cad-steady-heat-v1` or `-v2` record is accepted only with an embedded document
   of version 2–5, the versions those records were written with; a version 6 document is embedded only
   by a `-v3` record.
+- **Editing operations (track A).** `workspace-cad-physics.mjs` holds the operations of section 7:
+  `addMaterial`, `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`
+  (a field set to `null` is cleared, a value equal to its default is not written, new entries follow
+  the existing ones in the order of the bodies' `new` features), `setInterfaceState`, and for
+  conditions `applyCondition`, `replaceCondition`, `removeConditionFaces` (by category) and
+  `resolveConditionItem`. The last checks overlap within the condition's category only, unlike the
+  version 5 `resolveItem`. An operation that changes nothing returns its input. A refusal that the
+  reader gives points into the resulting document; an overlap refusal of an operation has the path
+  `''` and the params of section 6, naming the condition that holds the face.
+- **What an operation returns.** The feature operations of `workspace-cad-features.mjs` return their
+  documents as in version 5. A feature edit removes the entries and interfaces of the bodies it ends
+  and renames those of a renamed body. What it removed, and the conditions a replacement took faces
+  from, are returned with the document by `cadOperationNotice(doc)`: `{bodies, interfaces}` or
+  `{left}`, or null.
+- **Run material.** `assignRunMaterial(doc, conductivity, heatSourceDensity)` is the reference of
+  section 9. It takes a document of version 1–5 and refuses version 6 with `CAD_VERSION`.
