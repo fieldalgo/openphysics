@@ -112,6 +112,12 @@ test('a mesh of nearly flat tetrahedra and a failed heat balance suggest another
  assert.equal(sliver.en,'The volume mesh of body3 has nearly flat tetrahedra (smallest relative volume 3.1e-17), so its solution cannot be trusted. Try a different curve tolerance or mesh size; the model is unchanged.');
  assert.equal(sliver.ko,'body3의 체적 메시에 거의 납작한 사면체가 있어(가장 작은 상대 부피 3.1e-17) 해석을 믿을 수 없습니다. 곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.');
  assert.match(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'sliver'}},doc).en,/^The volume mesh has nearly flat tetrahedra, so/);
+ // rounding can give 0 or a tiny negative value: shown as about 0, never a signed number
+ for(const r of [0,-2e-20]){
+  const z=both(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'sliver',body:'body3',min_ratio:r}},doc),'sliver '+r);
+  assert.match(z.en,/\(smallest relative volume about 0\), so/);assert.match(z.ko,/\(가장 작은 상대 부피 약 0\) 해석을/);
+  assert.doesNotMatch(z.en+z.ko,/-|e0/);
+ }
  const balance=both(K.cadRefusal({code:'CAD_HEAT',params:{reason:'balance',error_rel:0.0123}},doc),'balance');
  assert.equal(balance.en,'The solution failed its heat balance check (error 1.2 %). Try a different curve tolerance or mesh size; the model is unchanged.');
  assert.equal(balance.ko,'해의 열수지 검사를 통과하지 못했습니다(오차 1.2 %). 곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.');

@@ -633,9 +633,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       }
       if (p.reason === 'sliver') {
         // min_ratio: the smallest V / h_loc³ over the tetrahedra (h_loc the size field at its centroid)
-        const v = Number.isFinite(p.min_ratio) ? p.min_ratio.toExponential(1).replace('e+', 'e') : null;
-        return pair(`The volume mesh${p.body ? ' of ' + p.body : ''} has nearly flat tetrahedra${v ? ` (smallest relative volume ${v})` : ''}, so its solution cannot be trusted. ${RETRY[0]}`,
-          `${p.body ? p.body + '의 ' : ''}체적 메시에 거의 납작한 사면체가 있어${v ? `(가장 작은 상대 부피 ${v})` : ''} 해석을 믿을 수 없습니다. ${RETRY[1]}`, false);
+        // rounding can make it 0 or slightly negative even for an accepted tetrahedron: say "about 0"
+        const r = p.min_ratio, v = Number.isFinite(r) ? (r > 0 ? r.toExponential(1).replace('e+', 'e') : null) : undefined;
+        const [ve, vk] = v === undefined ? ['', ''] : v === null ? [' (smallest relative volume about 0)', '(가장 작은 상대 부피 약 0)']
+          : [` (smallest relative volume ${v})`, `(가장 작은 상대 부피 ${v})`];
+        return pair(`The volume mesh${p.body ? ' of ' + p.body : ''} has nearly flat tetrahedra${ve}, so its solution cannot be trusted. ${RETRY[0]}`,
+          `${p.body ? p.body + '의 ' : ''}체적 메시에 거의 납작한 사면체가 있어${vk} 해석을 믿을 수 없습니다. ${RETRY[1]}`, false);
       }
       const [en, ko] = reason(QUALITY_REASONS, p.reason);
       const what = [p.body, p.face].filter(Boolean).join(', ');
