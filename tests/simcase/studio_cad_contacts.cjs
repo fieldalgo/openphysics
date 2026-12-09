@@ -110,3 +110,11 @@ test('a stack of three boxes: each touching pair once, in the order of the new f
  for(const c of r.contacts)near(c.area_mm2,200,c.tag);
  assert.equal(exposed(r,'body6',Q+'start'),0);assert.equal(exposed(r,'body6',Q+'end'),0);
 });
+
+test('meshing refuses overlapping bodies by name before anything else about the bodies',opts,()=>{
+ const d=doc([rect('sketch1','XY',0,0,20,10,'a'),extrude('extrude2','sketch1','body3',5),
+  rect('sketch4','XY',10,5,20,10,'b'),extrude('extrude5','sketch4','body6',5)]);
+ const job=spawnSync(WORKER,['--plc'],{input:JSON.stringify(d),encoding:'utf8',timeout:60000});
+ const r=JSON.parse(job.stdout);
+ assert.deepEqual([r.ok,r.code,r.params],[false,'CAD_MESH_UNSUPPORTED',{reason:'overlap',bodies:['body3','body6']}]);
+});
