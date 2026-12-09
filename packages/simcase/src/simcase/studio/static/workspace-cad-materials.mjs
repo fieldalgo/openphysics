@@ -208,7 +208,7 @@ const idText=text=>el('span',{translate:false},text);
 
 /**
  * Mount the physics panels of a version 6 document in host. options: word(en, ko), apply(next,
- * label), ops (track A's workspace-cad-physics.mjs; null: read-only), state (kept across renders:
+ * label), ops (track A's workspace-cad-physics.mjs module; null: read-only), state (kept across renders:
  * {bodies: Set of selected bodies}), records (saved runs), settings (the run settings shown),
  * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
  * render of next), selection ({faces}: the face selection of the boundary editor).
@@ -222,7 +222,8 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  const run=(make,label,after=null)=>{
   let next;
   try{next=make();}catch(e){refuse(e);return;}
-  onNotice(after,next);apply(next,label);
+  if(next===doc)return; // A's operations return their input when nothing changes: no history entry
+  onNotice(typeof after==='function'?after(next):after,next);apply(next,label);
  };
  root.append(materialsSection(doc,{word,run,ops}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
   conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings}),note);
@@ -240,7 +241,7 @@ function materialsSection(doc,{word,run,ops}){
   const save=el('button',{type:'button'},word('Apply','적용'));
   save.onclick=()=>{
    if(name.value!==m.name)run(()=>ops.renameMaterial(doc,m.id,name.value),PHYSICS_LABELS.renameMaterial(m.id));
-   else if(k.valueAsNumber!==m.thermal_conductivity)run(()=>ops.setConductivity(doc,m.id,k.valueAsNumber),PHYSICS_LABELS.conductivity(m.id));
+   else if(k.valueAsNumber!==m.thermal_conductivity)run(()=>ops.setMaterialConductivity(doc,m.id,k.valueAsNumber),PHYSICS_LABELS.conductivity(m.id));
   };
   const del=el('button',{type:'button','aria-label':word(`Delete material ${m.id}`,`재료 ${m.id} 삭제`)},word('Delete','삭제'));
   del.onclick=()=>run(()=>ops.deleteMaterial(doc,m.id),PHYSICS_LABELS.deleteMaterial(m.id));
@@ -306,7 +307,7 @@ function interfacesSection(doc,reply,{word,run,ops}){
    const choice=el('select',{'aria-label':word(`State of ${r.bodies.join(' and ')}`,`${r.bodies.join('·')} 상태`)});
    choice.add(new Option(word('bonded: heat passes','접합: 열이 통함'),'bonded'));choice.add(new Option(word('separated: no heat passes','분리: 열이 통하지 않음'),'separated'));
    choice.value=r.state;
-   choice.onchange=()=>run(()=>ops.setInterface(doc,r.bodies,choice.value),PHYSICS_LABELS.interface(r.bodies,choice.value));
+   choice.onchange=()=>run(()=>ops.setInterfaceState(doc,r.bodies[0],r.bodies[1],choice.value),PHYSICS_LABELS.interface(r.bodies,choice.value));
    item.append(choice);
   }else item.append(el('span',{},word('separated; the bodies do not touch now, so this has no effect.','분리. 지금은 맞닿지 않아 효과가 없습니다.')));
   list.append(item);
@@ -340,11 +341,16 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
   const chosen=faces();if(!chosen.length)return empty();
   const k=kind.value,plan=applyPlan(doc,reply,chosen,k);
   if(plan.covered.length)return refuse({code:'CAD_CONDITION_INTERFACE',params:{face:plan.covered[0]}});
-  if(plan.others.length&&!replace.checked)return refuse({code:'CAD_CONDITION_OVERLAP',params:plan.others[0]});
+  // overlaps (another kind in the category, part of a condition, two conditions) are refused by the
+  // category-aware operation itself (CAD_CONDITION_OVERLAP {face, condition, kind})
   const values=Object.fromEntries(KINDS[k].fields.map(f=>[f,inputs[f].valueAsNumber]));
-  const use=replace.checked&&plan.others.length>0;
-  run(()=>{const r=ops.applyCondition(doc,chosen,{kind:k,...values},{replace:use});return r?.doc??r;},
-   PHYSICS_LABELS.condition(k,chosen.length,use),use?cadReplaceNotice(plan.others):null);
+  const use=replace.checked;
+  // Replace names the conditions the faces left: the operation's notice gives their IDs, the plan
+  // the faces and kinds
+  const left=next=>{const ids=new Set(ops.cadOperationNotice?.(next)?.left??plan.others.map(o=>o.condition));
+   return cadReplaceNotice(plan.others.filter(o=>ids.has(o.condition)));};
+  run(()=>use?ops.replaceCondition(doc,chosen,k,values):ops.applyCondition(doc,chosen,k,values),
+   PHYSICS_LABELS.condition(k,chosen.length,use&&plan.others.length>0),use?left:null);
  };
  const removers=el('p',{});
  for(const [category,en,ko] of [['thermal','Remove selected faces from thermal conditions','고른 면을 열 조건에서 빼기'],['mesh_size','Remove selected faces from mesh sizes','고른 면을 메시 크기에서 빼기']]){
