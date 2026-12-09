@@ -3551,7 +3551,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A1]",
    "title": "A planar plate meshes with its exact volume and face areas",
    "start": "plate",
    "steps": [
@@ -3661,7 +3662,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A5]",
    "title": "Two stacked bodies mesh as two regions that share the nodes of their bonded contact",
    "start": "stacked_bond",
    "steps": [
@@ -3775,7 +3777,8 @@
     1,
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A7]",
    "title": "A unit change mm → m → mm leaves the mesh measures and the heat rate",
    "start": "plate",
    "steps": [
@@ -3911,7 +3914,8 @@
     2,
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[H1]",
    "title": "Version 4 plates keep their rates (5 mm → 8 W, 8 mm → 5 W) and get the pinned run material",
    "steps": [
     {
@@ -4349,7 +4353,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[B1]",
    "title": "Series walls bonded (k1 ≠ k2): one heat rate, interface temperature and flux continuous",
    "start": "stacked_bond",
    "steps": [
@@ -4851,7 +4856,8 @@
     3,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[B5]",
    "title": "A source in one bonded body leaves through the other",
    "start": "stacked_bond",
    "steps": [
@@ -4988,7 +4994,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[C1]",
    "title": "Convection on one face: Q = AΔT/(L/k + 1/h)",
    "start": "plate",
    "steps": [
@@ -5100,7 +5107,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[C2]",
    "title": "Prescribed inward flux on one face",
    "start": "plate",
    "steps": [
@@ -5208,7 +5216,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[C3]",
    "title": "Flux in and convection out, no fixed temperature: convection anchors the solve",
    "start": "plate",
    "steps": [
@@ -5315,7 +5324,8 @@
     4,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[C4]",
    "title": "Flux and insulation only: refused by name, model editable",
    "start": "plate",
    "steps": [
@@ -5442,7 +5452,8 @@
     4,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[C6]",
    "title": "Condition values out of range are refused by name",
    "start": "plate",
    "steps": [
@@ -5810,7 +5821,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[L1]",
    "title": "A face-local size refines that face only",
    "start": "plate",
    "steps": [
@@ -5863,7 +5875,8 @@
     6,
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[L2]",
    "title": "A thermal condition on a covered face is refused by name; the model stays editable",
    "start": "stacked_bond",
    "steps": [
@@ -5964,7 +5977,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[L3]",
    "title": "Overlapping bodies are refused for meshing by name",
    "start": "two_boxes",
    "steps": [
@@ -6007,7 +6021,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[L4]",
    "title": "The tetrahedron count limit still refuses before meshing",
    "start": "stacked_bond",
    "steps": [
@@ -6036,7 +6051,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[L5]",
    "title": "A body without a material meshes but does not solve",
    "start": "stacked_bond",
    "steps": [
@@ -6087,7 +6103,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[L6]",
    "title": "Refusals come in the contract's order",
    "start": "two_boxes",
    "steps": [
@@ -6211,7 +6228,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[K1]",
    "title": "A material change reuses the mesh and makes a new result",
    "start": "plate",
    "steps": [
@@ -6312,7 +6330,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[K2]",
    "title": "A shape change makes a new mesh key; the earlier result stays as it was",
    "start": "plate",
    "steps": [
@@ -6533,7 +6552,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[V1]",
    "title": "Version 5 documents open as version 6 with the same measures and conditions",
    "steps": [
     {
@@ -6602,7 +6622,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[V3]",
    "title": "Faces without a reference are insulated and never saved (stage 3 M8)",
    "start": "joined",
    "steps": [
@@ -6676,7 +6697,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[V4]",
    "title": "The stage 3 corpus keeps passing (S17, Z1)",
    "steps": [
     {
@@ -6698,7 +6720,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[V5]",
    "title": "Saved heat results of version 5 documents stay readable and recompute",
    "start": "v5_plate_caps",
    "steps": [

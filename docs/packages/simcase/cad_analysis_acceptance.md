@@ -25,8 +25,11 @@ which the contract answers. When the contract lands, its encoding may change, bu
 values, refusal codes and their order do not.
 
 The corpus is [`tests/simcase/cad_analysis_cases.json`](../../../tests/simcase/cad_analysis_cases.json).
-It has 42 cases, all **registered**: none has been run by anything. A case becomes **wired** when
-a stage 4 track connects it to a runner, and the corpus then names that runner.
+It has 42 cases. A case is **registered** until a stage 4 track connects it to a runner; it is then
+**wired** and the corpus names that runner. The cases on planar geometry run in
+[`test_cad_analysis_runner.py`](../../../tests/simcase/test_cad_analysis_runner.py) (pytest, one
+`test_case[<ID>]` per case); the cases on curved geometry, X1, and the few whose wiring waits on a
+decision stay registered, and the status column below says which.
 [`test_cad_analysis_corpus.py`](../../../tests/simcase/test_cad_analysis_corpus.py) (pytest) checks
 the corpus itself: every expected value against its formula, the parameters against the geometry,
 the measures and chord bounds against exact closed forms, the fixtures, the tolerances against the
@@ -204,20 +207,20 @@ passing (V4).
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| A1 | registered | A planar plate meshes with its exact volume and face areas | Mesh volume 1,000 mm³ and the six face areas equal the CAD values within the planar tolerances; one region, body3. |
+| A1 | wired | A planar plate meshes with its exact volume and face areas | Mesh volume 1,000 mm³ and the six face areas equal the CAD values within the planar tolerances; one region, body3. |
 | A2 | registered | A plate with a through hole meshes: a curved wall and two caps with an inner loop | Volume 4800 − 96π mm³ and wall 48π mm² within the chord bounds of the sag s; the wall's mesh area is below the CAD value, the caps' and the volume above it (nodes on the hole's surface). (Q1) |
 | A3 | registered | A cylinder meshes: one curved side and two discs | Volume 250π mm³ and the side 100π mm² within the chord bounds; volume and every face area at or below the CAD value. (Q1) |
 | A4 | registered | A revolved ring meshes: two cylinders and two annuli | Volume 250π mm³, outer side 60π and inner side 40π mm² within the chord bounds; the curved faces' mesh areas are below the CAD values. (Q1) |
-| A5 | registered | Two stacked bodies mesh as two regions that share the nodes of their bonded contact | Two regions of 1,000 mm³ each (planar tolerance); the worker reports one contact ~body3|body7 of 200 mm² covering body3's end cap and body7's start cap; its facets carry one node set for both bodies; no tetrahedron belongs to both. (Q2) |
+| A5 | wired | Two stacked bodies mesh as two regions that share the nodes of their bonded contact | Two regions of 1,000 mm³ each (planar tolerance); the worker reports one contact ~body3|body7 of 200 mm² covering body3's end cap and body7's start cap; its facets carry one node set for both bodies; no tetrahedron belongs to both. (Q2) |
 | A6 | registered | Concentric rings mesh as two regions bonded along a cylinder | Body volumes 250π and 350π mm³ within the chord bounds; one contact of 60π mm² on the r = 15 mm cylinder, locked and sampled once, with one node set. (Q1, Q2) |
-| A7 | registered | A unit change mm → m → mm leaves the mesh measures and the heat rate | The run size h_mm stays in millimetres; 8 W leaves the 300 K face both times and the mesh volume is the same within 1e-12. Back in mm the measures are the plate's. (Q9) |
+| A7 | wired | A unit change mm → m → mm leaves the mesh measures and the heat rate | The run size h_mm stays in millimetres; 8 W leaves the 300 K face both times and the mesh volume is the same within 1e-12. Back in mm the measures are the plate's. (Q9) |
 | A8 | registered | A revolved half annulus meshes as a spherical shell | Volume 3500π/3 mm³; spheres of 400π and 100π mm² within the chord bounds; the lines on the axis sweep no face. (Q1, Q6) |
 
 ### 2. One body against closed forms
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| H1 | registered | Version 4 plates keep their rates (5 mm → 8 W, 8 mm → 5 W) and get the pinned run material | Run on the version 4 files with a conductivity of 10 in the request: +8/−8 W, then +5/−5 W at 8 mm, as the stage 2 records do. The saved cad-steady-heat-v3 record embeds the upgraded document with exactly the run material {id mat6, name Material, thermal_conductivity 10}, one body entry and next_id 7. A version 6 document with a conductivity in the request is CAD_SCHEMA at that field. (Q9) |
+| H1 | wired | Version 4 plates keep their rates (5 mm → 8 W, 8 mm → 5 W) and get the pinned run material | Run on the version 4 files with a conductivity of 10 in the request: +8/−8 W, then +5/−5 W at 8 mm, as the stage 2 records do. The saved cad-steady-heat-v3 record embeds the upgraded document with exactly the run material {id mat6, name Material, thermal_conductivity 10}, one body entry and next_id 7. A version 6 document with a conductivity in the request is CAD_SCHEMA at that field. (Q9) |
 | H2 | registered | Hollow cylinder: Q = 2πkLΔT/ln(r2/r1) and the logarithmic profile | Q = 2π/ln 1.5 ≈ 15.496 W out of the inner wall within 3e-3; every node within 0.6 K of T(r) = 350 − 50 ln(r/r1)/ln 1.5 (r from the y axis). (Q1) |
 | H3 | registered | Solid cylinder with a body source: T(r) = Ts + q(R² − r²)/(4k), generated = outflow | Generated 0.5π ≈ 1.5708 W within 4e-3 of the CAD volume's value and equal to q times the mesh volume within 1e-9; it all leaves through the side; the maximum 306.25 K within 0.2 K. (Q1, Q7) |
 | H4 | registered | Spherical shell: Q = 4πkΔT/(1/r1 − 1/r2) | Q = 20π ≈ 62.832 W out of the inner sphere within 4e-2. (Q1, Q6) |
@@ -226,22 +229,22 @@ passing (V4).
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| B1 | registered | Series walls bonded (k1 ≠ k2): one heat rate, interface temperature and flux continuous | 6.4 W from body3 to body7: R = L1/(k1A) + L2/(k2A) = 2.5 + 0.625 K/W for 20 K; every interface node at 304 K; the rate across the interface equals the rate through either fixed face. (Q8) |
+| B1 | wired | Series walls bonded (k1 ≠ k2): one heat rate, interface temperature and flux continuous | 6.4 W from body3 to body7: R = L1/(k1A) + L2/(k2A) = 2.5 + 0.625 K/W for 20 K; every interface node at 304 K; the rate across the interface equals the rate through either fixed face. (Q8) |
 | B2 | registered | Concentric cylindrical walls bonded | Q = 2πLΔT/(ln 1.5/k1 + ln(4/3)/k2) ≈ 13.162 W within 2e-3; interface nodes within 0.08 K of 307.533 K. (Q1) |
 | B3 | registered | Separated interface with both bodies anchored: no heat crosses it | Both sides of the contact are insulated and its nodes are split: body3 is uniformly 300 K and body7 320 K, every face rate is zero within 1e-9 W and the interface reports 0 W, state separated. (Q3, Q8) |
 | B4 | registered | Separated interface with one body unanchored is refused by name; bonding it solves | body7 has no temperature, convection or flux of its own and no bonded neighbour: its thermal group is refused naming [body7], before meshing. The model stays editable and saves; bonded, both bodies sit at 300 K. (Q3) |
-| B5 | registered | A source in one bonded body leaves through the other | 10 W generated in body7 (1,000 mm³ × 10⁷ W/m³) leaves through body3's start face within 1e-9; the interface near 325 K (0.08 K) and the top near 328.125 K (0.2 K). (Q7) |
+| B5 | wired | A source in one bonded body leaves through the other | 10 W generated in body7 (1,000 mm³ × 10⁷ W/m³) leaves through body3's start face within 1e-9; the interface near 325 K (0.08 K) and the top near 328.125 K (0.2 K). (Q7) |
 
 ### 4. Condition kinds
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| C1 | registered | Convection on one face: Q = AΔT/(L/k + 1/h) | 4 W from the 350 K fluid through h = 500 W/(m² K) and 5 mm of k = 10; the convective face at 310 K. (Q7) |
-| C2 | registered | Prescribed inward flux on one face | 2 W enters through the 10⁴ W/m² face and leaves through the 300 K face; the flux face at 305 K. (Q7) |
-| C3 | registered | Flux in and convection out, no fixed temperature: convection anchors the solve | No CAD_HEAT_ANCHOR: the convective face anchors the temperature. 2 W leaves by convection; faces at 320 K and 325 K. (Q7) |
-| C4 | registered | Flux and insulation only: refused by name, model editable | Without a fixed temperature or a convective face no steady solution exists: CAD_HEAT_ANCHOR before meshing. The model saves and reopens unchanged. (Q3, Q7) |
+| C1 | wired | Convection on one face: Q = AΔT/(L/k + 1/h) | 4 W from the 350 K fluid through h = 500 W/(m² K) and 5 mm of k = 10; the convective face at 310 K. (Q7) |
+| C2 | wired | Prescribed inward flux on one face | 2 W enters through the 10⁴ W/m² face and leaves through the 300 K face; the flux face at 305 K. (Q7) |
+| C3 | wired | Flux in and convection out, no fixed temperature: convection anchors the solve | No CAD_HEAT_ANCHOR: the convective face anchors the temperature. 2 W leaves by convection; faces at 320 K and 325 K. (Q7) |
+| C4 | wired | Flux and insulation only: refused by name, model editable | Without a fixed temperature or a convective face no steady solution exists: CAD_HEAT_ANCHOR before meshing. The model saves and reopens unchanged. (Q3, Q7) |
 | C5 | registered | Convection on a curved face | Q = 2πL(T1 − T∞)/(ln(r2/r1)/k + 1/(h r2)) ≈ 5.860 W within 6e-4. (Q1, Q7) |
-| C6 | registered | Condition values out of range are refused by name | h ≤ 0, an ambient temperature ≤ 0 K, a negative source and a conductivity ≤ 0 are each refused with the contract's range code and change nothing; a negative inward flux is heat leaving (2 W enters through the 300 K face). (Q7) |
+| C6 | wired | Condition values out of range are refused by name | h ≤ 0, an ambient temperature ≤ 0 K, a negative source and a conductivity ≤ 0 are each refused with the contract's range code and change nothing; a negative inward flux is heat leaving (2 W enters through the 300 K face). (Q7) |
 | C7 | registered | Two fixed temperatures that meet at an edge do not solve, but mesh | 300 K on the start cap and 320 K on the left side meet along their edge: the mesh route does not check values and meshes; the solve refuses with CAD_CONDITION_CONFLICT naming both faces. With 300 K on both, the plate is 300 K. |
 
 ### 5. Convergence and conservation
@@ -256,30 +259,30 @@ passing (V4).
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| L1 | registered | A face-local size refines that face only | With 0.5 mm on the end cap the cap has at least four times its triangles at 2 mm (sixteen by area), each with a circumradius ≤ 1 mm: a tetrahedron on the face has R ≤ ALPHA·(0.5 + R/2) with ALPHA = 1, so R ≤ 2 × 0.5 mm, and a face's circumcircle lies on its tetrahedron's circumsphere. The bound rests on meshloom.generate3d's documented rule (a tetrahedron whose circumradius exceeds alpha times the size read at its circumcentre is split) on an unlocked planar face; measures unchanged. (Q5) |
-| L2 | registered | A thermal condition on a covered face is refused by name; the model stays editable | body3's end cap lies wholly under body7, so 320 K there names a face with no exposed part: meshing and solving refuse with CAD_CONDITION_INTERFACE and params.face. It is not a model error: the document saves and reopens; moved to body7's end cap, it solves. (Q4) |
-| L3 | registered | Overlapping bodies are refused for meshing by name | body3 and body6 overlap in 5 × 5 × 10 mm: a volume cannot belong to two bodies, so meshing is refused with CAD_MESH_UNSUPPORTED, reason overlap, params.bodies [body3, body6]; the document saves and reopens unchanged. (Q2) |
-| L4 | registered | The tetrahedron count limit still refuses before meshing | 2,000 mm³ at 0.01 mm is about 1.3e10 tetrahedra: CAD_MESH_LIMIT before meshing, counted over all bodies. |
-| L5 | registered | A body without a material meshes but does not solve | body7 has no material: the document reads, saves and meshes, and the heat solve refuses with CAD_MATERIAL_MISSING and params.body body7. (Q7) |
-| L6 | registered | Refusals come in the contract's order | Overlapping bodies without materials or anchors: overlap first, whatever the size. Two touching bodies: a condition on the covered cap before the missing materials, the materials before the missing anchor (the bonded group [body3, body7]), the anchor before the element limit. (Q3) |
+| L1 | wired | A face-local size refines that face only | With 0.5 mm on the end cap the cap has at least four times its triangles at 2 mm (sixteen by area), each with a circumradius ≤ 1 mm: a tetrahedron on the face has R ≤ ALPHA·(0.5 + R/2) with ALPHA = 1, so R ≤ 2 × 0.5 mm, and a face's circumcircle lies on its tetrahedron's circumsphere. The bound rests on meshloom.generate3d's documented rule (a tetrahedron whose circumradius exceeds alpha times the size read at its circumcentre is split) on an unlocked planar face; measures unchanged. (Q5) |
+| L2 | wired | A thermal condition on a covered face is refused by name; the model stays editable | body3's end cap lies wholly under body7, so 320 K there names a face with no exposed part: meshing and solving refuse with CAD_CONDITION_INTERFACE and params.face. It is not a model error: the document saves and reopens; moved to body7's end cap, it solves. (Q4) |
+| L3 | wired | Overlapping bodies are refused for meshing by name | body3 and body6 overlap in 5 × 5 × 10 mm: a volume cannot belong to two bodies, so meshing is refused with CAD_MESH_UNSUPPORTED, reason overlap, params.bodies [body3, body6]; the document saves and reopens unchanged. (Q2) |
+| L4 | wired | The tetrahedron count limit still refuses before meshing | 2,000 mm³ at 0.01 mm is about 1.3e10 tetrahedra: CAD_MESH_LIMIT before meshing, counted over all bodies. |
+| L5 | wired | A body without a material meshes but does not solve | body7 has no material: the document reads, saves and meshes, and the heat solve refuses with CAD_MATERIAL_MISSING and params.body body7. (Q7) |
+| L6 | wired | Refusals come in the contract's order | Overlapping bodies without materials or anchors: overlap first, whatever the size. Two touching bodies: a condition on the covered cap before the missing materials, the materials before the missing anchor (the bonded group [body3, body7]), the anchor before the element limit. (Q3) |
 
 ### 7. Mesh and result identity
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| K1 | registered | A material change reuses the mesh and makes a new result | Same mesh key and reused: true; a new run ID; the heat rate exactly doubles (16 W, relative 1e-12 to twice the first run's value). |
-| K2 | registered | A shape change makes a new mesh key; the earlier result stays as it was | The depth edit gives a new mesh key. The 8 W record keeps its own key and its embedded 5 mm document, so it is history (listed under earlier runs, geometry differs); the 5 W record is current. (Q10) |
+| K1 | wired | A material change reuses the mesh and makes a new result | Same mesh key and reused: true; a new run ID; the heat rate exactly doubles (16 W, relative 1e-12 to twice the first run's value). |
+| K2 | wired | A shape change makes a new mesh key; the earlier result stays as it was | The depth edit gives a new mesh key. The 8 W record keeps its own key and its embedded 5 mm document, so it is history (listed under earlier runs, geometry differs); the 5 W record is current. (Q10) |
 | K3 | registered | A condition-only change reuses the mesh | Same mesh; ΔT doubles from 50 to 100 K, so the inner wall's rate doubles exactly on the same mesh (relative 1e-9). (Q1) |
 
 ### 8. Documents and stage 3 regressions
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| V1 | registered | Version 5 documents open as version 6 with the same measures and conditions | Every version 5 fixture of the stage 3 corpus reads, converts to version 6 and replays with the same measures, references and conditions; saving writes version 6 and reopening is byte-identical. (Q9) |
+| V1 | wired | Version 5 documents open as version 6 with the same measures and conditions | Every version 5 fixture of the stage 3 corpus reads, converts to version 6 and replays with the same measures, references and conditions; saving writes version 6 and reopening is byte-identical. (Q9) |
 | V2 | registered | An unresolved condition is still reported first (stage 3 M7) | The curved holes now mesh, but the deleted wall's condition still gives CAD_UNRESOLVED before meshing and solving. |
-| V3 | registered | Faces without a reference are insulated and never saved (stage 3 M8) | The joined box (30 × 10 × 5 mm) conducts end to end: 1/3 W ≈ 0.3333 W; the merged faces are insulated; the saved record names references only. |
-| V4 | registered | The stage 3 corpus keeps passing (S17, Z1) | S17 (every measure's faces and surface kinds) and Z1 (no condition on a face the transfer rule does not give it) hold on the stage 4 build; M1, M2, M3, M5 and M6 expected refusals that stage 4 removes and are replaced as `superseded` says. |
-| V5 | registered | Saved heat results of version 5 documents stay readable and recompute | A cad-steady-heat-v1 record of the version 5 plate (300/320 K, k = 10) opens with its values and embedded version 5 document unchanged. Recomputing it upgrades the document in memory with the run material of the saved conductivity and gives the same 8 W in a -v3 record. (Q9) |
+| V3 | wired | Faces without a reference are insulated and never saved (stage 3 M8) | The joined box (30 × 10 × 5 mm) conducts end to end: 1/3 W ≈ 0.3333 W; the merged faces are insulated; the saved record names references only. |
+| V4 | wired | The stage 3 corpus keeps passing (S17, Z1) | S17 (every measure's faces and surface kinds) and Z1 (no condition on a face the transfer rule does not give it) hold on the stage 4 build; M1, M2, M3, M5 and M6 expected refusals that stage 4 removes and are replaced as `superseded` says. |
+| V5 | wired | Saved heat results of version 5 documents stay readable and recompute | A cad-steady-heat-v1 record of the version 5 plate (300/320 K, k = 10) opens with its values and embedded version 5 document unchanged. Recomputing it upgrades the document in memory with the run material of the saved conductivity and gives the same 8 W in a -v3 record. (Q9) |
 
 ### 9. Stored independent reference
 
