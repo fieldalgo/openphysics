@@ -70,7 +70,12 @@ result.save("out/")                               # summary.json, fields.npz, mo
 - `simcase.solve_fixed_temperature_heat3d(mesh, fixed, conductivity, heat_source_density=0.0)`는 그 메시에서 열전도율 하나(W/(m·K)),
   균일한 체적 발열률(W/m³), `fixed`의 경계 이름마다 고정 온도(K)로 정상 열전도를 풀고 `(solution, rates, solver_version)`을
   돌려줍니다: galerkin의 해, 이름별로 바디에 들어가는 열전달률(`heat_rates_by_name`), galerkin 버전. 절점을 공유하는 두 이름은
-  그 절점에 같은 온도를 줘야 합니다(`ValueError`). Studio의 CAD 열해석 경로가 CAD 체적 메시에 이 두 함수를 씁니다.
+  그 절점에 같은 온도를 줘야 합니다(`ValueError`).
+- `simcase.solve_steady_heat3d(mesh, prescribed_temperature, thermal_conductivity, heat_source_density=None,
+  inward_heat_flux=None, convection=None)`는 그 메시에서 영역별 열전도율(W/(m·K)), 선택적인 영역별 체적 발열률(W/m³),
+  절점별 고정 온도(K), 경계 이름별 선택적인 유입 열유속(W/m²)과 대류(h는 W/(m²·K), 주위 온도는 K)로 정상 열전도를
+  풀고(자료가 없는 면은 단열) `(solution, solver_version)`을 돌려줍니다. Studio의 CAD 열해석 경로는 `mesh3d_from_mesher`로
+  메시를 읽고 모델의 모든 바디를 이 함수로 풉니다(CAD 문서 버전 6).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는
