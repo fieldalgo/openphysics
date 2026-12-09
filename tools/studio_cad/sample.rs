@@ -24,6 +24,10 @@ use std::collections::HashMap;
 /// element limit allows.
 const MAX_TRIANGLES: usize = 300_000;
 
+/// On a contact area, the least shape quality (4√3 · area / sum of squared sides, 1 for an
+/// equilateral triangle) of the triangles a flat quad is replaced with; a thinner quad is kept.
+const MIN_CONTACT_FAN_QUALITY: f64 = 0.5;
+
 /// The run's sizes (contract section 8): `h` and the curve tolerance.
 #[derive(Clone, Copy, Debug)]
 pub struct Sizing {
@@ -449,7 +453,7 @@ impl Sampler {
                 // them, and the mesher could not recover them once flat quads there were fanned
                 // (the ball in its cup, tolerance 0.01, refused with RecoveryError). Flat quads
                 // there are left as they are (open work).
-                if self.tri_piece[t1] != self.tri_piece[t2] || self.pieces[self.tri_piece[t1]].tag.starts_with('~') {
+                if self.tri_piece[t1] != self.tri_piece[t2] {
                     continue;
                 }
                 let opposite = |t: usize| self.tris[t].into_iter().find(|&v| v != a && v != c);
@@ -486,6 +490,18 @@ impl Sampler {
             let Some(d) = self.tris[t2].into_iter().find(|&v| v != p && v != q) else { continue };
             let centre = (self.p(p) + self.p(q) + self.p(b) + self.p(d)) * 0.25;
             let at = surf.project(&self.cuts, centre).ok_or_else(|| self.unsampled(a, c))?.0;
+            // On a contact area only a quad whose fan is well shaped: the mesher could not
+            // recover thin fans there (near a sphere's pole, centres 0.05 mm from the shared
+            // meridian edges, fan triangles of quality 0.25 to 0.46).
+            if self.pieces[piece].tag.starts_with('~') {
+                let quality = |x: Vec3, y: Vec3, z: Vec3| {
+                    let squares = dot(y - x, y - x) + dot(z - y, z - y) + dot(x - z, x - z);
+                    2. * 3f64.sqrt() * len(cross(y - x, z - x)) / squares
+                };
+                if [(q, b), (b, p), (p, d), (d, q)].iter().any(|&(u, w)| quality(self.p(u), self.p(w), at) < MIN_CONTACT_FAN_QUALITY) {
+                    continue;
+                }
+            }
             let e = self.pool.at(at);
             if [p, q, b, d].contains(&e) {
                 return Err(self.unsampled(a, c));
