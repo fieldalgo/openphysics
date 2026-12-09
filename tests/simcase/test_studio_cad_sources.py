@@ -74,3 +74,17 @@ def test_reported_shared_source_leaves_its_faces_unnamed(worker):
     reply["unresolved_sources"] = ["sketch1/line/right", "sketch1/line/top"]
     worker.append(reply)
     assert cad_replay.replay({}, for_mesh=True)["ok"] is True
+
+
+def test_meshing_replay_sends_the_target_size_and_curve_tolerance(monkeypatch):
+    sent = []
+
+    def run(args, **kwargs):
+        sent.append(args[1:])
+        return subprocess.CompletedProcess(args, 0, json.dumps(_reply(plc=dict(version=2))).encode(), b"")
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/nonexistent/worker")
+    monkeypatch.setattr(cad_replay.subprocess, "run", run)
+    cad_replay.replay({}, for_mesh=True, h_mm=2.5, curve_tolerance_mm=0.1)
+    cad_replay.replay({}, for_mesh=True, h_mm=4)
+    cad_replay.replay({})
+    assert sent == [["--plc", "--h-mm=2.5", "--curve-tolerance-mm=0.1"], ["--plc", "--h-mm=4.0"], []]

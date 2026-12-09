@@ -583,7 +583,7 @@ impl Features {
         sketches: &Sketches,
         conditions: &[FixedTemperature],
         pending: Vec<(usize, usize, &Unresolved)>,
-        for_mesh: bool,
+        request: Option<plc::Request>,
     ) -> Result<Value, Error> {
         let bodies: Vec<(&str, &Solid)> =
             self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
@@ -645,7 +645,7 @@ impl Features {
                 }
             }
         }
-        if for_mesh {
+        if request.is_some() {
             // Contract version 6 section 8: overlapping volumes, then contact areas the worker
             // cannot compute, are refused before meshing.
             if let Some(&(i, j)) = meeting.overlaps.first() {

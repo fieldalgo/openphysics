@@ -95,3 +95,11 @@ test('a plate with a square hole: the caps are facets with two loops, the outer 
   near(a[cap],184,cap);
  }
 });
+
+test('the --plc request takes h_mm and a curve tolerance no larger than it',opts,()=>{
+ const run=args=>JSON.parse(spawnSync(WORKER,args,{input:JSON.stringify(doc(base)),encoding:'utf8',timeout:60000}).stdout);
+ assert.equal(run(['--plc','--h-mm=2','--curve-tolerance-mm=0.05']).plc.version,2);
+ for(const args of [['--plc','--h-mm=2','--curve-tolerance-mm=3'],['--plc','--h-mm=0'],['--plc','--h-mm=x'],['--plc','--size=1'],['--mesh']]){
+  const r=run(args);assert.equal(r.ok,false,args.join(' '));assert.equal(r.code,'CAD_WORKER',args.join(' '));
+ }
+});
