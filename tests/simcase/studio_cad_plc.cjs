@@ -256,3 +256,48 @@ test('a cone in its seat and a ball in its cup: contacts on a cone and a sphere,
  for(const {v} of lockedTriangles(sphere).filter(t=>t.tag==='~body3|body6'))for(const i of v)
   assert.ok(Math.abs(Math.hypot(...V[i])-5)<=1e-9,`vertex ${V[i]} off the sphere`);
 });
+
+// ---- Exactly coplanar planar facets (contract section 8): the mesher checks it exactly ----
+
+/** A double as an exact integer multiple of 2^-1100 (BigInt), from its bits. */
+function exact(x){
+ const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,x);
+ const bits=view.getBigUint64(0),sign=bits>>63n?-1n:1n,e=Number((bits>>52n)&0x7ffn),f=bits&((1n<<52n)-1n);
+ const [m,p]=e===0?[f,-1074]:[f|(1n<<52n),e-1075];
+ return sign*(m<<BigInt(p+1100));
+}
+/** The exact sign of orient3d(a, b, c, d) on the doubles. */
+function orient3d(a,b,c,d){
+ const [A,B,C,D]=[a,b,c,d].map(p=>p.map(exact));
+ const u=A.map((x,i)=>x-D[i]),v=B.map((x,i)=>x-D[i]),w=C.map((x,i)=>x-D[i]);
+ const det=u[0]*(v[1]*w[2]-v[2]*w[1])-u[1]*(v[0]*w[2]-v[2]*w[0])+u[2]*(v[0]*w[1]-v[1]*w[0]);
+ return det>0n?1:det<0n?-1:0;
+}
+/** Whether every point of a facet lies exactly in one plane. */
+function coplanar(V,f){
+ const o=f[0],[a,b]=[V[o[0]],V[o[1]]];
+ const c=o.map(i=>V[i]).find(p=>[[0,1],[1,2],[2,0]].some(([i,j])=>{const s=exact,d=(q,r)=>(s(q[i])-s(r[i]))*(s(b[j])-s(a[j]))-(s(q[j])-s(r[j]))*(s(b[i])-s(a[i]));return d(p,a)!==0n;}));
+ return !!c&&f.flat().every(i=>orient3d(a,b,c,V[i])===0);
+}
+const tilted=(normal,x_axis,shape)=>doc([shape,extrude('extrude2','sketch1','body3',5)],[{id:'wp9',origin:[1,2,3],x_axis,normal}]);
+
+test('planar facets are exactly coplanar; a planar face that is not is refused as surface',opts,()=>{
+ const s=Math.sqrt(0.5),box=rect('sketch1','wp9',0,0,20,10,'a');
+ // a cylinder's caps on axis planes take the plane's exact coordinate
+ const cyl=plc(doc([circle('sketch1','XY',0,0,5,'c'),extrude('extrude2','sketch1','body3',10)]),['--plc','--h-mm=1']);
+ cyl.plc.facets.forEach((f,i)=>{if(!cyl.plc.locked.includes(i))assert.ok(coplanar(cyl.plc.vertices_mm,f),cyl.plc.tags[i]);});
+ // boxes at 45 and 30 degrees whose corners happen to lie exactly in their planes are accepted,
+ // and every facet is exactly coplanar
+ for(const normal of [[0,s,s],[0,0.5,Math.sqrt(3)/2]]){
+  const r=plc(tilted(normal,[1,0,0],box),['--plc','--h-mm=2']);closed(r);
+  r.plc.facets.forEach((f,i)=>assert.ok(coplanar(r.plc.vertices_mm,f),`${normal}: ${r.plc.tags[i]}`));
+ }
+ // a box on a skew plane, and a cylinder on a tilted one, have caps that are not: surface
+ for(const d of [tilted([1/3,2/3,2/3],[2/3,1/3,-2/3],box),tilted([0,s,s],[1,0,0],circle('sketch1','wp9',0,0,5,'c'))]){
+  const r=JSON.parse(spawnSync(WORKER,['--plc','--h-mm=2'],{input:JSON.stringify(d),encoding:'utf8',timeout:60000}).stdout);
+  assert.deepEqual([r.ok,r.code,r.params?.reason],[false,'CAD_MESH_UNSUPPORTED','surface'],r.refused);
+  assert.ok(r.params.face.startsWith(P),r.params.face);
+  const faces=JSON.parse(spawnSync(WORKER,[],{input:JSON.stringify(d),encoding:'utf8',timeout:60000}).stdout).bodies[0].face_table;
+  assert.ok(faces.some(f=>f.reference===r.params.face&&f.surface==='plane'),`${r.params.face} is a planar face`);
+ }
+});
