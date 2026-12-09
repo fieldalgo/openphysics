@@ -120,9 +120,9 @@ positive leaving the body.
 
 | Quantity | h = 2 mm | 1 mm | 0.5 mm | 0.25 mm |
 |---|---|---|---|---|
-| Ring (H2, N1): relative error of Q | 0.00127 | 0.000693 | 0.000216 |  |
-| Ring: RMS error / 50 K | 0.00272 | 0.00143 | 0.000394 |  |
-| Ring: largest nodal error (K) |  | 0.192 | 0.0723 |  |
+| Ring (H2, N1): relative error of Q | 0.00127 | 0.000693 | 0.000216 | 6.98e-05 |
+| Ring: RMS error / 50 K | 0.00272 | 0.00143 | 0.000394 | 0.000117 |
+| Ring: largest nodal error (K) | 0.453 | 0.192 | 0.0723 | 0.0247 |
 | Ring with convection (C5): Q |  | 0.000168 | 6.1e-05 |  |
 | Disc (H3, N2): generated heat against q V_CAD |  | -0.00474 | -0.00125 | -0.000314 |
 | Disc: maximum temperature rise |  | -0.00834 | 0.000633 | 0.00032 |
@@ -138,10 +138,17 @@ positive leaving the body.
   inscribed sampling adds an O(h²) geometric error when the sag follows h (**Q1**). The
   independent runs show 1.68 (Q) and 1.86 (RMS) between 1 and 0.5 mm on the ring and 1.89 to 1.99
   on the disc, but below 1 on the coarse pair. So N1 and N2 require every error to decrease and an
-  order of at least 1.5 on the finest pair only.
+  order of at least 1.5 on the finest pair only. N1 was registered with h = 2, 1 and 0.5 mm; its pair
+  between 1 and 0.5 mm gave 1.44 on a mesh denser than its nominal size at 1 mm, so the registered
+  criterion was not met, and on 2026-12-09, after the result, the user moved its finest pair to
+  0.5 and 0.25 mm (independent 1.75). The threshold 1.5 and the finest bounds are unchanged; the
+  bounds now apply at 0.25 mm. The ring's 0.25 mm column above and its levels 0.7071 and 0.35 mm in
+  the corpus come from a second independent run on that day.
 - **Mesh sizes** keep each run within the CI budget of one to two minutes a case: the finest are
   about 63,000 tetrahedra on the disc at 0.25 mm and 40,000 on the ring at 0.5 mm by Studio's
-  estimate of 6.3 V/h³.
+  estimate of 6.3 V/h³; N1's level at 0.25 mm, added after its result, is about 317,000 by that
+  estimate and took about 90 s to mesh and solve in the mesh track's run; the whole case, four
+  levels, took 133 s in a second run (Linux x86_64).
 
 ## Stored reference (X1)
 
@@ -257,7 +264,7 @@ passing (V4).
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| N1 | registered | P1 convergence on the hollow cylinder at h, h/2, h/4 | RMS error over the volume, divided by ΔT = 50 K: decreasing, observed order ≥ 1.5 between h = 1 and 0.5 mm, at most 2e-3 at 0.5 mm. Relative error of Q: decreasing, at most 7e-4 at 0.5 mm. (Q1) |
+| N1 | wired | P1 convergence on the hollow cylinder at h = 2, 1, 0.5 and 0.25 mm | RMS error over the volume, divided by ΔT = 50 K: decreasing, observed order ≥ 1.5 between h = 0.5 and 0.25 mm, at most 2e-3 at 0.25 mm. Relative error of Q: decreasing, at most 7e-4 at 0.25 mm. Registered with h = 2, 1 and 0.5 mm and the order between 1 and 0.5 mm. Result, decided after the result by the user on 2026-12-09: the registered criterion was not met. On the mesh bundle at 3c579c2 (meshloom guard, Lawson flips on curved faces before they are locked), the RMS error over ΔT was 2.356e-3, 1.067e-3, 3.940e-4 and 1.136e-4 at h = 2, 1, 0.5 and 0.25 mm: decreasing, and at independent levels from h = 0.5 mm on (scikit-fem P1 on Gmsh: 3.944e-4, 1.174e-4). Its order between h = 1 and 0.5 was 1.44, below the registered 1.5. The run at h = 1 mm is better than the independent one (1.067e-3 against 1.432e-3) because its mesh is denser than the nominal size gives: 20,906 tetrahedra against 4,510, 80,217 against 31,250 at h = 0.5 and 331,196 against 237,360 at 0.25. Against the effective size (V/N)^(1/3) the orders are 2.22 and 2.63, so the low nominal order is a pre-asymptotic mesh-density effect, not a geometric floor: the sag followed h^2 (inner wall 4.437e-2, 1.110e-2, 2.940e-3 mm at h = 2, 1, 0.5 mm, measured on main e5f4134 with the guard) and the largest nodal error at h = 0.5 mm was 0.0501 K, near the inner wall (independent 0.0723 K). Before the Lawson flips, a cluster of points on the top cap gave a largest nodal error of 0.2303 K at h = 0.25 mm; after them, 0.0171 K (independent 0.0247 K). The threshold 1.5, the decreasing condition and both finest bounds are unchanged; the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75), and the finest bounds now apply at 0.25 mm, which is stricter. Q there: 1.67e-4 and 6.72e-5 at h = 0.5 and 0.25 mm. (Q1) |
 | N2 | wired | P1 convergence of the source cylinder at h, h/2, h/4 | RMS error over 6.25 K and the generated heat's error against q times the CAD volume: decreasing, order ≥ 1.5 between 0.5 and 0.25 mm, at most 3e-3 and 1e-3 at 0.25 mm. (Q1) |
 | N3 | wired | Every heat run of this corpus conserves heat | In every heat step: |Σ outward face rates − generated| ≤ max(1e-9 × the largest of |each rate| and the generated heat, 1e-11 W). Convective and flux faces count as faces. The absolute floor only acts in runs without heat flow (B3, B4, C7), where every rate is rounding. |
 
