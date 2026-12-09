@@ -41,11 +41,11 @@ test('the bodies of the model, in the order of their new features, without consu
 test('touching pairs come from the reply; states from interfaces; stored pairs that no longer touch stay listed',()=>{
  const doc=wall();
  assert.deepEqual(M.pairRows(doc,reply()),[{bodies:['body3','body7'],tag:'~body3|body7',area_mm2:600,
-  faces:[['body3/extrude2/sketch1/end','body7/extrude6/sketch4/start']],state:'bonded',touching:true}]);
+  faces:[['body3/extrude2/sketch1/end','body7/extrude6/sketch4/start']],state:'bonded',touching:true,unknown:false}]);
  const separated={...doc,interfaces:[{bodies:['body7','body3'],state:'separated'}]};
  assert.equal(M.pairRows(separated,reply())[0].state,'separated','either order of the stored pair');
  const apart=M.pairRows(separated,{...reply(),contacts:[]});
- assert.deepEqual(apart,[{bodies:['body7','body3'],tag:null,area_mm2:0,faces:[],state:'separated',touching:false}]);
+ assert.deepEqual(apart,[{bodies:['body7','body3'],tag:null,area_mm2:0,faces:[],state:'separated',touching:false,unknown:false}]);
  assert.deepEqual(M.pairRows(doc,{bodies:[]}),[],'a protocol 4 reply has no contacts');
 });
 
@@ -54,6 +54,21 @@ test('covered and partly covered faces from exposed_area_mm2',()=>{
  assert.deepEqual(faces.map(f=>M.faceCover(f).state),['exposed','covered','partly','exposed']);
  assert.equal(M.faceCover(faces[2]).exposed_mm2,300);
  assert.deepEqual(M.coveredFaces(reply(),['body3/extrude2/sketch1/end','body7/extrude6/sketch4/start','nope']),['body3/extrude2/sketch1/end']);
+});
+
+test('a pair whose contact the worker could not compute: contact unknown, and its bodies\' faces cover unknown',()=>{
+ // protocol 5 supplement: area_mm2 null, no faces, and no exposed_area_mm2 on the two bodies' faces,
+ // which then does not mean fully exposed
+ const r=reply();r.contacts=[{bodies:['body3','body7'],tag:'~body3|body7',area_mm2:null,faces:[]}];
+ for(const b of r.bodies)for(const f of b.face_table)delete f.exposed_area_mm2;
+ const row=M.pairRows(wall(),r)[0];
+ assert.deepEqual([row.touching,row.unknown,row.state],[true,true,'bonded'],'the state can still be chosen');
+ assert.deepEqual([...M.unknownCoverBodies(r)].sort(),['body3','body7']);
+ assert.deepEqual(M.replyFaces(r).map(f=>M.faceCover(f,M.unknownCoverBodies(r)).state),['unknown','unknown','unknown','unknown']);
+ assert.deepEqual(M.replyFaces(r).map(f=>M.faceCover(f).state),['exposed','exposed','exposed','exposed'],'without the pair set, absent means exposed');
+ const plan=M.applyPlan(wall(),r,['body3/extrude2/sketch1/end'],'heat_flux');
+ assert.deepEqual([plan.covered,plan.unknown],[[],['body3/extrude2/sketch1/end']],'Studio does not refuse a face of unknown cover');
+ assert.deepEqual(M.applyPlan(wall(),reply(),['body3/extrude2/sketch1/start'],'heat_flux').unknown,[]);
 });
 
 test('applying a kind: faces of another kind in the same category ask for Replace; thermal kinds name covered faces',()=>{
