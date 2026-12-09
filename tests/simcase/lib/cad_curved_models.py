@@ -1,9 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Version 5 CAD documents with curved faces, for meshing tests: a shaft through part of a hole in a
-plate, a hemisphere in a matching cup and a cone in a matching seat. They are the models of track B's
-worker tests (tests/simcase/studio_cad_plc.cjs and studio_cad_contacts.cjs), written here in Python;
-every used sketch is fully constrained, so the worker solves it to the same geometry."""
+"""Version 5 CAD documents for meshing tests: a shaft through part of a hole in a plate, a hemisphere
+in a matching cup, a cone in a matching seat, and a box on a tilted workplane. They are the models of
+track B's worker tests (tests/simcase/studio_cad_plc.cjs and studio_cad_contacts.cjs), written here
+in Python; every used sketch is fully constrained, so the worker solves it to the same geometry."""
 
 
 def _k(id, kind, **fields):
@@ -92,3 +92,10 @@ def cone_seat():
                                   _k("fz", "length", line="f2", value=6), _k("ft", "horizontal", line="f3"),
                                   _k("hx", "coordinate", point="h", axis="x", value=3)])
     return _doc([male, _revolve("revolve2", "sketch1", "body3"), female, _revolve("revolve5", "sketch4", "body6")])
+
+
+def tilted_box(normal, x_axis):
+    """Track B's tilted box: a 20 x 10 rectangle on a workplane through (1, 2, 3) with this normal and
+    x axis, extruded 5 mm along the normal (studio_cad_plc.cjs, "planar facets are exactly coplanar")."""
+    return _doc([_rect("sketch1", "wp9", 0, 0, 20, 10, "a"), _extrude("extrude2", "sketch1", "body3", 5)],
+                [dict(id="wp9", origin=[1, 2, 3], x_axis=list(x_axis), normal=list(normal))])
