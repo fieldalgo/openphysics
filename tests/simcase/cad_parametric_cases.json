@@ -6269,16 +6269,16 @@
    "status": "wired",
    "needs_worker": true,
    "runner": "pytest:tests/simcase/test_studio_cad_parametric_heat.py::test_cad_parametric_m5",
-   "title": "The meshing refusal is not a model error",
+   "title": "A refused heat run is not a model error",
    "start": "cylinder",
    "steps": [
     {"op": "mesh", "plc": "cyl_a"},
-    {"op": "heat", "code": "CAD_MESH_UNSUPPORTED"},
+    {"op": "heat", "code": "CAD_HEAT_ANCHOR"},
     {"op": "edit_dimensions", "values": {"sketch1/dia": 12}},
     {"op": "save_reopen"},
     {"op": "check", "geometry": "cyl_a_dia12"}
    ],
-   "expect_text": "The heat route refuses with the same code before meshing; the model stays editable and savable."
+   "expect_text": "Since curved faces are sampled (contract v6 section 8) the cylinder meshes, and the stage 4 cases L2 and L3 carry the meshing refusals this case had. The heat route refuses it with CAD_HEAT_ANCHOR before meshing: no face holds a temperature. The model stays editable and savable."
   },
   {
    "id": "M6",

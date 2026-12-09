@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A real CAD mesh, its named fixed temperatures and the actual 3D conduction solver."""
 import base64
+import math
 import os
 
 import numpy as np
@@ -61,18 +62,43 @@ def corpus_fixture(name):
 
 
 def test_refusal_order_without_a_fixed_temperature(native):
-    """cad_document_v6.md section 9: CAD_UNRESOLVED, then CAD_MESH_UNSUPPORTED, then CAD_HEAT_ANCHOR."""
+    """cad_document_v6.md section 9: CAD_UNRESOLVED before CAD_HEAT_ANCHOR, both before meshing."""
     cylinder, plate = corpus_fixture("cylinder"), corpus_fixture("plate")
     assert cylinder["conditions"] == [] and plate["conditions"] == []
-    curved = run(cylinder)
-    # v6 section 8 drops the reason curved: until the worker samples curved faces, it refuses the wall
-    # with reason surface (stage 4 cases L2 and L3 supersede stage 3 M5, which this test followed)
-    assert (curved["code"], curved["params"]["reason"], curved["params"]["face"]) == (
-        "CAD_MESH_UNSUPPORTED", "surface", "body3/extrude2/sketch1/side/rim")
-    assert run(plate)["code"] == "CAD_HEAT_ANCHOR"
+    # the worker samples curved faces (section 8): the cylinder is no longer refused for meshing, so
+    # without a condition its run stops at the anchor, naming its thermal group (stage 4 cases L2 and
+    # L3 carry the meshing refusals of stage 3 M5, which this test followed)
+    for doc, body in ((cylinder, "body3"), (plate, "body3")):
+        refused = run(doc)
+        assert (refused["code"], refused["params"]) == ("CAD_HEAT_ANCHOR", {"bodies": [body]}), refused
     lost = dict(id="bc9", kind="fixed_temperature", kelvin=310, faces=[],
                 unresolved=[dict(face="body3/extrude2/sketch1/side/rim", reason="deleted", candidates=[])])
     assert run(dict(cylinder, conditions=[lost]))["code"] == "CAD_UNRESOLVED"
+
+
+def test_a_cylinder_conducts_along_its_axis(native):
+    """The cylinder of stage 3 (r 5 mm, 10 mm long, k 10) with 300 K and 320 K on its ends carries
+    Q = k dT pi r^2 / L = pi/2 W. Its wall is sampled on the exact surface (section 8), so the mesh's
+    cross-section is an inscribed polygon: its area falls short by at most the sag d times the
+    perimeter, a relative 2 d / r (the chord bound of the stage 4 corpus), with d the worker's
+    deviation_mm. The error must lie within that bound, decrease, and converge at order 1.5 or more
+    from h = 2 to 1 mm (the corpus's order rule): the sag follows h^2."""
+    doc = corpus_fixture("cylinder")
+    doc = dict(doc, next_id=6, conditions=[
+        dict(id="bc4", kind="fixed_temperature", kelvin=300, faces=["body3/extrude2/sketch1/start"], unresolved=[]),
+        dict(id="bc5", kind="fixed_temperature", kelvin=320, faces=["body3/extrude2/sketch1/end"], unresolved=[])])
+    exact = 10 * math.pi * 0.005 ** 2 * 20 / 0.010
+    errors = []
+    for h in (2, 1):
+        reply = run(doc, size=h)
+        assert reply["ok"], reply
+        v = reply["record"]["values"]
+        leaving, entering = v["outward_w"]["body3/extrude2/sketch1/start"], v["outward_w"]["body3/extrude2/sketch1/end"]
+        assert leaving > 0 > entering and abs(leaving + entering) <= 1e-9 * leaving
+        d = max(c["deviation_mm"] for c in cad_replay.replay(doc, for_mesh=True, h_mm=h)["plc"]["curved"])
+        errors.append(abs(leaving - exact) / exact)
+        assert errors[-1] <= 2 * d / 5, (h, errors[-1], d)
+    assert errors[1] < errors[0] and math.log2(errors[0] / errors[1]) >= 1.5, errors
 
 
 @needs_upgrade
