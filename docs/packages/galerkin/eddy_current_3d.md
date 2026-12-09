@@ -46,7 +46,7 @@ repository's `exp(-i omega t)` at its boundary). Peak phasors; the loss is `P = 
 ## API (internal module)
 
 `solve_eddy_current_3d(mesh, *, angular_frequency, electrical_conductivity, relative_permeability=1.0,
-flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tree="bfs")` with
+flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tree="bfs", solver="direct")` with
 `conductors=[Conductor(regions, (inflow faces, outflow faces)), ...]`,
 `stranded_coils=[StrandedCoil(current_density, resistance), ...]` (current density (T, 3) per
 ampere, for example from `curl_current_density`) and
@@ -55,7 +55,9 @@ ampere, for example from `curl_current_density`) and
 (T, 3, k), `dissipated_power` (k,) W, `current` (n, k) A, `admittance` and `impedance` (p, p) over the
 p = n + m ports (solid conductors first), `hybrid`, `stranded_voltage` (m, k), the stranded loads
 and resistances, their `compatibility`, the unit potentials and the matrices. Columns: the n solid
-conductors at 1 V, the m stranded coils at 1 A, then the wall field if any.
+conductors at 1 V, the m stranded coils at 1 A, then the wall field if any. `solver="hx-pcg"` solves
+iteratively instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports `solver_info`; the
+default `"direct"` path is unchanged.
 
 Refused: `omega <= 0`; `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
 tetrahedron or terminals off the flux walls; a stranded current density that does not vanish where
@@ -142,6 +144,58 @@ the same verdicts.
 The criterion not met is asserted unchanged by `tests/galerkin/test_eddy_current3d_stranded_registered.py`,
 which fails on purpose and sits in its own commit at the tip of the branch.
 
+## Iterative solve (hx-pcg)
+
+`solver="hx-pcg"` solves `K + j omega M_sigma` on every edge off the flux walls (no tree gauge), one
+column at a time, by COCG (conjugate gradients with the unconjugated product `r^T z`, for the complex
+symmetric matrix; `galerkin._curl_iterate`), with the power-of-two scaling, relative tolerance 1e-13
+and iteration cap of the 3D magnetostatic iterative solve. The preconditioner is the auxiliary-space
+(Hiptmair–Xu) form built on the real matrix `K + omega M_sigma` and applied to the real and imaginary
+parts alike, so it is real symmetric: one symmetric Gauss–Seidel sweep, the nodal vector
+interpolation with one smoothed-aggregation V-cycle (PyAMG, `galerkin[amg]`), and a gradient V-cycle on
+the vertices of conducting tetrahedra off the walls. The kernel of the system is the gradients that are
+constant on each conductor-and-wall group; the residual and the preconditioner output are projected
+off it each iteration, and before each correction the residual projection accepts at the larger of the
+load's kernel measure and `64 * 2**-52`. A correction is accepted on B (`max |curl e| <= 1e-12 max |B|`).
+A breakdown (`|r^T z|` or `|p^T A p|` at most 1e-30 of its scale), the cap, or no accepted correction in
+any column sends every column to the direct solve; `solver_info["path"]` says which ran.
+
+Registered before any code (the pre-registration), with its meshes and frequencies fixed by their
+hashes before any solve; the floor constant followed a rule fixed in advance from a measurement on
+earlier meshes (64 kept). Gates against the direct solve on the same mesh and frequency: (a)
+`max |dB| / max |B| <= 1e-10` per column; (b) `max |dZ| / max |Z| <= 1e-10` and the loss per column within
+1e-10; (c) no fallback and at least one correction per column; (d) bitwise determinism of two fresh
+single-thread processes; (e) the default eddy-current and magnetostatic iterative paths unchanged byte
+for byte; (f) refusals and the fallback; and injection checks of the kernel projection and a breakdown.
+
+| Case | Free edges | delta / size | dB | dZ | Loss | Iterations per column | hx-pcg time, memory | direct time, memory |
+|---|---|---|---|---|---|---|---|---|
+| S1 solenoid, conducting core, no walls, s = 0.4 | 122,692 | 20, 2, 0.6, 0.3 | 1.9e-12 – 3.4e-12 | ≤ 2.4e-13 | ≤ 4.8e-13 | 216 – 248 | 102 – 114 s, 0.52 – 0.53 GB | 2.9 – 3.3 s, 0.53 – 0.54 GB |
+| S1, s = 0.3 | 212,830 | 0.6 | 8.4e-12 | 1.9e-14 | 5.5e-14 | 253 | 221 s, 0.85 GB | 7.6 s, 0.94 GB |
+| G5 solenoid, side flux wall, s = 0.6 | 72,651 | 3, 0.8, 0.3 | 2.0e-12 – 3.2e-12 | ≤ 2.8e-13 | ≤ 5.4e-13 | 237 – 242 | 72 – 74 s, 0.34 GB | 1.8 – 2.0 s, 0.35 – 0.36 GB |
+| S2 transformer (wire at 1 V, toroid at 1 A), s = 0.4 | 67,528 | 20, 3, 0.6, 0.2 | ≤ 4.5e-13 | ≤ 1.7e-14 | ≤ 1.2e-13 | 121 – 156 | 25 – 31 s, 0.53 – 0.54 GB | 2.7 – 2.9 s, 0.50 – 0.52 GB |
+| Wire a = 0.006 m, b = 0.02 m, s = 0.7 | 3,043 – 12,523 | 2, 0.5, 0.2 | ≤ 1.7e-13 | ≤ 1.8e-14 | ≤ 3.7e-14 | 59 – 111 | 0.5 – 2.1 s | 0.1 – 0.4 s |
+
+Every gate was met: every column on the hx-pcg path with one correction, (d) on the S1 s = 0.4,
+delta/a = 2 and S2 delta/r_w = 3 runs, (e), (f) and the injection checks. G5: core 0.035 m (sigma =
+1e6 S/m), winding 0.045–0.058 m (n = 1000 /m), outer 0.1 m. Times are the solve call alone, one process
+at a time, one BLAS thread; memory is the peak of the whole process; times depend on the machine.
+The direct solve's own rounding of the loss, reported only: a second process gave the same bytes, and a
+relative 2^-52 perturbation of its right-hand sides changed the loss by at most 2.9e-15.
+
+Performance, reported only (not a gate): on these single-layer meshes the direct solve is 4 to 41
+times faster and the peak memory is similar (hx-pcg over direct 0.90–1.12). The iterative solve is
+for meshes where the complex factorisation does not fit (see the size limits below); it was not timed
+on such a mesh.
+
+The analytic references, reported only, agree with the direct solve to 5e-6 – 9e-3 except on G5, where
+the infinite-solenoid formula assumes no return flux; the flux wall on the outer cylinder forces the
+total flux through the cross-section to zero. With that condition added (a uniform shift of B, an I0
+mode in the core), the direct solve agrees to 1.2e-3 – 1.6e-3 (diagnosis after the results). The
+compared Z11 is in ohms for the mesh's one layer: the per-length formula Z' (ohm/m) times the layer
+height h = a/16 · s (1.3125e-3 m for G5 at s = 0.6). Neither formula is a gate:
+the gates compare the iterative solve with the direct solve on the same mesh.
+
 ## Size limits
 
 Complex SuperLU on the cotree block, peak memory of the whole process. The planned meshes were
@@ -169,8 +223,9 @@ of 51,745 unknowns took 677 s that way and a few seconds alone), so no times are
   fails on purpose and sits in its own commit at the tip of the branch.
 - E1 at a/delta = 5 used the coarser series the size-budget rule gave; its extrapolation (-7.8e-3)
   is reported only.
-- A 16 GB machine holds about 2e5 complex unknowns (183,625 took 11.8 GB, above the ~8 GB the
-  registration predicted for 250,000). No iterative or AMS-preconditioned solve.
+- A 16 GB machine holds about 2e5 complex unknowns for the direct solve (183,625 took 11.8 GB, above
+  the ~8 GB the registration predicted for 250,000). The opt-in iterative solve was judged only up to
+  212,830 free edges, where the direct solve still fits and is faster.
 - **S2's toroid self-impedance misses its registered order bound** (last orders 0.48, 1.13 against
   ≥ 1.0) while its finest error, 4.3e-3, meets ≤ 1e-2; see the stranded-coil section.
 - Stranded coils: losses inside the strands (proximity, skin) are not modelled; the DC resistance

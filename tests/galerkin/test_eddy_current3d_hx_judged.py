@@ -1,0 +1,69 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D eddy currents with solver="hx-pcg" against the direct solve: the pre-registered gates that were met
+(fixed before code and results) on a subset of the 15 judged mesh-and-frequency configurations.
+
+(a) per column max |B_hx - B_direct| <= 1e-10 max |B_direct|; (b) max |Z_hx - Z_direct| <= 1e-10 max |Z_direct|
+and the loss per column within 1e-10; (c) the path is "hx-pcg" with at least one correction in every
+column. Each mesh is pinned to the judged one by its SHA-256 (nodes <f8 then tetrahedra <i8). All 15
+configurations met the gates; the records are in the documentation.
+"""
+import numpy as np
+import pytest
+from scipy.constants import mu_0
+
+from galerkin.eddy_current3d import Conductor, StrandedCoil, region_conductivity, solve_eddy_current_3d
+from galerkin.magnetostatics3d import curl_current_density
+from magnetostatics3d_cases import (TRANSFORMER, faces_between, gmsh_command, mesh_sha256, region_faces,
+                                    transformer_mesh, transformer_winding_field, wire_mesh)
+
+pytest.importorskip("pyamg")
+needs_gmsh = pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh not found")
+
+WIRE = dict(a=0.006, b=0.02, sigma=5.8e7)
+WIRE_MESH = {2.0: "3dc76189db6b533eb381823a87ebde3b1a629c43a7074edf9b26a13aa724c97c",
+             0.5: "97fad870b5fd6478f7f847069e19f2b37882d3d86ec66381420856d8feb2def4",
+             0.2: "b3294e73669b57eeb6d13889f164a4c5e8c27d4ed7d096cdad2cb1c9176389b8"}
+
+
+def _compare(mesh, kw):
+    d = solve_eddy_current_3d(mesh, **kw)
+    h = solve_eddy_current_3d(mesh, solver="hx-pcg", **kw)
+    info = h.solver_info
+    k = d.magnetic_flux_density.shape[-1]
+    assert info["path"] == "hx-pcg", info
+    assert len(info["corrections"]) == k and all(c >= 1 for c in info["corrections"])
+    for j in range(k):
+        Bd, Bh = d.magnetic_flux_density[..., j], h.magnetic_flux_density[..., j]
+        assert np.abs(Bh - Bd).max() <= 1e-10 * np.abs(Bd).max()
+        assert abs(h.dissipated_power[j] / d.dissipated_power[j] - 1) <= 1e-10
+    assert np.abs(h.impedance - d.impedance).max() <= 1e-10 * np.abs(d.impedance).max()
+
+
+@needs_gmsh
+@pytest.mark.parametrize("ratio", [2.0, 0.5, 0.2])
+def test_wire_three_skin_depths(ratio):
+    """Judged: dB 3.3e-14, 6.4e-14, 1.7e-13; 59, 83, 111 iterations (delta/a = 2, 0.5, 0.2)."""
+    g = WIRE
+    delta = ratio * g["a"]
+    skin = delta / 4 * 0.7
+    mesh = wire_mesh(g["a"], g["b"], skin, skin, g["a"] / 3 * 0.7, 1)
+    assert mesh_sha256(mesh) == WIRE_MESH[ratio]
+    term = (faces_between(mesh, "z0", 0, g["a"]), faces_between(mesh, "z1", 0, g["a"]))
+    _compare(mesh, dict(angular_frequency=2 / (mu_0 * g["sigma"] * delta ** 2),
+                        electrical_conductivity=region_conductivity(mesh, {"wire": g["sigma"]}),
+                        flux_walls=["z0", "z1", "side"], conductors=[Conductor("wire", term)]))
+
+
+@needs_gmsh
+@pytest.mark.slow
+def test_transformer_two_ports_s04():
+    """S2, wire at 1 V and toroid at 1 A, delta/r_w = 3. Judged: dB 3.4e-13 / 2.6e-13, 124 / 122 iterations."""
+    g = TRANSFORMER
+    mesh = transformer_mesh(0.4)
+    assert mesh_sha256(mesh) == "ddc7e493f3affbd6929487c1c24a5a1ffebb96c63de77a2b5bfc0de0791cd860"
+    term = (region_faces(mesh, "wire", "z0"), region_faces(mesh, "wire", "z1"))
+    _compare(mesh, dict(angular_frequency=2 / (mu_0 * g["sigma"] * (3.0 * g["r_w"]) ** 2),
+                        electrical_conductivity=region_conductivity(mesh, {"wire": g["sigma"]}),
+                        flux_walls=["z0", "z1", "side"], conductors=(Conductor("wire", term),),
+                        stranded_coils=(StrandedCoil(curl_current_density(mesh, transformer_winding_field), 0.0),)))
