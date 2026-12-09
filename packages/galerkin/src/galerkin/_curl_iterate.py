@@ -259,3 +259,234 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
             return None
         out[:, k] = x
     return out
+
+
+# ----------------------------------------------------------------------------- time-harmonic (complex)
+#
+# The eddy-current system S = K + j omega M_sigma (galerkin.eddy_current3d, solver="hx-pcg") is complex
+# symmetric (S^T = S, not Hermitian). It is solved on every edge off the flux walls by COCG, conjugate
+# gradients with the unconjugated product r^T z, with the projection of the residual and of the
+# preconditioner output onto the range each iteration, as for magnetostatics. The kernel of S is the
+# gradients of potentials that are constant on each conductor-and-wall group: the gauge incidence G
+# with the conducting edges joined into super nodes. The projection is the real one above, applied to the
+# real and imaginary parts.
+#
+# Preconditioner: the auxiliary-space form above built on the real symmetric A_r = K + omega M_sigma and
+# applied to the real and imaginary parts alike (so it is real symmetric and keeps COCG's symmetry):
+# z = S_GS r + Pi (Pi^T A_r Pi)_AMG^-1 Pi^T r + G_c (G_c^T A_r G_c)_AMG^-1 G_c^T r, with G_c the gradients
+# of the vertices of conducting tetrahedra off the flux walls (restricted to the free edges), whose block
+# is omega G_c^T M_sigma G_c, positive definite; without conductors the last term is dropped.
+#
+# Breakdown (not accepted): |r^T z| <= BREAKDOWN ||r|| ||z|| or |p^T A p| <= BREAKDOWN ||p||^2 max|diag A|,
+# or a number that is not finite; the iteration cap (iteration_cap of the free edges, per column, over the
+# first iteration and the corrections); a projection that does not converge; no correction accepted on B
+# within CORRECTION_ROUNDS. The residual projection before each correction accepts at
+# max(kernel measure of the load, EDDY_PROJECTION_FLOOR), at most PROJECTION_PASSES passes.
+
+BREAKDOWN = 1e-30
+EDDY_PROJECTION_FLOOR = 64 * 2.0 ** -52
+
+
+def vertex_gradients(space, free_edges, vertices) -> sp.csr_array:
+    """G_c (len(free_edges), len(vertices)): the edge dofs of grad phi_v for the hat function of each
+    given mesh vertex, on the free edges (edge (i, j): +1 at j, -1 at i)."""
+    e = space.edges[free_edges]
+    col = np.full(space.mesh.num_nodes, -1)
+    col[vertices] = np.arange(len(vertices))
+    rows, cols, vals = [], [], []
+    for end, sign in ((1, 1.0), (0, -1.0)):
+        hit = col[e[:, end]] >= 0
+        rows.append(np.flatnonzero(hit))
+        cols.append(col[e[hit, end]])
+        vals.append(np.full(int(hit.sum()), sign))
+    return sp.csr_array((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                        shape=(len(e), len(vertices)))
+
+
+def eddy_preconditioner(A_r, Pi, Gc):
+    """``(apply, levels)``: the real auxiliary-space preconditioner of the complex block (section above),
+    applied to complex vectors part by part; levels = (nodal vector levels, conductor gradient levels)."""
+    from . import _amg
+    _amg.require()
+    from pyamg.relaxation.relaxation import gauss_seidel
+    A_r = A_r.tocsr()
+    Pi = Pi.tocsc()
+    used = np.flatnonzero(np.diff(Pi.indptr) > 0)
+    Pi = Pi[:, used].tocsr()
+    Ap = (Pi.T @ A_r @ Pi).tocsr()
+    Ap.sum_duplicates()
+    B = np.zeros((len(used), 3))
+    B[np.arange(len(used)), used % 3] = 1.0
+    nodal, nodal_levels = amg_preconditioner(Ap, B)
+    PiT = Pi.T.tocsr()
+    if Gc is not None and Gc.shape[1]:
+        Gc = Gc.tocsr()
+        Ag = (Gc.T @ A_r @ Gc).tocsr()
+        Ag.sum_duplicates()
+        grad, grad_levels = amg_preconditioner(Ag, np.ones((Ag.shape[0], 1)))
+        GcT = Gc.T.tocsr()
+    else:
+        grad, grad_levels, GcT = None, 0, None
+
+    def real(r):
+        z = np.zeros_like(r)
+        gauss_seidel(A_r, z, r, iterations=1, sweep="symmetric")
+        z = z + Pi @ nodal(PiT @ r)
+        if grad is not None:
+            z = z + Gc @ grad(GcT @ r)
+        return z
+
+    def apply(r):
+        return real(np.ascontiguousarray(r.real)) + 1j * real(np.ascontiguousarray(r.imag))
+    return apply, (nodal_levels, grad_levels)
+
+
+def complex_projection(project):
+    """One pass of a real KernelProjection on the real and imaginary parts (None if either fails)."""
+    def apply(r, counts):
+        re = project(np.ascontiguousarray(r.real), counts)
+        if re is None:
+            return None
+        im = project(np.ascontiguousarray(r.imag), counts)
+        if im is None:
+            return None
+        return re + 1j * im
+    return apply
+
+
+def projected_cocg(A, b, maxiter, apply, project, counts, diagonal_scale):
+    """``(x, converged, iterations)``: COCG with the residual and the preconditioner output projected
+    onto the range each iteration; breakdown, cap and non-finite numbers end it as not converged."""
+    x = np.zeros(len(b), dtype=complex)
+    target = CG_RTOL * float(np.linalg.norm(b))
+    r = project(b, counts)
+    if r is None or not np.isfinite(target):
+        return x, False, 0
+    z = project(apply(r), counts)
+    if z is None:
+        return x, False, 0
+    p = z.copy()
+    rz = complex(r @ z)
+    for iteration in range(1, maxiter + 1):
+        if not (np.isfinite(rz) and abs(rz) > BREAKDOWN * float(np.linalg.norm(r)) * float(np.linalg.norm(z))):
+            return x, False, iteration - 1
+        Ap = A @ p
+        curvature = complex(p @ Ap)
+        pn = float(np.linalg.norm(p))
+        if not (np.isfinite(curvature) and abs(curvature) > BREAKDOWN * pn * pn * diagonal_scale):
+            return x, False, iteration - 1
+        step = rz / curvature
+        x = x + step * p
+        r = project(r - step * Ap, counts)
+        if r is None:
+            return x, False, iteration
+        norm = float(np.linalg.norm(r))
+        if not np.isfinite(norm):
+            return x, False, iteration
+        if norm <= target:
+            return x, True, iteration
+        z = project(apply(r), counts)
+        if z is None:
+            return x, False, iteration
+        rz_next = complex(r @ z)
+        if not (np.isfinite(rz_next) and abs(rz_next) > BREAKDOWN * norm * float(np.linalg.norm(z))):
+            return x, False, iteration
+        p = z + (rz_next / rz) * p
+        rz = rz_next
+    return x, False, maxiter
+
+
+def solve_complex(S, A_r, rhs, curl_of, *, Pi, Gc, counts, incidence):
+    """The accepted free-edge solutions (n_free, k) of S x = rhs, or None if any column is not
+    accepted; ``counts`` receives per-column lists (iterations, corrections, last_correction,
+    kernel_measures) and the totals (laplacian_iterations, projection_passes), cap and levels.
+
+    S: the complex symmetric free block (CSR); A_r: K_f + omega M_f (real); curl_of(x) -> (T, 3) complex B
+    of a free-edge vector; Pi, Gc: the auxiliary spaces; incidence: the kernel basis G (free x vertices).
+    """
+    n = S.shape[0]
+    cap = iteration_cap(n)
+    counts.update(unknowns=n, cap=cap, iterations=[], corrections=[], last_correction=[], kernel_measures=[],
+                  levels=None, laplacian_iterations=0, projection_passes=0)
+    diagonal = A_r.diagonal()
+    if not (_spd_solve.enterable(diagonal) and np.all(np.isfinite(S.data)) and np.all(np.isfinite(A_r.data))
+            and np.all(np.isfinite(rhs))):
+        return None
+    matrix_exponent = _spd_solve.exponent(float(diagonal.max()))
+    A = S.copy().tocsr()
+    A.data = np.ldexp(A.data.real, -matrix_exponent) + 1j * np.ldexp(A.data.imag, -matrix_exponent)
+    Ar = A_r.copy().tocsr()
+    Ar.data = np.ldexp(Ar.data, -matrix_exponent)
+    diagonal_scale = float(np.abs(A.diagonal()).max())
+    apply, counts["levels"] = eddy_preconditioner(Ar, Pi, Gc)
+    real_projection = KernelProjection(incidence)
+    G = real_projection.G
+    project = complex_projection(real_projection)
+    out = np.zeros(rhs.shape, dtype=complex)
+    for k in range(rhs.shape[1]):
+        measures = []
+        counts["kernel_measures"].append(measures)
+        largest_load = float(np.max(np.abs(rhs[:, k])))
+        if largest_load == 0.0:
+            counts["iterations"].append(0)
+            counts["corrections"].append(0)
+            counts["last_correction"].append(None)
+            continue
+        load_exponent = _spd_solve.exponent(largest_load)
+        b = np.ldexp(rhs[:, k].real, -load_exponent) + 1j * np.ldexp(rhs[:, k].imag, -load_exponent)
+        load_measure = kernel_measure(G, b)
+        measures.append(load_measure)
+        target = max(load_measure, EDDY_PROJECTION_FLOOR)
+        used_total = 0
+        x, converged, used = projected_cocg(A, b, cap, apply, project, counts, diagonal_scale)
+        used_total += used
+        corrections = 0
+        accepted = False
+        last = None
+        if converged:
+            for _ in range(CORRECTION_ROUNDS):
+                residual = b - A @ x
+                if not np.all(np.isfinite(residual)):
+                    break
+                ok = False
+                for _pass in range(PROJECTION_PASSES):
+                    m = kernel_measure(G, residual)
+                    measures.append(m)
+                    if m <= target:
+                        ok = True
+                        break
+                    residual = project(residual, counts)
+                    if residual is None:
+                        break
+                else:
+                    m = kernel_measure(G, residual)
+                    measures.append(m)
+                    ok = m <= target
+                if not ok:
+                    break
+                correction, converged, used = projected_cocg(A, residual, cap - used_total, apply, project,
+                                                             counts, diagonal_scale)
+                used_total += used
+                corrections += 1
+                if not converged:
+                    break
+                x = x + correction
+                Bx = np.abs(curl_of(x)).max()
+                Be = np.abs(curl_of(correction)).max()
+                if not (np.isfinite(Bx) and Bx > 0.0 and np.isfinite(Be)):
+                    break
+                last = float(Be / Bx)
+                if last <= ACCEPT_B:
+                    accepted = True
+                    break
+        counts["iterations"].append(used_total)
+        counts["corrections"].append(corrections)
+        counts["last_correction"].append(last)
+        if not accepted:
+            return None
+        scale = load_exponent - matrix_exponent
+        x = np.ldexp(x.real, scale) + 1j * np.ldexp(x.imag, scale)
+        if not np.all(np.isfinite(x)):
+            return None
+        out[:, k] = x
+    return out
