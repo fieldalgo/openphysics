@@ -298,7 +298,8 @@ G3: core 0.03 m, winding 0.045 – 0.06 m, outer 0.08 m; G4: core 0.04 m, windin
 injection checks of the floor were met. The narrowest margin is H3a s = 0.45 (dB 9.4e-11 against
 1e-10).
 
-Performance, reported only (not a gate). On the solenoid meshes (S1, G3, G4) the direct solve is
+Performance, reported only (not a gate); times depend on the machine (a second run of n = 42 on
+another machine took 85 s and 615 s, with the same B bytes). On the solenoid meshes (S1, G3, G4) the direct solve is
 faster by a factor of 15 to 27, and on the small toroid meshes (up to 72,785 free edges) by up to 3.2.
 On the toroid meshes from 104,124 free edges hx-pcg is as fast or faster and uses less memory (n = 30
 without walls: 18 s each, 0.47 GB against 1.3 GB; n = 42 with walls: 80 s and 1.1 GB against 590 s
