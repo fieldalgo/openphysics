@@ -239,7 +239,13 @@ def test_tilted_boxes_mesh_and_conduct_exactly(native):
     tilted planes, mesh through Studio's mesh route in the worker's millimetres with their exact
     volume, and with 300/320 K on their caps conduct k dT A / L exactly (P1 reproduces the linear
     field: the sides contain the extrusion direction), 1e-9. A box on a skew plane, whose caps are not
-    exactly planar after rounding, is refused for meshing as surface at a planar face."""
+    exactly planar after rounding, is refused for meshing as surface at a planar face.
+
+    Open item: that refusal is a limit of today's meshing, not a design choice. Section 8 meshes every
+    model version 5 can make, and the skew box is a valid one; it is refused only because its planar
+    faces are not exactly coplanar once rounded to doubles. When that refusal is lifted (the mesher
+    accepting nearly coplanar facets, or tilted planar faces given as triangulated facets), the skew
+    box meshes and this test's last check changes."""
     sys.path.insert(0, str(Path(__file__).parent / "lib"))
     from cad_curved_models import tilted_box
     s = math.sqrt(0.5)
