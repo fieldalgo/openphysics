@@ -337,6 +337,52 @@ test('a ball: no side inside the sphere faces opposite angles over 180 degrees; 
  }
 });
 
+test('a cavity: one hole point in each, outside every body; none without a cavity',opts,()=>{
+ // a cube cavity inside one box and a hollow sphere (stage 4 corpus); cavities of two bodies: a
+ // pocket closed by a lid and two hemispherical shells; a box floating in the cube cavity. Each hole
+ // lies strictly inside the cavity's exact bounds, and every body's facets wind 0 about it (it lies
+ // in no body); a plate, a plate with an open pocket and the torus have none
+ const ANALYSIS=require('./cad_analysis_cases.json').fixtures;
+ const winding=(r,id,q)=>{const V=r.plc.vertices_mm;let w=0;
+  r.plc.facets.forEach((f,i)=>{const k=owners(r.plc.tags[i]).indexOf(id);if(k<0)return;
+   for(const loop of f){const a=sub(V[loop[0]],q);for(let j=1;j+1<loop.length;j++){const b=sub(V[loop[j]],q),c=sub(V[loop[j+1]],q);
+    const la=Math.hypot(...a),lb=Math.hypot(...b),lc=Math.hypot(...c),dt=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2];
+    w+=(k===0?2:-2)*Math.atan2(dt(a,cross(b,c)),la*lb*lc+dt(a,b)*lc+dt(a,c)*lb+dt(b,c)*la);}}});
+  return w/(4*Math.PI);};
+ const pocket=[...base,rect('sketch4','wp9',7,3,6,4,'b'),{...extrude('extrude5','sketch4','body3',2),operation:'cut',flip:true}];
+ const lid=[...pocket,rect('sketch6','wp9',0,0,20,10,'c'),extrude('extrude7','sketch6','body8',3)];
+ // two hemispherical shells (radii 5 and 10) meeting on y = 0: the inner sphere is their cavity
+ const half=(id,body,rev,sign,p)=>{const P=[['o',[0.2,-0.1]],['in-r',[5.1,0.2]],['out-r',[9.8,-0.2]],['out-y',[0.3,10.2*sign]],['in-y',[-0.2,4.9*sign]]];
+  const arc=(a,b)=>sign>0?{start:p+a,end:p+b}:{start:p+b,end:p+a};
+  return [{op:'sketch',id,plane:'XY',points:P.map(([id,xy])=>({id:p+id,xy})),
+   lines:[{id:p+'base',start:p+'in-r',end:p+'out-r'},{id:p+'axis',start:p+'in-y',end:p+'out-y'}],
+   arcs:[{id:p+'outer',center:p+'o',...arc('out-r','out-y')},{id:p+'inner',center:p+'o',...arc('in-r','in-y')}],circles:[],
+   constraints:[k(p+'origin','origin',{point:p+'o'}),k(p+'r-outer','radius',{curve:p+'outer',value:10}),k(p+'r-inner','radius',{curve:p+'inner',value:5}),
+    k(p+'flat','horizontal',{line:p+'base'}),k(p+'upright','vertical',{line:p+'axis'}),k(p+'in-y-x','coordinate',{point:p+'in-y',axis:'x',value:0}),
+    k(p+'in-r-y','coordinate',{point:p+'in-r',axis:'y',value:0})]},
+   {op:'revolve',id:rev,sketch:id,body,operation:'new',axis:'y',angle:360,flip:false}];};
+ // a small box floating in the cube cavity: the space between them is the cavity, the box no hole
+ const box=structuredClone(ANALYSIS.cavity_box);
+ box.workplanes.push({id:'wp20',origin:[0,0,8],x_axis:[1,0,0],normal:[0,0,1]});
+ box.commands.push(rect('sketch21','wp20',8,8,4,4,'f'),extrude('extrude22','sketch21','body23',4));
+ const inCube=q=>q.every(x=>x>5&&x<15);
+ const cases=[['cube cavity',ANALYSIS.cavity_box,inCube],
+  ['hollow sphere',ANALYSIS.shell,q=>Math.hypot(...q)<5],
+  ['pocket under a lid',doc(lid,at(5)),q=>q[0]>7&&q[0]<13&&q[1]>3&&q[1]<7&&q[2]>3&&q[2]<5],
+  ['two hemispherical shells',doc([...half('sketch1','body3','revolve2',1,'u'),...half('sketch4','body6','revolve5',-1,'l')]),q=>Math.hypot(...q)<5],
+  ['a box floating in the cube cavity',box,q=>inCube(q)&&!q.every(x=>x>8&&x<12)]];
+ for(const [name,d,inside] of cases)for(const h of [2,1]){
+  const r=plc(d,['--plc',`--h-mm=${h}`]);
+  closed(r);
+  assert.equal(r.plc.holes.length,1,`${name}: one hole`);
+  const q=r.plc.holes[0].seed_mm;
+  assert.ok(inside(q),`${name}: hole ${q} outside the cavity`);
+  for(const {id} of r.bodies)assert.ok(Math.abs(winding(r,id,q))<1e-6,`${name}: ${id} winds ${winding(r,id,q)} about the hole`);
+  for(const {body,seed_mm} of r.plc.regions)assert.ok(Math.abs(winding(r,body,seed_mm)-1)<1e-6,`${name}: ${body}'s seed`);
+ }
+ for(const d of [doc(base),doc(pocket,at(5)),CORPUS.fixtures.torus])assert.deepEqual(plc(d,['--plc','--h-mm=2']).plc.holes,[]);
+});
+
 // ---- Exactly coplanar planar facets (contract section 8): the mesher checks it exactly ----
 
 /** A double as an exact integer multiple of 2^-1100 (BigInt), from its bits. */
