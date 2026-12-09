@@ -12,6 +12,11 @@ physics entry; whole-face selections leave the mesh unchanged). Once the kind ex
 asserts that each ``em.driven3d`` document meshes to these hashes before it solves.
 
 The measured h of a level (its largest tetrahedron edge, used for the orders) is recorded beside its hash.
+
+Revision of the registration before any result (2026-12-09, criterion 5): the driven field is one field per
+driven port, so the VTU arrays are named E_re_<port> and E_im_<port>, <port> being the document's port name,
+and the port order is written in the FieldData conventions. A port name with a character outside letters,
+digits, "_", "-" and "." cannot name a VTU array and is refused before meshing (E-CONTRACT), not replaced.
 """
 
 import copy
