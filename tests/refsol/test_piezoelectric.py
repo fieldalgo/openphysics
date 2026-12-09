@@ -32,8 +32,15 @@ def _approx(expected, rel=None, abs=None):
 
 def _mp():
     import mpmath
-    mpmath.mp.dps = 50
     return mpmath
+
+
+@pytest.fixture(autouse=True)
+def _fifty_digits():
+    """Every mpmath reference here works at 50 digits, whatever global precision earlier tests left."""
+    import mpmath
+    with mpmath.workdps(50):
+        yield
 
 
 def _d1(f, x, h):
