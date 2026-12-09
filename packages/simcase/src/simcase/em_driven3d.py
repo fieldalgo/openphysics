@@ -22,6 +22,7 @@ these refusals; the kind names the boundary they concern.
 from __future__ import annotations
 
 import copy
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,13 @@ from .schema import Document
 
 TYPE = "em.driven3d"
 RESULT_FORMAT = "simcase-em-driven3d-result/1"
+#: the scattering layout: scattering.json and scattering.csv (``write_scattering``)
+S_LAYOUT = "em-driven3d-s-v1"
+#: the field layout of fields.npz when fields are saved (``simcase.export``: centroid VTU)
+FIELD_LAYOUT = "em-driven3d-centroid-v1"
+#: a port name becomes part of the VTU array names E_re_<port> and E_im_<port>
+_PORT_NAME = re.compile(r"[A-Za-z0-9_.-]+")
+_CSV_HEADER = ("frequency_hz", "port_out", "port_in", "magnitude", "phase_degrees", "re", "im")
 _PERMEABILITY = ("em.driven3d takes non-magnetic materials (relative_permeability 1): the guide solver has no "
                  "permeability; remove relative_permeability")
 _GAIN = ("the guide solver is passive: give Im relative_permittivity >= 0 (loss) under exp(-i omega t)")
@@ -147,6 +155,10 @@ def validate(doc) -> None:
             if boundary in seen:
                 _refuse(f"{path}.{key}[{i}]: {boundary!r} is listed twice", f"{path}.{key}[{i}]")
             seen.add(boundary)
+    for i, boundary in enumerate(ports):
+        if not _PORT_NAME.fullmatch(boundary):
+            _refuse(f"{path}.ports[{i}]: {boundary!r} names a VTU array of the driven field (E_re_<port>); use "
+                    "letters, digits, \"_\", \"-\" and \".\" only", f"{path}.ports[{i}]")
     for i, boundary in enumerate(absorbing):
         if boundary in ports:
             _refuse(f"{path}.absorbing[{i}]: {boundary!r} is also a port; give each face one condition",
@@ -289,8 +301,10 @@ class DrivenRunResult:
     def arrays(self) -> dict:
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
-               "scattering_parameter": self.scattering_parameter}
+               "scattering_parameter": self.scattering_parameter, "ports": np.array(self.ports, dtype=str),
+               "frequency": np.float64(self.frequency), "element_order": np.int64(self.element_order)}
         if self.fields:
+            out["field_layout"] = np.array(FIELD_LAYOUT)
             out["electric_field"] = np.stack([np.asarray(f.electric_field) for f in self.fields])
             out["electric_field_line_integral"] = np.stack([np.asarray(f.electric_field_line_integral)
                                                             for f in self.fields])
@@ -324,7 +338,7 @@ class DrivenRunResult:
     def save(self, outdir) -> Path:
         """Write a result without overwriting or mixing earlier result files."""
         outdir = Path(outdir)
-        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz", "scattering.json", "scattering.csv")
         existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
         if existing:
             raise FileExistsError(f"{TYPE} output already contains result paths: {', '.join(existing)}; choose a "
@@ -335,7 +349,69 @@ class DrivenRunResult:
         (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
         results_common.write_model_json(self.doc, outdir / "model.json")
         np.savez_compressed(outdir / "fields.npz", **self.arrays(), metadata_json=results_common.metadata_json(summary))
+        write_scattering(outdir, self.ports, [self.frequency], [self.scattering_parameter], self.element_order)
         return outdir
+
+
+def write_scattering(outdir, ports, frequencies, matrices, element_order):
+    """Write the ``em-driven3d-s-v1`` layout: ``scattering.json`` (ports, frequencies in Hz and, per
+    frequency, S[q][d] as {re, im}) and ``scattering.csv`` (one row per frequency and port pair: the
+    frequency, the output and input ports, |S|, its phase in degrees, re and im). Every number is written
+    with ``repr`` so that reading it back gives the same float. Returns the two paths."""
+    import csv
+    import json
+    import math
+    outdir = Path(outdir)
+    ports = [str(p) for p in ports]
+    frequencies = [float(f) for f in frequencies]
+    matrices = [np.asarray(m, dtype=complex) for m in matrices]
+    if len(matrices) != len(frequencies) or any(m.shape != (len(ports), len(ports)) for m in matrices):
+        raise ValueError("one (P, P) matrix per frequency, P the number of ports")
+    record = {"layout": S_LAYOUT, "time_convention": results_common.TIME_CONVENTION,
+              "element_order": int(element_order), "ports": ports, "frequency_unit": "Hz",
+              "frequencies": frequencies, "matrix_index": "S[q][d]: port q of ports, driven at port d",
+              "scattering_parameter": [[[{"re": float(z.real), "im": float(z.imag)} for z in row] for row in m]
+                                       for m in matrices]}
+    json_path, csv_path = outdir / "scattering.json", outdir / "scattering.csv"
+    json_path.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")
+    with csv_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh, lineterminator="\n")
+        writer.writerow(_CSV_HEADER)
+        for f, m in zip(frequencies, matrices):
+            for q, out in enumerate(ports):
+                for d, inc in enumerate(ports):
+                    z = complex(m[q, d])
+                    writer.writerow([repr(f), out, inc, repr(abs(z)), repr(math.degrees(math.atan2(z.imag, z.real))),
+                                     repr(z.real), repr(z.imag)])
+    return json_path, csv_path
+
+
+def read_scattering_json(path):
+    """``(ports, frequencies, [matrix per frequency], element_order)`` of a ``scattering.json``."""
+    import json
+    record = json.loads(Path(path).read_text(encoding="utf-8"))
+    if record.get("layout") != S_LAYOUT:
+        raise ValueError(f"{path}: not an {S_LAYOUT} file")
+    matrices = [np.array([[complex(z["re"], z["im"]) for z in row] for row in m]) for m in record["scattering_parameter"]]
+    return record["ports"], record["frequencies"], matrices, record["element_order"]
+
+
+def read_scattering_csv(path, ports):
+    """``(frequencies, [matrix per frequency])`` of a ``scattering.csv``, ports in the given order."""
+    import csv
+    index = {p: i for i, p in enumerate(ports)}
+    frequencies, matrices = [], {}
+    with Path(path).open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    if tuple(rows[0]) != _CSV_HEADER:
+        raise ValueError(f"{path}: unexpected header {rows[0]}")
+    for f, out, inc, _mag, _phase, re, im in rows[1:]:
+        f = float(f)
+        if f not in matrices:
+            frequencies.append(f)
+            matrices[f] = np.zeros((len(ports), len(ports)), dtype=complex)
+        matrices[f][index[out], index[inc]] = complex(float(re), float(im))
+    return frequencies, [matrices[f] for f in frequencies]
 
 
 def summary_text(doc) -> str:
