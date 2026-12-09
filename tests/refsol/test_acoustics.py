@@ -25,7 +25,14 @@ import pytest
 
 from refsol import acoustics as ac
 
-mp.mp.dps = 50
+
+@pytest.fixture(autouse=True)
+def _fifty_digits():
+    """Every mpmath reference here works at 50 digits, whatever global precision earlier tests left."""
+    with mp.workdps(50):
+        yield
+
+
 C, RHO = 343.0, 1.204
 V0 = 1e-3 * (1 + 0.5j)       # outward_normal_velocity: along the outward normal of the fluid
 U0 = -V0                      # the velocity into the fluid (+x at x = 0, +r at r = a)
@@ -290,7 +297,8 @@ def _element(order):
     return ke, me
 
 
-ELEMENTS = {1: _element(1), 2: _element(2)}
+with mp.workdps(50):   # built at import, before any test fixture runs
+    ELEMENTS = {1: _element(1), 2: _element(2)}
 
 
 def _bloch_x(order, theta):
