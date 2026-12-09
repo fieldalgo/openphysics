@@ -23,7 +23,8 @@ const VALUES={fixed_temperature:['kelvin'],convection:['coefficient','ambient_ke
 /** The keys each step accepts besides `op`: any other key is an error, so none is ignored silently. */
 const KEYS={set_material:['body','thermal_conductivity','code'],set_source:['body','heat_source_density','code'],
  set_interface:['bodies','state'],set_condition:['kind','faces','replace','code',...new Set(Object.values(VALUES).flat())],
- remove_condition:['faces','category'],change_unit:['unit'],edit_feature:['feature','set']};
+ remove_condition:['faces','category'],change_unit:['unit'],edit_feature:['feature','set'],edit_condition:['faces','kelvin'],
+ edit_sketch:['sketch','remove_points','remove_lines','remove_arcs','remove_circles','remove_constraints']};
 
 (async()=>{
  const [mode]=process.argv.slice(2),input=JSON.parse(fs.readFileSync(0,'utf8'));
@@ -51,6 +52,24 @@ const KEYS={set_material:['body','thermal_conductivity','code'],set_source:['bod
  throw new Error('unknown mode '+mode);
 })().catch(e=>{process.stderr.write(String(e?.stack??e));process.exit(1);});
 
+/** The worker's reply for a document without its conditions (the stage 3 runner's replay). */
+function replay(doc){
+ const {spawnSync}=require('node:child_process');
+ const worker=process.env.OPENPHYSICS_CAD_WORKER||'openphysics-cad-worker';
+ const job=spawnSync(worker,[],{input:JSON.stringify({...doc,conditions:[]}),encoding:'utf8',timeout:60000,maxBuffer:1<<28});
+ if(job.status!==0)throw new Error(job.stderr||String(job.error));
+ const r=JSON.parse(job.stdout);
+ if(!r.ok)throw new Error(`${r.code}: ${r.refused}`);
+ return r;
+}
+/** A geometry edit with the conditions transferred, as Studio and the stage 3 runner do (contract
+ * version 5 section 9: workspace-cad-changes.mjs transferRecorded on both replays). */
+async function transfer(before,after){
+ if(!before.conditions.length)return after;
+ const X=await import(STATIC+'workspace-cad-changes.mjs');
+ return X.transferRecorded(before,replay(before),after,replay(after));
+}
+
 async function step(S,P,doc,s){
  for(const key of Object.keys(s))if(key!=='op'&&!KEYS[s.op]?.includes(key))throw new Error(`${s.op} has no key ${JSON.stringify(key)}`);
  switch(s.op){
@@ -71,7 +90,17 @@ async function step(S,P,doc,s){
    return (s.replace?P.replaceCondition:P.applyCondition)(doc,s.faces,s.kind,values);}
   case 'remove_condition':return P.removeConditionFaces(doc,s.faces,s.category);
   case 'change_unit':{const D=await import(STATIC+'workspace-cad-document.mjs');return D.changeCadUnit(doc,s.unit);}
-  case 'edit_feature':{const F=await import(STATIC+'workspace-cad-features.mjs');return F.editFeature(doc,s.feature,s.set);}
+  case 'edit_feature':{const F=await import(STATIC+'workspace-cad-features.mjs');return transfer(doc,F.editFeature(doc,s.feature,s.set));}
+  case 'edit_condition':{
+   // the temperature of the condition that holds these faces: the whole condition takes the value
+   const c=doc.conditions.find(x=>x.kind==='fixed_temperature'&&s.faces.every(f=>x.faces.includes(f)));
+   if(!c)throw new Error('no fixed temperature holds '+s.faces.join(', '));
+   return P.applyCondition(doc,c.faces,'fixed_temperature',{kelvin:s.kelvin});}
+  case 'edit_sketch':{
+   // as in the stage 3 corpus: removals by kind go to editSketch as one remove list
+   const F=await import(STATIC+'workspace-cad-features.mjs'),remove=[];
+   for(const [k,v] of Object.entries(s))if(k.startsWith('remove_'))remove.push(...v);
+   return transfer(doc,F.editSketch(doc,s.sketch,{remove}));}
  }
  throw new Error('not a document step: '+s.op);
 }
