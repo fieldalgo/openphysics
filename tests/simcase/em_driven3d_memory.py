@@ -14,6 +14,33 @@ resource.getrusage(RUSAGE_CHILDREN).ru_maxrss (KiB on Linux). One thread.
 prints one line: element order, element size, length, tetrahedra, free unknowns, the factor's nonzeros
 nnz(L) + nnz(U) (a fill-in diagnostic, reported only), peak GiB, seconds, numpy, scipy and the BLAS
 configuration.
+
+Measured (Linux x86_64, CPython 3.12, numpy 2.5.4, scipy 1.18.1, scipy-openblas 0.3.34.106.0, one thread,
+L = 0.04 m). Runs: the third run with the script as it prints the factor's nonzeros; rows marked * are from the first
+two runs with its first version, before the nonzeros were printed. galerkin.maxwell3d was the same in all runs.
+
+    order  size (m)  tetrahedra  free unknowns  nnz(L)+nnz(U)  peak GiB  seconds
+    2      0.0025     5,987      34,394          17,061,846     0.795       7.6
+    2      0.002     10,926      64,086          49,065,726     2.047      28.8
+    2      0.0017    16,986     100,764          93,883,884     3.770      67.9
+    2      0.0015    24,449     145,920         177,095,568     7.244     211.4
+    1      0.003*     3,503       3,477              -          0.145       2.1
+    1      0.0025     5,987       5,931           1,035,854     0.226       5.3
+    1      0.002     10,926      11,223           2,900,284     0.518      16.5
+    1      0.0017    16,986      17,780           5,922,624     1.027      52.6
+    1      0.0015    24,449      25,858          10,338,836     2.183     210.7
+    1      0.0014    29,769      31,682          15,552,366     3.714     419.1
+    1      0.0013    36,047      38,543          20,140,132     4.622     544.9
+    1      0.0012*   45,749      49,083              -          8.571    1281.3
+
+Stopped by hand in the first run, no value: order 2 at 0.0013 and order 1 at 0.001. The first two runs agree
+with the third within 0.01 GiB where both measured. At equal free unknowns order 1 fills in far more than
+order 2 (order 1 at 31,682 unknowns: 15.6 M nonzeros; order 2 at 34,394: 17.1 M); this is reported, not
+explained here, and galerkin.maxwell3d is not changed by this kind.
+
+Exact free unknowns of the registered validation guide (meshing only, checked against the solver's free
+count), by mesh level m: order 1: 57, 555, 3,545, 24,772 (m = 1, 2, 4, 8); order 2: 438, 3,404, 20,822,
+140,750.
 """
 import json
 import os
