@@ -189,8 +189,10 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                                 f"with {name}: {why}; pass NumPy numbers")
         if not isinstance(mesh, Mesh3D):
             raise TypeError("solve_steady_heat_3d takes a galerkin.Mesh3D (use from_mesher)")
-        return _solve_live(mesh, solve=lambda mesh, **inputs: _solve_steady_heat_3d(mesh, iterate=True, **inputs),
-                           **data)
+        # the live entry's NumPy solve keeps the caller's preconditioner
+        solve = lambda mesh, **inputs: _solve_steady_heat_3d(mesh, iterate=True, preconditioner=preconditioner,
+                                                             **inputs)
+        return _solve_live(mesh, solve=solve, **data)
     return _solve_steady_heat_3d(
         mesh, iterate=True, thermal_conductivity=thermal_conductivity, prescribed_temperature=prescribed_temperature,
         heat_source_density=heat_source_density, motion=motion, inward_heat_flux=inward_heat_flux,
