@@ -9,6 +9,7 @@ mod document;
 mod faces;
 mod features;
 mod planes;
+mod plc;
 mod sketch;
 use document::{Command, Document, Error};
 use serde_json::{Value, json};
@@ -18,7 +19,7 @@ use std::{
 };
 
 /// Studio accepts this reply protocol only from a worker at the pinned revision.
-const PROTOCOL: u32 = 4;
+const PROTOCOL: u32 = 5;
 
 /// One fixed face of a condition, as faces.rs assigns it.
 pub struct FixedTemperature {

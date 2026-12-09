@@ -13,7 +13,7 @@ import numpy as np
 from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 4
+PROTOCOL = 5
 MAX_BYTES = 128 * 1024
 DOCUMENT_VERSION = 5  # docs/packages/simcase/cad_document_v5.md
 _slots = threading.BoundedSemaphore(2)

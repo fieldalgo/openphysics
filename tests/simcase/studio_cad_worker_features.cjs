@@ -38,9 +38,9 @@ const refused=(reply,code,reason)=>{
  if(reason)assert.equal(reply.params?.reason,reason,reply.refused);
 };
 
-test('protocol 4 reply: bodies with measure, face table (surface kinds) and mesh; no top-level body fields',{skip},()=>{
+test('protocol 5 reply: bodies with measure, face table (surface kinds) and mesh; no top-level body fields',{skip},()=>{
  const reply=replay(plate());
- assert.equal(reply.ok,true,reply.refused);assert.equal(reply.protocol,4);
+ assert.equal(reply.ok,true,reply.refused);assert.equal(reply.protocol,5);
  for(const key of ['body','measure','face_table','mesh'])assert.ok(!(key in reply),key);
  assert.equal(reply.bodies.length,1);
  const [b]=reply.bodies;
