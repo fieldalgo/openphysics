@@ -12,7 +12,7 @@
   "planar_volume_rel": 1e-09,
   "chord": "With d_f the deviation_mm the worker reports for a curved tag in the PLC's curved list (Q1) and s the largest d_f of the body: |A_mesh - A_cad| <= 1e-6 A_cad + s * chord_area_per_sag_mm for every face that has the factor (d_f for a curved face), and |V_mesh - V_cad| <= 1e-6 V_cad + s * chord_volume_per_sag_mm2 for each body. A face's mesh area is that of its exposed part plus the contact facets on it; the CAD area is the face table's. A curved face's bound is A/rho (rho its smallest radius of curvature), three times the first-order deficit s/(3 rho) of an inscribed polygon's perimeter. A planar face's is its curved edges' length (the sliver between an edge and its chords is at most s wide). A body's is the sum of its curved face areas (the gap between a surface and its inscribed triangles is at most s thick).",
   "acceptance_vs_accuracy": "The contract's checks after meshing (tag area against the PLC within 1e-6 A, body volume within 1e-6 V + sum A_f d_f) are bounds for accepting a mesh. The bounds here compare the mesh with the exact CAD values and are the accuracy targets of these cases; they agree with the contract's volume bound and add the area bound per face.",
-  "inscribed": "With nodes on the exact curved surfaces (locked facets, Q1), signs are expected only where geometry makes them certain. A planar face's mesh area is at most its CAD area when every curved edge bounds it from outside (a disc cap), at least when every curved edge bounds a hole in it (a plate cap around a hole), and unsigned otherwise (an annulus). A body's mesh volume is at most its CAD volume when every curved face is convex with the material inside (a cylinder: an inscribed polyhedron lies in the convex hull), at least when every curved face is a hole wall (a plate with holes), and unsigned otherwise (a ring, a shell). A curved face's mesh area carries no sign: a triangulation with every vertex on a curved surface can have more area than the surface (Schwarz's lantern); it is held by the chord bound alone. Corrected on 2026-12-09, before any curved case ran: the registered text also signed curved face areas, which the runner measured +5.0e-5 relative on the ring's cylinders at h = 1 mm, within the chord bound.",
+  "inscribed": "With nodes on the exact curved surfaces (locked facets, Q1), signs are expected only where geometry makes them certain. A planar face's mesh area is at most its CAD area when every curved edge bounds it from outside (a disc cap), at least when every curved edge bounds a hole in it (a plate cap around a hole), and unsigned otherwise (an annulus). A body's mesh volume is at most its CAD volume when every curved face is convex with the material inside (a cylinder: an inscribed polyhedron lies in the convex hull), at least when every curved face is a hole wall (a plate with holes), and unsigned otherwise (a ring, a shell). A curved face's mesh area carries no sign: a triangulation with every vertex on a curved surface can have more area than the surface (Schwarz's lantern); it is held by the chord bound alone. Corrected on 2026-12-09, before any curved case ran: the registered text also signed curved face areas, which the runner measured +5.0e-5 relative on the ring's cylinders at h = 1 mm, within the chord bound. The signs are written in measures: inscribed_volume_sign on a body and inscribed_area_sign on a planar face ('le': at most the CAD value, 'ge': at least); where neither is written there is no sign.",
   "linear_rate_rel": 1e-08,
   "linear_temperature_abs_k": 1e-06,
   "linear_basis": "P1 reproduces a solution linear in space exactly, so the plane-wall cases (fixed, convective and flux faces, walls in series with the interface on mesh faces) differ from the closed form only by the linear solve and rounding: 1e-8 relative on rates, 1e-6 K on temperatures of about 300 K.",
@@ -2991,6 +2991,7 @@
   },
   "plate_hole": {
    "volume_mm3": "4800 - 96*pi",
+   "inscribed_volume_sign": "ge",
    "faces": {
     "body3/extrude2/sketch1/start": {
      "surface": "plane",
@@ -3003,6 +3004,7 @@
      "curved_edge_radii_mm": [
       4
      ],
+     "inscribed_area_sign": "ge",
      "chord_area_per_sag_mm": "8*pi"
     },
     "body3/extrude2/sketch1/end": {
@@ -3016,6 +3018,7 @@
      "curved_edge_radii_mm": [
       4
      ],
+     "inscribed_area_sign": "ge",
      "chord_area_per_sag_mm": "8*pi"
     },
     "body3/extrude2/sketch1/side/bottom": {
@@ -3070,6 +3073,7 @@
   },
   "plate_offset_hole": {
    "volume_mm3": "4800 - 96*pi",
+   "inscribed_volume_sign": "ge",
    "faces": {
     "body3/extrude2/sketch1/start": {
      "surface": "plane",
@@ -3082,6 +3086,7 @@
      "curved_edge_radii_mm": [
       4
      ],
+     "inscribed_area_sign": "ge",
      "chord_area_per_sag_mm": "8*pi"
     },
     "body3/extrude2/sketch1/end": {
@@ -3095,6 +3100,7 @@
      "curved_edge_radii_mm": [
       4
      ],
+     "inscribed_area_sign": "ge",
      "chord_area_per_sag_mm": "8*pi"
     },
     "body3/extrude2/sketch1/side/bottom": {
@@ -3149,6 +3155,7 @@
   },
   "cylinder": {
    "volume_mm3": "250*pi",
+   "inscribed_volume_sign": "le",
    "faces": {
     "body3/extrude2/sketch1/start": {
      "surface": "plane",
@@ -3161,6 +3168,7 @@
      "curved_edge_radii_mm": [
       5
      ],
+     "inscribed_area_sign": "le",
      "chord_area_per_sag_mm": "10*pi"
     },
     "body3/extrude2/sketch1/end": {
@@ -3174,6 +3182,7 @@
      "curved_edge_radii_mm": [
       5
      ],
+     "inscribed_area_sign": "le",
      "chord_area_per_sag_mm": "10*pi"
     },
     "body3/extrude2/sketch1/side/rim": {
@@ -3192,6 +3201,7 @@
   },
   "disc": {
    "volume_mm3": "50*pi",
+   "inscribed_volume_sign": "le",
    "faces": {
     "body3/extrude2/sketch1/start": {
      "surface": "plane",
@@ -3204,6 +3214,7 @@
      "curved_edge_radii_mm": [
       5
      ],
+     "inscribed_area_sign": "le",
      "chord_area_per_sag_mm": "10*pi"
     },
     "body3/extrude2/sketch1/end": {
@@ -3217,6 +3228,7 @@
      "curved_edge_radii_mm": [
       5
      ],
+     "inscribed_area_sign": "le",
      "chord_area_per_sag_mm": "10*pi"
     },
     "body3/extrude2/sketch1/side/rim": {

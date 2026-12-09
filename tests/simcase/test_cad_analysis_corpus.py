@@ -137,6 +137,19 @@ def test_chord_bounds_follow_the_rule(name):
     assert exact(written.get("chord_volume_per_sag_mm2", 0)) == curved, name
 
 
+@pytest.mark.parametrize("name", sorted(GEOMETRIES))
+def test_inscribed_signs_follow_the_shape(name):
+    """Signs only where geometry makes them certain (tolerances.inscribed): a cylinder's caps and volume
+    shrink, a plate's caps and volume around its holes grow; a ring, a shell or two bodies carry none, and
+    a curved face never does."""
+    shape, written = GEOMETRIES[name]["shape"], MEASURES[name]
+    want = {"cylinder": "le", "plate_with_holes": "ge"}.get(shape)
+    assert written.get("inscribed_volume_sign") == want, name
+    for label, f in written["faces"].items():
+        expected = want if (f["surface"] == "plane" and "curved_edge_radii_mm" in f) else None
+        assert f.get("inscribed_area_sign") == expected, (name, label)
+
+
 def test_every_geometry_is_used():
     used = set()
     for c in CORPUS["cases"]:
