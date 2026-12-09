@@ -12,7 +12,8 @@ uniform source, T(r) = Ts + q (R^2 - r^2) / (4 k). It imports nothing from simca
 CAD worker or a reference tool.
 
 Solid measures of the corpus geometries come from the stage 3 oracle (``cad_parametric_oracle``),
-with one shape added here: a spherical shell made by revolving a half annulus.
+with three shapes added here: a spherical shell made by revolving a half annulus, a box with a
+closed cavity, and an open cup (a box with a square pocket reaching one cap).
 """
 import math
 from fractions import Fraction
@@ -168,7 +169,33 @@ def box_with_cavity(p):
     return solid(w ** 3 - c ** 3, {**outer, **inner})
 
 
+def open_cup(p):
+    """A box w x w x d on an explicit plane at z = z0 (lines renamed by ``lines``) with a square pocket
+    c x c of depth pd cut from a plane at z = zc, its sketch at (x0, y0). The pocket reaches one cap of
+    the box: that cap keeps the area outside the pocket, the pocket's own cap at that end gives no face,
+    and its other cap (start when it opens at the end, end when it opens at the start) is the floor."""
+    from cad_parametric_oracle import box_faces, composite, rename_sides
+    w, d, c, pd = (Fraction(p[k]) for k in ("width", "depth", "cavity", "pocket_depth"))
+    z0, zc, x0, y0 = (Fraction(p[k]) for k in ("z0", "zc", "x0", "y0"))
+    pre, cut = p["prefix"], p["cut_prefix"]
+    plane = {"origin": [0, 0, p["z0"]], "x_axis": [1, 0, 0], "normal": [0, 0, 1]}
+    faces = rename_sides(box_faces(pre, plane, 0, 0, w, w, d), pre, p.get("lines", {}))
+    cut_plane = {"origin": [0, 0, p["zc"]], "x_axis": [1, 0, 0], "normal": [0, 0, 1]}
+    walls = rename_sides(box_faces(cut, cut_plane, x0, y0, c, c, pd), cut, p["cut_lines"])
+    cx, cy = x0 + c / 2, y0 + c / 2
+    if zc + pd == z0 + d:
+        opening, open_z, floor = "end", z0 + d, "start"
+    elif zc == z0:
+        opening, open_z, floor = "start", z0, "end"
+    else:
+        raise ValueError("the pocket reaches neither cap")
+    faces[f"{pre}/{opening}"] = composite("plane", [(1, w * w, (w / 2, w / 2, open_z)), (-1, c * c, (cx, cy, open_z))])
+    faces.update({k: v for k, v in walls.items() if k != f"{cut}/{opening}"})
+    return solid(w * w * d - c * c * pd, faces)
+
+
 SHAPES.setdefault("spherical_shell", spherical_shell)
 SHAPES.setdefault("box_with_cavity", box_with_cavity)
+SHAPES.setdefault("open_cup", open_cup)
 
 __all__ = ["FORMULAS", "evaluate", "measure", "spherical_shell"]
