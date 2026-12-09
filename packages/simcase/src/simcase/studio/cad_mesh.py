@@ -310,8 +310,9 @@ def _exact_area(solid, tag):
             return float(c["area_mm2"])
     body = tag_bodies(tag)[0]
     entry = next(b for b in solid["bodies"] if b["id"] == body)
-    for f in entry["face_table"]:
-        if f.get("reference") == tag or (tag.startswith("?") and tag == f"?{body}/{f['index']}"):
+    for n, f in enumerate(entry["face_table"]):
+        # a face without a reference is ?<body>/<n>, n its position in the body's face_table
+        if f.get("reference") == tag or (tag.startswith("?") and tag == f"?{body}/{n}"):
             return float(f.get("exposed_area_mm2", f["area_mm2"]))
     raise ValueError(f"The PLC tag {tag} names no face of the reply.")
 
@@ -459,19 +460,17 @@ def run_settings(h_mm, curve_tolerance_mm=None):
 
 def _replay_plc(doc, settings):
     """The worker's --plc replay with the run's sizes (cad_document_v6.md section 8)."""
-    sizes = {k: settings[k] for k in ("h_mm", "curve_tolerance_mm") if k in settings}
-    try:
-        return cad_replay.replay(doc, for_mesh=True, **sizes)
-    except TypeError:                   # a worker interface that takes no sizes yet (PLC version 1)
-        return cad_replay.replay(doc, for_mesh=True)
+    return cad_replay.replay(doc, for_mesh=True, h_mm=settings["h_mm"],
+                             curve_tolerance_mm=settings.get("curve_tolerance_mm"))
 
 
 def faces_of_solid(solid):
-    """{reference or ?<body>/<n>: face table entry} over every body of a protocol 4 or 5 reply."""
+    """{reference or ?<body>/<n>: face table entry} over every body of a protocol 4 or 5 reply, n the
+    face's position in its body's face_table (cad_document_v5.md section 10, as the PLC tags it)."""
     out = {}
     for b in solid["bodies"]:
-        for f in b["face_table"]:
-            out[f.get("reference") or f"?{b['id']}/{f['index']}"] = f
+        for n, f in enumerate(b["face_table"]):
+            out[f.get("reference") or f"?{b['id']}/{n}"] = f
     return out
 
 
