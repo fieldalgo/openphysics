@@ -604,7 +604,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
                       coupled_step, contact, solid, shift)
 
 
-def _source_load(mesh, value):
+def source_load(mesh, value):
     if callable(value):
         raise TypeError("heat_source_density(t) must return a scalar, region map or element array")
     refuse_text("heat_source_density", value)
@@ -688,7 +688,7 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
     absolute_mass, absolute_stiffness = abs(mass), abs(stiffness)
     dynamic = callable(source)
-    load = None if dynamic or coupled_step is not None else _source_load(mesh, source)
+    load = None if dynamic or coupled_step is not None else source_load(mesh, source)
     temperature = np.empty((len(times), mesh.num_nodes))
     temperature[0] = initial
     stored = np.empty(len(times))
@@ -789,11 +789,11 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
 
         if coupled_step is None:
             if dynamic:
-                load = _source_load(mesh, source(midpoint))
+                load = source_load(mesh, source(midpoint))
             step = solve_increment(load)
         else:
             def trial(density):
-                trial_load = _source_load(mesh, density)
+                trial_load = source_load(mesh, density)
                 trial_step = solve_increment(trial_load)
                 next_temperature = shifted + trial_step[1] + reference
                 next_temperature[fixed] = initial[fixed]
