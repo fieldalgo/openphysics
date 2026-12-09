@@ -421,6 +421,81 @@ impl Sampler {
         Unsampled(body, face)
     }
 
+    /// Splits every side shared by two triangles of one curved piece whose four points form a convex
+    /// quad in one plane, or nearly (six times the tetrahedron's volume below 1e-9 of its longest
+    /// side cubed):
+    /// such a quad, a rectangle between two rows of samples on a cylinder or between two circles on
+    /// a surface of revolution, is cocircular, and a mesher that must keep its diagonal leaves a
+    /// flat tetrahedron on it. The quad becomes four triangles about its centre projected onto the
+    /// surface, which lies off that plane, on a ruling and at a height no other sample has (splitting
+    /// the diagonal instead would leave its midpoint on a ruling, and the next quad flat again).
+    /// Returns whether anything changed.
+    fn unflatten(&mut self) -> Result<bool, Unsampled> {
+        let mut flat: Vec<(u32, u32)> = Vec::new();
+        let mut seen: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
+        for (t, tri) in self.tris.iter().enumerate() {
+            if !self.alive[t] {
+                continue;
+            }
+            for k in 0..3 {
+                let (a, c) = (tri[k], tri[(k + 1) % 3]);
+                let side = key(a, c);
+                if side.0 != a.min(c) || self.segs.contains_key(&side) || !seen.insert(side) {
+                    continue;
+                }
+                let Some(pair) = self.sides.get(&side).filter(|v| v.len() == 2) else { continue };
+                let (t1, t2) = (pair[0], pair[1]);
+                if self.tri_piece[t1] != self.tri_piece[t2] {
+                    continue;
+                }
+                let opposite = |t: usize| self.tris[t].into_iter().find(|&v| v != a && v != c);
+                let (Some(b), Some(d)) = (opposite(t1), opposite(t2)) else { continue };
+                let (pa, pb, pc, pd) = (self.p(a), self.p(b), self.p(c), self.p(d));
+                let six = dot(pb - pa, cross(pc - pa, pd - pa)).abs();
+                let longest = [pb - pa, pc - pa, pd - pa, pc - pb, pd - pb, pd - pc].into_iter().map(len).fold(0., f64::max);
+                // A convex quad only: the diagonals cross strictly. Three points on one ruling (a
+                // vertex inserted on a straight side) are coplanar too but leave no flat
+                // tetrahedron, and splitting them would only make more.
+                // x and y lie strictly on opposite sides of line p-q: each off it by more than
+                // 1e-6 of the distances (a point on the line up to rounding does not count).
+                let crosses = |p: Vec3, q: Vec3, x: Vec3, y: Vec3| {
+                    let (u, v) = (cross(q - p, x - p), cross(q - p, y - p));
+                    let off = |w: Vec3, z: Vec3| len(w) > 1e-6 * len(q - p) * len(z - p);
+                    off(u, x) && off(v, y) && dot(u, v) < 0.
+                };
+                if six <= 1e-9 * longest.powi(3) && crosses(pa, pc, pb, pd) && crosses(pb, pd, pa, pc) {
+                    flat.push(side);
+                }
+            }
+        }
+        let mut changed = false;
+        for &(a, c) in &flat {
+            // The quad's two triangles, still as found (an earlier quad may have taken one).
+            let Some(pair) = self.sides.get(&(a, c)).filter(|v| v.len() == 2).cloned() else { continue };
+            let (t1, t2) = (pair[0], pair[1]);
+            let piece = self.tri_piece[t1];
+            let Some(surf) = self.pieces[piece].surf else { continue };
+            // t1 runs p -> q along the shared side with b opposite; t2 runs q -> p with d opposite.
+            let tri = self.tris[t1];
+            let Some(k) = (0..3).find(|&k| key(tri[k], tri[(k + 1) % 3]) == (a, c)) else { continue };
+            let (p, q, b) = (tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]);
+            let Some(d) = self.tris[t2].into_iter().find(|&v| v != p && v != q) else { continue };
+            let centre = (self.p(p) + self.p(q) + self.p(b) + self.p(d)) * 0.25;
+            let at = surf.project(&self.cuts, centre).ok_or_else(|| self.unsampled(a, c))?.0;
+            let e = self.pool.at(at);
+            if [p, q, b, d].contains(&e) {
+                return Err(self.unsampled(a, c));
+            }
+            self.drop_tri(t1);
+            self.drop_tri(t2);
+            for t in [[q, b, e], [b, p, e], [p, d, e], [d, q, e]] {
+                self.add_tri(t, piece);
+            }
+            changed = true;
+        }
+        Ok(changed)
+    }
+
     /// Gives coincident edges of different bodies each other's samples: every vertex of a
     /// polyline of one body that lies on a segment of a polyline of another body, on its exact
     /// curve, is inserted into that segment. Returns whether anything was inserted.
@@ -627,14 +702,27 @@ pub fn build(
         body_lines.push(lines);
     }
     // Coincident edges share samples; then every segment is refined, and shared again.
+    // Flat quads of locked triangles are split, and refined and shared again, until none is left.
     s.share();
-    for _ in 0..4 {
+    let mut settled = false;
+    for _ in 0..8 {
         if let Err(u) = s.refine() {
             return Ok(Err(u));
         }
-        if !s.share() {
+        let shared = s.share();
+        let split = match s.unflatten() {
+            Ok(split) => split,
+            Err(u) => return Ok(Err(u)),
+        };
+        if !shared && !split {
+            settled = true;
             break;
         }
+    }
+    if !settled {
+        let t = s.alive.iter().position(|&x| x).unwrap_or(0);
+        let face = s.pieces.get(s.tri_piece.get(t).copied().unwrap_or(0)).map(|p| p.face).unwrap_or((0, 0));
+        return Ok(Err(Unsampled(face.0, face.1)));
     }
     // Folds: every triangle turns about the outward normal of its surface at its centroid.
     for (t, tri) in s.tris.iter().enumerate() {
