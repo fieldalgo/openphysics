@@ -8,7 +8,6 @@ tests run the coarse end of each series so they stay quick, with bounds taken fr
 """
 import numpy as np
 import pytest
-import scipy.sparse as sp
 from scipy.constants import mu_0
 
 from galerkin.core.spaces import EdgeSpace3D
@@ -174,38 +173,30 @@ def test_straight_bar_between_walls_and_its_natural_side():
 # ----------------------------------------------------------------------------- T2/T3 coax
 
 def _two_d_coax(mesh, a, b, current):
-    """2D P1 A_z (-div nu grad A_z = J_z, natural outer boundary) on the z0 cross-section."""
-    import scipy.sparse.linalg as spla
+    """T3: galerkin.magnetostatics (the 2D A_z solver) on the z0 cross-section of the 3D mesh,
+    inner +I and outer -I, outer boundary natural, one reference node; L' = 2 W' / I^2 in H/m."""
+    from galerkin.magnetostatics import solve_magnetostatics
+    from galerkin.mesh import Mesh
     f = mesh.tagged_faces["z0"]
     nodes = np.unique(f)
     loc = np.full(mesh.num_nodes, -1)
     loc[nodes] = np.arange(len(nodes))
-    t = loc[f]
-    P = mesh.nodes[nodes][:, :2][t]
-    d1, d2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
-    det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
-    area = 0.5 * np.abs(det)
-    G = np.zeros((len(t), 3, 2))
-    for i in range(3):
-        e = P[:, (i + 2) % 3] - P[:, (i + 1) % 3]
-        G[:, i, 0], G[:, i, 1] = -e[:, 1], e[:, 0]
-    G /= det[:, None, None]
-    Ke = np.einsum("tad,tbd->tab", G, G) * area[:, None, None] / mu_0
-    K = sp.coo_array((Ke.ravel(), (np.repeat(t, 3, 1).ravel(), np.tile(t, (1, 3)).ravel())),
-                     shape=(len(nodes),) * 2).tocsr()
-    r = np.hypot(*P.mean(axis=1).T)
-    inner, outer = r < a, r > b
-    Jz = np.where(inner, current / area[inner].sum(), np.where(outer, -current / area[outer].sum(), 0.0))
-    load = np.bincount(t.ravel(), weights=np.repeat(Jz * area / 3, 3), minlength=len(nodes))
-    A = np.zeros(len(nodes))
-    A[1:] = spla.spsolve(K[1:, 1:].tocsc(), load[1:])
-    return load @ A / current ** 2
+    tri = loc[f]
+    xy = mesh.nodes[nodes][:, :2]
+    r = np.hypot(*xy[tri].mean(axis=1).T)
+    regions = np.where(r < a, 0, np.where(r < b, 1, 2))
+    plane = Mesh(xy, tri, {}, regions=regions, region_names=["inner", "gap", "outer"])
+    res = solve_magnetostatics(plane, relative_permeability=1.0,
+                               conductors={"inner": ("inner", current), "outer": ("outer", -current)},
+                               reference_magnetic_vector_potential={0: 0.0})
+    return 2 * res.magnetic_energy_per_depth / current ** 2
 
 
 @needs_gmsh
 def test_coax_per_unit_length_and_its_2d_twin():
-    """T2/T3 at lc = 0.05 (the study's second point): 3D L' within 1e-2 of the exact value, the 2D
-    P1 twin on the same cross-section closer to the 3D value than either is to the reference."""
+    """T2/T3 at lc = 0.05 (the study's second point): 3D L' within 1e-2 of the exact value; the 2D
+    solver (galerkin.magnetostatics) on the same cross-section differs from the 3D value by no more
+    than the larger of the two errors against the reference."""
     a, b, c, length, current = 0.1, 0.3, 0.4, 0.1, 1.0
     mesh = coax_mesh(a, b, c, length, 0.05, 2)
     Ji, _ = conduction_current_density(mesh, "inner", current=current,
