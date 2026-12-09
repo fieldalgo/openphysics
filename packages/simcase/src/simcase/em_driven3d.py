@@ -42,6 +42,19 @@ S_LAYOUT = "em-driven3d-s-v1"
 FIELD_LAYOUT = "em-driven3d-centroid-v1"
 #: a port name becomes part of the VTU array names E_re_<port> and E_im_<port>
 _PORT_NAME = re.compile(r"[A-Za-z0-9_.-]+")
+
+# Free unknowns per element order above which a document is refused after meshing and before the solve
+# (E-MESH-COUNT). The rule is the cavity kind's: 0.8 x the count at a 4 GiB peak. The peaks are from
+# tests/simcase/em_driven3d_memory.py, measured on a toy guide (its docstring holds the table;
+# Linux x86_64, numpy 2.5.4, scipy 1.18.1, scipy-openblas 0.3.34.106.0, one thread). 4 GiB lies
+# between two measured points per order; linear interpolation gives
+#   order 1: 31,682 (3.714 GiB) .. 38,543 (4.622 GiB) -> 33,844 at 4 GiB, x 0.8 = 27,076 -> 27,000;
+#   order 2: 100,764 (3.770 GiB) .. 145,920 (7.244 GiB) -> 103,756 at 4 GiB, x 0.8 = 83,005 -> 83,000.
+# The registered validation levels are inside: order 1 at m = 8 has 24,772 free unknowns, the limit is 9 %
+# above it (a narrow margin); order 2 at m = 4 has 20,822. Order 2 at m = 8 (140,750) is not a registered
+# level and is outside the limit. Peak memory depends on the mesh's shape and the BLAS build, so the limit
+# is a guard, not a guarantee.
+MAXIMUM_UNKNOWNS = {1: 27_000, 2: 83_000}
 _CSV_HEADER = ("frequency_hz", "port_out", "port_in", "magnitude", "phase_degrees", "re", "im")
 _PERMEABILITY = ("em.driven3d takes non-magnetic materials (relative_permeability 1): the guide solver has no "
                  "permeability; remove relative_permeability")
@@ -220,6 +233,45 @@ def solver_call(doc, mesh, built):
     return mesh, kwargs, tags
 
 
+def _edge_keys(pairs, n):
+    pairs = np.sort(np.asarray(pairs, dtype=np.int64), axis=1)
+    return np.unique(pairs[:, 0] * n + pairs[:, 1])
+
+
+def free_unknowns(mesh, open_tags, element_order) -> int:
+    """The solver's free unknowns of ``mesh``, counted from the mesh alone: every boundary face not under
+    ``open_tags`` (ports and absorbing faces) is a perfect conductor. Order 1 (Whitney): one per edge not on
+    such a face. Order 2: two per such edge and two per face (interior or open boundary)."""
+    n = mesh.num_nodes
+    tets = np.asarray(mesh.tets[:, :4], dtype=np.int64)
+    edges = _edge_keys(tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2), n)
+    faces = np.unique(np.sort(tets[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3), axis=1), axis=0)
+    boundary = np.sort(np.asarray(mesh.boundary_faces(), dtype=np.int64).reshape(-1, 3), axis=1)
+    opened = [np.sort(np.asarray(mesh.tagged_faces[t], dtype=np.int64).reshape(-1, 3), axis=1) for t in open_tags]
+    opened = np.unique(np.concatenate(opened), axis=0) if opened else np.zeros((0, 3), dtype=np.int64)
+
+    def keys(f):
+        return (f[:, 0] * n + f[:, 1]) * n + f[:, 2]
+    pec = boundary[~np.isin(keys(boundary), keys(opened))]
+    held = _edge_keys(pec[:, [[0, 1], [1, 2], [0, 2]]].reshape(-1, 2), n) if len(pec) else np.zeros(0, np.int64)
+    free_edges = len(edges) - len(held)
+    if element_order == 1:
+        return int(free_edges)
+    return int(2 * free_edges + 2 * (len(faces) - len(pec)))
+
+
+def check_size(mesh, kwargs) -> int:
+    """``E-MESH-COUNT`` when the free unknowns exceed ``MAXIMUM_UNKNOWNS`` of the element order; the count."""
+    order = int(kwargs["element_order"])
+    count = free_unknowns(mesh, list(kwargs["port_faces"]) + list(kwargs["absorbing_faces"] or []), order)
+    limit = MAXIMUM_UNKNOWNS[order]
+    if count > limit:
+        _refuse(f"mesh.element_size: {count:,} free unknowns at element_order {order}; the limit is {limit:,} "
+                f"({MAXIMUM_UNKNOWNS[3 - order]:,} at element_order {3 - order}). Use a larger mesh.element_size; "
+                "the factorization's memory grows quickly with the count.", "mesh.element_size", "E-MESH-COUNT")
+    return count
+
+
 def _geometry_refusal(exc, doc, tags):
     """A solver ValueError about a face, as E-GEOMETRY naming the boundary name it concerns."""
     _name, _p, path = entry(doc)
@@ -240,6 +292,7 @@ def run(doc, verbose=True):
     except GeometryError as exc:
         raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
     solve_mesh, kwargs, tags = solver_call(doc, mesh, built)
+    check_size(solve_mesh, kwargs)                       # E-MESH-COUNT, before any assembly
     meshed = time.perf_counter()
     try:
         matrix = maxwell3d.scattering_matrix_3d(solve_mesh, **kwargs)

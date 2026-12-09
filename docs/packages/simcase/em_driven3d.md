@@ -44,7 +44,9 @@ meshed by `mesh.element_size`; cylinders or spheres.
 After meshing, before any factorization (`E-GEOMETRY`, naming the port): a port that is not a planar
 rectangle perpendicular to an axis; a square port; a port or absorbing face touching a non-vacuum region;
 a frequency outside the single-mode band of a port, with both cutoffs in Hz. These come from the solver's
-own checks; the kind replaces the solver's face tags by the document's boundary names.
+own checks; the kind replaces the solver's face tags by the document's boundary names. Before those, a
+mesh with more free unknowns than the limit of its element order is refused (`E-MESH-COUNT` on
+`mesh.element_size`, see Limits); the count comes from the mesh alone, before any assembly.
 
 ## Results
 
@@ -75,6 +77,7 @@ order and the port order.
 
 - Boxes and slab layers only; no cylinders, spheres or void features.
 - One frequency per document; no sweep runner.
-- No mesh-limit check before the solve: the memory of order 2 grows quickly with the unknown count
-  ([3D Maxwell](../galerkin/maxwell3d.md) gives measured sizes).
+- A mesh with more free unknowns than 27,000 (element_order 1) or 83,000 (element_order 2) is refused after
+  meshing and before the solve (`E-MESH-COUNT`): 0.8 × the count at a measured 4 GiB peak on one thread.
+  Peak memory also depends on the mesh's shape and the BLAS build, so the limit is a guard, not a guarantee.
 - TE10 ports only, on rectangles that are not square, in vacuum.
