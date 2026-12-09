@@ -88,7 +88,10 @@ Nodal heat rates are watts, not per depth, so the fields have no `_per_depth`
 (asking for one raises an `AttributeError` that says why); `.units` maps each
 quantity field to its SI unit. The solver raises `ValueError` when
 the free residual exceeds `1e-10` of the system scale or the heat balance exceeds
-`1e-10`, so a returned result has passed both. The solver works with the increment from each
+`1e-10`, so a returned result has passed both. A balance refusal carries the value that failed as
+the exception's `balance_error` attribute (a float): |the sum of the nodal heat rates (sources,
+reactions at prescribed nodes, prescribed flux, convection)| divided by the sum of their
+magnitudes; its message and type (`ValueError`) are as before. The solver works with the increment from each
 connected component's reference temperature (with thermal contact, of each strongly linked
 region): its first prescribed temperature, or the ambient of a positive convection when it has none. The stiffness annihilates constants, so the shift is
 exact. The residual and the reactions then carry rounding of the increment instead of the
