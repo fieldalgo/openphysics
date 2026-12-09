@@ -427,6 +427,15 @@ pub fn plc(
                 dot(n, n).sqrt()
             };
             loops.sort_by(|a, b| area(b).total_cmp(&area(a)));
+            // Loop order as the topology lists it ignores the face's sense (a face made by a cut
+            // runs the other way): the outer loop turns about the outward normal, holes against it.
+            let outward = cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?;
+            for (k, ring) in loops.iter_mut().enumerate() {
+                let n = newell(&ring.iter().map(|&v| pool.points[v as usize]).collect::<Vec<_>>());
+                if (dot(n, outward) < 0.) == (k == 0) {
+                    ring.reverse();
+                }
+            }
             facets.push(Facet { loops, tag });
         }
         let s = seed(body)?;
