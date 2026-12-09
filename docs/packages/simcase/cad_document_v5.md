@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v5.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 4](cad_document_v4.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 4](cad_document_v4.md) · [Version 6](cad_document_v6.md)
 
 **Status: contract, partly implemented.** This page is the contract for the third stage of Studio
 CAD, basic parametric modelling. Studio and the CAD worker read, validate and save version 5 and

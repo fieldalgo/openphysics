@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v5.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 4](cad_document_v4.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 4](cad_document_v4.md) · [버전 6](cad_document_v6.md)
 
 **상태: 계약, 일부 구현됨.** 이 문서는 Studio CAD 3단계인 기본 파라메트릭 모델링의
 계약입니다. Studio와 CAD 작업기는 버전 5를 읽고 검사하고 저장하며 버전 1–4를 올립니다(1–6절, 11절,
