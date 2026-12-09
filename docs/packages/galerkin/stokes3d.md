@@ -39,10 +39,10 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W.
 - **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system (COLAMD ordering, two
   refinement steps). `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
-  - The preconditioner is `diag(P_v, P_p)`. `P_v` is an incomplete `L D L^T` of the viscosity-weighted scalar P2
-    stiffness, one per velocity component (from SuperLU's incomplete LU with a symmetric ordering, drop tolerance
-    1e-4, fill factor 10, using only `L` and the diagonal of `U`). `P_p` is the lumped P1 pressure mass divided by
-    the viscosity.
+  - The preconditioner is `diag(P_v, P_p)`. `P_v` is an `L D L^T` of the viscosity-weighted scalar P2 stiffness,
+    one per velocity component, factored without dropping (SuperLU with a symmetric ordering, drop tolerance 0,
+    fill factor 1000, using only `L` and the diagonal of `U`). `P_p` is the lumped P1 pressure mass divided by the
+    viscosity. The system itself keeps the symmetric-gradient viscous term.
   - MINRES stops on the preconditioned residual, so the result is checked on the true residual: it is accepted when
     `||b - K x||_2 <= 10 relative_tolerance ||b||_2`. Otherwise MINRES restarts from its last iterate with a
     smaller tolerance, `rtol <- max(rtol (10 relative_tolerance / r) / 10, eps)`, until 5,000 iterations in total.
@@ -53,7 +53,7 @@ Refusals:
 - a tetrahedron whose four vertices all carry a fully prescribed velocity, a local loss of inf-sup stability
   (box meshes have them along wall corners; split them, see Validation);
 - a non-zero net flux with the velocity prescribed on the whole boundary;
-- more than 300,000 unknowns with the direct solve, or 3,000,000 with MINRES;
+- more than 300,000 unknowns with the direct solve, or 250,000 with MINRES;
 - a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
   `relative_tolerance` outside (0, 1);
 - a disconnected mesh, non-exterior or empty tags, a tag with every component `None`;
@@ -76,18 +76,21 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     iterations on one thread and 4,285 on four. The solution agrees with the direct solve either way.
   - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least
     2 times, **not met**).
-  - The count grows faster than predicted under refinement: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16
-    (registered: n = 16 at most 3 times n = 4, **not met**). A likely cause is the fixed drop tolerance, which
-    leaves the incomplete factor weaker on finer meshes; this is a diagnosis only, and no change was made.
-  - A registered retry with drop tolerance 1e-6 and fill factor 30 also fails: on a duct of aspect 0.75 the count
-    grows 3.62 times from n = 4 to n = 16 (gate: 3 times), and the n = 16 solve takes 2.5 times as long. The
-    factor stays at drop 1e-4 and fill 10.
+  - **Iteration growth with the first factor.** With the incomplete factor first registered (drop tolerance 1e-4,
+    fill factor 10) the count grew faster than predicted: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16
+    (registered: n = 16 at most 3 times n = 4, **not met**). A retry at drop 1e-6, fill 30 also failed on a duct
+    of aspect 0.75 (3.62 times; gate 3). A diagnosis found that the incomplete factor stops resembling the scalar
+    stiffness at n = 16, and the factor without dropping, registered next, meets the gate (see Validation). It is
+    the default now.
+  - **Memory of the factor.** Without dropping, the factor's fill grows about as (unknowns)^1.7 with this ordering
+    (measured from n = 4 to 16), faster than the solve. The square duct at n = 16 (224,964 unknowns) takes 3.2 GB
+    on one thread, against 1.3 GB with the first factor and beyond 15 GB with the direct solve. The 250,000-unknown
+    refusal keeps the factor near 8 GB by extrapolation of that fill, not by a measurement above 224,964
+    unknowns; it lies below the direct-solve limit, so MINRES saves memory but no longer reaches larger systems.
   - The pressure agrees less closely than the velocity: 2.6e-7 of its scale for D2 at n = 16 and 1.3e-7 at n = 8,
     inside the 1e-6 bound but above the predicted 1e-8.
   - The condition estimate `kappa_1` in the agreement gate comes from scipy's randomized `onenormest`; unseeded it
     varied by up to about 18 percent between runs. The tests seed it; the gate margins are large either way.
-  - Memory: the square duct at n = 16 (224,964 unknowns), beyond 15 GB with the direct solve, takes 1.3 GB and
-    826 s with MINRES on one thread.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
   `|u| h^2` (duct, n = 4).
 
@@ -170,7 +173,22 @@ thread with identical results, and reproduced independently.
     (predicted −3e-5; gate 1e-4), 729 iterations, peak memory 1.3 GB (gate 4 GB).
   - Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**; kept
     as a failing assertion in a separate commit outside the batch).
+  - These n = 16 numbers were measured with the first factor (drop 1e-4, fill 10).
+- **Iteration growth with the factor without dropping (registered after the two failures above).** The judgement
+  case is the duct of aspect 0.75 (N1), its n = 16 mesh hashed before any solve with this factor; memory is judged
+  on the square duct at n = 16. Every solve runs alone in a child process on one BLAS thread.
+
+| N1, b = 0.75 | n = 4 | n = 8 | n = 16 | 16 / 4 total | 16 / 8 first call |
+|---|---|---|---|---|---|
+| Without dropping: calls (total) | 91 + 38 (129) | 104 + 59 (163) | 107 + 74 (181) | 1.40 | 1.03 |
+| First factor (drop 1e-4, fill 10): calls (total) | 91 + 38 (129) | | 367 + 286 (653) | 5.06 | |
+
+  - Gates: total at most 3 times (met, predicted 1.0–1.6), first call at most 2 times (met), true residual at most
+    1e-9 at every level (met), and the first factor exceeding 3 times so that the case tells the factors apart (5.06).
+  - Memory: the square duct at n = 16 peaks at 3.2 GB (gate 4 GB, met; predicted 2.8–7.1 GB) with 178 iterations and
+    a true residual of 1.0e-10. The factor has 44.9 million nonzeros in `L` (predicted 43–52 million).
+  - Gates 1–3 on N1–N3 against the direct solve still hold with this factor.
 
 - **Test runtime.** The default run takes about 2.5 minutes, and the MINRES tests about 3.5 minutes more. The MINRES slow
-  tests take about 45 minutes on one thread. The n = 16 levels are in the slow job: about 10
+  tests take about 45 minutes on one thread, and the factor-without-dropping check about 40 minutes. The n = 16 levels are in the slow job: about 10
   minutes and 9 GB each.
