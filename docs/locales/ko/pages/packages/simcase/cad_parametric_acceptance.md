@@ -330,7 +330,7 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | ID | 상태 | 입력과 작업 | 기대 결과 |
 |---|---|---|---|
 | M0 | 연결됨 | 끝면 온도가 있는 버전 4 판, 작업자 --plc | 메시 생성됨. main에서 실행되며 3단계도 유지해야 합니다. |
-| M1 | 연결됨 | 평면 몸체 두 개 | CAD_MESH_UNSUPPORTED bodies. |
+| M1 | 연결됨 | 평면 몸체 두 개 | CAD_MESH_UNSUPPORTED bodies. 겹치는 두 몸체(two_boxes)는 버전 6부터 overlap이 먼저(4단계 L3). |
 | M2 | 연결됨 | 원기둥 | CAD_MESH_UNSUPPORTED curved. |
 | M3 | 연결됨 | 막힌 직사각형 포켓과 관통 포켓 | CAD_MESH_UNSUPPORTED inner_loop. |
 | M4 | 연결됨 | XY, YZ, 띄운 평면 위 판, 불리언 빼기, 결합 | 메시 생성됨. |
