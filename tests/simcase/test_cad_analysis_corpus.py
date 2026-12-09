@@ -216,6 +216,22 @@ def test_convergence_bounds_follow_the_calibration_rule():
         assert all(e["decreasing"] for e in s.values())
 
 
+def test_the_balance_floor_binds_only_without_heat_flow():
+    """The absolute floor of the heat balance is below the relative bound of every expected nonzero rate, so it
+    changes nothing in a run with heat flow; every balance item and N3 carry the same pair."""
+    tol = CORPUS["tolerances"]
+    rates = [abs(item["value"] * item.get("factor", 1)) for c in CORPUS["cases"] for _, item in expectations(c)
+             if item.get("formula") and item["quantity"] in ("outward_rate_w", "generated_w", "interface_rate_w")]
+    smallest = min(r for r in rates if r > 0)
+    assert smallest == pytest.approx(1 / 3, rel=1e-12)  # V3
+    assert tol["balance_abs_floor_w"] < tol["balance_rel"] * smallest
+    assert CASES["N3"]["expect"] == {"rel": tol["balance_rel"], "abs_floor_w": tol["balance_abs_floor_w"]}
+    for c in CORPUS["cases"]:
+        for _, item in expectations(c):
+            if item["quantity"] == "balance":
+                assert item["tol"] == CASES["N3"]["expect"], c["id"]
+
+
 def test_linear_cases_use_the_linear_tolerances():
     tol = CORPUS["tolerances"]
     for cid in ("A7", "H1", "B1", "C1", "C2", "C3", "C6", "K2", "V3"):
@@ -226,7 +242,7 @@ def test_linear_cases_use_the_linear_tolerances():
                 assert item["tol"] == {"abs_k": tol["linear_temperature_abs_k"]}, (cid, item)
         for _, item in expectations(CASES[cid]):
             if item["quantity"] == "balance":
-                assert item["tol"] == {"rel": tol["balance_rel"]}
+                assert item["tol"] == {"rel": tol["balance_rel"], "abs_floor_w": tol["balance_abs_floor_w"]}
 
 
 # ---- bookkeeping -----------------------------------------------------------------------------

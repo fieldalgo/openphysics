@@ -98,8 +98,12 @@ positive leaving the body.
   CAD values, and agree with the contract's volume bound.
 - **Solutions linear in space** (A7, H1, B1, B3, C1–C3, C6, C7, K1, K2, V3, V5): P1 reproduces them, so
   only the linear solve and rounding remain: 1e-8 relative on rates and 1e-6 K on temperatures.
-- **Heat balance:** |Σ outward rates − generated| ≤ 1e-9 times the largest rate in every run
-  (N3).
+- **Heat balance:** |Σ outward rates − generated| ≤ max(1e-9 × the largest of each |rate| and the
+  generated heat, 1e-11 W) in every run (N3). The absolute floor was added on 2026-12-09, before any
+  case ran: in runs without heat flow (B3, B4 once bonded, C7 at 300/300 K) every rate is rounding
+  (≤ 1.7e-14 W) and nothing is generated, so a purely relative bound compared rounding with rounding.
+  1e-11 W is about 600 times that rounding and below 1e-9 times the smallest nonzero expected rate
+  (V3, 1/3 W), so the bound is unchanged in every run with heat flow; the bookkeeping test checks it.
 - **Curved bodies:** three times the error of an independent P1 solve at the same h, rounded up to
   one significant figure; where that error is not monotone in h, the coarser level's. The
   independent solve was scikit-fem 12.0.2 (BSD-3-Clause) on Gmsh 4.15.2 (GPL-2.0-or-later, run as
@@ -246,7 +250,7 @@ passing (V4).
 |---|---|---|---|
 | N1 | registered | P1 convergence on the hollow cylinder at h, h/2, h/4 | RMS error over the volume, divided by ΔT = 50 K: decreasing, observed order ≥ 1.5 between h = 1 and 0.5 mm, at most 2e-3 at 0.5 mm. Relative error of Q: decreasing, at most 7e-4 at 0.5 mm. (Q1) |
 | N2 | registered | P1 convergence of the source cylinder at h, h/2, h/4 | RMS error over 6.25 K and the generated heat's error against q times the CAD volume: decreasing, order ≥ 1.5 between 0.5 and 0.25 mm, at most 3e-3 and 1e-3 at 0.25 mm. (Q1) |
-| N3 | registered | Every heat run of this corpus conserves heat | In every heat step: |Σ outward face rates − generated| ≤ 1e-9 × the largest of |each rate| and the generated heat. Convective and flux faces count as faces. |
+| N3 | registered | Every heat run of this corpus conserves heat | In every heat step: |Σ outward face rates − generated| ≤ max(1e-9 × the largest of |each rate| and the generated heat, 1e-11 W). Convective and flux faces count as faces. The absolute floor only acts in runs without heat flow (B3, B4, C7), where every rate is rounding. |
 
 ### 6. Mesh control and refusals
 
