@@ -137,6 +137,18 @@ function act(doc,action){
  }
 }
 
+/**
+ * The version 6 form of a version 5 document, written out here from cad_document_v6.md section 11
+ * rather than taken from the reader: `version` 6 and `materials`, `bodies` and `interfaces` as []
+ * after `commands`, in the writer's key order; nothing else changes. Stage 4 changed the version
+ * that Studio reads into; the version 5 cases compare with this exact form.
+ */
+function v5AsVersion6(doc){
+ assert.equal(doc.version,5);
+ const {conditions,...rest}=structuredClone(doc);
+ return {...rest,version:6,materials:[],bodies:[],interfaces:[],conditions};
+}
+
 /** A case's own steps that need no starting fixture. */
 const SPECIAL={
  // V1 (track C): every CAD file of the stage 2 corpus, opened in the version 5 reader and saved as
@@ -154,13 +166,15 @@ const SPECIAL={
   }
   assert.ok(files.length>=8,'the stage 2 corpus has its files');
  },
- // V3: every version 5 fixture reads unchanged and saves the same text after reopening, twice
+ // V3: every version 5 fixture reads as exactly its version 6 form (stage 4; it read unchanged in
+ // stage 3) and saves the same text after reopening, twice
  save_reopen_every_v5_fixture(){
   let n=0;
   for(const [name,raw] of Object.entries(CORPUS.fixtures)){
    if(raw.version!==5)continue;
    const once=M.writeModel3dSession(K.readCadDocument(structuredClone(raw)));
-   assert.equal(JSON.stringify(K.readCadDocument(structuredClone(raw))),JSON.stringify(raw),name);
+   assert.equal(JSON.stringify(K.readCadDocument(structuredClone(raw))),JSON.stringify(v5AsVersion6(raw)),name);
+   assert.equal(JSON.parse(once).document.version,6,name);
    const again=M.writeModel3dSession(M.readModel3dSession(JSON.parse(once)).document);
    assert.equal(again,once,name);
    assert.equal(M.writeModel3dSession(M.readModel3dSession(JSON.parse(again)).document),once,name+': second round trip');
@@ -345,7 +359,10 @@ function apply(doc,step,c,history){
    return doc;}
   case 'check_body_count':{const r=replay(doc);assert.ok(r.ok,r.refused);assert.equal(r.bodies.length,step.bodies);return doc;}
   case 'open':return K.readCadDocument(doc);
-  case 'compare_document':assert.equal(JSON.stringify(doc),JSON.stringify(CORPUS.fixtures[step.with]));return doc;
+  // V2: a version 5 fixture is compared in its exact version 6 form, the version Studio reads into
+  // since stage 4 (cad_document_v6.md section 11)
+  case 'compare_document':{const expected=CORPUS.fixtures[step.with];
+   assert.equal(JSON.stringify(doc),JSON.stringify(expected.version===5?v5AsVersion6(expected):expected));return doc;}
   default:throw new Error('unknown wired op '+step.op);
  }
 }
