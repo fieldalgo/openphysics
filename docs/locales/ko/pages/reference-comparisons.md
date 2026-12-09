@@ -173,6 +173,21 @@ eps 2, 바깥 틈은 eps 5이며, 안쪽 구와 가운데 구가 도체이고 �
 |---|---|---|---|
 | EC5 | 2 × 2 정전용량 행렬: 최대 차이 / 최대 \|C\| | 1e-9 | 통과(2.1e-16) |
 
+### 3D 정자기
+
+`tests/galerkin/test_crosscheck_skfem_magnetostatics3d.py`는 같은 메시에서
+`galerkin.magnetostatics3d.solve_magnetostatics_3d`를 scikit-fem `ElementTetN0`과 비교합니다.
+사례는 모든 면이 자속 벽인 Kuhn 상자(n = 8) 안의 T1 토로이드 원천(`T = psi / (2 pi r) phi_hat`)입니다.
+scikit-fem은 자체 요소와 구적, 그리고 다른 게이지(트리–코트리 분할 대신 모든 자유 변에
+`eps M`, eps = 1e-10 nu / (1.4 m)^2)를 쓰고, 원천 형식도 `(curl T_h, v)` 대신 `(T_h, curl v)`입니다.
+T의 변 보간은 scikit-fem 자신의 변을 따라 계산합니다. 1e-6 기준은 측정 전에 정했습니다. 이것은
+코드 대 코드 확인이고, 해석적 근거는 `test_magnetostatics3d.py`에 있습니다
+([3D 정자기](packages/galerkin/magnetostatics_3d.md#검증)).
+
+| 사례 | 비교 | 기준 | 결과 |
+|---|---|---|---|
+| T1 토로이드, n = 8 | 인덕턴스(쇄교, 에너지); 사면체별 B | 1e-6 | 통과(≤ 4.6e-12) |
+
 ### 하중이 있는 3D 고체역학
 
 `tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py`는 `simcase.run`으로 실행한
