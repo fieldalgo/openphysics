@@ -1279,6 +1279,8 @@ NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initi
 NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coenergy_per_depth": "J/m",
                                         "flux_linkage": "Wb", "flux_linkage_per_depth": "Wb/m",
                                         "relative_update": "1", "line_search_fraction": "1"}
+# The simcase natural convection input: the exponent n of h = h_ref (|dT| / dT_ref)^n (dimensionless, [0, 1]).
+NATURAL_CONVECTION_MENUS = {"natural_convection_exponent": BARE}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1322,12 +1324,14 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
-              PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY)
+              PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY,
+              NATURAL_CONVECTION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
-                       **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS}.items():
+                       **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
+                       **NATURAL_CONVECTION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1613,7 +1617,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # Natural convection (merged in the batch) adds natural_convective_heat_rate (output only, with its
     # outward name): 309 and 446 until then.
     # Natural convection in 2D (merged in the batch) adds natural_convective_heat_rate_per_depth (output
-    # only, with its outward name): 310 and 448 until then.
+    # only, with its outward name): 310 and 448 until then. The simcase natural convection input adds
+    # natural_convection_exponent (NATURAL_CONVECTION_MENUS): 311 and 450 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
     gross = units.quantity("largest_gross_heat_rate")
     assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
@@ -1633,7 +1638,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # discrete_wavenumber, relative_phase_error and accumulated_phase_error: 343 and 485 until then.
     assert units.quantity("acoustic_pressure").complex and units.quantity("specific_acoustic_impedance").complex
     assert units.q("1 Pa s/m", "specific_acoustic_impedance") == 1.0
-    assert len(units._ENTRIES) == 349 and len(names) == 491
+    # simcase thermal natural convection adds natural_convection_exponent: 349 and 491 until then.
+    assert len(units._ENTRIES) == 350 and len(names) == 492
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

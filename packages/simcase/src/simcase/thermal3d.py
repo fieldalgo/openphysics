@@ -33,14 +33,19 @@ from fractions import Fraction
 import numpy as np
 
 from .diagnostics import DocumentError
+from .thermal_nonlinear import NATURAL_KEYS, anchoring, check_values, newton_refusal, nonlinear_inputs
 from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.steady3d"
 RESULT_FORMAT_03 = "thermal.steady3d-result-v2"     # v2: reaction_heat_rate_by_boundary splits shared nodes
 #: the format of a result with convection: v2 plus the convection inputs and the convective heat rate
 RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
+#: the format of a result with radiation or natural convection: v3 plus their inputs and outward heat rates
+RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
-ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "heat_source_density"})
+ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
+                          "heat_source_density"})
+
 EXTRUDE_TAGS = ("left", "right", "bottom", "top", "z0", "z1")
 REACTION_SIGN = ("reaction_heat_rate: heat the prescribed-temperature constraint injects into the body; "
                  "outward_reaction_heat_rate = -sum(reaction_heat_rate)")
@@ -57,6 +62,8 @@ FIELDS = {
     "prescribed_node_ids": (None, "prescribed_nodes", None),
     "prescribed_temperature": ("prescribed_temperature", "prescribed_nodes", None),
     "outward_convective_heat_rate": ("outward_convective_heat_rate", "nodes", None),     # with convection only
+    "outward_radiative_heat_rate": ("outward_radiative_heat_rate", "nodes", None),       # with radiation only
+    "outward_natural_convective_heat_rate": ("outward_natural_convective_heat_rate", "nodes", None),
 }
 
 
@@ -177,8 +184,9 @@ def _entry(doc):
                 f"{path}.thermal_conductivity")
     extra = sorted(set(p) - ALLOWED_KEYS)
     if extra:
-        _refuse(f"thermal.steady3d does not take {extra[0]} yet; it takes prescribed_temperature, convection "
-                "and heat_source_density, and every other exterior face is insulated", f"{path}.{extra[0]}",
+        _refuse(f"thermal.steady3d does not take {extra[0]} yet; it takes prescribed_temperature, convection, "
+                "radiation, natural_convection and heat_source_density, and every other exterior face is "
+                "insulated", f"{path}.{extra[0]}",
                 "E-KEY-UNKNOWN")
     return name, p, path
 
@@ -424,15 +432,25 @@ def validate_thermal3d(doc) -> None:
                     "E-PROPERTY-MISSING")
     prescribed = p.get("prescribed_temperature") or {}
     convection = p.get("convection") or {}
-    if not prescribed and not any(float(c["heat_transfer_coefficient"]) > 0 for c in convection.values()):
+    radiation = p.get("radiation") or {}
+    natural = p.get("natural_convection") or {}
+    if not prescribed and not anchoring(p):
+        if radiation or natural:
+            _refuse("a steady heat document needs a prescribed temperature on at least one outer face, a "
+                    "convection or natural_convection with a positive heat_transfer_coefficient or a radiation "
+                    "with a positive emissivity; pure Neumann is unsupported", f"{path}.prescribed_temperature",
+                    "E-KEY-MISSING")
         _refuse("a steady heat document needs a prescribed temperature on at least one outer face or a "
                 "convection with a positive heat_transfer_coefficient; pure Neumann is unsupported",
                 f"{path}.prescribed_temperature", "E-KEY-MISSING")
-    for group, key in [("prescribed_temperature", k) for k in prescribed] + [("convection", k) for k in convection]:
+    check_values(p, path, _refuse)
+    groups = [("prescribed_temperature", k) for k in prescribed] + [
+        (group, k) for group in NATURAL_KEYS for k in (p.get(group) or {})]
+    for group, key in groups:
         where = f"{path}.{group}.{key}"
-        if group == "convection" and key in prescribed:
-            _refuse(f"{where}: {key} has a fixed temperature; a convection cannot act on a fully "
-                    "prescribed-temperature face", where)
+        if group != "prescribed_temperature" and key in prescribed:
+            _refuse(f"{where}: {key} has a fixed temperature; a {NATURAL_KEYS[group].lower()} cannot act on a "
+                    "fully prescribed-temperature face", where)
         if plan.route == "extrude":
             if key not in EXTRUDE_TAGS:
                 _refuse(f"no tag of that name on the extrude route; expected one of {plain(EXTRUDE_TAGS)}",
@@ -444,7 +462,7 @@ def validate_thermal3d(doc) -> None:
     source = p.get("heat_source_density")
     if isinstance(source, dict):
         source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
-    for tag in sorted(plan.tags - set(prescribed) - set(convection)):
+    for tag in sorted(plan.tags - set(prescribed) - set(convection) - set(radiation) - set(natural)):
         where = f"{path}.prescribed_temperature.{tag}"
         found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
@@ -964,8 +982,15 @@ def check_anchors(doc, heat_mesh, route, heat_kwargs):
     steady 3D heat kinds (thermal.steady3d, joule.steady3d, thermoelastic3d) call it; the transient kinds
     do not, since a separate body's capacity sets its temperature from the initial one."""
     name = next(iter(doc.si["physics"]))
+    # a positive radiation emissivity or natural convection coefficient holds a body as a convection does
+    holding = dict(heat_kwargs.get("convection") or {})
+    for key in ("radiation", "natural_convection"):
+        for tag, value in (heat_kwargs.get(key) or {}).items():
+            if value[0] > 0:
+                holding.setdefault(tag, (value[0], value[1]))
     which = unanchored_bodies(doc, heat_mesh, route, heat_kwargs["prescribed_temperature"],
-                              heat_kwargs.get("convection"), lambda tag: heat_mesh.tagged_faces[tag], masks=True)
+                              holding or heat_kwargs.get("convection"), lambda tag: heat_mesh.tagged_faces[tag],
+                              masks=True)
     if not which:
         return
     loose = [body_label(doc, heat_mesh, route, mask) for mask in which]
@@ -1037,18 +1062,25 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
     solver_mesh = mesh
-    convection = doc.si["physics"][name].get("convection")
-    if convection:
-        # each convection name becomes a face tag of exactly its faces, as joule.steady3d passes them
+    entry = doc.si["physics"][name]
+    convection = entry.get("convection")
+    groups = {key: words for key, words in NATURAL_KEYS.items() if entry.get(key)}
+    if groups:
+        # each natural face name becomes a face tag of exactly its faces, as joule.steady3d passes them
         from . import thermal3d_natural
-        solver_mesh, _claims = thermal3d_natural.natural(doc, mesh, built, groups={"convection": "Convection"})
+        solver_mesh, _claims = thermal3d_natural.natural(doc, mesh, built, groups=groups)
+    if convection:
         kwargs["convection"] = {key: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
                                 for key, c in convection.items()}
+    kwargs.update(nonlinear_inputs(entry))
     check_anchors(doc, solver_mesh, route, kwargs)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
+    from galerkin._heat_newton import HeatNewtonError
     try:
         solution = solve_steady_heat_3d(solver_mesh, **kwargs)
+    except HeatNewtonError as exc:
+        raise newton_refusal(name, PHYSICS, exc) from exc
     except ValueError as exc:
         raise solver_refusal(name, PHYSICS, exc) from exc
     t_solve = time.perf_counter() - t0
@@ -1113,7 +1145,14 @@ class Thermal3DRunResult:
         return "convection" in self.inputs
 
     @property
+    def nonlinear(self) -> bool:
+        """Whether the document gives a radiation or natural convection (``RESULT_FORMAT_NONLINEAR``)."""
+        return "radiation" in self.inputs or "natural_convection" in self.inputs
+
+    @property
     def result_format(self):
+        if self.nonlinear:
+            return RESULT_FORMAT_NONLINEAR
         return RESULT_FORMAT_CONVECTION if self.convective else RESULT_FORMAT_03
 
     def arrays(self) -> dict:
@@ -1130,6 +1169,10 @@ class Thermal3DRunResult:
                 "prescribed_temperature": np.array([fixed[k] for k in sorted(fixed)], dtype=float)}
         if self.convective:
             out["outward_convective_heat_rate"] = np.asarray(self.solution.outward_convective_heat_rate, dtype=float)
+        for key, field in (("radiation", "outward_radiative_heat_rate"),
+                           ("natural_convection", "outward_natural_convective_heat_rate")):
+            if key in self.inputs:
+                out[field] = np.asarray(getattr(self.solution, field), dtype=float)
         return out
 
     def heat_rates_by_boundary(self) -> dict:
@@ -1164,6 +1207,12 @@ class Thermal3DRunResult:
         if self.convective:
             convective = np.asarray(self.solution.outward_convective_heat_rate)
             scale = max(scale + float(np.abs(convective).sum()), np.finfo(float).tiny)
+        nonlinear = {}
+        for key, field in (("radiation", "outward_radiative_heat_rate"),
+                           ("natural_convection", "outward_natural_convective_heat_rate")):
+            if key in self.inputs:
+                nonlinear[key] = (field, np.asarray(getattr(self.solution, field)))
+                scale = max(scale + float(np.abs(nonlinear[key][1]).sum()), np.finfo(float).tiny)
         k = np.asarray(self.solution.thermal_conductivity)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
@@ -1205,6 +1254,12 @@ class Thermal3DRunResult:
                                     for t, c in p["convection"].items()}
             result["outward_convective_heat_rate"] = vo(float(convective.sum()), "outward_convective_heat_rate")
             outward += float(convective.sum())
+        from .thermal_nonlinear import summary_inputs
+        result.update(summary_inputs(p, vo))
+        for field, rate in nonlinear.values():
+            result[field] = vo(float(rate.sum()), field)
+            outward += float(rate.sum())
+
         result["heat_rate_imbalance"] = vo(outward - source_heat, "heat_rate_imbalance")
         result["relative_conservation_residual"] = vo(abs(outward - source_heat) / scale,
                                                       "relative_conservation_residual")
@@ -1254,6 +1309,9 @@ def summary_thermal3d(doc) -> str:
            f"{_authored(doc, 'mesh.element_size')}"]
     temperatures = plain(f"{t} {authored_entry(doc, f'{where}.prescribed_temperature', t)}"
                          for t in (p.get("prescribed_temperature") or {}))
+    for key in ("radiation", "natural_convection"):
+        if p.get(key):
+            out.append(f"  {key} on {plain(p[key])}")
     if p.get("convection"):
         out.append(f"  prescribed_temperature {temperatures}; convection on {plain(p['convection'])}; "
                    "other exterior faces insulated")
@@ -1261,7 +1319,8 @@ def summary_thermal3d(doc) -> str:
         out.append(f"  prescribed_temperature {temperatures}; other exterior faces insulated")
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
-    form = RESULT_FORMAT_CONVECTION if p.get("convection") else RESULT_FORMAT_03
+    form = (RESULT_FORMAT_NONLINEAR if p.get("radiation") or p.get("natural_convection")
+            else RESULT_FORMAT_CONVECTION if p.get("convection") else RESULT_FORMAT_03)
     out.append(f"  result: {form}; layout: {FIELD_LAYOUT_03}")
     return "\n".join(out)
 
