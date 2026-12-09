@@ -371,8 +371,17 @@ and the bands sum to the whole bottom up to rounding (checked at 1e-12). Each ba
 the coarser series the solver already compares (1e-10 of the band's own scale), for symmetry and
 positive semidefiniteness; the corner variant combines each level's bands with the same weights as
 the edges result. A failure raises `ValueError`. The band computation adds about 8–18 % to the
-default corner solve of a microstrip (measured, Linux). Accuracy against a volume reference:
-see the openphysics-lab study "ground-plane bands" (2026-12-08); not yet stated here.
+default corner solve of a microstrip (measured, Linux; single timings vary by about ±10 %).
+
+Volume comparison (openphysics-lab study "ground-plane bands", 2026-12-08, criteria fixed before any
+result): a microstrip and a coupled microstrip (strips 0.3 mm wide, 35 µm thick, 0.2 mm over the
+bottom, box 6 mm × 3 mm), bands at the strip edges and h, 3h beyond them, against a graded quadratic
+volume solve over three levels. All 34 band Gram entries of the corner solver at 64 lie within the
+reference's own uncertainty; the largest difference is 3.4e-4 of the band's sqrt(G_ii G_jj), and the
+band currents within 2.0e-5. Constant panels at 128 agree with the corner solver to 2e-7. The
+pre-registered verdict is **withheld**: the volume reference did not meet its own pre-registered
+self-checks at 1e-6 (its band currents sum to −1 only within 1.6e-5, and mirror bands differ by
+1.1e-5), so these numbers are a measured agreement on two cases, not a pass.
 
 ## Validation
 
