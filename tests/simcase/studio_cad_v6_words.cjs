@@ -90,3 +90,31 @@ test('a server refusal is worded from its code and params for a version 6 docume
   'Estimated tetrahedron count exceeds the Studio limit.');
  assert.equal(refusalError({ok:false},v5,'Meshing failed.',en).message,'Meshing failed.');
 });
+
+test('a mesher failure on a valid model is worded from its stage and body',()=>{
+ const t=both(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'mesher',stage:'recovery',body:'body3'}},doc),'mesher');
+ assert.equal(t.en,'The mesher could not build body3 (boundary recovery step). Try a different mesh size or curve tolerance; the model is unchanged.');
+ assert.equal(t.ko,'메시 생성기가 body3의 메시를 만들지 못했습니다(경계 복원 단계). 메시 크기나 곡선 허용오차를 바꿔 보세요. 모델은 바뀌지 않았습니다.');
+ assert.match(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'mesher',stage:'insertion'}},doc).en,/^The mesher could not build the volume mesh \(point insertion step\)\./);
+ assert.match(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'mesher',stage:'rounding'}},doc).ko,/\(반올림 단계\)/);
+ // Studio's own defects: no size advice, a request to report
+ for(const stage of ['plc','regions','internal']){
+  const d=both(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'mesher',stage,body:'body3'}},doc),stage);
+  assert.equal(d.en,`body3 could not be meshed because of an internal error (${stage}). Please report it; the model is unchanged.`);
+  assert.doesNotMatch(d.en+d.ko,/size|tolerance|크기|허용오차/);assert.match(d.ko,/알려 주세요/);
+ }
+ assert.match(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'mesher',stage:'plc'}},doc).en,/^The model could not be meshed because of an internal error \(plc\)/);
+ assert.match(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'mesher',stage:'sliver'}},doc).en,/internal error \(sliver\)\. Please report it/,'an unknown stage is reported, not worked around');
+});
+
+test('a mesh of nearly flat tetrahedra and a failed heat balance suggest another tolerance or size',()=>{
+ const sliver=both(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'sliver',body:'body3',min_ratio:3.14e-17}},doc),'sliver');
+ assert.equal(sliver.en,'The volume mesh of body3 has nearly flat tetrahedra (smallest relative volume 3.1e-17), so its solution cannot be trusted. Try a different curve tolerance or mesh size; the model is unchanged.');
+ assert.equal(sliver.ko,'body3의 체적 메시에 거의 납작한 사면체가 있어(가장 작은 상대 부피 3.1e-17) 해석을 믿을 수 없습니다. 곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.');
+ assert.match(K.cadRefusal({code:'CAD_MESH_QUALITY',params:{reason:'sliver'}},doc).en,/^The volume mesh has nearly flat tetrahedra, so/);
+ const balance=both(K.cadRefusal({code:'CAD_HEAT',params:{reason:'balance',error_rel:0.0123}},doc),'balance');
+ assert.equal(balance.en,'The solution failed its heat balance check (error 1.2 %). Try a different curve tolerance or mesh size; the model is unchanged.');
+ assert.equal(balance.ko,'해의 열수지 검사를 통과하지 못했습니다(오차 1.2 %). 곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.');
+ assert.match(K.cadRefusal({code:'CAD_HEAT',params:{reason:'balance',error_rel:3.2e-9}},doc).en,/\(error 3\.2e-7 %\)/,'a value just above the 1e-10 threshold');
+ assert.equal(K.cadRefusal({code:'CAD_HEAT',params:{reason:'timeout'}},doc),null,'another CAD_HEAT reason keeps the server sentence');
+});

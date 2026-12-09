@@ -71,7 +71,7 @@ export function createCadMeshControls(){
 }
 
 // the stage 4 codes and params (cad_document_v6.md section 10), which a version 5 document can meet too
-const V6_CODES=new Set(['CAD_MESH_QUALITY','CAD_CONDITION_INTERFACE','CAD_CONDITION_CONFLICT','CAD_MATERIAL_MISSING']);
+const V6_CODES=new Set(['CAD_MESH_QUALITY','CAD_CONDITION_INTERFACE','CAD_CONDITION_CONFLICT','CAD_MATERIAL_MISSING','CAD_HEAT']);
 /** A refusal reply {code, params, refused} as an Error worded in the page language: from the code and
  * params for a version 6 document or a stage 4 code, else the reply's own sentence. */
 export function refusalError(reply,doc,fallback,word){
