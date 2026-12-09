@@ -6211,9 +6211,9 @@
    "steps": [
     {"op": "check", "geometry": "stacked_a"},
     {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"},
-    {"op": "mesh_fixture", "fixture": "two_boxes", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"}
+    {"op": "mesh_fixture", "fixture": "two_boxes", "code": "CAD_MESH_UNSUPPORTED", "reason": "overlap"}
    ],
-   "expect_text": "Refused before meshing; both bodies are planar with single loops, so bodies is the only reason. The same for two_boxes before its boolean."
+   "expect_text": "Refused before meshing; both bodies are planar with single loops, so bodies is the only reason. two_boxes before its boolean has overlapping bodies, which version 6 refuses first with reason overlap (contract v6 section 8, stage 4 case L3)."
   },
   {
    "id": "M2",

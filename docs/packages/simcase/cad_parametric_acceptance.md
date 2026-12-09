@@ -352,7 +352,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 | ID | Status | Input and operation | Expected |
 |---|---|---|---|
 | M0 | wired | Version 4 plate with cap temperatures, worker --plc | Meshes. Runs on main; stage 3 must keep it. |
-| M1 | wired | Two planar bodies | CAD_MESH_UNSUPPORTED bodies. |
+| M1 | wired | Two planar bodies | CAD_MESH_UNSUPPORTED bodies; two overlapping bodies (two_boxes) overlap, first since version 6 (stage 4 L3). |
 | M2 | wired | Cylinder | CAD_MESH_UNSUPPORTED curved. |
 | M3 | wired | Blind and through rectangular pockets | CAD_MESH_UNSUPPORTED inner_loop. |
 | M4 | wired | Plate on XY, YZ and an offset plane; boolean cut; join | Mesh. |
