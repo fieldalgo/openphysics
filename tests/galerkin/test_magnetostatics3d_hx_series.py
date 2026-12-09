@@ -10,7 +10,8 @@ Records: n = 14 B 7.0e-14, L 1.9e-14 / 2.5e-14, 48 iterations; n = 28 B 4.9e-13,
 its direct reference takes 605 s and 10.2 GB, so it is in the documentation, not in this file).
 (d) two fresh single-thread processes give the same B bytes, iterations, corrections and levels
 (H1 n = 14; the H2 s = 1 check was met too, on its fallback path).
-The H2 criterion (c) that was not met is asserted in test_magnetostatics3d_hx_registered.py.
+The H2 criterion (c) was not met at stage 1 (direct fallback); after the projected iteration and the
+rounding floor it was met, with the other registered meshes, in test_magnetostatics3d_hx_floor.py.
 """
 import json
 import os
