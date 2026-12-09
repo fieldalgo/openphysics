@@ -9,7 +9,12 @@ import pytest
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
-from simcase.studio import app
+from simcase.studio import app, cad_replay
+
+# cad_document_v6.md section 9: a run of a version 1-4 document solves its upgrade, which the worker
+# makes (track A, cad_replay.upgrade). These tests post version 2 and 3 documents.
+needs_upgrade = pytest.mark.skipif(not hasattr(cad_replay, "upgrade"),
+                                   reason="needs: the worker upgrade of version 1-4 documents (track A, v6 section 9)")
 
 URL = "/api/model3d/cad/heat"
 START, END = ("plate/pad/profile/" + side for side in ("start", "end"))
@@ -41,8 +46,11 @@ def test_invalid_conductivity(k):
     assert run({}, k=k)["code"]=="CAD_HEAT_K"
 
 
-def test_unanchored():
-    assert run({})["code"]=="CAD_HEAT_ANCHOR"
+@needs_upgrade
+def test_an_empty_request_is_refused_by_the_document_reader():
+    # v6 section 9: anchors are checked after the replay, so an empty object gets the reader's refusal
+    # (it was CAD_HEAT_ANCHOR before version 6, from a check that read no geometry)
+    assert run({})["code"]==cad_replay.replay({})["code"]
 
 
 def corpus_fixture(name):
@@ -64,15 +72,18 @@ def test_refusal_order_without_a_fixed_temperature(native):
     assert run(dict(cylinder, conditions=[lost]))["code"] == "CAD_UNRESOLVED"
 
 
+@needs_upgrade
 @pytest.mark.parametrize("depth,h", [(5,3), (5,1.5), (8,3), (8,1.5)])
 def test_plate_analytic_field_and_named_rates(native, depth, h):
     result = run(plate(depth), size=h)
     assert result["ok"], result
     record = result["record"]
+    assert record["result"] == "cad-steady-heat-v3"
     v = record["values"]
-    assert v["centre_mm"]==pytest.approx([12,8,depth/2])
-    assert v["centre_k"]==pytest.approx(310,abs=1e-9)
-    assert v["outward_w"]==pytest.approx({START:40/depth,END:-40/depth},abs=1e-9)
+    # v6 section 9: every exposed face with a reference is listed, the insulated sides with 0 W, and
+    # the centre probe of the v1 and v2 records is not a v3 value (the field below gives it)
+    assert {k: x for k, x in v["outward_w"].items() if x} == pytest.approx({START:40/depth,END:-40/depth},abs=1e-9)
+    assert set(v["outward_w"]) == {START, END, *(f"plate/pad/profile/side/edge{i}" for i in range(4))}
     assert abs(v["balance_w"])<1e-9
     field = record["field"]
     z = np.frombuffer(base64.b64decode(field["nodes_m"]),"<f8").reshape(-1,3)[:,2]
@@ -80,20 +91,24 @@ def test_plate_analytic_field_and_named_rates(native, depth, h):
     np.testing.assert_allclose(T,300+20*z/(depth*.001),rtol=0,atol=1e-9)
 
 
+@needs_upgrade
 def test_reverse_temperature_and_change_material_without_changing_mesh(native):
     baseline=run(plate(5))["record"]
     rev=run(plate(5,hot=300,cold=320),k=20)["record"]
     assert baseline["mesh_key"]==rev["mesh_key"] and baseline["run"]!=rev["run"]
-    assert rev["values"]["outward_w"]==pytest.approx({START:-16,END:16},abs=1e-9)
+    assert {k: x for k, x in rev["values"]["outward_w"].items() if x}==pytest.approx({START:-16,END:16},abs=1e-9)
 
 
+@needs_upgrade
 def test_contradictory_adjacent_faces_refused(native):
     doc=plate(5)
     doc["fixed_temperatures"][1]["face"]="plate/pad/profile/side/edge0"
     reply=run(doc)
-    assert not reply["ok"] and "share a node" in reply["refused"]
+    # v6 section 6 names this refusal (it was CAD_HEAT "... share a node" before version 6)
+    assert (reply["code"], reply["params"]["faces"]) == ("CAD_CONDITION_CONFLICT", [START, "plate/pad/profile/side/edge0"])
 
 
+@needs_upgrade
 def test_real_split_preserves_cap_rates_and_blocks_unresolved_temperature(native):
     doc = plate(5)
     doc.update(version=3)
@@ -102,7 +117,7 @@ def test_real_split_preserves_cap_rates_and_blocks_unresolved_temperature(native
     assert reply["ok"], reply
     record = reply["record"]
     assert len(record["field"]["boundary_faces"]) == 7
-    assert record["values"]["outward_w"] == pytest.approx({START: 8, END: -8}, abs=1e-9)
+    assert {k: x for k, x in record["values"]["outward_w"].items() if x} == pytest.approx({START: 8, END: -8}, abs=1e-9)
     children = ["plate/pad/profile/side/halfA", "plate/pad/profile/side/halfB"]
     doc["pending_temperatures"] = [dict(face="plate/pad/profile/side/edge0", kelvin=300,
                                         reason="split", candidates=children)]
@@ -137,7 +152,9 @@ def test_invalid_volumetric_source(source):
     assert response["code"] == "CAD_HEAT_SOURCE"
 
 
+@needs_upgrade
 def test_uniform_generation_refines_quadratic_slab(native):
+    from simcase.studio.heat3d_slice import probe
     doc = plate(5)
     errors = []
     for h in (3, 1.5, 0.75):
@@ -145,11 +162,12 @@ def test_uniform_generation_refines_quadratic_slab(native):
         response = TestClient(app).post(URL, json=payload).json()
         assert response["ok"], response
         record = response["record"]
-        assert record["result"] == "cad-steady-heat-v2"
-        assert record["settings"]["heat_source_density"] == 8e6
+        # v6 section 9: a v3 record; the source is in the upgraded document's body entry
+        assert record["result"] == "cad-steady-heat-v3" and record["settings"] == {"h_mm": h}
+        assert record["document"]["bodies"][0]["heat_source_density"] == 8e6
         v = record["values"]
-        assert v["generated_w"] == pytest.approx(8, abs=1e-9)
-        assert v["outward_w"] == pytest.approx({START: 12, END: -4}, abs=1e-9)
+        assert v["bodies"]["plate"]["generated_w"] == pytest.approx(8, abs=1e-9)
+        assert {k: x for k, x in v["outward_w"].items() if x} == pytest.approx({START: 12, END: -4}, abs=1e-9)
         assert abs(v["balance_w"]) < 1e-9
         field = record["field"]
         xyz = np.frombuffer(base64.b64decode(field["nodes_m"]), "<f8").reshape(-1, 3)
@@ -160,7 +178,8 @@ def test_uniform_generation_refines_quadratic_slab(native):
         volumes = np.linalg.det(xyz[cells[:, 1:]] - xyz[cells[:, :1]]) / 6
         errors.append(np.sqrt(np.average((temp[cells].mean(axis=1)-exact)**2, weights=volumes)))
     assert errors[0] > errors[1] > errors[2]
-    assert abs(v["centre_k"] - 312.5) < 0.1
+    centre = probe(xyz, cells, temp, np.array([0.012, 0.008, 0.0025]))
+    assert abs(centre.value - 312.5) < 0.1
 
 
 def test_a_face_without_a_reference_leaves_no_tag_in_the_record(native):

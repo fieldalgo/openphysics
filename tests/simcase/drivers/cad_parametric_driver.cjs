@@ -3,6 +3,7 @@
 // One step of a CAD stage 3 corpus case for the pytest-run cases (test_studio_cad_parametric_heat.py):
 //   node cad_parametric_driver.cjs <case id> start        prints the case's start document
 //   node cad_parametric_driver.cjs <case id> <step index> reads a document on stdin, prints the next
+//   node cad_parametric_driver.cjs --heat-type <kind>     prints whether the reader knows that kind
 //   node cad_parametric_driver.cjs --heat-record          reads a heat record on stdin, prints
 //                                                         whether Studio's record reader accepts it
 // The step runs exactly as in the Node runner (lib/cad_parametric_apply.cjs); the steps that need the
@@ -12,6 +13,10 @@ const {CORPUS,STATIC,load,begin,step}=require('../lib/cad_parametric_apply.cjs')
 
 (async()=>{
  const [id,at]=process.argv.slice(2);
+ if(id==='--heat-type'){                // whether Studio's record reader knows a result kind
+  const R=await import(STATIC+'workspace-cad-heat-record.mjs');
+  process.stdout.write(JSON.stringify(R.isCadHeatType(at)));return;
+ }
  if(id==='--heat-record'){
   const R=await import(STATIC+'workspace-cad-heat-record.mjs');
   process.stdout.write(JSON.stringify(R.isCadHeatRecord(JSON.parse(require('node:fs').readFileSync(0,'utf8')))));return;

@@ -155,4 +155,7 @@ def test_b4_recompute_from_the_current_unresolved_model_is_refused(monkeypatch):
     saved["version"] = 2
     saved["fixed_temperatures"] = [{"face": prefix + "start", "kelvin": 300}, {"face": prefix + "end", "kelvin": 320}]
     assert expect["saved_runs_from"] == "plate_caps"
-    assert cad_heat.unresolved_refusal(saved) is None and cad_heat._precheck(saved) is None
+    # v6 section 9: the document checks the saved run passes before the replay (_precheck, a check that
+    # read no geometry, is gone: anchors are checked on the PLC, after the replay)
+    assert cad_heat.unresolved_refusal(saved) is None and cad_heat.overlap_refusal(saved) is None
+    assert saved["fixed_temperatures"]
