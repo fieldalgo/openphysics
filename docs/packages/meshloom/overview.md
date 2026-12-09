@@ -374,7 +374,12 @@ names may change before the mesher's public API.
   above the circumcentre's few-ulp error, far below any point refinement places), which
   an earlier insertion at that point did not remove: the point would add an edge about
   10¹² times shorter than the subfacet, and splitting the subfacets on it does not end. So
-  is one whose circumcentre lies on an edge of the subfacet holding it, within the same
+  is one whose circumcentre lies within a tenth of its circumradius of a vertex of the
+  subfacets its insertion would remove: two subfacets on one edge of a facet whose
+  triangulation is not Delaunay can have nearly the same circumcircle, and inserting both
+  circumcentres put two points far closer than the subfacets' size and started a cascade of
+  ever smaller splits between them (a hollow cylinder's cap at h = ½: tetrahedra of 10⁻¹¹ h³).
+  So is one whose circumcentre lies on an edge of the subfacet holding it, within the same
   bound, when the Delaunay cavity cannot be inserted: the minimal cavity would split that
   side of the edge alone and leave a subfacet whose area is a rounding error (flat in
   doubles); splitting both sides needs the point on the edge exactly, which a facet
