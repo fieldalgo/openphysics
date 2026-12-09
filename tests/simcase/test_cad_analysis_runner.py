@@ -497,6 +497,13 @@ def rms_error(record, item):
     return math.sqrt(integral / float(np.sum(jac / 6))) / item["scale_k"]
 
 
+def rate_rel(e, values):
+    """converge's rate_rel: |factor x (sum of the faces' outward rates) - formula| / |formula|, with
+    the item's factor (default 1) applied as outward_rate_w applies it (steps.heat)."""
+    want = evaluate(e["formula"], e["params"])
+    return abs(e.get("factor", 1) * sum(values["outward_w"][face] for face in e["faces"]) - want) / abs(want)
+
+
 def converge(run, step):
     """Heat at each h_mm; each error decreases strictly from level to level when asked, its order on
     the finest pair is at least order_min_finest_pair, and its last value at most finest_max."""
@@ -512,8 +519,7 @@ def converge(run, step):
             if e["error"] == "rms_over_scale":
                 got = rms_error(record, e)
             elif e["error"] == "rate_rel":
-                want = evaluate(e["formula"], e["params"])
-                got = abs(sum(v["outward_w"][face] for face in e["faces"]) - want) / abs(want)
+                got = rate_rel(e, v)
             elif e["error"] == "generated_rel":
                 want = evaluate(e["formula"], e["params"])
                 got = abs(sum(b["generated_w"] for b in v["bodies"].values()) - want) / abs(want)
@@ -716,6 +722,17 @@ def run_case(case_id, balance_log=None):
 def test_case(native, case_id):
     assert CASES[case_id]["runner"] == f"pytest:tests/simcase/{Path(__file__).name}::test_case[{case_id}]"
     run_case(case_id)
+
+
+def test_rate_rel_applies_the_factor():
+    """N1's rate_rel item has factor -1: heat enters the inner wall, so its outward rate is -Q. With
+    the factor the error is that of the magnitude; without it, about 2."""
+    item = next(e for s in CASES["N1"]["steps"] if s["op"] == "converge" for e in s["errors"] if e["error"] == "rate_rel")
+    assert item["factor"] == -1
+    q = evaluate(item["formula"], item["params"])
+    values = {"outward_w": {item["faces"][0]: -q * (1 + 1e-4)}}
+    assert rate_rel(item, values) == pytest.approx(1e-4, rel=1e-6)
+    assert rate_rel({k: v for k, v in item.items() if k != "factor"}, values) == pytest.approx(2 + 1e-4, rel=1e-6)
 
 
 def test_the_quadrature_is_exact_to_degree_5():
