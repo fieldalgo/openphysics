@@ -6,7 +6,7 @@
 // unchanged, or throws a CadDocumentError with a code, a JSON pointer and, where the contract names
 // them, params. The replay, the change record and the history are composed by the caller, as for
 // dimension edits.
-import {allocateIds,reserveIds,validateCadDocument,referenceFeature,CadDocumentError} from './workspace-cad-schema.mjs';
+import {allocateIds,reserveIds,validateCadDocument,referenceFeature,CadDocumentError,CAD_DOCUMENT_VERSION} from './workspace-cad-schema.mjs';
 
 /** ID prefixes of the commands (contract sections 2 and 6 of versions 4 and 5). */
 export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split'});
@@ -167,7 +167,8 @@ export function deleteFeature(doc,id){
  * them. Name and unit are the target's.
  */
 export function rebuildFromBlank(target){
- let doc={format:'openphysics-cad',version:target.version,name:target.name,unit:target.unit,next_id:1,workplanes:[],commands:[],conditions:[]};
+ let doc={format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:target.name,unit:target.unit,next_id:1,workplanes:[],commands:[],
+  materials:[],bodies:[],interfaces:[],conditions:[]};
  let n=doc.next_id;
  // the ID as written, or undefined where next_id gives exactly it
  const suffix=id=>{const m=/(\d+)$/.exec(id),k=m?Number(m[1]):0;return k<Number.MAX_SAFE_INTEGER?k:0;};
@@ -198,6 +199,12 @@ export function rebuildFromBlank(target){
  }
  // workplanes that no sketch lies on are added last
  for(const w of target.workplanes)if(!doc.workplanes.some(x=>x.id===w.id))doc=addWorkplane(doc,w).doc;
+ // the version 6 physics lists are not features: they are carried over as written
+ if(target.materials?.length||target.bodies?.length||target.interfaces?.length){
+  doc=reserveIds(doc,(target.materials??[]).map(m=>m.id));
+  doc=validateCadDocument({...doc,materials:structuredClone(target.materials??[]),bodies:structuredClone(target.bodies??[]),
+   interfaces:structuredClone(target.interfaces??[])});
+ }
  return doc;
 }
 
