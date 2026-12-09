@@ -157,6 +157,18 @@ def spherical_shell(p):
     })
 
 
+def box_with_cavity(p):
+    """A box w x w x w on XY at the origin with a closed cubic cavity c x c x c cut from an explicit plane
+    at z = z0, the cavity's sketch at (x0, y0): the outer box's six faces and the cavity's six walls."""
+    from cad_parametric_oracle import box_faces, rename_sides
+    w, c = Fraction(p["width"]), Fraction(p["cavity"])
+    outer = box_faces(p["prefix"], "XY", 0, 0, w, w, w)
+    plane = {"origin": [0, 0, p["z0"]], "x_axis": [1, 0, 0], "normal": [0, 0, 1]}
+    inner = rename_sides(box_faces(p["cavity_prefix"], plane, p["x0"], p["y0"], c, c, c), p["cavity_prefix"], p["cavity_lines"])
+    return solid(w ** 3 - c ** 3, {**outer, **inner})
+
+
 SHAPES.setdefault("spherical_shell", spherical_shell)
+SHAPES.setdefault("box_with_cavity", box_with_cavity)
 
 __all__ = ["FORMULAS", "evaluate", "measure", "spherical_shell"]
