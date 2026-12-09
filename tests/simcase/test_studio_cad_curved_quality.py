@@ -14,6 +14,7 @@ compiled mesher and a worker that samples curved faces; without them it is skipp
 """
 import copy
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -42,7 +43,9 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+    # the worker as cad_replay finds it: OPENPHYSICS_CAD_WORKER, else openphysics-cad-worker on PATH
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 
 

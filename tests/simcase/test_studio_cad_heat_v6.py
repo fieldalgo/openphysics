@@ -10,6 +10,7 @@ solver's precision."""
 import copy
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -212,8 +213,9 @@ def test_a_version_1_to_4_run_needs_the_worker_upgrade(plc, monkeypatch):
         assert run(v4, conductivity=10)["code"] == "CAD_WORKER"
         return
     # with the upgrade: the worker upgrades the document (the PLC replay stays the hand-built one)
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER"):
-        pytest.skip("the worker's --upgrade needs OPENPHYSICS_CAD_WORKER")
+    # the worker as cad_replay finds it: OPENPHYSICS_CAD_WORKER, else openphysics-cad-worker on PATH
+    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+        pytest.skip("the worker's --upgrade needs the CAD worker (OPENPHYSICS_CAD_WORKER or on PATH)")
     # the run embeds the upgraded version 6 document with the run material
     document = run(v4, conductivity=10)["record"]["document"]
     assert document["version"] == 6 and document["next_id"] == 7
