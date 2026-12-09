@@ -5829,7 +5829,7 @@
      }
     }
    ],
-   "expect_text": "With 0.5 mm on the end cap the cap has at least four times its triangles at 2 mm (sixteen by area), each with a circumradius ≤ 1 mm: a tetrahedron on the face has R ≤ ALPHA·(0.5 + R/2) with ALPHA = 1, so R ≤ 2 × 0.5 mm, and a face's circumcircle lies on its tetrahedron's circumsphere; measures unchanged.",
+   "expect_text": "With 0.5 mm on the end cap the cap has at least four times its triangles at 2 mm (sixteen by area), each with a circumradius ≤ 1 mm: a tetrahedron on the face has R ≤ ALPHA·(0.5 + R/2) with ALPHA = 1, so R ≤ 2 × 0.5 mm, and a face's circumcircle lies on its tetrahedron's circumsphere. The bound rests on meshloom.generate3d's documented rule (a tetrahedron whose circumradius exceeds alpha times the size read at its circumcentre is split) on an unlocked planar face; measures unchanged.",
    "needs": [
     "mesh",
     "local_size"
