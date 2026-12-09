@@ -36,7 +36,7 @@ from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 __all__ = ["Stokes3DResult", "solve_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
-MAX_ITERATIVE_UNKNOWNS = 3_000_000
+MAX_ITERATIVE_UNKNOWNS = 250_000
 _ORDERING = "COLAMD"
 _REFINEMENT_STEPS = 2
 
@@ -238,7 +238,7 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     body_force_density: (3,) N/m^3 or a callable of (n, 3) points.
     element_order: 2 (Taylor-Hood); anything else is refused.
     solver: "direct" (sparse LU, the default) or "minres" (block-preconditioned MINRES, for systems whose direct
-        factor does not fit in memory; up to 3,000,000 unknowns). relative_tolerance: MINRES's stopping tolerance
+        factor does not fit in memory; up to 250,000 unknowns). relative_tolerance: MINRES's stopping tolerance
         (0 < value < 1); the result is accepted when the recomputed residual ||b - K x|| <= 10 relative_tolerance
         ||b||, refused otherwise. Ignored by "direct".
 
