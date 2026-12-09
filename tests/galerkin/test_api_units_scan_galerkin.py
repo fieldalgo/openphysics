@@ -500,6 +500,32 @@ def _stokes_3d():
                                  traction={"x0": (1.0, 0.0, 0.0)}, body_force_density=(0.0, 0.0, 0.0))
 
 
+def _magnetic_force():
+    import numpy as np
+    from galerkin.mesh import disk_mesh
+    from galerkin.magnetostatics import magnetic_force, solve_magnetostatics
+    mesh = disk_mesh([1e-3, 4e-3], [2, 4], 16, ["magnet", "air"])
+    result = solve_magnetostatics(mesh, relative_permeability={"air": 1.0},
+                                  permanent_magnet={"magnet": (np.array([1.0, 0.0]), 1.05)},
+                                  prescribed_magnetic_vector_potential={"outer": 0.0})
+    return magnetic_force, dict(result=result, body="magnet", thickness=1e-3, moment_origin=[0.0, 0.0])
+
+
+def _magnetic_force_method():
+    _, kwargs = _magnetic_force()
+    return kwargs.pop("result").magnetic_force, kwargs
+
+
+def _axisymmetric_magnetic_force_method():
+    from galerkin.magnetostatics import solve_magnetostatics
+    from magnetostatics_meshes import half_disk
+    mesh = half_disk([1e-3, 4e-3], [2, 4], 16, ["magnet", "air"])
+    result = solve_magnetostatics(mesh, relative_permeability={"air": 1.0},
+                                  permanent_magnet={"magnet": ((0.0, 1.0), 1.05)}, coordinate_system="axisymmetric",
+                                  prescribed_magnetic_vector_potential={"outer": 0.0})
+    return result.magnetic_force, dict(body="magnet", thickness=1e-3, moment_origin=[0.0, 0.0])
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -719,6 +745,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 3D Stokes (2026-12-07)
                 "galerkin.stokes3d:solve_stokes_3d": _stokes_3d,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
+                "galerkin.magnetostatics:magnetic_force": _magnetic_force,
+                "galerkin.magnetostatics:MagnetostaticsResult.magnetic_force": _magnetic_force_method,
+                "galerkin.magnetostatics:AxisymmetricMagnetostaticsResult.magnetic_force": _axisymmetric_magnetic_force_method,
                 "galerkin.magnetostatics:FrohlichBH": _frohlich,
                 "galerkin.magnetostatics:BHCurve": _bh_curve,
                 "galerkin.magnetostatics:MagnetostaticsConvergenceError": _magnetostatics_convergence_error,
