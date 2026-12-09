@@ -54,7 +54,7 @@ from ._checks import pair, refuse_text
 __all__ = ["SphereMagnet", "MagnetFields", "FluxWallSphere", "TwoSpheres", "SphereAboveIron", "UniformFieldTorque",
            "CuboidMagnet", "TwoCuboids", "sphere", "sphere_energy", "sphere_in_flux_wall", "two_spheres",
            "two_spheres_fields", "sphere_above_iron", "sphere_in_uniform_field", "cuboid", "two_cuboids",
-           "two_cuboids_fields"]
+           "two_cuboids_fields", "CylinderMagnet", "cylinder"]
 
 
 @dataclass
@@ -1113,3 +1113,139 @@ def _coenergy_two_cuboids(*, box_size, position, remanent_flux_density):
     """W' = -U, the interaction co-energy of two blocks: the force on block 2 is its gradient in block 2's position."""
     _, lo, hi, m = _two_blocks(box_size, position, remanent_flux_density, 1.0)
     return -_block_interaction(lo[0], hi[0], m[0], lo[1], hi[1], m[1])[0]
+
+
+# ---- axially magnetized cylinder -------------------------------------------------------------------------------------
+#
+# A cylinder of radius a and half-length b on the z axis, centred at the origin, with uniform axial magnetization
+# M = B_r/mu0 (mu_rec = 1), carries the surface current M on its side (equivalently the face charges +-M on its end
+# discs). Integrating the loop field over the side gives (N. Derby and S. Olbert, Am. J. Phys. 78, 229 (2010)), with
+# z(+-) = z +- b, q(+-) = sqrt(z(+-)^2 + (a + rho)^2), kc(+-) = sqrt(z(+-)^2 + (a - rho)^2)/q(+-),
+# alpha(+-) = a/q(+-), beta(+-) = z(+-)/q(+-), gamma = (a - rho)/(a + rho):
+#   B_rho = (B_r/pi) [alpha(+) C(kc(+), 1, 1, -1) - alpha(-) C(kc(-), 1, 1, -1)],
+#   B_z = (B_r/pi) a/(a + rho) [beta(+) C(kc(+), gamma^2, 1, gamma) - beta(-) C(kc(-), gamma^2, 1, gamma)],
+# where C(kc, p, c, s) = int_0^{pi/2} (c cos^2 t + s sin^2 t)/((cos^2 t + p sin^2 t) sqrt(cos^2 t + kc^2 sin^2 t)) dt
+# is Bulirsch's generalized complete elliptic integral (R. Bulirsch, Numer. Math. 13, 305 (1969)), evaluated by his
+# iteration, which has no cancellation near the axis (C(kc, 1, 1, -1) ~ -pi (1 - kc^2)/16 as kc -> 1). On the axis
+# (kc = 1, gamma = 1) B_rho = 0 and B_z = (B_r/2) [z(+)/sqrt(z(+)^2 + a^2) - z(-)/sqrt(z(-)^2 + a^2)]. Inside the
+# magnet H = B/mu0 - M.
+
+_CYLINDER_DPS = 32      # working precision (mpmath digits), fixed by the precision diagnostic (double: 3.4e-13 off)
+
+
+def _cel(kc, p, c, s, sqrt, tol):
+    """Bulirsch's C(kc, p, c, s), kc != 0; ``sqrt`` and ``tol`` from the working arithmetic."""
+    k = abs(kc)
+    em = 1
+    if p > 0:
+        pp = sqrt(p)
+        ss = s / pp
+        cc = c
+    else:
+        f = kc * kc
+        q = 1 - f
+        g = 1 - p
+        f = f - p
+        q = q * (s - c * p)
+        pp = sqrt(f / g)
+        cc = (c - s) / g
+        ss = -q / (g * g * pp) + cc * pp
+    f = cc
+    cc = cc + ss / pp
+    g = k / pp
+    ss = 2 * (ss + f * g)
+    pp = g + pp
+    g = em
+    em = k + em
+    kk = k
+    while abs(g - k) > g * tol:
+        k = 2 * sqrt(kk)
+        kk = k * em
+        f = cc
+        cc = cc + ss / pp
+        g = kk / pp
+        ss = 2 * (ss + f * g)
+        pp = g + pp
+        g = em
+        em = k + em
+    return (ss + cc * em) / (em * (em + pp))          # times pi/2
+
+
+def _cylinder_rz(rho, z, a, b, br, sqrt, pi, tol):
+    """(B_rho, B_z) at (rho, z) of the cylinder (radius a, half-length b, remanence br along +z)."""
+    gamma = (a - rho) / (a + rho)
+    sr = sz = 0
+    for zz, sign in ((z + b, 1), (z - b, -1)):
+        q = sqrt(zz * zz + (a + rho) ** 2)
+        kc = sqrt(zz * zz + (a - rho) ** 2) / q
+        sr += sign * a / q * _cel(kc, 1, 1, -1, sqrt, tol)
+        sz += sign * zz / q * _cel(kc, gamma * gamma, 1, gamma, sqrt, tol)
+    return br / 2 * sr, br / 2 * a / (a + rho) * sz        # (B_r/pi) (pi/2) C
+
+
+def _cylinder_b(x, a, b, br, dps):
+    """B (N, 3) of the cylinder at points x relative to its centre; dps None = double, else mpmath digits."""
+    out = np.zeros((len(x), 3))
+    if dps is None:
+        for n, (px, py, pz) in enumerate(x):
+            rho = math.hypot(px, py)
+            b_rho, b_z = _cylinder_rz(rho, pz, a, b, br, math.sqrt, math.pi, 1e-8)
+            out[n] = (b_rho * px / rho if rho > 0 else 0.0, b_rho * py / rho if rho > 0 else 0.0, b_z)
+        return out
+    global _M
+    _M = _M or _mpmath()
+    with _M.workdps(dps):
+        tol = _M.mpf(10) ** (-(dps // 2 + 2))
+        am, bm, brm = _M.mpf(float(a)), _M.mpf(float(b)), _M.mpf(float(br))
+        for n, point in enumerate(x):
+            px, py, pz = (_M.mpf(float(v)) for v in point)
+            rho = _M.sqrt(px * px + py * py)
+            b_rho, b_z = _cylinder_rz(rho, pz, am, bm, brm, _M.sqrt, _M.pi, tol)
+            out[n] = (float(b_rho * px / rho) if rho > 0 else 0.0, float(b_rho * py / rho) if rho > 0 else 0.0,
+                      float(b_z))
+    return out
+
+
+@dataclass
+class CylinderMagnet:
+    magnetic_flux_density: np.ndarray       # (N, 3) T
+    magnetic_field: np.ndarray              # (N, 3) A/m
+    magnetic_moment: np.ndarray             # (3,) A m^2, M V
+
+
+def cylinder(points, *, radius, length, position, remanent_flux_density,
+             recoil_relative_permeability=1.0) -> CylinderMagnet:
+    """Fields of a uniformly (rigidly) magnetized cylinder with its axis along z, centre ``position``, magnetized
+    along its axis (``remanent_flux_density`` = (0, 0, B_r)); ``length`` is the full length along the axis."""
+    refuse_text(points=points, radius=radius, length=length, position=position,
+                remanent_flux_density=remanent_flux_density,
+                recoil_relative_permeability=recoil_relative_permeability)
+    _rigid_cylinder(recoil_relative_permeability)
+    a = _real(radius, "radius", positive=True)
+    b = _real(length, "length", positive=True) / 2
+    c = _vector(position, "position")
+    br = _vector(remanent_flux_density, "remanent_flux_density")
+    if br[0] != 0.0 or br[1] != 0.0:
+        raise ValueError("remanent_flux_density must be along the cylinder's axis (z): transverse magnetization is "
+                         "out of scope")
+    x = _points(points) - c
+    tol = 1e-12 * max(2 * a, 2 * b)
+    rho = np.hypot(x[:, 0], x[:, 1])
+    side = (np.abs(rho - a) <= tol) & (np.abs(x[:, 2]) <= b + tol)
+    ends = (np.abs(np.abs(x[:, 2]) - b) <= tol) & (rho <= a + tol)
+    if np.any(side | ends):
+        raise ValueError("points must not lie on the surface of the cylinder (the field jumps there or diverges at an "
+                         "edge): keep them more than 1e-12 of the longest dimension away")
+    bfield = _cylinder_b(x, a, b, float(br[2]), _CYLINDER_DPS)
+    m = br / MU0
+    h = bfield / MU0
+    inside = (rho < a) & (np.abs(x[:, 2]) < b)
+    h[inside] -= m
+    return CylinderMagnet(bfield, h, m * math.pi * a * a * 2 * b)
+
+
+def _rigid_cylinder(value):
+    mu = _real(value, "recoil_relative_permeability", positive=True)
+    if mu != 1.0:
+        raise ValueError("recoil_relative_permeability must be 1 for a cylinder: with mu_rec != 1 the magnetization is "
+                         "not uniform and has no closed form")
