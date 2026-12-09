@@ -27,7 +27,8 @@ DROP_TOLERANCE = 1e-4
 FILL_FACTOR = 10
 MAX_ITERATIONS = 5000
 
-#: the last solve's iteration count, true relative residual and MINRES info (read by tests)
+#: the last solve's iteration count, the count of each MINRES call, the (nnz S, nnz L) of each distinct
+#: velocity-block factor, the true relative residual and MINRES info (read by tests)
 LAST = {}
 #: test hooks for the registered injection checks: an identity preconditioner, a pressure-block scale
 INJECT = {"identity": False, "pressure_scale": 1.0}
@@ -42,6 +43,7 @@ class _SymmetricILU:
         if not np.array_equal(factor.perm_r, factor.perm_c):
             raise ValueError("the incomplete factor of the velocity block has different row and column orderings")
         self.order = np.argsort(factor.perm_c)
+        self.fill = (int(matrix.nnz), int(factor.L.nnz))
         self.lower = sp.csr_matrix(factor.L)
         self.upper_t = sp.csr_matrix(factor.L.T)
         self.diagonal = np.asarray(factor.U.diagonal())
@@ -103,13 +105,16 @@ def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_toler
     # or MAX_ITERATIONS iterations are spent in total.
     scale = max(np.linalg.norm(rhs), np.finfo(float).tiny)
     target = 10*relative_tolerance
-    x, rtol, info = None, relative_tolerance, 0
+    x, rtol, info, calls = None, relative_tolerance, 0, []
+    fill = [factor.fill for factor in factors.values()]
     while True:
+        start = count[0]
         x, info = minres(system, rhs, x0=x, rtol=rtol, maxiter=max(MAX_ITERATIONS - count[0], 1),
                          M=preconditioner, callback=tick)
+        calls.append(count[0] - start)
         residual = float(np.linalg.norm(rhs - system @ x)/scale)
         if residual <= target or count[0] >= MAX_ITERATIONS or not np.all(np.isfinite(x)):
             LAST.clear()
-            LAST.update(iterations=count[0], residual=residual, info=info)
+            LAST.update(iterations=count[0], calls=calls, factors=fill, residual=residual, info=info)
             return x, count[0], residual, info
         rtol = max(rtol*target/residual/10, np.finfo(float).eps)
