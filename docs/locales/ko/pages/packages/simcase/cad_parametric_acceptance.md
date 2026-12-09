@@ -330,9 +330,9 @@ Studio나 worker 코드는 실행하지 않으며, 등록만 되고 실행되지
 | ID | 상태 | 입력과 작업 | 기대 결과 |
 |---|---|---|---|
 | M0 | 연결됨 | 끝면 온도가 있는 버전 4 판, 작업자 --plc | 메시 생성됨. main에서 실행되며 3단계도 유지해야 합니다. |
-| M1 | 연결됨 | 평면 몸체 두 개 | CAD_MESH_UNSUPPORTED bodies. 겹치는 두 몸체(two_boxes)는 버전 6부터 overlap이 먼저(4단계 L3). |
+| M1 | 연결됨 | 평면 몸체 두 개 | 버전 6부터(4단계 A5, L3) 두 영역으로 메시됨: 면마다 facet 넓이의 합이 정확한 넓이, 바디마다 facet이 감싸는 부피가 정확한 부피. 겹치는 두 몸체(two_boxes)는 overlap. |
 | M2 | 연결됨 | 원기둥 | CAD_MESH_UNSUPPORTED curved. |
-| M3 | 연결됨 | 막힌 직사각형 포켓과 관통 포켓 | CAD_MESH_UNSUPPORTED inner_loop. |
+| M3 | 연결됨 | 막힌 직사각형 포켓과 관통 포켓 | 버전 6부터(4단계 A2) 메시됨: 포켓 윤곽이 있는 면은 구멍 하나가 있는 facet 하나. 정확한 면 넓이와 부피는 M1과 같이 확인. |
 | M4 | 연결됨 | XY, YZ, 띄운 평면 위 판, 불리언 빼기, 결합 | 메시 생성됨. |
 | M5 | 연결됨 (pytest) | 원기둥: 메시, 열 해석, 이어서 편집과 저장 | 두 경로 모두 같은 코드. 모델은 계속 편집 가능. |
 | M6 | 연결됨 | 둥근 관통 구멍, 보스, 곡면이 있는 몸체 둘 | curved, curved, bodies, bodies. bodies, curved, inner_loop 중 첫 번째(**Q4**). |

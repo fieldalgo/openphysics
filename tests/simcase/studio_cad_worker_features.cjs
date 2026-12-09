@@ -143,18 +143,21 @@ test('booleans consume their tools and move their faces to the target body',{ski
 
 test('section 10: the meshing class is refused with the first reason, after unresolved conditions',{skip},()=>{
  const reason=d=>{const r=replay(d,true);refused(r,'CAD_MESH_UNSUPPORTED');return r.params.reason;};
- assert.equal(reason(fixture('stacked')),'bodies');
  assert.equal(reason(fixture('cylinder')),'curved');
  assert.equal(reason(fixture('plate_hole')),'curved');
- assert.equal(reason(fixture('pocket')),'inner_loop');
  assert.equal(reason(fixture('sector_on_cap')),'bodies');
- for(const name of ['plate','boolean_cut','joined']){
+ // Version 6 meshes several bodies and faces with holes (contract v6 section 8, stage 4 cases A2,
+ // A5): stacked (two bodies apart) and pocket (faces with a hole) mesh like the single-loop models.
+ for(const name of ['plate','boolean_cut','joined','stacked','pocket']){
   const r=replay(fixture(name),true);assert.equal(r.ok,true,`${name}: ${r.refused}`);
-  // A face without a reference meshes under an internal tag that is never a reference.
-  const table=r.bodies[0].face_table;
-  assert.equal(r.plc.tags.length,table.length,name);
-  table.forEach((f,n)=>assert.equal(r.plc.tags[n],f.reference??`?${r.bodies[0].id}/${n}`,name));
+  assert.equal(r.plc.version,2,name);
+  // Each face is one facet (no body touches another here), tagged with its reference; a face
+  // without a reference meshes under an internal tag that is never a reference.
+  const tags=r.bodies.flatMap(b=>b.face_table.map((f,n)=>f.reference??`?${b.id}/${n}`));
+  assert.deepEqual([...r.plc.tags].sort(),tags.sort(),name);
+  assert.equal(r.plc.regions.length,r.bodies.length,name);
  }
+ assert.equal(replay(fixture('pocket'),true).plc.facets.filter(f=>f.length===2).length,1,'pocket: one face with a hole');
 });
 
 test('a condition that names faces still needs a solid; one with unresolved items only does not',{skip},()=>{

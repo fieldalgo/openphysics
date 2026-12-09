@@ -6206,14 +6206,14 @@
    "criteria": [8],
    "status": "wired",
    "needs_worker": true,
-   "title": "Two bodies are not meshed: reason bodies",
+   "title": "Two bodies that do not touch mesh as two regions",
    "start": "stacked",
    "steps": [
     {"op": "check", "geometry": "stacked_a"},
-    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"},
+    {"op": "mesh", "plc": "stacked_a"},
     {"op": "mesh_fixture", "fixture": "two_boxes", "code": "CAD_MESH_UNSUPPORTED", "reason": "overlap"}
    ],
-   "expect_text": "Refused before meshing; both bodies are planar with single loops, so bodies is the only reason. two_boxes before its boolean has overlapping bodies, which version 6 refuses first with reason overlap (contract v6 section 8, stage 4 case L3)."
+   "expect_text": "Version 6 meshes several bodies (contract v6 section 8, stage 4 cases A5 and L3): the PLC's facets of each face add up to its exact area and each body's facets enclose its exact volume. two_boxes before its boolean has overlapping bodies, which version 6 refuses first with reason overlap (contract v6 section 8, stage 4 case L3)."
   },
   {
    "id": "M2",
@@ -6232,16 +6232,16 @@
    "criteria": [8],
    "status": "wired",
    "needs_worker": true,
-   "title": "A face with a hole is not meshed: reason inner_loop",
+   "title": "A face with a hole meshes as one facet with two loops",
    "start": "pocket",
    "steps": [
     {"op": "check", "geometry": "pocket_a"},
-    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "inner_loop"},
+    {"op": "mesh", "plc": "pocket_a"},
     {"op": "edit_feature", "feature": "extrude6", "set": {"depth": 10}},
     {"op": "check", "geometry": "pocket_through"},
-    {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "inner_loop"}
+    {"op": "mesh", "plc": "pocket_through"}
    ],
-   "expect_text": "All faces are planar, so inner_loop is the only reason."
+   "expect_text": "Version 6 meshes faces with holes (contract v6 section 8, stage 4 case A2): the face with the pocket's outline is one facet whose hole subtracts, so its facets add up to its exact area, and the body's facets enclose its exact volume, for the blind and the through pocket."
   },
   {
    "id": "M4",
@@ -6286,7 +6286,7 @@
     {"op": "check", "geometry": "hole_a"},
     {"op": "mesh", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"},
     {"op": "mesh_fixture", "fixture": "boss_join", "code": "CAD_MESH_UNSUPPORTED", "reason": "curved"},
-    {"op": "mesh_fixture", "fixture": "stacked", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"},
+    {"op": "mesh_fixture", "fixture": "stacked", "plc": "stacked_a"},
     {"op": "mesh_fixture", "fixture": "sector_on_cap", "code": "CAD_MESH_UNSUPPORTED", "reason": "bodies"}
    ],
    "expect_text": "A round through hole is curved and has inner loops: curved. Two bodies with curved faces: bodies (Q4)."
