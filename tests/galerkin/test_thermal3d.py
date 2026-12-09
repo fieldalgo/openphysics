@@ -167,7 +167,9 @@ def test_a_balance_refusal_carries_the_balance_that_failed(monkeypatch):
     """A solve refused at the heat balance gives the normalized balance as ``balance_error`` on the
     ValueError: |sum of the nodal rates| / the sum of their magnitudes. The slab of M4 with a source
     has only prescribed temperatures, so the solve is attempted once; its accepted balance, recomputed
-    from the result's rates, is the value a tighter gate refuses with."""
+    from the result's rates, is the value a gate that refuses every balance reports. The accepted
+    balance is rounding: some platforms give exactly 0, so the refusal is forced by a gate below any
+    balance rather than by half the measured one."""
     import galerkin.thermal3d as thermal3d
     z = (0.0, 0.2, 0.3, 0.6)
     k = {"substrate": 1.0, "die": 0.01, "mold": 0.5}
@@ -177,9 +179,9 @@ def test_a_balance_refusal_carries_the_balance_that_failed(monkeypatch):
     result = solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=bc, heat_source_density=q)
     rates = (result.generated_heat_rate, result.reaction_heat_rate)
     balance = abs(sum(float(r.sum()) for r in rates)) / sum(float(np.abs(r).sum()) for r in rates)
-    assert 0 < balance <= 1e-10
+    assert 0 <= balance <= 1e-10
     assert balance == pytest.approx(result.relative_conservation_residual, rel=1e-12)
-    monkeypatch.setattr(thermal3d, "_BALANCE_TOLERANCE", balance / 2)
+    monkeypatch.setattr(thermal3d, "_BALANCE_TOLERANCE", -np.inf)
     with pytest.raises(ValueError, match="heat balance tolerance") as refused:
         solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=bc, heat_source_density=q)
     assert type(refused.value) is ValueError
