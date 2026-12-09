@@ -167,3 +167,28 @@ def test_b_two_fresh_single_thread_processes_agree_bitwise():
         runs.append(json.loads(out.stdout.strip().splitlines()[-1]))
     print("DETERMINISM", json.dumps(runs))
     assert runs[0] == runs[1]
+
+
+def _live_conductivity(monkeypatch, keywords):
+    """Make the conductivity read as live and hand the live entry's NumPy solve straight back."""
+    marker = keywords["thermal_conductivity"]
+    monkeypatch.setattr(thermal3d, "_live_leaves", lambda value: ["live"] if value is marker else [])
+    monkeypatch.setattr(thermal3d, "_solve_live", lambda mesh, *, solve, **data: solve(mesh, **data))
+
+
+@pytest.mark.parametrize("value", ["diagonal", "amg"])
+def test_the_live_dispatch_passes_the_keyword_on(monkeypatch, value):
+    # JAX or PyTorch data reach the NumPy solve through galerkin._thermal3d_live; the keyword goes with them
+    mesh, keywords, _ = problem(N + 1)
+    _live_conductivity(monkeypatch, keywords)
+    seen = {}
+    monkeypatch.setattr(thermal3d, "_solve_steady_heat_3d", lambda mesh, **inputs: seen.update(inputs) or "solved")
+    assert solve_steady_heat_3d(mesh, preconditioner=value, **keywords) == "solved"
+    assert seen["preconditioner"] == value and seen["iterate"] is True
+
+
+def test_the_live_dispatch_validates_the_keyword(monkeypatch):
+    mesh, keywords, _ = problem(N + 1)
+    _live_conductivity(monkeypatch, keywords)
+    with pytest.raises(ValueError, match='"diagonal" or "amg"'):
+        solve_steady_heat_3d(mesh, preconditioner="jacobi", **keywords)
