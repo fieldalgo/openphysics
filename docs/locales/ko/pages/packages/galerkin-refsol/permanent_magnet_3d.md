@@ -35,6 +35,7 @@
 | `cuboid` | 축 정렬 직육면체: `box_size`(전체 변 a, b, c), `position`(중심), B_r, mu_rec = 1 | `CuboidMagnet`: `magnetic_flux_density`, `magnetic_field`, `magnetic_moment`(M V) |
 | `two_cuboids` | 직육면체 둘: `box_size`, `position`, `remanent_flux_density`(2, 3), mu_rec = 1 | `TwoCuboids`: 각 직육면체의 `force`, 각 직육면체 중심 기준 `torque`, `magnetic_moment` |
 | `two_cuboids_fields` | 같은 직육면체 | `MagnetFields`: B와 H 중첩 |
+| `cylinder` | z축 위 원통: `radius`, `length`(전체 길이), `position`(중심), 축 방향 B_r, mu_rec = 1 | `CylinderMagnet`: `magnetic_flux_density`, `magnetic_field`, `magnetic_moment`(M V) |
 
 ## 해
 
@@ -89,6 +90,20 @@
   - 닿거나 겹치는 직육면체
   - 표면에서 가장 긴 변의 1e-12 안에 있는 점
 
+## 원통
+
+반지름 a, 길이 2h인 z축 위 원통이 축 방향으로 균일하게 자화되면(M = B_r/mu0, mu_rec = 1) 옆면에 면전류 M이 흐릅니다. 옆면에서 고리 장을 적분하면 다음과 같습니다(N. Derby, S. Olbert, Am. J. Phys. 78, 229 (2010)). 여기서 `z± = z ± h`, `q± = sqrt(z±² + (a + rho)²)`, `kc± = sqrt(z±² + (a − rho)²)/q±`, `gamma = (a − rho)/(a + rho)`입니다.
+
+- `B_rho = (B_r/pi) [a/q+ C(kc+, 1, 1, −1) − a/q− C(kc−, 1, 1, −1)]`
+- `B_z = (B_r/pi) a/(a + rho) [z+/q+ C(kc+, gamma², 1, gamma) − z−/q− C(kc−, gamma², 1, gamma)]`
+
+C는 Bulirsch의 일반화 완전 타원 적분이고, 축 근처에서 상쇄가 없는 그의 반복법으로 계산합니다. 자석 안에서는 H = B/mu0 − M입니다. 별도 진단 점 집합에서 배정밀도 결과가 50자리 값과 최대 3.4e-13 달랐으므로 mpmath 32자리로 계산합니다(그 점들에서 50자리와 같음).
+
+거부:
+- mu_rec ≠ 1
+- 축 방향이 아닌 잔류 자속 밀도(가로 자화는 범위 밖)
+- 표면이나 모서리 원에서 가장 긴 치수의 1e-12 안에 있는 점
+
 ## 자기 검사
 
 `tests/refsol/test_permanent_magnet_3d.py`는 위의 모든 식을 mpmath(50자리)로 다시 씁니다. 기준은 결과 전에 정했고, 표의 값은 측정값입니다.
@@ -136,10 +151,31 @@
 
 K6는 첫 실행에서 통과했습니다.
 
+### 원통 검사
+
+`tests/refsol/test_permanent_magnet_3d_cylinder.py`의 문턱은 결과 전에 정했고, 점 집합은 해시로 고정했습니다.
+- 원통 셋: a = 5 mm, h = 1, 5, 20 mm
+- 점: 바깥과 안쪽 점, 축, 작은 rho(1e-3–1e-12 a), 모서리 원에서 1e-2–1e-6 L 떨어진 점
+
+게이트 전에 일부러 넣은 오류 셋은 각각 축 또는 작은 rho 검사를 깼습니다(gamma 항 부호, 앞 계수 × 1.001, K/E 비중 변경).
+
+| 검사 | 측정 | 문턱 |
+|---|---|---|
+| M1: 축 대 `B_z = (B_r/2)[(z + h)/sqrt((z + h)² + a²) − (z − h)/sqrt((z − h)² + a²)]`; B_x, B_y; H_z | 9.5e-17; 0.0; 1.5e-15 | 1e-13 |
+| M2: rho ≤ 1e-3 a에서 축 급수(B_z는 rho², B_rho는 rho³까지) | B_z 5.7e-13, B_rho 1.9e-12: 미달(보고) | 1e-13, 1e-12 |
+| M4: 바깥·안쪽 점의 div B, curl H; 면 점에서 B.n 연속 | 7.2e-29, 1.6e-28; 2.1e-29 | 1e-12 |
+| M4: 면 점에서 H × n 연속 | 36.2: 미달(보고) | 1e-12 |
+| M5: 10, 20, 40 L에서 원거리 장 대 쌍극자 | 차수 2.0000–2.0001(길이/지름 √3/2 보고: 4.00) | ≥ 1.9 |
+| M6: 시험 자체의 50자리 Carlson 적분 전사, 모든 점 집합(1e-6 L까지의 모서리 점: 1.5e-16) | 4.6e-15 | 1e-13 |
+
+미달 둘은 등록한 그대로 둡니다.
+- M2는 rho = 1e-3 a에서만 미달입니다. 그곳에서는 검사가 버린 급수 첫 항이 같은 크기(5.0e-13)이고, rho ≤ 1e-4 a에서는 차가 약 1e-16입니다.
+- H × n 미달은 시험에서 생겼습니다. 배정밀도로 만든 옆면 점은 면에서 약 7e-21 m 떨어져 있는데, 두 쪽을 1e-32 m 간격으로 계산했습니다. 50자리로 옆면 바로 위에서 계산한 B_z의 점프는 10자리까지 B_r입니다.
+
 ## 한계
 
 - 비선형 B-H와 비균일 자화는 범위 밖입니다.
-- 원통 자석, 회전된 직육면체, mu_rec ≠ 1인 직육면체는 범위 밖입니다.
+- 회전된 직육면체, mu_rec ≠ 1인 직육면체, 가로로 자화된 원통, 원통 사이 힘은 범위 밖입니다.
 - 두 구와 평면 위 경우는 mu_rec = 1이어야 합니다.
 - 상자 벽 영향은 구형 벽으로 한 추정이며 보고만 합니다.
 - 다른 브랜치의 2D 자석 기준(`refsol.magnetostatics_magnets`)과 구 공식이 겹칩니다. 둘이 모두 들어오면 겹치는 닫힌 꼴을 대조하는 시험을 더합니다.
