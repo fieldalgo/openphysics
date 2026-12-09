@@ -111,19 +111,18 @@ def normalized_edges(breaks, unit, w):
     return np.concatenate(([0.0], breaks / unit, [w]))
 
 
-def constant(polygons, *, width, height, ground_breaks, panels_per_edge, ground_modes, interpolation_degree):
-    """Bands of ``laplace_boundary.solve_grounded_rectangle_edges`` (constant panels)."""
+def constant(edges_result, raw, breaks, *, width, ground_modes):
+    """Bands of a finished ``laplace_boundary`` constant-panel solve (its panel currents in ``raw``).
+
+    ``laplace_boundary.solve_grounded_rectangle_ground_bands`` runs the solve and passes
+    the edges result, its panel arrays and the validated ``breaks`` (m).
+    """
     from . import laplace_boundary as boundary
-    width_m, height_m = kernel.positive(width, 'width'), kernel.positive(height, 'height')
-    breaks = breaks_m(ground_breaks, width_m)
-    whole, raw = boundary._rectangle_result(polygons, width=width, height=height, panels_per_edge=panels_per_edge,
-                                            ground_modes=ground_modes, interpolation_degree=interpolation_degree)
+    whole = edges_result.whole
     n = len(whole.capacitance_per_permittivity)
-    edges_result = boundary.RectangleBoundaryEdgesResult(whole, *kernel.edge_currents(
-        raw['current'], raw['a'], raw['b'], raw['owners'], raw['count'], raw['unit'],
-        whole.current_gram[:n], whole.current_integrals[:n]))
     unit = raw['unit']
-    w, h = width_m / unit, height_m / unit
+    w = width / unit
+    h = raw['height'] / unit
     edges = normalized_edges(breaks, unit, w)
     modes = int(ground_modes)
     # The bottom's density for the panel currents, as ``ground_part`` sums it: the whole bottom
@@ -134,8 +133,8 @@ def constant(polygons, *, width, height, ground_breaks, panels_per_edge, ground_
     coarse_grams, _ = band_values(coarse, edges, w, unit)
     refinement = scaled_difference(coarse_grams, grams)
     partition = check(grams, integrals, whole.current_gram[n], whole.current_integrals[n], refinement)
-    return boundary.RectangleBoundaryGroundBandsResult(edges_result, edges[:-1] * unit, edges[1:] * unit, grams, integrals,
-                                              partition, refinement)
+    return boundary.RectangleBoundaryGroundBandsResult(edges_result, edges[:-1] * unit, edges[1:] * unit, grams,
+                                                       integrals, partition, refinement)
 
 
 def _coefficients(a, b, current, w, h, modes, order):

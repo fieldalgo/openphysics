@@ -363,10 +363,16 @@ def solve_grounded_rectangle_ground_bands(polygons, *, width, height, ground_bre
     symmetric and positive semidefinite (1e-10 of the trace). Failure raises ValueError.
     Return :class:`RectangleBoundaryGroundBandsResult`.
     """
-    from ._laplace_ground_bands import constant
-    return constant(polygons, width=width, height=height, ground_breaks=ground_breaks,
-                    panels_per_edge=panels_per_edge, ground_modes=ground_modes,
-                    interpolation_degree=interpolation_degree)
+    from ._laplace_ground_bands import breaks_m, constant
+    breaks = breaks_m(ground_breaks, _positive(width, "width"))
+    whole, raw = _rectangle_result(polygons, width=width, height=height, panels_per_edge=panels_per_edge,
+                                   ground_modes=ground_modes, interpolation_degree=interpolation_degree)
+    n = len(whole.capacitance_per_permittivity)
+    edges = RectangleBoundaryEdgesResult(whole, *kernel.edge_currents(
+        raw['current'], raw['a'], raw['b'], raw['owners'], raw['count'], raw['unit'],
+        whole.current_gram[:n], whole.current_integrals[:n]))
+    return constant(edges, dict(raw, height=_positive(height, "height")), breaks,
+                    width=_positive(width, "width"), ground_modes=ground_modes)
 
 
 def solve_grounded_corner_rectangle_ground_bands(polygons, *, width, height, ground_breaks, panels_per_edge=64,
