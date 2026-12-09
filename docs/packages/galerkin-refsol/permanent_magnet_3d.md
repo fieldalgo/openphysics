@@ -29,6 +29,7 @@ The first argument, where there is one, is `points` (N, 3). Every other argument
 | `cuboid` | an axis-aligned block: `box_size` (full edges a, b, c), `position` (centre), B_r; mu_rec = 1 | `CuboidMagnet`: `magnetic_flux_density`, `magnetic_field`, `magnetic_moment` (M V) |
 | `two_cuboids` | two blocks: `box_size`, `position`, `remanent_flux_density` (2, 3); mu_rec = 1 | `TwoCuboids`: `force` on each block, `torque` on each block about its centre, `magnetic_moment` |
 | `two_cuboids_fields` | the same blocks | `MagnetFields`: superposed B and H |
+| `cylinder` | a cylinder on the z axis: `radius`, `length` (full length), `position` (centre), B_r along z; mu_rec = 1 | `CylinderMagnet`: `magnetic_flux_density`, `magnetic_field`, `magnetic_moment` (M V) |
 
 ## Solutions
 
@@ -101,6 +102,22 @@ by symbolic differentiation before use.
 - **Refused:** mu_rec ≠ 1, since the magnetization of a block is then not uniform and has no closed form; blocks that
   touch or overlap; points within 1e-12 of the longest side from a surface.
 
+## Cylinders
+
+A cylinder of radius a and length 2h on the z axis, uniformly magnetized along its axis (M = B_r/mu0, mu_rec = 1),
+carries the surface current M on its side. Integrating the loop field over the side gives (N. Derby and S. Olbert,
+Am. J. Phys. 78, 229 (2010)), with `z± = z ± h`, `q± = sqrt(z±² + (a + rho)²)`,
+`kc± = sqrt(z±² + (a − rho)²)/q±` and `gamma = (a − rho)/(a + rho)`:
+
+- `B_rho = (B_r/pi) [a/q+ C(kc+, 1, 1, −1) − a/q− C(kc−, 1, 1, −1)]`
+- `B_z = (B_r/pi) a/(a + rho) [z+/q+ C(kc+, gamma², 1, gamma) − z−/q− C(kc−, gamma², 1, gamma)]`
+
+C is Bulirsch's generalized complete elliptic integral, evaluated by his iteration, which does not cancel near the
+axis. Inside the magnet H = B/mu0 − M. In double precision the result was up to 3.4e-13 off its 50-digit value on
+a separate diagnostic set, so it is evaluated in mpmath at 32 digits (identical to 50 digits there). Refused:
+mu_rec ≠ 1, remanence not along the axis (transverse magnetization is out of scope), points within 1e-12 of the
+longest dimension from the surface or the edge circles.
+
 ## Self-checks
 
 `tests/refsol/test_permanent_magnet_3d.py` rewrites every formula in mpmath (50 digits) from the text above. The
@@ -145,10 +162,33 @@ record stands. In the revised implementation, the mpmath rewrite first confirmed
 
 K6 passed on its first run.
 
+### Cylinder checks
+
+`tests/refsol/test_permanent_magnet_3d_cylinder.py`, gates fixed before the results, on point sets fixed by hash:
+three cylinders (a = 5 mm, h = 1, 5, 20 mm), outside and inside points, the axis, small rho (1e-3 to 1e-12 a) and
+points 1e-2 to 1e-6 L from the edge circles. Before the gates, three injected errors (a sign in the gamma term, the
+prefactor × 1.001, a changed K/E mix) each broke the axis or small-rho check.
+
+| check | measured | gate |
+|---|---|---|
+| M1: axis against `B_z = (B_r/2)[(z + h)/sqrt((z + h)² + a²) − (z − h)/sqrt((z − h)² + a²)]`; B_x, B_y; H_z | 9.5e-17; 0.0; 1.5e-15 | 1e-13 |
+| M2: rho ≤ 1e-3 a against the axis series to rho² (B_z) and rho³ (B_rho) | B_z 5.7e-13, B_rho 1.9e-12: missed (reported) | 1e-13, 1e-12 |
+| M4: div B, curl H at outside and inside points; B.n continuous at face points | 7.2e-29, 1.6e-28; 2.1e-29 | 1e-12 |
+| M4: H × n continuous at face points | 36.2: missed (reported) | 1e-12 |
+| M5: far field against the dipole at 10, 20, 40 L | orders 2.0000–2.0001 (length/diameter √3/2, reported: 4.00) | ≥ 1.9 |
+| M6: against the test's own 50-digit transcription in Carlson integrals, all point sets (edge points down to 1e-6 L: 1.5e-16) | 4.6e-15 | 1e-13 |
+
+The two misses are kept as they were registered. M2 missed only at rho = 1e-3 a, where the first series term the
+check leaves out is of the same size (5.0e-13); at rho ≤ 1e-4 a the differences are about 1e-16. The H × n miss
+comes from the test: its side points, built in double precision, lie about 7e-21 m off the surface while the two
+sides are evaluated 1e-32 m apart; the jump of B_z across the side, evaluated exactly on it at 50 digits, is
+B_r to 10 digits.
+
 ## Limits
 
 - Nonlinear B-H and non-uniform magnetization are out of scope.
-- Cylindrical magnets, rotated blocks and blocks with mu_rec ≠ 1 are out of scope.
+- Rotated blocks, blocks with mu_rec ≠ 1, transversely magnetized cylinders and forces between cylinders are out
+  of scope.
 - Two spheres and the sphere above the plane require mu_rec = 1.
 - The box-wall effect is an estimate from the spherical wall, reported only.
 - The 2D magnet references on another branch (`refsol.magnetostatics_magnets`) share the sphere formulas. Once both
