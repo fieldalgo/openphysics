@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
-from cad_plc_v2 import parallelepiped, single_box, stacked  # noqa: E402
+from cad_plc_v2 import hollow_box, parallelepiped, single_box, stacked  # noqa: E402
 
 from simcase.studio import cad_heat, cad_mesh  # noqa: E402
 
@@ -314,3 +314,22 @@ def test_a_failed_heat_balance_is_refused_with_its_ratio(plc, monkeypatch):
     monkeypatch.setattr(simcase, "solve_steady_heat3d", lambda *a, **kw: (_ for _ in ()).throw(ValueError("other")))
     other = run(doc)
     assert other["code"] == "CAD_HEAT" and "params" not in other
+
+
+def test_heat_through_a_body_around_a_closed_cavity(plc):
+    """A9's shape (PLC v2 holes): 350 K on the six walls of a closed cavity and 300 K on the cube's
+    outside. The cavity is not meshed (the body's volume is 7,000 mm3), the heat entering through the
+    cavity walls leaves through the outside, and the balance holds."""
+    plc.solid = hollow_box()
+    walls = [f"A/cavity/{n}" for n in ("bottom", "top", "front", "right", "back", "left")]
+    outside = [f"A/box/{n}" for n in ("bottom", "top", "front", "right", "back", "left")]
+    doc = doc6({"steel": 10}, [dict(body="A", material="steel")],
+               [cond(1, "fixed_temperature", walls, kelvin=350), cond(2, "fixed_temperature", outside, kelvin=300)])
+    reply = run(doc, h=2.0)
+    assert reply["ok"], reply
+    v = reply["record"]["values"]
+    assert v["bodies"]["A"]["volume_mm3"] == pytest.approx(7000, rel=1e-12)
+    assert (v["bodies"]["A"]["minimum_k"], v["bodies"]["A"]["maximum_k"]) == pytest.approx((300, 350), abs=1e-9)
+    entering, leaving = v["conditions_w"]["bc1"], v["conditions_w"]["bc2"]
+    assert entering < 0 < leaving and abs(entering + leaving) <= TIGHT * leaving
+    assert abs(v["balance_w"]) <= TIGHT * leaving

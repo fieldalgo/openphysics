@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
-from cad_plc_v2 import cylinder, parallelepiped, stacked  # noqa: E402
+from cad_plc_v2 import cylinder, hollow_box, parallelepiped, stacked  # noqa: E402
 
 from simcase.studio import cad_mesh  # noqa: E402
 
@@ -233,3 +233,21 @@ def test_a_sliver_is_refused_with_its_ratio(mesher, monkeypatch):
     worst = min(lowest, key=lowest.get)
     assert refused.value.params["reason"] == "sliver" and refused.value.params["body"] == worst
     assert refused.value.params["min_ratio"] == pytest.approx(lowest[worst], rel=1e-9)
+
+
+def test_a_closed_cavity_named_by_a_hole_point_stays_empty(mesher):
+    """PLC v2 holes (section 8): a 20 mm cube with a closed 10 mm cavity meshes the solid only, 7,000 mm3
+    (a filled cavity would give 8,000); the cavity's faces are boundary faces of the body, wound out of
+    the solid into the cavity. Without the hole point the cavity is a region without a seed: the mesher
+    refuses it as reason mesher, stage regions, as before the field existed."""
+    mesh = cad_mesh.build(hollow_box(), DOC, dict(SETTINGS, h_mm=2.0))
+    assert mesh["bodies"] == ["A"] and set(mesh["regions"].tolist()) == {0}
+    assert mesh["volumes_mm3"]["A"] == pytest.approx(7000, rel=1e-12)
+    xyz = mesh["nodes_m"] * 1e3
+    for name, axis, sign in (("bottom", 2, 1), ("top", 2, -1), ("left", 0, 1), ("right", 0, -1)):
+        tri = xyz[mesh["faces"][f"A/cavity/{name}"]]
+        normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]).sum(axis=0)
+        assert np.sign(normal[axis]) == sign and mesh["areas_mm2"][f"A/cavity/{name}"] == pytest.approx(100, rel=1e-12)
+    with pytest.raises(cad_mesh.Quality) as refused:
+        cad_mesh.build(hollow_box(holes=False), DOC, dict(SETTINGS, h_mm=2.0))
+    assert refused.value.params == {"reason": "mesher", "body": "A", "stage": "regions"}
