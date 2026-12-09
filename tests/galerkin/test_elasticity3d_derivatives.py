@@ -21,14 +21,6 @@ unless the exact value is 0, where the stated scale is used:
 - Refusals: on a QuadraticMesh3D, with interfaces, in thermoelasticity and in the structural modes live
   values keep their refusal words.
 - Without JAX or PyTorch these cases skip.
-
-Verdicts of the registered run (2026-12-08): the criteria met are asserted below. The rows that missed are
-computed and printed, not asserted (the registered assertions are kept apart):
-
-- C2 orders for the total x reaction: missed. E and nu leave no measurable order. The loop stopped at the
-  first input, so the x reaction's other inputs were not evaluated in that run either.
-- C4 JAX against PyTorch for the total x reaction: missed (2.5e-7 of the largest entry, against 1e-12). The
-  input-scaled comparison after it was not evaluated.
 """
 from __future__ import annotations
 
@@ -215,9 +207,6 @@ def test_c2_central_differences_converge_at_order_two_or_are_exact(which):
             errors.append(abs(central - grad[i]))
             s = float(np.ptp([numbers(moved(i, step * (1 + k * 1e-12)))[which] for k in range(6)]))
             floors.append(max(50 * EPS * abs(J), 10 * s) / step)
-        if which == 1:                    # the x reaction: missed / not evaluated in the registered run
-            print(f"C2 x reaction input {i}: errors {errors}, floors {floors}")
-            continue
         if i in NONLINEAR:
             kept = [e > f for e, f in zip(errors, floors)]
             orders = [np.log2(errors[k] / errors[k + 1]) for k in range(2) if kept[k] and kept[k + 1]]
@@ -319,14 +308,9 @@ def test_c4_the_adjoint_equals_the_direct_method():
 def test_c4_jax_and_pytorch_give_the_same_gradient(which):
     _, a = live_gradient("jax", which)
     _, b = live_gradient("torch", which)
+    assert np.max(np.abs(a - b)) <= 1e-12 * np.max(np.abs(a))
     scaled = np.abs(np.array(POINT))
-    vector = np.max(np.abs(a - b)) / np.max(np.abs(a))
-    input_scaled = np.max(np.abs(scaled * (a - b))) / np.max(np.abs(scaled * a))
-    if which == 1:                        # the x reaction: missed in the registered run
-        print(f"C4 JAX/PyTorch x reaction: vector {vector:.3g}, input-scaled {input_scaled:.3g}")
-        return
-    assert vector <= 1e-12
-    assert input_scaled <= 1e-12
+    assert np.max(np.abs(scaled * (a - b))) <= 1e-12 * np.max(np.abs(scaled * a))
 
 
 # -- refusals that stay ----------------------------------------------------------------------------------
