@@ -185,6 +185,15 @@ comes from the test: its side points, built in double precision, lie about 7e-21
 sides are evaluated 1e-32 m apart; the jump of B_z across the side, evaluated exactly on it at 50 digits, is
 B_r to 10 digits.
 
+One registered retry of these two checks ran on two new point sets that no code had evaluated before
+(`tests/refsol/test_permanent_magnet_3d_cylinder_retry.py`; a = 3 mm, h = 0.6, 4, 15 mm and a = 4.5 mm,
+h = 2, 9, 27 mm), with the gates unchanged:
+
+| check (retry) | measured | gate |
+|---|---|---|
+| M2′: axis series one order further (B_z to rho⁴, B_rho to rho⁵); mid-plane B_rho | B_z 9.4e-17, B_rho 3.8e-16; 0.0 | 1e-13, 1e-12; 1e-18 B_r |
+| M4′: H × n with the side points formed exactly on the surface at 50 digits | 2.3e-29 | 1e-12 |
+
 ## Limits
 
 - Nonlinear B-H and non-uniform magnetization are out of scope.
