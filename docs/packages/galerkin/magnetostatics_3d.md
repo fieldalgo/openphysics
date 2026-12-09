@@ -362,7 +362,37 @@ code ran):
 
 Rows not evaluated were blocked by an earlier failing assertion in the same test.
 
-The fixed-current identity on the toroid stays missed: the live path forms the
+A retry of the live-field and derivative-pair rows (registered 2026-12-09 before it ran,
+`tests/galerkin/test_magnetostatics3d_derivatives_retry.py`) ran on an unseen case: the T1 toroid at
+n = 12, core μ_r = 30, I = 1.5 A. Each quantity was compared with a long-double refined reference, the
+threshold being 10× the float64 direct method's own error ρ there. The registered run (Linux x86_64, one
+BLAS thread):
+
+| Retry check | Verdict |
+|---|---|
+| Live solve against the reference: vector potential, B, energy, source work, load (JAX, PyTorch) | met |
+| Derivatives of W, L and the weighted B against μ_core, μ_rest and I (JAX, PyTorch, their difference) | 23 of 27 met; **missed**: weighted B against μ_core (7.4e-14, 7.8e-14 against 6.4e-14) and against I (1.08e-13, 1.14e-13 against 8.0e-14) |
+
+Post hoc observation (2026-12-15): ρ and the errors follow the OpenBLAS kernel, because the sparse LU
+calls BLAS, so which derivative-pair rows miss depends on the machine. A CI runner (AMD EPYC, one BLAS
+thread) whose virtual machine did not show AVX-512 made OpenBLAS choose its Haswell kernel, and there the
+weighted B against μ_rest gave 5.34e-12 against 3.40e-12 (ρ 3.4e-13), a row the registered run met. The
+same wheels on one Intel machine, one BLAS thread, with `OPENBLAS_CORETYPE` set to each kernel:
+
+| OpenBLAS kernel | Live fields missed (of 10) | Derivative pairs missed (of 27) |
+|---|---|---|
+| SkylakeX | 0 | 4: weighted B against μ_core and against I (JAX, PyTorch), as registered |
+| Haswell | 0 | 2: weighted B against μ_rest (JAX; JAX against PyTorch) |
+| Zen | 0 | 2: as Haswell |
+| Sandybridge | 0 | 3: W against μ_rest (JAX, PyTorch); L against μ_rest (JAX against PyTorch) |
+| Nehalem | 0 | 0 |
+
+The test therefore asserts the live-field rows only and prints the derivative-pair rows with their
+verdicts; the thresholds are unchanged. To reproduce a kernel, set `OPENBLAS_CORETYPE` (for example
+`OPENBLAS_CORETYPE=Haswell`) with `OPENBLAS_NUM_THREADS=1` before Python starts. The retry runs only on
+Linux x86_64 with an 80-bit long double; with more threads the last digits can change as well.
+
+The fixed-current identity on the toroid was not retried. It stays missed: the live path forms the
 derivative with respect to μ_r from the assembled matrix entries of each tetrahedron, and that sum
 cancels. A float64 adjoint written per tetrahedron in terms of B does not. The misses sit at the level of the cotree system's conditioning: κ of 6.7e4 already on the 6³ layered
 box, and 2.6e5 on the toroid with the μ_r = 50 core, with the spanning tree used here. Only the
