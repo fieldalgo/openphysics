@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Studio accepts only protocol 4 replies whose references follow their face sources."""
+"""Studio accepts only protocol 5 replies whose references follow their face sources."""
 import copy
 import json
 import subprocess
@@ -18,7 +18,7 @@ def _reply(**changes):
     table = [dict(index=0, reference=P + "start", sources=["extrude1/cap/start"]),
              dict(index=1, reference=P + "end", sources=["extrude1/cap/end"]),
              dict(index=2, reference=P + "side/bottom", sources=["sketch1/line/bottom"])]
-    reply = dict(ok=True, protocol=4, kernel_commit=cad_replay.REVISION, stage=None,
+    reply = dict(ok=True, protocol=5, kernel_commit=cad_replay.REVISION, stage=None,
                  bodies=[dict(id="body1", face_table=table)], unresolved_sources=[], plc=dict(version=1))
     reply.update(changes)
     return reply
@@ -35,12 +35,12 @@ def worker(monkeypatch):
     return replies
 
 
-def test_protocol_4_reply_with_consistent_sources_is_accepted(worker):
+def test_protocol_5_reply_with_consistent_sources_is_accepted(worker):
     worker.append(_reply())
     assert cad_replay.replay({}, for_mesh=True)["ok"] is True
 
 
-@pytest.mark.parametrize("protocol", [2, 3])
+@pytest.mark.parametrize("protocol", [2, 3, 4])
 def test_older_protocol_worker_is_refused_by_version(worker, protocol):
     worker.append(_reply(protocol=protocol))
     assert cad_replay.replay({}, for_mesh=True)["code"] == "CAD_VERSION"
