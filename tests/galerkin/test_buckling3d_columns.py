@@ -7,8 +7,8 @@ along). Criteria, fixed before the first run: at n = 4 the two lowest load facto
 Engesser load (the two bending planes give a near-double pair), observed order >= 3 between the three
 meshes, Richardson tail d2/15 <= 1e-4, and the centre line's lateral mode within 1e-2 of the Engesser mode.
 The pinned-pinned columns meet every criterion. The clamped-free columns meet accuracy, tail and mode;
-their order is not met (about 2.1 to 2.2; see the
-module's documentation).
+their order (about 2.1 to 2.2) is asserted
+below and is not met.
 """
 import numpy as np
 import pytest
@@ -48,6 +48,14 @@ def test_the_richardson_tail_is_small(solved, case, k):
 @pytest.mark.parametrize("case", [c for c in CASES if c[1] == "pinned-pinned"], ids=["L/b=20", "L/b=40"])
 @pytest.mark.parametrize("k", [0, 1], ids=["lambda1", "lambda2"])
 def test_pinned_columns_converge_at_order_three_or_more(solved, case, k):
+    order, _ = C.order_and_tail(factors(solved, case, k))
+    assert order >= 3, order
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c[1] == "clamped-free"], ids=["L/b=20", "L/b=40"])
+@pytest.mark.parametrize("k", [0, 1], ids=["lambda1", "lambda2"])
+def test_clamped_free_columns_converge_at_order_three_or_more(solved, case, k):
+    """Not met: about 2.1 to 2.2 (the n = 4 factors are within 0.25 % of Engesser)."""
     order, _ = C.order_and_tail(factors(solved, case, k))
     assert order >= 3, order
 
