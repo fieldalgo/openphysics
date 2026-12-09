@@ -43,6 +43,7 @@ packaging==26.3
 pandas==3.0.3
 pillow==13.0.0
 pluggy==1.6.0
+pyamg==5.4.1
 pycparser==3.11
 pydantic-core==2.50.1
 pydantic==2.14.1

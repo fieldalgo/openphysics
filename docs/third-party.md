@@ -152,6 +152,7 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 | `networkx`, `jinja2`, `fsspec` | torch | BSD-3-Clause |
 | `markupsafe` | jinja2 | BSD-3-Clause |
 | `sympy`, `mpmath` | torch | see [Test](#test) |
+| `pyamg` | `galerkin[amg]` (`>=5.4.1,<6`) | MIT | AMG preconditioner of the steady 3D heat iteration (`preconditioner="amg"`). Wheels for Linux x86_64, macOS and Windows x86_64 only; no license file in the wheels (text below) |
 
 `pydantic-core` statically links Rust crates under MIT, Apache-2.0,
 Unlicense OR MIT and Unicode-3.0 (icu_normalizer); its wheel carries only its
@@ -161,6 +162,38 @@ CI installs the CPU build of `torch` from `download.pytorch.org/whl/cpu`, and it
 bundled libraries are recorded for that wheel. On Linux the PyPI `torch` wheel
 instead requires NVIDIA CUDA packages (`cuda-toolkit`, `nvidia-*-cu13`); they are
 torch's own dependencies and are neither installed by CI nor listed here.
+
+
+The `pyamg` wheels (5.4.1) carry no license file; the MIT text from its sdist
+(`LICENSE.txt`) is reproduced here. Their native files are PyAMG's own extension
+modules (`pyamg/amg_core`), linked to the system C++ runtime; no other shared
+library is bundled on Linux x86_64, macOS or Windows x86_64. There are no wheels
+for Linux aarch64 or Windows ARM64, where `galerkin[amg]` would build from source
+and the default preconditioner remains available.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2008-2015 PyAMG Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ### Test
 
