@@ -2,13 +2,14 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v5.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 4](cad_document_v4.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 4](cad_document_v4.md) · [Version 6](cad_document_v6.md)
 
-**Status: contract, partly implemented.** This page is the contract for the third stage of Studio
-CAD, basic parametric modelling. Studio and the CAD worker read, validate and save version 5 and
-upgrade versions 1–4 (sections 1–6, 11 and 12). The worker still builds only the version 4 shape class
-and refuses the other version 5 constructs (section 14). The tracks listed in section 13 implement
-the rest of this page. A later change may amend it. The amending change must edit
+**Status: contract, implemented.** This page is the contract for the third stage of Studio CAD,
+basic parametric modelling. Studio and the CAD worker read, validate and save version 5, upgrade
+versions 1–4, and build, edit and measure every construct of this page; every case of the
+[stage 3 acceptance corpus](cad_parametric_acceptance.md) runs. Meshing and the heat solve stay
+limited as section 10 says; the planned [version 6](cad_document_v6.md) widens them. A later change
+may amend this page. The amending change must edit
 this page, its Korean counterpart and the affected tests together.
 
 Version 5 extends [version 4](cad_document_v4.md). It keeps the version 4 identifiers, units, face
