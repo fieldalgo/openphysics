@@ -24,7 +24,15 @@ Both parts are symmetric positive semidefinite and their sum is positive definit
 
 Iteration and acceptance follow ``galerkin._spd_solve``: the same power-of-two scaling, CG_RTOL and
 iteration cap, ``pcg`` with the preconditioner hook, and up to CORRECTION_ROUNDS corrections on the
-recomputed residual. Because A is fixed only up to the kernel, a correction is accepted on B:
+recomputed residual. Amendment A1 (recorded before the registered runs): before each correction the
+residual is projected onto the range, r <- r - G (G^T G)^+ G^T r with G the gauge incidence (rounding
+leaves a kernel component in the recomputed residual that makes the correction equation
+inconsistent); G^T G is grounded at one vertex and solved by conjugate gradients with
+``galerkin._amg.preconditioner`` to CG_RTOL. One such solve leaves a kernel part of the order of
+CG_RTOL, still above the load's own, so the projection is repeated (at most PROJECTION_PASSES) until
+the residual's kernel measure is at most the load's (``kernel_measure``); otherwise not accepted. The
+load itself is not projected. Because A is fixed only
+up to the kernel, a correction is accepted on B:
 max over tetrahedra |curl e| <= ACCEPT_B * max |B|. None (not accepted) when the cap is reached, a step
 is not a descent or a number is not finite, or no correction is accepted; the caller then solves
 directly.
@@ -36,6 +44,15 @@ from . import _spd_solve
 from ._spd_solve import CG_RTOL, CORRECTION_ROUNDS, iteration_cap  # noqa: F401  (iteration_cap patched in tests)
 
 ACCEPT_B = 1e-12
+PROJECTION_PASSES = 3
+
+
+def kernel_measure(G, v) -> float:
+    """max |G^T v| / max(|G|^T |v|): the compatibility measure of galerkin.magnetostatics3d."""
+    num = np.abs(G.T @ v)
+    den = abs(G).T @ np.abs(v)
+    scale = den.max() if den.size else 0.0
+    return float(num.max() / scale) if scale > 0 else 0.0
 
 
 def nodal_interpolation(space, free_edges) -> sp.csr_array:
@@ -88,16 +105,48 @@ def hx_preconditioner(A, Pi):
     return apply, levels
 
 
-def solve(K, rhs, free, curl_of, *, Pi, counts):
+class KernelProjection:
+    """r -> r - G (G^T G)^+ G^T r for the gauge incidence G (free edges x vertices), the Laplacian
+    grounded at vertex 0 and solved by PCG with galerkin._amg.preconditioner to CG_RTOL. ``counts``
+    receives laplacian_iterations (summed); a solve that does not converge returns None."""
+
+    def __init__(self, G):
+        from . import _amg
+        self.G = G.tocsr()
+        L = (self.G.T @ self.G).tocsr()
+        self.n = L.shape[0]
+        self.L = L[1:][:, 1:].tocsr()
+        self.diagonal = self.L.diagonal()
+        self.apply, self.levels = _amg.preconditioner(self.L)
+
+    def __call__(self, r, counts):
+        g = (self.G.T @ r)[1:]
+        if not np.any(g):
+            return r
+        scale = _spd_solve.exponent(float(np.max(np.abs(g))))
+        y, converged, used = _spd_solve.pcg(self.L, self.diagonal, np.ldexp(g, -scale),
+                                             iteration_cap(self.n), self.apply)
+        counts["laplacian_iterations"] = counts.get("laplacian_iterations", 0) + used
+        counts["projection_passes"] = counts.get("projection_passes", 0) + 1
+        if not converged:
+            return None
+        full = np.zeros(self.n)
+        full[1:] = np.ldexp(y, scale)
+        return r - self.G @ full
+
+
+def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
     """The accepted free-edge solutions (n_free, k) of K_f x = rhs, or None; ``counts`` receives
     unknowns, cap, iterations (summed), corrections, last_correction (on B), levels.
 
     K: the free block K_f (CSR); rhs: (n_free, k); curl_of(x) -> (T, 3) the B of a free-edge vector
-    (walls zero); Pi: nodal interpolation restricted to the free edges.
+    (walls zero); Pi: nodal interpolation restricted to the free edges; incidence: the gauge's kernel
+    basis G (free edges x vertices) for the projection of the correction residuals (amendment A1).
     """
     n = K.shape[0]
     cap = iteration_cap(n)
-    counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None, levels=None)
+    counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None, levels=None,
+                  laplacian_iterations=0, projection_passes=0)
     diagonal = K.diagonal()
     if not (_spd_solve.enterable(diagonal) and np.all(np.isfinite(K.data)) and np.all(np.isfinite(rhs))):
         return None
@@ -106,6 +155,7 @@ def solve(K, rhs, free, curl_of, *, Pi, counts):
     A.data = np.ldexp(A.data, -matrix_exponent)
     diagonal = np.ldexp(diagonal, -matrix_exponent)
     apply, counts["levels"] = hx_preconditioner(A, Pi)
+    project = KernelProjection(incidence)
     out = np.zeros_like(rhs, dtype=float)
     for k in range(rhs.shape[1]):
         largest_load = float(np.max(np.abs(rhs[:, k])))
@@ -113,6 +163,7 @@ def solve(K, rhs, free, curl_of, *, Pi, counts):
             continue
         load_exponent = _spd_solve.exponent(largest_load)
         b = np.ldexp(rhs[:, k], -load_exponent)
+        target = kernel_measure(project.G, b)
         left = cap - counts["iterations"]
         x, converged, used = _spd_solve.pcg(A, diagonal, b, left, apply)
         counts["iterations"] += used
@@ -123,6 +174,15 @@ def solve(K, rhs, free, curl_of, *, Pi, counts):
             residual = b - A @ x
             if not np.all(np.isfinite(residual)):
                 return None
+            for _pass in range(PROJECTION_PASSES):
+                if kernel_measure(project.G, residual) <= target:
+                    break
+                residual = project(residual, counts)
+                if residual is None:
+                    return None
+            else:
+                if kernel_measure(project.G, residual) > target:
+                    return None
             left = cap - counts["iterations"]
             correction, converged, used = _spd_solve.pcg(A, diagonal, residual, left, apply)
             counts["iterations"] += used
