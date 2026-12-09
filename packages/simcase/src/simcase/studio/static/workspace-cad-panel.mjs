@@ -4,7 +4,7 @@ import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
 import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
 import {mountSketcher} from './workspace-cad-sketcher.mjs';
 import {faceHostRefusal} from './workspace-cad-plane.mjs';
-import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadRemovedNotice,cadText} from './workspace-cad-ko.mjs';
 import {bindProjectedPull} from './workspace-sketch-drag.mjs';
 import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
@@ -167,7 +167,13 @@ export function createCadPanel({ops=null,physics=null}={}){
    }};
    ctx.render();
   };
-  mountFeatureTree(tree,doc,reply,{word,apply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick});
+  // a feature edit that removes body entries returns them through the physics notice (section 7);
+  // Studio names them with the history entry, not as a refusal
+  const treeApply=(next,label)=>{
+   const removed=physics?.cadOperationNotice?.(next)?.bodies,notice=removed?.length?cadRemovedNotice(removed,doc):null;
+   physicsNotice=notice?{notice,doc:next}:null;apply(next,label);
+  };
+  mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick});
   if(reply){
    // one unit change is one edit: it replays, then becomes one history entry
    const unitLabel=document.createElement('label'),unit=document.createElement('select');
