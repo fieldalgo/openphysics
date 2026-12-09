@@ -28,8 +28,7 @@ The corpus is [`tests/simcase/cad_analysis_cases.json`](../../../tests/simcase/c
 It has 42 cases. A case is **registered** until a stage 4 track connects it to a runner; it is then
 **wired** and the corpus names that runner. The cases on planar geometry run in
 [`test_cad_analysis_runner.py`](../../../tests/simcase/test_cad_analysis_runner.py) (pytest, one
-`test_case[<ID>]` per case); the cases on curved geometry, X1, and the few whose wiring waits on a
-decision stay registered, and the status column below says which.
+`test_case[<ID>]` per case); the cases on curved geometry and X1 stay registered, and the status column below says which.
 [`test_cad_analysis_corpus.py`](../../../tests/simcase/test_cad_analysis_corpus.py) (pytest) checks
 the corpus itself: every expected value against its formula, the parameters against the geometry,
 the measures and chord bounds against exact closed forms, the fixtures, the tolerances against the
@@ -231,8 +230,8 @@ passing (V4).
 |---|---|---|---|
 | B1 | wired | Series walls bonded (k1 ≠ k2): one heat rate, interface temperature and flux continuous | 6.4 W from body3 to body7: R = L1/(k1A) + L2/(k2A) = 2.5 + 0.625 K/W for 20 K; every interface node at 304 K; the rate across the interface equals the rate through either fixed face. (Q8) |
 | B2 | registered | Concentric cylindrical walls bonded | Q = 2πLΔT/(ln 1.5/k1 + ln(4/3)/k2) ≈ 13.162 W within 2e-3; interface nodes within 0.08 K of 307.533 K. (Q1) |
-| B3 | registered | Separated interface with both bodies anchored: no heat crosses it | Both sides of the contact are insulated and its nodes are split: body3 is uniformly 300 K and body7 320 K, every face rate is zero within 1e-9 W and the interface reports 0 W, state separated. (Q3, Q8) |
-| B4 | registered | Separated interface with one body unanchored is refused by name; bonding it solves | body7 has no temperature, convection or flux of its own and no bonded neighbour: its thermal group is refused naming [body7], before meshing. The model stays editable and saves; bonded, both bodies sit at 300 K. (Q3) |
+| B3 | wired | Separated interface with both bodies anchored: no heat crosses it | Both sides of the contact are insulated and its nodes are split: body3 is uniformly 300 K and body7 320 K, every face rate is zero within 1e-9 W and the interface reports 0 W, state separated. (Q3, Q8) |
+| B4 | wired | Separated interface with one body unanchored is refused by name; bonding it solves | body7 has no temperature, convection or flux of its own and no bonded neighbour: its thermal group is refused naming [body7], before meshing. The model stays editable and saves; bonded, both bodies sit at 300 K. (Q3) |
 | B5 | wired | A source in one bonded body leaves through the other | 10 W generated in body7 (1,000 mm³ × 10⁷ W/m³) leaves through body3's start face within 1e-9; the interface near 325 K (0.08 K) and the top near 328.125 K (0.2 K). (Q7) |
 
 ### 4. Condition kinds
@@ -245,7 +244,7 @@ passing (V4).
 | C4 | wired | Flux and insulation only: refused by name, model editable | Without a fixed temperature or a convective face no steady solution exists: CAD_HEAT_ANCHOR before meshing. The model saves and reopens unchanged. (Q3, Q7) |
 | C5 | registered | Convection on a curved face | Q = 2πL(T1 − T∞)/(ln(r2/r1)/k + 1/(h r2)) ≈ 5.860 W within 6e-4. (Q1, Q7) |
 | C6 | wired | Condition values out of range are refused by name | h ≤ 0, an ambient temperature ≤ 0 K, a negative source and a conductivity ≤ 0 are each refused with the contract's range code and change nothing; a negative inward flux is heat leaving (2 W enters through the 300 K face). (Q7) |
-| C7 | registered | Two fixed temperatures that meet at an edge do not solve, but mesh | 300 K on the start cap and 320 K on the left side meet along their edge: the mesh route does not check values and meshes; the solve refuses with CAD_CONDITION_CONFLICT naming both faces. With 300 K on both, the plate is 300 K. |
+| C7 | wired | Two fixed temperatures that meet at an edge do not solve, but mesh | 300 K on the start cap and 320 K on the left side meet along their edge: the mesh route does not check values and meshes; the solve refuses with CAD_CONDITION_CONFLICT naming both faces. With 300 K on both, the plate is 300 K. |
 
 ### 5. Convergence and conservation
 
@@ -253,7 +252,7 @@ passing (V4).
 |---|---|---|---|
 | N1 | registered | P1 convergence on the hollow cylinder at h, h/2, h/4 | RMS error over the volume, divided by ΔT = 50 K: decreasing, observed order ≥ 1.5 between h = 1 and 0.5 mm, at most 2e-3 at 0.5 mm. Relative error of Q: decreasing, at most 7e-4 at 0.5 mm. (Q1) |
 | N2 | registered | P1 convergence of the source cylinder at h, h/2, h/4 | RMS error over 6.25 K and the generated heat's error against q times the CAD volume: decreasing, order ≥ 1.5 between 0.5 and 0.25 mm, at most 3e-3 and 1e-3 at 0.25 mm. (Q1) |
-| N3 | registered | Every heat run of this corpus conserves heat | In every heat step: |Σ outward face rates − generated| ≤ max(1e-9 × the largest of |each rate| and the generated heat, 1e-11 W). Convective and flux faces count as faces. The absolute floor only acts in runs without heat flow (B3, B4, C7), where every rate is rounding. |
+| N3 | wired | Every heat run of this corpus conserves heat | In every heat step: |Σ outward face rates − generated| ≤ max(1e-9 × the largest of |each rate| and the generated heat, 1e-11 W). Convective and flux faces count as faces. The absolute floor only acts in runs without heat flow (B3, B4, C7), where every rate is rounding. |
 
 ### 6. Mesh control and refusals
 
