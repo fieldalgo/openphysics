@@ -150,7 +150,7 @@ def upgrade(doc):
     except subprocess.TimeoutExpired:
         return refused("CAD_TIMEOUT", "CAD replay exceeded its time limit.")
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
-        return refused("CAD_WORKER", "The SolidCore worker could not return a valid document.")
+        return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
         _slots.release()
 
