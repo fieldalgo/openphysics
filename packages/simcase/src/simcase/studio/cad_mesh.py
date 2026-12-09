@@ -286,6 +286,29 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     return base + TETRAHEDRA_PER_VOLUME * excess
 
 
+def _exact_volume6(points):
+    """Six times the signed volume of a tetrahedron of four double points, exactly (rationals)."""
+    from fractions import Fraction
+    a, b, c, d = ([Fraction(float(x)) for x in p] for p in points)
+    u, v, w = ([q[i] - a[i] for i in range(3)] for q in (b, c, d))
+    return (u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0])
+            + u[2] * (v[0] * w[1] - v[1] * w[0]))
+
+
+def nonpositive(nodes_mm, cells, volumes):
+    """The tetrahedra whose volume is not positive (cad_document_v6.md section 8, orientation). A
+    floating-point volume that is not clearly positive (at most 1e-9 of its edges' cube, or not
+    finite) is recomputed exactly from the mesher's millimetre doubles; only an exact volume <= 0
+    counts, so rounding in the float determinant never refuses a valid tetrahedron."""
+    p = nodes_mm[cells]
+    edge3 = np.max(np.abs(p[:, 1:] - p[:, :1]), axis=(1, 2)) ** 3
+    unsure = np.flatnonzero(~np.isfinite(volumes) | (volumes <= 1e-9 * edge3))
+    bad = np.zeros(len(cells), dtype=bool)
+    for t in unsure:
+        bad[t] = not np.all(np.isfinite(p[t])) or _exact_volume6(p[t]) <= 0
+    return bad
+
+
 class Quality(ValueError):
     """A mesh that fails the checks of cad_document_v6.md section 8 (CAD_MESH_QUALITY)."""
 
@@ -346,10 +369,11 @@ def build(solid, doc, settings):
     if len(cells) > DEFAULT_ELEMENT_COUNT_LIMIT:
         raise TooLarge("CAD tetrahedron count is outside the Studio mesh limit.")
     volumes = np.linalg.det(nodes_mm[cells][:, 1:] - nodes_mm[cells][:, :1]) / 6
+    bad = nonpositive(nodes_mm, cells, volumes)
     for b in plc.bodies:
         if b not in names or not np.any(regions == names.index(b)):
             raise Quality("missing", b)
-        if np.any((regions == names.index(b)) & ~(np.isfinite(volumes) & (volumes > 0))):
+        if np.any((regions == names.index(b)) & bad):
             raise Quality("orientation", b)
     regions = np.asarray([plc.bodies.index(n) for n in names])[regions]    # region i is plc.bodies[i]
     by_tag = {}
