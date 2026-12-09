@@ -65,6 +65,13 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             })
         })
         .collect();
+    // The faces of the other kinds are read by the mesh and the solve; here they must resolve.
+    let others: Vec<String> = doc
+        .conditions
+        .iter()
+        .filter(|c| c.kind != "fixed_temperature")
+        .flat_map(|c| c.faces.iter().cloned())
+        .collect();
     let pending: Vec<(usize, usize, &document::Unresolved)> = doc
         .conditions
         .iter()
@@ -194,7 +201,27 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     if !model.has_solid() {
         return Ok(sketches.reply(header));
     }
-    model.build(&sketches, &conditions, pending, for_mesh)
+    let reply = model.build(&sketches, &conditions, pending, for_mesh)?;
+    // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
+    // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
+    let named: HashSet<&str> = reply["bodies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|b| b["face_table"].as_array().into_iter().flatten())
+        .filter_map(|f| f["reference"].as_str())
+        .collect();
+    require(
+        others.iter().all(|face| named.contains(face.as_str())),
+        "CAD boundary reference does not resolve to one face",
+    )
+    .map_err(|_| {
+        Error::coded(
+            "CAD_REF_UNRESOLVED",
+            "CAD boundary reference does not resolve to one face",
+        )
+    })?;
+    Ok(reply)
 }
 fn main() {
     let mut raw = Vec::new();
@@ -208,9 +235,24 @@ fn main() {
             } else {
                 Err(Error::new("CAD_SIZE", "", "CAD document too large"))
             }
-        })
+        });
+    let mode = std::env::args().nth(1);
+    // --upgrade: the checked version 6 form of a version 1-6 document, keys in the writer's order
+    // (cad_document_v6.md section 13); the heat route embeds it in a record.
+    if mode.as_deref() == Some("--upgrade") {
+        match result.and_then(|()| document::upgrade(&raw)) {
+            Ok(doc) => println!(
+                "{{\"ok\":true,\"protocol\":{PROTOCOL},\"kernel_commit\":{},\"document\":{}}}",
+                Value::from(env!("SOLIDCRAFT_REVISION")),
+                document::write(&doc)
+            ),
+            Err(e) => println!("{}", e.reply()),
+        }
+        return;
+    }
+    let result = result
         .and_then(|()| document::read(&raw))
-        .and_then(|doc| replay(doc, std::env::args().nth(1).as_deref() == Some("--plc")));
+        .and_then(|doc| replay(doc, mode.as_deref() == Some("--plc")));
     println!(
         "{}",
         result.unwrap_or_else(|e| e.reply())

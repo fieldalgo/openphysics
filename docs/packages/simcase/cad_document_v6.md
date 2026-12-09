@@ -500,8 +500,18 @@ implementing tracks.
   Unicode `White_Space` property (`\p{White_Space}` in Studio, `char::is_whitespace` in the worker).
 - **Worker.** The worker reads every version 6 key. `prescribed_temperature` and the `kelvin` of the
   face table come from `fixed_temperature` conditions only; the other kinds are read by the mesh and the
-  solve. An unresolved item of any kind blocks meshing (`CAD_UNRESOLVED`). `cad_replay.conditions`
-  gives the faces of fixed temperatures only and reports an unresolved item of any kind.
+  solve. Every face of a condition of any kind must resolve to a face of the model, else
+  `CAD_REF_UNRESOLVED`, as for fixed temperatures; the faces of the other kinds are checked after the
+  model is built, so on a mesh request a refusal of the meshing class comes first. An unresolved item
+  of any kind blocks meshing (`CAD_UNRESOLVED`). `cad_replay.conditions` gives the faces of fixed
+  temperatures only and reports an unresolved item of any kind.
+- **Upgrade request.** `openphysics-cad-worker --upgrade` reads a document of version 1–6 from stdin
+  and replies `{"ok": true, "protocol", "kernel_commit", "document"}` with the checked version 6
+  document, or the refusal that a replay gives. The document's keys are written in the writer's order
+  of section 1 and version 5 for every object, so the reply equals Studio's `readCadDocument` key for
+  key and value for value (`tests/simcase/test_studio_cad_upgrade.py`, which also compares the
+  independent oracle for version 4 and 5 files). `cad_replay.upgrade(doc)` runs it and returns
+  `{ok: true, document}`; the heat route embeds that document in a record.
 - **Saved results.** A `cad-steady-heat-v1` or `-v2` record is accepted only with an embedded document
   of version 2–5, the versions those records were written with; a version 6 document is embedded only
   by a `-v3` record.
