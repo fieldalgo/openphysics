@@ -660,65 +660,31 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
                     .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
             }
-            // PLC version 2 (contract version 6, section 8) of every model this worker samples.
-            if let Ok(built) = plc::plc(&ids, &kernels, &meeting, &name)? {
-                reply["bodies"] = json!(out);
-                reply["plc"] = built;
-                return Ok(reply);
-            }
-            // Curved faces and edges are not sampled yet: the version 4 shape-class refusal.
-            if let Some(reason) = faces::mesh_reason(&kernels) {
-                return Err(Error::coded(
-                    "CAD_MESH_UNSUPPORTED",
-                    match reason {
-                        "bodies" => "Meshing takes one body in this version.",
-                        "curved" => "Meshing takes planar faces only in this version.",
-                        _ => "Meshing takes faces without holes in them only in this version.",
-                    },
-                )
-                .with_params(json!({ "reason": reason })));
-            }
-            let (id, solid) = bodies[0];
-            let body = &solid.body;
-            // One body of planar faces, each bounded by one loop: the shared B-rep vertices and
-            // the ordered edge uses of each face.
-            let topo = body.topology();
-            let vertices: Vec<_> = (0..body.vertex_count())
-                .map(|i| {
-                    let v = body.vertex_point(i).ok_or("Missing CAD vertex")?;
-                    Ok::<_, Error>([v.x, v.y, v.z])
+            // Curved faces are not sampled yet (contract version 6 section 8, until curved
+            // sampling lands): the first face that is not planar, in body and face-table order,
+            // is refused as a face the worker cannot sample.
+            let curved = || {
+                tables.iter().enumerate().find_map(|(k, table)| {
+                    table.iter().find(|f| faces::surface(kernels[k], f.index) != "plane").map(|f| name(k, f.index))
                 })
-                .collect::<Result<_, _>>()?;
-            let mut facets = Vec::new();
-            let mut tags = Vec::new();
-            for (n, f) in tables[0].iter().enumerate() {
-                let mut facet = Vec::new();
-                for edges in topo
-                    .face_edge_loops(f.index)
-                    .ok_or("Missing CAD face loops")?
-                {
-                    let mut ring = Vec::new();
-                    for (edge, forward) in edges {
-                        let ends = topo
-                            .edge_vertices(edge as usize)
-                            .ok_or("Missing CAD edge")?;
-                        ring.push(ends[usize::from(!forward)]);
-                    }
-                    require(ring.len() >= 3, "Incomplete CAD face loop")?;
-                    facet.push(ring);
-                }
-                facets.push(facet);
-                // A face without a reference meshes as an insulated face under an internal tag
-                // that is never a reference (contract section 10).
-                tags.push(
-                    f.reference
-                        .clone()
-                        .unwrap_or_else(|| format!("?{id}/{n}")),
-                );
+            };
+            let refuse = |face: String| {
+                Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing."))
+                    .with_params(json!({"reason":"surface","face":face}))
+            };
+            if let Some(face) = curved() {
+                return Err(refuse(face));
             }
-            reply["bodies"] = json!(out);
-            reply["plc"] = json!({"version":1,"vertices_mm":vertices,"facets":facets,"tags":tags});
-            return Ok(reply);
+            // PLC version 2 (contract version 6, section 8).
+            match plc::plc(&ids, &kernels, &meeting, &name)? {
+                Ok(built) => {
+                    reply["bodies"] = json!(out);
+                    reply["plc"] = built;
+                    return Ok(reply);
+                }
+                // Not reached with planar faces only; kept so no shape goes unrefused.
+                Err(plc::Unbuilt::Curved(k, face)) => return Err(refuse(name(k, face))),
+            }
         }
         for ((_, solid), b) in bodies.iter().zip(out.iter_mut()) {
             let mesh = solid

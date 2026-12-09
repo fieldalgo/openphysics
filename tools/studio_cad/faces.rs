@@ -310,21 +310,3 @@ pub fn references(bodies: &[(&str, &Solid)], owners: &Owners) -> Vec<Vec<Option<
         })
         .collect()
 }
-
-/// The first reason of contract section 10 that keeps a model out of the meshing class:
-/// `bodies` (more than one), `curved` (a face that is not planar), `inner_loop` (a face with a
-/// hole in it).
-pub fn mesh_reason(bodies: &[&Body]) -> Option<&'static str> {
-    if bodies.len() != 1 {
-        return Some("bodies");
-    }
-    let body = bodies[0];
-    if (0..body.face_count()).any(|i| surface(body, i) != "plane") {
-        return Some("curved");
-    }
-    let topo = body.topology();
-    if (0..body.face_count()).any(|i| topo.face_edge_loops(i).is_none_or(|l| l.len() != 1)) {
-        return Some("inner_loop");
-    }
-    None
-}

@@ -314,8 +314,9 @@ struct Facet {
 
 /// Where the PLC of a model cannot be built by this worker yet.
 pub enum Unbuilt {
-    /// A face that is not planar or an edge that is not straight (curved sampling is not built).
-    Curved,
+    /// A face that is not planar or bounded by an edge that is not straight (curved sampling is
+    /// not built): the body's position and the kernel index of the face of the original body.
+    Curved(usize, usize),
 }
 
 /// The twice-area normal of a closed polygon (Newell's method).
@@ -379,8 +380,9 @@ pub fn plc(
         let topo = cut.topology();
         for (f, p) in points.iter().enumerate() {
             let Some(p) = *p else { return Err(format!("face {f} of {} has no interior point", ids[i]).into()) };
+            let original = || body.face_at(p, tol).ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]));
             if faces_surface(&cut, f) != "plane" {
-                return Ok(Err(Unbuilt::Curved));
+                return Ok(Err(Unbuilt::Curved(i, original()?)));
             }
             // A piece in a contact area with body j: kept once, on the body that comes first.
             let mut contact = None;
@@ -399,10 +401,7 @@ pub fn plc(
             let tag = match contact {
                 Some(j) if j < i => continue,
                 Some(j) => tag(ids[i], ids[j]),
-                None => {
-                    let face = body.face_at(p, tol).ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
-                    name(i, face)
-                }
+                None => name(i, original()?),
             };
             let mut loops = Vec::new();
             for edges in topo.face_edge_loops(f).ok_or("Missing CAD face loops")? {
@@ -410,7 +409,7 @@ pub fn plc(
                 for (edge, forward) in edges {
                     let curve = cut.edge_curve(edge as usize).ok_or("Missing CAD edge curve")?;
                     if !matches!(curve.kind(), kernel::EdgeCurveKind::Line) {
-                        return Ok(Err(Unbuilt::Curved));
+                        return Ok(Err(Unbuilt::Curved(i, original()?)));
                     }
                     let ends = topo.edge_vertices(edge as usize).ok_or("Missing CAD edge")?;
                     let v = ends[usize::from(!forward)];
