@@ -38,6 +38,9 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+from itertools import combinations_with_replacement
+from math import factorial
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +50,9 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 import simcase  # noqa: E402
 from simcase.studio import app, cad_mesh, cad_replay  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).parent))
+from cad_analysis_oracle import evaluate  # noqa: E402
 
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_analysis_driver.cjs"
@@ -59,7 +65,7 @@ TOL = CORPUS["tolerances"]
 WIRED = [c["id"] for c in CORPUS["cases"] if c["status"] == "wired"
          and c.get("runner", "").startswith(f"pytest:tests/simcase/{Path(__file__).name}::")]
 DOCUMENT_STEPS = {"set_material", "set_source", "set_interface", "set_condition", "remove_condition",
-                  "change_unit", "edit_feature"}
+                  "change_unit", "edit_feature"}    # and edit_condition, edit_sketch (run_case)
 
 
 @pytest.fixture
@@ -111,18 +117,22 @@ def planar(measures):
 
 def check_geometry(doc, name):
     """The worker's replay of ``doc`` against the measures ``name``: volume, bodies, and every face by
-    reference (by area and centroid for a face without one), at the planar tolerances."""
+    reference (by area and centroid for a face without one), at the stage 3 corpus's tolerances."""
     m = measures_of(name)
-    assert planar(m), f"{name}: curved measures are not run here"
+    # as in the stage 3 corpus: the planar tolerances, or its curved ones when a face is curved
+    t3 = STAGE3["tolerances"]
+    area_rel, volume_rel, centroid_abs = ((TOL["planar_area_rel"], TOL["planar_volume_rel"], t3["planar_centroid_abs_mm"])
+                                          if planar(m) else (t3["curved_area_rel"], t3["curved_volume_rel"],
+                                                             t3["curved_centroid_abs_mm"]))
     reply = cad_replay.replay(doc)
     assert reply["ok"], reply
     table = [f for b in reply["bodies"] for f in b["face_table"]]
     volume = sum(b["measure"]["volume"] for b in reply["bodies"])
-    assert near(volume, value(m["volume_mm3"]), TOL["planar_volume_rel"]), (name, volume)
+    assert near(volume, value(m["volume_mm3"]), volume_rel), (name, volume)
     if "bodies" in m:
         assert sorted(b["id"] for b in reply["bodies"]) == sorted(m["bodies"]), name
         for b in reply["bodies"]:
-            assert near(b["measure"]["volume"], value(m["bodies"][b["id"]]), TOL["planar_volume_rel"]), (name, b["id"])
+            assert near(b["measure"]["volume"], value(m["bodies"][b["id"]]), volume_rel), (name, b["id"])
     else:
         assert len(reply["bodies"]) == 1, name
     assert len(table) == len(m["faces"]), (name, len(table))
@@ -131,16 +141,16 @@ def check_geometry(doc, name):
         if f.get("reference"):
             label = f["reference"]
         else:
-            hits = [k for k, e in unnamed.items() if near(f["area_mm2"], value(e["area_mm2"]), TOL["planar_area_rel"])
-                    and all(c is None or abs(f["centroid_mm"][i] - value(c)) <= 1e-9 for i, c in enumerate(e["centroid_mm"]))]
+            hits = [k for k, e in unnamed.items() if near(f["area_mm2"], value(e["area_mm2"]), area_rel)
+                    and all(c is None or abs(f["centroid_mm"][i] - value(c)) <= centroid_abs for i, c in enumerate(e["centroid_mm"]))]
             assert len(hits) == 1, (name, f)
             label = hits[0]
             unnamed.pop(label)
         e = m["faces"][label]
         assert f["surface"] == e["surface"], (name, label)
-        assert near(f["area_mm2"], value(e["area_mm2"]), TOL["planar_area_rel"]), (name, label, f["area_mm2"])
+        assert near(f["area_mm2"], value(e["area_mm2"]), area_rel), (name, label, f["area_mm2"])
         for i, c in enumerate(e["centroid_mm"]):
-            assert c is None or abs(f["centroid_mm"][i] - value(c)) <= 1e-9 * max(1.0, abs(value(c))), (name, label)
+            assert c is None or abs(f["centroid_mm"][i] - value(c)) <= centroid_abs, (name, label)
     return reply
 
 
@@ -213,32 +223,60 @@ def check_mesh(run, step):
     assert reply["ok"], reply
     expect = step["expect"]
     m = measures_of(expect["geometry"])
-    assert planar(m), "curved mesh measures are not run here"
     solid = cad_replay.replay(run.doc)
     assert solid["ok"], solid
     mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
     nodes_mm = mesh["nodes_m"] * 1e3
     bodies = mesh["bodies"]
-    # each body's mesh volume
+    contacts = solid["contacts"]
+    split = cad_mesh.split_nodes(mesh, bonded_tags(run.doc, solid))
+    # the faces' mesh triangles, outward from their body: exposed triangles, plus the facets of a
+    # contact that covers the face, from that body's side
+    def triangles(label):
+        body = label.split("/")[0]
+        parts = [split["sides"][body][label]] if label in split["sides"][body] else []
+        for c in contacts:
+            if any(label in pair for pair in c["faces"]):
+                assert len(c["faces"]) == 1, f"{label}: a contact over several face pairs is not read here"
+                parts.append(split["sides"][body][c["tag"]])
+        return np.concatenate(parts) if parts else np.zeros((0, 3), dtype=np.int64)
+    nodes_split = split["nodes_m"] * 1e3
+    area = {label: float(triangle_areas(nodes_split, triangles(label)).sum()) for label in m["faces"]}
+    # the sag of each curved tag (the worker's deviation_mm, Q1) and the largest of each body (s)
+    curved = {} if planar(m) else {c["tag"]: c["deviation_mm"] for c in cad_replay.replay(
+        run.doc, for_mesh=True, h_mm=step["h_mm"])["plc"]["curved"]}
+    sag = lambda label: max([d for t, d in curved.items() if t == label or (t.startswith("~") and any(
+        label in pair for c in contacts if c["tag"] == t for pair in c["faces"]))] or [0.0])
+    largest = {b: max([d for t, d in curved.items() if b in cad_mesh.tag_bodies(t)] or [0.0]) for b in bodies}
+    # each face's mesh area: planar tolerance, or the chord bound of a face that has the factor
+    for label, f in m["faces"].items():
+        exact = value(f["area_mm2"])
+        if "chord_area_per_sag_mm" in f:
+            s = sag(label) if f["surface"] != "plane" else largest[label.split("/")[0]]
+            bound = 1e-6 * exact + s * value(f["chord_area_per_sag_mm"])
+            assert abs(area[label] - exact) <= bound, (label, area[label], exact, bound)
+        else:
+            assert near(area[label], exact, TOL["planar_area_rel"]), (label, area[label], exact)
+    # each body's mesh volume: planar tolerance, or the chord bound (the body's curved face area x s)
     want = {k: value(v) for k, v in m["bodies"].items()} if "bodies" in m else {bodies[0]: value(m["volume_mm3"])}
     assert sorted(bodies) == sorted(want), (bodies, want)
+    curved_area = {b: sum(value(f["area_mm2"]) for label, f in m["faces"].items()
+                          if f["surface"] != "plane" and label.split("/")[0] == b) for b in bodies}
+    if "chord_volume_per_sag_mm2" in m:
+        assert abs(sum(curved_area.values()) - value(m["chord_volume_per_sag_mm2"])) <= 1e-9 * sum(curved_area.values())
+    volume = {b: reply["stats"]["bodies"][b]["volume_mm3"] for b in bodies}
     for b in bodies:
-        assert near(reply["stats"]["bodies"][b]["volume_mm3"], want[b], TOL["planar_volume_rel"]), (b, reply["stats"]["bodies"][b])
-    # each face's mesh area: its exposed triangles, plus the facets of a contact that covers it
-    area = {t: float(triangle_areas(nodes_mm, tri).sum()) for t, tri in mesh["faces"].items()}
-    contacts = solid["contacts"]
-    for label, f in m["faces"].items():
-        got = area.get(label, 0.0)
-        for c in contacts:
-            on = [pair for pair in c["faces"] if label in pair]
-            if on:
-                assert len(c["faces"]) == 1, f"{label}: a contact over several face pairs is not read here"
-                got += area[c["tag"]]
-        assert near(got, value(f["area_mm2"]), TOL["planar_area_rel"]), (label, got, f["area_mm2"])
+        if curved_area[b]:
+            assert abs(volume[b] - want[b]) <= 1e-6 * want[b] + largest[b] * curved_area[b], (b, volume[b], want[b])
+        else:
+            assert near(volume[b], want[b], TOL["planar_volume_rel"]), (b, volume[b], want[b])
+    if not planar(m):
+        log_min_ratio(f"mesh {expect['geometry']}", mesh["nodes_m"], mesh["tetrahedra"], step["h_mm"], run.doc)
+    if expect.get("inscribed"):
+        check_inscribed(m, bodies, area, volume, want, nodes_split, triangles)
     if "regions" in expect:
         assert bodies == expect["regions"], bodies
     if "contacts" in expect:
-        split = cad_mesh.split_nodes(mesh, bonded_tags(run.doc, solid))
         assert len(contacts) == len(expect["contacts"]), contacts
         for want_c, c in zip(expect["contacts"], contacts):
             assert c["bodies"] == want_c["bodies"], c
@@ -261,6 +299,53 @@ def check_mesh(run, step):
         radius = a * b * c / (4 * triangle_areas(nodes_mm, mesh["faces"][e["face"]]))
         assert radius.max() <= e["value"], radius.max()
     return reply
+
+
+def log_min_ratio(what, nodes_m, tets, h_mm, doc):
+    """E's request: each run on curved geometry logs its smallest V / h_loc^3 (contract section 8, the
+    sliver ratio). h_loc is the size field; without mesh_size on the bodies or faces it is h_mm, which
+    is the case for every curved case of the corpus (checked)."""
+    assert not any(c["kind"] == "mesh_size" for c in doc["conditions"]) and not any(
+        "mesh_size" in b for b in doc.get("bodies", [])), "h_loc differs from h here"
+    p = np.asarray(nodes_m)[tets] * 1e3
+    ratio = float((np.linalg.det(p[:, 1:] - p[:, :1]) / 6).min() / h_mm ** 3)
+    print(f"{what}: min V/h_loc^3 {ratio:.3e} at h {h_mm} mm")
+    return ratio
+
+
+def check_inscribed(m, bodies, area, volume, want, nodes, triangles):
+    """Q1's inscribed sampling (tolerances.inscribed): a curved face's mesh area is at most its CAD
+    area; a body whose curved faces are all convex has at most its CAD volume, one whose curved faces
+    all bound a hole at least; a planar face whose curved edges all border convex faces of its body has
+    at most its CAD area, all hole faces at least. A curved face is convex when its outward normals point
+    away from its axis or centre (the CAD centroid of a full turn lies on it). Mixed: no direction."""
+    rounding = 1e-12
+    convex = {}
+    for label, f in m["faces"].items():
+        if f["surface"] == "plane":
+            continue
+        assert area[label] <= value(f["area_mm2"]) * (1 + rounding), (label, area[label], f["area_mm2"])
+        p = nodes[triangles(label)]
+        normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        away = np.einsum("ij,ij->i", normal, p.mean(axis=1) - np.array([value(c) for c in f["centroid_mm"]]))
+        assert np.all(away > 0) or np.all(away < 0), f"{label}: neither convex nor a hole throughout"
+        convex[label] = bool(away[0] > 0)
+
+    def direction(kinds):
+        return "below" if kinds == {True} else "above" if kinds == {False} else None
+
+    def holds(got, exact, way):
+        return way is None or (got <= exact * (1 + rounding) if way == "below" else got >= exact * (1 - rounding))
+    for b in bodies:
+        way = direction({c for label, c in convex.items() if label.split("/")[0] == b})
+        assert holds(volume[b], want[b], way), (b, way, volume[b], want[b])
+    for label, f in m["faces"].items():
+        if f["surface"] == "plane" and f.get("curved_edge_radii_mm"):
+            body = label.split("/")[0]
+            kinds = {convex[other] for other, g in m["faces"].items() if other in convex and other.split("/")[0] == body
+                     and g.get("radius_mm") in f["curved_edge_radii_mm"]}
+            assert kinds, f"{label}: no curved face of its body has the radius of its curved edges"
+            assert holds(area[label], value(f["area_mm2"]), direction(kinds)), (label, area[label], f["area_mm2"])
 
 
 # ---- heat steps --------------------------------------------------------------------------------
@@ -346,6 +431,14 @@ def check_item(run, step, record, item, fixture=None):
         split = cad_mesh.split_nodes(mesh, bonded_tags(record["document"], solid))
         sides = [set(np.unique(split["sides"][x][c["tag"]])) for x in c["bodies"]]
         assert (sides[0] == sides[1]) is item["value"], c["tag"]
+    elif q == "nodal_max_error_k":
+        f = field_of(record)
+        close(np.abs(f["T"] - profile(item, f["nodes"])).max(), 0.0)
+    elif q == "generated_w_mesh":
+        generated = sum(b["generated_w"] for b in v["bodies"].values())
+        close(generated, item["heat_source_density"] * record["mesh"]["volume_mm3"] * 1e-9)
+    elif q == "outward_rate_w_equals_generated":
+        close(sum(v["outward_w"][face] for face in item["faces"]), sum(b["generated_w"] for b in v["bodies"].values()))
     elif q == "balance":
         ok, detail = balance_ok(v, tol)
         assert ok, detail
@@ -380,6 +473,80 @@ def check_item(run, step, record, item, fixture=None):
         raise AssertionError(f"unknown expectation {q}")
 
 
+def profile(item, nodes_m):
+    """A closed-form temperature at points (metres): the oracle's formula with r, each point's distance
+    from the case's axis (x, y or z through the origin, where the fixtures put it)."""
+    axis = "xyz".index(item["axis"])
+    r = np.linalg.norm(np.delete(nodes_m, axis, axis=1), axis=1)
+    return np.array([evaluate(item.get("profile") or item["formula"], {**item["params"], "r": x}) for x in r])
+
+
+def tetrahedron_rule(s=2):
+    """Grundmann-Moller's rule on the reference tetrahedron, exact for polynomials of degree 2s + 1
+    (degree 5 here: the corpus asks for 4 or more). Returns barycentric points (n, 4) and weights
+    summing to 1/6, the reference volume."""
+    n, points, weights = 3, [], []
+    for i in range(s + 1):
+        w = (-1) ** i * 2 ** (-2 * s) * (2 * s + n + 1 - 2 * i) ** (2 * s + 1) / (factorial(i) * factorial(2 * s + n + 1 - i))
+        for parts in combinations_with_replacement(range(n + 1), s - i):
+            beta = np.zeros(n + 1)
+            for k in parts:
+                beta[k] += 1
+            points.append((2 * beta + 1) / (2 * s + n + 1 - 2 * i))
+            weights.append(w)
+    w = np.array(weights)
+    return np.array(points), w / w.sum() / 6
+
+
+def rms_error(record, item):
+    """sqrt(volume mean of (T_h - T)^2) over the mesh / scale_k: T_h the P1 field of the record,
+    integrated with the degree 5 rule on every tetrahedron."""
+    f = field_of(record)
+    lam, w = tetrahedron_rule()
+    corners = f["nodes"][f["tets"]]                       # (t, 4, 3)
+    points = np.einsum("qa,tad->tqd", lam, corners)       # (t, q, 3)
+    th = np.einsum("qa,ta->tq", lam, f["T"][f["tets"]])
+    exact = profile(item, points.reshape(-1, 3)).reshape(th.shape)
+    jac = np.abs(np.linalg.det(corners[:, 1:] - corners[:, :1]))
+    integral = float(np.sum(jac[:, None] * w[None] * (th - exact) ** 2))
+    return math.sqrt(integral / float(np.sum(jac / 6))) / item["scale_k"]
+
+
+def converge(run, step):
+    """Heat at each h_mm; each error decreases strictly from level to level when asked, its order on
+    the finest pair is at least order_min_finest_pair, and its last value at most finest_max."""
+    errors = {e["error"]: [] for e in step["errors"]}
+    for h in step["h_mm"]:
+        reply = run.heat(run.doc, h_mm=h)
+        assert reply.get("ok"), (h, reply)
+        record = reply["record"]
+        v = record["values"]
+        f = field_of(record)
+        log_min_ratio(f"converge {run.case['id']}", f["nodes"], f["tets"], h, record["document"])
+        for e in step["errors"]:
+            if e["error"] == "rms_over_scale":
+                got = rms_error(record, e)
+            elif e["error"] == "rate_rel":
+                want = evaluate(e["formula"], e["params"])
+                got = abs(sum(v["outward_w"][face] for face in e["faces"]) - want) / abs(want)
+            elif e["error"] == "generated_rel":
+                want = evaluate(e["formula"], e["params"])
+                got = abs(sum(b["generated_w"] for b in v["bodies"].values()) - want) / abs(want)
+            else:
+                raise AssertionError(f"unknown error {e['error']}")
+            errors[e["error"]].append(got)
+    for e in step["errors"]:
+        got, hs = errors[e["error"]], step["h_mm"]
+        print(f"converge {e['error']}: " + ", ".join(f"h {h}: {x:.3e}" for h, x in zip(hs, got)))
+        if e.get("decreasing"):
+            assert all(a > b for a, b in zip(got, got[1:])), (e["error"], got)
+        if "order_min_finest_pair" in e:
+            order = math.log(got[-2] / got[-1]) / math.log(hs[-2] / hs[-1])
+            assert order >= e["order_min_finest_pair"], (e["error"], got, order)
+        assert got[-1] <= e["finest_max"], (e["error"], got)
+    return errors
+
+
 def check_heat(run, step, reply, fixture=None):
     if "code" in step:
         refused(reply, step)
@@ -388,6 +555,9 @@ def check_heat(run, step, reply, fixture=None):
     record = reply["record"]
     assert node("heat_record", record=record) is True, "Studio's record reader refuses the record"
     run.records.append(record)
+    if any(f["surface"] != "plane" for b in cad_replay.replay(record["document"])["bodies"] for f in b["face_table"]):
+        f = field_of(record)
+        log_min_ratio(f"heat {run.case['id']}", f["nodes"], f["tets"], record["settings"]["h_mm"], record["document"])
     if "label" in step:
         run.labelled[step["label"]] = record
     for item in step["expect"]:
@@ -456,6 +626,12 @@ def run_case(case_id, balance_log=None):
             run.document_step(step)
             if "code" in step:
                 assert run.doc == before
+        elif op == "converge":
+            converge(run, step)
+        elif op == "edit_condition":
+            run.document_step(step)
+        elif op == "edit_sketch":
+            run.document_step(step)
         elif op == "start":
             run.doc = node("read", doc=CORPUS["fixtures"][step["fixture"]])["doc"]
         elif op == "check":
@@ -537,6 +713,22 @@ def run_case(case_id, balance_log=None):
 def test_case(native, case_id):
     assert CASES[case_id]["runner"] == f"pytest:tests/simcase/{Path(__file__).name}::test_case[{case_id}]"
     run_case(case_id)
+
+
+def test_the_quadrature_is_exact_to_degree_5():
+    """The rms rule integrates every monomial x^a y^b z^c with a + b + c <= 5 over the reference
+    tetrahedron exactly: a! b! c! / (a + b + c + 3)!."""
+    lam, w = tetrahedron_rule()
+    xyz = lam[:, 1:]
+    for a in range(6):
+        for b in range(6 - a):
+            for c in range(6 - a - b):
+                got = float(np.sum(w * xyz[:, 0] ** a * xyz[:, 1] ** b * xyz[:, 2] ** c))
+                exact = factorial(a) * factorial(b) * factorial(c) / factorial(a + b + c + 3)
+                assert got == pytest.approx(exact, rel=1e-12, abs=1e-15), (a, b, c)
+    # and not to degree 6: the rule is not exact by accident everywhere
+    got = float(np.sum(w * xyz[:, 0] ** 6))
+    assert got != pytest.approx(factorial(6) / factorial(9), rel=1e-12)
 
 
 def test_the_number_reader():
