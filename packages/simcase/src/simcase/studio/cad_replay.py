@@ -143,7 +143,7 @@ def replay(doc, *, for_mesh=False):
         if for_mesh:
             if result.get("stage") in ("empty", "sketch"):
                 return refused("CAD_MESH", "Extrude a solid before meshing.")
-            if result.get("plc", {}).get("version") != 2:
+            if result.get("plc", {}).get("version") != 1:
                 return refused("CAD_VERSION", "The installed CAD worker lacks the planar boundary adapter.")
         elif result.get("stage") not in ("empty", "sketch"):
             result["display"] = _display(result)

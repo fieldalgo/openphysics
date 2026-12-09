@@ -660,13 +660,6 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
                     .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
             }
-            // PLC version 2 (contract version 6, section 8) of every model this worker samples.
-            if let Ok(built) = plc::plc(&ids, &kernels, &meeting, &name)? {
-                reply["bodies"] = json!(out);
-                reply["plc"] = built;
-                return Ok(reply);
-            }
-            // Curved faces and edges are not sampled yet: the version 4 shape-class refusal.
             if let Some(reason) = faces::mesh_reason(&kernels) {
                 return Err(Error::coded(
                     "CAD_MESH_UNSUPPORTED",
