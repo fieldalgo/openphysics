@@ -42,6 +42,20 @@ function closed(r){
   const bad=[...uses].filter(([,n])=>n!==2);
   assert.deepEqual(bad,[],`${id}: segments not used twice`);
  }
+ encloses(r);
+}
+/** Each facet turns about the outward normal of the body that comes first in its tag (holes the
+ * other way), so each body's facets enclose its exact volume: the divergence theorem over the
+ * facets' area vectors, a shared contact facet counted against the second body. */
+function encloses(r){
+ const V=r.plc.vertices_mm,volume={};
+ r.plc.facets.forEach((f,i)=>{
+  const A=[0,0,0];
+  for(const loop of f)loop.forEach((v,j)=>{const c=cross(V[v],V[loop[(j+1)%loop.length]]);c.forEach((x,k)=>A[k]+=x/2);});
+  const p=V[f[0][0]],flux=(p[0]*A[0]+p[1]*A[1]+p[2]*A[2])/3;
+  owners(r.plc.tags[i]).forEach((id,k)=>volume[id]=(volume[id]??0)+(k===0?flux:-flux));
+ });
+ for(const b of r.bodies)near(volume[b.id],b.measure.volume,`${b.id} enclosed volume`);
 }
 /** The area of each tag's facets (outer loop minus holes). */
 function tagAreas(r){
@@ -94,6 +108,17 @@ test('a plate with a square hole: the caps are facets with two loops, the outer 
   assert.ok(loopArea(r.plc.vertices_mm,f[0])>loopArea(r.plc.vertices_mm,f[1]),`${cap}: outer loop first`);
   near(a[cap],184,cap);
  }
+});
+
+test('a blind pocket cut into a plate: the faces the cut makes face out of the material',opts,()=>{
+ // A 6 x 4 pocket 2 deep from the top (z = 5): its floor faces +z and its walls into the pocket.
+ const r=plc(doc([...base,rect('sketch4','wp9',7,3,6,4,'b'),{...extrude('extrude5','sketch4','body3',2),operation:'cut',flip:true}],at(5)));
+ closed(r);near(r.bodies[0].measure.volume,1000-48,'volume');
+ const a=tagAreas(r);near(a[P+'end'],176,'top with the pocket outline');
+ const V=r.plc.vertices_mm,floor=r.plc.facets.find(f=>f.length===1&&f[0].every(v=>Math.abs(V[v][2]-3)<1e-12));
+ assert.ok(floor,'the pocket floor at z = 3');
+ const n=cross(sub(V[floor[0][1]],V[floor[0][0]]),sub(V[floor[0][2]],V[floor[0][1]]));
+ assert.ok(n[2]>0,`the floor faces up out of the material: ${n}`);
 });
 
 test('the --plc request takes h_mm and a curve tolerance no larger than it',opts,()=>{
