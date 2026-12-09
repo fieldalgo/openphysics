@@ -219,14 +219,14 @@ where `h` is the run's target size in mm, `mesh_size(b)` the body's (absent: no 
 the document unit are converted to millimetres first. A size field that would exceed the element
 limit is refused with `CAD_MESH_LIMIT`, as now.
 
-**Curved faces and edges.** The `--plc` request carries `h_mm` and `curve_tolerance_mm`; the
-tolerance defaults to `h_mm / 50` and must be positive and at most `h_mm`. The worker samples every
-curved edge into segments and every face that is not planar into triangles whose vertices lie on the
-exact edge or surface, so that:
+**Curved faces and edges.** The `--plc` request carries `h_mm` and, optionally,
+`curve_tolerance_mm`, which must be positive and at most `h_mm`. The worker samples every curved edge
+into segments and every face that is not planar into triangles whose vertices lie on the exact edge
+or surface, so that:
 
 - no segment or triangle edge is longer than the size at its midpoint;
-- no point of a segment or triangle is farther than `curve_tolerance_mm` from the exact curve or
-  surface (the chord deviation);
+- when `curve_tolerance_mm` is given, no point of a segment or triangle is farther than it from the
+  exact curve or surface (the chord deviation);
 - an edge is sampled once, and both faces that use it, and both bodies that touch along it, use the
   same samples.
 
@@ -234,6 +234,12 @@ The triangles of a curved face are **locked**: the mesher adds no point to them 
 (`locked_facets` of `meshloom.generate3d`), so every boundary node of a curved face lies on its exact
 surface. A planar face is one facet with all its loops, the outer loop first; its curved edges carry
 their samples and the mesher may add points to it.
+
+Without a tolerance the chord deviation follows from the size alone, about `size² / (8ρ)` for a radius
+of curvature ρ, so the geometric error shrinks with the square of the size, as the P1 error does,
+and mesh convergence studies keep their order. A tolerance that binds caps the deviation at a coarse
+size, and the geometric error then shrinks only in proportion to the tolerance. The worker reports the
+deviation it reached (`curved` below).
 
 **Contact areas.** For each pair of touching bodies the worker computes the contact area and imprints
 its outline on the facets of both faces, in the PLC only: the model's faces, references and face
@@ -244,7 +250,8 @@ tables do not change. The contact area becomes facets shared by the two bodies.
 ```json
 "plc": {"version": 2, "vertices_mm": [[x, y, z]], "facets": [[[0, 1, 2]]], "tags": ["body3/extrude2/sketch1/start"],
         "locked": [5, 6], "regions": [{"body": "body3", "seed_mm": [x, y, z]}],
-        "contacts": [{"bodies": ["body3", "body7"], "tag": "~body3|body7", "area_mm2": 600}]}
+        "contacts": [{"bodies": ["body3", "body7"], "tag": "~body3|body7", "area_mm2": 600}],
+        "curved": [{"tag": "body3/hole4/sketch3/wall/p5", "deviation_mm": 0.0012}]}
 ```
 
 - `facets[i]` is a list of loops of vertex indices, the outer loop first; `tags[i]` names it. A facet
@@ -255,13 +262,15 @@ tables do not change. The contact area becomes facets shared by the two bodies.
 - `regions` gives one point strictly inside each body, in the order of `bodies`.
 - `contacts` lists every touching pair with its tag and the exact contact area, integrated over the
   exact surfaces as face areas are.
+- `curved` lists every curved face by its tag with the largest distance from a point of its triangles
+  to its exact surface (`deviation_mm`), measured by the worker.
 
 **Checks after meshing.** The mesh is accepted only when every tetrahedron has positive volume, every
-region and tag is present, and the measures agree with the model. For each body and face let `A_c` be
-the summed area of the curved faces involved and `s` the curve tolerance:
+region and tag is present, and the measures agree with the model:
 
 - the volume of each body's tetrahedra differs from the body's exact volume by at most
-  `10⁻⁶ × V + A_c × s`;
+  `10⁻⁶ × V + Σ A_f × d_f`, summed over the body's curved faces f with exact area `A_f` and
+  `deviation_mm` `d_f`;
 - the area of each face's boundary triangles (exposed part plus covered part) differs from its exact
   area by at most `10⁻⁶ × A` for a planar face and `10⁻² × A` for a curved one;
 - the area of each contact tag differs from `area_mm2` by at most the same bounds.
@@ -271,7 +280,7 @@ one of `orientation`, `missing`, `volume`, `area`; `face` only for an area). The
 accepting a mesh, not accuracy targets; the acceptance cases set their own.
 
 **Mesh key.** A mesh is reused when its key matches. The key covers the versions (kernel, protocol,
-PLC, adapter, meshloom), the settings (`h_mm`, `curve_tolerance_mm`, quality, alpha), the PLC, the
+PLC, adapter, meshloom), the settings (`h_mm`, `curve_tolerance_mm` when given, quality, alpha), the PLC, the
 body mesh sizes and the `mesh_size` conditions with their faces, and the set of separated pairs. It
 does not cover materials, heat sources or the values and faces of thermal conditions, so changing
 only those solves again on the same mesh.
@@ -279,7 +288,8 @@ only those solves again on the same mesh.
 ## 9. The steady heat solve and its result
 
 **Inputs.** The solve takes from the document the material and the heat source density of each body,
-the thermal conditions and the interface states, and from the run `h_mm` and `curve_tolerance_mm`.
+the thermal conditions and the interface states, and from the run `h_mm` and `curve_tolerance_mm`
+when given.
 For a version 6 document a run request that also carries a conductivity or a heat source density is
 refused with `CAD_SCHEMA` at that request field, so the document is the only source.
 
@@ -299,7 +309,7 @@ linear (P1), as in version 4.
 **Result record.** A run saves `{"result": "cad-steady-heat-v3", "run", "document", "settings",
 "mesh_key", "mesh", "versions", "values", "maps", "field", "surface"}` like the version 5 record, with:
 
-- `settings`: `h_mm` and `curve_tolerance_mm` (no conductivity: it is in the document);
+- `settings`: `h_mm`, and `curve_tolerance_mm` when given (no conductivity: it is in the document);
 - `versions`: those of the mesh key, `galerkin`, and `heat_adapter: 3`;
 - `values`:
   - `outward_w`: per face reference, the heat rate out of the solid through its exposed part (W);
