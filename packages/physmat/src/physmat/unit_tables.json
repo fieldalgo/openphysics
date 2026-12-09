@@ -2602,6 +2602,7 @@
   "body_force_density": "body_force_density",
   "bond_force": "bond_force",
   "box_size": "box_size",
+  "buckling_displacement": "buckling_displacement",
   "bulk_modulus": "bulk_modulus",
   "capacitance": "capacitance",
   "capacitance_per_depth": "capacitance_per_depth",
@@ -2753,6 +2754,7 @@
   "line_length": "line_length",
   "line_search_fraction": "line_search_fraction",
   "linear_expansion_coefficient": "linear_expansion_coefficient",
+  "load_factor": "load_factor",
   "load_ratio": "load_ratio",
   "loss_tangent": "loss_tangent",
   "lower_corner_frequency": "lower_corner_frequency",
@@ -2892,6 +2894,7 @@
   "prescribed_velocity": "velocity",
   "pressure": "pressure",
   "pressure_gradient": "pressure_gradient",
+  "prestress_displacement": "prestress_displacement",
   "propagation_loss": "propagation_loss",
   "quality_factor": "quality_factor",
   "radiative_heat_rate": "radiative_heat_rate",
@@ -3080,6 +3083,6 @@
   "prescribed_displacement": {"complex": false}
  },
  "display_groups": {
-  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "huray_sphere_radius", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "length", "line_length", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "perimeter", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "radius", "refinement_distance", "resonance_wavelength", "rms_roughness", "sheet_thickness", "skin_depth", "thickness", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "wavelength_step"], "shape_numbers": true}
+  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "huray_sphere_radius", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "length", "line_length", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "perimeter", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "prestress_displacement", "radius", "refinement_distance", "resonance_wavelength", "rms_roughness", "sheet_thickness", "skin_depth", "thickness", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "wavelength_step"], "shape_numbers": true}
  }
 }
