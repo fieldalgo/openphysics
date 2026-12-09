@@ -1,0 +1,107 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""One upgrade to CAD document version 6 in Studio, the worker and the oracles (cad_document_v6.md
+sections 11 and 13).
+
+Studio's reader (drivers/cad_document_driver.cjs over the imported package's static files), the
+worker's ``--upgrade`` (cad_replay.upgrade, which the heat route embeds in a record) and, for
+version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 and upgrade_v5) give
+the same document: the same keys in the same order and the same values. A document error is refused
+by Studio and the worker with the same code and pointer.
+"""
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import simcase
+from simcase.studio import cad_replay
+from cad_parametric_oracle import upgrade_v4, upgrade_v5
+
+HERE = Path(__file__).parent
+DRIVER = HERE / "drivers" / "cad_document_driver.cjs"
+STATIC = Path(simcase.__file__).parent / "studio" / "static"
+NODE_ENV = {**os.environ, "OPENPHYSICS_STUDIO_STATIC": str(STATIC)}
+STAGE2 = json.loads((HERE / "cad_face_tracking_cases.json").read_text(encoding="utf-8"))
+STAGE3 = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
+
+
+def files():
+    """Every CAD file of the stage 2 and 3 corpora, versions 1-5, by name."""
+    out = {name: doc for name, doc in STAGE2["legacy_files"].items() if name != "about"}
+    for corpus, tag in ((STAGE2, "stage2"), (STAGE3, "stage3")):
+        out.update({f"{tag}/{name}": doc for name, doc in corpus["fixtures"].items()
+                    if isinstance(doc, dict) and doc.get("format") == "openphysics-cad"})
+    return out
+
+
+FILES = files()
+
+
+@pytest.fixture
+def tools():
+    if not os.environ.get("OPENPHYSICS_CAD_WORKER"):
+        pytest.skip("OPENPHYSICS_CAD_WORKER is not set")
+    if not shutil.which("node"):
+        pytest.skip("Node.js runs Studio's reader")
+
+
+def studio(mode, doc, *args):
+    job = subprocess.run(["node", str(DRIVER), mode, *map(str, args)], input=json.dumps(doc),
+                         capture_output=True, text=True, timeout=60, cwd=HERE.parents[1], env=NODE_ENV)
+    assert job.returncode == 0, job.stderr
+    return json.loads(job.stdout)
+
+
+def ordered(value):
+    """A JSON value with object keys kept in order, for a comparison that includes the key order."""
+    if isinstance(value, dict):
+        return [(k, ordered(v)) for k, v in value.items()]
+    if isinstance(value, list):
+        return [ordered(v) for v in value]
+    return value
+
+
+def test_the_corpora_cover_every_older_version():
+    assert {doc["version"] for doc in FILES.values()} == {1, 2, 3, 4, 5}
+
+
+@pytest.mark.parametrize("name", sorted(FILES))
+def test_studio_the_worker_and_the_oracle_upgrade_alike(tools, name):
+    doc = FILES[name]
+    mine = studio("read", doc)
+    worker = cad_replay.upgrade(doc)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine), name
+    assert mine["version"] == 6 and list(mine)[7:10] == ["materials", "bodies", "interfaces"]
+    if doc["version"] in (4, 5):
+        oracle = upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc)
+        assert ordered(oracle) == ordered(mine), name
+    # a version 6 document upgrades to itself
+    assert ordered(cad_replay.upgrade(mine)["document"]) == ordered(mine)
+
+
+def test_a_document_error_is_refused_alike(tools):
+    v5 = STAGE3["fixtures"]["v5_plate_caps"]
+    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, version=7),
+           dict(v5, conditions=[dict(v5["conditions"][0], kelvin=2001)])]
+    for doc in bad:
+        mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
+        assert worker["ok"] is False
+        assert (worker["code"], worker.get("path")) == (mine["code"], mine["path"]), doc
+
+
+def test_the_run_material_reference(tools):
+    # cad_document_v6.md section 9: mat<next_id>, "Material", next_id + 1, one entry per body in the
+    # order of the new features, a heat source only when it is not 0
+    v4 = STAGE3["fixtures"]["v4_plate_caps"]
+    out = studio("run-material", v4, 10, 0)
+    upgraded = cad_replay.upgrade(v4)["document"]
+    assert out["next_id"] == upgraded["next_id"] + 1 == 7
+    assert out["materials"] == [{"id": "mat6", "name": "Material", "thermal_conductivity": 10}]
+    assert out["bodies"] == [{"body": "body3", "material": "mat6"}]
+    assert ordered({**out, "next_id": upgraded["next_id"], "materials": [], "bodies": []}) == ordered(upgraded)
+    assert studio("run-material", v4, 10, 8e6)["bodies"] == [{"body": "body3", "material": "mat6", "heat_source_density": 8e6}]
