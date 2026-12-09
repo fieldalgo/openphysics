@@ -222,3 +222,26 @@ def test_one_face_takes_one_value_of_each_category(plc):
     # a thermal condition and a mesh_size condition on one face are two categories
     both = [cond(1, "fixed_temperature", ["A/box/bottom"], kelvin=300), cond(2, "mesh_size", ["A/box/bottom"], size=0.8)]
     assert run(doc6({"m": 1}, mats, both))["ok"]
+
+
+def test_the_routes_take_the_curve_tolerance(plc, monkeypatch):
+    """Section 8: the run's curve tolerance reaches the --plc request and the record's settings; a
+    tolerance above the target size is refused before the replay."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+
+    seen = {}
+    plc.solid = single_box()
+
+    def replay(doc, for_mesh=False, **sizes):
+        seen.update(sizes)
+        return copy.deepcopy(plc.solid)
+    monkeypatch.setattr(cad_mesh.cad_replay, "replay", replay)
+    doc = doc6({"m": 1}, [dict(body="A", material="m")], [cond(1, "fixed_temperature", ["A/box/bottom"], kelvin=300)])
+    client = TestClient(app)
+    reply = client.post("/api/model3d/cad/heat", json=dict(doc=doc, h_mm=2, curve_tolerance_mm=0.25)).json()
+    assert reply["ok"], reply
+    assert seen == {"h_mm": 2.0, "curve_tolerance_mm": 0.25}
+    assert reply["record"]["settings"] == {"h_mm": 2.0, "curve_tolerance_mm": 0.25}
+    assert client.post("/api/model3d/cad/mesh", json=dict(doc=doc, h_mm=2, curve_tolerance_mm=3)).json()["code"] == "CAD_MESH_SIZE"
