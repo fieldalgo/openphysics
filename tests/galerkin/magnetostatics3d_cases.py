@@ -321,3 +321,72 @@ Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeF
     regions = (np.linalg.norm(p[raw.tets].mean(axis=1), axis=1) > radius).astype(int)
     return Mesh3D(p, raw.tets, regions=regions, region_names=["sphere", "air"],
                   tagged_faces={"box": outward_faces(p, raw.tets)})
+
+
+# ----------------------------------------------------------------------------- nonlinear (M1)
+
+def toroid_core_mesh(clmax, a=0.2, b=0.5, c=0.6, t=0.1, h=0.6):
+    """The T1 box [-0.7, 0.7]^2 x [-0.2, 0.8], meshed conformingly to the core a < r < b, 0 < z < h
+    (regions core, air) and to every surface where the T1 source has a kink (r = a, b, c for
+    -t < z < h + t; z = -t, 0, h, h + t for r < c); the six faces tagged x0..z1 as in box_mesh."""
+    geo = f"""SetFactory("OpenCASCADE");
+Box(1) = {{-0.7,-0.7,-0.2,1.4,1.4,1.0}};
+Cylinder(2) = {{0,0,{-t},0,0,{h + 2 * t},{c}}};
+Cylinder(3) = {{0,0,{-t},0,0,{h + 2 * t},{b}}};
+Cylinder(4) = {{0,0,{-t},0,0,{h + 2 * t},{a}}};
+Cylinder(5) = {{0,0,0,0,0,{h},{c}}};
+v() = BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{2,3,4,5}}; Delete; }};
+Physical Volume("all") = Volume{{:}};
+"""
+    raw = run_geo(geo, clmax)
+    p = raw.nodes
+    cen = p[raw.tets].mean(axis=1)
+    r = np.hypot(cen[:, 0], cen[:, 1])
+    core = (r > a) & (r < b) & (cen[:, 2] > 0) & (cen[:, 2] < h)
+    faces = outward_faces(p, raw.tets)
+    q = p[faces]
+    tags = {}
+    for name, axis, value in (("x0", 0, -0.7), ("x1", 0, 0.7), ("y0", 1, -0.7), ("y1", 1, 0.7),
+                              ("z0", 2, -0.2), ("z1", 2, 0.8)):
+        tags[name] = faces[np.all(np.isclose(q[:, :, axis], value, atol=1e-9), axis=1)]
+    return Mesh3D(p, raw.tets, regions=core.astype(int), region_names=["air", "core"], tagged_faces=tags)
+
+
+def frohlich_flux_density(H, initial_relative_permeability, saturation_flux_density):
+    """B(H) = mu0 H + H / (a + b H), a = 1/(mu0 (mu_i - 1)), b = 1/B_s: closed form, no inversion."""
+    a = 1.0 / (mu_0 * (initial_relative_permeability - 1.0))
+    return mu_0 * H + H / (a + H / saturation_flux_density)
+
+
+def saturated_toroid_reference(current, mu_i, b_s, a=0.2, b=0.5, c=0.6, t=0.1, h=0.6):
+    """Exact Lambda(I) = (1/I) int H.B dV, W = int w dV and W' = int w* dV for the T1 source with a
+    Froehlich core in a < r < b, 0 < z < h. H = I f g / (2 pi r) whatever the material (azimuthal,
+    axisymmetric); only the core is nonlinear, where f = g = 1, so H = I / (2 pi r) there and the
+    correction to the linear result is a 1D integral in r (adaptive quad, rel 1e-13)."""
+    from scipy.integrate import quad
+    lin_L = toroid_inductance(a, b, c, t, h)                    # (1/I^2) int mu0 H^2 dV
+    af = 1.0 / (mu_0 * (mu_i - 1.0))
+    bf = 1.0 / b_s
+
+    def H(r):
+        return current / (2 * np.pi * r)
+
+    def Bc(r):
+        return frohlich_flux_density(H(r), mu_i, b_s)
+
+    def w_core(r):        # int_0^B H dB' = mu0 H^2/2 + (a/b^2)[ln(1+x) - x/(1+x)], x = bH/a
+        x = bf * H(r) / af
+        return 0.5 * mu_0 * H(r) ** 2 + af / bf ** 2 * (np.log1p(x) - x / (1 + x))
+
+    def ws_core(r):       # int_0^H B dH' = mu0 H^2/2 + (a/b^2)[x - ln(1+x)]
+        x = bf * H(r) / af
+        return 0.5 * mu_0 * H(r) ** 2 + af / bf ** 2 * (x - np.log1p(x))
+
+    kw = dict(epsabs=0.0, epsrel=1e-13, limit=200)
+    dHB = h * quad(lambda r: (H(r) * Bc(r) - mu_0 * H(r) ** 2) * 2 * np.pi * r, a, b, **kw)[0]
+    dW = h * quad(lambda r: (w_core(r) - 0.5 * mu_0 * H(r) ** 2) * 2 * np.pi * r, a, b, **kw)[0]
+    dWs = h * quad(lambda r: (ws_core(r) - 0.5 * mu_0 * H(r) ** 2) * 2 * np.pi * r, a, b, **kw)[0]
+    meanB = quad(lambda r: Bc(r) * 2 * np.pi * r, a, b, **kw)[0] / (np.pi * (b * b - a * a))
+    linear = lin_L * current ** 2
+    return {"flux_linkage": (linear + dHB) / current, "energy": 0.5 * linear + dW,
+            "coenergy": 0.5 * linear + dWs, "core_mean_flux_density": meanB}
