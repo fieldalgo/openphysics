@@ -408,7 +408,9 @@ function resultsSection(doc,{word,records,settings}){
   const list=el('ul',{id:'cad-earlier-runs','aria-label':word('Earlier runs','이전 결과')});
   for(const s of earlier){
    const what=s.differs.map(d=>word(...DIFFERS[d])).join(', ');
-   list.append(el('li',{dataset:{run:s.record.run??''}},idText(String(s.record.run??'')),' · ',
+   // numbered as in the Steady heat list; the run ID is the item's title
+   const n=records.indexOf(s.record)+1;
+   list.append(el('li',{dataset:{run:s.record.run??''},title:String(s.record.run??'')},word(`Run ${n}`,`결과 ${n}`),' · ',
     word(`computed from an earlier model (changed: ${what})`,`이전 모델로 계산함 (바뀐 것: ${what})`)));
   }
   box.append(el('h4',{},word('Earlier runs','이전 결과')),list);
