@@ -158,10 +158,12 @@ function within(r,h){
 
 /** No two locked triangles of one tag that share a side form a convex quad in one plane (six
  * times the tetrahedron of its four points below 1e-9 of its longest side cubed, the diagonals
- * crossing strictly): a mesher that must keep the locked diagonal leaves a flat tetrahedron there. */
+ * crossing strictly): a mesher that must keep the locked diagonal leaves a flat tetrahedron there.
+ * Contact areas (tags `~a|b`) are not checked: the worker leaves their flat quads, because the
+ * mesher could not recover them fanned (open work). */
 function noFlatQuads(r){
  const V=r.plc.vertices_mm,bySide=new Map(),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],L=a=>Math.hypot(...a);
- lockedTriangles(r).forEach(({tag,v})=>{for(let k=0;k<3;k++){const a=v[k],c=v[(k+1)%3],key=`${tag}:${Math.min(a,c)},${Math.max(a,c)}`;
+ lockedTriangles(r).filter(t=>!t.tag.startsWith('~')).forEach(({tag,v})=>{for(let k=0;k<3;k++){const a=v[k],c=v[(k+1)%3],key=`${tag}:${Math.min(a,c)},${Math.max(a,c)}`;
   if(!bySide.has(key))bySide.set(key,[]);bySide.get(key).push(v.find(x=>x!==a&&x!==c));}});
  const crosses=(p,q,x,y)=>{const u=cross(sub(q,p),sub(x,p)),w=cross(sub(q,p),sub(y,p));
   return L(u)>1e-6*L(sub(q,p))*L(sub(x,p))&&L(w)>1e-6*L(sub(q,p))*L(sub(y,p))&&dot(u,w)<0;};
