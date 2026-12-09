@@ -332,17 +332,41 @@ components of the split mesh.
 **Checks after meshing.** The mesh is accepted only when:
 
 - every tetrahedron has positive volume (else `reason` `orientation`) and every region and tag is
-  present (`missing`);
+  present (`missing`). A volume that floating point cannot sign (at most `10⁻⁹` of the cube of the
+  tetrahedron's largest edge component, or not finite) is decided exactly from the mesher's
+  millimetre coordinates, so rounding never refuses a positive tetrahedron;
 - the area of each tag's boundary triangles differs from the area of that tag's facets in the PLC by
   at most `10⁻⁶ × A` (`area`; this checks the mesher);
 - the volume of each body's tetrahedra differs from the body's exact volume by at most
   `10⁻⁶ × V + Σ A_f × d_f`, summed over the body's tags in `curved` with exact area `A_f` and
-  `deviation_mm` `d_f` (`volume`; this checks the model).
+  `deviation_mm` `d_f` (`volume`; this checks the model);
+- no tetrahedron is a sliver: for each body, `min_ratio`, the smallest `V / h_loc³` over its
+  tetrahedra, with `V` the tetrahedron's volume and `h_loc` the size field `size(x)` above at its
+  centroid (both in millimetres, so the ratio has no unit), is at least `10⁻¹²` (`sliver`). Below it
+  the conduction matrix is too ill-conditioned to solve: on curved contact meshes ratios of
+  `2.9 × 10⁻¹⁷` and below failed the solve's heat balance by 2.5 % to 10 %, ratios of `4.7 × 10⁻¹¹` and
+  above solved with residuals at rounding.
 
 That each tag's PLC area matches its exact face is the worker's own test, bounded by its deviation. A
 failed check is refused with `CAD_MESH_QUALITY` and `params` `{"reason", "body", "face"}` (`face` only
-for `area`). These are bounds for accepting a mesh, not accuracy targets; the acceptance cases set
-their own.
+for `area`; `sliver` adds `min_ratio`). These are bounds for accepting a mesh, not accuracy targets;
+the acceptance cases set their own.
+
+**Mesher failures.** When the mesher fails on a PLC that passed the checks above, the mesh is refused
+with `CAD_MESH_QUALITY`, `params` `{"reason": "mesher", "stage", "body"}`, `body` only when the model
+has one body (the mesher does not say which region failed). `stage` is one of:
+
+| `stage` | The mesher could not | Whose defect |
+|---|---|---|
+| `recovery` | recover the boundary (put every facet into the tetrahedra) | the sampling at this size; another `h_mm` or `curve_tolerance_mm` may mesh |
+| `insertion` | insert a point while refining | as `recovery` |
+| `rounding` | round the exact result to doubles without equal points or flat tetrahedra | as `recovery` |
+| `plc` | accept the PLC (not closed, or not a valid complex) | ours: the worker's PLC or the adapter; report it |
+| `regions` | tell the regions apart from their seeds | ours: the adapter; report it |
+| `internal` | finish for any other reason | ours; report it |
+
+Reaching the mesher's point cap is `CAD_MESH_LIMIT`, not a stage. The mesher's own message is
+logged, never sent.
 
 **Mesh key.** A mesh is reused when its key matches. The key covers the versions (kernel, protocol,
 PLC, adapter, meshloom), the settings (`h_mm`, `curve_tolerance_mm` when given, quality, alpha), the
@@ -366,7 +390,8 @@ not 0. It saves a `cad-steady-heat-v3` record whose embedded document is the upg
 **Order of refusals.** After the document checks of sections 4–6, `CAD_CONDITION_OVERLAP` among
 them, the heat route checks `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_INTERFACE`,
 `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`, `CAD_HEAT_ANCHOR` and `CAD_MESH_LIMIT` in that
-order, then meshes and checks `CAD_MESH_QUALITY`. After the same document checks, the mesh route
+order, then meshes and checks `CAD_MESH_QUALITY`, then solves; a solve refused at its heat balance
+is `CAD_HEAT` with `reason` `balance`, the last refusal of a run. After the same document checks, the mesh route
 checks the same up to `CAD_CONDITION_INTERFACE`, then `CAD_MESH_LIMIT` and `CAD_MESH_QUALITY`. Each check up to `CAD_HEAT_ANCHOR` needs only the document and the PLC, so no mesh
 is built for a run that would be refused. Each refusal names the first offending item in document
 order.
@@ -423,7 +448,8 @@ The version 5 section 11 codes apply. New and changed codes:
 | Code | Meaning |
 |---|---|
 | `CAD_MESH_UNSUPPORTED` | `params.reason` is now `overlap`, `contact` or `surface` (section 8); `bodies`, `curved` and `inner_loop` are no longer given |
-| `CAD_MESH_QUALITY` | a mesh that fails the checks of section 8; `params` `{reason, body, face}` |
+| `CAD_MESH_QUALITY` | a mesh that fails the checks of section 8; `params` `{reason, body, face}`; `reason` `sliver` adds `min_ratio` (the smallest `V / h_loc³`, refused below `10⁻¹²`); `reason` `mesher` has `{stage, body}`, `body` only for a one-body model (section 8) |
+| `CAD_HEAT` | with `params.reason` `balance`: the solve's heat balance failed. `params.error_rel` is `|Σ q_i| / Σ |q_i|` over the nodal heat rates `q_i` (sources, reactions at fixed nodes, prescribed flux, convection), a ratio, not a percentage (`null` when not finite); refused above `10⁻¹⁰`. Without `params` as before |
 | `CAD_MESH_LIMIT` | now the size-field estimate of section 8 |
 | `CAD_MATERIAL_MISSING` | the heat solve of a model with a body that has no material; `params.body` |
 | `CAD_CONDITION_INTERFACE` | a thermal condition on a face with no exposed part; `params.face` |

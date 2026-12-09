@@ -303,15 +303,39 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 
 **메시 뒤 검사.** 메시는 다음일 때만 받아들입니다:
 
-- 모든 사면체의 부피가 양수이고(아니면 `reason` `orientation`) 모든 영역과 이름이 있음(`missing`);
+- 모든 사면체의 부피가 양수이고(아니면 `reason` `orientation`) 모든 영역과 이름이 있음(`missing`).
+  부동소수점으로 부호를 정할 수 없는 부피(사면체의 가장 큰 모서리 성분의 세제곱의 `10⁻⁹` 이하이거나 유한하지
+  않음)는 메시 생성기의 밀리미터 좌표로 정확히 정하므로, 반올림 때문에 양수인 사면체를 거부하지 않음;
 - 각 이름의 경계 삼각형 넓이와 PLC에 있는 그 이름의 facet 넓이의 차이가 `10⁻⁶ × A` 이하(`area`;
   메시 생성기를 검사);
 - 각 바디 사면체의 부피와 바디의 정확한 부피의 차이가 `10⁻⁶ × V + Σ A_f × d_f` 이하. 바디의 `curved`
-  이름마다 정확한 넓이 `A_f`와 `deviation_mm` `d_f`(`volume`; 모델을 검사).
+  이름마다 정확한 넓이 `A_f`와 `deviation_mm` `d_f`(`volume`; 모델을 검사);
+- 얇은 사면체(sliver)가 없음: 바디마다 `min_ratio`, 곧 그 사면체들의 `V / h_loc³` 가운데 가장 작은 값이
+  `10⁻¹²` 이상(`sliver`). `V`는 사면체 부피, `h_loc`은 사면체 무게중심에서 위의 크기장 `size(x)`이며 둘 다
+  밀리미터라 비율에는 단위가 없습니다. 그보다 작으면 전도 행렬의 조건이 너무 나빠 풀 수 없습니다. 곡면 접촉
+  메시에서 비율 `2.9 × 10⁻¹⁷` 이하는 풀이의 열수지가 2.5~10 % 어긋났고, `4.7 × 10⁻¹¹` 이상은 반올림 수준의
+  잔차로 풀렸습니다.
 
 각 이름의 PLC 넓이가 정확한 면과 맞는지는 작업기 자신의 시험이고, 그 편차로 묶입니다. 검사에 실패하면
-`CAD_MESH_QUALITY`와 `params` `{"reason", "body", "face"}`(`face`는 `area`일 때만)로 거부합니다. 이것은
-메시를 받아들이는 한계이지 정확도 목표가 아닙니다. 인수 사례는 자기 기준을 따로 정합니다.
+`CAD_MESH_QUALITY`와 `params` `{"reason", "body", "face"}`(`face`는 `area`일 때만, `sliver`는 `min_ratio`를
+더함)로 거부합니다. 이것은 메시를 받아들이는 한계이지 정확도 목표가 아닙니다. 인수 사례는 자기 기준을 따로
+정합니다.
+
+**메시 생성기 실패.** 위 검사를 통과한 PLC에서 메시 생성기가 실패하면 `CAD_MESH_QUALITY`,
+`params` `{"reason": "mesher", "stage", "body"}`로 거부합니다. `body`는 모델의 바디가 하나일 때만 줍니다(메시
+생성기는 어느 영역이 실패했는지 말하지 않습니다). `stage`는 다음 가운데 하나입니다:
+
+| `stage` | 메시 생성기가 하지 못한 일 | 누구의 결함인가 |
+|---|---|---|
+| `recovery` | 경계 복원(모든 facet을 사면체 안에 넣기) | 이 크기에서의 표본; 다른 `h_mm`이나 `curve_tolerance_mm`이면 될 수 있음 |
+| `insertion` | 세분화 중 점 삽입 | `recovery`와 같음 |
+| `rounding` | 정확한 결과를 같은 점이나 납작한 사면체 없이 double로 반올림 | `recovery`와 같음 |
+| `plc` | PLC 받아들이기(닫혀 있지 않거나 올바른 복합체가 아님) | 우리 쪽: 작업기의 PLC나 어댑터; 알려 주세요 |
+| `regions` | 시드로 영역 구별 | 우리 쪽: 어댑터; 알려 주세요 |
+| `internal` | 그 밖의 이유로 끝내지 못함 | 우리 쪽; 알려 주세요 |
+
+메시 생성기의 점 상한에 닿는 것은 단계가 아니라 `CAD_MESH_LIMIT`입니다. 메시 생성기 자신의 메시지는 기록에만
+남기고 보내지 않습니다.
 
 **메시 키.** 키가 같으면 메시를 다시 씁니다. 키는 버전(커널, 프로토콜, PLC, 어댑터, meshloom), 설정
 (`h_mm`, 있으면 `curve_tolerance_mm`, 품질, alpha), PLC, 바디 메시 크기, `mesh_size` 조건과 그 면을
@@ -330,7 +354,8 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 
 **거부 순서.** 4–6절의 문서 검사(`CAD_CONDITION_OVERLAP` 포함) 뒤에 열해석 경로는 `CAD_UNRESOLVED`,
 `CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`,
-`CAD_HEAT_ANCHOR`, `CAD_MESH_LIMIT` 순서로 검사한 뒤 메시하고 `CAD_MESH_QUALITY`를 검사합니다. 같은 문서
+`CAD_HEAT_ANCHOR`, `CAD_MESH_LIMIT` 순서로 검사한 뒤 메시하고 `CAD_MESH_QUALITY`를 검사한 다음 풉니다.
+열수지에서 거부된 풀이는 `reason` `balance`의 `CAD_HEAT`이며, 실행의 마지막 거부입니다. 같은 문서
 검사 뒤에 메시 경로는 `CAD_CONDITION_INTERFACE`까지 같게 검사한 뒤 `CAD_MESH_LIMIT`과
 `CAD_MESH_QUALITY`를 검사합니다.
 `CAD_HEAT_ANCHOR`까지의 검사는 문서와 PLC만 있으면 되므로, 거부될 실행을 위해 메시를 만들지 않습니다.
@@ -382,7 +407,8 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
 | 코드 | 뜻 |
 |---|---|
 | `CAD_MESH_UNSUPPORTED` | `params.reason`은 이제 `overlap`, `contact`, `surface`(8절); `bodies`, `curved`, `inner_loop`는 더 주지 않음 |
-| `CAD_MESH_QUALITY` | 8절 검사에 실패한 메시; `params` `{reason, body, face}` |
+| `CAD_MESH_QUALITY` | 8절 검사에 실패한 메시; `params` `{reason, body, face}`; `reason` `sliver`는 `min_ratio`(가장 작은 `V / h_loc³`, `10⁻¹²` 미만이면 거부)를 더함; `reason` `mesher`는 `{stage, body}`, `body`는 바디가 하나인 모델만(8절) |
+| `CAD_HEAT` | `params.reason` `balance`: 풀이의 열수지가 실패함. `params.error_rel`은 절점 열량 `q_i`(열원, 고정 절점의 반력, 지정 열유속, 대류)에 대한 `|Σ q_i| / Σ |q_i|`로, 백분율이 아닌 비율(유한하지 않으면 `null`); `10⁻¹⁰`을 넘으면 거부. `params`가 없으면 전과 같음 |
 | `CAD_MESH_LIMIT` | 이제 8절의 크기 분포 예상 |
 | `CAD_MATERIAL_MISSING` | 재료가 없는 바디가 있는 모델의 열해석; `params.body` |
 | `CAD_CONDITION_INTERFACE` | 드러난 부분이 없는 면의 열 조건; `params.face` |
