@@ -17,6 +17,7 @@ class Builder:
         self.vertices, self.index = [], {}
         self.facets, self.tags, self.locked = [], [], []
         self.bodies, self.contacts, self.curved = [], [], []
+        self.holes = []                     # PLC v2 holes: one point inside each cavity
 
     def v(self, p):
         p = tuple(float(c) for c in p)
@@ -45,7 +46,7 @@ class Builder:
                     plc=dict(version=2, vertices_mm=[list(p) for p in self.vertices], facets=self.facets,
                              tags=self.tags, locked=self.locked,
                              regions=[dict(body=b["id"], seed_mm=b["seed"]) for b in self.bodies],
-                             curved=self.curved))
+                             curved=self.curved, **({"holes": self.holes} if self.holes else {})))
 
 
 def box_faces(lo, hi):
@@ -135,6 +136,24 @@ def cylinder(r=5.0, height=10.0, n=None, h=None, body="body3"):
              (f"{body}/extrude2/sketch1/end", math.pi * r * r, None),
              (wall, 2 * math.pi * r * height, None)]
     b.body(body, math.pi * r * r * height, (-r, -r, 0), (r, r, height), faces, seed=(0, 0, height / 2))
+    return b.solid()
+
+
+def hollow_box(body="A", holes=True):
+    """A 20 mm cube with a closed 10 mm cubic cavity at its centre (z 5-15), one body: the outer box
+    faces, and the cavity's six faces wound into the cavity (outward from the solid), tagged
+    <body>/cavity/<name>. With ``holes`` the PLC names the cavity by one point inside it."""
+    b = Builder()
+    faces = []
+    for name, loop in box_faces((0, 0, 0), (20, 20, 20)):
+        b.facet(f"{body}/box/{name}", loop)
+        faces.append((f"{body}/box/{name}", _area(loop), None))
+    for name, loop in box_faces((5, 5, 5), (15, 15, 15)):
+        b.facet(f"{body}/cavity/{name}", loop[::-1])
+        faces.append((f"{body}/cavity/{name}", _area(loop), None))
+    b.body(body, 8000.0 - 1000.0, (0, 0, 0), (20, 20, 20), faces, seed=(2.5, 2.5, 2.5))
+    if holes:
+        b.holes.append(dict(seed_mm=[10.0, 10.0, 10.0]))
     return b.solid()
 
 
