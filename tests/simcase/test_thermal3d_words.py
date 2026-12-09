@@ -63,7 +63,8 @@ PATH_ONCE = {
     "steady no fixed temperature": (lambda: _steady({"prescribed_temperature": {}}),
                                     "physics.heat.prescribed_temperature", "E-KEY-MISSING",
                                     "a steady heat document needs a prescribed temperature on at least one outer "
-                                    "face; pure Neumann is unsupported"),
+                                    "face or a convection with a positive heat_transfer_coefficient; pure Neumann "
+                                    "is unsupported"),
     "steady no element size": (lambda: {**ks.e1(), "mesh": {}}, "mesh.element_size", "E-KEY-MISSING",
                                'required by thermal.steady3d (for example "0.5 mm")'),
     "transient no element size": (lambda: {**kt.card(), "mesh": {}}, "mesh.element_size", "E-KEY-MISSING",
