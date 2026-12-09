@@ -55,7 +55,7 @@ from scipy.constants import mu_0
 from scipy.sparse.csgraph import connected_components
 
 from . import _bh_laws
-from .core.checks import real_array, refuse_live
+from .core.checks import readonly_copy, real_array, refuse_live
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .edge3d import assemble_curlcurl_3d
@@ -257,6 +257,10 @@ class Magnetostatics3DResult:
     tangent: sp.csr_array | None = None      # nonlinear solves: the consistent tangent at the solution
     residual: np.ndarray | None = None       # nonlinear solves: internal force - load at the solution
     last_step: np.ndarray | None = None      # nonlinear solves: the Newton correction not applied at the stop
+    remanent_flux_density: np.ndarray | None = None   # (T, 3) B_r per tetrahedron (0 off magnets)
+    reluctivity: np.ndarray | None = None             # (T,) nu = 1/(mu0 mu_r)
+    current_density: np.ndarray | None = None         # (T, 3) or (T, 3, k), as given
+    magnet_load: np.ndarray | None = None             # (E,) int nu B_r . curl W_e
 
 
 def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.ndarray:
@@ -270,7 +274,7 @@ def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.
 def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeability=1.0,
                             flux_walls=(), wall_vector_potential=None, tree="bfs",
                             space: EdgeSpace3D | None = None, magnetic_material=None,
-                            iteration_limit=50) -> Magnetostatics3DResult:
+                            iteration_limit=50, permanent_magnet=None) -> Magnetostatics3DResult:
     """curl(nu curl A) = J with n x A = n x A_wall on ``flux_walls`` and n x H = 0 elsewhere.
 
     current_density: (T, 3) A/m^2, or (T, 3, k) for k excitations solved with one factorisation.
@@ -280,7 +284,13 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     single-valued isotropic curves; relative_permeability must then be 1 on those tetrahedra (a
     region takes one or the other). The solve is a Newton iteration with an Armijo line search on
     the energy functional (see _newton3d); one excitation only.
+    permanent_magnet: {region name: (remanent_flux_density (3,) T, recoil_relative_permeability)},
+    linear magnets B = mu0 mu_rec H + B_r with the load int nu B_r . curl v (exact: B_r and nu are
+    constant per tetrahedron) and the energy 1/2 int nu |B - B_r|^2; relative_permeability must be 1
+    on magnet regions. Not combinable with magnetic_material.
     """
+    if magnetic_material is not None and permanent_magnet is not None:
+        raise ValueError("permanent_magnet and magnetic_material cannot be combined (linear magnets only)")
     if magnetic_material is not None:
         return _solve_nonlinear(mesh, current_density=current_density,
                                 relative_permeability=relative_permeability, flux_walls=flux_walls,
@@ -290,10 +300,19 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     space = space or EdgeSpace3D(mesh)
-    _, nu = _nu(mesh, relative_permeability)
+    mur, nu = _nu(mesh, relative_permeability)
+    remanence = np.zeros((mesh.num_tets, 3))
+    if permanent_magnet is not None:
+        mur, remanence = _magnets(mesh, permanent_magnet, mur)
+        nu = 1.0 / (mu_0 * mur)
     walls = _wall_faces(mesh, flux_walls)
     gauge = _gauge(space, walls, tree)
     b = _load(space, current_density)
+    g, vol = tet_gradients(mesh)
+    curls = _curls(g, space.signs)
+    magnet_load = np.bincount(space.tet_edges.ravel(), weights=(
+        (vol * nu)[:, None] * np.einsum("ted,td->te", curls, remanence)).ravel(), minlength=space.num_edges)
+    b = b + magnet_load[:, None]
     single = np.asarray(current_density).ndim == 2
     compat = max(compatibility_residual(gauge, b[:, k]) for k in range(b.shape[1]))
     if not compat <= COMPATIBILITY_LIMIT:
@@ -314,16 +333,48 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     a[cot] = lu.solve(rhs)
     if not np.all(np.isfinite(a)):
         raise ValueError("the cotree block is singular: the domain is not topologically trivial")
-    g, _ = tet_gradients(mesh)
-    curls = _curls(g, space.signs)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], curls)
     Ka = K @ a
-    energy = 0.5 * np.einsum("ek,ek->k", a, Ka)
-    work = np.einsum("ek,ek->k", b, a)
+    self_energy = 0.5 * float(np.sum(vol * nu * np.sum(remanence ** 2, axis=1)))
+    energy = 0.5 * np.einsum("ek,ek->k", a, Ka) - magnet_load @ a + self_energy
+    work = np.einsum("ek,ek->k", b - magnet_load[:, None], a)     # b_J . a: the linkage of the currents
+    extra = dict(remanent_flux_density=remanence, reluctivity=nu, current_density=np.asarray(current_density),
+                 magnet_load=magnet_load)
     if single:
         return Magnetostatics3DResult(mesh, space, gauge, a[:, 0], B[:, :, 0], b[:, 0], K,
-                                      float(energy[0]), float(work[0]), compat)
-    return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K, energy, work, compat)
+                                      float(energy[0]), float(work[0]), compat, **extra)
+    return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K, energy, work, compat, **extra)
+
+
+def _magnets(mesh, permanent_magnet, mur):
+    """(mu_r with mu_rec on magnets, B_r per tetrahedron) from {region: (B_r (3,), mu_rec)}."""
+    if not isinstance(permanent_magnet, dict) or not permanent_magnet:
+        raise ValueError("permanent_magnet must map region names to (remanent_flux_density (3,), "
+                         "recoil_relative_permeability)")
+    mur = mur.copy()
+    remanence = np.zeros((mesh.num_tets, 3))
+    taken = np.zeros(mesh.num_tets, dtype=bool)
+    for name, spec in permanent_magnet.items():
+        if not isinstance(spec, (tuple, list)) or len(spec) != 2:
+            raise ValueError(f"permanent_magnet[{name!r}] must be (remanent_flux_density (3,), "
+                             "recoil_relative_permeability)")
+        if np.iscomplexobj(spec[0]) or np.iscomplexobj(spec[1]):
+            raise ValueError(f"permanent_magnet[{name!r}] must be real")
+        br = real_array(spec[0], f"permanent_magnet[{name!r}] remanent_flux_density")
+        if br.shape != (3,):
+            raise ValueError(f"permanent_magnet[{name!r}] remanent_flux_density must have three components")
+        rec = real_array(spec[1], f"permanent_magnet[{name!r}] recoil_relative_permeability")
+        if rec.ndim != 0 or not rec > 0:
+            raise ValueError(f"permanent_magnet[{name!r}] recoil_relative_permeability must be a positive scalar")
+        mask = _region_mask(mesh, name)
+        if np.any(mur[mask] != 1.0):
+            raise ValueError(f"region {name!r} has both a relative_permeability and a permanent_magnet")
+        if np.any(taken & mask):
+            raise ValueError(f"region {name!r} is named twice in permanent_magnet")
+        taken |= mask
+        mur[mask] = float(rec)
+        remanence[mask] = br
+    return mur, remanence
 
 
 # ----------------------------------------------------------------------------- nonlinear B-H
@@ -518,3 +569,120 @@ def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_
     energy = (Wsum - W[:, None] - W[None, :]) / np.outer(I, I)
     np.fill_diagonal(energy, 2 * W / I ** 2)
     return link, energy, res
+
+
+# ----------------------------------------------------------------------------- force and moment
+
+@dataclass(frozen=True)
+class MagneticForce3DResult:
+    """Force (3,) N and moment (3,) N m about moment_origin on a body; the shell's tetrahedra."""
+    force: np.ndarray
+    moment: np.ndarray
+    moment_origin: np.ndarray
+    shell_tet_ids: np.ndarray
+    shell_weight: np.ndarray       # g per node
+
+
+def _point_triangle_distance(p, tri):
+    """Exact distances (P, F) from points (P, 3) to triangles (F, 3, 3) (Ericson's region tests)."""
+    a, b, c = tri[None, :, 0], tri[None, :, 1], tri[None, :, 2]
+    p = p[:, None, :]
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = np.sum(ab * ap, -1), np.sum(ac * ap, -1)
+    bp = p - b
+    d3, d4 = np.sum(ab * bp, -1), np.sum(ac * bp, -1)
+    cp = p - c
+    d5, d6 = np.sum(ab * cp, -1), np.sum(ac * cp, -1)
+    va = d3 * d6 - d5 * d4
+    vb = d5 * d2 - d1 * d6
+    vc = d1 * d4 - d3 * d2
+    denom = va + vb + vc
+    with np.errstate(invalid="ignore", divide="ignore"):
+        v = np.where(denom != 0, vb / denom, 0.0)
+        w = np.where(denom != 0, vc / denom, 0.0)
+    q = a + v[..., None] * ab + w[..., None] * ac                       # interior projection
+    # edges and vertices
+    with np.errstate(invalid="ignore", divide="ignore"):
+        t_ab = np.clip(d1 / np.where(d1 - d3 != 0, d1 - d3, 1.0), 0, 1)
+        t_ac = np.clip(d2 / np.where(d2 - d6 != 0, d2 - d6, 1.0), 0, 1)
+        t_bc = np.clip((d4 - d3) / np.where((d4 - d3) + (d5 - d6) != 0, (d4 - d3) + (d5 - d6), 1.0), 0, 1)
+    cands = [a + t_ab[..., None] * ab, a + t_ac[..., None] * ac, b + t_bc[..., None] * (c - b)]
+    inside = (va >= 0) & (vb >= 0) & (vc >= 0) & (denom > 0)
+    dist = np.min(np.stack([np.linalg.norm(p - x, axis=-1) for x in cands]), axis=0)
+    return np.where(inside, np.linalg.norm(p - q, axis=-1), dist)
+
+
+def _shell_weight(mesh, body_mask, thickness):
+    """g = 1 on body nodes, max(0, 1 - d/thickness) elsewhere, d the exact distance to the body surface."""
+    tets = mesh.tets[body_mask]
+    loc = [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
+    faces = np.concatenate([tets[:, list(q)] for q in loc])
+    _, idx, cnt = np.unique(np.sort(faces, axis=1), axis=0, return_index=True, return_counts=True)
+    surface = faces[idx[cnt == 1]]
+    tri = mesh.nodes[surface]
+    body_nodes = np.unique(tets)
+    g = np.zeros(mesh.num_nodes)
+    g[body_nodes] = 1.0
+    lo, hi = tri.reshape(-1, 3).min(axis=0) - thickness, tri.reshape(-1, 3).max(axis=0) + thickness
+    near = np.flatnonzero(np.all((mesh.nodes >= lo) & (mesh.nodes <= hi), axis=1))
+    near = np.setdiff1d(near, body_nodes)
+    for chunk in np.array_split(near, max(1, len(near) // 256)):
+        if len(chunk):
+            d = _point_triangle_distance(mesh.nodes[chunk], tri).min(axis=1)
+            g[chunk] = np.maximum(0.0, 1.0 - d / thickness)
+    return g
+
+
+def magnetic_force_3d(result: Magnetostatics3DResult, *, body, thickness, moment_origin=None):
+    """Force (N) and moment (N m) on ``body`` (region names) by shell virtual work.
+
+    F = -sum_T V_T T_T grad g_T with the Maxwell stress T = nu0 (B (x) B - |B|^2 I / 2) and g = 1 on the
+    body, max(0, 1 - d/thickness) at distance d from its surface, linear on each tetrahedron. The
+    moment is the virtual work of the interpolated rotation u_n = g_n w x (x_n - x0):
+    tau_i = -sum_T V_T T_T : grad u^(e_i), the exact derivative of the discrete energy. The shell
+    (tetrahedra where g varies) must be current-free vacuum (mu_r = 1, no magnet, no nonlinear
+    material) and clear of the outer boundary. One excitation only.
+    """
+    if not isinstance(result, Magnetostatics3DResult):
+        raise TypeError("magnetic_force_3d needs a solve_magnetostatics_3d result")
+    if result.newton_history:
+        raise ValueError("magnetic_force_3d takes a linear solve (no magnetic_material)")
+    B = np.asarray(result.magnetic_flux_density)
+    if B.ndim != 2:
+        raise ValueError("magnetic_force_3d takes a single excitation")
+    t = real_array(thickness, "thickness")
+    if t.ndim != 0 or not t > 0:
+        raise ValueError("thickness must be a positive scalar")
+    origin = np.zeros(3) if moment_origin is None else real_array(moment_origin, "moment_origin")
+    if origin.shape != (3,):
+        raise ValueError("moment_origin must have three components")
+    mesh = result.mesh
+    body_mask = _region_mask(mesh, body)
+    g = _shell_weight(mesh, body_mask, float(t))
+    gt = g[mesh.tets]
+    shell = np.flatnonzero(np.ptp(gt, axis=1) > 0)
+    boundary_nodes = np.unique(mesh.boundary_faces())
+    if np.any(g[boundary_nodes] > 0):
+        raise ValueError("the body and its shell reach the outer boundary; keep a margin of thickness inside")
+    J = result.current_density
+    J = np.zeros((mesh.num_tets, 3)) if J is None else np.asarray(J).reshape(mesh.num_tets, 3)
+    bad = ((np.abs(result.reluctivity[shell] * mu_0 - 1.0) > 1e-12)
+           | np.any(result.remanent_flux_density[shell] != 0, axis=1)
+           | np.any(J[shell] != 0, axis=1) | body_mask[shell])
+    if np.any(bad):
+        raise ValueError("the shell around the body must be current-free vacuum (mu_r = 1, no magnet, no "
+                         "current) outside the body; reduce thickness or move other materials away")
+    grads, vol = tet_gradients(mesh)
+    Bs, Vs, Gs = B[shell], vol[shell], grads[shell]
+    T = (np.einsum("ti,tj->tij", Bs, Bs) - 0.5 * np.sum(Bs ** 2, axis=1)[:, None, None] * np.eye(3)) / mu_0
+    grad_g = np.einsum("ta,tad->td", gt[shell], Gs)
+    force = -np.einsum("t,tij,tj->i", Vs, T, grad_g)
+    rel = mesh.nodes[mesh.tets[shell]] - origin                      # (S, 4, 3)
+    moment = np.empty(3)
+    for i in range(3):
+        w = np.eye(3)[i]
+        u = gt[shell][:, :, None] * np.cross(np.broadcast_to(w, rel.shape), rel)   # (S, 4, 3) nodal u
+        grad_u = np.einsum("tak,tal->tkl", u, Gs)
+        moment[i] = -np.einsum("t,tkl,tkl->", Vs, T, grad_u)
+    return MagneticForce3DResult(readonly_copy(force), readonly_copy(moment), readonly_copy(origin),
+                                 readonly_copy(shell), readonly_copy(g))
