@@ -76,3 +76,17 @@ test('the notice after Replace names each face and the condition and kind it lef
  assert.match(K.cadReplaceNotice([{face:'f',condition:'bc1',kind:'heat_flux'}]).en,/this face .* \(heat flux\)\. Undo puts it back/);
  assert.equal(K.cadReplaceNotice([]),null);
 });
+
+test('a server refusal is worded from its code and params for a version 6 document or a stage 4 code',async()=>{
+ const {refusalError}=await import('../../packages/simcase/src/simcase/studio/static/workspace-cad-mesh.mjs');
+ const en=(a)=>a,ko=(a,b)=>b,v5={version:5,commands:[]};
+ const interfaceReply={ok:false,code:'CAD_CONDITION_INTERFACE',params:{face:'body3/extrude2/sketch1/end',condition:'bc10'},
+  refused:'Face body3/extrude2/sketch1/end lies wholly in a contact between bodies; a thermal condition needs an exposed face.'};
+ assert.match(refusalError(interfaceReply,v5,'x',en).message,/^Face body3\/extrude2\/sketch1\/end is covered by a touching body/);
+ assert.match(refusalError(interfaceReply,v5,'x',ko).message,/맞닿은 바디에 덮여/);
+ assert.equal(refusalError({ok:false,code:'CAD_MATERIAL_MISSING',params:{body:'body7'}},{...doc,version:6},'x',en).code,'CAD_MATERIAL_MISSING');
+ // a version 5 document keeps the server's sentence for a code of earlier stages
+ assert.equal(refusalError({ok:false,code:'CAD_MESH_LIMIT',refused:'Estimated tetrahedron count exceeds the Studio limit.'},v5,'x',en).message,
+  'Estimated tetrahedron count exceeds the Studio limit.');
+ assert.equal(refusalError({ok:false},v5,'Meshing failed.',en).message,'Meshing failed.');
+});
