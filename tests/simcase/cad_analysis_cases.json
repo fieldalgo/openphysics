@@ -17,6 +17,8 @@
   "linear_temperature_abs_k": 1e-06,
   "linear_basis": "P1 reproduces a solution linear in space exactly, so the plane-wall cases (fixed, convective and flux faces, walls in series with the interface on mesh faces) differ from the closed form only by the linear solve and rounding: 1e-8 relative on rates, 1e-6 K on temperatures of about 300 K.",
   "balance_rel": 1e-09,
+  "balance_abs_floor_w": 1e-11,
+  "balance_basis": "|sum of outward rates - generated| <= max(balance_rel * max(max |rate|, |generated|), balance_abs_floor_w). The floor was added on 2026-12-09, before any case ran, when the runner found that runs with no heat flow (B3, B4 bonded, C7 at 300/300 K) have every rate at rounding level (<= 1.7e-14 W) and a zero source, so a purely relative bound compared rounding with rounding. 1e-11 W is about 600 times that rounding and below 1e-9 times the smallest nonzero expected rate of any case (V3, 1/3 W: 3.3e-10 W), so the bound is unchanged in every case with heat flow; the bookkeeping test checks that.",
   "curved_basis": "Cases on curved bodies use 3 times the error that an independent P1 solve (scikit-fem 12.0.2 on Gmsh 4.15.2 meshes with -clmax h, curvature sizing off) shows at the same h, rounded up to one significant figure; where that error is not monotone in h, the coarser level's is used. The measured values are in calibration.",
   "order_basis": "P1 converges at order 2 in the L2 norm and in a reaction heat rate, and inscribed sampling adds an O(h^2) geometric error when the sag follows h (Q1). The independent runs show 1.68 (Q) and 1.86 (RMS) between h = 1 and 0.5 mm on the ring and 1.92 to 1.99 on the disc, and below 1 on coarser pairs; so the order is required on the finest pair only, at 1.5, and every error must decrease.",
   "reference": "X1: tau = max(3 e_R, tau_design) as in the stage 5 stored references, with tau_design three times the independent P1 error at h = 1 mm against the extrapolated value, rounded up to one significant figure; both are in the record."
@@ -3984,7 +3986,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4035,7 +4038,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4151,7 +4155,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4249,7 +4254,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4321,7 +4327,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4484,7 +4491,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4593,7 +4601,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4715,7 +4724,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4818,7 +4828,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -4954,7 +4965,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -5067,7 +5079,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -5174,7 +5187,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -5278,7 +5292,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -5403,7 +5418,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -5505,7 +5521,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -5595,7 +5612,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -5778,12 +5796,13 @@
      "op": "balance_all"
     }
    ],
-   "expect_text": "In every heat step: |Σ outward face rates − generated| ≤ 1e-9 × the largest of |each rate| and the generated heat. Convective and flux faces count as faces.",
+   "expect_text": "In every heat step: |Σ outward face rates − generated| ≤ max(1e-9 × the largest of |each rate| and the generated heat, 1e-11 W). Convective and flux faces count as faces. The absolute floor only acts in runs without heat flow (B3, B4, C7), where every rate is rounding.",
    "needs": [
     "heat"
    ],
    "expect": {
-    "rel": 1e-09
+    "rel": 1e-09,
+    "abs_floor_w": 1e-11
    }
   },
   {
@@ -5919,7 +5938,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -6447,7 +6467,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -6490,7 +6511,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -6629,7 +6651,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
@@ -6803,7 +6826,8 @@
       {
        "quantity": "balance",
        "tol": {
-        "rel": 1e-09
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
        }
       }
      ]
