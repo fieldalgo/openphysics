@@ -290,6 +290,53 @@ test('a cone in its seat and a ball in its cup: contacts on a cone and a sphere,
   assert.ok(Math.abs(Math.hypot(...V[i])-5)<=1e-9,`vertex ${V[i]} off the sphere`);
 });
 
+test('a ball: no side inside the sphere faces opposite angles over 180 degrees; its deviation recomputed',opts,()=>{
+ // a half disc of radius 5 revolved about y: one sphere face whose seam (the arc, z = 0 and x > 0)
+ // is a sampled edge; every other side of its triangles lies inside the face
+ const half={op:'sketch',id:'sketch1',plane:'XY',points:[['o',[0,0.1]],['q',[0.1,5.2]],['s',[0.1,-5.2]]].map(([id,xy])=>({id,xy})),
+  lines:[{id:'b2',start:'q',end:'s'}],arcs:[{id:'ba',center:'o',start:'s',end:'q'}],circles:[],
+  constraints:[k('bo','origin',{point:'o'}),k('bv','vertical',{line:'b2'}),k('qx','coordinate',{point:'q',axis:'x',value:0}),
+   k('qy','coordinate',{point:'q',axis:'y',value:5})]};
+ const d=doc([half,revolve('revolve2','sketch1','body3')]);
+ const angle=(o,a,b)=>{const u=sub(a,o),w=sub(b,o),L=x=>Math.hypot(...x);
+  return Math.acos(Math.max(-1,Math.min(1,(u[0]*w[0]+u[1]*w[1]+u[2]*w[2])/(L(u)*L(w)))));};
+ for(const [h,tol] of [[2,null],[1,null],[2,0.01]]){
+  const r=plc(d,['--plc',`--h-mm=${h}`,...(tol?[`--curve-tolerance-mm=${tol}`]:[])]);
+  closed(r);within(r,h);noFlatQuads(r);
+  const V=r.plc.vertices_mm,tris=lockedTriangles(r),off=p=>5-Math.hypot(...p),seam=i=>Math.abs(V[i][2])<=1e-9&&V[i][0]>0;
+  const sides=new Map();
+  for(const {v} of tris){
+   for(const i of v)assert.ok(Math.abs(off(V[i]))<=1e-9,`vertex ${V[i]} off the sphere`);
+   for(let j=0;j<3;j++){const a=v[j],b=v[(j+1)%3],key=`${Math.min(a,b)},${Math.max(a,b)}`;
+    if(!sides.has(key))sides.set(key,[]);sides.get(key).push(v.find(x=>x!==a&&x!==b));}
+  }
+  // Lawson: a side inside the face whose opposite angles add up to more than 180 degrees is not
+  // Delaunay, and the mesher, which keeps it locked, could only recover it with a point on it
+  let inside=0;
+  for(const [key,opp] of sides){
+   const [a,b]=key.split(',').map(Number);
+   assert.equal(opp.length,2,`side ${key} of one triangle`);
+   if(seam(a)&&seam(b))continue;
+   inside++;
+   const sum=angle(V[opp[0]],V[a],V[b])+angle(V[opp[1]],V[a],V[b]);
+   assert.ok(sum<=Math.PI*(1+1e-9),`h ${h}: side ${V[a]} - ${V[b]} faces ${sum/Math.PI} pi`);
+  }
+  assert.ok(inside>tris.length,'most sides lie inside the face');
+  // the reported deviation is the largest distance from the sphere of a side midpoint or a centroid
+  // (on a sphere the chord sagitta is at the midpoint), recomputed here from the vertices
+  let largest=0;
+  for(const {v} of tris){
+   const [a,b,c]=v.map(i=>V[i]);
+   for(const [x,y] of [[a,b],[b,c],[c,a]])largest=Math.max(largest,off(x.map((q,j)=>(q+y[j])/2)));
+   largest=Math.max(largest,off(a.map((q,j)=>(q+b[j]+c[j])/3)));
+  }
+  assert.equal(r.plc.curved.length,1);
+  near(r.plc.curved[0].deviation_mm,largest,'deviation');
+  assert.ok(largest>0,'positive deviation');
+  if(tol)assert.ok(largest<=tol,`deviation ${largest} over the tolerance ${tol}`);
+ }
+});
+
 // ---- Exactly coplanar planar facets (contract section 8): the mesher checks it exactly ----
 
 /** A double as an exact integer multiple of 2^-1100 (BigInt), from its bits. */

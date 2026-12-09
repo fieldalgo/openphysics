@@ -516,6 +516,74 @@ impl Sampler {
         Ok(changed)
     }
 
+    /// Lawson flips on the triangles of each curved piece: a side inside one piece (not on an
+    /// edge) whose two opposite angles add up to more than 180 degrees (strictly, by a relative
+    /// 1e-9) is replaced by the other diagonal of its quad, when both new triangles turn as the
+    /// old ones did and that diagonal is not already a side. Each opposite corner then lies
+    /// inside the other triangle's circumcircle, so the side is not Delaunay; the mesher locks
+    /// every side of a curved piece and recovers such a side with a point on it that it cannot
+    /// move afterwards (a sphere's meridian sides near its pole: RecoveryError). A flip
+    /// strictly raises the smallest angle of its quad, so the rounds end; 64 at most. The
+    /// caller refines, measures and checks folds again on the flipped triangles. Returns
+    /// whether anything was flipped.
+    fn flip(&mut self) -> bool {
+        let angle = |o: Vec3, a: Vec3, b: Vec3| {
+            let (u, w) = (a - o, b - o);
+            (dot(u, w) / (len(u) * len(w))).clamp(-1., 1.).acos()
+        };
+        let mut flipped = false;
+        for _ in 0..64 {
+            let mut changed = false;
+            for t in 0..self.tris.len() {
+                if !self.alive[t] {
+                    continue;
+                }
+                for k in 0..3 {
+                    if !self.alive[t] {
+                        break;
+                    }
+                    let tri = self.tris[t];
+                    let (p, q, b) = (tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]);
+                    let side = key(p, q);
+                    if self.segs.contains_key(&side) {
+                        continue;
+                    }
+                    let Some(pair) = self.sides.get(&side).filter(|v| v.len() == 2) else { continue };
+                    let u = if pair[0] == t { pair[1] } else { pair[0] };
+                    if self.tri_piece[u] != self.tri_piece[t] {
+                        continue;
+                    }
+                    let Some(d) = self.tris[u].into_iter().find(|&v| v != p && v != q) else { continue };
+                    if d == b || self.sides.get(&key(b, d)).is_some_and(|v| !v.is_empty()) {
+                        continue;
+                    }
+                    let (pp, pq, pb, pd) = (self.p(p), self.p(q), self.p(b), self.p(d));
+                    if angle(pb, pp, pq) + angle(pd, pp, pq) <= std::f64::consts::PI * (1. + 1e-9) {
+                        continue;
+                    }
+                    // the new triangles (q, b, d) and (b, p, d) turn as (p, q, b) did
+                    let n = cross(pq - pp, pb - pp);
+                    let n1 = cross(pb - pq, pd - pq);
+                    let n2 = cross(pp - pb, pd - pb);
+                    if dot(n1, n) <= 0. || dot(n2, n) <= 0. {
+                        continue;
+                    }
+                    let piece = self.tri_piece[t];
+                    self.drop_tri(t);
+                    self.drop_tri(u);
+                    self.add_tri([q, b, d], piece);
+                    self.add_tri([b, p, d], piece);
+                    changed = true;
+                    flipped = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        flipped
+    }
+
     /// Gives coincident edges of different bodies each other's samples: every vertex of a
     /// polyline of one body that lies on a segment of a polyline of another body, on its exact
     /// curve, is inserted into that segment. Returns whether anything was inserted.
@@ -730,11 +798,12 @@ pub fn build(
             return Ok(Err(u));
         }
         let shared = s.share();
+        let flipped = s.flip();
         let split = match s.unflatten() {
             Ok(split) => split,
             Err(u) => return Ok(Err(u)),
         };
-        if !shared && !split {
+        if !shared && !split && !flipped {
             settled = true;
             break;
         }
