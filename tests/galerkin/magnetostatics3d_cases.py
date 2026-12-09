@@ -436,3 +436,11 @@ def coax_sleeve_reference(current, mu_i, b_s, a=0.1, b=0.3, c=0.4, sleeve=(0.15,
     extra = quad(lambda r: (H(r) * frohlich_flux_density(H(r), mu_i, b_s) - mu_0 * H(r) ** 2) * 2 * np.pi * r,
                  sleeve[0], sleeve[1], epsabs=0.0, epsrel=1e-13, limit=200)[0]
     return mu_0 / (2 * np.pi) * coax_bracket(a, b, c) * current + extra / current
+
+
+def region_faces(mesh, region, tag):
+    """Faces of boundary ``tag`` that are faces of a tetrahedron of ``region`` (not by face centroid)."""
+    tets = mesh.tets[mesh.regions == mesh.region_names.index(region)]
+    own = {tuple(sorted(f)) for q in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)) for f in tets[:, list(q)]}
+    faces = mesh.tagged_faces[tag]
+    return faces[[tuple(sorted(f)) in own for f in faces]]
