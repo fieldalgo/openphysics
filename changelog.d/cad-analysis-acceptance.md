@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **Pre-registered acceptance cases for CAD analysis meshes and steady heat.** Before the fourth stage of Studio CAD (meshing single and multi-body solids with curved and holed faces, and steady heat on them) is written, 42 cases fix what it must do: mesh volumes and face areas against the exact CAD values, with curved faces bounded by the sampling sag; the cylindrical and spherical walls, the solid cylinder with a source and plane walls against closed forms; bonded and separated interfaces between bodies; convection, heat flux and body sources; P1 convergence order and heat balance; face-local sizes and named refusals; mesh reuse and new mesh keys; version 4 and 5 documents and the stage 3 guards. Tolerances are fixed before any implementation, from the linear exactness of P1 and from an independent scikit-fem solve on Gmsh meshes, with their reasons. One case without a closed form, a plate with an off-centre hole and a convective top, is held to a stored scikit-fem P2 reference extrapolated over three Gmsh meshes. All cases are registered and not run until the stage 4 tracks wire them. [CAD analysis meshes and steady heat acceptance](docs/packages/simcase/cad_analysis_acceptance.md).
+
+## 한국어
+
+- `simcase`: **CAD 해석용 메시와 정상 열해석의 수용 사례를 미리 등록했습니다.** Studio CAD 4단계(곡면과 구멍 난 면이 있는 단일·다중 바디 입체의 메시와 그 위의 정상 열해석)를 작성하기 전에 42개 사례로 해야 할 일을 정합니다. 정확한 CAD 값에 대한 메시 부피와 면 넓이(곡면은 표본 처짐으로 묶음), 닫힌 형식에 대한 원통 벽·구 벽·열원이 있는 꽉 찬 원통·평면 벽, 바디 사이의 접합·분리 경계면, 대류·열유속·바디 열원, P1 수렴 차수와 열 수지, 면 국부 크기와 이름 있는 거부, 메시 재사용과 새 메시 키, 버전 4·5 문서와 3단계 가드를 다룹니다. 허용 오차는 구현 전에 P1의 선형 정확성과 Gmsh 메시 위 독립 scikit-fem 해에서 근거와 함께 정했습니다. 닫힌 형식이 없는 사례 하나(편심 구멍과 윗면 대류가 있는 판)는 세 Gmsh 메시에서 외삽한 저장 scikit-fem P2 참조와 비교합니다. 모든 사례는 4단계 트랙이 연결할 때까지 등록 상태로 실행되지 않습니다. [CAD 해석용 메시와 정상 열해석 수용 기준](packages/simcase/cad_analysis_acceptance.md).

@@ -1,0 +1,137 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Meshing every CAD model from a PLC version 2 (cad_document_v6.md section 8), on PLCs built by hand
+(tests/simcase/lib/cad_plc_v2.py) before the worker writes them."""
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent / "lib"))
+from cad_plc_v2 import cylinder, stacked  # noqa: E402
+
+from simcase.studio import cad_mesh  # noqa: E402
+
+SETTINGS = dict(h_mm=1.5, quality="practical", alpha=1.0)
+DOC = dict(unit="mm", bodies=[], conditions=[])
+
+
+@pytest.fixture
+def mesher():
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Compiled meshloom kernel required")
+
+
+def test_point_triangle_distance_is_the_nearest_point_of_each_triangle():
+    rng = np.random.default_rng(1)
+    tri, x = rng.normal(size=(30, 3, 3)), rng.normal(size=(200, 3)) * 2
+    exact = cad_mesh.point_triangle_distance(x, tri)
+    u = np.linspace(0, 1, 151)
+    U, V = np.meshgrid(u, u)
+    keep = U + V <= 1
+    U, V = U[keep], V[keep]
+    sampled = np.full(len(x), np.inf)
+    for t in tri:
+        p = t[0] + U[:, None] * (t[1] - t[0]) + V[:, None] * (t[2] - t[0])
+        sampled = np.minimum(sampled, np.sqrt(((x[:, None] - p[None]) ** 2).sum(-1)).min(1))
+    # a sampled point is never nearer than the nearest point, and the sampling is 1/150 fine
+    assert np.all(sampled >= exact - 1e-12) and np.all(sampled - exact < 0.02)
+
+
+def test_winding_number_tells_inside_from_outside():
+    c = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], float)
+    quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+    tri = np.array([[c[q[0]], c[q[k]], c[q[k + 1]]] for q in quads for k in (1, 2)])
+    pts = np.random.default_rng(2).uniform(-0.5, 1.5, size=(3000, 3))
+    truth = np.all((pts > 0) & (pts < 1), axis=1)
+    assert np.array_equal(cad_mesh.winding_inside(pts, tri), truth)
+
+
+def test_estimate_integrates_the_size_field(mesher):
+    """A 10 x 10 x 5 box with a mesh_size condition on its left face (x = 0): size(x) = min(h, s + x/2),
+    so the integral of dV / size³ is W H ((1/s² - 1/h²) + (L - 2 (h - s)) / h³) for 2 (h - s) < L."""
+    solid = stacked(side=False)
+    plc = cad_mesh.Plc(solid)
+    h, s = 2.0, 0.4
+    doc = dict(unit="mm", bodies=[], conditions=[dict(id="bc1", kind="mesh_size", size=s, faces=["A/box/left"], unresolved=[])])
+    sizes = cad_mesh.SizeField(doc, plc, h)
+    # body A spans x in [0, 10] over 10 x 5; body B spans x in [2, 8] over 6 x 3, inside the zone up
+    # to x = 2 (h - s) as well: the integral of dx / size³ from x0 to x1, times the cross-section
+    def along(x0, x1):
+        knee = 2 * (h - s)
+        graded = (1 / (s + x0 / 2) ** 2 - 1 / (s + min(x1, knee) / 2) ** 2) if x0 < knee else 0.0
+        return graded + max(0.0, x1 - max(x0, knee)) / h ** 3
+    expected = cad_mesh.TETRAHEDRA_PER_VOLUME * (10 * 5 * along(0, 10) + 6 * 3 * along(2, 8))
+    got = cad_mesh.estimate_tetrahedra(plc, sizes, limit=math.inf)
+    assert got == pytest.approx(expected, rel=0.01)
+    # a unit change scales the document sizes: 0.04 cm is the same field
+    cm = dict(doc, unit="cm", conditions=[dict(doc["conditions"][0], size=0.04)])
+    assert cad_mesh.SizeField(cm, plc, h).faces[0][0] == pytest.approx(s)
+    # without a mesh_size face the estimate is exact: 6.3 sum(V / h³)
+    assert cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(DOC, plc, h)) == pytest.approx(
+        cad_mesh.TETRAHEDRA_PER_VOLUME * (500 + 108) / h ** 3)
+
+
+def test_bodies_mesh_as_regions_and_the_node_split_follows_the_interfaces(mesher):
+    solid = stacked()
+    mesh = cad_mesh.build(solid, DOC, SETTINGS)
+    assert mesh["bodies"] == ["A", "B", "C"]
+    assert mesh["volumes_mm3"] == pytest.approx({"A": 500, "B": 108, "C": 150}, rel=1e-12)
+    for bonded, ab in (({"~A|B"}, True), (set(), False)):
+        split = cad_mesh.split_nodes(mesh, bonded)
+        nodes = {b: set(np.unique(split["tetrahedra"][split["regions"] == i]).tolist()) for i, b in enumerate(split["bodies"])}
+        # A and C meet only along an edge: never one node; A and B share their contact nodes only when bonded
+        assert not nodes["A"] & nodes["C"] and not nodes["B"] & nodes["C"]
+        assert bool(nodes["A"] & nodes["B"]) == ab
+        contact = {b: split["sides"][b]["~A|B"] for b in "AB"}
+        assert len(contact["A"]) == len(contact["B"]) > 0
+        shared = set(np.unique(contact["A"]).tolist()) & set(np.unique(contact["B"]).tolist())
+        assert (shared == set(np.unique(contact["A"]).tolist())) == ab
+        # each side winds outward from its own body: opposite normals on the shared contact
+        xyz = split["nodes_m"]
+        normal = lambda t: np.cross(xyz[t[:, 1]] - xyz[t[:, 0]], xyz[t[:, 2]] - xyz[t[:, 0]]).sum(0)
+        assert normal(contact["A"])[2] > 0 > normal(contact["B"])[2]
+        # every split tetrahedron keeps its positive volume
+        p = xyz[split["tetrahedra"]]
+        assert np.all(np.linalg.det(p[:, 1:] - p[:, :1]) > 0)
+
+
+def test_curved_faces_stay_on_their_surface_and_the_volume_bound_uses_the_deviation(mesher):
+    solid = cylinder(h=1.0)
+    mesh = cad_mesh.build(solid, DOC, dict(SETTINGS, h_mm=1.0))
+    wall = mesh["faces"]["body3/extrude2/sketch1/side/rim"]
+    r = np.hypot(*mesh["nodes_m"][np.unique(wall)][:, :2].T) * 1e3
+    assert np.allclose(r, 5, rtol=0, atol=1e-12)
+    exact = math.pi * 25 * 10
+    assert mesh["volumes_mm3"]["body3"] < exact          # the inscribed prism
+    # without its deviation the same mesh fails the volume check
+    solid["plc"]["curved"][0]["deviation_mm"] = 0.0
+    with pytest.raises(cad_mesh.Quality) as refused:
+        cad_mesh.build(solid, DOC, dict(SETTINGS, h_mm=1.0))
+    assert refused.value.params == {"reason": "volume", "body": "body3"}
+
+
+def test_a_measure_the_mesh_does_not_match_is_refused(mesher):
+    solid = stacked(side=False)
+    solid["bodies"][1]["measure"]["volume"] = 109.0
+    with pytest.raises(cad_mesh.Quality) as refused:
+        cad_mesh.build(solid, DOC, SETTINGS)
+    assert refused.value.params == {"reason": "volume", "body": "B"}
+
+
+def test_body_sizes_and_mesh_size_faces_refine_where_they_apply(mesher):
+    solid = stacked(side=False)
+    coarse = cad_mesh.build(solid, DOC, dict(SETTINGS, h_mm=2.0))
+    capped = cad_mesh.build(solid, dict(DOC, bodies=[dict(body="B", material="m", mesh_size=0.5)]), dict(SETTINGS, h_mm=2.0))
+    count = lambda m, b: int(np.count_nonzero(m["regions"] == m["bodies"].index(b)))
+    # B's cap refines B; A grades towards the finer contact facet it shares with B
+    assert count(capped, "B") > 8 * count(coarse, "B")
+    graded = cad_mesh.build(solid, dict(DOC, conditions=[dict(id="bc1", kind="mesh_size", size=0.3, faces=["A/box/left"],
+                                                              unresolved=[])]), dict(SETTINGS, h_mm=2.0))
+    # boundary triangles on the face keep within the size there (circumradius, meshloom's split rule)
+    tri = graded["nodes_m"][graded["faces"]["A/box/left"]] * 1e3
+    a, b, c = (np.linalg.norm(tri[:, i] - tri[:, j], axis=1) for i, j in ((1, 2), (0, 2), (0, 1)))
+    area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+    assert np.max(a * b * c / (4 * area)) <= 2 * 0.3

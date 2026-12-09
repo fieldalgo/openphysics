@@ -160,6 +160,10 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 - 각 `face_table` 항목에, 면의 일부가 접촉 영역에 들면 `exposed_area_mm2`(없으면 면 전체가 드러남, 0이면
   덮인 면).
 
+작업기가 맞닿은 쌍의 접촉을 계산하지 못하면 보통 응답은 그 쌍을 `"area_mm2": null`, `"faces": []`로
+싣습니다. 그 두 바디의 면은 덮임을 알 수 없으므로, 읽는 쪽은 그 면들에 `exposed_area_mm2`가 없어도 전부
+드러남으로 읽지 않습니다. `--plc`는 8절대로 `contact`로 거부합니다.
+
 프로토콜 5는 프로토콜 4에 이 키들을 더한 것입니다. Studio는 `contacts`의 맞닿은 쌍과 `interfaces` 항목을
 함께 보이고, 보인 쌍에만 상태를 고르게 하며, 덮인 면과 일부 덮인 면을 표시하고, 덮인 면에 열 조건을
 적용하려 하면 자기 문구로 거부합니다. 이 버전에서 Studio는 접촉 윤곽을 그리지 않아도 됩니다.
@@ -325,10 +329,11 @@ ID처럼 `next_id`에서 받습니다. 바디는 그것을 만든 `new` 피처�
 `next_id`는 1 늘어남)와, 만들어지고 소비되지 않은 바디마다 그 `new` 피처 순서로 `bodies` 항목
 `{"body", "material": "mat<n>"}`, 그리고 0이 아닐 때만 `heat_source_density`. 담은 문서가 올린 문서인 `cad-steady-heat-v3` 기록을 저장합니다.
 
-**거부 순서.** 열해석 경로는 `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_OVERLAP`,
-`CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`, `CAD_HEAT_ANCHOR`,
-`CAD_MESH_LIMIT` 순서로 검사한 뒤 메시하고 `CAD_MESH_QUALITY`를 검사합니다. 메시 경로는
-`CAD_CONDITION_INTERFACE`까지 같게 검사한 뒤 `CAD_MESH_LIMIT`과 `CAD_MESH_QUALITY`를 검사합니다.
+**거부 순서.** 4–6절의 문서 검사(`CAD_CONDITION_OVERLAP` 포함) 뒤에 열해석 경로는 `CAD_UNRESOLVED`,
+`CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`,
+`CAD_HEAT_ANCHOR`, `CAD_MESH_LIMIT` 순서로 검사한 뒤 메시하고 `CAD_MESH_QUALITY`를 검사합니다. 같은 문서
+검사 뒤에 메시 경로는 `CAD_CONDITION_INTERFACE`까지 같게 검사한 뒤 `CAD_MESH_LIMIT`과
+`CAD_MESH_QUALITY`를 검사합니다.
 `CAD_HEAT_ANCHOR`까지의 검사는 문서와 PLC만 있으면 되므로, 거부될 실행을 위해 메시를 만들지 않습니다.
 각 거부는 문서 순서로 첫 문제 항목을 가리킵니다.
 
@@ -432,6 +437,80 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   합입니다. 두 면이 완전히 겹치면 새김이 아무것도 자르지 않아 바디를 돌려주지 않으므로, 작업기는 원래
   바디의 면을 분류합니다. 면의 `exposed_area_mm2`는 정확한 넓이에서 그 조각들의 넓이를 뺀 값이고, 그
   차이가 면 넓이의 10⁻⁹ 이내이면 0입니다.
+- **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+  같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 줍니다
+  (`tests/simcase/studio_cad_schema.cjs`). 버전 5 파일은 먼저 버전 5 문법으로, 쓰인 그대로의 파일을
+  가리키는 포인터로 검사한 뒤 올려서 버전 6으로 검사합니다. 버전 1–4는 전처럼 먼저 버전 5로 올립니다.
+- **검사 순서.** 먼저 키와 형식을 문서 전체에 걸쳐 키 순서대로(작업면, 명령, 재료, 바디 항목, 경계면,
+  조건) 검사합니다. 조건의 값 필드가 빠지거나 남으면 그 종류 다음에 알리므로, 모르는 종류는 그
+  `kind`에서 `CAD_SCHEMA`입니다. 다음으로 하나의 이름 공간에서 식별자를 명령, 작업면, 재료, 조건
+  순서로 검사합니다. 그다음 명령을 버전 5 14절대로, 이어서 재료마다 열전도율, 4절의 단계대로 바디 항목,
+  경계면(바디마다 차례로 4절의 1·2단계, 그다음 같은 바디 두 번이나 되풀이된 쌍은
+  `/interfaces/<i>`에서 `CAD_SCHEMA`), 마지막으로 조건을 문서 순서대로 각각 값, 그다음 면을 검사합니다.
+  처음 실패한 것을 알립니다.
+- **재료 이름.** 이름은 코드 포인트로 세고, 모든 문자가 유니코드 `White_Space` 속성을 가지면
+  거부합니다(Studio는 `\p{White_Space}`, 작업기는 `char::is_whitespace`).
+- **작업기.** 작업기는 버전 6의 모든 키를 읽습니다. `prescribed_temperature`와 면 표의 `kelvin`은
+  `fixed_temperature` 조건에서만 옵니다. 다른 종류는 메시와 풀이가 읽습니다. 어느 종류든 조건의 면은
+  모두 모델의 면으로 풀려야 하며, 아니면 고정 온도처럼 `CAD_REF_UNRESOLVED`입니다. 다른 종류의 면은
+  모델을 만든 뒤 검사하므로, 메시 요청에서는 메시 가능 범위의 거부가 먼저 옵니다. 어느 종류든 해결되지
+  않은 항목은 메시 생성을 막습니다(`CAD_UNRESOLVED`). `cad_replay.conditions`는 고정 온도의 면만 주고,
+  어느 종류든 해결되지 않은 항목을 알립니다.
+- **올리기 요청.** `openphysics-cad-worker --upgrade`는 표준 입력에서 버전 1–6 문서를 읽어, 검사한
+  버전 6 문서를 담은 `{"ok": true, "protocol", "kernel_commit", "document"}`이나 재생과 같은 거부로
+  답합니다. 문서의 키는 모든 개체에서 1절과 버전 5의 쓰기 순서로 쓰므로, 답은 Studio의
+  `readCadDocument`와 키마다 값마다 같습니다(`tests/simcase/test_studio_cad_upgrade.py`, 버전 4·5
+  파일은 독립 오라클과도 비교). `cad_replay.upgrade(doc)`가 이를 실행해 `{ok: true, document}`를
+  돌려주고, 열해석 경로는 그 문서를 기록에 담습니다.
+- **저장된 결과.** `cad-steady-heat-v1`이나 `-v2` 기록은 그 기록이 쓰인 버전 2–5의 문서를 담을 때만
+  받습니다. 버전 6 문서는 `-v3` 기록만 담습니다.
+- **`-v3` 기록 읽기.** `workspace-cad-heat-record.mjs`는 열해석 경로가 쓰는 필드를 읽습니다.
+  `versions`는 정확히 `cad_kernel`, `cad_protocol`, `plc`(PLC 버전), `adapter`, `meshloom`,
+  `meshloom_kernel`, `galerkin`, 그리고 3인 `heat_adapter`입니다. `mesh`는 메시 통계를 담고 절점과
+  사면체 개수만 검사합니다. 담긴 문서는 해결되지 않은 항목이 없고 모든 바디에 재료가 있는 올바른 버전 6
+  문서입니다. `outward_w`의 키는 문서의 면 참조이고 열 조건의 모든 면이 그 안에 있습니다.
+  `conditions_w`는 정확히 열 조건들이고, 각각 그 면들의 열량 합과 크기 합의 10⁻⁹ 안에서 같습니다.
+  `interfaces`의 키는 모델의 두 바디를 `new` 피처 순서로 적은 접촉 태그이고, 문서의 `interfaces`가 그
+  쌍을 가질 때에만 `separated`이며 그때 열량은 0입니다. `bodies`는 정확히 모델의 바디들이고, 열원이 없는
+  바디의 `generated_w`는 0입니다. `balance_w`는 두 합의 차이로, 항들의 10⁻⁹ 안에서 같습니다. 맵이 있으면
+  `field.region_names`는 `new` 피처 순서의 바디들이고, 필드의 절점 수는 `nodes_m`에서 정해지며(절점
+  나누기 뒤라 메시의 수보다 클 수 있음), `field.boundary_faces`의 키는 정확히 `outward_w`의 키이고, 표면의
+  각 면은 한 바디 위에 있습니다. 맵이 없는 기록에는 `field`도 `surface`도 없습니다.
+- **편집 연산(A 갈래).** `workspace-cad-physics.mjs`에 7절의 연산이 있습니다. `addMaterial`,
+  `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`(`null`로 둔 필드는
+  지우고, 기본값과 같은 값은 쓰지 않으며, 새 항목은 기존 항목 뒤에 바디의 `new` 피처 순서로 붙음),
+  `setInterfaceState`, 그리고 조건에 대해 `applyCondition`, `replaceCondition`,
+  `removeConditionFaces`(범주별), `resolveConditionItem`입니다. 마지막 것은 버전 5의 `resolveItem`과
+  달리 조건의 범주 안에서만 겹침을 검사합니다. 아무것도 바꾸지 않는 연산은 입력을 그대로 돌려줍니다.
+  읽기가 주는 거부는 결과 문서를 가리킵니다. 연산의 겹침 거부는 경로가 `''`이고 6절의 `params`를
+  가지며, 그 면을 가진 조건을 알립니다.
+- **연산이 돌려주는 것.** `workspace-cad-features.mjs`의 피처 연산은 버전 5처럼 문서를 돌려줍니다.
+  피처 편집은 없어진 바디의 항목과 경계면을 지우고, 이름이 바뀐 바디의 것은 이름을 바꿉니다. 지운
+  것과, 바꾸기에서 면이 빠져나간 조건은 `cadOperationNotice(doc)`가 문서와 함께
+  `{bodies, interfaces}`나 `{left}`로, 없으면 null로 돌려줍니다.
+- **실행 재료.** `assignRunMaterial(doc, conductivity, heatSourceDensity)`가 9절의 기준입니다. 버전
+  1–5 문서를 받고, 버전 6은 `CAD_VERSION`으로 거부합니다.
+**트랙 C(메시와 풀이: `cad_mesh.py`, `cad_heat.py`).**
+
+- 크기 분포의 거리 `d(x, f)`는 면의 참조로 이름 붙은 facet까지와, `faces`에 그 면이 들어 있는 모든 접촉의
+  접촉 facet까지의 거리입니다. 그래서 8절 말대로 덮인 부분도 셉니다.
+- 예상 사면체 수는 `mesh_size` 면이 없으면 정확합니다. 정확한 부피로 6.3 Σ V_b / s_b³입니다. 그런 면이 있으면
+  1/size³가 1/s_b³를 넘는 부분을, 면이 크기를 줄이는 곳에서만 팔분 트리로 적분합니다. 셀은 그 안에서 분포가
+  가질 수 있는 가장 작은 크기(분포는 거리의 절반까지만 바뀜) 이하가 될 때까지 나눕니다. 잎마다 2 × 2 × 2
+  가우스 점을 쓰고, 중심을 담은 바디(일반화된 감김수)에 셉니다. 기울어진 크기의 상자에서 닫힌 식과 0.25 %
+  안으로 맞습니다.
+- 메시는 절점 나누기 전에 저장합니다. 나누기와 열해석은 실행의 경계면 상태를 읽습니다. 분리된 접촉의 두 자국은
+  `~<a>|<b>@<body>` 꼴의 내부 태그를 단 단열면이며, 기록에는 쓰지 않습니다.
+- `CAD_CONDITION_CONFLICT`는 메시 전에 PLC에서 정합니다. 두 고정 면은 한 절점으로 남는 PLC 꼭짓점을 공유할 때
+  만납니다. 같은 바디의 면이거나, 그 꼭짓점에서 접합된 접촉 facet으로(전이적으로) 이어진 바디들의 면입니다.
+- 열량은 바디마다 그 요소 잔차, `K T − F`에서 그 바디의 열유속·대류 하중을 뺀 값에서 구합니다. 이때 galerkin과
+  같은 P1 적분을 씁니다. 바디의 고정 면과 접합된 접촉 쪽에 대한 일관 경계 열유속이 고정 면과 접촉의 값을
+  줍니다. 열유속·대류 면은 준 열유속의 적분을, 단열 면은 0을 알립니다. `bodies[].volume_mm3`는 푼 사면체의
+  부피이며, `generated_w`가 쓰는 부피입니다.
+- `CAD_CONDITION_OVERLAP`은 열해석 경로도 스스로 확인합니다. `params`는 `{face, condition, kind}`이며,
+  `CAD_UNRESOLVED` 앞에서 확인합니다.
+- 버전 5 문서의 실행은 Python에서 버전 6으로 올립니다. 버전 1–4는 작업기의 올리기(`cad_replay.upgrade`,
+  트랙 A)를 써서 Studio와 같은 바이트가 됩니다. 그것이 없으면 그런 실행은 `CAD_WORKER`로 거부합니다.
 - **표본 뽑기(PLC 버전 2, 트랙 B).** 첫 표본은 새긴 각 바디의 커널 테셀레이션입니다. 정확한 모서리 위의
   모서리 폴리라인과, 평면이 아닌 면마다 정확한 곡면 위에 있고 경계가 그 폴리라인을 따르는 삼각형입니다.
   곡선 모서리의 선분이나 그런 삼각형의 변이 중점의 크기보다 길거나 기하에서 `curve_tolerance_mm`보다 멀면,

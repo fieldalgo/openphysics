@@ -15,7 +15,7 @@ from simcase import reader
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 5
 MAX_BYTES = 128 * 1024
-DOCUMENT_VERSION = 5  # docs/packages/simcase/cad_document_v5.md
+DOCUMENT_VERSION = 6  # docs/packages/simcase/cad_document_v6.md
 _slots = threading.BoundedSemaphore(2)
 
 
@@ -71,14 +71,16 @@ def _display(result):
 
 
 def conditions(doc):
-    """The fixed faces {reference: kelvin} of a version 1-5 document and whether any condition is unresolved.
+    """The fixed faces {reference: kelvin} of a version 1-6 document and whether any condition is unresolved.
 
-    The worker has checked the document before a caller relies on the faces."""
+    Only `fixed_temperature` conditions give faces; an unresolved item of any kind counts (version 6
+    section 6). The worker has checked the document before a caller relies on the faces."""
     if not isinstance(doc, dict):
         return {}, False
     if "conditions" in doc:
         items = doc["conditions"] if isinstance(doc["conditions"], list) else []
-        fixed = {face: c["kelvin"] for c in items if isinstance(c, dict) for face in c.get("faces") or []}
+        fixed = {face: c["kelvin"] for c in items if isinstance(c, dict) and c.get("kind") == "fixed_temperature"
+                 for face in c.get("faces") or []}
         return fixed, any(isinstance(c, dict) and c.get("unresolved") for c in items)
     fixed = {c["face"]: c["kelvin"] for c in doc.get("fixed_temperatures") or []}
     return fixed, bool(doc.get("pending_temperatures"))
@@ -113,6 +115,44 @@ def _check_sources(result):
     shared = {s for f in table if len(f["sources"]) > 1 for s in f["sources"]}
     if not shared | {s for s, n in carried.items() if n > 1} <= set(unresolved):
         raise ValueError("A shared CAD source is not reported as unresolved")
+
+
+def upgrade(doc):
+    """The checked version 6 form of a version 1-6 document: {ok: True, document} or a refusal.
+
+    The worker reads and upgrades the document exactly as Studio does (cad_document_v6.md sections
+    11 and 13) and writes every object's keys in the writer's order, which json.loads keeps. A
+    document error is refused with its code and JSON pointer, as on replay."""
+    def refused(code, message):
+        return dict(ok=False, code=code, refused=message)
+
+    problem = check_document(doc)
+    if problem:
+        return problem
+    raw = reader.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
+    if len(raw) > MAX_BYTES:
+        return refused("CAD_SIZE", "The CAD document exceeds 128 KiB.")
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker:
+        return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
+    if not _slots.acquire(blocking=False):
+        return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
+    try:
+        job = subprocess.run([worker, "--upgrade"], input=raw, capture_output=True, timeout=20, check=True)
+        result = json.loads(job.stdout)
+        if not result["ok"]:
+            return result
+        if result["protocol"] != PROTOCOL or result["kernel_commit"] != REVISION:
+            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+        if not isinstance(result["document"], dict) or result["document"].get("version") != DOCUMENT_VERSION:
+            raise ValueError("The CAD worker did not return a version 6 document")
+        return dict(ok=True, document=result["document"])
+    except subprocess.TimeoutExpired:
+        return refused("CAD_TIMEOUT", "CAD replay exceeded its time limit.")
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+        return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
+    finally:
+        _slots.release()
 
 
 def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):

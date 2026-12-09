@@ -5,9 +5,10 @@
 //   python -m simcase.studio --no-browser --port 8765 &   (OPENPHYSICS_CAD_WORKER set)
 //   node tools/studio_browser/cad_browser.mjs http://127.0.0.1:8765 out-dir
 // A local check, not wired into CI: it needs Playwright with a Chromium it can launch and the CAD worker.
-// K  keyboard only, on the Dimensioned sketch card: select a side in the face list, type a fixed
-//    temperature and apply it, then Undo and Redo, with no pointer or mouse event (0 allowed);
-//    one history entry per action.
+// K  keyboard only, on the Dimensioned sketch card (read as version 6): select a side in the face list,
+//    Tab to the temperature of the Conditions on selected faces section (kind fixed temperature),
+//    type it and apply it, then Undo and Redo, with no pointer or mouse event (0 allowed); one
+//    history entry per action.
 // C  the 3D canvas: drawn (more than 8 colours), arrow keys rotate it (the image changes and View
 //    direction reads Rotated view), a click on the solid selects that face in the face list.
 // S  the version 5 sketcher mounted in the Studio page with a version 5 document: a line drawn with
@@ -16,6 +17,17 @@
 // T  the feature tree on the same page: rows in order with the sketch under its feature; without
 //    document operations it is read-only; with an injected delete, Delete hands its document and its
 //    bilingual label to apply.
+// P  the version 6 physics panels (cad_document_v6.md sections 4-6 and 9) mounted on the same page
+//    with a two-layer wall and its protocol 5 reply, with stub operations: adding a material, setting
+//    a body's material and separating the pair each hand apply one document and one bilingual label;
+//    deleting a material in use and a thermal kind on a covered face are refused in words; Replace
+//    names the condition the face left; a pair whose contact is unknown reads so, and its bodies'
+//    faces read cover unknown; the current run's tables and an earlier run with what changed.
+// R  a real version 6 steady heat run in the Studio page: two 10 W/(m·K) boxes in series along x
+//    (20 and 10 mm long, 10 × 5 mm section, bonded over 50 mm²) opened from a session file, 300 K and
+//    320 K on the outer ends. One-dimensional conduction gives 10 · 50e-6 · 20 / 0.03 = 1/3 W and
+//    313.333 K at the contact, which P1 reproduces exactly; Results shows them per face, condition,
+//    interface and body. Separating the pair makes the run an earlier one (changed: physics).
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -61,7 +73,7 @@ try {
   const reached = await tabTo(f => document.activeElement?.dataset?.face === f, face);
   await page.keyboard.press('Enter');
   const pressed = await page.evaluate(f => document.querySelector(`[data-face="${f}"]`)?.getAttribute('aria-pressed'), face);
-  const toInput = await tabTo(() => document.activeElement?.name === 'face-temperature', null, 40);
+  const toInput = await tabTo(() => document.activeElement?.closest?.('#cad-condition-form') && document.activeElement.dataset.field === 'kelvin', null, 120);
   await page.keyboard.type('320');
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-condition]', {timeout: 20000});
@@ -167,6 +179,125 @@ try {
   });
   check('T feature tree rows and delete', JSON.stringify(tree.rows) === JSON.stringify([['extrude', 'extrude2', 'sketch1'], ['sketch', 'sketch5', 'sketch5']])
     && tree.disabled && tree.applied.length === 1 && JSON.stringify(tree.applied[0].ids) === '["sketch5"]' && tree.applied[0].label.ko === 'extrude2 삭제', tree);
+
+  // ---- P: the version 6 physics panels with stub operations ----
+  await page.evaluate(() => document.querySelector('#v5-check')?.remove());
+  const physics = await page.evaluate(async () => {
+    const M = await import('/workspace-assets/workspace-cad-materials.mjs');
+    const sk = (id, plane) => ({op: 'sketch', id, plane, points: [], lines: [], arcs: [], circles: [], constraints: []});
+    const doc = {format: 'openphysics-cad', version: 6, name: 'Two-layer wall', unit: 'mm', next_id: 12,
+      workplanes: [{id: 'wp5', on_face: 'body3/extrude2/sketch1/end', offset: 0}],
+      commands: [sk('sketch1', 'XY'), {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false},
+        sk('sketch4', 'wp5'), {op: 'extrude', id: 'extrude6', sketch: 'sketch4', body: 'body7', operation: 'new', depth: 3, flip: false}],
+      materials: [{id: 'mat8', name: 'Steel', thermal_conductivity: 45}, {id: 'mat9', name: 'Insulation', thermal_conductivity: 0.04}],
+      bodies: [{body: 'body3', material: 'mat8'}], interfaces: [],
+      conditions: [{id: 'bc10', kind: 'fixed_temperature', kelvin: 400, faces: ['body3/extrude2/sketch1/start'], unresolved: []}]};
+    const reply = {ok: true, bodies: [
+      {id: 'body3', face_table: [{reference: 'body3/extrude2/sketch1/start', area_mm2: 600}, {reference: 'body3/extrude2/sketch1/end', area_mm2: 600, exposed_area_mm2: 0}]},
+      {id: 'body7', face_table: [{reference: 'body7/extrude6/sketch4/start', area_mm2: 900, exposed_area_mm2: 300}]}],
+      contacts: [{bodies: ['body3', 'body7'], tag: '~body3|body7', area_mm2: 600, faces: [['body3/extrude2/sketch1/end', 'body7/extrude6/sketch4/start']]}]};
+    const values = {outward_w: {'body3/extrude2/sketch1/start': -1.2}, conditions_w: {bc10: -1.2},
+      interfaces: {'~body3|body7': {w: 1.2, area_mm2: 600, state: 'bonded'}},
+      bodies: {body3: {generated_w: 0, volume_mm3: 3000, minimum_k: 399.9, maximum_k: 400}}, balance_w: 0};
+    const deeper = {...doc, commands: doc.commands.map(c => c.id === 'extrude2' ? {...c, depth: 6} : c)};
+    const records = [{result: 'cad-steady-heat-v3', run: 'r1', document: doc, settings: {h_mm: 2}, values},
+      {result: 'cad-steady-heat-v3', run: 'r0', document: deeper, settings: {h_mm: 2}, values}];
+    const applied = [], notices = [];
+    const inUse = () => { const e = new Error('in use'); e.code = 'CAD_FEATURE_IN_USE'; e.path = '/materials/0'; e.params = {material: 'mat8', dependents: ['body3']}; throw e; };
+    const ops = {
+      addMaterial: (d, m) => ({doc: {...d, materials: [...d.materials, {id: 'mat12', ...m}], next_id: 13}, id: 'mat12'}),
+      renameMaterial: d => d, setMaterialConductivity: d => d, deleteMaterial: inUse,
+      setBodySettings: (d, bodies, set) => ({...d, bodies: [...d.bodies, ...bodies.map(body => ({body, ...set}))]}),
+      setInterfaceState: (d, a, b, state) => ({...d, interfaces: state === 'separated' ? [{bodies: [a, b], state}] : []}),
+      applyCondition: d => { const e = new Error('overlap'); e.code = 'CAD_CONDITION_OVERLAP'; e.path = ''; e.params = {face: 'body3/extrude2/sketch1/start', condition: 'bc10', kind: 'fixed_temperature'}; throw e; },
+      replaceCondition: (d, faces, kind, values) => ({...d, conditions: [...d.conditions.filter(x => !x.faces.some(f => faces.includes(f))), {id: 'bc12', kind, faces, unresolved: [], ...values}]}),
+      cadOperationNotice: () => ({left: ['bc10']}),
+      removeConditionFaces: d => d};
+    const host = document.createElement('div'); host.id = 'v6-check';
+    host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
+    document.body.append(host);
+    const selection = {faces: ['body3/extrude2/sketch1/end']};
+    const mount = (r = reply) => { host.replaceChildren(); return M.mountPhysicsPanels(host, doc, r, {word: en => en, apply: (next, label) => applied.push({next, label}),
+      ops, state: {}, records, settings: {h_mm: 2}, onNotice: n => notices.push(n), selection}); };
+    mount();
+    const note = () => host.querySelector('#cad-physics-note').textContent;
+    host.querySelector('#cad-material-add input[type=text]').value = 'Copper';
+    host.querySelector('#cad-material-add input[type=number]').value = '400';
+    host.querySelector('#cad-material-add').requestSubmit();
+    host.querySelector('[aria-label="Delete material mat8"]').click();
+    const inUseText = note();
+    host.querySelector('[aria-label="Select body7"]').click();
+    const material = host.querySelector('#cad-body-settings select'); material.value = 'mat9';
+    host.querySelector('#cad-body-settings').requestSubmit();
+    const state = host.querySelector('#cad-interfaces select'); state.value = 'separated'; state.dispatchEvent(new Event('change'));
+    const form = host.querySelector('#cad-condition-form');
+    form.querySelector('[data-field=kelvin]').value = '350'; form.requestSubmit();
+    const coveredText = note();
+    selection.faces = ['body3/extrude2/sketch1/start'];
+    const kind = form.querySelector('select'); kind.value = 'convection'; kind.dispatchEvent(new Event('change'));
+    form.querySelector('[data-field=coefficient]').value = '10'; form.querySelector('[data-field=ambient_kelvin]').value = '300';
+    form.requestSubmit();
+    const overlapText = note();
+    form.querySelector('input[type=checkbox]').click(); form.requestSubmit();
+    const tables = [...host.querySelectorAll('#cad-results table')].map(t => t.rows.length - 1);
+    const earlier = host.querySelector('#cad-earlier-runs')?.textContent ?? '';
+    const covered = [...host.querySelectorAll('#cad-covered li')].map(l => l.dataset.cover);
+    // the protocol 5 supplement: a pair whose contact the worker could not compute
+    mount({...reply, bodies: reply.bodies.map(b => ({...b, face_table: b.face_table.map(({exposed_area_mm2, ...f}) => f)})),
+      contacts: [{bodies: ['body3', 'body7'], tag: '~body3|body7', area_mm2: null, faces: []}]});
+    const unknown = {contact: host.querySelector('#cad-interfaces li')?.dataset.contact, choosable: !!host.querySelector('#cad-interfaces select'),
+      cover: [...host.querySelectorAll('#cad-covered li')].map(l => l.dataset.cover)};
+    mount();
+    return {labels: applied.map(a => a.label.en), koLabels: applied.map(a => a.label.ko), inUseText, coveredText, overlapText,
+      replace: notices.filter(Boolean).map(n => n.en), tables, earlier, covered, unknown};
+  });
+  await page.screenshot({path: join(out, 'physics-panels.png')});
+  check('P version 6 physics panels: one labelled edit each, refusals and Replace worded, contact unknown, results',
+    JSON.stringify(physics.labels) === JSON.stringify(['Add material Copper', 'Set material of 1 body', 'Separate body3 and body7', 'Replace with convection on 1 face'])
+    && physics.koLabels[3] === '면 1개에 대류 바꿔 적용'
+    && /mat8 \(Steel\) is assigned to body3/.test(physics.inUseText) && /body3\/extrude2\/sketch1\/end is covered/.test(physics.coveredText)
+    && /already has a fixed temperature condition, bc10/.test(physics.overlapText)
+    && physics.replace.length === 1 && /from bc10 \(fixed temperature\)/.test(physics.replace[0])
+    && JSON.stringify(physics.tables) === '[1,1,1,1]' && /^Run 2 · computed from an earlier model \(changed: geometry\)/.test(physics.earlier)
+    && JSON.stringify(physics.covered) === '["covered","partly"]'
+    && physics.unknown.contact === 'unknown' && physics.unknown.choosable && JSON.stringify(physics.unknown.cover) === '["unknown","unknown","unknown"]', physics);
+  await page.evaluate(() => document.querySelector('#v6-check')?.remove());
+
+  // ---- R: a real version 6 run and its Results ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const rect = (id, x, w, p) => { const n = ['a', 'b', 'c', 'd'].map(s => p + s), xy = [[x, 0], [x + w, 0], [x + w, 10], [x, 10]];
+      const l = [[p + '1', n[0], n[1]], [p + '2', n[1], n[2]], [p + '3', n[2], n[3]], [p + '4', n[3], n[0]]];
+      return {op: 'sketch', id, plane: 'XY', points: n.map((id, i) => ({id, xy: xy[i].map(v => v + 0.1)})), lines: l.map(([id, start, end]) => ({id, start, end})), arcs: [], circles: [],
+        constraints: [k(p + 'x', 'coordinate', {point: n[0], axis: 'x', value: x}), k(p + 'y', 'coordinate', {point: n[0], axis: 'y', value: 0}),
+          k(p + 'h1', 'horizontal', {line: l[0][0]}), k(p + 'v1', 'vertical', {line: l[1][0]}), k(p + 'h2', 'horizontal', {line: l[2][0]}), k(p + 'v2', 'vertical', {line: l[3][0]}),
+          k(p + 'w', 'length', {line: l[0][0], value: w}), k(p + 'h', 'length', {line: l[1][0], value: 10})]}; };
+    const extrude = (id, sketch, body) => ({op: 'extrude', id, sketch, body, operation: 'new', depth: 5, flip: false});
+    const wall = {format: 'openphysics-cad', version: 6, name: 'Two boxes', unit: 'mm', next_id: 100, workplanes: [],
+      commands: [rect('sketch1', 0, 20, 'a'), extrude('extrude2', 'sketch1', 'body3'), rect('sketch4', 20, 10, 'b'), extrude('extrude5', 'sketch4', 'body6')],
+      materials: [{id: 'mat8', name: 'Steel', thermal_conductivity: 10}], bodies: [{body: 'body3', material: 'mat8'}, {body: 'body6', material: 'mat8'}], interfaces: [],
+      conditions: [{id: 'bc9', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
+        {id: 'bc10', kind: 'fixed_temperature', kelvin: 320, faces: ['body6/extrude5/sketch4/side/b2'], unresolved: []}]};
+    await page.setInputFiles('#session-file', {name: 'two-boxes.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: wall}))});
+    await page.waitForSelector('#cad-physics', {timeout: 30000});
+    await page.click('#cad-heat-run');
+    await page.waitForSelector('#cad-results table', {timeout: 240000}).catch(() => {});
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#cad-results table')].map(t => [...t.rows].slice(1).map(r => [...r.cells].map(c => c.textContent))));
+    const pair = await page.evaluate(() => document.querySelector('#cad-interfaces li')?.textContent ?? '');
+    await page.screenshot({path: join(out, 'r-results.png')});
+    await page.selectOption('#cad-interfaces select', 'separated');
+    await page.waitForSelector('#cad-earlier-runs', {timeout: 20000}).catch(() => {});
+    const earlier = await page.evaluate(() => document.querySelector('#cad-earlier-runs')?.textContent ?? '');
+    const face = f => rows[0]?.find(r => r[0] === f), cond = c => rows[1]?.find(r => r[0] === c);
+    const real = {pair, a4: face('body3/extrude2/sketch1/side/a4'), b2: face('body6/extrude5/sketch4/side/b2'), bc9: cond('bc9'), bc10: cond('bc10'),
+      interface: rows[2]?.[0], bodies: rows[3], earlier};
+    check('R a real version 6 run: 1/3 W through two bonded boxes, 313.333 K at the contact, then an earlier run',
+      /50 mm²/.test(pair) && real.a4?.[2] === '0.333333 W' && real.b2?.[2] === '-0.333333 W' && real.bc9?.[3] === '0.333333 W' && real.bc10?.[3] === '-0.333333 W'
+      && JSON.stringify(real.interface) === JSON.stringify(['body3 → body6', 'bonded', '-0.333333 W', '50 mm²', '-6666.67 W/m²'])
+      && real.bodies?.[0]?.[3] === '300–313.333 K' && real.bodies?.[1]?.[3] === '313.333–320 K'
+      && /^Run 1 · computed from an earlier model \(changed: physics\)/.test(earlier), real);
+  }
 
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());

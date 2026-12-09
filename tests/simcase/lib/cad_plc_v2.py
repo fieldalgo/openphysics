@@ -1,0 +1,145 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""PLCs of worker protocol 5 and PLC version 2 (cad_document_v6.md section 8), built by hand.
+
+Track C's tests mesh and solve on these before the worker writes them: axis-aligned boxes, a contact
+imprinted as a hole loop in one face and a facet shared by both bodies, and a cylinder whose wall is
+sampled into locked triangles on the exact surface. Every measure is exact (box volumes, face areas,
+the cylinder's exact volume and wall area), as the worker reports them.
+"""
+import math
+
+import numpy as np
+
+
+class Builder:
+    def __init__(self):
+        self.vertices, self.index = [], {}
+        self.facets, self.tags, self.locked = [], [], []
+        self.bodies, self.contacts, self.curved = [], [], []
+
+    def v(self, p):
+        p = tuple(float(c) for c in p)
+        if p not in self.index:
+            self.index[p] = len(self.vertices)
+            self.vertices.append(p)
+        return self.index[p]
+
+    def facet(self, tag, outer, holes=(), locked=False):
+        self.facets.append([[self.v(p) for p in outer]] + [[self.v(p) for p in h] for h in holes])
+        self.tags.append(tag)
+        if locked:
+            self.locked.append(len(self.facets) - 1)
+
+    def body(self, body, volume, lo, hi, faces, seed):
+        """faces: [(reference, area_mm2, exposed_area_mm2 or None)]"""
+        table = [dict(index=i, reference=ref, area_mm2=a, **({} if e is None else {"exposed_area_mm2": e}),
+                      surface="plane", centroid_mm=[0, 0, 0], kelvin=None, sources=[])
+                 for i, (ref, a, e) in enumerate(faces)]
+        self.bodies.append(dict(id=body, measure=dict(volume=volume, bbox=dict(min=list(lo), max=list(hi))),
+                                face_table=table, seed=list(seed)))
+
+    def solid(self):
+        bodies = [{k: v for k, v in b.items() if k != "seed"} for b in self.bodies]
+        return dict(ok=True, protocol=5, kernel_commit="test", bodies=bodies, contacts=self.contacts,
+                    plc=dict(version=2, vertices_mm=[list(p) for p in self.vertices], facets=self.facets,
+                             tags=self.tags, locked=self.locked,
+                             regions=[dict(body=b["id"], seed_mm=b["seed"]) for b in self.bodies],
+                             curved=self.curved))
+
+
+def box_faces(lo, hi):
+    """The six faces of an axis-aligned box as (name, outward loop): bottom, top, then the four sides."""
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    return [("bottom", [(x0, y0, z0), (x0, y1, z0), (x1, y1, z0), (x1, y0, z0)]),
+            ("top", [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]),
+            ("front", [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)]),
+            ("right", [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)]),
+            ("back", [(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)]),
+            ("left", [(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)])]
+
+
+def _area(loop):
+    p = np.asarray(loop, dtype=float)
+    return float(np.linalg.norm(sum(np.cross(p[i], p[(i + 1) % len(p)]) for i in range(len(p)))) / 2)
+
+
+def add_box(b, body, lo, hi, covered=None):
+    """A box body. ``covered`` maps a face name to (hole loop, contact tag): that face gets the loop as
+    a hole and the contact facet is added once, by the first body (the caller adds the contact)."""
+    covered = covered or {}
+    faces = []
+    for name, loop in box_faces(lo, hi):
+        ref = f"{body}/box/{name}"
+        if name in covered:
+            hole, _ = covered[name]
+            if abs(_area(hole) - _area(loop)) < 1e-12:      # wholly covered: no exposed facet
+                faces.append((ref, _area(loop), 0.0))
+                continue
+            b.facet(ref, loop, holes=[hole[::-1]])
+            faces.append((ref, _area(loop), _area(loop) - _area(hole)))
+        else:
+            b.facet(ref, loop)
+            faces.append((ref, _area(loop), None))
+    vol = float(np.prod(np.subtract(hi, lo)))
+    b.body(body, vol, lo, hi, faces, seed=(np.add(lo, hi) / 2).tolist())
+
+
+def stacked(top_lo=(2, 2), top_hi=(8, 8), side=True):
+    """Body A: [0,10]²×[0,5]; body B on A's top over [top_lo, top_hi]×[5,8]; with ``side``, body C:
+    [10,15]×[0,10]×[5,8], which meets A only along the edge x = 10, z = 5."""
+    b = Builder()
+    (x0, y0), (x1, y1) = top_lo, top_hi
+    square = [(x0, y0, 5), (x1, y0, 5), (x1, y1, 5), (x0, y1, 5)]
+    add_box(b, "A", (0, 0, 0), (10, 10, 5), covered={"top": (square, "~A|B")})
+    # B's bottom is wholly the contact: no exposed facet (exposed area 0)
+    faces = []
+    for name, loop in box_faces((x0, y0, 5), (x1, y1, 8)):
+        ref = f"B/box/{name}"
+        if name == "bottom":
+            faces.append((ref, _area(loop), 0.0))
+            continue
+        b.facet(ref, loop)
+        faces.append((ref, _area(loop), None))
+    b.facet("~A|B", square)
+    b.body("B", (x1 - x0) * (y1 - y0) * 3, (x0, y0, 5), (x1, y1, 8), faces, seed=((x0 + x1) / 2, (y0 + y1) / 2, 6.5))
+    b.contacts.append(dict(bodies=["A", "B"], tag="~A|B", area_mm2=_area(square),
+                           faces=[["A/box/top", "B/box/bottom"]]))
+    if side:
+        add_box(b, "C", (10, 0, 5), (15, 10, 8))
+    return b.solid()
+
+
+def cylinder(r=5.0, height=10.0, n=None, h=None, body="body3"):
+    """One cylinder body: two planar caps whose loops carry the rim samples, and a wall of locked
+    triangles with every vertex on the exact surface. ``n`` segments, or as many as keep each chord
+    no longer than ``h``."""
+    if n is None:
+        n = max(3, math.ceil(math.pi / math.asin(min(1.0, h / (2 * r)))))
+    layers = max(1, math.ceil(height / (2 * r * math.sin(math.pi / n)))) if h else 1
+    b = Builder()
+    ring = lambda z: [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), z) for i in range(n)]
+    zs = [height * k / layers for k in range(layers + 1)]
+    wall = f"{body}/extrude2/sketch1/side/rim"
+    b.facet(f"{body}/extrude2/sketch1/start", ring(0)[::-1])
+    b.facet(f"{body}/extrude2/sketch1/end", ring(height))
+    for k in range(layers):
+        lo, hi = ring(zs[k]), ring(zs[k + 1])
+        for i in range(n):
+            j = (i + 1) % n
+            b.facet(wall, [lo[i], lo[j], hi[j]], locked=True)
+            b.facet(wall, [lo[i], hi[j], hi[i]], locked=True)
+    sagitta = r * (1 - math.cos(math.pi / n))
+    b.curved.append(dict(tag=wall, deviation_mm=sagitta))
+    faces = [(f"{body}/extrude2/sketch1/start", math.pi * r * r, None),
+             (f"{body}/extrude2/sketch1/end", math.pi * r * r, None),
+             (wall, 2 * math.pi * r * height, None)]
+    b.body(body, math.pi * r * r * height, (-r, -r, 0), (r, r, height), faces, seed=(0, 0, height / 2))
+    return b.solid()
+
+
+def single_box(lo=(0, 0, 0), hi=(10, 10, 5), body="A"):
+    """One box body."""
+    b = Builder()
+    add_box(b, body, lo, hi)
+    return b.solid()

@@ -1,0 +1,419 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Materials, body settings, interfaces between bodies, condition kinds and steady heat results of a
+// version 6 CAD document (docs/packages/simcase/cad_document_v6.md sections 4-7 and 9). This part is
+// pure: what Studio shows and offers is read from the document and the worker's protocol 5 reply
+// (contacts, exposed_area_mm2). The document edits are track A's operations, passed in by the panel.
+import {cadLabel} from './workspace-cad-history.mjs';
+import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS} from './workspace-cad-ko.mjs';
+
+// ---- bodies -----------------------------------------------------------------------------------------
+
+const MAKES_BODY=c=>(c.op==='extrude'||c.op==='revolve')&&(c.operation??'new')==='new';
+
+/**
+ * The bodies of the model in the order of their `new` features, without those a boolean consumed:
+ * [{body, feature}] (section 4; version 5 section 6).
+ */
+export function modelBodies(doc){
+ const consumed=new Set();
+ for(const c of doc.commands??[])if(c.op==='boolean')for(const t of c.tools??[])consumed.add(t);
+ return (doc.commands??[]).filter(MAKES_BODY).filter(c=>!consumed.has(c.body)).map(c=>({body:c.body,feature:c.id}));
+}
+
+/** A body's entry of `bodies`, or null. */
+export const bodyEntry=(doc,body)=>(doc.bodies??[]).find(e=>e.body===body)??null;
+/** A material by ID, or null. */
+export const materialOf=(doc,id)=>(doc.materials??[]).find(m=>m.id===id)??null;
+
+/** The bodies whose entries name a material, in document order (the dependents of its deletion). */
+export const materialUsers=(doc,id)=>(doc.bodies??[]).filter(e=>e.material===id).map(e=>e.body);
+
+/** The rows of the body list: each model body with its material and settings ({body, feature, material, name, heat_source_density, mesh_size}). */
+export function bodyRows(doc){
+ return modelBodies(doc).map(({body,feature})=>{
+  const e=bodyEntry(doc,body)??{},m=e.material?materialOf(doc,e.material):null;
+  return {body,feature,material:e.material??null,name:m?.name??null,heat_source_density:e.heat_source_density??0,mesh_size:e.mesh_size??null};
+ });
+}
+
+/** The body a face reference lies on: its first part (version 5 section 7). */
+export const bodyOfFace=ref=>typeof ref==='string'&&!ref.startsWith('?')&&!ref.startsWith('~')?ref.split('/')[0]:null;
+
+// ---- interfaces -------------------------------------------------------------------------------------
+
+const pairKey=([a,b])=>[a,b].sort().join('|');
+
+/**
+ * The pairs Studio shows (section 5): every touching pair the worker reports in `contacts`, with its
+ * state from `interfaces` (bonded when absent), and every `interfaces` entry of bodies that do not
+ * touch now (kept, without effect). [{bodies, tag, area_mm2, faces, state, touching}], touching
+ * pairs first in the worker's order.
+ */
+export function pairRows(doc,reply){
+ const stored=new Map((doc.interfaces??[]).map(e=>[pairKey(e.bodies),e]));
+ // a pair whose contact the worker could not compute has area_mm2 null and no faces: contact unknown
+ const rows=(reply?.contacts??[]).map(c=>({bodies:[...c.bodies],tag:c.tag,area_mm2:c.area_mm2,faces:c.faces??[],
+  state:stored.get(pairKey(c.bodies))?.state??'bonded',touching:true,unknown:c.area_mm2===null}));
+ const shown=new Set(rows.map(r=>pairKey(r.bodies)));
+ for(const e of doc.interfaces??[])if(!shown.has(pairKey(e.bodies)))
+  rows.push({bodies:[...e.bodies],tag:null,area_mm2:0,faces:[],state:e.state,touching:false,unknown:false});
+ return rows;
+}
+
+/** The bodies of the pairs whose contact is unknown: their faces' cover is unknown too (section 5). */
+export const unknownCoverBodies=reply=>new Set((reply?.contacts??[]).filter(c=>c.area_mm2===null).flatMap(c=>c.bodies));
+
+export const replyFaces=reply=>(reply?.bodies??[]).flatMap(b=>b.face_table??[]);
+
+/**
+ * How much of a face lies outside contact areas (section 5, protocol 5): 'exposed' (no
+ * exposed_area_mm2), 'partly' (some exposed area) or 'covered' (none).
+ */
+export function faceCover(entry,unknown=new Set()){
+ if(entry?.exposed_area_mm2===undefined)return unknown.has(bodyOfFace(entry?.reference))?{state:'unknown',exposed_mm2:null}:{state:'exposed',exposed_mm2:entry?.area_mm2??null};
+ return {state:entry.exposed_area_mm2>0?'partly':'covered',exposed_mm2:entry.exposed_area_mm2};
+}
+
+/** The covered faces among references, by the reply's face table. */
+export function coveredFaces(reply,refs,state='covered'){
+ const by=new Map(replyFaces(reply).filter(f=>f.reference).map(f=>[f.reference,f])),unknown=unknownCoverBodies(reply);
+ return refs.filter(r=>by.has(r)&&faceCover(by.get(r),unknown).state===state);
+}
+
+// ---- condition kinds --------------------------------------------------------------------------------
+
+/** The kinds of section 6, their value fields and category. */
+export const KINDS=Object.freeze({
+ fixed_temperature:{fields:['kelvin'],category:'thermal'},
+ convection:{fields:['coefficient','ambient_kelvin'],category:'thermal'},
+ heat_flux:{fields:['flux'],category:'thermal'},
+ mesh_size:{fields:['size'],category:'mesh_size'},
+});
+export const categoryOf=kind=>KINDS[kind]?.category??null;
+/** A condition's kind; a version 4 condition without one is a fixed temperature. */
+export const kindOf=c=>c.kind??'fixed_temperature';
+
+/** The conditions holding a face, by category: {thermal, mesh_size} (each a condition or null). */
+export function faceConditions(doc,ref){
+ const held=(doc.conditions??[]).filter(c=>c.faces.includes(ref));
+ return {thermal:held.find(c=>categoryOf(kindOf(c))==='thermal')??null,mesh_size:held.find(c=>categoryOf(kindOf(c))==='mesh_size')??null};
+}
+
+/**
+ * What applying a kind to a selection meets (section 6): the faces whose condition in the same
+ * category has another kind, with that condition ({face, condition, kind}); Studio then offers
+ * Replace. And, for a thermal kind, the selected faces that are covered, which Studio refuses in its
+ * own words; the faces whose cover is unknown are listed apart (the worker decides those).
+ */
+export function applyPlan(doc,reply,faces,kind){
+ const category=categoryOf(kind),others=[];
+ for(const face of faces){
+  const c=faceConditions(doc,face)[category];
+  if(c&&kindOf(c)!==kind)others.push({face,condition:c.id,kind:kindOf(c)});
+ }
+ const thermal=category==='thermal';
+ return {others,covered:thermal?coveredFaces(reply,faces):[],unknown:thermal?coveredFaces(reply,faces,'unknown'):[]};
+}
+
+/** A condition's value in words of its kind: "400 K", "10 W/(m²·K), 300 K", "−50 W/m²", "0.5 mm". */
+export function conditionValue(c,unit='mm'){
+ switch(kindOf(c)){
+  case 'fixed_temperature':return `${c.kelvin} K`;
+  case 'convection':return `${c.coefficient} W/(m²·K), ${c.ambient_kelvin} K`;
+  case 'heat_flux':return `${String(c.flux).replace('-','−')} W/m²`;
+  case 'mesh_size':return `${c.size} ${unit}`;
+  default:return '';
+ }
+}
+
+// ---- results ------------------------------------------------------------------------------------------
+
+const withoutNames=doc=>{
+ const d=structuredClone(doc);delete d.name;
+ for(const m of d.materials??[])delete m.name;
+ return d;
+};
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const pick=(d,keys)=>Object.fromEntries(keys.map(k=>[k,d?.[k]]));
+const meshOnly=doc=>({bodies:(doc.bodies??[]).map(e=>pick(e,['body','mesh_size'])),
+ sizes:(doc.conditions??[]).filter(c=>kindOf(c)==='mesh_size').map(c=>pick(c,['size','faces']))});
+const physicsOnly=doc=>({materials:(doc.materials??[]).map(m=>pick(m,['id','thermal_conductivity'])),
+ bodies:(doc.bodies??[]).map(e=>pick(e,['body','material','heat_source_density'])),interfaces:doc.interfaces??[],
+ conditions:(doc.conditions??[]).filter(c=>categoryOf(kindOf(c))!=='mesh_size')});
+
+/**
+ * Whether a saved run is the current result (section 9): its document equals the current one with
+ * the model name and every material name removed, and its settings equal the run settings shown.
+ * Otherwise it is an earlier run, and `differs` says what changed: geometry (commands, workplanes,
+ * unit), mesh (settings, body and face mesh sizes) and physics (materials, body materials and
+ * sources, interfaces, thermal conditions).
+ */
+export function runStatus(record,doc,settings){
+ const a=withoutNames(record.document),b=withoutNames(doc);
+ const settingsSame=same(normalSettings(record.settings),normalSettings(settings));
+ if(same(a,b)&&settingsSame)return {current:true,differs:[]};
+ const differs=[];
+ if(!same(pick(a,['unit','workplanes','commands']),pick(b,['unit','workplanes','commands'])))differs.push('geometry');
+ if(!settingsSame||!same(meshOnly(a),meshOnly(b)))differs.push('mesh');
+ if(!same(physicsOnly(a),physicsOnly(b)))differs.push('physics');
+ if(!differs.length)differs.push('physics');      // a difference outside the three (e.g. next_id): never shown as current
+ return {current:false,differs};
+}
+function normalSettings(s){
+ const out={h_mm:s?.h_mm};
+ if(s?.curve_tolerance_mm!==undefined&&s?.curve_tolerance_mm!==null)out.curve_tolerance_mm=s.curve_tolerance_mm;
+ return out;
+}
+
+/**
+ * The rows of a version 6 result (section 9 values): faces (reference, heat rate out, the thermal
+ * condition holding it), conditions, interfaces (bodies, rate from a to b, area, mean flux, state),
+ * bodies (generated heat, volume, temperature range) and the balance.
+ */
+export function resultRows(record){
+ const v=record.values??{},doc=record.document;
+ const faces=Object.entries(v.outward_w??{}).map(([face,w])=>({face,w,condition:faceConditions(doc,face).thermal?.id??null}));
+ const conditions=Object.entries(v.conditions_w??{}).map(([id,w])=>{
+  const c=(doc.conditions??[]).find(x=>x.id===id);
+  return {condition:id,kind:c?kindOf(c):null,value:c?conditionValue(c,doc.unit):'',w};
+ });
+ const interfaces=Object.entries(v.interfaces??{}).map(([tag,x])=>{
+  const [a,b]=tag.replace(/^~/,'').split('|');
+  return {tag,bodies:[a,b],w:x.w,area_mm2:x.area_mm2,flux_w_m2:x.area_mm2>0?x.w/(x.area_mm2*1e-6):null,state:x.state};
+ });
+ const bodies=Object.entries(v.bodies??{}).map(([body,x])=>({body,...x}));
+ return {faces,conditions,interfaces,bodies,balance_w:v.balance_w??null};
+}
+
+// ---- the panels ---------------------------------------------------------------------------------------
+// Each edit is one history entry through the panel's apply(next, label) (Studio's runCadEdit path);
+// a refused operation changes nothing and is worded from its code, params and path.
+
+export const PHYSICS_LABELS=Object.freeze({
+ addMaterial:name=>cadLabel(`Add material ${name}`,`재료 ${name} 추가`),
+ renameMaterial:id=>cadLabel(`Rename material ${id}`,`재료 ${id} 이름 변경`),
+ conductivity:id=>cadLabel(`Change conductivity of ${id}`,`${id} 열전도율 변경`),
+ deleteMaterial:id=>cadLabel(`Delete material ${id}`,`재료 ${id} 삭제`),
+ bodies:(n,what)=>cadLabel(`Set ${what.en} of ${n} ${n===1?'body':'bodies'}`,`바디 ${n}개의 ${what.ko} 설정`),
+ condition:(kind,n,replace)=>{const [en,ko]=CONDITION_KINDS[kind];return cadLabel(`${replace?'Replace with':'Apply'} ${en} on ${n} ${n===1?'face':'faces'}`,`면 ${n}개에 ${ko} ${replace?'바꿔 적용':'적용'}`);},
+ removeFaces:(category,n)=>cadLabel(`Remove ${n} ${n===1?'face':'faces'} from ${category==='thermal'?'thermal':'mesh size'} conditions`,`면 ${n}개를 ${category==='thermal'?'열':'메시 크기'} 조건에서 빼기`),
+ interface:([a,b],state)=>cadLabel(`${state==='separated'?'Separate':'Bond'} ${a} and ${b}`,`${a}·${b} ${state==='separated'?'분리':'접합'}`),
+});
+const WHAT={material:{en:'material',ko:'재료'},heat_source_density:{en:'heat source',ko:'열원'},mesh_size:{en:'mesh size',ko:'메시 크기'}};
+
+const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n&&k!=='list')n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+const numberInput=(value,label)=>el('input',{type:'number',step:'any',value:value===null||value===undefined?'':String(value),'aria-label':label,placeholder:label});
+const idText=text=>el('span',{translate:false},text);
+
+/**
+ * Mount the physics panels of a version 6 document in host. options: word(en, ko), apply(next,
+ * label), ops (track A's workspace-cad-physics.mjs module; null: read-only), state (kept across renders:
+ * {bodies: Set of selected bodies}), records (saved runs), settings (the run settings shown),
+ * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
+ * render of next), selection ({faces}: the face selection of the boundary editor).
+ */
+export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]}}){
+ state.bodies??=new Set();
+ const root=el('div',{className:'cad-physics',id:'cad-physics'});
+ const note=el('p',{role:'status',id:'cad-physics-note'});
+ if(notice)cadText(note,notice);
+ const refuse=e=>{const t=cadRefusal({code:e.code,params:e.params,path:e.path},doc);if(t)cadText(note,t);else note.textContent=e.message;note.dataset.code=e.code??'';};
+ const run=(make,label,after=null)=>{
+  let next;
+  try{next=make();}catch(e){refuse(e);return;}
+  if(next===doc)return; // A's operations return their input when nothing changes: no history entry
+  onNotice(typeof after==='function'?after(next):after,next);apply(next,label);
+ };
+ root.append(materialsSection(doc,{word,run,ops}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings}),note);
+ if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
+ host.append(root);
+ return root;
+}
+
+function materialsSection(doc,{word,run,ops}){
+ const box=el('section',{id:'cad-materials'},el('h3',{},word('Materials','재료')));
+ const list=el('ul',{'aria-label':word('Materials','재료')});
+ for(const m of doc.materials??[]){
+  const name=el('input',{type:'text',value:m.name,'aria-label':word(`Name of ${m.id}`,`${m.id} 이름`),maxLength:80});
+  const k=numberInput(m.thermal_conductivity,word(`Thermal conductivity of ${m.id} (W/(m·K))`,`${m.id} 열전도율 (W/(m·K))`));
+  const save=el('button',{type:'button'},word('Apply','적용'));
+  save.onclick=()=>{
+   if(name.value!==m.name)run(()=>ops.renameMaterial(doc,m.id,name.value),PHYSICS_LABELS.renameMaterial(m.id));
+   else if(k.valueAsNumber!==m.thermal_conductivity)run(()=>ops.setMaterialConductivity(doc,m.id,k.valueAsNumber),PHYSICS_LABELS.conductivity(m.id));
+  };
+  const del=el('button',{type:'button','aria-label':word(`Delete material ${m.id}`,`재료 ${m.id} 삭제`)},word('Delete','삭제'));
+  del.onclick=()=>run(()=>ops.deleteMaterial(doc,m.id),PHYSICS_LABELS.deleteMaterial(m.id));
+  const used=materialUsers(doc,m.id);
+  list.append(el('li',{dataset:{material:m.id}},idText(m.id),' ',name,' ',k,' W/(m·K) ',save,' ',del,
+   used.length?el('span',{},' · '+word('used by ','사용: '),idText(used.join(', '))):''));
+ }
+ const add=el('form',{id:'cad-material-add',className:'cad-dimensions'});
+ const name=el('input',{type:'text',required:true,maxLength:80,'aria-label':word('New material name','새 재료 이름'),placeholder:word('New material name','새 재료 이름')});
+ const k=numberInput('',word('Thermal conductivity (W/(m·K))','열전도율 (W/(m·K))'));k.required=true;
+ add.append(name,' ',k,' W/(m·K) ',el('button',{},word('Add material','재료 추가')));
+ add.onsubmit=e=>{e.preventDefault();run(()=>ops.addMaterial(doc,{name:name.value,thermal_conductivity:k.valueAsNumber}).doc,PHYSICS_LABELS.addMaterial(name.value));};
+ box.append(list,add);
+ return box;
+}
+
+function bodiesSection(doc,{word,run,ops,state}){
+ const box=el('section',{id:'cad-bodies'},el('h3',{},word('Bodies','바디')));
+ const rows=bodyRows(doc);
+ for(const b of [...state.bodies])if(!rows.some(r=>r.body===b))state.bodies.delete(b);
+ const list=el('ul',{'aria-label':word('Bodies (select to set)','바디 (골라서 설정)')});
+ for(const r of rows){
+  const pick=el('input',{type:'checkbox',checked:state.bodies.has(r.body),'aria-label':word(`Select ${r.body}`,`${r.body} 선택`)});
+  pick.onchange=()=>{if(pick.checked)state.bodies.add(r.body);else state.bodies.delete(r.body);};
+  const material=r.material?`${r.name??''} (${r.material})`:word('no material','재료 없음');
+  list.append(el('li',{dataset:{body:r.body,missing:r.material?'':'material'}},pick,' ',idText(r.body),' · ',material,
+   ' · ',`${r.heat_source_density} W/m³`,r.mesh_size!==null?` · ${word('mesh','메시')} ${r.mesh_size} ${doc.unit}`:''));
+ }
+ const form=el('form',{id:'cad-body-settings',className:'cad-dimensions'});
+ const material=el('select',{'aria-label':word('Material','재료'),translate:false});
+ material.add(new Option(word('(keep)','(유지)'),''));material.add(new Option(word('(none)','(없음)'),'-'));
+ for(const m of doc.materials??[])material.add(new Option(`${m.name} (${m.id})`,m.id));
+ const source=numberInput('',word('Heat source density (W/m³), empty to keep','열원 밀도 (W/m³), 비우면 유지'));
+ const size=numberInput('',word(`Body mesh size (${doc.unit}), empty to keep`,`바디 메시 크기 (${doc.unit}), 비우면 유지`));
+ const clearSize=el('input',{type:'checkbox','aria-label':word('Clear the body mesh size','바디 메시 크기 지우기')});
+ form.append(material,' ',source,' W/m³ ',size,' ',doc.unit,' ',el('label',{},clearSize,word(' clear mesh size',' 메시 크기 지우기')),' ',el('button',{},word('Set for selected bodies','고른 바디에 설정')));
+ form.onsubmit=e=>{e.preventDefault();
+  const bodies=rows.map(r=>r.body).filter(b=>state.bodies.has(b));
+  if(!bodies.length){form.dataset.empty='1';return;}
+  const set={},what=[];
+  if(material.value){set.material=material.value==='-'?null:material.value;what.push('material');}
+  if(source.value!==''){set.heat_source_density=source.valueAsNumber;what.push('heat_source_density');}
+  if(clearSize.checked){set.mesh_size=null;what.push('mesh_size');}else if(size.value!==''){set.mesh_size=size.valueAsNumber;what.push('mesh_size');}
+  if(!what.length)return;
+  const words={en:what.map(w=>WHAT[w].en).join(', '),ko:what.map(w=>WHAT[w].ko).join(', ')};
+  run(()=>ops.setBodySettings(doc,bodies,set),PHYSICS_LABELS.bodies(bodies.length,words));
+ };
+ box.append(list,form);
+ return box;
+}
+
+function interfacesSection(doc,reply,{word,run,ops}){
+ const box=el('section',{id:'cad-interfaces'},el('h3',{},word('Touching bodies','맞닿은 바디')));
+ const rows=pairRows(doc,reply);
+ if(!rows.length){box.append(el('p',{},word('No bodies touch.','맞닿은 바디가 없습니다.')));return box;}
+ const list=el('ul',{'aria-label':word('Touching bodies','맞닿은 바디')});
+ for(const r of rows){
+  const item=el('li',{dataset:{pair:r.bodies.join('|'),state:r.state}},idText(r.bodies.join(' · ')),' ');
+  if(r.touching){
+   item.dataset.contact=r.unknown?'unknown':'known';
+   item.append(r.unknown?el('span',{},word('contact unknown: the worker could not compute it',
+    '접촉 알 수 없음: 작업기가 계산하지 못함'),' · '):`${Number(r.area_mm2.toPrecision(6))} mm² · `);
+   const choice=el('select',{'aria-label':word(`State of ${r.bodies.join(' and ')}`,`${r.bodies.join('·')} 상태`)});
+   choice.add(new Option(word('bonded: heat passes','접합: 열이 통함'),'bonded'));choice.add(new Option(word('separated: no heat passes','분리: 열이 통하지 않음'),'separated'));
+   choice.value=r.state;
+   choice.onchange=()=>run(()=>ops.setInterfaceState(doc,r.bodies[0],r.bodies[1],choice.value),PHYSICS_LABELS.interface(r.bodies,choice.value));
+   item.append(choice);
+  }else item.append(el('span',{},word('separated; the bodies do not touch now, so this has no effect.','분리. 지금은 맞닿지 않아 효과가 없습니다.')));
+  list.append(item);
+ }
+ box.append(list);
+ return box;
+}
+
+const FIELD_WORDS=unit=>({kelvin:['Temperature (K)','온도 (K)'],coefficient:['Heat transfer coefficient (W/(m²·K))','열전달 계수 (W/(m²·K))'],
+ ambient_kelvin:['Ambient temperature (K)','주변 온도 (K)'],flux:['Heat flux into the solid (W/m²)','입체로 들어가는 열유속 (W/m²)'],size:[`Mesh size (${unit})`,`메시 크기 (${unit})`]});
+
+/**
+ * Conditions on the selected faces (section 6): a kind and its values, Apply (Replace when the faces
+ * hold another kind of the same category) and Remove by category. Studio refuses covered faces under
+ * a thermal kind and an overlap without Replace in its own words before calling the operation.
+ */
+function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
+ const box=el('section',{id:'cad-conditions'},el('h3',{},word('Conditions on selected faces','고른 면의 조건')));
+ const form=el('form',{id:'cad-condition-form',className:'cad-dimensions'});
+ const kind=el('select',{'aria-label':word('Condition kind','조건 종류')});
+ for(const [k,[en,ko]] of Object.entries(CONDITION_KINDS))kind.add(new Option(word(en,ko),k));
+ const fields=el('span',{id:'cad-condition-fields'}),words=FIELD_WORDS(doc.unit);
+ const inputs={};
+ const drawFields=()=>{fields.replaceChildren();for(const f of KINDS[kind.value].fields){inputs[f]=numberInput('',word(...words[f]));inputs[f].required=true;inputs[f].dataset.field=f;fields.append(inputs[f],' ');}};
+ kind.onchange=drawFields;drawFields();
+ const replace=el('input',{type:'checkbox','aria-label':word('Replace conditions of another kind','다른 종류의 조건 바꾸기')});
+ form.append(kind,' ',fields,el('label',{},replace,word(' Replace',' 바꾸기')),' ',el('button',{},word('Apply to selected faces','고른 면에 적용')));
+ const faces=()=>[...(selection.faces??[])].filter(r=>typeof r==='string'&&!r.startsWith('?'));
+ const empty=()=>cadText(note,{en:'Select faces in the view or the face list first.',ko:'먼저 보기나 면 목록에서 면을 고르세요.'});
+ form.onsubmit=e=>{e.preventDefault();
+  const chosen=faces();if(!chosen.length)return empty();
+  const k=kind.value,plan=applyPlan(doc,reply,chosen,k);
+  if(plan.covered.length)return refuse({code:'CAD_CONDITION_INTERFACE',params:{face:plan.covered[0]}});
+  // overlaps (another kind in the category, part of a condition, two conditions) are refused by the
+  // category-aware operation itself (CAD_CONDITION_OVERLAP {face, condition, kind})
+  const values=Object.fromEntries(KINDS[k].fields.map(f=>[f,inputs[f].valueAsNumber]));
+  const use=replace.checked;
+  // Replace names the conditions the faces left: the operation's notice gives their IDs, the plan
+  // the faces and kinds
+  const left=next=>{const ids=new Set(ops.cadOperationNotice?.(next)?.left??plan.others.map(o=>o.condition));
+   return cadReplaceNotice(plan.others.filter(o=>ids.has(o.condition)));};
+  run(()=>use?ops.replaceCondition(doc,chosen,k,values):ops.applyCondition(doc,chosen,k,values),
+   PHYSICS_LABELS.condition(k,chosen.length,use&&plan.others.length>0),use?left:null);
+ };
+ const removers=el('p',{});
+ for(const [category,en,ko] of [['thermal','Remove selected faces from thermal conditions','고른 면을 열 조건에서 빼기'],['mesh_size','Remove selected faces from mesh sizes','고른 면을 메시 크기에서 빼기']]){
+  const b=el('button',{type:'button',dataset:{category}},word(en,ko));
+  b.onclick=()=>{const chosen=faces();if(!chosen.length)return empty();
+   run(()=>ops.removeConditionFaces(doc,chosen,category),PHYSICS_LABELS.removeFaces(category,chosen.length));};
+  removers.append(b,' ');
+ }
+ box.append(form,removers);
+ return box;
+}
+
+function coveredSection(reply,{word}){
+ const box=el('section',{id:'cad-covered'},el('h3',{},word('Covered faces','덮인 면')));
+ const unknown=unknownCoverBodies(reply);
+ const rows=replyFaces(reply).filter(f=>f.reference&&faceCover(f,unknown).state!=='exposed');
+ if(!rows.length){box.hidden=true;return box;}
+ const list=el('ul',{'aria-label':word('Covered faces','덮인 면')});
+ for(const f of rows){
+  const c=faceCover(f,unknown);
+  list.append(el('li',{dataset:{face:f.reference,cover:c.state}},idText(f.reference),' · ',
+   c.state==='covered'?word('covered: no thermal condition can apply','덮임: 열 조건을 둘 수 없음')
+    :c.state==='unknown'?word('cover unknown: the contact of its body could not be computed','덮임 알 수 없음: 이 바디의 접촉을 계산하지 못함')
+    :word(`partly covered: ${Number(c.exposed_mm2.toPrecision(6))} mm² exposed`,`일부 덮임: ${Number(c.exposed_mm2.toPrecision(6))} mm² 드러남`)));
+ }
+ box.append(list);
+ return box;
+}
+
+const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리']};
+function resultsSection(doc,{word,records,settings}){
+ const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
+ const v6=records.filter(r=>r.result==='cad-steady-heat-v3');
+ const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
+ const current=status.find(s=>s.current);
+ if(!current)box.append(el('p',{id:'cad-results-none'},word('No result of the current model yet.','현재 모델의 결과가 아직 없습니다.')));
+ else{
+  const rows=resultRows(current.record),w=x=>`${Number(x.toPrecision(6))} W`;
+  const table=(caption,head,body)=>{const t=el('table',{},el('caption',{},caption));const h=el('tr');for(const x of head)h.append(el('th',{},x));t.append(h);
+   for(const r of body){const tr=el('tr');for(const x of r)tr.append(el('td',{},x));t.append(tr);}return t;};
+  box.append(
+   table(word('Faces: heat out of the solid','면: 입체 밖으로 나가는 열'),[word('Face','면'),word('Condition','조건'),word('Heat rate','열유량')],
+    rows.faces.map(r=>[idText(r.face),r.condition?idText(r.condition):word('insulated','단열'),w(r.w)])),
+   table(word('Conditions','조건'),[word('Condition','조건'),word('Kind','종류'),word('Value','값'),word('Heat rate','열유량')],
+    rows.conditions.map(r=>{const [en,ko]=CONDITION_KINDS[r.kind]??[r.kind,r.kind];return [idText(r.condition),word(en,ko),r.value,w(r.w)];})),
+   table(word('Interfaces: heat from the first body to the second','경계면: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
+    rows.interfaces.map(r=>[idText(r.bodies.join(' → ')),r.state==='separated'?word('separated','분리'):word('bonded','접합'),w(r.w),r.area_mm2===null?'—':`${Number(r.area_mm2.toPrecision(6))} mm²`,
+     r.flux_w_m2===null?'—':`${Number(r.flux_w_m2.toPrecision(6))} W/m²`])),
+   table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
+    rows.bodies.map(r=>[idText(r.body),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
+   el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
+ }
+ const earlier=status.filter(s=>!s.current);
+ if(earlier.length){
+  const list=el('ul',{id:'cad-earlier-runs','aria-label':word('Earlier runs','이전 결과')});
+  for(const s of earlier){
+   const what=s.differs.map(d=>word(...DIFFERS[d])).join(', ');
+   // numbered as in the Steady heat list; the run ID is the item's title
+   const n=records.indexOf(s.record)+1;
+   list.append(el('li',{dataset:{run:s.record.run??''},title:String(s.record.run??'')},word(`Run ${n}`,`결과 ${n}`),' · ',
+    word(`computed from an earlier model (changed: ${what})`,`이전 모델로 계산함 (바뀐 것: ${what})`)));
+  }
+  box.append(el('h4',{},word('Earlier runs','이전 결과')),list);
+ }
+ return box;
+}

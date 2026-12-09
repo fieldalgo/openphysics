@@ -1,8 +1,8 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD document version 5 (docs/packages/simcase/cad_document_v5.md, extending version 4): reading,
-// upgrading versions 1-4, refusal codes with JSON pointers, and the same answers from the native
-// worker.
+// CAD document version 6 (docs/packages/simcase/cad_document_v6.md, extending versions 4 and 5):
+// reading, upgrading versions 1-5, refusal codes with JSON pointers, and the same answers from the
+// native worker.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -39,9 +39,15 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
-/** A version 4 document from a version 5 one: the keys that version 5 adds are dropped. */
+/** A version 5 document from a version 6 one without physics: the three lists are dropped. */
+function asV5(doc){
+ const {materials,bodies,interfaces,...out}=structuredClone(doc);
+ assert.ok(!materials.length&&!bodies.length&&!interfaces.length,'asV5 drops empty lists only');
+ return {...out,version:5};
+}
+/** A version 4 document from a version 5 or 6 one: the keys that versions 5 and 6 add are dropped. */
 function asV4(doc){
- const out=structuredClone(doc);out.version=4;
+ const out=doc.version===6?asV5(doc):structuredClone(doc);out.version=4;
  for(const c of out.commands){
   if(c.op==='sketch'){delete c.arcs;delete c.circles;}
   if(c.op==='extrude'){delete c.operation;delete c.flip;}
@@ -55,8 +61,9 @@ const v5Commands=commands=>commands.map(c=>c.op==='sketch'?{op:c.op,id:c.id,plan
 test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
- assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','workplanes','commands','conditions']);
- assert.equal(v1.version,5);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','workplanes','commands','materials','bodies','interfaces','conditions']);
+ assert.equal(v1.version,6);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
  const edited=S.readCadDocument(f.edited);
@@ -84,41 +91,63 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  assert.equal(S.readCadDocument(big).next_id,2);
 });
 
-test('a version 4 file is upgraded to version 5 exactly as the contract says',()=>{
+/** The version 6 form of a version 5 document (version 6 section 11), in the writer's key order. */
+const v6Of=({conditions,...rest})=>({...rest,version:6,materials:[],bodies:[],interfaces:[],conditions});
+
+test('a version 4 file is upgraded to version 5, then 6, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
-  const v5=S.readCadDocument(doc),v4=asV4(v5),again=S.readCadDocument(v4);
-  // version 5; arcs and circles [] on each sketch, operation new and flip false on each extrusion,
-  // in the writer's key order; IDs, next_id, workplanes, references and conditions unchanged
-  assert.equal(JSON.stringify(again),JSON.stringify({...v4,version:5,commands:v5Commands(v4.commands)}));
-  assert.equal(JSON.stringify(again),JSON.stringify(v5));
-  assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v5));
+  const v6=S.readCadDocument(doc),v4=asV4(v6),again=S.readCadDocument(v4);
+  // version 5: arcs and circles [] on each sketch, operation new and flip false on each extrusion;
+  // version 6: the three lists [] after commands; in the writer's key order; IDs, next_id,
+  // workplanes, references and conditions unchanged
+  assert.equal(JSON.stringify(again),JSON.stringify(v6Of({...v4,version:5,commands:v5Commands(v4.commands)})));
+  assert.equal(JSON.stringify(again),JSON.stringify(v6));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v6));
   assert.equal(v4.version,4,'the input is left unchanged');
  }
  const planes={...asV4(S.readCadDocument(plate(1))),workplanes:[{id:'wp2',origin:[1,2,3],x_axis:[0,2,0],normal:[0,0,-3]}]};
  assert.deepEqual(S.readCadDocument(planes).workplanes,planes.workplanes);
 });
 
-test('saving writes version 5 and reopening keeps the document byte for byte',()=>{
+test('a version 5 file is upgraded to version 6 exactly as the contract says',()=>{
+ for(const doc of Object.values(legacyFixtures())){
+  const v6=S.readCadDocument(doc),v5=asV5(v6),again=S.readCadDocument(v5);
+  assert.equal(JSON.stringify(again),JSON.stringify(v6Of(v5)));
+  assert.equal(JSON.stringify(again),JSON.stringify(v6));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v5)),JSON.stringify(v6));
+  assert.equal(v5.version,5,'the input is left unchanged');
+  assert.ok(!('materials' in v5),'the input is left unchanged');
+ }
+ // a version 5 file is checked against the version 5 grammar first: a key that version 6 adds is refused
+ const v5=asV5(S.readCadDocument(legacyFixtures().v2));
+ for(const key of ['materials','bodies','interfaces'])
+  assert.throws(()=>S.readCadDocument({...v5,[key]:[]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/'+key,key);
+ assert.throws(()=>S.readCadDocument({...v5,conditions:[{id:'bc9',kind:'mesh_size',size:1,faces:[],unresolved:[]}]}),
+  e=>e.code==='CAD_SCHEMA'&&e.path==='/conditions/0/size','version 5 knows fixed temperatures only');
+});
+
+test('saving writes version 6 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,5);
+  assert.equal(JSON.parse(text).document.version,6);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
-  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 4 file is the identity');
+  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 6 file is the identity');
  }
- // a session holding a version 1-3 document opens as version 4
+ // a session holding a version 1-3 document opens as version 6
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,5);
+ assert.equal(M.readModel3dSession(old).document.version,6);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
- assert.throws(()=>M.writeModel3dSession(asV4(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 5 only');
+ assert.throws(()=>M.writeModel3dSession(asV4(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 6 only');
+ assert.throws(()=>M.writeModel3dSession(asV5(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 6 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:6,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 6/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:7,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 7/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,'5',5.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,'6',6.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
@@ -126,7 +155,7 @@ test('a newer version is refused by version and nothing is loaded',()=>{
 function refusals(){
  const v5=()=>S.readCadDocument(legacyFixtures().v2),out=[];
  const add=(name,change,code,path,params)=>{const doc=v5();change(doc);out.push({name,doc,code,path,params});};
- // a version 4 file is checked against the version 4 grammar, then upgraded and checked as version 5
+ // a version 4 file is checked against the version 4 grammar, then upgraded and checked as version 6
  const add4=(name,change,code,path)=>{const doc=asV4(v5());change(doc);out.push({name:'version 4: '+name,doc,code,path});};
  add('unknown top-level key',d=>{d.colour='red';},'CAD_SCHEMA','/colour');
  add('missing next_id',d=>{delete d.next_id;},'CAD_SCHEMA','/next_id');
@@ -152,7 +181,8 @@ function refusals(){
  add('face-attached workplane without offset',d=>{d.workplanes.push({id:'wp9',on_face:prefix+'end'});},'CAD_SCHEMA','/workplanes/0/offset');
  add('face-attached workplane offset beyond bounds',d=>{d.unit='m';d.workplanes.push({id:'wp9',on_face:prefix+'end',offset:-1001});},'CAD_RANGE','/workplanes/0/offset');
  add('face reference that is no text',d=>{d.workplanes.push({id:'wp9',on_face:7,offset:0});},'CAD_SCHEMA','/workplanes/0/on_face');
- add('face in two conditions',d=>{d.conditions[1].faces.push(prefix+'start');},'CAD_CONDITION_OVERLAP','/conditions/1/faces/1');
+ add('face in two conditions',d=>{d.conditions[1].faces.push(prefix+'start');},'CAD_CONDITION_OVERLAP','/conditions/1/faces/1',
+  {face:prefix+'start',condition:'bc2',kind:'fixed_temperature'});
  add('face listed twice',d=>{d.conditions[1].faces.push(prefix+'end');},'CAD_SCHEMA','/conditions/1/faces');
  // version 5 keys and types (contract sections 1, 5 and 6)
  const rule=(d,r)=>{d.commands[0].constraints.push(r);};
@@ -218,6 +248,50 @@ function refusals(){
  add('a boolean before its tool',d=>{d.commands.push({op:'boolean',id:'boolean11',body:'body1',operation:'union',tools:['body10']});second(d);},'CAD_FEATURE_ORDER','/commands/2');
  add('a sketch on a face of a later feature',d=>{d.workplanes.push({id:'wp9',on_face:prefix+'end',offset:0});d.commands[0].plane='wp9';},'CAD_FEATURE_ORDER','/commands/0');
  add('a split before its sketch line',d=>{d.commands.push({op:'split_side',id:'split11',line:'m1',children:['part12','part13']});second(d);},'CAD_FEATURE_ORDER','/commands/2');
+ // version 6 (sections 3-6): materials, body entries, interfaces, condition kinds and overlap per category
+ const steel={id:'mat8',name:'Steel',thermal_conductivity:45};
+ const physics=(d,{materials=[steel],bodies=[],interfaces=[]}={})=>{d.materials=materials;d.bodies=bodies;d.interfaces=interfaces;};
+ const condition=(d,c)=>{d.conditions.push({id:'bc9',faces:[],unresolved:[],...c});};
+ add('missing materials',d=>{delete d.materials;},'CAD_SCHEMA','/materials');
+ add('unknown material key',d=>physics(d,{materials:[{...steel,density:7800}]}),'CAD_SCHEMA','/materials/0/density');
+ add('material name of spaces',d=>physics(d,{materials:[{...steel,name:' \u3000 '}]}),'CAD_SCHEMA','/materials/0/name');
+ add('material name of 81 code points',d=>physics(d,{materials:[{...steel,name:'😀'.repeat(81)}]}),'CAD_SCHEMA','/materials/0/name');
+ add('material conductivity as text',d=>physics(d,{materials:[{...steel,thermal_conductivity:'45'}]}),'CAD_SCHEMA','/materials/0/thermal_conductivity');
+ add('material conductivity zero',d=>physics(d,{materials:[{...steel,thermal_conductivity:0}]}),'CAD_RANGE','/materials/0/thermal_conductivity');
+ add('material conductivity above bounds',d=>physics(d,{materials:[{...steel,thermal_conductivity:1e5*1.0000001}]}),'CAD_RANGE','/materials/0/thermal_conductivity');
+ add('material id that is invalid',d=>physics(d,{materials:[{...steel,id:'mat 8'}]}),'CAD_ID_INVALID','/materials/0/id');
+ add('material id used by a condition',d=>physics(d,{materials:[{...steel,id:'bc2'}]}),'CAD_ID_DUPLICATE','/conditions/0/id');
+ add('body entry of an unknown body',d=>physics(d,{bodies:[{body:'body9',material:'mat8'}]}),'CAD_ID_UNKNOWN','/bodies/0/body');
+ add('body entry with an unknown key',d=>physics(d,{bodies:[{body:'body1',material:'mat8',colour:'red'}]}),'CAD_SCHEMA','/bodies/0/colour');
+ add('body entry with body alone',d=>physics(d,{bodies:[{body:'body1'}]}),'CAD_SCHEMA','/bodies/0');
+ add('second entry for a body',d=>physics(d,{bodies:[{body:'body1',material:'mat8'},{body:'body1',mesh_size:1}]}),'CAD_SCHEMA','/bodies/1');
+ add('body entry of an unknown material',d=>physics(d,{bodies:[{body:'body1',material:'mat9'}]}),'CAD_ID_UNKNOWN','/bodies/0/material');
+ add('unknown body before unknown material',d=>physics(d,{bodies:[{body:'body9',material:'mat9'}]}),'CAD_ID_UNKNOWN','/bodies/0/body');
+ add('negative heat source density',d=>physics(d,{bodies:[{body:'body1',heat_source_density:-1}]}),'CAD_RANGE','/bodies/0/heat_source_density');
+ add('heat source density above bounds',d=>physics(d,{bodies:[{body:'body1',heat_source_density:2e12}]}),'CAD_RANGE','/bodies/0/heat_source_density');
+ add('mesh size below bounds after conversion',d=>{d.unit='m';physics(d,{bodies:[{body:'body1',mesh_size:1e-9}]});},'CAD_RANGE','/bodies/0/mesh_size');
+ add('mesh size as text',d=>physics(d,{bodies:[{body:'body1',mesh_size:'1'}]}),'CAD_SCHEMA','/bodies/0/mesh_size');
+ add('body entry of a consumed body',d=>{union(d);physics(d,{bodies:[{body:'body10',material:'mat8'}]});},'CAD_FEATURE_ORDER','/bodies/0',{body:'body10',consumed_by:'boolean11'});
+ add('body entry naming a join',d=>{second(d,{operation:'join',body:'body1'});physics(d,{bodies:[{body:'body10',material:'mat8'}]});},'CAD_ID_UNKNOWN','/bodies/0/body');
+ add('interface of one body',d=>{second(d);physics(d,{interfaces:[{bodies:['body1','body1'],state:'separated'}]});},'CAD_SCHEMA','/interfaces/0');
+ add('interface pair twice in either order',d=>{second(d);physics(d,{interfaces:[{bodies:['body1','body10'],state:'separated'},{bodies:['body10','body1'],state:'separated'}]});},'CAD_SCHEMA','/interfaces/1');
+ add('interface written as bonded',d=>{second(d);physics(d,{interfaces:[{bodies:['body1','body10'],state:'bonded'}]});},'CAD_SCHEMA','/interfaces/0/state');
+ add('interface of three bodies',d=>{second(d);physics(d,{interfaces:[{bodies:['body1','body10','body1'],state:'separated'}]});},'CAD_SCHEMA','/interfaces/0/bodies');
+ add('interface of an unknown body',d=>{second(d);physics(d,{interfaces:[{bodies:['body1','body12'],state:'separated'}]});},'CAD_ID_UNKNOWN','/interfaces/0/bodies/1');
+ add('interface of a consumed body',d=>{union(d);physics(d,{interfaces:[{bodies:['body10','body1'],state:'separated'}]});},'CAD_FEATURE_ORDER','/interfaces/0',{body:'body10',consumed_by:'boolean11'});
+ add('unknown condition kind',d=>condition(d,{kind:'radiation',emissivity:0.5}),'CAD_SCHEMA','/conditions/2/kind');
+ add('convection without ambient',d=>condition(d,{kind:'convection',coefficient:10}),'CAD_SCHEMA','/conditions/2/ambient_kelvin');
+ add('heat flux with a temperature',d=>condition(d,{kind:'heat_flux',flux:5,kelvin:300}),'CAD_SCHEMA','/conditions/2/kelvin');
+ add('heat flux as text',d=>condition(d,{kind:'heat_flux',flux:'5'}),'CAD_SCHEMA','/conditions/2/flux');
+ add('convection coefficient zero',d=>condition(d,{kind:'convection',coefficient:0,ambient_kelvin:300}),'CAD_RANGE','/conditions/2/coefficient');
+ add('ambient temperature below bounds',d=>condition(d,{kind:'convection',coefficient:10,ambient_kelvin:0.5}),'CAD_RANGE','/conditions/2/ambient_kelvin');
+ add('heat flux beyond bounds',d=>condition(d,{kind:'heat_flux',flux:-1.5e9}),'CAD_RANGE','/conditions/2/flux');
+ add('mesh size condition beyond bounds',d=>condition(d,{kind:'mesh_size',size:2e6}),'CAD_RANGE','/conditions/2/size');
+ add('a face in a fixed temperature and a convection',d=>condition(d,{kind:'convection',coefficient:10,ambient_kelvin:300,faces:[prefix+'end']}),
+  'CAD_CONDITION_OVERLAP','/conditions/2/faces/0',{face:prefix+'end',condition:'bc3',kind:'fixed_temperature'});
+ add('a face in two mesh size conditions',d=>{condition(d,{kind:'mesh_size',size:1,faces:[prefix+'end']});
+  d.conditions.push({id:'bc10',kind:'mesh_size',size:2,faces:[side('top'),prefix+'end'],unresolved:[]});},
+  'CAD_CONDITION_OVERLAP','/conditions/3/faces/1',{face:prefix+'end',condition:'bc9',kind:'mesh_size'});
  // version 4 files keep the version 4 grammar and its pointers
  add4('a version 5 key',d=>{d.commands[1].operation='new';},'CAD_SCHEMA','/commands/1/operation');
  add4('arcs',d=>{d.commands[0].arcs=[];},'CAD_SCHEMA','/commands/0/arcs');
@@ -249,6 +323,58 @@ test('document errors carry a stable code and a JSON pointer',()=>{
  assert.throws(()=>S.readCadDocument({...plate(1),commands:[...plate(1).commands,{op:'set_dimension',target:'depth',value:3}]}),
   e=>e.code==='CAD_ID_UNKNOWN'&&e.path==='/commands/2/target');
  assert.throws(()=>S.readCadDocument({...plate(1),unit:'cm'}),e=>e.code==='CAD_UNIT','cm and in are version 4 units');
+});
+
+/** A version 6 document with two bodies and every list in use (version 6 sections 1 and 4-6). The
+ * second body stands apart from the plate, so the plate's faces are the same as alone. */
+function twoBodies(){
+ const doc=S.readCadDocument(legacyFixtures().v2);
+ doc.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[30,0]},{id:'q2',xy:[31,0]},{id:'q3',xy:[30,1]}],
+  lines:[{id:'m1',start:'q1',end:'q2'},{id:'m2',start:'q2',end:'q3'},{id:'m3',start:'q3',end:'q1'}],arcs:[],circles:[],
+  constraints:[{id:'k1',kind:'fixed',point:'q1'},{id:'k2',kind:'horizontal',line:'m1'},{id:'k3',kind:'vertical',line:'m3'},
+   {id:'k4',kind:'length',line:'m1',value:1},{id:'k5',kind:'length',line:'m3',value:1}]},
+  {op:'extrude',id:'extrude9',sketch:'sketch8',body:'body10',operation:'new',depth:1,flip:true});
+ doc.next_id=16;
+ doc.materials=[{id:'mat11',name:'Steel',thermal_conductivity:45},{id:'mat12',name:'Steel',thermal_conductivity:1e5},
+  {id:'mat13',name:'  Glass wool  ',thermal_conductivity:0.04}];
+ doc.bodies=[{body:'body10',mesh_size:0.5},{body:'body1',material:'mat11',heat_source_density:0}];
+ doc.interfaces=[{bodies:['body10','body1'],state:'separated'}];
+ doc.conditions.push({id:'bc14',kind:'mesh_size',size:0.25,faces:[prefix+'start'],unresolved:[]},
+  {id:'bc15',kind:'heat_flux',flux:-1e9,faces:[side('top')],unresolved:[]});
+ return doc;
+}
+
+test('version 6 lists and condition kinds that the contract allows are kept as written',()=>{
+ const doc=twoBodies(),text=JSON.stringify(doc);
+ // names need not be unique, a material need not be used, a body entry need not name a material, a
+ // default value is kept as written, an interface keeps the order it was written in, a face may be in
+ // one thermal and one mesh size condition
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
+ assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(doc))).document),text);
+ assert.deepEqual(S.CAD_CONDITION_FIELDS,{fixed_temperature:['kelvin'],convection:['coefficient','ambient_kelvin'],heat_flux:['flux'],mesh_size:['size']});
+ assert.deepEqual(['fixed_temperature','convection','heat_flux','mesh_size'].map(S.conditionCategory),['thermal','thermal','thermal','mesh_size']);
+ // a material name is counted in code points: 80 four-byte characters are allowed
+ assert.ok(S.readCadDocument({...doc,materials:[...doc.materials,{id:'mat16',name:'😀'.repeat(80),thermal_conductivity:1}],next_id:17}));
+ // the identifiers of materials are in the one namespace and raise next_id on an allocation
+ assert.deepEqual(S.allocateIds({...doc,next_id:11},['mat']).ids,['mat14']);
+});
+
+test('the worker reads version 6 lists and the new condition kinds',{skip:!WORKER},()=>{
+ const doc=twoBodies(),reply=replay(doc);
+ assert.ok(reply.ok,reply.refused);assert.equal(reply.bodies.length,2);
+ // only fixed temperatures are prescribed; the other kinds are read by the mesh and the solve
+ assert.deepEqual(reply.prescribed_temperature,{[prefix+'start']:'300 K',[prefix+'end']:'320 K'});
+ const v5=replay(asV5(S.readCadDocument(legacyFixtures().v2)));
+ assert.deepEqual(reply.bodies.find(b=>b.id==='body1')??reply.bodies[0],v5.bodies[0]);
+ // a face of any kind of condition must resolve, as the faces of a fixed temperature must
+ for(const kind of ['convection','heat_flux','mesh_size']){
+  const values={convection:{coefficient:10,ambient_kelvin:300},heat_flux:{flux:1},mesh_size:{size:1}}[kind];
+  const bad=twoBodies();bad.conditions.push({id:'bc16',kind,...values,faces:[side('nowhere')],unresolved:[]});bad.next_id=17;
+  const r=replay(bad);assert.deepEqual([r.ok,r.code],[false,'CAD_REF_UNRESOLVED'],kind);
+  // the mesh request too (one body: the mesh refusals of several bodies come first)
+  const one=S.readCadDocument(legacyFixtures().v2);one.conditions.push({id:'bc9',kind,...values,faces:[side('nowhere')],unresolved:[]});
+  const m=replay(one,true);assert.deepEqual([m.ok,m.code],[false,'CAD_REF_UNRESOLVED'],kind+' mesh');
+ }
 });
 
 test('units, workplanes and multi-face conditions that version 4 allows are kept',()=>{
@@ -291,21 +417,24 @@ test('saved heat runs keep their embedded document at version 2, 3, 4 or 5',()=>
    mesh:{nodes:8,tetrahedra:6},maps:'not kept',values:{centre_k:310,centre_mm:[10,5,2.5],minimum_k:300,maximum_k:320,balance_w:0,
     outward_w:Object.fromEntries(S.conditionItems(document).fixed.map(c=>[c.face,1]))}});
   const v4=doc=>asV4(S.readCadDocument(doc));
-  for(const doc of [f.v2,f.split,v4(f.v2),v4(f.split),S.readCadDocument(f.v2),S.readCadDocument(f.split)]){
+  // a version 1 or 2 record embeds the document it was made from, of version 5 at most (version 6
+  // section 11); a version 6 document is embedded only by a -v3 record
+  const v5=doc=>asV5(S.readCadDocument(doc));
+  for(const doc of [f.v2,f.split,v4(f.v2),v4(f.split),v5(f.v2),v5(f.split)]){
    const r=record(doc),text=JSON.stringify(r);
    assert.ok(isCadHeatRecord(r));assert.equal(JSON.stringify(r),text,'the record and its embedded document are not changed');
   }
-  assert.equal(record(S.readCadDocument(f.v2)).values.outward_w[start],1);assert.ok(end);
-  // a version 5 document labelled 4, a version 4 one labelled 5, a newer one: refused
-  for(const doc of [f.pending,S.readCadDocument(f.pending),v4(f.pending),f.v1,{...S.readCadDocument(f.v2),version:4},
-   {...v4(f.v2),version:5},{...S.readCadDocument(f.v2),version:6}])assert.equal(isCadHeatRecord(record(doc)),false);
+  assert.equal(record(v5(f.v2)).values.outward_w[start],1);assert.ok(end);
+  // a version 5 document labelled 4, a version 4 one labelled 5, a version 6 one: refused
+  for(const doc of [f.pending,v5(f.pending),v4(f.pending),f.v1,{...v5(f.v2),version:4},
+   {...v4(f.v2),version:5},S.readCadDocument(f.v2),{...v5(f.v2),version:6}])assert.equal(isCadHeatRecord(record(doc)),false);
  });
 });
 
 test('a saved heat run with maps keeps no tag for a face without a reference (version 5 section 10)',async()=>{
  const {isCadHeatRecord}=await import(root+'workspace-cad-heat-record.mjs');
  const b64=bytes=>Buffer.alloc(bytes).toString('base64');
- const doc=S.readCadDocument(legacyFixtures().v2),start=prefix+'start',end=prefix+'end';
+ const doc=asV5(S.readCadDocument(legacyFixtures().v2)),start=prefix+'start',end=prefix+'end';
  // four faces: the two caps with references and conditions, and two faces without a reference
  const tris=[2,2,4,4],faces=[[start],[end],[],[]];
  const record=(names=faces,boundary=null)=>({result:'cad-steady-heat-v1',run:'r',mesh_key:'a'.repeat(64),document:doc,
@@ -339,10 +468,11 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:6});
+ const newer=replay({...S.readCadDocument(plate(1)),version:7});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
- // a version 4 file and its version 5 upgrade replay identically
- for(const doc of Object.values(legacyFixtures())){const v5=S.readCadDocument(doc);assert.deepEqual(replay(asV4(v5)),replay(v5));}
+ // a version 4 or 5 file and its version 6 upgrade replay identically
+ for(const doc of Object.values(legacyFixtures())){const v6=S.readCadDocument(doc);
+  assert.deepEqual(replay(asV4(v6)),replay(v6));assert.deepEqual(replay(asV5(v6)),replay(v6));}
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{
@@ -418,12 +548,22 @@ function lengths(doc){
    c.constraints.forEach((r,j)=>{if(r.kind==='length')out.push([`/commands/${i}/constraints/${j}/value`,r.value]);});}
   else if(c.op==='extrude')out.push([`/commands/${i}/depth`,c.depth]);
  });
+ // version 6 section 3: body mesh sizes and the size of mesh size conditions are lengths
+ (doc.bodies??[]).forEach((b,i)=>{if(b.mesh_size!==undefined)out.push([`/bodies/${i}/mesh_size`,b.mesh_size]);});
+ doc.conditions.forEach((c,i)=>{if(c.kind==='mesh_size')out.push([`/conditions/${i}/size`,c.size]);});
  return out;
 }
 
 test('a unit change multiplies every stored length by the exact factor ratio and nothing else',()=>{
  const base=S.readCadDocument(legacyFixtures().pending);
  base.workplanes.push({id:'wp9',origin:[1.5,-2,3e3],x_axis:[1,0,0],normal:[0,0,1]});
+ // version 6: physical values in SI units stay, mesh sizes are lengths
+ base.materials=[{id:'mat10',name:'Steel',thermal_conductivity:45}];
+ base.bodies=[{body:'body1',material:'mat10',heat_source_density:5e6,mesh_size:0.75}];
+ base.conditions.push({id:'bc11',kind:'mesh_size',size:0.3,faces:[prefix+'start'],unresolved:[]},
+  {id:'bc12',kind:'convection',coefficient:25,ambient_kelvin:290,faces:[prefix+'end'],unresolved:[]});
+ base.next_id=13;
+ assert.equal(lengths(base).filter(([p])=>/mesh_size|size$/.test(p)).length,2);
  for(const to of UNITS){
   const doc=D.changeCadUnit(base,to);S.validateCadDocument(doc);
   assert.equal(doc.unit,to);
@@ -433,7 +573,8 @@ test('a unit change multiplies every stored length by the exact factor ratio and
   // directions, temperatures, IDs and references are unchanged
   const strip=d=>JSON.stringify({...d,unit:null,workplanes:d.workplanes.map(w=>({...w,origin:null})),
    commands:d.commands.map(c=>c.op==='sketch'?{...c,points:c.points.map(p=>({...p,xy:null})),
-    constraints:c.constraints.map(r=>r.kind==='length'?{...r,value:null}:r)}:c.op==='extrude'?{...c,depth:null}:c)});
+    constraints:c.constraints.map(r=>r.kind==='length'?{...r,value:null}:r)}:c.op==='extrude'?{...c,depth:null}:c),
+   bodies:d.bodies.map(b=>({...b,mesh_size:null})),conditions:d.conditions.map(c=>c.kind==='mesh_size'?{...c,size:null}:c)});
   assert.equal(strip(doc),strip(base),to);
  }
  assert.equal(D.changeCadUnit(base,'mm'),base,'the same unit is no edit');

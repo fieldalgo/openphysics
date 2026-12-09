@@ -4994,6 +4994,7 @@
    "id": "R8",
    "criteria": [4],
    "status": "wired",
+   "needs_worker": true,
    "title": "A sketch used by two features",
    "start": "plate",
    "steps": [
@@ -5024,6 +5025,7 @@
    "id": "R9",
    "criteria": [4],
    "status": "wired",
+   "needs_worker": true,
    "title": "Feature order: moving a command before an entity it refers to",
    "start": "plate_hole",
    "steps": [
@@ -5048,6 +5050,7 @@
    "id": "R10",
    "criteria": [4],
    "status": "wired",
+   "needs_worker": true,
    "title": "Deleting a feature that a workplane uses",
    "start": "stacked",
    "steps": [
@@ -5066,6 +5069,7 @@
    "id": "R10b",
    "criteria": [4],
    "status": "wired",
+   "needs_worker": true,
    "title": "Deleting an extrusion whose body a later hole uses",
    "start": "plate_hole",
    "steps": [
@@ -5350,6 +5354,7 @@
    "id": "R18",
    "criteria": [4],
    "status": "wired",
+   "needs_worker": true,
    "title": "A boolean whose tools are empty, include its own body or repeat a body",
    "start": "two_boxes",
    "steps": [

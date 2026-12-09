@@ -22,10 +22,10 @@ test('split and merge preserve the sketch constraints and require explicit tempe
  assert.deepEqual(pendingOf(split),[{face:side('bottom'),kelvin:300,reason:'split',candidates:children}]);
  assert.throws(()=>reselectTemperature(split,0,side('top')),e=>e.code==='CAD_CONDITION_OVERLAP');
  assert.deepEqual(readModel3dSession(JSON.parse(writeModel3dSession(split))).document,split);
- const restored=reselectTemperature(split,0,children[1]);assert.equal(restored.version,5);
+ const restored=reselectTemperature(split,0,children[1]);assert.equal(restored.version,6);
  const merge=partitionSide(restored,children[0]);
  assert.equal(pendingOf(merge)[0].reason,'merge');assert.deepEqual(pendingOf(merge)[0].candidates,[side('bottom')]);
- const done=reselectTemperature(merge,0,side('bottom'));assert.equal(done.version,5);assert.deepEqual(pendingOf(done),[]);assert.deepEqual(done.commands,old.commands);
+ const done=reselectTemperature(merge,0,side('bottom'));assert.equal(done.version,6);assert.deepEqual(pendingOf(done),[]);assert.deepEqual(done.commands,old.commands);
  assert.deepEqual(new Map(fixedOf(done).map(x=>[x.face,x.kelvin])),new Map(fixedOf(old).map(x=>[x.face,x.kelvin])));
 });
 test('synthetic face history: identity, unique rename, split with retained name, merge and deletion',async()=>{

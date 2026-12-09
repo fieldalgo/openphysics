@@ -3,13 +3,14 @@
 // Only the server caches volume meshes. A document change invalidates the current view.
 import {meshBlock} from './workspace-cad-selection.mjs';
 import {refusalText} from './workspace-cad-boundaries.mjs';
+import {cadRefusal} from './workspace-cad-ko.mjs';
 
 export function createCadMeshControls(){
- let current=null,size='2',generation=0,result=null,busy=false,visible=false,error='';
+ let current=null,size='2',tolerance='',generation=0,result=null,busy=false,visible=false,error='';
  function clear(){
   generation++;result=null;busy=false;visible=false;error='';
  }
- function reset(h=2){current=null;size=String(h);clear();}
+ function reset(h=2,t=null){current=null;size=String(h);tolerance=t===null||t===undefined?'':String(t);clear();}
  function documentChanged(doc){if(doc!==current){current=doc;clear();}}
  function render(inspector,ctx,doc,drafts,word){
   const form=document.createElement('form');form.id='cad-mesh-form';
@@ -17,6 +18,13 @@ export function createCadMeshControls(){
   const label=document.createElement('label');label.textContent=word('Target size (mm) ','목표 요소 크기 (mm) ');
   const input=document.createElement('input');input.type='number';input.step='any';input.required=true;
   input.name='mesh-size-mm';input.value=size;label.append(input);
+  // version 6 (cad_document_v6.md section 8): an optional chord tolerance for curved faces and edges
+  const v6=doc.version>=6,tolLabel=document.createElement('label'),tol=document.createElement('input');
+  if(v6){
+   tolLabel.textContent=word('Curve tolerance (mm, optional) ','곡선 허용오차 (mm, 선택) ');
+   tol.type='number';tol.step='any';tol.name='curve-tolerance-mm';tol.value=tolerance;tolLabel.append(tol);
+   tol.oninput=()=>{tolerance=tol.value;if(result||busy||error){clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('[name=curve-tolerance-mm]')?.focus();}};
+  }
   const go=document.createElement('button');go.id='cad-mesh-generate';go.disabled=busy;
   go.textContent=busy?word('Meshing…','메시 생성 중…'):word('Generate tetrahedra','사면체 메시 생성');
   const status=document.createElement('p');status.setAttribute('role','status');status.textContent=error;
@@ -33,16 +41,18 @@ export function createCadMeshControls(){
    if(blocked){status.textContent=refusalText(blocked,word);return;}
    const h=input.valueAsNumber;
    if(!(h>0)){status.textContent=word('Enter a positive size.','양수 크기를 입력하세요.');return;}
+   const t=v6&&tol.value!==''?tol.valueAsNumber:null;
+   if(t!==null&&!(t>0&&t<=h)){status.textContent=word('Provide a curve tolerance in mm that is positive and at most the target size.','곡선 허용오차(mm)는 0보다 크고 목표 요소 크기 이하인 값으로 입력하세요.');return;}
    const ticket=++generation;busy=true;error='';ctx.render();
    try{
-    const response=await ctx.request('/api/model3d/cad/mesh',{doc,h_mm:h});
+    const response=await ctx.request('/api/model3d/cad/mesh',{doc,h_mm:h,...(t===null?{}:{curve_tolerance_mm:t})});
     if(ticket!==generation)return;
-    if(!response.ok)throw new Error(response.refused||word('Meshing failed.','메시를 생성하지 못했습니다.'));
+    if(!response.ok)throw refusalError(response,doc,word('Meshing failed.','메시를 생성하지 못했습니다.'),word);
     result=response;visible=true;
    }catch(e){if(ticket===generation){result=null;visible=false;error=e.message;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
-  form.append(heading,label,go,status);inspector.append(form);
+  form.append(heading,label,...(v6?[' ',tolLabel]:[]),go,status);inspector.append(form);
   if(!result)return null;
   const {stats,reused}=result;
   const summary=document.createElement('p');summary.id='cad-mesh-stats';
@@ -55,5 +65,17 @@ export function createCadMeshControls(){
   form.append(summary,toggle);
   return visible?result.display:null;
  }
- return {documentChanged,render,reset,sizeMm:()=>Number(size)};
+ /** The run settings shown (section 9): h_mm, and curve_tolerance_mm when given. */
+ const settings=()=>({h_mm:Number(size),...(tolerance!==''&&Number(tolerance)>0?{curve_tolerance_mm:Number(tolerance)}:{})});
+ return {documentChanged,render,reset,sizeMm:()=>Number(size),settings};
+}
+
+// the stage 4 codes and params (cad_document_v6.md section 10), which a version 5 document can meet too
+const V6_CODES=new Set(['CAD_MESH_QUALITY','CAD_CONDITION_INTERFACE','CAD_CONDITION_CONFLICT','CAD_MATERIAL_MISSING']);
+/** A refusal reply {code, params, refused} as an Error worded in the page language: from the code and
+ * params for a version 6 document or a stage 4 code, else the reply's own sentence. */
+export function refusalError(reply,doc,fallback,word){
+ const byCode=reply.code&&(doc?.version>=6||V6_CODES.has(reply.code));
+ const t=byCode?cadRefusal({code:reply.code,params:reply.params,path:reply.path},doc):null;
+ const e=new Error(t?word(t.en,t.ko):(reply.refused||fallback));e.code=reply.code;return e;
 }

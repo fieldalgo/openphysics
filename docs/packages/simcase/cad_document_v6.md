@@ -172,6 +172,11 @@ applies to the whole face, including its covered part.
 - in each `face_table` entry, `exposed_area_mm2` when part of the face lies in a contact area (absent:
   the whole face is exposed; 0: the face is covered).
 
+If the worker cannot compute the contact of a touching pair, the ordinary reply lists that pair with
+`"area_mm2": null` and `"faces": []`. Whether the faces of those two bodies are covered is then unknown,
+so a reader does not take a face of theirs without `exposed_area_mm2` as wholly exposed. `--plc` refuses
+such a pair with `contact` (section 8).
+
 Protocol 5 is protocol 4 plus these keys. Studio lists the touching pairs from `contacts` together with
 the `interfaces` entries, offers a state only for a listed pair, marks covered and partly covered faces,
 and refuses in its own words to apply a thermal condition to a covered face. Studio need not draw the
@@ -360,11 +365,11 @@ which then increases by 1, and one `bodies` entry per body that is made and not 
 of their `new` features, `{"body", "material": "mat<n>"}` plus `heat_source_density` only when it is
 not 0. It saves a `cad-steady-heat-v3` record whose embedded document is the upgraded one.
 
-**Order of refusals.** The heat route checks `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`,
-`CAD_CONDITION_OVERLAP`, `CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`,
-`CAD_HEAT_ANCHOR` and `CAD_MESH_LIMIT` in that order, then meshes and checks `CAD_MESH_QUALITY`. The
-mesh route checks the same up to `CAD_CONDITION_INTERFACE`, then `CAD_MESH_LIMIT` and
-`CAD_MESH_QUALITY`. Each check up to `CAD_HEAT_ANCHOR` needs only the document and the PLC, so no mesh
+**Order of refusals.** After the document checks of sections 4–6, `CAD_CONDITION_OVERLAP` among
+them, the heat route checks `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_INTERFACE`,
+`CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`, `CAD_HEAT_ANCHOR` and `CAD_MESH_LIMIT` in that
+order, then meshes and checks `CAD_MESH_QUALITY`. After the same document checks, the mesh route
+checks the same up to `CAD_CONDITION_INTERFACE`, then `CAD_MESH_LIMIT` and `CAD_MESH_QUALITY`. Each check up to `CAD_HEAT_ANCHOR` needs only the document and the PLC, so no mesh
 is built for a run that would be refused. Each refusal names the first offending item in document
 order.
 
@@ -480,6 +485,96 @@ implementing tracks.
   cuts nothing and returns no body; the worker then classifies the faces of the body itself. A face's
   `exposed_area_mm2` is its exact area minus the areas of its pieces, and reads 0 when that difference
   is within 10⁻⁹ of the face's area.
+- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+  `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
+  code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
+  5 file is checked against the version 5 grammar first, with pointers into the file as written, then
+  upgraded and checked as version 6; versions 1–4 are upgraded to version 5 first, as before.
+- **Order of checks.** Keys and types come first, for the whole document in key order (workplanes,
+  commands, materials, body entries, interfaces, conditions); a missing or extra value field of a
+  condition is reported after its kind, so an unknown kind is `CAD_SCHEMA` at its `kind`. Then the
+  identifiers, in one namespace, are checked in the order commands, workplanes, materials, conditions.
+  Then the commands as in version 5 section 14, then each material's conductivity, the body entries in
+  the steps of section 4, the interfaces (steps 1 and 2 of section 4 for each body in order, then the
+  same body twice or a repeated pair, `CAD_SCHEMA` at `/interfaces/<i>`), and last the conditions in
+  document order, each with its values and then its faces. The first failure is reported.
+- **Material names.** A name is counted in code points and is refused when every character has the
+  Unicode `White_Space` property (`\p{White_Space}` in Studio, `char::is_whitespace` in the worker).
+- **Worker.** The worker reads every version 6 key. `prescribed_temperature` and the `kelvin` of the
+  face table come from `fixed_temperature` conditions only; the other kinds are read by the mesh and the
+  solve. Every face of a condition of any kind must resolve to a face of the model, else
+  `CAD_REF_UNRESOLVED`, as for fixed temperatures; the faces of the other kinds are checked after the
+  model is built, so on a mesh request a refusal of the meshing class comes first. An unresolved item
+  of any kind blocks meshing (`CAD_UNRESOLVED`). `cad_replay.conditions` gives the faces of fixed
+  temperatures only and reports an unresolved item of any kind.
+- **Upgrade request.** `openphysics-cad-worker --upgrade` reads a document of version 1–6 from stdin
+  and replies `{"ok": true, "protocol", "kernel_commit", "document"}` with the checked version 6
+  document, or the refusal that a replay gives. The document's keys are written in the writer's order
+  of section 1 and version 5 for every object, so the reply equals Studio's `readCadDocument` key for
+  key and value for value (`tests/simcase/test_studio_cad_upgrade.py`, which also compares the
+  independent oracle for version 4 and 5 files). `cad_replay.upgrade(doc)` runs it and returns
+  `{ok: true, document}`; the heat route embeds that document in a record.
+- **Saved results.** A `cad-steady-heat-v1` or `-v2` record is accepted only with an embedded document
+  of version 2–5, the versions those records were written with; a version 6 document is embedded only
+  by a `-v3` record.
+- **Reading `-v3` records.** `workspace-cad-heat-record.mjs` reads the fields that the heat route
+  writes: `versions` holds exactly `cad_kernel`, `cad_protocol`, `plc` (the PLC version), `adapter`,
+  `meshloom`, `meshloom_kernel`, `galerkin` and `heat_adapter` 3; `mesh` holds the mesh statistics
+  and is checked only for its node and tetrahedron counts. The embedded document is a valid version 6
+  document without unresolved items whose every body has a material. `outward_w` keys are face
+  references of the document, every face of a thermal condition among them; `conditions_w` has
+  exactly the thermal conditions, each the sum of its faces' rates within 10⁻⁹ of the sum of their
+  magnitudes; `interfaces` keys are contact tags of two bodies of the model in the order of their
+  `new` features, `separated` exactly when the document's `interfaces` names the pair, with a rate of
+  0; `bodies` has exactly the bodies of the model, with `generated_w` 0 for a body without a heat
+  source; `balance_w` is the difference of the two sums within 10⁻⁹ of their terms. With maps,
+  `field.region_names` are the bodies in the order of their `new` features, the field's node count
+  follows from `nodes_m` (it may exceed the mesh's after the node split), `field.boundary_faces` has
+  exactly the keys of `outward_w`, and each surface face lies on one body. A record without maps has
+  neither `field` nor `surface`.
+- **Editing operations (track A).** `workspace-cad-physics.mjs` holds the operations of section 7:
+  `addMaterial`, `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`
+  (a field set to `null` is cleared, a value equal to its default is not written, new entries follow
+  the existing ones in the order of the bodies' `new` features), `setInterfaceState`, and for
+  conditions `applyCondition`, `replaceCondition`, `removeConditionFaces` (by category) and
+  `resolveConditionItem`. The last checks overlap within the condition's category only, unlike the
+  version 5 `resolveItem`. An operation that changes nothing returns its input. A refusal that the
+  reader gives points into the resulting document; an overlap refusal of an operation has the path
+  `''` and the params of section 6, naming the condition that holds the face.
+- **What an operation returns.** The feature operations of `workspace-cad-features.mjs` return their
+  documents as in version 5. A feature edit removes the entries and interfaces of the bodies it ends
+  and renames those of a renamed body. What it removed, and the conditions a replacement took faces
+  from, are returned with the document by `cadOperationNotice(doc)`: `{bodies, interfaces}` or
+  `{left}`, or null.
+- **Run material.** `assignRunMaterial(doc, conductivity, heatSourceDensity)` is the reference of
+  section 9. It takes a document of version 1–5 and refuses version 6 with `CAD_VERSION`.
+**Track C (mesh and solve: `cad_mesh.py`, `cad_heat.py`).**
+
+- The distance `d(x, f)` of the size field is to the facets tagged with the face's reference and to
+  the contact facets of every contact whose `faces` include it, so the covered part counts, as
+  section 8 says.
+- The expected tetrahedron count is exact without `mesh_size` faces: 6.3 Σ V_b / s_b³ with the exact
+  volumes. With them, the excess of 1/size³ over 1/s_b³ is integrated on an octree, only where a face
+  lowers the size. Each cell is refined until its edge is no longer than the smallest size the field
+  can take in it, the field changing by at most half the distance. Each leaf uses 2 × 2 × 2 Gauss
+  points and counts for the body holding its centre (generalized winding number). On a graded box the
+  estimate is within 0.25 % of the closed form.
+- The mesh is cached before the node split. The split and the heat solve read the interface states
+  of the run. The two traces of a separated contact are insulated faces under internal tags of the
+  form `~<a>|<b>@<body>`, which are never written.
+- `CAD_CONDITION_CONFLICT` is decided on the PLC before meshing. Two fixed faces meet when they share
+  a PLC vertex that stays one node: faces of one body, or of bodies joined at that vertex through
+  bonded contact facets, transitively.
+- Heat rates come from each body's element residual, `K T − F` minus that body's flux and convection
+  loads, assembled with the same P1 integrals as galerkin's. The consistent boundary flux over the
+  body's fixed faces and bonded contact sides gives the fixed faces and the contacts. Flux and
+  convection faces report the integral of the applied flux, and insulated faces 0.
+  `bodies[].volume_mm3` is the volume of the tetrahedra solved, the volume `generated_w` uses.
+- `CAD_CONDITION_OVERLAP` is also checked by the heat route itself, with `params`
+  `{face, condition, kind}`, before `CAD_UNRESOLVED`.
+- A run of a version 5 document is upgraded to version 6 in Python. Versions 1–4 use the worker's
+  upgrade (`cad_replay.upgrade`, track A), so the bytes are Studio's; without it such a run is refused
+  with `CAD_WORKER`.
 - **Sampling (PLC version 2, track B).** The first samples are the kernel's tessellation of each
   imprinted body: edge polylines on the exact edges and, on each face that is not planar, triangles
   on the exact surface whose boundary runs along those polylines. A segment of a curved edge, or a

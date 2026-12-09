@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The document side of the feature tree (docs/packages/simcase/cad_document_v5.md section 9):
 // add a sketch or a feature, edit a feature's parameters, move a command and delete a feature with
-// its sketch. Each operation maps one valid version 5 document to another and leaves its input
+// its sketch. Each operation maps one valid version 6 document to another and leaves its input
 // unchanged, or throws a CadDocumentError with a code, a JSON pointer and, where the contract names
-// them, params. The replay, the change record and the history are composed by the caller, as for
-// dimension edits.
-import {allocateIds,reserveIds,validateCadDocument,referenceFeature,CadDocumentError} from './workspace-cad-schema.mjs';
+// them, params. A feature edit keeps the body entries and interfaces consistent in the same step
+// (cad_document_v6.md section 7); what it removed is returned with its document by
+// cadOperationNotice. The replay, the change record and the history are composed by the caller, as
+// for dimension edits.
+import {allocateIds,reserveIds,validateCadDocument,referenceFeature,CadDocumentError,CAD_DOCUMENT_VERSION} from './workspace-cad-schema.mjs';
+import {keepBodiesConsistent,noteRemovals} from './workspace-cad-physics.mjs';
 
 /** ID prefixes of the commands (contract sections 2 and 6 of versions 4 and 5). */
 export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split'});
@@ -23,6 +26,12 @@ const definedIds=c=>c.op==='sketch'?[c.id,...['points','lines','arcs','circles',
  :c.op==='split_side'?[c.id,...(c.children??[])]:[c.id,...(createsBody(c)?[c.body]:[])];
 const isFeature=c=>Object.hasOwn(CAD_FEATURE_PARAMETERS,c.op);
 
+/** `after`, a feature edit of `before`, with consistent body entries and interfaces, checked. */
+function checked(before,after,rename=null){
+ const {doc,removed}=keepBodiesConsistent(before,after,rename);
+ return noteRemovals(validateCadDocument(doc),removed);
+}
+
 function find(doc,id){
  const index=doc.commands.findIndex(c=>c.id===id);
  if(index<0)throw new CadDocumentError('CAD_ID_UNKNOWN','',`No CAD command ${JSON.stringify(id)}.`,{command:id});
@@ -32,7 +41,7 @@ function find(doc,id){
 /** Append commands as they are and check the result; a refusal points into the new document. */
 export function addCommands(doc,commands){
  const next=reserveIds(doc,commands.flatMap(definedIds));
- return validateCadDocument({...next,commands:[...doc.commands,...structuredClone(commands)]});
+ return checked(doc,{...next,commands:[...doc.commands,...structuredClone(commands)]});
 }
 
 /**
@@ -91,7 +100,7 @@ export function addFeature(doc,feature){
  const command={op:f.op,id};
  for(const key of order)if(Object.hasOwn(f,key))command[key]=f[key];
  for(const key of Object.keys(f))if(!Object.hasOwn(command,key))command[key]=f[key];  // refused by the reader
- return {doc:validateCadDocument({...next,commands:[...next.commands,command]}),id};
+ return {doc:checked(doc,{...next,commands:[...next.commands,command]}),id};
 }
 
 /**
@@ -105,7 +114,9 @@ export function editFeature(doc,id,set){
   if(!CAD_FEATURE_PARAMETERS[command.op].includes(key))throw new CadDocumentError('CAD_SCHEMA',`${path}/${key}`,`A ${command.op} has no parameter ${JSON.stringify(key)}.`);
  const commands=[...doc.commands];
  commands[index]={...command,...structuredClone(set)};
- return validateCadDocument({...doc,commands});
+ // a new feature that names another body renames the body in its entry and interfaces (version 6 section 7)
+ const rename=createsBody(command)&&createsBody(commands[index])?{from:command.body,to:commands[index].body}:null;
+ return checked(doc,{...doc,commands},rename);
 }
 
 /**
@@ -120,7 +131,7 @@ export function moveFeature(doc,id,to){
  if(to===from)return doc;
  const commands=[...doc.commands],[command]=commands.splice(from,1);
  commands.splice(to,0,command);
- return validateCadDocument({...doc,commands});
+ return checked(doc,{...doc,commands});
 }
 
 /**
@@ -156,7 +167,7 @@ export function deleteFeature(doc,id){
   `${id} is still used by ${dependents.join(', ')}. Delete ${dependents.length>1?'them':'it'} first.`,{dependents});
  const removed=new Set([command.id]);
  if(command.op!=='sketch'&&command.sketch!==undefined)removed.add(command.sketch);
- return validateCadDocument({...doc,commands:doc.commands.filter(c=>!removed.has(c.id))});
+ return checked(doc,{...doc,commands:doc.commands.filter(c=>!removed.has(c.id))});
 }
 
 /**
@@ -167,7 +178,8 @@ export function deleteFeature(doc,id){
  * them. Name and unit are the target's.
  */
 export function rebuildFromBlank(target){
- let doc={format:'openphysics-cad',version:target.version,name:target.name,unit:target.unit,next_id:1,workplanes:[],commands:[],conditions:[]};
+ let doc={format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:target.name,unit:target.unit,next_id:1,workplanes:[],commands:[],
+  materials:[],bodies:[],interfaces:[],conditions:[]};
  let n=doc.next_id;
  // the ID as written, or undefined where next_id gives exactly it
  const suffix=id=>{const m=/(\d+)$/.exec(id),k=m?Number(m[1]):0;return k<Number.MAX_SAFE_INTEGER?k:0;};
@@ -198,6 +210,12 @@ export function rebuildFromBlank(target){
  }
  // workplanes that no sketch lies on are added last
  for(const w of target.workplanes)if(!doc.workplanes.some(x=>x.id===w.id))doc=addWorkplane(doc,w).doc;
+ // the version 6 physics lists are not features: they are carried over as written
+ if(target.materials?.length||target.bodies?.length||target.interfaces?.length){
+  doc=reserveIds(doc,(target.materials??[]).map(m=>m.id));
+  doc=validateCadDocument({...doc,materials:structuredClone(target.materials??[]),bodies:structuredClone(target.bodies??[]),
+   interfaces:structuredClone(target.interfaces??[])});
+ }
  return doc;
 }
 

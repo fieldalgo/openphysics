@@ -1223,13 +1223,13 @@ async def model3d_cad_replay(request: Request):
 @router.post("/api/model3d/cad/mesh")
 async def model3d_cad_mesh(request: Request):
     from . import cad_mesh
-    return await _cad_request(request, partial(cad_mesh.generate, jobs=jobs), optional=("h_mm",))
+    return await _cad_request(request, partial(cad_mesh.generate, jobs=jobs), optional=("h_mm", "curve_tolerance_mm"))
 
 
 @router.post("/api/model3d/cad/heat")
 async def model3d_cad_heat(request: Request):
     from . import cad_heat
-    return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity", "heat_source_density"))
+    return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity", "heat_source_density", "curve_tolerance_mm"))
 
 
 async def _cad_request(request, operation, optional=()):

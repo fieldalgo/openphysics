@@ -526,3 +526,16 @@ def upgrade_v4(doc):
         commands.append(c)
     out["commands"] = commands
     return out
+
+
+def upgrade_v5(doc):
+    """cad_document_v6.md section 11: version 5 -> 6. version 6; empty materials, bodies and
+    interfaces inserted after commands and before conditions; nothing else changes."""
+    import copy
+    out = {}
+    for key, value in doc.items():
+        if key == "conditions":
+            out.update(materials=[], bodies=[], interfaces=[])
+        out[key] = copy.deepcopy(value)
+    out["version"] = 6
+    return out

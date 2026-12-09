@@ -52,16 +52,25 @@ fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> 
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
     let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
-    // Each face of a condition is assigned on its own; an unresolved item is checked below.
+    // Each face of a fixed temperature is assigned on its own; an unresolved item of any kind is
+    // checked below. The other kinds of version 6 are read by the mesh and the solve, not here.
     let conditions: Vec<FixedTemperature> = doc
         .conditions
         .iter()
+        .filter(|c| c.kind == "fixed_temperature")
         .flat_map(|c| {
             c.faces.iter().map(|face| FixedTemperature {
                 face: face.clone(),
-                kelvin: c.kelvin,
+                kelvin: c.kelvin.unwrap_or_default(),
             })
         })
+        .collect();
+    // The faces of the other kinds are read by the mesh and the solve; here they must resolve.
+    let others: Vec<String> = doc
+        .conditions
+        .iter()
+        .filter(|c| c.kind != "fixed_temperature")
+        .flat_map(|c| c.faces.iter().cloned())
         .collect();
     let pending: Vec<(usize, usize, &document::Unresolved)> = doc
         .conditions
@@ -192,13 +201,32 @@ fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> 
     if !model.has_solid() {
         return Ok(sketches.reply(header));
     }
-    model.build(&sketches, &conditions, pending, request)
+    let reply = model.build(&sketches, &conditions, pending, request)?;
+    // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
+    // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
+    let named: HashSet<&str> = reply["bodies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|b| b["face_table"].as_array().into_iter().flatten())
+        .filter_map(|f| f["reference"].as_str())
+        .collect();
+    require(
+        others.iter().all(|face| named.contains(face.as_str())),
+        "CAD boundary reference does not resolve to one face",
+    )
+    .map_err(|_| {
+        Error::coded(
+            "CAD_REF_UNRESOLVED",
+            "CAD boundary reference does not resolve to one face",
+        )
+    })?;
+    Ok(reply)
 }
-fn main() {
-    let mut raw = Vec::new();
-    let result = io::stdin()
+fn read_input(raw: &mut Vec<u8>) -> Result<(), Error> {
+    io::stdin()
         .take(131073)
-        .read_to_end(&mut raw)
+        .read_to_end(raw)
         .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
         .and_then(|n| {
             if n <= 131072 {
@@ -206,11 +234,28 @@ fn main() {
             } else {
                 Err(Error::new("CAD_SIZE", "", "CAD document too large"))
             }
-        });
-    // --plc and its options (contract version 6 section 8), checked before the document.
-    let result = result
-        .and_then(|()| plc::Request::parse(std::env::args().skip(1)))
-        .and_then(|request| document::read(&raw).and_then(|doc| replay(doc, request)));
+        })
+}
+fn main() {
+    let mut raw = Vec::new();
+    // --upgrade: the checked version 6 form of a version 1-6 document, keys in the writer's order
+    // (cad_document_v6.md section 13); the heat route embeds it in a record.
+    if std::env::args().nth(1).as_deref() == Some("--upgrade") {
+        match read_input(&mut raw).and_then(|()| document::upgrade(&raw)) {
+            Ok(doc) => println!(
+                "{{\"ok\":true,\"protocol\":{PROTOCOL},\"kernel_commit\":{},\"document\":{}}}",
+                Value::from(env!("SOLIDCRAFT_REVISION")),
+                document::write(&doc)
+            ),
+            Err(e) => println!("{}", e.reply()),
+        }
+        return;
+    }
+    let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
+        read_input(&mut raw)
+            .and_then(|()| document::read(&raw))
+            .and_then(|doc| replay(doc, request))
+    });
     println!(
         "{}",
         result.unwrap_or_else(|e| e.reply())
