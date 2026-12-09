@@ -201,3 +201,18 @@ test('the run material of a version 1-5 document is exactly the contract\'s',()=
  // the material's value is checked by the reader
  assert.throws(()=>P.assignRunMaterial(v4,0),e=>e.code==='CAD_RANGE'&&e.path==='/materials/0/thermal_conductivity');
 });
+
+test('the boundary editor words every condition kind and the overlap kind, from params only',async()=>{
+ const B=await import(root+'workspace-cad-boundaries.mjs'),en=e=>e,ko=(e,k)=>k;
+ const c={fixed_temperature:{kind:'fixed_temperature',kelvin:300},convection:{kind:'convection',coefficient:10,ambient_kelvin:290},
+  heat_flux:{kind:'heat_flux',flux:-500},mesh_size:{kind:'mesh_size',size:0.5}};
+ assert.deepEqual(Object.values(c).map(x=>B.conditionValue(x,en,'cm')),['300 K','10 W/(m²·K) to 290 K','-500 W/m²','size 0.5 cm']);
+ assert.equal(B.conditionValue(c.convection,ko),'10 W/(m²·K), 주위 290 K');
+ const overlap={code:'CAD_CONDITION_OVERLAP',params:{face:A+'end',condition:'bc10',kind:'convection'},message:'ignored'};
+ assert.equal(B.refusalText(overlap,en),`Face ${A}end belongs to condition bc10 (convection). Edit the whole condition, or remove these faces from it first.`);
+ assert.match(B.refusalText(overlap,ko),/bc10 \(대류\)에 속합니다/);
+ assert.equal(B.refusalText({...overlap,params:{face:'f',condition:'bc2'}},en),'Face f belongs to condition bc2. Edit the whole condition, or remove these faces from it first.');
+ assert.equal(B.refusalText({code:'CAD_UNRESOLVED',params:{condition:'bc9'}},en),
+  'Condition bc9 has an unresolved face. Choose its faces or delete the condition before meshing or solving.');
+ assert.match(B.refusalText({code:'CAD_UNRESOLVED',params:{condition:'bc9',kelvin:300}},en),/^Condition bc9 \(300 K\) has/);
+});
