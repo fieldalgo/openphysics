@@ -12,6 +12,8 @@ Verdicts of the registered run: the live fields (vector potential, B, energy, so
 and PyTorch; 23 of the 27 derivative-pair rows met. Missed: d(weighted B)/d(mu_core) and d(weighted B)/dI on
 both libraries (7.4e-14 to 1.14e-13 against 6.4e-14 and 8.0e-14). Only met rows are asserted here; the
 missed rows are printed.
+
+As registered (this version, outside the batch): every row is asserted, the four missed rows included.
 """
 import json
 import platform
@@ -27,15 +29,11 @@ pytestmark = pytest.mark.skipif(
 
 import magnetostatics3d_retry_rows as rows  # noqa: E402
 
-MISSED = {"R4 jax dwB/dmu_core", "R4 torch dwB/dmu_core", "R4 jax dwB/dI", "R4 torch dwB/dI"}
-
-
 def judge(result):
     for r in result:
         print(json.dumps(r))
-        if r["row"] in MISSED:
-            continue
-        assert r["decidable"] and r["passed"], r
+    failing = [r["row"] for r in result if not (r["decidable"] and r["passed"])]
+    assert not failing, failing                 # as registered: every row asserted
 
 
 def test_the_live_fields_match_the_refined_reference():
