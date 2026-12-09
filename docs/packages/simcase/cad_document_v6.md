@@ -515,6 +515,21 @@ implementing tracks.
 - **Saved results.** A `cad-steady-heat-v1` or `-v2` record is accepted only with an embedded document
   of version 2–5, the versions those records were written with; a version 6 document is embedded only
   by a `-v3` record.
+- **Reading `-v3` records.** `workspace-cad-heat-record.mjs` reads the fields that the heat route
+  writes: `versions` holds exactly `cad_kernel`, `cad_protocol`, `plc` (the PLC version), `adapter`,
+  `meshloom`, `meshloom_kernel`, `galerkin` and `heat_adapter` 3; `mesh` holds the mesh statistics
+  and is checked only for its node and tetrahedron counts. The embedded document is a valid version 6
+  document without unresolved items whose every body has a material. `outward_w` keys are face
+  references of the document, every face of a thermal condition among them; `conditions_w` has
+  exactly the thermal conditions, each the sum of its faces' rates within 10⁻⁹ of the sum of their
+  magnitudes; `interfaces` keys are contact tags of two bodies of the model in the order of their
+  `new` features, `separated` exactly when the document's `interfaces` names the pair, with a rate of
+  0; `bodies` has exactly the bodies of the model, with `generated_w` 0 for a body without a heat
+  source; `balance_w` is the difference of the two sums within 10⁻⁹ of their terms. With maps,
+  `field.region_names` are the bodies in the order of their `new` features, the field's node count
+  follows from `nodes_m` (it may exceed the mesh's after the node split), `field.boundary_faces` has
+  exactly the keys of `outward_w`, and each surface face lies on one body. A record without maps has
+  neither `field` nor `surface`.
 - **Editing operations (track A).** `workspace-cad-physics.mjs` holds the operations of section 7:
   `addMaterial`, `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`
   (a field set to `null` is cleared, a value equal to its default is not written, new entries follow

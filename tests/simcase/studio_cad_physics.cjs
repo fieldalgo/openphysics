@@ -216,3 +216,69 @@ test('the boundary editor words every condition kind and the overlap kind, from 
   'Condition bc9 has an unresolved face. Choose its faces or delete the condition before meshing or solving.');
  assert.match(B.refusalText({code:'CAD_UNRESOLVED',params:{condition:'bc9',kelvin:300}},en),/^Condition bc9 \(300 K\) has/);
 });
+
+/** A cad-steady-heat-v3 record of the two blocks, as the heat route writes it (section 9; field
+ * names confirmed by the heat track). Values are made up but consistent. */
+function v3Record(){
+ let doc=P.addMaterial(S.validateCadDocument(twoBlocks()),{name:'Steel',thermal_conductivity:45}).doc;
+ doc=P.setBodySettings(doc,['body3','body6'],{material:'mat10'});
+ doc=P.setBodySettings(doc,['body6'],{heat_source_density:1e6});
+ doc=P.applyCondition(doc,[B+'side/sketch4_t'],'mesh_size',{size:1});
+ const b64=bytes=>Buffer.alloc(bytes).toString('base64'),N=14,tets=8;
+ const outward={[A+'start']:7,[B+'end']:-2,[A+'end']:0,[B+'side/sketch4_t']:0};
+ const tris={[A+'start']:2,[B+'end']:2,[A+'end']:2,[B+'side/sketch4_t']:2};
+ return {result:'cad-steady-heat-v3',run:'r',document:doc,settings:{h_mm:2},mesh_key:'b'.repeat(64),
+  mesh:{nodes:12,tetrahedra:tets,volume_mm3:2000,cad_volume_mm3:2000,min_signed_volume_mm3:1,bodies:{}},
+  versions:{cad_kernel:'k',cad_protocol:5,plc:2,adapter:2,meshloom:'1',meshloom_kernel:'1',galerkin:'1',heat_adapter:3},
+  values:{outward_w:outward,conditions_w:{bc7:7,bc8:-2},interfaces:{'~body3|body6':{w:-3,area_mm2:50,state:'bonded'}},
+   bodies:{body3:{generated_w:0,volume_mm3:1000,minimum_k:300,maximum_k:330},body6:{generated_w:1,volume_mm3:1000,minimum_k:310,maximum_k:340}},
+   balance_w:4},
+  maps:'kept',
+  field:{nodes_m:b64(N*24),tetrahedra:b64(tets*16),regions:b64(tets*4),region_names:['body3','body6'],
+   boundary_faces:Object.fromEntries(Object.entries(tris).map(([k,n])=>[k,b64(n*12)])),temperature_k:b64(N*8)},
+  surface:{origin_m:[0,0,0],unit:'mm',counts:{vertices:10,triangles:9},positions:b64(120),indices:b64(108),triangle_faces:b64(36),temperature:b64(40),
+   regions:[{name:'body3',void:false},{name:'body6',void:false}],temperature_min:{value:300,unit:'K'},temperature_max:{value:340,unit:'K'},
+   faces:[...Object.entries(tris).map(([k,n],i)=>({id:i,axis:null,minus:[k.startsWith('body3')?'body3':'body6'],plus:[],names:[k],first_triangle:2*i,triangle_count:n})),
+    {id:4,axis:null,minus:['body6'],plus:[],names:[],first_triangle:8,triangle_count:1}]}};
+}
+
+test('a cad-steady-heat-v3 record is read with exactly the fields of section 9',async()=>{
+ const R=await import(root+'workspace-cad-heat-record.mjs'),Rec=await import(root+'workspace-model3d-recovery.mjs');
+ const M=await import(root+'workspace-model3d-session.mjs');
+ const good=v3Record();
+ assert.ok(R.isCadHeatType('cad-steady-heat-v3'));assert.ok(R.isCadHeatRecord(good));
+ assert.ok(R.isCadHeatRecord({...good,settings:{h_mm:2,curve_tolerance_mm:0.1}}));
+ assert.ok(R.isCadHeatRecord(Rec.valuesOnlyRecord(good)),'values only: no field and no surface');
+ const file=JSON.parse(M.writeModel3dSession(good.document,null,[good]));
+ assert.deepEqual(M.readModel3dSession(file).runs,[good],'a session keeps a -v3 run');
+ const bad={
+  'an unknown top-level field':r=>{r.note='x';},
+  'a missing versions field':r=>{delete r.versions;},
+  'a conductivity in the settings':r=>{r.settings.conductivity=45;},
+  'a tolerance above the size':r=>{r.settings.curve_tolerance_mm=3;},
+  'heat adapter 2':r=>{r.versions.heat_adapter=2;},
+  'a version that is not the mesh key\'s':r=>{r.versions.extra=1;},
+  'no plc version':r=>{delete r.versions.plc;},
+  'a version 1 value':r=>{r.values.centre_k=310;},
+  'an unknown field of a body':r=>{r.values.bodies.body3.mean_k=1;},
+  'an unknown field of an interface':r=>{r.values.interfaces['~body3|body6'].k=1;},
+  'a tag as a face':r=>{r.values.outward_w['?body3/4']=0;},
+  'a face of a condition missing':r=>{delete r.values.outward_w[A+'start'];r.values.balance_w=-3;},
+  'a condition sum that disagrees':r=>{r.values.conditions_w.bc7=6.9;},
+  'a mesh size condition with a rate':r=>{r.values.conditions_w.bc11=0;},
+  'a separated pair written as bonded':r=>{r.document=P.setInterfaceState(r.document,'body3','body6','separated');},
+  'heat through a separated pair':r=>{r.document=P.setInterfaceState(r.document,'body3','body6','separated');r.values.interfaces['~body3|body6'].state='separated';},
+  'a pair out of feature order':r=>{r.values.interfaces={'~body6|body3':r.values.interfaces['~body3|body6']};},
+  'a body missing':r=>{delete r.values.bodies.body6;},
+  'heat generated without a source':r=>{r.values.bodies.body3.generated_w=1;r.values.balance_w=3;},
+  'a balance that is not the difference':r=>{r.values.balance_w=0;},
+  'regions out of order':r=>{r.field.region_names=['body6','body3'];},
+  'a boundary entry for an unnamed face':r=>{r.field.boundary_faces['?body6/4']=r.field.boundary_faces[A+'end'];},
+  'a body without a material':r=>{r.document=P.setBodySettings(r.document,['body3'],{material:null});},
+  'a version 5 document':r=>{const {materials,bodies,interfaces,...d}=r.document;r.document={...d,version:5};},
+  'an unresolved condition':r=>{r.document={...r.document,conditions:[...r.document.conditions,{id:'bc12',kind:'heat_flux',flux:1,faces:[],unresolved:[{face:A+'x',reason:'deleted',candidates:[]}]}],next_id:13};},
+ };
+ for(const [name,change] of Object.entries(bad)){const r=structuredClone(good);change(r);assert.equal(R.isCadHeatRecord(r),false,name);}
+ // a balance that is a difference is checked against the size of its terms, not against itself
+ const tiny=structuredClone(good);tiny.values.balance_w=4+1e-12;assert.ok(R.isCadHeatRecord(tiny));
+});
