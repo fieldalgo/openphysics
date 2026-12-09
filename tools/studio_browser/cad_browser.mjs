@@ -200,10 +200,12 @@ try {
     const inUse = () => { const e = new Error('in use'); e.code = 'CAD_FEATURE_IN_USE'; e.path = '/materials/0'; e.params = {material: 'mat8', dependents: ['body3']}; throw e; };
     const ops = {
       addMaterial: (d, m) => ({doc: {...d, materials: [...d.materials, {id: 'mat12', ...m}], next_id: 13}, id: 'mat12'}),
-      renameMaterial: d => d, setConductivity: d => d, deleteMaterial: inUse,
+      renameMaterial: d => d, setMaterialConductivity: d => d, deleteMaterial: inUse,
       setBodySettings: (d, bodies, set) => ({...d, bodies: [...d.bodies, ...bodies.map(body => ({body, ...set}))]}),
-      setInterface: (d, pair, state) => ({...d, interfaces: state === 'separated' ? [{bodies: pair, state}] : []}),
-      applyCondition: (d, faces, c) => ({doc: {...d, conditions: [...d.conditions.filter(x => !x.faces.some(f => faces.includes(f))), {id: 'bc12', faces, unresolved: [], ...c}]}}),
+      setInterfaceState: (d, a, b, state) => ({...d, interfaces: state === 'separated' ? [{bodies: [a, b], state}] : []}),
+      applyCondition: d => { const e = new Error('overlap'); e.code = 'CAD_CONDITION_OVERLAP'; e.path = ''; e.params = {face: 'body3/extrude2/sketch1/start', condition: 'bc10', kind: 'fixed_temperature'}; throw e; },
+      replaceCondition: (d, faces, kind, values) => ({...d, conditions: [...d.conditions.filter(x => !x.faces.some(f => faces.includes(f))), {id: 'bc12', kind, faces, unresolved: [], ...values}]}),
+      cadOperationNotice: () => ({left: ['bc10']}),
       removeConditionFaces: d => d};
     const host = document.createElement('div'); host.id = 'v6-check';
     host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
