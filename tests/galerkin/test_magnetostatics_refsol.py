@@ -74,7 +74,7 @@ def test_p2_thick_coax_with_a_gauge_converges():
         h1.append(e[1])
     check_criterion_2(energies, reference, l2, h1)
     L = 2*energies[-1]/current**2
-    assert L == pytest.approx(ref.thick_coax_inductance_per_depth(position=(a, b, c)), rel=2e-3)
+    assert L == pytest.approx(ref.thick_coax_inductance_per_depth(position=(a, b, c)), rel=2e-3, abs=0)
 
 
 def test_p3_layered_slab_with_mu_r_100_converges():
@@ -118,4 +118,4 @@ def test_x2_long_solenoid_converges(core, levels):
     check_criterion_2(energies, reference, l2, h1)
     L = 2*energies[-1]/(J*(b - a)*height)**2
     assert L == pytest.approx(ref.solenoid_inductance(position=(a, b), length=height, relative_permeability=core),
-                              rel=2e-3)
+                              rel=2e-3, abs=0)
