@@ -773,6 +773,23 @@ def solve_fixed_temperature_heat3d(mesh, fixed: dict, conductivity, heat_source_
     return solution, rates, solver_version
 
 
+def solve_steady_heat3d(mesh, prescribed_temperature, thermal_conductivity, heat_source_density=None,
+                        inward_heat_flux=None, convection=None):
+    """Steady heat on ``mesh`` (``mesh3d_from_mesher``) with a conductivity per region in W/(m K),
+    an optional heat source density per region in W/m³, a fixed temperature in K per node, and an
+    optional inward heat flux in W/m² and convection (h in W/(m² K), ambient in K) per boundary name;
+    faces without data are insulated. Returns ``(solution, solver_version)``: galerkin's steady
+    solution (``temperature``, ``reaction_heat_rate``, ``generated_heat_rate``) and galerkin's
+    version. Studio's CAD heat route solves several bodies with this."""
+    from galerkin import __version__ as solver_version
+    from galerkin.thermal3d import solve_steady_heat_3d
+    solution = solve_steady_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
+                                    prescribed_temperature=prescribed_temperature,
+                                    heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
+                                    convection=convection)
+    return solution, solver_version
+
+
 def fixed_heat_rates(doc, mesh, built, by_key, reaction) -> dict:
     """``heat_rates_by_name`` of a 3D run: its ``prescribed_temperature`` names' faces on its mesh."""
     return heat_rates_by_name(mesh.nodes, prescribed_faces(doc, mesh, built), by_key, reaction)
