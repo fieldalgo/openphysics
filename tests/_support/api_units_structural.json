@@ -101,6 +101,7 @@
     {"name": "mode_symmetry", "category": "enum", "source": "refsol.buckling", "scope": ["refsol.buckling"], "note": "\"symmetric\" or \"antisymmetric\": the lowest clamped-clamped mode (None for the other ends)", "reviewer_note": "A label of the mode, not a quantity."},
     {"name": "surfaces", "category": "path or text", "source": "refsol.view_factors_2d", "scope": ["refsol.view_factors_2d"], "note": "the names of the surfaces of a 2D view-factor configuration, in the order of the rows of view_factor", "reviewer_note": "Labels of the rows and columns (strings), not a quantity."},
     {"name": "method", "category": "enum", "source": "seed"},
+    {"name": "preconditioner", "category": "enum", "source": "AMG heat option", "scope": ["galerkin.thermal3d"], "note": "\"diagonal\" (default) or \"amg\": the preconditioner of the steady 3D heat iteration above 10,000 free unknowns", "reviewer_note": "AMG heat option (2026-12-07): solve_steady_heat_3d(preconditioner=...) names an algorithm choice, like method; not a quantity, and no registry name describes a solver option."},
     {"name": "backend", "category": "enum", "source": "seed"},
     {"name": "solver", "category": "enum", "source": "3D Stokes MINRES", "scope": ["galerkin.stokes3d"], "note": "the linear solver of the saddle-point system: \"direct\" (sparse LU) or \"minres\" (block-preconditioned MINRES)", "reviewer_note": "Selects an algorithm; carries no physical units."},
     {"name": "convention", "category": "enum", "source": "seed"},

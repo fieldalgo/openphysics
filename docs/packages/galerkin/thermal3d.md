@@ -278,6 +278,35 @@ the same bits; other thread counts, machines and platforms give results that dif
 digits (1 against 4 threads on card 1 at 7.5 um: 1e-14 of the increment, measured 2026-11-29 on the
 solve before the correction was added). macOS and Windows were not measured.
 
+### Optional AMG preconditioner
+
+`solve_steady_heat_3d(..., preconditioner="amg")` replaces the diagonal preconditioner of the
+iteration above by one V-cycle of smoothed-aggregation algebraic multigrid from
+[PyAMG](https://github.com/pyamg/pyamg) (MIT), an optional dependency: `pip install "galerkin[amg]"`.
+Without it the call raises `galerkin._amg.AMGUnavailableError`, an `ImportError` that names the extra;
+the default `"diagonal"` never imports PyAMG. Any other value raises `ValueError`.
+
+Only the preconditioner changes. The entry test, the power-of-two scaling, the correction rounds, the
+iteration cap, the gates and the direct fallback are those of the iteration above, so a result is
+accepted on the same terms. The option applies only where the iteration does: above 10,000 free
+unknowns, without contact, radiation, natural convection or motion. Elsewhere the solve is the
+direct one and gives the same bits as without the option.
+
+The hierarchy is set up with `symmetry="hermitian"`, constant near-null vector, symmetric strength of
+connection with threshold 0, standard aggregation, Jacobi prolongation smoothing with `omega = 4/3`
+and `weighting="local"`, symmetric block Gauss-Seidel pre- and post-smoothing, at most 10 levels and a
+pseudo-inverse coarse solve. `weighting="local"` is chosen because PyAMG's default `"diagonal"`
+estimates a spectral radius from a random start vector; with `"local"` the setup draws no random
+number, and two fresh single-thread processes give the same bits (checked by
+`test_thermal3d_amg.py`). The V-cycle is symmetric, as the conjugate gradient method needs.
+
+On the 11,638-node box of `test_thermal3d_iterative_solve.py` (k = 130 W/(m K), 10,001 free
+unknowns) the AMG iteration is accepted after 46 iterations and one correction (last correction
+7.4e-14), with 3 levels and an error of 5.7e-15 of the largest increment, against 413 iterations
+(last correction 2.5e-13, the same error) with the diagonal preconditioner (Linux x86_64, PyAMG 5.4.1,
+2026-12-07). PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux aarch64 or
+Windows ARM64. macOS and Windows were not run.
+
 ## Finite thermal contact between solids
 
 Give the two sides separate node IDs so that their temperatures can differ. Tag each side as an outward-facing surface of its own solid. Both sides must have the same triangle geometry and vertex coordinates, with opposite outward normals. The solver matches triangles geometrically, so the tags can list their faces in different orders. Shared nodes enforce continuous temperature for a perfectly bonded interface.
