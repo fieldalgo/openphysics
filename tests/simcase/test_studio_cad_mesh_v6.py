@@ -216,3 +216,20 @@ def test_the_point_cap_stays_a_mesh_limit(mesher, monkeypatch):
     with pytest.raises(cad_mesh.TooLarge):
         cad_mesh.build(cylinder(h=1.0), DOC, SETTINGS)
 
+
+def test_a_sliver_is_refused_with_its_ratio(mesher, monkeypatch):
+    """Section 8, reason sliver: min over a body's tetrahedra of V / size(centroid)^3 below 1e-12. The
+    stacked boxes mesh well above it; with the threshold raised past their smallest ratio, the first
+    body whose minimum falls below it is named with that minimum."""
+    solid = stacked(side=False)
+    mesh = cad_mesh.build(solid, DOC, SETTINGS)
+    p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
+    ratio = np.linalg.det(p[:, 1:] - p[:, :1]) / 6 / SETTINGS["h_mm"] ** 3
+    lowest = {b: float(ratio[mesh["regions"] == i].min()) for i, b in enumerate(mesh["bodies"])}
+    assert min(lowest.values()) > 1e-3 > cad_mesh.SLIVER_RATIO
+    monkeypatch.setattr(cad_mesh, "SLIVER_RATIO", min(lowest.values()) * 1.000001)
+    with pytest.raises(cad_mesh.Quality) as refused:
+        cad_mesh.build(solid, DOC, SETTINGS)
+    worst = min(lowest, key=lowest.get)
+    assert refused.value.params["reason"] == "sliver" and refused.value.params["body"] == worst
+    assert refused.value.params["min_ratio"] == pytest.approx(lowest[worst], rel=1e-9)

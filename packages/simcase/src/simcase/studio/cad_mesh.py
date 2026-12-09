@@ -211,6 +211,10 @@ class SizeField:
             out = np.minimum(out, size + point_triangle_distance(x_mm, tri) / 2)
         return out
 
+    def at(self, x_mm, body):
+        """size(x) of section 8 at points of one body: min(h, the body's mesh_size, the faces' terms)."""
+        return np.minimum(self.body_size(body), self.faces_at(np.asarray(x_mm, dtype=float)))
+
     def field_mm(self):
         """meshloom's ``h_field`` in millimetres, or None without mesh_size faces."""
         if not self.faces:
@@ -309,6 +313,11 @@ def nonpositive(nodes_mm, cells, volumes):
         bad[t] = not np.all(np.isfinite(p[t])) or _exact_volume6(p[t]) <= 0
     return bad
 
+
+#: The smallest volume / h_loc^3 a tetrahedron may have (section 8, sliver): below it the conduction
+#: matrix is too ill-conditioned for the solve's balance check (measured: failures at 2.9e-17 and
+#: below, passes at 4.7e-11 and above).
+SLIVER_RATIO = 1e-12
 
 #: meshloom's exception types and the stage of meshing each names (section 8, reason mesher). A
 #: RefineError whose message starts with "refinement:" is a failed point insertion; meshloom's other
@@ -412,6 +421,13 @@ def build(solid, doc, settings):
         if abs(v - exact) > bound:
             raise Quality("volume", b)
         body_volume[b] = v
+    # sliver: the smallest volume / size(centroid)^3 over each body's tetrahedra
+    centroids = nodes_mm[cells].mean(axis=1)
+    for i, b in enumerate(plc.bodies):
+        mine = np.flatnonzero(regions == i)
+        ratio = volumes[mine] / sizes.at(centroids[mine], b) ** 3
+        if ratio.min() < SLIVER_RATIO:
+            raise Quality("sliver", b, min_ratio=float(ratio.min()))
     areas = {t: 0.5 * float(np.linalg.norm(np.cross(*(nodes_mm[f][:, k] - nodes_mm[f][:, 0] for k in (1, 2))), axis=1).sum())
              for t, f in by_tag.items()}
     return dict(nodes_m=nodes, tetrahedra=cells, regions=regions, bodies=list(plc.bodies), faces=by_tag,
