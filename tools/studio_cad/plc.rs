@@ -15,6 +15,47 @@ use kernel::api::record::Vec3;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
+/// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Request {
+    /// The run's target element size `h` (mm); infinite when the request names none.
+    pub h_mm: f64,
+    /// The largest chord deviation allowed on curved faces (mm), when given.
+    pub curve_tolerance_mm: Option<f64>,
+}
+
+impl Request {
+    /// The request named by the worker's arguments: `None` for an ordinary replay, or
+    /// `--plc [--h-mm=<v>] [--curve-tolerance-mm=<v>]`. The tolerance must be positive and at
+    /// most `h_mm`.
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Request>, Error> {
+        let bad = |m: String| Error::new("CAD_WORKER", "", m);
+        let mut args = args.into_iter();
+        match args.next().as_deref() {
+            None => return Ok(None),
+            Some("--plc") => {}
+            Some(other) => return Err(bad(format!("Unknown worker request {other}"))),
+        }
+        let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None };
+        for arg in args {
+            let (key, value) = arg.split_once('=').ok_or_else(|| bad(format!("Unknown worker option {arg}")))?;
+            let v: f64 = value.parse().map_err(|_| bad(format!("{key} must be a number")))?;
+            if !(v.is_finite() && v > 0.) {
+                return Err(bad(format!("{key} must be positive")));
+            }
+            match key {
+                "--h-mm" => request.h_mm = v,
+                "--curve-tolerance-mm" => request.curve_tolerance_mm = Some(v),
+                _ => return Err(bad(format!("Unknown worker option {key}"))),
+            }
+        }
+        if request.curve_tolerance_mm.is_some_and(|t| t > request.h_mm) {
+            return Err(bad("--curve-tolerance-mm must be at most --h-mm".into()));
+        }
+        Ok(Some(request))
+    }
+}
+
 /// One piece of a face of a body that lies in a contact area.
 #[derive(Clone, Debug)]
 pub struct Piece {

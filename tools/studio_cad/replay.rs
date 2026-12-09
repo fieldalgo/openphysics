@@ -48,7 +48,7 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
     )?;
     Ok(mm)
 }
-fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
+fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> {
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
     let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
@@ -78,7 +78,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         .enumerate()
         .flat_map(|(i, c)| c.unresolved.iter().enumerate().map(move |(j, u)| (i, j, u)))
         .collect();
-    if for_mesh {
+    if request.is_some() {
         if let Some((i, _, _)) = pending.first() {
             return Err(Error::new(
                 "CAD_UNRESOLVED",
@@ -201,7 +201,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     if !model.has_solid() {
         return Ok(sketches.reply(header));
     }
-    let reply = model.build(&sketches, &conditions, pending, for_mesh)?;
+    let reply = model.build(&sketches, &conditions, pending, request)?;
     // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
     // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
     let named: HashSet<&str> = reply["bodies"]
@@ -223,11 +223,10 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     })?;
     Ok(reply)
 }
-fn main() {
-    let mut raw = Vec::new();
-    let result = io::stdin()
+fn read_input(raw: &mut Vec<u8>) -> Result<(), Error> {
+    io::stdin()
         .take(131073)
-        .read_to_end(&mut raw)
+        .read_to_end(raw)
         .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
         .and_then(|n| {
             if n <= 131072 {
@@ -235,12 +234,14 @@ fn main() {
             } else {
                 Err(Error::new("CAD_SIZE", "", "CAD document too large"))
             }
-        });
-    let mode = std::env::args().nth(1);
+        })
+}
+fn main() {
+    let mut raw = Vec::new();
     // --upgrade: the checked version 6 form of a version 1-6 document, keys in the writer's order
     // (cad_document_v6.md section 13); the heat route embeds it in a record.
-    if mode.as_deref() == Some("--upgrade") {
-        match result.and_then(|()| document::upgrade(&raw)) {
+    if std::env::args().nth(1).as_deref() == Some("--upgrade") {
+        match read_input(&mut raw).and_then(|()| document::upgrade(&raw)) {
             Ok(doc) => println!(
                 "{{\"ok\":true,\"protocol\":{PROTOCOL},\"kernel_commit\":{},\"document\":{}}}",
                 Value::from(env!("SOLIDCRAFT_REVISION")),
@@ -250,9 +251,11 @@ fn main() {
         }
         return;
     }
-    let result = result
-        .and_then(|()| document::read(&raw))
-        .and_then(|doc| replay(doc, mode.as_deref() == Some("--plc")));
+    let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
+        read_input(&mut raw)
+            .and_then(|()| document::read(&raw))
+            .and_then(|doc| replay(doc, request))
+    });
     println!(
         "{}",
         result.unwrap_or_else(|e| e.reply())
