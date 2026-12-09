@@ -219,8 +219,10 @@ def test_convergence_bounds_follow_the_calibration_rule():
     assert n1["rate_rel"]["finest_max"] == pytest.approx(up_one_figure(3 * cal["ring_rate_rel"]["0.5"]))
     assert n2["rms_over_scale"]["finest_max"] == pytest.approx(up_one_figure(3 * cal["disc_rms_over_dTc"]["0.25"]))
     assert n2["generated_rel"]["finest_max"] == pytest.approx(up_one_figure(3 * abs(cal["disc_generated_rel"]["0.25"])))
-    # the required order sits below what the independent runs show on the same finest pair
-    ring = [cal["ring_rms_over_dT"][h] for h in ("1", "0.5")]
+    # the required order sits below what the independent runs show on the same finest pair; N1's pair
+    # is h = 0.5 and 0.25 mm since its result (decided after it), its finest bounds still those of h = 0.5
+    assert [s["h_mm"] for s in CASES["N1"]["steps"] if s["op"] == "converge"] == [[2, 1, 0.5, 0.25]]
+    ring = [cal["ring_rms_over_dT"][h] for h in ("0.5", "0.25")]
     disc = [cal["disc_rms_over_dTc"][h] for h in ("0.5", "0.25")]
     gen = [abs(cal["disc_generated_rel"][h]) for h in ("0.5", "0.25")]
     for pair, bound in ((ring, n1["rms_over_scale"]), (disc, n2["rms_over_scale"]), (gen, n2["generated_rel"])):
