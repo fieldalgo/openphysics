@@ -358,11 +358,11 @@ which then increases by 1, and one `bodies` entry per body that is made and not 
 of their `new` features, `{"body", "material": "mat<n>"}` plus `heat_source_density` only when it is
 not 0. It saves a `cad-steady-heat-v3` record whose embedded document is the upgraded one.
 
-**Order of refusals.** The heat route checks `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`,
-`CAD_CONDITION_OVERLAP`, `CAD_CONDITION_INTERFACE`, `CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`,
-`CAD_HEAT_ANCHOR` and `CAD_MESH_LIMIT` in that order, then meshes and checks `CAD_MESH_QUALITY`. The
-mesh route checks the same up to `CAD_CONDITION_INTERFACE`, then `CAD_MESH_LIMIT` and
-`CAD_MESH_QUALITY`. Each check up to `CAD_HEAT_ANCHOR` needs only the document and the PLC, so no mesh
+**Order of refusals.** After the document checks of sections 4–6, `CAD_CONDITION_OVERLAP` among
+them, the heat route checks `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED`, `CAD_CONDITION_INTERFACE`,
+`CAD_CONDITION_CONFLICT`, `CAD_MATERIAL_MISSING`, `CAD_HEAT_ANCHOR` and `CAD_MESH_LIMIT` in that
+order, then meshes and checks `CAD_MESH_QUALITY`. After the same document checks, the mesh route
+checks the same up to `CAD_CONDITION_INTERFACE`, then `CAD_MESH_LIMIT` and `CAD_MESH_QUALITY`. Each check up to `CAD_HEAT_ANCHOR` needs only the document and the PLC, so no mesh
 is built for a run that would be refused. Each refusal names the first offending item in document
 order.
 
