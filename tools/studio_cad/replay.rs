@@ -51,14 +51,16 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
     let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
-    // Each face of a condition is assigned on its own; an unresolved item is checked below.
+    // Each face of a fixed temperature is assigned on its own; an unresolved item of any kind is
+    // checked below. The other kinds of version 6 are read by the mesh and the solve, not here.
     let conditions: Vec<FixedTemperature> = doc
         .conditions
         .iter()
+        .filter(|c| c.kind == "fixed_temperature")
         .flat_map(|c| {
             c.faces.iter().map(|face| FixedTemperature {
                 face: face.clone(),
-                kelvin: c.kelvin,
+                kelvin: c.kelvin.unwrap_or_default(),
             })
         })
         .collect();
