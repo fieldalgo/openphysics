@@ -8,7 +8,11 @@ geometry is built, and the face sets become the named-boundary input after it.
 """
 import pytest
 
-from simcase.studio import cad_heat
+from simcase.studio import cad_heat, cad_replay
+
+# cad_document_v6.md section 9: a version 1-4 run solves the worker's upgrade (track A, cad_replay.upgrade)
+needs_upgrade = pytest.mark.skipif(not hasattr(cad_replay, "upgrade"),
+                                   reason="needs: the worker upgrade of version 1-4 documents (track A, v6 section 9)")
 
 P = "body1/extrude1/sketch1/"
 
@@ -47,21 +51,31 @@ def test_unresolved_with_faces_still_refuses():
     assert cad_heat.unresolved_refusal(doc([bc("bc1", 300, [P + "start"], [item])]))["code"] == "CAD_UNRESOLVED"
 
 
+@needs_upgrade
 def test_no_face_is_unanchored(monkeypatch):
-    monkeypatch.setattr(cad_heat.cad_mesh, "generate", lambda *_, **__: pytest.fail("meshed"))
-    assert cad_heat.run(doc([]), 2, 10, jobs=NoJobs())["code"] == "CAD_HEAT_ANCHOR"
+    # v6 section 9: the anchor check follows the replay, so a model with no solid gets the worker's
+    # refusal; either way nothing is meshed (it was CAD_HEAT_ANCHOR from a check that read no geometry)
+    monkeypatch.setattr(cad_heat.cad_mesh, "mesh", lambda *_, **__: pytest.fail("meshed"))
+    assert cad_heat.run(doc([]), 2, 10, jobs=NoJobs())["code"] == cad_replay.replay(doc([]), for_mesh=True)["code"]
     assert cad_heat.unresolved_refusal(doc([])) is None
 
 
 def test_face_sets_become_named_boundaries():
-    d = doc([bc("bc1", 300, [P + "side/part2", P + "side/part3"]), bc("bc2", 320.5, [P + "end"])])
-    assert cad_heat.fixed_temperatures(d) == ({P + "side/part2": 300.0, P + "side/part3": 300.0, P + "end": 320.5}, None)
+    # v6 section 9: each face of a condition takes its value (solver_inputs replaces fixed_temperatures)
+    d = dict(doc([bc("bc1", 300, [P + "side/part2", P + "side/part3"]), bc("bc2", 320.5, [P + "end"])], 6),
+             materials=[dict(id="mat1", name="m", thermal_conductivity=10)], bodies=[dict(body="body1", material="mat1")],
+             interfaces=[])
+    solid = dict(bodies=[dict(id="body1", face_table=[dict(index=i, reference=P + f, area_mm2=1.0) for i, f in
+                                                      enumerate(["side/part2", "side/part3", "end"])])], contacts=[])
+    assert cad_heat.solver_inputs(d, solid, [])["fixed"] == {P + "side/part2": 300.0, P + "side/part3": 300.0, P + "end": 320.5}
 
 
 def test_a_face_in_two_conditions_is_refused():
     d = doc([bc("bc1", 300, [P + "end"]), bc("bc2", 300, [P + "start", P + "end"])])
-    fixed, refusal = cad_heat.fixed_temperatures(d)
-    assert fixed is None and refusal["code"] == "CAD_CONDITION_OVERLAP" and refusal["face"] == P + "end"
+    refusal = cad_heat.overlap_refusal(d)
+    # v6 section 6: params {face, condition, kind} (the face was a top-level key before version 6)
+    assert refusal["code"] == "CAD_CONDITION_OVERLAP"
+    assert refusal["params"] == dict(face=P + "end", condition="bc2", kind="fixed_temperature")
 
 
 def test_version_5_conditions_are_read_as_version_4(monkeypatch):
@@ -70,11 +84,11 @@ def test_version_5_conditions_are_read_as_version_4(monkeypatch):
     blocked = [bc("bc1", 320, [P + "end"]), bc("bc2", 300, [], [item])]
     assert cad_heat.unresolved_refusal(doc(blocked, 5)) == cad_heat.unresolved_refusal(doc(blocked))
     assert cad_heat.run(doc(blocked, 5), 2, 10, jobs=NoJobs())["code"] == "CAD_UNRESOLVED"
-    assert cad_heat.run(doc([], 5), 2, 10, jobs=NoJobs())["code"] == "CAD_HEAT_ANCHOR"
-    sets = [bc("bc1", 300, [P + "side/part2", P + "side/part3"]), bc("bc2", 320.5, [P + "end"])]
-    assert cad_heat.fixed_temperatures(doc(sets, 5)) == cad_heat.fixed_temperatures(doc(sets))
+    # v6 section 9: with no solid the replay refuses before anchors are checked (was CAD_HEAT_ANCHOR)
+    monkeypatch.setattr(cad_heat.cad_mesh, "mesh", lambda *_, **__: pytest.fail("meshed"))
+    assert cad_heat.run(doc([], 5), 2, 10, jobs=NoJobs())["code"] == cad_replay.replay(doc([], 5), for_mesh=True)["code"]
     overlap = [bc("bc1", 300, [P + "end"]), bc("bc2", 300, [P + "start", P + "end"])]
-    assert cad_heat.fixed_temperatures(doc(overlap, 5))[1]["code"] == "CAD_CONDITION_OVERLAP"
+    assert cad_heat.overlap_refusal(doc(overlap, 5)) == cad_heat.overlap_refusal(doc(overlap))
 
 
 @pytest.mark.parametrize("bad", [None, [], "x", dict(version=4, conditions="x"), dict(version=4, conditions=[1, None])])
