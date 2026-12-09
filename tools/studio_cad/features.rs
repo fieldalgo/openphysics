@@ -660,31 +660,21 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
                     .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
             }
-            // Curved faces are not sampled yet (contract version 6 section 8, until curved
-            // sampling lands): the first face that is not planar, in body and face-table order,
-            // is refused as a face the worker cannot sample.
-            let curved = || {
-                tables.iter().enumerate().find_map(|(k, table)| {
-                    table.iter().find(|f| faces::surface(kernels[k], f.index) != "plane").map(|f| name(k, f.index))
-                })
-            };
             let refuse = |face: String| {
                 Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing."))
                     .with_params(json!({"reason":"surface","face":face}))
             };
-            if let Some(face) = curved() {
-                return Err(refuse(face));
-            }
-            // PLC version 2 (contract version 6, section 8).
-            match plc::plc(&ids, &kernels, &meeting, &name)? {
+            // PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
+            let request = request.expect("a meshing request");
+            let sizing = plc::Sizing { h: request.h_mm, tolerance: request.curve_tolerance_mm };
+            return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                 Ok(built) => {
                     reply["bodies"] = json!(out);
                     reply["plc"] = built;
-                    return Ok(reply);
+                    Ok(reply)
                 }
-                // Not reached with planar faces only; kept so no shape goes unrefused.
-                Err(plc::Unbuilt::Curved(k, face)) => return Err(refuse(name(k, face))),
-            }
+                Err(plc::Unsampled(k, face)) => Err(refuse(name(k, face))),
+            };
         }
         for ((_, solid), b) in bodies.iter().zip(out.iter_mut()) {
             let mesh = solid
