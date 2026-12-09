@@ -56,6 +56,7 @@
       "refsol.buckling",
       "refsol.cavity",
       "refsol.eddy_current",
+      "refsol.eddy_current_3d",
       "refsol.elasticity",
       "refsol.elasticity3d",
       "refsol.elasticity_multilayer",
