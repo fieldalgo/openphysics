@@ -612,7 +612,9 @@ implementing tracks.
   another body's edge, on its exact curve, is inserted into that edge, so coincident edges are one
   sampled edge. `deviation_mm` is measured at the side midpoints and centroids and as each side's
   chord sagitta, which is exact at the midpoint on cylinders and spheres and found by a search
-  along the side on cones and tori. A triangle that does not turn about the surface's outward
+  along the side on cones and tori. Measured so, it can be smaller than the largest distance over a
+  triangle's interior (a known limit: on a ball of radius 5 at h 2 without a tolerance, 8.97e-2
+  reported against 9.21e-2 found by dense sampling). A triangle that does not turn about the surface's outward
   normal at its centroid, more than 300,000 triangles on curved faces, or a segment too short to
   split is `surface`. The mesher requires a facet's points to lie exactly in one plane on the
   doubles, so on a plane normal to a coordinate axis every vertex takes the plane's coordinate;
@@ -622,6 +624,12 @@ implementing tracks.
   replaced by four triangles about the quad's centre projected onto the surface: a mesher that must
   keep a locked diagonal of such a cocircular quad leaves a flat tetrahedron on it. On a contact
   area this is done only when the four triangles all have a shape quality (4√3 · area / sum of
-  squared sides) of at least 0.5; the mesher could not recover thinner fans there. A region's seed
+  squared sides) of at least 0.5; the mesher could not recover thinner fans there. Inside one curved
+  face or contact area, a side whose two opposite angles add up to more than 180° is replaced by the
+  other diagonal of its two triangles (a Lawson flip), when both new triangles still turn about the
+  outward normal: such a side is not Delaunay, and a mesher that must keep it locked recovers it
+  with a point on it that it cannot move afterwards (on a sphere near its poles). Sides on sampled
+  edges are not flipped. Splitting, sharing, flipping and the fans above repeat until none changes
+  anything, at most 8 rounds; a face still changing then is `surface`. A region's seed
   lies inside the exact body and inside the body's facets (their winding number about it is 1).
   `mesh_size` conditions are not read by the worker yet: the size is `h` everywhere.
