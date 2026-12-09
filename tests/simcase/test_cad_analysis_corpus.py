@@ -19,7 +19,6 @@ import re
 from fractions import Fraction
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from cad_analysis_oracle import evaluate
@@ -271,24 +270,7 @@ def test_the_reference_case_names_its_record():
     ref = next(i for i in step["expect"] if i["quantity"] == "reference")
     assert ref["record"].startswith("tests/simcase/reference_values/skfem/")
     assert ref["names"] == ["Q_wall", "Q_left", "Q_end", "T_mean_right"]
-    from reference_loader import load_reference  # unshipped reader; imports no reference tool
-    stored = load_reference(ROOT / ref["record"])
-    record, arrays = stored.record, stored.arrays
-    assert "tests/simcase/test_cad_analysis_corpus.py" in record["consumers"]
-    assert {r["tool"]: r["license"] for r in record["references"]} == {"gmsh": "GPL-2.0-or-later",
-                                                                       "scikit-fem": "BSD-3-Clause"}
-    assert all(r["independence"]["product_loaded"] is False for r in record["references"])
-    assert record["inputs"]["thermal_conductivity_W_per_m_K"] == 15
-    # the registered threshold rule, recomputed from the record's own numbers
-    for i, name in enumerate(ref["names"]):
-        design = record["inputs"]["tau_design"][name]
-        assert design["tau_design"] == pytest.approx(up_one_figure(3 * design["p1_error"]), rel=1e-12), name
-        assert arrays["tau"][i] == pytest.approx(max(3 * arrays["e_R"][i], design["tau_design"]), rel=1e-12), name
-        assert arrays[f"{name}_reference"].shape == (1,)
-    # the three rates of each level balance
-    levels = np.stack([arrays[n] for n in ("Q_wall", "Q_left", "Q_end")])
-    assert np.all(np.abs(levels.sum(axis=0)) <= 1e-9 * np.abs(levels).max(axis=0))
-
+    assert (ROOT / ref["record"]).is_file()  # its contents are checked by test_reference_cad_analysis.py
 
 def test_the_pages_list_every_case_and_question():
     for page in PAGES:
