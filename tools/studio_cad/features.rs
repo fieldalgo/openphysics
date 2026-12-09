@@ -7,7 +7,7 @@
 //! The model is built while the command loop runs, so that a later sketch can lie on a face of
 //! it. Each body keeps the document sources of its faces from the kernel's exact history
 //! (faces.rs); references are derived from those sources only.
-use super::{Error, FixedTemperature, PROTOCOL, faces, length, register, require};
+use super::{Error, FixedTemperature, PROTOCOL, faces, length, plc, register, require};
 use crate::document::{BooleanOperation, Command, HoleDepth, Operation, Unresolved, check};
 use crate::planes::{self, FaceLookup, FaceRole, FeatureFrame, Frames};
 use crate::sketch::{self, Curve, Entry, Sketches};
@@ -622,8 +622,30 @@ impl Features {
             )?;
             out.push(json!({"id":id,"measure":measure,"face_table":table}));
         }
+        // Protocol 5: the touching pairs and the exposed part of each face (contract version 6,
+        // section 5). A face's `?<body>/<n>` tag is its position in its body's face table.
+        let kernels: Vec<&kernel::Body> = bodies.iter().map(|(_, s)| &s.body).collect();
+        let ids: Vec<&str> = bodies.iter().map(|(b, _)| *b).collect();
+        let meeting = plc::meeting(&kernels)?;
+        let name = |body: usize, face: usize| -> String {
+            let n = tables[body].iter().position(|f| f.index == face);
+            match n.and_then(|n| tables[body][n].reference.clone()) {
+                Some(reference) => reference,
+                None => format!("?{}/{}", ids[body], n.unwrap_or(face)),
+            }
+        };
+        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name);
+        for (k, b) in out.iter_mut().enumerate() {
+            for (face, covered) in plc::covered(&meeting, k) {
+                if let Some(n) = tables[k].iter().position(|f| f.index == face) {
+                    let exposed = (tables[k][n].area_mm2 - covered).max(0.);
+                    // A covered face reads 0; rounding of the two exact integrals is clipped.
+                    let exposed = if exposed <= 1e-9 * tables[k][n].area_mm2 { 0. } else { exposed };
+                    b["face_table"][n]["exposed_area_mm2"] = json!(exposed);
+                }
+            }
+        }
         if for_mesh {
-            let kernels: Vec<&kernel::Body> = bodies.iter().map(|(_, s)| &s.body).collect();
             if let Some(reason) = faces::mesh_reason(&kernels) {
                 return Err(Error::coded(
                     "CAD_MESH_UNSUPPORTED",
