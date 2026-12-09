@@ -92,7 +92,8 @@ quantity field to its SI unit. The solver raises `ValueError` when
 the free residual exceeds `1e-10` of the system scale or the heat balance exceeds
 `1e-10` of the heat throughput plus the rounding floor of its own sum, `4 eps` times the sum of the nodal residual
 scales `|K + H| |u| + |rhs|` (each rate comes from a residual rounded at that scale; with thermal contact each
-solid's balance keeps its `32 eps` term), so a returned result has passed both. The floor matters only where the
+solid's balance keeps its `32 eps` term; the floor counts at most `1e-6` of the throughput, since a larger one
+means the rates are dominated by rounding), so a returned result has passed both. The floor matters only where the
 conductance terms dwarf the throughput: an exact solution of a 4 m rod in 1 mm cells has a relative imbalance of
 2.3e-10 and is accepted. Where a refused balance leads to another solve in the same call (the solve from
 re-estimated references, or the direct solve after the iteration), the relative `1e-10` alone still decides whether
