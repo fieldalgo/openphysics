@@ -657,6 +657,7 @@ pub fn build(
     let mut tags: Vec<String> = Vec::new();
     let mut locked: Vec<usize> = Vec::new();
     let mut snaps: Vec<(Vec<u32>, (usize, f64))> = Vec::new();
+    let mut planar: Vec<(usize, (usize, usize))> = Vec::new();
     for (i, pieces) in body_pieces.iter().enumerate() {
         let cut = &s.cuts[i];
         let topo = cut.topology();
@@ -707,6 +708,7 @@ pub fn build(
                 snaps.push((loops.iter().flatten().copied().collect::<Vec<u32>>(), level));
             }
             if !loops.is_empty() {
+                planar.push((facets.len(), pc.face));
                 facets.push(loops);
                 tags.push(pc.tag.clone());
             }
@@ -750,6 +752,13 @@ pub fn build(
                 1 => p.y = value.1,
                 _ => p.z = value.1,
             }
+        }
+    }
+    // Planes in other directions are not made exactly coplanar: a planar facet whose points are not
+    // exactly in one plane (exact orient3d) is a face the worker cannot sample, refused by name.
+    for &(f, face) in &planar {
+        if !coplanar(&facets[f], &s.pool.points) {
+            return Ok(Err(Unsampled(face.0, face.1)));
         }
     }
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
@@ -810,6 +819,29 @@ fn seed(body: &kernel::Body, facets: &[Vec<Vec<u32>>], tags: &[String], id: &str
         }
     }
     None
+}
+
+/// Whether every point of `loops` lies exactly in one plane on the doubles: the exact sign of
+/// orient3d (Shewchuk's adaptive predicate, crate `robust`) is 0 for each point against the first
+/// two points of the outer loop and the first point not exactly collinear with them.
+fn coplanar(loops: &[Vec<u32>], points: &[Vec3]) -> bool {
+    let c3 = |v: u32| {
+        let p = points[v as usize];
+        robust::Coord3D { x: p.x, y: p.y, z: p.z }
+    };
+    let outer = &loops[0];
+    let (a, b) = (outer[0], outer[1]);
+    // Exactly collinear: every coordinate projection of the three points is (orient2d = 0).
+    let collinear = |c: u32| {
+        let (p, q, r) = (points[a as usize], points[b as usize], points[c as usize]);
+        let o = |f: fn(Vec3) -> (f64, f64)| {
+            let (pp, qq, rr) = (f(p), f(q), f(r));
+            robust::orient2d(robust::Coord { x: pp.0, y: pp.1 }, robust::Coord { x: qq.0, y: qq.1 }, robust::Coord { x: rr.0, y: rr.1 })
+        };
+        o(|v| (v.x, v.y)) == 0. && o(|v| (v.y, v.z)) == 0. && o(|v| (v.z, v.x)) == 0.
+    };
+    let Some(&c) = outer.iter().find(|&&c| !collinear(c)) else { return false };
+    loops.iter().flatten().all(|&d| robust::orient3d(c3(a), c3(b), c3(c), c3(d)) == 0.)
 }
 
 /// For each edge of the cut body, the first face that uses it.
