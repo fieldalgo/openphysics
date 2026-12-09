@@ -1,0 +1,67 @@
+# Driven 3D guide documents (`em.driven3d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/em_driven3d.md)
+
+`em.driven3d` solves the driven time-harmonic electric field in a 3D guide with rectangular TE10 ports
+and reports the scattering matrix of the ports. It runs `galerkin.maxwell3d`
+([3D Maxwell](../galerkin/maxwell3d.md)) on the mesh of one version 1 `3d` geometry component, meshed by
+`mesh.element_size` as `thermal.steady3d` and `em.cavity3d`'s mesh route mesh it. Complex values follow
+exp(−iωt).
+
+## Document
+
+```json
+{"openphysics": "0.3", "name": "rectangular guide",
+ "geometry": {"version": 1, "components": {"guide": {
+   "dimension": "3d", "length_unit": "m",
+   "domain": {"xmin": 0, "xmax": 0.02, "ymin": 0, "ymax": 0.01, "zmin": 0, "zmax": 0.04},
+   "background": {"material": "physmat:vacuum"}, "features": [],
+   "selections": {"port_in": {"boundary": "domain.z0"}, "port_out": {"boundary": "domain.z1"}}}}},
+ "physics": {"em1": {"type": "em.driven3d", "frequency": "10 GHz", "ports": ["port_in", "port_out"]}},
+ "mesh": {"element_size": "2.5 mm"}}
+```
+
+| Key | Meaning |
+|---|---|
+| `frequency` | One frequency with its unit (`"10 GHz"`). One document solves one frequency; a sweep is refused. |
+| `ports` | Boundary names (box tags, named selections, provenance names), in S-matrix order. At least one. |
+| `absorbing` | Boundary names with the first-order absorbing condition. Optional. |
+| `element_order` | `1` (Whitney edges, the default) or `2` (second-order Nédélec). |
+| `materials.*.relative_permittivity` | A number or `{re, im}` with Im ≥ 0 (loss). |
+
+Every other outer face is a perfect electric conductor. The solver takes μr = 1, so
+`relative_permeability` is refused by name.
+
+## Refusals
+
+Before meshing (`E-CONTRACT` unless noted): no port (`E-KEY-MISSING`); a name that is not a boundary name
+(`E-SELECTION-UNKNOWN`); a name listed twice, or both as a port and as an absorbing face; an
+`element_order` other than 1 or 2 (`E-VALUE-FORM`); a gain material (`E-GAIN`); a
+`relative_permeability`; a study other than a single point; a geometry that is not one `3d` component
+meshed by `mesh.element_size`; cylinders or spheres.
+
+After meshing, before any factorization (`E-GEOMETRY`, naming the port): a port that is not a planar
+rectangle perpendicular to an axis; a square port; a port or absorbing face touching a non-vacuum region;
+a frequency outside the single-mode band of a port, with both cutoffs in Hz. These come from the solver's
+own checks; the kind replaces the solver's face tags by the document's boundary names.
+
+## Results
+
+`run` returns a `DrivenRunResult`: `scattering_parameter` (P × P, S[q, d] the TE10 amplitude at port q
+for unit incidence at port d, ports in document order), `frequency` (Hz), `element_order` and `ports`.
+The scattering matrix comes from `scattering_matrix_3d`, one factorization for all ports. With
+`results.save_fields` (the default) the driven field of each port in turn is also solved
+(`solve_time_harmonic_electric_field_3d`, one factorization per port): edge line integrals (V) and the
+field at tetrahedron centroids (V/m).
+
+`save` writes `summary.json` (result format `simcase-em-driven3d-result/1`, the S matrix as `{re, im}`
+pairs, the time convention, the ports and the mesh counts), `log.txt`, `model.json` and `fields.npz`
+(node coordinates, tetrahedra, the S matrix and, when saved, the fields stacked by driven port).
+
+## Limits
+
+- Boxes and slab layers only; no cylinders, spheres or void features.
+- One frequency per document; no sweep runner.
+- No mesh-limit check before the solve: the memory of order 2 grows quickly with the unknown count
+  ([3D Maxwell](../galerkin/maxwell3d.md) gives measured sizes).
+- TE10 ports only, on rectangles that are not square, in vacuum.
