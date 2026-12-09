@@ -4,6 +4,7 @@
 import base64
 import hashlib
 import json
+import logging
 import math
 import os
 import subprocess
@@ -309,12 +310,21 @@ def nonpositive(nodes_mm, cells, volumes):
     return bad
 
 
+#: meshloom's exception types and the stage of meshing each names (section 8, reason mesher). A
+#: RefineError whose message starts with "refinement:" is a failed point insertion; meshloom's other
+#: RefineErrors are its point cap, which is CAD_MESH_LIMIT.
+MESHER_STAGES = {"RecoveryError": "recovery", "RoundingError": "rounding", "InvalidPLC": "plc", "NotClosed": "plc",
+                 "RegionError": "regions", "MeshError": "internal"}
+
+
 class Quality(ValueError):
     """A mesh that fails the checks of cad_document_v6.md section 8 (CAD_MESH_QUALITY)."""
 
-    def __init__(self, reason, body, face=None):
-        super().__init__(f"The volume mesh fails its {reason} check" + (f" on {face}." if face else f" in {body}."))
-        self.params = dict(reason=reason, body=body, **({"face": face} if face else {}))
+    def __init__(self, reason, body, face=None, log=None, **more):
+        where = f" on {face}." if face else f" in {body}." if body else "."
+        super().__init__(f"The volume mesh fails its {reason} check" + where)
+        self.params = dict(reason=reason, **({"body": body} if body else {}), **({"face": face} if face else {}), **more)
+        self.log = log      # the mesher's own words, for the log only (never shown)
 
 
 class TooLarge(ValueError):
@@ -360,9 +370,15 @@ def build(solid, doc, settings):
                                   quality=settings["quality"], alpha=settings["alpha"],
                                   max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
     except ValueError as exc:
-        if type(exc).__name__ == "RefineError":
+        kind = type(exc).__name__
+        if kind == "RefineError" and not str(exc).startswith("refinement:"):
             raise TooLarge(str(exc)) from None
-        raise
+        stage = "insertion" if kind == "RefineError" else MESHER_STAGES.get(kind)
+        if stage is None:
+            raise
+        # a valid PLC the mesher could not mesh: named by stage, and by body when there is one body
+        raise Quality("mesher", plc.bodies[0] if len(plc.bodies) == 1 else None, stage=stage,
+                      log=f"{kind}: {exc}") from None
     nodes_mm, cells = np.asarray(raw["nodes"], dtype=float), np.asarray(raw["tetrahedra"], dtype=np.int64)
     nodes = nodes_mm * 1e-3
     regions, names = np.asarray(raw["regions"]), list(raw["region_names"])
@@ -635,6 +651,9 @@ def mesh(prepared, *, jobs):
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         result = json.loads(job.stdout)
         if not result["ok"]:
+            log = result.pop("log", None)
+            if log:
+                logging.getLogger(__name__).warning("CAD meshing %s: %s", result.get("params"), log)
             return result
         with _lock:
             _cache[key] = result
@@ -662,7 +681,8 @@ def _main(solid, sizes, settings, key):
     try:
         built = build(solid, sizes, settings)
     except Quality as exc:
-        return _refused("CAD_MESH_QUALITY", str(exc), **exc.params)
+        out = _refused("CAD_MESH_QUALITY", str(exc), **exc.params)
+        return dict(out, log=exc.log) if exc.log else out
     except TooLarge:
         return _refused("CAD_MESH_LIMIT", "The tetrahedron count exceeds the Studio limit.")
     return dict(ok=True, **_pack_mesh(built, solid, key))
@@ -672,5 +692,8 @@ if __name__ == "__main__":
     try:
         payload = _main(*json.load(sys.stdin))
     except (ValueError, ArithmeticError) as exc:
-        payload = dict(ok=False, code="CAD_MESH", refused=str(exc))
+        # any other failure while meshing a valid PLC is the adapter's or the mesher's, never the
+        # model's: reason mesher, stage internal, its words for the log only (section 8)
+        payload = dict(_refused("CAD_MESH_QUALITY", "The volume mesh fails its mesher check.", reason="mesher",
+                                stage="internal"), log=f"{type(exc).__name__}: {exc}")
     print(json.dumps(payload, separators=(",", ":"), allow_nan=False))
