@@ -185,6 +185,21 @@ code-to-code check; the analytical evidence is in `test_electrostatics3d.py` and
 |---|---|---|---|
 | EC5 | the 2 × 2 capacitance matrix: max difference over max \|C\| | 1e-9 | passed (2.1e-16) |
 
+### 3D magnetostatics
+
+`tests/galerkin/test_crosscheck_skfem_magnetostatics3d.py` compares
+`galerkin.magnetostatics3d.solve_magnetostatics_3d` with scikit-fem `ElementTetN0` on the same
+mesh: the T1 toroid source (`T = psi / (2 pi r) phi_hat`) in a Kuhn box at n = 8 with flux walls on
+every face. scikit-fem uses its own element, quadrature and a different gauge, `eps M` on every free
+edge (eps = 1e-10 nu / (1.4 m)^2) instead of the tree–cotree split, and the source form
+`(T_h, curl v)` instead of `(curl T_h, v)`; the edge interpolant of T is computed along scikit-fem's
+own edges. The 1e-6 gate was fixed before measuring. This is a code-to-code check; the analytical
+evidence is in `test_magnetostatics3d.py` ([3D magnetostatics](packages/galerkin/magnetostatics_3d.md#validation)).
+
+| Case | Comparison | Gate | Result |
+|---|---|---|---|
+| T1 toroid, n = 8 | inductance (linkage, energy); B per tetrahedron | 1e-6 | passed (≤ 4.6e-12) |
+
 ### 3D solid mechanics with loads
 
 `tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py` compares `mechanics.elasticity3d`,

@@ -29,6 +29,7 @@ references and fixed thresholds.
 | 2D steady Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: velocity, pressure, flow rates, wall shear and viscous dissipation; prescribed velocity, traction (stress-free, pressure outlet) and region viscosity | `galerkin.stokes.solve_stokes` | [Contract and validation](stokes.md) | — |
 | 3D steady Stokes flow on Taylor–Hood (P2–P1) tetrahedra: velocity, pressure, flow rates, wall shear and viscous dissipation; per-component prescribed velocity (slip walls), traction and region viscosity | `galerkin.stokes3d.solve_stokes_3d` | [Contract and validation](stokes3d.md) | — |
 | 2D planar time-harmonic eddy currents (magnetoquasistatic `A_z`, per metre of depth): the series impedance matrix `Z' = R' - i omega L'` of long conductors at each frequency (skin and proximity effects), conductor current density, loss and energy; flux walls or a return conductor | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [Contract and validation](eddy_current.md) | — |
+| 3D linear magnetostatics on lowest-order Nédélec tetrahedra (internal module until its public SI surface lands): tree–cotree gauge, flux and magnetic walls, region `mu_r`, divergence-free sources from DC conduction (terminals or a loop cut) or `curl(Pi T)`, and the inductance matrix in H by the linkage and energy routes | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [Contract and validation](magnetostatics_3d.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | Mode power (Faraday-route Poynting integral), field overlaps, normalisation, coupling efficiency, confinement factor and effective area of vector and scalar modes | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area` (SI, exp(−iωt)); the kernels of `galerkin.mode_overlap` in `galerkin.kernels` (`vector_power`, `normalize_vector`, scalar twins) | [Contract and validation](mode_overlap.md) | — |
 | 3D vacuum rectangular PEC cavity eigenmodes, SI frequencies and raw edge fields | `solve_cavity_box` | [Cavity API](cavity_solver.md) | `examples/galerkin/cavity_modes.py` |
@@ -135,6 +136,7 @@ src/galerkin/
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
   _stokes_common.py # The Taylor–Hood system, input checks and boundary flow and shear summaries behind stokes (package-private)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
+  magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
   materials.py    # Scalar or {region name: value} material lookup
@@ -360,6 +362,8 @@ project.
 [2D eddy currents: series impedance per metre, skin effect and validation](eddy_current.md).
 
 [Axisymmetric inductance of a loop current: H_phi, direct current and perfect conductors](axisymmetric_inductance.md).
+
+[3D magnetostatics: Nédélec tetrahedra, tree–cotree gauge, inductance and validation](magnetostatics_3d.md).
 
 [Quadratic (P2) electrostatics: unknowns, results and observed orders](electrostatics_p2.md).
 
