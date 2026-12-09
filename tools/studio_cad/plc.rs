@@ -15,6 +15,10 @@ use kernel::api::record::Vec3;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
+#[path = "sample.rs"]
+mod sample;
+pub use sample::{Sizing, Unsampled};
+
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Request {
@@ -306,19 +310,6 @@ impl Pool {
     }
 }
 
-/// One facet of the PLC: its loops of vertices (the outer loop first) and its tag.
-struct Facet {
-    loops: Vec<Vec<u32>>,
-    tag: String,
-}
-
-/// Where the PLC of a model cannot be built by this worker yet.
-pub enum Unbuilt {
-    /// A face that is not planar or bounded by an edge that is not straight (curved sampling is
-    /// not built): the body's position and the kernel index of the face of the original body.
-    Curved(usize, usize),
-}
-
 /// The twice-area normal of a closed polygon (Newell's method).
 fn newell(points: &[Vec3]) -> Vec3 {
     let mut n = Vec3::new(0., 0., 0.);
@@ -329,166 +320,15 @@ fn newell(points: &[Vec3]) -> Vec3 {
     n
 }
 
-/// A point strictly inside `body`: from the interior point of one of its faces, a small step
-/// against the face's outward normal, checked by the kernel's exact classification.
-fn seed(body: &kernel::Body) -> Result<Vec3, String> {
-    let points = face_points(body)?;
-    let size = body.size();
-    for step in [1e-3, 1e-4, 1e-5, 1e-2] {
-        for (f, p) in points.iter().enumerate() {
-            let Some(p) = *p else { continue };
-            let Some(n) = body.face_normal_at(f, p).ok().flatten() else { continue };
-            let q = add(p, scale(n, -step * size));
-            if matches!(body.classify_point(q), Ok(kernel::PointClass::Inside)) {
-                return Ok(q);
-            }
-        }
-    }
-    Err("no point inside the body was found".into())
-}
-
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
-/// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared.
+/// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared, curved
+/// edges and faces sampled for `sizing` ([`sample`]).
 pub fn plc(
     ids: &[&str],
     bodies: &[&kernel::Body],
     meeting: &Meeting,
     name: &dyn Fn(usize, usize) -> String,
-) -> Result<Result<Value, Unbuilt>, Error> {
-    let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
-    let mut pool = Pool::new((size * 1e-9).max(1e-9));
-    let mut facets: Vec<Facet> = Vec::new();
-    let mut regions = Vec::new();
-    for (i, body) in bodies.iter().enumerate() {
-        // The body imprinted with each body it touches, in turn: its faces cut at every contact
-        // outline.
-        let neighbours: Vec<usize> = meeting
-            .contacts
-            .iter()
-            .filter_map(|c| if c.a == i { Some(c.b) } else if c.b == i { Some(c.a) } else { None })
-            .collect();
-        let mut cut = (*body).clone();
-        for &j in &neighbours {
-            let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
-            let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
-            if let Some(next) = next {
-                cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
-            }
-        }
-        let tol = (size * 1e-6).max(1e-6);
-        let points = face_points(&cut)?;
-        let topo = cut.topology();
-        for (f, p) in points.iter().enumerate() {
-            let Some(p) = *p else { return Err(format!("face {f} of {} has no interior point", ids[i]).into()) };
-            let original = || body.face_at(p, tol).ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]));
-            if faces_surface(&cut, f) != "plane" {
-                return Ok(Err(Unbuilt::Curved(i, original()?)));
-            }
-            // A piece in a contact area with body j: kept once, on the body that comes first.
-            let mut contact = None;
-            for &j in &neighbours {
-                if matches!(bodies[j].classify_point(p), Ok(kernel::PointClass::OnBoundary)) {
-                    let other = bodies[j].face_at(p, tol);
-                    let facing = match (cut.face_normal_at(f, p), other.map(|o| bodies[j].face_normal_at(o, p))) {
-                        (Ok(Some(na)), Some(Ok(Some(nb)))) => dot(na, nb) < 0.,
-                        _ => false,
-                    };
-                    if facing {
-                        contact = Some(j);
-                    }
-                }
-            }
-            let tag = match contact {
-                Some(j) if j < i => continue,
-                Some(j) => tag(ids[i], ids[j]),
-                None => name(i, original()?),
-            };
-            let mut loops = Vec::new();
-            for edges in topo.face_edge_loops(f).ok_or("Missing CAD face loops")? {
-                let mut ring = Vec::new();
-                for (edge, forward) in edges {
-                    let curve = cut.edge_curve(edge as usize).ok_or("Missing CAD edge curve")?;
-                    if !matches!(curve.kind(), kernel::EdgeCurveKind::Line) {
-                        return Ok(Err(Unbuilt::Curved(i, original()?)));
-                    }
-                    let ends = topo.edge_vertices(edge as usize).ok_or("Missing CAD edge")?;
-                    let v = ends[usize::from(!forward)];
-                    let point = cut.vertex_point(v as usize).ok_or("Missing CAD vertex")?;
-                    ring.push(pool.at(point));
-                }
-                ring.dedup();
-                if ring.len() >= 3 {
-                    loops.push(ring);
-                }
-            }
-            // The outer loop first: the loop enclosing the largest area.
-            let area = |l: &Vec<u32>| {
-                let n = newell(&l.iter().map(|&v| pool.points[v as usize]).collect::<Vec<_>>());
-                dot(n, n).sqrt()
-            };
-            loops.sort_by(|a, b| area(b).total_cmp(&area(a)));
-            // Loop order as the topology lists it ignores the face's sense (a face made by a cut
-            // runs the other way): the outer loop turns about the outward normal, holes against it.
-            let outward = cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?;
-            for (k, ring) in loops.iter_mut().enumerate() {
-                let n = newell(&ring.iter().map(|&v| pool.points[v as usize]).collect::<Vec<_>>());
-                if (dot(n, outward) < 0.) == (k == 0) {
-                    ring.reverse();
-                }
-            }
-            facets.push(Facet { loops, tag });
-        }
-        let s = seed(body)?;
-        regions.push(json!({"body":ids[i],"seed_mm":[s.x, s.y, s.z]}));
-    }
-    split_at_vertices(&mut facets, &pool);
-    let vertices: Vec<[f64; 3]> = pool.points.iter().map(|p| [p.x, p.y, p.z]).collect();
-    let tags: Vec<&str> = facets.iter().map(|f| f.tag.as_str()).collect();
-    let loops: Vec<&Vec<Vec<u32>>> = facets.iter().map(|f| &f.loops).collect();
-    Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":loops,"tags":tags,"locked":[],"regions":regions,"curved":[]})))
-}
-
-fn faces_surface(body: &kernel::Body, face: usize) -> &'static str {
-    super::faces::surface(body, face)
-}
-
-/// Every vertex that lies inside a segment of a facet loop is inserted into that segment, so that
-/// facets of different bodies, and pieces of one face, meet only at shared vertices and edges
-/// (coincident vertices and edges of different bodies are one vertex and one edge).
-fn split_at_vertices(facets: &mut [Facet], pool: &Pool) {
-    let tol = pool.tol;
-    for facet in facets.iter_mut() {
-        for ring in facet.loops.iter_mut() {
-            let mut out = Vec::with_capacity(ring.len());
-            for k in 0..ring.len() {
-                let (a, b) = (ring[k], ring[(k + 1) % ring.len()]);
-                out.push(a);
-                let (p, q) = (pool.points[a as usize], pool.points[b as usize]);
-                let d = add(q, scale(p, -1.));
-                let len2 = dot(d, d);
-                if len2 == 0. {
-                    continue;
-                }
-                let mut inside: Vec<(f64, u32)> = Vec::new();
-                for (v, x) in pool.points.iter().enumerate() {
-                    let v = v as u32;
-                    if v == a || v == b {
-                        continue;
-                    }
-                    let w = add(*x, scale(p, -1.));
-                    let t = dot(w, d) / len2;
-                    if t <= 0. || t >= 1. {
-                        continue;
-                    }
-                    let off = add(w, scale(d, -t));
-                    if dot(off, off).sqrt() <= tol {
-                        inside.push((t, v));
-                    }
-                }
-                inside.sort_by(|x, y| x.0.total_cmp(&y.0));
-                out.extend(inside.into_iter().map(|(_, v)| v));
-            }
-            *ring = out;
-        }
-    }
+    sizing: Sizing,
+) -> Result<Result<Value, Unsampled>, Error> {
+    sample::build(ids, bodies, meeting, name, sizing)
 }

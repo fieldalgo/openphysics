@@ -9,8 +9,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const WORKER=process.env.OPENPHYSICS_CAD_WORKER,opts={skip:!WORKER&&'OPENPHYSICS_CAD_WORKER is not set'};
 
-function plc(doc){
- const job=spawnSync(WORKER,['--plc'],{input:JSON.stringify(doc),encoding:'utf8',timeout:60000});
+function plc(doc,args=['--plc']){
+ const job=spawnSync(WORKER,args,{input:JSON.stringify(doc),encoding:'utf8',timeout:60000});
  assert.equal(job.status,0,job.stderr);const r=JSON.parse(job.stdout);assert.ok(r.ok,`${r.code} ${r.refused}`);
  assert.equal(r.plc.version,2);return r;
 }
@@ -46,16 +46,22 @@ function closed(r){
 }
 /** Each facet turns about the outward normal of the body that comes first in its tag (holes the
  * other way), so each body's facets enclose its exact volume: the divergence theorem over the
- * facets' area vectors, a shared contact facet counted against the second body. */
+ * facets' area vectors, a shared contact facet counted against the second body. A curved face's
+ * triangles lie within its deviation of the exact surface, so they move the volume by at most the
+ * deviation times their area: that bound (doubled) is the tolerance, else 1e-9 relative. */
 function encloses(r){
- const V=r.plc.vertices_mm,volume={};
+ const V=r.plc.vertices_mm,volume={},slack={};
+ const deviation=Object.fromEntries(r.plc.curved.map(c=>[c.tag,c.deviation_mm]));
  r.plc.facets.forEach((f,i)=>{
   const A=[0,0,0];
   for(const loop of f)loop.forEach((v,j)=>{const c=cross(V[v],V[loop[(j+1)%loop.length]]);c.forEach((x,k)=>A[k]+=x/2);});
-  const p=V[f[0][0]],flux=(p[0]*A[0]+p[1]*A[1]+p[2]*A[2])/3;
-  owners(r.plc.tags[i]).forEach((id,k)=>volume[id]=(volume[id]??0)+(k===0?flux:-flux));
+  const p=V[f[0][0]],flux=(p[0]*A[0]+p[1]*A[1]+p[2]*A[2])/3,tag=r.plc.tags[i];
+  owners(tag).forEach((id,k)=>{volume[id]=(volume[id]??0)+(k===0?flux:-flux);slack[id]=(slack[id]??0)+2*(deviation[tag]??0)*Math.hypot(...A);});
  });
- for(const b of r.bodies)near(volume[b.id],b.measure.volume,`${b.id} enclosed volume`);
+ for(const b of r.bodies){
+  const err=Math.abs(volume[b.id]-b.measure.volume),bound=slack[b.id]||1e-9*b.measure.volume;
+  assert.ok(err<=bound,`${b.id} encloses ${volume[b.id]} mm³, exact ${b.measure.volume} (bound ${bound})`);
+ }
 }
 /** The area of each tag's facets (outer loop minus holes). */
 function tagAreas(r){
@@ -127,4 +133,126 @@ test('the --plc request takes h_mm and a curve tolerance no larger than it',opts
  for(const args of [['--plc','--h-mm=2','--curve-tolerance-mm=3'],['--plc','--h-mm=0'],['--plc','--h-mm=x'],['--plc','--size=1'],['--mesh']]){
   const r=run(args);assert.equal(r.ok,false,args.join(' '));assert.equal(r.code,'CAD_WORKER',args.join(' '));
  }
+});
+
+// ---- Curved edges and faces (contract section 8): sampled on the exact geometry, locked ----
+
+const CORPUS=require('./cad_parametric_cases.json');
+function circle(id,plane,x,y,r,p){
+ return {op:'sketch',id,plane,points:[{id:p+'c',xy:[x+0.1,y]}],lines:[],arcs:[],circles:[{id:p+'rim',center:p+'c',r:r+0.2}],
+  constraints:[k(p+'x','coordinate',{point:p+'c',axis:'x',value:x}),k(p+'y','coordinate',{point:p+'c',axis:'y',value:y}),k(p+'r','radius',{curve:p+'rim',value:r})]};
+}
+const revolve=(id,sketch,body)=>({op:'revolve',id,sketch,body,operation:'new',axis:'y',angle:360,flip:false});
+const dist=(a,b)=>Math.hypot(...sub(a,b));
+/** The locked triangles: every locked facet is one loop of three vertices. */
+function lockedTriangles(r){
+ return r.plc.locked.map(i=>{const f=r.plc.facets[i];assert.equal(f.length,1);assert.equal(f[0].length,3);return {tag:r.plc.tags[i],v:f[0]};});
+}
+/** No side of a locked triangle is longer than h (the size everywhere without mesh_size). */
+function within(r,h){
+ const V=r.plc.vertices_mm;
+ for(const {tag,v} of lockedTriangles(r))for(let k=0;k<3;k++){
+  const d=dist(V[v[k]],V[v[(k+1)%3]]);assert.ok(d<=h*(1+1e-9),`${tag}: side ${d} > h ${h}`);
+ }
+}
+
+test('a cylinder: its side is locked triangles on the exact surface, no side longer than h',opts,()=>{
+ const r=plc(doc([circle('sketch1','XY',0,0,5,'c'),extrude('extrude2','sketch1','body3',10)]),['--plc','--h-mm=1']);
+ closed(r);within(r,1);
+ const V=r.plc.vertices_mm,side=P+'side/crim',tris=lockedTriangles(r);
+ assert.deepEqual([...new Set(tris.map(t=>t.tag))],[side]);
+ assert.deepEqual(r.plc.tags.filter((t,i)=>!r.plc.locked.includes(i)).sort(),[P+'end',P+'start'],'the caps are facets, not locked');
+ // every vertex of the side lies on the cylinder; the reported deviation is the largest distance of
+ // a side's midpoint or a centroid from it, which on a cylinder is the exact chord sagitta
+ const off=p=>5-Math.hypot(p[0],p[1]);let largest=0;
+ for(const {v} of tris){
+  for(const i of v)assert.ok(Math.abs(off(V[i]))<=1e-9,`vertex ${V[i]} off the cylinder`);
+  const [a,b,c]=v.map(i=>V[i]);
+  for(const m of [[a,b],[b,c],[c,a]].map(([x,y])=>x.map((q,j)=>(q+y[j])/2)))largest=Math.max(largest,off(m));
+  largest=Math.max(largest,off(a.map((q,j)=>(q+b[j]+c[j])/3)));
+ }
+ assert.equal(r.plc.curved.length,1);assert.equal(r.plc.curved[0].tag,side);
+ near(r.plc.curved[0].deviation_mm,largest,'deviation');
+ // the caps' loops are the side's samples on each rim: one sampled edge for both faces
+ for(const [cap,z] of [[P+'start',0],[P+'end',10]]){
+  const loop=r.plc.facets[r.plc.tags.indexOf(cap)][0],rim=new Set(tris.flatMap(t=>t.v).filter(i=>Math.abs(V[i][2]-z)<1e-9));
+  assert.deepEqual([...loop].sort((x,y)=>x-y),[...rim].sort((x,y)=>x-y),cap);
+ }
+});
+
+test('a curve tolerance caps the deviation; without one it follows from the size',opts,()=>{
+ const d=doc([circle('sketch1','XY',0,0,5,'c'),extrude('extrude2','sketch1','body3',10)]);
+ const coarse=plc(d,['--plc','--h-mm=5']),fine=plc(d,['--plc','--h-mm=5','--curve-tolerance-mm=0.01']);
+ closed(coarse);closed(fine);within(coarse,5);within(fine,5);
+ const dev=r=>r.plc.curved[0].deviation_mm;
+ assert.ok(dev(fine)<=0.01&&dev(fine)>0,`deviation ${dev(fine)} with tolerance 0.01`);
+ // a chord of at most 5 on radius 5 deviates at most 5 - sqrt(25 - 2.5^2)
+ assert.ok(dev(coarse)>0.01&&dev(coarse)<=5-Math.sqrt(25-6.25)+1e-12,`deviation ${dev(coarse)} with h 5`);
+});
+
+test('a shaft through part of a hole: the cylindrical contact is locked and shared by both bodies',opts,()=>{
+ const plate=rect('sketch1','XY',-10,-10,20,20,'a'),hole=circle('x','XY',0,0,5,'h');
+ for(const key of ['points','circles','constraints'])plate[key].push(...hole[key]);
+ const r=plc(doc([plate,extrude('extrude2','sketch1','body3',5),circle('sketch4','wp9',0,0,5,'s'),extrude('extrude5','sketch4','body6',5)],at(2)),['--plc','--h-mm=1']);
+ closed(r);within(r,1);
+ const V=r.plc.vertices_mm,contact=lockedTriangles(r).filter(t=>t.tag==='~body3|body6');
+ assert.ok(contact.length>0,'contact triangles');
+ assert.equal(r.plc.tags.filter(t=>t==='~body3|body6').length,contact.length,'the contact area is only locked triangles');
+ // inscribed in the cylinder: its area is 30 pi less a relative 1 - sin(x)/x for chords of angle 2x <= 0.2
+ const area=contact.reduce((s,{v})=>s+Math.hypot(...cross(sub(V[v[1]],V[v[0]]),sub(V[v[2]],V[v[0]])))/2,0);
+ assert.ok(area<=30*Math.PI&&area>=30*Math.PI*(1-0.1**2/6),`contact area ${area} vs 30 pi`);
+ assert.ok(r.plc.curved.some(c=>c.tag==='~body3|body6'),'the contact area has a deviation');
+});
+
+test('a cylinder standing on a plate: the plate keeps the rim samples as its contact outline',opts,()=>{
+ const r=plc(doc([rect('sketch1','XY',0,0,20,20,'a'),extrude('extrude2','sketch1','body3',5),circle('sketch4','wp9',10,10,3,'s'),extrude('extrude5','sketch4','body6',5)],at(5)),['--plc','--h-mm=1']);
+ closed(r);within(r,1);
+ const V=r.plc.vertices_mm,i=r.plc.tags.indexOf('~body3|body6');
+ assert.ok(i>=0&&!r.plc.locked.includes(i),'the planar contact area is one facet, not locked');
+ const rim=new Set(lockedTriangles(r).flatMap(t=>t.v).filter(v=>Math.abs(V[v][2]-5)<1e-9));
+ assert.deepEqual([...r.plc.facets[i][0]].sort((x,y)=>x-y),[...rim].sort((x,y)=>x-y));
+ const end=r.plc.facets[r.plc.tags.indexOf(P+'end')];
+ assert.equal(end.length,2,'the plate top keeps the contact outline as a hole');
+ assert.deepEqual([...end[1]].sort((x,y)=>x-y),[...rim].sort((x,y)=>x-y));
+});
+
+test('every curved model of the stage 3 corpus samples into closed bodies',opts,()=>{
+ for(const name of ['cylinder','plate_hole','torus','slot','boss_join','sector_on_cap']){
+  const r=plc(CORPUS.fixtures[name],['--plc','--h-mm=2']);
+  closed(r);within(r,2);
+  assert.ok(r.plc.curved.length>0&&r.plc.curved.every(c=>c.deviation_mm>0),name);
+ }
+});
+
+test('a cone in its seat and a ball in its cup: contacts on a cone and a sphere, locked and shared',opts,()=>{
+ const male={op:'sketch',id:'sketch1',plane:'XY',points:[['a',[0.1,0]],['b',[5.2,0]],['c',[3.1,6.1]],['d',[0,5.9]]].map(([id,xy])=>({id,xy})),
+  lines:[['m1','a','b'],['m2','b','c'],['m3','c','d'],['m4','d','a']].map(([id,start,end])=>({id,start,end})),arcs:[],circles:[],
+  constraints:[k('o','origin',{point:'a'}),k('mh','horizontal',{line:'m1'}),k('ml','length',{line:'m1',value:5}),k('mv','vertical',{line:'m4'}),
+   k('mz','length',{line:'m4',value:6}),k('mt','horizontal',{line:'m3'}),k('mx','coordinate',{point:'c',axis:'x',value:3})]};
+ const female={op:'sketch',id:'sketch4',plane:'XY',points:[['e',[5.1,0]],['f',[10.2,0]],['g',[9.9,6.1]],['h',[3.2,5.8]]].map(([id,xy])=>({id,xy})),
+  lines:[['f1','e','f'],['f2','f','g'],['f3','g','h'],['f4','h','e']].map(([id,start,end])=>({id,start,end})),arcs:[],circles:[],
+  constraints:[k('ex','coordinate',{point:'e',axis:'x',value:5}),k('ey','coordinate',{point:'e',axis:'y',value:0}),k('fh','horizontal',{line:'f1'}),
+   k('fl','length',{line:'f1',value:5}),k('fv','vertical',{line:'f2'}),k('fz','length',{line:'f2',value:6}),k('ft','horizontal',{line:'f3'}),
+   k('hx','coordinate',{point:'h',axis:'x',value:3})]};
+ const cone=plc(doc([male,revolve('revolve2','sketch1','body3'),female,revolve('revolve5','sketch4','body6')]),['--plc','--h-mm=1']);
+ const ball={op:'sketch',id:'sketch1',plane:'XY',points:[['o',[0,0.1]],['p',[5.1,0]],['q',[0.1,5.2]]].map(([id,xy])=>({id,xy})),
+  lines:[['b1','o','p'],['b2','q','o']].map(([id,start,end])=>({id,start,end})),arcs:[{id:'ba',center:'o',start:'p',end:'q'}],circles:[],
+  constraints:[k('bo','origin',{point:'o'}),k('bh','horizontal',{line:'b1'}),k('bl','length',{line:'b1',value:5}),k('bv','vertical',{line:'b2'})]};
+ const cup={op:'sketch',id:'sketch4',plane:'XY',points:[['co',[0.1,0]],['cp',[5.1,0.1]],['cr',[8.2,0]],['cs',[7.9,8.1]],['ct',[0.1,7.8]],['cq',[0,4.9]]].map(([id,xy])=>({id,xy})),
+  lines:[['c1','cp','cr'],['c2','cr','cs'],['c3','cs','ct'],['c4','ct','cq']].map(([id,start,end])=>({id,start,end})),
+  arcs:[{id:'ca',center:'co',start:'cp',end:'cq'}],circles:[],
+  constraints:[k('coo','origin',{point:'co'}),k('cpx','coordinate',{point:'cp',axis:'x',value:5}),k('cpy','coordinate',{point:'cp',axis:'y',value:0}),
+   k('ch','horizontal',{line:'c1'}),k('cl','length',{line:'c1',value:3}),k('cv','vertical',{line:'c2'}),k('cz','length',{line:'c2',value:8}),
+   k('ct3','horizontal',{line:'c3'}),k('ctx','coordinate',{point:'ct',axis:'x',value:0}),k('cv4','vertical',{line:'c4'})]};
+ const sphere=plc(doc([ball,revolve('revolve2','sketch1','body3'),cup,revolve('revolve5','sketch4','body6')]),['--plc','--h-mm=1']);
+ for(const [r,surface] of [[cone,'cone'],[sphere,'sphere']]){
+  closed(r);within(r,1);
+  const contact=lockedTriangles(r).filter(t=>t.tag==='~body3|body6');
+  assert.ok(contact.length>0,`${surface}: contact triangles`);
+  assert.ok(r.plc.curved.some(c=>c.tag==='~body3|body6'&&c.deviation_mm>0),`${surface}: contact deviation`);
+ }
+ // every vertex of the ball's contact lies on the sphere of radius 5 about the origin
+ const V=sphere.plc.vertices_mm;
+ for(const {v} of lockedTriangles(sphere).filter(t=>t.tag==='~body3|body6'))for(const i of v)
+  assert.ok(Math.abs(Math.hypot(...V[i])-5)<=1e-9,`vertex ${V[i]} off the sphere`);
 });
