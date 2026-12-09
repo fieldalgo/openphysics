@@ -589,6 +589,12 @@ implementing tracks.
   normal at its centroid, more than 300,000 triangles on curved faces, or a segment too short to
   split is `surface`. The mesher requires a facet's points to lie exactly in one plane on the
   doubles, so on a plane normal to a coordinate axis every vertex takes the plane's coordinate;
-  planar faces on other planes are not made exactly coplanar, and one that is not is `surface`. A region's seed lies inside the exact
-  body and inside the body's facets (their winding number about it is 1). `mesh_size` conditions
-  are not read by the worker yet: the size is `h` everywhere.
+  planar faces on other planes are not made exactly coplanar, and one that is not is `surface`.
+  Two triangles of one curved face whose four points form a convex quad in one plane, or nearly
+  (as between two rows of samples on a cylinder or two circles on a surface of revolution), are
+  replaced by four triangles about the quad's centre projected onto the surface: a mesher that must
+  keep a locked diagonal of such a cocircular quad leaves a flat tetrahedron on it. On a contact
+  area this is done only when the four triangles all have a shape quality (4√3 · area / sum of
+  squared sides) of at least 0.5; the mesher could not recover thinner fans there. A region's seed
+  lies inside the exact body and inside the body's facets (their winding number about it is 1).
+  `mesh_size` conditions are not read by the worker yet: the size is `h` everywhere.
