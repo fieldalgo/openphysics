@@ -227,9 +227,9 @@ def e2_ladder(ratio, tamper=None):
         errs_x.append(abs(z.imag - ref.imag)/abs(ref.imag))
         omega = 2*np.pi*f
         a, e, _ = pr.fields(omega, np.array([1.0 + 0j]))
-        points, _, det = p2._iso(p2.element_nodes(pr.mesh, pr.space, {}), bary)
+        points, _, det = p2.iso_geometry(p2.element_nodes(pr.mesh, pr.space, {}), bary)
         w = weights[None, :]*det/2
-        jh = SIGMA*(e[0] - 1j*omega*(a[pr.space.cells] @ p2._basis(bary).T))
+        jh = SIGMA*(e[0] - 1j*omega*(a[pr.space.cells] @ p2.basis(bary).T))
         je = e2_current_density(points[..., 0], f)
         errs_j.append(float(np.sqrt(np.sum(w*np.abs(jh - je)**2)/np.sum(w*np.abs(je)**2))))
         sizes.append(D_SLAB/nx)
@@ -288,10 +288,10 @@ def recovered_current(pr, omega, a, e):
     """The conductor current recomputed with the product rule through the element map (own code path)."""
     bary, weights = triangle_product_rule()
     X = pr.space.geometry if pr.space.geometry is not None else p2.element_nodes(pr.mesh, pr.space, {})
-    _, _, det = p2._iso(X, bary)
+    _, _, det = p2.iso_geometry(X, bary)
     w = weights[None, :]*det/2
     metal = pr.labels == 0
-    values = e[0] - 1j*omega*(a[pr.space.cells[metal]] @ p2._basis(bary).T)
+    values = e[0] - 1j*omega*(a[pr.space.cells[metal]] @ p2.basis(bary).T)
     return complex(np.sum(pr.sigma[metal, None]*w[metal]*values)), float(np.sum(w[metal]))
 
 
@@ -327,8 +327,8 @@ def test_c1_c2_current_and_curved_area(record_property):
 def polygon_constraint(pr):
     """J1: the conductor column and conductance from the straight (polygon) area on curved triangles."""
     bary, weights = triangle_product_rule()
-    _, area, _, _, _ = p2._geometry(pr.mesh)
-    unit = area[:, None]*np.einsum("q,qi->i", weights, p2._basis(bary))[None, :]
+    _, area, _, _, _ = p2.affine_geometry(pr.mesh)
+    unit = area[:, None]*np.einsum("q,qi->i", weights, p2.basis(bary))[None, :]
     local = np.where(pr.labels == 0, pr.sigma, 0.0)[:, None]*unit
     pr.load = np.bincount(pr.space.cells.ravel(), weights=local.ravel(), minlength=pr.space.size)[:, None]
     pr.conductance = np.array([np.sum(pr.sigma[pr.labels == 0]*area[pr.labels == 0])])
@@ -341,7 +341,7 @@ def flipped_mass(pr):
 
 def one_point_column(pr):
     """J3: the conductor column sigma E_k integrated with the centroid rule."""
-    centroid = p2._basis(np.full((1, 3), 1/3))[0]
+    centroid = p2.basis(np.full((1, 3), 1/3))[0]
     measure = pr.weights.sum(axis=1)
     local = np.where(pr.labels == 0, pr.sigma, 0.0)[:, None]*measure[:, None]*centroid[None, :]
     pr.load = np.bincount(pr.space.cells.ravel(), weights=local.ravel(), minlength=pr.space.size)[:, None]

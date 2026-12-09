@@ -112,13 +112,15 @@ src/galerkin/
   edge3d.py       # Whitney edge elements on tetrahedra, all matrices closed form
   cavity.py       # Public vacuum PEC cavity in SI, box or external mesh: CavityResult, projected gradient kernel
   material_cavity.py # Public cavity with lossy materials and impedance walls in SI and exp(-i omega t): complex resonances and Q
-  _cavity_common.py  # Box mesh and numerical limits the two cavity solvers share (package-private)
+  _cavity_common.py  # Box mesh, impedance-wall mass and numerical limits the cavity solvers share (package-private)
   mode_coordinates.py # Cartesian modal PML and constant-radius bend coordinates
   thermal.py      # Steady heat: Dirichlet, insulation, prescribed flux, Robin
   thermal3d.py    # Steady heat on tetrahedral meshes: P1, Dirichlet faces, insulation
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
   magnetostatics.py # 2D magnetostatics (A_z, A_phi) and the inductance matrix
+  _magnetostatics_common.py # Permeability, conductor and flux-wall inputs and the P1/P2 space shared with eddy_current (package-private)
+  _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve (package-private)
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
