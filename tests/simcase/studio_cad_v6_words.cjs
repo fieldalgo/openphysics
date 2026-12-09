@@ -67,3 +67,12 @@ test('the notice of a feature edit that removed body entries names each body and
  assert.equal(K.cadRemovedNotice([],doc),null);assert.equal(K.cadRemovedNotice(undefined,doc),null);
  assert.deepEqual(Object.keys(K.CONDITION_KINDS),['fixed_temperature','convection','heat_flux','mesh_size']);
 });
+
+test('the notice after Replace names each face and the condition and kind it left',()=>{
+ const t=both(K.cadReplaceNotice([{face:'body3/extrude2/sketch1/start',condition:'bc10',kind:'fixed_temperature'},
+  {face:'body7/extrude6/sketch4/end',condition:'bc11',kind:'convection'}]),'replace notice');
+ assert.match(t.en,/body3\/extrude2\/sketch1\/start from bc10 \(fixed temperature\), body7\/extrude6\/sketch4\/end from bc11 \(convection\)/);
+ assert.match(t.ko,/bc10\(고정 온도\)/);assert.match(t.ko,/bc11\(대류\)/);assert.match(t.en,/Undo puts them back/);
+ assert.match(K.cadReplaceNotice([{face:'f',condition:'bc1',kind:'heat_flux'}]).en,/this face .* \(heat flux\)\. Undo puts it back/);
+ assert.equal(K.cadReplaceNotice([]),null);
+});
