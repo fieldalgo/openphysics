@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {partitionSide} from './workspace-cad-topology.mjs';
 import {clickSelection,deleteCondition,useAllCandidates} from './workspace-cad-selection.mjs';
-import {applyCondition,removeConditionFaces,resolveConditionItem} from './workspace-cad-physics.mjs';
+import {resolveConditionItem} from './workspace-cad-physics.mjs';
 import {conditionCategory} from './workspace-cad-schema.mjs';
 
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -47,10 +47,12 @@ export function refusalText(error,word){
 const REASONS={split:['Face split','면 분할'],merge:['Faces merged','면 병합'],deleted:['Face removed','면 삭제']};
 
 /** Conditions over face sets (cad_document_v4.md section 6). Click selects one face; Shift, Ctrl or
- * Cmd adds or removes a face, in the 3D view and in the face list. One Apply puts one temperature on
- * the selection. Conditions of every version 6 kind are listed with their values; the face list shows
- * each face's thermal condition and mesh size (cad_document_v6.md section 6). */
-export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{word,apply,drafts,onDraft,discard}){
+ * Cmd adds or removes a face, in the 3D view and in the face list. Conditions of every version 6 kind
+ * are listed with their values, and their unresolved items are resolved here; the face list shows
+ * each face's thermal condition and mesh size (cad_document_v6.md section 6). Applying, replacing and
+ * removing a condition of any kind on the selection is the condition panel's
+ * (workspace-cad-materials.mjs), which calls the operations of workspace-cad-physics.mjs. */
+export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{word,apply,drafts}){
  const camera=textNode('label',word('View direction ','보기 방향 ')),view=document.createElement('select');
  view.id='cad-view';
  for(const [value,text] of [['iso',word('Isometric','등각')],...['+x','-x','+y','-y','+z','-z'].map(v=>[v,v.toUpperCase()])])
@@ -62,7 +64,6 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
  viewer.canvas.onpointerdown=e=>{extend=e.shiftKey||e.ctrlKey||e.metaKey;};
 
  const section=document.createElement('section');section.id='cad-boundaries';inspector.append(section);
- const dimForm=inspector.querySelector('.cad-dimensions');
  const choices=new Map(reply.bodies.flatMap(b=>b.face_table).filter(f=>f.reference).map(f=>[f.reference,f]));
  const label=ref=>faceLabel(ref,word);
  let note='';
@@ -75,12 +76,7 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   try{next=change();}catch(e){if(!refusal(e))throw e;note=refusalText(e,word);draw();return;}
   if(next!==doc)apply(next);
  };
- function choose(next){
-  if(drafts.has('temperature')){
-   note=word('Apply or discard the temperature before choosing other faces.','온도를 적용하거나 변경을 취소한 뒤 다른 면을 선택하세요.');draw();return;
-  }
-  selection.faces=next;note='';draw();
- }
+ function choose(next){selection.faces=next;note='';draw();}
  function draw(){
   selection.faces=(selection.faces||[]).filter(r=>choices.has(r));
   const faces=selection.faces,indices=faces.map(r=>choices.get(r).index);
@@ -108,30 +104,6 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
    const change=textNode('button',split?word('Merge the two side halves','두 옆면 다시 합치기'):word('Split side at midpoint','옆면을 중점에서 나누기'));
    change.type='button';change.id='cad-partition-side';change.onclick=()=>run(()=>partitionSide(doc,faces[0]));
    section.append(change);
-  }
-  if(faces.length){
-   const owners=[...new Set(faces.map(thermalOf).filter(Boolean))];
-   const initial=owners.length===1&&owners[0].kind==='fixed_temperature'?owners[0].kelvin:'';
-   const form=document.createElement('form');form.className='cad-boundary-form';
-   const caption=textNode('label',word('Fixed temperature (K) ','고정 온도 (K) ')),input=document.createElement('input');
-   input.type='number';input.step='any';input.min='1';input.max='2000';input.required=true;input.name='face-temperature';
-   input.value=drafts.get('temperature')??initial;
-   const submit=textNode('button',word('Apply temperature to selection','선택한 면에 온도 적용'));
-   const remove=textNode('button',word('Remove selection from its condition','선택한 면을 조건에서 빼기'));remove.type='button';
-   const reset=textNode('button',word('Discard changes','변경 취소'));reset.type='button';reset.onclick=discard;
-   const sync=()=>{
-    const dimDraft=[...drafts.keys()].some(k=>k!=='temperature');
-    input.disabled=submit.disabled=dimDraft;remove.disabled=dimDraft||!owners.length;
-    reset.hidden=!drafts.has('temperature');
-    if(dimForm)for(const el of dimForm.elements)el.disabled=drafts.has('temperature');
-   };
-   input.oninput=()=>{onDraft('temperature',input.value,initial);sync();};
-   if(dimForm)dimForm.oninput=sync;sync();
-   form.onsubmit=e=>{e.preventDefault();
-    try{const next=applyCondition(doc,faces,'fixed_temperature',{kelvin:input.valueAsNumber});if(next!==doc)apply(next);else discard();}
-    catch(err){if(!refusal(err))throw err;note=refusalText(err,word);draw();}};
-   remove.onclick=()=>run(()=>removeConditionFaces(doc,faces,'thermal'));
-   caption.append(input);form.append(caption,submit,remove,reset);section.append(form);
   }
   for(const c of doc.conditions){
    const box=document.createElement('fieldset');box.dataset.condition=c.id;
