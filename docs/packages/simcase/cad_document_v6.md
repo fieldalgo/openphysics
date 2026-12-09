@@ -478,3 +478,20 @@ implementing tracks.
   cuts nothing and returns no body; the worker then classifies the faces of the body itself. A face's
   `exposed_area_mm2` is its exact area minus the areas of its pieces, and reads 0 when that difference
   is within 10⁻⁹ of the face's area.
+- **Sampling (PLC version 2, track B).** The first samples are the kernel's tessellation of each
+  imprinted body: edge polylines on the exact edges and, on each face that is not planar, triangles
+  on the exact surface whose boundary runs along those polylines. A segment of a curved edge, or a
+  side of such a triangle, that is longer than the size at its midpoint, or farther from its
+  geometry than `curve_tolerance_mm`, is split at its midpoint projected onto the exact edge or
+  surface (closed form for lines, circles, cylinders, cones, spheres and tori, the kernel's closest
+  point otherwise), in every polyline and triangle that uses it. A vertex of one body that lies on
+  another body's edge, on its exact curve, is inserted into that edge, so coincident edges are one
+  sampled edge. `deviation_mm` is measured at the side midpoints and centroids and as each side's
+  chord sagitta, which is exact at the midpoint on cylinders and spheres and found by a search
+  along the side on cones and tori. A triangle that does not turn about the surface's outward
+  normal at its centroid, more than 300,000 triangles on curved faces, or a segment too short to
+  split is `surface`. The mesher requires a facet's points to lie exactly in one plane on the
+  doubles, so on a plane normal to a coordinate axis every vertex takes the plane's coordinate;
+  planar faces on other planes are not made exactly coplanar. A region's seed lies inside the exact
+  body and inside the body's facets (their winding number about it is 1). `mesh_size` conditions
+  are not read by the worker yet: the size is `h` everywhere.
