@@ -48,6 +48,20 @@ def node_step(case, at, doc=None):
     return json.loads(job.stdout)
 
 
+def heat_request(doc):
+    """The heat route's request for ``doc`` with the run's inputs (cad_document_v6.md section 9). A
+    version 1-5 document takes the conductivity from the request. A version 6 document carries its own
+    materials and refuses one in the request, so the same conductivity goes into the document as one
+    material on every body, through track A's operations. The inputs are the same; only where the
+    conductivity is written changes."""
+    if doc.get("version") != 6:
+        return dict(doc=doc, **SETTINGS)
+    job = subprocess.run(["node", str(DRIVER), "--material", str(SETTINGS["conductivity"])], input=json.dumps(doc),
+                         capture_output=True, text=True, timeout=300, env=NODE_ENV)
+    assert job.returncode == 0, job.stderr
+    return dict(doc=json.loads(job.stdout), h_mm=SETTINGS["h_mm"])
+
+
 def run_case(case_id):
     """Run case_id's steps; return the heat records the case's heat steps made."""
     case = next(c for c in CORPUS["cases"] if c["id"] == case_id)
@@ -55,7 +69,7 @@ def run_case(case_id):
     client, doc, records = TestClient(app), node_step(case_id, "start"), []
     for at, step in enumerate(case["steps"]):
         if step["op"] == "heat":
-            reply = client.post("/api/model3d/cad/heat", json=dict(doc=doc, **SETTINGS)).json()
+            reply = client.post("/api/model3d/cad/heat", json=heat_request(doc)).json()
             if "code" in step:
                 assert not reply["ok"] and reply["code"] == step["code"], reply
             else:
