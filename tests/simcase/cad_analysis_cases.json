@@ -88,7 +88,7 @@
  "steps": {
   "mesh": "Mesh at h_mm (millimetres, whatever the document unit); expect.geometry names a measures entry: each body's volume and each face's area against it (planar tolerances, or the chord bounds); regions, contacts (the worker's contacts entry, its area, whether its facets' nodes are shared after the node split, and the faces it covers wholly), face triangle counts and circumradii as written; code: the refusal expected instead.",
   "heat": "Mesh and solve steady conduction; each expect item: outward_rate_w (sum over faces, positive leaving the body, times factor; relative_to a labelled step multiplies that step's value by the formula's factor instead), temperature_k_on_faces (every node of the faces), temperature_k_in_body (every node of the body), max_temperature_k, generated_w, generated_w_mesh (w_per_m3 times the mesh volume), generated_w_in_body, outward_rate_w_equals_generated, interface_rate_w (from the first body to the second across their interface), nodal_max_error_k (against the profile, r the distance from the axis), balance, reference, mesh_key_same_as, mesh_key_differs_from, mesh_reused, run_differs_from, mesh_volume_m3 (same_as a labelled step), temperature_k_on_contact (every node of the contact area of the two bodies), contact_nodes_shared, record_values, record_kind, record_document. They read the cad-steady-heat-v3 record: outward_w by face, interfaces by contact tag (w from the first body to the second), bodies (generated_w, volume_mm3, maximum_k), balance_w, and the field for nodal values.",
-  "converge": "Heat at each h_mm in order. rms_over_scale: sqrt(volume mean of (T_h - T)^2) over the mesh, T_h the P1 field, quadrature of degree 4 or more, divided by scale_k. rate_rel and generated_rel: relative error against the formula. decreasing: strictly from level to level; order_min_finest_pair: log(e2/e3)/log(h2/h3); finest_max: bound at the last level.",
+  "converge": "Heat at each h_mm in order. rms_over_scale: sqrt(volume mean of (T_h - T)^2) over the mesh, T_h the P1 field, quadrature of degree 4 or more, divided by scale_k. rate_rel and generated_rel: relative error against the formula (a rate_rel item's outward rate times its factor). decreasing: strictly from level to level; order_min_finest_pair: log(e2/e3)/log(h2/h3); finest_max: bound at the last level.",
   "set_material": "thermal_conductivity in W/(m K) for one body: a material of its own, as the version 6 materials and bodies entries.",
   "set_condition": "A version 6 condition on faces: fixed_temperature (kelvin), convection (coefficient, ambient_kelvin), heat_flux (flux, positive into the solid) or mesh_size (size, in the document unit); replace: replace the faces' condition of the other kind; code: the refusal expected (the document is unchanged). remove_condition removes faces from their condition of a category.",
   "set_source": "heat_source_density in W/m^3 for one body.",
@@ -4108,6 +4108,7 @@
        "faces": [
         "body3/revolve2/sketch1/side/inner"
        ],
+       "factor": -1,
        "formula": "cylinder_wall_rate",
        "params": {
         "k": 10,
@@ -4127,7 +4128,6 @@
        "faces": [
         "body3/revolve2/sketch1/side/outer"
        ],
-       "factor": -1,
        "formula": "cylinder_wall_rate",
        "params": {
         "k": 10,
@@ -4166,7 +4166,7 @@
      ]
     }
    ],
-   "expect_text": "Q = 2π/ln 1.5 ≈ 15.496 W out of the inner wall within 3e-3; every node within 0.6 K of T(r) = 350 − 50 ln(r/r1)/ln 1.5 (r from the y axis).",
+   "expect_text": "Q = 2π/ln 1.5 ≈ 15.496 W flows from the inner wall to the outer one within 3e-3 (outward rates −Q on the inner wall, +Q on the outer); every node within 0.6 K of T(r) = 350 − 50 ln(r/r1)/ln 1.5 (r from the y axis).",
    "needs": [
     "heat",
     "curved"
@@ -4315,6 +4315,7 @@
        "faces": [
         "body3/revolve2/sketch1/side/inner"
        ],
+       "factor": -1,
        "formula": "sphere_wall_rate",
        "params": {
         "k": 10,
@@ -4338,7 +4339,7 @@
      ]
     }
    ],
-   "expect_text": "Q = 20π ≈ 62.832 W out of the inner sphere within 4e-2.",
+   "expect_text": "Q = 20π ≈ 62.832 W enters through the inner sphere within 4e-2 (outward rate −Q there).",
    "needs": [
     "heat",
     "curved"
@@ -4565,6 +4566,7 @@
        "faces": [
         "body3/revolve2/sketch1/side/inner"
        ],
+       "factor": -1,
        "formula": "composite_cylinder_rate",
        "params": {
         "k1": 10,
@@ -5412,6 +5414,7 @@
        "faces": [
         "body3/revolve2/sketch1/side/inner"
        ],
+       "factor": -1,
        "formula": "cylinder_wall_convection_rate",
        "params": {
         "k": 10,
@@ -5697,6 +5700,7 @@
        "faces": [
         "body3/revolve2/sketch1/side/inner"
        ],
+       "factor": -1,
        "formula": "cylinder_wall_rate",
        "params": {
         "k": 10,
