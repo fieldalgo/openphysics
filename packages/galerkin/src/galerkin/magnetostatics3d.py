@@ -52,137 +52,26 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.constants import mu_0
-from scipy.sparse.csgraph import breadth_first_order, connected_components, depth_first_order
+from scipy.sparse.csgraph import connected_components
 
 from .core.checks import real_array, refuse_live
-from .core.spaces import TET_LOCAL_EDGES, EdgeSpace3D, edge_ids
+from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .edge3d import assemble_curlcurl_3d
 from .mesh3d import Mesh3D
+from ._magnetostatics3d_common import MagnetostaticGauge
+from ._magnetostatics3d_common import curls as _curls
+from ._magnetostatics3d_common import current_load as _load
+from ._magnetostatics3d_common import gauge as _gauge
+from ._magnetostatics3d_common import region_mask as _region_mask
+from ._magnetostatics3d_common import reluctivity as _nu
+from ._magnetostatics3d_common import wall_faces as _wall_faces
 
 COMPATIBILITY_LIMIT = 1e-12
-_I = np.array([e[0] for e in TET_LOCAL_EDGES])
-_J = np.array([e[1] for e in TET_LOCAL_EDGES])
 _GAUSS = np.polynomial.legendre.leggauss(6)
 
 
-# ----------------------------------------------------------------------------- geometry helpers
-
-def _face_edges(space: EdgeSpace3D, faces) -> np.ndarray:
-    faces = np.asarray(faces, dtype=int).reshape(-1, 3)
-    if not len(faces):
-        return np.zeros(0, dtype=int)
-    pairs = np.concatenate([faces[:, [0, 1]], faces[:, [0, 2]], faces[:, [1, 2]]])
-    return np.unique(edge_ids(space, np.unique(np.sort(pairs, axis=1), axis=0)))
-
-
-def _wall_faces(mesh: Mesh3D, flux_walls) -> np.ndarray:
-    if isinstance(flux_walls, str):
-        raise TypeError("flux_walls must be a collection of face tag names, not a str")
-    names = list(flux_walls)
-    missing = [n for n in names if n not in mesh.tagged_faces]
-    if missing:
-        raise ValueError(f"flux_walls names no tagged faces: {missing!r}; the mesh has "
-                         f"{sorted(mesh.tagged_faces)!r}")
-    if not names:
-        return np.zeros((0, 3), dtype=int)
-    return np.concatenate([mesh.tagged_faces[n] for n in names])
-
-
-def _whitney_integrals(g, vol, signs):
-    """int_T W_e dV = V (grad lam_j - grad lam_i)/4 with the edge sign: (T, 6, 3)."""
-    return (0.25 * vol)[:, None, None] * (g[:, _J, :] - g[:, _I, :]) * signs[:, :, None]
-
-
-def _curls(g, signs):
-    """curl W_e = 2 grad lam_i x grad lam_j with the edge sign: (T, 6, 3)."""
-    return 2.0 * np.cross(g[:, _I, :], g[:, _J, :]) * signs[:, :, None]
-
-
 # ----------------------------------------------------------------------------- gauge
-
-@dataclass(frozen=True)
-class MagnetostaticGauge:
-    """The tree-cotree split of one mesh and wall set.
-
-    wall_edges: edges on flux walls (prescribed); tree_edges: the spanning tree, set to zero;
-    cotree_edges: the unknowns. label: node -> vertex of the gauge graph (a free node keeps a vertex
-    of its own, each connected wall is one vertex); kernel_dimension = number of vertices - 1 =
-    len(tree_edges). incidence: (free edges x vertices) gradient matrix, the kernel basis used by
-    the compatibility check.
-    """
-    wall_edges: np.ndarray
-    tree_edges: np.ndarray
-    cotree_edges: np.ndarray
-    free_edges: np.ndarray
-    label: np.ndarray
-    num_vertices: int
-    wall_components: int
-    incidence: sp.csr_array
-
-    @property
-    def kernel_dimension(self) -> int:
-        return self.num_vertices - 1
-
-
-def _gauge(space: EdgeSpace3D, wall_faces, tree="bfs") -> MagnetostaticGauge:
-    mesh = space.mesh
-    n = mesh.num_nodes
-    wall_edges = _face_edges(space, wall_faces)
-    wall_nodes = np.unique(np.asarray(wall_faces, dtype=int))
-    label = np.arange(n)
-    ncomp = 0
-    if len(wall_nodes):
-        we = space.edges[wall_edges]
-        graph = sp.coo_array((np.ones(len(we)), (we[:, 0], we[:, 1])), shape=(n, n)).tocsr()
-        _, comp = connected_components(graph, directed=False)
-        # renumber the components of the wall nodes only
-        _, wall_comp = np.unique(comp[wall_nodes], return_inverse=True)
-        ncomp = int(wall_comp.max()) + 1
-        free_nodes = np.setdiff1d(np.arange(n), wall_nodes)
-        label = np.empty(n, dtype=int)
-        label[free_nodes] = np.arange(len(free_nodes))
-        label[wall_nodes] = len(free_nodes) + wall_comp
-        nv = len(free_nodes) + ncomp
-    else:
-        nv = n
-    is_wall = np.zeros(space.num_edges, dtype=bool)
-    is_wall[wall_edges] = True
-    free_edges = np.flatnonzero(~is_wall)
-    u, v = label[space.edges[free_edges, 0]], label[space.edges[free_edges, 1]]
-    keep = u != v
-    cand, cu, cv = free_edges[keep], u[keep], v[keep]
-    lo, hi = np.minimum(cu, cv), np.maximum(cu, cv)
-    key = lo.astype(np.int64) * nv + hi
-    _, first = np.unique(key, return_index=True)
-    cand, lo, hi = cand[first], lo[first], hi[first]
-    graph = sp.coo_array((cand + 1.0, (lo, hi)), shape=(nv, nv)).tocsr()
-    graph = (graph + graph.T).tocsr()
-    root = nv - 1 if ncomp else 0
-    if tree == "bfs":
-        order, pred = breadth_first_order(graph, root, directed=False, return_predecessors=True)
-    elif tree == "dfs":
-        order, pred = depth_first_order(graph, root, directed=False, return_predecessors=True)
-    else:
-        raise ValueError(f"tree must be 'bfs' or 'dfs', got {tree!r}")
-    if len(order) != nv:
-        raise ValueError(f"the gauge graph is disconnected: {nv - len(order)} of {nv} vertices "
-                         "unreachable from the root (a mesh in several pieces)")
-    child = order[1:]
-    parent = pred[child]
-    tree_edges = np.sort(np.asarray(graph[parent, child]).ravel().astype(np.int64) - 1)
-    is_tree = np.zeros(space.num_edges, dtype=bool)
-    is_tree[tree_edges] = True
-    cotree = np.flatnonzero(~is_wall & ~is_tree)
-    fe = space.edges[free_edges]
-    m = len(free_edges)
-    rows = np.concatenate([np.arange(m), np.arange(m)])
-    cols = np.concatenate([label[fe[:, 1]], label[fe[:, 0]]])
-    vals = np.concatenate([np.ones(m), -np.ones(m)])
-    inc = sp.coo_array((vals, (rows, cols)), shape=(m, nv)).tocsr()
-    inc.sum_duplicates()
-    return MagnetostaticGauge(wall_edges, tree_edges, cotree, free_edges, label, nv, ncomp, inc)
-
 
 def compatibility_residual(gauge: MagnetostaticGauge, load: np.ndarray) -> float:
     """max_v |G_v . b| / max_v (|G_v| . |b|) over the kernel gradients G_v (free edges)."""
@@ -194,19 +83,6 @@ def compatibility_residual(gauge: MagnetostaticGauge, load: np.ndarray) -> float
 
 
 # ----------------------------------------------------------------------------- sources
-
-def _region_mask(mesh: Mesh3D, regions) -> np.ndarray:
-    if isinstance(regions, str):
-        regions = [regions]
-    regions = list(regions)
-    if mesh.regions is None or mesh.region_names is None:
-        raise ValueError("the mesh carries no named regions")
-    unknown = [r for r in regions if r not in mesh.region_names]
-    if unknown:
-        raise ValueError(f"unknown regions {unknown!r}; the mesh has {mesh.region_names!r}")
-    ids = [mesh.region_names.index(r) for r in regions]
-    return np.isin(mesh.regions, ids)
-
 
 def _cut_sides(mesh: Mesh3D, ctets: np.ndarray, cut_faces: np.ndarray):
     """Positions in ``ctets`` of the conductor tets on the + side of the cut that touch it."""
@@ -325,7 +201,12 @@ def conduction_current_density(mesh: Mesh3D, conductor, *, current: float,
         raise ValueError("the conductor carries no current: terminals or cut do not drive it")
     J = np.zeros((mesh.num_tets, 3))
     J[ctets] = -grad * (current / power)
-    return J, {"conductance_ratio": power, "current": current}
+    info = {"conductance_ratio": power, "current": current}
+    if terminals is not None:                  # the unit-voltage potential, 0 off the conductor
+        potential = np.zeros(mesh.num_nodes)
+        potential[nodes] = phi
+        info["potential"] = potential
+    return J, info
 
 
 def _edge_line_integrals(space: EdgeSpace3D, field) -> np.ndarray:
@@ -372,46 +253,12 @@ class Magnetostatics3DResult:
     compatibility: float
 
 
-def _nu(mesh, relative_permeability):
-    if isinstance(relative_permeability, dict):
-        raise TypeError("relative_permeability: a scalar or a per-tetrahedron array "
-                        "(region_permeability builds one from region names)")
-    try:
-        mur = real_array(relative_permeability, "relative_permeability")
-    except ValueError as err:
-        raise ValueError(f"relative_permeability must be finite and positive ({err})") from None
-    if mur.ndim == 0:
-        mur = np.full(mesh.num_tets, float(mur))
-    if mur.shape != (mesh.num_tets,):
-        raise ValueError(f"relative_permeability must be a scalar or shape ({mesh.num_tets},), got "
-                         f"{mur.shape}")
-    if not (np.all(np.isfinite(mur)) and np.all(mur > 0)):
-        raise ValueError("relative_permeability must be finite and positive")
-    return mur, 1.0 / (mu_0 * mur)
-
-
 def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.ndarray:
     """Per-tetrahedron mu_r from {region name: mu_r}; unnamed regions take ``default``."""
     mur = np.full(mesh.num_tets, float(default))
     for name, v in values.items():
         mur[_region_mask(mesh, name)] = float(v)
     return mur
-
-
-def _load(space, J):
-    g, vol = tet_gradients(space.mesh)
-    I = _whitney_integrals(g, vol, space.signs)
-    Jm = real_array(J, "current_density")
-    if Jm.ndim == 2:
-        Jm = Jm[:, :, None]
-    if Jm.shape[:2] != (space.mesh.num_tets, 3):
-        raise ValueError(f"current_density must be (T, 3) or (T, 3, k) with T = {space.mesh.num_tets}")
-    vals = np.einsum("ted,tdk->tek", I, Jm)
-    b = np.zeros((space.num_edges, Jm.shape[2]))
-    for k in range(Jm.shape[2]):
-        b[:, k] = np.bincount(space.tet_edges.ravel(), weights=vals[:, :, k].ravel(),
-                              minlength=space.num_edges)
-    return b
 
 
 def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeability=1.0,
