@@ -67,18 +67,18 @@ def residual_measure(K, V, f, free) -> float:
     return float(np.linalg.norm(residual, np.inf)) / scale
 
 
-def _exponent(value: float) -> int:
+def exponent(value: float) -> int:
     """e with 2^e at or below a positive finite value (scaling by 2^-e with ldexp is exact, also for
     subnormal values, where 1 / 2^e would overflow)."""
     return math.frexp(value)[1] - 1
 
 
-def _enterable(diagonal) -> bool:
+def enterable(diagonal) -> bool:
     """Every diagonal entry is finite and at least ``DIAGONAL_FLOOR`` (so also positive)."""
     return bool(np.all(np.isfinite(diagonal)) and np.all(diagonal >= DIAGONAL_FLOOR))
 
 
-def _pcg(A, diagonal, b, maxiter, apply=None):
+def pcg(A, diagonal, b, maxiter, apply=None):
     """``(x, converged, iterations)``: conjugate gradients with the diagonal as preconditioner, from zero.
 
     ``apply``, when given, is used as the preconditioner instead (``z = apply(r)``).
@@ -128,9 +128,9 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
         counts.update(preconditioner="amg", levels=None)
     diagonal = A.diagonal()
     largest_load = float(np.max(np.abs(b)))
-    if not (_enterable(diagonal) and np.all(np.isfinite(A.data)) and np.isfinite(largest_load)):
+    if not (enterable(diagonal) and np.all(np.isfinite(A.data)) and np.isfinite(largest_load)):
         return None
-    matrix_exponent, load_exponent = _exponent(float(diagonal.max())), _exponent(largest_load)
+    matrix_exponent, load_exponent = exponent(float(diagonal.max())), exponent(largest_load)
     back = load_exponent - matrix_exponent
     A = A.copy()
     A.data = np.ldexp(A.data, -matrix_exponent)
@@ -141,7 +141,7 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
         from . import _amg
         apply, counts["levels"] = _amg.preconditioner(A)
     # the default calls keep the exact form of earlier releases (no preconditioner argument)
-    x, converged, used = _pcg(A, diagonal, b, cap) if apply is None else _pcg(A, diagonal, b, cap, apply)
+    x, converged, used = pcg(A, diagonal, b, cap) if apply is None else pcg(A, diagonal, b, cap, apply)
     counts["iterations"] = used
     if not converged:
         return None
@@ -153,8 +153,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
             x = np.ldexp(x, back)                 # the residual is exactly zero: nothing to correct
             return x if np.all(np.isfinite(x)) else None
         left = cap - counts["iterations"]
-        correction, converged, used = (_pcg(A, diagonal, residual, left) if apply is None
-                                       else _pcg(A, diagonal, residual, left, apply))
+        correction, converged, used = (pcg(A, diagonal, residual, left) if apply is None
+                                       else pcg(A, diagonal, residual, left, apply))
         counts["iterations"] += used
         counts["corrections"] += 1
         if not converged:
@@ -201,7 +201,7 @@ def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None, precond
     if not np.any(b):
         counts.update(unknowns=len(free), cap=iteration_cap(len(free)), iterations=0, corrections=0,
                       last_correction=None)
-        return V if _enterable(A.diagonal()) else None        # the solution of a definite block with b = 0
+        return V if enterable(A.diagonal()) else None        # the solution of a definite block with b = 0
     x = (_iterate(A, b, correction_limit, counts) if preconditioner == "diagonal"
          else _iterate(A, b, correction_limit, counts, preconditioner))
     if x is None:

@@ -67,7 +67,7 @@ N = 10_000
 def exact_solution(A, b):
     """The solution of ``A x = b`` to working precision: SuperLU refined with an extended-precision residual."""
     A = sp.csr_array(A)
-    exponent_a, exponent_b = spd._exponent(float(abs(A).max())), spd._exponent(float(np.max(np.abs(b))))
+    exponent_a, exponent_b = spd.exponent(float(abs(A).max())), spd.exponent(float(np.max(np.abs(b))))
     A = A.copy()
     A.data, b = np.ldexp(A.data, -exponent_a), np.ldexp(b, -exponent_b)
     factor = spla.splu(A.tocsc())
@@ -189,7 +189,7 @@ def test_t4_the_correction_limit_by_behaviour(monkeypatch, offset, accepted):
     sign, so each correction is twice that size: corrections of 1e-9, ten times the limit, are not
     accepted in three rounds; corrections of 1e-11, a tenth of it, are."""
     mesh, keywords, _ = problem(N + 1)
-    solve = spd._pcg
+    solve = spd.pcg
     state = {}
 
     def displaced(A, diagonal, b, maxiter):
@@ -200,7 +200,7 @@ def test_t4_the_correction_limit_by_behaviour(monkeypatch, offset, accepted):
             state["pattern"] = bubble / np.max(np.abs(bubble))
         state["sign"] = -state.get("sign", -1.0)                           # +, -, +, ...: each correction is 2 offset
         return x + state["sign"] * offset * state["size"] * state["pattern"], converged, used
-    monkeypatch.setattr(spd, "_pcg", displaced)
+    monkeypatch.setattr(spd, "pcg", displaced)
     spy = Spy(monkeypatch)
     result = solve_steady_heat_3d(mesh, **keywords)
     if accepted:
@@ -233,12 +233,12 @@ def test_t5_an_iteration_result_that_fails_a_later_check_is_replaced_by_the_dire
 def test_t6_the_iteration_starts_from_zero_and_divides_by_the_diagonal():
     A = sp.csr_array(np.array([[4.0, 1.0], [1.0, 3.0]]))
     b = np.array([1.0, 2.0])
-    x, converged, used = spd._pcg(A, A.diagonal(), b, 1)
+    x, converged, used = spd.pcg(A, A.diagonal(), b, 1)
     z = b / np.array([4.0, 3.0])                                 # from zero: r0 = b, z0 = D^-1 b, p0 = z0
     step = (b @ z) / (z @ (A @ z))
     assert used == 1 and not converged
     np.testing.assert_allclose(x, step * z, rtol=1e-15, atol=0)
-    x, converged, used = spd._pcg(A, A.diagonal(), b, 10)
+    x, converged, used = spd.pcg(A, A.diagonal(), b, 10)
     assert converged and used == 2
     np.testing.assert_allclose(x, np.linalg.solve(A.toarray(), b), rtol=1e-14, atol=0)
 
@@ -263,8 +263,8 @@ def test_t6_the_diagonal_preconditioner_keeps_a_two_material_box_under_the_cap(m
     assert counts["unknowns"] == 14_375 and counts["cap"] == 2_432
     assert counts["last_correction"] is not None and counts["last_correction"] <= 1e-10
     assert counts["iterations"] <= 800
-    solve = spd._pcg
-    monkeypatch.setattr(spd, "_pcg", lambda A, diagonal, b, maxiter: solve(A, np.ones(len(b)), b, maxiter))
+    solve = spd.pcg
+    monkeypatch.setattr(spd, "pcg", lambda A, diagonal, b, maxiter: solve(A, np.ones(len(b)), b, maxiter))
     plain = {}
     assert iterate(*_system(mesh, keywords), correction_limit=1e-10, counts=plain) is None
     assert plain["iterations"] == 2_432 and plain["corrections"] == 0
@@ -292,7 +292,7 @@ def test_t7_extreme_conductivities_are_solved_by_the_iteration_to_the_exact_solu
     def recorded(A, b, correction_limit, counts):
         with np.errstate(all="ignore"), warnings.catch_warnings():
             warnings.simplefilter("ignore")                              # the overflow is what is being shown
-            seen["unscaled"] = spd._pcg(A, A.diagonal(), b, spd.iteration_cap(A.shape[0]))[1]
+            seen["unscaled"] = spd.pcg(A, A.diagonal(), b, spd.iteration_cap(A.shape[0]))[1]
         return inner(A, b, correction_limit, counts)
     monkeypatch.setattr(spd, "_iterate", recorded)
     spy = Spy(monkeypatch)
@@ -318,8 +318,8 @@ def test_t12_the_iteration_is_entered_only_above_the_diagonal_floor(monkeypatch,
     diagonal = _system(mesh, keywords)[0].diagonal()[free].min()
     assert (diagonal >= floor) == (side == "above") and 0.5 * floor <= diagonal < 2.0 * floor
     solves = []
-    inner = spd._pcg
-    monkeypatch.setattr(spd, "_pcg", lambda *args: solves.append(1) or inner(*args))
+    inner = spd.pcg
+    monkeypatch.setattr(spd, "pcg", lambda *args: solves.append(1) or inner(*args))
     spy = Spy(monkeypatch)
     result = solve_steady_heat_3d(mesh, **keywords)
     if side == "above":
@@ -335,17 +335,17 @@ def test_t12_the_iteration_is_entered_only_above_the_diagonal_floor(monkeypatch,
 
 def test_t12_the_floor_itself_is_enterable_and_nothing_below_or_not_finite_is():
     floor = 2.0 ** -960
-    assert spd._enterable(np.array([1.0, floor]))
-    assert not spd._enterable(np.array([1.0, np.nextafter(floor, 0.0)]))
+    assert spd.enterable(np.array([1.0, floor]))
+    assert not spd.enterable(np.array([1.0, np.nextafter(floor, 0.0)]))
     for bad in (0.0, -1.0, np.inf, np.nan):
-        assert not spd._enterable(np.array([1.0, bad]))
+        assert not spd.enterable(np.array([1.0, bad]))
 
 
 def test_t7_a_product_that_underflows_is_not_convergence():
     n = 50
     A = sp.diags_array([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], offsets=[-1, 0, 1], format="csr") * 1e-200
     b = np.linspace(1.0, 2.0, n) * 1e-200
-    x, converged, used = spd._pcg(A, A.diagonal(), b, 500)       # unscaled: r . r underflows to zero
+    x, converged, used = spd.pcg(A, A.diagonal(), b, 500)       # unscaled: r . r underflows to zero
     assert not (converged and used == 0)
     counts = {}
     solved = spd._iterate(A, b, 1e-10, counts)                   # scaled by powers of two: an ordinary solve
@@ -413,7 +413,7 @@ def test_t11_a_returned_vector_with_a_residual_above_the_limit_is_not_accepted(m
 
 def test_t11_a_solution_that_is_zero_after_a_correction_is_not_accepted(monkeypatch):
     A, b = _chain()
-    monkeypatch.setattr(spd, "_pcg", lambda A, diagonal, b, maxiter: (np.zeros(len(b)), True, 1))   # a stand-in
+    monkeypatch.setattr(spd, "pcg", lambda A, diagonal, b, maxiter: (np.zeros(len(b)), True, 1))   # a stand-in
     counts = {}
     assert spd.iterate_dirichlet(A, b, {}, correction_limit=1e-10, counts=counts) is None
     assert counts["corrections"] == 1 and counts["last_correction"] is None
