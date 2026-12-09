@@ -105,6 +105,7 @@ class Plc:
             self.locked = []
             self.curved = {}
             self.seeds = None
+            self.holes = []
         else:
             self.locked = sorted(int(i) for i in plc["locked"])
             self.curved = {c["tag"]: float(c["deviation_mm"]) for c in plc.get("curved", [])}
@@ -112,6 +113,11 @@ class Plc:
             if [r["body"] for r in plc["regions"]] != self.bodies:
                 raise ValueError("The PLC regions do not follow the bodies of the reply.")
             self.seeds = seeds
+        # PLC v2 holes (cad_document_v6.md section 8): one point inside each closed cavity, a space
+        # outside every body; none when the field is absent
+        self.holes = [np.asarray(h["seed_mm"], dtype=float) for h in plc.get("holes", [])]
+        if any(p.shape != (3,) or not np.all(np.isfinite(p)) for p in self.holes):
+            raise ValueError("A PLC hole point needs three finite coordinates.")
         locked = set(self.locked)
         self.triangles = [np.asarray(f[0], dtype=np.int64).reshape(1, 3) if i in locked and len(f) == 1 and len(f[0]) == 3
                           else np.asarray(meshloom.triangulate_facet(self.points, f).triangles, dtype=np.int64)
@@ -374,7 +380,7 @@ def build(solid, doc, settings):
     h = {b: sizes.body_size(b) for b in plc.bodies} if sizes.body_cap else sizes.h
     try:
         raw = meshloom.generate3d(plc.points, plc.facets, h=h, facet_tags=plc.tags,
-                                  region_points=[(seeds[b], b) for b in plc.bodies],
+                                  region_points=[(seeds[b], b) for b in plc.bodies] + [(p, None) for p in plc.holes],
                                   locked_facets=plc.locked or None, h_field=sizes.field_mm(),
                                   quality=settings["quality"], alpha=settings["alpha"],
                                   max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
