@@ -101,7 +101,7 @@ def test_curl_source_current_through_a_disk_is_the_circulation():
     _, first, counts = np.unique(np.sort(faces, axis=1), axis=0, return_index=True, return_counts=True)
     assert np.all(counts == 2)
     assert np.abs(flux.sum() / 2 - flux[first].sum()) <= 1e-12
-    assert flux[first].sum() == pytest.approx(1.0, rel=1e-10)
+    assert flux[first].sum() == pytest.approx(1.0, rel=1e-10, abs=0)
     assert len(first) == 72                         # 6 x 6 squares of two triangles
 
 
@@ -163,7 +163,7 @@ def test_straight_bar_between_walls_and_its_natural_side():
     J, info = conduction_current_density(m, "bar", current=2.0, terminals=(in_bar("x0"), in_bar("x1")))
     # uniform DC: J = I / area along +x (the bar cross-section is 0.5 x 0.5)
     assert np.allclose(J[bar], [8.0, 0.0, 0.0], rtol=0, atol=1e-12)
-    assert info["conductance_ratio"] == pytest.approx(0.25, rel=1e-12)
+    assert info["conductance_ratio"] == pytest.approx(0.25, rel=1e-12, abs=0)
     link, energy, res = inductance_matrix_3d(m, current_densities=[J], currents=[2.0], flux_walls=BOX_WALLS)
     assert abs(energy[0, 0] / link[0, 0] - 1) <= 1e-10 and link[0, 0] > 0
     with pytest.raises(ValueError, match="not discretely divergence free"):
@@ -269,7 +269,7 @@ def test_two_rings_cut_sources_matrix_properties():
         tau = np.isin(mesh.tets[sel], cut_nodes).astype(float)
         grad_tau = np.einsum("ta,tad->td", tau, g[sel])
         consistent = sign * np.sum(vol[sel] * np.einsum("td,td->t", J[0][sel], grad_tau))
-        assert consistent == pytest.approx(current, rel=1e-10)
+        assert consistent == pytest.approx(current, rel=1e-10, abs=0)
     # the one-sided face flux is only first-order consistent (P1 J has normal jumps)
     p = mesh.nodes
     loc = [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
@@ -279,7 +279,7 @@ def test_two_rings_cut_sources_matrix_properties():
     c = cuts[0]
     area = np.cross(p[c[:, 1]] - p[c[:, 0]], p[c[:, 2]] - p[c[:, 0]]) / 2
     through = sum(J[0][key[tuple(sorted(f))]] @ n for f, n in zip(c, area))
-    assert through == pytest.approx(current, rel=0.05)
+    assert through == pytest.approx(current, rel=0.05, abs=0)
     link, energy, res = inductance_matrix_3d(mesh, current_densities=J, currents=[current, current],
                                              flux_walls=["box"])
     assert np.abs(link - link.T).max() <= 1e-10 * np.abs(link).max()
@@ -301,7 +301,7 @@ def test_neumann_reference_against_the_thin_wire_limit():
     thin = mu_0 * 0.5 * (np.log(8 * 0.5 / 0.05) - 1.75)
     assert abs(fine / thin - 1) <= 3e-3
     assert torus_mutual_inductance(0.5, 0.05, 0.2, 12) == pytest.approx(
-        torus_mutual_inductance(0.5, 0.05, 0.2, 16), rel=1e-10)
+        torus_mutual_inductance(0.5, 0.05, 0.2, 16), rel=1e-10, abs=0)
 
 
 def test_compatibility_residual_scale():
