@@ -508,6 +508,17 @@ const QUALITY_REASONS = {
   volume: ['the mesh volume of the body differs from the model', '바디의 메시 부피가 모델과 다릅니다'],
   area: ['the mesh area of the face differs from the model', '면의 메시 넓이가 모델과 다릅니다'],
 };
+// CAD_MESH_QUALITY reason mesher: the mesher failed on a valid model, at this stage (track C's list,
+// by meshloom's error kind). The first three depend on the size and the tolerance; plc, regions and
+// internal are defects of Studio's own, which the user reports rather than works around.
+const MESHER_STAGES = {
+  recovery: ['boundary recovery', '경계 복원'],
+  insertion: ['point insertion', '점 삽입'],
+  rounding: ['rounding', '반올림'],
+};
+const MESHER_DEFECTS = new Set(['plc', 'regions', 'internal']);
+// the advice of a mesh that can be helped by another size or tolerance
+const RETRY = ['Try a different curve tolerance or mesh size; the model is unchanged.', '곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.'];
 const MESH_REASONS = {
   bodies: ['it has more than one body', '바디가 둘 이상입니다'],
   curved: ['it has a face that is not planar', '평면이 아닌 면이 있습니다'],
@@ -610,6 +621,21 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `이 버전에서는 이 모델의 메시를 만들 수 없습니다: ${ko}. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
     }
     case 'CAD_MESH_QUALITY': {
+      if (p.reason === 'mesher') {
+        const target = {en: p.body ?? 'the model', ko: p.body ?? '이 모델'};
+        if (MESHER_DEFECTS.has(p.stage) || !MESHER_STAGES[p.stage])
+          return pair(`${target.en} could not be meshed because of an internal error (${p.stage ?? 'internal'}). Please report it; the model is unchanged.`.replace(/^t/, 'T'),
+            `내부 오류(${p.stage ?? 'internal'})로 ${target.ko}의 메시를 만들지 못했습니다. 이 문제를 알려 주세요. 모델은 바뀌지 않았습니다.`, false);
+        const [se, sk] = MESHER_STAGES[p.stage];
+        return pair(`The mesher could not build ${p.body ?? 'the volume mesh'} (${se} step). Try a different mesh size or curve tolerance; the model is unchanged.`,
+          `메시 생성기가 ${p.body ? p.body + '의 메시를' : '체적 메시를'} 만들지 못했습니다(${sk} 단계). 메시 크기나 곡선 허용오차를 바꿔 보세요. 모델은 바뀌지 않았습니다.`, false);
+      }
+      if (p.reason === 'sliver') {
+        // min_ratio: the smallest V / h_loc³ over the tetrahedra (h_loc the size field at its centroid)
+        const v = Number.isFinite(p.min_ratio) ? p.min_ratio.toExponential(1).replace('e+', 'e') : null;
+        return pair(`The volume mesh${p.body ? ' of ' + p.body : ''} has nearly flat tetrahedra${v ? ` (smallest relative volume ${v})` : ''}, so its solution cannot be trusted. ${RETRY[0]}`,
+          `${p.body ? p.body + '의 ' : ''}체적 메시에 거의 납작한 사면체가 있어${v ? `(가장 작은 상대 부피 ${v})` : ''} 해석을 믿을 수 없습니다. ${RETRY[1]}`, false);
+      }
       const [en, ko] = reason(QUALITY_REASONS, p.reason);
       const what = [p.body, p.face].filter(Boolean).join(', ');
       return pair(`The mesh failed its checks${what ? ' (' + what + ')' : ''}: ${en}. Try a smaller size; the model is unchanged.`,
@@ -629,6 +655,16 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       return pair(`Faces ${list(faces)} have different fixed temperatures and meet at an edge or a point. Give them the same temperature, or make one of them another kind.`,
         `면 ${list(faces)}에 서로 다른 고정 온도가 있고 모서리나 점에서 만납니다. 같은 온도를 주거나 한쪽을 다른 종류로 바꾸세요.`, false);
     }
+    case 'CAD_HEAT':
+      if (p.reason === 'balance') {
+        // error_rel: |Σ nodal heat| / Σ |nodal heat|, refused above 1e-10, so usually tiny: shown in
+        // percent, in scientific notation below 0.01 %
+        const x = p.error_rel * 100;
+        const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;
+        return pair(`The solution failed its heat balance check${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
+          `해의 열수지 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
+      }
+      return null;
     case 'CAD_HEAT_ANCHOR': {
       const bodies = p.bodies ?? [];
       if (!bodies.length) return pair('Assign a fixed temperature or convection to an outer face before solving.', '해석하기 전에 바깥 면에 고정 온도나 대류를 지정하세요.', false);
