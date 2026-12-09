@@ -143,3 +143,25 @@ def single_box(lo=(0, 0, 0), hi=(10, 10, 5), body="A"):
     b = Builder()
     add_box(b, body, lo, hi)
     return b.solid()
+
+
+def parallelepiped(a=(10, 3, 1), b=(-2, 9, 4), c=(1, -3, 7), body="A"):
+    """One body spanned by integer edge vectors a, b, c from the origin: six tilted planar faces whose
+    corners are integers in mm, so each face is exactly coplanar as the worker writes it. Faces are
+    named i0/i1 (across a), j0/j1 (across b), k0/k1 (across c)."""
+    a, b, c = (np.array(v, dtype=float) for v in (a, b, c))
+    corner = lambda i, j, k: tuple((i * a + j * b + k * c).tolist())
+    volume = float(np.dot(a, np.cross(b, c)))
+    quads = {"k0": [corner(0, 0, 0), corner(0, 1, 0), corner(1, 1, 0), corner(1, 0, 0)],
+             "k1": [corner(0, 0, 1), corner(1, 0, 1), corner(1, 1, 1), corner(0, 1, 1)],
+             "j0": [corner(0, 0, 0), corner(1, 0, 0), corner(1, 0, 1), corner(0, 0, 1)],
+             "j1": [corner(0, 1, 0), corner(0, 1, 1), corner(1, 1, 1), corner(1, 1, 0)],
+             "i0": [corner(0, 0, 0), corner(0, 0, 1), corner(0, 1, 1), corner(0, 1, 0)],
+             "i1": [corner(1, 0, 0), corner(1, 1, 0), corner(1, 1, 1), corner(1, 0, 1)]}
+    builder, faces = Builder(), []
+    for name, loop in quads.items():
+        builder.facet(f"{body}/p/{name}", loop)
+        faces.append((f"{body}/p/{name}", _area(loop), None))
+    points = np.array([corner(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)])
+    builder.body(body, volume, points.min(0), points.max(0), faces, seed=((a + b + c) / 2).tolist())
+    return builder.solid()

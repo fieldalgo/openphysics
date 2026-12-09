@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
-from cad_plc_v2 import cylinder, stacked  # noqa: E402
+from cad_plc_v2 import cylinder, parallelepiped, stacked  # noqa: E402
 
 from simcase.studio import cad_mesh  # noqa: E402
 
@@ -135,3 +135,18 @@ def test_body_sizes_and_mesh_size_faces_refine_where_they_apply(mesher):
     a, b, c = (np.linalg.norm(tri[:, i] - tri[:, j], axis=1) for i, j in ((1, 2), (0, 2), (0, 1)))
     area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
     assert np.max(a * b * c / (4 * area)) <= 2 * 0.3
+
+
+def test_tilted_planar_faces_mesh_in_the_workers_millimetres(mesher):
+    """A body with six tilted faces whose corners are integers in mm: exactly coplanar as written.
+    Scaled to metres first, the rounded corners are no longer coplanar and meshloom refuses the PLC;
+    build hands meshloom the worker's millimetres and converts the nodes afterwards."""
+    import meshloom
+    solid = parallelepiped()
+    points, facets = np.asarray(solid["plc"]["vertices_mm"], float), solid["plc"]["facets"]
+    seed = np.asarray(solid["plc"]["regions"][0]["seed_mm"])
+    with pytest.raises(ValueError, match="not in the facet's plane"):       # why the units matter
+        meshloom.generate3d(points * 1e-3, facets, h=2e-3, region_points=[(seed * 1e-3, "A")])
+    mesh = cad_mesh.build(solid, DOC, dict(SETTINGS, h_mm=2.0))
+    assert mesh["volumes_mm3"]["A"] == pytest.approx(solid["bodies"][0]["measure"]["volume"], rel=1e-12)
+    assert np.allclose(mesh["nodes_m"].max(axis=0) * 1e3, np.asarray(solid["bodies"][0]["measure"]["bbox"]["max"]), atol=1e-9)

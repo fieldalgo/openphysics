@@ -210,15 +210,11 @@ class SizeField:
             out = np.minimum(out, size + point_triangle_distance(x_mm, tri) / 2)
         return out
 
-    def regions_m(self):
-        """meshloom's ``h``: each body's size cap in metres."""
-        return {b: self.body_size(b) * 1e-3 for b in self.body_cap} or None
-
-    def field_m(self):
-        """meshloom's ``h_field`` in metres, or None without mesh_size faces."""
+    def field_mm(self):
+        """meshloom's ``h_field`` in millimetres, or None without mesh_size faces."""
         if not self.faces:
             return None
-        return lambda x_m: np.maximum(self.faces_at(np.asarray(x_m, dtype=float) * 1e3), 1e-12) * 1e-3
+        return lambda x_mm: np.maximum(self.faces_at(np.asarray(x_mm, dtype=float)), 1e-9)
 
 
 def winding_inside(x, tri):
@@ -331,22 +327,25 @@ def build(solid, doc, settings):
         seeds = {body: _interior_point(plc.points, [plc.points[t] for t in plc.triangles])}
     else:
         seeds = plc.seeds
-    h = {b: sizes.body_size(b) * 1e-3 for b in plc.bodies} if sizes.body_cap else sizes.h * 1e-3
+    # meshloom meshes in the worker's millimetres: scaling the points first would round them and can
+    # break the exact coplanarity of a tilted planar facet; the nodes become metres afterwards.
+    h = {b: sizes.body_size(b) for b in plc.bodies} if sizes.body_cap else sizes.h
     try:
-        raw = meshloom.generate3d(plc.points * 1e-3, plc.facets, h=h, facet_tags=plc.tags,
-                                  region_points=[(seeds[b] * 1e-3, b) for b in plc.bodies],
-                                  locked_facets=plc.locked or None, h_field=sizes.field_m(),
+        raw = meshloom.generate3d(plc.points, plc.facets, h=h, facet_tags=plc.tags,
+                                  region_points=[(seeds[b], b) for b in plc.bodies],
+                                  locked_facets=plc.locked or None, h_field=sizes.field_mm(),
                                   quality=settings["quality"], alpha=settings["alpha"],
                                   max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
     except ValueError as exc:
         if type(exc).__name__ == "RefineError":
             raise TooLarge(str(exc)) from None
         raise
-    nodes, cells = np.asarray(raw["nodes"]), np.asarray(raw["tetrahedra"], dtype=np.int64)
+    nodes_mm, cells = np.asarray(raw["nodes"], dtype=float), np.asarray(raw["tetrahedra"], dtype=np.int64)
+    nodes = nodes_mm * 1e-3
     regions, names = np.asarray(raw["regions"]), list(raw["region_names"])
     if len(cells) > DEFAULT_ELEMENT_COUNT_LIMIT:
         raise TooLarge("CAD tetrahedron count is outside the Studio mesh limit.")
-    volumes = np.linalg.det(nodes[cells][:, 1:] - nodes[cells][:, :1]) * (1e9 / 6)
+    volumes = np.linalg.det(nodes_mm[cells][:, 1:] - nodes_mm[cells][:, :1]) / 6
     for b in plc.bodies:
         if b not in names or not np.any(regions == names.index(b)):
             raise Quality("missing", b)
@@ -361,7 +360,7 @@ def build(solid, doc, settings):
     for tag, faces in by_tag.items():
         if not len(faces):
             raise Quality("missing", tag_bodies(tag)[0], tag)
-        p = nodes[faces] * 1e3
+        p = nodes_mm[faces]
         area = 0.5 * float(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
         if abs(area - plc_areas[tag]) > REL_TOL * plc_areas[tag]:
             raise Quality("area", tag_bodies(tag)[0], tag)
@@ -373,7 +372,7 @@ def build(solid, doc, settings):
         if abs(v - exact) > bound:
             raise Quality("volume", b)
         body_volume[b] = v
-    areas = {t: 0.5 * float(np.linalg.norm(np.cross(*(nodes[f][:, k] - nodes[f][:, 0] for k in (1, 2))), axis=1).sum()) * 1e6
+    areas = {t: 0.5 * float(np.linalg.norm(np.cross(*(nodes_mm[f][:, k] - nodes_mm[f][:, 0] for k in (1, 2))), axis=1).sum())
              for t, f in by_tag.items()}
     return dict(nodes_m=nodes, tetrahedra=cells, regions=regions, bodies=list(plc.bodies), faces=by_tag,
                 volumes_mm3=body_volume, min_signed_volume_mm3=float(volumes.min()), areas_mm2=areas)
