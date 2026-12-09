@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Mesh the named planar boundary of one replayed CAD body."""
+"""Mesh the bodies of a replayed CAD model from the worker's PLC (cad_document_v6.md section 8)."""
+import base64
 import hashlib
 import json
 import math
@@ -13,18 +14,13 @@ from decimal import Decimal
 
 import numpy as np
 
-from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, mesh3d_from_mesher, point_cap
+from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
 from . import cad_replay, mesh3d_jobs
 
-ADAPTER_VERSION = 1
+ADAPTER_VERSION = 2
 REL_TOL = 1e-6
 _cache = OrderedDict()
 _lock = threading.Lock()
-
-
-def _match(measured, reference):
-    if not math.isclose(measured, reference, rel_tol=REL_TOL):
-        raise ValueError(f"Mesh measure {measured:g} differs from CAD {reference:g}.")
 
 
 def _interior_point(points, facet_triangles):
@@ -66,118 +62,552 @@ def _shown(tag):
     """A face's name as shown and saved: its reference, or None for a face without one.
 
     cad_document_v5.md section 10: such a face (a merged face or a piece of a split face) is meshed
-    under the worker's internal tag `?<body>/<n>`, which is never shown as a face name or saved.
-    The volume mesh keeps the tag; the solve needs every boundary face.
+    under the worker's internal tag `?<body>/<n>`, and a contact area under `~<a>|<b>`
+    (cad_document_v6.md section 8); neither is a reference, shown as a face name or saved. The
+    volume mesh keeps the tags: the solve needs every boundary face.
     """
-    return None if tag.startswith("?") else tag
+    return None if tag.startswith(("?", "~")) else tag
 
 
-def _build(solid, settings, key):
+def tag_bodies(tag):
+    """The bodies a PLC tag belongs to: a face reference or `?<body>/<n>` one body, `~<a>|<b>` two."""
+    if tag.startswith("~"):
+        return tuple(tag[1:].split("|"))
+    return (tag.lstrip("?").split("/", 1)[0],)
+
+
+#: millimetres per document unit (the units of cad_document_v4.md section 3)
+UNIT_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
+
+
+class Plc:
+    """A worker PLC in millimetres, version 1 (one body, one facet per tag) or 2 (several bodies,
+    curved faces sampled and locked, contact areas; cad_document_v6.md section 8), with each facet
+    triangulated once (by meshloom, as the mesher reads it)."""
+
+    def __init__(self, solid):
+        import meshloom
+
+        plc = solid["plc"]
+        self.version = plc.get("version", 1)
+        self.points = np.asarray(plc["vertices_mm"], dtype=float)
+        self.facets = plc["facets"]
+        self.tags = list(plc["tags"])
+        if len(self.tags) != len(self.facets) or not all(isinstance(t, str) and t for t in self.tags):
+            raise ValueError("Each CAD facet needs a boundary name.")
+        self.bodies = [b["id"] for b in solid["bodies"]]
+        self.measures = {b["id"]: b["measure"] for b in solid["bodies"]}
+        self.contacts = {c["tag"]: c for c in solid.get("contacts", [])}
+        if self.version == 1:
+            if len(set(self.tags)) != len(self.tags):
+                raise ValueError("Each CAD facet needs a unique boundary name.")
+            self.locked = []
+            self.curved = {}
+            self.seeds = None
+        else:
+            self.locked = sorted(int(i) for i in plc["locked"])
+            self.curved = {c["tag"]: float(c["deviation_mm"]) for c in plc.get("curved", [])}
+            seeds = {r["body"]: np.asarray(r["seed_mm"], dtype=float) for r in plc["regions"]}
+            if [r["body"] for r in plc["regions"]] != self.bodies:
+                raise ValueError("The PLC regions do not follow the bodies of the reply.")
+            self.seeds = seeds
+        locked = set(self.locked)
+        self.triangles = [np.asarray(f[0], dtype=np.int64).reshape(1, 3) if i in locked and len(f) == 1 and len(f[0]) == 3
+                          else np.asarray(meshloom.triangulate_facet(self.points, f).triangles, dtype=np.int64)
+                          for i, f in enumerate(self.facets)]
+        for tag in self.tags:
+            for body in tag_bodies(tag):
+                if body not in self.measures:
+                    raise ValueError(f"The PLC tag {tag} names no body of the reply.")
+
+    def tag_triangles(self, tag):
+        """The (k, 3, 3) corner coordinates in mm of the triangles of the facets tagged ``tag``."""
+        rows = [self.triangles[i] for i, t in enumerate(self.tags) if t == tag]
+        return self.points[np.concatenate(rows)] if rows else np.zeros((0, 3, 3))
+
+    def tag_areas(self):
+        """The area in mm² of each tag's facets."""
+        out = {}
+        for tag, tri in zip(self.tags, self.triangles):
+            p = self.points[tri]
+            out[tag] = out.get(tag, 0.0) + 0.5 * float(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
+        return out
+
+    def body_triangles(self, body):
+        """The closed boundary of ``body``: its exposed facets and its contact facets, (k, 3, 3) in mm."""
+        rows = [self.triangles[i] for i, t in enumerate(self.tags) if body in tag_bodies(t)]
+        return self.points[np.concatenate(rows)]
+
+
+def point_triangle_distance(x, tri):
+    """The distance from each point of ``x`` (n, 3) to the nearest triangle of ``tri`` (m, 3, 3)."""
+    best = np.full(len(x), np.inf)
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    ab, ac = b - a, c - a
+    for lo in range(0, len(x), max(1, 2_000_000 // max(1, len(tri)))):
+        p = x[lo:lo + max(1, 2_000_000 // max(1, len(tri)))][:, None, :]
+        ap = p - a
+        d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
+        bp = p - b
+        d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
+        cp = p - c
+        d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
+        va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+        denom = va + vb + vc
+        with np.errstate(divide="ignore", invalid="ignore"):
+            v = np.where(denom != 0, vb / denom, 0.0)
+            w = np.where(denom != 0, vc / denom, 0.0)
+        q = a + v[..., None] * ab + w[..., None] * ac                      # inside the face
+        # Ericson's regions, from the corners outward; each test overrides the face projection.
+        def edge(t, start, direction):
+            return start + np.clip(t, 0, 1)[..., None] * direction
+        with np.errstate(divide="ignore", invalid="ignore"):
+            on_ab = (vc <= 0) & (d1 >= 0) & (d3 <= 0)
+            q = np.where(on_ab[..., None], edge(d1 / np.where(d1 - d3 != 0, d1 - d3, 1), a, ab), q)
+            on_ac = (vb <= 0) & (d2 >= 0) & (d6 <= 0)
+            q = np.where(on_ac[..., None], edge(d2 / np.where(d2 - d6 != 0, d2 - d6, 1), a, ac), q)
+            on_bc = (va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0)
+            t = (d4 - d3) / np.where((d4 - d3) + (d5 - d6) != 0, (d4 - d3) + (d5 - d6), 1)
+            q = np.where(on_bc[..., None], edge(t, b, c - b), q)
+        q = np.where(((d1 <= 0) & (d2 <= 0))[..., None], a, q)
+        q = np.where(((d3 >= 0) & (d4 <= d3))[..., None], b, q)
+        q = np.where(((d6 >= 0) & (d5 <= d6))[..., None], c, q)
+        best[lo:lo + len(p)] = np.sqrt(((p - q) ** 2).sum(-1)).min(axis=1)
+    return best
+
+
+class SizeField:
+    """cad_document_v6.md section 8: size(x) = min(h, mesh_size(b), min over mesh_size faces f of
+    (size_f + d(x, f) / 2)), in mm, d the distance to the face's facets in the PLC: the facets tagged
+    with its reference and the contact facets of every contact whose faces include it."""
+
+    def __init__(self, doc, plc, h_mm):
+        scale = UNIT_MM[doc.get("unit", "mm")]
+        self.h = float(h_mm)
+        self.body_cap = {e["body"]: float(e["mesh_size"]) * scale
+                         for e in doc.get("bodies", []) if "mesh_size" in e}
+        self.faces = []
+        for c in doc.get("conditions", []):
+            if c.get("kind") != "mesh_size":
+                continue
+            for face in c["faces"]:
+                tri = [plc.tag_triangles(face)]
+                for tag, contact in plc.contacts.items():
+                    if any(face in pair for pair in contact.get("faces", [])):
+                        tri.append(plc.tag_triangles(tag))
+                tri = np.concatenate(tri)
+                if len(tri):
+                    self.faces.append((float(c["size"]) * scale, tri))
+        self.smallest = min([self.h, *self.body_cap.values(), *(s for s, _ in self.faces)])
+
+    def body_size(self, body):
+        return min(self.h, self.body_cap.get(body, math.inf))
+
+    def faces_at(self, x_mm):
+        """min over mesh_size faces of (size_f + d / 2) at each point, inf without such faces."""
+        out = np.full(len(x_mm), np.inf)
+        for size, tri in self.faces:
+            out = np.minimum(out, size + point_triangle_distance(x_mm, tri) / 2)
+        return out
+
+    def regions_m(self):
+        """meshloom's ``h``: each body's size cap in metres."""
+        return {b: self.body_size(b) * 1e-3 for b in self.body_cap} or None
+
+    def field_m(self):
+        """meshloom's ``h_field`` in metres, or None without mesh_size faces."""
+        if not self.faces:
+            return None
+        return lambda x_m: np.maximum(self.faces_at(np.asarray(x_m, dtype=float) * 1e3), 1e-12) * 1e-3
+
+
+def winding_inside(x, tri):
+    """Whether each point of ``x`` (n, 3) lies inside the closed triangle surface ``tri`` (m, 3, 3):
+    its generalized winding number (the solid angles of the triangles, Van Oosterom and Strackee)
+    exceeds one half. Robust on rays through edges and vertices, unlike a parity count."""
+    w = np.zeros(len(x))
+    step = max(1, 4_000_000 // max(1, len(tri)))
+    for lo in range(0, len(x), step):
+        p = x[lo:lo + step][:, None, :]
+        a, b, c = tri[None, :, 0] - p, tri[None, :, 1] - p, tri[None, :, 2] - p
+        la, lb, lc = (np.linalg.norm(v, axis=-1) for v in (a, b, c))
+        num = np.einsum("...i,...i", a, np.cross(b, c))
+        den = la * lb * lc + np.einsum("...i,...i", a, b) * lc + np.einsum("...i,...i", b, c) * la \
+            + np.einsum("...i,...i", c, a) * lb
+        w[lo:lo + step] = np.arctan2(num, den).sum(axis=1) / (2 * math.pi)
+    return np.abs(w) > 0.5
+
+
+def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
+    """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies.
+
+    Without mesh_size faces it is exact: 6.3 sum(V_b / s_b³) with each body's exact volume and size
+    s_b = min(h, mesh_size(b)). A mesh_size face only lowers the size within 2 (s_b - size_f) of it,
+    so the excess 6.3 integral of (1 / size³ - 1 / s_b³) is integrated on an octree over that zone,
+    each cell refined until its edge is no longer than the smallest size the field can take in it
+    (the field changes by at most half the distance), and counted for the body that holds its centre.
+    The excess is never negative, so the integration stops as soon as the total passes ``limit``."""
+    base = sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
+    if not sizes.faces or base > limit:
+        return base
+    largest = max(sizes.body_size(b) for b in plc.bodies)
+    lo = np.min([plc.measures[b]["bbox"]["min"] for b in plc.bodies], axis=0) - 1e-9
+    hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
+    edge = float((hi - lo).max())
+    centres = (lo + edge / 2)[None, :]
+    surfaces = {b: plc.body_triangles(b) for b in plc.bodies}
+    excess = 0.0
+    while len(centres):
+        half_diag = edge * math.sqrt(3) / 2
+        field = sizes.faces_at(centres)
+        near = field - half_diag / 2 < largest
+        centres = centres[near]
+        field = field[near]
+        if not len(centres):
+            break
+        floor = np.maximum(field - half_diag / 2, sizes.smallest)
+        done = edge <= floor
+        leaves, centres = centres[done], centres[~done]
+        if len(leaves):
+            # the 2 x 2 x 2 Gauss points of each leaf, which integrate the convex 1 / size³ closely
+            gauss = (np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / (2 * math.sqrt(3))))
+            s_face = sizes.faces_at((leaves[:, None, :] + gauss[None]).reshape(-1, 3)).reshape(len(leaves), 8)
+            for b in plc.bodies:
+                s_b = sizes.body_size(b)
+                active = s_face.min(axis=1) < s_b
+                if not active.any():
+                    continue
+                inside = winding_inside(leaves[active], surfaces[b])
+                term = (1 / np.minimum(s_face[active][inside], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
+                excess += float(edge ** 3 * term.sum())
+            if base + TETRAHEDRA_PER_VOLUME * excess > limit:
+                break
+        if len(centres) * 8 > 50_000_000:
+            raise ValueError("The mesh size field is too fine to estimate.")
+        edge /= 2
+        offsets = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / 2)
+        centres = (centres[:, None, :] + offsets[None]).reshape(-1, 3)
+    return base + TETRAHEDRA_PER_VOLUME * excess
+
+
+class Quality(ValueError):
+    """A mesh that fails the checks of cad_document_v6.md section 8 (CAD_MESH_QUALITY)."""
+
+    def __init__(self, reason, body, face=None):
+        super().__init__(f"The volume mesh fails its {reason} check" + (f" on {face}." if face else f" in {body}."))
+        self.params = dict(reason=reason, body=body, **({"face": face} if face else {}))
+
+
+class TooLarge(ValueError):
+    """Meshing stopped at the point cap: more tetrahedra than the Studio limit (CAD_MESH_LIMIT)."""
+
+
+def _exact_area(solid, tag):
+    """The exact area in mm² of the part a PLC tag covers: a contact's area, else its face's exposed
+    part (cad_document_v6.md section 5; the whole face when nothing covers it)."""
+    for c in solid.get("contacts", []):
+        if c["tag"] == tag:
+            return float(c["area_mm2"])
+    body = tag_bodies(tag)[0]
+    entry = next(b for b in solid["bodies"] if b["id"] == body)
+    for f in entry["face_table"]:
+        if f.get("reference") == tag or (tag.startswith("?") and tag == f"?{body}/{f['index']}"):
+            return float(f.get("exposed_area_mm2", f["area_mm2"]))
+    raise ValueError(f"The PLC tag {tag} names no face of the reply.")
+
+
+def build(solid, doc, settings):
+    """Mesh a worker PLC (cad_document_v6.md section 8): every body a region seeded inside it, the
+    size field of ``doc`` with ``settings["h_mm"]``, curved facets locked; then the checks after
+    meshing. Returns the mesh before the node split (the split depends on the interface states,
+    which the mesh key does not cover) in metres, with every PLC tag's triangles."""
     import meshloom
 
-    points = np.asarray(solid["plc"]["vertices_mm"], dtype=float) * 1e-3
-    facets = solid["plc"]["facets"]
-    # Meshing takes one body (cad_document_v5.md section 10). A face without a reference is
-    # tagged ?<body>/<n> by the worker: meshed and solved as an insulated face, never a reference.
-    (only,) = solid["bodies"]
-    table = only["face_table"]
-    tags = solid["plc"]["tags"]
-    if not all(tags) or len(set(tags)) != len(tags) or len(tags) != len(facets) or len(tags) != len(table):
-        raise ValueError("Each CAD facet needs a unique boundary name.")
-    seed = _interior_point(points, [points[meshloom.triangulate_facet(points, f).triangles] for f in facets])
-
-    body, measure = only["id"], only["measure"]
-    raw = meshloom.generate3d(points, facets, h=settings["h_mm"] * 1e-3, facet_tags=tags,
-                              region_points=[(seed, body)], quality=settings["quality"], alpha=settings["alpha"],
-                              max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
-    cells = raw["tetrahedra"]
-    if not 0 < len(cells) <= DEFAULT_ELEMENT_COUNT_LIMIT:
-        raise ValueError("CAD tetrahedron count is outside the Studio mesh limit.")
-    xyz = raw["nodes"][cells]
-    # Check orientation before handing anything to a consumer that may normalize it.
-    volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) * (1e9 / 6)
-    if not np.all(np.isfinite(volumes) & (volumes > 0)):
-        raise ValueError("The CAD mesh contains a nonpositive or nonfinite tetrahedron.")
-    mesh = mesh3d_from_mesher(raw)
-    if mesh.region_names != [body] or not np.all(mesh.regions == 0) or set(mesh.tagged_faces) != set(tags):
-        raise ValueError("The CAD body or named exterior faces are missing from the mesh.")
-    problems = mesh.validate()
-    if problems:
-        raise ValueError(problems[0])
-
-    volume = float(volumes.sum())
-    _match(volume, measure["volume"])
-    boundaries, triangles, owners = [], [], []
-    for i, (tag, f) in enumerate(zip(tags, table)):
-        face = mesh.tagged_faces[tag]
-        a, b, c = mesh.nodes[face].transpose(1, 0, 2)
-        area = float(np.linalg.norm(np.cross(b-a, c-a), axis=1).sum() * 5e5)
-        _match(area, f["area_mm2"])
-        boundaries.append(dict(name=_shown(tag), triangles=len(face), area_mm2=area, cad_area_mm2=f["area_mm2"]))
-        triangles.append(face)
-        owners.append(np.full(len(face), i))
-    surface = np.concatenate(triangles)
-    used, local = np.unique(surface, return_inverse=True)
-    arrays = dict(nodes=mesh.nodes, surface_nodes=used, surface_triangles=local.reshape(-1, 3),
-                  surface_faces=np.concatenate(owners), surface_regions=np.zeros(len(surface), dtype=int))
-    lo, hi = np.array([measure["bbox"][k] for k in ("min", "max")]) * 0.001
-    view = dict(origin_m=((hi+lo)/2).tolist(), half_extent_m=((hi-lo)/2).tolist(), metres_per_unit=0.001,
-                unit="mm", regions=[dict(name=body, void=False)],
-                faces=[dict(id=i, axis=None, minus=[body], plus=[], names=[tag] if _shown(tag) else [])
-                       for i, tag in enumerate(tags)])
-    stats = dict(nodes=mesh.num_nodes, tetrahedra=len(cells), volume_mm3=volume,
-                 cad_volume_mm3=measure["volume"], min_signed_volume_mm3=float(volumes.min()))
-    display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=[body], stats=stats,
-                                             diagnostics=[], estimate=None), key)
-    pack = cad_replay._packed
-    return dict(stats=stats, boundaries=boundaries, display=display,
-                volume_mesh=dict(nodes_m=pack(mesh.nodes, "<f8"), tetrahedra=pack(cells, "<u4"),
-                                 regions=pack(mesh.regions, "<u4"), region_names=[body],
-                                 boundary_faces={tag: pack(mesh.tagged_faces[tag], "<u4") for tag in tags}))
+    plc = Plc(solid)
+    sizes = SizeField(doc, plc, settings["h_mm"])
+    if plc.seeds is None:
+        (body,) = plc.bodies
+        seeds = {body: _interior_point(plc.points, [plc.points[t] for t in plc.triangles])}
+    else:
+        seeds = plc.seeds
+    h = {b: sizes.body_size(b) * 1e-3 for b in plc.bodies} if sizes.body_cap else sizes.h * 1e-3
+    try:
+        raw = meshloom.generate3d(plc.points * 1e-3, plc.facets, h=h, facet_tags=plc.tags,
+                                  region_points=[(seeds[b] * 1e-3, b) for b in plc.bodies],
+                                  locked_facets=plc.locked or None, h_field=sizes.field_m(),
+                                  quality=settings["quality"], alpha=settings["alpha"],
+                                  max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
+    except ValueError as exc:
+        if type(exc).__name__ == "RefineError":
+            raise TooLarge(str(exc)) from None
+        raise
+    nodes, cells = np.asarray(raw["nodes"]), np.asarray(raw["tetrahedra"], dtype=np.int64)
+    regions, names = np.asarray(raw["regions"]), list(raw["region_names"])
+    if len(cells) > DEFAULT_ELEMENT_COUNT_LIMIT:
+        raise TooLarge("CAD tetrahedron count is outside the Studio mesh limit.")
+    volumes = np.linalg.det(nodes[cells][:, 1:] - nodes[cells][:, :1]) * (1e9 / 6)
+    for b in plc.bodies:
+        if b not in names or not np.any(regions == names.index(b)):
+            raise Quality("missing", b)
+        if np.any((regions == names.index(b)) & ~(np.isfinite(volumes) & (volumes > 0))):
+            raise Quality("orientation", b)
+    regions = np.asarray([plc.bodies.index(n) for n in names])[regions]    # region i is plc.bodies[i]
+    by_tag = {}
+    for tag, faces in zip(plc.tags, raw["facet_faces"]):
+        by_tag.setdefault(tag, []).append(np.asarray(faces, dtype=np.int64).reshape(-1, 3))
+    by_tag = {t: np.concatenate(v) for t, v in by_tag.items()}
+    plc_areas = plc.tag_areas()
+    for tag, faces in by_tag.items():
+        if not len(faces):
+            raise Quality("missing", tag_bodies(tag)[0], tag)
+        p = nodes[faces] * 1e3
+        area = 0.5 * float(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
+        if abs(area - plc_areas[tag]) > REL_TOL * plc_areas[tag]:
+            raise Quality("area", tag_bodies(tag)[0], tag)
+    body_volume = {}
+    for i, b in enumerate(plc.bodies):
+        v = float(volumes[regions == i].sum())
+        exact = plc.measures[b]["volume"]
+        bound = REL_TOL * exact + sum(_exact_area(solid, t) * d for t, d in plc.curved.items() if b in tag_bodies(t))
+        if abs(v - exact) > bound:
+            raise Quality("volume", b)
+        body_volume[b] = v
+    areas = {t: 0.5 * float(np.linalg.norm(np.cross(*(nodes[f][:, k] - nodes[f][:, 0] for k in (1, 2))), axis=1).sum()) * 1e6
+             for t, f in by_tag.items()}
+    return dict(nodes_m=nodes, tetrahedra=cells, regions=regions, bodies=list(plc.bodies), faces=by_tag,
+                volumes_mm3=body_volume, min_signed_volume_mm3=float(volumes.min()), areas_mm2=areas)
 
 
-def generate(doc, h_mm=None, *, jobs):
+def split_nodes(mesh, bonded):
+    """cad_document_v6.md section 8: each node becomes one copy per group of its tetrahedra joined
+    through mesh faces it lies on, tetrahedra of different bodies joined only through a face of a
+    bonded contact area (a tag in ``bonded``). Returns the split nodes and tetrahedra, each body's
+    outward boundary triangles by tag (a contact tag on both sides) and each copy's original node."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    cells, regions = mesh["tetrahedra"], mesh["regions"]
+    count = len(cells)
+    local = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
+    owner = np.repeat(np.arange(count), 4)
+    key = np.sort(cells[:, local].reshape(-1, 3), axis=1)
+    order = np.lexsort(key.T[::-1])
+    key, owner = key[order], owner[order]
+    pair = np.nonzero(np.all(key[1:] == key[:-1], axis=1))[0]
+    t1, t2, shared = owner[pair], owner[pair + 1], key[pair]
+    joined = regions[t1] == regions[t2]
+    bonded_faces = {tuple(f) for tag in bonded for f in np.sort(mesh["faces"].get(tag, np.zeros((0, 3), np.int64)), axis=1)}
+    cross = np.nonzero(~joined)[0]
+    if len(cross) and bonded_faces:
+        joined[cross] = [tuple(shared[i]) in bonded_faces for i in cross]
+    t1, t2, shared = t1[joined], t2[joined], shared[joined]
+
+    def corner(t, n):
+        return 4 * t + np.argmax(cells[t] == n[:, None], axis=1)
+
+    rows = np.concatenate([corner(t1, shared[:, k]) for k in range(3)])
+    cols = np.concatenate([corner(t2, shared[:, k]) for k in range(3)])
+    graph = coo_matrix((np.ones(len(rows), dtype=np.int8), (rows, cols)), shape=(4 * count, 4 * count))
+    _, label = connected_components(graph, directed=False)
+    # Corners of different original nodes are never joined, so each label is one copy of one node.
+    _, new_cells = np.unique(label, return_inverse=True)
+    new_cells = new_cells.reshape(count, 4)
+    source = np.zeros(int(new_cells.max()) + 1, dtype=np.int64)
+    source[new_cells.ravel()] = cells.ravel()
+    face_owner = {}
+    for i, f in enumerate(map(tuple, key)):
+        face_owner.setdefault(f, []).append(int(owner[i]))
+    nodes = mesh["nodes_m"]
+    sides = {}
+    for tag, tri in mesh["faces"].items():
+        for f in tri:
+            for t in face_owner[tuple(sorted(f))]:
+                copy = new_cells[t][np.argmax(cells[t] == f[:, None], axis=1)]
+                p = nodes[f]
+                apex = nodes[cells[t][~np.isin(cells[t], f)][0]]
+                if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), apex - p[0]) > 0:   # wind outward
+                    copy = copy[[0, 2, 1]]
+                sides.setdefault(mesh["bodies"][regions[t]], {}).setdefault(tag, []).append(copy)
+    sides = {b: {t: np.asarray(v, dtype=np.int64) for t, v in tags.items()} for b, tags in sides.items()}
+    return dict(nodes_m=nodes[source], tetrahedra=new_cells, regions=regions, bodies=mesh["bodies"],
+                sides=sides, source=source)
+
+
+THERMAL = ("fixed_temperature", "convection", "heat_flux")
+
+
+def _refused(code, message, **params):
+    return dict(ok=False, code=code, refused=message, **({"params": params} if params else {}))
+
+
+def _positive(value):
+    return (not isinstance(value, bool) and isinstance(value, (int, float, Decimal))
+            and math.isfinite(float(value)) and float(value) > 0)
+
+
+def run_settings(h_mm, curve_tolerance_mm=None):
+    """The meshing settings of a run (cad_document_v6.md section 8), or a refusal."""
+    if not _positive(h_mm):
+        return None, _refused("CAD_MESH_SIZE", "Provide a positive target size in mm.")
+    settings = dict(h_mm=float(h_mm))
+    if curve_tolerance_mm is not None:
+        if not _positive(curve_tolerance_mm) or float(curve_tolerance_mm) > float(h_mm):
+            return None, _refused("CAD_MESH_SIZE", "Provide a curve tolerance in mm that is positive and at most the target size.")
+        settings["curve_tolerance_mm"] = float(curve_tolerance_mm)
+    return settings, None
+
+
+def _replay_plc(doc, settings):
+    """The worker's --plc replay with the run's sizes (cad_document_v6.md section 8)."""
+    sizes = {k: settings[k] for k in ("h_mm", "curve_tolerance_mm") if k in settings}
+    try:
+        return cad_replay.replay(doc, for_mesh=True, **sizes)
+    except TypeError:                   # a worker interface that takes no sizes yet (PLC version 1)
+        return cad_replay.replay(doc, for_mesh=True)
+
+
+def faces_of_solid(solid):
+    """{reference or ?<body>/<n>: face table entry} over every body of a protocol 4 or 5 reply."""
+    out = {}
+    for b in solid["bodies"]:
+        for f in b["face_table"]:
+            out[f.get("reference") or f"?{b['id']}/{f['index']}"] = f
+    return out
+
+
+def interface_refusal(doc, solid):
+    """CAD_CONDITION_INTERFACE: a thermal condition on a face with no exposed part (section 5)."""
+    faces = faces_of_solid(solid)
+    for c in doc.get("conditions", []) if isinstance(doc, dict) else []:
+        if c.get("kind", "fixed_temperature") not in THERMAL:
+            continue
+        for face in c.get("faces", []):
+            entry = faces.get(face)
+            if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) == 0:
+                return _refused("CAD_CONDITION_INTERFACE", f"Face {face} lies wholly in a contact between bodies; "
+                                "a thermal condition needs an exposed face.", face=face, condition=c.get("id"))
+    return None
+
+
+def prepare(doc, h_mm=None, curve_tolerance_mm=None):
+    """The checks before meshing that the mesh and heat routes share (cad_document_v6.md section 9):
+    CAD_UNRESOLVED, the settings, the worker's --plc replay (CAD_MESH_UNSUPPORTED and the document's
+    own refusals), CAD_CONDITION_INTERFACE. Returns (prepared, None) or (None, refusal)."""
     from .cad_heat import unresolved_refusal  # cad_heat imports this module
     blocked = unresolved_refusal(doc)  # cad_document_v4.md section 6: an unresolved condition blocks meshing
     if blocked:
-        return blocked
-    if isinstance(h_mm, bool) or not isinstance(h_mm, (int, float, Decimal)):
-        return dict(ok=False, code="CAD_MESH_SIZE", refused="Provide a positive target size in mm.")
-    h = float(h_mm)
-    if not math.isfinite(h) or h <= 0:
-        return dict(ok=False, code="CAD_MESH_SIZE", refused="Provide a positive target size in mm.")
+        return None, blocked
+    settings, refusal = run_settings(h_mm, curve_tolerance_mm)
+    if refusal:
+        return None, refusal
     try:
         import meshloom
     except ImportError:
-        return dict(ok=False, code="CAD_MESHER", refused="Install meshloom with its compiled kernel to generate a mesh.")
+        return None, _refused("CAD_MESHER", "Install meshloom with its compiled kernel to generate a mesh.")
     if not meshloom.kernel_available():
-        return dict(ok=False, code="CAD_MESHER", refused="The compiled meshloom kernel is unavailable.")
-    solid = cad_replay.replay(doc, for_mesh=True)
+        return None, _refused("CAD_MESHER", "The compiled meshloom kernel is unavailable.")
+    solid = _replay_plc(doc, settings)
     if not solid["ok"]:
-        return solid
-    # Sources left with no face do not refuse meshing (section 10); conditions that do not resolve
-    # were refused by the worker, and unresolved conditions above.
-    (only,) = solid["bodies"]
-    if h < (only["measure"]["volume"] * TETRAHEDRA_PER_VOLUME / DEFAULT_ELEMENT_COUNT_LIMIT) ** (1/3):
-        return dict(ok=False, code="CAD_MESH_LIMIT", refused="Estimated tetrahedron count exceeds the Studio limit.")
+        return None, solid
+    refusal = interface_refusal(doc, solid)
+    if refusal:
+        return None, refusal
+    settings.update(quality="practical", alpha=meshloom.ALPHA)
+    return dict(doc=doc, solid=solid, settings=settings), None
+
+
+def _size_inputs(doc):
+    """What of the document the mesh depends on beside the PLC: the body mesh sizes and the mesh_size
+    conditions with their faces, in millimetres (cad_document_v6.md section 8, mesh key)."""
+    scale = UNIT_MM[doc.get("unit", "mm")]
+    return dict(unit="mm",
+                bodies=[dict(body=e["body"], mesh_size=float(e["mesh_size"]) * scale)
+                        for e in doc.get("bodies", []) if "mesh_size" in e],
+                conditions=[dict(kind="mesh_size", size=float(c["size"]) * scale, faces=list(c["faces"]))
+                            for c in doc.get("conditions", []) if c.get("kind") == "mesh_size"])
+
+
+def mesh_key(prepared):
+    import meshloom
+
+    solid, settings = prepared["solid"], prepared["settings"]
     versions = dict(cad_kernel=solid["kernel_commit"], cad_protocol=solid["protocol"],
-                    adapter=ADAPTER_VERSION, meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version())
-    settings = dict(h_mm=h, quality="practical", alpha=meshloom.ALPHA)
-    identity = dict(versions=versions, settings=settings, body=only["id"], plc=solid["plc"],
-                    tags=solid["plc"]["tags"])
-    key = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    metadata = dict(key=key, versions=versions, settings=settings)
+                    plc=solid["plc"].get("version", 1), adapter=ADAPTER_VERSION,
+                    meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version())
+    identity = dict(versions=versions, settings=settings, plc=solid["plc"], sizes=_size_inputs(prepared["doc"]))
+    return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest(), versions
+
+
+def _pack_mesh(mesh, solid, key):
+    """The JSON form of ``build``'s mesh, and the display of its exposed faces."""
+    pack = cad_replay._packed
+    nodes, bodies = mesh["nodes_m"], mesh["bodies"]
+    shown = [t for t in mesh["faces"] if not t.startswith("~")]
+    region_of = {t: bodies.index(tag_bodies(t)[0]) for t in shown}
+    triangles = [mesh["faces"][t] for t in shown]
+    surface = np.concatenate(triangles)
+    used, local = np.unique(surface, return_inverse=True)
+    arrays = dict(nodes=nodes, surface_nodes=used, surface_triangles=local.reshape(-1, 3),
+                  surface_faces=np.concatenate([np.full(len(f), i) for i, f in enumerate(triangles)]),
+                  surface_regions=np.concatenate([np.full(len(f), region_of[t]) for t, f in zip(shown, triangles)]))
+    lo = np.min([b["measure"]["bbox"]["min"] for b in solid["bodies"]], axis=0) * 0.001
+    hi = np.max([b["measure"]["bbox"]["max"] for b in solid["bodies"]], axis=0) * 0.001
+    view = dict(origin_m=((hi + lo) / 2).tolist(), half_extent_m=((hi - lo) / 2).tolist(), metres_per_unit=0.001,
+                unit="mm", regions=[dict(name=b, void=False) for b in bodies],
+                faces=[dict(id=i, axis=None, minus=[tag_bodies(t)[0]], plus=[], names=[t] if _shown(t) else [])
+                       for i, t in enumerate(shown)])
+    cad = {b["id"]: b["measure"]["volume"] for b in solid["bodies"]}
+    stats = dict(nodes=int(len(nodes)), tetrahedra=int(len(mesh["tetrahedra"])),
+                 volume_mm3=float(sum(mesh["volumes_mm3"].values())), cad_volume_mm3=float(sum(cad.values())),
+                 min_signed_volume_mm3=mesh["min_signed_volume_mm3"],
+                 bodies={b: dict(tetrahedra=int(np.count_nonzero(mesh["regions"] == i)),
+                                 volume_mm3=mesh["volumes_mm3"][b], cad_volume_mm3=cad[b])
+                         for i, b in enumerate(bodies)})
+    display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=bodies, stats=stats,
+                                                              diagnostics=[], estimate=None), key)
+    exact = {t: _exact_area(solid, t) for t in mesh["faces"]}
+    boundaries = [dict(name=_shown(t), triangles=int(len(f)), area_mm2=mesh["areas_mm2"][t], cad_area_mm2=exact[t])
+                  for t, f in mesh["faces"].items() if not t.startswith("~")]
+    return dict(stats=stats, display=display, boundaries=boundaries,
+                volume_mesh=dict(nodes_m=pack(nodes, "<f8"), tetrahedra=pack(mesh["tetrahedra"], "<u4"),
+                                 regions=pack(mesh["regions"], "<u4"), region_names=bodies,
+                                 boundary_faces={t: pack(f, "<u4") for t, f in mesh["faces"].items()},
+                                 volumes_mm3=mesh["volumes_mm3"]))
+
+
+def unpack_mesh(volume_mesh):
+    """``build``'s mesh from its JSON form."""
+    arr = lambda e, d: np.frombuffer(base64.b64decode(e), dtype=d)
+    return dict(nodes_m=arr(volume_mesh["nodes_m"], "<f8").reshape(-1, 3),
+                tetrahedra=arr(volume_mesh["tetrahedra"], "<u4").astype(np.int64).reshape(-1, 4),
+                regions=arr(volume_mesh["regions"], "<u4").astype(np.int64), bodies=list(volume_mesh["region_names"]),
+                faces={t: arr(f, "<u4").astype(np.int64).reshape(-1, 3) for t, f in volume_mesh["boundary_faces"].items()},
+                volumes_mm3=volume_mesh["volumes_mm3"])
+
+
+def mesh(prepared, *, jobs):
+    """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8)."""
+    solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
+    try:
+        plc = Plc(solid)
+        estimate = estimate_tetrahedra(plc, SizeField(doc, plc, settings["h_mm"]))
+    except ValueError as exc:
+        return _refused("CAD_MESH", str(exc))
+    if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
+        return _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.")
+    key, versions = mesh_key(prepared)
+    metadata = dict(key=key, versions=versions, settings=settings, estimate=estimate)
     owner = "cad-mesh-" + key
     with _lock:
         if key in _cache:
             _cache.move_to_end(key)
             return dict(**_cache[key], reused=True, **metadata)
         if not jobs.claim_slot(owner):
-            return dict(ok=False, code="CAD_MESH_BUSY", refused="A 3D computation is running. Try again when it finishes.")
+            return _refused("CAD_MESH_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
         # Spawn with the same package search path even when running Studio directly from a checkout.
         job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, timeout=180,
-                             check=True, input=json.dumps([solid, settings, key]).encode(),
+                             check=True, input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         result = json.loads(job.stdout)
         if not result["ok"]:
@@ -188,16 +618,35 @@ def generate(doc, h_mm=None, *, jobs):
                 _cache.popitem(last=False)
         return dict(**result, reused=False, **metadata)
     except subprocess.TimeoutExpired:
-        return dict(ok=False, code="CAD_MESH_TIMEOUT", refused="CAD volume meshing timed out.")
+        return _refused("CAD_MESH_TIMEOUT", "CAD volume meshing timed out.")
     except (ValueError, OSError, subprocess.CalledProcessError):
-        return dict(ok=False, code="CAD_MESH", refused="The volume mesh worker did not finish.")
+        return _refused("CAD_MESH", "The volume mesh worker did not finish.")
     finally:
         jobs.release_slot(owner)
 
 
+def generate(doc, h_mm=None, curve_tolerance_mm=None, *, jobs):
+    """The mesh route (cad_document_v6.md section 9): the shared checks, then CAD_MESH_LIMIT, the mesh
+    and CAD_MESH_QUALITY."""
+    prepared, refusal = prepare(doc, h_mm, curve_tolerance_mm)
+    if refusal:
+        return refusal
+    return mesh(prepared, jobs=jobs)
+
+
+def _main(solid, sizes, settings, key):
+    try:
+        built = build(solid, sizes, settings)
+    except Quality as exc:
+        return _refused("CAD_MESH_QUALITY", str(exc), **exc.params)
+    except TooLarge:
+        return _refused("CAD_MESH_LIMIT", "The tetrahedron count exceeds the Studio limit.")
+    return dict(ok=True, **_pack_mesh(built, solid, key))
+
+
 if __name__ == "__main__":
     try:
-        payload = dict(ok=True, **_build(*json.load(sys.stdin)))
+        payload = _main(*json.load(sys.stdin))
     except (ValueError, ArithmeticError) as exc:
         payload = dict(ok=False, code="CAD_MESH", refused=str(exc))
     print(json.dumps(payload, separators=(",", ":"), allow_nan=False))
