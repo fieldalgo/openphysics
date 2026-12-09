@@ -161,3 +161,30 @@ def test_m5_refusals(monkeypatch):
         solve_steady_heat_3d(mesh, thermal_conductivity=1.0, prescribed_temperature={**bc, 0: Array()})
     with pytest.raises(TypeError, match="carries no derivative"):
         solve_steady_heat_3d(mesh, thermal_conductivity=1.0, prescribed_temperature=bc, heat_source_density={"box": Array()})
+
+
+def test_a_balance_refusal_carries_the_balance_that_failed(monkeypatch):
+    """A solve refused at the heat balance gives the normalized balance as ``balance_error`` on the
+    ValueError: |sum of the nodal rates| / the sum of their magnitudes. The slab of M4 with a source
+    has only prescribed temperatures, so the solve is attempted once; its accepted balance, recomputed
+    from the result's rates, is the value a tighter gate refuses with."""
+    import galerkin.thermal3d as thermal3d
+    z = (0.0, 0.2, 0.3, 0.6)
+    k = {"substrate": 1.0, "die": 0.01, "mold": 0.5}
+    mesh = extruded(0.15, z, {"box": ["substrate", "die", "mold"]})
+    bc = dirichlet_from_faces(mesh, {"z0": 320.0, "z1": 300.0})
+    q = {"substrate": 0.0, "die": 3e3, "mold": 0.0}
+    result = solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=bc, heat_source_density=q)
+    rates = (result.generated_heat_rate, result.reaction_heat_rate)
+    balance = abs(sum(float(r.sum()) for r in rates)) / sum(float(np.abs(r).sum()) for r in rates)
+    assert 0 < balance <= 1e-10
+    assert balance == pytest.approx(result.relative_conservation_residual, rel=1e-12)
+    monkeypatch.setattr(thermal3d, "_BALANCE_TOLERANCE", balance / 2)
+    with pytest.raises(ValueError, match="heat balance tolerance") as refused:
+        solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=bc, heat_source_density=q)
+    assert type(refused.value) is ValueError
+    assert refused.value.balance_error == pytest.approx(balance, rel=1e-12)
+    # other refusals carry no balance
+    with pytest.raises(ValueError) as other:
+        solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature={})
+    assert not hasattr(other.value, "balance_error")

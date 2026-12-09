@@ -246,7 +246,10 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             solved["scale"] = balance_scale
             balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
             if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
-                raise ValueError("heat solve failed the normalized heat balance tolerance")
+                refused = ValueError("heat solve failed the normalized heat balance tolerance")
+                # the normalized balance that failed: |sum of the nodal rates| / sum of their magnitudes
+                refused.balance_error = float(balance_error)
+                raise refused
             if contact_rate is not None:
                 # Check each original solid before the links joined its thermal graph.
                 # Internal contact rates cancel in the global balance above.
