@@ -117,3 +117,7 @@ The thermal path's criteria were registered on 2026-12-08, before any result, an
 Not met, and reported rather than asserted:
 - free expansion on the notched mesh gives J and K of 4.6e-10 to 8.5e-10 of their scales, against the registered 1e-10 (the notch face's offset; see the thermal path's limits)
 - for a thermal plus shear load whose K_II partly cancel, J against (K_I² + K_II²)/E′ differs by 2.4e-2 in plane strain, against the registered 2e-2
+
+A second registration, also made before its results, checked by `tests/galerkin/test_fracture2d_thermal_retry.py`, does not replace the two unmet rows:
+- the slit limit (met): free expansion at notch widths 1e-9, 1e-10 and 1e-11 R, extrapolated to zero width by least squares, gives J and K of at most 2.84e-12 of their scales, against 1e-10
+- loads that add (not met): with the shear reversed so the thermal and shear K_II add, J against (K_I² + K_II²)/E′ is 2.51e-3 (plane strain) and 3.92e-3 (plane stress), within 2e-2, but a doubled thermal term in plane strain moves it only to 9.47e-3, not above 2e-2, so this check does not detect that fault
