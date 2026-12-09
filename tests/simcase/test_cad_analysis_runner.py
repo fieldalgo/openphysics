@@ -439,6 +439,8 @@ def check_item(run, step, record, item, fixture=None):
         close(generated, item["heat_source_density"] * record["mesh"]["volume_mm3"] * 1e-9)
     elif q == "outward_rate_w_equals_generated":
         close(sum(v["outward_w"][face] for face in item["faces"]), sum(b["generated_w"] for b in v["bodies"].values()))
+    elif q == "reference":
+        check_reference(record, item)
     elif q == "balance":
         ok, detail = balance_ok(v, tol)
         assert ok, detail
@@ -545,6 +547,24 @@ def converge(run, step):
             assert order >= e["order_min_finest_pair"], (e["error"], got, order)
         assert got[-1] <= e["finest_max"], (e["error"], got)
     return errors
+
+
+def check_reference(record, item):
+    """X1: the run's quantities, compared with the stored independent reference by its consumer module
+    (test_reference_cad_analysis.compare_run, which holds the record and its threshold rule). Q_* are
+    the record's outward rates of the hole wall, the left face and the convective top; T_mean_right is
+    the area mean of the P1 field over the right face (exact for P1: each triangle's area times the
+    mean of its three nodes)."""
+    from test_reference_cad_analysis import RECORD_PATH, compare_run
+    assert HERE.parents[1] / item["record"] == RECORD_PATH, item["record"]
+    v, f = record["values"]["outward_w"], field_of(record)
+    tri = f["faces"]["body3/extrude2/sketch1/side/right"]
+    areas = triangle_areas(f["nodes"], tri)
+    got = {"Q_wall": v["body3/hole7/sketch5/wall/p6"], "Q_left": v["body3/extrude2/sketch1/side/left"],
+           "Q_end": v["body3/extrude2/sketch1/end"],
+           "T_mean_right": float(np.sum(areas * f["T"][tri].mean(axis=1)) / np.sum(areas))}
+    for name, measured, want, relative, tau in compare_run({n: got[n] for n in item["names"]}):
+        print(f"X1 {name}: {measured:.6g} against {want:.6g}, relative {relative:.2e} (tau {tau:.2e})")
 
 
 def check_heat(run, step, reply, fixture=None):
