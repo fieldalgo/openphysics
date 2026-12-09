@@ -147,12 +147,12 @@ def test_slab_matches_the_quartic_root_and_balances():
 
 def test_slab_surface_root_is_the_high_precision_root():
     mpmath = pytest.importorskip("mpmath")
-    mpmath.mp.dps = 40
     s = SLAB
-    sigma = mpmath.mpf(SIGMA)
-    root = mpmath.findroot(lambda T: s["k"]*(s["T_fixed"]-T)/s["L"]-s["eps"]*sigma*(T**4-s["T_rad"]**4)
-                           - s["h"]*(T-s["T_conv"]), 450)
-    assert abs(float(root)-_slab_surface())/float(root) <= 1e-14
+    with mpmath.workdps(40):
+        sigma = mpmath.mpf(SIGMA)
+        root = mpmath.findroot(lambda T: s["k"]*(s["T_fixed"]-T)/s["L"]-s["eps"]*sigma*(T**4-s["T_rad"]**4)
+                               - s["h"]*(T-s["T_conv"]), 450)
+        assert abs(float(root)-_slab_surface())/float(root) <= 1e-14
 
 
 # --- 2. generating slab radiating from both faces ----------------------------------------
