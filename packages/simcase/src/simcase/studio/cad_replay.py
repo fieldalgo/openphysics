@@ -15,7 +15,7 @@ from simcase import reader
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 5
 MAX_BYTES = 128 * 1024
-DOCUMENT_VERSION = 5  # docs/packages/simcase/cad_document_v5.md
+DOCUMENT_VERSION = 6  # docs/packages/simcase/cad_document_v6.md
 _slots = threading.BoundedSemaphore(2)
 
 
@@ -71,14 +71,16 @@ def _display(result):
 
 
 def conditions(doc):
-    """The fixed faces {reference: kelvin} of a version 1-5 document and whether any condition is unresolved.
+    """The fixed faces {reference: kelvin} of a version 1-6 document and whether any condition is unresolved.
 
-    The worker has checked the document before a caller relies on the faces."""
+    Only `fixed_temperature` conditions give faces; an unresolved item of any kind counts (version 6
+    section 6). The worker has checked the document before a caller relies on the faces."""
     if not isinstance(doc, dict):
         return {}, False
     if "conditions" in doc:
         items = doc["conditions"] if isinstance(doc["conditions"], list) else []
-        fixed = {face: c["kelvin"] for c in items if isinstance(c, dict) for face in c.get("faces") or []}
+        fixed = {face: c["kelvin"] for c in items if isinstance(c, dict) and c.get("kind") == "fixed_temperature"
+                 for face in c.get("faces") or []}
         return fixed, any(isinstance(c, dict) and c.get("unresolved") for c in items)
     fixed = {c["face"]: c["kelvin"] for c in doc.get("fixed_temperatures") or []}
     return fixed, bool(doc.get("pending_temperatures"))

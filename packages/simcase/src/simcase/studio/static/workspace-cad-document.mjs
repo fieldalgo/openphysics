@@ -9,7 +9,8 @@ export const CAD_REPLAY='/api/model3d/cad/replay';
 
 export const CAD_BLANK=Object.freeze({id:'cad-blank',title:'Blank CAD sketch'});
 export function blankCadDocument(){
- return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:'CAD model',unit:'mm',next_id:1,workplanes:[],commands:[],conditions:[]};
+ return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:'CAD model',unit:'mm',next_id:1,workplanes:[],commands:[],
+  materials:[],bodies:[],interfaces:[],conditions:[]};
 }
 
 /** The rectangle template keeps its descriptive point, line and constraint names in a fresh document. */
@@ -93,8 +94,9 @@ export function editDimensions(doc,values){
  * The same geometry in another length unit (contract section 3 of versions 4 and 5): every stored
  * length is multiplied by the exact ratio of the unit factors. These are sketch coordinates,
  * circle radii, the values of length, coordinate, distance, radius and diameter constraints,
- * extrusion depths, hole diameters and depths, and workplane origins and offsets. Angles (angle
- * constraints, revolves), directions, temperatures, IDs and references do not change.
+ * extrusion depths, hole diameters and depths, workplane origins and offsets, body mesh sizes and
+ * the size of mesh size conditions (version 6 section 3). Angles (angle constraints, revolves),
+ * directions, physical values in SI units, temperatures, IDs and references do not change.
  */
 export function changeCadUnit(doc,unit){
  if(!Object.hasOwn(CAD_UNITS,unit))throw new CadDocumentError('CAD_UNIT','/unit');
@@ -115,6 +117,8 @@ export function changeCadUnit(doc,unit){
   }else if(c.op==='extrude')c.depth=convert(c.depth);
   else if(c.op==='hole'){c.diameter=convert(c.diameter);if(typeof c.depth==='number')c.depth=convert(c.depth);}
  }
+ for(const b of next.bodies??[])if(typeof b.mesh_size==='number')b.mesh_size=convert(b.mesh_size);
+ for(const c of next.conditions)if(c.kind==='mesh_size')c.size=convert(c.size);
  return next;
 }
 

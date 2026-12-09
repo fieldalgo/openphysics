@@ -1,14 +1,14 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! CAD document version 5 (docs/packages/simcase/cad_document_v5.md): the input types, the
-//! in-memory upgrade of versions 1-4 and the document checks with a refusal code and a JSON
+//! CAD document version 6 (docs/packages/simcase/cad_document_v6.md): the input types, the
+//! in-memory upgrade of versions 1-5 and the document checks with a refusal code and a JSON
 //! pointer. Mirrors workspace-cad-schema.mjs: both give the same code and pointer for each
 //! document error (tests/simcase/studio_cad_schema.cjs).
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: u64 = 5;
+pub const VERSION: u64 = 6;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -103,7 +103,40 @@ pub struct Document {
     #[allow(dead_code)]
     pub workplanes: Vec<Workplane>,
     pub commands: Vec<Command>,
+    #[allow(dead_code)]
+    pub materials: Vec<Material>,
+    #[allow(dead_code)]
+    pub bodies: Vec<BodyEntry>,
+    #[allow(dead_code)]
+    pub interfaces: Vec<Interface>,
     pub conditions: Vec<Condition>,
+}
+/// A material (version 6 section 4); physical values in SI units.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Material {
+    pub id: String,
+    pub name: String,
+    pub thermal_conductivity: f64,
+}
+/// The settings of one body (version 6 section 4).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct BodyEntry {
+    pub body: String,
+    pub material: Option<String>,
+    pub heat_source_density: Option<f64>,
+    pub mesh_size: Option<f64>,
+}
+/// A separated pair of bodies (version 6 section 5).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Interface {
+    pub bodies: [String; 2],
+    pub state: String,
 }
 /// An explicit plane, or a plane on a planar face moved by `offset` along its outward normal.
 #[derive(Deserialize)]
@@ -135,9 +168,17 @@ pub struct FacePlane {
 pub struct Condition {
     #[allow(dead_code)]
     pub id: String,
-    #[allow(dead_code)]
     pub kind: String,
-    pub kelvin: f64,
+    /// The value fields of the kind (version 6 section 6); the others are absent.
+    pub kelvin: Option<f64>,
+    #[allow(dead_code)]
+    pub coefficient: Option<f64>,
+    #[allow(dead_code)]
+    pub ambient_kelvin: Option<f64>,
+    #[allow(dead_code)]
+    pub flux: Option<f64>,
+    #[allow(dead_code)]
+    pub size: Option<f64>,
     pub faces: Vec<String>,
     pub unresolved: Vec<Unresolved>,
 }
@@ -380,7 +421,7 @@ const BOOLEANS: [&str; 3] = ["union", "cut", "intersect"];
 /// Constraint values that are lengths, bounded 1e-5 to 1e6 mm.
 const LENGTH_KINDS: [&str; 4] = ["length", "distance", "radius", "diameter"];
 
-/// The keys of a constraint kind in a grammar: 3 (versions 1-3), 4 or 5.
+/// The keys of a constraint kind in a grammar: 3 (versions 1-3), 4, or 5 and later.
 fn rule_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (kind, grammar >= 5) {
         ("fixed" | "origin", _) => &["id", "kind", "point"],
@@ -432,8 +473,10 @@ fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     })
 }
 
-/// Keys and types of the commands of one grammar; pointers into the file as written.
+/// Keys and types of the commands of one grammar; pointers into the file as written. Version 6
+/// keeps the commands of version 5.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
+    let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
         let op = c.get("op").and_then(Value::as_str).unwrap_or("");
@@ -619,7 +662,7 @@ fn entity_ids(doc: &Value) -> Vec<(String, String)> {
             }
         }
     }
-    for k in ["workplanes", "conditions"] {
+    for k in ["workplanes", "materials", "conditions"] {
         for (i, x) in doc
             .get(k)
             .and_then(Value::as_array)
@@ -806,7 +849,7 @@ fn length(value: f64, scale: f64, path: String) -> Result<()> {
 /// extrusion operation new and flip false. Nothing else changes.
 fn upgrade_v4(doc: &Value) -> Value {
     let mut out = doc.clone();
-    out["version"] = json!(VERSION);
+    out["version"] = json!(5);
     for c in out["commands"].as_array_mut().into_iter().flatten() {
         match c["op"].as_str() {
             Some("sketch") => {
@@ -823,6 +866,16 @@ fn upgrade_v4(doc: &Value) -> Value {
     out
 }
 
+/// Version 5 to version 6 (version 6 section 11): `version` becomes 6 and `materials`, `bodies` and
+/// `interfaces` are inserted as [] after `commands`. Nothing else changes.
+fn upgrade_v5(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(VERSION);
+    for k in ["materials", "bodies", "interfaces"] {
+        out[k] = json!([]);
+    }
+    out
+}
 fn check_plane(w: &Value, path: &str, scale: f64, grammar: u64) -> Result<()> {
     if w.get("on_face").is_some() {
         if grammar == 4 {
@@ -875,7 +928,309 @@ pub fn reference_feature(reference: &str) -> &str {
     reference.split('/').nth(1).unwrap_or("")
 }
 
-/// Check a document of `grammar` 4 or 5; the error carries a code and a JSON pointer.
+const TOP4: [&str; 8] = [
+    "format",
+    "version",
+    "name",
+    "unit",
+    "next_id",
+    "workplanes",
+    "commands",
+    "conditions",
+];
+const TOP6: [&str; 11] = [
+    "format",
+    "version",
+    "name",
+    "unit",
+    "next_id",
+    "workplanes",
+    "commands",
+    "materials",
+    "bodies",
+    "interfaces",
+    "conditions",
+];
+const BODY_FIELDS: [&str; 3] = ["material", "heat_source_density", "mesh_size"];
+/// The value fields of each condition kind (version 6 section 6); versions 4 and 5 know the first.
+fn condition_fields(kind: &str) -> Option<&'static [&'static str]> {
+    Some(match kind {
+        "fixed_temperature" => &["kelvin"],
+        "convection" => &["coefficient", "ambient_kelvin"],
+        "heat_flux" => &["flux"],
+        "mesh_size" => &["size"],
+        _ => return None,
+    })
+}
+/// Whether a physical value lies within its bounds (version 6 section 3).
+fn in_bounds(key: &str, v: f64) -> bool {
+    match key {
+        "thermal_conductivity" => v > 0. && v <= 1e5,
+        "heat_source_density" => (0.0..=1e12).contains(&v),
+        "coefficient" => v > 0. && v <= 1e6,
+        "kelvin" | "ambient_kelvin" => (1.0..=2000.0).contains(&v),
+        "flux" => (-1e9..=1e9).contains(&v),
+        _ => false,
+    }
+}
+/// Whether a material name is 1-80 code points and not only white space (version 6 section 4).
+fn material_name(v: &Value) -> bool {
+    matches!(v.as_str(), Some(n) if (1..=80).contains(&n.chars().count()) && !n.chars().all(char::is_whitespace))
+}
+/// Keys and types of a condition of `grammar`; its value fields by kind.
+fn check_condition(c: &Value, q: &str, grammar: u64) -> Result<()> {
+    let kind = if grammar < 6 {
+        let map = object(c, q, &["id", "kind", "kelvin", "faces", "unresolved"], &[])?;
+        text(&map["id"], &format!("{q}/id"))?;
+        if map["kind"] != "fixed_temperature" {
+            return Err(schema(&format!("{q}/kind")));
+        }
+        "fixed_temperature"
+    } else {
+        if !c.is_object() {
+            return Err(schema(q));
+        }
+        let kind = c["kind"].as_str().unwrap_or("");
+        let fields = condition_fields(kind).ok_or_else(|| {
+            Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/kind"),
+                format!("Unknown CAD condition {:?}.", c["kind"]),
+            )
+        })?;
+        let mut keys = vec!["id", "kind"];
+        keys.extend_from_slice(fields);
+        keys.extend_from_slice(&["faces", "unresolved"]);
+        object(c, q, &keys, &[])?;
+        text(&c["id"], &format!("{q}/id"))?;
+        kind
+    };
+    for k in condition_fields(kind).unwrap() {
+        number(&c[*k], &format!("{q}/{k}"))?;
+    }
+    let faces = list(&c["faces"], &format!("{q}/faces"), 128)?;
+    let mut unique = HashSet::new();
+    for (j, f) in faces.iter().enumerate() {
+        reference(f, &format!("{q}/faces/{j}"))?;
+        if !unique.insert(f.as_str()) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/faces"),
+                "A condition lists the same face twice.",
+            ));
+        }
+    }
+    for (j, u) in list(&c["unresolved"], &format!("{q}/unresolved"), 128)?
+        .iter()
+        .enumerate()
+    {
+        let p = format!("{q}/unresolved/{j}");
+        let u = object(u, &p, &["face", "reason", "candidates"], &[])?;
+        reference(&u["face"], &format!("{p}/face"))?;
+        if !REASONS.contains(&u["reason"].as_str().unwrap_or("")) {
+            return Err(schema(&format!("{p}/reason")));
+        }
+        for (k, x) in list(&u["candidates"], &format!("{p}/candidates"), 128)?
+            .iter()
+            .enumerate()
+        {
+            reference(x, &format!("{p}/candidates/{k}"))?;
+        }
+    }
+    Ok(())
+}
+/// Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5).
+fn check_physics(map: &Map<String, Value>) -> Result<()> {
+    for (i, m) in list(&map["materials"], "/materials", 128)?
+        .iter()
+        .enumerate()
+    {
+        let q = format!("/materials/{i}");
+        let m = object(m, &q, &["id", "name", "thermal_conductivity"], &[])?;
+        text(&m["id"], &format!("{q}/id"))?;
+        if !material_name(&m["name"]) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/name"),
+                "A material name is 1 to 80 characters, not only spaces.",
+            ));
+        }
+        number(&m["thermal_conductivity"], &format!("{q}/thermal_conductivity"))?;
+    }
+    for (i, b) in list(&map["bodies"], "/bodies", 128)?.iter().enumerate() {
+        let q = format!("/bodies/{i}");
+        let b = object(b, &q, &["body"], &BODY_FIELDS)?;
+        text(&b["body"], &format!("{q}/body"))?;
+        if let Some(m) = b.get("material") {
+            text(m, &format!("{q}/material"))?;
+        }
+        for k in ["heat_source_density", "mesh_size"] {
+            if let Some(v) = b.get(k) {
+                number(v, &format!("{q}/{k}"))?;
+            }
+        }
+    }
+    for (i, x) in list(&map["interfaces"], "/interfaces", 128)?
+        .iter()
+        .enumerate()
+    {
+        let q = format!("/interfaces/{i}");
+        let x = object(x, &q, &["bodies", "state"], &[])?;
+        pair(&x["bodies"], &format!("{q}/bodies"))?;
+        if x["state"] != "separated" {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/state"),
+                "An interface entry records a separated pair.",
+            ));
+        }
+    }
+    Ok(())
+}
+/// The body references of the version 6 lists (sections 4-5), in document order.
+fn check_bodies(
+    map: &Map<String, Value>,
+    scale: f64,
+    consumed: &HashMap<String, String>,
+) -> Result<()> {
+    let defs = definitions(map["commands"].as_array().unwrap());
+    let materials: HashSet<&str> = map["materials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    for (i, m) in map["materials"].as_array().unwrap().iter().enumerate() {
+        if !in_bounds("thermal_conductivity", m["thermal_conductivity"].as_f64().unwrap()) {
+            return Err(range(
+                format!("/materials/{i}/thermal_conductivity"),
+                "Thermal conductivity must be above 0 and at most 100000 W/(m·K).",
+            ));
+        }
+    }
+    // Steps 1 and 2: made by a new feature, and not consumed by a boolean.
+    let live = |body: &str, q: &str, field: &str| -> Result<()> {
+        if !defs.bodies.contains_key(body) {
+            return Err(Error::new(
+                "CAD_ID_UNKNOWN",
+                format!("{q}{field}"),
+                format!("No feature makes the body {body:?}."),
+            ));
+        }
+        if let Some(by) = consumed.get(body) {
+            return Err(Error::new(
+                "CAD_FEATURE_ORDER",
+                q,
+                format!("The body {body} was consumed by {by}."),
+            )
+            .with_params(json!({"body": body, "consumed_by": by})));
+        }
+        Ok(())
+    };
+    let mut entries = HashSet::new();
+    for (i, b) in map["bodies"].as_array().unwrap().iter().enumerate() {
+        let q = format!("/bodies/{i}");
+        let body = b["body"].as_str().unwrap();
+        live(body, &q, "/body")?;
+        if entries.contains(body) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                q,
+                format!("The body {body} has two entries."),
+            ));
+        }
+        if !BODY_FIELDS.iter().any(|k| b.get(*k).is_some()) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                q,
+                "A body entry sets a material, a heat source density or a mesh size.",
+            ));
+        }
+        entries.insert(body);
+        if let Some(m) = b.get("material").and_then(Value::as_str) {
+            if !materials.contains(m) {
+                return Err(Error::new(
+                    "CAD_ID_UNKNOWN",
+                    format!("{q}/material"),
+                    format!("The material {m:?} does not exist."),
+                ));
+            }
+        }
+        if let Some(v) = b.get("heat_source_density").and_then(Value::as_f64) {
+            if !in_bounds("heat_source_density", v) {
+                return Err(range(
+                    format!("{q}/heat_source_density"),
+                    "A heat source density must be between 0 and 10^12 W/m³.",
+                ));
+            }
+        }
+        if let Some(v) = b.get("mesh_size").and_then(Value::as_f64) {
+            length(v, scale, format!("{q}/mesh_size"))?;
+        }
+    }
+    let mut pairs = HashSet::new();
+    for (i, x) in map["interfaces"].as_array().unwrap().iter().enumerate() {
+        let q = format!("/interfaces/{i}");
+        let names: Vec<&str> = x["bodies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b.as_str().unwrap())
+            .collect();
+        for (k, body) in names.iter().enumerate() {
+            live(body, &q, &format!("/bodies/{k}"))?;
+        }
+        let mut key = names.clone();
+        key.sort_unstable();
+        if names[0] == names[1] || !pairs.insert(key.join("|")) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                q,
+                "An interface names two different bodies, and a pair once.",
+            ));
+        }
+    }
+    Ok(())
+}
+/// Condition values and overlap per category (version 6 sections 3 and 6), in document order.
+fn check_conditions(map: &Map<String, Value>, scale: f64) -> Result<()> {
+    // face -> (condition, kind), one map per category
+    let mut thermal: HashMap<&str, (&str, &str)> = HashMap::new();
+    let mut sizes: HashMap<&str, (&str, &str)> = HashMap::new();
+    for (i, c) in map["conditions"].as_array().unwrap().iter().enumerate() {
+        let q = format!("/conditions/{i}");
+        let kind = c["kind"].as_str().unwrap();
+        for k in condition_fields(kind).unwrap() {
+            let v = c[*k].as_f64().unwrap();
+            if *k == "size" {
+                length(v, scale, format!("{q}/size"))?;
+            } else if !in_bounds(k, v) {
+                let message = match *k {
+                    "kelvin" => "Fixed temperature must be between 1 and 2000 K".to_string(),
+                    "ambient_kelvin" => "Ambient temperature must be between 1 and 2000 K".to_string(),
+                    _ => format!("The value of {k} is outside its bounds."),
+                };
+                return Err(range(format!("{q}/{k}"), &message));
+            }
+        }
+        let owner = if kind == "mesh_size" { &mut sizes } else { &mut thermal };
+        let id = c["id"].as_str().unwrap();
+        for (j, f) in c["faces"].as_array().unwrap().iter().enumerate() {
+            let f = f.as_str().unwrap();
+            if let Some((first, first_kind)) = owner.get(f) {
+                return Err(Error::new(
+                    "CAD_CONDITION_OVERLAP",
+                    format!("{q}/faces/{j}"),
+                    format!("Face {f} is already in condition {first}."),
+                )
+                .with_params(json!({"face": f, "condition": first, "kind": first_kind})));
+            }
+            owner.insert(f, (id, kind));
+        }
+    }
+    Ok(())
+}
+/// Check a document of `grammar` 4, 5 or 6; the error carries a code and a JSON pointer.
 fn validate(doc: &Value, grammar: u64) -> Result<()> {
     if doc["version"].as_u64() != Some(grammar) || doc["version"].is_f64() {
         return Err(Error::new(
@@ -884,21 +1239,8 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
             "Unsupported CAD document version",
         ));
     }
-    let map = object(
-        doc,
-        "",
-        &[
-            "format",
-            "version",
-            "name",
-            "unit",
-            "next_id",
-            "workplanes",
-            "commands",
-            "conditions",
-        ],
-        &[],
-    )?;
+    let v6 = grammar >= 6;
+    let map = object(doc, "", if v6 { &TOP6 } else { &TOP4 }, &[])?;
     if !matches!(map["name"].as_str(), Some(n) if !n.is_empty() && n.encode_utf16().count() <= 256) {
         return Err(schema("/name"));
     }
@@ -923,46 +1265,14 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
         check_plane(w, &format!("/workplanes/{i}"), scale, grammar)?;
     }
     check_commands(&map["commands"], grammar)?;
+    if v6 {
+        check_physics(map)?;
+    }
     for (i, c) in list(&map["conditions"], "/conditions", 130)?
         .iter()
         .enumerate()
     {
-        let q = format!("/conditions/{i}");
-        let c = object(c, &q, &["id", "kind", "kelvin", "faces", "unresolved"], &[])?;
-        text(&c["id"], &format!("{q}/id"))?;
-        if c["kind"] != "fixed_temperature" {
-            return Err(schema(&format!("{q}/kind")));
-        }
-        number(&c["kelvin"], &format!("{q}/kelvin"))?;
-        let faces = list(&c["faces"], &format!("{q}/faces"), 128)?;
-        let mut unique = HashSet::new();
-        for (j, f) in faces.iter().enumerate() {
-            reference(f, &format!("{q}/faces/{j}"))?;
-            if !unique.insert(f.as_str()) {
-                return Err(Error::new(
-                    "CAD_SCHEMA",
-                    format!("{q}/faces"),
-                    "A condition lists the same face twice.",
-                ));
-            }
-        }
-        for (j, u) in list(&c["unresolved"], &format!("{q}/unresolved"), 128)?
-            .iter()
-            .enumerate()
-        {
-            let p = format!("{q}/unresolved/{j}");
-            let u = object(u, &p, &["face", "reason", "candidates"], &[])?;
-            reference(&u["face"], &format!("{p}/face"))?;
-            if !REASONS.contains(&u["reason"].as_str().unwrap_or("")) {
-                return Err(schema(&format!("{p}/reason")));
-            }
-            for (k, x) in list(&u["candidates"], &format!("{p}/candidates"), 128)?
-                .iter()
-                .enumerate()
-            {
-                reference(x, &format!("{p}/candidates/{k}"))?;
-            }
-        }
+        check_condition(c, &format!("/conditions/{i}"), grammar)?;
     }
     let mut seen = HashSet::new();
     for (id, path) in entity_ids(doc) {
@@ -981,29 +1291,12 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
             ));
         }
     }
-    check_features(map, scale, grammar)?;
-    let mut owner = HashSet::new();
-    for (i, c) in map["conditions"].as_array().unwrap().iter().enumerate() {
-        let kelvin = c["kelvin"].as_f64().unwrap();
-        if !(1.0..=2000.0).contains(&kelvin) {
-            return Err(range(
-                format!("/conditions/{i}/kelvin"),
-                "Fixed temperature must be between 1 and 2000 K",
-            ));
-        }
-        for (j, f) in c["faces"].as_array().unwrap().iter().enumerate() {
-            if !owner.insert(f.as_str().unwrap()) {
-                return Err(Error::new(
-                    "CAD_CONDITION_OVERLAP",
-                    format!("/conditions/{i}/faces/{j}"),
-                    "A face is in two fixed-temperature conditions.",
-                ));
-            }
-        }
+    let consumed = check_features(map, scale, grammar)?;
+    if v6 {
+        check_bodies(map, scale, &consumed)?;
     }
-    Ok(())
+    check_conditions(map, scale)
 }
-
 fn unknown(path: String) -> Error {
     Error::new(
         "CAD_ID_UNKNOWN",
@@ -1045,9 +1338,14 @@ fn definitions(commands: &[Value]) -> Definitions<'_> {
     d
 }
 
-/// The references between commands, and the sketch contents (contract sections 4-6).
-fn check_features(map: &Map<String, Value>, scale: f64, grammar: u64) -> Result<()> {
-    let v5 = grammar == 5;
+/// The references between commands, and the sketch contents (version 5 sections 4-6). Returns the
+/// consumed bodies, each with the boolean that consumed it.
+fn check_features(
+    map: &Map<String, Value>,
+    scale: f64,
+    grammar: u64,
+) -> Result<HashMap<String, String>> {
+    let v5 = grammar >= 5;
     let commands = map["commands"].as_array().unwrap();
     let defs = definitions(commands);
     let planes: HashMap<&str, &Value> = map["workplanes"]
@@ -1164,7 +1462,10 @@ fn check_features(map: &Map<String, Value>, scale: f64, grammar: u64) -> Result<
             _ => {}
         }
     }
-    Ok(())
+    Ok(consumed
+        .into_iter()
+        .map(|(b, by)| (b.to_string(), by.to_string()))
+        .collect())
 }
 
 /// A sketch refers only to its own entities, with values within their bounds.
@@ -1267,7 +1568,7 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
     Ok(())
 }
 
-/// Read a document of version 1-5 as a checked version 5 document.
+/// Read a document of version 1-6 as a checked version 6 document.
 pub fn read(raw: &[u8]) -> Result<Document> {
     let value: Value = serde_json::from_slice(raw).map_err(|e| {
         Error::new(
@@ -1290,10 +1591,14 @@ pub fn read(raw: &[u8]) -> Result<Document> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v4(&upgrade_legacy(&value)?),
+        Some(1..=3) => upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v4(&value)
+            upgrade_v5(&upgrade_v4(&value))
+        }
+        Some(5) => {
+            validate(&value, 5)?;
+            upgrade_v5(&value)
         }
         Some(VERSION) => value,
         _ => {

@@ -1,9 +1,9 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD document version 5 (docs/packages/simcase/cad_document_v5.md): validation, the in-memory
-// upgrade of versions 1-4, identifier allocation and the per-face view of conditions.
+// CAD document version 6 (docs/packages/simcase/cad_document_v6.md): validation, the in-memory
+// upgrade of versions 1-5, identifier allocation and the per-face view of conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
-export const CAD_DOCUMENT_VERSION=5;
+export const CAD_DOCUMENT_VERSION=6;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -20,13 +20,13 @@ const MESSAGES={
  CAD_ID_DUPLICATE:'Two CAD entities have the same ID.',
  CAD_ID_UNKNOWN:'A CAD entry refers to an ID that does not exist.',
  CAD_UNIT:'The CAD length unit must be mm, cm, m or in.',
- CAD_RANGE:'A CAD length or temperature is outside its bounds.',
+ CAD_RANGE:'A CAD length, temperature or physical value is outside its bounds.',
  CAD_PLANE_INVALID:'A CAD workplane needs nonzero, perpendicular x and normal axes.',
  CAD_PLANE_UNSUPPORTED:'Sketching on a face is not supported yet.',
- CAD_CONDITION_OVERLAP:'A face is in two fixed-temperature conditions.',
+ CAD_CONDITION_OVERLAP:'A face is in two thermal conditions or in two mesh size conditions.',
  CAD_FEATURE_ORDER:'A CAD command refers to an entity that a later command defines.',
  CAD_SKETCH_REUSED:'A sketch is used by two features.',
- CAD_FEATURE_IN_USE:'A later command or a workplane still refers to this feature.',
+ CAD_FEATURE_IN_USE:'A later command, a workplane or a body entry still refers to this item.',
 };
 /**
  * A document error: a stable code, a JSON pointer into the document, an English sentence and, for
@@ -79,8 +79,8 @@ const RULES5={...RULES4,coincident:['id','kind','points'],point_on:['id','kind',
  equal:['id','kind','curves'],tangent:['id','kind','curves'],concentric:['id','kind','curves'],
  coordinate:['id','kind','point','axis','value'],distance:['id','kind','from','to','value'],
  radius:['id','kind','curve','value'],diameter:['id','kind','curve','value'],angle:['id','kind','lines','value']};
-/** The keys and constraint kinds of each grammar: 3 (versions 1-3), 4 and 5. */
-const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5}};
+/** The keys and constraint kinds of each grammar: 3 (versions 1-3), 4, 5 and 6 (the commands of 5). */
+const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5}};
 const REASONS=['split','merge','deleted'];
 const OPERATIONS=['new','join','cut','intersect'],BOOLEANS=['union','cut','intersect'];
 /** Constraint dimensions: Studio edits their value in place (contract section 5). */
@@ -88,6 +88,22 @@ export const CAD_DIMENSION_KINDS=Object.freeze(['length','coordinate','distance'
 /** Constraint values that are lengths (bounded 1e-5 to 1e6 mm); a coordinate is a signed length. */
 export const CAD_LENGTH_KINDS=Object.freeze(['length','distance','radius','diameter']);
 const CURVES=['lines','arcs','circles'];
+/** The value fields of each condition kind (version 6 section 6); version 4 and 5 know the first. */
+export const CAD_CONDITION_FIELDS=Object.freeze({fixed_temperature:Object.freeze(['kelvin']),
+ convection:Object.freeze(['coefficient','ambient_kelvin']),heat_flux:Object.freeze(['flux']),mesh_size:Object.freeze(['size'])});
+/** The thermal condition kinds; `mesh_size` is the other category (version 6 section 6). */
+export const CAD_THERMAL_KINDS=Object.freeze(['fixed_temperature','convection','heat_flux']);
+/** The category of a condition kind: 'thermal' or 'mesh_size'. */
+export const conditionCategory=kind=>kind==='mesh_size'?'mesh_size':'thermal';
+/** The keys of the top level of each grammar, in the order writers use. */
+const TOP4=['format','version','name','unit','next_id','workplanes','commands','conditions'];
+const TOP6=['format','version','name','unit','next_id','workplanes','commands','materials','bodies','interfaces','conditions'];
+/** The optional fields of a body entry (version 6 section 4). */
+const BODY_FIELDS=['material','heat_source_density','mesh_size'];
+/** Physical value bounds (version 6 section 3): [low, high, low excluded]. */
+const BOUNDS={thermal_conductivity:[0,1e5,true],heat_source_density:[0,1e12,false],coefficient:[0,1e6,true],
+ ambient_kelvin:[1,2000,false],kelvin:[1,2000,false],flux:[-1e9,1e9,false]};
+const inBounds=(key,v)=>{const [lo,hi,open]=BOUNDS[key];return (open?v>lo:v>=lo)&&v<=hi;};
 
 function pair(value,path){list(value,path,2);if(value.length!==2)fail('CAD_SCHEMA',path);value.forEach((x,k)=>text(x,`${path}/${k}`));}
 function construction(curve,q){if(Object.hasOwn(curve,'construction')&&typeof curve.construction!=='boolean')fail('CAD_SCHEMA',q+'/construction');}
@@ -102,9 +118,9 @@ function checkCommands(commands,grammar){
   for(const key of ['id','plane','sketch','body','line','target','axis'])if(Object.hasOwn(c,key))text(c[key],pointer(path,key));
   if(c.op==='sketch'){
    list(c.points,path+'/points',64).forEach((p,j)=>{shape(p,`${path}/points/${j}`,['id','xy']);text(p.id,`${path}/points/${j}/id`);vector(p.xy,`${path}/points/${j}/xy`,2);});
-   const optional=grammar===5?['construction']:[];
+   const optional=grammar>=5?['construction']:[];
    list(c.lines,path+'/lines',64).forEach((l,j)=>{const q=`${path}/lines/${j}`;shape(l,q,['id','start','end'],optional);for(const k of ['id','start','end'])text(l[k],q+'/'+k);construction(l,q);});
-   if(grammar===5){
+   if(grammar>=5){
     list(c.arcs,path+'/arcs',64).forEach((a,j)=>{const q=`${path}/arcs/${j}`;shape(a,q,['id','center','start','end'],optional);for(const k of ['id','center','start','end'])text(a[k],q+'/'+k);construction(a,q);});
     list(c.circles,path+'/circles',64).forEach((o,j)=>{const q=`${path}/circles/${j}`;shape(o,q,['id','center','r'],optional);for(const k of ['id','center'])text(o[k],q+'/'+k);number(o.r,q+'/r');construction(o,q);});
    }
@@ -118,7 +134,7 @@ function checkCommands(commands,grammar){
    });
   }
   if(c.op==='extrude'||c.op==='revolve'){
-   if(grammar===5){
+   if(grammar>=5){
     if(!OPERATIONS.includes(c.operation))fail('CAD_SCHEMA',path+'/operation');
     if(typeof c.flip!=='boolean')fail('CAD_SCHEMA',path+'/flip');
    }
@@ -169,6 +185,7 @@ function entityIds(doc){
   else if(c.op!=='set_dimension'){out.push([c.id,path+'/id']);if(createsBody(c))out.push([c.body,path+'/body']);}
  });
  (doc.workplanes??[]).forEach((w,i)=>out.push([w.id,`/workplanes/${i}/id`]));
+ (doc.materials??[]).forEach((m,i)=>out.push([m.id,`/materials/${i}/id`]));
  (doc.conditions??[]).forEach((c,i)=>out.push([c.id,`/conditions/${i}/id`]));
  return out;
 }
@@ -217,14 +234,25 @@ function upgradeV4(doc){
   if(c.op==='extrude')return {op:'extrude',id:copy.id,sketch:copy.sketch,body:copy.body,operation:'new',depth:copy.depth,flip:false};
   return copy;
  });
- return {format:doc.format,version:CAD_DOCUMENT_VERSION,name:doc.name,unit:doc.unit,next_id:doc.next_id,
+ return {format:doc.format,version:5,name:doc.name,unit:doc.unit,next_id:doc.next_id,
   workplanes:structuredClone(doc.workplanes),commands,conditions:structuredClone(doc.conditions)};
 }
 
-/** A document of version 1-4 as a version 5 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 5 to version 6 (version 6 section 11): `version` becomes 6 and `materials`, `bodies` and
+ * `interfaces` are inserted as [] after `commands`. Nothing else changes. The input is left unchanged.
+ */
+function upgradeV5(doc){
+ return {format:doc.format,version:CAD_DOCUMENT_VERSION,name:doc.name,unit:doc.unit,next_id:doc.next_id,
+  workplanes:structuredClone(doc.workplanes),commands:structuredClone(doc.commands),materials:[],bodies:[],interfaces:[],
+  conditions:structuredClone(doc.conditions)};
+}
+
+/** A document of version 1-5 as a version 6 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===4)return upgradeV4(validateCadDocument(doc,4));
- return upgradeV4(upgradeLegacy(doc));
+ if(doc?.version===5)return upgradeV5(validateCadDocument(doc,5));
+ if(doc?.version===4)return upgradeV5(upgradeV4(validateCadDocument(doc,4)));
+ return upgradeV5(upgradeV4(upgradeLegacy(doc)));
 }
 
 function checkPlane(w,path,scale,grammar){
@@ -248,34 +276,65 @@ function checkPlane(w,path,scale,grammar){
 /** The feature part of a face reference <body>/<feature>/...; '' if it has none. */
 export const referenceFeature=ref=>ref.split('/')[1]??'';
 
+/** Whether a material name is 1-80 code points and not only white space (version 6 section 4). */
+const materialName=name=>typeof name==='string'&&[...name].length>=1&&[...name].length<=80&&!/^\p{White_Space}*$/u.test(name);
+
+/** Keys and types of a condition of `grammar`; its value fields by kind (version 6 section 6). */
+function checkCondition(c,q,grammar){
+ if(grammar<6){
+  shape(c,q,['id','kind','kelvin','faces','unresolved']);text(c.id,q+'/id');
+  if(c.kind!=='fixed_temperature')fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
+ }else{
+  if(!isObject(c))fail('CAD_SCHEMA',q);
+  if(!Object.hasOwn(CAD_CONDITION_FIELDS,c.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
+  shape(c,q,['id','kind',...CAD_CONDITION_FIELDS[c.kind],'faces','unresolved']);text(c.id,q+'/id');
+ }
+ for(const key of CAD_CONDITION_FIELDS[c.kind])number(c[key],q+'/'+key);
+ list(c.faces,q+'/faces',128).forEach((f,j)=>{if(typeof f!=='string'||!f||f.length>300)fail('CAD_SCHEMA',`${q}/faces/${j}`);});
+ if(new Set(c.faces).size!==c.faces.length)fail('CAD_SCHEMA',q+'/faces','A condition lists the same face twice.');
+ list(c.unresolved,q+'/unresolved',128).forEach((u,j)=>{
+  const p=`${q}/unresolved/${j}`;shape(u,p,['face','reason','candidates']);
+  if(typeof u.face!=='string'||!u.face||u.face.length>300)fail('CAD_SCHEMA',p+'/face');
+  if(!REASONS.includes(u.reason))fail('CAD_SCHEMA',p+'/reason');
+  list(u.candidates,p+'/candidates',128).forEach((x,k)=>{if(typeof x!=='string'||!x||x.length>300)fail('CAD_SCHEMA',`${p}/candidates/${k}`);});
+ });
+}
+
+/** Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5). */
+function checkPhysics(doc){
+ list(doc.materials,'/materials',128).forEach((m,i)=>{
+  const q='/materials/'+i;shape(m,q,['id','name','thermal_conductivity']);text(m.id,q+'/id');
+  if(!materialName(m.name))fail('CAD_SCHEMA',q+'/name','A material name is 1 to 80 characters, not only spaces.');
+  number(m.thermal_conductivity,q+'/thermal_conductivity');
+ });
+ list(doc.bodies,'/bodies',128).forEach((b,i)=>{
+  const q='/bodies/'+i;shape(b,q,['body'],BODY_FIELDS);text(b.body,q+'/body');
+  if(Object.hasOwn(b,'material'))text(b.material,q+'/material');
+  for(const key of ['heat_source_density','mesh_size'])if(Object.hasOwn(b,key))number(b[key],q+'/'+key);
+ });
+ list(doc.interfaces,'/interfaces',128).forEach((x,i)=>{
+  const q='/interfaces/'+i;shape(x,q,['bodies','state']);pair(x.bodies,q+'/bodies');
+  if(x.state!=='separated')fail('CAD_SCHEMA',q+'/state','An interface entry records a separated pair.');
+ });
+}
+
 /**
- * Check a document of the current version (contract sections 1-6 and 11), or of version 4 with
- * `grammar` 4; throws a CadDocumentError with a code and a JSON pointer.
+ * Check a document of the current version (contract sections 1-7 and 10), or of version 4 or 5 with
+ * `grammar` 4 or 5; throws a CadDocumentError with a code and a JSON pointer.
  */
 export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(doc.version!==grammar)fail('CAD_VERSION','/version');
- shape(doc,'',['format','version','name','unit','next_id','workplanes','commands','conditions']);
+ const v6=grammar>=6;
+ shape(doc,'',v6?TOP6:TOP4);
  if(typeof doc.name!=='string'||!doc.name||doc.name.length>256)fail('CAD_SCHEMA','/name');
  if(!Object.hasOwn(CAD_UNITS,doc.unit))fail('CAD_UNIT','/unit');
  if(!Number.isSafeInteger(doc.next_id)||doc.next_id<1)fail('CAD_SCHEMA','/next_id');
  const scale=CAD_UNITS[doc.unit];
  list(doc.workplanes,'/workplanes',32).forEach((w,i)=>checkPlane(w,'/workplanes/'+i,scale,grammar));
  checkCommands(doc.commands,grammar);
- list(doc.conditions,'/conditions',130).forEach((c,i)=>{
-  const q='/conditions/'+i;
-  shape(c,q,['id','kind','kelvin','faces','unresolved']);text(c.id,q+'/id');
-  if(c.kind!=='fixed_temperature')fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
-  number(c.kelvin,q+'/kelvin');
-  list(c.faces,q+'/faces',128).forEach((f,j)=>{if(typeof f!=='string'||!f||f.length>300)fail('CAD_SCHEMA',`${q}/faces/${j}`);});
-  if(new Set(c.faces).size!==c.faces.length)fail('CAD_SCHEMA',q+'/faces','A condition lists the same face twice.');
-  list(c.unresolved,q+'/unresolved',128).forEach((u,j)=>{
-   const p=`${q}/unresolved/${j}`;shape(u,p,['face','reason','candidates']);
-   if(typeof u.face!=='string'||!u.face||u.face.length>300)fail('CAD_SCHEMA',p+'/face');
-   if(!REASONS.includes(u.reason))fail('CAD_SCHEMA',p+'/reason');
-   list(u.candidates,p+'/candidates',128).forEach((x,k)=>{if(typeof x!=='string'||!x||x.length>300)fail('CAD_SCHEMA',`${p}/candidates/${k}`);});
-  });
- });
+ if(v6)checkPhysics(doc);
+ list(doc.conditions,'/conditions',130).forEach((c,i)=>checkCondition(c,'/conditions/'+i,grammar));
  // identifiers: syntax, one namespace, no dangling reference
  const seen=new Map();
  for(const [id,path] of entityIds(doc)){
@@ -283,16 +342,60 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
   if(seen.has(id))fail('CAD_ID_DUPLICATE',path,`The CAD ID ${JSON.stringify(id)} is used twice.`);
   seen.set(id,path);
  }
- checkFeatures(doc,scale,grammar);
- const owner=new Map();
+ const consumed=checkFeatures(doc,scale,grammar);
+ if(v6)checkBodies(doc,scale,consumed);
+ checkConditions(doc,scale);
+ return doc;
+}
+
+/** The body references of the version 6 lists (sections 4-5), in document order. */
+function checkBodies(doc,scale,consumed){
+ const made=definitions(doc).bodies,materials=new Set(doc.materials.map(m=>m.id));
+ doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
+  fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');});
+ // steps 1 and 2: made by a new feature, and not consumed by a boolean
+ const live=(body,q,field)=>{
+  if(!made.has(body))fail('CAD_ID_UNKNOWN',q+field,`No feature makes the body ${JSON.stringify(body)}.`);
+  if(consumed.has(body))fail('CAD_FEATURE_ORDER',q,`The body ${body} was consumed by ${consumed.get(body)}.`,{body,consumed_by:consumed.get(body)});
+ };
+ const entries=new Set();
+ doc.bodies.forEach((b,i)=>{
+  const q='/bodies/'+i;
+  live(b.body,q,'/body');
+  if(entries.has(b.body))fail('CAD_SCHEMA',q,`The body ${b.body} has two entries.`);
+  if(!BODY_FIELDS.some(k=>Object.hasOwn(b,k)))fail('CAD_SCHEMA',q,'A body entry sets a material, a heat source density or a mesh size.');
+  entries.add(b.body);
+  if(Object.hasOwn(b,'material')&&!materials.has(b.material))fail('CAD_ID_UNKNOWN',q+'/material',`The material ${JSON.stringify(b.material)} does not exist.`);
+  if(Object.hasOwn(b,'heat_source_density')&&!inBounds('heat_source_density',b.heat_source_density))
+   fail('CAD_RANGE',q+'/heat_source_density','A heat source density must be between 0 and 10^12 W/m³.');
+  if(Object.hasOwn(b,'mesh_size'))length(b.mesh_size,scale,q+'/mesh_size');
+ });
+ const pairs=new Set();
+ doc.interfaces.forEach((x,i)=>{
+  const q='/interfaces/'+i;
+  x.bodies.forEach((body,k)=>live(body,q,`/bodies/${k}`));
+  const key=[...x.bodies].sort().join('|');
+  if(x.bodies[0]===x.bodies[1]||pairs.has(key))fail('CAD_SCHEMA',q,'An interface names two different bodies, and a pair once.');
+  pairs.add(key);
+ });
+}
+
+/** Condition values and overlap per category (version 6 sections 3 and 6), in document order. */
+function checkConditions(doc,scale){
+ const owner={thermal:new Map(),mesh_size:new Map()};
  doc.conditions.forEach((c,i)=>{
-  if(!(c.kelvin>=1&&c.kelvin<=2000))fail('CAD_RANGE',`/conditions/${i}/kelvin`,'Fixed temperature must be between 1 and 2000 K');
+  const q='/conditions/'+i;
+  for(const key of CAD_CONDITION_FIELDS[c.kind]){
+   if(key==='size')length(c.size,scale,q+'/size');
+   else if(!inBounds(key,c[key]))fail('CAD_RANGE',`${q}/${key}`,key==='kelvin'?'Fixed temperature must be between 1 and 2000 K':key==='ambient_kelvin'?'Ambient temperature must be between 1 and 2000 K':`The value of ${key} is outside its bounds.`);
+  }
+  const seen=owner[conditionCategory(c.kind)];
   c.faces.forEach((f,j)=>{
-   if(owner.has(f))fail('CAD_CONDITION_OVERLAP',`/conditions/${i}/faces/${j}`);
-   owner.set(f,c.id);
+   if(seen.has(f)){const first=seen.get(f);fail('CAD_CONDITION_OVERLAP',`${q}/faces/${j}`,
+    `Face ${f} is already in condition ${first.id}.`,{face:f,condition:first.id,kind:first.kind});}
+   seen.set(f,c);
   });
  });
- return doc;
 }
 function length(value,scale,path){
  const mm=value*scale;
@@ -315,9 +418,10 @@ function definitions(doc){
  return {sketches,features,bodies,lines};
 }
 
-/** The references between commands, and the sketch contents (contract sections 4-6). */
+/** The references between commands, and the sketch contents (version 5 sections 4-6). Returns the
+ * consumed bodies, each with the boolean that consumed it. */
 function checkFeatures(doc,scale,grammar){
- const v5=grammar===5,defs=definitions(doc),planes=new Map(doc.workplanes.map(w=>[w.id,w]));
+ const v5=grammar>=5,defs=definitions(doc),planes=new Map(doc.workplanes.map(w=>[w.id,w]));
  const used=new Set(),consumed=new Map();
  // a name defined by a later command is out of order; a name defined nowhere is unknown
  const earlier=(table,id,i,path,field)=>{
@@ -359,6 +463,7 @@ function checkFeatures(doc,scale,grammar){
    for(const t of c.tools)consumed.set(t,c.id);
   }else if(c.op==='split_side')earlier(defs.lines,c.line,i,path,'/line');
  });
+ return consumed;
 }
 
 /** A sketch refers only to its own entities; values within their bounds. */
@@ -391,12 +496,12 @@ function checkSketch(c,path,scale){
  });
 }
 
-/** A CAD document of any supported version as a validated version 5 copy. */
+/** A CAD document of any supported version as a validated version 6 copy. */
 export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }
