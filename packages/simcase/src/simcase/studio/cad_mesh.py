@@ -18,7 +18,7 @@ import numpy as np
 from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
 from . import cad_replay, mesh3d_jobs
 
-ADAPTER_VERSION = 3
+ADAPTER_VERSION = 4
 REL_TOL = 1e-6
 _cache = OrderedDict()
 _lock = threading.Lock()

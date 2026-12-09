@@ -49,8 +49,10 @@ def test_native_concave_extrusion_and_geometry_cache(monkeypatch):
     assert result["ok"], result
     assert not result["reused"]
     # adapter 3: meshes in the worker's millimetres and checks orientation exactly, slivers and the
-    # mesher's failures, so no mesh of adapter 2 is reused under the new checks
-    assert result["versions"]["adapter"] == 3
+    # mesher's failures, so no mesh of adapter 2 is reused under the new checks; adapter 4: meshloom
+    # drops a facet point next to a vertex of its cavity (NEAR_POINT), which changes some meshes
+    # under an unchanged meshloom version, so no mesh of adapter 3 is reused
+    assert result["versions"]["adapter"] == 4
     stats = result["stats"]
     assert stats["min_signed_volume_mm3"] > 0
     assert stats["volume_mm3"] == pytest.approx(44*4)
