@@ -390,3 +390,49 @@ def saturated_toroid_reference(current, mu_i, b_s, a=0.2, b=0.5, c=0.6, t=0.1, h
     linear = lin_L * current ** 2
     return {"flux_linkage": (linear + dHB) / current, "energy": 0.5 * linear + dW,
             "coenergy": 0.5 * linear + dWs, "core_mean_flux_density": meanB}
+
+
+def coax_iron_mesh(clmax, kind, a=0.1, b=0.3, c=0.4, sleeve=(0.15, 0.25), block=((0.2, 0.0), 0.06)):
+    """M2: the T2 coax, one layer of height clmax, with iron in the gap: kind 'sleeve' (an annulus
+    sleeve[0] < r < sleeve[1]) or 'block' (a square of side block[1] centred at block[0]).
+    Regions inner, gap, outer, iron; faces z0, z1, side (r = c)."""
+    if kind == "sleeve":
+        iron = f"Disk(4) = {{0,0,0,{sleeve[0]}}}; Disk(5) = {{0,0,0,{sleeve[1]}}};"
+        tags = "1,2,3,4,5"
+    else:
+        (x0, y0), s = block
+        iron = f"Rectangle(4) = {{{x0 - s / 2},{y0 - s / 2},0,{s},{s}}};"
+        tags = "1,2,3,4"
+    geo = f"""SetFactory("OpenCASCADE");
+Disk(1) = {{0,0,0,{a}}}; Disk(2) = {{0,0,0,{b}}}; Disk(3) = {{0,0,0,{c}}}; {iron}
+s() = BooleanFragments{{ Surface{{{tags}}}; Delete; }}{{}};
+Extrude{{0,0,{clmax}}}{{ Surface{{s()}}; Layers{{1}}; }}
+Physical Volume("all") = Volume{{:}};
+"""
+    raw = run_geo(geo, clmax)
+    p = raw.nodes
+    cen = p[raw.tets].mean(axis=1)
+    r = np.hypot(cen[:, 0], cen[:, 1])
+    regions = np.where(r < a, 0, np.where(r < b, 1, 2))
+    if kind == "sleeve":
+        is_iron = (r > sleeve[0]) & (r < sleeve[1])
+    else:
+        (x0, y0), s = block
+        is_iron = (np.abs(cen[:, 0] - x0) < s / 2) & (np.abs(cen[:, 1] - y0) < s / 2)
+    regions[is_iron] = 3
+    faces = outward_faces(p, raw.tets)
+    zc = p[faces][:, :, 2].mean(axis=1)
+    eps = 1e-9 * clmax
+    tags = {"z0": faces[zc < eps], "z1": faces[zc > clmax - eps],
+            "side": faces[(zc >= eps) & (zc <= clmax - eps)]}
+    return Mesh3D(p, raw.tets, regions=regions, region_names=["inner", "gap", "outer", "iron"], tagged_faces=tags)
+
+
+def coax_sleeve_reference(current, mu_i, b_s, a=0.1, b=0.3, c=0.4, sleeve=(0.15, 0.25)):
+    """Exact Lambda' (Wb/m) of the coax with a Froehlich sleeve: H = I/(2 pi r) in the gap whatever the
+    material; the linear part is the T2 bracket, the sleeve adds (1/I) int (H B(H) - mu0 H^2) 2 pi r dr."""
+    from scipy.integrate import quad
+    H = lambda r: current / (2 * np.pi * r)
+    extra = quad(lambda r: (H(r) * frohlich_flux_density(H(r), mu_i, b_s) - mu_0 * H(r) ** 2) * 2 * np.pi * r,
+                 sleeve[0], sleeve[1], epsabs=0.0, epsrel=1e-13, limit=200)[0]
+    return mu_0 / (2 * np.pi) * coax_bracket(a, b, c) * current + extra / current
