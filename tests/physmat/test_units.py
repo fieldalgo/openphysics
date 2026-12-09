@@ -1336,6 +1336,11 @@ VIEW_FACTOR_OUTPUT_ONLY = {"view_factor": "1"}
 ACOUSTICS_PML_MENUS = {"pml_absorption_rate": ("1/s",)}
 
 
+# The registry addition of galerkin.buckling3d: the prestress supports (input) and the load factor and mode (outputs).
+GALERKIN_BUCKLING_MENUS = {"prestress_displacement": ("pm", "nm", "um", "mm", "m", "in", "mil")}
+GALERKIN_BUCKLING_OUTPUT_ONLY = {"load_factor": "1", "buckling_displacement": "1"}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
@@ -1346,14 +1351,15 @@ def test_r11_every_menu_equals_the_design_table():
               PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY, FRACTURE_MENUS,
               FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY,
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
-              GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS)
+              GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
+              GALERKIN_BUCKLING_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
-                       **NATURAL_CONVECTION_MENUS}.items():
+                       **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1364,7 +1370,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
                        **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY,
-                       **GALERKIN_PIEZO_OUTPUT_ONLY}.items():
+                       **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1674,7 +1680,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin enclosure radiation adds enclosure_radiative_heat_rate_per_depth (output only, with its
     # outward name): 364 and 506 until then.
     # simcase thermal natural convection adds natural_convection_exponent: 365 and 508 until then.
-    assert len(units._ENTRIES) == 366 and len(names) == 509
+    # galerkin.buckling3d adds the input prestress_displacement and the outputs load_factor and
+    # buckling_displacement: 366 and 509 until then.
+    assert len(units._ENTRIES) == 369 and len(names) == 512
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
