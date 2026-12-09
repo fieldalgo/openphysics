@@ -70,7 +70,7 @@ def _duffy_bary(vertex, s, t):
 def _basis_at(lam):
     """(..., 6) P2 basis at barycentrics (..., 3)."""
     vertex = lam*(2*lam - 1)
-    edge = np.stack([4*lam[..., i]*lam[..., j] for i, j in p2._LOCAL_EDGES], axis=-1)
+    edge = np.stack([4*lam[..., i]*lam[..., j] for i, j in p2.LOCAL_EDGES], axis=-1)
     return np.concatenate([vertex, edge], axis=-1)
 
 
@@ -97,7 +97,7 @@ def inverse_radius_mass(nodes, triangles):
     on = r == 0
     count = on.sum(axis=1)
     out = np.zeros((len(triangles), 6, 6))
-    dof_on_axis = np.concatenate([on, np.stack([on[:, i] & on[:, j] for i, j in p2._LOCAL_EDGES], axis=1)], axis=1)
+    dof_on_axis = np.concatenate([on, np.stack([on[:, i] & on[:, j] for i, j in p2.LOCAL_EDGES], axis=1)], axis=1)
 
     # an edge on the axis: phi_i = lambda_k g_i with lambda_k = r/r_k, a polynomial integrand
     two = np.flatnonzero(count == 2)
@@ -160,9 +160,9 @@ def inverse_radius_mass(nodes, triangles):
 
 def _radial_cross(mesh):
     """(T, 6, 6) ``int (dphi_i/dr phi_j + phi_i dphi_j/dr) dr dz`` of straight triangles (degree 3, exact)."""
-    grad, area, bary, weights, _ = p2._geometry(mesh)
-    g = p2._basis_gradients(grad, bary)[..., 0]                                  # (T, Q, 6) d/dr
-    phi = p2._basis(bary)                                                        # (Q, 6)
+    grad, area, bary, weights, _ = p2.affine_geometry(mesh)
+    g = p2.basis_gradients(grad, bary)[..., 0]                                  # (T, Q, 6) d/dr
+    phi = p2.basis(bary)                                                        # (Q, 6)
     w = weights[None, :]*area[:, None]
     half = np.einsum("tq,tqi,qj->tij", w, g, phi)
     return half + np.transpose(half, (0, 2, 1))
@@ -195,8 +195,8 @@ def element_matrices(mesh, space, nu, axisymmetric):
         if np.any(curved & (np.asarray(mesh.nodes)[np.asarray(mesh.triangles), 0].min(axis=1) == 0)):
             raise ValueError("a curved (isoparametric) axisymmetric triangle may not touch the axis r = 0")
     bary, weights = _fine_rule()
-    points, grad, det = p2._iso(space.geometry, bary)
-    phi = p2._basis(bary)
+    points, grad, det = p2.iso_geometry(space.geometry, bary)
+    phi = p2.basis(bary)
     rq = points[..., 0]
     w = weights[None, :]*det/2
     straight = np.asarray(mesh.nodes)[np.asarray(mesh.triangles), 0].min(axis=1) == 0
@@ -218,18 +218,18 @@ def element_load(mesh, space, density, axisymmetric, callback=None):
     if callback is None:
         return np.asarray(density)[:, None]*p2.load_of(mesh, space, axisymmetric)
     if space.geometry is None:
-        _, area, bary, weights, points = p2._geometry(mesh)
+        _, area, bary, weights, points = p2.affine_geometry(mesh)
         w = weights[None, :]*area[:, None]
     else:
         bary, weights = _fine_rule()
-        points, _, det = p2._iso(space.geometry, bary)
+        points, _, det = p2.iso_geometry(space.geometry, bary)
         w = weights[None, :]*det/2
     from .core.checks import real_array
     J = real_array(callback(points[..., 0], points[..., 1]), "current_density callback")
     J = np.broadcast_to(J, points.shape[:-1])
     if axisymmetric:
         w = w*2*np.pi*points[..., 0]
-    return np.einsum("tq,tq,qi->ti", w, J, p2._basis(bary)) + np.asarray(density)[:, None]*p2.load_of(
+    return np.einsum("tq,tq,qi->ti", w, J, p2.basis(bary)) + np.asarray(density)[:, None]*p2.load_of(
         mesh, space, axisymmetric)
 
 
@@ -239,7 +239,7 @@ def centroid_fields(mesh, space, values, axisymmetric):
     if not axisymmetric:
         return np.stack([g[:, 1], -g[:, 0]], axis=1)
     centre = np.full((1, 3), 1/3)
-    phi = p2._basis(centre)[0]
+    phi = p2.basis(centre)[0]
     value = np.asarray(values)[space.cells]@phi
     if space.geometry is None:
         rc = np.asarray(mesh.nodes)[np.asarray(mesh.triangles), 0].mean(axis=1)

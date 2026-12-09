@@ -66,6 +66,34 @@ def face_edge_ids(space, faces):
     return np.unique(edge_ids(space, pairs))
 
 
+def wall_mass(space, faces):
+    """Exact tangential Whitney mass int_wall W_e . W_f dS over the given triangles.
+
+    The tangential trace of a tetrahedral Whitney function is the triangle's
+    Whitney function, with int lambda_a lambda_b dA = A (1 + delta_ab) / 12.
+    """
+    points = space.mesh.nodes[faces]
+    first, second = points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]
+    surface = np.linalg.pinv(np.stack([first, second], axis=2))     # (F, 2, 3)
+    grads = np.stack([-surface[:, 0] - surface[:, 1], surface[:, 0], surface[:, 1]], axis=1)
+    area = 0.5 * np.linalg.norm(np.cross(first, second), axis=1)
+    g = np.einsum("fad,fbd->fab", grads, grads)
+    d = np.eye(3)
+    i = np.array([e[0] for e in _FACE_EDGES])[:, None]
+    j = np.array([e[1] for e in _FACE_EDGES])[:, None]
+    k, l = i.T, j.T
+    local = ((1 + d[i, k]) * g[:, j, l] - (1 + d[i, l]) * g[:, j, k]
+             - (1 + d[j, k]) * g[:, i, l] + (1 + d[j, l]) * g[:, i, k])
+    local *= (area / 12.0)[:, None, None]
+    low, high = faces[:, i.ravel()], faces[:, j.ravel()]
+    signs = np.where(low < high, 1.0, -1.0)
+    local *= signs[:, :, None] * signs[:, None, :]
+    ids = edge_ids(space, np.stack([low.ravel(), high.ravel()], axis=1)).reshape(-1, 3)
+    return sp.coo_matrix((local.ravel(), (np.repeat(ids, 3, axis=1).ravel(),
+                                          np.tile(ids, (1, 3)).ravel())),
+                         shape=(space.num_edges,) * 2).tocsc()
+
+
 def gradient_potentials(mesh, constrained_faces):
     """Potential basis whose gradients span the curl-curl kernel on the free edges.
 

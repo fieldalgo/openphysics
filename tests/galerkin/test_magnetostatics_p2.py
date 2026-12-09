@@ -54,8 +54,8 @@ def p2_norms(mesh, space, A, exact, gradient, axisymmetric=False):
     p = mesh.nodes[mesh.triangles]
     d1, d2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
     det = np.abs(d1[:, 0]*d2[:, 1] - d1[:, 1]*d2[:, 0])
-    phi = p2._basis(_BARY)
-    G = p2._basis_gradients(p2._geometry(mesh)[0], _BARY)
+    phi = p2.basis(_BARY)
+    G = p2.basis_gradients(p2.affine_geometry(mesh)[0], _BARY)
     local = A[space.cells]
     l2 = h1 = 0.0
     for q, w in enumerate(_WEIGHTS):
@@ -206,7 +206,7 @@ def test_p2_inverse_radius_block_matches_nested_quadrature():
         block = mp2.inverse_radius_mass(p, np.array([[0, 1, 2]]))[0]
         det = abs((p[1, 0] - p[0, 0])*(p[2, 1] - p[0, 1]) - (p[2, 0] - p[0, 0])*(p[1, 1] - p[0, 1]))
         on = p[:, 0] == 0
-        axis = np.concatenate([on, [on[i] & on[j] for i, j in p2._LOCAL_EDGES]])
+        axis = np.concatenate([on, [on[i] & on[j] for i, j in p2.LOCAL_EDGES]])
         v = int(np.argmin(p[:, 0]))
         for i in range(6):
             for j in range(i, 6):
