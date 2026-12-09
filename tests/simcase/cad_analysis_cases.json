@@ -4629,7 +4629,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[B3]",
    "title": "Separated interface with both bodies anchored: no heat crosses it",
    "start": "stacked_bond",
    "steps": [
@@ -4753,7 +4754,8 @@
     3,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[B4]",
    "title": "Separated interface with one body unanchored is refused by name; bonding it solves",
    "start": "stacked_bond",
    "steps": [
@@ -5556,7 +5558,8 @@
     4,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[C7]",
    "title": "Two fixed temperatures that meet at an edge do not solve, but mesh",
    "start": "plate",
    "steps": [
@@ -5800,7 +5803,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[N3]",
    "title": "Every heat run of this corpus conserves heat",
    "steps": [
     {
