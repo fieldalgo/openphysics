@@ -448,28 +448,64 @@ def region_faces(mesh, region, tag):
 
 # ----------------------------------------------------------------------------- magnets and force
 
-def magnet_spheres_mesh(centres, radius, lo, hi, s=1.0):
-    """Spheres (regions sphere0, sphere1, ...) in the box [lo, hi], each with a Ball size field
-    h_in = radius/5 s, h_out = radius/2 s, Thickness radius/2 (the registered P-series rule);
-    one face tag per box side x0..z1."""
-    h_in, h_out = radius / 5 * s, radius / 2 * s
-    spheres = "".join(f"Sphere({k + 2}) = {{{c[0]},{c[1]},{c[2]},{radius}}}; " for k, c in enumerate(centres))
+def _num(x):
+    """The registered number format of the magnet-force meshes: repr(round(x, 12))."""
+    return repr(round(float(x), 12))
+
+
+def magnet_spheres_geo(centres, radius, lo, hi, s=1.0):
+    """(.geo text, clmax) of the registered magnet-force mesh rule: Ball fields h_in = radius/5 s,
+    h_out = radius/2 s, Thickness radius/2, numbers as repr(round(x, 12)), -clmax = h_out. A single
+    sphere at the origin uses the registered P1 form (one Ball field, no centre, no Min field)."""
+    f = _num
+    h_in, h_out = f(radius / 5 * s), f(radius / 2 * s)
+    box = ",".join(f(v) for v in (*lo, *(h - l for h, l in zip(hi, lo))))
+    head = f'SetFactory("OpenCASCADE");\nBox(1) = {{{box}}}; '
+    if len(centres) == 1 and all(c == 0 for c in centres[0]):
+        return (head + f"Sphere(2) = {{0,0,0,{f(radius)}}};\n"
+                "v() = BooleanFragments{ Volume{1}; Delete; }{ Volume{2}; Delete; };\n"
+                'Physical Volume("all") = Volume{:};\n'
+                f"Field[1] = Ball; Field[1].Radius = {f(radius)}; Field[1].Thickness = {f(0.5 * radius)};\n"
+                f"Field[1].VIn = {h_in}; Field[1].VOut = {h_out};\n"
+                "Background Field = 1;\n"
+                "Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;\n"), h_out
+    spheres = "".join(f"Sphere({k + 2}) = {{{f(c[0])},{f(c[1])},{f(c[2])},{f(radius)}}}; " for k, c in enumerate(centres))
     tags = ",".join(str(k + 2) for k in range(len(centres)))
-    fields = "".join(f"Field[{k + 1}] = Ball; Field[{k + 1}].Radius = {radius}; Field[{k + 1}].Thickness = {0.5 * radius};\n"
-                     f"Field[{k + 1}].XCenter = {c[0]}; Field[{k + 1}].YCenter = {c[1]}; Field[{k + 1}].ZCenter = {c[2]};\n"
+    fields = "".join(f"Field[{k + 1}] = Ball; Field[{k + 1}].Radius = {f(radius)}; Field[{k + 1}].Thickness = {f(0.5 * radius)};\n"
+                     f"Field[{k + 1}].XCenter = {f(c[0])}; Field[{k + 1}].YCenter = {f(c[1])}; Field[{k + 1}].ZCenter = {f(c[2])};\n"
                      f"Field[{k + 1}].VIn = {h_in}; Field[{k + 1}].VOut = {h_out};\n" for k, c in enumerate(centres))
     n = len(centres)
-    geo = f"""SetFactory("OpenCASCADE");
-Box(1) = {{{lo[0]},{lo[1]},{lo[2]},{hi[0] - lo[0]},{hi[1] - lo[1]},{hi[2] - lo[2]}}}; {spheres}
-v() = BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{{tags}}}; Delete; }};
-Physical Volume("all") = Volume{{:}};
-{fields}Field[{n + 1}] = Min; Field[{n + 1}].FieldsList = {{{",".join(str(k + 1) for k in range(n))}}};
-Background Field = {n + 1};
-Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;
-"""
-    raw = run_geo(geo, h_out)
+    geo = (head + spheres + "\n"
+           f"v() = BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{{tags}}}; Delete; }};\n"
+           'Physical Volume("all") = Volume{:};\n'
+           + fields +
+           f"Field[{n + 1}] = Min; Field[{n + 1}].FieldsList = {{{','.join(str(k + 1) for k in range(n))}}};\n"
+           f"Background Field = {n + 1};\n"
+           "Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;\n")
+    return geo, h_out
+
+
+def run_geo_text(geo, clmax_text):
+    """Gmsh -3 -format msh41 -clmax <clmax_text> (the exact text) and galerkin.gmsh.read_msh."""
+    from galerkin.gmsh import read_msh
+    with tempfile.TemporaryDirectory() as d:
+        src, out = Path(d) / "m.geo", Path(d) / "m.msh"
+        src.write_text(geo)
+        proc = subprocess.run([*gmsh_command(), "-3", str(src), "-format", "msh41", "-o", str(out),
+                               "-v", "1", "-clmax", clmax_text], capture_output=True, text=True)
+        if proc.returncode:
+            raise RuntimeError(proc.stdout + proc.stderr)
+        return read_msh(out)
+
+
+def magnet_spheres_mesh(centres, radius, lo, hi, s=1.0):
+    """The mesh of magnet_spheres_geo: regions sphere0, sphere1, ... (tetrahedron centroid within
+    radius of the centre) and air; one face tag per box side x0..z1."""
+    geo, clmax = magnet_spheres_geo(centres, radius, lo, hi, s)
+    raw = run_geo_text(geo, clmax)
     p = raw.nodes
     cen = p[raw.tets].mean(axis=1)
+    n = len(centres)
     regions = np.full(raw.num_tets, n)
     for k, c in enumerate(centres):
         regions[np.linalg.norm(cen - np.asarray(c), axis=1) < radius] = k
