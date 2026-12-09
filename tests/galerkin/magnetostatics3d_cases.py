@@ -302,3 +302,22 @@ def wire_impedance_per_length(a, b, sigma, omega):
     from scipy.special import jv
     k = np.sqrt(-1j * omega * mu_0 * sigma)
     return k * jv(0, k * a) / (2 * np.pi * a * sigma * jv(1, k * a)) + 1j * omega * mu_0 * np.log(b / a) / (2 * np.pi)
+
+
+def conducting_sphere_mesh(radius, half, inside, outside):
+    """Sphere (region 'sphere') in the box [-half, half]^3 ('air'), size ``inside`` in the sphere and
+    ``outside`` beyond (a Ball field), one face tag 'box'."""
+    geo = f"""SetFactory("OpenCASCADE");
+Box(1) = {{-{half},-{half},-{half},{2 * half},{2 * half},{2 * half}}}; Sphere(2) = {{0,0,0,{radius}}};
+v() = BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{2}}; Delete; }};
+Physical Volume("all") = Volume{{:}};
+Field[1] = Ball; Field[1].Radius = {radius}; Field[1].Thickness = {0.5 * radius};
+Field[1].VIn = {inside}; Field[1].VOut = {outside};
+Background Field = 1;
+Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;
+"""
+    raw = run_geo(geo, outside)
+    p = raw.nodes
+    regions = (np.linalg.norm(p[raw.tets].mean(axis=1), axis=1) > radius).astype(int)
+    return Mesh3D(p, raw.tets, regions=regions, region_names=["sphere", "air"],
+                  tagged_faces={"box": outward_faces(p, raw.tets)})
