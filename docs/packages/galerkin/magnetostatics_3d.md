@@ -203,6 +203,16 @@ the mesh but not the body's B_r, which is not the motion the moment is the deriv
 0.6 m, exponent 3.00 in a/L (the dipole's). The registered judgements not met are asserted in
 `tests/galerkin/test_magnet_force3d_registered.py`, kept out of batches.
 
+Diagnosis after the verdicts (post hoc; the registered verdicts above do not change). Hypothesis:
+the faceted magnet volume V_h changes with the mesh, and the force goes as V1h V2h. Measured without a
+solve on the same meshes: V_h/V = 0.9856, 0.9907, 0.9942, 0.9964, smooth and monotone, and the region
+centroid is within 1.6e-5 m of the sphere centre. Dividing by the faceted dipole reference (moments
+B_r V_h/mu0 at the region centroids) takes the P4 error to ≤ 5.5e-4 (the P4 error is almost all
+volume), but leaves the P2 and P3 values non-monotone (P2 spread 9.5e-2 → 8.7e-2 at the 0.03 m shell).
+So volume and position do not explain the P2/P3 behaviour; its cause is not identified. At s = 1 the
+shell force equals the derivative of the discrete energy (virtual work above), so the variation is in
+the discrete energy, not in the force post-processing.
+
 ## Size limits
 
 SuperLU on the cotree block, peak resident memory of the whole process:
