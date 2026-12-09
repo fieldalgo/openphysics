@@ -122,9 +122,14 @@ SuperLU on the cotree block, peak resident memory of the whole process:
 |---|---|---|---|
 | Kuhn box 24³ (all walls), tree–cotree | 79,489 | 42 s | 2.3 GB (L+U 79.1 M nonzeros) |
 | the same with `K + 1e-6 M` on every free edge | 91,656 | 47 s | 3.4 GB (141.2 M) |
-| T1, n = 28 | 90,273 | 37 s | 1.75 GB |
-| T1, n = 42 | 308,953 | 678 s | 10.2 GB |
-| T5, scale 0.5 (graded) | 164,207 | 76 s (with meshing) | 2.5 GB |
+| T1, n = 28 | 90,273 | 40 s (with source and assembly) | 1.70 GB |
+| T1, n = 42 | 308,953 | 640 s (with source and assembly) | 10.1 GB |
+| T5, scale 0.5 (graded) | 164,207 | 75 s (with meshing and both DC sources) | 2.4 GB |
+
+The three T1/T5 rows were re-measured on 2026-12-07 with no other process on the 4 cores (one
+process each, in sequence). The first record (37 s and 1.75 GB, 678 s and 10.2 GB, 76 s and 2.5 GB)
+was taken while a second solve ran on the same cores; its times are not representative, though here
+they differ little. The two box rows were measured alone.
 
 Uniform meshes above about 3e5 unknowns do not fit a 16 GB machine comfortably. An AMS/AMG
 preconditioned iterative solve is out of scope.
