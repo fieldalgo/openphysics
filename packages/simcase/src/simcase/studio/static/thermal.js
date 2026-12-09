@@ -375,22 +375,57 @@
     const a=named(payload.arrays), scale=payload.display_length_in_m;
     const nodes=a.nodes.map(p=>p.map(x=>x/scale));
     if (nodes.some(p=>p.some(x=>!finite(x)))) fail('display coordinates overflow');
-    let values,unit;
+    let values,unit,markers=null;
     if (field==='temperature') { values=a.temperature.slice(); unit='K'; }
+    else if (Object.hasOwn(RATE_FIELDS,field)) {
+      if (!Array.isArray(payload.arrays[field])) fail('this result has no '+field);
+      values=payload.arrays[field].slice(); unit='W/m'; markers=boundaryNodes(a.triangles);
+    }
     else if (['qx','qy','magnitude'].includes(field)) {
       values=a.flux.map(q=>field==='qx'?q[0]:field==='qy'?q[1]:Math.hypot(q[0],q[1])); unit='W/m²';
     } else fail('unsupported steady field; no time/history selection');
     if (values.some(v=>!finite(v))) fail('derived field magnitude overflow');
     let min=Infinity,max=-Infinity,xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
-    for (const v of values) { min=Math.min(min,v);max=Math.max(max,v); }
+    for (const v of markers ? markers.map(n=>values[n]) : values) { min=Math.min(min,v);max=Math.max(max,v); }
     for (const [x,y] of nodes) { xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y); }
     if (![max-min,xmax-xmin,ymax-ymin].every(finite)||xmax<=xmin||ymax<=ymin)
       fail('display range overflow or degeneracy');
     const model={nodes,triangles:a.triangles,values,min,max,unit,field,
       nodal:field==='temperature',domain:{xmin,xmax,ymin,ymax},lengthLabel:payload.lengthLabel,
       flux:a.flux};
+    if (markers) model.markers=markers;   // a rate field: drawn on these nodes only
     if (payload.regions) model.regions=payload.regions;   // rectangle models keep their exact keys
     return model;
+  }
+  // The radiation and natural convection rates are each node's share of the boundary heat rate (W/m, out of
+  // the body): drawn as markers on the boundary nodes only, never interpolated into the body.
+  const RATE_FIELDS = {
+    outward_radiative_heat_rate_per_depth:'Outward radiative heat rate (W/m, boundary nodes)',
+    outward_natural_convective_heat_rate_per_depth:'Outward natural convective heat rate (W/m, boundary nodes)'};
+  // The rate fields a payload holds, in RATE_FIELDS order: [key, label].
+  function rateFields(payload) {
+    const a=payload?.arrays||{};
+    return Object.entries(RATE_FIELDS).filter(([k])=>Array.isArray(a[k]));
+  }
+  // The nodes of the edges that belong to exactly one triangle, ascending.
+  function boundaryNodes(triangles) {
+    const count=new Map();
+    for (const t of triangles) for (let j=0;j<3;j++) {
+      const a=t[j],b=t[(j+1)%3],key=a<b?a+','+b:b+','+a;
+      count.set(key,(count.get(key)||0)+1);
+    }
+    const nodes=new Set();
+    for (const [key,n] of count) if (n===1) for (const v of key.split(',')) nodes.add(Number(v));
+    return [...nodes].sort((x,y)=>x-y);
+  }
+  // The boundary node nearest the canvas pixel (px, py) within radius pixels, or null.
+  function nearestMarker(model,T,px,py,radius=8) {
+    let best=null,dist=radius*radius;
+    for (const n of model.markers) {
+      const dx=T.X(model.nodes[n][0])-px,dy=T.Y(model.nodes[n][1])-py,d=dx*dx+dy*dy;
+      if (d<=dist) { dist=d; best=n; }
+    }
+    return best;
   }
   function barycentric(p,a,b,c) {
     const det=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
@@ -434,7 +469,7 @@
     const rect=canvas.getBoundingClientRect(),W=Math.round(rect.width),H=Math.round(rect.height);
     if (!integer(W)||!integer(H)||W*H>4000000) fail('canvas pixel budget exceeded');
     const T=transform(model,W,H),ctx=canvas.getContext('2d'),image=ctx.createImageData(W,H);
-    if (!meshOnly) {
+    if (!meshOnly && !model.markers) {
       for (let i=0;i<model.triangles.length;i++) {
         const tri=model.triangles[i],pts=tri.map(n=>model.nodes[n]);
         const px=pts.map(p=>[T.X(p[0]),T.Y(p[1])]);
@@ -450,7 +485,7 @@
       }
     }
     let maxQ=0;
-    if(!meshOnly&&arrows&&!model.nodal)for(const q of model.flux)maxQ=Math.max(maxQ,Math.hypot(...q));
+    if(!meshOnly&&arrows&&!model.nodal&&!model.markers)for(const q of model.flux)maxQ=Math.max(maxQ,Math.hypot(...q));
     if(!finite(maxQ))fail('arrow magnitude overflow');
     if (!current()) return false; // Deferred views must not commit stale pixels or labels.
     canvas.width=W;canvas.height=H;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
@@ -466,7 +501,7 @@
       ctx.globalAlpha=1;
     }
     ctx.strokeStyle='rgba(40,45,60,.45)';ctx.lineWidth=.6;
-    if (meshOnly) for (const tri of model.triangles) {
+    if (meshOnly || model.markers) for (const tri of model.triangles) {
       ctx.beginPath();tri.forEach((n,j)=>j?ctx.lineTo(T.X(model.nodes[n][0]),T.Y(model.nodes[n][1])):ctx.moveTo(T.X(model.nodes[n][0]),T.Y(model.nodes[n][1])));
       ctx.closePath();ctx.stroke();
     }
@@ -477,7 +512,14 @@
         ctx.lineTo(T.X(model.nodes[b][0]),T.Y(model.nodes[b][1]));ctx.stroke();
       }
     }
-    if (!meshOnly&&arrows&&!model.nodal&&maxQ>0) {
+    if (!meshOnly && model.markers) {
+      ctx.strokeStyle='#17212b';ctx.lineWidth=.8;
+      for (const n of model.markers) {
+        ctx.fillStyle='rgb('+color(model.values[n],model.min,model.max).join(',')+')';
+        ctx.beginPath();ctx.arc(T.X(model.nodes[n][0]),T.Y(model.nodes[n][1]),4,0,2*Math.PI);ctx.fill();ctx.stroke();
+      }
+    }
+    if (!meshOnly&&arrows&&!model.nodal&&!model.markers&&maxQ>0) {
       ctx.strokeStyle='#17212b';ctx.lineWidth=1;
       const stride=Math.max(1,Math.ceil(model.triangles.length/180));
       for(let i=0;i<model.triangles.length;i+=stride) {
@@ -498,7 +540,8 @@
     if (!meshOnly) {
       for(let i=0;i<100;i++){ctx.fillStyle='rgb('+color(model.min+(model.max-model.min)*(i/99),model.min,model.max).join(',')+')';ctx.fillRect(12+i*1.5,27,2,10);}
       ctx.fillStyle='#17212b';ctx.fillText(model.max===model.min?'constant field':label(model.min)+' … '+label(model.max)+' '+model.unit,12,51);
-      if(!model.nodal)ctx.fillText('Cell flux; arrows max 22 px (view only), global +y upward',12,H-31);
+      if(model.markers)ctx.fillText('Boundary nodes only; each node\'s share of the boundary heat rate, not interpolated',12,H-31);
+      else if(!model.nodal)ctx.fillText('Cell flux; arrows max 22 px (view only), global +y upward',12,H-31);
     }
     return true;
   }
@@ -573,5 +616,5 @@
   }
   return {TYPE,PAIRS,BASE,ADDED,LAYOUT,domainUnit,named,soleType,capability,validatePayload,Ownership,
     strictParse,viewModel,barycentric,sample,transform,color,draw,createController,
-    REGION,REGION_V3,REGIONS,PALETTE,hasRegionGeometry,regionCapability,validateRegionPayload,regionTable,regionEdges,locate};
+    REGION,REGION_V3,REGIONS,PALETTE,hasRegionGeometry,RATE_FIELDS,rateFields,boundaryNodes,nearestMarker,regionCapability,validateRegionPayload,regionTable,regionEdges,locate};
 });

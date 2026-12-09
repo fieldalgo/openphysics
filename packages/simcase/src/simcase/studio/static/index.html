@@ -224,11 +224,24 @@ const thermalController = typeof ThermalStudio === 'undefined' ? null : ThermalS
   onResult: result => {
     $('ptSel').innerHTML = $('modeSel').innerHTML = '';
     $('componentLabel').hidden = true; $('thermalControls').hidden = false;
+    setRateFieldOptions(ThermalStudio.rateFields(result));
     renderThermalSummary(result);
     showTab('results'); drawThermalViews();
   }
 });
 
+// The steady rate fields of the current result as options after the four fixed ones; none for any other
+// result. A selection that is no longer offered falls back to temperature.
+function setRateFieldOptions(fields) {
+  const select=$('thermalField');
+  const old=typeof select.querySelectorAll==='function'?[...select.querySelectorAll('option[data-rate]')]:[];
+  if (!fields.length && !old.length) return;   // a result without the rates leaves the menu as it is
+  for (const o of old) o.remove();
+  for (const [key,label] of fields) {
+    const o=document.createElement('option');o.value=key;o.textContent=label;o.dataset.rate='';select.appendChild(o);
+  }
+  if (![...select.options].some(o=>o.value===select.value)) select.value='temperature';
+}
 function isTransientDoc(data=doc) { return Object.values(data?.physics||{}).some(p=>p?.type==='thermal.transient2d'); }
 function transientSupported() { return !!transientController?.supports(doc); }
 let transientDisplayed=null,transientViewError=null;
@@ -270,7 +283,7 @@ const transientController=typeof TransientThermalStudio==='undefined'?null:Trans
     $('transientTime').innerHTML=man.times.map((t,i)=>'<option value="'+i+'">index '+i+'; t = '+esc(t)+' s</option>').join('');
     $('transientTime').value=man.default_frame_index;
     $('transientPageStart').value=Math.floor(man.default_frame_index/16)*16;
-    $('thermalControls').hidden=false;$('thermalField').value='temperature';
+    $('thermalControls').hidden=false;setRateFieldOptions([]);$('thermalField').value='temperature';
     $('componentLabel').hidden=true;$('ptSel').innerHTML=$('modeSel').innerHTML='';
     renderTransientSummary(man);showTab('results');
   },
@@ -398,6 +411,12 @@ function drawThermalViews() {
         const rect=fieldCanvas.getBoundingClientRect();
         if(rect.width<=0||rect.height<=0)return;
         const T=ThermalStudio.transform(model,rect.width,rect.height);
+        if(model.markers){
+          const n=ThermalStudio.nearestMarker(model,T,event.clientX-rect.left,event.clientY-rect.top);
+          $('resInfo').textContent=n===null?model.field+' ['+model.unit+']: no boundary node within 8 px'
+            :model.field+' = '+model.values[n]+' '+model.unit+' (boundary node '+n+')';
+          return;
+        }
         const point=T.inverse(event.clientX-rect.left,event.clientY-rect.top);
         const value=ThermalStudio.sample(model,point);
         if(value!==null)$('resInfo').textContent=model.field+' = '+value+' '+model.unit+' (raw '+(model.nodal?'P1 interpolation':'cell value')+')'

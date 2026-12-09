@@ -217,8 +217,12 @@ encoded cap으로 Python/solver peak memory를 제한했다고 볼 수 없습니
 문서가 되므로 같은 이유로 거절합니다.
 비어 있지 않은 `radiation`이나 `natural_convection`이 있는 직사각형·평면 영역 문서는 실행되며, 자기 갈래의 v3 쌍과
 payload를 냅니다([복사와 자연대류](thermal_steady_boundary2d.md#복사와-자연대류)). 페이지는 두 열률 배열을 다른 배열처럼
-검사하지만 아직 그리지 않습니다. 보기와 hover는 v2 결과와 같은 필드를 보입니다. 결과 표는 summary의 바깥 방향
-열률을 모두 나열하므로 두 합계도 나열합니다.
+검사합니다. 결과에 있는 열률마다 장 선택에 *Outward radiative heat rate (W/m, boundary nodes)*나 *Outward
+natural convective heat rate (W/m, boundary nodes)*가 더해집니다. 열률은 절점마다 맡은 경계 열률 몫이므로, 보기는
+경계 절점(삼각형 하나에만 속한 변의 절점)을 그 값으로 칠한 점으로 표시하고 몸체는 칠하지 않습니다(회색 메시 위).
+몸체 안으로 보간하지 않습니다. 색 막대는 경계 절점 값의 범위이고(모두 0이면 상수 장), hover는 8 px 안의 가장 가까운
+경계 절점 값과 번호를 보이거나 그렇게 가까운 절점이 없다고 알립니다. 결과 표는 summary의 바깥 방향 열률을 모두
+나열하므로 두 합계도 나열합니다. 열률이 없는 결과는 네 장과 그 그림이 그대로입니다.
 
 ### Wire 형식
 
