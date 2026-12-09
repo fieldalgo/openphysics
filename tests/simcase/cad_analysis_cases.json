@@ -3980,7 +3980,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A2]",
    "title": "A plate with a through hole meshes: a curved wall and two caps with an inner loop",
    "start": "plate_hole",
    "steps": [
@@ -4010,7 +4011,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A3]",
    "title": "A cylinder meshes: one curved side and two discs",
    "start": "cylinder",
    "steps": [
@@ -4040,7 +4042,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A4]",
    "title": "A revolved ring meshes: two cylinders and two annuli",
    "start": "ring",
    "steps": [
@@ -4126,7 +4129,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[A6]",
    "title": "Concentric rings mesh as two regions bonded along a cylinder",
    "start": "concentric",
    "steps": [
@@ -4556,7 +4560,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[H2]",
    "title": "Hollow cylinder: Q = 2πkLΔT/ln(r2/r1) and the logarithmic profile",
    "start": "ring",
    "steps": [
@@ -4663,7 +4668,8 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[H3]",
    "title": "Solid cylinder with a body source: T(r) = Ts + q(R² − r²)/(4k), generated = outflow",
    "start": "disc",
    "steps": [
@@ -5001,7 +5007,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[B2]",
    "title": "Concentric cylindrical walls bonded",
    "start": "concentric",
    "steps": [
@@ -5861,7 +5868,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[C5]",
    "title": "Convection on a curved face",
    "start": "ring",
    "steps": [
@@ -6213,7 +6221,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[N2]",
    "title": "P1 convergence of the source cylinder at h, h/2, h/4",
    "start": "disc",
    "steps": [
@@ -6943,7 +6952,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[K3]",
    "title": "A condition-only change reuses the mesh",
    "start": "ring",
    "steps": [
@@ -7064,7 +7074,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[V2]",
    "title": "An unresolved condition is still reported first (stage 3 M7)",
    "start": "hole_pair",
    "steps": [
@@ -7284,7 +7295,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[X1]",
    "title": "Plate with an off-centre hole, convection on top: against a stored independent reference",
    "start": "plate_offset_hole",
    "steps": [
