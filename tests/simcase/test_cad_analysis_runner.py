@@ -270,8 +270,8 @@ def check_mesh(run, step):
             assert abs(volume[b] - want[b]) <= 1e-6 * want[b] + largest[b] * curved_area[b], (b, volume[b], want[b])
         else:
             assert near(volume[b], want[b], TOL["planar_volume_rel"]), (b, volume[b], want[b])
-    if not planar(m):
-        log_min_ratio(f"mesh {expect['geometry']}", mesh["nodes_m"], mesh["tetrahedra"], step["h_mm"], run.doc)
+    check_min_ratio(f"mesh {expect['geometry']}", run.doc, dict(h_mm=step["h_mm"]), mesh["nodes_m"],
+                    mesh["tetrahedra"], mesh["regions"], mesh["bodies"])
     if expect.get("inscribed"):
         check_inscribed(m, bodies, area, volume, want)
     if "regions" in expect:
@@ -301,15 +301,30 @@ def check_mesh(run, step):
     return reply
 
 
-def log_min_ratio(what, nodes_m, tets, h_mm, doc):
-    """E's request: each run on curved geometry logs its smallest V / h_loc^3 (contract section 8, the
-    sliver ratio). h_loc is the size field; without mesh_size on the bodies or faces it is h_mm, which
-    is the case for every curved case of the corpus (checked)."""
-    assert not any(c["kind"] == "mesh_size" for c in doc["conditions"]) and not any(
-        "mesh_size" in b for b in doc.get("bodies", [])), "h_loc differs from h here"
-    p = np.asarray(nodes_m)[tets] * 1e3
-    ratio = float((np.linalg.det(p[:, 1:] - p[:, :1]) / 6).min() / h_mm ** 3)
-    print(f"{what}: min V/h_loc^3 {ratio:.3e} at h {h_mm} mm")
+def sliver_floor():
+    """K2 of the stage 5 corpus (cad_part_cases.json): the floor on every run's smallest V / h_loc^3.
+    Read from the corpus, which registers it; a corpus without K2 is an error, not a skip."""
+    part = json.loads((HERE / "cad_part_cases.json").read_text(encoding="utf-8"))
+    (k2,) = [c for c in part["cases"] if c["id"] == "K2"]
+    (step,) = k2["steps"]
+    return float(step["expect"]["min_ratio_min"])
+
+
+def check_min_ratio(what, doc, settings, nodes_m, tets, regions, names):
+    """K2: the run's smallest V / h_loc^3, h_loc the size field at each tetrahedron's centroid for its
+    body (the definition of cad_mesh.build's sliver check, contract section 8), at least the floor
+    K2 registers. Logged for every run (E's request of stage 4)."""
+    prepared, refusal = cad_mesh.prepare(doc, settings["h_mm"], settings.get("curve_tolerance_mm"))
+    assert refusal is None, refusal
+    sizes = cad_mesh.SizeField(prepared["doc"], cad_mesh.Plc(prepared["solid"]), settings["h_mm"])
+    p = np.asarray(nodes_m)[np.asarray(tets)] * 1e3
+    volumes, centroids = np.linalg.det(p[:, 1:] - p[:, :1]) / 6, p.mean(axis=1)
+    regions = np.asarray(regions)
+    ratio = min(float((volumes[regions == i] / sizes.at(centroids[regions == i], body) ** 3).min())
+                for i, body in enumerate(names) if np.any(regions == i))
+    floor = sliver_floor()
+    print(f"{what}: min V/h_loc^3 {ratio:.3e} at h {settings['h_mm']} mm (K2 floor {floor:g})")
+    assert ratio >= floor, (what, "K2", ratio, floor)
     return ratio
 
 
@@ -514,7 +529,8 @@ def converge(run, step):
         record = reply["record"]
         v = record["values"]
         f = field_of(record)
-        log_min_ratio(f"converge {run.case['id']}", f["nodes"], f["tets"], h, record["document"])
+        check_min_ratio(f"converge {run.case['id']}", record["document"], record["settings"], f["nodes"], f["tets"],
+                        f["regions"], f["names"])
         for e in step["errors"]:
             if e["error"] == "rms_over_scale":
                 got = rms_error(record, e)
@@ -564,9 +580,9 @@ def check_heat(run, step, reply, fixture=None):
     record = reply["record"]
     assert node("heat_record", record=record) is True, "Studio's record reader refuses the record"
     run.records.append(record)
-    if any(f["surface"] != "plane" for b in cad_replay.replay(record["document"])["bodies"] for f in b["face_table"]):
-        f = field_of(record)
-        log_min_ratio(f"heat {run.case['id']}", f["nodes"], f["tets"], record["settings"]["h_mm"], record["document"])
+    f = field_of(record)
+    check_min_ratio(f"heat {run.case['id']}", record["document"], record["settings"], f["nodes"], f["tets"],
+                    f["regions"], f["names"])
     if "label" in step:
         run.labelled[step["label"]] = record
     for item in step["expect"]:
