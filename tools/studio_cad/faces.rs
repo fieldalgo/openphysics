@@ -362,7 +362,7 @@ pub fn freeform(body: &Body, face: usize) -> bool {
 /// The area and centroid of a face from its exact surface and trim, never from a tessellation
 /// (a display tessellation is off by 1e-5 relative on curved faces).
 pub fn exact_measure(body: &Body, face: usize) -> Result<(f64, [f64; 3]), Error> {
-    if let Some(closed) = full_cylinder(body, face) {
+    if let Some(closed) = full_cylinder(body, face).or_else(|| flat_face(body, face)) {
         return Ok(closed);
     }
     let form = body
@@ -409,6 +409,60 @@ fn full_cylinder(body: &Body, face: usize) -> Option<(f64, [f64; 3])> {
     let [p, q] = centres[..] else { return None };
     let h = ((p.x - q.x) * a.x + (p.y - q.y) * a.y + (p.z - q.z) * a.z).abs();
     Some((std::f64::consts::TAU * radius * h, [(p.x + q.x) / 2., (p.y + q.y) / 2., (p.z + q.z) / 2.]))
+}
+
+/// The area and centroid of a planar face in closed form when each of its loops is a polygon of
+/// straight edges or one full circle (a plate's cap around its holes): the loops' signed areas
+/// about the face's normal (a polygon's by its triangles from its first vertex, a circle's
+/// pi r^2) add up to the face's, and their area-weighted centroids to its centroid. Any other
+/// planar face is integrated.
+fn flat_face(body: &Body, face: usize) -> Option<(f64, [f64; 3])> {
+    use kernel::api::record::Vec3;
+    use kernel::{EdgeCurveKind, FaceSurface as S, FaceSurfaceKind as K};
+    let K::Analytic(S::Plane { normal, .. }) = kernel::face_surface_kind(body, face) else { return None };
+    let n = normal.vec();
+    let dot = |a: Vec3, b: Vec3| a.x * b.x + a.y * b.y + a.z * b.z;
+    let cross = |a: Vec3, b: Vec3| Vec3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+    let (mut area, mut moment) = (0., Vec3::new(0., 0., 0.));
+    for lp in body.topology().face_edge_loops(face)? {
+        if let [(e, forward)] = lp[..] {
+            // One closed edge: a full circle about the face's normal.
+            let EdgeCurveKind::Circle { center, axis, radius, span } = body.edge_curve(e as usize)?.kind() else { return None };
+            let along = dot(axis.vec(), n);
+            if (span - std::f64::consts::TAU).abs() > 1e-12 || (along.abs() - 1.).abs() > 1e-12 {
+                return None;
+            }
+            let sign = if (along > 0.) == forward { 1. } else { -1. };
+            let a = sign * std::f64::consts::PI * radius * radius;
+            area += a;
+            moment = Vec3::new(moment.x + a * center.x, moment.y + a * center.y, moment.z + a * center.z);
+            continue;
+        }
+        // A polygon: each edge straight, its points in loop order.
+        let mut points = Vec::with_capacity(lp.len());
+        for (e, forward) in lp {
+            let curve = body.edge_curve(e as usize)?;
+            if !matches!(curve.kind(), EdgeCurveKind::Line) {
+                return None;
+            }
+            let [t0, t1] = curve.interval();
+            points.push(curve.point(if forward { t0 } else { t1 })?);
+        }
+        let o = *points.first()?;
+        for w in points.windows(2).skip(1) {
+            let (p, q) = (w[0], w[1]);
+            let c = cross(Vec3::new(p.x - o.x, p.y - o.y, p.z - o.z), Vec3::new(q.x - o.x, q.y - o.y, q.z - o.z));
+            let a = 0.5 * dot(c, n);
+            area += a;
+            moment = Vec3::new(
+                moment.x + a * (o.x + p.x + q.x) / 3.,
+                moment.y + a * (o.y + p.y + q.y) / 3.,
+                moment.z + a * (o.z + p.z + q.z) / 3.,
+            );
+        }
+    }
+    // A face turned against its surface's normal has every loop's sign reversed: the same face.
+    (area.abs() > 0.).then(|| (area.abs(), [moment.x / area, moment.y / area, moment.z / area]))
 }
 
 /// One protocol 4 face table entry: the protocol 3 entry plus its surface kind.
