@@ -52,11 +52,11 @@ test('PX4: a version 2 session with each new record and a transient document rea
  console.log(`PX4: v2 session with the transient record sha256 ${sha(S.writeModel3dSession(tdoc,null,[record]))}`);
 });
 
-test('PX4: version 1 holds neither the new record nor a transient document; version 3 is newer',()=>{
+test('PX4: version 1 holds neither the new record nor a transient document; a version above 3 is newer',()=>{
  const v1=(document,runs)=>({format:'openphysics-studio-session',version:1,application:'model3d',document,...(runs?{runs}:{})});
  throwsWords(()=>S.readModel3dSession(v1(card(),[transientRecord()])),'Run 1 of the model3d session is not a thermal-steady3d-run-v1 record.');
  throwsWords(()=>S.readModel3dSession(v1(transientRecord().document)),'A version 1 model3d session holds no thermal.transient3d document.');
- throwsWords(()=>S.readModel3dSession({...v1(card()),version:3}),'This model3d session is version 3, newer than this Studio reads (version 2). Open it in a newer Studio.');
+ throwsWords(()=>S.readModel3dSession({...v1(card()),version:4}),'This model3d session is version 4, newer than this Studio reads (version 3). Open it in a newer Studio.');
  const bad=transientRecord();bad.surface.frames=[0,4];
  throwsWords(()=>S.readModel3dSession({...v1(card(),[bad]),version:2}),'Run 1 of the model3d session is not a thermal-steady3d-run-v1, thermal-transient3d-run-v1, joule-steady3d-run-v1 or mechanics-thermoelastic3d-run-v1 record.');
 });
@@ -83,9 +83,9 @@ test('PX4r: a transient model with a transient run goes through browser recovery
  assert.equal(sha(R.model3dRecoveryText(read.offer.session.document,read.offer.session.runs).text),sha(made.text));
  // a reader past its newest session version does not offer the record and says so in the version words
  // (main's reader from before T1 answers a version 2 record the same way, with "(version 1)")
- const newer=JSON.stringify({...JSON.parse(made.text),version:3});
+ const newer=JSON.stringify({...JSON.parse(made.text),version:4});
  const old=R.readModel3dRecovery({version:1,savedAt:'2026-12-04T00:00:00.000Z',session:newer});
  assert.equal(old.offer,null);assert.equal(old.review,true);
- assert.match(old.message,/version 3, newer than this Studio reads \(version 2\)/);
+ assert.match(old.message,/version 4, newer than this Studio reads \(version 3\)/);
  console.log(`PX4r: recovery text sha256 ${sha(made.text)}, ${made.bytes} bytes`);
 });
