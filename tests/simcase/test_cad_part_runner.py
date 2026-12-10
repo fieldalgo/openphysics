@@ -565,10 +565,21 @@ def run_case(case_id):
     return run
 
 
-@pytest.mark.parametrize("case_id", WIRED)
-def test_case(native, case_id):
-    assert CASES[case_id]["runner"] == f"pytest:tests/simcase/{Path(__file__).name}::test_case[{case_id}]"
-    run_case(case_id)
+if WIRED:  # no parametrized test without a wired case: an empty one would be a skip, and a skip is no pass
+    @pytest.mark.parametrize("case_id", WIRED)
+    def test_case(native, case_id):
+        assert CASES[case_id]["runner"] == f"pytest:tests/simcase/{Path(__file__).name}::test_case[{case_id}]"
+        run_case(case_id)
+
+
+def test_the_wired_cases_name_this_runner_and_the_others_none():
+    runner = f"pytest:tests/simcase/{Path(__file__).name}::test_case[{{}}]"
+    for c in CORPUS["cases"]:
+        if c["status"] == "wired" and c.get("runner", "").startswith(f"pytest:tests/simcase/{Path(__file__).name}"):
+            assert c["runner"] == runner.format(c["id"]) and c["id"] in WIRED
+        elif c["status"] == "registered":
+            assert "runner" not in c, c["id"]
+    assert set(WIRED) <= set(CASES)
 
 
 def test_the_comment_padding_reaches_the_byte_count():
