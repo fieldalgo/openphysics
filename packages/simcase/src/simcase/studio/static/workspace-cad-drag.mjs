@@ -143,7 +143,8 @@ export function dragRefusalText({face,instead,why}){
 const featureOf=(doc,ref)=>{const id=typeof ref==='string'?ref.split('/')[1]:null;return id?doc.commands.find(c=>c.id===id)??null:null;};
 /**
  * Whether a drag on this face makes an offset_faces (section 7): a face of an imported body, a round or
- * bevel, or a face an offset_faces or delete_faces names; with Alt held, any referenced face. Version 5
+ * bevel, or a face an offset_faces moved; with Alt held, any referenced face. A face a delete_faces
+ * names is gone, and a neighbour it extended keeps its own source, so its feature decides. Version 5
  * drags are unchanged otherwise, and a face whose version 5 drag is not defined keeps naming its
  * dimension.
  */
@@ -152,7 +153,7 @@ export function offsetDrag(doc,ref,alt=false){
  if(alt)return true;
  const made=featureOf(doc,ref)?.op;
  if(made==='import'||made==='fillet'||made==='chamfer')return true;
- return doc.commands.some(c=>(c.op==='offset_faces'||c.op==='delete_faces')&&c.faces.includes(ref));
+ return doc.commands.some(c=>c.op==='offset_faces'&&c.faces.includes(ref));
 }
 /** The area-weighted mean normal of a display face's triangles (the display's outward winding), or
  * null when they cancel (a closed curved face). */
