@@ -43,10 +43,10 @@ test('adding an import adds its file and one import per solid, in one operation'
 
 test('a file that cannot be kept is refused before anything changes',()=>{
  const doc=blank();
- for(const bad of ['ISO-10303-21;\u0000','ISO\u001b[0m','\uD800 lone','ISO\u0085'])
+ for(const bad of ['ISO-10303-21;\u0000','ISO\u001b[0m','\uD800 lone','ISO\u000b'])
   refused(()=>F.addImport(doc,{name:'x.step',text:bad,solids:[{item:1,occurrence:[]}]}),'CAD_IMPORT','',{reason:'encoding'});
- // a byte order mark, CR, LF and TAB are kept as read
- const kept='﻿ISO-10303-21;\r\n\t#1=X();\n';
+ // a byte order mark, CR, LF, TAB, DEL and U+0080-U+009F are kept as read (version 7 section 3)
+ const kept='\uFEFFISO-10303-21;\r\n\t#1=X(\u007f\u0085);\n';
  assert.equal(F.addImport(doc,{name:'x.step',text:kept,solids:[{item:1,occurrence:[]}]}).doc.files[0].text,kept);
  // the files of a document hold at most 10 MiB together; bytes counts the UTF-8 encoding
  const big='é'.repeat(S.CAD_FILE_LIMIT/2-1);
@@ -130,14 +130,15 @@ test('renaming a body rewrites its face references in workplanes, as for edges a
  assert.deepEqual(out.bodies,[{body:'body40',material:doc.materials[0].id}]);
 });
 
-test('renaming a body that a fillet or face edit changes',{todo:'the coordinator decides whether a rename also rewrites later commands\' body (cad_document_v7.md section 6)'},()=>{
+test('a body that a fillet or face edit changes cannot be renamed, as in version 5',()=>{
+ // the coordinator's reading of section 6: the edges and faces of a fillet or face edit lie on its
+ // own body, which no longer resolves after a rename; the refusal is the version 5 one
  let doc=D.extrudeCad(D.drawCadRectangle(blank(),[0,0],[20,10]),5);
- const pre='body3/extrude2/sketch1/',post='body40/extrude2/sketch1/';
+ const pre='body3/extrude2/sketch1/';
  doc=F.addFeature(doc,{op:'fillet',body:'body3',radius:1,edges:[{faces:[pre+'end',pre+'side/top']}]}).doc;
- doc=F.addFeature(doc,{op:'delete_faces',body:'body3',faces:[pre+'side/left']}).doc;
- const out=F.editFeature(doc,'extrude2',{body:'body40'});
- assert.deepEqual(out.commands[2].edges[0].faces,[post+'end',post+'side/top']);
- assert.deepEqual(out.commands[3].faces,[post+'side/left']);
+ refused(()=>F.editFeature(doc,'extrude2',{body:'body40'}),'CAD_ID_UNKNOWN','/commands/2/body');
+ const holed=F.addFeature(D.extrudeCad(D.drawCadRectangle(blank(),[0,0],[20,10]),5),{op:'delete_faces',body:'body3',faces:[pre+'side/left']}).doc;
+ refused(()=>F.editFeature(holed,'extrude2',{body:'body40'}),'CAD_ID_UNKNOWN','/commands/2/body');
 });
 
 test('a unit change scales fillet radii and chamfer and offset distances, keeping the sign',()=>{
@@ -150,4 +151,43 @@ test('a unit change scales fillet radii and chamfer and offset distances, keepin
  // the bounds hold in millimetres, whatever the unit: 0.0005 mm is too small, 0.002 mm is not
  refused(()=>F.editFeature(cm,'fillet4',{radius:0.00005}),'CAD_RANGE','/commands/1/radius');
  assert.equal(F.editFeature(cm,'fillet4',{radius:0.0002}).commands[1].radius,0.0002);
+});
+
+test('a face drag adds, edits or deletes one offset of that face',()=>{
+ const doc=bracket(),face='body3/import2/face/7';
+ const moved=F.offsetFaceDrag(doc,face,2);
+ assert.deepEqual(moved.commands.at(-1),{op:'offset_faces',id:'offset7',body:'body3',distance:2,faces:[face]});
+ // the next drag of the same face edits that last offset; a drag back to 0 deletes it
+ const further=F.offsetFaceDrag(moved,face,-1);
+ assert.equal(further.commands.length,moved.commands.length);assert.equal(further.commands.at(-1).distance,-1);
+ assert.equal(text(F.offsetFaceDrag(further,face,0)),text({...doc,next_id:moved.next_id}));
+ assert.equal(F.offsetFaceDrag(moved,face,2),moved,'the same distance changes nothing');
+ // 0 with no such last command records nothing; another face, or a last offset of several faces, adds one
+ assert.equal(F.offsetFaceDrag(doc,face,0),doc);
+ assert.equal(F.offsetFaceDrag(moved,'body3/import2/face/8',1).commands.length,moved.commands.length+1);
+ // the fixture's last command is offset6 of face 102 alone: dragging that face edits it
+ const edited=F.offsetFaceDrag(doc,'body3/import2/face/102',1);
+ assert.deepEqual([edited.commands.length,edited.commands.at(-1).id,edited.commands.at(-1).distance],[doc.commands.length,'offset6',1]);
+ refused(()=>F.offsetFaceDrag(doc,face,1e-4),'CAD_RANGE','/commands/3/distance');
+});
+
+test('a new document takes a name and a unit; a document without file texts is at most 128 KiB',()=>{
+ assert.deepEqual([D.blankCadDocument().name,D.blankCadDocument().unit],['CAD model','mm']);
+ const named=D.blankCadDocument('bracket','in');
+ assert.deepEqual([named.name,named.unit,named.files],['bracket','in',[]]);
+ // the size is counted on compact JSON without the files' text, in UTF-8 bytes, as the server counts it
+ const doc=F.addImport(blank(),{name:'a.step',text:STEP.repeat(4000),solids:[{item:187,occurrence:[]}]}).doc;
+ const withoutText=S.documentBytes(doc);
+ assert.equal(withoutText,Buffer.byteLength(JSON.stringify({...doc,files:doc.files.map(({text,...f})=>f)})));
+ assert.ok(withoutText<2000,'the file text is not counted');
+ // documentBytes at the boundary: a name of n two-byte characters adds 2n bytes
+ const pad=n=>({...doc,name:'é'.repeat(n)}),base=S.documentBytes(pad(0)),fits=Math.floor((S.CAD_DOCUMENT_LIMIT-base)/2);
+ assert.equal(S.documentBytes(pad(fits)),base+2*fits);
+ assert.ok(S.documentBytes(pad(fits))<=S.CAD_DOCUMENT_LIMIT&&S.documentBytes(pad(fits+1))>S.CAD_DOCUMENT_LIMIT);
+ // a valid document beyond the limit is refused with CAD_SIZE when read, whatever its file text
+ const refs=k=>Array.from({length:128},(_,j)=>`body3/import2/face/${k*1000+j}`.padEnd(250,'x'));
+ const big={...doc,next_id:20,conditions:[0,1,2,3,4].map(k=>({id:'bc'+(10+k),kind:'mesh_size',size:1,faces:refs(k),unresolved:[]}))};
+ assert.ok(S.documentBytes(big)>S.CAD_DOCUMENT_LIMIT);
+ refused(()=>S.readCadDocument(big),'CAD_SIZE','');
+ assert.equal(S.readCadDocument({...big,conditions:big.conditions.slice(0,3)}).conditions.length,3,'under the limit it reads');
 });

@@ -8,8 +8,9 @@ export const isCadDocument=doc=>doc?.format==='openphysics-cad';
 export const CAD_REPLAY='/api/model3d/cad/replay';
 
 export const CAD_BLANK=Object.freeze({id:'cad-blank',title:'Blank CAD sketch'});
-export function blankCadDocument(){
- return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:'CAD model',unit:'mm',next_id:1,files:[],workplanes:[],commands:[],
+/** A new empty document; an import with no CAD model open names it after the file (version 7 section 4). */
+export function blankCadDocument(name='CAD model',unit='mm'){
+ return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name,unit,next_id:1,files:[],workplanes:[],commands:[],
   materials:[],bodies:[],interfaces:[],conditions:[]};
 }
 
