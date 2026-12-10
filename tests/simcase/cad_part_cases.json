@@ -7338,7 +7338,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[K1]",
    "title": "Tetrahedra on N1's ring stay near the independent count",
    "start": "ring",
    "steps": [
@@ -7381,7 +7382,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[V1]",
    "title": "A version 6 document reads as version 7 unchanged",
    "start": "plate_hole",
    "steps": [
@@ -7405,7 +7407,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[V2]",
    "title": "Embedded file text is saved byte for byte",
    "start": "nist_ftc_11",
    "steps": [
@@ -8128,7 +8131,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[K2]",
    "title": "No mesh of the stage 4 and 5 cases collapses below a fixed sliver ratio",
    "start": "plate",
    "steps": [
