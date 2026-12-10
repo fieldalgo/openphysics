@@ -29,6 +29,7 @@ at the planar tolerance otherwise (sampled planar faces too: a lattice in a plan
 Tests need OPENPHYSICS_CAD_WORKER, the compiled meshloom kernel and Node.js; without them they are
 skipped, and a skip is not a pass.
 """
+import base64
 import copy
 import hashlib
 import json
@@ -569,10 +570,19 @@ def add_file(run, step):
         assert pad > len(b"/**/\n") and marker in source
         data = source.replace(marker, marker + b"/*" + b" " * (pad - len(b"/**/\n")) + b"*/\n", 1)
         assert len(data) == step["generate"]["pad_comment_to_bytes"]
-    text = data.decode("utf-8")      # a file that does not decode is Studio's decoder's case (J1)
+    # the bytes as Studio's File › Import STEP… reads them: strict UTF-8, no control character, one file's
+    # limit (J1's encoding refusal comes from here, before any request)
+    before = copy.deepcopy(run.doc)
+    decoded = driver("decode", bytes_b64=base64.b64encode(data).decode("ascii"))
+    if "error" in decoded:
+        assert "code" in expect, decoded
+        refused(decoded, expect)
+        assert run.doc == before
+        return
+    text = decoded["text"]
+    assert text.encode("utf-8") == data  # nothing converted: a byte order mark and every CR kept
     listed = run.step_list({"name": "added.step", "text": text}) if "code" not in expect else None
     solids = [{"item": s["item"], "occurrence": s["occurrence"]} for s in listed["solids"][:1]] if listed else [{"item": 1, "occurrence": [0]}]
-    before = copy.deepcopy(run.doc)
     out = driver("add_import", doc=run.doc, name="added.step", text=text, solids=solids)
     if "code" in expect:
         refused(out, expect)
