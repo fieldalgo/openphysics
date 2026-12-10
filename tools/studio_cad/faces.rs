@@ -93,9 +93,16 @@ pub fn one_piece(mut bodies: Vec<Body>, code: &'static str) -> Result<Body, Erro
 /// the refusal code: `CAD_BOOLEAN`, or `CAD_HOLE` for a hole. A tool meets its body only where
 /// their volumes overlap: a cut or intersection whose tool only touches the body is `apart`.
 pub fn combine(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str) -> Result<Solid, Error> {
+    combine_with(target, tool, op, code, true)
+}
+
+/// [`combine`]; with `strict` false a cut or intersection whose tool misses the body is not
+/// `apart` but applied as it is (a pattern copy, version 8 section 4).
+pub fn combine_with(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str, strict: bool) -> Result<Solid, Error> {
     let failed = |e: String| refuse(code, "kernel", format!("The CAD kernel refused the operation: {e}"));
     let apart = || refuse(code, "apart", "The tool does not meet the body.");
-    if matches!(op, BoolOp::Cut | BoolOp::Intersect)
+    if strict
+        && matches!(op, BoolOp::Cut | BoolOp::Intersect)
         && kernel::apart(&target.body, &tool.body).map_err(|e| failed(e.to_string()))?
     {
         return Err(apart());
@@ -116,7 +123,8 @@ pub fn combine(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str) -> 
         return Err(no_history("boolean"));
     }
     // A cut that removes nothing keeps every face of the body and takes none from the tool.
-    if op == BoolOp::Cut
+    if strict
+        && op == BoolOp::Cut
         && body.face_count() == target.body.face_count()
         && history.faces.iter().all(|f| {
             f.change == Change::Kept && matches!(f.origins[..], [FaceOrigin::Face { operand: 0, .. }])
@@ -168,32 +176,7 @@ pub fn cut_all(target: &Solid, tools: &[Solid], code: &'static str) -> Result<So
             return Err(apart());
         }
     }
-    let bodies: Vec<&Body> = tools.iter().map(|t| &t.body).collect();
-    let joined = kernel::union_all(&bodies).map_err(|e| failed(e.to_string()))?;
-    let history = joined.history().ok_or_else(|| no_history("boolean"))?;
-    if history.operands != tools.len() || history.faces.len() != joined.face_count() {
-        return Err(no_history("boolean"));
-    }
-    // Each face of the joined tools: its sources, and the tools it comes from.
-    let mut sources = Vec::with_capacity(history.faces.len());
-    let mut from: Vec<Vec<usize>> = Vec::with_capacity(history.faces.len());
-    for face in &history.faces {
-        let mut named = BTreeSet::new();
-        let mut tools_of = Vec::new();
-        if face.change != Change::Generated {
-            for origin in &face.origins {
-                let FaceOrigin::Face { operand, face } = *origin else {
-                    return Err(no_history("boolean"));
-                };
-                let of = tools.get(operand).and_then(|s| s.sources.get(face)).ok_or_else(|| no_history("boolean"))?;
-                named.extend(of.iter().cloned());
-                tools_of.push(operand);
-            }
-        }
-        sources.push(named.into_iter().collect());
-        from.push(tools_of);
-    }
-    let joined = Solid { body: joined, sources };
+    let (joined, from) = join_tools(tools, code)?;
     let result = combine(target, &joined, BoolOp::Cut, code)?;
     // Every tool removes something: one of its faces is in the result.
     let history = result.body.history().ok_or_else(|| no_history("boolean"))?;
@@ -213,6 +196,91 @@ pub fn cut_all(target: &Solid, tools: &[Solid], code: &'static str) -> Result<So
     Ok(result)
 }
 
+/// `tools` joined in one kernel call (`union_all`), each face named through its history over
+/// the tools, with the tools each face comes from.
+pub fn join_tools(tools: &[Solid], code: &'static str) -> Result<(Solid, Vec<Vec<usize>>), Error> {
+    let failed = |e: String| refuse(code, "kernel", format!("The CAD kernel refused the operation: {e}"));
+    if tools.len() == 1 {
+        let n = tools[0].sources.len();
+        return Ok((tools[0].clone(), vec![vec![0]; n]));
+    }
+    let bodies: Vec<&Body> = tools.iter().map(|t| &t.body).collect();
+    let joined = kernel::union_all(&bodies).map_err(|e| failed(e.to_string()))?;
+    let history = joined.history().ok_or_else(|| no_history("boolean"))?;
+    if history.operands != tools.len() || history.faces.len() != joined.face_count() {
+        return Err(no_history("boolean"));
+    }
+    let mut sources = Vec::with_capacity(history.faces.len());
+    let mut from: Vec<Vec<usize>> = Vec::with_capacity(history.faces.len());
+    for face in &history.faces {
+        let mut named = BTreeSet::new();
+        let mut tools_of = Vec::new();
+        if face.change != Change::Generated {
+            for origin in &face.origins {
+                let FaceOrigin::Face { operand, face } = *origin else {
+                    return Err(no_history("boolean"));
+                };
+                let of = tools.get(operand).and_then(|s| s.sources.get(face)).ok_or_else(|| no_history("boolean"))?;
+                named.extend(of.iter().cloned());
+                tools_of.push(operand);
+            }
+        }
+        sources.push(named.into_iter().collect());
+        from.push(tools_of);
+    }
+    Ok((Solid { body: joined, sources }, from))
+}
+
+/// `solid` with every source under `prefix`.
+pub fn prefixed(solid: Solid, prefix: &str) -> Solid {
+    let sources = solid.sources.iter().map(|f| f.iter().map(|s| format!("{prefix}/{s}")).collect()).collect();
+    Solid { body: solid.body, sources }
+}
+
+/// A shell of `target` (version 8 section 5), named through its history over `[target]`: an outer
+/// face keeps the sources of its face, except the faces of `open`, which the kernel turns into
+/// the rim ring and which keep none (a condition on an open face becomes unresolved); each inner
+/// wall, the offset of one outer face, takes that face's sources under `<shell>/inner/`.
+pub fn shelled(target: &Solid, body: Body, open: &[usize], shell: &str) -> Result<Solid, Error> {
+    let history = body.history().ok_or_else(|| no_history("shell"))?;
+    if history.operands != 1 || history.faces.len() != body.face_count() {
+        return Err(no_history("shell"));
+    }
+    let of = |face: usize| target.sources.get(face).ok_or_else(|| no_history("shell"));
+    let mut sources = Vec::with_capacity(history.faces.len());
+    for face in &history.faces {
+        let mut named = BTreeSet::new();
+        for origin in &face.origins {
+            match *origin {
+                FaceOrigin::Face { operand: 0, face } if !open.contains(&face) => named.extend(of(face)?.iter().cloned()),
+                FaceOrigin::Face { operand: 0, .. } => {}
+                FaceOrigin::Offset { operand: 0, face } => named.extend(of(face)?.iter().map(|s| format!("{shell}/inner/{s}"))),
+                _ => return Err(no_history("shell")),
+            }
+        }
+        sources.push(named.into_iter().collect());
+    }
+    Ok(Solid { body, sources })
+}
+
+/// `solid` moved (its faces kept one to one, history over `[solid]`) with every source under
+/// `prefix` (`<pattern>/<k>`, version 8 section 5).
+pub fn renamed(solid: &Solid, moved: Body, prefix: &str) -> Result<Solid, Error> {
+    let history = moved.history().ok_or_else(|| no_history("pattern copy"))?;
+    if history.operands != 1 || history.faces.len() != moved.face_count() {
+        return Err(no_history("pattern copy"));
+    }
+    let mut sources = Vec::with_capacity(history.faces.len());
+    for face in &history.faces {
+        let [FaceOrigin::Face { operand: 0, face }] = face.origins[..] else {
+            return Err(no_history("pattern copy"));
+        };
+        let of = solid.sources.get(face).ok_or_else(|| no_history("pattern copy"))?;
+        sources.push(of.iter().map(|s| format!("{prefix}/{s}")).collect());
+    }
+    Ok(Solid { body: moved, sources })
+}
+
 /// Which feature made each sketch's faces, and which sketch each feature used.
 #[derive(Default)]
 pub struct Owners {
@@ -221,12 +289,34 @@ pub struct Owners {
     /// The sources that the step creating them gave to several faces at once, with how many
     /// (version 7 section 5: an imported STEP face split into bands, a round or bevel in pieces).
     pub groups: HashMap<String, usize>,
+    /// The patterns and shells by ID (version 8 section 5): their sources hold another source
+    /// after the copy number or `inner`, read by the op of the command, never by the ID's shape.
+    pub ops: HashMap<String, &'static str>,
 }
 
 impl Owners {
     /// The face reference (contract section 7) that `source` names on body `body`.
     pub fn reference(&self, source: &str, body: &str) -> Option<String> {
         let parts: Vec<&str> = source.split('/').collect();
+        // Version 8 section 5: `<pattern>/<k>/<source>` and `<shell>/inner/<source>` name the
+        // face `<body>/<pattern>/<k>/<tail>` or `<body>/<shell>/inner/<tail>`, the tail being the
+        // reference of the inner source without its body.
+        if let [first, second, rest @ ..] = parts.as_slice() {
+            let tail = || {
+                let inner = self.reference(&rest.join("/"), body)?;
+                inner.strip_prefix(&format!("{body}/")).map(str::to_string)
+            };
+            match self.ops.get(*first) {
+                Some(&"pattern") if second.parse::<u32>().is_ok_and(|k| k >= 1) && !rest.is_empty() => {
+                    return Some(format!("{body}/{first}/{second}/{}", tail()?));
+                }
+                Some(&"shell") if *second == "inner" && !rest.is_empty() => {
+                    return Some(format!("{body}/{first}/inner/{}", tail()?));
+                }
+                Some(_) => return None,
+                None => {}
+            }
+        }
         match parts.as_slice() {
             [f, "cap", end @ ("start" | "end")] => {
                 Some(format!("{body}/{f}/{}/{end}", self.sketch_of.get(*f)?))
