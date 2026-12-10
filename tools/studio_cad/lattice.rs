@@ -36,7 +36,7 @@ fn wrap(d: f64) -> f64 {
     if w > PI { w - 2. * PI } else { w }
 }
 
-// Cones, spheres and tori are written for a later version: this one samples cylinders only on
+// Spheres and tori are written for a later version: this one samples cylinders and cones on
 // the lattice (sample.rs).
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
@@ -563,6 +563,25 @@ pub fn fill(
             if t > t1 {
                 break;
             }
+            // On a cone each point moves along its generator by up to a tenth of the rows' spacing, by
+            // an amount that does not repeat about the axis: a row of points on one circle has an
+            // empty sphere through it (the sphere tangent to the cone along that circle), so the
+            // whole row is one flat Delaunay cell wherever no other sample falls inside that sphere
+            // (near the neck of an hourglass), and the mesher leaves flat tetrahedra across it. A
+            // narrow row, whose points (the widest row's count) are much closer about the axis than
+            // the rows are apart, is left on its circle: there the quads between two rows are long
+            // strips, and moving their corners along the generator only flattens them. The move
+            // fades out from rows whose spacing about the axis is half the rows' spacing to rows
+            // where it is a quarter.
+            let s = match thirds {
+                Some(_) => {
+                    let gap = (s1 - s0) / rows as f64;
+                    let fade = ((rho * dt / gap - 0.25) / 0.25).clamp(0., 1.);
+                    let w = ((k as f64) * 0.618_033_988_749_895 + j as f64 * 0.414_213_562_373_095).fract() - 0.5;
+                    s + 0.2 * w * fade * gap.min(rho * dt)
+                }
+                None => s,
+            };
             let (x, y) = xy(t, s);
             // A shifted row's first point lies half a step from an edge along the meridian (a seam)
             // by design: the bound leaves it in.
