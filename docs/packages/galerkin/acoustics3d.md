@@ -89,6 +89,33 @@ An independent scikit-fem solve on the same meshes with the same discretization 
 within 1e-13: eigenfrequencies and complex nodal pressures, all mesh hashes matched
 (`tests/galerkin/test_crosscheck_skfem_acoustics3d.py`).
 
+## Second registration R2: the tube criteria on refined cross-sections
+
+R1's (b) order and (d) P2 criteria are not met. They stay on the record and are
+asserted as registered in a separate commit. R2 is a new registration, made after R1's
+results. It checks R1's diagnosis of a one-cell cross-section by refining the
+cross-section too; its results do not turn R1 into a pass.
+
+The tests are `tests/galerkin/test_acoustics3d_r2.py`, with the unmet criterion in a
+separate commit.
+
+| Criterion | Threshold | Result |
+|---|---|---|
+| R2-b tube, (N, N/10, N/10), P1 N = 20–160 | last order 2 ± 0.2 | met: 2.00, 2.00, 2.01 (Z = ρc, 2ρc, complex) |
+| R2-b same, P2 N = 10–80 | last order ≥ 2.7 (prediction 4) | met: 3.42, 3.44, 3.43 |
+| R2-d pollution, (N, N/8, N/8), P1 | each ratio > 1.5 (2 ± 0.4 reported) | met: 1.95, 1.99 |
+| R2-d same, P2 | each ratio > 1.5 | **not met**: 1.07, 1.56. The first ratio, on the one-cell cross-section N = 8, was flagged at risk before running |
+
+Reported quantities:
+
+- **Cross-section variation (P1):** 0.043 down to 0.0014, with orders 1.56, 1.67, 1.74
+  rising toward 2.
+- **Cross-section variation (P2):** 6.6e-3 down to 1.5e-5, with orders up to 2.99.
+- **Matched-end |R_h|:** P1 6.4e-5 at N = 160 (order 1.99); P2 2.8e-10 (order 5.1).
+
+With the cross-section refined, the registered orders of (b) appear. This is consistent
+with R1's diagnosis.
+
 ## Limits
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
