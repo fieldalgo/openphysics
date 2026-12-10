@@ -463,7 +463,7 @@ def heat(run, step):
             held = [f for f in table(replay(run.doc)) if f.get("reference") == item["faces"][0]]
             assert len(held) == item["faces_of_group"], held
         if item["quantity"] == "record_document":
-            # V4: the record embeds the version 7 document with its files' text
+            # V4: the record embeds the current (version 8) document with its files' text
             doc = record["document"]
             assert doc["version"] == item["version"]
             got = [hashlib.sha256(f["text"].encode("utf-8")).hexdigest() for f in doc["files"]]
