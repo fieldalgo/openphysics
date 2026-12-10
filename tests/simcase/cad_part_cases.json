@@ -7520,7 +7520,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[G1]",
    "title": "Stage 3 and 4 acceptance and the version 4 plate stay green",
    "start": "plate",
    "steps": [
@@ -8117,7 +8118,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[V3]",
    "title": "Adding the same file twice keeps one entry",
    "start": "box_step",
    "steps": [
@@ -8140,7 +8142,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[V4]",
    "title": "A heat result of an imported model recomputes without the STEP file",
    "start": "box_step_chamfer_four",
    "steps": [
