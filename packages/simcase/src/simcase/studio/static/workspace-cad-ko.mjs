@@ -3,6 +3,7 @@
 // Presentation strings for the model library and the 3D CAD workspace.
 import {koreanLabel} from './workspace-cad-history.mjs';
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
+import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
 const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
   'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
@@ -456,6 +457,19 @@ export function cadPathSubject(doc, path) {
     const c = doc?.commands?.[Number(edge[1])], e = c?.edges?.[Number(edge[2])];
     if (c?.id && e?.id) return {en: `edge ${e.id} of ${c.id}`, ko: `${c.id}의 모서리 ${e.id}`};
   }
+  // version 8: a face of a draft or a shell, and the planes, directions and axes of section 3
+  const v8 = /^\/commands\/(\d+)\/(faces|open)\/(\d+)$/.exec(path ?? '');
+  if (v8) {
+    const c = doc?.commands?.[Number(v8[1])], f = c?.[v8[2]]?.[Number(v8[3])];
+    if (c?.id && f) return v8[2] === 'open' ? {en: `open face ${f} of ${c.id}`, ko: `${c.id}의 열린 면 ${f}`}
+      : {en: `face ${f} of ${c.id}`, ko: `${c.id}의 면 ${f}`};
+  }
+  const v8plane = /^\/commands\/(\d+)\/(direction|axis|plane|neutral)(\/|$)/.exec(path ?? '');
+  if (v8plane) {
+    const c = doc?.commands?.[Number(v8plane[1])];
+    const word = {direction: ['the direction', '방향'], axis: ['the axis', '축'], plane: ['the mirror plane', '대칭 평면'], neutral: ['the neutral plane', '중립 평면']}[v8plane[2]];
+    if (c?.id) return {en: `${word[0]} of ${c.id}`, ko: `${c.id}의 ${word[1]}`};
+  }
   const m = /^\/(commands|workplanes)\/(\d+)/.exec(path ?? '');
   if (!m) return null;
   const item = doc?.[m[1]]?.[Number(m[2])];
@@ -586,6 +600,32 @@ const EDGE_REASONS = {
   body: () => ['it is not on the body of the feature', '형상의 바디 위에 있지 않습니다'],
 };
 
+// version 8 (cad_document_v8.md sections 3 and 6): faces that cannot name a direction or a workplane
+const ROLE_WORDS = {
+  copy: ['it is a face of a pattern copy, which this version does not use for directions and planes', '패턴 복사본의 면이며, 이 버전은 이런 면을 방향이나 평면에 쓰지 않습니다'],
+  inner: ["it is a shell's inner wall, which this version does not use for directions and planes", '셸의 안쪽 벽이며, 이 버전은 이런 면을 방향이나 평면에 쓰지 않습니다'],
+  drafted: ['it is a drafted face, which this version does not use for directions and planes', '구배를 준 면이며, 이 버전은 이런 면을 방향이나 평면에 쓰지 않습니다'],
+};
+// the words of a pattern's copy k of a feature (params {copy, feature})
+const copyWords = p => Number.isInteger(p.copy) && p.feature ? [`copy ${p.copy} of ${p.feature}`, `${p.feature}의 복사본 ${p.copy}`]
+  : p.feature ? [`a copy of ${p.feature}`, `${p.feature}의 복사본`] : ['a copy', '복사본'];
+const PATTERN_CAUSES = {
+  kind: f => [`${f} cannot be repeated: a pattern repeats extrusions and revolves that join, cut or intersect, and holes`,
+    `${f}은(는) 반복할 수 없습니다. 패턴은 합치기·빼기·교차 돌출과 회전, 구멍만 반복합니다`],
+  new: f => [`${f} would make a new body, and a pattern repeats only features that join, cut or intersect. Keep its operation, or remove it from the pattern first`,
+    `${f}이(가) 새 바디를 만들게 되는데, 패턴은 합치기·빼기·교차 형상만 반복합니다. 연산을 그대로 두거나 먼저 패턴에서 빼세요`],
+  body: f => [`${f} is on another body than the pattern. A pattern repeats features of its own body; remove ${f} from the pattern first, or keep its body`,
+    `${f}이(가) 패턴과 다른 바디에 있습니다. 패턴은 자기 바디의 형상만 반복하므로 먼저 패턴에서 빼거나 바디를 그대로 두세요`],
+};
+// CAD_RANGE of the version 8 fields, by the command's op and the last key of the path
+const V8_RANGES = {
+  'shell/thickness': ['wall thickness', '벽 두께', '0.001–1,000 mm', '0.001~1,000 mm'],
+  'pattern/spacing': ['spacing', '간격', '0.001–1,000 mm', '0.001~1,000 mm'],
+  'pattern/count': ['count', '개수', 'a whole number from 2 to 64, the original included', '원본을 포함해 2~64의 정수'],
+  'pattern/angle': ['angle', '각도', '1–360 degrees', '1~360도'],
+  'draft/angle': ['draft angle', '구배 각도', '0.1–45 degrees', '0.1~45도'],
+};
+
 /**
  * The message of a refusal {code, params, path} of the CAD worker, the document reader or a Studio
  * editing operation. doc (optional) names the command or workplane at path.
@@ -597,8 +637,25 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
   const pair = (en, ko, kept = true) => ({en: kept ? `${en} ${KEPT[0]}` : en, ko: kept ? `${ko} ${KEPT[1]}` : ko});
   switch (code) {
     case 'CAD_PLANE_FACE': {
-      const face = p.face ?? (doc && path ? doc.workplanes?.[Number(/\/workplanes\/(\d+)/.exec(path)?.[1])]?.on_face : null);
+      // version 8: a direction's or an axis's face (cad_document_v8.md section 3)
+      const dir = /^\/commands\/(\d+)\/(direction|axis)\/face$/.exec(path ?? '');
+      const face = p.face ?? (dir ? doc?.commands?.[Number(dir[1])]?.[dir[2]]?.face
+        : doc && path ? doc.workplanes?.[Number(/\/workplanes\/(\d+)/.exec(path)?.[1])]?.on_face : null);
       const f = face ? ` ${face}` : '';
+      const role = face ? ROLE_WORDS[faceRole(doc, face)] : null;
+      if (dir) {
+        const axis = dir[2] === 'axis', c = doc?.commands?.[Number(dir[1])];
+        const [en, ko] = role ?? (axis
+          ? ['only a face on a cylinder or a cone has an axis (a planar face has none), and a face group only when all its faces share it',
+            '원기둥면이나 원뿔면만 축이 있고(평면에는 없음), 면 묶음은 모든 면의 축이 같을 때만 축이 됩니다']
+          : ['only a planar face (its outward normal) or a face on a cylinder or a cone (its axis) gives a direction, and a face group only when all its faces give the same one',
+            '평면(바깥 법선)이나 원기둥면·원뿔면(축)만 방향이 되고, 면 묶음은 모든 면의 방향이 같을 때만 방향이 됩니다']);
+        const what = axis ? ['axis', '축'] : ['direction', '방향'];
+        return pair(`Face${f} cannot give the ${what[0]} of ${c?.id ?? 'the pattern'}: ${en}. Pick another face, or a plane and one of its axes.`,
+          `면${f}은(는) ${c?.id ?? '패턴'}의 ${what[1]}이 될 수 없습니다: ${ko}. 다른 면을 고르거나 평면과 그 축을 고르세요.`);
+      }
+      if (role) return pair(`Face${f} cannot host a sketch${where[0]}: ${role[0]}. Pick a face of the original feature, or a built-in or explicit plane.`,
+        `면${f}에는 스케치를 놓을 수 없습니다${where[1]}: ${role[1]}. 원래 형상의 면이나 기본·명시 평면을 고르세요.`);
       return pair(`Face${f} cannot host a sketch${where[0]}: only planar extrusion caps and sides, revolve caps (under 360 degrees) and hole floors can. Pick one of those, or a built-in or explicit plane.`,
         `면${f}에는 스케치를 놓을 수 없습니다${where[1]}. 평면인 돌출 끝면·옆면, 360도 미만 회전의 끝면, 구멍 바닥면만 스케치 평면이 됩니다. 이 중 하나나 기본·명시 평면을 고르세요.`);
     }
@@ -693,6 +750,57 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
           'CAD 커널이 이 모서리에서 만들지 못합니다. 크기를 바꾸거나 모서리를 나눠서 해 보세요'];
       return pair(`${subject[0]} is refused: ${hint[0]}.`, `${subject[1]}을(를) 할 수 없습니다: ${hint[1]}.`);
     }
+    case 'CAD_SHELL': {
+      const subject = at ? [capital(at.en), at.ko] : ['The shell', '셸'];
+      if (p.reason === 'too_thick')
+        return pair(`${subject[0]} leaves no room inside the body: the wall is too thick. Use a thinner wall.`,
+          `${subject[1]}의 벽이 너무 두꺼워 바디 안에 공간이 남지 않습니다. 벽을 얇게 하세요.`);
+      if (p.reason === 'body')
+        return pair(`Open face ${p.face ?? ''} is on another body than ${at ? at.en : 'the shell'}. Pick faces of its own body.`.replace(/ {2,}/g, ' '),
+          `열린 면 ${p.face ?? ''}이(가) ${at ? at.ko : '셸'}과(와) 다른 바디에 있습니다. 같은 바디의 면을 고르세요.`.replace(/ {2,}/g, ' '));
+      if (p.reason === 'empty' || p.reason === 'disconnected')
+        return pair(`${subject[0]} would leave ${p.reason === 'empty' ? 'no solid' : 'the body in separate pieces'}. Change the thickness or the open faces.`,
+          `${subject[1]}을(를) 하면 ${p.reason === 'empty' ? '입체가 남지 않습니다' : '바디가 여러 조각으로 나뉩니다'}. 두께나 열린 면을 바꾸세요.`);
+      const faces = Array.isArray(p.faces) && p.faces.length ? [` near ${list(p.faces)}`, ` ${list(p.faces)} 근처에서`] : ['', ''];
+      return pair(`${subject[0]} is refused: the CAD kernel cannot offset the walls${faces[0]}. Try another thickness or other open faces.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이${faces[1]} 벽을 오프셋하지 못합니다. 두께나 열린 면을 바꿔 보세요.`);
+    }
+    case 'CAD_PATTERN': {
+      const subject = at ? [capital(at.en), at.ko] : ['The pattern', '패턴'];
+      if (p.reason === 'limit') {
+        const n = Number.isInteger(p.applications) ? p.applications : null, limit = p.limit ?? PATTERN_LIMIT;
+        return pair(`The patterns of a model make at most ${limit} feature copies together${n ? `, and with ${at ? at.en : 'this pattern'} they would make ${n}` : ''}. Lower a count, or repeat fewer features.`,
+          `한 모델의 패턴은 모두 합쳐 형상 복사본을 ${limit}개까지 만드는데${n ? `, ${at ? at.ko + '까지 더하면' : '이 패턴까지 더하면'} ${n}개가 됩니다` : ' 이를 넘습니다'}. 개수를 줄이거나 반복할 형상을 줄이세요.`);
+      }
+      if (p.reason === 'feature') {
+        const [en, ko] = (PATTERN_CAUSES[p.cause] ?? PATTERN_CAUSES.kind)(p.feature ?? 'This feature');
+        return pair(`${en}.`, `${ko}.`);
+      }
+      const [ce, ck] = copyWords(p);
+      if (p.reason === 'empty' || p.reason === 'disconnected')
+        return pair(`${subject[0]} is refused: ${ce} would leave ${p.reason === 'empty' ? 'no solid' : 'the body in separate pieces (a joined copy must touch the body)'}. Change the spacing, angle or count.`,
+          `${subject[1]}을(를) 할 수 없습니다: ${ck}을(를) 더하면 ${p.reason === 'empty' ? '입체가 남지 않습니다' : '바디가 여러 조각으로 나뉩니다(합치는 복사본은 바디에 닿아야 합니다)'}. 간격·각도·개수를 바꾸세요.`);
+      return pair(`${subject[0]} is refused: the CAD kernel cannot apply ${ce}. Change the spacing, angle or count.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 ${ck}을(를) 적용하지 못합니다. 간격·각도·개수를 바꾸세요.`);
+    }
+    case 'CAD_DRAFT': {
+      const subject = at ? [capital(at.en), at.ko] : ['The draft', '구배'];
+      const face = p.face ? [` ${p.face}`, ` ${p.face}`] : ['', ''];
+      if (p.reason === 'pull')
+        return pair(`Face${face[0]} cannot be drafted: it is not parallel to the pull direction (the normal of the neutral plane). A draft tilts side faces, not caps.`,
+          `면${face[1]}에는 구배를 줄 수 없습니다: 당기는 방향(중립 평면의 법선)과 나란하지 않습니다. 구배는 끝면이 아니라 옆면을 기울입니다.`);
+      if (p.reason === 'neutral')
+        return pair(`Face${face[0]} cannot be drafted: it does not reach the neutral plane. Pick a neutral plane that crosses the face or touches its end.`,
+          `면${face[1]}에는 구배를 줄 수 없습니다: 중립 평면에 닿지 않습니다. 면을 가로지르거나 면 끝에 닿는 중립 평면을 고르세요.`);
+      if (p.reason === 'body')
+        return pair(`Face${face[0]} is on another body than ${at ? at.en : 'the draft'}. Pick faces of its own body.`,
+          `면${face[1]}이(가) ${at ? at.ko : '구배'}과(와) 다른 바디에 있습니다. 같은 바디의 면을 고르세요.`);
+      if (p.reason === 'empty' || p.reason === 'disconnected')
+        return pair(`${subject[0]} would leave ${p.reason === 'empty' ? 'no solid' : 'the body in separate pieces'}. Use a smaller angle or other faces.`,
+          `${subject[1]}을(를) 하면 ${p.reason === 'empty' ? '입체가 남지 않습니다' : '바디가 여러 조각으로 나뉩니다'}. 각도를 줄이거나 다른 면을 고르세요.`);
+      return pair(`${subject[0]} is refused: the CAD kernel cannot tilt the faces${p.face ? ' (at ' + p.face + ')' : ''}; at this angle drafted faces may meet each other. Use a smaller angle or fewer faces.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 면을 기울이지 못합니다${p.face ? '(' + p.face + ')' : ''}. 이 각도에서는 기울인 면끼리 만날 수 있습니다. 각도를 줄이거나 면을 줄이세요.`);
+    }
     case 'CAD_EXPORT':
       if (p.reason === 'empty') return pair('The model has no body to export to STEP. Add a feature that makes a body first.',
         '모델에 STEP으로 내보낼 바디가 없습니다. 먼저 바디를 만드는 형상을 더하세요.', false);
@@ -779,6 +887,8 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
+      const rc = /^\/commands\/(\d+)\/(\w+)$/.exec(path ?? ''), v8f = rc && V8_RANGES[`${doc?.commands?.[Number(rc[1])]?.op}/${rc[2]}`];
+      if (v8f) return pair(`The ${v8f[0]} is outside its range${where[0]}: ${v8f[2]}.`, `${v8f[1]} 값이 허용 범위를 벗어났습니다${where[1]}: ${v8f[3]}.`);
       const field = FIELDS[String(path ?? '').split('/').at(-1)];
       if (field) return pair(`The ${field[0]} is outside its range${where[0]}: ${field[2]}.`, `${field[1]} 값이 허용 범위를 벗어났습니다${where[1]}: ${field[3]}.`);
       return pair(`A value is outside its bounds${where[0]}: lengths 0.00001–1,000,000 mm, angles (0, 360] for a revolve and (0, 180) for an angle constraint.`,
