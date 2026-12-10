@@ -100,6 +100,8 @@ export function treeOperations(features){
   deleteFeature:(doc,id)=>features.deleteFeature(doc,id),
   // version 7 (section 7): a drag's offset of one face; absent before track A's stage 5a operations
   ...(features.offsetFaceDrag?{offsetFaceDrag:(doc,face,distance)=>features.offsetFaceDrag(doc,face,distance)}:{}),
+  // version 8 (cad_document_v8.md section 3): a workplane added with the first feature that names it
+  ...(features.addWorkplane?{addWorkplane:(doc,plane)=>features.addWorkplane(doc,plane)}:{}),
  });
 }
 

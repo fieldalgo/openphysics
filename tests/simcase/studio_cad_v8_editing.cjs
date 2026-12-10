@@ -114,3 +114,20 @@ test('a pattern copy\'s face, an inner wall or a drafted face is not offered to 
   assert.match(K.cadRefusal(r,doc).en,what);
  }
 });
+
+test('a plane on a face is a workplane added with its first feature, in one candidate',()=>{
+ const asked=[];
+ const ops={addWorkplane:(d,plane)=>{asked.push(plane);return {doc:{...d,workplanes:[...d.workplanes,{id:'wp30',...plane}]},id:'wp30'};}};
+ const w=S.withFacePlane(ops,doc,'body3/extrude2/sketch1/end');
+ assert.equal(w.id,'wp30');assert.deepEqual(asked,[{on_face:'body3/extrude2/sketch1/end',offset:0}]);
+ assert.deepEqual(S.planesOf(w.doc).at(-1),'wp30');
+ const draft=S.shapeFeatureSpec(w.doc,'draft',{faces:['body3/extrude10/sketch5/side/pin'],neutral:w.id,angle:2});
+ assert.equal(draft.neutral,'wp30');
+ for(const [face,role] of [['body3/pattern11/1/extrude10/sketch5/end','copy'],['body15/shell16/inner/extrude14/sketch13/side/l2','inner'],['body3/extrude10/sketch5/side/pin','drafted']]){
+  assert.throws(()=>S.withFacePlane(ops,doc,face),e=>e.studio==='plane_face'&&e.role===role,role);
+  assert.match(S.shapeSpecText({studio:'plane_face',face,role}).en,/cannot hold a plane/);
+ }
+ assert.throws(()=>S.withFacePlane(ops,doc,null),e=>e.studio==='no_plane_face');
+ assert.throws(()=>S.withFacePlane({},doc,'body3/extrude2/sketch1/end'),e=>e.studio==='no_workplanes');
+ assert.equal(asked.length,1,'a refused face asks nothing');
+});
