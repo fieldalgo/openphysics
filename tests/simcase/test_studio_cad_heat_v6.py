@@ -195,7 +195,7 @@ def test_a_version_5_run_takes_the_request_material(plc):
                           cond(2, "fixed_temperature", ["A/box/top"], kelvin=320)])
     record = run(v5, conductivity=10)["record"]
     document = record["document"]
-    assert document["version"] == 6 and document["next_id"] == 7
+    assert document["version"] == cad_mesh.cad_replay.DOCUMENT_VERSION and document["next_id"] == 7
     assert json.dumps(document["materials"], separators=(",", ":")) == '[{"id":"mat6","name":"Material","thermal_conductivity":10}]'
     assert document["bodies"] == [{"body": "A", "material": "mat6"}] and document["interfaces"] == []
     assert record["values"]["outward_w"]["A/box/top"] == pytest.approx(-20 / 0.005 * 10 * 1e-4, rel=TIGHT)
@@ -216,9 +216,9 @@ def test_a_version_1_to_4_run_needs_the_worker_upgrade(plc, monkeypatch):
     # the worker as cad_replay finds it: OPENPHYSICS_CAD_WORKER, else openphysics-cad-worker on PATH
     if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
         pytest.skip("the worker's --upgrade needs the CAD worker (OPENPHYSICS_CAD_WORKER or on PATH)")
-    # the run embeds the upgraded version 6 document with the run material
+    # the run embeds the upgraded document, at the current version, with the run material
     document = run(v4, conductivity=10)["record"]["document"]
-    assert document["version"] == 6 and document["next_id"] == 7
+    assert document["version"] == cad_mesh.cad_replay.DOCUMENT_VERSION and document["next_id"] == 7
     assert document["materials"] == [{"id": "mat6", "name": "Material", "thermal_conductivity": 10}]
     assert document["bodies"] == [{"body": "A", "material": "mat6"}]
 
