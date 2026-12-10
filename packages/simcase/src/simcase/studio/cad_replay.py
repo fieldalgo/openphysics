@@ -15,7 +15,7 @@ import numpy as np
 from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 6  # cad_document_v7.md section 10
+PROTOCOL = 7  # cad_document_v8.md section 8
 #: cad_document_v7.md section 10: a document without its files' text, as JSON, is at most this
 MAX_BYTES = 128 * 1024
 #: section 3: the files' text of a document together (checked by the document readers, not here)
@@ -330,7 +330,7 @@ def text_digest(text):
 
 
 def _run_step(request, raw, seconds):
-    """Run one STEP request of protocol 6 in the worker: its reply, or a refusal."""
+    """Run one STEP request of protocol 7 in the worker: its reply, or a refusal."""
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
