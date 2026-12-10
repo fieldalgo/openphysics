@@ -6,7 +6,8 @@ Each file is written from the public ISO 10303-21 and AP214 structure by this sc
 boxes whose measures are exact: a millimetre box, an inch box, one part holding two solids, an
 assembly placing one box part twice, a box whose closed shell misses a face, a file without a solid,
 a file that is not STEP, a file with a byte that is not UTF-8, one with a control character, and a
-box with one vertex 0.0005 mm off its edges. The corpus records each file's
+box with one vertex 0.0005 mm off its edges, and a grooved cylinder whose outer wall is one face in two
+bands. The corpus records each file's
 SHA-256; ``python studies/cad_part_step_fixtures.py --check`` writes nothing and fails when a file
 differs from what this script makes.
 
@@ -195,6 +196,50 @@ def _shifted_vertex():
     return w.text("box with one vertex 0.0005 mm off its edges")
 
 
+def _grooved():
+    """A cylinder r = 5 mm, z 0-10, with a ring groove r 3-5, z 4-6, whose outer wall is written as ONE
+    ADVANCED_FACE on the cylinder r = 5 with four circular bounds (z = 0, 4, 6, 10): a face on a periodic
+    surface in two bands, which the reader splits into one face per band (contract section 5, a group).
+    Every circle is one closed edge with one vertex; faces point outward; each circle is used by its two
+    faces in opposite senses (counter-clockwise about +z is .T.)."""
+    w = Writer()
+    app = w.application()
+    ctx = w.context()
+    definition = w.product("grooved", app)
+    shape = w.add(f"PRODUCT_DEFINITION_SHAPE('','',{definition})")
+    origin = w.axis()
+    circle = {}
+    for key, (r, z) in {"o0": (5, 0), "o4": (5, 4), "o6": (5, 6), "o10": (5, 10), "i4": (3, 4), "i6": (3, 6)}.items():
+        vertex = w.add(f"VERTEX_POINT('',{w.point((r, 0, z))})")
+        curve = w.add(f"CIRCLE('',{w.axis((0, 0, z))},{real(r)})")
+        circle[key] = w.add(f"EDGE_CURVE('',{vertex},{vertex},{curve},.T.)")
+
+    def bound(key, sense, outer):
+        edge = w.add(f"ORIENTED_EDGE('',*,*,{circle[key]},{'.T.' if sense else '.F.'})")
+        loop = w.add(f"EDGE_LOOP('',({edge}))")
+        return w.add(f"{'FACE_OUTER_BOUND' if outer else 'FACE_BOUND'}('',{loop},.T.)")
+
+    def plane(z, up):
+        return w.add(f"PLANE('',{w.axis((0, 0, z), (0, 0, 1 if up else -1), (1, 0, 0))})")
+
+    def cylinder(r):
+        return w.add(f"CYLINDRICAL_SURFACE('',{w.axis()},{real(r)})")
+
+    faces = [
+        w.add(f"ADVANCED_FACE('bottom',({bound('o0', False, True)}),{plane(0, False)},.T.)"),
+        w.add(f"ADVANCED_FACE('top',({bound('o10', True, True)}),{plane(10, True)},.T.)"),
+        w.add(f"ADVANCED_FACE('wall',({bound('o0', True, True)},{bound('o4', False, False)},{bound('o6', True, False)},"
+              f"{bound('o10', False, False)}),{cylinder(5)},.T.)"),
+        w.add(f"ADVANCED_FACE('floor',({bound('o4', True, True)},{bound('i4', False, False)}),{plane(4, True)},.T.)"),
+        w.add(f"ADVANCED_FACE('ceiling',({bound('o6', False, True)},{bound('i6', True, False)}),{plane(6, False)},.T.)"),
+        w.add(f"ADVANCED_FACE('core',({bound('i4', True, True)},{bound('i6', False, False)}),{cylinder(3)},.T.)"),
+    ]
+    solid = w.add(f"MANIFOLD_SOLID_BREP('grooved',{w.add(f'CLOSED_SHELL({chr(39)}{chr(39)},({chr(44).join(faces)}))')})")
+    rep = w.add(f"ADVANCED_BREP_SHAPE_REPRESENTATION('grooved',({origin},{solid}),{ctx})")
+    w.add(f"SHAPE_DEFINITION_REPRESENTATION({shape},{rep})")
+    return w.text("cylinder with a ring groove, its outer wall one face in two bands")
+
+
 def files():
     box = part_file([((0, 0, 0), (20, 10, 5), "box")], "box 20 x 10 x 5 mm")
     out = {
@@ -212,6 +257,7 @@ def files():
     # a box file whose description holds a control character (U+0001), valid UTF-8 but refused
     out["control_char.step"] = box.replace("box 20 x 10 x 5 mm", "box\x01")
     out["box_vertex_off.step"] = _shifted_vertex()
+    out["grooved_two_bands.step"] = _grooved()
     return out
 
 

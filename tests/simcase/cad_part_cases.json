@@ -4244,6 +4244,129 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "grooved": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [
+    {
+     "id": "file1",
+     "name": "grooved_two_bands.step",
+     "sha256": "ce0726415f5afe3b7405b1abc129c20ead69764fc3b0abd695b303d788c9bf97",
+     "bytes": 5622,
+     "path": "tests/simcase/data/cad_step/grooved_two_bands.step"
+    }
+   ],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "import",
+     "id": "import2",
+     "file": "file1",
+     "body": "body3",
+     "item": 140,
+     "occurrence": [
+      0
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "grooved_top_offset": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [
+    {
+     "id": "file1",
+     "name": "grooved_two_bands.step",
+     "sha256": "ce0726415f5afe3b7405b1abc129c20ead69764fc3b0abd695b303d788c9bf97",
+     "bytes": 5622,
+     "path": "tests/simcase/data/cad_step/grooved_two_bands.step"
+    }
+   ],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "import",
+     "id": "import2",
+     "file": "file1",
+     "body": "body3",
+     "item": 140,
+     "occurrence": [
+      0
+     ]
+    },
+    {
+     "op": "offset_faces",
+     "id": "offset4",
+     "body": "body3",
+     "distance": 1,
+     "faces": [
+      "body3/import2/face/84"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "grooved_top_fillet": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 6,
+   "files": [
+    {
+     "id": "file1",
+     "name": "grooved_two_bands.step",
+     "sha256": "ce0726415f5afe3b7405b1abc129c20ead69764fc3b0abd695b303d788c9bf97",
+     "bytes": 5622,
+     "path": "tests/simcase/data/cad_step/grooved_two_bands.step"
+    }
+   ],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "import",
+     "id": "import2",
+     "file": "file1",
+     "body": "body3",
+     "item": 140,
+     "occurrence": [
+      0
+     ]
+    },
+    {
+     "op": "fillet",
+     "id": "fillet4",
+     "body": "body3",
+     "radius": 0.5,
+     "edges": [
+      {
+       "id": "e5",
+       "faces": [
+        "body3/import2/face/102",
+        "body3/import2/face/84"
+       ]
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -4588,6 +4711,55 @@
      "z1": 166
     },
     "delta": 1
+   }
+  },
+  "grooved": {
+   "fixture": "grooved",
+   "shape": "grooved",
+   "params": {
+    "prefix": "body3/import2",
+    "faces": {
+     "bottom": 75,
+     "top": 84,
+     "wall": 102,
+     "floor": 114,
+     "ceiling": 126,
+     "core": 138
+    }
+   }
+  },
+  "grooved_top_offset": {
+   "fixture": "grooved_top_offset",
+   "shape": "grooved",
+   "params": {
+    "prefix": "body3/import2",
+    "faces": {
+     "bottom": 75,
+     "top": 84,
+     "wall": 102,
+     "floor": 114,
+     "ceiling": 126,
+     "core": 138
+    },
+    "top_offset": 1
+   }
+  },
+  "grooved_top_fillet": {
+   "fixture": "grooved_top_fillet",
+   "shape": "grooved",
+   "params": {
+    "prefix": "body3/import2",
+    "faces": {
+     "bottom": 75,
+     "top": 84,
+     "wall": 102,
+     "floor": 114,
+     "ceiling": 126,
+     "core": 138
+    },
+    "top_fillet": 0.5,
+    "feature": "body3/fillet4",
+    "edge": "e5"
    }
   }
  },
@@ -4958,6 +5130,79 @@
     20,
     10,
     6
+   ]
+  },
+  "grooved": {
+   "volume_mm3": "218*pi",
+   "faces": {
+    "body3/import2/face/75": "25*pi",
+    "body3/import2/face/84": "25*pi",
+    "body3/import2/face/114": "16*pi",
+    "body3/import2/face/126": "16*pi",
+    "body3/import2/face/138": "12*pi"
+   },
+   "groups": {
+    "body3/import2/face/102": [
+     "40*pi",
+     "40*pi"
+    ]
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    10
+   ]
+  },
+  "grooved_top_offset": {
+   "volume_mm3": "243*pi",
+   "faces": {
+    "body3/import2/face/75": "25*pi",
+    "body3/import2/face/84": "25*pi",
+    "body3/import2/face/114": "16*pi",
+    "body3/import2/face/126": "16*pi",
+    "body3/import2/face/138": "12*pi"
+   },
+   "groups": {
+    "body3/import2/face/102": [
+     "40*pi",
+     "50*pi"
+    ]
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    11
+   ]
+  },
+  "grooved_top_fillet": {
+   "volume_mm3": "218*pi - (55/24)*pi + (9/16)*pi**2",
+   "faces": {
+    "body3/import2/face/75": "25*pi",
+    "body3/import2/face/84": "(81/4)*pi",
+    "body3/import2/face/114": "16*pi",
+    "body3/import2/face/126": "16*pi",
+    "body3/import2/face/138": "12*pi",
+    "body3/fillet4/round/e5": "(9/4)*pi**2 + (1/2)*pi"
+   },
+   "groups": {
+    "body3/import2/face/102": [
+     "40*pi",
+     "35*pi"
+    ]
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    10
    ]
   }
  },
@@ -7240,6 +7485,171 @@
    ],
    "contract_question": [
     "Q8"
+   ]
+  },
+  {
+   "id": "W1",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "One STEP face in two bands is one group with one reference",
+   "start": "grooved",
+   "steps": [
+    {
+     "op": "step_list",
+     "expect": {
+      "solids": 1,
+      "items": [
+       140
+      ],
+      "closed": [
+       true
+      ]
+     }
+    },
+    {
+     "op": "check",
+     "geometry": "grooved"
+    }
+   ],
+   "expect_text": "A cylinder r = 5 mm, z 0-10, with a ring groove r 3-5, z 4-6, written with its outer wall as one ADVANCED_FACE (#102) on the cylinder with four circular bounds: the reader splits it into two bands, one group (section 5). The body: 218 pi mm3, seven faces; body3/import2/face/102 names both bands, 40 pi mm2 each, and the other five faces keep their own references (25 pi, 25 pi, 16 pi, 16 pi, 12 pi).",
+   "needs": [
+    "step",
+    "import",
+    "curved"
+   ],
+   "contract_question": [
+    "Q0"
+   ]
+  },
+  {
+   "id": "W2",
+   "criteria": [
+    3,
+    4,
+    5
+   ],
+   "status": "registered",
+   "title": "A condition on a group holds on all its faces",
+   "start": "grooved",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/import2/face/102"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/import2/face/138"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/import2/face/102"
+       ],
+       "value": 350,
+       "tol": {
+        "abs_k": 1e-06
+       },
+       "faces_of_group": 2
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "350 K on the group body3/import2/face/102 and 300 K on the groove's core: every node of both bands is at 350 K (the PLC tags both with the group's reference), and the run balances.",
+   "needs": [
+    "step",
+    "import",
+    "heat",
+    "conditions"
+   ],
+   "contract_question": [
+    "Q0"
+   ]
+  },
+  {
+   "id": "W3",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "A group keeps its reference through an offset of a neighbour",
+   "start": "grooved_top_offset",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "grooved_top_offset"
+    }
+   ],
+   "expect_text": "The top disc (#84) moved up by 1 mm: 243 pi mm3; the upper band grows to 50 pi, the lower stays 40 pi, and both are still body3/import2/face/102 (each band kept one to one).",
+   "needs": [
+    "step",
+    "import",
+    "offset"
+   ],
+   "contract_question": [
+    "Q0"
+   ]
+  },
+  {
+   "id": "W4",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "An edge named by a group and a face rounds one chain, and the group keeps its reference",
+   "start": "grooved_top_fillet",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "grooved_top_fillet"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "grooved_top_fillet",
+      "inscribed": true
+     }
+    }
+   ],
+   "expect_text": "The edge between the group face/102 and the top disc face/84 is one chain, the circle at z = 10. Rounded with r = 0.5: the removed ring by Pappus, V = 218 pi - (55/24) pi + (9/16) pi^2 mm3; the top disc pi 4.5^2 = (81/4) pi; the upper band 35 pi, the lower 40 pi, still the group face/102; the round 2 pi r ((R - r) pi/2 + r) = (9/4) pi^2 + pi/2 mm2.",
+   "needs": [
+    "step",
+    "import",
+    "fillet",
+    "curved",
+    "mesh"
+   ],
+   "contract_question": [
+    "Q0"
    ]
   },
   {

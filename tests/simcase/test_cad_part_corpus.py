@@ -77,6 +77,9 @@ def test_measures_equal_the_closed_form(name):
     assert ("unreferenced_area_mm2" in written) == ("unreferenced" in oracle)
     if "unreferenced" in oracle:
         assert expr(written["unreferenced_area_mm2"]) == pytest.approx(oracle["unreferenced"], rel=1e-12)
+    assert set(written.get("groups", {})) == set(oracle.get("groups", {}))
+    for group, areas in written.get("groups", {}).items():
+        assert [expr(a) for a in areas] == pytest.approx(oracle["groups"][group], rel=1e-12), group
     if "faces" in written:
         assert set(written["faces"]) == set(oracle["faces"])
         for face, area in written["faces"].items():
@@ -146,6 +149,16 @@ def test_the_rounded_box_is_the_minkowski_sum():
                                         + 4 / 3 * math.pi * r ** 3, rel=1e-14)
     area = sum(m["faces"].values()) + m["unreferenced"]
     assert area == pytest.approx(2 * (a * b + b * c + a * c) + 2 * math.pi * r * (a + b + c) + 4 * math.pi * r * r, rel=1e-14)
+
+
+def test_the_grooved_file_writes_its_wall_as_one_face_in_two_bands():
+    """W1-W4: the wall is one ADVANCED_FACE on the cylinder r = 5 with four circle bounds at z = 0, 4, 6, 10,
+    and the solid's other faces are the two discs, the groove's floor and ceiling and its core."""
+    text = (ROOT / "tests/simcase/data/cad_step/grooved_two_bands.step").read_text(encoding="utf-8")
+    wall = re.search(r"#102=ADVANCED_FACE\('wall',\(([^)]*)\),(#\d+),\.T\.\)", text)
+    assert wall and len(wall.group(1).split(",")) == 4
+    assert re.search(re.escape(wall.group(2)) + r"=CYLINDRICAL_SURFACE\('',#\d+,5\.0\)", text)
+    assert text.count("=ADVANCED_FACE(") == 6 and "#140=MANIFOLD_SOLID_BREP(" in text
 
 
 def test_the_refusal_files_are_what_their_cases_say():
