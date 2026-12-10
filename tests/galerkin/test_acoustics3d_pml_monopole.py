@@ -11,11 +11,14 @@ data vary over the source faces while the public solver takes values constant pe
 system is assembled with the solver's internal functions and the nodal values are imposed here the way
 solve_acoustic_pressure_3d imposes a prescribed pressure.
 
-This first part holds only what precedes any solve: the closed-form checks, the meshes and their
+The harness commit held only what precedes any solve: the closed-form checks, the meshes and their
 canonical hashes, the Dirichlet imposition and the peak memory of the sparse LU factorization of every
 level (recorded from a factorization alone, in separate processes, without a right-hand side, a solve or
-an error). Run as a script, ``python tests/galerkin/test_acoustics3d_pml_monopole.py memory <kind>
-<order> <m>`` factorizes one level and prints its peak resident memory.
+an error). The solves follow, run in the registered order: the no-PML control (which checks the
+Dirichlet imposition; if it fails, (e) is not judgeable), the injections (each caught when it moves the
+P1 order of the judged pair outside 2 +- 0.3) and criterion (e). Run as a script,
+``python tests/galerkin/test_acoustics3d_pml_monopole.py memory <kind> <order> <m>`` factorizes one
+level and prints its peak resident memory.
 """
 import resource
 import sys
@@ -210,6 +213,93 @@ def measure_memory(kind, order, m):
     _, matrix, fixed = system(kind, order, m)
     factorize(matrix, fixed)
     return peak_rss_bytes(), int((~fixed).sum())
+
+
+# ---------------------------------------------------------------- solves (control, injections, (e))
+
+def solve(kind, order, m):
+    """Nodes, the computed pressure and the free-node mask of one level, with the closed form prescribed
+    at the fixed nodes; the system is solved as solve_acoustic_pressure_3d solves its own."""
+    mesh, matrix, fixed = system(kind, order, m)
+    p = np.zeros(matrix.shape[0], dtype=complex)
+    p[fixed] = exact_pressure(mesh.nodes[fixed])
+    lu, free = factorize(matrix, fixed)
+    p[free] = lu.solve(-(matrix @ p)[free])
+    assert np.all(np.isfinite(p))
+    return mesh.nodes, p, ~fixed
+
+
+def errors(kind, order, m):
+    """Relative nodal L2 error ||p_h - p||_2 / ||p||_2 over the free nodes of the physical region (every
+    coordinate <= L + 1e-12), complex values, unweighted; and, reported only, the same restricted to
+    nodes within one element of the layer start, and the largest nodal error with its location."""
+    nodes, p, free = solve(kind, order, m)
+    exact = exact_pressure(nodes)
+    physical = free & np.all(nodes <= L_PHYS + 1e-12, axis=1)
+    e = float(np.linalg.norm(p[physical] - exact[physical]) / np.linalg.norm(exact[physical]))
+    near = physical & (nodes.max(axis=1) >= L_PHYS - 0.05 / m - 1e-12)
+    e_near = float(np.linalg.norm(p[near] - exact[near]) / np.linalg.norm(exact[near]))
+    worst = np.flatnonzero(physical)[np.argmax(np.abs(p - exact)[physical])]
+    return e, e_near, float(np.abs(p - exact)[worst]), tuple(nodes[worst])
+
+
+def report(label, order, series):
+    ms = LEVELS[order]
+    pairs = [float(np.log(series[i][0] / series[i + 1][0]) / np.log(ms[i + 1] / ms[i])) for i in range(len(ms) - 1)]
+    print(f"{label} P{order} m={ms} errors {[s[0] for s in series]} orders {pairs} near-layer "
+          f"{[s[1] for s in series]} largest {[(s[2], s[3]) for s in series]}")
+    return pairs[-1]
+
+
+def within(order, rate):
+    return 1.7 <= rate <= 2.3 if order == 1 else rate >= 2.7
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("order", [1, 2])
+def test_control_without_pml_converges(order):
+    """Checks the nodal Dirichlet imposition: exact values on source, x1, y1, z1 of the physical mesh."""
+    series = [errors("control", order, m) for m in LEVELS[order]]
+    rate = report("control", order, series)
+    assert within(order, rate), (rate, series)
+
+
+def no_overlap(original):
+    """Injection 1: beyond the inner box on two or three axes, keep only the stretching of the largest xi."""
+    def stretch(setup, x, omega):
+        s = original(setup, x, omega)
+        lower, upper = setup[0], setup[1]
+        xi = np.clip(x - upper, 0.0, None) + np.clip(lower - x, 0.0, None)
+        several = (xi > 0).sum(axis=-1) >= 2
+        largest = np.argmax(xi, axis=-1)
+        drop = several[..., None] & (np.arange(3) != largest[..., None])
+        return np.where(drop, 1.0 + 0j, s)
+    return stretch
+
+
+INJECTIONS = {
+    "no-overlap": lambda mp: mp.setattr(ac, "_stretch", no_overlap(ac._stretch)),
+    "sigma-zero": lambda mp: mp.setattr(ac, "_stretch", lambda setup, x, omega: np.ones(x.shape, dtype=complex)),
+    "isotropic-lambda": lambda mp: mp.setattr(ac, "_pml_coefficients", lambda s: (
+        np.repeat(np.prod(s, axis=-1)[..., None], 3, axis=-1), np.prod(s, axis=-1))),
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", list(INJECTIONS))
+def test_injection_moves_the_p1_order_outside_the_criterion(monkeypatch, name):
+    INJECTIONS[name](monkeypatch)
+    series = [errors("pml", 1, m) for m in LEVELS[1]]
+    rate = report(f"injection {name}", 1, series)
+    assert not within(1, rate), (rate, series)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("order", [1, 2])
+def test_e_monopole_through_the_box_layer(order):
+    series = [errors("pml", order, m) for m in LEVELS[order]]
+    rate = report("(e)", order, series)
+    assert within(order, rate), (rate, series)
 
 
 # Peak resident memory (bytes) of building and factorizing each level alone, one process per level, at
