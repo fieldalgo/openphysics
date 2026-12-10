@@ -14959,6 +14959,39 @@
    ]
   },
   {
+   "id": "K5",
+   "criteria": [
+    13
+   ],
+   "status": "registered",
+   "title": "A wall as thick as the size meshes near the independent count",
+   "start": "b8_box_shell",
+   "steps": [
+    {
+     "op": "mesh_count",
+     "h_mm": [
+      1
+     ],
+     "expect": {
+      "tetrahedra_max": [
+       5124
+      ],
+      "independent": [
+       3416
+      ],
+      "ratio_max": 1.5,
+      "record_time": true
+     }
+    }
+   ],
+   "expect_text": "S1's shell (t = 1 mm, the corpus's own shell) at its own mesh size h = 1 mm: at most 1.5 times an independent Gmsh 4.15.2 mesh of the same wall (3,416 tetrahedra): 5,124. K3 holds a wall five times thinner than the size to the same rule; this row holds a wall as thick as the size. The time is recorded; K2's floor holds.",
+   "needs": [
+    "shell",
+    "mesh",
+    "cost"
+   ]
+  },
+  {
    "id": "K4",
    "criteria": [
     13

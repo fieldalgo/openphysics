@@ -22,7 +22,7 @@ aligned with it the same day in a commit of its own, which also added the cases 
 added. Expected values are not weakened later.
 
 The corpus is [`tests/simcase/cad_part_cases.json`](../../../tests/simcase/cad_part_cases.json). It
-has 97 cases, each **registered** until it is wired to a runner and then **wired** (62 so far; of stage 5a's 64, U7 and W3 are still registered, and the 33 stage 5b cases are registered). The runner is
+has 98 cases, each **registered** until it is wired to a runner and then **wired** (62 so far; of stage 5a's 64, U7 and W3 are still registered, and the 34 stage 5b cases are registered). The runner is
 [`test_cad_part_runner.py`](../../../tests/simcase/test_cad_part_runner.py) (pytest, one `test_case[<ID>]` per
 case), written by the acceptance track apart from the tracks that implement stage 5a: it drives Studio's
 routes, its document code in Node and the worker, and reads expected values only from the corpus, its
@@ -200,8 +200,8 @@ are version 8 documents.
 calibration: A2's heat 2.19221, 2.33794, 2.36966, 2.37573 and 2.37812 W at h = 2, 1, 0.5, 0.35 and
 0.25 mm, observed order 1.91, extrapolated to 2.3812 W; A3's rate error 1.71e-3, 1.65e-3, 2.47e-3 and
 9.5e-4 at h = 2, 1, 0.71 and 0.5 mm. Tolerances follow stage 4's rule, 3 times the independent error at
-the same h rounded up (the coarser level's where the error is not monotone). K3 and K4's bounds are 1.5
-times Gmsh's tetrahedron counts at h = 1 mm (3,656 and 32,519).
+the same h rounded up (the coarser level's where the error is not monotone). K3, K5 and K4's bounds are
+1.5 times Gmsh's tetrahedron counts at h = 1 mm (3,656, 3,416 and 32,519).
 
 | ID | Status | Title | Expected |
 |---|---|---|---|
@@ -237,4 +237,5 @@ times Gmsh's tetrahedron counts at h = 1 mm (3,656 and 32,519).
 | A2 | registered | A patterned pin-fin heat sink against an independent solve | A 20 x 20 x 2 mm base with one sketch of three circles R = 1 (x 4, 10, 16 at y = 4) extruded 10 mm and joined, repeated along y every 6 mm, count 3: nine pins. k = 200, the base bottom at 350 K, convection h = 50 W/m2K to 300 K on the pins (ends and sides of the original and both copies) and the base top; the base sides adiabatic. The heat through the base against an independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve (-clmax h, curvature sizing off) extrapolated to h = 0: 2.3812 W (2.19221, 2.33794, 2.36966, 2.37573, 2.37812 W at h = 2, 1, 0.5, 0.35, 0.25 mm; observed order 1.91). Tolerances as stage 4's curved_basis, 3 times the independent error at the same h rounded up: 6e-2 at h = 1 (error 1.82 %), 2e-2 at h = 0.5 (0.48 %), and the heat balance at each. Cross-check: nine 1D fins with a corrected tip, 0.162 W each, and the base top's (400 - 9 pi) mm2 near 50 K give about 2.39 W, 0.4 % off (Bi = 2.5e-4). |
 | A3 | registered | Heat through a shelled tube's wall | The tube of S3 (radii 4 and 5 mm, 10 mm long), k = 15, 350 K on its inner wall (the shell's body3/shell4/inner/extrude2/sketch1/side/rim) and 300 K on its outer wall, the rims adiabatic: Q = 2 pi k L dT / ln(R / (R - t)) = 211.18 W through each wall at h = 1 mm within 6e-3, with the heat balance. The tolerance is 3 times the error of an independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve of this tube, taken at the coarser level where the error is not monotone in h (1.71e-3 at h = 2, 1.65e-3 at 1, 2.47e-3 at 0.71, 9.5e-4 at 0.5), rounded up. |
 | K3 | registered | A thin shell meshes near the independent count | The box of S1 shelled to t = 0.2 mm (five times thinner than the size) meshed at h = 1 mm: at most 1.5 times an independent Gmsh 4.15.2 mesh of the same wall (3,656 tetrahedra, -clmax 1 mm, curvature sizing off): 5,484. The time is recorded; K2's floor holds on the mesh. |
+| K5 | registered | A wall as thick as the size meshes near the independent count | S1's shell (t = 1 mm, the corpus's own shell) at its own mesh size h = 1 mm: at most 1.5 times an independent Gmsh 4.15.2 mesh of the same wall (3,416 tetrahedra): 5,124. K3 holds a wall five times thinner than the size to the same rule; this row holds a wall as thick as the size. The time is recorded; K2's floor holds. |
 | K4 | registered | Sixty-four patterned pins mesh near the independent count | A 40 x 40 x 2 mm base with eight pins R = 1, 10 mm high in one sketch (x 2.5 to 37.5 at y = 2.5), repeated along y every 5 mm, count 8 (7 applications): 64 pins, V = 3200 + 640 pi mm3. Meshed at h = 1 mm: at most 1.5 times an independent Gmsh 4.15.2 mesh (32,519 tetrahedra): 48,778. The time is recorded; K2's floor holds. |
