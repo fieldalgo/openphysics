@@ -5963,7 +5963,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F1]",
    "title": "Rounding one box edge removes (1 - pi/4) r^2 L",
    "start": "plate_fillet_one",
    "steps": [
@@ -5993,7 +5994,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F2]",
    "title": "Bevelling one box edge removes c^2 L / 2",
    "start": "plate_chamfer_one",
    "steps": [
@@ -6021,7 +6023,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F3]",
    "title": "Rounding the four edges along z in one feature",
    "start": "plate_fillet_four",
    "steps": [
@@ -6042,7 +6045,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F4]",
    "title": "Rounding the edge of a hole (Pappus)",
    "start": "plate_hole_fillet",
    "steps": [
@@ -6075,7 +6079,8 @@
     3,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F5]",
    "title": "A fillet keeps the conditions of the faces at its edge and gives its round none",
    "start": "plate",
    "steps": [
@@ -6185,7 +6190,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F6]",
    "title": "A radius that does not fit is refused with the largest that does",
    "start": "plate",
    "steps": [
@@ -6234,7 +6240,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F7]",
    "title": "Faces that share no edge are refused",
    "start": "plate",
    "steps": [
@@ -6276,7 +6283,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F8]",
    "title": "Faces that share two edges are refused",
    "start": "d_shaft",
    "steps": [
@@ -6325,7 +6333,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F9]",
    "title": "An edge of another body is refused",
    "start": "stacked_bond",
    "steps": [
@@ -6368,7 +6377,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F10]",
    "title": "An edge face that does not resolve is refused",
    "start": "plate",
    "steps": [
@@ -6408,7 +6418,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[E1]",
    "title": "Offsetting the end cap outward adds A delta",
    "start": "plate_offset_up",
    "steps": [
@@ -6428,7 +6439,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[E2]",
    "title": "Offsetting inward removes A delta",
    "start": "plate_offset_down",
    "steps": [
@@ -6449,7 +6461,8 @@
     3,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[E3]",
    "title": "Deleting a hole's wall fills the hole and unresolves its condition",
    "start": "plate_hole",
    "steps": [
@@ -6503,7 +6516,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[E4]",
    "title": "Offsetting a face of an imported body",
    "start": "box_step_offset",
    "steps": [
@@ -6523,7 +6537,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[E5]",
    "title": "Offsetting a face through the body is refused",
    "start": "plate",
    "steps": [
@@ -7871,7 +7886,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F11]",
    "title": "An edge entry naming one face twice is refused",
    "start": "plate",
    "steps": [
@@ -7936,7 +7952,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F12]",
    "title": "Rounding all twelve edges blends the corners with rolling balls",
    "start": "plate_rounded",
    "steps": [
@@ -7968,7 +7985,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[F13]",
    "title": "Sizes out of range are refused",
    "start": "plate",
    "steps": [
@@ -8047,7 +8065,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[E6]",
    "title": "Offsetting a hole wall outward makes the hole smaller",
    "start": "plate_hole_wall_offset",
    "steps": [
