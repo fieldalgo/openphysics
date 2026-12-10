@@ -406,6 +406,7 @@ Selected menus:
 | `speed_of_sound` | m/s | `m/s` |
 | `outward_normal_velocity` (complex) | m/s | `mm/s m/s` |
 | `specific_acoustic_impedance` (complex) | Pa s/m | `Pa s/m` |
+| `pml_absorption_rate` (σ_max of s = 1 + iσ/ω) | 1/s | `1/s` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 
