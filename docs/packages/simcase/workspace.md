@@ -434,6 +434,17 @@ Status: being built (stage 5a). The [version 7 contract](cad_document_v7.md) fix
 - **Fillets.** A fillet that does not fit suggests the largest radius that does, in the document unit.
 - **Edges.** An edge whose two faces share no edge, or meet along several separate chains, names the edge and its feature, for example *Edge e5 of fillet4*.
 
+### Shells, patterns and drafts (version 8)
+
+Status: being built (stage 5b). The [version 8 contract](cad_document_v8.md) fixes the shell, pattern and draft features, the references of pattern copies and inner walls, and the new refusals. Studio does not read version 8 yet. This section grows as each part lands.
+
+**Refusals.** Studio words each new refusal from its code and parameters in English and Korean. The CAD kernel's own English text stays in the log and the details view.
+
+- **Shells.** A wall too thick for the body says so without a size, because the worker does not search for one. A shell the kernel cannot offset names the faces involved when the worker reports them.
+- **Patterns.** A feature a pattern cannot repeat says why: it is not a join, cut or intersect extrusion or revolve, or a hole, or an edit would make it a new body or move it to another body. Past 256 feature copies in a model, the refusal gives the total. A copy that fails is named by its number and feature, for example *copy 3 of extrude10*.
+- **Drafts.** A face not parallel to the pull direction, or one that does not reach the neutral plane, is named.
+- **Directions and planes.** A face of a pattern copy, a shell's inner wall or a drafted face cannot give a direction, an axis or a workplane in this version, and the refusal says which of the three it is. Studio tells these faces apart by the command a reference names, never by the shape of an ID.
+
 ### Steady heat on a CAD extrusion
 
 Assign a fixed face temperature, set **Thermal conductivity** in W/(m·K), then choose **Run steady heat**. The solver uses the named tetrahedral mesh at the size in **Volume mesh**, uniform conductivity throughout the body, a uniform **Volumetric heat source** in W/m³ (default 0) and insulated unspecified faces. Each result lists the temperature interpolated at the centre of the bounding box (when inside the body) and the heat rate in W through each fixed face. A positive rate leaves the body. **Show temperature field** displays that run's own surface and temperature scale.
