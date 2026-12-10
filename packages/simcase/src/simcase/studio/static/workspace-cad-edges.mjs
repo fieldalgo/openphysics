@@ -74,3 +74,98 @@ export function toggleEdge(selection,edge){
 export function edgesOfPair(edges,[ra,rb]){
  return edges.filter(e=>(e.references[0]===ra&&e.references[1]===rb)||(e.references[0]===rb&&e.references[1]===ra));
 }
+
+// ---- the section that adds fillets, chamfers and face edits ---------------------------------------
+// Fillet and chamfer take edges picked in the 3D view (Pick edges, then click near an edge; a click
+// on a picked edge drops it); offset and delete take the faces selected in the face list or the view.
+// Each Add is one feature through track A's addFeature, which writes the edge entries in order and
+// gives them their IDs (cad_document_v7.md sections 6 and 7).
+
+const EDGE_KINDS=Object.freeze({fillet:['Fillet (round edges)','필렛(모서리 둥글리기)'],chamfer:['Chamfer (bevel edges)','모따기(모서리 깎기)'],
+ offset_faces:['Offset faces','면 오프셋'],delete_faces:['Delete faces','면 삭제']});
+/** The body a reference is on: its first part. */
+export const bodyOfReference=ref=>typeof ref==='string'?ref.split('/')[0]:null;
+
+/** The spec of a new feature from the section's state, or throws {code, params} words can use. */
+export function edgeFeatureSpec(kind,{size,pairs=[],faces=[]}){
+ const refs=kind==='fillet'||kind==='chamfer'?pairs.flat():faces;
+ if(!refs.length)throw Object.assign(new Error('nothing picked'),{studio:kind==='fillet'||kind==='chamfer'?'no_edges':'no_faces'});
+ const bodies=[...new Set(refs.map(bodyOfReference))];
+ if(bodies.length>1)throw Object.assign(new Error('several bodies'),{studio:'bodies',bodies});
+ const body=bodies[0];
+ if(kind==='fillet')return {op:'fillet',body,radius:size,edges:pairs.map(p=>({faces:[...p]}))};
+ if(kind==='chamfer')return {op:'chamfer',body,distance:size,edges:pairs.map(p=>({faces:[...p]}))};
+ if(kind==='offset_faces')return {op:'offset_faces',body,distance:size,faces:[...faces]};
+ return {op:'delete_faces',body,faces:[...faces]};
+}
+const STUDIO_WORDS={
+ no_edges:()=>({en:'Pick at least one edge in the 3D view first.',ko:'먼저 3D 보기에서 모서리를 하나 이상 고르세요.'}),
+ no_faces:()=>({en:'Select at least one face in the face list or the 3D view first.',ko:'먼저 면 목록이나 3D 보기에서 면을 하나 이상 고르세요.'}),
+ bodies:e=>({en:`The picks are on several bodies (${e.bodies.join(', ')}); one feature changes one body.`,ko:`고른 것이 여러 바디(${e.bodies.join(', ')})에 있습니다. 형상 하나는 바디 하나만 바꿉니다.`}),
+};
+
+/**
+ * Mount the section in host. viewer: the 3D view (its display arrays, projectPoint, edgePick and
+ * highlightEdges); state: kept across renders ({kind, picking, pairs}); selection: the face list's
+ * ({faces}); run(make, label): the panel's edit path; label(op): the history label; say({en, ko}).
+ */
+export function mountEdgeEditor(host,doc,viewer,state,{word,run,ops,selection,label,say,refusal}){
+ state.kind??='fillet';state.pairs??=[];state.picking??=false;
+ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+ const box=el('section',{id:'cad-edge-editor',className:'cad-edge-editor'},el('h3',{},word('Rounds, bevels and face edits','필렛, 모따기, 면 편집')));
+ const note=el('p',{role:'status',id:'cad-edge-note'});
+ const arrays=viewer?.edgeFirst?{edgeFaces:viewer.edgeFaces,edgeFirst:viewer.edgeFirst,segments:viewer.edgePositions.length/6}:null;
+ const edges=arrays?displayEdges(arrays,viewer.view.faces):[];
+ const kind=el('select',{id:'cad-edge-kind','aria-label':word('Feature','형상')});
+ for(const [k,[en,ko]] of Object.entries(EDGE_KINDS))kind.add(new Option(word(en,ko),k));
+ kind.value=state.kind;
+ const u=doc.unit,size=el('input',{type:'number',step:'any',id:'cad-edge-size'});
+ const sizeLabel=el('label',{},'',size);
+ const pick=el('button',{type:'button',id:'cad-edge-pick'});
+ const picked=el('ul',{id:'cad-edge-picked','aria-label':word('Picked edges','고른 모서리')});
+ const faces=el('p',{id:'cad-edge-faces'});
+ const add=el('button',{type:'button',id:'cad-edge-add'},word('Add','추가'));
+ const showPicked=()=>viewer?.highlightEdges?.(state.pairs.flatMap(p=>edgesOfPair(edges,p)));
+ const draw=()=>{
+  const k=kind.value,onEdges=k==='fillet'||k==='chamfer';
+  sizeLabel.hidden=k==='delete_faces';
+  sizeLabel.firstChild.textContent=k==='fillet'?word(`Radius (${u}) `,`반지름 (${u}) `):k==='offset_faces'?word(`Distance (${u}, negative moves inward) `,`거리 (${u}, 음수는 안쪽으로) `):word(`Distance (${u}) `,`거리 (${u}) `);
+  pick.hidden=!onEdges;picked.hidden=!onEdges;faces.hidden=onEdges;
+  pick.textContent=state.picking?word('Picking edges… (Esc or click here to stop)','모서리 고르는 중… (Esc나 여기를 눌러 끝내기)'):word('Pick edges','모서리 고르기');
+  pick.setAttribute('aria-pressed',String(state.picking));
+  picked.replaceChildren(...state.pairs.map((p,i)=>{const drop=el('button',{type:'button','aria-label':word(`Drop edge ${i+1}`,`모서리 ${i+1} 빼기`)},word('Drop','빼기'));
+   drop.onclick=()=>{state.pairs=state.pairs.filter((_,j)=>j!==i);draw();showPicked();};
+   return el('li',{dataset:{pair:p.join('|')}},el('span',{translate:false},p.join(' ∩ ')),' ',drop);}));
+  const n=(selection.faces??[]).length;
+  faces.textContent=word(`Selected faces: ${n}`,`고른 면: ${n}개`);
+ };
+ kind.onchange=()=>{state.kind=kind.value;if(kind.value!=='fillet'&&kind.value!=='chamfer')stopPicking();draw();};
+ const stopPicking=()=>{state.picking=false;if(viewer)viewer.edgePick=null;};
+ const startPicking=()=>{
+  if(!arrays){say({en:'This model\'s display has no edge pairs (an older worker), so edges cannot be picked.',ko:'이 모델의 표시에는 모서리의 면 쌍이 없어(이전 작업기) 모서리를 고를 수 없습니다.'});return;}
+  state.picking=true;
+  viewer.edgePick=(px,py)=>{
+   const shown=viewer.shownFaces(),visible=edges.filter(e=>shown.has(e.faces[0])||(e.faces[1]!==null&&shown.has(e.faces[1])));
+   const hit=nearestEdge(visible,viewer.edgePositions,(x,y,z)=>viewer.projectPoint(x,y,z),[px,py]);
+   if(!hit){cadTextOf(note,{en:'No edge near that point. Click closer to an edge.',ko:'그 점 근처에 모서리가 없습니다. 모서리에 더 가깝게 누르세요.'});return;}
+   const why=edgeRefusal(hit);if(why){cadTextOf(note,why);return;}
+   state.pairs=toggleEdge(state.pairs,hit);note.textContent='';draw();showPicked();
+  };
+ };
+ pick.onclick=()=>{if(state.picking)stopPicking();else startPicking();draw();};
+ if(state.picking){if(arrays)startPicking();else state.picking=false;}
+ add.onclick=()=>{
+  let spec;
+  try{spec=edgeFeatureSpec(kind.value,{size:size.valueAsNumber,pairs:state.pairs,faces:selection.faces??[]});}
+  catch(e){const w=STUDIO_WORDS[e.studio]?.(e);if(w)cadTextOf(note,w);return;}
+  if(kind.value!=='delete_faces'&&!Number.isFinite(spec.radius??spec.distance)){cadTextOf(note,{en:'Enter a size first.',ko:'먼저 크기를 입력하세요.'});return;}
+  const done=run(()=>ops.addFeature(doc,spec),label(spec.op));
+  if(done!==false&&(kind.value==='fillet'||kind.value==='chamfer')){state.pairs=[];stopPicking();}
+ };
+ box.append(el('p',{},kind,' ',sizeLabel),pick,picked,faces,add,note);
+ draw();showPicked();
+ if(!ops)for(const c of box.querySelectorAll('button,input,select'))c.disabled=true;
+ host.append(box);
+ return box;
+}
+const cadTextOf=(element,t)=>{element.textContent=t.en;element.setAttribute('data-cad-ko',t.ko);};

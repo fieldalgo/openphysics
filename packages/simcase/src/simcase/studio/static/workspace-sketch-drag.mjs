@@ -27,7 +27,8 @@ export function bindProjectedPull(viewer,context,start,feedback,finish,cancelTex
   const rect=canvas.getBoundingClientRect(),id=viewer.pickAt(event.clientX-rect.left,event.clientY-rect.top);
   if(id===null)return;
   let face;
-  try{face=start(current,viewer.view.faces[id]);}catch(error){feedback(error.message);return;}
+  // the pointer event and the viewer go along: a CAD drag of version 7 reads Alt and the face's triangles
+  try{face=start(current,viewer.view.faces[id],event,viewer);}catch(error){feedback(error.message);return;}
   event.stopImmediatePropagation();event.preventDefault();
   const f=viewer.frame(),scale=viewer.view.metres_per_unit*f.height/(2*f.halfHeight);
   const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
