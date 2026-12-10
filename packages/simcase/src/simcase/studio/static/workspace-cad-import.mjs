@@ -93,3 +93,90 @@ export function repairLines(repaired){
  if(Number.isFinite(r.largest_gap_mm)&&r.largest_gap_mm>0)out.push({en:`Largest gap closed: ${fmt(r.largest_gap_mm,3)} mm`,ko:`메운 가장 큰 틈: ${fmt(r.largest_gap_mm,3)} mm`});
  return out;
 }
+
+// ---- the File menu flows ---------------------------------------------------------------------------
+// Studio's DOM: a dialog listing the solids of a chosen file, then one history entry that adds the
+// file with an import per picked solid (track A's addImport). Refusals are worded from code and
+// params (cadRefusal); a kernel message never enters the sentence.
+
+const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+const num=x=>x===null||x===undefined?'—':String(x);
+
+/**
+ * Show the solid list of a --step-list reply in a modal dialog; resolves with the picked selections
+ * (in listed order) or null on Cancel. A single closed solid starts picked.
+ */
+export function chooseSolids(reply,fileName,word){
+ const rows=solidRows(reply),head=listHeader(reply),picked=new Set();
+ const closed=rows.filter(r=>r.pickable);if(closed.length===1)picked.add(closed[0].key);
+ const dialog=el('dialog',{id:'cad-step-dialog',className:'cad-step-dialog','aria-labelledby':'cad-step-title'});
+ const go=el('button',{type:'button',id:'cad-step-import'},word('Import','가져오기'));
+ const update=()=>{go.disabled=!picked.size;go.textContent=picked.size>1?word(`Import ${picked.size} solids`,`솔리드 ${picked.size}개 가져오기`):word('Import','가져오기');};
+ const table=el('table',{id:'cad-step-solids'},el('caption',{},word('Solids in the file','파일의 솔리드')));
+ const header=el('tr');for(const h of [['',''],['Solid','솔리드'],['Placement','배치'],['Faces','면'],['Volume (mm³)','부피 (mm³)'],['Area (mm²)','넓이 (mm²)'],['Size (mm)','크기 (mm)']])header.append(el('th',{scope:'col'},word(...h)));
+ table.append(header);
+ for(const r of rows){
+  const pick=el('input',{type:'checkbox',checked:picked.has(r.key),disabled:!r.pickable,'aria-label':word(`Import ${r.name||'solid'} (${r.item})`,`${r.name||'솔리드'}(${r.item}) 가져오기`)});
+  pick.onchange=()=>{if(pick.checked)picked.add(r.key);else picked.delete(r.key);update();};
+  const where=r.occurrence.length?`${r.path.join(' › ')||'—'} [${r.occurrence.join('.')}]`:word('not in a product','제품 밖');
+  const faces=r.faces===r.file_faces||r.file_faces===null?num(r.faces):word(`${num(r.faces)} of ${num(r.file_faces)}`,`${num(r.file_faces)}개 중 ${num(r.faces)}개`);
+  const nameCell=el('td',{},el('span',{translate:false},`${r.name||'—'} · #${r.item}`));
+  if(!r.closed)nameCell.append(el('br'),el('span',{className:'muted'},word('not closed: cannot be imported','닫히지 않음: 가져올 수 없음')));
+  table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces),
+   el('td',{},num(r.volume_mm3)),el('td',{},num(r.area_mm2)),el('td',{},r.size_mm?r.size_mm.join(' × '):'—')));
+ }
+ const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${head.schema??'—'}${head.system?' · '+head.system:''}`);
+ const warnings=el('ul',{id:'cad-step-warnings','aria-label':word('Reader warnings','읽기 경고')});
+ for(const w of head.warnings)warnings.append(el('li',{translate:false},w));
+ const cancel=el('button',{type:'button',id:'cad-step-cancel'},word('Cancel','취소'));
+ dialog.append(el('h2',{id:'cad-step-title'},word('Import STEP','STEP 가져오기')),facts,
+  head.warnings.length?el('section',{},el('h3',{},word('Warnings','경고')),warnings):'',
+  rows.length?table:el('p',{},word('The file holds no solid.','파일에 솔리드가 없습니다.')),
+  el('p',{className:'muted'},word('Each picked solid becomes one body; the file is kept in the model. What repair did shows with the import once it replays.',
+   '고른 솔리드마다 바디 하나가 되고, 파일은 모델 안에 보관됩니다. 복구가 한 일은 가져온 뒤 다시 만들 때 함께 보입니다.')),
+  el('div',{className:'dialog-buttons'},go,cancel));
+ update();
+ document.body.append(dialog);
+ return new Promise(resolve=>{
+  const done=value=>{dialog.close();dialog.remove();resolve(value);};
+  go.onclick=()=>done(pickedSelections(rows,picked));cancel.onclick=()=>done(null);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();done(null);});
+  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+ });
+}
+
+/**
+ * File › Import STEP…: read the chosen file strictly, list its solids, and add the picked ones in one
+ * history entry. into: the open CAD document, or null to make a new version 7 model named after the
+ * file. ops: track A's operations ({addImport, blankCadDocument}). Returns nothing; reports through
+ * say({en, ko}).
+ */
+export async function importStepFile(file,{into,ops,request,word,apply,openNew,say,refusal,label}){
+ if(typeof ops?.addImport!=='function')return say({en:'This Studio cannot add STEP imports to a model yet.',ko:'이 Studio는 아직 모델에 STEP 가져오기를 더할 수 없습니다.'});
+ let text;
+ try{text=decodeStepFile(new Uint8Array(await file.arrayBuffer()));if(utf8Bytes(text)>FILES_LIMIT)checkFilesLimit({files:[]},utf8Bytes(text));}
+ catch(e){return say(refusal(e,into));}
+ let reply;
+ try{reply=await request('/api/model3d/cad/step-list',{name:file.name,text});}
+ catch(e){return say({en:e.message,ko:e.message});}
+ if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},into));
+ const solids=await chooseSolids(reply,file.name,word);
+ if(!solids?.length)return;
+ const base=into??ops.blankCadDocument(modelNameOf(file.name),'mm');
+ let next;
+ try{next=ops.addImport(base,{name:file.name,text,solids}).doc;}
+ catch(e){return say(refusal(e,base));}
+ if(into)apply(next,label(file.name,solids.length));else openNew(next);
+}
+
+/**
+ * File › Export › STEP file…: the worker writes the model's bodies (AP242, mm); the browser saves the
+ * text under the model name + .step. Nothing in the model changes.
+ */
+export async function exportStepFile(doc,{request,save,say,refusal}){
+ let reply;
+ try{reply=await request('/api/model3d/cad/step-export',{doc});}
+ catch(e){return say({en:e.message,ko:e.message});}
+ if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},doc));
+ save(exportFileName(doc),reply.text);
+}
