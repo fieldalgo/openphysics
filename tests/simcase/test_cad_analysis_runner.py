@@ -21,9 +21,9 @@ What each check reads (the corpus's ``steps`` say what it means):
 - Balance (N3 and every ``balance`` item): |sum of the outward face rates - generated heat| <= the
   larger of 1e-9 times the largest of |each rate| and the generated heat, and 1e-11 W; the record's
   own balance_w agrees with that difference within the same bound.
-- A recorded document is compared with Studio's version 6 reading of the fixture plus exactly the
+- A recorded document is compared with Studio's version 7 reading of the fixture plus exactly the
   keys the case lists. Studio's reader stands for the oracle's upgrade here: test_studio_cad_upgrade.py
-  ties the reader to the oracle's upgrade_v5(upgrade_v4(...)) for every stage 2 and 3 version 4 and 5
+  ties the reader to the oracle's upgrade_v6(upgrade_v5(upgrade_v4(...))) for every stage 2 and 3 version 4 and 5
   file, so the comparison holds against the oracle by transitivity.
 
 Not run here: the cases on curved geometry, which stay registered until the sampling of curved
