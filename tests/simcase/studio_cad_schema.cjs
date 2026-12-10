@@ -697,10 +697,20 @@ test('the worker refuses each document error with the same code and pointer',{sk
  // a version 4, 5, 6 or 7 file and its version 8 upgrade replay identically
  for(const doc of Object.values(legacyFixtures())){const v8=S.readCadDocument(doc);
   for(const older of [asV4,asV5,asV6,asV7])assert.deepEqual(replay(older(v8)),replay(v8),older.name);}
- // until the worker builds them (track B), a shell, pattern or draft that the readers accept is
- // refused at its command
- const example=contractExample(),r=replay(example);
- assert.deepEqual([r.ok,r.code,r.path],[false,'CAD_REPLAY','/commands/4']);
+ // the page's example builds: the copies, the drafted pin and the shell's inner walls are named as
+ // section 5 names them. Its box sketch (sketch13) has no constraints on the page, so the worker would
+ // stop there (CAD_SKETCH_CONSTRAINTS); the test fixes its corners until the page's example carries
+ // them, and then replays the example as written.
+ const example=contractExample(),box=example.commands.find(c=>c.id==='sketch13');
+ box.constraints=[['e',60,0],['g',90,20]].flatMap(([point,x,y])=>[
+  {id:`${point}x`,kind:'coordinate',point,axis:'x',value:x},{id:`${point}y`,kind:'coordinate',point,axis:'y',value:y}])
+  .concat(['l1','l3'].map(line=>({id:`h${line}`,kind:'horizontal',line})),['l2','l4'].map(line=>({id:`v${line}`,kind:'vertical',line})));
+ const r=replay(example);assert.equal(r.ok,true,r.refused);
+ const refs=r.bodies.flatMap(b=>b.face_table.map(f=>f.reference));
+ for(const ref of ['body3/pattern11/3/extrude10/sketch5/side/pin','body3/extrude10/sketch5/side/pin',
+  'body15/shell16/inner/extrude14/sketch13/start'])assert.ok(refs.includes(ref),ref);
+ assert.ok(!refs.includes('body15/extrude14/sketch13/end'),'the open face is gone');
+ assert.ok(Math.abs(r.bodies[1].measure.volume-(30*20*15-27*17*13.5))<1e-6,'the shell: abc - (a - 2t)(b - 2t)(c - t)');
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{
