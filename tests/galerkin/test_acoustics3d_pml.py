@@ -1,15 +1,19 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Cartesian box PML for galerkin.acoustics3d: references fixed before the PML code (registration v3).
+"""Cartesian box PML for galerkin.acoustics3d against closed forms (registration v3, revisions 1-4).
 
-This commit holds only what must exist before the PML code: the registered settings and mesh hashes,
-the closed forms of cases (a) and (c), and criterion (d), the bit-unchanged record of the code without
-a PML, taken from the base commit with OMP_NUM_THREADS = OPENBLAS_NUM_THREADS = MKL_NUM_THREADS = 1 on
+The registered settings and mesh hashes, the closed forms of cases (a) and (c), and criterion (d) were
+committed before the PML code. (d) is the bit-unchanged record of the code without a PML, taken from
+the base commit with OMP_NUM_THREADS = OPENBLAS_NUM_THREADS = MKL_NUM_THREADS = 1 on
 Linux x86_64, CPython 3.12. (d) compares, with ==, the SHA-256 of the tube pressure arrays (P1 N = 20,
 P2 N = 10, Z = rho c) and of the stiffness and mass matrices the mode solver assembles on the box meshes
 (P1 and P2, s = 2; CSR data, int64 indices and int64 indptr). The mode frequencies themselves are not
 compared bitwise: the eigensolver starts from a random vector (revision 1 of the registration).
+Revision 3 lets the velocity face of case (c) cross the side layers, its load weighted by the tangential
+stretchings, and adds injection 5. The engine follows: refusals, the quadrature rules, the five
+injections (asserted before the criteria) and criteria (a) and (c).
 """
+import functools
 import hashlib
 
 import numpy as np
@@ -132,3 +136,229 @@ def test_d_mode_matrices_bit_unchanged(order, cells):
     rho, c = ac._material(linear, RHO, C)
     stiffness, mass = ac._matrices(linear, quad, rho, c)
     assert (csr_sha256(stiffness), csr_sha256(mass)) == MATRIX_SHA[order]
+
+
+# ---------------------------------------------------------------- the engine
+
+def end_layer():
+    return ac.PMLBox(lower_corner_position=(0.0, 0.0, 0.0), upper_corner_position=(TUBE_X, 0.1, 0.1),
+                     pml_thickness={"x1": PML_D}, pml_absorption_rate={"x1": SIGMA_END})
+
+
+def box_layer():
+    return ac.PMLBox(lower_corner_position=(0.0, 0.0, 0.0), upper_corner_position=(TUBE_X, 0.1, 0.1),
+                     pml_thickness={"x1": PML_D, "y1": SIDE_D, "z1": SIDE_D},
+                     pml_absorption_rate={"x1": SIGMA_END, "y1": SIGMA_SIDE, "z1": SIGMA_SIDE})
+
+
+def pml_solve(case, m, order, f):
+    mesh = space(pml_mesh(case, m), order)
+    p = ac.solve_acoustic_pressure_3d(mesh, frequency=f, mass_density=RHO, speed_of_sound=C,
+                                      outward_normal_velocity={"x0": -V0},
+                                      pml=end_layer() if case == "a" else box_layer()).acoustic_pressure
+    return mesh.nodes, p
+
+
+def fit_reflection(x, p, k):
+    """The registered three-parameter fit over x in [0.2, 0.8]: (k_h, B/A at k_h, bracket flag)."""
+    sel = (x >= 0.2 - 1e-12) & (x <= 0.8 + 1e-12)
+    xs, ps = x[sel], p[sel]
+
+    def least_squares(kappa):
+        basis = np.column_stack([np.exp(1j * kappa * xs), np.exp(-1j * kappa * xs)])
+        coef = np.linalg.lstsq(basis, ps, rcond=None)[0]
+        return coef, np.linalg.norm(basis @ coef - ps)
+
+    lo, hi = 0.95 * k, 1.05 * k
+    g = (np.sqrt(5.0) - 1.0) / 2.0
+    c1, c2 = hi - g * (hi - lo), lo + g * (hi - lo)
+    f1, f2 = least_squares(c1)[1], least_squares(c2)[1]
+    for _ in range(200):
+        if f1 < f2:
+            hi, c2, f2 = c2, c1, f1
+            c1 = hi - g * (hi - lo)
+            f1 = least_squares(c1)[1]
+        else:
+            lo, c1, f1 = c1, c2, f2
+            c2 = lo + g * (hi - lo)
+            f2 = least_squares(c2)[1]
+    k_h = 0.5 * (lo + hi)
+    coef = least_squares(k_h)[0]
+    at_bracket = min(k_h - 0.95 * k, 1.05 * k - k_h) <= 1e-9 * k
+    return k_h, coef[1] / coef[0], at_bracket
+
+
+def reflection_error(case, m, order, f):
+    """Signed relative error (|R_h| - |R_c|) / |R_c|, with k_h and the bracket flag."""
+    nodes, p = pml_solve(case, m, order, f)
+    k = 2 * np.pi * f / C
+    k_h, ratio, at_bracket = fit_reflection(nodes[:, 0], p, k)
+    return (abs(ratio) - R_C) / R_C, k_h, at_bracket
+
+
+def field_error(m, order):
+    nodes, p = pml_solve("c", m, order, FREQUENCY_C)
+    exact = tube_pressure(nodes[:, 0], FREQUENCY_C)
+    return float(np.linalg.norm(p - exact) / np.linalg.norm(exact))
+
+
+def test_grundmann_moeller_rules_are_exact_to_their_degree():
+    from itertools import product
+    from math import factorial
+    for s, count in ((2, 15), (4, 70)):
+        bary, weights = ac._grundmann_moeller(s)
+        assert bary.shape == (count, 4) and np.allclose(bary.sum(axis=1), 1.0, rtol=0, atol=1e-15)
+        for e in product(range(2 * s + 2), repeat=4):
+            if sum(e) <= 2 * s + 1:
+                exact = 6.0 * np.prod([factorial(k) for k in e]) / factorial(sum(e) + 3)
+                quad = np.sum(weights * np.prod(bary ** np.array(e), axis=1))
+                assert quad == pytest.approx(exact, rel=1e-13, abs=0)
+
+
+def test_pml_refusals():
+    mesh = pml_mesh("a", 1)
+    kwargs = dict(frequency=343.0, mass_density=RHO, speed_of_sound=C, outward_normal_velocity={"x0": -V0})
+
+    def box(upper=(TUBE_X, 0.1, 0.1), thickness=None, rate=None):
+        return ac.PMLBox(lower_corner_position=(0.0, 0.0, 0.0), upper_corner_position=upper,
+                         pml_thickness={"x1": PML_D} if thickness is None else thickness,
+                         pml_absorption_rate={"x1": SIGMA_END} if rate is None else rate)
+
+    for thickness, rate in (({"x1": 0.0}, None), (None, {"x1": -1.0}), ({"x1": PML_D}, {"y1": SIGMA_END}),
+                            ({"top": PML_D}, {"top": SIGMA_END}), ({}, {})):
+        with pytest.raises(ValueError):                           # nonpositive, mismatched, unknown, empty
+            box(thickness=thickness, rate=rate)
+    with pytest.raises(ValueError):
+        box(upper=(TUBE_X, 0.1, 0.0))                             # corners not ordered
+    with pytest.raises(TypeError):
+        box(upper=(TUBE_X, 0.1))
+    with pytest.raises(TypeError):
+        ac.PMLBox((0.0, 0.0, 0.0), (TUBE_X, 0.1, 0.1), {"x1": PML_D}, {"x1": SIGMA_END})   # keywords only
+    for pml in (box(thickness={"x1": 0.2}),                                  # thickness is not the extent
+                box(upper=(TUBE_X, 0.2, 0.1)),                               # inner box outside the mesh
+                box(upper=(TUBE_X, 0.08, 0.1)),                              # mesh beyond y1 without a layer
+                box(upper=(1.25, 0.1, 0.1))):                                # x1 layer of zero extent
+        with pytest.raises(ValueError):
+            ac.solve_acoustic_pressure_3d(mesh, pml=pml, **kwargs)
+    with pytest.raises(TypeError):
+        ac.solve_acoustic_pressure_3d(mesh, pml=(0, 1), **kwargs)
+    with pytest.raises(ValueError, match="inside the PML layer"):                 # x1 lies in the layer
+        ac.solve_acoustic_pressure_3d(mesh, pml=end_layer(), specific_acoustic_impedance={"x1": RHO_C},
+                                      **kwargs)
+    with pytest.raises(ValueError, match="tangential"):                          # x1: layer along its normal
+        ac.solve_acoustic_pressure_3d(mesh, frequency=343.0, mass_density=RHO, speed_of_sound=C, pml=end_layer(),
+                                      outward_normal_velocity={"x0": -V0, "x1": V0})
+
+
+def test_radon_face_rule_is_exact_to_degree_5():
+    from math import factorial
+    points, weights = ac._TRI5_POINTS, ac._TRI5_WEIGHTS
+    assert np.allclose(points.sum(axis=1), 1.0, rtol=0, atol=1e-15)
+    for a in range(6):
+        for b in range(6 - a):
+            for c in range(6 - a - b):
+                exact = 2.0 * factorial(a) * factorial(b) * factorial(c) / factorial(a + b + c + 2)
+                quad = np.sum(weights * points[:, 0] ** a * points[:, 1] ** b * points[:, 2] ** c)
+                assert quad == pytest.approx(exact, rel=1e-13, abs=0)
+
+
+# ---------------------------------------------------------------- injections, asserted before the criteria
+# Each must break (a-i) (e <= 0.1 at P1 m = 8, 343 Hz). They run at P1 m = 2: the registered
+# expectations (e about 1e4, 99, > 1, > 1) are far above any discretization error there.
+
+def _injected_error(monkeypatch, stretch=None, coefficients=None):
+    if stretch is not None:
+        original = ac._stretch
+        monkeypatch.setattr(ac, "_stretch", lambda *a: stretch(original(*a)))
+    if coefficients is not None:
+        monkeypatch.setattr(ac, "_pml_coefficients", coefficients)
+    e, _, _ = reflection_error("a", 2, 1, 343.0)
+    return e
+
+
+def test_injection_sigma_negated(monkeypatch):
+    e = _injected_error(monkeypatch, stretch=lambda s: 2.0 - s)               # 1 - i sigma / omega
+    assert not abs(e) <= 0.1 and e > 1e2, e
+
+
+def test_injection_sigma_zero(monkeypatch):
+    e = _injected_error(monkeypatch, stretch=np.ones_like)
+    assert not abs(e) <= 0.1 and e > 10, e
+
+
+def test_injection_mass_only(monkeypatch):
+    e = _injected_error(monkeypatch, coefficients=lambda s: (np.ones_like(s), np.prod(s, axis=-1)))
+    assert not abs(e) <= 0.1, e
+
+
+@pytest.mark.slow
+def test_injection_face_stretch_dropped(monkeypatch):
+    """Injection 5 (revision 3): without s_t1 s_t2 on the velocity face crossing the side layers, the plane
+    field is not the solution; the order of (c) on the last P1 pair must fall to about 0 and fail (c)."""
+    monkeypatch.setattr(ac, "_face_stretch", lambda s: np.ones(s.shape[:-1], dtype=complex))
+    errors = [field_error(m, 1) for m in LEVELS[1][-2:]]
+    rate = np.log2(errors[0] / errors[1])
+    print(f"injection 5: (c) P1 errors {errors}, order {rate}")
+    assert not 1.7 <= rate <= 2.3, (rate, errors)
+
+
+def test_injection_stiffness_only(monkeypatch):
+    e = _injected_error(monkeypatch, coefficients=lambda s: (np.prod(s, axis=-1)[..., None] / s ** 2,
+                                                             np.ones(s.shape[:-1], dtype=complex)))
+    assert not abs(e) <= 0.1, e
+
+
+# ---------------------------------------------------------------- criteria (a) and (c)
+# Levels: P1 m = 2, 4, 8 and P2 m = 1, 2, 4; the last pair is judged, the first reported. The signed
+# error |R_h| - |R_c| is reported per level; a sign change within the judged pair makes the order
+# not judgeable, recorded as such (a failure). A fit at the bracket end fails (a-i).
+
+@functools.lru_cache(maxsize=None)
+def a_series(order, f):
+    return tuple(reflection_error("a", m, order, f) for m in LEVELS[order])
+
+
+def judged_order(errors):
+    coarse, fine = errors[-2], errors[-1]
+    assert np.sign(coarse) == np.sign(fine), f"not judgeable (sign changed): {errors}"
+    return np.log2(abs(coarse) / abs(fine))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("f", FREQUENCIES_A)
+def test_a_end_layer_reflection(order, f):
+    series = a_series(order, f)
+    k = 2 * np.pi * f / C
+    errors = [e for e, _, _ in series]
+    print(f"(a) P{order} {f} Hz signed e {errors}, (k_h - k)/k {[(kh - k) / k for _, kh, _ in series]}")
+    assert not any(b for _, _, b in series), "fit at the bracket"
+    assert abs(errors[-1]) <= 0.1, errors                                    # (a-i)
+    rate = judged_order(errors)                                              # (a-ii)
+    if order == 1:
+        assert 1.7 <= rate <= 2.3, (rate, errors)
+    else:
+        assert rate >= 3.0, (rate, errors)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("order", [1, 2])
+def test_c_box_layer_field(order):
+    errors = [field_error(m, order) for m in LEVELS[order]]
+    rates = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
+    print(f"(c) P{order} relative nodal L2 {errors}, orders {rates}")
+    if order == 1:
+        assert 1.7 <= rates[-1] <= 2.3, (rates, errors)
+    else:
+        assert rates[-1] >= 2.7, (rates, errors)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("f", FREQUENCIES_A)
+def test_a_degree_9_rule_is_reported(monkeypatch, f):
+    """Reported, not judged: P2 m = 2 with the degree-9 rule in the layer, beside the degree-5 result."""
+    e5 = a_series(2, f)[1][0]
+    monkeypatch.setattr(ac, "_GM5", ac._grundmann_moeller(4))
+    e9, _, _ = reflection_error("a", 2, 2, f)
+    print(f"(a) P2 m = 2 {f} Hz signed e: degree 5 {e5}, degree 9 {e9}")
+    assert np.isfinite(e9)

@@ -14,8 +14,9 @@ normal of the fluid.
 
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
-  specific_acoustic_impedance=None)` returns `AcousticPressure3DResult.acoustic_pressure`,
-  an (N,) complex array on every node of the mesh's space.
+  specific_acoustic_impedance=None, pml=None)` returns
+  `AcousticPressure3DResult.acoustic_pressure`, an (N,) complex array on every node of
+  the mesh's space.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)` returns the lowest eigenfrequencies in Hz,
   ascending, with real mode shapes of unit modal mass.
@@ -33,6 +34,20 @@ Boundary values are constant per exterior face tag:
 
 A face that is not tagged is rigid (v_n = 0). Z = ρc is the first-order absorbing
 condition ∂p/∂n = ikp for a wave leaving along n. A tag may carry only one condition.
+
+`pml=PMLBox(lower_corner_position=..., upper_corner_position=..., pml_thickness={side: m},
+pml_absorption_rate={side: 1/s})` adds a Cartesian perfectly matched layer around the
+inner box between the two corners (m). The sides are `x0`, `x1`, `y0`, `y1`, `z0` and `z1`,
+the lower and upper face per axis, as `box_mesh` tags them. Both maps name the sides that
+carry a layer, with positive values. On those sides the mesh must extend beyond the inner
+box by exactly the thickness, and on the others not at all. `pml_absorption_rate` is σ_max.
+At normal incidence the continuous layer backed by a rigid wall reflects
+|R| = exp(−2σ_max d/(3c)).
+
+Prescribed-pressure and impedance faces may not lie in a layer. A velocity face may cross
+layers tangential to it, but not lie in the layer along its own normal. Its load there is
+∫ iω v_n s_t1 s_t2 q dS, weighted by the two tangential stretchings, so that a field
+independent of the tangential coordinates stays a solution.
 
 A lossless system that is exactly singular, for example when the frequency is a
 resonance, is refused with "singular acoustic system". The test is a LU pivot at
@@ -53,6 +68,22 @@ All of these are exact for coefficients constant per element and per face. The
 geometry is straight-sided, so a curved boundary is polygonal for both orders. The
 sparse system is solved directly with SuperLU. Modes use shift-invert just below the
 spectrum, so a rigid cavity's constant mode at 0 Hz comes first.
+
+**PML:** outside the inner box along axis j the coordinate is stretched,
+s_j = 1 + iσ_j/ω with σ_j = σ_max (ξ/d)². Here ξ is the distance beyond the inner box's
+face and d the layer's thickness on that side. A point beyond the box on two or three
+axes (edges and corners) takes every stretching. The weak form becomes
+
+∫ (1/ρ)∇p·Λ∇q − ω² s_x s_y s_z/(ρc²) p q dV, Λ = diag(s_y s_z/s_x, s_x s_z/s_y, s_x s_y/s_z).
+
+Tetrahedra with every vertex in the inner box keep the exact matrices. The others are
+integrated with the 15-point Grundmann–Möller rule of degree 5, because their
+coefficients vary inside the element. Velocity faces touching a layer are integrated
+with the 7-point Radon rule of degree 5: weight 9/40 at the centroid, (155 − √15)/1200 at
+the three permutations of ((6 − √15)/21, (6 − √15)/21, (9 + 2√15)/21), and (155 + √15)/1200
+at those of ((6 + √15)/21, (6 + √15)/21, (9 − 2√15)/21), in barycentric coordinates with
+weights summing to 1. Without `pml` the matrices and
+the solution are bit-for-bit those of the code before the PML.
 
 ## Validation
 
@@ -121,6 +152,7 @@ with R1's diagnosis.
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
   geometry error.
 - Coefficients are constant per tetrahedron and boundary values constant per face tag.
-- First-order absorbing condition only: no PML in 3D.
+- The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
+  Layer tetrahedra are integrated with a degree-5 rule, not exactly.
 - No flow, viscous or thermal losses; no time domain; no structural coupling.
 - The direct solve limits the problem size. No iterative path is offered.
