@@ -252,15 +252,15 @@ export function resolveConditionItem(doc,id,index,chosen){
 
 // ---- the run material ------------------------------------------------------------------------------
 /**
- * The run material of section 9: a version 1-5 document upgraded in memory to the current version (7
- * since cad_document_v7.md), with one
+ * The run material of section 9: a version 1-5 document upgraded in memory to the current version (8
+ * since cad_document_v8.md), with one
  * material {"id": "mat<n>", "name": "Material", "thermal_conductivity": k}, n the document's next_id,
  * which then increases by 1, and one body entry per body of the model, in the order of their `new`
  * features, {"body", "material": "mat<n>"} plus `heat_source_density` only when it is not 0. The heat
  * route writes the same bytes (cad_heat.py); this is the reference. The input is left unchanged.
  */
 export function assignRunMaterial(doc,conductivity,heatSourceDensity=0){
- if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 or 7 document takes its materials from the document, not from the run.');
+ if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6, 7 or 8 document takes its materials from the document, not from the run.');
  const v6=readCadDocument(doc),id='mat'+v6.next_id;
  const entry=body=>heatSourceDensity===0?{body,material:id}:{body,material:id,heat_source_density:heatSourceDensity};
  return validateCadDocument({...v6,next_id:v6.next_id+1,
