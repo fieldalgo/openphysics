@@ -17,6 +17,7 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 import {mountPhysicsPanels} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
+import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
 
 /** The panel of a CAD document. ops: the feature tree's document operations (track A's
  * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
@@ -34,7 +35,9 @@ export function createCadPanel({ops=null,physics=null}={}){
  const physicsState={bodies:new Set()};let physicsNotice=null;
  // version 7: the edge editor's state (kind, picking, picked pairs), kept across renders
  const edgeState={};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ // version 8: the shell, pattern and draft editor's state, and the preview {base, doc, label, reply | refusal}
+ const shapeState={};
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(shapeState))delete shapeState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
@@ -176,7 +179,20 @@ export function createCadPanel({ops=null,physics=null}={}){
    const removed=physics?.cadOperationNotice?.(next)?.bodies,notice=removed?.length?cadRemovedNotice(removed,doc):null;
    physicsNotice=notice?{notice,doc:next}:null;apply(next,label);
   };
-  mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick});
+  // version 8 (cad_document_v8.md section 10): a candidate is previewed by its replay, and nothing is
+  // recorded until Apply, which records the same candidate through the one edit path
+  if(shapeState.preview&&shapeState.preview.base!==doc)shapeState.preview=null;
+  const showPreview=(candidate,label)=>{
+   const shown={base:doc,doc:candidate,label};shapeState.preview=shown;ctx.render();
+   previewCandidate(ctx.request,candidate,{current:()=>shapeState.preview===shown}).then(out=>{
+    if(out.status==='stale')return;
+    if(out.status==='shown')shown.reply=out.reply;else shown.refusal={code:out.code,params:out.params,path:out.path,refused:out.refused};
+    ctx.render();
+   });
+  };
+  const applyPreview=()=>{const p=shapeState.preview;shapeState.preview=null;if(p)treeApply(p.doc,p.label);};
+  const preview=shapeState.preview;
+  mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick,preview:doc.version>=8?showPreview:null});
   if(reply){
    // one unit change is one edit: it replays, then becomes one history entry
    const unitLabel=document.createElement('label'),unit=document.createElement('select');
@@ -188,7 +204,7 @@ export function createCadPanel({ops=null,physics=null}={}){
   }
   if(sketching.open)mountSketcher(host,doc,reply,sketching.open,{word,apply,state:sketching});
   else if(reply?.display){
-   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||reply.display;
+   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||(preview?.reply?.display??reply.display);
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else if(!viewer){
     viewer=new View3D(document.createElement('canvas'),controls);
@@ -222,6 +238,17 @@ export function createCadPanel({ops=null,physics=null}={}){
       :word('Drag an end cap or a rectangle side in 0.1 mm steps. Esc cancels.','끝면이나 직사각형 옆면을 끌어 0.1 mm 단위로 조절합니다. Esc로 취소합니다.');host.insertBefore(pullNote,canvas);
     }
    }
+   if(preview&&!surface){
+    // the bar of a preview: what it shows, Apply and Cancel; a refused candidate is worded here
+    const bar=document.createElement('p');bar.id='cad-preview-bar';bar.setAttribute('role','status');
+    const text=document.createElement('span');text.id='cad-preview-text';
+    if(preview.refusal){const t=cadRefusal(preview.refusal,preview.doc);if(t)cadText(text,t);else text.textContent=preview.refusal.refused??'';bar.dataset.state='refused';}
+    else if(preview.reply){const l=preview.label;cadText(text,{en:`Preview of ${l.en}: not recorded until Apply.`,ko:`${l.ko} 미리보기: 적용하기 전에는 기록하지 않습니다.`});bar.dataset.state='shown';}
+    else{text.textContent=word('Previewing…','미리보는 중…');bar.dataset.state='pending';}
+    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply;ok.onclick=applyPreview;
+    const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
+    bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
+   }
    if(reply.bodies?.length){
     // protocol 4: faces and volume summed over the bodies (contract section 7)
     const metrics=document.createElement('p');metrics.id='cad-measure';
@@ -237,6 +264,12 @@ export function createCadPanel({ops=null,physics=null}={}){
     mountEdgeEditor(inspector,doc,target,edgeState,{word,run,ops,selection,label:treeLabels.addFeature,say:note});
     if(!canvas.dataset.edgeEscape){canvas.dataset.edgeEscape='1';canvas.addEventListener('keydown',e=>{if(e.key==='Escape'&&edgeState.picking){e.preventDefault();edgeState.picking=false;target.edgePick=null;ctx.render();}});}
    }else target.edgePick=null;
+   if(doc.version>=8&&!surface){
+    mountShapeEditor(inspector,doc,shapeState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
+    // the faces of a previewed pattern's copies or shell's inner walls are lit
+    const made=preview?.reply&&changedShape(preview.base,preview.doc);
+    if(made&&(made.op==='pattern'||made.op==='shell'))target.mark?.(previewFaces(preview.doc,preview.reply,made.id));
+   }
   }
   if(doc.version>=6&&reply){
    // the notice of a physics edit shows while its document is the current one
