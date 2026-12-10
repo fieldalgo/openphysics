@@ -66,11 +66,19 @@ Patterns and drafts name their directions through the planes the document alread
 direction on a face-attached workplane follows the face when dimensions change (version 5 section 4):
 
 - a **plane** is a built-in plane (`XY`, `YZ`, `ZX`) or a workplane ID;
-- a **direction** is `{"plane", "axis", "flip"}`: the plane's `x_axis`, `y_axis` or `normal` (`axis`
-  `"x"`, `"y"` or `"normal"`), reversed when `flip` is true;
-- an **axis** is a direction placed through the plane's origin.
+- a **direction** is one of
+  - `{"plane", "axis", "flip"}`: the plane's `x_axis`, `y_axis` or `normal` (`axis` `"x"`, `"y"` or
+    `"normal"`), reversed when `flip` is true;
+  - `{"face", "flip"}`: a face reference; a planar face gives its outward normal, a face on a cylinder
+    or a cone its axis, directed as the kernel's surface axis (`flip` reverses it); a face of another
+    kind is `CAD_PLANE_FACE`, as for a workplane;
+- an **axis** is a direction placed on a line: through the plane's origin for the first form, on the
+  surface axis of the face for the second (so a circular pattern can turn about a hole's or a boss's
+  axis).
 
-A workplane named here must be defined before the command that names it, in the model built by the
+A face named here is looked up in the model built by the commands before the command that names it,
+as a workplane's `on_face` is (`CAD_REF_UNRESOLVED` at the field's path), and the command refers to the
+face's feature (`CAD_FEATURE_IN_USE`). Edge directions are not in this version. A workplane named here must be defined before the command that names it, in the model built by the
 commands before it (else `CAD_FEATURE_ORDER`, or `CAD_REF_UNRESOLVED` at `/workplanes/<i>/on_face` as
 in version 5). Deleting a workplane that a pattern or a draft names is `CAD_FEATURE_IN_USE` with the
 command among `params.dependents`.
@@ -90,6 +98,11 @@ command among `params.dependents`.
 | `linear` | `direction` (section 3), `spacing`, `count` | moved by `k × spacing` along `direction` |
 | `circular` | `axis` (section 3), `angle`, `count` | turned by `k × angle / count` degrees about `axis`, right-handed; `angle` 360 spaces the copies evenly around |
 | `mirror` | `plane` (section 3) | mirrored in the plane; `count` is not written and is 2 |
+
+Copies are numbered `k` = 1 to `count` − 1 in the order of the table (increasing distance along the
+direction, increasing angle about the axis; the mirror copy is 1). The original feature is copy 0 and is
+never written in a reference. Editing `direction`, `axis`, `plane`, `spacing` or `angle` keeps every
+copy's `k`; editing `count` adds or removes the copies at the end.
 
 **Fields.**
 
@@ -129,9 +142,15 @@ The grammar of version 7 section 5 is extended:
   removed. A face the kernel makes new (a rim where the wall meets an open face, a blend at a concave
   corner) has no source.
 - **Pattern.** The faces that copy `k` of a feature makes take the sources of the faces the original
-  feature makes, under `<pattern>/<k>/`, so every copy's faces have their own references. Faces that
-  copies merge (coplanar faces that touch) follow version 5: a merged face lists all its sources and
-  has no reference.
+  feature makes, under `<pattern>/<k>/`, so every copy's faces have their own references. Source and
+  reference are written apart, each with its own tail: the source `pattern9/2/sketch1/line/l4` is the
+  face referenced `body3/pattern9/2/extrude2/sketch1/side/l4`. A group of the original (version 7
+  section 5) is a group in each copy, with the same count. Faces that copies merge with each other or
+  with the body (coplanar faces that touch, such as a boss copy's end cap on a plate) follow version 5,
+  exactly as the original feature's faces do: a merged face lists all its sources and has no reference.
+  A pattern names features, never a pattern, so a reference holds at most one `<pattern>/<k>` part.
+  Readers and the worker tell the parts of a reference apart by the `op` of the command its second part
+  names, never by the shape of an ID: IDs need no prefix (version 4 section 2).
 - **Draft.** A drafted face is `Modified` and keeps its source; faces trimmed by it keep theirs.
 
 The version 5 and 7 rules then apply: a face has a reference only when it has exactly one source and no
@@ -145,6 +164,14 @@ has no successor, so a condition on it becomes `unresolved` with reason `deleted
 pattern's `count` adds copies with new references and no conditions; lowering it removes the last
 copies, and a condition on their faces becomes `unresolved` with reason `deleted`. A draft keeps its
 faces and their conditions.
+
+A condition on a face of the original feature never extends to the copies, nor one on a copy to the
+original or the other copies: each copy's faces take conditions by their own references. Every edit
+that changes how an original feature's faces map (the structural rules of version 5 section 9 for
+extrude profiles, hole points and revolve curves) adds, in the same change record, the same item for
+each copy: an item `{"from": [X], "to": [Y]}` of the original feature gives `{"from": [<pattern>/<k>/X],
+"to": [<pattern>/<k>/Y]}` for each `k`. Lowering `count` gives the removed copies' faces no successor
+(rule 2, `deleted`). Nothing is put on a face by position, so no condition lands on the wrong face.
 
 **Dragging faces.** Version 7 drags are unchanged. A shell's inner wall and a pattern copy's face are
 not dragged; their drag names the dimension to edit (the shell's `thickness`, the pattern's `spacing`
@@ -217,6 +244,12 @@ names the reason.
 
 ## 11. Open questions for review
 
+Answered so far (12-10): copy references and their change records (track A, now section 5); the
+selection kinds and the face directions of section 3 (track D); a closed hollow without an open face is
+not in this version; disjoint copies of a whole body are not a pattern in this version (a pattern repeats
+features, so a `join` copy that does not touch the body is `disconnected`).
+
+
 These are answered before this page lands, and the answers replace this section.
 
 1. **Shell history (B).** Does the pinned kernel's shell report each inner wall as made from one outer
@@ -230,5 +263,5 @@ These are answered before this page lands, and the answers replace this section.
    touching it along an edge?
 5. **Pattern limit (C, E).** Are 64 copies per pattern and 256 applications per document right for the
    mesh times the cases register?
-6. **Copy references (A).** Do `<pattern>/<k>/…` references collide with any version 5–7 reference or
-   change record rule?
+6. **Copy references (A).** Answered: no collision where references are read by their first two parts;
+   the change record, worker reference and label rules are now in section 5.
