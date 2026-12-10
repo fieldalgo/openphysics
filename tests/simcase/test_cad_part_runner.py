@@ -20,9 +20,12 @@ through cad_analysis_oracle.evaluate, and the stored OCCT values through
 test_reference_cad_part.compare_run. A ``faces_where`` predicate is resolved against the current model
 to references before a step runs, as a user picks faces; it must select exactly one face (or group).
 
-Mesh checks: each body's mesh volume against the measures within 1e-6 V + s A_curved (s the largest
-deviation_mm the PLC reports, A_curved the curved area of the body: the stage 4 body bound), and for a
-model whose faces are all planar and not sampled, every face's mesh area at the planar tolerance.
+Mesh checks: each body's mesh volume against the measures (or each solid's stored OCCT volume) within
+1e-6 V + s A_curved (s the largest deviation_mm of the body's tags in the PLC, A_curved the curved area
+of the body: the stage 4 body bound), or at the planar tolerance for a body with no curved face; for a
+model with no curved face, every face's mesh area at the planar tolerance (sampled planar faces too: a
+lattice in a plane keeps its area). Face areas of curved models are not checked: the stage 5 measures
+carry no chord factor per face (stage 4's chord_area_per_sag_mm), so there is no bound to read.
 Tests need OPENPHYSICS_CAD_WORKER, the compiled meshloom kernel and Node.js; without them they are
 skipped, and a skip is not a pass.
 """
@@ -275,6 +278,9 @@ def round_trip(run, step):
     back = replay(made["doc"])
     tol = TOL["round_trip"]
     assert [len(b["face_table"]) for b in back["bodies"]] == expect["faces"]
+    # the read-back model has the original's bodies and faces, so the pairs below compare them all
+    assert len(back["bodies"]) == len(original["bodies"]), (len(original["bodies"]), len(back["bodies"]))
+    assert [len(b["face_table"]) for b in original["bodies"]] == expect["faces"]
     for a, b in zip(original["bodies"], back["bodies"]):
         va, vb = a["measure"]["volume"], b["measure"]["volume"]
         fa, fb = sorted(f["area_mm2"] for f in a["face_table"]), sorted(f["area_mm2"] for f in b["face_table"])
@@ -332,6 +338,8 @@ def edit(run, step):
         reply["_doc"] = run.doc
         check_measures(reply, expect["geometry"])
     if "volume_mm3" in expect:
+        # the kernel's volume of the built body, exact surfaces: the planar tolerance
+        assert expect.get("tol") == "planar_volume_rel", expect.get("tol")
         body_bound(replay(run.doc), expr(expect["volume_mm3"]))
 
 
@@ -339,12 +347,15 @@ def body_bound(reply, want):
     """A built body's volume with curved faces, by the kernel, against a closed form: within the
     planar tolerance (the kernel measures exact surfaces)."""
     volume = sum(b["measure"]["volume"] for b in reply["bodies"])
-    assert abs(volume - want) <= 1e-9 * want, (volume, want)
+    assert abs(volume - want) <= TOL["planar_volume_rel"] * want, (volume, want)
 
 
 def check_mesh(run, step):
-    """Each body's mesh volume within 1e-6 V + s A_curved of the measures (or the stored OCCT volume),
-    the sampled faces named by the step, and K2's floor."""
+    """Each body's mesh volume within 1e-6 V + s A_curved (s the largest deviation_mm of the body's tags,
+    A_curved the area of its curved faces in the replay's face table, which the case's check steps hold to
+    the measures), against the measures or the stored OCCT volume of each solid; for a model with no curved
+    face, every face's (and group's) mesh area at the planar tolerance; the sampled faces named by the
+    step; the inscribed signs the measures write; and K2's floor."""
     h = step["h_mm"]
     expect = step["expect"]
     reply = run.mesh(h)
@@ -352,21 +363,46 @@ def check_mesh(run, step):
     solid = cad_replay.replay(run.doc, for_mesh=True, h_mm=h)
     assert solid["ok"], solid
     curved = solid["plc"]["curved"]
-    s = max([c["deviation_mm"] for c in curved], default=0.0)
     mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
+    bodies = mesh["bodies"]
+    assert sorted(bodies) == sorted(b["id"] for b in solid["bodies"]), (bodies, [b["id"] for b in solid["bodies"]])
+    faces = {b["id"]: b["face_table"] for b in solid["bodies"]}
     p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
-    volume = float(np.abs(np.linalg.det(p[:, 1:] - p[:, :1])).sum() / 6)
-    area_curved = sum(f["area_mm2"] for f in table(solid) if f["surface"] != "plane")
+    each = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) / 6
+    volume = {b: float(each[mesh["regions"] == i].sum()) for i, b in enumerate(bodies)}
+    largest = {b: max([c["deviation_mm"] for c in curved if b in cad_mesh.tag_bodies(c["tag"])], default=0.0)
+               for b in bodies}
+    area_curved = {b: sum(f["area_mm2"] for f in faces[b] if f["surface"] != "plane") for b in bodies}
     if "geometry" in expect:
         m = CORPUS["measures"][expect["geometry"]]
-        want, area_total = expr(m["volume_mm3"]), None
+        # the stage 5 measures give one volume: a model of one body (several would need a volume each)
+        assert len(bodies) == 1, f"{expect['geometry']}: measures of one volume for {bodies}"
+        want = {bodies[0]: expr(m["volume_mm3"])}
     else:
+        m = None
         ref = REF.values(expect["volume_against_reference"])
-        want, area_total = float(ref["volume"][0]), float(ref["area"][0])
-    bound = 1e-6 * want + s * (area_total if area_total is not None else area_curved)
-    print(f"{run.case['id']} mesh h {h}: {len(mesh['tetrahedra'])} tetrahedra, V {volume!r} want {want!r} "
-          f"(bound {bound:.3e}, s {s:.3e})")
-    assert abs(volume - want) <= bound, (volume, want, bound)
+        # one stored volume per solid, in the order the file lists them and the import makes bodies
+        assert len(ref["volume"]) == len(bodies), (ref["volume"], bodies)
+        want = {b: float(v) for b, v in zip([b["id"] for b in solid["bodies"]], ref["volume"])}
+    for b in bodies:
+        bound = 1e-6 * want[b] + largest[b] * area_curved[b] if area_curved[b] else TOL["planar_volume_rel"] * want[b]
+        print(f"{run.case['id']} mesh h {h} {b}: {int((mesh['regions'] == bodies.index(b)).sum())} tetrahedra, "
+              f"V {volume[b]!r} want {want[b]!r} (bound {bound:.3e}, s {largest[b]:.3e})")
+        assert abs(volume[b] - want[b]) <= bound, (b, volume[b], want[b], bound)
+    if m is not None and not any(area_curved.values()):
+        # every face planar: each face's (each group's) mesh triangles have its exact area
+        nodes_mm = mesh["nodes_m"] * 1e3
+        area = {t: float(S4.triangle_areas(nodes_mm, tri).sum()) for t, tri in mesh["faces"].items()}
+        listed = {**{k: expr(v) for k, v in m["faces"].items()},
+                  **{k: sum(expr(a) for a in v) for k, v in m.get("groups", {}).items()}}
+        for label, exact in listed.items():
+            assert abs(area[label] - exact) <= TOL["planar_area_rel"] * exact, (label, area[label], exact)
+        if "unreferenced_area_mm2" in m:
+            rest = sum(a for t, a in area.items() if t.startswith("?"))
+            assert abs(rest - expr(m["unreferenced_area_mm2"])) <= TOL["planar_area_rel"] * expr(m["unreferenced_area_mm2"])
+        print(f"{run.case['id']} mesh h {h}: {len(listed)} planar face areas within {TOL['planar_area_rel']}")
+    if expect.get("inscribed"):
+        check_inscribed(m, volume, want)
     if "plc_sampled" in expect:
         tags = {c["tag"]: c for c in curved}
         assert set(expect["plc_sampled"]) <= set(tags), sorted(tags)
@@ -375,6 +411,22 @@ def check_mesh(run, step):
     S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h}, mesh["nodes_m"], mesh["tetrahedra"],
                        mesh["regions"], mesh["bodies"])
     return reply
+
+
+SIGNS = {"le": lambda got, exact: got <= exact * (1 + 1e-12), "ge": lambda got, exact: got >= exact * (1 - 1e-12)}
+
+
+def check_inscribed(m, volume, want):
+    """``inscribed: true`` (tolerances.inscribed): the signs the measures write, and none where they write
+    none. The stage 5 measures write a body's sign as inscribed_volume_sign; a face's sign has no place in
+    them yet, so a measure that names one is refused here rather than read past."""
+    assert m is not None, "inscribed is read against measures"
+    unknown = {k for k in m if "sign" in k} - {"inscribed_volume_sign"}
+    assert not unknown, f"signs this runner does not read: {unknown}"
+    if "inscribed_volume_sign" in m:
+        (body,) = volume
+        sign = m["inscribed_volume_sign"]
+        assert SIGNS[sign](volume[body], want[body]), (body, sign, volume[body], want[body])
 
 
 OWN_ITEMS = {"record_document", "recompute_from_record"}
@@ -447,7 +499,24 @@ def mesh_count(run, step):
         ratios = {t: round(n / (areas[t] / (0.433 * h * h)), 2) for t, n in sampled.items() if t in areas}
         print(f"{run.case['id']} h {h}: {count} tetrahedra ({count / independent:.2f} x independent, bound {most}), "
               f"{seconds:.1f} s; triangles / (area / 0.433 h^2): {ratios}")
-        assert count <= most, (h, count, most)
+        near = near_walls(cad_mesh.unpack_mesh(reply["volume_mesh"]), 1.0)
+        print(f"{run.case['id']} h {h}: {near:.1%} of tetrahedra have their centroid within 1 mm of a boundary node "
+              f"(a lower bound on the share within 1 mm of the walls)")
+        assert count <= most and count <= expect["ratio_max"] * independent, (h, count, most)
+
+
+def near_walls(mesh, distance_mm):
+    """The share of tetrahedra whose centroid lies within ``distance_mm`` of a boundary node; the distance
+    to the nearest boundary node is at least that to the boundary, so this is a lower bound on the share
+    within that distance of the walls (a recorded number, not a bound)."""
+    nodes = mesh["nodes_m"] * 1e3
+    wall = nodes[np.unique(np.concatenate([t.ravel() for t in mesh["faces"].values()]))]
+    centroids = nodes[mesh["tetrahedra"]].mean(axis=1)
+    near = 0
+    for i in range(0, len(centroids), 2000):
+        d2 = ((centroids[i:i + 2000, None, :] - wall[None, :, :]) ** 2).sum(axis=2).min(axis=1)
+        near += int((d2 <= distance_mm ** 2).sum())
+    return near / len(centroids)
 
 
 def read_document(run, step):
@@ -527,6 +596,8 @@ def other_runner(step):
     elif name.startswith("every wired mesh, heat and converge step"):
         # K2 holds inside every run: both runners assert the floor through S4.check_min_ratio on each mesh
         # and heat reply. Here: the floor is K2's, and this runner's mesh and heat paths go through it.
+        # This step proves the wiring only; the values are proven by the other wired cases' runs, so K2
+        # passing means something only in a job that also runs them (the stage 4 and stage 5 runners).
         import inspect
         assert S4.sliver_floor() == step["expect"]["min_ratio_min"]
         assert "check_min_ratio" in inspect.getsource(check_mesh)
@@ -572,14 +643,21 @@ if WIRED:  # no parametrized test without a wired case: an empty one would be a 
         run_case(case_id)
 
 
+#: runners other than this file that a wired case of this corpus may name (none yet)
+OTHER_RUNNERS = set()
+
+
 def test_the_wired_cases_name_this_runner_and_the_others_none():
+    """A wired case runs: it names this file's test_case[<its ID>] (or a runner listed above), so a
+    misspelt or missing runner cannot leave a wired case that nothing runs."""
     runner = f"pytest:tests/simcase/{Path(__file__).name}::test_case[{{}}]"
     for c in CORPUS["cases"]:
-        if c["status"] == "wired" and c.get("runner", "").startswith(f"pytest:tests/simcase/{Path(__file__).name}"):
-            assert c["runner"] == runner.format(c["id"]) and c["id"] in WIRED
-        elif c["status"] == "registered":
+        assert c["status"] in ("wired", "registered"), (c["id"], c["status"])
+        if c["status"] == "wired":
+            assert c.get("runner") in (runner.format(c["id"]), *OTHER_RUNNERS), (c["id"], c.get("runner"))
+            assert c["id"] in WIRED or c["runner"] in OTHER_RUNNERS, c["id"]
+        else:
             assert "runner" not in c, c["id"]
-    assert set(WIRED) <= set(CASES)
 
 
 def test_the_comment_padding_reaches_the_byte_count():
