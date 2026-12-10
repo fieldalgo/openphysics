@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Crack-tip J-integral and stress intensity factors of 2D P1 elasticity (``galerkin.fracture``).
 
-The preregistered gates (fixed before any result) run with ``OPENPHYSICS_FRACTURE_GATES=1`` on the
+The preregistered gates (fixed before any result) run in every full run (marked slow) on the
 modified boundary layer at h = R/128: a disc of radius R = 1 m with a crack along theta = pi given as a
 notch (the lower face 1e-9 R below the upper; galerkin's 2D mesh check refuses coincident nodes), the
 Williams displacement of K_I, K_II prescribed on its outer nodes, E = 200 GPa, nu = 0.3, plane strain
@@ -39,7 +39,6 @@ from galerkin.fracture import CrackTipResult, crack_tip_integrals
 from galerkin.fracture import _williams_displacement as williams_displacement, _williams_stress as williams_stress
 from galerkin.fracture import _BARY, _WEIGHTS, _compliance_strain, _kappa, _williams_gradient_x1
 
-GATES = os.environ.get("OPENPHYSICS_FRACTURE_GATES") == "1"
 E, NU = 200e9, 0.3
 K = 1e6                       # Pa m^0.5
 NOTCH = 1e-9
@@ -131,7 +130,7 @@ def test_the_quadrature_is_dunavants_degree_five_rule():
 
 
 # ---------------------------------------------------------------- the registered gates (main tier)
-@pytest.mark.skipif(not GATES, reason="the R/128 gates run with OPENPHYSICS_FRACTURE_GATES=1")
+@pytest.mark.slow
 @pytest.mark.parametrize("plane", ["strain", "stress"])
 def test_gates_a1_a2_a4_a5_at_r_over_128(plane):
     mesh = notch_disc(1 / 128)
