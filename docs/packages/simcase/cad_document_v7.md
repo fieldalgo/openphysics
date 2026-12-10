@@ -278,8 +278,8 @@ becomes `unresolved` with reason `deleted` (rule 2), and the user reselects; not
 onto a neighbour.
 
 **Dragging faces.** Version 5 drags are unchanged, and a face of a built feature whose version 5 drag
-is not defined keeps naming the dimension to edit. A drag on a face of an imported body, or on a face
-made by a fillet, chamfer, `offset_faces` or `delete_faces`, creates an `offset_faces` feature for that
+is not defined keeps naming the dimension to edit. A drag on a face of an imported body, on the round or
+bevel of a fillet or chamfer, or on a face an `offset_faces` moved, creates an `offset_faces` feature for that
 face on release, or edits the `distance` of the last command when it is an `offset_faces` of that face
 alone; with Alt held, a drag on any other face does the same. A drag that ends at distance 0 records
 nothing, or deletes that last `offset_faces`. Each is one history entry.
@@ -576,3 +576,7 @@ implementing tracks.
 - **Face edits (track B).** `offset_faces` gives the kernel a point inside each named face and the
   distance with its sign; `delete_faces` gives it the faces. The faces of the result keep the sources
   of the faces they come from.
+
+**Studio (track D).** A face that a `delete_faces` names is gone, so it is not dragged. A neighbouring
+face that the delete extends keeps its own source, so the feature that made it decides its drag: an
+offset when it is a face of an imported body, its version 5 drag otherwise.
