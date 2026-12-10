@@ -26,7 +26,7 @@ PAGES = [ROOT / "docs/packages/simcase/cad_part_acceptance.md",
          ROOT / "docs/locales/ko/pages/packages/simcase/cad_part_acceptance.md"]
 NEEDS = {"step", "export", "import", "curved", "bodies", "cavity", "units", "assembly", "fillet", "chamfer", "mesh",
          "heat", "conditions", "refusal", "offset", "delete", "inclined", "convergence", "cost", "upgrade", "save",
-         "regression"}
+         "regression", "shell", "pattern", "draft", "hole"}
 
 
 STAGE4 = json.loads((ROOT / "tests/simcase/cad_analysis_cases.json").read_text(encoding="utf-8"))

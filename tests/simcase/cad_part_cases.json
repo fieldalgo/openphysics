@@ -13,7 +13,12 @@
   "5": "Imported and edited bodies, and planar faces on any plane, mesh and solve steady heat against closed forms with heat balance.",
   "6": "Files that cannot be used are refused with CAD_IMPORT and their reason, and the document is unchanged.",
   "7": "Cost: the stage 4 open item on tetrahedron counts against a criterion registered before its fix.",
-  "8": "Compatibility: version 6 documents, saved files and the earlier stages' corpora are unchanged."
+  "8": "Compatibility: version 6 documents, saved files and the earlier stages' corpora are unchanged.",
+  "9": "Shells: a body hollowed to its wall with the faces of open removed has the closed-form volume and faces, its inner walls named after the outer faces, and refuses a wall that does not fit.",
+  "10": "Patterns: copies of joined, cut and hole features have the closed-form volume, each copy's faces their own references, merged faces none, and the limits and disconnected copies refused by name.",
+  "11": "Drafts: drafted faces tilt about their line with the neutral plane so the body narrows along the pull, with closed-form volume and faces, and refusals by name.",
+  "12": "Shelled, patterned and drafted bodies mesh (cone faces on the lattice) and solve steady heat against closed forms or independent stored values, with heat balance.",
+  "13": "Cost: thin shells and many-copy patterns mesh within 1.5 times an independent count, under K2's floor."
  },
  "units": "Lengths in millimetres; measures written as expressions with pi and sqrt (cad_part_oracle.expr); heat parameters in SI units.",
  "data": {
@@ -4389,6 +4394,4927 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "b8_box": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_box_shell": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "shell",
+     "id": "shell4",
+     "body": "body3",
+     "thickness": 1,
+     "open": [
+      "body3/extrude2/sketch1/end"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_cylinder": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "centre",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "centre",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "centre"
+      },
+      {
+       "id": "dia",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_cup": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "centre",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "centre",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "centre"
+      },
+      {
+       "id": "dia",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "shell",
+     "id": "shell4",
+     "body": "body3",
+     "thickness": 1,
+     "open": [
+      "body3/extrude2/sketch1/end"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_tube": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "centre",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "centre",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "centre"
+      },
+      {
+       "id": "dia",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "shell",
+     "id": "shell4",
+     "body": "body3",
+     "thickness": 1,
+     "open": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/end"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_box_step_shell": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [
+    {
+     "id": "file1",
+     "name": "box_mm.step",
+     "sha256": "517227dbea13930bd93144a9f554d29b44842b64a40ce78019a150c3dad356ee",
+     "bytes": 6491,
+     "path": "tests/simcase/data/cad_step/box_mm.step"
+    }
+   ],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "import",
+     "id": "import2",
+     "file": "file1",
+     "body": "body3",
+     "item": 168,
+     "occurrence": [
+      0
+     ]
+    },
+    {
+     "op": "shell",
+     "id": "shell4",
+     "body": "body3",
+     "thickness": 1,
+     "open": [
+      "body3/import2/face/166"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_box_shell49": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "shell",
+     "id": "shell4",
+     "body": "body3",
+     "thickness": 4.9,
+     "open": [
+      "body3/extrude2/sketch1/end"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_fins": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        30,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 30
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        2,
+        2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        4,
+        2
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        4,
+        8
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        2,
+        8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 2
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 2
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 2
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 8,
+     "flip": false
+    },
+    {
+     "op": "pattern",
+     "id": "pattern6",
+     "body": "body3",
+     "features": [
+      "extrude5"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "x",
+      "flip": false
+     },
+     "spacing": 6,
+     "count": 4
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_fins_overlap": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        30,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 30
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        2,
+        2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        6,
+        2
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        6,
+        8
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        2,
+        8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 2
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 2
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 4
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 8,
+     "flip": false
+    },
+    {
+     "op": "pattern",
+     "id": "pattern6",
+     "body": "body3",
+     "features": [
+      "extrude5"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "x",
+      "flip": false
+     },
+     "spacing": 3,
+     "count": 3
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_fin_base": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 6,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        30,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 30
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        2,
+        2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        4,
+        2
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        4,
+        8
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        2,
+        8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 2
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 2
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 2
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 8,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_plate_holes": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 9,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        -20,
+        -20
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        -20
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        20
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -20,
+        20
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": -20
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": -20
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 40
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        12,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 12
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 4,
+     "depth": "through"
+    },
+    {
+     "op": "pattern",
+     "id": "pattern8",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "circular",
+     "axis": {
+      "plane": "XY",
+      "axis": "normal",
+      "flip": false
+     },
+     "angle": 360,
+     "count": 6
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_boss_mirror": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 9,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp8",
+     "origin": [
+      20,
+      0,
+      0
+     ],
+     "x_axis": [
+      0,
+      1,
+      0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        40,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        6,
+        3
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        3
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        10,
+        7
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        6,
+        7
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 6
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 4
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "pattern",
+     "id": "pattern7",
+     "body": "body3",
+     "features": [
+      "extrude5"
+     ],
+     "kind": "mirror",
+     "plane": "wp8"
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_boss_mirror_joined": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 9,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp8",
+     "origin": [
+      20,
+      0,
+      0
+     ],
+     "x_axis": [
+      0,
+      1,
+      0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        40,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        18,
+        3
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        23,
+        3
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        23,
+        7
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        18,
+        7
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 18
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 5
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "pattern",
+     "id": "pattern7",
+     "body": "body3",
+     "features": [
+      "extrude5"
+     ],
+     "kind": "mirror",
+     "plane": "wp8"
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_boss": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp8",
+     "origin": [
+      50,
+      0,
+      0
+     ],
+     "x_axis": [
+      0,
+      1,
+      0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        40,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        6,
+        3
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        3
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        10,
+        7
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        6,
+        7
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 6
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 4
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 6,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_hole_patterns": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 12,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        30,
+        30
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        30
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 30
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 30
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        1,
+        1
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 0.2,
+     "depth": "through"
+    },
+    {
+     "op": "pattern",
+     "id": "pattern8",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "x",
+      "flip": false
+     },
+     "spacing": 0.3,
+     "count": 64
+    },
+    {
+     "op": "pattern",
+     "id": "pattern9",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "y",
+      "flip": false
+     },
+     "spacing": 0.3,
+     "count": 64
+    },
+    {
+     "op": "pattern",
+     "id": "pattern10",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "x",
+      "flip": false
+     },
+     "spacing": 0.3,
+     "count": 64
+    },
+    {
+     "op": "pattern",
+     "id": "pattern11",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "y",
+      "flip": false
+     },
+     "spacing": 0.3,
+     "count": 64
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_fin_fillet": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        30,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 30
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        2,
+        2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        4,
+        2
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        4,
+        8
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        2,
+        8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 2
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 2
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 2
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 8,
+     "flip": false
+    },
+    {
+     "op": "fillet",
+     "id": "fillet6",
+     "body": "body3",
+     "radius": 0.5,
+     "edges": [
+      {
+       "id": "e7",
+       "faces": [
+        "body3/extrude5/sketch4/side/right",
+        "body3/extrude5/sketch4/side/top"
+       ]
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_hole_copies": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 9,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        -20,
+        -20
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        -20
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        20
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -20,
+        20
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": -20
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": -20
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 40
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        12,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 12
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 4,
+     "depth": "through"
+    },
+    {
+     "op": "pattern",
+     "id": "pattern8",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "circular",
+     "axis": {
+      "plane": "XY",
+      "axis": "normal",
+      "flip": false
+     },
+     "angle": 360,
+     "count": 6
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_box_draft": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "draft",
+     "id": "draft4",
+     "body": "body3",
+     "angle": 5.710593137499643,
+     "neutral": "XY",
+     "flip": false,
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_cylinder_draft": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "centre",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "centre",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "centre"
+      },
+      {
+       "id": "dia",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "draft",
+     "id": "draft4",
+     "body": "body3",
+     "angle": 5.710593137499643,
+     "neutral": "XY",
+     "flip": false,
+     "faces": [
+      "body3/extrude2/sketch1/side/rim"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_box_10": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        10,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_box_wp10": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "origin": [
+      0,
+      0,
+      10
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_box_10_draft44": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        10,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "draft",
+     "id": "draft4",
+     "body": "body3",
+     "angle": 44,
+     "neutral": "XY",
+     "flip": false,
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_slots": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 6,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        40,
+        20
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        20
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch3",
+     "plane": "YZ",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        2,
+        2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        4,
+        2
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        4,
+        3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        2,
+        3
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 2
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 2
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 2
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude4",
+     "sketch": "sketch3",
+     "body": "body3",
+     "operation": "cut",
+     "depth": 40,
+     "flip": false
+    },
+    {
+     "op": "pattern",
+     "id": "pattern5",
+     "body": "body3",
+     "features": [
+      "extrude4"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "y",
+      "flip": false
+     },
+     "spacing": 4,
+     "count": 4
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_pinfin": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        20
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        20
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p1",
+       "xy": [
+        4,
+        4
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        10,
+        4
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        16,
+        4
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "c1",
+       "center": "p1",
+       "r": 1.0
+      },
+      {
+       "id": "c2",
+       "center": "p2",
+       "r": 1.0
+      },
+      {
+       "id": "c3",
+       "center": "p3",
+       "r": 1.0
+      }
+     ],
+     "constraints": [
+      {
+       "id": "p1-x",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 4
+      },
+      {
+       "id": "p1-y",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 4
+      },
+      {
+       "id": "c1-d",
+       "kind": "diameter",
+       "curve": "c1",
+       "value": 2
+      },
+      {
+       "id": "p2-x",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "p2-y",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 4
+      },
+      {
+       "id": "c2-d",
+       "kind": "diameter",
+       "curve": "c2",
+       "value": 2
+      },
+      {
+       "id": "p3-x",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 16
+      },
+      {
+       "id": "p3-y",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 4
+      },
+      {
+       "id": "c3-d",
+       "kind": "diameter",
+       "curve": "c3",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "pattern",
+     "id": "pattern6",
+     "body": "body3",
+     "features": [
+      "extrude5"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "y",
+      "flip": false
+     },
+     "spacing": 6,
+     "count": 3
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_thin_shell": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "shell",
+     "id": "shell4",
+     "body": "body3",
+     "thickness": 0.2,
+     "open": [
+      "body3/extrude2/sketch1/end"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_pins64": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        40,
+        40
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        40
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 40
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p1",
+       "xy": [
+        2.5,
+        2.5
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        7.5,
+        2.5
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        12.5,
+        2.5
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        17.5,
+        2.5
+       ]
+      },
+      {
+       "id": "p5",
+       "xy": [
+        22.5,
+        2.5
+       ]
+      },
+      {
+       "id": "p6",
+       "xy": [
+        27.5,
+        2.5
+       ]
+      },
+      {
+       "id": "p7",
+       "xy": [
+        32.5,
+        2.5
+       ]
+      },
+      {
+       "id": "p8",
+       "xy": [
+        37.5,
+        2.5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "c1",
+       "center": "p1",
+       "r": 1.0
+      },
+      {
+       "id": "c2",
+       "center": "p2",
+       "r": 1.0
+      },
+      {
+       "id": "c3",
+       "center": "p3",
+       "r": 1.0
+      },
+      {
+       "id": "c4",
+       "center": "p4",
+       "r": 1.0
+      },
+      {
+       "id": "c5",
+       "center": "p5",
+       "r": 1.0
+      },
+      {
+       "id": "c6",
+       "center": "p6",
+       "r": 1.0
+      },
+      {
+       "id": "c7",
+       "center": "p7",
+       "r": 1.0
+      },
+      {
+       "id": "c8",
+       "center": "p8",
+       "r": 1.0
+      }
+     ],
+     "constraints": [
+      {
+       "id": "p1-x",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 2.5
+      },
+      {
+       "id": "p1-y",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c1-d",
+       "kind": "diameter",
+       "curve": "c1",
+       "value": 2
+      },
+      {
+       "id": "p2-x",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 7.5
+      },
+      {
+       "id": "p2-y",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c2-d",
+       "kind": "diameter",
+       "curve": "c2",
+       "value": 2
+      },
+      {
+       "id": "p3-x",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 12.5
+      },
+      {
+       "id": "p3-y",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c3-d",
+       "kind": "diameter",
+       "curve": "c3",
+       "value": 2
+      },
+      {
+       "id": "p4-x",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 17.5
+      },
+      {
+       "id": "p4-y",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c4-d",
+       "kind": "diameter",
+       "curve": "c4",
+       "value": 2
+      },
+      {
+       "id": "p5-x",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "x",
+       "value": 22.5
+      },
+      {
+       "id": "p5-y",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c5-d",
+       "kind": "diameter",
+       "curve": "c5",
+       "value": 2
+      },
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 27.5
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c6-d",
+       "kind": "diameter",
+       "curve": "c6",
+       "value": 2
+      },
+      {
+       "id": "p7-x",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "x",
+       "value": 32.5
+      },
+      {
+       "id": "p7-y",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c7-d",
+       "kind": "diameter",
+       "curve": "c7",
+       "value": 2
+      },
+      {
+       "id": "p8-x",
+       "kind": "coordinate",
+       "point": "p8",
+       "axis": "x",
+       "value": 37.5
+      },
+      {
+       "id": "p8-y",
+       "kind": "coordinate",
+       "point": "p8",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "c8-d",
+       "kind": "diameter",
+       "curve": "c8",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "pattern",
+     "id": "pattern6",
+     "body": "body3",
+     "features": [
+      "extrude5"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "y",
+      "flip": false
+     },
+     "spacing": 5,
+     "count": 8
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -4782,6 +9708,213 @@
     "top_fillet": 0.5,
     "feature": "body3/fillet4",
     "edge": "e5"
+   }
+  },
+  "b8_box_shell": {
+   "fixture": "b8_box_shell",
+   "shape": "shell_box",
+   "params": {
+    "width": 20,
+    "height": 10,
+    "depth": 5,
+    "thickness": 1,
+    "prefix": "body3/extrude2/sketch1",
+    "shell": "body3/shell4"
+   }
+  },
+  "b8_cup": {
+   "fixture": "b8_cup",
+   "shape": "shell_cylinder",
+   "params": {
+    "radius": 5,
+    "height": 10,
+    "thickness": 1,
+    "prefix": "body3/extrude2/sketch1",
+    "shell": "body3/shell4",
+    "rim": "rim",
+    "open": [
+     "end"
+    ]
+   }
+  },
+  "b8_tube": {
+   "fixture": "b8_tube",
+   "shape": "shell_cylinder",
+   "params": {
+    "radius": 5,
+    "height": 10,
+    "thickness": 1,
+    "prefix": "body3/extrude2/sketch1",
+    "shell": "body3/shell4",
+    "rim": "rim",
+    "open": [
+     "start",
+     "end"
+    ]
+   }
+  },
+  "b8_box_step_shell": {
+   "fixture": "b8_box_step_shell",
+   "shape": "shell_imported_box",
+   "params": {
+    "prefix": "body3/import2",
+    "size": [
+     20,
+     10,
+     5
+    ],
+    "thickness": 1,
+    "shell": "body3/shell4",
+    "faces": {
+     "x0": 66,
+     "x1": 98,
+     "y0": 120,
+     "y1": 142,
+     "z0": 154,
+     "z1": 166
+    }
+   }
+  },
+  "b8_box_shell49": {
+   "fixture": "b8_box_shell49",
+   "shape": "shell_box",
+   "params": {
+    "width": 20,
+    "height": 10,
+    "depth": 5,
+    "thickness": 4.9,
+    "prefix": "body3/extrude2/sketch1",
+    "shell": "body3/shell4"
+   }
+  },
+  "b8_fins": {
+   "fixture": "b8_fins",
+   "shape": "fins",
+   "params": {
+    "width": 30,
+    "height": 10,
+    "base": 2,
+    "fin_height": 6,
+    "fin_depth": 8,
+    "x0": 2,
+    "prefix": "body3/extrude2/sketch1",
+    "fin_prefix": "body3/extrude5/sketch4",
+    "pattern": "body3/pattern6",
+    "fin_width": 2,
+    "spacing": 6,
+    "count": 4
+   }
+  },
+  "b8_fins_overlap": {
+   "fixture": "b8_fins_overlap",
+   "shape": "fins",
+   "params": {
+    "width": 30,
+    "height": 10,
+    "base": 2,
+    "fin_height": 6,
+    "fin_depth": 8,
+    "x0": 2,
+    "prefix": "body3/extrude2/sketch1",
+    "fin_prefix": "body3/extrude5/sketch4",
+    "pattern": "body3/pattern6",
+    "fin_width": 4,
+    "spacing": 3,
+    "count": 3
+   }
+  },
+  "b8_plate_holes": {
+   "fixture": "b8_plate_holes",
+   "shape": "plate_holes_circular",
+   "params": {
+    "width": 40,
+    "height": 40,
+    "thickness": 5,
+    "diameter": 4,
+    "count": 6,
+    "prefix": "body3/extrude2/sketch1",
+    "wall": "body3/hole7/sketch5/wall/p6",
+    "pattern": "body3/pattern8"
+   }
+  },
+  "b8_boss_mirror": {
+   "fixture": "b8_boss_mirror",
+   "shape": "boss_mirror",
+   "params": {
+    "width": 40,
+    "height": 10,
+    "base": 2,
+    "boss_height": 4,
+    "boss_depth": 6,
+    "plane_x": 20,
+    "prefix": "body3/extrude2/sketch1",
+    "boss_prefix": "body3/extrude5/sketch4",
+    "pattern": "body3/pattern7",
+    "x0": 6,
+    "boss_width": 4
+   }
+  },
+  "b8_boss_mirror_joined": {
+   "fixture": "b8_boss_mirror_joined",
+   "shape": "boss_mirror",
+   "params": {
+    "width": 40,
+    "height": 10,
+    "base": 2,
+    "boss_height": 4,
+    "boss_depth": 6,
+    "plane_x": 20,
+    "prefix": "body3/extrude2/sketch1",
+    "boss_prefix": "body3/extrude5/sketch4",
+    "pattern": "body3/pattern7",
+    "x0": 18,
+    "boss_width": 5
+   }
+  },
+  "b8_box_draft": {
+   "fixture": "b8_box_draft",
+   "shape": "draft_box",
+   "params": {
+    "width": 20,
+    "height": 10,
+    "depth": 5,
+    "tan": 0.1,
+    "prefix": "body3/extrude2/sketch1"
+   }
+  },
+  "b8_cylinder_draft": {
+   "fixture": "b8_cylinder_draft",
+   "shape": "draft_cylinder",
+   "params": {
+    "radius": 5,
+    "height": 10,
+    "tan": 0.1,
+    "prefix": "body3/extrude2/sketch1",
+    "rim": "rim"
+   }
+  },
+  "b8_box_10_draft44": {
+   "fixture": "b8_box_10_draft44",
+   "shape": "draft_box",
+   "params": {
+    "width": 10,
+    "height": 10,
+    "depth": 5,
+    "tan": 0.9656887748070739,
+    "prefix": "body3/extrude2/sketch1"
+   }
+  },
+  "b8_slots": {
+   "fixture": "b8_slots",
+   "shape": "slot_slab",
+   "params": {
+    "length": 40,
+    "width": 20,
+    "thickness": 5,
+    "slot_width": 2,
+    "slot_height": 1,
+    "count": 4,
+    "prefix": "body3/extrude2/sketch1"
    }
   }
  },
@@ -5266,6 +10399,341 @@
     "body3/import2/face/126": "16*pi",
     "body3/fillet4/round/e5": "(9/2)*pi**2 + pi"
    }
+  },
+  "b8_box_shell": {
+   "volume_mm3": "424",
+   "faces": {
+    "body3/extrude2/sketch1/start": "200",
+    "body3/extrude2/sketch1/side/bottom": "100",
+    "body3/extrude2/sketch1/side/top": "100",
+    "body3/extrude2/sketch1/side/right": "50",
+    "body3/extrude2/sketch1/side/left": "50",
+    "body3/shell4/inner/extrude2/sketch1/start": "144",
+    "body3/shell4/inner/extrude2/sketch1/side/bottom": "72",
+    "body3/shell4/inner/extrude2/sketch1/side/top": "72",
+    "body3/shell4/inner/extrude2/sketch1/side/right": "32",
+    "body3/shell4/inner/extrude2/sketch1/side/left": "32"
+   },
+   "unreferenced_area_mm2": "56",
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    20,
+    10,
+    5
+   ]
+  },
+  "b8_cup": {
+   "volume_mm3": "106*pi",
+   "faces": {
+    "body3/extrude2/sketch1/side/rim": "100*pi",
+    "body3/shell4/inner/extrude2/sketch1/side/rim": "72*pi",
+    "body3/extrude2/sketch1/start": "25*pi",
+    "body3/shell4/inner/extrude2/sketch1/start": "16*pi"
+   },
+   "unreferenced_area_mm2": "9*pi",
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    10
+   ],
+   "chord_area_per_sag_mm": {
+    "body3/extrude2/sketch1/side/rim": "20*pi",
+    "body3/shell4/inner/extrude2/sketch1/side/rim": "18*pi",
+    "body3/extrude2/sketch1/start": "10*pi",
+    "body3/shell4/inner/extrude2/sketch1/start": "8*pi"
+   },
+   "chord_unreferenced_per_sag_mm": "18*pi"
+  },
+  "b8_tube": {
+   "volume_mm3": "90*pi",
+   "faces": {
+    "body3/extrude2/sketch1/side/rim": "100*pi",
+    "body3/shell4/inner/extrude2/sketch1/side/rim": "80*pi"
+   },
+   "unreferenced_area_mm2": "18*pi",
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    10
+   ],
+   "chord_area_per_sag_mm": {
+    "body3/extrude2/sketch1/side/rim": "20*pi",
+    "body3/shell4/inner/extrude2/sketch1/side/rim": "20*pi"
+   },
+   "chord_unreferenced_per_sag_mm": "36*pi"
+  },
+  "b8_box_step_shell": {
+   "volume_mm3": "424",
+   "faces": {
+    "body3/import2/face/154": "200",
+    "body3/import2/face/66": "50",
+    "body3/import2/face/98": "50",
+    "body3/import2/face/120": "100",
+    "body3/import2/face/142": "100",
+    "body3/shell4/inner/import2/face/154": "144",
+    "body3/shell4/inner/import2/face/66": "32",
+    "body3/shell4/inner/import2/face/98": "32",
+    "body3/shell4/inner/import2/face/120": "72",
+    "body3/shell4/inner/import2/face/142": "72"
+   },
+   "unreferenced_area_mm2": "56",
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    20,
+    10,
+    5
+   ]
+  },
+  "b8_box_shell49": {
+   "volume_mm3": "1000 - 0.204",
+   "faces": {
+    "body3/extrude2/sketch1/start": "200",
+    "body3/extrude2/sketch1/side/bottom": "100",
+    "body3/extrude2/sketch1/side/top": "100",
+    "body3/extrude2/sketch1/side/right": "50",
+    "body3/extrude2/sketch1/side/left": "50",
+    "body3/shell4/inner/extrude2/sketch1/start": "2.04",
+    "body3/shell4/inner/extrude2/sketch1/side/bottom": "1.02",
+    "body3/shell4/inner/extrude2/sketch1/side/top": "1.02",
+    "body3/shell4/inner/extrude2/sketch1/side/right": "0.02",
+    "body3/shell4/inner/extrude2/sketch1/side/left": "0.02"
+   },
+   "unreferenced_area_mm2": "200 - 2.04",
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    20,
+    10,
+    5
+   ]
+  },
+  "b8_fins": {
+   "volume_mm3": "984",
+   "faces": {
+    "body3/extrude2/sketch1/start": "300",
+    "body3/extrude2/sketch1/end": "252",
+    "body3/extrude2/sketch1/side/bottom": "60",
+    "body3/extrude2/sketch1/side/top": "60",
+    "body3/extrude2/sketch1/side/right": "20",
+    "body3/extrude2/sketch1/side/left": "20",
+    "body3/extrude5/sketch4/end": "12",
+    "body3/extrude5/sketch4/side/bottom": "16",
+    "body3/extrude5/sketch4/side/top": "16",
+    "body3/extrude5/sketch4/side/right": "48",
+    "body3/extrude5/sketch4/side/left": "48",
+    "body3/pattern6/1/extrude5/sketch4/end": "12",
+    "body3/pattern6/1/extrude5/sketch4/side/bottom": "16",
+    "body3/pattern6/1/extrude5/sketch4/side/top": "16",
+    "body3/pattern6/1/extrude5/sketch4/side/right": "48",
+    "body3/pattern6/1/extrude5/sketch4/side/left": "48",
+    "body3/pattern6/2/extrude5/sketch4/end": "12",
+    "body3/pattern6/2/extrude5/sketch4/side/bottom": "16",
+    "body3/pattern6/2/extrude5/sketch4/side/top": "16",
+    "body3/pattern6/2/extrude5/sketch4/side/right": "48",
+    "body3/pattern6/2/extrude5/sketch4/side/left": "48",
+    "body3/pattern6/3/extrude5/sketch4/end": "12",
+    "body3/pattern6/3/extrude5/sketch4/side/bottom": "16",
+    "body3/pattern6/3/extrude5/sketch4/side/top": "16",
+    "body3/pattern6/3/extrude5/sketch4/side/right": "48",
+    "body3/pattern6/3/extrude5/sketch4/side/left": "48"
+   },
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    30,
+    10,
+    10
+   ]
+  },
+  "b8_fins_overlap": {
+   "volume_mm3": "1080",
+   "faces": {
+    "body3/extrude2/sketch1/start": "300",
+    "body3/extrude2/sketch1/end": "240",
+    "body3/extrude2/sketch1/side/bottom": "60",
+    "body3/extrude2/sketch1/side/top": "60",
+    "body3/extrude2/sketch1/side/right": "20",
+    "body3/extrude2/sketch1/side/left": "20",
+    "body3/extrude5/sketch4/side/left": "48",
+    "body3/pattern6/2/extrude5/sketch4/side/right": "48"
+   },
+   "unreferenced_area_mm2": "220",
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    30,
+    10,
+    10
+   ]
+  },
+  "b8_plate_holes": {
+   "volume_mm3": "8000 - 120*pi",
+   "faces": {
+    "body3/extrude2/sketch1/start": "1600 - 24*pi",
+    "body3/extrude2/sketch1/end": "1600 - 24*pi",
+    "body3/extrude2/sketch1/side/bottom": "200",
+    "body3/extrude2/sketch1/side/top": "200",
+    "body3/extrude2/sketch1/side/right": "200",
+    "body3/extrude2/sketch1/side/left": "200",
+    "body3/hole7/sketch5/wall/p6": "20*pi",
+    "body3/pattern8/1/hole7/sketch5/wall/p6": "20*pi",
+    "body3/pattern8/2/hole7/sketch5/wall/p6": "20*pi",
+    "body3/pattern8/3/hole7/sketch5/wall/p6": "20*pi",
+    "body3/pattern8/4/hole7/sketch5/wall/p6": "20*pi",
+    "body3/pattern8/5/hole7/sketch5/wall/p6": "20*pi"
+   },
+   "bbox_mm": [
+    -20,
+    -20,
+    0,
+    20,
+    20,
+    5
+   ],
+   "chord_area_per_sag_mm": {
+    "body3/hole7/sketch5/wall/p6": "10*pi",
+    "body3/pattern8/1/hole7/sketch5/wall/p6": "10*pi",
+    "body3/pattern8/2/hole7/sketch5/wall/p6": "10*pi",
+    "body3/pattern8/3/hole7/sketch5/wall/p6": "10*pi",
+    "body3/pattern8/4/hole7/sketch5/wall/p6": "10*pi",
+    "body3/pattern8/5/hole7/sketch5/wall/p6": "10*pi",
+    "body3/extrude2/sketch1/start": "24*pi",
+    "body3/extrude2/sketch1/end": "24*pi"
+   }
+  },
+  "b8_boss_mirror": {
+   "volume_mm3": "992",
+   "faces": {
+    "body3/extrude2/sketch1/start": "400",
+    "body3/extrude2/sketch1/end": "368",
+    "body3/extrude2/sketch1/side/bottom": "80",
+    "body3/extrude2/sketch1/side/top": "80",
+    "body3/extrude2/sketch1/side/right": "20",
+    "body3/extrude2/sketch1/side/left": "20",
+    "body3/extrude5/sketch4/end": "16",
+    "body3/extrude5/sketch4/side/bottom": "24",
+    "body3/extrude5/sketch4/side/top": "24",
+    "body3/extrude5/sketch4/side/right": "24",
+    "body3/extrude5/sketch4/side/left": "24",
+    "body3/pattern7/1/extrude5/sketch4/end": "16",
+    "body3/pattern7/1/extrude5/sketch4/side/bottom": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/top": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/right": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/left": "24"
+   },
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    40,
+    10,
+    8
+   ]
+  },
+  "b8_boss_mirror_joined": {
+   "volume_mm3": "944",
+   "faces": {
+    "body3/extrude2/sketch1/start": "400",
+    "body3/extrude2/sketch1/end": "376",
+    "body3/extrude2/sketch1/side/bottom": "80",
+    "body3/extrude2/sketch1/side/top": "80",
+    "body3/extrude2/sketch1/side/right": "20",
+    "body3/extrude2/sketch1/side/left": "20",
+    "body3/extrude5/sketch4/side/right": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/right": "24"
+   },
+   "unreferenced_area_mm2": "96",
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    40,
+    10,
+    8
+   ]
+  },
+  "b8_box_draft": {
+   "volume_mm3": "2780/3",
+   "faces": {
+    "body3/extrude2/sketch1/start": "200",
+    "body3/extrude2/sketch1/end": "171",
+    "body3/extrude2/sketch1/side/bottom": "9.75*sqrt(101)",
+    "body3/extrude2/sketch1/side/top": "9.75*sqrt(101)",
+    "body3/extrude2/sketch1/side/right": "4.75*sqrt(101)",
+    "body3/extrude2/sketch1/side/left": "4.75*sqrt(101)"
+   },
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    20,
+    10,
+    5
+   ]
+  },
+  "b8_cylinder_draft": {
+   "volume_mm3": "610*pi/3",
+   "faces": {
+    "body3/extrude2/sketch1/start": "25*pi",
+    "body3/extrude2/sketch1/end": "16*pi",
+    "body3/extrude2/sketch1/side/rim": "9*pi*sqrt(101)"
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    10
+   ],
+   "chord_area_per_sag_mm": {
+    "body3/extrude2/sketch1/side/rim": "(45/2)*pi",
+    "body3/extrude2/sketch1/start": "10*pi",
+    "body3/extrude2/sketch1/end": "8*pi"
+   }
+  },
+  "b8_box_10_draft44": {
+   "volume_mm3": "5/6*(100 + 4*(10 - 5*tan(44*pi/180))**2 + (10 - 10*tan(44*pi/180))**2)",
+   "faces": {
+    "body3/extrude2/sketch1/start": "100",
+    "body3/extrude2/sketch1/end": "(10 - 10*tan(44*pi/180))**2",
+    "body3/extrude2/sketch1/side/bottom": "(10 - 5*tan(44*pi/180))*5*sqrt(1 + tan(44*pi/180)**2)",
+    "body3/extrude2/sketch1/side/right": "(10 - 5*tan(44*pi/180))*5*sqrt(1 + tan(44*pi/180)**2)",
+    "body3/extrude2/sketch1/side/top": "(10 - 5*tan(44*pi/180))*5*sqrt(1 + tan(44*pi/180)**2)",
+    "body3/extrude2/sketch1/side/left": "(10 - 5*tan(44*pi/180))*5*sqrt(1 + tan(44*pi/180)**2)"
+   },
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    10,
+    10,
+    5
+   ]
+  },
+  "b8_slots": {
+   "volume_mm3": "3680",
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    40,
+    20,
+    5
+   ]
   }
  },
  "cases": [
@@ -8248,6 +13716,1287 @@
     "mesh",
     "cost"
    ]
+  },
+  {
+   "id": "S1",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "Shelling a box with its top open leaves a wall of the thickness",
+   "start": "b8_box_shell",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_box_shell"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_box_shell"
+     }
+    }
+   ],
+   "expect_text": "The 20 x 10 x 5 mm box hollowed inward to t = 1 with its end cap open: V = abc - (a - 2t)(b - 2t)(c - t) = 1000 - 576 = 424 mm3. Eleven faces: the outer bottom 200 and sides 100, 100, 50, 50 keep their references; each inner wall is the offset of one of them, named body3/shell4/inner/extrude2/sketch1/<face> (bottom 144, sides 72, 72, 32, 32); the rim, 200 - 144 = 56 mm2, has no source and no reference. Meshed at h = 1 mm, every face at the planar tolerance.",
+   "needs": [
+    "shell",
+    "mesh"
+   ]
+  },
+  {
+   "id": "S2",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "A cylinder shelled with one cap open is a cup",
+   "start": "b8_cup",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_cup"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_cup"
+     }
+    }
+   ],
+   "expect_text": "The cylinder R = 5, H = 10 mm hollowed to t = 1 with its end cap open: V = pi (R^2 H - (R - t)^2 (H - t)) = pi (250 - 144) = 106 pi mm3. Outer wall 100 pi and bottom 25 pi keep their references; the inner wall 2 pi 4 9 = 72 pi and inner bottom 16 pi are named under body3/shell4/inner/; the rim pi (25 - 16) = 9 pi has no reference. Meshed at h = 1 mm within the chord bounds (factors: the walls A / R, the caps and rim their circles).",
+   "needs": [
+    "shell",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "S3",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "A cylinder shelled with both caps open is a tube",
+   "start": "b8_tube",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_tube"
+    }
+   ],
+   "expect_text": "The same cylinder with both caps in open: a tube of radii 4 and 5 mm, V = pi (25 - 16) 10 = 90 pi mm3; the outer wall 100 pi keeps its reference, the inner wall 80 pi is body3/shell4/inner/extrude2/sketch1/side/rim, the two rims 9 pi each have none.",
+   "needs": [
+    "shell",
+    "curved"
+   ]
+  },
+  {
+   "id": "S5",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "A wall that does not fit is refused",
+   "start": "b8_box",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "shell",
+      "id": "shell4",
+      "body": "body3",
+      "thickness": 5,
+      "open": [
+       "body3/extrude2/sketch1/end"
+      ]
+     },
+     "expect": {
+      "code": "CAD_SHELL",
+      "unchanged": true,
+      "params": {
+       "reason": "too_thick"
+      }
+     }
+    }
+   ],
+   "expect_text": "t = 5 on the 20 x 10 x 5 box open at its top: the wall is half the box's height in y and its full depth, so nothing is left inside. CAD_SHELL too_thick at the command and the document unchanged (S9 checks a wall just below, t = 4.9).",
+   "needs": [
+    "shell"
+   ]
+  },
+  {
+   "id": "S7",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "A shell needs an open face",
+   "start": "b8_box",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "shell",
+      "id": "shell4",
+      "body": "body3",
+      "thickness": 1,
+      "open": []
+     },
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "open = []: a closed hollow is not in version 8, so the list needs at least one face; CAD_SCHEMA and the document unchanged.",
+   "needs": [
+    "shell"
+   ]
+  },
+  {
+   "id": "S8",
+   "criteria": [
+    4,
+    9
+   ],
+   "status": "registered",
+   "title": "Shelling keeps the outer faces' conditions and unresolves the open face's",
+   "start": "b8_box",
+   "steps": [
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "shell",
+      "id": "shell4",
+      "body": "body3",
+      "thickness": 1,
+      "open": [
+       "body3/extrude2/sketch1/end"
+      ]
+     },
+     "expect": {
+      "conditions": [
+       {
+        "kelvin": 350,
+        "faces": [],
+        "unresolved": [
+         {
+          "face": "body3/extrude2/sketch1/end",
+          "reason": "deleted"
+         }
+        ]
+       },
+       {
+        "kelvin": 300,
+        "faces": [
+         "body3/extrude2/sketch1/start"
+        ],
+        "unresolved": []
+       }
+      ],
+      "faces_without_condition_include": [
+       "body3/shell4/inner/extrude2/sketch1/start",
+       "body3/shell4/inner/extrude2/sketch1/side/bottom"
+      ]
+     }
+    }
+   ],
+   "expect_text": "350 K on the end cap and 300 K on the start cap, then the shell of S1: the end cap is removed, so its condition becomes unresolved with reason deleted and moves to no neighbour (not to the rim, not to an inner wall); the start cap keeps 300 K; the inner walls carry no condition.",
+   "needs": [
+    "shell",
+    "conditions"
+   ]
+  },
+  {
+   "id": "S4",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "Shelling an imported box names its inner walls after the STEP faces",
+   "start": "b8_box_step_shell",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_box_step_shell"
+    }
+   ],
+   "expect_text": "box_mm.step's box (20 x 10 x 5 mm, faces named by entity number) shelled to t = 1 with face/166 (z = 5) open: V = 424 mm3 as S1; the outer faces keep body3/import2/face/<n>, each inner wall is body3/shell4/inner/import2/face/<n> of the face it offsets (154: 144, 120 and 142: 72, 66 and 98: 32), the rim 56 mm2 has no reference.",
+   "needs": [
+    "shell",
+    "import",
+    "step"
+   ]
+  },
+  {
+   "id": "V5",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "A version 7 document reads as version 8 unchanged",
+   "start": "plate_fillet_one",
+   "steps": [
+    {
+     "op": "upgrade",
+     "expect": {
+      "version": 8,
+      "same_measures": true,
+      "same_mesh_key_h_mm": 1
+     }
+    }
+   ],
+   "expect_text": "The stage 5a plate with one rounded edge (version 7, no face on a cone): read as version 8 with only the version changed; it replays with the same measures and the same mesh key at h = 1 mm (a model with a face on a cone would get a new key, version 8 section 9; none is registered here).",
+   "needs": [
+    "upgrade"
+   ]
+  },
+  {
+   "id": "S9",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "A wall just below the limit builds",
+   "start": "b8_box_shell49",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_box_shell49"
+    }
+   ],
+   "expect_text": "The box of S1 shelled to t = 4.9 mm (S5's 5 is refused): the cavity is 10.2 x 0.2 x 0.1 mm, V = 1000 - (20 - 2t)(10 - 2t)(5 - t) = 1000 - 0.204 mm3; inner bottom 2.04, inner sides 1.02 and 0.02 mm2, the rim 200 - 2.04, at the planar tolerance.",
+   "needs": [
+    "shell"
+   ]
+  },
+  {
+   "id": "L1",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A linear pattern of a joined fin names each copy's faces",
+   "start": "b8_fins",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_fins"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_fins"
+     }
+    }
+   ],
+   "expect_text": "A 30 x 10 x 2 mm base with a fin 2 x 6 x 8 joined on its top at x = 2 (y 2 to 8), repeated along x every 6 mm, count 4: V = V_base + n V_fin = 600 + 4 x 96 = 984 mm3. The fins stand apart, so each keeps its five faces (end 12, sides 16, 16, 48, 48): the original's under body3/extrude5/sketch4/, copy k's under body3/pattern6/<k>/extrude5/sketch4/; the base top 300 - 4 x 12 = 252. Meshed at h = 1 mm, every face at the planar tolerance.",
+   "needs": [
+    "pattern",
+    "mesh"
+   ]
+  },
+  {
+   "id": "L2",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "Overlapping copies merge into one block",
+   "start": "b8_fins_overlap",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_fins_overlap"
+    }
+   ],
+   "expect_text": "The same base with a fin 4 x 6 x 8 every 3 mm, count 3: the copies overlap into one block x 2 to 12, V = 600 + 10 x 6 x 8 = 1080 mm3. The faces that copies merge (the top 60 and the two long sides 80 each, 220 mm2) list several sources and have no reference (version 5); the block's ends keep one source each: body3/extrude5/sketch4/side/left at x = 2 and body3/pattern6/2/extrude5/sketch4/side/right at x = 12; the base top 300 - 60 = 240.",
+   "needs": [
+    "pattern"
+   ]
+  },
+  {
+   "id": "L3",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A joined copy off the body is refused as disconnected",
+   "start": "b8_fin_base",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "pattern",
+      "id": "pattern6",
+      "body": "body3",
+      "features": [
+       "extrude5"
+      ],
+      "kind": "linear",
+      "direction": {
+       "plane": "XY",
+       "axis": "x",
+       "flip": false
+      },
+      "spacing": 11,
+      "count": 4
+     },
+     "expect": {
+      "code": "CAD_PATTERN",
+      "unchanged": true,
+      "params": {
+       "reason": "disconnected"
+      }
+     }
+    }
+   ],
+   "expect_text": "The fin of L1 every 11 mm, count 4: copies 1 and 2 stand on the base (x 13 to 15, 24 to 26), copy 3 at x 35 to 37 is 5 mm clear of it, so the joined body falls into pieces: CAD_PATTERN disconnected and the document unchanged.",
+   "needs": [
+    "pattern"
+   ]
+  },
+  {
+   "id": "C1",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A circular pattern of a hole",
+   "start": "b8_plate_holes",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_plate_holes"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_plate_holes"
+     }
+    }
+   ],
+   "expect_text": "A 40 x 40 x 5 mm plate centred on the origin with a through hole of diameter 4 at (12, 0), repeated about the z axis over 360 degrees, count 6: V = V_plate - n pi r^2 t = 8000 - 120 pi mm3; each wall 2 pi 2 5 = 20 pi, the original body3/hole7/sketch5/wall/p6 and copy k body3/pattern8/<k>/hole7/sketch5/wall/p6; the caps 1600 - 24 pi each. Meshed at h = 1 mm within the chord bounds.",
+   "needs": [
+    "pattern",
+    "hole",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "M1",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A mirror copies a boss across a plane",
+   "start": "b8_boss_mirror",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_boss_mirror"
+    }
+   ],
+   "expect_text": "A 40 x 10 x 2 mm base with a boss 4 x 4 x 6 joined at x 6 to 10 (y 3 to 7), mirrored in the workplane x = 20: the image stands at x 30 to 34, V = 800 + 2 x 96 = 992 mm3; each boss keeps five faces (end 16, sides 24), the image's under body3/pattern7/1/; the base top 400 - 32 = 368.",
+   "needs": [
+    "pattern"
+   ]
+  },
+  {
+   "id": "M2",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A boss across the mirror plane merges with its image",
+   "start": "b8_boss_mirror_joined",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_boss_mirror_joined"
+    }
+   ],
+   "expect_text": "The boss 5 wide at x 18 to 23 crosses the plane x = 20; its image is x 17 to 22, and the union x 17 to 23, V = 800 + 6 x 4 x 6 = 944 mm3. A mirror swaps sides: the end at x = 17 is the image of the original's right side (body3/pattern7/1/extrude5/sketch4/side/right) and the end at x = 23 the original's right side; the merged top and long sides (24 + 2 x 36 = 96 mm2) have no reference; the base top 400 - 24 = 376.",
+   "needs": [
+    "pattern"
+   ]
+  },
+  {
+   "id": "M3",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A mirror image off the body is refused as disconnected",
+   "start": "b8_boss",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "pattern",
+      "id": "pattern7",
+      "body": "body3",
+      "features": [
+       "extrude5"
+      ],
+      "kind": "mirror",
+      "plane": "wp8"
+     },
+     "expect": {
+      "code": "CAD_PATTERN",
+      "unchanged": true,
+      "params": {
+       "reason": "disconnected"
+      }
+     }
+    }
+   ],
+   "expect_text": "The boss of M1 mirrored in the plane x = 50: its image at x 90 to 94 is 50 mm beyond the base's end, so the body falls into pieces: CAD_PATTERN disconnected and the document unchanged.",
+   "needs": [
+    "pattern"
+   ]
+  },
+  {
+   "id": "L4",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A count above 64 is out of range",
+   "start": "b8_fin_base",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "pattern",
+      "body": "body3",
+      "features": [
+       "extrude5"
+      ],
+      "kind": "linear",
+      "direction": {
+       "plane": "XY",
+       "axis": "y",
+       "flip": false
+      },
+      "spacing": 0.5,
+      "id": "pattern6",
+      "count": 65
+     },
+     "expect": {
+      "code": "CAD_RANGE",
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "A pattern of count 65 (the range is 2 to 64): CAD_RANGE at the command and the document unchanged.",
+   "needs": [
+    "pattern"
+   ]
+  },
+  {
+   "id": "L5",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "Patterns over 256 applications in a document are refused",
+   "start": "b8_hole_patterns",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "pattern",
+      "id": "pattern12",
+      "body": "body3",
+      "features": [
+       "hole7"
+      ],
+      "kind": "linear",
+      "direction": {
+       "plane": "XY",
+       "axis": "x",
+       "flip": true
+      },
+      "spacing": 0.3,
+      "count": 6
+     },
+     "expect": {
+      "code": "CAD_PATTERN",
+      "unchanged": true,
+      "params": {
+       "reason": "limit",
+       "applications": 257,
+       "limit": 256
+      }
+     }
+    }
+   ],
+   "expect_text": "A document with four patterns of count 64 of one hole (4 x 63 = 252 applications, counted as the sum over patterns of (count - 1) x features); a fifth of count 6 adds 5: 257 > 256, CAD_PATTERN limit with params applications 257 and limit 256 at that pattern, the document unchanged. Registered against the draft contract's 256; the limit is an open question of version 8 (Q5), and this case follows its answer in a commit of its own.",
+   "needs": [
+    "pattern",
+    "hole"
+   ]
+  },
+  {
+   "id": "L6",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A pattern of a fillet is refused",
+   "start": "b8_fin_fillet",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "pattern",
+      "id": "pattern9",
+      "body": "body3",
+      "features": [
+       "fillet6"
+      ],
+      "kind": "linear",
+      "direction": {
+       "plane": "XY",
+       "axis": "x",
+       "flip": false
+      },
+      "spacing": 6,
+      "count": 2
+     },
+     "expect": {
+      "code": "CAD_PATTERN",
+      "unchanged": true,
+      "params": {
+       "reason": "feature",
+       "feature": "fillet6",
+       "cause": "kind"
+      }
+     }
+    }
+   ],
+   "expect_text": "A pattern naming a fillet: patterns repeat join, cut and intersect extrudes and revolves and holes only; CAD_PATTERN with params reason feature, feature fillet6 and cause kind, the document unchanged.",
+   "needs": [
+    "pattern",
+    "fillet"
+   ]
+  },
+  {
+   "id": "L7",
+   "criteria": [
+    4,
+    10
+   ],
+   "status": "registered",
+   "title": "A condition on a copy's face stays on that copy and goes with it",
+   "start": "b8_fins",
+   "steps": [
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/pattern6/2/extrude5/sketch4/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/pattern6/3/extrude5/sketch4/end"
+     ]
+    },
+    {
+     "op": "edit",
+     "change": {
+      "command": "pattern6",
+      "count": 3
+     },
+     "expect": {
+      "conditions": [
+       {
+        "kelvin": 350,
+        "faces": [
+         "body3/pattern6/2/extrude5/sketch4/end"
+        ],
+        "unresolved": []
+       },
+       {
+        "kelvin": 300,
+        "faces": [],
+        "unresolved": [
+         {
+          "face": "body3/pattern6/3/extrude5/sketch4/end",
+          "reason": "deleted"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "350 K on copy 2's end and 300 K on copy 3's end of L1; the pattern's count lowered from 4 to 3: copy 2 and its condition stay, copy 3 is gone, so its condition becomes unresolved with reason deleted and moves to no other copy.",
+   "needs": [
+    "pattern",
+    "conditions"
+   ]
+  },
+  {
+   "id": "L8",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "A pattern axis cannot be a copy's face",
+   "start": "b8_hole_copies",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "pattern",
+      "id": "pattern9",
+      "body": "body3",
+      "features": [
+       "hole7"
+      ],
+      "kind": "circular",
+      "axis": {
+       "face": "body3/pattern8/1/hole7/sketch5/wall/p6",
+       "flip": false
+      },
+      "angle": 360,
+      "count": 2
+     },
+     "expect": {
+      "code": "CAD_PLANE_FACE",
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "A circular pattern whose axis is copy 1's hole wall in C1: a direction or axis may not name a copy's face, a shell's inner wall or a drafted face (they move with dimensions the plane cannot follow); CAD_PLANE_FACE and the document unchanged.",
+   "needs": [
+    "pattern"
+   ]
+  },
+  {
+   "id": "D1",
+   "criteria": [
+    11
+   ],
+   "status": "registered",
+   "title": "Drafting a box's four sides narrows it along the pull",
+   "start": "b8_box_draft",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_box_draft"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_box_draft"
+     }
+    }
+   ],
+   "expect_text": "The 20 x 10 x 5 mm box's four sides drafted by theta = atan(1/10) = 5.710593137499643 degrees about the neutral plane XY (z = 0, through their bottom edges), pull +z: the body narrows along the pull, the top 19 x 9; the solid is a prismatoid, V = d/6 (A0 + 4 Am + A1) = 5/6 (200 + 741 + 171) = 2780/3 mm3; the long sides (20 + 19)/2 x 5/cos theta = 9.75 sqrt(101), the short sides 4.75 sqrt(101), each keeping its reference; the top 171, the bottom 200. Meshed at h = 1 mm, every face at the planar tolerance.",
+   "needs": [
+    "draft",
+    "mesh"
+   ]
+  },
+  {
+   "id": "D2",
+   "criteria": [
+    11,
+    12
+   ],
+   "status": "registered",
+   "title": "A drafted cylinder is a cone frustum on the cone lattice",
+   "start": "b8_cylinder_draft",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_cylinder_draft"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_cylinder_draft",
+      "plc_sampled": [
+       "body3/extrude2/sketch1/side/rim"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1
+     }
+    }
+   ],
+   "expect_text": "The cylinder R = 5, H = 10 mm with its side drafted by the same angle about XY: a cone frustum with top radius r = 4, V = pi H/3 (R^2 + R r + r^2) = 610 pi/3 mm3; the side pi (R + r) H / cos theta = 9 pi sqrt(101) keeps its reference; the caps 25 pi and 16 pi. Meshed at h = 1 mm: the cone face on the lattice of version 8 section 7, listed in the PLC's curved list with deviation_mm at most 0.1 mm, and every face within its chord bound (the cone's factor A / rho_min with rho_min = r / cos theta at its small end).",
+   "needs": [
+    "draft",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "D3",
+   "criteria": [
+    11
+   ],
+   "status": "registered",
+   "title": "A draft that collapses the top is refused",
+   "start": "b8_box_10",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "draft",
+      "id": "draft4",
+      "body": "body3",
+      "angle": 45,
+      "neutral": "XY",
+      "flip": false,
+      "faces": [
+       "body3/extrude2/sketch1/side/bottom",
+       "body3/extrude2/sketch1/side/right",
+       "body3/extrude2/sketch1/side/top",
+       "body3/extrude2/sketch1/side/left"
+      ]
+     },
+     "expect": {
+      "code": "CAD_DRAFT",
+      "unchanged": true,
+      "params": {
+       "reason": "kernel"
+      }
+     }
+    }
+   ],
+   "expect_text": "The four sides of a 10 x 10 x 5 mm box drafted by 45 degrees about XY: the top would shrink to 10 - 2 x 5 = 0, a point, and the kernel refuses: CAD_DRAFT kernel (params.message the kernel's text) and the document unchanged. D7 checks 44 degrees, which builds.",
+   "needs": [
+    "draft"
+   ]
+  },
+  {
+   "id": "D4",
+   "criteria": [
+    11
+   ],
+   "status": "registered",
+   "title": "Draft angles outside 0.1 to 45 degrees are out of range",
+   "start": "b8_box",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "draft",
+      "id": "draft4",
+      "body": "body3",
+      "angle": 46,
+      "neutral": "XY",
+      "flip": false,
+      "faces": [
+       "body3/extrude2/sketch1/side/right"
+      ]
+     },
+     "expect": {
+      "code": "CAD_RANGE",
+      "unchanged": true
+     }
+    },
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "draft",
+      "id": "draft4",
+      "body": "body3",
+      "angle": 0.05,
+      "neutral": "XY",
+      "flip": false,
+      "faces": [
+       "body3/extrude2/sketch1/side/right"
+      ]
+     },
+     "expect": {
+      "code": "CAD_RANGE",
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "A draft of 46 degrees and one of 0.05 degrees on one side: CAD_RANGE each, the document unchanged.",
+   "needs": [
+    "draft"
+   ]
+  },
+  {
+   "id": "D5",
+   "criteria": [
+    11
+   ],
+   "status": "registered",
+   "title": "A face that does not contain the pull is refused",
+   "start": "b8_box",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "draft",
+      "id": "draft4",
+      "body": "body3",
+      "angle": 5,
+      "neutral": "XY",
+      "flip": false,
+      "faces": [
+       "body3/extrude2/sketch1/end"
+      ]
+     },
+     "expect": {
+      "code": "CAD_DRAFT",
+      "unchanged": true,
+      "params": {
+       "reason": "pull",
+       "face": "body3/extrude2/sketch1/end"
+      }
+     }
+    }
+   ],
+   "expect_text": "Drafting the end cap with the neutral plane XY: the cap is perpendicular to the pull, so it cannot open toward it; CAD_DRAFT pull with params face the end cap, the document unchanged.",
+   "needs": [
+    "draft"
+   ]
+  },
+  {
+   "id": "D6",
+   "criteria": [
+    11
+   ],
+   "status": "registered",
+   "title": "A face that does not meet the neutral plane is refused",
+   "start": "b8_box_wp10",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "draft",
+      "id": "draft5",
+      "body": "body3",
+      "angle": 5,
+      "neutral": "wp4",
+      "flip": false,
+      "faces": [
+       "body3/extrude2/sketch1/side/right"
+      ]
+     },
+     "expect": {
+      "code": "CAD_DRAFT",
+      "unchanged": true,
+      "params": {
+       "reason": "neutral"
+      }
+     }
+    }
+   ],
+   "expect_text": "Drafting a side of the 5 mm high box about a workplane at z = 10: the side does not meet the neutral plane, so it has no hinge line; CAD_DRAFT neutral, the document unchanged.",
+   "needs": [
+    "draft"
+   ]
+  },
+  {
+   "id": "D7",
+   "criteria": [
+    11
+   ],
+   "status": "registered",
+   "title": "A steep draft that leaves a small top builds",
+   "start": "b8_box_10_draft44",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_box_10_draft44"
+    }
+   ],
+   "expect_text": "The four sides of D3's 10 x 10 x 5 mm box drafted by 44 degrees: the top is (10 - 10 tan 44)^2 = 0.1177 mm2, V = 5/6 (100 + 4 (10 - 5 tan 44)^2 + (10 - 10 tan 44)^2) = 172.581 mm3, each side (10 - 5 tan 44) 5 / cos 44, at the planar tolerance.",
+   "needs": [
+    "draft"
+   ]
+  },
+  {
+   "id": "A1",
+   "criteria": [
+    12
+   ],
+   "status": "registered",
+   "title": "Heat along a slab with patterned slots is exact",
+   "start": "b8_slots",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_slots",
+     "volume_only": true
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 15
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "factor": -1,
+       "formula": "slab_rate",
+       "params": {
+        "k": 15,
+        "area": 9.2e-05,
+        "dT": 50,
+        "L": 0.04
+       },
+       "value": 1.725,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "formula": "slab_rate",
+       "params": {
+        "k": 15,
+        "area": 9.2e-05,
+        "dT": 50,
+        "L": 0.04
+       },
+       "value": 1.725,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "A 40 (x) x 20 x 5 mm slab with a 2 x 1 slot (y 2 to 4, z 2 to 3) cut through it along x, repeated along y every 4 mm, count 4: V = 40 (100 - 8) = 3680 mm3. 350 K on x = 0 and 300 K on x = 40, k = 15: every slot wall is parallel to the gradient, so the field stays linear in x and P1 is exact: Q = k A_net dT / L = 15 x 92e-6 x 50 / 0.04 = 1.725 W through each end, at the linear tolerance, with the heat balance.",
+   "needs": [
+    "pattern",
+    "heat"
+   ]
+  },
+  {
+   "id": "A2",
+   "criteria": [
+    12
+   ],
+   "status": "registered",
+   "title": "A patterned pin-fin heat sink against an independent solve",
+   "start": "b8_pinfin",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 200
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "coefficient": 50,
+     "ambient_kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/end",
+      "body3/extrude5/sketch4/end",
+      "body3/extrude5/sketch4/side/c1",
+      "body3/extrude5/sketch4/side/c2",
+      "body3/extrude5/sketch4/side/c3",
+      "body3/pattern6/1/extrude5/sketch4/end",
+      "body3/pattern6/1/extrude5/sketch4/side/c1",
+      "body3/pattern6/1/extrude5/sketch4/side/c2",
+      "body3/pattern6/1/extrude5/sketch4/side/c3",
+      "body3/pattern6/2/extrude5/sketch4/end",
+      "body3/pattern6/2/extrude5/sketch4/side/c1",
+      "body3/pattern6/2/extrude5/sketch4/side/c2",
+      "body3/pattern6/2/extrude5/sketch4/side/c3"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "factor": -1,
+       "value": 2.3812,
+       "tol": {
+        "rel": 0.06
+       },
+       "reference": "pinfin"
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
+       }
+      }
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 0.5,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ],
+       "factor": -1,
+       "value": 2.3812,
+       "tol": {
+        "rel": 0.02
+       },
+       "reference": "pinfin"
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "A 20 x 20 x 2 mm base with one sketch of three circles R = 1 (x 4, 10, 16 at y = 4) extruded 10 mm and joined, repeated along y every 6 mm, count 3: nine pins. k = 200, the base bottom at 350 K, convection h = 50 W/m2K to 300 K on the pins (ends and sides of the original and both copies) and the base top; the base sides adiabatic. The heat through the base against an independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve (-clmax h, curvature sizing off) extrapolated to h = 0: 2.3812 W (2.19221, 2.33794, 2.36966, 2.37573, 2.37812 W at h = 2, 1, 0.5, 0.35, 0.25 mm; observed order 1.91). Tolerances as stage 4's curved_basis, 3 times the independent error at the same h rounded up: 6e-2 at h = 1 (error 1.82 %), 2e-2 at h = 0.5 (0.48 %), and the heat balance at each. Cross-check: nine 1D fins with a corrected tip, 0.162 W each, and the base top's (400 - 9 pi) mm2 near 50 K give about 2.39 W, 0.4 % off (Bi = 2.5e-4).",
+   "needs": [
+    "pattern",
+    "heat",
+    "curved"
+   ]
+  },
+  {
+   "id": "A3",
+   "criteria": [
+    12
+   ],
+   "status": "registered",
+   "title": "Heat through a shelled tube's wall",
+   "start": "b8_tube",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 15
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/shell4/inner/extrude2/sketch1/side/rim"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/side/rim"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/shell4/inner/extrude2/sketch1/side/rim"
+       ],
+       "factor": -1,
+       "formula": "cylinder_wall_rate",
+       "params": {
+        "k": 15,
+        "L": 0.01,
+        "r1": 0.004,
+        "r2": 0.005,
+        "T1": 350,
+        "T2": 300
+       },
+       "value": 211.18194779239425,
+       "tol": {
+        "rel": 0.006
+       }
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/side/rim"
+       ],
+       "formula": "cylinder_wall_rate",
+       "params": {
+        "k": 15,
+        "L": 0.01,
+        "r1": 0.004,
+        "r2": 0.005,
+        "T1": 350,
+        "T2": 300
+       },
+       "value": 211.18194779239425,
+       "tol": {
+        "rel": 0.006
+       }
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The tube of S3 (radii 4 and 5 mm, 10 mm long), k = 15, 350 K on its inner wall (the shell's body3/shell4/inner/extrude2/sketch1/side/rim) and 300 K on its outer wall, the rims adiabatic: Q = 2 pi k L dT / ln(R / (R - t)) = 211.18 W through each wall at h = 1 mm within 6e-3, with the heat balance. The tolerance is 3 times the error of an independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve of this tube, taken at the coarser level where the error is not monotone in h (1.71e-3 at h = 2, 1.65e-3 at 1, 2.47e-3 at 0.71, 9.5e-4 at 0.5), rounded up.",
+   "needs": [
+    "shell",
+    "heat",
+    "curved"
+   ]
+  },
+  {
+   "id": "K3",
+   "criteria": [
+    13
+   ],
+   "status": "registered",
+   "title": "A thin shell meshes near the independent count",
+   "start": "b8_thin_shell",
+   "steps": [
+    {
+     "op": "mesh_count",
+     "h_mm": [
+      1
+     ],
+     "expect": {
+      "tetrahedra_max": [
+       5484
+      ],
+      "independent": [
+       3656
+      ],
+      "ratio_max": 1.5,
+      "record_time": true
+     }
+    }
+   ],
+   "expect_text": "The box of S1 shelled to t = 0.2 mm (five times thinner than the size) meshed at h = 1 mm: at most 1.5 times an independent Gmsh 4.15.2 mesh of the same wall (3,656 tetrahedra, -clmax 1 mm, curvature sizing off): 5,484. The time is recorded; K2's floor holds on the mesh.",
+   "needs": [
+    "shell",
+    "mesh",
+    "cost"
+   ]
+  },
+  {
+   "id": "K4",
+   "criteria": [
+    13
+   ],
+   "status": "registered",
+   "title": "Sixty-four patterned pins mesh near the independent count",
+   "start": "b8_pins64",
+   "steps": [
+    {
+     "op": "mesh_count",
+     "h_mm": [
+      1
+     ],
+     "expect": {
+      "tetrahedra_max": [
+       48778
+      ],
+      "independent": [
+       32519
+      ],
+      "ratio_max": 1.5,
+      "record_time": true
+     }
+    }
+   ],
+   "expect_text": "A 40 x 40 x 2 mm base with eight pins R = 1, 10 mm high in one sketch (x 2.5 to 37.5 at y = 2.5), repeated along y every 5 mm, count 8 (7 applications): 64 pins, V = 3200 + 640 pi mm3. Meshed at h = 1 mm: at most 1.5 times an independent Gmsh 4.15.2 mesh (32,519 tetrahedra): 48,778. The time is recorded; K2's floor holds.",
+   "needs": [
+    "pattern",
+    "mesh",
+    "cost",
+    "curved"
+   ]
   }
- ]
+ ],
+ "references": {
+  "pinfin": {
+   "source": "independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve, Richardson to h = 0",
+   "value": 2.3812
+  }
+ }
 }
