@@ -24,9 +24,8 @@ Narrow necks, from the margin check that followed B's review, at curve tolerance
   8.1e-7);
 - 4 -> 1 -> 4 over 4 mm at size 1 must hold it too (2.0e-6; version 6: 1.8e-6).
 At size 2 the 4 -> 1 -> 4 neck is below the floor with the lattice and with version 6 sampling
-(2.6e-7 and 2.3e-7): it is the open item of cad_document_v8.md section 12, and it is held here as a
-strict expected failure. Should it start to pass, the test fails, so the open item gets closed
-rather than forgotten.
+(2.6e-7 and 2.3e-7). It is the open item of cad_document_v8.md section 12, to be registered in the
+part corpus (case T4, profile (0,0),(4,0),(1,2),(4,4),(0,4)), and is not run here.
 """
 import os
 import shutil
@@ -48,13 +47,9 @@ NECKS = {
     "neck 5-1.5-5": [(5, 0), (1.5, 3), (5, 6)],
     "neck 4-1-4": [(4, 0), (1, 2), (4, 4)],
 }
-#: below the K2 floor with the lattice and with version 6 sampling alike (section 12, open item)
-OPEN = {("neck 4-1-4", 2.0, 0.01)}
 CASES = ([("symmetric", h, tol) for h in (2.0, 1.0, 0.5) for tol in (None, 0.01)]
          + [(name, h, tol) for name in ("taller top", "narrower top") for h in (2.0, 1.0) for tol in (None, 0.01)]
-         + [("neck 5-1.5-5", 2.0, 0.01), ("neck 4-1-4", 1.0, 0.01)]
-         + [pytest.param(*case, marks=pytest.mark.xfail(strict=True, reason="below the K2 floor with v6 sampling too"))
-            for case in sorted(OPEN)])
+         + [("neck 5-1.5-5", 2.0, 0.01), ("neck 4-1-4", 1.0, 0.01)])
 
 
 def revolved(profile):
