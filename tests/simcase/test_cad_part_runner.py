@@ -23,9 +23,9 @@ to references before a step runs, as a user picks faces; it must select exactly 
 Mesh checks: each body's mesh volume against the measures (or each solid's stored OCCT volume) within
 1e-6 V + s A_curved (s the largest deviation_mm of the body's tags in the PLC, A_curved the curved area
 of the body: the stage 4 body bound), or at the planar tolerance for a body with no curved face; for a
-model with no curved face, every face's mesh area at the planar tolerance (sampled planar faces too: a
-lattice in a plane keeps its area). Face areas of curved models are not checked: the stage 5 measures
-carry no chord factor per face (stage 4's chord_area_per_sag_mm), so there is no bound to read.
+every face's mesh area within 1e-6 A + s * its chord factor where the measures give one (s the face's
+own deviation_mm for a curved face, the body's largest for a planar one: the stage 4 face bound), and
+at the planar tolerance otherwise (sampled planar faces too: a lattice in a plane keeps its area).
 Tests need OPENPHYSICS_CAD_WORKER, the compiled meshloom kernel and Node.js; without them they are
 skipped, and a skip is not a pass.
 """
@@ -353,9 +353,8 @@ def body_bound(reply, want):
 def check_mesh(run, step):
     """Each body's mesh volume within 1e-6 V + s A_curved (s the largest deviation_mm of the body's tags,
     A_curved the area of its curved faces in the replay's face table, which the case's check steps hold to
-    the measures), against the measures or the stored OCCT volume of each solid; for a model with no curved
-    face, every face's (and group's) mesh area at the planar tolerance; the sampled faces named by the
-    step; the inscribed signs the measures write; and K2's floor."""
+    the measures), against the measures or the stored OCCT volume of each solid; every face's (and group's)
+    mesh area by its chord factor or at the planar tolerance; the sampled faces named by the step; the inscribed signs the measures write; and K2's floor."""
     h = step["h_mm"]
     expect = step["expect"]
     reply = run.mesh(h)
@@ -389,18 +388,39 @@ def check_mesh(run, step):
         print(f"{run.case['id']} mesh h {h} {b}: {int((mesh['regions'] == bodies.index(b)).sum())} tetrahedra, "
               f"V {volume[b]!r} want {want[b]!r} (bound {bound:.3e}, s {largest[b]:.3e})")
         assert abs(volume[b] - want[b]) <= bound, (b, volume[b], want[b], bound)
-    if m is not None and not any(area_curved.values()):
-        # every face planar: each face's (each group's) mesh triangles have its exact area
+    if m is not None:
+        # each face's (each group's) mesh area: within 1e-6 A + s * factor where the measures give a chord
+        # factor (s the face's own deviation_mm for a curved face, the body's largest for a planar one;
+        # tolerances.chord), else at the planar tolerance; a curved model must give its factors
+        (body,) = bodies
+        assert not area_curved[body] or "chord_area_per_sag_mm" in m, f"{expect['geometry']}: no chord factors"
         nodes_mm = mesh["nodes_m"] * 1e3
         area = {t: float(S4.triangle_areas(nodes_mm, tri).sum()) for t, tri in mesh["faces"].items()}
+        sag = {c["tag"]: c["deviation_mm"] for c in curved}
+        surface = {f["reference"]: f["surface"] for f in faces[body] if f.get("reference")}
+        factors = {k: expr(v) for k, v in m.get("chord_area_per_sag_mm", {}).items()}
         listed = {**{k: expr(v) for k, v in m["faces"].items()},
                   **{k: sum(expr(a) for a in v) for k, v in m.get("groups", {}).items()}}
-        for label, exact in listed.items():
-            assert abs(area[label] - exact) <= TOL["planar_area_rel"] * exact, (label, area[label], exact)
         if "unreferenced_area_mm2" in m:
-            rest = sum(a for t, a in area.items() if t.startswith("?"))
-            assert abs(rest - expr(m["unreferenced_area_mm2"])) <= TOL["planar_area_rel"] * expr(m["unreferenced_area_mm2"])
-        print(f"{run.case['id']} mesh h {h}: {len(listed)} planar face areas within {TOL['planar_area_rel']}")
+            rest = [t for t in area if t.startswith("?")]
+            area["unreferenced"] = sum(area[t] for t in rest)
+            listed["unreferenced"] = expr(m["unreferenced_area_mm2"])
+            if "chord_unreferenced_per_sag_mm" in m:
+                factors["unreferenced"] = expr(m["chord_unreferenced_per_sag_mm"])
+                sag["unreferenced"] = max(sag[t] for t in rest)
+                surface["unreferenced"] = "curved"
+        worst, at = 0.0, None
+        for label, exact in listed.items():
+            if label in factors:
+                s_f = sag[label] if surface[label] != "plane" else largest[body]
+                bound = 1e-6 * exact + s_f * factors[label]
+            else:
+                bound = TOL["planar_area_rel"] * exact
+            assert abs(area[label] - exact) <= bound, (label, area[label], exact, bound)
+            if abs(area[label] - exact) / bound >= worst:
+                worst, at = abs(area[label] - exact) / bound, label
+        print(f"{run.case['id']} mesh h {h}: {len(listed)} face areas, {len(factors)} by chord factor, the largest "
+              f"error {worst:.2f} of its bound ({at})")
     if expect.get("inscribed"):
         check_inscribed(m, volume, want)
     if "plc_sampled" in expect:
