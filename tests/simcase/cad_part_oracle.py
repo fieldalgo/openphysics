@@ -26,7 +26,8 @@ radius, which is the smaller of a torus's two), a planar face's curved edge leng
 Stage 5b (contract version 8): a shell's wall leaves the box (or cylinder) less its inward offset with the
 open faces removed; a linear pattern's joined fins are intervals along x that merge where they overlap; a
 mirror's image is the boss reflected in the plane, sides swapped; a circular hole pattern removes n discs;
-a drafted box is a prismatoid, V = d/6 (A0 + 4 Am + A1), and a drafted cylinder a cone frustum.
+a drafted box is a prismatoid, V = d/6 (A0 + 4 Am + A1), and a drafted cylinder a cone frustum. A revolved
+hourglass is two cone frustums sharing a neck circle.
 
 It imports nothing from simcase, Studio, the CAD worker or a reference tool.
 """
@@ -411,6 +412,19 @@ def draft_cylinder(p):
     return {"volume": PI * H / 3 * (R * R + R * r + r * r), "faces": faces, "bbox": [-R, -R, 0, R, R, H]}
 
 
+def hourglass(p):
+    """Stage 5b: a profile (0, 0) (R1, 0) (r, h1) (R2, h1 + h2) (0, h1 + h2) revolved about its axis: two cone
+    frustums sharing the neck circle of radius r. Each V = pi h / 3 (R^2 + R r + r^2), each cone's area
+    pi (R + r) s with s = sqrt(h^2 + (R - r)^2); the two caps pi R1^2 and pi R2^2."""
+    R1, r, R2, h1, h2, pre = p["r_bottom"], p["r_neck"], p["r_top"], p["h_lower"], p["h_upper"], p["prefix"]
+    s1, s2 = math.hypot(h1, R1 - r), math.hypot(h2, R2 - r)
+    faces = {f"{pre}/side/lower": PI * (R1 + r) * s1, f"{pre}/side/upper": PI * (R2 + r) * s2,
+             f"{pre}/side/bottom": PI * R1 * R1, f"{pre}/side/top": PI * R2 * R2}
+    V = PI * h1 / 3 * (R1 * R1 + R1 * r + r * r) + PI * h2 / 3 * (R2 * R2 + R2 * r + r * r)
+    R = max(R1, R2)
+    return {"volume": V, "faces": faces, "bbox": [-R, 0, -R, R, h1 + h2, R]}
+
+
 def slot_slab(p):
     """Stage 5b: a slab L (x) x w (y) x t (z) with a slot sw (y) x st (z) cut through it along x, repeated
     by a linear pattern along y: the cross-section left is w t - n sw st; every slot wall is parallel to x."""
@@ -422,7 +436,7 @@ def slot_slab(p):
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
-                                  draft_cylinder, slot_slab)}
+                                  draft_cylinder, slot_slab, hourglass)}
 
 
 def measure(spec):
@@ -484,6 +498,14 @@ def chord(spec):
             name = wall if k == 0 else f"{pat}/{k}/{tail}"
             out[name] = m["faces"][name] / r
         out[f"{pre}/start"] = out[f"{pre}/end"] = n * 2 * PI * r
+    elif shape == "hourglass":
+        # a cone's smallest radius of curvature is at its neck: r / cos(alpha), cos(alpha) = h / s
+        R1, r, R2, h1, h2 = p["r_bottom"], p["r_neck"], p["r_top"], p["h_lower"], p["h_upper"]
+        for name, R, h in (("lower", R1, h1), ("upper", R2, h2)):
+            s_ = math.hypot(h, R - r)
+            out[f"{pre}/side/{name}"] = m["faces"][f"{pre}/side/{name}"] / (r * s_ / h)
+        out[f"{pre}/side/bottom"] = 2 * PI * R1
+        out[f"{pre}/side/top"] = 2 * PI * R2
     elif shape == "draft_cylinder":
         # the cone's smallest radius of curvature is at its small end: r / cos(theta)
         R, H, tn, rim = p["radius"], p["height"], p["tan"], p["rim"]
