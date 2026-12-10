@@ -1,9 +1,10 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD document version 6 (docs/packages/simcase/cad_document_v6.md): validation, the in-memory
-// upgrade of versions 1-5, identifier allocation and the per-face view of conditions.
+// CAD document version 7 (docs/packages/simcase/cad_document_v7.md): validation, the in-memory
+// upgrade of versions 1-6, identifier allocation and the per-face view of conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
-export const CAD_DOCUMENT_VERSION=6;
+import {textDigest} from './workspace-cad-sha256.mjs';
+export const CAD_DOCUMENT_VERSION=7;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -27,6 +28,7 @@ const MESSAGES={
  CAD_FEATURE_ORDER:'A CAD command refers to an entity that a later command defines.',
  CAD_SKETCH_REUSED:'A sketch is used by two features.',
  CAD_FEATURE_IN_USE:'A later command, a workplane or a body entry still refers to this item.',
+ CAD_IMPORT:'A STEP file of the CAD document cannot be used.',
 };
 /**
  * A document error: a stable code, a JSON pointer into the document, an English sentence and, for
@@ -79,8 +81,15 @@ const RULES5={...RULES4,coincident:['id','kind','points'],point_on:['id','kind',
  equal:['id','kind','curves'],tangent:['id','kind','curves'],concentric:['id','kind','curves'],
  coordinate:['id','kind','point','axis','value'],distance:['id','kind','from','to','value'],
  radius:['id','kind','curve','value'],diameter:['id','kind','curve','value'],angle:['id','kind','lines','value']};
-/** The keys and constraint kinds of each grammar: 3 (versions 1-3), 4, 5 and 6 (the commands of 5). */
-const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5}};
+/** Version 7 adds the import and the edits of any body (version 7 sections 4 and 7). */
+const OPS7={...OPS5,import:['op','id','file','body','item','occurrence'],
+ fillet:['op','id','body','radius','edges'],chamfer:['op','id','body','distance','edges'],
+ offset_faces:['op','id','body','distance','faces'],delete_faces:['op','id','body','faces']};
+/** The keys and constraint kinds of each grammar: 3 (versions 1-3), 4, 5, 6 (the commands of 5) and 7. */
+const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
+ 7:{ops:OPS7,rules:RULES5}};
+/** The commands of version 7 that change an existing body by naming its faces or edges (section 7). */
+export const CAD_FACE_EDITS=Object.freeze(['fillet','chamfer','offset_faces','delete_faces']);
 const REASONS=['split','merge','deleted'];
 const OPERATIONS=['new','join','cut','intersect'],BOOLEANS=['union','cut','intersect'];
 /** Constraint dimensions: Studio edits their value in place (contract section 5). */
@@ -98,6 +107,9 @@ export const conditionCategory=kind=>kind==='mesh_size'?'mesh_size':'thermal';
 /** The keys of the top level of each grammar, in the order writers use. */
 const TOP4=['format','version','name','unit','next_id','workplanes','commands','conditions'];
 const TOP6=['format','version','name','unit','next_id','workplanes','commands','materials','bodies','interfaces','conditions'];
+const TOP7=['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions'];
+/** The total size of a document's files (version 7 section 3). */
+export const CAD_FILE_LIMIT=10*1024*1024;
 /** The optional fields of a body entry (version 6 section 4). */
 const BODY_FIELDS=['material','heat_source_density','mesh_size'];
 /** Physical value bounds (version 6 section 3): [low, high, low excluded]. */
@@ -105,6 +117,8 @@ const BOUNDS={thermal_conductivity:[0,1e5,true],heat_source_density:[0,1e12,fals
  ambient_kelvin:[1,2000,false],kelvin:[1,2000,false],flux:[-1e9,1e9,false]};
 const inBounds=(key,v)=>{const [lo,hi,open]=BOUNDS[key];return (open?v>lo:v>=lo)&&v<=hi;};
 
+/** A face reference: text of 1-300 characters (version 4 section 5). */
+function reference(value,path){if(typeof value!=='string'||!value||value.length>300)fail('CAD_SCHEMA',path);}
 function pair(value,path){list(value,path,2);if(value.length!==2)fail('CAD_SCHEMA',path);value.forEach((x,k)=>text(x,`${path}/${k}`));}
 function construction(curve,q){if(Object.hasOwn(curve,'construction')&&typeof curve.construction!=='boolean')fail('CAD_SCHEMA',q+'/construction');}
 
@@ -148,6 +162,30 @@ function checkCommands(commands,grammar){
    if(!c.tools.length||new Set(c.tools).size!==c.tools.length||c.tools.includes(c.body))
     fail('CAD_SCHEMA',path+'/tools','A boolean needs distinct tool bodies other than its own body.');
   }
+  if(c.op==='import'){
+   text(c.file,path+'/file');
+   if(!Number.isSafeInteger(c.item)||c.item<1)fail('CAD_SCHEMA',path+'/item','A STEP item is a positive entity number.');
+   list(c.occurrence,path+'/occurrence',64).forEach((x,k)=>{if(!Number.isSafeInteger(x)||x<0)fail('CAD_SCHEMA',`${path}/occurrence/${k}`);});
+  }
+  if(c.op==='fillet'||c.op==='chamfer'){
+   number(c.op==='fillet'?c.radius:c.distance,path+(c.op==='fillet'?'/radius':'/distance'));
+   const edges=list(c.edges,path+'/edges',64),pairs=new Set();
+   if(!edges.length)fail('CAD_SCHEMA',path+'/edges','A fillet or chamfer names at least one edge.');
+   edges.forEach((e,j)=>{
+    const q=`${path}/edges/${j}`;shape(e,q,['id','faces']);text(e.id,q+'/id');pair(e.faces,q+'/faces');
+    e.faces.forEach((f,k)=>reference(f,`${q}/faces/${k}`));
+    if(e.faces[0]===e.faces[1])fail('CAD_SCHEMA',q+'/faces','An edge is named by two different faces.');
+    const key=[...e.faces].sort().join('\n');
+    if(pairs.has(key))fail('CAD_SCHEMA',path+'/edges','An edge is named twice.');
+    pairs.add(key);
+   });
+  }
+  if(c.op==='offset_faces')number(c.distance,path+'/distance');
+  if(c.op==='offset_faces'||c.op==='delete_faces'){
+   const faces=list(c.faces,path+'/faces',128);
+   faces.forEach((f,k)=>reference(f,`${path}/faces/${k}`));
+   if(!faces.length||new Set(faces).size!==faces.length)fail('CAD_SCHEMA',path+'/faces','A face edit names at least one face, each once.');
+  }
   if(c.op==='set_dimension')number(c.value,path+'/value');
   if(c.op==='split_side'){list(c.children,path+'/children',2);if(c.children.length!==2)fail('CAD_SCHEMA',path+'/children');c.children.forEach((x,j)=>text(x,`${path}/children/${j}`));}
  });
@@ -170,19 +208,23 @@ function checkLegacy(doc){
  if((doc.version===3)!==(split||pending.length>0))fail('CAD_VERSION','/version','Unsupported CAD document version for face edits.');
 }
 
-/** Whether a feature creates the body it names: every extrusion before version 5, and operation new. */
-const createsBody=c=>(c.op==='extrude'||c.op==='revolve')&&(c.operation===undefined||c.operation==='new');
+/** Whether a feature creates the body it names: every extrusion before version 5, operation new, and an import. */
+const createsBody=c=>c.op==='import'||(c.op==='extrude'||c.op==='revolve')&&(c.operation===undefined||c.operation==='new');
 
 /** Every entity ID in a document of any version, with its JSON pointer, in document order. */
 function entityIds(doc){
  const out=[];
+ (doc.files??[]).forEach((f,i)=>out.push([f.id,`/files/${i}/id`]));
  doc.commands.forEach((c,i)=>{
   const path='/commands/'+i;
   if(c.op==='sketch'){
    out.push([c.id,path+'/id']);
    for(const key of ['points',...CURVES,'constraints'])(c[key]??[]).forEach((x,j)=>out.push([x.id,`${path}/${key}/${j}/id`]));
   }else if(c.op==='split_side'){if(c.id!==undefined)out.push([c.id,path+'/id']);c.children.forEach((x,j)=>out.push([x,`${path}/children/${j}`]));}
-  else if(c.op!=='set_dimension'){out.push([c.id,path+'/id']);if(createsBody(c))out.push([c.body,path+'/body']);}
+  else if(c.op!=='set_dimension'){
+   out.push([c.id,path+'/id']);if(createsBody(c))out.push([c.body,path+'/body']);
+   (c.op==='fillet'||c.op==='chamfer'?c.edges:[]).forEach((e,j)=>out.push([e.id,`${path}/edges/${j}/id`]));
+  }
  });
  (doc.workplanes??[]).forEach((w,i)=>out.push([w.id,`/workplanes/${i}/id`]));
  (doc.materials??[]).forEach((m,i)=>out.push([m.id,`/materials/${i}/id`]));
@@ -243,16 +285,26 @@ function upgradeV4(doc){
  * `interfaces` are inserted as [] after `commands`. Nothing else changes. The input is left unchanged.
  */
 function upgradeV5(doc){
- return {format:doc.format,version:CAD_DOCUMENT_VERSION,name:doc.name,unit:doc.unit,next_id:doc.next_id,
+ return {format:doc.format,version:6,name:doc.name,unit:doc.unit,next_id:doc.next_id,
   workplanes:structuredClone(doc.workplanes),commands:structuredClone(doc.commands),materials:[],bodies:[],interfaces:[],
   conditions:structuredClone(doc.conditions)};
 }
 
-/** A document of version 1-5 as a version 6 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 6 to version 7 (version 7 section 11): `version` becomes 7 and `files` is inserted as []
+ * after `next_id`. Nothing else changes. The input is left unchanged.
+ */
+function upgradeV6(doc){
+ const {format,name,unit,next_id,...rest}=structuredClone(doc);
+ return {format,version:CAD_DOCUMENT_VERSION,name,unit,next_id,files:[],...rest,version:CAD_DOCUMENT_VERSION};
+}
+
+/** A document of version 1-6 as a version 7 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===5)return upgradeV5(validateCadDocument(doc,5));
- if(doc?.version===4)return upgradeV5(upgradeV4(validateCadDocument(doc,4)));
- return upgradeV5(upgradeV4(upgradeLegacy(doc)));
+ if(doc?.version===6)return upgradeV6(validateCadDocument(doc,6));
+ if(doc?.version===5)return upgradeV6(upgradeV5(validateCadDocument(doc,5)));
+ if(doc?.version===4)return upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4))));
+ return upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc))));
 }
 
 function checkPlane(w,path,scale,grammar){
@@ -325,12 +377,13 @@ function checkPhysics(doc){
 export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(doc.version!==grammar)fail('CAD_VERSION','/version');
- const v6=grammar>=6;
- shape(doc,'',v6?TOP6:TOP4);
+ const v6=grammar>=6,v7=grammar>=7;
+ shape(doc,'',v7?TOP7:v6?TOP6:TOP4);
  if(typeof doc.name!=='string'||!doc.name||doc.name.length>256)fail('CAD_SCHEMA','/name');
  if(!Object.hasOwn(CAD_UNITS,doc.unit))fail('CAD_UNIT','/unit');
  if(!Number.isSafeInteger(doc.next_id)||doc.next_id<1)fail('CAD_SCHEMA','/next_id');
  const scale=CAD_UNITS[doc.unit];
+ if(v7)checkFileKeys(doc.files);
  list(doc.workplanes,'/workplanes',32).forEach((w,i)=>checkPlane(w,'/workplanes/'+i,scale,grammar));
  checkCommands(doc.commands,grammar);
  if(v6)checkPhysics(doc);
@@ -342,6 +395,7 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
   if(seen.has(id))fail('CAD_ID_DUPLICATE',path,`The CAD ID ${JSON.stringify(id)} is used twice.`);
   seen.set(id,path);
  }
+ if(v7)checkFileTexts(doc.files);
  const consumed=checkFeatures(doc,scale,grammar);
  if(v6)checkBodies(doc,scale,consumed);
  checkConditions(doc,scale);
@@ -397,6 +451,50 @@ function checkConditions(doc,scale){
   });
  });
 }
+/** A fillet radius, a chamfer distance or the size of an offset: 10^-3 to 10^3 mm (version 7 section 7). */
+function blend(value,scale,path){
+ const mm=value*scale;
+ if(!(mm>=1e-3&&mm<=1e3))fail('CAD_RANGE',path,'A fillet, chamfer or offset size must be between 0.001 and 1000 mm.');
+}
+
+// ---- files (version 7 section 3) -------------------------------------------------------------------
+/** Keys and types of the file entries. */
+function checkFileKeys(files){
+ list(files,'/files',64).forEach((f,i)=>{
+  const q='/files/'+i;shape(f,q,['id','name','sha256','bytes','text']);text(f.id,q+'/id');
+  if(typeof f.name!=='string'||[...f.name].length<1||[...f.name].length>255)fail('CAD_SCHEMA',q+'/name','A file name is 1 to 255 characters.');
+  if(typeof f.sha256!=='string'||!/^[0-9a-f]{64}$/.test(f.sha256))fail('CAD_SCHEMA',q+'/sha256');
+  if(!Number.isSafeInteger(f.bytes)||f.bytes<0)fail('CAD_SCHEMA',q+'/bytes');
+  text(f.text,q+'/text');
+ });
+}
+/** A control character other than CR, LF and TAB, or a lone surrogate (no UTF-8 encoding). */
+const BAD_TEXT=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+/** Digests of texts checked before, so that an operation that keeps a file entry does not hash it again. */
+const digests=new Map();
+function digestOf(text){
+ let d=digests.get(text);
+ if(!d){d=textDigest(text);digests.set(text,d);if(digests.size>8)digests.delete(digests.keys().next().value);}
+ return d;
+}
+/** Whether a file text can be kept: UTF-8 without control characters other than CR, LF and TAB. */
+export const isFileText=text=>typeof text==='string'&&!BAD_TEXT.test(text);
+/** The text, size and hash of each file, then their total (version 7 section 3). */
+function checkFileTexts(files){
+ let total=0;
+ files.forEach((f,i)=>{
+  const q='/files/'+i;
+  if(!isFileText(f.text))fail('CAD_IMPORT',q,'A STEP file holds a control character or is not UTF-8.',{reason:'encoding'});
+  const d=digestOf(f.text);
+  if(d.bytes!==f.bytes)fail('CAD_IMPORT',q,'The size of a STEP file does not match its text.',{reason:'hash',field:'bytes'});
+  if(d.sha256!==f.sha256)fail('CAD_IMPORT',q,'The SHA-256 of a STEP file does not match its text.',{reason:'hash',field:'sha256'});
+  total+=f.bytes;
+ });
+ if(total>CAD_FILE_LIMIT)fail('CAD_IMPORT','/files',`The STEP files hold ${total} bytes, more than ${CAD_FILE_LIMIT}.`,{reason:'size',bytes:total,limit:CAD_FILE_LIMIT});
+}
+/** {bytes, sha256} of a file text, as the reader checks it. */
+export const fileDigest=text=>({...digestOf(text)});
+
 function length(value,scale,path){
  const mm=value*scale;
  if(!(mm>=1e-5&&mm<=1e6))fail('CAD_RANGE',path,'Dimension must be between 0.00001 and 1000000 mm');
@@ -422,7 +520,7 @@ function definitions(doc){
  * consumed bodies, each with the boolean that consumed it. */
 function checkFeatures(doc,scale,grammar){
  const v5=grammar>=5,defs=definitions(doc),planes=new Map(doc.workplanes.map(w=>[w.id,w]));
- const used=new Set(),consumed=new Map();
+ const used=new Set(),consumed=new Map(),files=new Set((doc.files??[]).map(f=>f.id));
  // a name defined by a later command is out of order; a name defined nowhere is unknown
  const earlier=(table,id,i,path,field)=>{
   const at=table.get(id);
@@ -462,6 +560,18 @@ function checkFeatures(doc,scale,grammar){
    c.tools.forEach((t,k)=>{earlier(defs.bodies,t,i,path,`/tools/${k}`);alive(t,i,path);});
    for(const t of c.tools)consumed.set(t,c.id);
   }else if(c.op==='split_side')earlier(defs.lines,c.line,i,path,'/line');
+  else if(c.op==='import'){if(!files.has(c.file))fail('CAD_ID_UNKNOWN',path+'/file',`The file ${JSON.stringify(c.file)} does not exist.`);}
+  else if(CAD_FACE_EDITS.includes(c.op)){
+   earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);
+   // a named face belongs to an earlier feature; whether it resolves is the worker's (version 7 section 6)
+   const refs=c.op==='fillet'||c.op==='chamfer'?c.edges.flatMap(e=>e.faces):c.faces;
+   for(const ref of refs){
+    const at=defs.features.get(referenceFeature(ref));
+    if(at!==undefined&&at>=i)fail('CAD_FEATURE_ORDER',path,`Command ${i} names a face of ${referenceFeature(ref)}, which a later command makes.`);
+   }
+   if(c.op==='fillet')blend(c.radius,scale,path+'/radius');
+   if(c.op==='chamfer'||c.op==='offset_faces')blend(Math.abs(c.distance),scale,path+'/distance');
+  }
  });
  return consumed;
 }
@@ -496,12 +606,12 @@ function checkSketch(c,path,scale){
  });
 }
 
-/** A CAD document of any supported version as a validated version 6 copy. */
+/** A CAD document of any supported version as a validated version 7 copy. */
 export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }

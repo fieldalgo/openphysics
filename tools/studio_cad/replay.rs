@@ -196,6 +196,18 @@ fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> 
                 operation,
                 tools,
             } => model.boolean(&mut ids, index, id, body, operation, tools)?,
+            // Version 7 section 4 and 7: the steps are the worker track's (step.rs, blend.rs).
+            Command::Import { .. }
+            | Command::Fillet { .. }
+            | Command::Chamfer { .. }
+            | Command::OffsetFaces { .. }
+            | Command::DeleteFaces { .. } => {
+                return Err(Error::new(
+                    "CAD_REPLAY",
+                    format!("/commands/{index}"),
+                    "This worker does not build version 7 imports, fillets, chamfers or face edits yet.",
+                ));
+            }
         }
     }
     if !model.has_solid() {

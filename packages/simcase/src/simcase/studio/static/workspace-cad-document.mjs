@@ -9,7 +9,7 @@ export const CAD_REPLAY='/api/model3d/cad/replay';
 
 export const CAD_BLANK=Object.freeze({id:'cad-blank',title:'Blank CAD sketch'});
 export function blankCadDocument(){
- return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:'CAD model',unit:'mm',next_id:1,workplanes:[],commands:[],
+ return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:'CAD model',unit:'mm',next_id:1,files:[],workplanes:[],commands:[],
   materials:[],bodies:[],interfaces:[],conditions:[]};
 }
 
@@ -95,7 +95,8 @@ export function editDimensions(doc,values){
  * length is multiplied by the exact ratio of the unit factors. These are sketch coordinates,
  * circle radii, the values of length, coordinate, distance, radius and diameter constraints,
  * extrusion depths, hole diameters and depths, workplane origins and offsets, body mesh sizes and
- * the size of mesh size conditions (version 6 section 3). Angles (angle constraints, revolves),
+ * the size of mesh size conditions (version 6 section 3), fillet radii and chamfer and offset
+ * distances (version 7 section 7; the sign of an offset is kept). STEP files carry their own unit. Angles (angle constraints, revolves),
  * directions, physical values in SI units, temperatures, IDs and references do not change.
  */
 export function changeCadUnit(doc,unit){
@@ -116,6 +117,8 @@ export function changeCadUnit(doc,unit){
    for(const r of c.constraints)if(CAD_LENGTH_KINDS.includes(r.kind)||r.kind==='coordinate')r.value=convert(r.value);
   }else if(c.op==='extrude')c.depth=convert(c.depth);
   else if(c.op==='hole'){c.diameter=convert(c.diameter);if(typeof c.depth==='number')c.depth=convert(c.depth);}
+  else if(c.op==='fillet')c.radius=convert(c.radius);
+  else if(c.op==='chamfer'||c.op==='offset_faces')c.distance=convert(c.distance);
  }
  for(const b of next.bodies??[])if(typeof b.mesh_size==='number')b.mesh_size=convert(b.mesh_size);
  for(const c of next.conditions)if(c.kind==='mesh_size')c.size=convert(c.size);
