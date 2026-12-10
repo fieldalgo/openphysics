@@ -185,7 +185,7 @@ def upgrade(doc):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
         job = subprocess.run([worker, "--upgrade"], input=raw, capture_output=True, timeout=time_limit(doc),
-                             check=True)
+                             check=True, env=worker_env())
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -230,7 +230,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
                 args.append(f"--h-mm={float(h_mm)!r}")
             if curve_tolerance_mm is not None:
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
-        job = subprocess.run(args, input=raw, capture_output=True, timeout=time_limit(doc), check=True)
+        job = subprocess.run(args, input=raw, capture_output=True, timeout=time_limit(doc), check=True,
+                             env=worker_env())
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -283,12 +284,15 @@ def cache_dir():
         return None
 
 
-def _step_args(worker, request):
-    args = [worker, request]
+def worker_env():
+    """The worker's environment: the server's, with ``OPENPHYSICS_CAD_STEP_CACHE`` set to the import
+    cache directory (section 4) or removed when there is none, so the worker never uses a cache the
+    server did not choose."""
+    env = {k: v for k, v in os.environ.items() if k != "OPENPHYSICS_CAD_STEP_CACHE"}
     where = cache_dir()
     if where is not None:
-        args.append(f"--cache-dir={where}")
-    return args
+        env["OPENPHYSICS_CAD_STEP_CACHE"] = where
+    return env
 
 
 def text_digest(text):
@@ -308,8 +312,8 @@ def _run_step(request, raw, seconds):
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        job = subprocess.run(_step_args(worker, request), input=raw, capture_output=True, timeout=seconds,
-                             check=True)
+        job = subprocess.run([worker, request], input=raw, capture_output=True, timeout=seconds, check=True,
+                             env=worker_env())
         result = json.loads(job.stdout)
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
             raise ValueError("not a worker reply")

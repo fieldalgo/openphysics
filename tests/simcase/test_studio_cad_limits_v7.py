@@ -61,7 +61,7 @@ def test_the_file_text_does_not_count_toward_the_document_limit(monkeypatch):
     limit of section 10 (20 s + 3 s per MiB)."""
     seen = {}
 
-    def worker(args, input, capture_output, timeout, check):
+    def worker(args, input, capture_output, timeout, check, env=None):
         seen.update(args=args, bytes=len(input), timeout=timeout)
         return subprocess.CompletedProcess(args, 0, stdout=json.dumps({"ok": False, "code": "CAD_SCHEMA",
                                                                        "refused": "stub"}).encode())
@@ -92,7 +92,7 @@ def test_a_document_over_128_kib_without_its_text_is_refused_before_the_worker(m
 def test_the_document_limit_is_inclusive(monkeypatch):
     calls = []
 
-    def worker(args, input, capture_output, timeout, check):
+    def worker(args, input, capture_output, timeout, check, env=None):
         calls.append(timeout)
         return subprocess.CompletedProcess(args, 0, stdout=b'{"ok":false,"code":"CAD_SCHEMA","refused":"stub"}')
     monkeypatch.setattr(cad_replay.subprocess, "run", worker)
@@ -107,7 +107,7 @@ def test_the_document_limit_is_inclusive(monkeypatch):
                                   lambda doc: cad_replay.replay(doc, for_mesh=True, h_mm=1.0),
                                   lambda doc: cad_replay.upgrade(doc)])
 def test_a_worker_past_its_time_limit_is_cad_worker_timeout(monkeypatch, call):
-    def slow(args, input, capture_output, timeout, check):
+    def slow(args, input, capture_output, timeout, check, env=None):
         raise subprocess.TimeoutExpired(args, timeout)
     monkeypatch.setattr(cad_replay.subprocess, "run", slow)
     monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/stub/worker")
@@ -120,3 +120,20 @@ def test_a_document_without_files_keeps_the_20_s_limit():
     assert cad_replay.time_limit({"version": 6}) == 20
     assert cad_replay.time_limit({"files": []}) == 20
     assert cad_replay.time_limit(document("é" * MIB)) == pytest.approx(20 + 3 * 2)   # UTF-8 bytes, not characters
+
+
+@pytest.mark.parametrize("call", [lambda doc: cad_replay.replay(doc),
+                                  lambda doc: cad_replay.replay(doc, for_mesh=True, h_mm=1.0),
+                                  lambda doc: cad_replay.upgrade(doc)])
+def test_every_worker_request_gets_the_import_cache(monkeypatch, tmp_path, call):
+    seen = {}
+
+    def worker(args, input, capture_output, timeout, check, env=None):
+        seen.update(args=args, cache=(env or {}).get("OPENPHYSICS_CAD_STEP_CACHE"))
+        return subprocess.CompletedProcess(args, 0, stdout=b'{"ok":false,"code":"CAD_SCHEMA","refused":"stub"}')
+    monkeypatch.setattr(cad_replay.subprocess, "run", worker)
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/stub/worker")
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(tmp_path / "c"))
+    call(document())
+    assert seen["cache"] == str(tmp_path / "c")
+    assert not any(a.startswith("--cache") for a in seen["args"])

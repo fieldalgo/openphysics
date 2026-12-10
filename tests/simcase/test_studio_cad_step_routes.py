@@ -31,7 +31,9 @@ def worker(tmp_path, monkeypatch):
     script.write_text(
         "import json, pathlib, sys\n"
         f"here = pathlib.Path({str(tmp_path)!r})\n"
+        "import os\n"
         "(here / 'args.json').write_text(json.dumps(sys.argv[1:]))\n"
+        "(here / 'cache.json').write_text(json.dumps(os.environ.get('OPENPHYSICS_CAD_STEP_CACHE')))\n"
         "(here / 'input.bin').write_bytes(sys.stdin.buffer.read())\n"
         "sys.stdout.write((here / 'reply.json').read_text())\n")
     launcher = tmp_path / "worker"
@@ -46,6 +48,9 @@ def worker(tmp_path, monkeypatch):
 
         def args(self):
             return json.loads((tmp_path / "args.json").read_text())
+
+        def cache(self):
+            return json.loads((tmp_path / "cache.json").read_text())
 
         def input(self):
             return (tmp_path / "input.bin").read_bytes()
@@ -64,7 +69,8 @@ def test_step_list_sends_the_text_and_adds_its_digest(worker, tmp_path):
     reply = TestClient(app).post(LIST, json={"name": "bracket.step", "text": TEXT}).json()
     encoded = TEXT.encode()
     assert reply == {"ok": True, **LISTED, "sha256": hashlib.sha256(encoded).hexdigest(), "bytes": len(encoded)}
-    assert worker.args() == ["--step-list", f"--cache-dir={tmp_path / 'cache'}"]
+    assert worker.args() == ["--step-list"]                                # the worker takes no options
+    assert worker.cache() == str(tmp_path / "cache")
     assert json.loads(worker.input()) == {"protocol": 6, "text": TEXT}     # the name stays with Studio
     assert "\r\n" in json.loads(worker.input())["text"]                    # carriage returns kept
 
@@ -72,16 +78,18 @@ def test_step_list_sends_the_text_and_adds_its_digest(worker, tmp_path):
 def test_the_cache_directory_is_private_and_optional(worker, tmp_path, monkeypatch):
     worker.answer(ok(**LISTED))
     TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT})
+    assert worker.cache() == str(tmp_path / "cache")
     assert stat.S_IMODE(os.stat(tmp_path / "cache").st_mode) & 0o077 == 0
     monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", "")
+    monkeypatch.setenv("OPENPHYSICS_CAD_STEP_CACHE", str(tmp_path))       # not the server's choice: removed
     TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT})
-    assert worker.args() == ["--step-list"]
+    assert worker.cache() is None
     shared = tmp_path / "shared"
     shared.mkdir()
     shared.chmod(0o777)
     monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(shared))
     TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT})
-    assert worker.args() == ["--step-list"]                                # others can write it: not used
+    assert worker.cache() is None                                          # others can write it: not used
 
 
 @pytest.mark.parametrize("body", [{"name": "a.step"}, {"text": TEXT}, {"name": "a.step", "text": TEXT, "x": 1},
@@ -129,7 +137,7 @@ def test_an_unpaired_surrogate_is_an_encoding_refusal(worker):
 def test_the_list_time_limit_grows_with_the_text(monkeypatch):
     seen = {}
 
-    def run(args, input, capture_output, timeout, check):
+    def run(args, input, capture_output, timeout, check, env=None):
         seen["timeout"] = timeout
         raise subprocess.TimeoutExpired(args, timeout)
     monkeypatch.setattr(cad_replay.subprocess, "run", run)
@@ -168,7 +176,7 @@ def test_step_export_returns_the_checked_file(worker, tmp_path):
     worker.answer(ok(text=out, sha256=digest, bytes=len(out)))
     reply = TestClient(app).post(EXPORT, json={"doc": DOC}).json()
     assert reply == {"ok": True, "text": out, "sha256": digest, "bytes": len(out)}
-    assert worker.args() == ["--step-export", f"--cache-dir={tmp_path / 'cache'}"]
+    assert worker.args() == ["--step-export"] and worker.cache() == str(tmp_path / "cache")
     assert json.loads(worker.input()) == DOC
 
 
