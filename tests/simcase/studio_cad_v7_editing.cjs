@@ -28,12 +28,14 @@ test('the feature a set of picks makes; picks on two bodies or none are Studio\'
  assert.throws(()=>E.edgeFeatureSpec('offset_faces',{size:1,faces:['body3/import2/face/7','body10/extrude9/sketch8/end']}),e=>e.studio==='bodies'&&e.bodies.join()==='body3,body10');
 });
 
-test('which drags make an offset_faces: imported faces, rounds, faces a face edit names, any face with Alt',()=>{
+test('which drags make an offset_faces: imported faces, rounds, faces an offset moved, any face with Alt',()=>{
  assert.equal(D.offsetDrag(doc,'body3/import2/face/31'),true,'a face of an imported body');
  assert.equal(D.offsetDrag(doc,'body3/fillet4/round/e5'),true,'a round');
  assert.equal(D.offsetDrag(doc,'body10/extrude9/sketch8/end'),true,'a face an offset_faces moved');
  assert.equal(D.offsetDrag(doc,'body10/extrude9/sketch8/start'),false,'a built face keeps its version 5 drag');
  assert.equal(D.offsetDrag(doc,'body10/extrude9/sketch8/start',true),true,'with Alt');
+ const deleted={...doc,commands:[...doc.commands,{op:'delete_faces',id:'delete13',body:'body10',faces:['body10/extrude9/sketch8/side/a2']}]};
+ assert.equal(D.offsetDrag(deleted,'body10/extrude9/sketch8/side/a2'),false,'a face a delete names is gone: its own feature decides');
  assert.equal(D.offsetDrag(doc,'?body3/4',true),false,'a face without a reference is never named');
  assert.equal(D.offsetDrag({...doc,version:6},'body3/import2/face/31',true),false,'not before version 7');
 });
