@@ -14605,12 +14605,14 @@
       "code": "CAD_PATTERN",
       "unchanged": true,
       "params": {
-       "reason": "disconnected"
+       "reason": "disconnected",
+       "copy": 3,
+       "feature": "extrude5"
       }
      }
     }
    ],
-   "expect_text": "The fin of L1 every 11 mm, count 4: copies 1 and 2 stand on the base (x 13 to 15, 24 to 26), copy 3 at x 35 to 37 is 5 mm clear of it, so the joined body falls into pieces: CAD_PATTERN disconnected and the document unchanged.",
+   "expect_text": "The fin of L1 every 11 mm, count 4: copies 1 and 2 stand on the base (x 13 to 15, 24 to 26), copy 3 at x 35 to 37 is 5 mm clear of it, so the joined body falls into pieces: CAD_PATTERN disconnected with params copy 3 and feature extrude5 (the first application that does), the document unchanged.",
    "needs": [
     "pattern"
    ]
@@ -14707,12 +14709,14 @@
       "code": "CAD_PATTERN",
       "unchanged": true,
       "params": {
-       "reason": "disconnected"
+       "reason": "disconnected",
+       "copy": 1,
+       "feature": "extrude5"
       }
      }
     }
    ],
-   "expect_text": "The boss of M1 mirrored in the plane x = 50: its image at x 90 to 94 is 50 mm beyond the base's end, so the body falls into pieces: CAD_PATTERN disconnected and the document unchanged.",
+   "expect_text": "The boss of M1 mirrored in the plane x = 50: its image at x 90 to 94 is 50 mm beyond the base's end, so the body falls into pieces: CAD_PATTERN disconnected with params copy 1 and feature extrude5, the document unchanged.",
    "needs": [
     "pattern"
    ]
@@ -15155,12 +15159,13 @@
       "code": "CAD_DRAFT",
       "unchanged": true,
       "params": {
-       "reason": "neutral"
+       "reason": "neutral",
+       "face": "body3/extrude2/sketch1/side/right"
       }
      }
     }
    ],
-   "expect_text": "Drafting a side of the 5 mm high box about a workplane at z = 10: the side does not meet the neutral plane, so it has no hinge line; CAD_DRAFT neutral, the document unchanged.",
+   "expect_text": "Drafting a side of the 5 mm high box about a workplane at z = 10: the side does not meet the neutral plane, so it has no hinge line; CAD_DRAFT neutral with params face the side, the document unchanged.",
    "needs": [
     "draft"
    ]
