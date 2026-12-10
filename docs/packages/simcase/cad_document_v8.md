@@ -231,6 +231,12 @@ and changes nothing; a copy whose `join` tool does not touch the body makes the 
 refused as `disconnected`. A copy of a through hole goes through the body at its copy position: the
 worker sizes the copy's tool there, not where the original hole is.
 
+The worker applies the copies of one feature as one boolean: it unites their moved tools, applies the
+union with the feature's operation and checks the body once, and traces each face through both
+histories to its copy. Tools of copies that meet are merged by the union, and their merged faces have
+no reference, as in section 5. When the kernel refuses the united step, the worker applies the copies
+one at a time to name the first copy it refuses (`params.copy`).
+
 ## 5. Face sources and references
 
 The grammar of version 7 section 5 is extended:
@@ -370,8 +376,8 @@ A change that adds a code adds it to section 6 in both languages.
 | Track | Owns | Delivers |
 |---|---|---|
 | A — schema and editing | the version 7 files of track A | Version 8 read, validate and save; the upgrade from version 7; the three commands with their fields, ranges, the pattern limit and the plane and direction references of section 3; `CAD_FEATURE_IN_USE` through patterned features, named faces and named workplanes (`featureDependents`); the change-record copy rule of section 5 (`changeRecord`); face labels of copies and inner walls (`cadFaceLabel`); the oracle's `upgrade_v7` |
-| B — worker | `tools/studio_cad/` (a new `shell.rs` or the step in `blend.rs`, the pattern step in `features.rs`, `faces.rs`) | Protocol 7; the shell, pattern and draft steps with exact face history and the sources of section 5; the refusals of section 6; the face directions of section 3; review of track C's cone lattice. Also, as an investigation only: whether a newer SolidCraft release repairs the stage 5a case U7 and computes the area of W3 within its registered tolerance (no pin change in this version) |
-| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py` | Protocol 7 in Python; the in-memory upgrade of a version 1–5 run carried to version 8 (`upgrade_v6` in `cad_heat.py` checks the current version); the estimate before meshing from a local thickness (section 7); thin walls and many-copy patterns through mesh and heat with the registered counts, times and K2 floor; the cone lattice of section 7 in the cone path of `tools/studio_cad/sample.rs` and `lattice.rs` (rows of equal point count with a staggered phase, so that no four points of neighbouring rows lie on one circle), which also closes the meshloom sliver open item of stage 5a |
+| B — worker | `tools/studio_cad/` (a new `shell.rs` or the step in `blend.rs`, the pattern step in `features.rs`, `faces.rs`) | Protocol 7; the shell, pattern and draft steps with exact face history and the sources of section 5; the refusals of section 6; the face directions of section 3; the copies of a pattern as one boolean of their united tools (section 4), and the version 7 hole step of several points moved to the same united boolean with the same results and sources; review of track C's cone lattice. Also, as an investigation only: whether a newer SolidCraft release repairs the stage 5a case U7 and computes the area of W3 within its registered tolerance (no pin change in this version) |
+| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py` | Protocol 7 in Python; the in-memory upgrade of a version 1–5 run carried to version 8 (`upgrade_v6` in `cad_heat.py` checks the current version); the estimate before meshing from a local thickness (section 7); thin walls and many-copy patterns through mesh and heat with the registered counts, times and K2 floor, and the whole replay time of many-copy models on track B's step (section 11, question 5); the cone lattice of section 7 in the cone path of `tools/studio_cad/sample.rs` and `lattice.rs` (rows of equal point count with a staggered phase, so that no four points of neighbouring rows lie on one circle), which also closes the meshloom sliver open item of stage 5a |
 | D — Studio | the version 7 files of track D | Shell (open faces), pattern (features, kind, direction or axis or plane, preview of the copies) and draft (faces, neutral plane, angle) editing in the feature tree, previewed by replaying the candidate document (nothing is recorded until Apply); the drags of section 5; the new refusals in English and Korean |
 
 Tracks A and C land together: when the readers move to version 8, the Python side's in-memory upgrade
@@ -382,46 +388,45 @@ before the implementation. Tests and pages whose version 7 expectations this pag
 models with faces on cones) are updated by the track that lands the change, in a commit of its own that
 names the reason.
 
-## 11. Open questions for review
+## 11. Review answers
 
-Answered so far (12-10): shell history (question 1: outer faces `Modified`, inner walls `Generated`
-from one outer face each by the offset, named as section 5 states); the draft's hinge line (question 4:
-each face turns about its line with the neutral plane; drafted and neighbouring faces keep their
-sources and no face is new; the sign of section 4 matches the worker's measurement); copy references and their change records (track A, now section 5); the
-selection kinds and the face directions of section 3 (track D); a closed hollow without an open face is
-not in this version; disjoint copies of a whole body are not a pattern in this version (a pattern repeats
-features, so a `join` copy that does not touch the body is `disconnected`).
+The tracks answered these questions before this page landed (12-10). The rules they settled are in the
+sections named; a closed hollow without an open face and disjoint copies of a whole body are not in
+this version (a pattern repeats features, so a `join` copy that does not touch the body is
+`disconnected`).
 
-
-These are answered before this page lands, and the answers replace this section.
-
-1. **Shell history (B).** Answered: outer faces are `Modified`, each inner wall is `Generated` from one
-   outer face by the offset, one per outer face; an open face is `Modified` into the rim ring, whose
-   source the worker drops (section 5).
-2. **Shell `too_thick` (B).** Answered: the kernel refuses a wall with no room inside by a fixed error
-   (from a box 20 × 10 × 5 open at the top, every thickness up to 4.99 builds with the volume
+1. **Shell history (B).** Outer faces are `Modified`, each inner wall is `Generated` from one outer face
+   by the offset, one per outer face; an open face is `Modified` into the rim ring, whose source the
+   worker drops (section 5).
+2. **Shell `too_thick` (B).** The kernel refuses a wall with no room inside by a fixed error (from a box
+   20 × 10 × 5 open at the top, every thickness up to 4.99 builds with the volume
    1000 − (20 − 2t)(10 − 2t)(5 − t), and 5 is refused), so the worker tells `too_thick` from `kernel`. A
    search for the largest thickness could take seconds per try on a large imported body, so
    `too_thick` gives no thickness (section 6).
-3. **Pattern tools (B).** Answered: the worker keeps each feature's tool solid with its sources, and a
-   moved tool reports the same history as the original (a fin copy on a plate: four faces kept and two
-   merged with the plate's coplanar faces, as the original), so section 5's copy sources are exact. A
-   mirror uses the kernel's placement with a reflection; a through hole's copy is sized at its position
-   (section 4).
-4. **Draft neutral line (B).** Answered: each face turns about its line with the neutral plane
-   (section 4), also when the face touches the neutral plane only along an edge (checked on a box at
-   z = 0); drafted and neighbouring faces are `Modified` and no face is new. A face that does not contain
-   the pull direction (such as a top cap) is `CAD_DRAFT` `pull`, one that does not meet the neutral plane
-   `CAD_DRAFT` `neutral` (section 6).
-5. **Pattern limit (C, E).** Are 64 copies per pattern and 256 applications per document right for the
-   mesh times the cases register?
-6. **Copy references (A).** Answered: no lexical collision. In every version 5–7 reference the second
-   part is the command that made the face, and IDs are unique, so readers and Studio dispatch on the
-   `op` of that command, never on an ID prefix or the position of a segment. A `pattern` or `shell`
-   reference is then read as `<body>/<feature>/<k or inner>/<tail>`, the tail a reference without its
-   body read by the same rules. Change records do need a rule, now in section 5.
-7. **Face directions (B).** Answered: the worker keeps each feature's frame (an extrusion's plane and
-   `flip`, a revolve's axis, a hole's plane), so it gives the direction of section 3 from the face's
-   source; an imported face gives the kernel's axis. A merged face has no reference and cannot be named
-   (`CAD_REF_UNRESOLVED`); a face group gives a direction only when all its faces give the same one,
-   else `CAD_PLANE_FACE`.
+3. **Pattern tools (B).** The worker keeps each feature's tool solid with its sources, and a moved tool
+   reports the same history as the original (a fin copy on a plate: four faces kept and two merged with
+   the plate's coplanar faces, as the original), so section 5's copy sources are exact. A mirror uses
+   the kernel's placement with a reflection; a through hole's copy is sized at its position (section 4).
+4. **Draft hinge line (B).** Each face turns about its line with the neutral plane (section 4), also when
+   the face touches the neutral plane only along an edge (checked on a box at z = 0); drafted and
+   neighbouring faces are `Modified` and no face is new. A face that does not contain the pull direction
+   (such as a top cap) is `CAD_DRAFT` `pull`, one that does not meet the neutral plane `CAD_DRAFT`
+   `neutral` (section 6).
+5. **Pattern limits (B, C, E).** 64 copies per pattern and 256 applications per document stand. Applied
+   one boolean per copy with a validity check each time, as the version 7 hole step does, the cost grows
+   as the square of the copies (track C: 64, 144 and 256 holes in 11.8, 55.5 and 156 s of worker replay,
+   past the 20 s limit). Applied as one boolean of the united tools (section 4), 16, 64 and 256 through
+   holes in a 100 × 100 × 5 mm plate take 0.10, 0.39–0.50 and 1.78–1.89 s of kernel booleans (track B,
+   same volumes), and every copy's faces trace to their copy. Track C measures the whole replay (face
+   table and display mesh) of many-copy models on track B's step, and the acceptance cases register
+   their times.
+6. **Copy references (A).** No lexical collision. In every version 5–7 reference the second part is the
+   command that made the face, and IDs are unique, so readers and Studio dispatch on the `op` of that
+   command, never on an ID prefix or the position of a segment. A `pattern` or `shell` reference is then
+   read as `<body>/<feature>/<k or inner>/<tail>`, the tail a reference without its body read by the same
+   rules. Change records do need a rule, now in section 5.
+7. **Face directions (B).** The worker keeps each feature's frame (an extrusion's plane and `flip`, a
+   revolve's axis, a hole's plane), so it gives the direction of section 3 from the face's source; an
+   imported face gives the kernel's axis. A merged face has no reference and cannot be named
+   (`CAD_REF_UNRESOLVED`); a face group gives a direction only when all its faces give the same one, else
+   `CAD_PLANE_FACE`.
