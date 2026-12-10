@@ -14,6 +14,22 @@ export const MARGIN=1.1, EYE=4;
 const S3=1/Math.sqrt(3);
 
 /** The little-endian base64 arrays of a display or section answer. */
+/**
+ * The two faces of each drawn edge segment (2 per segment, the second 2^32 - 1 when none). A CAD
+ * display of worker protocol 6 gives them per edge (`edge_faces`: two per edge, `edge_first`: the
+ * first segment of each edge; cad_document_v7.md section 10); every other display gives one face
+ * per segment. segments: the number of drawn segments.
+ */
+export function segmentFaces(edgeFaces,edgeFirst,segments){
+ const out=new Uint32Array(2*segments).fill(0xFFFFFFFF);
+ if(!edgeFirst){for(let s=0;s<segments;s++)out[2*s]=edgeFaces[s];return out;}
+ for(let e=0;e<edgeFirst.length;e++){
+  const end=e+1<edgeFirst.length?edgeFirst[e+1]:segments;
+  for(let s=edgeFirst[e];s<end;s++){out[2*s]=edgeFaces[2*e];out[2*s+1]=edgeFaces[2*e+1];}
+ }
+ return out;
+}
+
 export function decode(text,Type){
  const bytes=typeof Buffer!=='undefined'?Uint8Array.from(Buffer.from(text,'base64')):Uint8Array.from(atob(text),c=>c.charCodeAt(0));
  return new Type(bytes.buffer,bytes.byteOffset,bytes.byteLength/Type.BYTES_PER_ELEMENT);
