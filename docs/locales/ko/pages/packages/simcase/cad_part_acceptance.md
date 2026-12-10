@@ -21,7 +21,10 @@
 64개이고, 실행기에 연결하기 전까지는 **등록** 상태이고 연결하면 **연결** 상태가 됩니다(지금까지 62개; 아직 등록: U7, W3). 실행기는
 [`test_cad_part_runner.py`](../../../../../../tests/simcase/test_cad_part_runner.py)(pytest, 사례마다
 `test_case[<ID>]` 하나)이고, 5a를 구현하는 트랙과 떨어진 수용 트랙이 썼습니다: Studio의 경로, Node의 문서 코드,
-작업기를 거쳐 돌리고, 기대값은 모음, 그 오라클, 저장한 OCCT 값에서만 읽습니다. 사례에 대한 발견이 열려 있는
+작업기를 거쳐 돌리고, 기대값은 모음, 그 오라클, 저장한 OCCT 값에서만 읽습니다. 3·4단계 인수를 다시 돌리는
+G1은 같은 단계로
+[`test_cad_part_regression.py`](../../../../../../tests/simcase/test_cad_part_regression.py)에서 돌아서, 테스트
+샤드가 따로 배치할 수 있습니다. 사례에 대한 발견이 열려 있는
 동안 그 사례는 등록 상태로 남습니다.
 [`test_cad_part_corpus.py`](../../../../../../tests/simcase/test_cad_part_corpus.py)(pytest)는 모음 자체를 검사합니다:
 측정 식마다 [`cad_part_oracle.py`](../../../../../../tests/simcase/cad_part_oracle.py)의 닫힌 형식과(구멍 필렛은 직접
