@@ -18,7 +18,7 @@ def _reply(**changes):
     table = [dict(index=0, reference=P + "start", sources=["extrude1/cap/start"]),
              dict(index=1, reference=P + "end", sources=["extrude1/cap/end"]),
              dict(index=2, reference=P + "side/bottom", sources=["sketch1/line/bottom"])]
-    reply = dict(ok=True, protocol=5, kernel_commit=cad_replay.REVISION, stage=None,
+    reply = dict(ok=True, protocol=6, kernel_commit=cad_replay.REVISION, stage=None,
                  bodies=[dict(id="body1", face_table=table)], unresolved_sources=[], plc=dict(version=2))
     reply.update(changes)
     return reply
