@@ -28,10 +28,17 @@
 //    320 K on the outer ends. One-dimensional conduction gives 10 · 50e-6 · 20 / 0.03 = 1/3 W and
 //    313.333 K at the contact, which P1 reproduces exactly; Results shows them per face, condition,
 //    interface and body. Separating the pair makes the run an earlier one (changed: physics).
+// V  version 7 (cad_document_v7.md sections 3, 4, 6, 7 and 9), needing the stage 5a worker and
+//    routes: File > Export > STEP file of the two-box model saves "Two boxes.step" with two solids;
+//    File > Import STEP in a fresh tab lists both (20 x 10 x 5 and 10 x 10 x 5 mm) and imports them as
+//    a new model "Two boxes" in one history entry (12 faces, 1500 mm3); a file with a control
+//    character is refused before any request; Pick edges then a click near an edge picks one
+//    referenced edge and draws it; a 1 mm fillet on it removes (1 - pi/4) x 1 x L of volume for its
+//    length L (5, 10 or 20 mm), as one "Add fillet" entry.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -297,6 +304,55 @@ try {
       && JSON.stringify(real.interface) === JSON.stringify(['body3 → body6', 'bonded', '-0.333333 W', '50 mm²', '-6666.67 W/m²'])
       && real.bodies?.[0]?.[3] === '300–313.333 K' && real.bodies?.[1]?.[3] === '313.333–320 K'
       && /^Run 1 · computed from an earlier model \(changed: physics\)/.test(earlier), real);
+  }
+
+  // ---- V: version 7: STEP export and import, edge picking and a fillet ----
+  {
+    const facts = page2 => page2.evaluate(() => ({measure: document.querySelector('#cad-measure')?.textContent ?? '',
+      tree: [...document.querySelectorAll('#cad-feature-tree > ol > li > span')].map(s => s.textContent),
+      undo: [...document.querySelectorAll('button')].map(b => b.title || '').find(t => /^Undo/.test(t)) ?? '',
+      messages: document.querySelector('#mp-messages')?.textContent ?? ''}));
+    const volume = text => Number((/Volume ([\d,.]+)/.exec(text)?.[1] ?? 'NaN').replace(/,/g, ''));
+    await page.click('#file-menu-button'); await page.click('#menu-export');
+    const [download] = await Promise.all([page.waitForEvent('download', {timeout: 60000}), page.click('#menu-export-step')]);
+    const stepPath = join(out, download.suggestedFilename()); await download.saveAs(stepPath);   // the model's name, imported back
+    const stepText = await readFile(stepPath, 'utf8');
+    const exported = {name: download.suggestedFilename(), solids: (stepText.match(/=MANIFOLD_SOLID_BREP\(/g) || []).length};
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});   // a fresh tab of its own
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    await tab.setInputFiles('#step-file', {name: 'control.step', mimeType: 'application/step', buffer: Buffer.from('ISO-10303-21;\u001bHEADER;')});
+    await tab.waitForTimeout(500);
+    const control = {dialog: !!(await tab.$('#cad-step-dialog')), words: await tab.evaluate(() => document.body.textContent.includes('This STEP file cannot be added'))};
+    await tab.setInputFiles('#step-file', stepPath);
+    await tab.waitForSelector('#cad-step-dialog', {timeout: 60000});
+    const listed = await tab.evaluate(() => [...document.querySelectorAll('#cad-step-solids tr[data-solid]')].map(r => r.cells[6].textContent));
+    for (const box of await tab.$$('#cad-step-solids input[type=checkbox]:not([disabled])')) await box.check();
+    await tab.click('#cad-step-import');
+    await tab.waitForSelector('#cad-canvas', {timeout: 60000}); await tab.waitForTimeout(2000);
+    const imported = {...await facts(tab), name: await tab.evaluate(() => document.querySelector('#breadcrumb')?.textContent)};
+    // pick an edge: click across the view until one is picked
+    await tab.selectOption('#cad-edge-kind', 'fillet'); await tab.click('#cad-edge-pick');
+    const view = await (await tab.$('#cad-canvas')).boundingBox();
+    let pair = null;
+    for (let fy = 0.25; fy <= 0.75 && !pair; fy += 0.025) for (let fx = 0.25; fx <= 0.75 && !pair; fx += 0.025) {
+      await tab.mouse.click(view.x + view.width * fx, view.y + view.height * fy); await tab.waitForTimeout(20);
+      pair = await tab.evaluate(() => document.querySelector('#cad-edge-picked li')?.dataset.pair ?? null);
+    }
+    await tab.screenshot({path: join(out, 'v-edge.png')});
+    await tab.fill('#cad-edge-size', '1'); await tab.click('#cad-edge-add'); await tab.waitForTimeout(5000);
+    const filleted = await facts(tab);
+    const removed = volume(imported.measure) - volume(filleted.measure), round = 1 - Math.PI / 4;
+    const length = [5, 10, 20].find(L => Math.abs(removed - round * L) < 1e-6);
+    await tab.close();
+    check('V version 7: STEP export and import, edge picking and a 1 mm fillet',
+      exported.name === 'Two boxes.step' && exported.solids === 2 && !control.dialog && control.words
+      && JSON.stringify(listed) === JSON.stringify(['20 × 10 × 5', '10 × 10 × 5']) && imported.name === 'Two boxes'
+      && /Faces 12 · Volume 1,500 mm³/.test(imported.measure) && imported.tree.length === 2 && /^import\d+ · body\d+ from Two boxes\.step/.test(imported.tree[0])
+      && !!pair && /^body\d+\/import\d+\/face\/\d+\|body\d+\/import\d+\/face\/\d+$/.test(pair) && length !== undefined
+      && /^fillet\d+ · round body\d+ · r 1 mm · 1 edge$/.test(filleted.tree.at(-1)) && filleted.undo === 'Undo: Add fillet',
+      {exported, control, listed, imported, pair, filleted, removed, length});
   }
 
   // ---- L: Korean from data-cad-ko ----
