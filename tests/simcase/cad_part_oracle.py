@@ -23,6 +23,11 @@ Each face's chord factor (``chord``, the stage 4 rule of tolerances.chord) follo
 parameters: a curved face's area over its smallest radius of curvature (a cylinder's radius, a round's
 radius, which is the smaller of a torus's two), a planar face's curved edge length.
 
+Stage 5b (contract version 8): a shell's wall leaves the box (or cylinder) less its inward offset with the
+open faces removed; a linear pattern's joined fins are intervals along x that merge where they overlap; a
+mirror's image is the boss reflected in the plane, sides swapped; a circular hole pattern removes n discs;
+a drafted box is a prismatoid, V = d/6 (A0 + 4 Am + A1), and a drafted cylinder a cone frustum.
+
 It imports nothing from simcase, Studio, the CAD worker or a reference tool.
 """
 import ast
@@ -30,11 +35,11 @@ import math
 
 PI = math.pi
 NAMES = {"pi": math.pi}
-FUNCTIONS = {"sqrt": math.sqrt}
+FUNCTIONS = {"sqrt": math.sqrt, "tan": math.tan}
 
 
 def expr(text):
-    """The value of a corpus expression: numbers, pi, + - * / **, parentheses and sqrt()."""
+    """The value of a corpus expression: numbers, pi, + - * / **, parentheses, sqrt() and tan() (radians)."""
     def ev(node):
         if isinstance(node, ast.Expression):
             return ev(node.body)
@@ -234,8 +239,187 @@ def grooved(p):
     return {"volume": volume, "faces": faces, "groups": groups, "bbox": [-R, -R, 0, R, R, top]}
 
 
+def shell_box(p):
+    """Stage 5b: a box w x h x d hollowed inward to wall t with its end cap (z = d) open. The outer faces
+    keep their areas but the end cap, which goes; the rim around the opening (no source) is
+    w h - (w - 2t)(h - 2t); each inner wall is the offset of one outer face, named under <shell>/inner/."""
+    w, h, d, t, pre, sh = p["width"], p["height"], p["depth"], p["thickness"], p["prefix"], p["shell"]
+    out = box(p)
+    del out["faces"][f"{pre}/end"]
+    tail = pre.split("/", 1)[1]
+    iw, ih, idep = w - 2 * t, h - 2 * t, d - t
+    inner = {"start": iw * ih, "side/bottom": iw * idep, "side/top": iw * idep, "side/right": ih * idep,
+             "side/left": ih * idep}
+    for k, v in inner.items():
+        out["faces"][f"{sh}/inner/{tail}/{k}"] = v
+    out["volume"] = w * h * d - iw * ih * idep
+    out["unreferenced"] = w * h - iw * ih
+    return out
+
+
+def shell_imported_box(p):
+    """Stage 5b: imported_box hollowed inward to wall t with its face z1 open: as shell_box, the faces named
+    by their STEP entity numbers, the inner walls under <shell>/inner/import<n>/face/<n>."""
+    w, h, d = p["size"]
+    t, n, pre, sh = p["thickness"], p["faces"], p["prefix"], p["shell"]
+    out = imported_box(p)
+    del out["faces"][f"{pre}/face/{n['z1']}"]
+    tail = pre.split("/", 1)[1]
+    iw, ih, idep = w - 2 * t, h - 2 * t, d - t
+    for k, v in (("z0", iw * ih), ("y0", iw * idep), ("y1", iw * idep), ("x0", ih * idep), ("x1", ih * idep)):
+        out["faces"][f"{sh}/inner/{tail}/face/{n[k]}"] = v
+    out["volume"] = w * h * d - iw * ih * idep
+    out["unreferenced"] = w * h - iw * ih
+    return out
+
+
+def shell_cylinder(p):
+    """Stage 5b: a cylinder of radius R and height H hollowed inward to wall t, with the caps in ``open``
+    (end, or start and end) open: the cavity has radius R - t and reaches t from each closed cap. Rims
+    (no source) are pi (R^2 - (R - t)^2) each; the inner wall and an inner cap are the offsets of the
+    outer wall and a closed cap."""
+    R, H, t, pre, sh, rim = p["radius"], p["height"], p["thickness"], p["prefix"], p["shell"], p["rim"]
+    tail = pre.split("/", 1)[1]
+    opened = set(p["open"])
+    closed = [c for c in ("start", "end") if c not in opened]
+    r, depth = R - t, H - t * len(closed)
+    faces = {f"{pre}/side/{rim}": 2 * PI * R * H, f"{sh}/inner/{tail}/side/{rim}": 2 * PI * r * depth}
+    for c in closed:
+        faces[f"{pre}/{c}"] = PI * R * R
+        faces[f"{sh}/inner/{tail}/{c}"] = PI * r * r
+    return {"volume": PI * R * R * H - PI * r * r * depth, "faces": faces, "bbox": [-R, -R, 0, R, R, H],
+            "unreferenced": len(opened) * PI * (R * R - r * r)}
+
+
+def fins(p):
+    """Stage 5b: a base w x h x b (z 0..b) with a join feature, a box fin fw x fh x fd standing on the base
+    top at x = x0 (y centred), repeated by a linear pattern along x (``spacing``, ``count``). The union of
+    the fins along x is a set of intervals; fins that overlap merge (their faces lose their references,
+    version 5), fins that stand apart keep their own (copy k under <pattern>/<k>/)."""
+    w, h, b = p["width"], p["height"], p["base"]
+    fw, fh, fd, x0, s, n = p["fin_width"], p["fin_height"], p["fin_depth"], p["x0"], p["spacing"], p["count"]
+    pre, fpre, pat = p["prefix"], p["fin_prefix"], p["pattern"]
+    xs = [x0 + k * s for k in range(n)]
+    runs = []  # merged x intervals with the copies they hold
+    for k, x in enumerate(xs):
+        if runs and x <= runs[-1][1] + 1e-12:
+            runs[-1][1] = max(runs[-1][1], x + fw); runs[-1][2].append(k)
+        else:
+            runs.append([x, x + fw, [k]])
+    covered = sum(r[1] - r[0] for r in runs)
+    faces = {f"{pre}/start": w * h, f"{pre}/end": w * h - covered * fh,
+             f"{pre}/side/bottom": w * b, f"{pre}/side/top": w * b, f"{pre}/side/right": h * b,
+             f"{pre}/side/left": h * b}
+    name = lambda k, face: f"{fpre}/{face}" if k == 0 else f"{pat}/{k}/{fpre.split('/', 1)[1]}/{face}"
+    unref = 0.0
+    for lo, hi, ks in runs:
+        L = hi - lo
+        if len(ks) == 1:
+            k = ks[0]
+            faces[name(k, "end")] = fw * fh
+            faces[name(k, "side/bottom")] = fw * fd
+            faces[name(k, "side/top")] = fw * fd
+        else:
+            unref += L * fh + 2 * L * fd
+        faces[name(ks[0], "side/left")] = fh * fd
+        faces[name(ks[-1], "side/right")] = fh * fd
+    out = {"volume": w * h * b + covered * fh * fd, "faces": faces, "bbox": [0, 0, 0, w, h, b + fd]}
+    if unref:
+        out["unreferenced"] = unref
+    return out
+
+
+def plate_holes_circular(p):
+    """Stage 5b: a plate w x h x t centred on the origin with a through hole of diameter D at distance c
+    from the centre, repeated by a circular pattern about the z axis (``count`` holes over 360 degrees):
+    V = w h t - n pi r^2 t; each wall 2 pi r t under <pattern>/<k>/."""
+    w, h, t, r, n = p["width"], p["height"], p["thickness"], p["diameter"] / 2, p["count"]
+    pre, wall, pat = p["prefix"], p["wall"], p["pattern"]
+    holes = n * PI * r * r
+    faces = {f"{pre}/start": w * h - holes, f"{pre}/end": w * h - holes, f"{pre}/side/bottom": w * t,
+             f"{pre}/side/top": w * t, f"{pre}/side/right": h * t, f"{pre}/side/left": h * t}
+    tail = wall.split("/", 1)[1]
+    for k in range(n):
+        faces[wall if k == 0 else f"{pat}/{k}/{tail}"] = 2 * PI * r * t
+    return {"volume": w * h * t - holes * t, "faces": faces, "bbox": [-w / 2, -h / 2, 0, w / 2, h / 2, t]}
+
+
+def boss_mirror(p):
+    """Stage 5b: a base w x h x b with a box boss (x a..a+bw, y centred, height bd) joined on its top and
+    mirrored in the plane x = m: the boss and its image are the intervals [a, a+bw] and [2m-a-bw, 2m-a];
+    apart they keep their faces (the image under <pattern>/1/, its left and right sides swapped), joined
+    they merge into one boss whose touching faces have no reference."""
+    w, h, b, a, bw, bh, bd, m = (p[k] for k in ("width", "height", "base", "x0", "boss_width", "boss_height",
+                                                  "boss_depth", "plane_x"))
+    pre, bpre, pat = p["prefix"], p["boss_prefix"], p["pattern"]
+    lo1, hi1, lo2, hi2 = a, a + bw, 2 * m - a - bw, 2 * m - a
+    tail = bpre.split("/", 1)[1]
+    faces = {f"{pre}/start": w * h, f"{pre}/side/bottom": w * b, f"{pre}/side/top": w * b,
+             f"{pre}/side/right": h * b, f"{pre}/side/left": h * b}
+    if hi1 < lo2 - 1e-12:
+        L = 2 * bw
+        for fp in (bpre, f"{pat}/1/{tail}"):
+            faces[f"{fp}/end"] = bw * bh
+            faces[f"{fp}/side/bottom"] = bw * bd
+            faces[f"{fp}/side/top"] = bw * bd
+            faces[f"{fp}/side/right"] = bh * bd
+            faces[f"{fp}/side/left"] = bh * bd
+        unref = 0.0
+    else:
+        # joined: the union's two end faces are the outermost of the four x-facing faces; a mirror swaps
+        # sides, so the image of the left side faces +x at 2m - a and the image of the right faces -x
+        L = max(hi1, hi2) - min(lo1, lo2)
+        lows = {lo1: f"{bpre}/side/left", lo2: f"{pat}/1/{tail}/side/right"}
+        highs = {hi1: f"{bpre}/side/right", hi2: f"{pat}/1/{tail}/side/left"}
+        unref = L * bh + 2 * L * bd
+        for ends, edge in ((lows, min(lo1, lo2)), (highs, max(hi1, hi2))):
+            if abs(lo1 - lo2) < 1e-12 if ends is lows else abs(hi1 - hi2) < 1e-12:
+                unref += bh * bd  # two coplanar end faces merge
+            else:
+                faces[ends[edge]] = bh * bd
+    faces[f"{pre}/end"] = w * h - L * bh
+    out = {"volume": w * h * b + L * bh * bd, "faces": faces, "bbox": [0, 0, 0, w, h, b + bd]}
+    if unref:
+        out["unreferenced"] = unref
+    return out
+
+
+def draft_box(p):
+    """Stage 5b: a box w x h x d on XY whose four sides are drafted by an angle with tan = ``tan`` about
+    the neutral plane z = 0, narrowing along +z: the top is (w - 2 d tan)(h - 2 d tan); the solid is a
+    prismatoid, V = d/6 (A0 + 4 Am + A1); each side a trapezoid of slant height d / cos."""
+    w, h, d, tn, pre = p["width"], p["height"], p["depth"], p["tan"], p["prefix"]
+    slant = d * math.sqrt(1 + tn * tn)
+    w1, h1, wm, hm = w - 2 * d * tn, h - 2 * d * tn, w - d * tn, h - d * tn
+    faces = {f"{pre}/start": w * h, f"{pre}/end": w1 * h1,
+             f"{pre}/side/bottom": (w + w1) / 2 * slant, f"{pre}/side/top": (w + w1) / 2 * slant,
+             f"{pre}/side/right": (h + h1) / 2 * slant, f"{pre}/side/left": (h + h1) / 2 * slant}
+    return {"volume": d / 6 * (w * h + 4 * wm * hm + w1 * h1), "faces": faces,
+            "bbox": [0, 0, 0, w, h, d]}
+
+
+def draft_cylinder(p):
+    """Stage 5b: a cylinder of radius R and height H whose side is drafted (tan) about z = 0, narrowing
+    along +z: a cone frustum, r = R - H tan, V = pi H / 3 (R^2 + R r + r^2), lateral pi (R + r) H / cos."""
+    R, H, tn, pre, rim = p["radius"], p["height"], p["tan"], p["prefix"], p["rim"]
+    r = R - H * tn
+    faces = {f"{pre}/start": PI * R * R, f"{pre}/end": PI * r * r,
+             f"{pre}/side/{rim}": PI * (R + r) * H * math.sqrt(1 + tn * tn)}
+    return {"volume": PI * H / 3 * (R * R + R * r + r * r), "faces": faces, "bbox": [-R, -R, 0, R, R, H]}
+
+
+def slot_slab(p):
+    """Stage 5b: a slab L (x) x w (y) x t (z) with a slot sw (y) x st (z) cut through it along x, repeated
+    by a linear pattern along y: the cross-section left is w t - n sw st; every slot wall is parallel to x."""
+    L, w, t, sw, st, n, pre = p["length"], p["width"], p["thickness"], p["slot_width"], p["slot_height"], p["count"], p["prefix"]
+    A = w * t - n * sw * st
+    return {"volume": L * A, "bbox": [0, 0, 0, L, w, t], "section": A}
+
+
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
-                                  tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset)}
+                                  tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
+                                  shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
+                                  draft_cylinder, slot_slab)}
 
 
 def measure(spec):
@@ -280,6 +464,30 @@ def chord(spec):
         for entry in p["edges"]:
             out[f"{p['feature']}/round/{entry}"] = m["faces"][f"{p['feature']}/round/{entry}"] / r
         out["unreferenced"] = m["unreferenced"] / r
+    elif shape == "shell_cylinder":
+        R, t, sh, rim = p["radius"], p["thickness"], p["shell"], p["rim"]
+        r, tail = R - t, pre.split("/", 1)[1]
+        out[f"{pre}/side/{rim}"] = m["faces"][f"{pre}/side/{rim}"] / R
+        out[f"{sh}/inner/{tail}/side/{rim}"] = m["faces"][f"{sh}/inner/{tail}/side/{rim}"] / r
+        for c in ("start", "end"):
+            if c not in p["open"]:
+                out[f"{pre}/{c}"] = 2 * PI * R
+                out[f"{sh}/inner/{tail}/{c}"] = 2 * PI * r
+        out["unreferenced"] = len(p["open"]) * 2 * PI * (R + r)  # each rim: the two circles that bound it
+    elif shape == "plate_holes_circular":
+        r, n, wall, pat = p["diameter"] / 2, p["count"], p["wall"], p["pattern"]
+        tail = wall.split("/", 1)[1]
+        for k in range(n):
+            name = wall if k == 0 else f"{pat}/{k}/{tail}"
+            out[name] = m["faces"][name] / r
+        out[f"{pre}/start"] = out[f"{pre}/end"] = n * 2 * PI * r
+    elif shape == "draft_cylinder":
+        # the cone's smallest radius of curvature is at its small end: r / cos(theta)
+        R, H, tn, rim = p["radius"], p["height"], p["tan"], p["rim"]
+        r = R - H * tn
+        out[f"{pre}/side/{rim}"] = m["faces"][f"{pre}/side/{rim}"] / (r * math.sqrt(1 + tn * tn))
+        out[f"{pre}/start"] = 2 * PI * R
+        out[f"{pre}/end"] = 2 * PI * r
     return out
 
 
