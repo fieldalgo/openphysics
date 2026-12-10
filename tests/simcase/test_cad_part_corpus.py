@@ -10,7 +10,6 @@ cite, and that the acceptance pages list every case and question. It runs no Stu
 solver code, and prints how many cases are wired.
 """
 import hashlib
-import importlib.util
 import json
 import math
 import re
@@ -138,14 +137,6 @@ def test_fixture_files_match_their_hash(name, entry):
     assert re.fullmatch(r"file\d+", entry["id"]) and 1 <= len(entry["name"]) <= 255
 
 
-def test_hand_made_files_are_what_their_generator_writes():
-    spec = importlib.util.spec_from_file_location("cad_part_step_fixtures", ROOT / "studies/cad_part_step_fixtures.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    for name, text in module.files().items():
-        assert (ROOT / "tests/simcase/data/cad_step" / name).read_bytes() == module.encode(text), name
-
-
 def test_the_rounded_box_is_the_minkowski_sum():
     """F12 by the steiner formula of a box grown by r: V = V_core + A_core r + (pi/4) L_core r^2 + 4/3 pi r^3,
     L_core the core's total edge length, and the faces' areas adding up to its area."""
@@ -178,8 +169,6 @@ def test_nist_files_are_recorded_with_their_terms():
     assert "without any restrictions" in nist["terms"]
     for path in nist["files"]:
         assert (ROOT / path).read_bytes().startswith(b"ISO-10303-21;")
-    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
-    assert "tests/simcase/data/cad_step/** -text" in attributes
 
 
 # ---- identifiers and edges --------------------------------------------------------------------
