@@ -181,7 +181,9 @@ copy's `k`; editing `count` adds or removes the copies at the end.
 
 - `thickness`, `spacing` are lengths in the document unit, 10⁻³–10³ mm after conversion (`CAD_RANGE`),
   scaled by a unit change. `angle` of a draft is 0.1–45 degrees, of a circular pattern 1–360 degrees
-  (`CAD_RANGE`); angles are not scaled.
+  (`CAD_RANGE`); angles are not scaled. A shell's `thickness` is positive and hollows inward; a shell
+  has at least one `open` face (a closed hollow is not in this version). A thickness near or above a
+  round's radius may be refused (`CAD_SHELL` `kernel`).
 - `count` is an integer 2–64 (`CAD_RANGE`). A pattern makes (`count` − 1) × (number of `features`)
   feature applications, a mirror 1 × (number of `features`); for example a `count` of 64 makes 63 with
   one feature and 126 with two. The patterns of a document make at most 256 together: readers add them
@@ -208,9 +210,13 @@ copy's `k`; editing `count` adds or removes the copies at the end.
   `params.dependents`. Later commands may name a patterned feature's faces (a fillet, a draft) as they
   name any face.
 
-**Draft direction.** With `flip` false, each drafted face leans inward as it goes from the neutral plane
-along the pull direction: for a box 20 × 10 × 5 mm on `XY` with neutral plane `XY` (z = 0), pull +z and tan θ = 1/10, the top face is
-19 × 9 mm and the volume is 2780/3 mm³. This defines the sign; the worker matches the kernel to it.
+**Draft direction.** Each face of `faces` turns about its hinge line, the line where it meets the
+neutral plane. With `flip` false, each drafted face leans inward as it goes from the neutral plane along
+the pull direction: for a box 20 × 10 × 5 mm on `XY` with neutral plane `XY` (z = 0), pull +z and
+tan θ = 1/10, the top face is 19 × 9 mm and the volume is 2780/3 mm³. This defines the sign; the worker
+matches the kernel to it. A face that does not contain the pull direction (one that is not parallel to
+it) is refused with `CAD_DRAFT` `pull`, and one that does not meet the neutral plane with `CAD_DRAFT`
+`neutral` (section 6), both checked by the worker before the kernel runs.
 
 The kernel result of each feature must be one connected closed solid (`empty`, `disconnected`, as for
 version 5 booleans). A pattern copy whose cut or hole tool does not meet the body is applied as it is
@@ -231,9 +237,12 @@ direction's `face` in this version (`CAD_PLANE_FACE`, section 3).
 
 - **Shell.** Each inner wall is the offset of one outer face, and takes that face's source under
   `<shell>/inner/`: in section 1, the inner wall of `body15/extrude14/sketch13/side/l2` is
-  `body15/shell16/inner/extrude14/sketch13/side/l2`. Outer faces keep their sources. A face of `open` is
-  removed. A face the kernel makes new (a rim where the wall meets an open face, a blend at a concave
-  corner) has no source.
+  `body15/shell16/inner/extrude14/sketch13/side/l2`. There is one inner wall per outer face; an outer
+  face without a reference gives an inner wall without one. Outer faces keep their sources. The kernel
+  reports a face of `open` as `Modified` into the rim ring where the wall meets the opening; the worker
+  drops that face's source, so the ring has no reference and a condition on the open face becomes
+  `unresolved` with reason `deleted`. A face the kernel makes new (a blend at a concave corner) has no
+  source.
 - **Pattern.** The faces that copy `k` of a feature makes take the sources of the faces the original
   feature makes, under `<pattern>/<k>/`, so every copy's faces have their own references. Source and
   reference are written apart, each with its own tail: in section 1, the source
@@ -244,7 +253,8 @@ direction's `face` in this version (`CAD_PLANE_FACE`, section 3).
   A pattern names features, never a pattern, so a reference holds at most one `<pattern>/<k>` part.
   Readers and the worker tell the parts of a reference apart by the `op` of the command its second part
   names, never by the shape of an ID: IDs need no prefix (version 4 section 2).
-- **Draft.** A drafted face is `Modified` and keeps its source; faces trimmed by it keep theirs.
+- **Draft.** A drafted face is `Modified` and keeps its source; the faces next to it, trimmed by it,
+  keep theirs. A draft makes no new face.
 
 The version 5 and 7 rules then apply: a face has a reference only when it has exactly one source and no
 other face carries it; a group (version 7 section 5) keeps its reference while its faces are kept one to
@@ -292,8 +302,9 @@ New codes, at `/commands/<i>` with `params.reason`:
 | `CAD_SHELL` | `body` | a face of `open` lies on another body; `params.face` |
 | `CAD_PATTERN` | `feature`, `limit` | section 4 |
 | `CAD_PATTERN` | `kernel` | the kernel refuses a copy; `params` `{"copy", "feature"}`, the copy's `k` and the feature ID |
-| `CAD_DRAFT` | `neutral` | a face of `faces` is parallel to the neutral plane or does not cross it; `params.face` |
-| `CAD_DRAFT` | `kernel` | the kernel refuses the draft; `params.face` when the kernel names one, else omitted |
+| `CAD_DRAFT` | `pull` | a face of `faces` does not contain the pull direction (it is not parallel to it); checked by the worker before the kernel; `params.face` |
+| `CAD_DRAFT` | `neutral` | a face of `faces` does not meet the neutral plane; checked by the worker before the kernel; `params.face` |
+| `CAD_DRAFT` | `kernel` | the kernel refuses the draft; `params.face` only when the worker can name the face, else omitted |
 | `CAD_DRAFT` | `body` | a face of `faces` lies on another body; `params.face` |
 | all three | `empty`, `disconnected` | the result is empty or falls into pieces; for a pattern, `params` `{"copy", "feature"}` of the first application that does |
 
@@ -360,7 +371,10 @@ names the reason.
 
 ## 11. Open questions for review
 
-Answered so far (12-10): copy references and their change records (track A, now section 5); the
+Answered so far (12-10): shell history (question 1: outer faces `Modified`, inner walls `Generated`
+from one outer face each by the offset, named as section 5 states); the draft's hinge line (question 4:
+each face turns about its line with the neutral plane; drafted and neighbouring faces keep their
+sources and no face is new; the sign of section 4 matches the worker's measurement); copy references and their change records (track A, now section 5); the
 selection kinds and the face directions of section 3 (track D); a closed hollow without an open face is
 not in this version; disjoint copies of a whole body are not a pattern in this version (a pattern repeats
 features, so a `join` copy that does not touch the body is `disconnected`).
@@ -368,15 +382,15 @@ features, so a `join` copy that does not touch the body is `disconnected`).
 
 These are answered before this page lands, and the answers replace this section.
 
-1. **Shell history (B).** Does the pinned kernel's shell report each inner wall as made from one outer
-   face, so section 5's `inner` sources are exact? If not, which faces it reports.
+1. **Shell history (B).** Answered: outer faces are `Modified`, each inner wall is `Generated` from one
+   outer face by the offset; sources and references are those of section 5.
 2. **Shell `too_thick` (B).** Can the worker give `params.max_mm` by halving as the fillet does, within
    the time limits of version 7 section 10?
 3. **Pattern tools (B).** Does the worker keep each patterned feature's tool solid (or can it rebuild it
    from the feature) so a copy applies the moved tool, not a moved body?
-4. **Draft neutral line (B).** Does the kernel's `draft(body, faces, neutral, pull, angle)` hinge each face
-   on its line with the neutral plane, as section 4 states, for faces crossing the plane and faces
-   touching it along an edge?
+4. **Draft neutral line (B).** Answered: each face turns about its line with the neutral plane
+   (section 4); a face that does not contain the pull direction is `CAD_DRAFT` `pull`, one that does not
+   meet the neutral plane `CAD_DRAFT` `neutral` (section 6).
 5. **Pattern limit (C, E).** Are 64 copies per pattern and 256 applications per document right for the
    mesh times the cases register?
 6. **Copy references (A).** Answered: no lexical collision. In every version 5–7 reference the second
