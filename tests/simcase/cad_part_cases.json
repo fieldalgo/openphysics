@@ -7474,7 +7474,7 @@
     {
      "op": "upgrade",
      "expect": {
-      "version": 7,
+      "version": 8,
       "files": [],
       "same_measures": true,
       "same_mesh_key_h_mm": 2
