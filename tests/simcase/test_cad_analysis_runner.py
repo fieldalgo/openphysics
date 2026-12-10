@@ -577,14 +577,15 @@ def check_heat(run, step, reply, fixture=None):
 # ---- the other steps ---------------------------------------------------------------------------
 
 def stage3_fixtures_open_as_version_6():
-    """V1: every version 5 fixture of the stage 3 corpus reads as version 6 and replays with the same
-    measures, references and conditions; saving writes version 6 and reopening gives the same bytes."""
+    """V1: every version 5 fixture of the stage 3 corpus reads as the current version (6, and 7 from
+    stage 5) and replays with the same measures, references and conditions; saving writes that version
+    and reopening gives the same bytes."""
     checked = 0
     for name, fixture in STAGE3["fixtures"].items():
         if fixture["version"] != 5:
             continue
         v6 = node("read", doc=fixture)["doc"]
-        assert v6["version"] == 6, name
+        assert v6["version"] == cad_replay.DOCUMENT_VERSION, name      # the current version (7 from stage 5)
         assert [{k: c[k] for k in ("id", "faces", "unresolved", "kelvin")} for c in v6["conditions"]] == [
             {k: c[k] for k in ("id", "faces", "unresolved", "kelvin")} for c in fixture["conditions"]], name
         assert all(c["kind"] == "fixed_temperature" for c in v6["conditions"]), name
