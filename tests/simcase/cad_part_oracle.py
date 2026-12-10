@@ -136,10 +136,10 @@ def box_offset(p):
 
 
 def tilted_box(p):
-    """A box on a workplane through the origin with x axis (1, 0, 0) and unit normal (0, -s, c): its box in
-    world coordinates is the hull of the eight corners."""
+    """A box on a workplane through the origin with x axis (1, 0, 0) and unit normal (0, -s, c), s and c
+    corpus expressions: its box in world coordinates is the hull of the eight corners."""
     out = box(p)
-    s, c = p["sin"], p["cos"]
+    s, c = expr(p["sin"]), expr(p["cos"])
     w, h, d = p["width"], p["height"], p["depth"]
     pts = []
     for x in (0, w):
