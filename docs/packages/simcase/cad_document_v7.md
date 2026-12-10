@@ -476,6 +476,13 @@ implementing tracks.
   reader. `offsetFaceDrag(doc, face, distance)` is the document side of the drag of section 7: it edits
   or deletes the last command when it is an `offset_faces` of that face alone, and adds one otherwise.
   `blankCadDocument(name, unit)` makes a new empty document.
+- **Face list (track A).** The condition editor (`workspace-cad-boundaries.mjs`) offers one button per
+  reference. A face group is that one button; choosing it lights every face of the group in the 3D view,
+  and the selection's face count and area count all of them. `cadFaceLabel` words a face by the feature
+  that made it: an imported face by its STEP entity number ("Face 102"), a round or bevel by its edge
+  entry ("Round e5", "Bevel e7"), the start and end of an extrusion or revolve, a side, a hole's wall
+  and floor. A face that `offset_faces` keeps keeps its reference and its words; a reference of no known
+  form is shown as written.
 - **Undo history.** `Model3dHistory` lives in `workspace-model3d-history.mjs` (re-exported by
   `workspace-model3d.mjs`). It stores each entry with every file text replaced by a mark that names its
   `sha256` and length, keeps each text once while an entry names it, and returns the full JSON text of

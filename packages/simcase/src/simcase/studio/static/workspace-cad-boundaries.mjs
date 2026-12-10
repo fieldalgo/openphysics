@@ -6,10 +6,27 @@ import {resolveConditionItem} from './workspace-cad-physics.mjs';
 import {conditionCategory} from './workspace-cad-schema.mjs';
 
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
-function faceLabel(ref,word){
- const parts=ref.split('/');
- if(parts.at(-2)==='side' && parts.length===5)return word('Side','옆면')+' · '+parts.at(-1);
- return parts.at(-1)==='start'?word('Extrusion start','돌출 시작면'):word('Extrusion end','돌출 끝면');
+/**
+ * A face reference in words (version 5 section 7, version 7 section 5), by the feature that made it:
+ * an imported face by its STEP entity number, a round or bevel by its edge entry, a cap or side by its
+ * feature, a hole's wall and floor. `offset_faces` and `delete_faces` make no faces; a face they keep
+ * keeps its reference and so its words. A reference of no known form is shown as it is.
+ */
+export function cadFaceLabel(ref,word){
+ const parts=String(ref).split('/'),feature=parts[1]??'',kind=parts.length===4?parts[2]:parts[3];
+ const of=prefix=>new RegExp('^'+prefix+'\\d+$').test(feature);
+ if(parts.length===4&&kind==='face'&&of('import'))return word('Face','면')+' '+parts[3];
+ if(parts.length===4&&kind==='round'&&of('fillet'))return word('Round','라운드')+' '+parts[3];
+ if(parts.length===4&&kind==='bevel'&&of('chamfer'))return word('Bevel','모따기')+' '+parts[3];
+ if(parts.length===5&&parts[3]==='side'&&(of('extrude')||of('revolve')))return word('Side','옆면')+' · '+parts[4];
+ if(parts.length===5&&parts[3]==='wall'&&of('hole'))return word('Hole wall','구멍 벽면')+' · '+parts[4];
+ if(parts.length===5&&parts[3]==='floor'&&of('hole'))return word('Hole floor','구멍 바닥면')+' · '+parts[4];
+ const end=parts.length===4?parts[3]:null;
+ if(of('extrude')&&end==='start')return word('Extrusion start','돌출 시작면');
+ if(of('extrude')&&end==='end')return word('Extrusion end','돌출 끝면');
+ if(of('revolve')&&end==='start')return word('Revolution start','회전 시작면');
+ if(of('revolve')&&end==='end')return word('Revolution end','회전 끝면');
+ return String(ref);
 }
 
 /** The words for a condition kind (cad_document_v6.md section 6). */
@@ -64,8 +81,13 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
  viewer.canvas.onpointerdown=e=>{extend=e.shiftKey||e.ctrlKey||e.metaKey;};
 
  const section=document.createElement('section');section.id='cad-boundaries';inspector.append(section);
- const choices=new Map(reply.bodies.flatMap(b=>b.face_table).filter(f=>f.reference).map(f=>[f.reference,f]));
- const label=ref=>faceLabel(ref,word);
+ // One entry per reference; a face group (version 7 section 5) keeps every face that carries it.
+ const choices=new Map();
+ for(const f of reply.bodies.flatMap(b=>b.face_table).filter(f=>f.reference)){
+  if(!choices.has(f.reference))choices.set(f.reference,[]);
+  choices.get(f.reference).push(f);
+ }
+ const label=ref=>cadFaceLabel(ref,word);
  let note='';
  const refusal=e=>e?.name==='CadRefusal'||e?.name==='CadDocumentError';
  const thermalOf=ref=>doc.conditions.find(c=>conditionCategory(c.kind)==='thermal'&&c.faces.includes(ref))??null;
@@ -79,13 +101,15 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
  function choose(next){selection.faces=next;note='';draw();}
  function draw(){
   selection.faces=(selection.faces||[]).filter(r=>choices.has(r));
-  const faces=selection.faces,indices=faces.map(r=>choices.get(r).index);
+  const faces=selection.faces,indices=faces.flatMap(r=>choices.get(r).map(f=>f.index));
   viewer.mark(indices);
-  if(viewer.selected!==(indices.at(-1)??null))viewer.select(indices.at(-1)??null);
+  // the last chosen reference is the selected one; a face of its group that is already selected stays
+  const last=faces.length?choices.get(faces.at(-1)).map(f=>f.index):[];
+  if(!last.includes(viewer.selected))viewer.select(last.at(-1)??null);
   section.replaceChildren(textNode('h3',word('Boundary conditions','경계조건')));
   const list=document.createElement('ul');list.id='cad-face-list';
   list.setAttribute('aria-label',word('Faces (Shift or Ctrl adds to the selection)','면 (Shift나 Ctrl로 선택에 추가)'));
-  for(const f of choices.values()){
+  for(const [f] of choices.values()){
    const owner=thermalOf(f.reference),size=sizeOf(f.reference),item=document.createElement('li');
    const button=textNode('button',label(f.reference)+(owner?' · '+conditionValue(owner,word,doc.unit):'')+(size?' · '+conditionValue(size,word,doc.unit):''));
    button.type='button';button.dataset.face=f.reference;button.setAttribute('aria-pressed',String(faces.includes(f.reference)));
@@ -95,8 +119,8 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   section.append(list);
   const status=textNode('p',note);status.setAttribute('role','status');section.append(status);
   if(!note&&faces.length){
-   const area=faces.reduce((a,r)=>a+choices.get(r).area_mm2,0);
-   status.textContent=word(faces.length===1?'1 face':faces.length+' faces',faces.length+'개 면')+' · '+
+   const area=faces.reduce((a,r)=>choices.get(r).reduce((b,f)=>b+f.area_mm2,a),0);
+   status.textContent=word(indices.length===1?'1 face':indices.length+' faces',indices.length+'개 면')+' · '+
     area.toLocaleString(undefined,{maximumSignificantDigits:10})+' mm²';
   }
   if(faces.length===1&&faces[0].split('/')[3]==='side'){
