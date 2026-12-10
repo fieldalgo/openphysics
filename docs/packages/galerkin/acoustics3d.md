@@ -147,6 +147,38 @@ Reported quantities:
 With the cross-section refined, the registered orders of (b) appear. This is consistent
 with R1's diagnosis.
 
+## Cartesian PML: registration and results
+
+The PML was registered before its code, with four revisions made before any result: the
+eigensolver's random start (criterion (d) compares matrices, not mode frequencies), the rounding
+floors of the independent check, velocity faces across tangential layers, and the registry names of
+the API. The settings, mesh hashes, closed forms and the bit-unchanged record of the code without a
+PML were committed first. The tests are `tests/galerkin/test_acoustics3d_pml.py`.
+
+- Case (a): a tube x ∈ [0, 1] m with an end layer to 1.25 m (d = 0.25 m) and
+  σ_max = 3c ln(100)/(2d), so the continuous reflection is |R_c| = 1e-2. v0 on `x0`, other faces
+  rigid; meshes `box_mesh(1.25, 0.1, 0.1, 25m, 2m, 2m)`.
+- Case (c): the same tube with layers on x1, y1 and z1 (d = 0.05 m on the sides), so edges and a
+  corner overlap; the velocity face `x0` crosses the side layers. Reference: the plane field in the
+  stretched coordinate X(x), independent of y and z in every layer.
+- |R_h| comes from a three-parameter fit (A, B and the discrete wavenumber k_h, golden section over
+  [0.95k, 1.05k]) of the nodal pressure on x ∈ [0.2, 0.8]; e = (|R_h| − |R_c|)/|R_c| is signed.
+
+| Criterion | Threshold | Result |
+|---|---|---|
+| (a) end layer, 343 and 686 Hz, P1 m = 2, 4, 8, P2 m = 1, 2, 4 | finest \|e\| ≤ 0.1; last-pair order P1 2 ± 0.3, P2 ≥ 3.0; no sign change in the judged pair | met: orders P1 1.99 (343 Hz), 2.08 (686 Hz); P2 3.99, 3.97. Finest e: P1 −0.0155, +0.0042; P2 −3.9e-5, −4.4e-5 |
+| (c) box layer with edges and corner, 343 Hz, nodal L2 against the stretched plane field | last-pair order P1 2 ± 0.3, P2 ≥ 2.7 | met: P1 2.22 (finest 3.3e-3), P2 3.34 (finest 1.6e-5) |
+| (d) without `pml`: tube pressures (P1, P2) and the mode solver's matrices, SHA-256 | equal to the base commit's on Linux x86_64, CPython 3.12, one thread | met |
+| injections: σ negated, σ = 0, mass-only and stiffness-only stretching (P1 m = 2, 343 Hz) | each breaks (a-i) | caught |
+| injection: the velocity face's tangential stretching dropped ((c) P1) | (c) fails | caught: order 0.011 |
+| independent check: an independent scikit-fem implementation, blind (written from the registration only, its values sealed before ours were seen), case (a) P1 343 Hz m = 4 on the same mesh and layer rule | B/A at k and nodal pressure (relative to the largest) 1e-10; k_h, B/A at k_h and \|R_h\| max(1e-10, 10 × both rounding floors) = 1e-10, 2.71e-9, 2.66e-9 | met: B/A at k 5.2e-12, k_h 1.1e-14, B/A at k_h 4.9e-12, \|R_h\| 2.5e-12, nodal pressure 7.6e-13 |
+
+Reported, not judged: the signed e per level of (a) P1 343 Hz is −0.238, −0.0615, −0.0155 and at
+686 Hz +0.0837, +0.0177, +0.0042 (the sign differs between the frequencies, not within a judged
+pair); (k_h − k)/k falls from −1.0e-3 to −6.4e-5 (P1, 343 Hz). At P2 m = 2 the degree-9 layer rule
+changes e by about 1e-3 of itself (343 Hz: −6.238e-4 against −6.245e-4), so the degree-5 rule is not
+the limit.
+
 ## Limits
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
