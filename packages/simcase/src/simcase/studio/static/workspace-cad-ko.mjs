@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Presentation strings for the model library and the 3D CAD workspace.
 import {koreanLabel} from './workspace-cad-history.mjs';
+import {CAD_UNITS} from './workspace-cad-schema.mjs';
 const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
   'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
@@ -435,6 +436,18 @@ export function cadPathSubject(doc, path) {
     if (v6[1] === 'interfaces') return entry?.bodies ? {en: `the interface of ${entry.bodies.join(' and ')}`, ko: `${entry.bodies.join('·')} 경계면`} : {en: `interface ${n}`, ko: `경계면 ${n}`};
     return entry?.id ? {en: `condition ${entry.id}`, ko: `조건 ${entry.id}`} : {en: `condition ${n}`, ko: `조건 ${n}`};
   }
+  const file = /^\/files\/(\d+)/.exec(path ?? '');
+  if (file) {
+    const entry = doc?.files?.[Number(file[1])];
+    return entry?.id ? {en: `file ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, ko: `파일 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`}
+      : {en: `file ${Number(file[1]) + 1}`, ko: `파일 ${Number(file[1]) + 1}`};
+  }
+  // version 7: an edge entry of a fillet or a chamfer
+  const edge = /^\/commands\/(\d+)\/edges\/(\d+)/.exec(path ?? '');
+  if (edge) {
+    const c = doc?.commands?.[Number(edge[1])], e = c?.edges?.[Number(edge[2])];
+    if (c?.id && e?.id) return {en: `edge ${e.id} of ${c.id}`, ko: `${c.id}의 모서리 ${e.id}`};
+  }
   const m = /^\/(commands|workplanes)\/(\d+)/.exec(path ?? '');
   if (!m) return null;
   const item = doc?.[m[1]]?.[Number(m[2])];
@@ -539,6 +552,31 @@ const HOLE_REASONS = {
   any: ['the hole sketch must hold points only and every hole must meet the body', '구멍 스케치는 점만 담아야 하고 모든 구멍이 바디와 만나야 합니다'],
 };
 const KEPT = ['The last valid model is kept.', '마지막으로 유효한 모델을 유지합니다.'];
+const mib = b => `${Number((b / 1048576).toPrecision(3))} MiB`;
+// CAD_IMPORT reasons (cad_document_v7.md sections 3 and 4); params.message stays in the details view
+const IMPORT_REASONS = {
+  encoding: () => ['it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP files are. Studio does not convert files',
+    'STEP 파일처럼 제어 문자가 CR, LF, TAB뿐인 UTF-8 텍스트가 아닙니다. Studio는 파일을 변환하지 않습니다'],
+  size: p => [`the files of a model hold at most ${mib(p.limit ?? 10485760)} together, and this one would make ${mib(p.bytes ?? 0)}`,
+    `모델의 파일은 모두 합쳐 ${mib(p.limit ?? 10485760)}까지인데, 이 파일을 더하면 ${mib(p.bytes ?? 0)}가 됩니다`],
+  hash: p => [`the text of ${p.field === 'bytes' ? 'a file does not have its recorded length' : 'a file does not match its recorded SHA-256'}, so it was edited outside Studio. Open the original file again`,
+    `${p.field === 'bytes' ? '파일 텍스트의 길이가 기록과 다릅니다' : '파일 텍스트가 기록된 SHA-256과 맞지 않습니다'}. Studio 밖에서 고쳐진 것이므로 원래 파일을 다시 여세요`],
+  read: () => ['the STEP reader cannot read the file (its syntax, a construct this version does not support, or a limit of the reader)',
+    'STEP 읽기가 이 파일을 읽지 못합니다(문법, 이 버전이 지원하지 않는 구성, 읽기 한도)'],
+  empty: () => ['the file holds no solid', '파일에 솔리드가 없습니다'],
+  item: p => [`the file has no solid ${p.item ?? ''} at that placement`.replace(/ {2,}/g, ' '), `파일의 그 배치에 솔리드 ${p.item ?? ''}이(가) 없습니다`.replace(/ {2,}/g, ' ')],
+  open: p => [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
+    `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`],
+  invalid: p => [`the solid fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}, and repair does not make it valid`,
+    `솔리드가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못하고, 복구로도 유효해지지 않습니다`],
+};
+// CAD_EDGE reasons (section 6)
+const EDGE_REASONS = {
+  none: () => ['its two faces share no edge. Pick an edge in the view', '두 면이 모서리를 공유하지 않습니다. 보기에서 모서리를 고르세요'],
+  several: p => [`its two faces meet along ${p.count ?? 'several'} separate chains of edges, which this version cannot name`,
+    `두 면이 서로 떨어진 모서리 사슬 ${p.count ?? '여러'}개에서 만나며, 이 버전은 이런 모서리를 이름할 수 없습니다`],
+  body: () => ['it is not on the body of the feature', '형상의 바디 위에 있지 않습니다'],
+};
 
 /**
  * The message of a refusal {code, params, path} of the CAD worker, the document reader or a Studio
@@ -563,6 +601,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         const face = plane?.on_face ?? p.face ?? '';
         return pair(`This edit leaves workplane ${plane?.id ?? ''} without its face ${face}. Move ${users.length ? 'sketch ' + list(users) : 'its sketches'} to another plane first.`.replace(/ {2,}/g, ' '),
           `이 편집을 하면 작업 평면 ${plane?.id ?? ''}이(가) 놓인 면 ${face}이(가) 사라집니다. 먼저 ${users.length ? '스케치 ' + list(users) + '을(를)' : '이 평면의 스케치를'} 다른 평면으로 옮기세요.`.replace(/ {2,}/g, ' '));
+      }
+      const ef = /^\/commands\/(\d+)\/edges\/(\d+)\/faces\/(\d+)$/.exec(path ?? '');
+      if (ef) {
+        const c = doc?.commands?.[Number(ef[1])], e = c?.edges?.[Number(ef[2])], f = e?.faces?.[Number(ef[3])] ?? p.face ?? '';
+        return pair(`Edge ${e?.id ?? ''} of ${c?.id ?? 'the feature'} names face ${f}, which the model before ${c?.id ?? 'it'} no longer has. Pick the edge again, or delete it from ${c?.id ?? 'the feature'}.`.replace(/ {2,}/g, ' '),
+          `${c?.id ?? '형상'}의 모서리 ${e?.id ?? ''}이(가) 가리키는 면 ${f}이(가) ${c?.id ?? '이 형상'} 앞의 모델에 더 이상 없습니다. 모서리를 다시 고르거나 ${c?.id ?? '형상'}에서 빼세요.`.replace(/ {2,}/g, ' '));
       }
       const face = p.face ? ` ${p.face}` : '';
       return pair(`Face${face} has no unique name (it was split or merged by a later feature), so it cannot be used here${where[0]}.`,
@@ -608,8 +652,46 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     }
     case 'CAD_EXTRUDE':
       return pair(`The extrusion cannot be built${where[0]}.`, `돌출 형상을 만들 수 없습니다${where[1]}.`);
+    case 'CAD_IMPORT': {
+      const [en, ko] = IMPORT_REASONS[p.reason]?.(p, doc) ?? [`the reason is ${p.reason ?? 'unknown'}`, `이유: ${p.reason ?? '알 수 없음'}`];
+      // a file that cannot be added changes nothing; an import that cannot be made keeps the last model
+      const adding = ['encoding', 'size'].includes(p.reason);
+      return pair(`${adding ? 'This STEP file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
+        `${adding ? '이 STEP 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
+    }
+    case 'CAD_EDGE': {
+      const [en, ko] = EDGE_REASONS[p.reason]?.(p) ?? [String(p.reason ?? 'unknown reason'), String(p.reason ?? '알 수 없는 이유')];
+      return pair(`${at ? capital(at.en) : 'This edge'} cannot be used: ${en}.`, `${at ? at.ko : '이 모서리'}을(를) 쓸 수 없습니다: ${ko}.`);
+    }
+    case 'CAD_FILLET':
+    case 'CAD_CHAMFER':
+    case 'CAD_FACE_EDIT': {
+      const what = {CAD_FILLET: ['round', '필렛'], CAD_CHAMFER: ['bevel', '모따기'], CAD_FACE_EDIT: ['face edit', '면 편집']}[code];
+      const subject = at ? [capital(at.en), at.ko] : [`The ${what[0]}`, what[1]];
+      if (p.reason === 'too_large') {
+        const unit = doc?.unit ?? 'mm', k = CAD_UNITS[unit] ?? 1;
+        const max = Number.isFinite(p.max_mm) && p.max_mm > 0 ? `${Number((p.max_mm / k).toPrecision(3))} ${unit}` : null;
+        return pair(`${subject[0]} does not fit: the radius is too large for the faces around an edge. ${max ? `Use a radius of at most ${max}.` : 'Use a smaller radius.'}`,
+          `${subject[1]}이(가) 들어가지 않습니다: 모서리 둘레 면에 비해 반지름이 너무 큽니다. ${max ? `반지름을 ${max} 이하로 하세요.` : '반지름을 줄이세요.'}`);
+      }
+      if (p.reason === 'empty' || p.reason === 'disconnected')
+        return pair(`${subject[0]} would leave ${p.reason === 'empty' ? 'no solid' : 'the body in separate pieces'}. Change its size or its ${code === 'CAD_FACE_EDIT' ? 'faces' : 'edges'}.`,
+          `${subject[1]}을(를) 하면 ${p.reason === 'empty' ? '입체가 남지 않습니다' : '바디가 여러 조각으로 나뉩니다'}. 크기나 ${code === 'CAD_FACE_EDIT' ? '면' : '모서리'}을(를) 바꾸세요.`);
+      // kernel: the kernel's message is for the log and the details view, not this sentence
+      const hint = code === 'CAD_FACE_EDIT'
+        ? ['the faces cannot be moved or removed there (an offset may leave no room inside the body, or the neighbouring faces cannot close the gap). Try a smaller distance or other faces',
+          '그 자리에서 면을 옮기거나 지울 수 없습니다(오프셋이 바디 안에 공간을 남기지 않거나, 이웃 면이 틈을 메우지 못함). 거리를 줄이거나 다른 면을 고르세요']
+        : ['the CAD kernel cannot build it on these edges. Try another size, or fewer edges at a time',
+          'CAD 커널이 이 모서리에서 만들지 못합니다. 크기를 바꾸거나 모서리를 나눠서 해 보세요'];
+      return pair(`${subject[0]} is refused: ${hint[0]}.`, `${subject[1]}을(를) 할 수 없습니다: ${hint[1]}.`);
+    }
+    case 'CAD_EXPORT':
+      return pair(`The model cannot be exported to STEP: the STEP writer cannot write ${p.body ?? 'a body'}. The model is unchanged.`,
+        `모델을 STEP으로 내보낼 수 없습니다: STEP 작성기가 ${p.body ?? '바디'}을(를) 쓰지 못합니다. 모델은 바뀌지 않았습니다.`, false);
     case 'CAD_WORKER':
       if (p.reason === 'history') return pair(`The feature is refused${where[0]}: ${REASONS.history[0]}.`, `형상을 만들 수 없습니다${where[1]}: ${REASONS.history[1]}.`);
+      if (p.reason === 'timeout') return pair('The CAD worker did not answer in time, so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
+        'CAD 작업기가 제때 답하지 않아 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
     case 'CAD_MESH_UNSUPPORTED': {
       if (V6_MESH_REASONS[p.reason]) {
