@@ -287,13 +287,18 @@ New codes, at `/commands/<i>` with `params.reason`:
 
 | Code | Reason | When |
 |---|---|---|
-| `CAD_SHELL` | `too_thick` | the wall does not fit the body: `thickness` is at least half of the body's smallest inner width the kernel reports, or the inner offset collapses; `params.max_mm` as for a fillet's `too_large`, or `null` |
-| `CAD_SHELL` | `kernel` | the kernel refuses the shell (such as a gap in the offset's loops where two cylinders cross under an open face) |
+| `CAD_SHELL` | `too_thick` | the wall does not fit the body: `thickness` is at least half of the body's smallest inner width the kernel reports, or the inner offset collapses; `params.max_mm`, when given, is a thickness the kernel built (it is not promised to be the largest), else `null` |
+| `CAD_SHELL` | `kernel` | the kernel refuses the shell (such as a gap in the offset's loops where two cylinders cross under an open face); `params.faces`, the references of the faces involved, when the kernel names them, else omitted |
+| `CAD_SHELL` | `body` | a face of `open` lies on another body; `params.face` |
 | `CAD_PATTERN` | `feature`, `limit` | section 4 |
-| `CAD_PATTERN` | `kernel` | the kernel refuses a copy; `params.copy` is its `k` |
-| `CAD_DRAFT` | `neutral` | a face of `faces` is parallel to the neutral plane or does not cross it |
-| `CAD_DRAFT` | `kernel` | the kernel refuses the draft |
-| all three | `empty`, `disconnected` | the result is empty or falls into pieces |
+| `CAD_PATTERN` | `kernel` | the kernel refuses a copy; `params` `{"copy", "feature"}`, the copy's `k` and the feature ID |
+| `CAD_DRAFT` | `neutral` | a face of `faces` is parallel to the neutral plane or does not cross it; `params.face` |
+| `CAD_DRAFT` | `kernel` | the kernel refuses the draft; `params.face` when the kernel names one, else omitted |
+| `CAD_DRAFT` | `body` | a face of `faces` lies on another body; `params.face` |
+| all three | `empty`, `disconnected` | the result is empty or falls into pieces; for a pattern, `params` `{"copy", "feature"}` of the first application that does |
+
+A face of a copy, an inner wall or a drafted face named as a workplane's `on_face` or a direction's
+`face` is the version 5 code `CAD_PLANE_FACE` (section 3).
 
 A `kernel` refusal carries `params.message`, the kernel's English text; Studio words every refusal from
 its code and its other `params`.
