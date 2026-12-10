@@ -15981,7 +15981,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[T1]",
    "title": "Two cones that share a narrow neck mesh on the cone lattice",
    "start": "b8_hourglass",
    "steps": [
@@ -16027,7 +16028,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[T2]",
    "title": "Two unequal cones at a neck mesh on the cone lattice",
    "start": "b8_hourglass_uneven",
    "steps": [
