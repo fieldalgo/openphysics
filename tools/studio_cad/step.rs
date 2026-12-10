@@ -88,6 +88,10 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", imp.bodies.len());
         return Err(refused("read", message.clone(), json!({"message": message})));
     }
+    // The slot of each solid, for the replays that import one of them (section 4's cache).
+    if let Some(dir) = cache() {
+        keep_slots(&dir, &sha256_hex(text.as_bytes()), &imp);
+    }
     let places = placements(&imp);
     let solids: Vec<Value> = imp
         .bodies
@@ -146,4 +150,211 @@ pub fn export(name: &str, bodies: &[(&str, &kernel::Body, Vec<Option<String>>)])
     let text = written.text;
     Ok(json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
               "sha256": sha256_hex(text.as_bytes()), "bytes": text.len(), "text": text}))
+}
+
+// ---- The import step (section 4) -------------------------------------------------------------
+
+/// The cache directory of imported bodies, which the server chooses (section 4); none: no cache.
+const CACHE_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE";
+
+/// The kernel's import store in the cache directory: entries keyed by the kernel (the SHA-256 of
+/// the text, the selection, the heal preference, check mode and rigor) under this worker's
+/// identity, so another kernel or protocol finds nothing. A failed write is a read next time.
+struct DirStore {
+    dir: std::path::PathBuf,
+    identity: String,
+}
+impl kernel::ImportStore for DirStore {
+    fn identity(&self) -> &str {
+        &self.identity
+    }
+    fn read(&self, key: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.dir.join(key)).ok()
+    }
+    fn write(&self, key: &str, bytes: &[u8]) {
+        // Written whole or not at all: another worker may read the entry meanwhile.
+        let tmp = self.dir.join(format!("{key}.{}.tmp", std::process::id()));
+        if std::fs::write(&tmp, bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, self.dir.join(key));
+        }
+    }
+}
+
+/// The cache directory, with the kernel's store installed in it; `None` without one.
+fn cache() -> Option<std::path::PathBuf> {
+    let dir = std::path::PathBuf::from(std::env::var_os(CACHE_ENV)?);
+    if !dir.is_dir() {
+        return None;
+    }
+    let identity = format!("openphysics-cad-worker {} protocol {PROTOCOL}", env!("SOLIDCRAFT_REVISION"));
+    kernel::set_import_store(Some(std::sync::Arc::new(DirStore { dir: dir.clone(), identity })));
+    Some(dir)
+}
+
+/// The reader's body slot of each solid, in its walk order: every solid of every product, read or
+/// not (a solid the reader could not read keeps its slot), depth first through the product tree.
+/// `(item, occurrence, slot)` for the solids read.
+fn slots(imp: &kernel::StepImport) -> Vec<(u64, Vec<usize>, usize)> {
+    fn walk(nodes: &[kernel::StepNode], path: &mut Vec<usize>, next: &mut usize, out: &mut Vec<(usize, Vec<usize>, usize)>) {
+        for (i, node) in nodes.iter().enumerate() {
+            path.push(i);
+            let total = node.bodies.len() + node.left_out.len();
+            let mut bodies = node.bodies.iter();
+            for at in 0..total {
+                if node.left_out.iter().any(|l| l.at == at) {
+                    *next += 1;
+                } else if let Some(&b) = bodies.next() {
+                    out.push((b, path.clone(), *next));
+                    *next += 1;
+                }
+            }
+            walk(&node.children, path, next, out);
+            path.pop();
+        }
+    }
+    let mut found = Vec::new();
+    walk(&imp.tree, &mut Vec::new(), &mut 0, &mut found);
+    let places = placements(imp);
+    found
+        .into_iter()
+        .filter_map(|(b, _, slot)| imp.bodies.get(b).map(|body| (body.source_item, places[b].0.clone(), slot)))
+        .collect()
+}
+
+/// The slot index's file name: the text's SHA-256 under this worker's kernel and protocol, so an
+/// index another reader wrote is never used (two placements of one part share an item, so a stale
+/// slot would not be caught by the item alone).
+fn slots_name(sha: &str) -> String {
+    format!("{sha}.{}.p{PROTOCOL}.slots.json", &env!("SOLIDCRAFT_REVISION")[..12])
+}
+
+/// Keep the slot index of a whole read in the cache, beside the kernel's entries.
+fn keep_slots(dir: &std::path::Path, sha: &str, imp: &kernel::StepImport) {
+    let rows: Vec<Value> = slots(imp).into_iter().map(|(item, occurrence, slot)| json!([item, occurrence, slot])).collect();
+    let path = dir.join(slots_name(sha));
+    let tmp = dir.join(format!("{sha}.slots.{}.tmp", std::process::id()));
+    if std::fs::write(&tmp, Value::from(rows).to_string()).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+/// The slot of `(item, occurrence)` from the cache's slot index, if it holds the file.
+fn cached_slot(dir: &std::path::Path, sha: &str, item: u64, occurrence: &[usize]) -> Option<usize> {
+    let rows: Value = serde_json::from_slice(&std::fs::read(dir.join(slots_name(sha))).ok()?).ok()?;
+    rows.as_array()?.iter().find_map(|row| {
+        let same = row.get(0)?.as_u64()? == item
+            && row.get(1)?.as_array()?.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>()?
+                == occurrence.iter().map(|&p| p as u64).collect::<Vec<u64>>();
+        if same { row.get(2)?.as_u64().map(|s| s as usize) } else { None }
+    })
+}
+
+/// A body of an import once the reader's check of its parts has ended, with the part it healed
+/// in place of the part as read: the same body whether the read was fresh or came from the cache.
+fn settled(imp: &kernel::StepImport, index: usize) -> (kernel::Body, Vec<u64>) {
+    let read = &imp.bodies[index];
+    match imp.report.checks.wait_heals().and_then(|heals| heals.body(index).map(|h| (h.body.clone(), h.face_origin.clone()))) {
+        Some(healed) => healed,
+        None => (read.body.clone(), read.face_origin.clone()),
+    }
+}
+
+/// One imported solid: the placed body, the STEP face of each of its faces, and what repair did.
+#[allow(dead_code)] // the import command of the replay uses it once the version 7 commands are read
+pub struct Imported {
+    pub body: kernel::Body,
+    pub face_origin: Vec<u64>,
+    pub repaired: Value,
+}
+
+/// The solid `item` at `occurrence` of `text` (section 4): read alone when the cache's slot index
+/// knows its slot (checked against the item and the product names), else from a whole read; then
+/// closed, valid, or repaired once with the fixed options. Refusals are `CAD_IMPORT` with the
+/// section 4 reasons, without a path (the caller adds `/commands/<i>`).
+#[allow(dead_code)]
+pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, Error> {
+    pin_reader();
+    let sha = sha256_hex(text.as_bytes());
+    let dir = cache();
+    let read_error = |e: kernel::KernelError| {
+        let message = e.to_string();
+        if message.contains("STEP import: no bodies") {
+            refused("empty", "The STEP file has no solid", json!({}))
+        } else {
+            refused("read", message.clone(), json!({"message": message}))
+        }
+    };
+    let mut chosen: Option<(std::sync::Arc<kernel::StepImport>, usize)> = None;
+    if let Some(slot) = dir.as_deref().and_then(|d| cached_slot(d, &sha, item, occurrence)) {
+        if let Ok(one) = kernel::step_import_selection_shared(text, Some(slot)) {
+            let names = placements(&one).into_iter().next().map(|(_, names)| names);
+            if one.bodies.len() == 1 && one.bodies[0].source_item == item && names.is_some() {
+                chosen = Some((one, 0));
+            }
+        }
+    }
+    let (imp, index) = match chosen {
+        Some(found) => found,
+        None => {
+            let whole = kernel::step_import_selection_shared(text, None).map_err(read_error)?;
+            if whole.bodies.is_empty() {
+                return Err(refused("empty", "The STEP file has no solid", json!({})));
+            }
+            if let Some(d) = dir.as_deref() {
+                keep_slots(d, &sha, &whole);
+            }
+            let index = placements(&whole)
+                .iter()
+                .zip(&whole.bodies)
+                .position(|((path, _), b)| b.source_item == item && path.as_slice() == occurrence)
+                .ok_or_else(|| refused("item", "No solid of the STEP file has this item and occurrence", json!({"item": item, "occurrence": occurrence})))?;
+            (whole, index)
+        }
+    };
+    let read = &imp.bodies[index];
+    let (body, face_origin) = settled(&imp, index);
+    if !read.closed {
+        let message = read.refused.clone().unwrap_or_else(|| "The solid read is not closed".into());
+        return Err(refused("open", message.clone(), json!({"faces": body.face_count(), "file_faces": read.file_faces, "message": message})));
+    }
+    let checks = |b: &kernel::Body| -> (Vec<&'static str>, String) {
+        let v = kernel::validity(b);
+        let mut names = Vec::new();
+        let mut message = Vec::new();
+        if let Err(e) = &v.record {
+            names.push(if e.starts_with("geometry") { "geometry" } else { "structure" });
+            message.push(e.clone());
+        }
+        if let Some(kernel::SmlibCheck::Invalid(e)) = &v.smlib {
+            names.push("smlib");
+            message.push(e.clone());
+        }
+        (names, message.join("; "))
+    };
+    let (failed, message) = checks(&body);
+    if failed.is_empty() {
+        return Ok(Imported { body, face_origin, repaired: Value::Null });
+    }
+    // Repair once with the fixed options (section 4); a valid result is accepted.
+    let options = kernel::RepairOptions { gap: 1e-3, patch_holes: false, heal_first: true };
+    let invalid = |failed: Vec<&str>, message: String| refused("invalid", message.clone(), json!({"checks": failed, "message": message}));
+    let (repaired_body, report) = kernel::repair(&body, &options).map_err(|_| invalid(failed.clone(), message.clone()))?;
+    let (still, after) = checks(&repaired_body);
+    if !still.is_empty() {
+        return Err(invalid(still, after));
+    }
+    // Repair keeps the faces of the body it repairs, in order, unless it rebuilt them; the STEP
+    // face of each face follows when the count is kept.
+    if repaired_body.face_count() != face_origin.len() {
+        return Err(invalid(failed, "Repair changed the faces of the solid, so its face references would not hold".into()));
+    }
+    let repaired = json!({
+        "rebuilt": report.rebuilt.len(), "refused": report.refused.len(), "sewn": report.sewn.len(),
+        "healed": report.healed.is_some(),
+        "moved_vertices": report.gap_repaired.as_ref().map_or(0, |g| g.moved_vertices),
+        "grown_vertices": report.gap_repaired.as_ref().map_or(0, |g| g.grown_vertices),
+        "grown_edges": report.gap_repaired.as_ref().map_or(0, |g| g.grown_edges),
+        "largest_gap_mm": report.gap_repaired.as_ref().map(|g| g.largest_gap),
+    });
+    Ok(Imported { body: repaired_body, face_origin, repaired })
 }
