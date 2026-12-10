@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The STEP routes with the pinned protocol 6 worker (cad_document_v7.md sections 4, 9 and 10).
+"""The STEP routes with the pinned protocol 7 worker (cad_document_v7.md sections 4, 9 and 10).
 
 The corpus ring (r 10-15 mm, 2 mm tall) is exported through the export route and listed back
 through the list route; its measures are compared with the ring's exact volume and area, which do

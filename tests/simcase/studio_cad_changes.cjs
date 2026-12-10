@@ -127,7 +127,7 @@ function face(reply,reference,centroid,area){
 test('protocol 3 derives each reference from the one source its face alone carries',{skip:!worker},async()=>{
  const {rectangleDocument}=await load();
  const reply=replay(rectangleDocument());
- assert.equal(reply.ok,true);assert.equal(reply.protocol,6);
+ assert.equal(reply.ok,true);assert.equal(reply.protocol,7);
  assert.deepEqual(reply.unresolved_sources,[]);
  assert.deepEqual(Object.fromEntries(reply.bodies[0].face_table.map(f=>[f.reference,f.sources])),{
   [P+'start']:['extrude1/cap/start'],[P+'end']:['extrude1/cap/end'],
@@ -220,7 +220,7 @@ test('kernel and reference errors carry stable codes',{skip:!worker},async()=>{
   [[300,[],[{face:P+'side/bottom',reason:'split',candidates:[P+'side/part1',P+'side/part2']}]]]);
  assert.deepEqual(replay(pending,['--plc']).code,'CAD_UNRESOLVED');
  const mesh=replay(base,['--plc']);
- assert.equal(mesh.protocol,6);assert.deepEqual(mesh.unresolved_sources,[]);
+ assert.equal(mesh.protocol,7);assert.deepEqual(mesh.unresolved_sources,[]);
  assert.deepEqual(mesh.plc.tags,mesh.bodies[0].face_table.map(f=>f.reference));
 });
 
