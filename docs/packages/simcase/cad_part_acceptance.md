@@ -22,7 +22,7 @@ aligned with it the same day in a commit of its own, which also added the cases 
 added. Expected values are not weakened later.
 
 The corpus is [`tests/simcase/cad_part_cases.json`](../../../tests/simcase/cad_part_cases.json). It
-has 58 cases, all **registered** until a stage 5 track wires them to a runner.
+has 59 cases, all **registered** until a stage 5 track wires them to a runner.
 [`test_cad_part_corpus.py`](../../../tests/simcase/test_cad_part_corpus.py) (pytest) checks the corpus
 itself: every measure expression against the closed forms of
 [`cad_part_oracle.py`](../../../tests/simcase/cad_part_oracle.py) (and the hole fillet against direct
@@ -166,3 +166,4 @@ of the contract, the cost bounds, and both pages. It runs no Studio, worker, mes
 | V3 | registered | Adding the same file twice keeps one entry | Adding a file whose SHA-256 equals an existing entry's reuses that entry: still one file. |
 | V4 | registered | A heat result of an imported model recomputes without the STEP file | H1's run saves a cad-steady-heat-v3 record whose embedded version 7 document holds the file's text (same SHA-256), and recomputing from the record alone gives the same values. |
 | J10 | registered | A model without bodies is not exported | A version 7 document with no commands: --step-export refuses with CAD_EXPORT empty, and the document is unchanged. |
+| K2 | registered | No mesh of the stage 4 and 5 cases collapses below a fixed sliver ratio | Every meshed run of the stage 4 and stage 5 corpora keeps its smallest V / h_loc^3 at or above 1e-6. A regression guard, not an accuracy criterion (the cases' own rates, temperatures and orders judge accuracy): registered on 2026-12-10 after the worker track's lattice build gave 5.4e-5 (plate_hole, h = 2 mm), 1.9e-5 (sector_on_cap, h = 2) and 7.0e-6 (cylinder on a plate, h = 1), where version 6 gave 9.7e-4, 5.9e-4 and 9.9e-5; so the bound, about a seventh of the worst value seen, was chosen knowing them, and it catches a further collapse toward the 1e-12 refusal. For scale, an independent Gmsh mesh (default 3D Delaunay with its optimisation, -clmax h) of the plate with a hole at h = 2 and 1 mm, the ring at 1 and 0.5 mm and a cylinder on a plate at 1 mm has its smallest ratio between 0.050 and 0.070. |

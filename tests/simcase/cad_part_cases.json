@@ -7621,6 +7621,30 @@
     "export",
     "refusal"
    ]
+  },
+  {
+   "id": "K2",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "No mesh of the stage 4 and 5 cases collapses below a fixed sliver ratio",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "runner",
+     "runner": "every wired mesh, heat and converge step of tests/simcase/cad_analysis_cases.json and of this corpus",
+     "expect": {
+      "min_ratio_min": 1e-06,
+      "ratio": "the smallest V / h_loc^3 of each run, as the runners log it (stage 4 section 8)"
+     }
+    }
+   ],
+   "expect_text": "Every meshed run of the stage 4 and stage 5 corpora keeps its smallest V / h_loc^3 at or above 1e-6. A regression guard, not an accuracy criterion (the cases' own rates, temperatures and orders judge accuracy): registered on 2026-12-10 after the worker track's lattice build gave 5.4e-5 (plate_hole, h = 2 mm), 1.9e-5 (sector_on_cap, h = 2) and 7.0e-6 (cylinder on a plate, h = 1), where version 6 gave 9.7e-4, 5.9e-4 and 9.9e-5; so the bound, about a seventh of the worst value seen, was chosen knowing them, and it catches a further collapse toward the 1e-12 refusal. For scale, an independent Gmsh mesh (default 3D Delaunay with its optimisation, -clmax h) of the plate with a hole at h = 2 and 1 mm, the ring at 1 and 0.5 mm and a cylinder on a plate at 1 mm has its smallest ratio between 0.050 and 0.070.",
+   "needs": [
+    "mesh",
+    "cost"
+   ]
   }
  ]
 }
