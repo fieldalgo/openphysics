@@ -13,8 +13,9 @@ test.before(async()=>{E=await import(base+'workspace-cad-edges.mjs');});
 const faces=[{id:0,names:['body3/import2/face/31']},{id:1,names:['body3/import2/face/58']},
  {id:2,names:['body3/import2/face/102']},{id:3,names:[]}];
 const N=0xFFFFFFFF;
-// edges: 0 top|side (two segments), 1 top|hole rim, 2 the hole's seam, 3 side|unnamed, 4 a one-face edge
-const arrays={edgeFaces:Uint32Array.from([0,1, 0,2, 2,2, 1,3, 0,N]),edgeFirst:Uint32Array.from([0,2,3,4,5]),segments:6};
+// edges: 0 top|side (two segments), 1 top|hole rim, 2 the hole's seam given as the same face twice,
+// 3 side|unnamed, 4 the seam as the worker gives it: [wall, 2^32 - 1]
+const arrays={edgeFaces:Uint32Array.from([0,1, 0,2, 2,2, 1,3, 2,N]),edgeFirst:Uint32Array.from([0,2,3,4,5]),segments:6};
 // segment end points: edge 0 runs along x at y = 0 (two pieces), edge 1 at y = 10, the others far away
 const positions=Float32Array.from([0,0,0, 5,0,0,  5,0,0, 10,0,0,  0,10,0, 10,10,0,  50,50,0, 50,60,0,  80,0,0, 90,0,0,  0,90,0, 10,90,0]);
 const project=(x,y)=>[x,y];
@@ -23,9 +24,9 @@ test('each drawn edge keeps both faces, its references and its segments',()=>{
  const edges=E.displayEdges(arrays,faces);
  assert.equal(edges.length,5);
  assert.deepEqual(edges[0],{index:0,faces:[0,1],references:['body3/import2/face/31','body3/import2/face/58'],first:0,end:2,pickable:true,reason:null,unnamed:null});
- assert.deepEqual(edges.map(e=>[e.reason,e.pickable]),[[null,true],[null,true],['seam',false],['unnamed',false],['one_face',false]]);
+ assert.deepEqual(edges.map(e=>[e.reason,e.pickable]),[[null,true],[null,true],['seam',false],['unnamed',false],['seam',false]]);
  assert.equal(edges[3].unnamed,3,'names the face without a reference');
- assert.deepEqual([edges[4].faces,edges[5]],[[0,null],undefined]);
+ assert.deepEqual([edges[4].faces,edges[5]],[[2,null],undefined]);
 });
 
 test('Studio says why an edge cannot be picked, in both languages',()=>{
@@ -33,7 +34,7 @@ test('Studio says why an edge cannot be picked, in both languages',()=>{
  assert.equal(E.edgeRefusal(edges[0]),null);
  assert.match(E.edgeRefusal(edges[2]).en,/seam of one closed face/);assert.match(E.edgeRefusal(edges[2]).ko,/이음선/);
  assert.match(E.edgeRefusal(edges[3]).en,/^Face 3 on one side of this edge has no reference/);assert.match(E.edgeRefusal(edges[3]).ko,/면 3에 참조가 없어/);
- assert.match(E.edgeRefusal(edges[4]).en,/only one face/);
+ assert.match(E.edgeRefusal(edges[4]).en,/seam of one closed face/);
 });
 
 test('the nearest edge on screen within the pick distance, over all its segments',()=>{

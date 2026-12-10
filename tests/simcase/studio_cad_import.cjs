@@ -28,18 +28,19 @@ test('the files of a model hold at most 10 MiB together; a file already held add
  I.checkFilesLimit({files:[]},10485760);
 });
 
-const list={schema:'AP242',system:'Writer 3',warnings:['unit assumed mm'],solids:[
- {item:187,occurrence:[0,1],names:['Assembly','Bracket'],name:'Bracket',closed:true,faces:112,volume_mm3:12345.678912,area_mm2:4321.5,
-  bbox_mm:{min:[0,0,0],max:[40,20,10.5]},validation:{volume_mm3:12345,area_mm2:4300}},
- {item:187,occurrence:[0,2],names:['Assembly','Bracket'],name:'Bracket',closed:true,faces:112,volume_mm3:12345.678912,area_mm2:4321.5,bbox_mm:{min:[50,0,0],max:[90,20,10.5]}},
- {item:402,occurrence:[],names:[],name:'Skin',closed:false,faces:8,volume_mm3:null,area_mm2:90,bbox_mm:{min:[0,0,0],max:[1,1,0]}}]};
+// a --step-list reply as worker protocol 6 gives it (B, claude/cad5-worker 1f1ceaf)
+const measure=(min,max,volume,area)=>({volume,area,centroid:[0,0,0],bbox:{min,max},faces:112,edges:300,vertices:190,shells:1,merged:{},measured_by:'smlib'});
+const list={ok:true,protocol:6,kernel_commit:'021f715',schema:'AP242',system:'Writer 3',warnings:['solid 187: the file states a volume 0.4 % from the measured one'],solids:[
+ {item:187,occurrence:[0,1],names:['Assembly','Bracket'],name:'Bracket',closed:true,faces:112,file_faces:112,measure:measure([0,0,0],[40,20,10.5],12345.678912,4321.5),validation:null},
+ {item:187,occurrence:[0,2],names:['Assembly','Bracket'],name:'Bracket',closed:true,faces:112,file_faces:112,measure:measure([50,0,0],[90,20,10.5],12345.678912,4321.5),validation:null},
+ {item:402,occurrence:[],names:[],name:'Skin',closed:false,faces:8,file_faces:9,measure:null,validation:null}]};
 
-test('the solid list: one row per placed solid, measures, validation differences, only closed ones picked',()=>{
+test('the solid list: one row per placed solid, measures in mm, only closed ones picked; warnings in the header',()=>{
  const rows=I.solidRows(list);
- assert.deepEqual(rows.map(r=>[r.key,r.pickable]),[['187@0.1',true],['187@0.2',true],['402@',false]],'one part placed twice is two rows');
- assert.deepEqual(rows[0].size_mm,[40,20,10.5]);assert.equal(rows[0].volume_mm3,12345.7);assert.deepEqual(rows[0].path,['Assembly','Bracket']);
- assert.equal(rows[0].validation.volume_diff,0.0000550);assert.equal(rows[0].validation.area_diff,0.005);
- assert.equal(rows[1].validation,null);
+ assert.deepEqual(rows.map(r=>[r.key,r.pickable,r.measured]),[['187@0.1',true,true],['187@0.2',true,true],['402@',false,false]],'one part placed twice is two rows');
+ assert.deepEqual(rows[0].size_mm,[40,20,10.5]);assert.equal(rows[0].volume_mm3,12345.7);assert.equal(rows[0].area_mm2,4321.5);
+ assert.deepEqual(rows[0].path,['Assembly','Bracket']);assert.deepEqual([rows[2].faces,rows[2].file_faces,rows[2].volume_mm3],[8,9,null]);
+ assert.deepEqual(I.listHeader(list),{schema:'AP242',system:'Writer 3',warnings:['solid 187: the file states a volume 0.4 % from the measured one']});
  assert.deepEqual(I.pickedSelections(rows,new Set(['187@0.2','402@','187@0.1'])),[{item:187,occurrence:[0,1]},{item:187,occurrence:[0,2]}],
   'in the order listed; an open solid is never picked');
 });
@@ -49,5 +50,9 @@ test('a new model is named after the file; an export after the model; repair lin
  assert.equal(I.modelNameOf('.step'),'.step');assert.equal(I.modelNameOf('noext'),'noext');
  assert.equal(I.exportFileName({name:'Bracket: rev A'}),'Bracket_ rev A.step');assert.equal(I.exportFileName({}),'model.step');
  assert.deepEqual(I.repairLines(null),[]);
- assert.deepEqual(I.repairLines({rebuilt:0,sewn:3,healed:['f1','f2'],largest_gap_mm:0.000812}).map(l=>l.en),['Sewn edges: 3','Healed items: 2','Largest gap closed: 0.000812 mm']);
+ // B's example: a vertex 4.3e-4 mm off its edges
+ assert.deepEqual(I.repairLines({rebuilt:0,refused:0,sewn:0,healed:false,moved_vertices:1,grown_vertices:1,grown_edges:0,largest_gap_mm:0.000433}).map(l=>l.en),
+  ['Vertices moved onto their curves: 1','Vertex tolerances grown: 1','Largest gap closed: 0.000433 mm']);
+ assert.deepEqual(I.repairLines({rebuilt:2,refused:0,sewn:5,healed:true,moved_vertices:0,grown_vertices:0,grown_edges:3,largest_gap_mm:null}).map(l=>l.ko),
+  ['허용오차 규모의 결함을 먼저 고침','다시 만든 면: 2','꿰맨 열린 모서리 쌍: 5','허용오차를 늘린 모서리: 3']);
 });

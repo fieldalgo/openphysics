@@ -47,21 +47,25 @@ export function checkFilesLimit(doc,bytes,sha256=null){
 const fmt=(x,digits=6)=>Number.isFinite(x)?Number(x.toPrecision(digits)):null;
 
 /**
- * The rows of the solid list from a --step-list reply, in reader order. Each row: {key, item,
- * occurrence, path (the product names along the occurrence, for display), name, closed, faces,
- * volume_mm3, area_mm2, size_mm (bounding box extents), validation (the file's own properties, when
- * present, with the relative differences from the measures), pickable}. Only closed solids can be
- * picked (an open one would be refused with CAD_IMPORT open).
+ * The rows of the solid list from a --step-list reply (worker protocol 6), in reader order. Each row:
+ * {key, item, occurrence, path (the product names along the occurrence, for display), name, closed,
+ * faces (read), file_faces, volume_mm3, area_mm2, size_mm (exact bounding box extents), measured
+ * (false when the kernel could not measure the solid), pickable}. A solid's `measure` is the kernel's
+ * body measure in mm, as in the model reply. Only closed solids can be picked (an open one would be
+ * refused with CAD_IMPORT open). The file's own validation properties are not listed in 5a: the
+ * reader reports a mismatch with the measures in the reply's warnings, which the list shows.
  */
 export function solidRows(reply){
  return (reply?.solids??[]).map(s=>{
-  const box=s.bbox_mm,size=box?.min&&box?.max?box.max.map((v,i)=>fmt(v-box.min[i])):null;
-  const v=s.validation??null,diff=(own,measured)=>Number.isFinite(own)&&Number.isFinite(measured)&&own!==0?fmt((measured-own)/own,3):null;
+  const m=s.measure??null,box=m?.bbox,size=box?.min&&box?.max?box.max.map((v,i)=>fmt(v-box.min[i])):null;
   return {key:`${s.item}@${(s.occurrence??[]).join('.')}`,item:s.item,occurrence:s.occurrence??[],path:s.names??[],name:s.name??'',
-   closed:!!s.closed,faces:s.faces??null,volume_mm3:fmt(s.volume_mm3),area_mm2:fmt(s.area_mm2),size_mm:size,
-   validation:v?{...v,volume_diff:diff(v.volume_mm3,s.volume_mm3),area_diff:diff(v.area_mm2,s.area_mm2)}:null,pickable:!!s.closed};
+   closed:!!s.closed,faces:s.faces??null,file_faces:s.file_faces??null,volume_mm3:m?fmt(m.volume):null,area_mm2:m?fmt(m.area):null,
+   size_mm:size,measured:!!m,pickable:!!s.closed};
  });
 }
+
+/** The reply's header lines: schema, originating system and the reader's warnings. */
+export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system??null,warnings:[...(reply?.warnings??[])]});
 
 /** The picked rows as import selections, in the order listed (one import each, section 4). */
 export const pickedSelections=(rows,picked)=>rows.filter(r=>r.pickable&&picked.has(r.key)).map(r=>({item:r.item,occurrence:[...r.occurrence]}));
@@ -76,14 +80,16 @@ export function modelNameOf(fileName){
  * systems refuse become underscores. */
 export const exportFileName=doc=>`${String(doc?.name||'model').replace(/[\\/:*?"<>|\u0000-\u001F]/g,'_')}.step`;
 
-/** What repair did to an imported body, from the model reply's import.repaired, as {en, ko} lines;
- * an empty list when nothing was repaired. */
+/** What repair did to an imported body, from the model reply's import.repaired (worker protocol 6),
+ * as {en, ko} lines; an empty list when the body was valid without repair (null). */
 export function repairLines(repaired){
  if(!repaired)return [];
  const r=repaired,out=[];
- const n=(k,en,ko)=>{const c=Array.isArray(r[k])?r[k].length:r[k];if(Number.isFinite(c)&&c>0)out.push({en:`${en}: ${c}`,ko:`${ko}: ${c}`});};
- n('rebuilt','Rebuilt items','다시 만든 항목');n('sewn','Sewn edges','꿰맨 모서리');n('healed','Healed items','고친 항목');
- n('moved','Moved items','옮긴 항목');n('grown','Grown items','늘린 항목');
+ const n=(k,en,ko)=>{if(Number.isFinite(r[k])&&r[k]>0)out.push({en:`${en}: ${r[k]}`,ko:`${ko}: ${r[k]}`});};
+ if(r.healed===true)out.push({en:'Tolerance-scale defects healed first',ko:'허용오차 규모의 결함을 먼저 고침'});
+ n('rebuilt','Faces rebuilt','다시 만든 면');n('sewn','Free-edge pairs sewn','꿰맨 열린 모서리 쌍');
+ n('moved_vertices','Vertices moved onto their curves','곡선 끝으로 옮긴 꼭짓점');n('grown_vertices','Vertex tolerances grown','허용오차를 늘린 꼭짓점');
+ n('grown_edges','Edge tolerances grown','허용오차를 늘린 모서리');
  if(Number.isFinite(r.largest_gap_mm)&&r.largest_gap_mm>0)out.push({en:`Largest gap closed: ${fmt(r.largest_gap_mm,3)} mm`,ko:`메운 가장 큰 틈: ${fmt(r.largest_gap_mm,3)} mm`});
  return out;
 }
