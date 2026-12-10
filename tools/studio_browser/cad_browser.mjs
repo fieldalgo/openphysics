@@ -330,19 +330,22 @@ try {
     const listed = await tab.evaluate(() => [...document.querySelectorAll('#cad-step-solids tr[data-solid]')].map(r => r.cells[6].textContent));
     for (const box of await tab.$$('#cad-step-solids input[type=checkbox]:not([disabled])')) await box.check();
     await tab.click('#cad-step-import');
-    await tab.waitForSelector('#cad-canvas', {timeout: 60000}); await tab.waitForTimeout(2000);
-    const imported = {...await facts(tab), name: await tab.evaluate(() => document.querySelector('#breadcrumb')?.textContent)};
+    // without a worker that builds imports there is no solid: V fails and the checks after it still run
+    const built = await tab.waitForSelector('#cad-canvas', {timeout: 60000}).then(() => true).catch(() => false); await tab.waitForTimeout(2000);
+    const imported = {...await facts(tab), name: await tab.evaluate(() => document.querySelector('#breadcrumb')?.textContent), built};
     // pick an edge: click across the view until one is picked
+    let pair = null, filleted = {measure: '', tree: [], undo: '', messages: ''};
+    if (built) {
     await tab.selectOption('#cad-edge-kind', 'fillet'); await tab.click('#cad-edge-pick');
     const view = await (await tab.$('#cad-canvas')).boundingBox();
-    let pair = null;
     for (let fy = 0.25; fy <= 0.75 && !pair; fy += 0.025) for (let fx = 0.25; fx <= 0.75 && !pair; fx += 0.025) {
       await tab.mouse.click(view.x + view.width * fx, view.y + view.height * fy); await tab.waitForTimeout(20);
       pair = await tab.evaluate(() => document.querySelector('#cad-edge-picked li')?.dataset.pair ?? null);
     }
     await tab.screenshot({path: join(out, 'v-edge.png')});
     await tab.fill('#cad-edge-size', '1'); await tab.click('#cad-edge-add'); await tab.waitForTimeout(5000);
-    const filleted = await facts(tab);
+    filleted = await facts(tab);
+    }
     const removed = volume(imported.measure) - volume(filleted.measure), round = 1 - Math.PI / 4;
     const length = [5, 10, 20].find(L => Math.abs(removed - round * L) < 1e-6);
     await tab.close();
