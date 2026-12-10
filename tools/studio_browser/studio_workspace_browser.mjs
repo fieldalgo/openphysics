@@ -1599,9 +1599,9 @@ async function checkSession(page, base, server, startServer) {
     const apple = await page.eval("/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'')");
     stage('F1 File menu', {...fileMenu, apple});
     const shown = apple ? ['⌘O', '⌘S', '⇧⌘S'] : ['Ctrl+O', 'Ctrl+S', 'Shift+Ctrl+S'];
-    assert.deepEqual(fileMenu, {open: true, expanded: 'true', role: 'menu', label: 'File', items: [['Open…', 'Control+O Meta+O', shown[0]], ['Save', 'Control+S Meta+S', shown[1]], ['Save As…', 'Control+Shift+S Meta+Shift+S', shown[2]], ['Export', null, null], ['Browser copy', null, null]]});
+    assert.deepEqual(fileMenu, {open: true, expanded: 'true', role: 'menu', label: 'File', items: [['Open…', 'Control+O Meta+O', shown[0]], ['Save', 'Control+S Meta+S', shown[1]], ['Save As…', 'Control+Shift+S Meta+Shift+S', shown[2]], ['Import STEP…', null, null], ['Export', null, null], ['Browser copy', null, null]]});
     assert.equal(await axNamed('menu', 'File'), 1);
-    for (const name of ['Open…', 'Save', 'Save As…', 'Export', 'Browser copy']) assert.equal(await axNamed('menuitem', name), 1, 'menuitem ' + name);
+    for (const name of ['Open…', 'Save', 'Save As…', 'Import STEP…', 'Export', 'Browser copy']) assert.equal(await axNamed('menuitem', name), 1, 'menuitem ' + name);
     const focusId = () => page.eval("document.activeElement.id");
     const walk = [];
     walk.push(await focusId()); await press('ArrowDown'); walk.push(await focusId()); await press('End'); walk.push(await focusId()); await press('Home'); walk.push(await focusId());
@@ -1619,7 +1619,7 @@ async function checkSession(page, base, server, startServer) {
     await key('Escape'); walk.push(await focusId());
     stage('F1 keyboard', {walk, exportItems, browserCopy, subClosed, closed, editMenu});
     assert.deepEqual(walk, ['menu-open', 'menu-save', 'menu-browser-copy', 'menu-open', 'menu-browser-copy', 'menu-export', 'save-project', 'menu-export-session', 'menu-export', 'save-draft', 'menu-browser-copy', 'file-menu-button', 'reset', 'edit-menu-button']);
-    assert.deepEqual(exportItems, ['Model file…', 'Model with runs (session file)…']); assert.deepEqual(browserCopy, ['Save browser draft', 'Restore browser draft']);
+    assert.deepEqual(exportItems, ['Model file…', 'Model with runs (session file)…', 'STEP file…']); assert.deepEqual(browserCopy, ['Save browser draft', 'Restore browser draft']);
     assert.equal(subClosed, true, 'Escape closes the submenu only'); assert.equal(closed, true, 'Escape closes the File menu');
     assert.deepEqual(editMenu, [1, 1], 'the Edit menu and Reset design by role and name');
     // the menus fit the page, opened with a submenu, at 1440 × 900 and 390 × 844
