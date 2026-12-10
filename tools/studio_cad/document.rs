@@ -1,14 +1,14 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! CAD document version 6 (docs/packages/simcase/cad_document_v6.md): the input types, the
-//! in-memory upgrade of versions 1-5 and the document checks with a refusal code and a JSON
+//! CAD document version 7 (docs/packages/simcase/cad_document_v7.md): the input types, the
+//! in-memory upgrade of versions 1-6 and the document checks with a refusal code and a JSON
 //! pointer. Mirrors workspace-cad-schema.mjs: both give the same code and pointer for each
 //! document error (tests/simcase/studio_cad_schema.cjs).
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: u64 = 6;
+pub const VERSION: u64 = 7;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -101,6 +101,8 @@ pub struct Document {
     #[allow(dead_code)]
     pub next_id: u64,
     #[allow(dead_code)]
+    pub files: Vec<FileEntry>,
+    #[allow(dead_code)]
     pub workplanes: Vec<Workplane>,
     pub commands: Vec<Command>,
     #[allow(dead_code)]
@@ -110,6 +112,25 @@ pub struct Document {
     #[allow(dead_code)]
     pub interfaces: Vec<Interface>,
     pub conditions: Vec<Condition>,
+}
+/// A STEP file kept in the document (version 7 section 3).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct FileEntry {
+    pub id: String,
+    pub name: String,
+    pub sha256: String,
+    pub bytes: u64,
+    pub text: String,
+}
+/// An edge of a fillet or chamfer, named by the two faces that meet there (version 7 section 6).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Edge {
+    pub id: String,
+    pub faces: [String; 2],
 }
 /// A material (version 6 section 4); physical values in SI units.
 #[derive(Deserialize)]
@@ -240,6 +261,38 @@ pub enum Command {
         body: String,
         operation: BooleanOperation,
         tools: Vec<String>,
+    },
+    /// Version 7 section 4: one solid of a STEP file as a new body.
+    Import {
+        id: String,
+        file: String,
+        body: String,
+        item: u64,
+        occurrence: Vec<u64>,
+    },
+    /// Version 7 section 7: the edits of an existing body.
+    Fillet {
+        id: String,
+        body: String,
+        radius: f64,
+        edges: Vec<Edge>,
+    },
+    Chamfer {
+        id: String,
+        body: String,
+        distance: f64,
+        edges: Vec<Edge>,
+    },
+    OffsetFaces {
+        id: String,
+        body: String,
+        distance: f64,
+        faces: Vec<String>,
+    },
+    DeleteFaces {
+        id: String,
+        body: String,
+        faces: Vec<String>,
     },
 }
 /// How an extrusion or a revolve combines its solid with `body`.
@@ -441,6 +494,12 @@ fn rule_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
 }
 fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
+        ("import", 7) => &["op", "id", "file", "body", "item", "occurrence"],
+        ("fillet", 7) => &["op", "id", "body", "radius", "edges"],
+        ("chamfer", 7) => &["op", "id", "body", "distance", "edges"],
+        ("offset_faces", 7) => &["op", "id", "body", "distance", "faces"],
+        ("delete_faces", 7) => &["op", "id", "body", "faces"],
+        (_, 7) => return op_keys(op, 5),
         ("sketch", 5) => &[
             "op",
             "id",
@@ -474,13 +533,14 @@ fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
 }
 
 /// Keys and types of the commands of one grammar; pointers into the file as written. Version 6
-/// keeps the commands of version 5.
+/// keeps the commands of version 5; version 7 adds the import and the edits of any body.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
+    let ops = if grammar >= 7 { 7 } else { grammar.min(5) };
     let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
         let op = c.get("op").and_then(Value::as_str).unwrap_or("");
-        let keys = op_keys(op, grammar).ok_or_else(|| {
+        let keys = op_keys(op, ops).ok_or_else(|| {
             Error::new(
                 "CAD_SCHEMA",
                 format!("{path}/op"),
@@ -604,6 +664,80 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
             "set_dimension" => {
                 number(&map["value"], &format!("{path}/value"))?;
             }
+            "import" => {
+                text(&map["file"], &format!("{path}/file"))?;
+                if !safe_integer(&map["item"]).is_some_and(|n| n >= 1) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/item"),
+                        "A STEP item is a positive entity number.",
+                    ));
+                }
+                for (k, x) in list(&map["occurrence"], &format!("{path}/occurrence"), 64)?
+                    .iter()
+                    .enumerate()
+                {
+                    if safe_integer(x).is_none() {
+                        return Err(schema(&format!("{path}/occurrence/{k}")));
+                    }
+                }
+            }
+            "fillet" | "chamfer" => {
+                let size = if op == "fillet" { "radius" } else { "distance" };
+                number(&map[size], &format!("{path}/{size}"))?;
+                let edges = list(&map["edges"], &format!("{path}/edges"), 64)?;
+                if edges.is_empty() {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/edges"),
+                        "A fillet or chamfer names at least one edge.",
+                    ));
+                }
+                let mut pairs = HashSet::new();
+                for (j, e) in edges.iter().enumerate() {
+                    let q = format!("{path}/edges/{j}");
+                    let e = object(e, &q, &["id", "faces"], &[])?;
+                    text(&e["id"], &format!("{q}/id"))?;
+                    pair(&e["faces"], &format!("{q}/faces"))?;
+                    let faces = e["faces"].as_array().unwrap();
+                    for (k, f) in faces.iter().enumerate() {
+                        reference(f, &format!("{q}/faces/{k}"))?;
+                    }
+                    if faces[0] == faces[1] {
+                        return Err(Error::new(
+                            "CAD_SCHEMA",
+                            format!("{q}/faces"),
+                            "An edge is named by two different faces.",
+                        ));
+                    }
+                    let mut key = [faces[0].as_str().unwrap(), faces[1].as_str().unwrap()];
+                    key.sort_unstable();
+                    if !pairs.insert(key.join("\n")) {
+                        return Err(Error::new(
+                            "CAD_SCHEMA",
+                            format!("{path}/edges"),
+                            "An edge is named twice.",
+                        ));
+                    }
+                }
+            }
+            "offset_faces" | "delete_faces" => {
+                if op == "offset_faces" {
+                    number(&map["distance"], &format!("{path}/distance"))?;
+                }
+                let faces = list(&map["faces"], &format!("{path}/faces"), 128)?;
+                let mut unique = HashSet::new();
+                for (k, f) in faces.iter().enumerate() {
+                    reference(f, &format!("{path}/faces/{k}"))?;
+                }
+                if faces.is_empty() || !faces.iter().all(|f| unique.insert(f.as_str().unwrap())) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/faces"),
+                        "A face edit names at least one face, each once.",
+                    ));
+                }
+            }
             _ => {
                 let children = list(&map["children"], &format!("{path}/children"), 2)?;
                 if children.len() != 2 {
@@ -618,16 +752,26 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
     Ok(())
 }
 
-/// Whether a feature creates the body it names: every extrusion before version 5, and operation new.
+/// Whether a feature creates the body it names: every extrusion before version 5, operation new,
+/// and an import.
 fn creates_body(c: &Value) -> bool {
-    matches!(c["op"].as_str(), Some("extrude" | "revolve"))
-        && matches!(c.get("operation").and_then(Value::as_str), None | Some("new"))
+    c["op"] == "import"
+        || matches!(c["op"].as_str(), Some("extrude" | "revolve"))
+            && matches!(c.get("operation").and_then(Value::as_str), None | Some("new"))
+}
+/// A JSON number that is a safe integer >= 0, as JavaScript's Number.isSafeInteger reads it (3.0 is 3).
+fn safe_integer(v: &Value) -> Option<u64> {
+    let x = v.as_f64()?;
+    (x >= 0. && x <= MAX_SAFE as f64 && x.fract() == 0.).then_some(x as u64)
 }
 
 /// Every entity ID with its JSON pointer, in document order.
 fn entity_ids(doc: &Value) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    for (i, f) in doc["files"].as_array().into_iter().flatten().enumerate() {
+        out.push((s(&f["id"]), format!("/files/{i}/id")));
+    }
     for (i, c) in doc["commands"].as_array().into_iter().flatten().enumerate() {
         let path = format!("/commands/{i}");
         match c["op"].as_str() {
@@ -658,6 +802,11 @@ fn entity_ids(doc: &Value) -> Vec<(String, String)> {
                 out.push((s(&c["id"]), format!("{path}/id")));
                 if creates_body(c) {
                     out.push((s(&c["body"]), format!("{path}/body")));
+                }
+                if matches!(c["op"].as_str(), Some("fillet" | "chamfer")) {
+                    for (j, e) in c["edges"].as_array().into_iter().flatten().enumerate() {
+                        out.push((s(&e["id"]), format!("{path}/edges/{j}/id")));
+                    }
                 }
             }
         }
@@ -845,6 +994,155 @@ fn length(value: f64, scale: f64, path: String) -> Result<()> {
     }
 }
 
+/// A fillet radius, a chamfer distance or the size of an offset: 10^-3 to 10^3 mm (version 7 section 7).
+fn blend(value: f64, scale: f64, path: String) -> Result<()> {
+    let mm = value * scale;
+    if (1e-3..=1e3).contains(&mm) {
+        Ok(())
+    } else {
+        Err(range(
+            path,
+            "A fillet, chamfer or offset size must be between 0.001 and 1000 mm.",
+        ))
+    }
+}
+
+/// SHA-256 (FIPS 180-4) as lowercase hexadecimal; the same as workspace-cad-sha256.mjs.
+pub fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut msg = data.to_vec();
+    let bits = (data.len() as u64).wrapping_mul(8);
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bits.to_be_bytes());
+    let mut w = [0u32; 64];
+    for block in msg.chunks_exact(64) {
+        for (i, word) in block.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut k] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = k
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            k = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, k]) {
+            *x = x.wrapping_add(y);
+        }
+    }
+    h.iter().map(|x| format!("{x:08x}")).collect()
+}
+/// Keys and types of the file entries (version 7 section 3).
+fn check_file_keys(v: &Value) -> Result<()> {
+    for (i, f) in list(v, "/files", 64)?.iter().enumerate() {
+        let q = format!("/files/{i}");
+        let f = object(f, &q, &["id", "name", "sha256", "bytes", "text"], &[])?;
+        text(&f["id"], &format!("{q}/id"))?;
+        if !matches!(f["name"].as_str(), Some(n) if (1..=255).contains(&n.chars().count())) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/name"),
+                "A file name is 1 to 255 characters.",
+            ));
+        }
+        if !matches!(f["sha256"].as_str(), Some(h) if h.len() == 64 && h.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+        {
+            return Err(schema(&format!("{q}/sha256")));
+        }
+        if safe_integer(&f["bytes"]).is_none() {
+            return Err(schema(&format!("{q}/bytes")));
+        }
+        text(&f["text"], &format!("{q}/text"))?;
+    }
+    Ok(())
+}
+/// The text, size and hash of each file, then their total (version 7 section 3).
+fn check_file_texts(files: &[Value]) -> Result<()> {
+    let mut total = 0u64;
+    for (i, f) in files.iter().enumerate() {
+        let q = format!("/files/{i}");
+        let text = f["text"].as_str().unwrap();
+        if text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+        {
+            return Err(Error::new(
+                "CAD_IMPORT",
+                q,
+                "A STEP file holds a control character or is not UTF-8.",
+            )
+            .with_params(json!({"reason": "encoding"})));
+        }
+        let bytes = text.len() as u64;
+        if Some(bytes) != safe_integer(&f["bytes"]) {
+            return Err(Error::new(
+                "CAD_IMPORT",
+                q,
+                "The size of a STEP file does not match its text.",
+            )
+            .with_params(json!({"reason": "hash", "field": "bytes"})));
+        }
+        if f["sha256"].as_str() != Some(sha256_hex(text.as_bytes()).as_str()) {
+            return Err(Error::new(
+                "CAD_IMPORT",
+                q,
+                "The SHA-256 of a STEP file does not match its text.",
+            )
+            .with_params(json!({"reason": "hash", "field": "sha256"})));
+        }
+        total += bytes;
+    }
+    if total > FILE_LIMIT {
+        return Err(Error::new(
+            "CAD_IMPORT",
+            "/files",
+            format!("The STEP files hold {total} bytes, more than {FILE_LIMIT}."),
+        )
+        .with_params(json!({"reason": "size", "bytes": total, "limit": FILE_LIMIT})));
+    }
+    Ok(())
+}
+
 /// Version 4 to version 5 (contract section 12): each sketch gains empty arcs and circles, each
 /// extrusion operation new and flip false. Nothing else changes.
 fn upgrade_v4(doc: &Value) -> Value {
@@ -870,10 +1168,18 @@ fn upgrade_v4(doc: &Value) -> Value {
 /// `interfaces` are inserted as [] after `commands`. Nothing else changes.
 fn upgrade_v5(doc: &Value) -> Value {
     let mut out = doc.clone();
-    out["version"] = json!(VERSION);
+    out["version"] = json!(6);
     for k in ["materials", "bodies", "interfaces"] {
         out[k] = json!([]);
     }
+    out
+}
+/// Version 6 to version 7 (version 7 section 11): `version` becomes 7 and `files` is [] (written
+/// after `next_id`). Nothing else changes.
+fn upgrade_v6(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(VERSION);
+    out["files"] = json!([]);
     out
 }
 fn check_plane(w: &Value, path: &str, scale: f64, grammar: u64) -> Result<()> {
@@ -951,6 +1257,22 @@ const TOP6: [&str; 11] = [
     "interfaces",
     "conditions",
 ];
+const TOP7: [&str; 12] = [
+    "format",
+    "version",
+    "name",
+    "unit",
+    "next_id",
+    "files",
+    "workplanes",
+    "commands",
+    "materials",
+    "bodies",
+    "interfaces",
+    "conditions",
+];
+/// The total size of a document's files (version 7 section 3).
+const FILE_LIMIT: u64 = 10 * 1024 * 1024;
 const BODY_FIELDS: [&str; 3] = ["material", "heat_source_density", "mesh_size"];
 /// The value fields of each condition kind (version 6 section 6); versions 4 and 5 know the first.
 fn condition_fields(kind: &str) -> Option<&'static [&'static str]> {
@@ -1239,8 +1561,15 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
             "Unsupported CAD document version",
         ));
     }
-    let v6 = grammar >= 6;
-    let map = object(doc, "", if v6 { &TOP6 } else { &TOP4 }, &[])?;
+    let (v6, v7) = (grammar >= 6, grammar >= 7);
+    let top: &[&str] = if v7 {
+        &TOP7
+    } else if v6 {
+        &TOP6
+    } else {
+        &TOP4
+    };
+    let map = object(doc, "", top, &[])?;
     if !matches!(map["name"].as_str(), Some(n) if !n.is_empty() && n.encode_utf16().count() <= 256) {
         return Err(schema("/name"));
     }
@@ -1257,6 +1586,9 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
     let next = map["next_id"].as_f64().unwrap_or(0.);
     if !(next >= 1. && next <= MAX_SAFE as f64 && next.fract() == 0.) {
         return Err(schema("/next_id"));
+    }
+    if v7 {
+        check_file_keys(&map["files"])?;
     }
     for (i, w) in list(&map["workplanes"], "/workplanes", 32)?
         .iter()
@@ -1290,6 +1622,9 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
                 format!("The CAD ID {id:?} is used twice."),
             ));
         }
+    }
+    if v7 {
+        check_file_texts(map["files"].as_array().unwrap())?;
     }
     let consumed = check_features(map, scale, grammar)?;
     if v6 {
@@ -1355,6 +1690,13 @@ fn check_features(
         .map(|w| (w["id"].as_str().unwrap(), w))
         .collect();
     let mut used = HashSet::new();
+    let files: HashSet<&str> = map
+        .get("files")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|f| f["id"].as_str().unwrap_or_default())
+        .collect();
     // Bodies that an earlier boolean consumed, with the boolean (contract section 6).
     let mut consumed: HashMap<&str, &str> = HashMap::new();
     let alive = |consumed: &HashMap<&str, &str>, body: &str, i: usize, path: &str| -> Result<()> {
@@ -1459,6 +1801,55 @@ fn check_features(
                 }
             }
             "split_side" => earlier(&defs.lines, s("line"), i, &path, "/line")?,
+            "import" => {
+                if !files.contains(s("file")) {
+                    return Err(Error::new(
+                        "CAD_ID_UNKNOWN",
+                        format!("{path}/file"),
+                        format!("The file {:?} does not exist.", s("file")),
+                    ));
+                }
+            }
+            op @ ("fillet" | "chamfer" | "offset_faces" | "delete_faces") => {
+                earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                alive(&consumed, s("body"), i, &path)?;
+                // A named face belongs to an earlier feature; whether it resolves is the worker's.
+                let refs: Vec<&str> = if matches!(op, "fillet" | "chamfer") {
+                    c["edges"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|e| e["faces"].as_array().unwrap().iter())
+                        .map(|f| f.as_str().unwrap())
+                        .collect()
+                } else {
+                    c["faces"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|f| f.as_str().unwrap())
+                        .collect()
+                };
+                for r in refs {
+                    let feature = reference_feature(r);
+                    if defs.features.get(feature).is_some_and(|at| *at >= i) {
+                        return Err(Error::new(
+                            "CAD_FEATURE_ORDER",
+                            path,
+                            format!("Command {i} names a face of {feature}, which a later command makes."),
+                        ));
+                    }
+                }
+                match op {
+                    "fillet" => blend(c["radius"].as_f64().unwrap(), scale, format!("{path}/radius"))?,
+                    "chamfer" | "offset_faces" => blend(
+                        c["distance"].as_f64().unwrap().abs(),
+                        scale,
+                        format!("{path}/distance"),
+                    )?,
+                    _ => {}
+                }
+            }
             _ => {}
         }
     }
@@ -1568,7 +1959,7 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
     Ok(())
 }
 
-/// Read a document of version 1-6 as a checked version 6 document.
+/// Read a document of version 1-7 as a checked version 7 document.
 pub fn read(raw: &[u8]) -> Result<Document> {
     serde_json::from_value(upgrade(raw)?).map_err(|e| {
         Error::new(
@@ -1578,7 +1969,7 @@ pub fn read(raw: &[u8]) -> Result<Document> {
         )
     })
 }
-/// A document of version 1-6, checked and upgraded to version 6, as JSON (version 6 section 11).
+/// A document of version 1-7, checked and upgraded to version 7, as JSON (version 7 section 11).
 pub fn upgrade(raw: &[u8]) -> Result<Value> {
     let value: Value = serde_json::from_slice(raw).map_err(|e| {
         Error::new(
@@ -1601,14 +1992,18 @@ pub fn upgrade(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)),
+        Some(1..=3) => upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v5(&upgrade_v4(&value))
+            upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v5(&value)
+            upgrade_v6(&upgrade_v5(&value))
+        }
+        Some(6) => {
+            validate(&value, 6)?;
+            upgrade_v6(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -1627,6 +2022,8 @@ pub fn upgrade(raw: &[u8]) -> Result<Value> {
 #[derive(Clone, Copy)]
 enum Place {
     Top,
+    File,
+    Edge,
     Workplane,
     Command,
     Point,
@@ -1646,10 +2043,12 @@ enum Place {
 fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
     let s = |k: &str| map.get(k).and_then(Value::as_str).unwrap_or("");
     match place {
-        Place::Top => TOP6.to_vec(),
+        Place::Top => TOP7.to_vec(),
+        Place::File => vec!["id", "name", "sha256", "bytes", "text"],
+        Place::Edge => vec!["id", "faces"],
         Place::Workplane if map.contains_key("on_face") => vec!["id", "on_face", "offset"],
         Place::Workplane => vec!["id", "origin", "x_axis", "normal"],
-        Place::Command => op_keys(s("op"), 5).unwrap_or(&[]).to_vec(),
+        Place::Command => op_keys(s("op"), 7).unwrap_or(&[]).to_vec(),
         Place::Point => vec!["id", "xy"],
         Place::Line => vec!["id", "start", "end", "construction"],
         Place::Arc => vec!["id", "center", "start", "end", "construction"],
@@ -1671,6 +2070,8 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
 /// The place of the values under `key` of an object at `place`.
 fn child(place: Place, key: &str) -> Place {
     match (place, key) {
+        (Place::Top, "files") => Place::File,
+        (Place::Command, "edges") => Place::Edge,
         (Place::Top, "workplanes") => Place::Workplane,
         (Place::Top, "commands") => Place::Command,
         (Place::Top, "materials") => Place::Material,

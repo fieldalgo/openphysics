@@ -93,15 +93,16 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
 /**
  * A cad-steady-heat-v3 record (section 9): the fields the section lists and no other at the top
  * level, in `settings`, in `values` and in each entry of `values`, with exactly the versions of the
- * mesh key, `galerkin` and `heat_adapter` 3. Its version 6 document is valid, has no unresolved item
+ * mesh key, `galerkin` and `heat_adapter` 3. Its document, of version 6 or 7 and checked by that
+ * version's rules (cad_document_v7.md section 11), is valid, has no unresolved item
  * and gives every body a material; the values name the document's faces, thermal conditions, contact
  * pairs and bodies, and the sums the section defines agree with their terms.
  */
 function isV3(r){
  if(!exactly(r,r.maps==='not kept'?TOP_V3:[...TOP_V3,'field','surface']))return false;
  const d=r.document;
- if(!isCadDocument(d)||d.version!==6)return false;
- try{validateCadDocument(d);}catch{return false;}
+ if(!isCadDocument(d)||(d.version!==6&&d.version!==7))return false;
+ try{validateCadDocument(d,d.version);}catch{return false;}
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b]));
  if(!bodies.length||d.conditions.some(c=>c.unresolved.length)||!bodies.every(b=>material.get(b)?.material!==undefined))return false;
  const s=r.settings;

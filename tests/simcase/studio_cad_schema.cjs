@@ -13,6 +13,8 @@ test.before(async()=>{
  T=await import(root+'workspace-cad-topology.mjs');M=await import(root+'workspace-model3d-session.mjs');
 });
 const prefix='body1/extrude1/sketch1/',side=id=>prefix+'side/'+id;
+/** {sha256, bytes} of a text's UTF-8 encoding, from Node's own SHA-256 (an independent check of the reader's). */
+const stepDigest=text=>{const b=Buffer.from(text,'utf8');return {sha256:require('node:crypto').createHash('sha256').update(b).digest('hex'),bytes:b.length};};
 
 function plate(version=1,unit='mm'){
  const k=unit==='m'?1e-3:1;
@@ -39,15 +41,21 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
-/** A version 5 document from a version 6 one without physics: the three lists are dropped. */
+/** A version 6 document from a version 7 one without files: the list is dropped. */
+function asV6(doc){
+ const {files,...out}=structuredClone(doc);
+ assert.ok(!files.length,'asV6 drops an empty list only');
+ return {...out,version:6};
+}
+/** A version 5 document from a version 6 or 7 one without physics: the three lists are dropped. */
 function asV5(doc){
- const {materials,bodies,interfaces,...out}=structuredClone(doc);
+ const {materials,bodies,interfaces,...out}=doc.version===7?asV6(doc):structuredClone(doc);
  assert.ok(!materials.length&&!bodies.length&&!interfaces.length,'asV5 drops empty lists only');
  return {...out,version:5};
 }
-/** A version 4 document from a version 5 or 6 one: the keys that versions 5 and 6 add are dropped. */
+/** A version 4 document from a version 5, 6 or 7 one: the keys that versions 5-7 add are dropped. */
 function asV4(doc){
- const out=doc.version===6?asV5(doc):structuredClone(doc);out.version=4;
+ const out=doc.version>=6?asV5(doc):structuredClone(doc);out.version=4;
  for(const c of out.commands){
   if(c.op==='sketch'){delete c.arcs;delete c.circles;}
   if(c.op==='extrude'){delete c.operation;delete c.flip;}
@@ -61,8 +69,8 @@ const v5Commands=commands=>commands.map(c=>c.op==='sketch'?{op:c.op,id:c.id,plan
 test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
- assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','workplanes','commands','materials','bodies','interfaces','conditions']);
- assert.equal(v1.version,6);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions']);
+ assert.equal(v1.version,7);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
  assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
@@ -93,14 +101,16 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
 
 /** The version 6 form of a version 5 document (version 6 section 11), in the writer's key order. */
 const v6Of=({conditions,...rest})=>({...rest,version:6,materials:[],bodies:[],interfaces:[],conditions});
+/** The version 7 form of a version 6 document (version 7 section 11), in the writer's key order. */
+const v7Of=({format,version,name,unit,next_id,...rest})=>({format,version:7,name,unit,next_id,files:[],...rest});
 
-test('a version 4 file is upgraded to version 5, then 6, exactly as the contracts say',()=>{
+test('a version 4 file is upgraded to version 5, then 6, then 7, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v4=asV4(v6),again=S.readCadDocument(v4);
   // version 5: arcs and circles [] on each sketch, operation new and flip false on each extrusion;
-  // version 6: the three lists [] after commands; in the writer's key order; IDs, next_id,
-  // workplanes, references and conditions unchanged
-  assert.equal(JSON.stringify(again),JSON.stringify(v6Of({...v4,version:5,commands:v5Commands(v4.commands)})));
+  // version 6: the three lists [] after commands; version 7: files [] after next_id; in the
+  // writer's key order; IDs, next_id, workplanes, references and conditions unchanged
+  assert.equal(JSON.stringify(again),JSON.stringify(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)}))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v6));
   assert.equal(v4.version,4,'the input is left unchanged');
@@ -109,10 +119,10 @@ test('a version 4 file is upgraded to version 5, then 6, exactly as the contract
  assert.deepEqual(S.readCadDocument(planes).workplanes,planes.workplanes);
 });
 
-test('a version 5 file is upgraded to version 6 exactly as the contract says',()=>{
+test('a version 5 file is upgraded to version 6, then 7, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v5=asV5(v6),again=S.readCadDocument(v5);
-  assert.equal(JSON.stringify(again),JSON.stringify(v6Of(v5)));
+  assert.equal(JSON.stringify(again),JSON.stringify(v7Of(v6Of(v5))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v5)),JSON.stringify(v6));
   assert.equal(v5.version,5,'the input is left unchanged');
@@ -126,28 +136,44 @@ test('a version 5 file is upgraded to version 6 exactly as the contract says',()
   e=>e.code==='CAD_SCHEMA'&&e.path==='/conditions/0/size','version 5 knows fixed temperatures only');
 });
 
-test('saving writes version 6 and reopening keeps the document byte for byte',()=>{
+test('a version 6 file is upgraded to version 7 exactly as the contract says',()=>{
+ for(const doc of Object.values(legacyFixtures())){
+  const v7=S.readCadDocument(doc),v6=asV6(v7),again=S.readCadDocument(v6);
+  assert.equal(JSON.stringify(again),JSON.stringify(v7Of(v6)));
+  assert.equal(JSON.stringify(again),JSON.stringify(v7));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v7));
+  assert.ok(!('files' in v6),'the input is left unchanged');
+ }
+ // a version 6 file is checked against the version 6 grammar first: a key or command that version 7 adds is refused
+ const v6=asV6(S.readCadDocument(legacyFixtures().v2));
+ assert.throws(()=>S.readCadDocument({...v6,files:[]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/files');
+ assert.throws(()=>S.readCadDocument({...v6,commands:[...v6.commands,{op:'delete_faces',id:'delete9',body:'body1',faces:[prefix+'end']}]}),
+  e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op');
+});
+
+test('saving writes version 7 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,6);
+  assert.equal(JSON.parse(text).document.version,7);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
-  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 6 file is the identity');
+  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 7 file is the identity');
  }
- // a session holding a version 1-3 document opens as version 6
+ // a session holding a version 1-3 document opens as version 7
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,6);
+ assert.equal(M.readModel3dSession(old).document.version,7);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
- assert.throws(()=>M.writeModel3dSession(asV4(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 6 only');
- assert.throws(()=>M.writeModel3dSession(asV5(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 6 only');
+ assert.throws(()=>M.writeModel3dSession(asV4(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 7 only');
+ assert.throws(()=>M.writeModel3dSession(asV5(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 7 only');
+ assert.throws(()=>M.writeModel3dSession(asV6(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 7 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:7,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 7/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:8,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 8/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,'5',5.5,'6',6.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
@@ -292,6 +318,57 @@ function refusals(){
  add('a face in two mesh size conditions',d=>{condition(d,{kind:'mesh_size',size:1,faces:[prefix+'end']});
   d.conditions.push({id:'bc10',kind:'mesh_size',size:2,faces:[side('top'),prefix+'end'],unresolved:[]});},
   'CAD_CONDITION_OVERLAP','/conditions/3/faces/1',{face:prefix+'end',condition:'bc9',kind:'mesh_size'});
+ // version 7 (sections 3, 4, 6 and 7): files, imports, edge entries and face edits
+ const step=(text='ISO-10303-21;\r\nEND-ISO-10303-21;\n',extra={})=>({id:'file9',name:'part.step',...stepDigest(text),text,...extra});
+ const files=(d,list)=>{d.files=list;};
+ const imp=(d,extra={})=>{files(d,[step()]);d.commands.push({op:'import',id:'import10',file:'file9',body:'body11',item:187,occurrence:[0,1],...extra});};
+ const face=id=>prefix+id;
+ const edge=(id,a,b)=>({id,faces:[a,b]});
+ const fillet=(d,extra={})=>{d.commands.push({op:'fillet',id:'fillet12',body:'body1',radius:1,edges:[edge('e13',face('start'),side('top'))],...extra});};
+ const faceEdit=(d,extra={})=>{d.commands.push({op:'offset_faces',id:'offset12',body:'body1',distance:-0.5,faces:[face('end')],...extra});};
+ add('missing files',d=>{delete d.files;},'CAD_SCHEMA','/files');
+ add('unknown file key',d=>files(d,[step(undefined,{colour:'red'})]),'CAD_SCHEMA','/files/0/colour');
+ add('file without text',d=>{const f=step();delete f.text;files(d,[f]);},'CAD_SCHEMA','/files/0/text');
+ add('empty file name',d=>files(d,[step(undefined,{name:''})]),'CAD_SCHEMA','/files/0/name');
+ add('file name of 256 code points',d=>files(d,[step(undefined,{name:'😀'.repeat(256)})]),'CAD_SCHEMA','/files/0/name');
+ add('uppercase hash',d=>{const f=step();f.sha256=f.sha256.toUpperCase();files(d,[f]);},'CAD_SCHEMA','/files/0/sha256');
+ add('negative size',d=>files(d,[step(undefined,{bytes:-1})]),'CAD_SCHEMA','/files/0/bytes');
+ add('file id used by a sketch',d=>files(d,[step(undefined,{id:'sketch1'})]),'CAD_ID_DUPLICATE','/commands/0/id');
+ add('a control character in a file',d=>files(d,[step('ISO-10303-21;\u001b[0m\n')]),'CAD_IMPORT','/files/0',{reason:'encoding'});
+ add('a file size that does not match',d=>files(d,[step(undefined,{bytes:3})]),'CAD_IMPORT','/files/0',{reason:'hash',field:'bytes'});
+ add('a file hash that does not match',d=>files(d,[step(undefined,{sha256:'0'.repeat(64)})]),'CAD_IMPORT','/files/0',{reason:'hash',field:'sha256'});
+ add('a text edited by hand',d=>{const f=step();f.text=f.text.replace('21','22');files(d,[f]);},'CAD_IMPORT','/files/0',{reason:'hash',field:'sha256'});
+ add('import of an unknown file',d=>imp(d,{file:'file8'}),'CAD_ID_UNKNOWN','/commands/2/file');
+ add('import without occurrence',d=>{imp(d);delete d.commands[2].occurrence;},'CAD_SCHEMA','/commands/2/occurrence');
+ add('import item zero',d=>imp(d,{item:0}),'CAD_SCHEMA','/commands/2/item');
+ add('import item not an integer',d=>imp(d,{item:1.5}),'CAD_SCHEMA','/commands/2/item');
+ add('negative occurrence position',d=>imp(d,{occurrence:[0,-1]}),'CAD_SCHEMA','/commands/2/occurrence/1');
+ add('occurrence of 65 positions',d=>imp(d,{occurrence:Array(65).fill(0)}),'CAD_SCHEMA','/commands/2/occurrence');
+ add('import with an operation',d=>imp(d,{operation:'new'}),'CAD_SCHEMA','/commands/2/operation');
+ add('import into an existing body',d=>imp(d,{body:'body1'}),'CAD_ID_DUPLICATE','/commands/2/body');
+ add('fillet without edges',d=>fillet(d,{edges:[]}),'CAD_SCHEMA','/commands/2/edges');
+ add('edge of one face',d=>fillet(d,{edges:[edge('e13',face('end'),face('end'))]}),'CAD_SCHEMA','/commands/2/edges/0/faces');
+ add('edge of three faces',d=>fillet(d,{edges:[{id:'e13',faces:[face('end'),side('top'),side('left')]}]}),'CAD_SCHEMA','/commands/2/edges/0/faces');
+ add('edge without id',d=>fillet(d,{edges:[{faces:[face('end'),side('top')]}]}),'CAD_SCHEMA','/commands/2/edges/0/id');
+ add('the same edge twice in either order',d=>fillet(d,{edges:[edge('e13',face('end'),side('top')),edge('e14',side('top'),face('end'))]}),'CAD_SCHEMA','/commands/2/edges');
+ add('edge face of no text',d=>fillet(d,{edges:[edge('e13',face('end'),7)]}),'CAD_SCHEMA','/commands/2/edges/0/faces/1');
+ add('edge id that is invalid',d=>fillet(d,{edges:[edge('e 13',face('end'),side('top'))]}),'CAD_ID_INVALID','/commands/2/edges/0/id');
+ add('edge id used by a point',d=>fillet(d,{edges:[edge('a',face('end'),side('top'))]}),'CAD_ID_DUPLICATE','/commands/2/edges/0/id');
+ add('fillet radius as text',d=>fillet(d,{radius:'1'}),'CAD_SCHEMA','/commands/2/radius');
+ add('fillet radius below bounds',d=>fillet(d,{radius:0.0009}),'CAD_RANGE','/commands/2/radius');
+ add('fillet radius beyond bounds after conversion',d=>{d.unit='m';fillet(d,{radius:2});},'CAD_RANGE','/commands/2/radius');
+ add('chamfer distance beyond bounds',d=>{d.commands.push({op:'chamfer',id:'chamfer12',body:'body1',distance:1001,edges:[edge('e13',face('end'),side('top'))]});},'CAD_RANGE','/commands/2/distance');
+ add('fillet of an unknown body',d=>fillet(d,{body:'body9'}),'CAD_ID_UNKNOWN','/commands/2/body');
+ add('fillet on a face of a later feature',d=>{fillet(d,{edges:[edge('e13',face('end'),'body1/extrude14/sketch1/end')]});
+  d.commands.push({op:'extrude',id:'extrude14',sketch:'sketch15',body:'body1',operation:'join',depth:1,flip:false});},'CAD_FEATURE_ORDER','/commands/2');
+ add('fillet of a consumed body',d=>{union(d);d.commands.push({op:'fillet',id:'fillet12',body:'body10',radius:1,edges:[edge('e13',face('end'),side('top'))]});},
+  'CAD_FEATURE_ORDER','/commands/5',{body:'body10',consumed_by:'boolean11'});
+ add('offset of zero',d=>faceEdit(d,{distance:0}),'CAD_RANGE','/commands/2/distance');
+ add('offset beyond bounds',d=>faceEdit(d,{distance:-1500}),'CAD_RANGE','/commands/2/distance');
+ add('offset of no face',d=>faceEdit(d,{faces:[]}),'CAD_SCHEMA','/commands/2/faces');
+ add('offset of a face twice',d=>faceEdit(d,{faces:[face('end'),face('end')]}),'CAD_SCHEMA','/commands/2/faces');
+ add('delete of an empty reference',d=>{d.commands.push({op:'delete_faces',id:'delete12',body:'body1',faces:['']});},'CAD_SCHEMA','/commands/2/faces/0');
+ add('delete with a distance',d=>{d.commands.push({op:'delete_faces',id:'delete12',body:'body1',faces:[face('end')],distance:1});},'CAD_SCHEMA','/commands/2/distance');
  // version 4 files keep the version 4 grammar and its pointers
  add4('a version 5 key',d=>{d.commands[1].operation='new';},'CAD_SCHEMA','/commands/1/operation');
  add4('arcs',d=>{d.commands[0].arcs=[];},'CAD_SCHEMA','/commands/0/arcs');
@@ -468,11 +545,11 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:7});
+ const newer=replay({...S.readCadDocument(plate(1)),version:8});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
- // a version 4 or 5 file and its version 6 upgrade replay identically
- for(const doc of Object.values(legacyFixtures())){const v6=S.readCadDocument(doc);
-  assert.deepEqual(replay(asV4(v6)),replay(v6));assert.deepEqual(replay(asV5(v6)),replay(v6));}
+ // a version 4, 5 or 6 file and its version 7 upgrade replay identically
+ for(const doc of Object.values(legacyFixtures())){const v7=S.readCadDocument(doc);
+  assert.deepEqual(replay(asV4(v7)),replay(v7));assert.deepEqual(replay(asV5(v7)),replay(v7));assert.deepEqual(replay(asV6(v7)),replay(v7));}
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{

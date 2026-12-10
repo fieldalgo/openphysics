@@ -27,7 +27,7 @@ function rectangle(id,[x,y],[w,h]){
 }
 /** Two 20 × 10 × 5 blocks side by side (body3 and body6) with fixed temperatures on their caps. */
 function twoBlocks(){
- return {format:'openphysics-cad',version:6,name:'Two blocks',unit:'mm',next_id:10,workplanes:[],
+ return {format:'openphysics-cad',version:7,name:'Two blocks',unit:'mm',next_id:10,files:[],workplanes:[],
   commands:[rectangle('sketch1',[0,0],[20,10]),{op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:5,flip:false},
    rectangle('sketch4',[20,0],[20,10]),{op:'extrude',id:'extrude5',sketch:'sketch4',body:'body6',operation:'new',depth:5,flip:false}],
   materials:[],bodies:[],interfaces:[],
@@ -185,19 +185,21 @@ test('the run material of a version 1-5 document is exactly the contract\'s',()=
  const out=P.assignRunMaterial(v4,10);
  assert.equal(text(v4),before,'the input is unchanged');
  assert.deepEqual([out.version,out.next_id,out.materials,out.bodies,out.interfaces],
-  [6,7,[{id:'mat6',name:'Material',thermal_conductivity:10}],[{body:'body3',material:'mat6'}],[]]);
+  [7,7,[{id:'mat6',name:'Material',thermal_conductivity:10}],[{body:'body3',material:'mat6'}],[]]);
  // the document is the upgraded one plus these two lists and next_id; nothing else changes
  const up=S.readCadDocument(v4);
  assert.equal(text({...out,next_id:up.next_id,materials:[],bodies:[]}),text(up));
  assert.deepEqual(P.assignRunMaterial(v4,10,8e6).bodies,[{body:'body3',material:'mat6',heat_source_density:8e6}]);
  // several bodies of a version 5 document: one entry each, in the order of their new features; a
  // consumed body gets none
- const {materials,bodies,interfaces,...rest}=twoBlocks(),v5={...rest,version:5};
+ const {files,materials,bodies,interfaces,...rest}=twoBlocks(),v5={...rest,version:5};
  assert.deepEqual(P.assignRunMaterial(v5,1.5).bodies,[{body:'body3',material:'mat10'},{body:'body6',material:'mat10'}]);
  const union={...v5,commands:[...v5.commands,{op:'boolean',id:'boolean10',body:'body6',operation:'union',tools:['body3']}],next_id:11};
  assert.deepEqual(P.assignRunMaterial(union,1.5).bodies,[{body:'body6',material:'mat11'}]);
- // a version 6 document takes its materials from the document
+ // a version 6 or 7 document takes its materials from the document
  assert.throws(()=>P.assignRunMaterial(S.readCadDocument(v4),10),e=>e.code==='CAD_VERSION');
+ const {files:none,...six}=S.readCadDocument(v4);
+ assert.throws(()=>P.assignRunMaterial({...six,version:6},10),e=>e.code==='CAD_VERSION');
  // the material's value is checked by the reader
  assert.throws(()=>P.assignRunMaterial(v4,0),e=>e.code==='CAD_RANGE'&&e.path==='/materials/0/thermal_conductivity');
 });
