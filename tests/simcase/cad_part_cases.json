@@ -83,7 +83,7 @@
   "runner": "Run the named runner or runners; they pass.",
   "check_replay": "Replay the fixture; it replays without a refusal.",
   "export": "Send the fixture to --step-export; expect the refusal.",
-  "check_solid": "The imported body's volume and box within the given absolute bounds, its face count, and the reply's repaired list printed."
+  "check_solid": "The imported body's volume and box within the given absolute bounds, its face count, the reply's repaired list printed, and, with repaired_min, at least that many of each repaired item."
  },
  "questions": {
   "Q0": {
@@ -4367,6 +4367,28 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "file_vertex_off_small": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 2,
+   "files": [
+    {
+     "id": "file1",
+     "name": "box_vertex_off_small.step",
+     "sha256": "7321333312a7b55b19c3a97257461e3bc51d3a64fc1d3f5c13860bdbee426cd5",
+     "bytes": 6515,
+     "path": "tests/simcase/data/cad_step/box_vertex_off_small.step"
+    }
+   ],
+   "workplanes": [],
+   "commands": [],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -7479,6 +7501,63 @@
     }
    ],
    "expect_text": "The box file with its vertex at (20, 10, 5) written 0.0005 mm off its three edges, inside the 0.001 mm gap of the worker's repair: listed as one closed solid, item 164; the import is accepted (healed on reading or repaired; the reply's repaired list is printed), one closed solid of six faces whose volume is within the area times the gap (700 x 0.001 = 0.7 mm3) of 1,000 mm3 and whose box is within 0.001 mm of [0, 0, 0, 20, 10, 5].",
+   "needs": [
+    "step",
+    "import"
+   ],
+   "contract_question": [
+    "Q8"
+   ]
+  },
+  {
+   "id": "U8",
+   "criteria": [
+    2
+   ],
+   "status": "registered",
+   "title": "A box whose vertex lies 0.00005 mm off its edges is repaired",
+   "start": "file_vertex_off_small",
+   "steps": [
+    {
+     "op": "step_list",
+     "expect": {
+      "solids": 1,
+      "items": [
+       164
+      ],
+      "closed": [
+       true
+      ]
+     }
+    },
+    {
+     "op": "import_listed",
+     "solid": 0,
+     "body": "body3"
+    },
+    {
+     "op": "check_solid",
+     "expect": {
+      "volume_mm3": "1000",
+      "volume_abs_mm3": 0.035,
+      "bbox_mm": [
+       0,
+       0,
+       0,
+       20,
+       10,
+       5
+      ],
+      "bbox_abs_mm": 5e-05,
+      "faces": 6,
+      "repaired_min": {
+       "moved_vertices": 1
+      },
+      "record_repaired": true
+     }
+    }
+   ],
+   "expect_text": "The same box as U7 with the vertex at (20, 10, 5) written 0.00005 mm off its three edges, a tenth of U7's offset: the import is accepted, and the reply's repaired list moves at least one vertex (section 4); one closed solid of six faces whose volume is within the area times the offset (700 x 0.00005 = 0.035 mm3) of 1,000 mm3 and whose box is within the offset of [0, 0, 0, 20, 10, 5]. Added beside U7, which stays registered with its open finding (the pinned kernel leaves U7's 0.0005 mm offset invalid after repair, inside the contract's 0.001 mm gap); U8 does not replace it.",
    "needs": [
     "step",
     "import"
