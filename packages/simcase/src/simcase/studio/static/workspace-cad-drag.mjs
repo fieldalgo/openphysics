@@ -138,7 +138,53 @@ export function dragRefusalText({face,instead,why}){
 }
 
 /** Start a version 5 face drag: {normal, label, update(delta mm)} as bindProjectedPull expects. */
-export function cadPull5({document:doc,reply,word},picked){
+// ---- version 7: drags that make an offset_faces (cad_document_v7.md section 7) ----------------------
+/** The command that made the feature part of a reference, or null. */
+const featureOf=(doc,ref)=>{const id=typeof ref==='string'?ref.split('/')[1]:null;return id?doc.commands.find(c=>c.id===id)??null:null;};
+/**
+ * Whether a drag on this face makes an offset_faces (section 7): a face of an imported body, a round or
+ * bevel, or a face an offset_faces or delete_faces names; with Alt held, any referenced face. Version 5
+ * drags are unchanged otherwise, and a face whose version 5 drag is not defined keeps naming its
+ * dimension.
+ */
+export function offsetDrag(doc,ref,alt=false){
+ if(!(doc?.version>=7)||typeof ref!=='string'||ref.startsWith('?')||ref.startsWith('~'))return false;
+ if(alt)return true;
+ const made=featureOf(doc,ref)?.op;
+ if(made==='import'||made==='fillet'||made==='chamfer')return true;
+ return doc.commands.some(c=>(c.op==='offset_faces'||c.op==='delete_faces')&&c.faces.includes(ref));
+}
+/** The area-weighted mean normal of a display face's triangles (the display's outward winding), or
+ * null when they cancel (a closed curved face). */
+export function displayNormal(viewer,face){
+ const p=viewer.positions,ix=viewer.indices,at=i=>[p[3*i],p[3*i+1],p[3*i+2]],sum=[0,0,0];
+ for(let t=face.first_triangle;t<face.first_triangle+face.triangle_count;t++){
+  const [a,b,c]=[0,1,2].map(k=>at(ix[3*t+k])),u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  sum[0]+=u[1]*v[2]-u[2]*v[1];sum[1]+=u[2]*v[0]-u[0]*v[2];sum[2]+=u[0]*v[1]-u[1]*v[0];
+ }
+ const n=Math.hypot(...sum);return n>0?sum.map(x=>x/n):null;
+}
+/** The distance an offset drag starts from: that of the last command when it is an offset_faces of
+ * this face alone (the drag then edits it), else 0. In mm. */
+export function offsetStart(doc,ref){
+ const last=doc.commands.at(-1);
+ return last?.op==='offset_faces'&&last.faces.length===1&&last.faces[0]===ref?last.distance*CAD_UNITS[doc.unit]:0;
+}
+
+function offsetPull({document:doc,word,ops},ref,normal){
+ if(typeof ops?.offsetFaceDrag!=='function')throw new Error(word('This Studio cannot offset faces by dragging yet.','이 Studio는 아직 끌어서 면을 오프셋할 수 없습니다.'));
+ const k=CAD_UNITS[doc.unit],initial=offsetStart(doc,ref);
+ return {normal:normal??[0,0,1],label:word(`Offset ${ref}`,`${ref} 오프셋`),update(delta){
+  // 0.1 mm steps along the outward normal; 0 records nothing, or deletes the last offset of this face
+  const value=Number((initial+Math.round(delta*10)/10).toPrecision(14));
+  if(value!==0&&(Math.abs(value)<1e-3||Math.abs(value)>1e3))throw new Error(word('An offset is 0.001 to 1000 mm.','오프셋은 0.001–1000 mm입니다.'));
+  const next=ops.offsetFaceDrag(doc,ref,value/k);
+  return {label:word(`Offset ${ref} · ${value} mm`,`${ref} 오프셋 · ${value} mm`),preview:null,value:next===doc?null:next};
+ }};
+}
+
+export function cadPull5({document:doc,reply,word,ops},picked,event=null,viewer=null){
+ if(offsetDrag(doc,picked.names?.[0],!!event?.altKey))return offsetPull({document:doc,word,ops},picked.names[0],viewer?displayNormal(viewer,picked):null);
  // the display face carries its reference as its first name, as the condition editor reads it
  // a display face names its reference first; the protocol 4 pick (body k, owners[t]) replaces this with track C
  const reference=picked.names?.[0]??null;
