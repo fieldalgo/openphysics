@@ -503,17 +503,32 @@ implementing tracks.
   circles in closed form (over 47 documents, areas within 4 × 10⁻¹⁴ mm² and centroids within
   3 × 10⁻¹³ mm of the kernel's integral); other faces are integrated as before.
 - **Cone lattice (track C, section 7).** Every row of a cone face has the number of points per turn
-  of its widest row, so each row stays half a step from its neighbours all the way round (rows with
-  their own counts drift into phase somewhere, where two points of each lie at the same two angles: an
-  isosceles trapezoid, four points in one plane and on one circle, which no flip removes and which
-  leaves a flat tetrahedron between them). The face is triangulated in its developed plane: a point at
-  distance s from the apex and angle θ about the axis lies at polar radius s and angle (θ − θ0) sin α.
-  A circle edge of a cone face is sampled with that count, its step scaled by its radius over the
-  widest radius; straight edges keep the step. The curve tolerance shortens the step by the face's
-  least radius of curvature, its least distance from the axis over cos α. A face whose boundary
-  reaches the apex keeps the version 6 sampling. Cylinder faces are sampled exactly as in version 7
-  (the same PLC bytes). On a frustum r 5 → 3 over 6 mm the cone has 1.39 to 1.53 times
-  area / (0.433 step²) triangles at sizes 2, 1 and 0.5 mm (version 6 sampling: 1.6 to 3.2).
+  of its widest row. Rows with their own counts drift into phase somewhere, where two points of each
+  lie at the same two angles: an isosceles trapezoid, four points in one plane and on one circle,
+  which no flip removes and which leaves a flat tetrahedron between them. Each row is a third of a
+  step on from the row before it, in the sense of the angle about the axis pointing away from the
+  apex, and the number of gaps between the face's two rims is a multiple of three. A row half a step
+  on from its neighbour, as on a cylinder, would share its planes of symmetry through the axis with
+  that neighbour, and two points of each mirrored in such a plane are such a trapezoid; with a third,
+  no plane is a mirror of both. On two cones that meet at a rim from either side (an hourglass), the
+  rows beside the rim are then a third of a step on either side of its samples, not in phase with each
+  other. Each lattice point also moves along its generator by up to a tenth of the rows' spacing, by
+  an amount that does not repeat about the axis. A row of points on one circle has an empty sphere
+  through it, the sphere tangent to the cone along that circle, so near the neck of an hourglass the
+  whole row would be one flat Delaunay cell. A narrow row, whose points are much closer about the
+  axis than the rows are apart, stays on its circle: there the quads between rows are long strips,
+  and moving their corners only flattens them. The move fades out from rows whose spacing about the
+  axis is half the rows' spacing to rows where it is a quarter.
+  The face is triangulated in its developed plane: a point at distance s from the apex and angle θ
+  about the axis lies at polar radius s and angle (θ − θ0) sin α. A circle edge of a cone face is
+  sampled with that count, its step scaled by its radius over the widest radius; straight edges keep
+  the step. The curve tolerance shortens the step by the face's least radius of curvature, its least
+  distance from the axis over cos α. A face whose boundary reaches the apex keeps the version 6
+  sampling. Cylinder faces are sampled exactly as in version 7 (the same PLC bytes). On a frustum
+  r 5 → 3 over 6 mm the cone has 1.39 to 1.53 times area / (0.433 step²) triangles at sizes 2, 1 and
+  0.5 mm (version 6 sampling: 1.6 to 3.2). One count per turn costs most where the radii differ most:
+  on a frustum r 5 → 0.5 at curve tolerance 0.01 the mesh has about twice the tetrahedra of version 6
+  sampling and takes four to five times as long.
 - **Thin walls in the estimate (track C, section 7).** The estimate before meshing adds, for each
   body, 6.3 times the integral of 1 / (1.26 t)³ − 1 / size³ over its walls thinner than size / 1.26,
   t the local thickness: measured on an open cup of planar walls at sizes 1 and 2 mm, meshloom's cells
