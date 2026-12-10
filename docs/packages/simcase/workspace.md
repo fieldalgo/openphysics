@@ -438,6 +438,8 @@ Status: being built (stage 5a). The [version 7 contract](cad_document_v7.md) fix
 
 Status: being built (stage 5b). The [version 8 contract](cad_document_v8.md) fixes the shell, pattern and draft features, the references of pattern copies and inner walls, and the new refusals. Studio does not read version 8 yet. This section grows as each part lands.
 
+**Dragging copies and inner walls.** With **Push/pull face**, a face of a pattern copy or a shell's inner wall is not dragged, even with Alt. The note names the dimension it follows instead (the pattern's spacing or angle, the mirror's plane, or the shell's wall thickness) and the row of the feature tree that edits it. A drafted face keeps the drag of the face it came from; the draft's angle is edited in its row.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean. The CAD kernel's own English text stays in the log and the details view.
 
 - **Shells.** A wall too thick for the body says so without a size, because the worker does not search for one. A shell the kernel cannot offset names the faces involved when the worker reports them.
