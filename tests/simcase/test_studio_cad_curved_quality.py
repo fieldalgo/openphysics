@@ -5,9 +5,11 @@
 Each model is meshed through the mesh route at h 2 and 1 mm, without a curve tolerance and with 0.01
 mm. A mesh is accepted only if every tetrahedron's exact orientation is positive and its smallest
 V / h_loc^3 is at least 1e-12 (reason sliver): so an accepted mesh here is also checked to that
-floor. The ball in its cup and the cone in its seat at curve tolerance 0.01 still sample their
-curved contact with slivers (an open item of the worker's sampling); they are expected to be refused
-as slivers, before any solve, with their ratio below the floor. On a worker before the sampling fix
+floor. The ball in its cup at curve tolerance 0.01 still samples its spherical contact with slivers
+(version 6 sampling of a sphere: a grid of rows and meridians whose quads are flat isosceles
+trapezoids); it is expected to be refused as a sliver, before any solve, with its ratio below the
+floor. The cone in its seat was refused the same way until cones were sampled on the lattice
+(cad_document_v8.md section 7); it now meshes and is held to the same floor as the other models. On a worker before the sampling fix
 (track B, e59116d and earlier) the cylinder and the shaft at h 2 and 0.01 were refused here as
 slivers (8.8e-18 and 8.3e-18), so this test fails there. It needs OPENPHYSICS_CAD_WORKER, the
 compiled mesher and a worker that samples curved faces; without them it is skipped, not passed.
@@ -29,8 +31,9 @@ from test_studio_cad_heat import corpus_fixture  # noqa: E402
 
 MODELS = {"cylinder": lambda: corpus_fixture("cylinder"), "shaft in hole": shaft_in_hole,
           "ball cup": ball_cup, "cone seat": cone_seat}
-#: models whose curved contact is still sampled with slivers at curve tolerance 0.01
-SLIVERED = {("ball cup", 0.01), ("cone seat", 0.01)}
+#: models whose curved contact is still sampled with slivers at curve tolerance 0.01 (spheres keep the
+#: version 6 sampling; cones are on the lattice from version 8)
+SLIVERED = {("ball cup", 0.01)}
 
 
 class Jobs:
