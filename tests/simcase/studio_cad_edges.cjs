@@ -67,3 +67,12 @@ test('the 3D view draws a segment when either face of its edge is shown (protoco
  // an older display: one face per segment
  assert.deepEqual([...V.segmentFaces(Uint32Array.from([3,5]),null,2)],[3,N, 5,N]);
 });
+
+test('an edge between two faces of one face group is not offered: one reference on both sides',()=>{
+ // faces 0 and 1 are the two bands of one STEP face (section 5); face 2 is a plane
+ const group=[{id:0,names:['body3/import2/face/102']},{id:1,names:['body3/import2/face/102']},{id:2,names:['body3/import2/face/75']}];
+ const edges=E.displayEdges({edgeFaces:Uint32Array.from([0,1, 0,2]),edgeFirst:Uint32Array.from([0,1]),segments:2},group);
+ assert.deepEqual(edges.map(e=>[e.reason,e.pickable]),[['group',false],[null,true]]);
+ assert.match(E.edgeRefusal(edges[0]).en,/^Both sides of this edge belong to body3\/import2\/face\/102/);
+ assert.match(E.edgeRefusal(edges[0]).ko,/여러 조각/);
+});
