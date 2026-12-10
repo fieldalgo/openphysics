@@ -1,0 +1,579 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The CAD stage 5a acceptance corpus (cad_part_cases.json), run from the corpus.
+
+Each wired case is read by its ID from the corpus, the one source of its steps and expected values,
+and runs as ``test_case[<ID>]``. Written by the acceptance track, apart from the tracks that implement
+stage 5a, and through the product's public paths only:
+
+- STEP files: Studio's routes /api/model3d/cad/step-list and /api/model3d/cad/step-export, with the
+  pinned worker;
+- document changes: Studio's own document code in Node (drivers/cad_part_driver.cjs: addFeature with the
+  condition transfer of workspace-cad-changes.mjs, addImport, the reader), and for materials and
+  conditions the stage 4 driver (drivers/cad_analysis_driver.cjs);
+- geometry: the worker's replay; meshing and heat: Studio's routes /api/model3d/cad/mesh and
+  /api/model3d/cad/heat, read with the stage 4 runner's helpers (heat items, balance, convergence, and
+  K2's floor on the smallest V / h_loc^3, which both runners assert).
+
+Expected values come only from the corpus: its measures through cad_part_oracle.expr, its formulas
+through cad_analysis_oracle.evaluate, and the stored OCCT values through
+test_reference_cad_part.compare_run. A ``faces_where`` predicate is resolved against the current model
+to references before a step runs, as a user picks faces; it must select exactly one face (or group).
+
+Mesh checks: each body's mesh volume against the measures within 1e-6 V + s A_curved (s the largest
+deviation_mm the PLC reports, A_curved the curved area of the body: the stage 4 body bound), and for a
+model whose faces are all planar and not sampled, every face's mesh area at the planar tolerance.
+Tests need OPENPHYSICS_CAD_WORKER, the compiled meshloom kernel and Node.js; without them they are
+skipped, and a skip is not a pass.
+"""
+import copy
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+from simcase.studio import app, cad_mesh, cad_replay  # noqa: E402
+
+HERE = Path(__file__).parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "_support"))
+from cad_part_oracle import expr  # noqa: E402
+import test_cad_analysis_runner as S4  # noqa: E402
+import test_reference_cad_part as REF  # noqa: E402
+
+DRIVER = HERE / "drivers" / "cad_part_driver.cjs"
+CORPUS = json.loads((HERE / "cad_part_cases.json").read_text(encoding="utf-8"))
+CASES = {c["id"]: c for c in CORPUS["cases"]}
+TOL = CORPUS["tolerances"]
+WIRED = [c["id"] for c in CORPUS["cases"] if c["status"] == "wired"
+         and c.get("runner", "").startswith(f"pytest:tests/simcase/{Path(__file__).name}::")]
+
+
+@pytest.fixture
+def native():
+    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+    pytest.importorskip("galerkin")
+    if not shutil.which("node"):
+        pytest.skip("Node.js runs the document steps")
+
+
+# ---- helpers -----------------------------------------------------------------------------------
+
+def driver(mode, **given):
+    job = subprocess.run(["node", str(DRIVER), mode], input=json.dumps(given), capture_output=True, text=True,
+                         timeout=600, env=S4.NODE_ENV)
+    assert job.returncode == 0, job.stderr
+    return json.loads(job.stdout)
+
+
+def file_text(entry):
+    """A fixture's file entry as the document holds it: the stored file's text, checked against the
+    SHA-256 and byte count the corpus records."""
+    data = (ROOT / entry["path"]).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == entry["sha256"] and len(data) == entry["bytes"], entry["path"]
+    return {"id": entry["id"], "name": entry["name"], "sha256": entry["sha256"], "bytes": entry["bytes"],
+            "text": data.decode("utf-8")}
+
+
+def fixture(name):
+    """The fixture as Studio reads it: file texts filled in, then Studio's reader (versions 1-7 -> 7)."""
+    doc = copy.deepcopy(CORPUS["fixtures"][name])
+    if doc.get("files"):
+        doc["files"] = [file_text(f) for f in doc["files"]]
+    return driver("read", doc=doc)["doc"]
+
+
+def table(reply):
+    return [f for b in reply["bodies"] for f in b["face_table"]]
+
+
+def replay(doc):
+    reply = cad_replay.replay(doc)
+    assert reply["ok"], {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+    return reply
+
+
+def select(doc, where):
+    """The one reference ``where`` selects in the model of ``doc`` (steps: faces_where)."""
+    faces = [f for f in table(replay(doc)) if f.get("reference")]
+    hits = [f for f in faces if f["surface"] == where["surface"]]
+    if "area_mm2" in where:
+        want = expr(where["area_mm2"])
+        hits = [f for f in hits if abs(f["area_mm2"] - want) <= 1e-6 * want]
+    if "centroid_axis" in where:
+        i = "xyz".index(where["centroid_axis"])
+        pick = max if where["side"] == "max" else min
+        best = pick(f["centroid_mm"][i] for f in hits)
+        hits = [f for f in hits if abs(f["centroid_mm"][i] - best) <= 1e-9]
+    refs = sorted({f["reference"] for f in hits})
+    assert len(refs) == 1, (where, refs)
+    return refs[0]
+
+
+def resolved(doc, item):
+    """``item`` with its faces_where (one predicate, or a list for an edge entry) replaced by references."""
+    item = copy.deepcopy(item)
+    if "faces_where" in item:
+        where = item.pop("faces_where")
+        item["faces"] = sorted(select(doc, w) for w in where) if isinstance(where, list) else [select(doc, where)]
+    for e in item.get("edges", []):
+        if "faces_where" in e:
+            e["faces"] = sorted(select(doc, w) for w in e.pop("faces_where"))
+    return item
+
+
+def refused(got, expect):
+    """``got`` (a reply or a driver error) is the refusal ``expect`` names."""
+    error = got.get("error", got)
+    assert error.get("code") == expect["code"], (expect, got)
+    if "path" in expect:
+        assert error.get("path") == expect["path"], (expect, error)
+    for key, want in expect.get("params", {}).items():
+        assert (error.get("params") or {}).get(key) == want, (expect, error)
+    return error
+
+
+def bbox_of(measure):
+    b = measure["bbox"]
+    return [*b["min"], *b["max"]] if isinstance(b, dict) else list(b)
+
+
+def check_measures(reply, name):
+    """The replay of a model against the measures ``name`` (planar tolerance for every listed face, a
+    group's faces by their areas in any order, the unreferenced area, the box), or the stage 4 measures
+    for 'stage4:<name>'."""
+    if name.startswith("stage4:"):
+        return S4.check_geometry(reply["_doc"], name[7:])
+    m = CORPUS["measures"][name]
+    rel, box = TOL["planar_area_rel"], TOL["bbox_abs_mm"]
+    volume = sum(b["measure"]["volume"] for b in reply["bodies"])
+    assert abs(volume - expr(m["volume_mm3"])) <= TOL["planar_volume_rel"] * expr(m["volume_mm3"]), (name, volume)
+    lo = np.min([bbox_of(b["measure"])[:3] for b in reply["bodies"]], axis=0)
+    hi = np.max([bbox_of(b["measure"])[3:] for b in reply["bodies"]], axis=0)
+    assert np.max(np.abs(np.r_[lo, hi] - [expr(x) for x in m["bbox_mm"]])) <= box, (name, lo, hi)
+    by = {}
+    for f in table(reply):
+        by.setdefault(f.get("reference"), []).append(f["area_mm2"])
+    for ref, area in m.get("faces", {}).items():
+        assert len(by.get(ref, [])) == 1, (name, ref, by.get(ref))
+        assert abs(by[ref][0] - expr(area)) <= rel * expr(area), (name, ref, by[ref][0])
+    for ref, areas in m.get("groups", {}).items():
+        got, want = sorted(by.get(ref, [])), sorted(expr(a) for a in areas)
+        assert len(got) == len(want) and all(abs(a - b) <= rel * b for a, b in zip(got, want)), (name, ref, got)
+    if "unreferenced_area_mm2" in m:
+        assert abs(sum(by.get(None, [])) - expr(m["unreferenced_area_mm2"])) <= rel * expr(m["unreferenced_area_mm2"])
+    if "faces" in m:
+        named = set(m["faces"]) | set(m.get("groups", {}))
+        assert {r for r in by if r} == named, (name, {r for r in by if r} ^ named)
+    return reply
+
+
+class Run(S4.Run):
+    """One case's run, on Studio's routes; the stage 4 Run's heat and mesh routes and records."""
+
+    def __init__(self, case):
+        cad_mesh._cache.clear()
+        self.case, self.client = case, TestClient(app)
+        self.doc = fixture(case["start"])
+        self.labelled, self.records, self.reused, self.listed = {}, [], [], None
+
+    def document_step(self, step):
+        step = resolved(self.doc, step)
+        out = S4.node("step", doc=self.doc, step=step)
+        assert "doc" in out, (step, out)
+        self.doc = out["doc"]
+
+    def step_list(self, entry):
+        return self.client.post("/api/model3d/cad/step-list", json=dict(name=entry["name"], text=entry["text"])).json()
+
+    def step_export(self, doc):
+        return self.client.post("/api/model3d/cad/step-export", json=dict(doc=doc)).json()
+
+
+# ---- steps -------------------------------------------------------------------------------------
+
+def step_list(run, step):
+    reply = run.step_list(run.doc["files"][0])
+    expect = step["expect"]
+    if "code" in expect:
+        refused(reply, expect)
+        return
+    assert reply.get("ok"), reply
+    solids = reply["solids"]
+    print(f"{run.case['id']} list: " + "; ".join(f"item {s['item']} occ {s['occurrence']} closed {s['closed']} "
+                                                  f"V {s['measure']['volume']!r}" for s in solids))
+    assert len(solids) == expect["solids"], solids
+    for key in ("items", "closed", "occurrence"):
+        if key in expect:
+            assert [s[{"items": "item"}.get(key, key)] for s in solids] == expect[key], (key, solids)
+    for s, v in zip(solids, expect.get("volume_mm3", [])):
+        assert abs(s["measure"]["volume"] - expr(v)) <= TOL["planar_volume_rel"] * expr(v), (s, v)
+    for s, b in zip(solids, expect.get("bbox_mm", [])):
+        assert np.max(np.abs(np.array(bbox_of(s["measure"])) - [expr(x) for x in b])) <= TOL["bbox_abs_mm"], (s, b)
+    run.listed = reply
+
+
+def import_listed(run, step):
+    solid = run.listed["solids"][step["solid"]]
+    entry = run.doc["files"][0]
+    made = driver("add_import", doc=run.doc, name=entry["name"], text=entry["text"],
+                  solids=[{"item": solid["item"], "occurrence": solid["occurrence"]}])
+    assert "doc" in made, made
+    assert made["bodies"] == [step["body"]], made["bodies"]
+    run.doc = made["doc"]
+
+
+def check_solid(run, step):
+    expect = step["expect"]
+    reply = replay(run.doc)
+    (body,) = reply["bodies"]
+    volume, box = body["measure"]["volume"], bbox_of(body["measure"])
+    print(f"{run.case['id']} solid: V {volume!r} box {box} faces {len(body['face_table'])} import {body.get('import')}")
+    assert abs(volume - expr(expect["volume_mm3"])) <= expect["volume_abs_mm3"], volume
+    assert np.max(np.abs(np.array(box) - expect["bbox_mm"])) <= expect["bbox_abs_mm"], box
+    assert len(body["face_table"]) == expect["faces"]
+    for key, least in expect.get("repaired_min", {}).items():
+        assert body["import"]["repaired"][key] >= least, body["import"]
+
+
+def check_reference(run, step):
+    reply = replay(run.doc)
+    (body,) = reply["bodies"]
+    solid = dict(volume=body["measure"]["volume"], area=body["measure"]["area"], bbox=bbox_of(body["measure"]),
+                 faces=len(body["face_table"]))
+    print(f"{run.case['id']} vs OCCT: {solid}")
+    assert REF.compare_run(step["reference"], solid) == []
+
+
+def round_trip(run, step):
+    expect = step["expect"]
+    original = replay(run.doc)
+    exported = run.step_export(run.doc)
+    assert exported.get("ok"), exported
+    listed = run.step_list({"name": "round-trip.step", "text": exported["text"]})
+    assert listed.get("ok"), listed
+    assert len(listed["solids"]) == expect["solids"] and all(s["closed"] for s in listed["solids"]), listed["solids"]
+    blank = driver("read", doc={"format": "openphysics-cad", "version": 7, "name": "Round trip", "unit": "mm",
+                                "next_id": 1, "files": [], "workplanes": [], "commands": [], "materials": [],
+                                "bodies": [], "interfaces": [], "conditions": []})["doc"]
+    made = driver("add_import", doc=blank, name="round-trip.step", text=exported["text"],
+                  solids=[{"item": s["item"], "occurrence": s["occurrence"]} for s in listed["solids"]])
+    assert "doc" in made, made
+    back = replay(made["doc"])
+    tol = TOL["round_trip"]
+    assert [len(b["face_table"]) for b in back["bodies"]] == expect["faces"]
+    for a, b in zip(original["bodies"], back["bodies"]):
+        va, vb = a["measure"]["volume"], b["measure"]["volume"]
+        fa, fb = sorted(f["area_mm2"] for f in a["face_table"]), sorted(f["area_mm2"] for f in b["face_table"])
+        print(f"{run.case['id']} round trip {a['id']}: V {va!r} -> {vb!r}, {len(fa)} faces, "
+              f"largest face difference {max(abs(x - y) / x for x, y in zip(fa, fb)):.2e}, {exported['bytes']} bytes")
+        assert abs(va - vb) <= tol["rel"] * va
+        assert all(abs(x - y) <= tol["rel"] * x for x, y in zip(fa, fb))
+        assert np.max(np.abs(np.array(bbox_of(a["measure"])) - bbox_of(b["measure"]))) <= tol["bbox_abs_mm"]
+    run.doc = made["doc"]
+
+
+def edit(run, step):
+    expect = step["expect"]
+    command = resolved(run.doc, step["add_command"])
+    before = copy.deepcopy(run.doc)
+    if expect.get("entry_kept_as_written"):
+        # section 6: readers accept either order of an edge's faces and keep it as written (writers,
+        # addFeature among them, order the pair), so the command is read as a saved document holds it
+        written = {**run.doc, "commands": [*run.doc["commands"], command],
+                   "next_id": max(run.doc["next_id"], 1 + max(int(re.search(r"\d+$", i).group()) for i in
+                                                            [command["id"]] + [e["id"] for e in command["edges"]]))}
+        out = driver("read", doc=written)
+        assert "doc" in out, out
+        assert out["doc"]["commands"][-1]["edges"][0]["faces"] == command["edges"][0]["faces"]
+        run.doc = out["doc"]
+        reply = replay(run.doc)
+        reply["_doc"] = run.doc
+        check_measures(reply, expect["geometry"])
+        return
+    out = driver("add_command", doc=run.doc, command=command)
+    if "code" in expect:
+        error = refused(out, expect)
+        if "max_mm_range" in expect:
+            low, high = expect["max_mm_range"]
+            got = (error.get("params") or {}).get("max_mm")
+            if got is not None:
+                assert low < got <= high and float(f"{got:.{expect.get('max_mm_figures', 17)}g}") == got, got
+        assert run.doc == before
+        return
+    assert "doc" in out, out
+    run.doc = out["doc"]
+    if "conditions" in expect:
+        # each unresolved entry on the keys the corpus lists (face and reason; Studio adds candidates)
+        got = [{"kelvin": c.get("kelvin"), "faces": c["faces"],
+                "unresolved": [{k: u[k] for k in ("face", "reason")} for u in c.get("unresolved", [])]}
+               for c in run.doc["conditions"]]
+        assert got == expect["conditions"], got
+    if "faces_without_condition_include" in expect:
+        held = {f for c in run.doc["conditions"] for f in c["faces"]}
+        assert not held & set(expect["faces_without_condition_include"])
+        names = {f["reference"] for f in table(replay(run.doc)) if f.get("reference")}
+        assert set(expect["faces_without_condition_include"]) <= names
+    if "geometry" in expect:
+        reply = replay(run.doc)
+        reply["_doc"] = run.doc
+        check_measures(reply, expect["geometry"])
+    if "volume_mm3" in expect:
+        body_bound(replay(run.doc), expr(expect["volume_mm3"]))
+
+
+def body_bound(reply, want):
+    """A built body's volume with curved faces, by the kernel, against a closed form: within the
+    planar tolerance (the kernel measures exact surfaces)."""
+    volume = sum(b["measure"]["volume"] for b in reply["bodies"])
+    assert abs(volume - want) <= 1e-9 * want, (volume, want)
+
+
+def check_mesh(run, step):
+    """Each body's mesh volume within 1e-6 V + s A_curved of the measures (or the stored OCCT volume),
+    the sampled faces named by the step, and K2's floor."""
+    h = step["h_mm"]
+    expect = step["expect"]
+    reply = run.mesh(h)
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
+    solid = cad_replay.replay(run.doc, for_mesh=True, h_mm=h)
+    assert solid["ok"], solid
+    curved = solid["plc"]["curved"]
+    s = max([c["deviation_mm"] for c in curved], default=0.0)
+    mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
+    p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
+    volume = float(np.abs(np.linalg.det(p[:, 1:] - p[:, :1])).sum() / 6)
+    area_curved = sum(f["area_mm2"] for f in table(solid) if f["surface"] != "plane")
+    if "geometry" in expect:
+        m = CORPUS["measures"][expect["geometry"]]
+        want, area_total = expr(m["volume_mm3"]), None
+    else:
+        ref = REF.values(expect["volume_against_reference"])
+        want, area_total = float(ref["volume"][0]), float(ref["area"][0])
+    bound = 1e-6 * want + s * (area_total if area_total is not None else area_curved)
+    print(f"{run.case['id']} mesh h {h}: {len(mesh['tetrahedra'])} tetrahedra, V {volume!r} want {want!r} "
+          f"(bound {bound:.3e}, s {s:.3e})")
+    assert abs(volume - want) <= bound, (volume, want, bound)
+    if "plc_sampled" in expect:
+        tags = {c["tag"]: c for c in curved}
+        assert set(expect["plc_sampled"]) <= set(tags), sorted(tags)
+        assert not set(expect["plc_one_facet"]) & set(tags), sorted(tags)
+        assert max(tags[t]["deviation_mm"] for t in expect["plc_sampled"]) <= expect["sampled_deviation_max_mm"]
+    S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h}, mesh["nodes_m"], mesh["tetrahedra"],
+                       mesh["regions"], mesh["bodies"])
+    return reply
+
+
+OWN_ITEMS = {"record_document", "recompute_from_record"}
+
+
+def heat(run, step):
+    items = [resolved(run.doc, item) for item in step["expect"]]
+    record = S4.check_heat(run, {**step, "expect": [i for i in items if i["quantity"] not in OWN_ITEMS]},
+                           run.heat(run.doc, h_mm=step["h_mm"]))
+    for item in items:
+        if item.get("faces_of_group"):
+            held = [f for f in table(replay(run.doc)) if f.get("reference") == item["faces"][0]]
+            assert len(held) == item["faces_of_group"], held
+        if item["quantity"] == "record_document":
+            # V4: the record embeds the version 7 document with its files' text
+            doc = record["document"]
+            assert doc["version"] == item["version"]
+            got = [hashlib.sha256(f["text"].encode("utf-8")).hexdigest() for f in doc["files"]]
+            assert got == item["files_text_sha256"] == [f["sha256"] for f in doc["files"]], got
+        elif item["quantity"] == "recompute_from_record":
+            # the record alone, with no other copy of the file, recomputes to the same values
+            again = run.heat(record["document"], h_mm=record["settings"]["h_mm"])
+            assert again.get("ok"), again
+            a, b = record["values"]["outward_w"], again["record"]["values"]["outward_w"]
+            assert a.keys() == b.keys() and all(abs(a[k] - b[k]) <= 1e-12 * max(1.0, abs(a[k])) for k in a), (a, b)
+    return record
+
+
+def upgrade(run, step):
+    """V1: the fixture read as version 7 is the oracle's upgrade (files [] after next_id), and replays and
+    meshes as the fixture does on the same worker: the same measures and the same mesh key."""
+    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6
+    raw = CORPUS["fixtures"][run.case["start"]]
+    expect = step["expect"]
+    old = upgrade_v5(upgrade_v4(raw) if raw["version"] == 4 else raw) if raw["version"] < 6 else raw
+    want = upgrade_v6(old)
+    assert json.dumps(run.doc) == json.dumps(want), "the upgrade is not the oracle's, key order included"
+    assert run.doc["version"] == expect["version"] and run.doc["files"] == expect["files"]
+    a, b = replay(raw), replay(run.doc)
+    assert [x["measure"] for x in a["bodies"]] == [x["measure"] for x in b["bodies"]]
+    assert table(a) == table(b)
+    h = expect["same_mesh_key_h_mm"]
+    ka = run.client.post("/api/model3d/cad/mesh", json=dict(doc=raw, h_mm=h)).json()
+    kb = run.mesh(h)
+    assert ka.get("ok") and kb.get("ok"), (ka.get("code"), kb.get("code"))
+    assert ka["key"] == kb["key"], (ka["key"], kb["key"])
+
+
+def save_load(run, step):
+    """V2: a document saved to a session file and read back keeps each file's text byte for byte."""
+    back = driver("save_reopen", doc=run.doc)["doc"]
+    assert back == run.doc
+    got = [hashlib.sha256(f["text"].encode("utf-8")).hexdigest() for f in back["files"]]
+    assert got == step["expect"]["files_text_sha256"]
+    if step["expect"].get("crlf_kept"):
+        assert all("\r\n" in f["text"] for f in back["files"])
+
+
+def mesh_count(run, step):
+    expect = step["expect"]
+    for h, most, independent in zip(step["h_mm"], expect["tetrahedra_max"], expect["independent"]):
+        started = time.perf_counter()
+        reply = run.mesh(h)
+        seconds = time.perf_counter() - started
+        assert reply.get("ok"), reply
+        count = len(cad_mesh.unpack_mesh(reply["volume_mesh"])["tetrahedra"])
+        solid = cad_replay.replay(run.doc, for_mesh=True, h_mm=h)
+        sampled = {c["tag"]: c["triangles"] for c in solid["plc"]["curved"]}
+        areas = {f["reference"]: f["area_mm2"] for f in table(solid)}
+        ratios = {t: round(n / (areas[t] / (0.433 * h * h)), 2) for t, n in sampled.items() if t in areas}
+        print(f"{run.case['id']} h {h}: {count} tetrahedra ({count / independent:.2f} x independent, bound {most}), "
+              f"{seconds:.1f} s; triangles / (area / 0.433 h^2): {ratios}")
+        assert count <= most, (h, count, most)
+
+
+def read_document(run, step):
+    doc = copy.deepcopy(run.doc)
+    for pointer, value in step["mutate"].items():
+        *parents, last = pointer.split("/")
+        target = doc
+        for part in parents:
+            target = target[int(part)] if isinstance(target, list) else target[part]
+        key = int(last) if isinstance(target, list) else last
+        target[key] = target[key] + 1 if value == "+1" else value
+    out = driver("read", doc=doc)
+    expect = step["expect"]
+    if expect.get("ok"):
+        assert "doc" in out, out
+    else:
+        refused(out, expect)
+
+
+def add_file(run, step):
+    expect = step["expect"]
+    if "path" in step:
+        data = (ROOT / step["path"]).read_bytes()
+    else:
+        source = (ROOT / step["generate"]["from"]).read_bytes()
+        pad = step["generate"]["pad_comment_to_bytes"] - len(source)
+        marker = b"DATA;\n"
+        assert pad > len(b"/**/\n") and marker in source
+        data = source.replace(marker, marker + b"/*" + b" " * (pad - len(b"/**/\n")) + b"*/\n", 1)
+        assert len(data) == step["generate"]["pad_comment_to_bytes"]
+    text = data.decode("utf-8")      # a file that does not decode is Studio's decoder's case (J1)
+    listed = run.step_list({"name": "added.step", "text": text}) if "code" not in expect else None
+    solids = [{"item": s["item"], "occurrence": s["occurrence"]} for s in listed["solids"][:1]] if listed else [{"item": 1, "occurrence": [0]}]
+    before = copy.deepcopy(run.doc)
+    out = driver("add_import", doc=run.doc, name="added.step", text=text, solids=solids)
+    if "code" in expect:
+        refused(out, expect)
+        assert run.doc == before
+        return
+    assert "doc" in out, out
+    run.doc = out["doc"]
+    if "files" in expect:
+        assert len(run.doc["files"]) == expect["files"]
+    if "total_bytes" in expect:
+        assert sum(f["bytes"] for f in run.doc["files"]) == expect["total_bytes"]
+    if "reused" in expect:
+        assert out["file"] == expect["reused"]
+
+
+def export_step(run, step):
+    refused(run.step_export(run.doc), step["expect"])
+
+
+STEPS = {"step_list": step_list, "import_listed": import_listed, "check_solid": check_solid,
+         "check_reference": check_reference, "round_trip": round_trip, "edit": edit, "mesh": check_mesh,
+         "heat": heat, "mesh_count": mesh_count, "read_document": read_document, "add_file": add_file,
+         "export": export_step, "upgrade": upgrade, "save_load": save_load}
+
+
+def other_runner(step):
+    """K1, G1 and K2's runner steps: stage 4 cases by the stage 4 runner, the stage 3 corpus's runners as
+    pytest node IDs, and K2's floor."""
+    name = step["runner"]
+    single = re.fullmatch(r"pytest:tests/simcase/test_cad_analysis_runner\.py::test_case\[(\w+)\]", name)
+    if single:
+        S4.run_case(single.group(1))
+    elif name == "pytest:tests/simcase/test_cad_analysis_runner.py":
+        for cid in S4.WIRED:
+            S4.run_case(cid)
+    elif name == "every runner that tests/simcase/cad_parametric_cases.json names":
+        stage3 = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
+        ids = sorted({c["runner"][len("pytest:"):] for c in stage3["cases"] if c.get("runner")})
+        job = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *ids], cwd=ROOT,
+                             capture_output=True, text=True, timeout=3600)
+        print(job.stdout[-400:])
+        assert job.returncode == 0, job.stdout[-2000:]
+    elif name.startswith("every wired mesh, heat and converge step"):
+        # K2 holds inside every run: both runners assert the floor through S4.check_min_ratio on each mesh
+        # and heat reply. Here: the floor is K2's, and this runner's mesh and heat paths go through it.
+        import inspect
+        assert S4.sliver_floor() == step["expect"]["min_ratio_min"]
+        assert "check_min_ratio" in inspect.getsource(check_mesh)
+        assert "check_min_ratio" in inspect.getsource(S4.check_heat) and "check_min_ratio" in inspect.getsource(S4.check_mesh)
+    else:
+        raise AssertionError(f"no runner for {name}")
+
+
+def run_case(case_id):
+    case = CASES[case_id]
+    run = Run(case)
+    for step in case["steps"]:
+        op = step["op"]
+        if op in ("set_material", "set_condition"):
+            run.document_step(step)
+        elif op == "check":
+            reply = replay(run.doc)
+            reply["_doc"] = run.doc
+            if step.get("volume_only"):
+                m = CORPUS["measures"][step["geometry"]]
+                (body,) = reply["bodies"]
+                assert abs(body["measure"]["volume"] - expr(m["volume_mm3"])) <= TOL["planar_volume_rel"] * expr(m["volume_mm3"])
+                assert np.max(np.abs(np.array(bbox_of(body["measure"])) - [expr(x) for x in m["bbox_mm"]])) <= TOL["bbox_abs_mm"]
+            else:
+                check_measures(reply, step["geometry"])
+        elif op == "check_replay":
+            replay(run.doc)
+        elif op == "converge":
+            S4.converge(run, {**step, "errors": [resolved(run.doc, e) for e in step["errors"]]})
+        elif op == "runner":
+            other_runner(step)
+        elif op in STEPS:
+            STEPS[op](run, step)
+        else:
+            raise AssertionError(f"{case_id}: no runner for step {op}")
+    return run
+
+
+@pytest.mark.parametrize("case_id", WIRED)
+def test_case(native, case_id):
+    assert CASES[case_id]["runner"] == f"pytest:tests/simcase/{Path(__file__).name}::test_case[{case_id}]"
+    run_case(case_id)
+
+
+def test_the_comment_padding_reaches_the_byte_count():
+    source = (ROOT / "tests/simcase/data/cad_step/box_mm.step").read_bytes()
+    target = 10485761
+    marker = b"DATA;\n"
+    data = source.replace(marker, marker + b"/*" + b" " * (target - len(source) - len(b"/**/\n")) + b"*/\n", 1)
+    assert len(data) == target and data.startswith(b"ISO-10303-21;")
