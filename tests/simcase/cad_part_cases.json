@@ -5187,6 +5187,9 @@
      "op": "step_list",
      "expect": {
       "solids": 1,
+      "items": [
+       189
+      ],
       "closed": [
        true
       ],
@@ -5203,7 +5206,7 @@
      "reference": "X1"
     }
    ],
-   "expect_text": "NIST FTC-11 (AP203, millimetres, 6 faces: planes, cylinders, tori). Listing gives one closed solid; importing it gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run).",
+   "expect_text": "NIST FTC-11 (AP203, millimetres, 6 faces: planes, cylinders, tori). Listing gives one closed solid, item 189. Importing the closed solid gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run).",
    "needs": [
     "step",
     "import"
@@ -5226,6 +5229,9 @@
      "op": "step_list",
      "expect": {
       "solids": 1,
+      "items": [
+       101
+      ],
       "closed": [
        true
       ],
@@ -5242,7 +5248,7 @@
      "reference": "X2"
     }
    ],
-   "expect_text": "NIST CTC-01 (AP203, millimetres, 139 faces: planes, cylinders, cones). Listing gives one closed solid; importing it gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run).",
+   "expect_text": "NIST CTC-01 (AP203, millimetres, 139 faces: planes, cylinders, cones). Listing gives one closed solid, item 101. Importing the closed solid gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run).",
    "needs": [
     "step",
     "import"
@@ -5264,8 +5270,13 @@
     {
      "op": "step_list",
      "expect": {
-      "solids": 1,
+      "solids": 2,
+      "items": [
+       6535,
+       6534
+      ],
       "closed": [
+       false,
        true
       ],
       "reference": "X3"
@@ -5273,7 +5284,7 @@
     },
     {
      "op": "import_listed",
-     "solid": 0,
+     "solid": 1,
      "body": "body3"
     },
     {
@@ -5281,13 +5292,14 @@
      "reference": "X3"
     }
    ],
-   "expect_text": "NIST CTC-05 (AP203, inches, 208 faces including B-spline surfaces; it carries its own validation properties). Listing gives one closed solid; importing it gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run).",
+   "expect_text": "NIST CTC-05 (AP203, inches, 208 faces including B-spline surfaces; it carries its own validation properties). Listing gives two items in reader order: the file's SHELL_BASED_SURFACE_MODEL #6535 (the one-face 'surface data' of its validation properties), which section 4 reads as open (closed false), and the closed MANIFOLD_SOLID_BREP #6534. Importing the closed solid gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run).",
    "needs": [
     "step",
     "import"
    ],
    "contract_question": [
-    "Q6"
+    "Q6",
+    "Q3"
    ]
   },
   {
@@ -7190,7 +7202,7 @@
      "expect": {
       "solids": 1,
       "items": [
-       168
+       164
       ],
       "closed": [
        true
@@ -7221,7 +7233,7 @@
      }
     }
    ],
-   "expect_text": "The box file with its vertex at (20, 10, 5) written 0.0005 mm off its three edges, inside the 0.001 mm gap of the worker's repair: the import is accepted (healed on reading or repaired; the reply's repaired list is printed), one closed solid of six faces whose volume is within the area times the gap (700 x 0.001 = 0.7 mm3) of 1,000 mm3 and whose box is within 0.001 mm of [0, 0, 0, 20, 10, 5].",
+   "expect_text": "The box file with its vertex at (20, 10, 5) written 0.0005 mm off its three edges, inside the 0.001 mm gap of the worker's repair: listed as one closed solid, item 164; the import is accepted (healed on reading or repaired; the reply's repaired list is printed), one closed solid of six faces whose volume is within the area times the gap (700 x 0.001 = 0.7 mm3) of 1,000 mm3 and whose box is within 0.001 mm of [0, 0, 0, 20, 10, 5].",
    "needs": [
     "step",
     "import"
