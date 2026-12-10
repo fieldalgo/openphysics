@@ -415,6 +415,19 @@ For a version 6 document the inspector adds these sections under the face list. 
 
 In **Volume mesh**, a version 6 document also takes an optional **Curve tolerance** in mm (positive, at most the target size), which bounds how far curved faces may deviate from their exact surface. **Run steady heat** sends only the target size and the tolerance. The materials, heat sources, conditions and interface states come from the document.
 
+### STEP files, fillets and face edits (version 7)
+
+Status: being built (stage 5a). The [version 7 contract](cad_document_v7.md) fixes how Studio reads and keeps STEP files, names edges and words the new refusals. This section grows as each part lands.
+
+**STEP files in session files.** A model whose document or runs hold STEP files is saved as a model3d session of version 3. It holds each file's text once, in a top-level `texts` table keyed by the text's SHA-256, in the order the texts first appear (the document, then the runs). The document and each run keep their file entries without `text`. Reading puts every text back, so each document and record is restored exactly. The table must hold only texts whose SHA-256 is their key, every one of them used, and only in a CAD session; otherwise the file is refused, for example *The model3d session holds a file text that no document uses (SHA-256 …).* Browser recovery and the 16 MiB size question of File › Save count each text once. A session without STEP files is written as before, byte for byte. Studio builds before version 7 refuse version 3 as newer than they read.
+
+**Refusals.** Studio words each new refusal from its code and parameters in English and Korean. The CAD kernel's own English text, when a refusal carries one, stays in the log and the details view.
+
+- **File checks.** A file that is not UTF-8 text with only CR, LF and TAB as control characters is refused before any request; Studio does not convert files. So is a file that would take the model's files past 10 MiB together.
+- **Imports.** An import the reader cannot make says why: unreadable, no solid, no solid at that placement, a solid that is not closed (with the faces read of the file's faces), or a solid that repair cannot make valid (with the failing checks).
+- **Fillets.** A fillet that does not fit suggests the largest radius that does, in the document unit.
+- **Edges.** An edge whose two faces share no edge, or meet along several separate chains, names the edge and its feature, for example *Edge e5 of fillet4*.
+
 ### Steady heat on a CAD extrusion
 
 Assign a fixed face temperature, set **Thermal conductivity** in W/(m·K), then choose **Run steady heat**. The solver uses the named tetrahedral mesh at the size in **Volume mesh**, uniform conductivity throughout the body, a uniform **Volumetric heat source** in W/m³ (default 0) and insulated unspecified faces. Each result lists the temperature interpolated at the centre of the bounding box (when inside the body) and the heat rate in W through each fixed face. A positive rate leaves the body. **Show temperature field** displays that run's own surface and temperature scale.

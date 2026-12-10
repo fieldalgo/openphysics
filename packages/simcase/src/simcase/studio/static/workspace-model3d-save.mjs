@@ -9,7 +9,7 @@
 // fits, the run shown in Results first, then the others newest first, and writes every run from
 // the first map that does not fit on without its map, even a run whose smaller map would have
 // fitted (the rule of browser recovery, workspace-model3d-recovery.mjs). The tab keeps its maps.
-import {writeModel3dSession,MODEL3D_SESSION_VERSION} from './workspace-model3d-session.mjs';
+import {writeModel3dSession,sessionParts,MODEL3D_SESSION_VERSION} from './workspace-model3d-session.mjs';
 import {model3dRecoveryText,MAX_RECOVERY_BYTES} from './workspace-model3d-recovery.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
@@ -38,7 +38,9 @@ export const model3dSessionSaveNotice=(result,notKept,where)=>result.written?`${
  * never lacks a map the question did not name.
  */
 export function model3dSaveText(document,records=[],{shown=null,keep=false,named=null}={}){
- const full={format:'openphysics-studio-session',version:MODEL3D_SESSION_VERSION,application:'model3d',document,...(records.length?{runs:records}:{})};
+ // a STEP file text counts once (session version 3)
+ const parts=sessionParts(document,records);
+ const full={format:'openphysics-studio-session',version:MODEL3D_SESSION_VERSION,application:'model3d',document:parts.document,...(records.length?{runs:parts.runs}:{}),...(parts.texts?{texts:parts.texts}:{})};
  const bytes=byteLength(sessionJson(full));
  if(bytes<=MAX_RECOVERY_BYTES)return {ok:true,text:writeModel3dSession(document,null,records),bytes,notKept:[]};
  const out=model3dRecoveryText(document,records,{shown});
