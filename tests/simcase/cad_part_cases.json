@@ -6577,7 +6577,8 @@
     2,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[P1]",
    "title": "A box on an inclined plane meshes and carries the exact linear field",
    "start": "tilted_box",
    "steps": [
@@ -6690,7 +6691,8 @@
     2,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[P2]",
    "title": "Convection on an inclined face",
    "start": "tilted_box",
    "steps": [
@@ -6762,7 +6764,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[H1]",
    "title": "An imported box with its four edges along z bevelled carries the exact slab field",
    "start": "box_step_chamfer_four",
    "steps": [
@@ -6853,7 +6856,8 @@
     3,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[H2]",
    "title": "A round-tripped ring takes conditions on its cylindrical walls",
    "start": "ring",
    "steps": [
@@ -6965,7 +6969,8 @@
     3,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[H3]",
    "title": "A round-tripped plate's hole edge can be rounded and its wall heated",
    "start": "plate_hole",
    "steps": [
@@ -7066,7 +7071,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[H4]",
    "title": "Convergence on a round-tripped ring",
    "start": "ring",
    "steps": [
