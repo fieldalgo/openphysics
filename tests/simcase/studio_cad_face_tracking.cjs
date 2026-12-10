@@ -38,9 +38,10 @@ function reference(doc,label){
 }
 
 /** A version 1 record embeds the version 5 document it was made from (cad_document_v6.md section
- * 11): since stage 4 that is the current document without its empty version 6 lists. */
-function savedV5({materials,bodies,interfaces,...doc}){
- assert.ok(!materials.length&&!bodies.length&&!interfaces.length);return {...doc,version:5};
+ * 11): since stage 4 that is the current document without its empty version 6 lists (and, since
+ * stage 5, without its empty version 7 files). */
+function savedV5({files=[],materials,bodies,interfaces,...doc}){
+ assert.ok(!files.length&&!materials.length&&!bodies.length&&!interfaces.length);return {...doc,version:5};
 }
 function heatRuns(doc,depths){
  const start=reference(doc,'start'),end=reference(doc,'end');
