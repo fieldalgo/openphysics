@@ -61,6 +61,8 @@ test('fillet, chamfer and face edit refusals; too_large gives the largest radius
 test('export and the worker timeout end with the model unchanged',()=>{
  const ex=both(K.cadRefusal({code:'CAD_EXPORT',params:{reason:'kernel',body:'body3',message:'x'}},doc),'export');
  assert.match(ex.en,/cannot write body3\. The model is unchanged\.$/);assert.match(ex.ko,/body3/);
+ const empty=both(K.cadRefusal({code:'CAD_EXPORT',params:{reason:'empty'}},doc),'export empty');
+ assert.match(empty.en,/^The model has no body to export/);assert.doesNotMatch(empty.en,KEPT);
  const slow=both(K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout'}},doc),'timeout');
  assert.match(slow.en,/did not answer in time/);assert.doesNotMatch(slow.en,KEPT);
 });
