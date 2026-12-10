@@ -16,6 +16,7 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 import {mountPhysicsPanels} from './workspace-cad-materials.mjs';
+import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 
 /** The panel of a CAD document. ops: the feature tree's document operations (track A's
  * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
@@ -31,7 +32,9 @@ export function createCadPanel({ops=null,physics=null}={}){
  const selection={face:null,faces:[],camera:'iso'};
  // version 6: the bodies selected for settings, and the notice of the last physics edit with its document
  const physicsState={bodies:new Set()};let physicsNotice=null;
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ // version 7: the edge editor's state (kind, picking, picked pairs), kept across renders
+ const edgeState={};
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
@@ -189,7 +192,7 @@ export function createCadPanel({ops=null,physics=null}={}){
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else if(!viewer){
     viewer=new View3D(document.createElement('canvas'),controls);
-    stopPull=bindProjectedPull(viewer,()=>pullContext&&!pullContext.drafts.size?pullContext:null,(c,picked)=>c.document.version>=5?cadPull5(c,picked):cadPull(c,picked),
+    stopPull=bindProjectedPull(viewer,()=>pullContext&&!pullContext.drafts.size?pullContext:null,(c,picked,event,v)=>c.document.version>=5?cadPull5(c,picked,event,v):cadPull(c,picked),
      text=>{if(pullNote)pullNote.textContent=text;},next=>pullContext?.apply(next),word('Face edit cancelled.','면 편집을 취소했습니다.'));
    }
    const target=surface?meshViewer:viewer,canvas=target.canvas;
@@ -211,7 +214,7 @@ export function createCadPanel({ops=null,physics=null}={}){
     toggle.onclick=()=>{pullEnabled=!pullEnabled;ctx.render();};host.insertBefore(toggle,canvas);
     canvas.classList.toggle('pull-mode',pullEnabled);
     if(pullEnabled){
-     if(!isChecking())pullContext={document:doc,reply,word,apply,drafts};
+     if(!isChecking())pullContext={document:doc,reply,word,apply,drafts,ops};
      pullNote=document.createElement('p');pullNote.id='cad-pull-note';pullNote.setAttribute('role','status');
      pullNote.textContent=word('Drag an end cap or a rectangle side in 0.1 mm steps. Esc cancels.','끝면이나 직사각형 옆면을 끌어 0.1 mm 단위로 조절합니다. Esc로 취소합니다.');host.insertBefore(pullNote,canvas);
     }
@@ -224,6 +227,13 @@ export function createCadPanel({ops=null,physics=null}={}){
     host.insertBefore(metrics,host.firstChild);
    }
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
+   if(doc.version>=7&&!surface){
+    // fillets, chamfers and face edits (cad_document_v7.md sections 6 and 7); Esc ends edge picking
+    const note=t=>{const p=inspector.querySelector('#cad-edge-note');if(p)cadText(p,t);};
+    const run=(make,label)=>{let next;try{next=make();}catch(e){const t=cadRefusal({code:e.code,params:e.params,path:e.path},doc);note(t??{en:e.message,ko:e.message});return false;}apply(next,label);return true;};
+    mountEdgeEditor(inspector,doc,target,edgeState,{word,run,ops,selection,label:treeLabels.addFeature,say:note});
+    if(!canvas.dataset.edgeEscape){canvas.dataset.edgeEscape='1';canvas.addEventListener('keydown',e=>{if(e.key==='Escape'&&edgeState.picking){e.preventDefault();edgeState.picking=false;target.edgePick=null;ctx.render();}});}
+   }else target.edgePick=null;
   }
   if(doc.version>=6&&reply){
    // the notice of a physics edit shows while its document is the current one
