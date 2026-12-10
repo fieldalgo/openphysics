@@ -144,14 +144,16 @@ assembly occurrences. Coordinates are converted to millimetres, so a body measur
 the document unit is. Not supported: edges given only by parameter-space curves, offsets of a spline
 that the kernel cannot certify, transformations that mirror or scale, surface models
 (`SHELL_BASED_SURFACE_MODEL`, which the kernel reads as an open body: `open`), and validation
-properties as input (they are listed for diagnostics only).
+properties as input (the kernel checks them against the solids read and reports a mismatch among
+the warnings).
 
 **Adding an import.** Studio sends the file to the worker's `--step-list` request (section 10), which
 reads the whole file and answers with its solids, in reader order: for each, `item`, `occurrence`, the
 product `names` along it (for display), `name`, `closed`, `faces`, the measures of the placed solid
-(volume, area, and the exact axis-aligned bounding box of its faces, edges and vertices, in mm) and the
-file's own validation properties when present; plus the file's schema, originating system and the
-reader's warnings. At most 10 000 solids are listed; a file with more is refused with `CAD_IMPORT`
+(volume, area, and the exact axis-aligned bounding box of its faces, edges and vertices, in mm) and
+`validation`, `null` in this version: the kernel checks the file's validation properties against the
+solids it reads and reports each part that measures otherwise among the warnings, without giving the
+stated figures; plus the file's schema, originating system and the reader's warnings. At most 10 000 solids are listed; a file with more is refused with `CAD_IMPORT`
 `read`, `params.message` naming the count. The user picks one or more closed solids; each becomes one
 `import` command, in the order listed, in one history entry with the file. When no CAD model is open,
 importing makes a new version 7 document named after the file (its name without the extension), in
@@ -317,7 +319,8 @@ Studio exports the bodies of a model that replays to one STEP file through the w
 bytes. The default file name is the model name with `.step`. Export does not change the document and
 is not a history entry. A model with unresolved conditions is exported if it replays (conditions are
 not written). A model that does not replay is refused with the replay's own refusal; a body that the
-kernel cannot write is refused with `CAD_EXPORT` `kernel` and `params.body`. Reading an exported file
+kernel cannot write is refused with `CAD_EXPORT` `kernel` and `params.body`, and a model without a
+body with `CAD_EXPORT` `empty`. Reading an exported file
 back gives bodies with the same measures within the acceptance tolerances; their face references are
 new (`face/<n>`).
 
@@ -361,7 +364,7 @@ The version 6 codes apply. New codes:
 | `CAD_FILLET` | a fillet that the kernel refuses; `params.reason` `too_large`, `kernel`, `empty` or `disconnected` |
 | `CAD_CHAMFER` | a chamfer that the kernel refuses; `params.reason` `kernel`, `empty` or `disconnected` |
 | `CAD_FACE_EDIT` | an `offset_faces` or `delete_faces` that the kernel refuses; `params.reason` `kernel`, `empty` or `disconnected` |
-| `CAD_EXPORT` | a body that the STEP writer refuses; `params.body` |
+| `CAD_EXPORT` | a body that the STEP writer refuses (`params.reason` `kernel`, `params.body`), or a model without a body (`empty`) |
 
 `CAD_WORKER` gains `params.reason` `timeout` (section 10). `CAD_MESH_UNSUPPORTED` `surface` is no
 longer given for a planar face that is not exactly coplanar (section 8). A change that adds a code adds
@@ -393,7 +396,7 @@ version it had. Section 3 keeps one copy of each text in a session file.
 | A — schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-model3d-history.mjs`, `tools/studio_cad/document.rs`, in `cad_replay.py` `check_document`, `workspace-cad-heat-record.mjs` | Version 7 read, validate and save; the upgrade from version 6; files with their encoding, hash and size checks (a synchronous SHA-256 in JavaScript and in Rust, no new dependency); the new commands and edge entries with their schema refusals and `edgeEntry`; body renames in references; adding an import with its file in one entry, reusing and removing files; `CAD_FEATURE_IN_USE` through named faces; one copy of each text in the undo history; `-v3` records of version 7 documents |
 | B — worker | a new `tools/studio_cad/step.rs`, a new `tools/studio_cad/blend.rs` (edge lookup and the feature steps; the kernel's own fillet, chamfer, offset and delete), the new steps of the `replay.rs` command loop and of `features.rs`, `faces.rs`, `sample.rs` and `plc.rs` | Protocol 6: `--step-list`, `--step-export`, the import step with selection, placement, healing, validity, repair and the import cache; face groups; edge lookup by face pairs and chains; fillet, chamfer, offset and delete steps with exact face history; `bspline` surface kind; the lattice sampling of section 8 (also the stage 4 open item: curved walls sampled several times finer than the size, the cause of the tetrahedron counts above the independent mesher's), with the per-face triangle counts; the refusals of sections 4, 6 and 7 |
 | C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py` (protocol check, the new worker requests and their size and time limits), `model3d_api.py`, the two new routes | Imported and edited bodies through mesh and heat; protocol 6 in Python; the routes with the limits of section 10 and the cache directory; `-v3` records of version 7 documents in `cad_heat.py`; the display mesh's `edge_faces` pairs and `edge_first`; checking B's lattice against the registered tetrahedron criterion |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-import.mjs` and `workspace-cad-edges.mjs` | File menu import and export of STEP, with the strict decoding of section 3; the solid list with measures, validation properties and warnings before import, and what repair did after it replays; edge picking in the 3D view (an edge shows its two faces); fillet, chamfer, offset and delete editing in the feature tree; the drags of section 7; one copy of each text in session files and recovery; the new refusals in English and Korean |
+| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-import.mjs` and `workspace-cad-edges.mjs` | File menu import and export of STEP, with the strict decoding of section 3; the solid list with measures and warnings (a validation mismatch among them) before import, and what repair did after it replays; edge picking in the 3D view (an edge shows its two faces); fillet, chamfer, offset and delete editing in the feature tree; the drags of section 7; one copy of each text in session files and recovery; the new refusals in English and Korean |
 
 `workspace-cad-changes.mjs`, `workspace-cad-selection.mjs` and `workspace-cad-physics.mjs` keep their
 version 6 behaviour; a track that must change one of them coordinates through this page. The transfer
@@ -470,6 +473,6 @@ implementing tracks.
   read and reports each part that measures otherwise among `warnings`, but does not give the stated
   figures, so each solid's `validation` is `null` in this build. `--step-export` writes the bodies in
   the order the model reply lists them; a model without a body is refused with `CAD_EXPORT`,
-  `params.reason` `empty`. The worker reads at most 131 072 + 2 × 10 485 760 bytes of input; the
+  `params.reason` `empty` (section 9). The worker reads at most 131 072 + 2 × 10 485 760 bytes of input; the
   131 072-byte limit of a document without its files' text is checked where the document is read.
   SHA-256 comes from the `sha2` crate that the pinned kernel already builds (0.10.9).
