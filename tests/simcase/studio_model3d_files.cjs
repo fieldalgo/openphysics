@@ -40,7 +40,7 @@ test('F2: a model3d session holds the document, version 1, and reads back unchan
 test('F2: a model3d session is checked by name; other version 1 files keep their refusal',()=>{
  const good=JSON.parse(M.writeModel3dSession(card()));
  const refused=(doc,message)=>assert.throws(()=>N.parseSession(JSON.stringify(doc)),{message});
- refused({...good,version:3},'This model3d session is version 3, newer than this Studio reads (version 2). Open it in a newer Studio.');   // T1 reads version 2
+ refused({...good,version:4},'This model3d session is version 4, newer than this Studio reads (version 3). Open it in a newer Studio.');   // stage 5a reads version 3
  refused({...good,version:0},'Unsupported model3d session version.');
  refused({...good,results:[]},'Unknown key "results" in the model3d session.');
  refused({...good,document:[]},'The model3d session holds no document.');

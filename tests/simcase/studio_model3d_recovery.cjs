@@ -191,10 +191,10 @@ test('RC5: today\'s reader reads 2D exactly as without model3d* keys',async()=>{
 
 test('RC5: a model3d record of a newer session version is not offered and is replaced only after review',async()=>{
  const doc=cardDoc('model3d-layer-stack-3d.json');
- const newer=rec3d(JSON.stringify({format:'openphysics-studio-session',version:3,application:'model3d',document:doc}));   // T1 reads version 2
+ const newer=rec3d(JSON.stringify({format:'openphysics-studio-session',version:4,application:'model3d',document:doc}));   // stage 5a reads version 3
  const db=database({model3d:{...newer,revision:'r-newer'}});
  const store=R.model3dRecoveryStore(db),read=await R.loadModel3dRecovery(store);
- assert.equal(read.offer,null);assert.equal(read.review,true);assert.match(read.message,/version 3, newer than this Studio reads/);
+ assert.equal(read.offer,null);assert.equal(read.review,true);assert.match(read.message,/version 4, newer than this Studio reads/);
  // the automatic save is refused (the record was not adopted) and the stored record stays
  const phases=[];const saver=new NR.NotebookAutosave(store,{setTimer:()=>1,clearTimer:()=>{},onState:s=>phases.push(s)});
  saver.schedule('a',()=>session3d(doc));await saver.flush();
