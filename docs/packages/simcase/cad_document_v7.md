@@ -407,3 +407,11 @@ and the stage 5 cases.
 
 Notes that record how the version 7 implementation reads the rules above are added here by the
 implementing tracks.
+
+- **Request limits (track C).** `cad_replay` measures the 131 072 bytes on the document as it sends it to
+  the worker (compact JSON, non-ASCII characters unescaped), with every file entry written without
+  `text`; a larger document is refused with the server refusal `CAD_SIZE` before a worker starts. The
+  time limit counts the UTF-8 bytes of the files' `text` in the request. A worker past its limit gives
+  `CAD_WORKER` with `params.reason` `timeout` for every document version, in place of the earlier
+  `CAD_TIMEOUT`. The server checks neither `sha256` nor the 10 MiB total of section 3: the document
+  readers do.

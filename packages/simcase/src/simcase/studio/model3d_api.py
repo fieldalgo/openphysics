@@ -1234,10 +1234,17 @@ async def model3d_cad_heat(request: Request):
 
 async def _cad_request(request, operation, optional=()):
     from . import cad_replay
+    # cad_document_v7.md section 10: the body is refused with HTTP 413 before it is parsed; the
+    # document's own 128 KiB without its files' text is checked with the document (cad_replay)
+    too_large = exact_json({"detail": f"A CAD request body is at most {cad_replay.REQUEST_BYTES} bytes."}, 413)
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.strip().isascii() and declared.strip().isdigit() \
+            and int(declared) > cad_replay.REQUEST_BYTES:
+        return too_large
     raw = bytearray()
     async for chunk in request.stream():
-        if len(raw) + len(chunk) > cad_replay.MAX_BYTES:
-            return RequestRefused("CAD request exceeds 128 KiB").reply()
+        if len(raw) + len(chunk) > cad_replay.REQUEST_BYTES:
+            return too_large
         raw.extend(chunk)
     try:
         tree, found = read_envelope(bytes(raw), optional=optional)
