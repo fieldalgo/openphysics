@@ -106,7 +106,7 @@ assert the unmet ones as registered are in a separate commit.
 | (b) matched end Z = ρc | R = 0 | order of the fitted R_h ≥ 1.8; P1 at N = 160 ≤ 1e-3 | met: P1 1.99, 5.8e-5; P2 2.00 |
 | (c) pulsating sphere, M-oct a = 0.1, R = 0.5 m, kR = 5, 10, s = 1, 2, 4 | truncated closed form (absorbing outer face) | order (s 2 → 4) ≥ 1.8 | met: P1 2.03 (kR 5), 1.82 (kR 10); P2 1.96, 1.96 |
 | (c) same, against the free field | p = ρc v0 (ika/(ika − 1)) (a/r) e^{ik(r−a)} | finest P2 within 0.5–2 × 1/(2kR) | met: 0.160 (kR 5, predicted 0.10), 0.077 (kR 10, predicted 0.05) |
-| (d) pollution, tube Z = ρc, kh fixed (P1 2π/16, P2 element 2π/8), k = 2π·1, 2, 4 | — | error grows with k, each ratio > 1.5 (2 ± 0.4 reported) | P1 met: ratios 1.89, 1.76; **P2 not met**: 1.36, 1.62 |
+| (d) pollution, tube Z = ρc, kh fixed (P1 2π/16, P2 element 2π/8), k = 2π·1, 2, 4 | — | error grows with k, each ratio > 1.5 (2 ± 0.4 reported) | P1 met: ratios 1.89, 1.76; **P2 not met**: 1.35, 1.62 |
 | refusals, resonance | — | named exceptions | met |
 
 Diagnosis after the results, which does not replace the criteria: the registered tube mesh
