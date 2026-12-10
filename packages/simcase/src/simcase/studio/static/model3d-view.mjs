@@ -31,6 +31,8 @@ export class View3D{
   this.outlineMaterial=new THREE.LineBasicMaterial({color:0xd1242f});
   this.view=null;this.hidden=new Set();this.section=null;this.selected=null;this.marked=new Set();this.cam=null;
   this.mesh=null;this.edges=null;this.outline=null;
+  // CAD stage 5a: edge picking (edgePick(px, py) while edge mode is on) and the highlighted edges
+  this.edgePick=null;this.picked=null;this.pickedMaterial=new THREE.LineBasicMaterial({color:0xd1242f,depthTest:false});
   this._controls();
   new ResizeObserver(()=>this.render()).observe(canvas);
  }
@@ -87,8 +89,25 @@ export class View3D{
   const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(seg),3));
   this.edges=new THREE.LineSegments(eg,this.edgeMaterial);
   this.scene.add(this.mesh,this.edges);
+  this.drawPicked();
   this.applySection();
   this.render();
+ }
+
+ /** The canvas point (CSS pixels) of a display point, or null when the section hides it. */
+ projectPoint(x,y,z){
+  if(this.section&&[x,y,z][this.section.axis]>this.section.at)return null;
+  const [w,h]=this.size(),v=new THREE.Vector3(x,y,z).project(this.camera);
+  return [(v.x+1)/2*w,(1-v.y)/2*h];
+ }
+ /** Highlight the segments [first, end) of each given edge ({first, end}); [] or null clears. */
+ highlightEdges(edges){this.pickedEdges=edges&&edges.length?edges:null;if(this.view){this.drawPicked();this.render();}}
+ drawPicked(){
+  if(this.picked){this.scene.remove(this.picked);this.picked.geometry.dispose();this.picked=null;}
+  if(!this.pickedEdges)return;
+  const seg=[];for(const e of this.pickedEdges)for(let s=e.first;s<e.end;s++)for(let k=0;k<6;k++)seg.push(this.edgePositions[6*s+k]);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(seg),3));
+  this.picked=new THREE.LineSegments(g,this.pickedMaterial);this.picked.renderOrder=6;this.scene.add(this.picked);
  }
 
  /** Unit vertex normals of a face's triangles (the area-weighted sum of its triangles' normals). */
@@ -232,6 +251,8 @@ export class View3D{
    if(drag.pan)this.pan(-2*dx/w,2*dy/h);else this.orbit(-dx*0.01,-dy*0.01);
   });
   c.addEventListener('pointerup',e=>{
+   // CAD stage 5a: in edge mode a click hands its canvas point to the edge picker instead of picking a face
+   if(drag&&!drag.moved&&this.edgePick){const r=c.getBoundingClientRect();this.edgePick(e.clientX-r.left,e.clientY-r.top);drag=null;return;}
    // P13: the click that engages the view picks only a face it hits; on empty space it leaves the pick
    if(drag&&!drag.moved){const r=c.getBoundingClientRect();const face=this.pickAt(e.clientX-r.left,e.clientY-r.top);
     if(clickAction({engagedBefore:drag.engagedBefore,hit:face!==null})==='pick'){this.select(face);this.onPick(face);}}
