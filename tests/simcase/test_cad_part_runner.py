@@ -478,13 +478,14 @@ def heat(run, step):
 
 
 def upgrade(run, step):
-    """V1: the fixture read as version 7 is the oracle's upgrade (files [] after next_id), and replays and
-    meshes as the fixture does on the same worker: the same measures and the same mesh key."""
-    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6
+    """V1: the fixture read as the current version (7 in stage 5a, 8 since stage 5b) is the oracle's
+    upgrade (files [] after next_id, then the version), and replays and meshes as the fixture does on
+    the same worker: the same measures and the same mesh key."""
+    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7
     raw = CORPUS["fixtures"][run.case["start"]]
     expect = step["expect"]
     old = upgrade_v5(upgrade_v4(raw) if raw["version"] == 4 else raw) if raw["version"] < 6 else raw
-    want = upgrade_v6(old)
+    want = upgrade_v7(upgrade_v6(old) if old["version"] == 6 else old)
     assert json.dumps(run.doc) == json.dumps(want), "the upgrade is not the oracle's, key order included"
     assert run.doc["version"] == expect["version"] and run.doc["files"] == expect["files"]
     a, b = replay(raw), replay(run.doc)
