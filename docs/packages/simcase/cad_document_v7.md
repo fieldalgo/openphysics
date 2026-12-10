@@ -373,7 +373,8 @@ is the only source of materials and heat sources. A run of a version 7 document 
 files included, so it recomputes without the original STEP file. The `-v3` reader accepts an embedded
 document of version 6 or 7 and checks it with that version's rules; a Studio build that reads at most
 version 6 refuses such a record as it refuses the document. A record keeps its embedded document at the
-version it had. Section 3 keeps one copy of each text in a session file.
+version it had. A run of a version 1–5 document embeds its upgrade to the current version, version 7,
+with the run material of version 6 section 9. Section 3 keeps one copy of each text in a session file.
 
 **Compatibility.**
 
