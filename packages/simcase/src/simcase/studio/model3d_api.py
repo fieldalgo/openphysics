@@ -34,6 +34,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
+from simcase import reader
 from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry, thermal3d_mesh_route, thermal3d_takes_selections
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs
@@ -1232,10 +1233,38 @@ async def model3d_cad_heat(request: Request):
     return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity", "heat_source_density", "curve_tolerance_mm"))
 
 
-async def _cad_request(request, operation, optional=()):
+@router.post("/api/model3d/cad/step-list")
+async def model3d_cad_step_list(request: Request):
+    """The solids of a STEP file, ``{"name", "text"}`` (cad_document_v7.md sections 4 and 10)."""
     from . import cad_replay
-    # cad_document_v7.md section 10: the body is refused with HTTP 413 before it is parsed; the
-    # document's own 128 KiB without its files' text is checked with the document (cad_replay)
+    raw = await _cad_body(request)
+    if not isinstance(raw, bytes):
+        return raw
+    tree, found = reader.parse(raw)
+    if tree is None or found:
+        return RequestRefused("the request is not readable JSON: " + "; ".join(
+            f"{d.path}: {d.message}" if d.path else d.message for d in found), found).reply()
+    if not isinstance(tree, dict) or set(tree) != {"name", "text"}:
+        return RequestRefused("the request body is a JSON object with the keys name and text").reply()
+    name, text = tree["name"], tree["text"]
+    if not isinstance(name, str) or not 1 <= len(name) <= 255:
+        return RequestRefused("name: the file name is a string of 1 to 255 characters").reply()
+    if not isinstance(text, str):
+        return RequestRefused("text: the file's text is a string").reply()
+    return exact_json(await run_in_threadpool(cad_replay.step_list, name, text))
+
+
+@router.post("/api/model3d/cad/step-export")
+async def model3d_cad_step_export(request: Request):
+    """One STEP file of the model's bodies, ``{"doc"}`` (cad_document_v7.md sections 9 and 10)."""
+    from . import cad_replay
+    return await _cad_request(request, lambda doc: cad_replay.step_export(doc))
+
+
+async def _cad_body(request):
+    """The request body as bytes, or the HTTP 413 reply: cad_document_v7.md section 10 refuses a body
+    over the limit before it is parsed (a declared Content-Length over it before it is read)."""
+    from . import cad_replay
     too_large = exact_json({"detail": f"A CAD request body is at most {cad_replay.REQUEST_BYTES} bytes."}, 413)
     declared = request.headers.get("content-length")
     if declared is not None and declared.strip().isascii() and declared.strip().isdigit() \
@@ -1246,8 +1275,16 @@ async def _cad_request(request, operation, optional=()):
         if len(raw) + len(chunk) > cad_replay.REQUEST_BYTES:
             return too_large
         raw.extend(chunk)
+    return bytes(raw)
+
+
+async def _cad_request(request, operation, optional=()):
+    # the document's own 128 KiB without its files' text is checked with the document (cad_replay)
+    raw = await _cad_body(request)
+    if not isinstance(raw, bytes):
+        return raw
     try:
-        tree, found = read_envelope(bytes(raw), optional=optional)
+        tree, found = read_envelope(raw, optional=optional)
     except RequestRefused as exc:
         return exc.reply()
     if found:

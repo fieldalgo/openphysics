@@ -374,3 +374,11 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   거부 `CAD_SIZE`로 거부합니다. 시간 한도는 요청에 든 파일 `text`의 UTF-8 바이트로 셉니다. 한도를 넘긴 작업기는
   문서 버전과 상관없이 예전 `CAD_TIMEOUT` 대신 `CAD_WORKER`와 `params.reason` `timeout`을 줍니다. 서버는
   3절의 `sha256`과 합계 10 MiB를 검사하지 않습니다. 그 검사는 문서 판독기가 합니다.
+- **STEP 경로와 가져오기 캐시(C 갈래).** `step-list`는 정확히 `{"name", "text"}`만 받습니다(`name`은 1–255 코드
+  포인트이고 작업기에 가지 않습니다). CR·LF·TAB 밖의 제어 문자나 짝 없는 서로게이트가 든 텍스트(`CAD_IMPORT`
+  `encoding`)와 10 MiB를 넘는 텍스트(`CAD_IMPORT` `size`)는 Studio 화면처럼 작업기를 띄우기 전에 거부합니다.
+  시간 한도는 20 s + 텍스트 MiB당 3 s입니다. `step-export`는 작업기가 준 `sha256`과 `bytes`가 그 `text`와 맞는지
+  확인합니다. 가져오기 캐시는 `OPENPHYSICS_CAD_CACHE`가 있으면 그 디렉터리(빈 값이면 캐시 없음), 없으면
+  `$XDG_CACHE_HOME/openphysics/cad-import`나 `~/.cache/openphysics/cad-import`입니다. 서버는 그 디렉터리를 모드
+  700으로 만들고, 다른 사용자가 소유하거나 다른 사람이 쓸 수 있는 디렉터리는 쓰지 않습니다. 서버는 그 경로를
+  STEP 요청에 `--cache-dir=<절대 경로>`로 넘깁니다.
