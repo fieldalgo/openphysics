@@ -64,7 +64,7 @@ export function createModel3dView(ctx){
  const treeView=treeState();
  let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
  const cadPanel=createCadPanel({ops:treeOperations(cadFeatures),physics:cadPhysics}),cadDrafts=new Map();
- let cadResult=null,cadMessage='',cadCode=null,cadRefused=null;      // cadRefused: {code, params, path} of the last refusal
+ let cadResult=null,cadMessage='',cadCode=null,cadRefused=null;      // cadRefused: {code, params, path, doc} of the last refusal (doc: the refused edit's document)
  // A CAD edit (edit: its label, or null for the label read from the change) is recorded only after its
  // replay succeeds, as one history entry; a check replays the current document. Either answer is
  // tagged with the document revision it was asked at: an answer for another revision, or one
@@ -85,7 +85,8 @@ export function createModel3dView(ctx){
     if(answer.reply.stage==='sketch'&&pendingDepth!==undefined)cadDrafts.set('new-depth',pendingDepth);
    }
    cadResult=answer.reply;
-  }else{cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null};}
+  // the refused document goes along: its path names a command the model on screen may not have
+  }else{cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
   checking=false;ctx.onHistory();if(shown)ctx.render();
  }
  const currentComponent=()=>doc.geometry.components[componentName(doc)];
