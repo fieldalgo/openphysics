@@ -13,7 +13,7 @@ export const NO_FACE=0xFFFFFFFF;
  * The edges of a display. arrays: {edgeFaces (two face IDs per edge), edgeFirst (first segment per
  * edge), segments (the number of drawn segments)}; faces: the display's faces ({id, names}).
  * Each edge: {index, faces: [a, b|null], references: [ra|null, rb|null], first, end, pickable,
- * reason: null | 'seam' | 'unnamed', unnamed: the face ID without a reference}.
+ * reason: null | 'seam' | 'unnamed' | 'group', unnamed: the face ID without a reference}.
  */
 export function displayEdges({edgeFaces,edgeFirst,segments},faces){
  const name=new Map(faces.map(f=>[f.id,f.names?.length===1?f.names[0]:null])),out=[];
@@ -24,6 +24,9 @@ export function displayEdges({edgeFaces,edgeFirst,segments},faces){
   let reason=null,unnamed=null;
   if(b===null||a===b)reason='seam';
   else if(references[0]===null||references[1]===null){reason='unnamed';unnamed=references[0]===null?a:b;}
+  // two faces of one face group (section 5) carry one reference: no pair of distinct references names
+  // the edge between them
+  else if(references[0]===references[1])reason='group';
   out.push({index:e,faces:[a,b],references,first,end,pickable:reason===null,reason,unnamed});
  }
  return out;
@@ -56,6 +59,8 @@ export function edgeRefusal(edge){
  if(!edge||edge.pickable)return null;
  if(edge.reason==='seam')return {en:'This is the seam of one closed face (a full cylinder or cone): it bounds the same face on both sides, so no pair of faces names it, and it cannot be rounded or bevelled.',
   ko:'이 모서리는 닫힌 한 면(완전한 원기둥·원뿔)의 이음선입니다. 양쪽이 같은 면이라 두 면으로 이름할 수 없어 필렛이나 모따기를 할 수 없습니다.'};
+ if(edge.reason==='group')return {en:`Both sides of this edge belong to ${edge.references[0]}, one face of the file split into pieces, so no pair of faces names it.`,
+  ko:`이 모서리의 양쪽이 모두 ${edge.references[0]}입니다. 파일의 한 면이 여러 조각으로 나뉜 것이라 두 면으로 이름할 수 없습니다.`};
  return {en:`Face ${edge.unnamed} on one side of this edge has no reference (it was split or merged by a later feature), so the edge cannot be named. Pick an edge between two named faces.`,
   ko:`이 모서리 한쪽의 면 ${edge.unnamed}에 참조가 없어(뒤의 형상이 나누거나 합침) 모서리를 이름할 수 없습니다. 이름이 있는 두 면 사이의 모서리를 고르세요.`};
 }
