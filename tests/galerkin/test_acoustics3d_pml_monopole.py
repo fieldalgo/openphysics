@@ -18,7 +18,9 @@ an error). The solves follow, run in the registered order: the no-PML control (w
 Dirichlet imposition; if it fails, (e) is not judgeable), the injections (each caught when it moves the
 P1 order of the judged pair outside 2 +- 0.3) and criterion (e). Run as a script,
 ``python tests/galerkin/test_acoustics3d_pml_monopole.py memory <kind> <order> <m>`` factorizes one
-level and prints its peak resident memory.
+level and prints its peak resident memory; ``errors`` instead of ``memory`` solves one level and prints
+its errors as JSON. The largest level (pml P2 m = 3) is solved that way, in its own process, so that no
+other level's memory adds to its 9.65 GB.
 """
 import resource
 import sys
@@ -243,6 +245,27 @@ def errors(kind, order, m):
     return e, e_near, float(np.abs(p - exact)[worst]), tuple(nodes[worst])
 
 
+SEPARATE_PROCESS = {("pml", 2, 3)}               # 9.65 GB alone; run so no other level's memory adds to it
+
+
+def level_errors(kind, order, m):
+    """errors(), in a separate Python process for the levels in SEPARATE_PROCESS."""
+    if (kind, order, m) not in SEPARATE_PROCESS:
+        return errors(kind, order, m)
+    import json
+    import os
+    import pathlib
+    import subprocess
+    root = pathlib.Path(__file__).resolve().parents[2]
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
+               PYTHONPATH=os.pathsep.join([str(root / "packages" / "galerkin" / "src"),
+                                           str(root / "tests" / "galerkin")]))
+    out = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), "errors", kind, str(order), str(m)],
+                         env=env, cwd=root, capture_output=True, text=True, check=True)
+    e, e_near, worst, location = json.loads(out.stdout.strip().splitlines()[-1])
+    return e, e_near, worst, tuple(location)
+
+
 def report(label, order, series):
     ms = LEVELS[order]
     pairs = [float(np.log(series[i][0] / series[i + 1][0]) / np.log(ms[i + 1] / ms[i])) for i in range(len(ms) - 1)]
@@ -297,7 +320,7 @@ def test_injection_moves_the_p1_order_outside_the_criterion(monkeypatch, name):
 @pytest.mark.slow
 @pytest.mark.parametrize("order", [1, 2])
 def test_e_monopole_through_the_box_layer(order):
-    series = [errors("pml", order, m) for m in LEVELS[order]]
+    series = [level_errors("pml", order, m) for m in LEVELS[order]]
     rate = report("(e)", order, series)
     assert within(order, rate), (rate, series)
 
@@ -322,5 +345,9 @@ if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "memory":
         rss, free = measure_memory(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
         print(f"memory {sys.argv[2]} P{sys.argv[3]} m={sys.argv[4]} free={free} peak_rss_bytes={rss}")
+    elif len(sys.argv) == 5 and sys.argv[1] == "errors":
+        import json
+        e, e_near, worst, location = errors(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
+        print(json.dumps([e, e_near, worst, [float(v) for v in location]]))
     else:
-        raise SystemExit("usage: test_acoustics3d_pml_monopole.py memory <pml|control> <order> <m>")
+        raise SystemExit("usage: test_acoustics3d_pml_monopole.py memory|errors <pml|control> <order> <m>")
