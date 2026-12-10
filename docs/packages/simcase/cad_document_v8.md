@@ -430,3 +430,50 @@ this version (a pattern repeats features, so a `join` copy that does not touch t
    imported face gives the kernel's axis. A merged face has no reference and cannot be named
    (`CAD_REF_UNRESOLVED`); a face group gives a direction only when all its faces give the same one, else
    `CAD_PLANE_FACE`.
+
+## 12. Implementation notes
+
+Notes that record how the version 8 implementation reads the rules above are added here by the
+implementing tracks.
+
+- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+  `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
+  code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
+  7 file is checked against the version 7 grammar first (a `shell`, `pattern` or `draft` command is
+  `CAD_SCHEMA` at its `op`), then only its version becomes 8. An object with two unknown keys may be
+  refused at either of them: Studio names the first as written, the worker the first in sorted order.
+- **Order of checks.** A pattern's `kind` is checked before its keys (`CAD_SCHEMA` at `/kind`), so a
+  key of another kind is named as unknown. Within a command the types come in key order: a shell's
+  `thickness`, then `open`; a draft's `angle`, `flip`, then `faces`; a pattern's `features`, then its
+  direction or axis (keys, then `axis`, then `flip`), its `spacing` or `angle`, and `count`. The
+  references come after the identifiers, command by command: the body (made, not consumed), then a
+  shell's open faces or a draft's faces (the feature part of each before this command), then a draft's
+  neutral plane and its angle, or a shell's thickness; for a pattern, each feature in order (a command
+  that exists before the pattern: `CAD_ID_UNKNOWN` or `CAD_FEATURE_ORDER` at `/features/<k>`; then
+  `CAD_PATTERN` `feature` with `cause` `kind`, `new` or `body`), then the direction or axis (a workplane
+  that exists and lies on a face of an earlier feature, or a face of an earlier feature) and the spacing
+  or angle, or the mirror plane, then `count`, and last the running total of applications
+  (`CAD_PATTERN` `limit`). Any command ID may be named in `features`; one that is not an `extrude`,
+  `revolve` or `hole` is `cause` `kind`.
+- **Editing (track A).** `addFeature` and `editFeature` of `workspace-cad-features.mjs` take the three
+  commands with IDs from `next_id` (prefixes `shell`, `pattern`, `draft`) and write their keys, and a
+  direction's or axis's, in the order of sections 3 and 4. `CAD_FEATURE_PARAMETERS` lists every field
+  but `body` and `kind`; a field of another kind is refused by the reader. `featureDependents` counts a
+  pattern that repeats the feature and a face that a shell opens, a draft tilts or a direction names;
+  for a workplane ID it returns the sketches, patterns and drafts that name the workplane, and
+  `deleteWorkplane` refuses those with `CAD_FEATURE_IN_USE` at `/workplanes/<i>`. A unit change scales
+  `thickness` and `spacing`.
+- **Change records (track A).** `changeRecord` repeats each item of the document rules for every copy
+  and inner wall (section 5) of the feature the item's references belong to, copies first, then the
+  inner walls of the shells after the feature or the pattern on the same body. From the documents
+  alone it ends the faces of copies that a lowered `count`, a feature taken out of `features` or a
+  deleted pattern removes, the inner walls of a deleted shell, and a face added to `open` with its inner
+  wall. A copy's or inner wall's source belongs, for the source rules, to the feature it repeats.
+- **Face labels (track A).** `cadFaceLabel(ref, word, doc)` reads the op of the command a reference's
+  second part names; an ID's prefix is used only for a command the document does not hold. A copy is
+  worded as its original with "copy k" ("사본 k"), an inner wall as "Inner wall" ("안쪽 벽") before the
+  outer face's words.
+- **Worker (track A's part).** Until track B's steps land, replay refuses a shell, pattern or draft that
+  the readers accept with `CAD_REPLAY` at its command. `cad_replay.DOCUMENT_VERSION` is 8; the in-memory
+  upgrade of a version 1–5 heat run (`upgrade_v6` in `cad_heat.py`) takes a version 6 document step by
+  step to the current version, and a version 8 document carries its own physics as versions 6 and 7 do.
