@@ -14994,7 +14994,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L1]",
    "title": "A linear pattern of a joined fin names each copy's faces",
    "start": "b8_fins",
    "steps": [
@@ -15021,7 +15022,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L2]",
    "title": "Overlapping copies merge into one block",
    "start": "b8_fins_overlap",
    "steps": [
@@ -15040,7 +15042,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L3]",
    "title": "A joined copy off the body is refused as disconnected",
    "start": "b8_fin_base",
    "steps": [
@@ -15083,7 +15086,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[C1]",
    "title": "A circular pattern of a hole",
    "start": "b8_plate_holes",
    "steps": [
@@ -15112,7 +15116,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[M1]",
    "title": "A mirror copies a boss across a plane",
    "start": "b8_boss_mirror",
    "steps": [
@@ -15131,7 +15136,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[M2]",
    "title": "A boss across the mirror plane merges with its image",
    "start": "b8_boss_mirror_joined",
    "steps": [
@@ -15150,7 +15156,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[M3]",
    "title": "A mirror image off the body is refused as disconnected",
    "start": "b8_boss",
    "steps": [
@@ -15187,7 +15194,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L4]",
    "title": "A count above 64 is out of range",
    "start": "b8_fin_base",
    "steps": [
@@ -15225,7 +15233,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L5]",
    "title": "Patterns over 256 applications in a document are refused",
    "start": "b8_hole_patterns",
    "steps": [
@@ -15269,7 +15278,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L6]",
    "title": "A pattern of a fillet is refused",
    "start": "b8_fin_fillet",
    "steps": [
@@ -15314,7 +15324,8 @@
     4,
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L7]",
    "title": "A condition on a copy's face stays on that copy and goes with it",
    "start": "b8_fins",
    "steps": [
@@ -15374,7 +15385,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[L8]",
    "title": "A pattern axis cannot be a copy's face",
    "start": "b8_hole_copies",
    "steps": [
