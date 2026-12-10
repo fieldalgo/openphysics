@@ -27,6 +27,10 @@ DOCUMENT_VERSION = 7  # docs/packages/simcase/cad_document_v7.md
 _slots = threading.BoundedSemaphore(2)
 
 
+#: the second face of a display edge that bounds one face (cad_document_v7.md section 10)
+NO_FACE = 2**32 - 1
+
+
 def _packed(values, dtype):
     return base64.b64encode(np.asarray(values, dtype=dtype).tobytes()).decode("ascii")
 
@@ -81,7 +85,7 @@ def _display(result):
     lo = np.min([np.asarray(b["measure"]["bbox"]["min"]) for b in bodies], axis=0) / 1000
     hi = np.max([np.asarray(b["measure"]["bbox"]["max"]) for b in bodies], axis=0) / 1000
     origin = (lo + hi) / 2
-    faces, positions, indices, triangle_faces, edges, edge_owners = [], [], [], [], [], []
+    faces, positions, indices, triangle_faces, edges, edge_pairs, edge_first = [], [], [], [], [], [], []
     first = offset = base = 0
     for body in bodies:
         mesh = body.pop("mesh")
@@ -101,10 +105,19 @@ def _display(result):
             faces.append(dict(id=base + i, axis=None, first_triangle=first, triangle_count=int(count),
                               minus=[body["id"]], plus=[], names=[reference] if reference else []))
             first += int(count)
+        if len(mesh["edges_mm"]) != len(mesh["edge_faces"]):
+            raise ValueError("Invalid display edge faces")
         for line, adjacent in zip(mesh["edges_mm"], mesh["edge_faces"]):
+            if len(line) < 2:
+                continue                      # a point, not a drawn edge
+            if not 1 <= len(adjacent) <= 2 or any(not 0 <= a < len(table) for a in adjacent):
+                raise ValueError("Invalid display edge faces")
+            # cad_document_v7.md section 10: two display face IDs per edge (the second 2^32 - 1 for an
+            # edge with one face, such as a seam), and the index of the edge's first segment
+            edge_first.append(len(edges) // 2)
+            edge_pairs.extend((base + adjacent[0], base + adjacent[1] if len(adjacent) == 2 else NO_FACE))
             for p, q in zip(line, line[1:]):
                 edges.extend((p, q))
-                edge_owners.append(base + (adjacent[0] if adjacent else 0))
         offset += len(xyz)
         base += len(table)
     return dict(unit="mm", metres_per_unit=0.001, origin_m=origin.tolist(),
@@ -113,7 +126,7 @@ def _display(result):
                 indices=_packed(np.concatenate(indices), "<u4"),
                 triangle_faces=_packed(np.concatenate(triangle_faces), "<u4"),
                 edges=_packed(np.asarray(edges).reshape(-1, 3)/1000-origin, "<f4"),
-                edge_faces=_packed(edge_owners, "<u4"))
+                edge_faces=_packed(edge_pairs, "<u4"), edge_first=_packed(edge_first, "<u4"))
 
 
 def conditions(doc):
