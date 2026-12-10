@@ -164,6 +164,32 @@ def test_the_refusal_files_are_what_their_cases_say():
     assert "(20.0005,10.0,5.0)" in off and "MANIFOLD_SOLID_BREP('box'" in off  # U7
 
 
+REPRESENTATION_ITEMS = ("MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP", "SHELL_BASED_SURFACE_MODEL")
+
+
+def test_listed_and_imported_items_are_representation_items_of_their_files():
+    """Every item a case lists or imports is the entity number of a solid's representation item in that file
+    (section 4), so a case cannot name a face or a number the file does not hold."""
+    seen = 0
+    for c in CASES.values():
+        doc = CORPUS["fixtures"][c["start"]]
+        if not doc.get("files"):
+            continue
+        text = (ROOT / doc["files"][0]["path"]).read_bytes().decode("utf-8", "replace")
+        kinds = {int(n): k for n, k in re.findall(r"#(\d+)\s*=\s*([A-Z_]+)\(", text)}
+        items = [cmd["item"] for cmd in doc["commands"] if cmd["op"] == "import"]
+        for step in c["steps"]:
+            expect = step["expect"] if isinstance(step.get("expect"), dict) else {}
+            items += expect.get("items", [])
+            command = step.get("add_command") or {}
+            if command.get("op") == "import" and expect.get("params", {}).get("reason") != "item":
+                items.append(command["item"])
+        for item in items:
+            assert kinds.get(item) in REPRESENTATION_ITEMS, (c["id"], item, kinds.get(item))
+            seen += 1
+    assert seen >= 15
+
+
 def test_nist_files_are_recorded_with_their_terms():
     nist = CORPUS["data"]["nist"]
     assert "without any restrictions" in nist["terms"]
