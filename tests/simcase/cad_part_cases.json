@@ -5184,28 +5184,28 @@
      "plane": "wp4",
      "points": [
       {
-       "id": "a",
+       "id": "f-a",
        "xy": [
         2,
         2
        ]
       },
       {
-       "id": "b",
+       "id": "f-b",
        "xy": [
         4,
         2
        ]
       },
       {
-       "id": "c",
+       "id": "f-c",
        "xy": [
         4,
         8
        ]
       },
       {
-       "id": "d",
+       "id": "f-d",
        "xy": [
         2,
         8
@@ -5214,73 +5214,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "f-bottom",
+       "start": "f-a",
+       "end": "f-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "f-right",
+       "start": "f-b",
+       "end": "f-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "f-top",
+       "start": "f-c",
+       "end": "f-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "f-left",
+       "start": "f-d",
+       "end": "f-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "f-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "x",
        "value": 2
       },
       {
-       "id": "a-y",
+       "id": "f-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "y",
        "value": 2
       },
       {
-       "id": "align-bottom",
+       "id": "f-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "f-bottom"
       },
       {
-       "id": "align-right",
+       "id": "f-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "f-right"
       },
       {
-       "id": "align-top",
+       "id": "f-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "f-top"
       },
       {
-       "id": "align-left",
+       "id": "f-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "f-left"
       },
       {
-       "id": "width",
+       "id": "f-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "f-bottom",
        "value": 2
       },
       {
-       "id": "height",
+       "id": "f-height",
        "kind": "length",
-       "line": "right",
+       "line": "f-right",
        "value": 6
       }
      ]
@@ -5453,28 +5453,28 @@
      "plane": "wp4",
      "points": [
       {
-       "id": "a",
+       "id": "f-a",
        "xy": [
         2,
         2
        ]
       },
       {
-       "id": "b",
+       "id": "f-b",
        "xy": [
         6,
         2
        ]
       },
       {
-       "id": "c",
+       "id": "f-c",
        "xy": [
         6,
         8
        ]
       },
       {
-       "id": "d",
+       "id": "f-d",
        "xy": [
         2,
         8
@@ -5483,73 +5483,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "f-bottom",
+       "start": "f-a",
+       "end": "f-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "f-right",
+       "start": "f-b",
+       "end": "f-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "f-top",
+       "start": "f-c",
+       "end": "f-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "f-left",
+       "start": "f-d",
+       "end": "f-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "f-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "x",
        "value": 2
       },
       {
-       "id": "a-y",
+       "id": "f-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "y",
        "value": 2
       },
       {
-       "id": "align-bottom",
+       "id": "f-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "f-bottom"
       },
       {
-       "id": "align-right",
+       "id": "f-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "f-right"
       },
       {
-       "id": "align-top",
+       "id": "f-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "f-top"
       },
       {
-       "id": "align-left",
+       "id": "f-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "f-left"
       },
       {
-       "id": "width",
+       "id": "f-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "f-bottom",
        "value": 4
       },
       {
-       "id": "height",
+       "id": "f-height",
        "kind": "length",
-       "line": "right",
+       "line": "f-right",
        "value": 6
       }
      ]
@@ -5722,28 +5722,28 @@
      "plane": "wp4",
      "points": [
       {
-       "id": "a",
+       "id": "f-a",
        "xy": [
         2,
         2
        ]
       },
       {
-       "id": "b",
+       "id": "f-b",
        "xy": [
         4,
         2
        ]
       },
       {
-       "id": "c",
+       "id": "f-c",
        "xy": [
         4,
         8
        ]
       },
       {
-       "id": "d",
+       "id": "f-d",
        "xy": [
         2,
         8
@@ -5752,73 +5752,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "f-bottom",
+       "start": "f-a",
+       "end": "f-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "f-right",
+       "start": "f-b",
+       "end": "f-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "f-top",
+       "start": "f-c",
+       "end": "f-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "f-left",
+       "start": "f-d",
+       "end": "f-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "f-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "x",
        "value": 2
       },
       {
-       "id": "a-y",
+       "id": "f-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "y",
        "value": 2
       },
       {
-       "id": "align-bottom",
+       "id": "f-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "f-bottom"
       },
       {
-       "id": "align-right",
+       "id": "f-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "f-right"
       },
       {
-       "id": "align-top",
+       "id": "f-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "f-top"
       },
       {
-       "id": "align-left",
+       "id": "f-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "f-left"
       },
       {
-       "id": "width",
+       "id": "f-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "f-bottom",
        "value": 2
       },
       {
-       "id": "height",
+       "id": "f-height",
        "kind": "length",
-       "line": "right",
+       "line": "f-right",
        "value": 6
       }
      ]
@@ -6187,28 +6187,28 @@
      "plane": "wp4",
      "points": [
       {
-       "id": "a",
+       "id": "b-a",
        "xy": [
         6,
         3
        ]
       },
       {
-       "id": "b",
+       "id": "b-b",
        "xy": [
         10,
         3
        ]
       },
       {
-       "id": "c",
+       "id": "b-c",
        "xy": [
         10,
         7
        ]
       },
       {
-       "id": "d",
+       "id": "b-d",
        "xy": [
         6,
         7
@@ -6217,73 +6217,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "b-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "b-a",
        "axis": "x",
        "value": 6
       },
       {
-       "id": "a-y",
+       "id": "b-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "b-a",
        "axis": "y",
        "value": 3
       },
       {
-       "id": "align-bottom",
+       "id": "b-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "b-bottom"
       },
       {
-       "id": "align-right",
+       "id": "b-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "b-right"
       },
       {
-       "id": "align-top",
+       "id": "b-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "b-top"
       },
       {
-       "id": "align-left",
+       "id": "b-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "b-left"
       },
       {
-       "id": "width",
+       "id": "b-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "b-bottom",
        "value": 4
       },
       {
-       "id": "height",
+       "id": "b-height",
        "kind": "length",
-       "line": "right",
+       "line": "b-right",
        "value": 4
       }
      ]
@@ -6468,28 +6468,28 @@
      "plane": "wp4",
      "points": [
       {
-       "id": "a",
+       "id": "b-a",
        "xy": [
         18,
         3
        ]
       },
       {
-       "id": "b",
+       "id": "b-b",
        "xy": [
         23,
         3
        ]
       },
       {
-       "id": "c",
+       "id": "b-c",
        "xy": [
         23,
         7
        ]
       },
       {
-       "id": "d",
+       "id": "b-d",
        "xy": [
         18,
         7
@@ -6498,73 +6498,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "b-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "b-a",
        "axis": "x",
        "value": 18
       },
       {
-       "id": "a-y",
+       "id": "b-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "b-a",
        "axis": "y",
        "value": 3
       },
       {
-       "id": "align-bottom",
+       "id": "b-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "b-bottom"
       },
       {
-       "id": "align-right",
+       "id": "b-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "b-right"
       },
       {
-       "id": "align-top",
+       "id": "b-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "b-top"
       },
       {
-       "id": "align-left",
+       "id": "b-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "b-left"
       },
       {
-       "id": "width",
+       "id": "b-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "b-bottom",
        "value": 5
       },
       {
-       "id": "height",
+       "id": "b-height",
        "kind": "length",
-       "line": "right",
+       "line": "b-right",
        "value": 4
       }
      ]
@@ -6749,28 +6749,28 @@
      "plane": "wp4",
      "points": [
       {
-       "id": "a",
+       "id": "b-a",
        "xy": [
         6,
         3
        ]
       },
       {
-       "id": "b",
+       "id": "b-b",
        "xy": [
         10,
         3
        ]
       },
       {
-       "id": "c",
+       "id": "b-c",
        "xy": [
         10,
         7
        ]
       },
       {
-       "id": "d",
+       "id": "b-d",
        "xy": [
         6,
         7
@@ -6779,73 +6779,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "b-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "b-a",
        "axis": "x",
        "value": 6
       },
       {
-       "id": "a-y",
+       "id": "b-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "b-a",
        "axis": "y",
        "value": 3
       },
       {
-       "id": "align-bottom",
+       "id": "b-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "b-bottom"
       },
       {
-       "id": "align-right",
+       "id": "b-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "b-right"
       },
       {
-       "id": "align-top",
+       "id": "b-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "b-top"
       },
       {
-       "id": "align-left",
+       "id": "b-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "b-left"
       },
       {
-       "id": "width",
+       "id": "b-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "b-bottom",
        "value": 4
       },
       {
-       "id": "height",
+       "id": "b-height",
        "kind": "length",
-       "line": "right",
+       "line": "b-right",
        "value": 4
       }
      ]
@@ -7244,28 +7244,28 @@
      "plane": "wp4",
      "points": [
       {
-       "id": "a",
+       "id": "f-a",
        "xy": [
         2,
         2
        ]
       },
       {
-       "id": "b",
+       "id": "f-b",
        "xy": [
         4,
         2
        ]
       },
       {
-       "id": "c",
+       "id": "f-c",
        "xy": [
         4,
         8
        ]
       },
       {
-       "id": "d",
+       "id": "f-d",
        "xy": [
         2,
         8
@@ -7274,73 +7274,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "f-bottom",
+       "start": "f-a",
+       "end": "f-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "f-right",
+       "start": "f-b",
+       "end": "f-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "f-top",
+       "start": "f-c",
+       "end": "f-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "f-left",
+       "start": "f-d",
+       "end": "f-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "f-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "x",
        "value": 2
       },
       {
-       "id": "a-y",
+       "id": "f-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "f-a",
        "axis": "y",
        "value": 2
       },
       {
-       "id": "align-bottom",
+       "id": "f-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "f-bottom"
       },
       {
-       "id": "align-right",
+       "id": "f-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "f-right"
       },
       {
-       "id": "align-top",
+       "id": "f-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "f-top"
       },
       {
-       "id": "align-left",
+       "id": "f-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "f-left"
       },
       {
-       "id": "width",
+       "id": "f-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "f-bottom",
        "value": 2
       },
       {
-       "id": "height",
+       "id": "f-height",
        "kind": "length",
-       "line": "right",
+       "line": "f-right",
        "value": 6
       }
      ]
@@ -7363,8 +7363,8 @@
       {
        "id": "e7",
        "faces": [
-        "body3/extrude5/sketch4/side/right",
-        "body3/extrude5/sketch4/side/top"
+        "body3/extrude5/sketch4/side/f-right",
+        "body3/extrude5/sketch4/side/f-top"
        ]
       }
      ]
@@ -8342,28 +8342,28 @@
      "plane": "YZ",
      "points": [
       {
-       "id": "a",
+       "id": "s-a",
        "xy": [
         2,
         2
        ]
       },
       {
-       "id": "b",
+       "id": "s-b",
        "xy": [
         4,
         2
        ]
       },
       {
-       "id": "c",
+       "id": "s-c",
        "xy": [
         4,
         3
        ]
       },
       {
-       "id": "d",
+       "id": "s-d",
        "xy": [
         2,
         3
@@ -8372,73 +8372,73 @@
      ],
      "lines": [
       {
-       "id": "bottom",
-       "start": "a",
-       "end": "b"
+       "id": "s-bottom",
+       "start": "s-a",
+       "end": "s-b"
       },
       {
-       "id": "right",
-       "start": "b",
-       "end": "c"
+       "id": "s-right",
+       "start": "s-b",
+       "end": "s-c"
       },
       {
-       "id": "top",
-       "start": "c",
-       "end": "d"
+       "id": "s-top",
+       "start": "s-c",
+       "end": "s-d"
       },
       {
-       "id": "left",
-       "start": "d",
-       "end": "a"
+       "id": "s-left",
+       "start": "s-d",
+       "end": "s-a"
       }
      ],
      "arcs": [],
      "circles": [],
      "constraints": [
       {
-       "id": "a-x",
+       "id": "s-a-x",
        "kind": "coordinate",
-       "point": "a",
+       "point": "s-a",
        "axis": "x",
        "value": 2
       },
       {
-       "id": "a-y",
+       "id": "s-a-y",
        "kind": "coordinate",
-       "point": "a",
+       "point": "s-a",
        "axis": "y",
        "value": 2
       },
       {
-       "id": "align-bottom",
+       "id": "s-align-bottom",
        "kind": "horizontal",
-       "line": "bottom"
+       "line": "s-bottom"
       },
       {
-       "id": "align-right",
+       "id": "s-align-right",
        "kind": "vertical",
-       "line": "right"
+       "line": "s-right"
       },
       {
-       "id": "align-top",
+       "id": "s-align-top",
        "kind": "horizontal",
-       "line": "top"
+       "line": "s-top"
       },
       {
-       "id": "align-left",
+       "id": "s-align-left",
        "kind": "vertical",
-       "line": "left"
+       "line": "s-left"
       },
       {
-       "id": "width",
+       "id": "s-width",
        "kind": "length",
-       "line": "bottom",
+       "line": "s-bottom",
        "value": 2
       },
       {
-       "id": "height",
+       "id": "s-height",
        "kind": "length",
-       "line": "right",
+       "line": "s-right",
        "value": 1
       }
      ]
@@ -9800,6 +9800,12 @@
     "prefix": "body3/extrude2/sketch1",
     "fin_prefix": "body3/extrude5/sketch4",
     "pattern": "body3/pattern6",
+    "fin_lines": {
+     "bottom": "f-bottom",
+     "right": "f-right",
+     "top": "f-top",
+     "left": "f-left"
+    },
     "fin_width": 2,
     "spacing": 6,
     "count": 4
@@ -9818,6 +9824,12 @@
     "prefix": "body3/extrude2/sketch1",
     "fin_prefix": "body3/extrude5/sketch4",
     "pattern": "body3/pattern6",
+    "fin_lines": {
+     "bottom": "f-bottom",
+     "right": "f-right",
+     "top": "f-top",
+     "left": "f-left"
+    },
     "fin_width": 4,
     "spacing": 3,
     "count": 3
@@ -9850,6 +9862,12 @@
     "prefix": "body3/extrude2/sketch1",
     "boss_prefix": "body3/extrude5/sketch4",
     "pattern": "body3/pattern7",
+    "boss_lines": {
+     "bottom": "b-bottom",
+     "right": "b-right",
+     "top": "b-top",
+     "left": "b-left"
+    },
     "x0": 6,
     "boss_width": 4
    }
@@ -9867,6 +9885,12 @@
     "prefix": "body3/extrude2/sketch1",
     "boss_prefix": "body3/extrude5/sketch4",
     "pattern": "body3/pattern7",
+    "boss_lines": {
+     "bottom": "b-bottom",
+     "right": "b-right",
+     "top": "b-top",
+     "left": "b-left"
+    },
     "x0": 18,
     "boss_width": 5
    }
@@ -10528,25 +10552,25 @@
     "body3/extrude2/sketch1/side/right": "20",
     "body3/extrude2/sketch1/side/left": "20",
     "body3/extrude5/sketch4/end": "12",
-    "body3/extrude5/sketch4/side/bottom": "16",
-    "body3/extrude5/sketch4/side/top": "16",
-    "body3/extrude5/sketch4/side/right": "48",
-    "body3/extrude5/sketch4/side/left": "48",
+    "body3/extrude5/sketch4/side/f-bottom": "16",
+    "body3/extrude5/sketch4/side/f-top": "16",
+    "body3/extrude5/sketch4/side/f-right": "48",
+    "body3/extrude5/sketch4/side/f-left": "48",
     "body3/pattern6/1/extrude5/sketch4/end": "12",
-    "body3/pattern6/1/extrude5/sketch4/side/bottom": "16",
-    "body3/pattern6/1/extrude5/sketch4/side/top": "16",
-    "body3/pattern6/1/extrude5/sketch4/side/right": "48",
-    "body3/pattern6/1/extrude5/sketch4/side/left": "48",
+    "body3/pattern6/1/extrude5/sketch4/side/f-bottom": "16",
+    "body3/pattern6/1/extrude5/sketch4/side/f-top": "16",
+    "body3/pattern6/1/extrude5/sketch4/side/f-right": "48",
+    "body3/pattern6/1/extrude5/sketch4/side/f-left": "48",
     "body3/pattern6/2/extrude5/sketch4/end": "12",
-    "body3/pattern6/2/extrude5/sketch4/side/bottom": "16",
-    "body3/pattern6/2/extrude5/sketch4/side/top": "16",
-    "body3/pattern6/2/extrude5/sketch4/side/right": "48",
-    "body3/pattern6/2/extrude5/sketch4/side/left": "48",
+    "body3/pattern6/2/extrude5/sketch4/side/f-bottom": "16",
+    "body3/pattern6/2/extrude5/sketch4/side/f-top": "16",
+    "body3/pattern6/2/extrude5/sketch4/side/f-right": "48",
+    "body3/pattern6/2/extrude5/sketch4/side/f-left": "48",
     "body3/pattern6/3/extrude5/sketch4/end": "12",
-    "body3/pattern6/3/extrude5/sketch4/side/bottom": "16",
-    "body3/pattern6/3/extrude5/sketch4/side/top": "16",
-    "body3/pattern6/3/extrude5/sketch4/side/right": "48",
-    "body3/pattern6/3/extrude5/sketch4/side/left": "48"
+    "body3/pattern6/3/extrude5/sketch4/side/f-bottom": "16",
+    "body3/pattern6/3/extrude5/sketch4/side/f-top": "16",
+    "body3/pattern6/3/extrude5/sketch4/side/f-right": "48",
+    "body3/pattern6/3/extrude5/sketch4/side/f-left": "48"
    },
    "bbox_mm": [
     0,
@@ -10566,8 +10590,8 @@
     "body3/extrude2/sketch1/side/top": "60",
     "body3/extrude2/sketch1/side/right": "20",
     "body3/extrude2/sketch1/side/left": "20",
-    "body3/extrude5/sketch4/side/left": "48",
-    "body3/pattern6/2/extrude5/sketch4/side/right": "48"
+    "body3/extrude5/sketch4/side/f-left": "48",
+    "body3/pattern6/2/extrude5/sketch4/side/f-right": "48"
    },
    "unreferenced_area_mm2": "220",
    "bbox_mm": [
@@ -10624,15 +10648,15 @@
     "body3/extrude2/sketch1/side/right": "20",
     "body3/extrude2/sketch1/side/left": "20",
     "body3/extrude5/sketch4/end": "16",
-    "body3/extrude5/sketch4/side/bottom": "24",
-    "body3/extrude5/sketch4/side/top": "24",
-    "body3/extrude5/sketch4/side/right": "24",
-    "body3/extrude5/sketch4/side/left": "24",
+    "body3/extrude5/sketch4/side/b-bottom": "24",
+    "body3/extrude5/sketch4/side/b-top": "24",
+    "body3/extrude5/sketch4/side/b-right": "24",
+    "body3/extrude5/sketch4/side/b-left": "24",
     "body3/pattern7/1/extrude5/sketch4/end": "16",
-    "body3/pattern7/1/extrude5/sketch4/side/bottom": "24",
-    "body3/pattern7/1/extrude5/sketch4/side/top": "24",
-    "body3/pattern7/1/extrude5/sketch4/side/right": "24",
-    "body3/pattern7/1/extrude5/sketch4/side/left": "24"
+    "body3/pattern7/1/extrude5/sketch4/side/b-bottom": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/b-top": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/b-right": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/b-left": "24"
    },
    "bbox_mm": [
     0,
@@ -10652,8 +10676,8 @@
     "body3/extrude2/sketch1/side/top": "80",
     "body3/extrude2/sketch1/side/right": "20",
     "body3/extrude2/sketch1/side/left": "20",
-    "body3/extrude5/sketch4/side/right": "24",
-    "body3/pattern7/1/extrude5/sketch4/side/right": "24"
+    "body3/extrude5/sketch4/side/b-right": "24",
+    "body3/pattern7/1/extrude5/sketch4/side/b-right": "24"
    },
    "unreferenced_area_mm2": "96",
    "bbox_mm": [
@@ -14029,7 +14053,7 @@
      "geometry": "b8_fins_overlap"
     }
    ],
-   "expect_text": "The same base with a fin 4 x 6 x 8 every 3 mm, count 3: the copies overlap into one block x 2 to 12, V = 600 + 10 x 6 x 8 = 1080 mm3. The faces that copies merge (the top 60 and the two long sides 80 each, 220 mm2) list several sources and have no reference (version 5); the block's ends keep one source each: body3/extrude5/sketch4/side/left at x = 2 and body3/pattern6/2/extrude5/sketch4/side/right at x = 12; the base top 300 - 60 = 240.",
+   "expect_text": "The same base with a fin 4 x 6 x 8 every 3 mm, count 3: the copies overlap into one block x 2 to 12, V = 600 + 10 x 6 x 8 = 1080 mm3. The faces that copies merge (the top 60 and the two long sides 80 each, 220 mm2) list several sources and have no reference (version 5); the block's ends keep one source each: body3/extrude5/sketch4/side/f-left at x = 2 and body3/pattern6/2/extrude5/sketch4/side/f-right at x = 12; the base top 300 - 60 = 240.",
    "needs": [
     "pattern"
    ]
@@ -14137,7 +14161,7 @@
      "geometry": "b8_boss_mirror_joined"
     }
    ],
-   "expect_text": "The boss 5 wide at x 18 to 23 crosses the plane x = 20; its image is x 17 to 22, and the union x 17 to 23, V = 800 + 6 x 4 x 6 = 944 mm3. A mirror swaps sides: the end at x = 17 is the image of the original's right side (body3/pattern7/1/extrude5/sketch4/side/right) and the end at x = 23 the original's right side; the merged top and long sides (24 + 2 x 36 = 96 mm2) have no reference; the base top 400 - 24 = 376.",
+   "expect_text": "The boss 5 wide at x 18 to 23 crosses the plane x = 20; its image is x 17 to 22, and the union x 17 to 23, V = 800 + 6 x 4 x 6 = 944 mm3. A mirror swaps sides: the end at x = 17 is the image of the original's right side (body3/pattern7/1/extrude5/sketch4/side/b-right) and the end at x = 23 the original's right side; the merged top and long sides (24 + 2 x 36 = 96 mm2) have no reference; the base top 400 - 24 = 376.",
    "needs": [
     "pattern"
    ]
