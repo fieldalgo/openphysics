@@ -3417,8 +3417,8 @@
      ],
      "normal": [
       0,
-      -0.6,
-      0.8
+      -0.5,
+      0.8660254037844386
      ]
     }
    ],
@@ -4579,8 +4579,8 @@
     "width": 20,
     "height": 10,
     "depth": 5,
-    "sin": 0.6,
-    "cos": 0.8
+    "sin": "1/2",
+    "cos": "sqrt(3)/2"
    }
   },
   "box_step": {
@@ -5053,11 +5053,11 @@
    },
    "bbox_mm": [
     0,
-    -3,
+    "-5/2",
     0,
     20,
-    8,
-    10
+    "5*sqrt(3)",
+    "5 + 5*sqrt(3)/2"
    ]
   },
   "box_step": {
@@ -6602,7 +6602,7 @@
      ]
     }
    ],
-   "expect_text": "The 20 x 10 x 5 mm box on a workplane with normal (0, -0.6, 0.8): its corners are not exactly coplanar in doubles, which version 6 refuses as surface. Version 7 samples the four inclined faces on a lattice, locks them and lists them in the PLC's curved list with deviation_mm at most 1e-9 mm (rounding only), while the two faces at x = 0 and 20 stay one facet each; it meshes with the planar tolerances (1,000 mm3, faces 200, 200, 100, 100, 50, 50, box [0, -3, 0, 20, 8, 10]) and P1 carries the linear field exactly: 8 W through each cap (k A dT / L = 10 x 2e-4 x 20 / 0.005).",
+   "expect_text": "The 20 x 10 x 5 mm box on a workplane turned 30 degrees about x, normal (0, -1/2, sqrt(3)/2): its corners are irrational, so the points of four of its faces are not exactly coplanar in doubles, which version 6 refuses as surface. Version 7 samples the four inclined faces on a lattice, locks them and lists them in the PLC's curved list with deviation_mm at most 1e-9 mm (rounding only), while the two faces at x = 0 and 20 stay one facet each; it meshes with the planar tolerances (1,000 mm3, faces 200, 200, 100, 100, 50, 50, box [0, -5/2, 0, 20, 5 sqrt(3), 5 + 5 sqrt(3)/2]) and P1 carries the linear field exactly: 8 W through each cap (k A dT / L = 10 x 2e-4 x 20 / 0.005).",
    "needs": [
     "mesh",
     "heat",
