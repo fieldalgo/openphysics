@@ -8,6 +8,9 @@
 //   read          {doc}                       Studio's version 7 copy of a version 1-7 document
 //   add_command   {doc, command}              addFeature, with the conditions transferred as Studio does
 //                                             on a geometry edit (transferRecorded on both replays)
+//   decode        {bytes_b64}                 a chosen file's bytes read as File › Import STEP… reads them
+//                                             (workspace-cad-import.mjs: decodeStepFile, the limit of one
+//                                             file): {text} or the refusal
 //   add_import    {doc, name, text, solids}   addImport: a file and its imports in one entry
 //   save_reopen   {doc}                       the document written to a session file and read back
 // The physics steps (materials, conditions) use the stage 4 driver, cad_analysis_driver.cjs.
@@ -33,6 +36,11 @@ function replay(doc){
  try{
   switch(mode){
    case 'read':return out({doc:S.readCadDocument(input.doc)});
+   case 'decode':{
+    const I=await import(STATIC+'workspace-cad-import.mjs');
+    const text=I.decodeStepFile(new Uint8Array(Buffer.from(input.bytes_b64,'base64')));
+    if(I.utf8Bytes(text)>I.FILES_LIMIT)I.checkFilesLimit({files:[]},I.utf8Bytes(text));
+    return out({text});}
    case 'add_command':{
     const before=input.doc,after=F.addFeature(before,input.command).doc;
     // a refusal of the worker is the edit's refusal (version 5 section 9): the last valid model stays
@@ -49,7 +57,7 @@ function replay(doc){
     return out({doc:M.readModel3dSession(JSON.parse(M.writeModel3dSession(input.doc))).document});}
   }
  }catch(e){
-  if(e?.name!=='CadDocumentError')throw e;
+  if(e?.name!=='CadDocumentError'&&e?.name!=='CadRefusal')throw e;
   return out({error:{code:e.code,path:e.path,params:e.params??null}});
  }
  throw new Error('unknown mode '+mode);
