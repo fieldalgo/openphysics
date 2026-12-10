@@ -49,6 +49,7 @@
 | 과도 2D 열전도: 고정 P1·일관 질량·후진 Euler, 시간변 Dirichlet, 단열과 시간에 무관한 경계 열유속/대류 | `galerkin.transient_heat.solve_transient_heat` | [계약](transient_heat.md), [검증](transient_heat_validation.md), [독립 검증](transient_heat_independent_validation.md) | [transient_heat_convergence.py](../../../../../../examples/galerkin/transient_heat_convergence.py) |
 | 정적 2D 선형탄성, 평면응력 또는 평면변형률 | `galerkin.elasticity.solve_elasticity` | [계약](elasticity2d.md), [검증](elasticity2d_independent_validation.md) | [elasticity2d.py](../../../../../../examples/galerkin/elasticity2d.py) |
 | 정적 3D 선형탄성 | `galerkin.elasticity3d.solve_elasticity_3d` | [계약과 검증](elasticity3d.md) | |
+| 시간 조화 3D 음향: 압력 응답(압력·법선 속도·임피던스 면)과 공동 모드, P1·P2 사면체 | `galerkin.acoustics3d.solve_acoustic_pressure_3d`, `solve_acoustic_modes_3d` | [계약과 검증](acoustics3d.md) | |
 | 3D 고체 사이의 선형 탄성 접합 | `interface_normal_stiffness`, `interface_tangential_stiffness` | [강성과 접합력](elastic_interface3d.md) | [탄성 접합 히터](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
