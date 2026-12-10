@@ -497,3 +497,17 @@ implementing tracks.
   reaches the apex keeps the version 6 sampling. Cylinder faces are sampled exactly as in version 7
   (the same PLC bytes). On a frustum r 5 → 3 over 6 mm the cone has 1.39 to 1.53 times
   area / (0.433 step²) triangles at sizes 2, 1 and 0.5 mm (version 6 sampling: 1.6 to 3.2).
+- **Thin walls in the estimate (track C, section 7).** The estimate before meshing adds, for each
+  body, 6.3 times the integral of 1 / (1.26 t)³ − 1 / size³ over its walls thinner than size / 1.26,
+  t the local thickness: measured on an open cup of planar walls at sizes 1 and 2 mm, meshloom's cells
+  in a wall of thickness t are about 1.26 t across. The boundary is sampled about size / 2 apart, and
+  the thickness at a sample is the distance along its inward normal to the nearest sample within
+  size / 1.26 that faces it, normals within about 26 degrees of opposite (two faces of a wedge, such
+  as a cone meeting a plane at 45 degrees, are not a wall) and that lies ahead; a thickness below
+  0.05 of the size is read as 0.05 of the size. A slot of air between two prongs is not a wall. On the
+  cups the meshed count is 1.00 to 1.08 times the estimate below 0.5 mm; a 0.1 mm cup at size 2 is
+  refused at once with `CAD_MESH_LIMIT`, where the mesher had run 34 s into its point cap. The
+  estimate runs in the Studio server before the mesh worker starts, on every mesh and heat request,
+  so it counts against neither the CAD worker's time limit nor the mesh worker's: 0.01 to 0.14 s on the
+  cups, 0.02 to 0.23 s on the ring of case N1 at sizes 1 to 0.25 mm, 0.57 s on a plate with 64 holes
+  at size 1.
