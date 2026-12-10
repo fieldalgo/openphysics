@@ -3666,6 +3666,17 @@
    "places": ["document", "api", "result"],
    "description": {"en": "Thickness of a perfectly matched layer.", "ko": "완전 정합층(PML)의 두께."}
   },
+  "pml_absorption_rate": {
+   "dimension": {"T": -1},
+   "unit": "1/s",
+   "menu": ["1/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Peak absorption rate sigma_max of a perfectly matched layer whose coordinate stretch is s = 1 + i sigma / omega, reached at its outer face.", "ko": "좌표 늘임이 s = 1 + i sigma / omega인 완전 정합층의 최대 흡수율 sigma_max. 층의 바깥 면에서 도달한다."}
+  },
   "pml_strength": {
    "dimension": {},
    "unit": "1",
