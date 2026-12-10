@@ -105,3 +105,12 @@ test('the tree words shells, patterns and drafts; every field but body and kind 
  assert.deepEqual(T.treeLabels.addFeature('pattern'),{en:'Add pattern',ko:'패턴 추가'});
  assert.equal(T.treeLabels.edit('shell16',['thickness']).ko,'shell16 두께 변경');
 });
+
+test('a pattern copy\'s face, an inner wall or a drafted face is not offered to sketch on',async()=>{
+ const P=await import(base+'workspace-cad-plane.mjs'),K=await import(base+'workspace-cad-ko.mjs');
+ for(const [face,what] of [['body3/pattern11/2/extrude10/sketch5/end',/pattern copy/],['body15/shell16/inner/extrude14/sketch13/side/l2',/inner wall/],['body3/extrude10/sketch5/side/pin',/drafted face/]]){
+  const r=P.faceHostRefusal(doc,{reference:face,surface:'plane'});
+  assert.deepEqual(r,{code:'CAD_PLANE_FACE',params:{face}});
+  assert.match(K.cadRefusal(r,doc).en,what);
+ }
+});
