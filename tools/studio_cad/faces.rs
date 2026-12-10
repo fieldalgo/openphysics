@@ -362,6 +362,9 @@ pub fn freeform(body: &Body, face: usize) -> bool {
 /// The area and centroid of a face from its exact surface and trim, never from a tessellation
 /// (a display tessellation is off by 1e-5 relative on curved faces).
 pub fn exact_measure(body: &Body, face: usize) -> Result<(f64, [f64; 3]), Error> {
+    if let Some(closed) = full_cylinder(body, face) {
+        return Ok(closed);
+    }
     let form = body
         .ops_body()
         .ok_or_else(|| Error::coded("CAD_WORKER", "The CAD kernel cannot measure this body's faces."))?;
@@ -370,6 +373,42 @@ pub fn exact_measure(body: &Body, face: usize) -> Result<(f64, [f64; 3]), Error>
         .face_centroid(order, face, 1e-12)
         .map_err(|e| Error::coded("CAD_WORKER", format!("The CAD kernel cannot measure a face: {e}")))?;
     Ok((c.area, c.centroid))
+}
+
+/// The area and centroid of a whole cylinder band in closed form: a face on a cylinder bounded by
+/// two full circles of its radius centred on its axis, joined by seam lines along it (a hole's
+/// wall, a boss's side), has area 2 pi r h and its centroid halfway between the circles' centres.
+/// The kernel's integral of such a face takes some ten milliseconds, a plate of many holes
+/// seconds; any other face is integrated.
+fn full_cylinder(body: &Body, face: usize) -> Option<(f64, [f64; 3])> {
+    use kernel::{EdgeCurveKind, FaceSurface as S, FaceSurfaceKind as K};
+    let K::Analytic(S::Cylinder { origin, axis, radius }) = kernel::face_surface_kind(body, face) else { return None };
+    let a = axis.vec();
+    let edges: Vec<usize> = body.topology().face_edge_loops(face)?.into_iter().flatten().map(|(e, _)| e as usize).collect();
+    let tol = 1e-12 * radius.max(1.);
+    let off_axis = |p: kernel::api::record::Vec3| {
+        let d = kernel::api::record::Vec3::new(p.x - origin.x, p.y - origin.y, p.z - origin.z);
+        let along = d.x * a.x + d.y * a.y + d.z * a.z;
+        let r = kernel::api::record::Vec3::new(d.x - along * a.x, d.y - along * a.y, d.z - along * a.z);
+        (r.x * r.x + r.y * r.y + r.z * r.z).sqrt()
+    };
+    let mut centres = Vec::new();
+    for e in edges {
+        match body.edge_curve(e)?.kind() {
+            EdgeCurveKind::Circle { center, axis: c, radius: r, span } => {
+                let parallel = (c.vec().x * a.x + c.vec().y * a.y + c.vec().z * a.z).abs();
+                if (span - std::f64::consts::TAU).abs() > 1e-12 || (r - radius).abs() > tol || (parallel - 1.).abs() > 1e-12 || off_axis(center) > tol {
+                    return None;
+                }
+                centres.push(center);
+            }
+            EdgeCurveKind::Line => {}
+            _ => return None,
+        }
+    }
+    let [p, q] = centres[..] else { return None };
+    let h = ((p.x - q.x) * a.x + (p.y - q.y) * a.y + (p.z - q.z) * a.z).abs();
+    Some((std::f64::consts::TAU * radius * h, [(p.x + q.x) / 2., (p.y + q.y) / 2., (p.z + q.z) / 2.]))
 }
 
 /// One protocol 4 face table entry: the protocol 3 entry plus its surface kind.
