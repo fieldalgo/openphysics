@@ -1,0 +1,240 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Bookkeeping of the CAD stage 5 (5a) acceptance corpus, tests/simcase/cad_part_cases.json.
+
+It checks the corpus itself, never the product: every measure expression against the closed forms of
+cad_part_oracle.py, every heat value against its formula, the STEP files against their recorded SHA-256
+and the hand-made ones against their generator, the identifiers and edge entries of the fixtures
+against the contract's rules, the cost bounds against the independent counts, the questions the cases
+cite, and that the acceptance pages list every case and question. It runs no Studio, worker, mesher or
+solver code, and prints how many cases are wired.
+"""
+import hashlib
+import importlib.util
+import json
+import math
+import re
+from pathlib import Path
+
+import pytest
+
+from cad_part_oracle import evaluate, expr, measure
+
+ROOT = Path(__file__).resolve().parents[2]
+CORPUS = json.loads((ROOT / "tests/simcase/cad_part_cases.json").read_text(encoding="utf-8"))
+CASES = {c["id"]: c for c in CORPUS["cases"]}
+PAGES = [ROOT / "docs/packages/simcase/cad_part_acceptance.md",
+         ROOT / "docs/locales/ko/pages/packages/simcase/cad_part_acceptance.md"]
+NEEDS = {"step", "export", "import", "curved", "bodies", "cavity", "units", "assembly", "fillet", "chamfer", "mesh",
+         "heat", "conditions", "refusal", "offset", "delete", "inclined", "convergence", "cost", "upgrade", "save",
+         "regression"}
+
+
+STAGE4 = json.loads((ROOT / "tests/simcase/cad_analysis_cases.json").read_text(encoding="utf-8"))
+
+
+def geometry_exists(name):
+    """A measures entry of this corpus, or of the stage 4 corpus when prefixed stage4:."""
+    if name.startswith("stage4:"):
+        return name[7:] in STAGE4["measures"] and STAGE4["fixtures"][name[7:]] == CORPUS["fixtures"][name[7:]]
+    return name in CORPUS["measures"]
+
+
+def test_summary():
+    wired = sum(c["status"] == "wired" for c in CASES.values())
+    print(f"CAD stage 5 corpus: {wired} wired, {len(CASES) - wired} registered and not run by anything")
+    assert len(CASES) == len(CORPUS["cases"])
+
+
+@pytest.mark.parametrize("cid", sorted(CASES))
+def test_case_shape(cid):
+    c = CASES[cid]
+    assert c["status"] in ("registered", "wired")
+    if c["status"] == "wired":
+        assert re.fullmatch(r"pytest:tests/simcase/\w+\.py::test_\w+\[" + cid + r"\]", c["runner"]), c.get("runner")
+    else:
+        assert "runner" not in c
+    assert c["start"] in CORPUS["fixtures"], c["start"]
+    assert set(c["needs"]) <= NEEDS, set(c["needs"]) - NEEDS
+    assert set(map(str, c["criteria"])) <= set(CORPUS["criteria"])
+    assert set(c.get("contract_question", [])) <= set(CORPUS["questions"])
+    for step in c["steps"]:
+        assert step["op"] in {"check", "mesh", "heat", "set_material", "set_condition", "converge", "step_list",
+                              "import_listed", "check_reference", "round_trip", "edit", "add_file", "read_document",
+                              "upgrade", "save_load", "mesh_count", "runner", "check_replay"}, step["op"]
+        expect = step.get("expect") if isinstance(step.get("expect"), dict) else {}
+        for geometry in (step.get("geometry"), expect.get("geometry"), expect.get("same_as")):
+            if geometry:
+                assert geometry_exists(geometry), geometry
+
+
+# ---- measures --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", sorted(CORPUS["geometries"]))
+def test_measures_equal_the_closed_form(name):
+    oracle, written = measure(CORPUS["geometries"][name]), CORPUS["measures"][name]
+    assert expr(written["volume_mm3"]) == pytest.approx(oracle["volume"], rel=1e-12)
+    assert written["bbox_mm"] == pytest.approx(oracle["bbox"], abs=1e-12)
+    if "faces" in written:
+        assert set(written["faces"]) == set(oracle["faces"])
+        for face, area in written["faces"].items():
+            assert expr(area) == pytest.approx(oracle["faces"][face], rel=1e-12), face
+
+
+def test_the_hole_fillet_follows_pappus_by_quadrature():
+    """F4's removed volume and round area, by direct integration over the round's quarter section."""
+    R, r, n = 4.0, 1.0, 20000
+    volume = area = 0.0
+    for i in range(n):  # the section: 0 <= u, v <= r outside the quarter disc centred at (r, r)
+        theta = (i + 0.5) / n * math.pi / 2
+        rho = R + r - r * math.cos(theta)
+        area += 2 * math.pi * rho * r * (math.pi / 2 / n)
+    for i in range(n):
+        u = (i + 0.5) / n * r  # distance from the wall
+        depth = r - math.sqrt(r * r - (r - u) ** 2)  # the spandrel's height above the arc at u
+        volume += 2 * math.pi * (R + u) * depth * (r / n)
+    assert volume == pytest.approx(expr("(29/3)*pi - (5/2)*pi**2"), rel=1e-6)
+    assert area == pytest.approx(expr("5*pi**2 - 2*pi"), rel=1e-6)
+
+
+def items(case):
+    for step in case["steps"]:
+        expect = step.get("expect")
+        if isinstance(expect, list):
+            yield from expect
+
+
+def test_heat_values_follow_their_formulas():
+    seen = 0
+    for c in CASES.values():
+        for item in items(c):
+            if "formula" in item:
+                assert evaluate(item["formula"], item["params"]) == pytest.approx(item["value"], rel=1e-12), c["id"]
+                seen += 1
+    assert seen >= 7
+
+
+def test_heat_values_by_hand():
+    assert evaluate("slab_rate", {"k": 10, "area": 2e-4, "dT": 20, "L": 0.005}) == pytest.approx(8.0)
+    assert evaluate("slab_rate", {"k": 10, "area": 1.92e-4, "dT": 20, "L": 0.005}) == pytest.approx(7.68)
+    assert evaluate("convection_slab_rate", {"T1": 320, "T_amb": 300, "L": 0.005, "k": 10, "area": 2e-4, "h": 500}) == pytest.approx(1.6)
+
+
+# ---- files -----------------------------------------------------------------------------------
+
+def file_entries():
+    for name, doc in CORPUS["fixtures"].items():
+        for f in doc.get("files", []):
+            yield name, f
+
+
+@pytest.mark.parametrize("name,entry", list(file_entries()), ids=lambda v: v if isinstance(v, str) else v["path"])
+def test_fixture_files_match_their_hash(name, entry):
+    data = (ROOT / entry["path"]).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == entry["sha256"] and len(data) == entry["bytes"], name
+    assert re.fullmatch(r"file\d+", entry["id"]) and 1 <= len(entry["name"]) <= 255
+
+
+def test_hand_made_files_are_what_their_generator_writes():
+    spec = importlib.util.spec_from_file_location("cad_part_step_fixtures", ROOT / "studies/cad_part_step_fixtures.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for name, text in module.files().items():
+        assert (ROOT / "tests/simcase/data/cad_step" / name).read_bytes() == module.encode(text), name
+
+
+def test_the_refusal_files_are_what_their_cases_say():
+    data = ROOT / "tests/simcase/data/cad_step"
+    with pytest.raises(UnicodeDecodeError):
+        (data / "latin1.step").read_bytes().decode("utf-8")
+    box = (data / "box_mm.step").read_text(encoding="utf-8")
+    assert re.search(r"#66=ADVANCED_FACE\(", box) and re.search(r"#168=MANIFOLD_SOLID_BREP\(", box)  # J6, U6
+    missing = (data / "box_missing_face.step").read_text(encoding="utf-8")
+    assert missing.count("=ADVANCED_FACE(") == 5 and "CLOSED_SHELL" in missing  # J7
+    assert "MANIFOLD_SOLID_BREP" not in (data / "no_solid.step").read_text(encoding="utf-8")  # J5
+    assert (data / "box_mm.step").stat().st_size < 20971521 - 1  # J2 pads it past the limit
+
+
+def test_nist_files_are_recorded_with_their_terms():
+    nist = CORPUS["data"]["nist"]
+    assert "without any restrictions" in nist["terms"]
+    for path in nist["files"]:
+        assert (ROOT / path).read_bytes().startswith(b"ISO-10303-21;")
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "tests/simcase/data/cad_step/** -text" in attributes
+
+
+# ---- identifiers and edges --------------------------------------------------------------------
+
+def ids(doc):
+    out = [f["id"] for f in doc.get("files", [])] + [w["id"] for w in doc.get("workplanes", [])]
+    for c in doc["commands"]:
+        out.append(c["id"])
+        if c.get("body") and c["op"] in ("extrude", "revolve", "import") and c.get("operation", "new") == "new":
+            out.append(c["body"])
+        out += [e["id"] for e in c.get("edges", [])]
+    return out
+
+
+@pytest.mark.parametrize("name", sorted(n for n, d in CORPUS["fixtures"].items() if d["version"] == 7))
+def test_fixture_identifiers_come_from_next_id(name):
+    doc = CORPUS["fixtures"][name]
+    assert list(doc)[:6] == ["format", "version", "name", "unit", "next_id", "files"]
+    numbers = [int(re.search(r"\d+$", i).group()) for i in ids(doc)]
+    assert len(set(ids(doc))) == len(ids(doc))
+    assert all(n < doc["next_id"] for n in numbers), (name, numbers, doc["next_id"])
+
+
+def feature_order(doc):
+    return {c["id"]: i for i, c in enumerate(doc["commands"])}
+
+
+def edge_key(doc, ref):
+    """Section 6: document order of the faces' features, ties by string order (so face/120 before face/98)."""
+    feature = ref.split("/")[1]
+    return (feature_order(doc).get(feature, -1), ref)
+
+
+def all_edges():
+    for name, doc in CORPUS["fixtures"].items():
+        for c in doc["commands"]:
+            for e in c.get("edges", []):
+                yield name, doc, e
+    for c in CASES.values():
+        doc = CORPUS["fixtures"][c["start"]]
+        for step in c["steps"]:
+            for e in (step.get("add_command") or {}).get("edges", []):
+                if "faces" in e:
+                    yield c["id"], doc, e
+
+
+def test_edge_entries_name_two_faces_in_document_order():
+    count = 0
+    for where, doc, e in all_edges():
+        a, b = e["faces"]
+        assert a != b, where
+        assert edge_key(doc, a) < edge_key(doc, b), (where, e)
+        count += 1
+    assert count >= 12
+
+
+# ---- cost, questions, pages -------------------------------------------------------------------
+
+def test_the_cost_bounds_are_the_ratio_times_the_independent_counts():
+    step = CASES["K1"]["steps"][0]["expect"]
+    assert step["ratio_max"] == CORPUS["tolerances"]["cost"]["ratio_max"] == 1.5
+    assert step["tetrahedra_max"] == [math.floor(1.5 * n) for n in step["independent"]] == [6765, 46875]
+
+
+def test_every_question_is_cited_or_open():
+    cited = {q for c in CASES.values() for q in c.get("contract_question", [])}
+    assert "Q0" in cited and cited <= set(CORPUS["questions"])
+
+
+def test_the_pages_list_every_case_and_question():
+    for page in PAGES:
+        text = page.read_text(encoding="utf-8")
+        for cid in CASES:
+            assert f"| {cid} |" in text, (page.name, cid)
+        for q in CORPUS["questions"]:
+            assert f"**{q}**" in text, (page.name, q)

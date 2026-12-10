@@ -1,0 +1,388 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "cad_part_x_nist_step",
+ "physics": "solid geometry of STEP files: volume, area, bounding box, face and solid counts",
+ "comparison": "different-discretization",
+ "role": "values of an independent STEP reader and geometry kernel on the same files, checked against the files' own validation properties where present",
+ "references": [
+  {
+   "tool": "cadquery-ocp",
+   "version": "8.0.1.1.0 (OCCT 8.0.1)",
+   "build": "PyPI wheel cadquery_ocp-8.0.1.1.0-cp312-cp312-manylinux_2_28_x86_64 with its bundled OCCT 8.0.1 libraries; dependencies cadquery-ocp-proxy and vtk 9.6.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheels"
+   },
+   "license": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0",
+   "source": "https://github.com/cadquery/ocp-build-system",
+   "install": {
+    "kind": "uv",
+    "command": "uv venv ocp && uv pip install --python ocp/bin/python cadquery-ocp==8.0.1.1.0",
+    "lock": null
+   },
+   "settings": {
+    "reader": "STEPControl_Reader, xstep.cascade.unit MM, TransferRoots, OneShape",
+    "measures": "BRepGProp.VolumeProperties and SurfaceProperties (default precision); BRepBndLib.AddOptimal(useTriangulation=False, useShapeTolerance=False); BRepCheck_Analyzer"
+   },
+   "discretization": {
+    "kind": "none: exact B-rep integrals and boxes"
+   },
+   "arrays": [
+    "X*_volume",
+    "X*_area",
+    "X*_bbox",
+    "X*_centroid",
+    "X*_faces_occt",
+    "X*_solids"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "the files come from NIST; the product's reader and kernel are not run"
+   }
+  }
+ ],
+ "generator": {
+  "path": "studies/cad_part_reference_values.py",
+  "sha256": "168a5ea55fd7c8faea7b43e6e8799d52c15854df7e94ecfb5333ca0ce632c1bc",
+  "command": "python studies/cad_part_reference_values.py --ocp-python PATH --write OUTPUT_DIR",
+  "product_commit": null,
+  "clean": true
+ },
+ "generated_utc": "2026-12-10T03:01:12Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, OCCT in a separate Python 3.12 process"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 1.87,
+  "wall_time_s": 1.96,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "memory of the OCCT process",
+   "threads"
+  ]
+ },
+ "matched": [
+  "the same STEP bytes (SHA-256 in inputs)",
+  "millimetres",
+  "the quantities' definitions"
+ ],
+ "not_matched": [
+  "reader: OCCT's against the product's SolidCore reader",
+  "face count: OCCT's after its own healing; the file's shell count is stored beside it"
+ ],
+ "reference_self_check": [
+  "X1 nist_ftc_11_asme1_rb.stp: OCCT valid [True], faces OCCT [6] and in the file's shell [6]",
+  "X1: the file carries no geometric validation property",
+  "X2 nist_ctc_01_asme1_rd.stp: OCCT valid [True], faces OCCT [139] and in the file's shell [139]",
+  "X2: the file carries no geometric validation property",
+  "X3 nist_ctc_05_asme1_rd.stp: OCCT valid [True], faces OCCT [208] and in the file's shell [208]",
+  "X3 validation property surface area 861242.9165391091 mm^2 (target #6619): OCCT relative difference 3.37e-08",
+  "X3 validation property volume 12694914.68692222 mm^3 (target #6619): OCCT relative difference 5.55e-07",
+  "X3 validation property centroid [-0.0001748948720802, -0.03978772720191, 3.926126039017] (file unit, target #6619); OCCT [-0.004407968, -1.010600893, 99.723543776] mm",
+  "X3 validation property surface area 1612.8999999999999 mm^2 (target #6645): OCCT relative difference 9.98e-01",
+  "X3 validation property surface area 862855.816539109 mm^2 (target #6618): OCCT relative difference 1.87e-03",
+  "X3 validation property volume 12694914.68692222 mm^3 (target #6618): OCCT relative difference 5.55e-07",
+  "X3 validation property centroid [-0.0001748948720802, -0.03978772720191, 3.926126039017] (file unit, target #6618); OCCT [-0.004407968, -1.010600893, 99.723543776] mm"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for determinism"
+ ],
+ "consumers": [
+  "tests/simcase/test_reference_cad_part.py"
+ ],
+ "provenance_status": "complete",
+ "regeneration": [],
+ "inputs": {
+  "files": {
+   "X1": {
+    "path": "tests/simcase/data/cad_step/nist/nist_ftc_11_asme1_rb.stp",
+    "sha256": "a5abfea460499dc31bc812aca68917948a117565fea4f5a080e36eb32f39650d",
+    "bytes": 7634,
+    "solid_items": [
+     189
+    ],
+    "shell_faces": [
+     6
+    ],
+    "schema": "CONFIG_CONTROL_DESIGN"
+   },
+   "X2": {
+    "path": "tests/simcase/data/cad_step/nist/nist_ctc_01_asme1_rd.stp",
+    "sha256": "e081d518484d5c708c6729353237f94a7d97da2b74a10d60d4c0d146d67a5855",
+    "bytes": 235171,
+    "solid_items": [
+     101
+    ],
+    "shell_faces": [
+     139
+    ],
+    "schema": "AP203_CONFIGURATION_CONTROLLED_3D_DESIGN_OF_MECHANICAL_PARTS_AND_ASSEMBLIES_MIM_LF { 1 0 10303 403 2 1 2}"
+   },
+   "X3": {
+    "path": "tests/simcase/data/cad_step/nist/nist_ctc_05_asme1_rd.stp",
+    "sha256": "5140b8f41fa1d0a069ea978e28c92a597f47220d0a11e667b79ff5f7c7243b86",
+    "bytes": 326817,
+    "solid_items": [
+     6534
+    ],
+    "shell_faces": [
+     208
+    ],
+    "schema": "AP203_CONFIGURATION_CONTROLLED_3D_DESIGN_OF_MECHANICAL_PARTS_AND_ASSEMBLIES_MIM_LF { 1 0 10303 403 2 1 2 }"
+   }
+  },
+  "tau": {
+   "volume_rel": 1e-05,
+   "area_rel": 1e-05,
+   "bbox_abs_mm": 0.001
+  },
+  "tau_rule": "volume and area relative 1e-5, bounding box absolute 1e-3 mm, face and solid counts exact (corpus tolerances.external)"
+ },
+ "values": [
+  {
+   "name": "X1_solids",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1
+   ]
+  },
+  {
+   "name": "X1_volume",
+   "unit": "mm^3",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    5129.38613642268
+   ]
+  },
+  {
+   "name": "X1_area",
+   "unit": "mm^2",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    5474.478682976481
+   ]
+  },
+  {
+   "name": "X1_bbox",
+   "unit": "mm",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    6
+   ],
+   "data": [
+    -31.5000001,
+    -31.5000001,
+    -1.5000001000000012,
+    31.5000001,
+    31.5000001,
+    1.5000001
+   ]
+  },
+  {
+   "name": "X1_centroid",
+   "unit": "mm",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    3
+   ],
+   "data": [
+    8.588483776705875e-16,
+    5.319318984282348e-15,
+    -0.35126099806956723
+   ]
+  },
+  {
+   "name": "X1_faces_occt",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    1
+   ],
+   "data": [
+    6
+   ]
+  },
+  {
+   "name": "X2_solids",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1
+   ]
+  },
+  {
+   "name": "X2_volume",
+   "unit": "mm^3",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    14642823.557384422
+   ]
+  },
+  {
+   "name": "X2_area",
+   "unit": "mm^2",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    807968.5577546859
+   ]
+  },
+  {
+   "name": "X2_bbox",
+   "unit": "mm",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    6
+   ],
+   "data": [
+    -400.0,
+    -225.0,
+    -100.0000001,
+    400.0000000000001,
+    225.00000000000014,
+    50.00000000000004
+   ]
+  },
+  {
+   "name": "X2_centroid",
+   "unit": "mm",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    3
+   ],
+   "data": [
+    -2.3476245037333285,
+    -1.3536839134075827,
+    -32.29852934926893
+   ]
+  },
+  {
+   "name": "X2_faces_occt",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    1
+   ],
+   "data": [
+    139
+   ]
+  },
+  {
+   "name": "X3_solids",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1
+   ]
+  },
+  {
+   "name": "X3_volume",
+   "unit": "mm^3",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    12694921.730095677
+   ]
+  },
+  {
+   "name": "X3_area",
+   "unit": "mm^2",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    861242.945579028
+   ]
+  },
+  {
+   "name": "X3_bbox",
+   "unit": "mm",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    6
+   ],
+   "data": [
+    -263.5250001,
+    -279.4,
+    0.0,
+    263.5250001,
+    279.4,
+    482.60000000004186
+   ]
+  },
+  {
+   "name": "X3_centroid",
+   "unit": "mm",
+   "dtype": "<f8",
+   "shape": [
+    1,
+    3
+   ],
+   "data": [
+    -0.004407968159521808,
+    -1.0106008930139316,
+    99.7235437756835
+   ]
+  },
+  {
+   "name": "X3_faces_occt",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    1
+   ],
+   "data": [
+    208
+   ]
+  }
+ ],
+ "values_sha256": "d105fd8b30e5eea6ec49c54f92433f705c428c45520eca14615561c909b178eb",
+ "content_sha256": "334ab837915d8419ec0320aefc27b3b030a4d4166420436ae842ade9f982e956",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator",
+  "cost.peak_rss_mb": "the measuring process is separate and its memory was not logged; source: generator",
+  "cost.threads": "OCCT's own threading left at its default and not logged; source: generator",
+  "generator.product_commit": "not given with --product-commit; source: generator",
+  "references[0].install.lock": "no hash-pinned lock: one exact pinned version installed by uv into a fresh environment; source: generator"
+ }
+}

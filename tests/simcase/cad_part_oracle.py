@@ -1,0 +1,220 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Closed-form measures of the CAD stage 5 acceptance corpus.
+
+The corpus (``cad_part_cases.json``) writes each expected volume and face area as an expression in
+millimetres, with pi and sqrt (``"980 + 5*pi"``). This module evaluates those expressions and computes
+the same measures from each geometry's parameters, from elementary solid geometry only:
+
+- a box w x h x d with some of its four edges along the extrusion rounded (radius r) or bevelled
+  (distance c): each round removes (1 - pi/4) r^2 per unit length and is a quarter cylinder of area
+  pi r L / 2; each bevel removes c^2 / 2 per unit length and is a strip of width c sqrt(2);
+- the top edge of a through hole of radius R in a plate of thickness t rounded with radius r: by
+  Pappus, the removed region (a square r x r less a quarter disc, area (1 - pi/4) r^2, its centroid
+  (10 - 3 pi) r / (12 - 3 pi) from the wall) turns about the hole axis, and the round's area is the
+  quarter circle's length times its centroid's travel;
+- a planar face moved along its normal by delta: the volume changes by its area times delta and its
+  four neighbours by their edge length times delta;
+- a through hole whose wall is deleted: the plate is whole again.
+
+It imports nothing from simcase, Studio, the CAD worker or a reference tool.
+"""
+import ast
+import math
+
+PI = math.pi
+NAMES = {"pi": math.pi}
+FUNCTIONS = {"sqrt": math.sqrt}
+
+
+def expr(text):
+    """The value of a corpus expression: numbers, pi, + - * / **, parentheses and sqrt()."""
+    def ev(node):
+        if isinstance(node, ast.Expression):
+            return ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.Name) and node.id in NAMES:
+            return NAMES[node.id]
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
+            a, b = ev(node.left), ev(node.right)
+            op = type(node.op)
+            return (a + b if op is ast.Add else a - b if op is ast.Sub else a * b if op is ast.Mult
+                    else a / b if op is ast.Div else a ** b)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -ev(node.operand)
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FUNCTIONS
+                and len(node.args) == 1):
+            return FUNCTIONS[node.func.id](ev(node.args[0]))
+        raise ValueError(f"not a corpus expression: {text!r}")
+    return ev(ast.parse(str(text), mode="eval"))
+
+
+# ---- shapes: each returns {"volume", "faces": {reference: area}, "bbox": [x0, y0, z0, x1, y1, z1]} --------
+
+def box(p):
+    """w x h x d on XY at the origin; sides named by ``lines`` (bottom y = 0, right x = w, top y = h, left x = 0)."""
+    w, h, d, pre = p["width"], p["height"], p["depth"], p["prefix"]
+    lines = {"bottom": "bottom", "right": "right", "top": "top", "left": "left", **p.get("lines", {})}
+    faces = {f"{pre}/start": w * h, f"{pre}/end": w * h,
+             f"{pre}/side/{lines['bottom']}": w * d, f"{pre}/side/{lines['top']}": w * d,
+             f"{pre}/side/{lines['right']}": h * d, f"{pre}/side/{lines['left']}": h * d}
+    return {"volume": w * h * d, "faces": faces, "bbox": [0, 0, 0, w, h, d]}
+
+
+#: the two sides that meet at each corner edge along the extrusion
+CORNERS = {"bottom-right": ("bottom", "right"), "right-top": ("right", "top"),
+           "top-left": ("top", "left"), "left-bottom": ("left", "bottom")}
+
+
+def box_edges(p):
+    """A box with corner edges along the extrusion rounded (``fillet``, radius) or bevelled (``chamfer``,
+    distance). ``edges`` maps an edge entry ID to its corner; the new faces are <body>/<feature>/round/<ID>
+    or /bevel/<ID>."""
+    out = box(p)
+    d, size, pre, feature = p["depth"], p["size"], p["prefix"], p["feature"]
+    lines = {"bottom": "bottom", "right": "right", "top": "top", "left": "left", **p.get("lines", {})}
+    cut = (1 - PI / 4) * size ** 2 if p["kind"] == "fillet" else size ** 2 / 2
+    for entry, corner in p["edges"].items():
+        out["volume"] -= cut * d
+        for cap in ("start", "end"):
+            out["faces"][f"{pre}/{cap}"] -= cut
+        for side in CORNERS[corner]:
+            out["faces"][f"{pre}/side/{lines[side]}"] -= size * d
+        if p["kind"] == "fillet":
+            out["faces"][f"{feature}/round/{entry}"] = PI * size * d / 2
+        else:
+            out["faces"][f"{feature}/bevel/{entry}"] = math.sqrt(2) * size * d
+    return out
+
+
+def plate_hole(p):
+    """Plate w x h x t with a through hole of diameter D (wall ``wall``), as stage 4 plate_hole."""
+    w, h, t, R, pre = p["width"], p["height"], p["thickness"], p["diameter"] / 2, p["prefix"]
+    hole = PI * R * R
+    faces = {f"{pre}/start": w * h - hole, f"{pre}/end": w * h - hole,
+             f"{pre}/side/bottom": w * t, f"{pre}/side/top": w * t,
+             f"{pre}/side/right": h * t, f"{pre}/side/left": h * t,
+             p["wall"]: 2 * PI * R * t}
+    return {"volume": w * h * t - hole * t, "faces": faces, "bbox": [0, 0, 0, w, h, t]}
+
+
+def plate_hole_fillet(p):
+    """plate_hole with the edge of the hole on the end cap rounded with radius r (Pappus)."""
+    out = plate_hole(p)
+    R, t, r, pre = p["diameter"] / 2, p["thickness"], p["radius"], p["prefix"]
+    area = (1 - PI / 4) * r * r
+    xbar = (10 - 3 * PI) / (12 - 3 * PI) * r
+    out["volume"] -= 2 * PI * (R + xbar) * area
+    out["faces"][f"{pre}/end"] -= PI * ((R + r) ** 2 - R * R)
+    out["faces"][p["wall"]] = 2 * PI * R * (t - r)
+    out["faces"][f"{p['feature']}/round/{p['edge']}"] = 2 * PI * r * ((R + r) * PI / 2 - r)
+    return out
+
+
+def plate_hole_deleted(p):
+    """plate_hole whose hole wall is deleted: the whole plate."""
+    out = box({"width": p["width"], "height": p["height"], "depth": p["thickness"], "prefix": p["prefix"]})
+    return out
+
+
+def box_offset(p):
+    """A box whose cap ``end`` (z = d) or ``start`` moves outward by delta (negative: inward)."""
+    out = box(p)
+    w, h, delta, pre = p["width"], p["height"], p["delta"], p["prefix"]
+    out["volume"] += w * h * delta
+    lines = {"bottom": "bottom", "right": "right", "top": "top", "left": "left", **p.get("lines", {})}
+    for side, length in (("bottom", w), ("top", w), ("right", h), ("left", h)):
+        out["faces"][f"{pre}/side/{lines[side]}"] += length * delta
+    if p["cap"] == "end":
+        out["bbox"][5] += delta
+    else:
+        out["bbox"][2] -= delta
+    return out
+
+
+def tilted_box(p):
+    """A box on a workplane through the origin with x axis (1, 0, 0) and unit normal (0, -s, c): its box in
+    world coordinates is the hull of the eight corners."""
+    out = box(p)
+    s, c = p["sin"], p["cos"]
+    w, h, d = p["width"], p["height"], p["depth"]
+    pts = []
+    for x in (0, w):
+        for y in (0, h):
+            for z in (0, d):
+                # world = x * (1, 0, 0) + y * (0, c, s) + z * (0, -s, c)
+                pts.append((x, y * c - z * s, y * s + z * c))
+    out["bbox"] = [min(q[i] for q in pts) for i in range(3)] + [max(q[i] for q in pts) for i in range(3)]
+    return out
+
+
+def imported_box(p):
+    """A box read from a STEP file: faces named <body>/<import>/face/<entity number>."""
+    w, h, d = p["size"]
+    x0, y0, z0 = p.get("origin", (0, 0, 0))
+    n = p["faces"]
+    faces = {n["x0"]: h * d, n["x1"]: h * d, n["y0"]: w * d, n["y1"]: w * d, n["z0"]: w * h, n["z1"]: w * h}
+    faces = {f"{p['prefix']}/face/{k}": v for k, v in faces.items()}
+    return {"volume": w * h * d, "faces": faces, "bbox": [x0, y0, z0, x0 + w, y0 + h, z0 + d]}
+
+
+def imported_box_edges(p):
+    """imported_box with edges along z (between the x and y faces) bevelled or rounded."""
+    out = imported_box(p)
+    w, h, d = p["size"]
+    size, n, pre = p["size_edge"], p["faces"], p["prefix"]
+    cut = (1 - PI / 4) * size ** 2 if p["kind"] == "fillet" else size ** 2 / 2
+    for entry, (a, b) in p["edges"].items():
+        out["volume"] -= cut * d
+        for cap in ("z0", "z1"):
+            out["faces"][f"{pre}/face/{n[cap]}"] -= cut
+        for side in (a, b):
+            out["faces"][f"{pre}/face/{n[side]}"] -= size * d
+        name = "round" if p["kind"] == "fillet" else "bevel"
+        out["faces"][f"{p['feature']}/{name}/{entry}"] = (PI * size * d / 2 if p["kind"] == "fillet"
+                                                         else math.sqrt(2) * size * d)
+    return out
+
+
+def imported_box_offset(p):
+    out = imported_box(p)
+    w, h, d = p["size"]
+    delta, n, pre = p["delta"], p["faces"], p["prefix"]
+    out["volume"] += w * h * delta
+    for side, length in (("x0", h), ("x1", h), ("y0", w), ("y1", w)):
+        out["faces"][f"{pre}/face/{n[side]}"] += length * delta
+    out["bbox"][5] += delta
+    return out
+
+
+SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
+                                  tilted_box, imported_box, imported_box_edges, imported_box_offset)}
+
+
+def measure(spec):
+    return SHAPES[spec["shape"]](spec["params"])
+
+
+# ---- heat closed forms, parameters in SI units ---------------------------------------------------
+
+def slab_rate(p):
+    """Plane wall: Q = k A dT / L (W)."""
+    return p["k"] * p["area"] * p["dT"] / p["L"]
+
+
+def convection_slab_rate(p):
+    """Plane wall, fixed T1 on one face, convection h to T_amb on the other: Q = (T1 - T_amb) / (L/(kA) + 1/(hA))."""
+    return (p["T1"] - p["T_amb"]) / (p["L"] / (p["k"] * p["area"]) + 1 / (p["h"] * p["area"]))
+
+
+def cylinder_wall_rate(p):
+    """Q = 2 pi k L dT / ln(r2/r1) (W), heat from the inner wall at T1 to the outer at T2."""
+    return 2 * PI * p["k"] * p["L"] * (p["T1"] - p["T2"]) / math.log(p["r2"] / p["r1"])
+
+
+FORMULAS = {f.__name__: f for f in (slab_rate, convection_slab_rate, cylinder_wall_rate)}
+
+
+def evaluate(name, params):
+    return FORMULAS[name](params)
