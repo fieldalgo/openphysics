@@ -14,13 +14,57 @@ from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 5
+#: cad_document_v7.md section 10: a document without its files' text, as JSON, is at most this
 MAX_BYTES = 128 * 1024
+#: section 3: the files' text of a document together (checked by the document readers, not here)
+FILE_BYTES = 10 * 1024 * 1024
+#: section 10: a CAD request body, refused with HTTP 413 before it is parsed (the files' text as JSON
+#: strings, whose escapes at most double it, plus the document)
+REQUEST_BYTES = MAX_BYTES + 2 * FILE_BYTES
 DOCUMENT_VERSION = 6  # docs/packages/simcase/cad_document_v6.md
 _slots = threading.BoundedSemaphore(2)
 
 
 def _packed(values, dtype):
     return base64.b64encode(np.asarray(values, dtype=dtype).tobytes()).decode("ascii")
+
+
+def _file_text_bytes(doc):
+    """The UTF-8 bytes of the files' text that ``doc`` carries (version 7 section 3); 0 without files."""
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, list):
+        return 0
+    return sum(len(f["text"].encode("utf-8", "surrogatepass")) for f in files
+               if isinstance(f, dict) and isinstance(f.get("text"), str))
+
+
+def _without_text(doc):
+    """``doc`` with its file entries written without ``text``: what the 128 KiB limit measures."""
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, list):
+        return doc
+    return dict(doc, files=[{k: v for k, v in f.items() if k != "text"} if isinstance(f, dict) else f
+                            for f in files])
+
+
+def time_limit(doc):
+    """Seconds Studio waits for the worker on a request carrying ``doc``: 20 s plus 3 s per MiB of
+    file text (cad_document_v7.md section 10)."""
+    return 20 + 3 * _file_text_bytes(doc) / (1024 * 1024)
+
+
+def _encoded(doc):
+    """(request bytes, None) or (None, refusal): the document as the worker reads it, after the
+    section 10 limit on its JSON without the files' text."""
+    if len(reader.dumps(_without_text(doc), separators=(",", ":"), ensure_ascii=False).encode()) > MAX_BYTES:
+        return None, dict(ok=False, code="CAD_SIZE",
+                          refused="The CAD document, without its files' text, exceeds 128 KiB.")
+    return reader.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode(), None
+
+
+def _timed_out():
+    return dict(ok=False, code="CAD_WORKER", params=dict(reason="timeout"),
+                refused="The CAD worker exceeded its time limit.")
 
 
 def faces_of(result):
@@ -129,16 +173,17 @@ def upgrade(doc):
     problem = check_document(doc)
     if problem:
         return problem
-    raw = reader.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
-    if len(raw) > MAX_BYTES:
-        return refused("CAD_SIZE", "The CAD document exceeds 128 KiB.")
+    raw, too_large = _encoded(doc)
+    if too_large:
+        return too_large
     worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
     if not worker:
         return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        job = subprocess.run([worker, "--upgrade"], input=raw, capture_output=True, timeout=20, check=True)
+        job = subprocess.run([worker, "--upgrade"], input=raw, capture_output=True, timeout=time_limit(doc),
+                             check=True)
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -148,7 +193,7 @@ def upgrade(doc):
             raise ValueError("The CAD worker did not return a version 6 document")
         return dict(ok=True, document=result["document"])
     except subprocess.TimeoutExpired:
-        return refused("CAD_TIMEOUT", "CAD replay exceeded its time limit.")
+        return _timed_out()
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
@@ -167,9 +212,9 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
     problem = check_document(doc)
     if problem:
         return problem
-    raw = reader.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
-    if len(raw) > MAX_BYTES:
-        return refused("CAD_SIZE", "The CAD document exceeds 128 KiB.")
+    raw, too_large = _encoded(doc)
+    if too_large:
+        return too_large
     worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
     if not worker:
         return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
@@ -183,7 +228,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
                 args.append(f"--h-mm={float(h_mm)!r}")
             if curve_tolerance_mm is not None:
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
-        job = subprocess.run(args, input=raw, capture_output=True, timeout=20, check=True)
+        job = subprocess.run(args, input=raw, capture_output=True, timeout=time_limit(doc), check=True)
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -200,7 +245,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
             result["display"] = _display(result)
         return result
     except subprocess.TimeoutExpired:
-        return refused("CAD_TIMEOUT", "CAD replay exceeded its time limit.")
+        return _timed_out()
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, IndexError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
