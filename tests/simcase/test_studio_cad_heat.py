@@ -238,20 +238,16 @@ def test_tilted_boxes_mesh_and_conduct_exactly(native):
     """Track B's boxes at 45 and 30 degrees (studio_cad_plc.cjs), whose corners lie exactly in their
     tilted planes, mesh through Studio's mesh route in the worker's millimetres with their exact
     volume, and with 300/320 K on their caps conduct k dT A / L exactly (P1 reproduces the linear
-    field: the sides contain the extrusion direction), 1e-9. A box on a skew plane, whose caps are not
-    exactly planar after rounding, is refused for meshing as surface at a planar face.
-
-    Open item: that refusal is a limit of today's meshing, not a design choice. Section 8 meshes every
-    model version 5 can make, and the skew box is a valid one; it is refused only because its planar
-    faces are not exactly coplanar once rounded to doubles. When that refusal is lifted (the mesher
-    accepting nearly coplanar facets, or tilted planar faces given as triangulated facets), the skew
-    box meshes and this test's last check changes."""
+    field: the sides contain the extrusion direction), 1e-9. So does a box on a skew plane, whose caps
+    are not exactly planar after rounding: version 7 section 8 samples such planar faces into locked
+    triangles whose points lie in the exact plane, where version 6 refused them as surface."""
     sys.path.insert(0, str(Path(__file__).parent / "lib"))
     from cad_curved_models import tilted_box
     s = math.sqrt(0.5)
     client, faces = TestClient(app), [f"body3/extrude2/sketch1/{side}" for side in ("start", "end")]
-    for normal in ([0, s, s], [0, 0.5, math.sqrt(3) / 2]):
-        doc = tilted_box(normal, [1, 0, 0])
+    for normal, x_axis in (([0, s, s], [1, 0, 0]), ([0, 0.5, math.sqrt(3) / 2], [1, 0, 0]),
+                           ([1 / 3, 2 / 3, 2 / 3], [2 / 3, 1 / 3, -2 / 3])):
+        doc = tilted_box(normal, x_axis)
         meshed = client.post("/api/model3d/cad/mesh", json=dict(doc=doc, h_mm=2)).json()
         assert meshed["ok"], meshed
         assert meshed["stats"]["volume_mm3"] == pytest.approx(1000, rel=1e-9)
@@ -263,7 +259,3 @@ def test_tilted_boxes_mesh_and_conduct_exactly(native):
         rate = 10 * 200e-6 * 20 / 0.005                        # 16 W through 20 x 10 mm over 5 mm
         assert reply["record"]["values"]["outward_w"][faces[0]] == pytest.approx(rate, rel=1e-9)
         assert reply["record"]["values"]["outward_w"][faces[1]] == pytest.approx(-rate, rel=1e-9)
-    skew = client.post("/api/model3d/cad/mesh", json=dict(doc=tilted_box([1 / 3, 2 / 3, 2 / 3], [2 / 3, 1 / 3, -2 / 3]),
-                                                           h_mm=2)).json()
-    assert (skew["ok"], skew["code"], skew["params"]["reason"]) == (False, "CAD_MESH_UNSUPPORTED", "surface")
-    assert skew["params"]["face"].startswith("body3/extrude2/sketch1/")
