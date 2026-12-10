@@ -19,6 +19,9 @@ use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 use std::collections::HashMap;
 
+#[path = "lattice.rs"]
+mod lattice;
+
 /// Most triangles on curved faces (all bodies together) before sampling is refused as `surface`:
 /// a closed boundary of this many triangles already bounds about as many tetrahedra as Studio's
 /// element limit allows.
@@ -66,6 +69,9 @@ enum Surf {
     Torus { center: Vec3, axis: Vec3, major: f64, minor: f64 },
     /// Any other surface: the kernel's closest point on face `face` of cut body `body`.
     Other { body: usize, face: usize },
+    /// A planar face that is sampled into locked triangles (version 7 section 8: its points are
+    /// not exactly coplanar on the doubles); `normal` is the plane's unit normal.
+    Plane { point: Vec3, normal: Vec3 },
 }
 
 impl Surf {
@@ -116,6 +122,7 @@ impl Surf {
                 let n = cut.face_normal_at(face, q).ok()??;
                 Some((q, n))
             }
+            Surf::Plane { point, normal } => Some((p - normal * dot(p - point, normal), normal)),
         }
     }
 
@@ -128,7 +135,7 @@ impl Surf {
             Some(len(self.project(cuts, x)?.0 - x))
         };
         match self {
-            Surf::Cylinder { .. } | Surf::Sphere { .. } | Surf::Other { .. } => at(0.5),
+            Surf::Cylinder { .. } | Surf::Sphere { .. } | Surf::Other { .. } | Surf::Plane { .. } => at(0.5),
             Surf::Cone { .. } | Surf::Torus { .. } => {
                 // The best of eight points, then a golden-section search around it.
                 let mut best = (0.5, at(0.5)?);
@@ -204,6 +211,10 @@ struct Piece {
     /// For a planar piece whose plane is normal to a coordinate axis: that axis and the plane's
     /// coordinate on it.
     level: Option<(usize, f64)>,
+    /// For a piece on a cylinder, cone, sphere or torus sampled on the lattice (version 7 section
+    /// 8): its surface of revolution. Its triangles are made from the lattice once its edges are
+    /// sampled, not taken from the kernel's tessellation.
+    lattice: Option<lattice::Domain>,
 }
 
 /// The axis and coordinate of face `face`'s plane when it is normal to a coordinate axis.
@@ -228,6 +239,12 @@ struct Sampler {
     lines: Vec<Vec<u32>>,
     curves: Vec<Curve>,
     curved_line: Vec<bool>,
+    /// Polylines that bound a lattice piece: sampled to the size like a curved edge, even when
+    /// straight (a cylinder's seam).
+    line_sampled: Vec<bool>,
+    /// The lattice step of the pieces a sampled polyline bounds (the size, shortened on a
+    /// curved piece to meet the curve tolerance), at which it is sampled again.
+    line_step: Vec<f64>,
     line_body: Vec<usize>,
     line_face: Vec<(usize, usize)>,
     /// Triangles of curved pieces, counter-clockwise seen from outside, and their piece.
@@ -343,7 +360,7 @@ impl Sampler {
     fn segments(&self) -> Vec<(u32, u32)> {
         let mut out = Vec::new();
         for (l, line) in self.lines.iter().enumerate() {
-            if self.curved_line[l] {
+            if self.curved_line[l] || self.line_sampled[l] {
                 out.extend(line.windows(2).map(|w| key(w[0], w[1])));
             }
         }
@@ -456,6 +473,12 @@ impl Sampler {
                 if self.tri_piece[t1] != self.tri_piece[t2] {
                     continue;
                 }
+                // Not on a planar face sampled into triangles (version 7 section 8): every pair of
+                // its triangles is a flat quad, and a centre projected onto the plane stays in it;
+                // the flips make its triangles Delaunay there instead.
+                if matches!(self.pieces[self.tri_piece[t1]].surf, Some(Surf::Plane { .. })) {
+                    continue;
+                }
                 let opposite = |t: usize| self.tris[t].into_iter().find(|&v| v != a && v != c);
                 let (Some(b), Some(d)) = (opposite(t1), opposite(t2)) else { continue };
                 let (pa, pb, pc, pd) = (self.p(a), self.p(b), self.p(c), self.p(d));
@@ -531,6 +554,20 @@ impl Sampler {
             let (u, w) = (a - o, b - o);
             (dot(u, w) / (len(u) * len(w))).clamp(-1., 1.).acos()
         };
+        // The polylines through each vertex: on a lattice piece a flip never makes a side between
+        // two vertices of one polyline (a chord of an edge: three samples of a circle are not in
+        // line, so such a side passes the turn test, and its triangle lies almost in the edge's
+        // plane). Kernel triangles of other pieces keep the version 6 rule.
+        let mut on_line: HashMap<u32, Vec<usize>> = HashMap::new();
+        for (l, line) in self.lines.iter().enumerate() {
+            for &v in line {
+                on_line.entry(v).or_default().push(l);
+            }
+        }
+        let chord = |b: u32, d: u32| match (on_line.get(&b), on_line.get(&d)) {
+            (Some(x), Some(y)) => x.iter().any(|l| y.contains(l)),
+            _ => false,
+        };
         let mut flipped = false;
         for _ in 0..64 {
             let mut changed = false;
@@ -557,8 +594,17 @@ impl Sampler {
                     if d == b || self.sides.get(&key(b, d)).is_some_and(|v| !v.is_empty()) {
                         continue;
                     }
+                    if self.pieces[self.tri_piece[t]].lattice.is_some() && chord(b, d) {
+                        continue;
+                    }
+                    // A planar face's triangles come from a Delaunay triangulation in its own plane
+                    // already; flipping them by angles measured on rounded points only cycles.
+                    if matches!(self.pieces[self.tri_piece[t]].surf, Some(Surf::Plane { .. })) {
+                        continue;
+                    }
                     let (pp, pq, pb, pd) = (self.p(p), self.p(q), self.p(b), self.p(d));
-                    if angle(pb, pp, pq) + angle(pd, pp, pq) <= std::f64::consts::PI * (1. + 1e-9) {
+                    let limit = std::f64::consts::PI * (1. + 1e-9);
+                    if angle(pb, pp, pq) + angle(pd, pp, pq) <= limit {
                         continue;
                     }
                     // the new triangles (q, b, d) and (b, p, d) turn as (p, q, b) did
@@ -582,6 +628,139 @@ impl Sampler {
             }
         }
         flipped
+    }
+
+    /// Samples polyline `l` again along its exact curve (a line or a circle) at equal steps
+    /// between anchors: its two ends and every end of another body's polyline that lies on it, so
+    /// that coincident edges of two bodies get the same samples whatever vertex each starts from.
+    /// Each stretch between anchors takes as few equal steps as keep each within the size (a
+    /// line: within √3/2 of the size, an even number of them, as the lattice's rows, so that a
+    /// seam's samples are the rows' ends). Other curves are left as they are.
+    fn resample(&mut self, l: usize) {
+        let line = self.lines[l].clone();
+        let (first, last) = (line[0], *line.last().expect("a polyline has points"));
+        let tol = self.pool.tol * 16.;
+        let curve = self.curves[l];
+        // The other bodies' polyline ends on this curve.
+        let mut others: Vec<u32> = Vec::new();
+        for (j, other) in self.lines.iter().enumerate() {
+            if self.line_body[j] == self.line_body[l] {
+                continue;
+            }
+            for &v in [other[0], *other.last().expect("a polyline has points")].iter() {
+                if v != first && v != last && !others.contains(&v) {
+                    if let Some(on) = curve.project(&self.cuts, self.p(v)) {
+                        if len(on - self.p(v)) <= tol {
+                            others.push(v);
+                        }
+                    }
+                }
+            }
+        }
+        let h = self.sizing.h;
+        let new_points: Vec<Vec3> = match curve {
+            Curve::Line { .. } => {
+                let (a, b) = (self.p(first), self.p(last));
+                let total = len(b - a);
+                if total <= 0. {
+                    return;
+                }
+                let mut at: Vec<f64> = others.iter().map(|&v| dot(self.p(v) - a, b - a) / (total * total)).filter(|&u| u > 0. && u < 1.).collect();
+                at.push(0.);
+                at.push(1.);
+                at.sort_by(f64::total_cmp);
+                at.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
+                let mut out = Vec::new();
+                for w in at.windows(2) {
+                    let piece = (w[1] - w[0]) * total;
+                    let size = self.sizing.at(a + (b - a) * ((w[0] + w[1]) / 2.)).min(self.line_step[l]);
+                    let mut n = (piece / (size * 3f64.sqrt() / 2.)).ceil().max(1.) as usize;
+                    if n > 1 && n % 2 == 1 {
+                        n += 1;
+                    }
+                    for k in 0..n {
+                        out.push(a + (b - a) * (w[0] + (w[1] - w[0]) * k as f64 / n as f64));
+                    }
+                }
+                out.remove(0);
+                out
+            }
+            Curve::Circle { center, axis, radius } => {
+                let Some(axis) = unit(axis) else { return };
+                let base = center + axis * dot(self.p(first) - center, axis);
+                let Some(e1) = unit(self.p(first) - base) else { return };
+                let e2 = cross(axis, e1);
+                let ang = |q: Vec3| {
+                    let r = q - base;
+                    dot(r, e2).atan2(dot(r, e1))
+                };
+                // The angle swept from the first point along the polyline (a closed circle sweeps a
+                // whole turn), and the anchors' angles along that sweep.
+                let mut swept = 0.;
+                for w in line.windows(2) {
+                    let mut d = ang(self.p(w[1])) - ang(self.p(w[0]));
+                    while d > std::f64::consts::PI {
+                        d -= 2. * std::f64::consts::PI;
+                    }
+                    while d < -std::f64::consts::PI {
+                        d += 2. * std::f64::consts::PI;
+                    }
+                    swept += d;
+                }
+                if swept == 0. {
+                    return;
+                }
+                let mut at: Vec<f64> = others
+                    .iter()
+                    .map(|&v| {
+                        let a = ang(self.p(v));
+                        if swept > 0. { a.rem_euclid(2. * std::f64::consts::PI) } else { -(-a).rem_euclid(2. * std::f64::consts::PI) }
+                    })
+                    .filter(|&a| a.abs() > 1e-12 && a.abs() < swept.abs() - 1e-12)
+                    .collect();
+                at.push(0.);
+                at.push(swept);
+                at.sort_by(|x, y| if swept > 0. { x.total_cmp(y) } else { y.total_cmp(x) });
+                at.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
+                // The lattice's step: the size, shortened only to keep a chord within the curve
+                // tolerance (l² / (8 r)), so that the rim's samples and the rows next to it agree.
+                let step = match self.sizing.tolerance {
+                    Some(tol) => h.min((8. * radius * tol).sqrt()),
+                    None => h,
+                }
+                .min(self.line_step[l]);
+                let mut out = Vec::new();
+                for w in at.windows(2) {
+                    let n = ((w[1] - w[0]).abs() * radius / step).ceil().max(1.) as usize;
+                    for k in 0..n {
+                        let t = w[0] + (w[1] - w[0]) * k as f64 / n as f64;
+                        out.push(base + (e1 * t.cos() + e2 * t.sin()) * radius);
+                    }
+                }
+                out.remove(0);
+                out
+            }
+            Curve::Other { .. } => return,
+        };
+        let mut new_line = vec![first];
+        new_line.extend(new_points.into_iter().map(|q| self.pool.at(q)));
+        new_line.push(last);
+        new_line.dedup();
+        if new_line.len() < 2 || new_line[1..new_line.len() - 1].iter().any(|&v| v == first || v == last) {
+            return;
+        }
+        for w in line.windows(2) {
+            if let Some(users) = self.segs.get_mut(&key(w[0], w[1])) {
+                users.retain(|&x| x != l);
+                if users.is_empty() {
+                    self.segs.remove(&key(w[0], w[1]));
+                }
+            }
+        }
+        for w in new_line.windows(2) {
+            self.segs.entry(key(w[0], w[1])).or_default().push(l);
+        }
+        self.lines[l] = new_line;
     }
 
     /// Gives coincident edges of different bodies each other's samples: every vertex of a
@@ -655,6 +834,8 @@ pub fn build(
         lines: Vec::new(),
         curves: Vec::new(),
         curved_line: Vec::new(),
+        line_sampled: Vec::new(),
+        line_step: Vec::new(),
         line_body: Vec::new(),
         line_face: Vec::new(),
         tris: Vec::new(),
@@ -672,6 +853,8 @@ pub fn build(
         .max(size * 1e-5);
     // Per body: its pieces (by cut face) and the first polyline of each of its edges.
     let mut body_pieces: Vec<Vec<usize>> = Vec::new();
+    // Tilted planar pieces kept as one facet so far: (body, face, piece, plane, frame, sense).
+    let mut late: Vec<(usize, usize, usize, Surf, lattice::Plane, f64)> = Vec::new();
     let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
     let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
@@ -727,7 +910,7 @@ pub fn build(
             };
             pieces.push(s.pieces.len());
             let level = if surf.is_none() { level(&cut, f) } else { None };
-            s.pieces.push(Piece { tag, face: (i, original), surf, sense, kept, level });
+            s.pieces.push(Piece { tag, face: (i, original), surf, sense, kept, level, lattice: None });
         }
         // The first samples, welded into the shared pool.
         let mesh = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
@@ -763,9 +946,85 @@ pub fn build(
             s.lines.push(line);
             s.curves.push(kind);
             s.curved_line.push(curved);
+            s.line_sampled.push(false);
+            s.line_step.push(f64::INFINITY);
             s.line_body.push(i);
             s.line_face.push(face);
             lines[e] = Some(l);
+        }
+        // The pieces on a surface of revolution whose boundary allows the lattice (version 7
+        // section 8): their edges are sampled to the size, and their kernel triangles left out.
+        // A planar piece on a plane that is not normal to an axis, whose boundary samples are not
+        // exactly coplanar on the doubles: sampled into locked triangles on the lattice of its
+        // plane (version 7 section 8), not refused as `surface`. Exactly coplanar ones stay one
+        // facet. Its contact pieces too, so both bodies sample the edges alike.
+        // One that is exactly coplanar now but loses that once a neighbouring piece of locked
+        // triangles is refined (the points put along their shared edge need not lie in its plane)
+        // is put on the lattice then, in `late`.
+        let edges_of = |f: usize| -> Vec<u32> { topo.face_edge_loops(f).into_iter().flatten().flatten().map(|(edge, _)| edge).collect() };
+        for (f, &piece) in pieces.iter().enumerate() {
+            if s.pieces[piece].surf.is_some() || s.pieces[piece].level.is_some() {
+                continue;
+            }
+            use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+            let K::Analytic(S::Plane { normal, point }) = kernel::face_surface_kind(&cut, f) else { continue };
+            let Some(rings) = rings(&s, topo, &lines, f) else { continue };
+            let normal = normal.vec();
+            let Some(plane) = lattice::Plane::new(point, normal) else { continue };
+            // The sense from the face's outward normal at its interior point, as for a curved face.
+            let Some(inner) = points[f] else { continue };
+            let Some(outward) = cut.face_normal_at(f, inner).ok().flatten() else { continue };
+            let sense = if dot(normal, outward) < 0. { -1. } else { 1. };
+            if coplanar(&rings, &s.pool.points) {
+                if s.pieces[piece].kept {
+                    late.push((body_pieces.len(), f, piece, Surf::Plane { point, normal }, plane, sense));
+                }
+                continue;
+            }
+            s.pieces[piece].surf = Some(Surf::Plane { point, normal });
+            s.pieces[piece].sense = sense;
+            if s.pieces[piece].kept {
+                s.pieces[piece].lattice = Some(lattice::Domain::Plane(plane));
+            }
+            for edge in edges_of(f) {
+                if let Some(l) = lines[edge as usize] {
+                    s.line_sampled[l] = true;
+                    s.line_step[l] = s.line_step[l].min(s.sizing.h);
+                }
+            }
+        }
+        // A contact piece that the other body keeps is checked too: its edges are that piece's
+        // edges, and both bodies must sample them alike (else sharing would put both bodies'
+        // samples on them, closer than the lattice, and the triangulation would join three of
+        // them along the edge).
+        for (f, &piece) in pieces.iter().enumerate() {
+            let Some(surf) = s.pieces[piece].surf else { continue };
+            let Some(rings) = rings(&s, topo, &lines, f) else { continue };
+            // Cylinders only in this version: on a cone, sphere or torus the rows' radii differ, so
+            // their counts per turn do, and two rows drift into phase somewhere, where their four
+            // points lie on one circle (an isosceles trapezoid); those faces keep the version 6
+            // sampling (cad_document_v7.md section 13).
+            let (rev, step) = match surf {
+                Surf::Cylinder { origin, axis, radius } => (
+                    lattice::Revolution::cylinder(origin, axis, radius),
+                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
+                ),
+                _ => (None, s.sizing.h),
+            };
+            let Some(rev) = rev else { continue };
+            let Some(area) = cut.face_area(f).ok().flatten() else { continue };
+            let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
+            if lattice::eligible(&rev, &loops, size, area).is_ok() {
+                if s.pieces[piece].kept {
+                    s.pieces[piece].lattice = Some(lattice::Domain::Revolution(rev));
+                }
+                for (edge, _) in topo.face_edge_loops(f).into_iter().flatten().flatten() {
+                    if let Some(l) = lines[edge as usize] {
+                        s.line_sampled[l] = true;
+                        s.line_step[l] = s.line_step[l].min(step);
+                    }
+                }
+            }
         }
         // The triangles of every kept piece that is not planar.
         let mut meshed = vec![false; points.len()];
@@ -773,7 +1032,7 @@ pub fn build(
             let f = f as usize;
             let piece = pieces[f];
             meshed[f] = true;
-            if s.pieces[piece].surf.is_none() || !s.pieces[piece].kept {
+            if s.pieces[piece].surf.is_none() || !s.pieces[piece].kept || s.pieces[piece].lattice.is_some() {
                 continue;
             }
             let v = t.map(|k| s.pool.at(mesh.positions[k as usize]));
@@ -791,27 +1050,147 @@ pub fn build(
     }
     // Coincident edges share samples; then every segment is refined, and shared again.
     // Flat quads of locked triangles are split, and refined and shared again, until none is left.
-    s.share();
-    let mut settled = false;
-    for _ in 0..8 {
-        if let Err(u) = s.refine() {
-            return Ok(Err(u));
-        }
-        let shared = s.share();
-        let flipped = s.flip();
-        let split = match s.unflatten() {
-            Ok(split) => split,
-            Err(u) => return Ok(Err(u)),
-        };
-        if !shared && !split && !flipped {
-            settled = true;
-            break;
+    // A straight or circular edge that bounds a lattice piece, and no piece with kernel triangles,
+    // is sampled at equal steps along its exact curve, as few as the size allows, so that its
+    // samples meet the lattice's rows (halving the kernel's chords leaves steps anywhere between
+    // half the size and the size).
+    // A coincident edge of another body (its samples on this edge's curve) is sampled alike, or
+    // neither is when one bounds a piece with kernel triangles: else sharing would put both
+    // bodies' samples on the edge, some a hair apart.
+    let mut kernel_line = vec![false; s.lines.len()];
+    for (i, pieces) in body_pieces.iter().enumerate() {
+        let topo = s.cuts[i].topology();
+        for (f, &piece) in pieces.iter().enumerate() {
+            if s.pieces[piece].surf.is_some() && s.pieces[piece].kept && s.pieces[piece].lattice.is_none() {
+                for (edge, _) in topo.face_edge_loops(f).into_iter().flatten().flatten() {
+                    if let Some(l) = body_lines[i][edge as usize] {
+                        kernel_line[l] = true;
+                    }
+                }
+            }
         }
     }
-    if !settled {
-        let t = s.alive.iter().position(|&x| x).unwrap_or(0);
-        let face = s.pieces.get(s.tri_piece.get(t).copied().unwrap_or(0)).map(|p| p.face).unwrap_or((0, 0));
-        return Ok(Err(Unsampled(face.0, face.1)));
+    let tol = s.pool.tol * 16.;
+    let coincident = |s: &Sampler, l: usize, j: usize| {
+        let same_kind = matches!(
+            (s.curves[l], s.curves[j]),
+            (Curve::Line { .. }, Curve::Line { .. }) | (Curve::Circle { .. }, Curve::Circle { .. })
+        );
+        same_kind
+            && s.line_body[l] != s.line_body[j]
+            && s.lines[j].iter().all(|&v| s.curves[l].project(&s.cuts, s.p(v)).is_some_and(|on| len(on - s.p(v)) <= tol))
+            && s.lines[l].iter().any(|&v| s.lines[j].contains(&v) || {
+                let q = s.p(v);
+                s.lines[j].windows(2).any(|w| {
+                    let (a, b) = (s.p(w[0]), s.p(w[1]));
+                    let ab = b - a;
+                    let u = (dot(q - a, ab) / dot(ab, ab)).clamp(0., 1.);
+                    len(a + ab * u - q) <= tol
+                })
+            })
+    };
+    // Groups of coincident edges (union-find): a group is sampled again when one of its edges
+    // bounds a lattice piece and none bounds a piece with kernel triangles or is of another kind.
+    let mut group: Vec<usize> = (0..s.lines.len()).collect();
+    fn root(group: &mut [usize], mut x: usize) -> usize {
+        while group[x] != x {
+            group[x] = group[group[x]];
+            x = group[x];
+        }
+        x
+    }
+    for l in 0..s.lines.len() {
+        if !s.line_sampled[l] {
+            continue;
+        }
+        for j in 0..s.lines.len() {
+            if j != l && coincident(&s, l, j) {
+                let (a, b) = (root(&mut group, l), root(&mut group, j));
+                group[a] = b;
+            }
+        }
+    }
+    let mut wanted = vec![false; s.lines.len()];
+    let mut blocked = vec![false; s.lines.len()];
+    let mut step = vec![f64::INFINITY; s.lines.len()];
+    for l in 0..s.lines.len() {
+        let g = root(&mut group, l);
+        step[g] = step[g].min(s.line_step[l]);
+    }
+    for l in 0..s.lines.len() {
+        let g = root(&mut group, l);
+        s.line_step[l] = step[g];
+        wanted[g] |= s.line_sampled[l];
+        blocked[g] |= kernel_line[l] || matches!(s.curves[l], Curve::Other { .. });
+    }
+    let resampled: Vec<bool> = (0..s.lines.len())
+        .map(|l| {
+            let g = root(&mut group, l);
+            wanted[g] && !blocked[g]
+        })
+        .collect();
+    for l in 0..s.lines.len() {
+        if resampled[l] {
+            s.resample(l);
+        }
+    }
+    s.share();
+    if let Err(u) = settle(&mut s) {
+        return Ok(Err(u));
+    }
+    // The lattice pieces, now that their edges are sampled and shared: their triangles, turned
+    // about the outward normal, then the same settling as every curved piece (flips, and a
+    // split where a side the triangulation made near the boundary is still too long).
+    // Then the tilted planar pieces whose samples are no longer exactly coplanar, until none is
+    // left (a few rounds at most: each one settles only the pieces next to the ones just filled).
+    let mut todo: Vec<(usize, usize, usize)> = Vec::new();
+    for (i, pieces) in body_pieces.iter().enumerate() {
+        for (f, &piece) in pieces.iter().enumerate() {
+            if s.pieces[piece].lattice.is_some() {
+                todo.push((i, f, piece));
+            }
+        }
+    }
+    for _ in 0..4 {
+        if todo.is_empty() {
+            break;
+        }
+        for &(i, f, piece) in &todo {
+            let Some(domain) = s.pieces[piece].lattice else { continue };
+            let face = s.pieces[piece].face;
+            let found = rings(&s, s.cuts[i].topology(), &body_lines[i], f);
+            let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1))) };
+            let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
+            let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
+            let pool = &mut s.pool;
+            let Ok(tris) = domain.fill(&loops, h, tolerance, size, &mut |q| pool.at(q)) else {
+                return Ok(Err(Unsampled(face.0, face.1)));
+            };
+            let (surf, sense) = (s.pieces[piece].surf.expect("a lattice piece is curved"), s.pieces[piece].sense);
+            for [a, b, c] in tris {
+                let (pa, pb, pc) = (s.p(a), s.p(b), s.p(c));
+                let Some((_, normal)) = surf.project(&s.cuts, (pa + pb + pc) / 3.) else { return Ok(Err(Unsampled(face.0, face.1))) };
+                let turned = if dot(cross(pb - pa, pc - pa), normal * sense) >= 0. { [a, b, c] } else { [a, c, b] };
+                s.add_tri(turned, piece);
+            }
+        }
+        if let Err(u) = settle(&mut s) {
+            return Ok(Err(u));
+        }
+        todo.clear();
+        for &(i, f, piece, surf, plane, sense) in &late {
+            if s.pieces[piece].lattice.is_some() {
+                continue;
+            }
+            let Some(rings) = rings(&s, s.cuts[i].topology(), &body_lines[i], f) else { continue };
+            if coplanar(&rings, &s.pool.points) {
+                continue;
+            }
+            s.pieces[piece].surf = Some(surf);
+            s.pieces[piece].sense = sense;
+            s.pieces[piece].lattice = Some(lattice::Domain::Plane(plane));
+            todo.push((i, f, piece));
+        }
     }
     // Folds: every triangle turns about the outward normal of its surface at its centroid.
     for (t, tri) in s.tris.iter().enumerate() {
@@ -895,7 +1274,9 @@ pub fn build(
         }
     }
     // Curved pieces: their triangles, locked, and the largest deviation of each tag.
-    let mut curved: Vec<(String, f64)> = Vec::new();
+    // Each sampled tag's largest deviation and its number of triangles (version 7 section 8: a
+    // face's triangle count can be compared with its area / (0.433 size²)).
+    let mut curved: Vec<(String, f64, usize)> = Vec::new();
     for (t, tri) in s.tris.iter().enumerate() {
         if !s.alive[t] {
             continue;
@@ -908,15 +1289,25 @@ pub fn build(
             Some((q, _)) => len(q - centroid),
             None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
         };
+        // On a plane sampled into triangles (version 7 section 8): also each sample point's
+        // distance from the exact plane, as written in the PLC.
+        if let Surf::Plane { point, normal } = surf {
+            for x in [a, b, c] {
+                d = d.max(dot(x - point, normal).abs());
+            }
+        }
         for (x, y) in [(a, b), (b, c), (c, a)] {
             match surf.sagitta(&s.cuts, x, y) {
                 Some(e) => d = d.max(e),
                 None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
             }
         }
-        match curved.iter_mut().find(|(g, _)| *g == piece.tag) {
-            Some((_, e)) => *e = e.max(d),
-            None => curved.push((piece.tag.clone(), d)),
+        match curved.iter_mut().find(|(g, _, _)| *g == piece.tag) {
+            Some((_, e, n)) => {
+                *e = e.max(d);
+                *n += 1;
+            }
+            None => curved.push((piece.tag.clone(), d, 1)),
         }
         locked.push(facets.len());
         facets.push(vec![tri.to_vec()]);
@@ -960,8 +1351,25 @@ pub fn build(
         .into_iter()
         .map(|q| json!({"seed_mm":[q.x, q.y, q.z]}))
         .collect();
-    let vertices: Vec<[f64; 3]> = s.pool.points.iter().map(|p| [p.x, p.y, p.z]).collect();
-    let curved: Vec<Value> = curved.into_iter().map(|(tag, d)| json!({"tag":tag,"deviation_mm":d})).collect();
+    // Only the vertices of facets, renumbered in pool order: a sample that a later step dropped
+    // (an edge sampled again at equal steps) is not a point of the PLC, where the mesher would
+    // take it as an isolated input point.
+    let mut used = vec![false; s.pool.points.len()];
+    for v in facets.iter().flatten().flatten() {
+        used[*v as usize] = true;
+    }
+    let mut renumber = vec![u32::MAX; used.len()];
+    let mut vertices: Vec<[f64; 3]> = Vec::new();
+    for (v, p) in s.pool.points.iter().enumerate() {
+        if used[v] {
+            renumber[v] = vertices.len() as u32;
+            vertices.push([p.x, p.y, p.z]);
+        }
+    }
+    for v in facets.iter_mut().flatten().flatten() {
+        *v = renumber[*v as usize];
+    }
+    let curved: Vec<Value> = curved.into_iter().map(|(tag, d, n)| json!({"tag":tag,"triangles":n,"deviation_mm":d})).collect();
     Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved})))
 }
 
@@ -1150,4 +1558,52 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
         }
     }
     out
+}
+
+/// Coincident edges share samples; then every segment is refined, and shared again; flat quads of
+/// locked triangles are split, and refined and shared again, until none is left (8 rounds at most,
+/// else the face is `surface`).
+fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
+    for _ in 0..8 {
+        s.refine()?;
+        let shared = s.share();
+        let flipped = s.flip();
+        let split = s.unflatten()?;
+        if !shared && !split && !flipped {
+            return Ok(());
+        }
+    }
+    let t = s.alive.iter().position(|&x| x).unwrap_or(0);
+    let face = s.pieces.get(s.tri_piece.get(t).copied().unwrap_or(0)).map(|p| p.face).unwrap_or((0, 0));
+    Err(Unsampled(face.0, face.1))
+}
+
+/// The loops of face `f` as vertex rings, each edge's polyline in the loop's direction, chained;
+/// `None` when an edge has no polyline.
+fn rings(s: &Sampler, topo: kernel::topology::BodyTopology<'_>, lines: &[Option<usize>], f: usize) -> Option<Vec<Vec<u32>>> {
+    let mut out = Vec::new();
+    for uses in topo.face_edge_loops(f)? {
+        let mut ring: Vec<u32> = Vec::new();
+        for (edge, forward) in uses {
+            let l = (*lines.get(edge as usize)?)?;
+            let mut run = s.lines[l].clone();
+            if !forward {
+                run.reverse();
+            }
+            if let Some(&last) = ring.last() {
+                if run.first() != Some(&last) && run.last() == Some(&last) {
+                    run.reverse();
+                }
+            }
+            ring.extend(run);
+        }
+        ring.dedup();
+        if ring.len() > 1 && ring.first() == ring.last() {
+            ring.pop();
+        }
+        if ring.len() >= 3 {
+            out.push(ring);
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
