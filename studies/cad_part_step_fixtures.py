@@ -6,7 +6,7 @@ Each file is written from the public ISO 10303-21 and AP214 structure by this sc
 boxes whose measures are exact: a millimetre box, an inch box, one part holding two solids, an
 assembly placing one box part twice, a box whose closed shell misses a face, a file without a solid,
 a file that is not STEP, a file with a byte that is not UTF-8, one with a control character, and a
-box with one vertex 0.0005 mm off its edges, and a grooved cylinder whose outer wall is one face in two
+box with one vertex 0.0005 mm off its edges and one 0.00005 mm off, and a grooved cylinder whose outer wall is one face in two
 bands. The corpus records each file's
 SHA-256; ``python studies/cad_part_step_fixtures.py --check`` writes nothing and fails when a file
 differs from what this script makes.
@@ -182,18 +182,18 @@ def empty_file():
     return w.text("a part without a solid")
 
 
-def _shifted_vertex():
-    """A 20 x 10 x 5 mm box whose vertex at (20, 10, 5) lies 0.0005 mm off its three edges (in x), inside
+def _shifted_vertex(shift=0.0005):
+    """A 20 x 10 x 5 mm box whose vertex at (20, 10, 5) lies ``shift`` mm off its three edges (in x), inside
     the 0.001 mm gap that the worker's repair closes; the lines and planes are exact."""
     w = Writer()
     app = w.application()
     ctx = w.context()
     definition = w.product("box", app)
     shape = w.add(f"PRODUCT_DEFINITION_SHAPE('','',{definition})")
-    solid = w.box((0, 0, 0), (20, 10, 5), "box", vertex_shift=((1, 1, 1), (0.0005, 0, 0)))
+    solid = w.box((0, 0, 0), (20, 10, 5), "box", vertex_shift=((1, 1, 1), (shift, 0, 0)))
     rep = w.add(f"ADVANCED_BREP_SHAPE_REPRESENTATION('box',({w.axis()},{solid}),{ctx})")
     w.add(f"SHAPE_DEFINITION_REPRESENTATION({shape},{rep})")
-    return w.text("box with one vertex 0.0005 mm off its edges")
+    return w.text(f"box with one vertex {shift} mm off its edges")
 
 
 def _grooved():
@@ -257,6 +257,7 @@ def files():
     # a box file whose description holds a control character (U+0001), valid UTF-8 but refused
     out["control_char.step"] = box.replace("box 20 x 10 x 5 mm", "box\x01")
     out["box_vertex_off.step"] = _shifted_vertex()
+    out["box_vertex_off_small.step"] = _shifted_vertex(0.00005)
     out["grooved_two_bands.step"] = _grooved()
     return out
 
