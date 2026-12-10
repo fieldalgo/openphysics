@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from cad_part_oracle import evaluate, expr, measure
+from cad_part_oracle import chord, evaluate, expr, measure
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = json.loads((ROOT / "tests/simcase/cad_part_cases.json").read_text(encoding="utf-8"))
@@ -84,6 +84,22 @@ def test_measures_equal_the_closed_form(name):
         assert set(written["faces"]) == set(oracle["faces"])
         for face, area in written["faces"].items():
             assert expr(area) == pytest.approx(oracle["faces"][face], rel=1e-12), face
+
+
+@pytest.mark.parametrize("name", sorted(CORPUS["geometries"]))
+def test_chord_factors_equal_the_closed_form(name):
+    """tolerances.chord: each face's factor (area over the smallest radius of curvature for a curved face,
+    curved edge length for a planar face) as the oracle derives it; and every geometry a mesh step checks
+    that has a factor carries them all, so no face of a curved model goes unchecked."""
+    oracle, written = chord(CORPUS["geometries"][name]), CORPUS["measures"][name]
+    factors = dict(written.get("chord_area_per_sag_mm", {}))
+    if "chord_unreferenced_per_sag_mm" in written:
+        factors["unreferenced"] = written["chord_unreferenced_per_sag_mm"]
+    meshed = {s["expect"].get("geometry") for c in CORPUS["cases"] for s in c["steps"] if s["op"] == "mesh"}
+    if name in meshed or factors:
+        assert set(factors) == set(oracle), set(factors) ^ set(oracle)
+    for face, factor in factors.items():
+        assert expr(factor) == pytest.approx(oracle[face], rel=1e-12), face
 
 
 def test_the_hole_fillet_follows_pappus_by_quadrature():
