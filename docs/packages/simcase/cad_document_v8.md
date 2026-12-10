@@ -481,7 +481,24 @@ implementing tracks.
   second part names; an ID's prefix is used only for a command the document does not hold. A copy is
   worded as its original with "copy k" ("사본 k"), an inner wall as "Inner wall" ("안쪽 벽") before the
   outer face's words.
-- **Worker (track A's part).** Until track B's steps land, replay refuses a shell, pattern or draft that
-  the readers accept with `CAD_REPLAY` at its command. `cad_replay.DOCUMENT_VERSION` is 8; the in-memory
+- **Worker (track A's part).** Track B's steps replay a shell, pattern or draft that the readers
+  accept (next note). `cad_replay.DOCUMENT_VERSION` is 8; the in-memory
   upgrade of a version 1–5 heat run (`upgrade_v6` in `cad_heat.py`) takes a version 6 document step by
   step to the current version, and a version 8 document carries its own physics as versions 6 and 7 do.
+- **Worker (track B).** `tools/studio_cad/features.rs` builds the three commands. A pattern unites the
+  moved tools of every copy of one feature (the kernel's `union_all`, whose history traces each face to
+  its copy), applies the union with the feature's operation in one boolean and checks the body once; a
+  hole with several points, and a cut extrusion with several regions, cut their tools the same way.
+  When the kernel refuses the united step, the copies are applied one at a time to name the first that
+  it refuses or that leaves the body in pieces (`params.copy`). A hole's copy is rebuilt at its copy
+  position, so a through hole goes through the body there; a mirror reverses the hole plane's turn.
+  Section 3 is read in `face_direction`: a planar face gives the kernel's outward normal; a face on a
+  cylinder or a cone gives its surface axis, directed by the frame of the feature that made it (an
+  extrusion's signed depth, a revolve's axis, a hole's plane normal reversed); an imported face takes
+  the kernel's axis as it is. A face group gives a direction only when every face gives the same
+  direction on the same line. A face whose source starts with a pattern's or a shell's ID, or that a
+  draft tilted, gives none (`CAD_PLANE_FACE`); the same rule refuses a workplane on it at
+  `/workplanes/<i>/on_face`. Replies are worker protocol 7 (section 8). The face table measures a whole
+  cylinder band (two full circles on its axis) and a planar face bounded by straight edges and whole
+  circles in closed form (over 47 documents, areas within 4 × 10⁻¹⁴ mm² and centroids within
+  3 × 10⁻¹³ mm of the kernel's integral); other faces are integrated as before.
