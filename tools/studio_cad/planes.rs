@@ -15,7 +15,7 @@ use std::collections::HashMap;
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     Vec3::new(a.x + b.x, a.y + b.y, a.z + b.z)
 }
-fn scaled(a: Vec3, k: f64) -> Vec3 {
+pub fn scaled(a: Vec3, k: f64) -> Vec3 {
     Vec3::new(a.x * k, a.y * k, a.z * k)
 }
 fn dot(a: Vec3, b: Vec3) -> f64 {
@@ -140,6 +140,9 @@ pub enum FaceRole {
 #[allow(dead_code)]
 pub enum FaceLookup {
     Unresolved,
+    /// A face of a pattern copy, a shell's inner wall or a drafted face: it hosts no plane in
+    /// version 8 (section 3).
+    Derived,
     Resolved {
         planar: bool,
         feature: String,
@@ -309,6 +312,11 @@ impl Frames {
                         "CAD_REF_UNRESOLVED",
                         path.clone(),
                         "The workplane's face is not in the model",
+                    )),
+                    FaceLookup::Derived => Err(Error::new(
+                        "CAD_PLANE_FACE",
+                        path.clone(),
+                        "A face of a pattern copy, a shell's inner wall or a drafted face cannot host a workplane",
                     )),
                     FaceLookup::Resolved { planar: false, .. } => Err(not_planar()),
                     FaceLookup::Resolved {
