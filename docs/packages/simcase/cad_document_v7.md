@@ -407,3 +407,31 @@ and the stage 5 cases.
 
 Notes that record how the version 7 implementation reads the rules above are added here by the
 implementing tracks.
+
+- **Faces on the lattice (section 8).** The worker samples on the lattice the faces on a cylinder
+  whose edge loops close in its parameters, enclose no pole and agree with the face's area within
+  5%, and the planar faces described below. Faces on a cone, sphere or torus keep the version 6
+  sampling in this version: their rows have different radii, so different counts per turn, and two
+  neighbouring rows drift into phase somewhere around the axis, where their four points lie on one
+  circle; flips then cannot leave the rule of section 8, and the triangulation cascades into fans.
+  These faces remain an open item of section 8.
+- **Rows and edges.** The rows of a cylinder face are at most size·√3/2 apart, an even number of
+  them, each started at the phase of the samples of the rims it lies between, interpolated, and
+  every second one half a step on. Interior points closer than 0.4 of a step to the boundary are
+  left out. An edge that bounds a lattice face, and no face with kernel triangles, is sampled again
+  at equal steps: a circle at equal arcs between its ends and the ends of other bodies' samples on
+  it (so that both bodies' samples of a shared rim agree), a line at steps of at most size·√3/2, an
+  even number of them. A lattice face's triangles are not flipped across the chords of the kernel's
+  edges; a boundary triangle whose three points are in line is flipped with its neighbour, or left
+  out when it lies outside the face.
+- **Planar faces on any plane.** A planar face on a plane normal to an axis is one facet, as in
+  version 6. On any other plane, a face stays one facet while its samples are exactly coplanar; it
+  is sampled on the lattice of its plane when its kernel samples are not, or when the refinement of
+  a neighbouring face of locked triangles puts points along a shared edge that are not (the worker
+  checks again after each such refinement, a few rounds at most, and refuses as `surface` a face
+  still left). Such a face's `deviation_mm` includes each sample point's distance from the exact
+  plane (about 1e-15 mm on the skew box).
+- **Counts.** Every entry of `curved` has `triangles`; a planar face that stays one facet has no
+  entry. On the ring of case N1, the tetrahedra fall from 20,906 to 6,572 at size 1 mm and from
+  80,217 to 37,209 at 0.5 mm (criterion K1: at most 6,765 and 46,875), with the root mean square
+  error over ΔT at 1.10e-3 and 3.65e-4 and the heat rate within 3.9e-4 and 1.6e-4 of the reference.

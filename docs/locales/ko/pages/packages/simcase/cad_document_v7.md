@@ -262,109 +262,12 @@ STEP 면을 띠마다 한 면으로 나누고, 모서리 사슬을 따라가는 
   평면의 제약 Delaunay 삼각분할로 모서리 표본과 잇고 Lawson flip을 합니다. 어느 삼각형 변도 그 중점의
   크기보다 길지 않고, 안쪽 점은 그 규칙을 위해서만 두며 더 잘게 두지 않고, 변을 공유하는 두 삼각형의
   네 점이 한 원 위에 있지 않습니다. `other`와 `bspline` 종류의 면은 버전 6 표본을 유지합니다.
-- **어떤 평면 위의 평면 면.** 점들이 실수(double)에서 정확히 같은 평면에 있는 평면 면은 버전 6처럼
-  facet 하나로 둡니다. 다른 평면 면은 더 이상 `CAD_MESH_UNSUPPORTED` `surface`로 거부하지 않습니다. 그
-  격자 삼각형은 곡면처럼 잠기고 `curved`에 `deviation_mm`, 곧 PLC에 쓴 표본점이 정확한 평면에서 떨어진
-  가장 큰 거리와 함께 오릅니다. 버전 6 8절의 넓이·부피 검사는 곡면의 것처럼 그것을 씁니다. 그런 면
-  위의 접촉 영역은 곡면 위처럼 잠기고, 두 바디가 그곳에서 같은 삼각형을 씁니다.
-- `--plc` 응답은 표본한 면마다 `{"tag", "triangles", "deviation_mm"}`를 적으므로, 면의 삼각형 수를 넓이 /
-  (0.433 크기²)와 비교할 수 있습니다.
-- 면 묶음(5절)은 그 참조로, 모든 면을 함께 태그합니다.
-
-버전 6 8절의 메시 키는 형식이 그대로입니다. 파일 이름과 텍스트는 그것이 만드는 PLC를 통해서만 키에
-들어갑니다. 두 컴퓨터는 작업기가 같은 PLC를 줄 때 같은 키를 줍니다. 인수 사례는 한 플랫폼 안에서만 키를
-비교합니다.
-
-## 9. 내보내기
-
-Studio는 재생되는 모델의 바디를 작업기의 `--step-export` 요청(10절)으로 STEP 파일 하나에 내보냅니다.
-AP242, 밀리미터, 바디마다 바디 ID 이름의 `MANIFOLD_SOLID_BREP`을 담은 제품 하나, 각 면은 참조가 있으면 그
-참조를 이름으로(없으면 이름 없음), 시간 표시와 검증 속성 없음 — 그래서 같은 모델은 같은 바이트로
-내보내집니다. 기본 파일 이름은 모델 이름에 `.step`입니다. 내보내기는 문서를 바꾸지 않고 기록 항목도
-아닙니다. 풀리지 않은 조건이 있는 모델도 재생되면 내보냅니다(조건은 쓰지 않음). 재생되지 않는 모델은
-재생의 거부 그대로 거부하고, 커널이 쓸 수 없는 바디는 `CAD_EXPORT` `kernel`과 `params.body`로
-거부합니다. 내보낸 파일을 다시 읽으면 인수 허용오차 안에서 측정값이 같은 바디가 되며, 그 면 참조는
-새것(`face/<n>`)입니다.
-
-## 10. 작업기 프로토콜 6과 Studio 경로
-
-프로토콜 6은 프로토콜 5 응답을 그대로 두고 다음을 더합니다.
-
-- 모델 응답은 바디마다, 가져온 바디이면 `import`(`{"file", "item", "occurrence", "repaired"}`)를 적고,
-  면 표의 `surface`에 B-spline·유리 B-spline 곡면 위의 면을 뜻하는 `bspline`이 생깁니다(`other`는 회전,
-  압출, 트림, 오프셋 곡면에 남음);
-- 표시 메시는 그린 모서리마다 그것이 경계인 두 면을 모두 둡니다. `edge_faces`는 모서리마다 면 번호 둘(면이
-  하나인 모서리는 둘째가 2³²−1), `edge_first`는 각 모서리의 첫 선분 번호를 담으므로, Studio가 모서리를
-  고르고 두 면을 보여 줄 수 있습니다;
-- `--step-list`: 입력 `{"protocol": 6, "text"}`, 응답은 4절대로 `{"schema", "system", "warnings",
-  "solids"}` 또는 `CAD_IMPORT` 거부;
-- `--step-export`: 입력은 문서, 응답은 `{"text", "sha256", "bytes"}` 또는 거부;
-- 4, 6, 7절의 거부.
-
-Studio는 이전처럼 프로토콜 6과 고정된 커널 리비전을 확인합니다. 파일 텍스트는 요청에 담겨 작업기에 가며,
-작업기는 경로를 읽지 않습니다.
-
-**경로와 한도.** Studio는 `{"name", "text"}`를 받는 `POST /api/model3d/cad/step-list`(작업기의
-`--step-list` 응답에 `text`의 `sha256`과 `bytes`를 더해 돌려줌)와 `{"doc"}`를 받는
-`POST /api/model3d/cad/step-export`(작업기의 `--step-export` 응답을 돌려줌)를 둡니다. 둘 다 다른 CAD
-경로의 Host·Origin 검사를 거칩니다. 파일 `text`를 뺀 문서는 JSON으로 최대 131 072바이트(버전 6 한도)이고,
-CAD 요청 본문(재생, 메시, 열, 목록, 내보내기)은 최대 131 072 + 2 × 10 485 760바이트이며 넘으면 풀기 전에
-HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 파일 텍스트 MiB당 3초 기다리고, 넘으면
-`CAD_WORKER` `params.reason` `timeout`으로 거부합니다. (고정된 커널로 4코어 Linux에서 전체 읽기는 MiB당 약
-1.4초, 고른 솔리드는 20 MiB에서도 1초 미만이었습니다. 한도 가까이의 빽빽한 솔리드 하나는 여전히 시간을
-넘길 수 있고, 기다리지 않고 거부합니다.)
-
-## 11. 거부 코드, 결과, 호환
-
-버전 6 코드가 적용됩니다. 새 코드:
-
-| 코드 | 뜻 |
-|---|---|
-| `CAD_IMPORT` | 쓸 수 없는 파일이나 가져오기. `params.reason` `encoding`, `size`, `hash`, `read`, `empty`, `item`, `open`, `invalid`(3·4절) |
-| `CAD_EDGE` | 두 면이 공유하는 모서리가 없거나 떨어진 사슬 여럿이거나, 모서리가 피처의 바디 위에 없는 모서리 항목. `params.reason` `none`, `several`, `body` |
-| `CAD_FILLET` | 커널이 거부한 필렛. `params.reason` `too_large`, `kernel`, `empty`, `disconnected` |
-| `CAD_CHAMFER` | 커널이 거부한 모따기. `params.reason` `kernel`, `empty`, `disconnected` |
-| `CAD_FACE_EDIT` | 커널이 거부한 `offset_faces`나 `delete_faces`. `params.reason` `kernel`, `empty`, `disconnected` |
-| `CAD_EXPORT` | STEP 쓰기가 거부한 바디. `params.body` |
-
-`CAD_WORKER`에 `params.reason` `timeout`이 생깁니다(10절). 정확히 같은 평면이 아닌 평면 면에는
-`CAD_MESH_UNSUPPORTED` `surface`를 더 이상 주지 않습니다(8절). 코드를 더하는 변경은 두 언어의 이 표에 그
-코드를 더합니다.
-
-**결과.** 버전 6 9절은 버전 6 문서처럼 버전 7 문서에도 적용됩니다. 재료와 열원의 출처는 문서뿐입니다.
-버전 7 문서의 실행은 버전 6 9절이 정한 `cad-steady-heat-v3` 기록을 저장하되, 파일까지 포함한 버전 7
-문서를 품으므로 원래 STEP 파일 없이 다시 계산됩니다. `-v3` 판독기는 버전 6이나 7의 내장 문서를 받고 그
-버전의 규칙으로 검사합니다. 버전 6까지만 읽는 Studio는 그 문서를 거부하듯 그런 기록을 거부합니다. 기록은
-그때 버전의 내장 문서를 그대로 둡니다. 세션 파일은 3절대로 텍스트마다 사본 하나만 둡니다.
-
-**호환.**
-
-- **읽기.** 읽는 쪽은 버전 1–7을 받습니다. 버전 6 파일은 먼저 버전 6 문법으로 검사한 뒤 올립니다.
-  `version`이 7이 되고 `next_id` 뒤에 `"files": []`가 들어갑니다. 다른 것은 바뀌지 않습니다. 버전 1–5는
-  버전 6 11절대로 먼저 버전 6으로 올립니다.
-- **저장**은 버전 7로 씁니다. 올린 파일은 원본과 같은 측정값, 참조, 조건, 메시 키로 재생됩니다. 다만
-  버전 6이 `surface`로 거부하던 평면 면은 이제 메시되고, 8절이 격자로 표본하는 면은 다른 PLC를 주므로 그런
-  면이 있는 모델은 새 메시 키를 받습니다.
-- **이전 Studio**는 버전 6까지만 읽고 버전 7을 `CAD_VERSION_NEWER`로 거부합니다.
-
-## 12. 누가 무엇을 바꾸나
-
-| 갈래 | 맡는 것 | 내놓는 것 |
-|---|---|---|
-| A — 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-model3d-history.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py`의 `check_document`, `workspace-cad-heat-record.mjs` | 버전 7 읽기·검증·저장; 버전 6에서 올리기; 인코딩·해시·크기 검사가 있는 파일(JavaScript와 Rust의 동기 SHA-256, 새 의존성 없음); 새 명령과 모서리 항목, 그 스키마 거부와 `edgeEntry`; 참조의 바디 이름 바꾸기; 파일과 가져오기를 한 항목으로 추가, 파일 재사용과 지우기; 가리키는 면을 통한 `CAD_FEATURE_IN_USE`; 실행 취소 기록에서 텍스트 사본 하나; 버전 7 문서의 `-v3` 기록 |
-| B — 작업기 | 새 `tools/studio_cad/step.rs`, 새 `tools/studio_cad/blend.rs`(모서리 찾기와 피처 단계; 필렛·모따기·오프셋·삭제는 커널 자체의 것), `replay.rs` 명령 반복과 `features.rs`, `faces.rs`, `sample.rs`, `plc.rs`의 새 단계 | 프로토콜 6: `--step-list`, `--step-export`, 선택·배치·치유·유효성·복구·가져오기 캐시가 있는 가져오기 단계; 면 묶음; 면 쌍과 사슬로 모서리 찾기; 정확한 면 이력을 가진 필렛·모따기·오프셋·삭제 단계; `bspline` 곡면 종류; 면별 삼각형 수를 알리는 8절 격자 표본(4단계 열린 항목, 곧 곡면 벽을 크기보다 몇 배 잘게 표본해 독립 메셔보다 사면체가 많던 원인도 여기서); 4·6·7절 거부 |
-| C — 메시, 풀이, 서버 | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`(프로토콜 검사, 새 작업기 요청과 그 크기·시간 한도), `model3d_api.py`, 새 경로 둘 | 가져오고 편집한 바디의 메시·열해석; Python의 프로토콜 6; 10절 한도와 캐시 디렉터리를 가진 경로; `cad_heat.py`의 버전 7 문서 `-v3` 기록; 표시 메시의 `edge_faces` 쌍과 `edge_first`; B의 격자를 등록된 사면체 기준으로 확인 |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-import.mjs`와 `workspace-cad-edges.mjs` | 3절의 엄격한 디코딩을 거친 파일 메뉴의 STEP 가져오기·내보내기; 가져오기 전 측정값·검증 속성·경고가 보이는 솔리드 목록과 재생 뒤 복구가 한 일; 3D 보기에서 모서리 고르기(모서리는 두 면을 보여 줌); 피처 트리의 필렛·모따기·오프셋·삭제 편집; 7절의 끌기; 세션 파일과 복구에서 텍스트 사본 하나; 새 거부의 영어·한국어 문구 |
-
-`workspace-cad-changes.mjs`, `workspace-cad-selection.mjs`, `workspace-cad-physics.mjs`는 버전 6 동작을
-유지합니다. 이 중 하나를 바꿔야 하는 갈래는 이 문서를 통해 조율합니다. 조건 이전은 한 경로
-`changeRecord → applyChangeRecord`를 유지합니다. B와 A는 6절이 정한 모서리 찾기에서 만납니다. C는 시험용으로
-직접 만든 STEP 파일과 프로토콜 6 응답으로, D는 프로토콜 6 fixture로 먼저 시작할 수 있습니다. 인수 사례와 그
-독립 기대값은 네 갈래와 따로 등록하며, 사면체 기준은 B의 격자 변경 전에 등록합니다. 이 문서가 버전 6 기대를
-바꾸는 시험과 문서(기울어진 평면 면의 `surface` 거부, 예를 들어 `tests/simcase/test_studio_cad_heat.py`의
-기울어진 상자; 격자가 바꾸는 메시 키와 개수)는 그 변경을 착지시키는 갈래가 이유와 5단계 사례를 적은 별도
-커밋에서 고칩니다.
-
-## 13. 구현 노트
-
-위 규칙을 버전 7 구현이 어떻게 읽는지 적는 노트는 구현 갈래가 여기에 더합니다.
+- **어떤 평면 위의 평면 면.** 축에 수직인 평면 위의 면은 버전 6처럼 패싯 하나입니다. 다른 평면에서는
+  표본이 정확히 같은 평면에 있는 동안 패싯 하나로 남습니다. 커널 표본이 그렇지 않거나, 이웃한 잠긴
+  삼각형 면을 다듬어 공유 모서리 위에 생긴 점이 그렇지 않으면 그 평면의 격자로 표본합니다(작업기는
+  그런 다듬기 뒤마다 다시 확인하고, 몇 차례 뒤에도 남은 면은 `surface`로 거부합니다). 이런 면의
+  `deviation_mm`에는 각 표본점과 정확한 평면 사이 거리가 들어갑니다(기운 상자에서 약 1e-15 mm).
+- **개수.** `curved`의 항목마다 `triangles`가 있고, 패싯 하나로 남은 평면 면은 항목이 없습니다. N1
+  사례의 고리에서 사면체는 크기 1 mm에서 20,906개에서 6,572개로, 0.5 mm에서 80,217개에서
+  37,209개로 줄었고(기준 K1: 6,765개와 46,875개 이하), ΔT 대비 제곱평균 오차는 1.10e-3과
+  3.65e-4, 열량은 기준값과 3.9e-4와 1.6e-4 안에서 맞습니다.
