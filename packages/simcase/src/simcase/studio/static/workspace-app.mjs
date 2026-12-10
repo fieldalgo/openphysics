@@ -25,7 +25,7 @@ import {hasOpenEdge,lowerTarget,defaultTarget} from './workspace-open-boundary.m
 import {CLOSED_TARGET_QUERY,checkClosedTarget,shortcutText,runShortcutText,SHORTCUT_MODE_COUNT,closedFoundText,leftOutText,CLOSED_SEARCH_HELP,CLOSED_SEARCH_LEGEND,HIGHEST_LABEL,SHORTCUT_RUN_TEXT,NEAREST_LABEL,NEAR_FIELD_LABEL,closedSearchNotice,shortTarget,slabQuestionText,slabQuestionButtons,slabQuestionKey,slabQuestionMemory,shortcutModesMemory} from './workspace-closed-target.mjs';
 import {boundaryFieldHtml,studyOpenHtml,edgePanel,foundLine,candidatesDisclosure} from './workspace-open-view.mjs';
 import {WorkspaceStore} from './workspace-store.mjs';
-import {historyButtonTitle} from './workspace-cad-history.mjs';
+import {cadLabel,historyButtonTitle} from './workspace-cad-history.mjs';
 import {fieldScalars,nmTicks,formatNm} from './workspace-field.mjs';
 import {MAX_SESSION_BYTES,sessionSizeText,fieldsNotKeptText,MODE_COUNT_RANGE,RUN_LIMIT,RUNS_KEPT_TEXT,runsNodeLabel,DEFAULT_MODE_COUNT,isClosedTargetRun,runSearchTarget,validateRunLabel,runTableCsv,appendRun,mergeRuns,createSession,captureSession,parseSession,studySignature,runModeCount,runStampEntry,sessionStudyInput,withPmlCheck,foundText,writeOpticalSession,opticalOverflowQuestion,sessionText,isRunDuration} from './workspace-notebook.mjs';
 import {runHeading,fieldHeading,formatIndex,formatPercent,defaultComparison,compareSide,runDesign,comparisonAfterRun,pairChosen,newerThanPair,newestPairOffer} from './workspace-compare.mjs';
@@ -48,6 +48,9 @@ import {installCadLanguage} from './workspace-cad-language.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CAD_BLANK,CAD_CARD,blankCadDocument,isCadDocument,rectangleDocument,replayCad} from './workspace-cad-document.mjs';
+import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
+import * as cadFeatureOps from './workspace-cad-features.mjs';
+import {cadRefusal} from './workspace-cad-ko.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
@@ -2590,6 +2593,33 @@ $('menu-save-as').onclick=()=>{saveProjectFile({saveAs:true});};
 $('menu-export-session').onclick=()=>{saveSessionFile({saveAs:true});};
 $('menu-open').onclick=()=>$('open-session').click();
 setupMenus([$('file-menu-button'),$('edit-menu-button')]);
+// CAD stage 5a (cad_document_v7.md sections 4 and 9): File › Import STEP… and File › Export › STEP file…
+{
+ const word=(en,ko)=>document.documentElement.lang==='ko'?ko:en;
+ const say=t=>notice(word(t.en,t.ko));
+ const refusal=(e,doc)=>cadRefusal({code:e?.code,params:e?.params??{},path:e?.path??null},doc)??{en:e?.message??String(e),ko:e?.message??String(e)};
+ const post=(url,body)=>studioRequest('POST',url,body);
+ $('menu-import-step').onclick=()=>$('step-file').click();
+ $('step-file').onchange=async event=>{
+  const file=event.target.files[0];event.target.value='';if(!file)return;
+  const held=m3View.inProject()?m3View.document():null;
+  if(held&&!isCadDocument(held)){say({en:`This project already holds the 3D model ${m3View.projectTitle()}; a project holds one 3D model. Import the STEP file in a new tab.`,
+   ko:`이 프로젝트에는 이미 3D 모델 ${m3View.projectTitle()}이(가) 있습니다. 프로젝트에는 3D 모델이 하나만 들어갑니다. 새 탭에서 STEP 파일을 가져오세요.`});return;}
+  if(held&&m3View.drafts()){say({en:'Finish or cancel the current CAD edit first.',ko:'먼저 지금의 CAD 편집을 마치거나 취소하세요.'});return;}
+  await importStepFile(file,{into:held,ops:{addImport:cadFeatureOps.addImport,blankCadDocument},request:post,word,say,refusal,
+   label:(name,n)=>cadLabel(`Import ${n===1?'a solid':n+' solids'} from ${name}`,`${name}에서 솔리드 ${n}개 가져오기`),
+   apply:(next,label)=>m3View.cadEdit(next,label),
+   openNew:doc=>{if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:doc.name,card:null});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();}});
+ };
+ $('menu-export-step').onclick=async()=>{
+  const held=m3View.inProject()?m3View.document():null;
+  if(!held||!isCadDocument(held)){say({en:'Open a CAD model to export it to STEP.',ko:'STEP으로 내보낼 CAD 모델을 여세요.'});return;}
+  await exportStepFile(held,{request:post,say,refusal,save:(name,text)=>{
+   const url=URL.createObjectURL(new Blob([text],{type:'model/step'})),a=document.createElement('a');
+   a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),0);
+   say({en:`Exported ${name}. The model did not change.`,ko:`${name}을(를) 내보냈습니다. 모델은 바뀌지 않았습니다.`});}});
+ };
+}
 // the shortcuts as this platform writes them (⌘ on Apple systems)
 if(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||''))for(const k of document.querySelectorAll('.menu-keys'))k.textContent=k.dataset.keys.replace('Shift+Ctrl+','⇧⌘').replace('Ctrl+','⌘');
 // Save session: the file as it is, or, over 16 MiB, the dialog (fields of the selected and pinned
