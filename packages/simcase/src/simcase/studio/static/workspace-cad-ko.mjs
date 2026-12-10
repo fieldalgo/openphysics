@@ -694,6 +694,8 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       return pair(`${subject[0]} is refused: ${hint[0]}.`, `${subject[1]}을(를) 할 수 없습니다: ${hint[1]}.`);
     }
     case 'CAD_EXPORT':
+      if (p.reason === 'empty') return pair('The model has no body to export to STEP. Add a feature that makes a body first.',
+        '모델에 STEP으로 내보낼 바디가 없습니다. 먼저 바디를 만드는 형상을 더하세요.', false);
       return pair(`The model cannot be exported to STEP: the STEP writer cannot write ${p.body ?? 'a body'}. The model is unchanged.`,
         `모델을 STEP으로 내보낼 수 없습니다: STEP 작성기가 ${p.body ?? '바디'}을(를) 쓰지 못합니다. 모델은 바뀌지 않았습니다.`, false);
     case 'CAD_WORKER':
