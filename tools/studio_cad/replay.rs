@@ -5,6 +5,7 @@
 //! This file is the dispatcher: it reads the document (document.rs), checks the conditions and
 //! hands each command to the sketch steps (sketch.rs) or the feature steps (features.rs), which
 //! name faces through faces.rs.
+mod blend;
 mod document;
 mod faces;
 mod features;
@@ -95,7 +96,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
         require(
             doc.commands
                 .iter()
-                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. })),
+                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. })),
             "A CAD boundary condition requires a solid",
         )?;
     }
@@ -202,17 +203,25 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                 operation,
                 tools,
             } => model.boolean(&mut ids, index, id, body, operation, tools)?,
-            // Version 7 section 4 and 7: the steps are the worker track's (step.rs, blend.rs).
-            Command::Import { .. }
-            | Command::Fillet { .. }
-            | Command::Chamfer { .. }
-            | Command::OffsetFaces { .. }
-            | Command::DeleteFaces { .. } => {
-                return Err(Error::new(
-                    "CAD_REPLAY",
-                    format!("/commands/{index}"),
-                    "This worker does not build version 7 imports, fillets, chamfers or face edits yet.",
-                ));
+            // Version 7 sections 4 to 7 (step.rs, blend.rs).
+            Command::Import {
+                id,
+                file,
+                body,
+                item,
+                occurrence,
+            } => model.import(&mut ids, &doc.files, index, id, file, body, item, occurrence)?,
+            Command::Fillet { id, body, radius, edges } => {
+                model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?
+            }
+            Command::Chamfer { id, body, distance, edges } => {
+                model.blend(&mut ids, index, features::Blend::Chamfer, id, body, distance, edges, scale)?
+            }
+            Command::OffsetFaces { id, body, distance, faces } => {
+                model.edit_faces(&mut ids, index, id, body, Some(distance), faces, scale)?
+            }
+            Command::DeleteFaces { id, body, faces } => {
+                model.edit_faces(&mut ids, index, id, body, None, faces, scale)?
             }
         }
     }
