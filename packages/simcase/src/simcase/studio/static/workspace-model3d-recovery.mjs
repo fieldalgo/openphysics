@@ -14,7 +14,7 @@
 // restores it from Workspace tools (restoredModel3dText).
 import {isCadHeatType} from './workspace-cad-heat-record.mjs';
 import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
-import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD} from './workspace-model3d-session.mjs';
+import {writeModel3dSession,readModel3dSession,isModel3dSession,sessionParts,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD} from './workspace-model3d-session.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 /** The store keys of the 3D model's recovery records. */
@@ -64,8 +64,9 @@ export const NO_MAP_TEXT='Recompute this run to show its surface map.';
  * 'recovery-over-limit', bytes, message} and nothing is to be written.
  */
 export function model3dRecoveryText(document,records=[],{shown=null,limit=MAX_RECOVERY_BYTES}={}){
- const sizes=records.map(r=>byteLength(sessionJson(r)));
- const bare=records.map(r=>r.maps==='kept'?valuesOnlyRecord(r):r),bareSizes=bare.map((r,i)=>r===records[i]?sizes[i]:byteLength(sessionJson(r)));
+ // a STEP file text counts once (session version 3): each run is measured without its texts
+ const lent=sessionParts(document,records).runs,sizes=lent.map(r=>byteLength(sessionJson(r)));
+ const bare=records.map(r=>r.maps==='kept'?valuesOnlyRecord(r):r),bareSizes=bare.map((r,i)=>r===records[i]?sizes[i]:byteLength(sessionJson(sessionParts(null,[r]).runs[0])));
  const fullBytes=byteLength(sessionJson(sessionOf(document,records)));
  if(fullBytes<=limit)return {ok:true,text:writeModel3dSession(document,null,records),bytes:fullBytes,notKept:[]};
  // every run values-only, then a map back for each run of the order while the text fits; the
@@ -93,7 +94,8 @@ export function model3dRecoveryMake(document,records,{shown=null,limit=MAX_RECOV
  return make;
 }
 // the session object writeModel3dSession writes (for its length only)
-const sessionOf=(document,runs)=>({format:'openphysics-studio-session',version:1,application:'model3d',document,...(runs.length?{runs}:{})});
+const sessionOf=(document,records)=>{const {document:d,runs,texts}=sessionParts(document,records);
+ return {format:'openphysics-studio-session',version:1,application:'model3d',document:d,...(runs.length?{runs}:{}),...(texts?{texts}:{})};};
 
 /** A stored 3D recovery record read for the Library: {offer, review, message}. offer: {savedAt,
  * session (readModel3dSession's), savedFile, openedFile, openedCurrent, project} as stored, or
