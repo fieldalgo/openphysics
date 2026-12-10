@@ -184,11 +184,11 @@ the limit.
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
   geometry error.
 - Coefficients are constant per tetrahedron and boundary values constant per face tag.
-- The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
 - PML criterion (d) records SHA-256 digests on Linux x86_64, CPython 3.12 with one thread; on another
   platform or BLAS build those comparisons can fail without any change of the code. The checks that the
   code without a PML never calls the PML functions, and that `pml=None` equals no argument bit for bit,
   hold on any platform.
+- The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
 - No flow, viscous or thermal losses; no time domain; no structural coupling.
 - The direct solve limits the problem size. No iterative path is offered.
