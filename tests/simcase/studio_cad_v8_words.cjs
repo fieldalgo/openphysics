@@ -111,3 +111,7 @@ test('paths of version 8 fields name the field and its command; ranges by op',()
  r('/commands/4/count',/from 2 to 64, the original included/);
  r('/commands/4/spacing',/spacing/);r('/commands/8/thickness',/wall thickness/);
 });
+
+test('the server sentence of a version 8 heat request has its Korean line',()=>{
+ for(const v of [6,7,8])assert.equal(K.korean(`A version ${v} document carries its own materials and heat sources.`),`버전 ${v} 문서는 재료와 열원을 문서 안에 담습니다.`);
+});
