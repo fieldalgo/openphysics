@@ -223,6 +223,15 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
             Command::DeleteFaces { id, body, faces } => {
                 model.edit_faces(&mut ids, index, id, body, None, faces, scale)?
             }
+            // Version 8 section 4: the worker's shell, pattern and draft steps are track B's; until
+            // they land, a document that the readers accept is refused here, at its command.
+            Command::Shell { .. } | Command::Pattern { .. } | Command::Draft { .. } => {
+                return Err(Error::new(
+                    "CAD_REPLAY",
+                    format!("/commands/{index}"),
+                    "This CAD worker cannot build shells, patterns or drafts yet.",
+                ));
+            }
         }
     }
     if export {

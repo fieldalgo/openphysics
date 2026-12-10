@@ -1,14 +1,14 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! CAD document version 7 (docs/packages/simcase/cad_document_v7.md): the input types, the
-//! in-memory upgrade of versions 1-6 and the document checks with a refusal code and a JSON
+//! CAD document version 8 (docs/packages/simcase/cad_document_v8.md, extending version 7): the
+//! input types, the in-memory upgrade of versions 1-7 and the document checks with a refusal code and a JSON
 //! pointer. Mirrors workspace-cad-schema.mjs: both give the same code and pointer for each
 //! document error (tests/simcase/studio_cad_schema.cjs).
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: u64 = 7;
+pub const VERSION: u64 = 8;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -294,6 +294,75 @@ pub enum Command {
         body: String,
         faces: Vec<String>,
     },
+    /// Version 8 section 4: a body hollowed to a wall of constant thickness, open through `open`.
+    Shell {
+        id: String,
+        body: String,
+        thickness: f64,
+        open: Vec<String>,
+    },
+    /// Version 8 section 4: earlier features repeated along a line, about an axis or in a plane.
+    /// The fields of each kind are present exactly for that kind (checked before reading).
+    Pattern {
+        id: String,
+        body: String,
+        features: Vec<String>,
+        kind: PatternKind,
+        #[serde(default)]
+        direction: Option<Direction>,
+        #[serde(default)]
+        spacing: Option<f64>,
+        #[serde(default)]
+        axis: Option<Direction>,
+        #[serde(default)]
+        angle: Option<f64>,
+        #[serde(default)]
+        count: Option<u64>,
+        #[serde(default)]
+        plane: Option<String>,
+    },
+    /// Version 8 section 4: faces tilted about their line with the neutral plane.
+    Draft {
+        id: String,
+        body: String,
+        angle: f64,
+        neutral: String,
+        flip: bool,
+        faces: Vec<String>,
+    },
+}
+/// The kind of a pattern (version 8 section 4).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum PatternKind {
+    Linear,
+    Circular,
+    Mirror,
+}
+/// A direction or an axis (version 8 section 3): a built-in plane's or a workplane's axis, or a face.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(untagged)]
+#[allow(dead_code)]
+pub enum Direction {
+    Plane {
+        plane: String,
+        axis: PlaneAxis,
+        flip: bool,
+    },
+    Face {
+        face: String,
+        flip: bool,
+    },
+}
+/// The axis of a plane that a direction names.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum PlaneAxis {
+    X,
+    Y,
+    Normal,
 }
 /// How an extrusion or a revolve combines its solid with `body`.
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -492,8 +561,22 @@ fn rule_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
         _ => return None,
     })
 }
+/// The keys of a pattern by its kind (version 8 section 4).
+fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
+    Some(match kind {
+        "linear" => &["op", "id", "body", "features", "kind", "direction", "spacing", "count"],
+        "circular" => &["op", "id", "body", "features", "kind", "axis", "angle", "count"],
+        "mirror" => &["op", "id", "body", "features", "kind", "plane"],
+        _ => return None,
+    })
+}
 fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
+        ("shell", 8) => &["op", "id", "body", "thickness", "open"],
+        ("draft", 8) => &["op", "id", "body", "angle", "neutral", "flip", "faces"],
+        // a pattern's keys depend on its kind (pattern_keys); these are the linear ones
+        ("pattern", 8) => pattern_keys("linear").unwrap(),
+        (_, 8) => return op_keys(op, 7),
         ("import", 7) => &["op", "id", "file", "body", "item", "occurrence"],
         ("fillet", 7) => &["op", "id", "body", "radius", "edges"],
         ("chamfer", 7) => &["op", "id", "body", "distance", "edges"],
@@ -532,10 +615,43 @@ fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     })
 }
 
+/// A shell's `open` or a draft's `faces`: 1-128 face references, none twice (version 8 section 4).
+fn face_list(v: &Value, path: &str, message: &str) -> Result<()> {
+    let faces = list(v, path, 128)?;
+    for (k, f) in faces.iter().enumerate() {
+        reference(f, &format!("{path}/{k}"))?;
+    }
+    let mut unique = HashSet::new();
+    if faces.is_empty() || !faces.iter().all(|f| unique.insert(f.as_str().unwrap())) {
+        return Err(Error::new("CAD_SCHEMA", path, message));
+    }
+    Ok(())
+}
+/// A direction or an axis: exactly {plane, axis, flip} or {face, flip} (version 8 section 3).
+fn direction(v: &Value, path: &str) -> Result<()> {
+    let map = if v.get("face").is_some() && v.is_object() {
+        let map = object(v, path, &["face", "flip"], &[])?;
+        reference(&map["face"], &format!("{path}/face"))?;
+        map
+    } else {
+        let map = object(v, path, &["plane", "axis", "flip"], &[])?;
+        text(&map["plane"], &format!("{path}/plane"))?;
+        if !matches!(map["axis"].as_str(), Some("x" | "y" | "normal")) {
+            return Err(schema(&format!("{path}/axis")));
+        }
+        map
+    };
+    if !map["flip"].is_boolean() {
+        return Err(schema(&format!("{path}/flip")));
+    }
+    Ok(())
+}
+
 /// Keys and types of the commands of one grammar; pointers into the file as written. Version 6
-/// keeps the commands of version 5; version 7 adds the import and the edits of any body.
+/// keeps the commands of version 5; version 7 adds the import and the edits of any body; version 8
+/// shells, patterns and drafts.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
-    let ops = if grammar >= 7 { 7 } else { grammar.min(5) };
+    let ops = if grammar >= 7 { grammar.min(8) } else { grammar.min(5) };
     let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
@@ -547,9 +663,22 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                 format!("Unknown CAD command {op:?}."),
             )
         })?;
+        let keys = if op == "pattern" {
+            let kind = c.get("kind").and_then(Value::as_str).unwrap_or("");
+            pattern_keys(kind).ok_or_else(|| {
+                Error::new(
+                    "CAD_SCHEMA",
+                    format!("{path}/kind"),
+                    format!("Unknown CAD pattern kind {:?}.", c.get("kind").unwrap_or(&Value::Null)),
+                )
+            })?
+        } else {
+            keys
+        };
         let map = object(c, &path, keys, &[])?;
-        for k in ["id", "plane", "sketch", "body", "line", "target", "axis"] {
-            if let Some(x) = map.get(k) {
+        // a pattern's axis is an object (version 8 section 3); every other of these keys is text
+        for k in ["id", "plane", "sketch", "body", "line", "target", "axis", "neutral"] {
+            if let Some(x) = map.get(k).filter(|_| !(op == "pattern" && k == "axis")) {
                 text(x, &key(&path, k))?;
             }
         }
@@ -719,6 +848,53 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                             "An edge is named twice.",
                         ));
                     }
+                }
+            }
+            "shell" => {
+                number(&map["thickness"], &format!("{path}/thickness"))?;
+                face_list(
+                    &map["open"],
+                    &format!("{path}/open"),
+                    "A shell opens through at least one face, each named once.",
+                )?;
+            }
+            "draft" => {
+                number(&map["angle"], &format!("{path}/angle"))?;
+                if !map["flip"].is_boolean() {
+                    return Err(schema(&format!("{path}/flip")));
+                }
+                face_list(
+                    &map["faces"],
+                    &format!("{path}/faces"),
+                    "A draft names at least one face, each once.",
+                )?;
+            }
+            "pattern" => {
+                let features = list(&map["features"], &format!("{path}/features"), 64)?;
+                for (k, x) in features.iter().enumerate() {
+                    text(x, &format!("{path}/features/{k}"))?;
+                }
+                let mut unique = HashSet::new();
+                if features.is_empty() || !features.iter().all(|f| unique.insert(f.as_str().unwrap())) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/features"),
+                        "A pattern names at least one feature, each once.",
+                    ));
+                }
+                match map["kind"].as_str() {
+                    Some("linear") => {
+                        direction(&map["direction"], &format!("{path}/direction"))?;
+                        number(&map["spacing"], &format!("{path}/spacing"))?;
+                    }
+                    Some("circular") => {
+                        direction(&map["axis"], &format!("{path}/axis"))?;
+                        number(&map["angle"], &format!("{path}/angle"))?;
+                    }
+                    _ => {}
+                }
+                if map["kind"] != "mirror" {
+                    number(&map["count"], &format!("{path}/count"))?;
                 }
             }
             "offset_faces" | "delete_faces" => {
@@ -994,18 +1170,26 @@ fn length(value: f64, scale: f64, path: String) -> Result<()> {
     }
 }
 
-/// A fillet radius, a chamfer distance or the size of an offset: 10^-3 to 10^3 mm (version 7 section 7).
-fn blend(value: f64, scale: f64, path: String) -> Result<()> {
+/// A length of version 7 and 8 features: 10^-3 to 10^3 mm after conversion.
+fn size(value: f64, scale: f64, path: String, message: &str) -> Result<()> {
     let mm = value * scale;
     if (1e-3..=1e3).contains(&mm) {
         Ok(())
     } else {
-        Err(range(
-            path,
-            "A fillet, chamfer or offset size must be between 0.001 and 1000 mm.",
-        ))
+        Err(range(path, message))
     }
 }
+/// A fillet radius, a chamfer distance or the size of an offset (version 7 section 7).
+fn blend(value: f64, scale: f64, path: String) -> Result<()> {
+    size(
+        value,
+        scale,
+        path,
+        "A fillet, chamfer or offset size must be between 0.001 and 1000 mm.",
+    )
+}
+/// The feature applications that the patterns of one document may make together (version 8 section 4).
+const PATTERN_LIMIT: u64 = 256;
 
 /// SHA-256 as lowercase hexadecimal, from the `sha2` crate of the pinned kernel build; the same as
 /// workspace-cad-sha256.mjs.
@@ -1136,8 +1320,14 @@ fn upgrade_v5(doc: &Value) -> Value {
 /// after `next_id`). Nothing else changes.
 fn upgrade_v6(doc: &Value) -> Value {
     let mut out = doc.clone();
-    out["version"] = json!(VERSION);
+    out["version"] = json!(7);
     out["files"] = json!([]);
+    out
+}
+/// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
+fn upgrade_v7(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(8);
     out
 }
 fn check_plane(w: &Value, path: &str, scale: f64, grammar: u64) -> Result<()> {
@@ -1682,6 +1872,50 @@ fn check_features(
                 _ => Err(unknown(format!("{path}{field}"))),
             }
         };
+    // A named face belongs to an earlier feature; whether it resolves is the worker's (version 7
+    // section 6).
+    let face_order = |r: &str, i: usize, path: &str| -> Result<()> {
+        let feature = reference_feature(r);
+        if defs.features.get(feature).is_some_and(|at| *at >= i) {
+            return Err(Error::new(
+                "CAD_FEATURE_ORDER",
+                path,
+                format!("Command {i} names a face of {feature}, which a later command makes."),
+            ));
+        }
+        Ok(())
+    };
+    // A plane: built in, or a workplane whose face belongs to an earlier feature (version 8 section 3).
+    let plane_order = |name: &str, i: usize, path: &str, field: &str| -> Result<()> {
+        if matches!(name, "XY" | "YZ" | "ZX") {
+            return Ok(());
+        }
+        let w = planes.get(name).ok_or_else(|| {
+            Error::new(
+                "CAD_ID_UNKNOWN",
+                format!("{path}{field}"),
+                format!("The plane {name:?} does not exist."),
+            )
+        })?;
+        match w.get("on_face").and_then(Value::as_str) {
+            Some(face) => face_order(face, i, path),
+            None => Ok(()),
+        }
+    };
+    let direction_order = |d: &Value, i: usize, path: &str, field: &str| -> Result<()> {
+        match d.get("face").and_then(Value::as_str) {
+            Some(face) => face_order(face, i, path),
+            None => plane_order(d["plane"].as_str().unwrap(), i, path, &format!("{field}/plane")),
+        }
+    };
+    // Any command may be named by a pattern; one it cannot repeat is refused by its kind.
+    let mut command_at: HashMap<&str, usize> = HashMap::new();
+    for (i, c) in commands.iter().enumerate() {
+        if let Some(id) = c.get("id").and_then(Value::as_str) {
+            command_at.entry(id).or_insert(i);
+        }
+    }
+    let mut applications: u64 = 0;
     for (i, c) in commands.iter().enumerate() {
         let path = format!("/commands/{i}");
         let s = |k: &str| c[k].as_str().unwrap_or_default();
@@ -1790,14 +2024,7 @@ fn check_features(
                         .collect()
                 };
                 for r in refs {
-                    let feature = reference_feature(r);
-                    if defs.features.get(feature).is_some_and(|at| *at >= i) {
-                        return Err(Error::new(
-                            "CAD_FEATURE_ORDER",
-                            path,
-                            format!("Command {i} names a face of {feature}, which a later command makes."),
-                        ));
-                    }
+                    face_order(r, i, &path)?;
                 }
                 match op {
                     "fillet" => blend(c["radius"].as_f64().unwrap(), scale, format!("{path}/radius"))?,
@@ -1807,6 +2034,104 @@ fn check_features(
                         format!("{path}/distance"),
                     )?,
                     _ => {}
+                }
+            }
+            op @ ("shell" | "draft") => {
+                earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                alive(&consumed, s("body"), i, &path)?;
+                let faces = if op == "shell" { &c["open"] } else { &c["faces"] };
+                for r in faces.as_array().unwrap() {
+                    face_order(r.as_str().unwrap(), i, &path)?;
+                }
+                if op == "shell" {
+                    size(
+                        c["thickness"].as_f64().unwrap(),
+                        scale,
+                        format!("{path}/thickness"),
+                        "A shell thickness must be between 0.001 and 1000 mm.",
+                    )?;
+                } else {
+                    plane_order(s("neutral"), i, &path, "/neutral")?;
+                    let angle = c["angle"].as_f64().unwrap();
+                    if !(0.1..=45.).contains(&angle) {
+                        return Err(range(
+                            format!("{path}/angle"),
+                            "A draft angle must be between 0.1 and 45 degrees.",
+                        ));
+                    }
+                }
+            }
+            "pattern" => {
+                earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                alive(&consumed, s("body"), i, &path)?;
+                let features = c["features"].as_array().unwrap();
+                for (k, id) in features.iter().enumerate() {
+                    let id = id.as_str().unwrap();
+                    earlier(&command_at, id, i, &path, &format!("/features/{k}"))?;
+                    let f = &commands[command_at[id]];
+                    let cause = if !matches!(f["op"].as_str(), Some("extrude" | "revolve" | "hole")) {
+                        Some("kind")
+                    } else if creates_body(f) {
+                        Some("new")
+                    } else if f["body"] != c["body"] {
+                        Some("body")
+                    } else {
+                        None
+                    };
+                    if let Some(cause) = cause {
+                        return Err(Error::new(
+                            "CAD_PATTERN",
+                            path,
+                            format!("The pattern {} cannot repeat {id} ({cause}).", s("id")),
+                        )
+                        .with_params(json!({"reason": "feature", "feature": id, "cause": cause})));
+                    }
+                }
+                let kind = s("kind");
+                if kind == "linear" {
+                    direction_order(&c["direction"], i, &path, "/direction")?;
+                    size(
+                        c["spacing"].as_f64().unwrap(),
+                        scale,
+                        format!("{path}/spacing"),
+                        "A pattern spacing must be between 0.001 and 1000 mm.",
+                    )?;
+                }
+                if kind == "circular" {
+                    direction_order(&c["axis"], i, &path, "/axis")?;
+                    let angle = c["angle"].as_f64().unwrap();
+                    if !(1.0..=360.).contains(&angle) {
+                        return Err(range(
+                            format!("{path}/angle"),
+                            "A circular pattern angle must be between 1 and 360 degrees.",
+                        ));
+                    }
+                }
+                if kind == "mirror" {
+                    plane_order(s("plane"), i, &path, "/plane")?;
+                }
+                let count = if kind == "mirror" {
+                    2
+                } else {
+                    let n = c["count"].as_f64().unwrap();
+                    if !(n.fract() == 0. && (2. ..=64.).contains(&n)) {
+                        return Err(range(
+                            format!("{path}/count"),
+                            "A pattern count must be a whole number from 2 to 64.",
+                        ));
+                    }
+                    n as u64
+                };
+                applications += (count - 1) * features.len() as u64;
+                if applications > PATTERN_LIMIT {
+                    return Err(Error::new(
+                        "CAD_PATTERN",
+                        path,
+                        format!(
+                            "The patterns make {applications} feature applications, more than {PATTERN_LIMIT}."
+                        ),
+                    )
+                    .with_params(json!({"reason": "limit", "applications": applications, "limit": PATTERN_LIMIT})));
                 }
             }
             _ => {}
@@ -1918,7 +2243,7 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
     Ok(())
 }
 
-/// Read a document of version 1-7 as a checked version 7 document.
+/// Read a document of version 1-8 as a checked version 8 document.
 pub fn read(raw: &[u8]) -> Result<Document> {
     serde_json::from_value(upgrade(raw)?).map_err(|e| {
         Error::new(
@@ -1928,7 +2253,7 @@ pub fn read(raw: &[u8]) -> Result<Document> {
         )
     })
 }
-/// A document of version 1-7, checked and upgraded to version 7, as JSON (version 7 section 11).
+/// A document of version 1-8, checked and upgraded to version 8, as JSON (version 8 section 9).
 pub fn upgrade(raw: &[u8]) -> Result<Value> {
     let value: Value = serde_json::from_slice(raw).map_err(|e| {
         Error::new(
@@ -1951,18 +2276,22 @@ pub fn upgrade(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))),
+        Some(1..=3) => upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))
+            upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v6(&upgrade_v5(&value))
+            upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v6(&value)
+            upgrade_v7(&upgrade_v6(&value))
+        }
+        Some(7) => {
+            validate(&value, 7)?;
+            upgrade_v7(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -1983,6 +2312,7 @@ enum Place {
     Top,
     File,
     Edge,
+    Direction,
     Workplane,
     Command,
     Point,
@@ -2007,7 +2337,10 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Edge => vec!["id", "faces"],
         Place::Workplane if map.contains_key("on_face") => vec!["id", "on_face", "offset"],
         Place::Workplane => vec!["id", "origin", "x_axis", "normal"],
-        Place::Command => op_keys(s("op"), 7).unwrap_or(&[]).to_vec(),
+        Place::Command if s("op") == "pattern" => pattern_keys(s("kind")).unwrap_or(&[]).to_vec(),
+        Place::Command => op_keys(s("op"), 8).unwrap_or(&[]).to_vec(),
+        Place::Direction if map.contains_key("face") => vec!["face", "flip"],
+        Place::Direction => vec!["plane", "axis", "flip"],
         Place::Point => vec!["id", "xy"],
         Place::Line => vec!["id", "start", "end", "construction"],
         Place::Arc => vec!["id", "center", "start", "end", "construction"],
@@ -2031,6 +2364,7 @@ fn child(place: Place, key: &str) -> Place {
     match (place, key) {
         (Place::Top, "files") => Place::File,
         (Place::Command, "edges") => Place::Edge,
+        (Place::Command, "direction" | "axis") => Place::Direction,
         (Place::Top, "workplanes") => Place::Workplane,
         (Place::Top, "commands") => Place::Command,
         (Place::Top, "materials") => Place::Material,
