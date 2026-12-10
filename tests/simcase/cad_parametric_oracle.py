@@ -539,3 +539,16 @@ def upgrade_v5(doc):
         out[key] = copy.deepcopy(value)
     out["version"] = 6
     return out
+
+
+def upgrade_v6(doc):
+    """cad_document_v7.md section 11: version 6 -> 7. version 7; an empty files list inserted after
+    next_id and before workplanes; nothing else changes."""
+    import copy
+    out = {}
+    for key, value in doc.items():
+        if key == "workplanes":
+            out["files"] = []
+        out[key] = copy.deepcopy(value)
+    out["version"] = 7
+    return out
