@@ -310,7 +310,9 @@ def fins(p):
     faces = {f"{pre}/start": w * h, f"{pre}/end": w * h - covered * fh,
              f"{pre}/side/bottom": w * b, f"{pre}/side/top": w * b, f"{pre}/side/right": h * b,
              f"{pre}/side/left": h * b}
-    name = lambda k, face: f"{fpre}/{face}" if k == 0 else f"{pat}/{k}/{fpre.split('/', 1)[1]}/{face}"
+    fl = {"bottom": "bottom", "right": "right", "top": "top", "left": "left", **p.get("fin_lines", {})}
+    side = lambda face: face if face == "end" else "side/" + fl[face.split("/")[1]]
+    name = lambda k, face: f"{fpre}/{side(face)}" if k == 0 else f"{pat}/{k}/{fpre.split('/', 1)[1]}/{side(face)}"
     unref = 0.0
     for lo, hi, ks in runs:
         L = hi - lo
@@ -354,23 +356,24 @@ def boss_mirror(p):
     pre, bpre, pat = p["prefix"], p["boss_prefix"], p["pattern"]
     lo1, hi1, lo2, hi2 = a, a + bw, 2 * m - a - bw, 2 * m - a
     tail = bpre.split("/", 1)[1]
+    bl = {"bottom": "bottom", "right": "right", "top": "top", "left": "left", **p.get("boss_lines", {})}
     faces = {f"{pre}/start": w * h, f"{pre}/side/bottom": w * b, f"{pre}/side/top": w * b,
              f"{pre}/side/right": h * b, f"{pre}/side/left": h * b}
     if hi1 < lo2 - 1e-12:
         L = 2 * bw
         for fp in (bpre, f"{pat}/1/{tail}"):
             faces[f"{fp}/end"] = bw * bh
-            faces[f"{fp}/side/bottom"] = bw * bd
-            faces[f"{fp}/side/top"] = bw * bd
-            faces[f"{fp}/side/right"] = bh * bd
-            faces[f"{fp}/side/left"] = bh * bd
+            faces[f"{fp}/side/{bl['bottom']}"] = bw * bd
+            faces[f"{fp}/side/{bl['top']}"] = bw * bd
+            faces[f"{fp}/side/{bl['right']}"] = bh * bd
+            faces[f"{fp}/side/{bl['left']}"] = bh * bd
         unref = 0.0
     else:
         # joined: the union's two end faces are the outermost of the four x-facing faces; a mirror swaps
         # sides, so the image of the left side faces +x at 2m - a and the image of the right faces -x
         L = max(hi1, hi2) - min(lo1, lo2)
-        lows = {lo1: f"{bpre}/side/left", lo2: f"{pat}/1/{tail}/side/right"}
-        highs = {hi1: f"{bpre}/side/right", hi2: f"{pat}/1/{tail}/side/left"}
+        lows = {lo1: f"{bpre}/side/{bl['left']}", lo2: f"{pat}/1/{tail}/side/{bl['right']}"}
+        highs = {hi1: f"{bpre}/side/{bl['right']}", hi2: f"{pat}/1/{tail}/side/{bl['left']}"}
         unref = L * bh + 2 * L * bd
         for ends, edge in ((lows, min(lo1, lo2)), (highs, max(hi1, hi2))):
             if abs(lo1 - lo2) < 1e-12 if ends is lows else abs(hi1 - hi2) < 1e-12:
