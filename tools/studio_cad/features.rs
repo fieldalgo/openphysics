@@ -273,8 +273,13 @@ impl Features {
             Error::coded("CAD_REF_UNRESOLVED", format!("Body {body} is not in the model"))
         })?;
         let mut solid = self.bodies[slot].1.clone();
-        for tool in &tools {
-            solid = faces::combine(&solid, tool, op, code)?;
+        if op == BoolOp::Cut {
+            // Cutting each tool in turn is cutting their union: one boolean, one check.
+            solid = faces::cut_all(&solid, &tools, code)?;
+        } else {
+            for tool in &tools {
+                solid = faces::combine(&solid, tool, op, code)?;
+            }
         }
         self.bodies[slot].1 = solid;
         Ok(())
