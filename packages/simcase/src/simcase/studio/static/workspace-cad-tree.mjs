@@ -15,13 +15,15 @@ import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
 
-export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces']);
+export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces','shell','pattern','draft']);
 /** Editable parameters of each feature (section 9 "edit a feature"). */
 export const FEATURE_PARAMETERS=Object.freeze({
  extrude:['depth','operation','flip','body'],revolve:['angle','axis','operation','flip','body'],
  hole:['diameter','depth','body'],boolean:['operation','tools','body'],
  // version 7 (cad_document_v7.md sections 4 and 7)
- import:['item','occurrence'],fillet:['radius','edges'],chamfer:['distance','edges'],offset_faces:['distance','faces'],delete_faces:['faces']});
+ import:['item','occurrence'],fillet:['radius','edges'],chamfer:['distance','edges'],offset_faces:['distance','faces'],delete_faces:['faces'],
+ // version 8 (cad_document_v8.md section 4): every field but body and kind
+ shell:['thickness','open'],pattern:['features','direction','axis','plane','spacing','angle','count'],draft:['angle','neutral','flip','faces']});
 const OPERATIONS={extrude:['new','join','cut','intersect'],revolve:['new','join','cut','intersect'],boolean:['union','cut','intersect']};
 
 /**
@@ -65,10 +67,24 @@ export function featureText(doc,c){
   case 'chamfer':return `${c.id} · bevel ${c.body} · ${c.distance} ${u} · ${c.edges.length} ${c.edges.length===1?'edge':'edges'}`;
   case 'offset_faces':return `${c.id} · ${c.body} · ${c.faces.length} ${c.faces.length===1?'face':'faces'} by ${c.distance} ${u}`;
   case 'delete_faces':return `${c.id} · ${c.body} · delete ${c.faces.length} ${c.faces.length===1?'face':'faces'}`;
+  // version 8
+  case 'shell':return `${c.id} · shell ${c.body} · wall ${c.thickness} ${u} · ${c.open.length} open ${c.open.length===1?'face':'faces'}`;
+  case 'pattern':{
+   const what=c.features.join(', ');
+   if(c.kind==='mirror')return `${c.id} · mirror ${what} in ${c.plane}`;
+   if(c.kind==='circular')return `${c.id} · ${c.count} × ${what} about ${directionText(c.axis)} · ${c.angle}°`;
+   return `${c.id} · ${c.count} × ${what} along ${directionText(c.direction)} · ${c.spacing} ${u}`;
+  }
+  case 'draft':return `${c.id} · draft ${c.faces.length} ${c.faces.length===1?'face':'faces'} of ${c.body} · ${c.angle}° from ${c.neutral}${c.flip?' · pull reversed':''}`;
   default:return c.id??c.op;
  }
 }
 
+/** A direction or an axis of version 8 (section 3): "XY x", "XY normal, reversed", "face body3/extrude2/sketch1/end". */
+export function directionText(d){
+ if(!d)return '?';
+ return (d.face?`face ${d.face}`:`${d.plane} ${d.axis}`)+(d.flip?', reversed':'');
+}
 
 /**
  * The tree's operations from the feature list module (track A, workspace-cad-features.mjs). Each
@@ -114,8 +130,8 @@ export async function runCadEdit({history,doc,reply,request,label=null,current=(
 /** History labels of the tree operations, in both languages. */
 export const treeLabels={
  addSketch:plane=>cadLabel(`New sketch on ${plane}`,`${plane}에 새 스케치`),
- addFeature:op=>cadLabel(`Add ${({offset_faces:'face offset',delete_faces:'face delete'})[op]??op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언',fillet:'필렛',chamfer:'모따기',offset_faces:'면 오프셋',delete_faces:'면 삭제',import:'가져오기'})[op]??op} 추가`),
- edit:(id,keys)=>cadLabel(`Edit ${id} ${keys.join(', ')}`,`${id} ${keys.map(k=>({depth:'깊이',angle:'각도',flip:'방향',operation:'연산',diameter:'지름',axis:'축',tools:'도구',body:'바디',radius:'반지름',distance:'거리',edges:'모서리',faces:'면',item:'솔리드',occurrence:'배치'})[k]??k).join(', ')} 변경`),
+ addFeature:op=>cadLabel(`Add ${({offset_faces:'face offset',delete_faces:'face delete'})[op]??op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언',fillet:'필렛',chamfer:'모따기',offset_faces:'면 오프셋',delete_faces:'면 삭제',import:'가져오기',shell:'셸',pattern:'패턴',draft:'구배'})[op]??op} 추가`),
+ edit:(id,keys)=>cadLabel(`Edit ${id} ${keys.join(', ')}`,`${id} ${keys.map(k=>({depth:'깊이',angle:'각도',flip:'방향',operation:'연산',diameter:'지름',axis:'축',tools:'도구',body:'바디',radius:'반지름',distance:'거리',edges:'모서리',faces:'면',item:'솔리드',occurrence:'배치',thickness:'두께',open:'열린 면',features:'형상',direction:'방향',plane:'대칭 평면',spacing:'간격',count:'개수',neutral:'중립 평면'})[k]??k).join(', ')} 변경`),
  move:(id,up)=>cadLabel(`Move ${id} ${up?'up':'down'}`,`${id} ${up?'위로':'아래로'} 이동`),
  remove:id=>cadLabel(`Delete ${id}`,`${id} 삭제`),
 };
@@ -125,13 +141,14 @@ export const treeLabels={
  * openSketch(id) (shows the sketcher), selected (the sketch shown), refusal ({code, params, path}
  * of the last refused operation, to mark its row), facePick (true while a face is being picked).
  */
-export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,selected=null,refusal=null,startFacePick=null,facePick=false}){
+export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,selected=null,refusal=null,startFacePick=null,facePick=false,preview=null}){
  const root=document.createElement('div');root.className='cad-tree';root.id='cad-feature-tree';
  const list=document.createElement('ol');list.setAttribute('aria-label',word('Feature tree','형상 트리'));root.append(list);
  const note=document.createElement('p');note.setAttribute('role','status');note.id='cad-tree-note';
  const refusedIndex=Number(/^\/commands\/(\d+)/.exec(refusal?.path??'')?.[1]??NaN);
  const run=(make,label)=>{
-  try{apply(make(),label);}
+  // a make that shows a preview instead returns null, and nothing is applied
+  try{const next=make();if(next!==null)apply(next,label);}
   catch(e){const text=cadRefusal({code:e.code,params:e.params,path:e.path},doc);if(text)cadText(note,text);else note.textContent=e.message;note.dataset.code=e.code??'';}
  };
  const rows=featureTree(doc);
@@ -158,7 +175,7 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
    up.onclick=()=>run(()=>ops.moveFeature(doc,id,featureRows[pos-1].index),treeLabels.move(id,true));
    down.onclick=()=>run(()=>ops.moveFeature(doc,id,featureRows[pos+1].index),treeLabels.move(id,false));
    del.onclick=()=>run(()=>ops.deleteFeature(doc,id),treeLabels.remove(id));
-   item.append(' ',up,down,del,parameterForm(doc,row.command,{word,run,ops}));
+   item.append(' ',up,down,del,parameterForm(doc,row.command,{word,run,ops,preview}));
   }
   const sketch=row.kind==='sketch'?row.command:row.sketch;
   if(sketch){
@@ -192,7 +209,7 @@ function numberInput(value){const i=document.createElement('input');i.type='numb
 function selectInput(options,value){const s=document.createElement('select');for(const o of options)s.add(new Option(o,o));if(value!==undefined)s.value=value;s.translate=false;return s;}
 
 /** The parameters of one feature, edited as one operation on Apply. */
-function parameterForm(doc,c,{word,run,ops}){
+function parameterForm(doc,c,{word,run,ops,preview=null}){
  const form=document.createElement('form');form.className='cad-feature-params';form.dataset.feature=c.id;
  const inputs={};
  const u=doc.unit;
@@ -207,14 +224,35 @@ function parameterForm(doc,c,{word,run,ops}){
   inputs.axis=field(form,word('Axis','축'),selectInput(['x','y',...(sketch?.lines??[]).filter(l=>l.construction).map(l=>l.id)],c.axis));
  }
  if(c.op==='fillet')inputs.radius=field(form,word(`Radius (${u})`,`반지름 (${u})`),numberInput(c.radius));
+ // version 8 (section 4)
+ const planes=['XY','YZ','ZX',...(doc.workplanes??[]).map(w=>w.id)];
+ if(c.op==='shell')inputs.thickness=field(form,word(`Wall thickness (${u})`,`벽 두께 (${u})`),numberInput(c.thickness));
+ if(c.op==='draft'){inputs.angle=field(form,word('Angle (°)','각도 (°)'),numberInput(c.angle));inputs.neutral=field(form,word('Neutral plane','중립 평면'),selectInput(planes,c.neutral));}
+ if(c.op==='pattern'){
+  if(c.kind==='linear')inputs.spacing=field(form,word(`Spacing (${u})`,`간격 (${u})`),numberInput(c.spacing));
+  if(c.kind==='circular')inputs.angle=field(form,word('Angle (°)','각도 (°)'),numberInput(c.angle));
+  if(c.kind!=='mirror'){const n=numberInput(c.count);n.step='1';n.min='2';n.max='64';inputs.count=field(form,word('Count, original included','개수(원본 포함)'),n);}
+  if(c.kind==='mirror')inputs.plane=field(form,word('Mirror plane','대칭 평면'),selectInput(planes,c.plane));
+  // a direction or an axis: on a plane, its plane and axis; on a face, the face as it is; either reversed
+  const key=c.kind==='linear'?'direction':c.kind==='circular'?'axis':null,d=key?c[key]:null;
+  if(d){
+   const parts={};
+   if(d.face){const s=document.createElement('span');s.translate=false;s.textContent=d.face;field(form,c.kind==='linear'?word('Direction: face','방향: 면'):word('Axis: face','축: 면'),s);}
+   else{parts.plane=field(form,c.kind==='linear'?word('Direction plane','방향 평면'):word('Axis plane','축 평면'),selectInput(planes,d.plane));
+    parts.axis=field(form,word('Axis','축'),selectInput(['x','y','normal'],d.axis));}
+   const box=document.createElement('input');box.type='checkbox';box.checked=!!d.flip;parts.flip=field(form,word('Reverse','반대로'),box);
+   inputs[key]={composite:parts,read:()=>d.face?{face:d.face,flip:parts.flip.checked}:{plane:parts.plane.value,axis:parts.axis.value,flip:parts.flip.checked}};
+  }
+ }
  if(c.op==='chamfer'||c.op==='offset_faces')inputs.distance=field(form,word(`Distance (${u})`,`거리 (${u})`),numberInput(c.distance));
  // version 7: an edge or a face is dropped from the list as one edit (adding is done in the 3D view)
- for(const key of ['edges','faces'])if(Array.isArray(c[key])){
+ for(const key of ['edges','faces','open','features'])if(Array.isArray(c[key])){
   const list=document.createElement('ul');list.className='cad-feature-items';list.dataset.key=key;
   c[key].forEach((entry,i)=>{
    const text=key==='edges'?`${entry.id??''} ${entry.faces.join(' ∩ ')}`.trim():entry;
    const li=document.createElement('li'),span=document.createElement('span');span.translate=false;span.textContent=text;
-   const drop=button(word('Drop','빼기'),word(`Drop ${key==='edges'?'edge':'face'} ${i+1} of ${c.id}`,`${c.id}의 ${key==='edges'?'모서리':'면'} ${i+1} 빼기`));
+   const noun={edges:['edge','모서리'],faces:['face','면'],open:['open face','열린 면'],features:['feature','형상']}[key];
+   const drop=button(word('Drop','빼기'),word(`Drop ${noun[0]} ${i+1} of ${c.id}`,`${c.id}의 ${noun[1]} ${i+1} 빼기`));
    drop.disabled=c[key].length===1;
    drop.onclick=()=>run(()=>ops.editFeature(doc,c.id,{[key]:c[key].filter((_,j)=>j!==i)}),treeLabels.edit(c.id,[key]));
    li.append(span,' ',drop);list.append(li);
@@ -224,14 +262,24 @@ function parameterForm(doc,c,{word,run,ops}){
  if(OPERATIONS[c.op])inputs.operation=field(form,word('Operation','연산'),selectInput(OPERATIONS[c.op],c.operation));
  if('flip' in c){const box=document.createElement('input');box.type='checkbox';box.checked=!!c.flip;inputs.flip=field(form,word('Flip','반대 방향'),box);}
  const go=document.createElement('button');go.textContent=word('Apply','적용');form.append(go);
- form.onsubmit=e=>{e.preventDefault();
+ const changes=()=>{
   const set={};
   for(const [key,input] of Object.entries(inputs)){
-   const value=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value;
+   const value=input.composite?input.read():input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value;
    if(JSON.stringify(value)!==JSON.stringify(c[key]))set[key]=value;
   }
+  return set;
+ };
+ form.onsubmit=e=>{e.preventDefault();
+  const set=changes();
   if(Object.keys(set).length)run(()=>ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,Object.keys(set)));
  };
+ // version 8: a shell, pattern or draft edit is previewed by its replay before it is recorded
+ if(preview&&['shell','pattern','draft'].includes(c.op)){
+  const look=button(word('Preview','미리보기'),word(`Preview the edit of ${c.id}`,`${c.id} 편집 미리보기`));look.className='cad-feature-preview';
+  look.onclick=()=>{const set=changes();if(Object.keys(set).length)run(()=>{preview(ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,Object.keys(set)));return null;},null);};
+  form.append(' ',look);
+ }
  return form;
 }
 
