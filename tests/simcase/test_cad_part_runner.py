@@ -452,7 +452,9 @@ def check_mesh(run, step):
         tags = {c["tag"]: c for c in curved}
         assert set(expect["plc_sampled"]) <= set(tags), sorted(tags)
         assert not set(expect["plc_one_facet"]) & set(tags), sorted(tags)
-        assert max(tags[t]["deviation_mm"] for t in expect["plc_sampled"]) <= expect["sampled_deviation_max_mm"]
+        worst = max(expect["plc_sampled"], key=lambda t: tags[t]["deviation_mm"])
+        assert tags[worst]["deviation_mm"] <= expect["sampled_deviation_max_mm"], (
+            "deviation_mm", worst, tags[worst]["deviation_mm"], expect["sampled_deviation_max_mm"])
     S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h, "curve_tolerance_mm": tol}, mesh["nodes_m"],
                        mesh["tetrahedra"], mesh["regions"], mesh["bodies"])
     return reply
