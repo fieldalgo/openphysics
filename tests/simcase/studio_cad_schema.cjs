@@ -415,7 +415,9 @@ function refusals(){
  add('pattern naming a feature twice',d=>pat()(d,{features:['hole10','hole10']}),'CAD_SCHEMA','/commands/4/features');
  add('pattern feature that is no text',d=>pat()(d,{features:[7]}),'CAD_SCHEMA','/commands/4/features/0');
  add('pattern of 65 features',d=>pat()(d,{features:Array.from({length:65},(_,k)=>'f'+k)}),'CAD_SCHEMA','/commands/4/features');
- add('direction with both key sets',d=>pat()(d,{direction:{face:face('end'),plane:'XY',axis:'x',flip:false}}),'CAD_SCHEMA','/commands/4/direction/plane');
+ // (one key of the other set: with two unknown keys the readers may name either; the worker's JSON
+ // map is sorted, Studio's keeps the written order)
+ add('direction with both key sets',d=>pat()(d,{direction:{face:face('end'),plane:'XY',flip:false}}),'CAD_SCHEMA','/commands/4/direction/plane');
  add('direction without flip',d=>pat()(d,{direction:{plane:'XY',axis:'x'}}),'CAD_SCHEMA','/commands/4/direction/flip');
  add('direction along z',d=>pat()(d,{direction:{plane:'XY',axis:'z',flip:false}}),'CAD_SCHEMA','/commands/4/direction/axis');
  add('direction flip as text',d=>pat()(d,{direction:{face:face('end'),flip:'yes'}}),'CAD_SCHEMA','/commands/4/direction/flip');
@@ -690,11 +692,15 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:8});
+ const newer=replay({...S.readCadDocument(plate(1)),version:9});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
- // a version 4, 5 or 6 file and its version 7 upgrade replay identically
- for(const doc of Object.values(legacyFixtures())){const v7=S.readCadDocument(doc);
-  assert.deepEqual(replay(asV4(v7)),replay(v7));assert.deepEqual(replay(asV5(v7)),replay(v7));assert.deepEqual(replay(asV6(v7)),replay(v7));}
+ // a version 4, 5, 6 or 7 file and its version 8 upgrade replay identically
+ for(const doc of Object.values(legacyFixtures())){const v8=S.readCadDocument(doc);
+  for(const older of [asV4,asV5,asV6,asV7])assert.deepEqual(replay(older(v8)),replay(v8),older.name);}
+ // until the worker builds them (track B), a shell, pattern or draft that the readers accept is
+ // refused at its command
+ const example=contractExample(),r=replay(example);
+ assert.deepEqual([r.ok,r.code,r.path],[false,'CAD_REPLAY','/commands/4']);
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{
