@@ -3,6 +3,7 @@
 import {cadDimensions,editCad} from './workspace-cad-document.mjs';
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {faceFrame} from './workspace-cad-plane.mjs';
+import {cadLabel} from './workspace-cad-history.mjs';
 
 /** Restrict side dragging to a rectangle with one fixed corner and two driving lengths.
  * Measure the plane and outward direction on the solved body, including reversed sketches. */
@@ -180,7 +181,8 @@ function offsetPull({document:doc,word,ops},ref,normal){
   const value=Number((initial+Math.round(delta*10)/10).toPrecision(14));
   if(value!==0&&(Math.abs(value)<1e-3||Math.abs(value)>1e3))throw new Error(word('An offset is 0.001 to 1000 mm.','오프셋은 0.001–1000 mm입니다.'));
   const next=ops.offsetFaceDrag(doc,ref,value/k);
-  return {label:word(`Offset ${ref} · ${value} mm`,`${ref} 오프셋 · ${value} mm`),preview:null,value:next===doc?null:next};
+  return {label:word(`Offset ${ref} · ${value} mm`,`${ref} 오프셋 · ${value} mm`),preview:null,value:next===doc?null:next,
+   history:value===0?cadLabel(`Remove the offset of ${ref}`,`${ref} 오프셋 지우기`):cadLabel(`Offset ${ref} by ${value} mm`,`${ref} ${value} mm 오프셋`)};
  }};
 }
 
