@@ -383,3 +383,37 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   700으로 만들고, 다른 사용자가 소유하거나 다른 사람이 쓸 수 있는 디렉터리는 쓰지 않습니다. 서버는 그 경로(절대
   경로)를 모든 작업기 요청에 환경 변수 `OPENPHYSICS_CAD_STEP_CACHE`로 주고, 캐시가 없으면 작업기 환경에서 그
   변수를 지웁니다. 그래서 작업기는 서버가 고르지 않은 디렉터리를 쓰지 않습니다.
+- **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+  같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 줍니다
+  (`tests/simcase/studio_cad_schema.cjs`). 버전 6 파일은 먼저 버전 6 문법으로 검사하고(`files` 키나 버전 7
+  명령은 `CAD_SCHEMA`), 올린 뒤 버전 7로 검사합니다.
+- **검사 순서.** 파일 항목의 키와 형식은 `next_id` 바로 다음에 검사하고, 이어서 작업면, 명령(새 명령의
+  필드: `item`은 양의 안전 정수, `occurrence`는 0 이상의 안전 정수 최대 64개, `edges`는 1–64개, `faces`는
+  1–128개), 버전 6 목록과 조건의 키와 형식을 봅니다. 다음은 식별자를 파일, 명령(모서리 항목의 ID는 그 명령
+  다음), 작업면, 재료, 조건 순서로 봅니다. 그다음 파일마다 차례로 제어 문자(`encoding`), `bytes`,
+  `sha256`(`hash`, `params.field`)을 보고 마지막에 합계(`/files`에서 `size`)를 봅니다. 그다음 명령을 버전 5
+  14절대로 검사합니다. 가져오기의 `file`(`CAD_ID_UNKNOWN`), 그리고 필렛, 모따기, 면 편집의 `body`(`new`
+  피처나 가져오기가 만들고 소비되지 않은 바디), 가리키는 면마다 그 피처 부분이 이 명령이나 뒤 명령을
+  가리키지 않는지(`/commands/<i>`에서 `CAD_FEATURE_ORDER`; 어느 명령도 정의하지 않는 이름은 작업기가
+  판단), 마지막으로 크기(`CAD_RANGE`)입니다.
+- **해시.** 두 읽기는 SHA-256을 직접 계산하며(`workspace-cad-sha256.mjs`와 `document.rs`의 `sha256_hex`),
+  Node의 값과 맞춰 시험했습니다. Studio는 마지막으로 검사한 텍스트 여덟 개의 다이제스트를 기억해, 파일
+  항목을 그대로 두는 연산은 다시 해시하지 않습니다. 브라우저에서 10 MB에 약 0.2초입니다. 제어 문자는
+  유니코드 일반 범주 Cc 가운데 TAB, LF, CR을 뺀 것입니다. Studio는 짝 없는 서로게이트도 `encoding`으로
+  거부하며, 작업기는 이를 받을 수 없습니다(JSON 읽기가 `CAD_SCHEMA`로 거부).
+- **편집(A 갈래).** `workspace-cad-features.mjs`의 `addImport(doc, {name, text, solids})`는 파일을
+  더하거나(같은 `sha256`과 `bytes`의 항목이 있으면 재사용) 고체마다 가져오기 하나를 `next_id`의 ID(파일, 그다음
+  고체마다 가져오기와 바디)로 한 연산에 더합니다. 피처 편집은 편집 전에는 가져오기가 가리켰고 편집 뒤에는
+  아무도 가리키지 않는 파일을 지웁니다. 편집 전에도 아무 가져오기가 가리키지 않던 파일은 둡니다.
+  `edgeEntry(doc, faces, id)`는 모서리 항목의 면을 그 피처 명령의 순서로, 같으면 문자열 순서(`<`)로 씁니다.
+  `addFeature`와 `editFeature`는 ID 없는 모서리 항목에 `next_id`의 ID(접두어 `e`)를 줍니다.
+  `featureDependents`는 모서리와 면 편집이 가리키는 면을 셉니다. 가져오기는 `workspace-cad-physics.mjs`에서도
+  바디를 만드는 명령입니다(바디 항목, 실행 재료). 단위 변경은 `radius`와 `distance`의 크기를 바꾸고
+  오프셋의 부호는 지킵니다.
+- **실행 취소 기록.** `Model3dHistory`는 `workspace-model3d-history.mjs`에 있습니다(`workspace-model3d.mjs`가
+  다시 내보냄). 항목마다 파일 텍스트를 그 `sha256`과 길이를 가리키는 표시로 바꿔 저장하고, 어느 항목이
+  가리키는 동안 텍스트를 한 벌만 두며, 항목의 전체 JSON 텍스트를 바이트 그대로 돌려줍니다(`items`, `text`,
+  `undo`, `redo`).
+- **작업기.** 작업기는 버전 7 명령을 읽습니다. 가져오기, 필렛, 모따기, 면 편집 단계는 B 갈래의 것이며,
+  그것이 들어오기 전까지 그런 명령을 `/commands/<i>`에서 `CAD_REPLAY`로 거부합니다. `--upgrade`는 `files`를
+  `next_id` 뒤에, 모서리 항목의 키를 `id`, `faces` 순서로 씁니다.
