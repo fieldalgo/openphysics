@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v7.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 6](cad_document_v6.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 6](cad_document_v6.md) · [버전 8](cad_document_v8.md)
 
 **상태: 계획된 계약.** 이 문서는 Studio CAD 5단계의 첫 부분(5a), 곧 STEP 읽기·쓰기와 가져오거나 만든
 모든 바디의 첫 편집의 계약입니다. Studio와 CAD 작업기는 아직 버전 7을 읽거나 쓰지 않습니다. 12절의

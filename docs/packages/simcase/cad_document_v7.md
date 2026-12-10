@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v7.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 6](cad_document_v6.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 6](cad_document_v6.md) · [Version 8](cad_document_v8.md)
 
 **Status: planned contract.** This page is the contract for the first part of the fifth stage of
 Studio CAD (5a): reading and writing STEP, and the first edits of any body, imported or built. Studio
