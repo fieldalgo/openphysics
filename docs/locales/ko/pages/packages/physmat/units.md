@@ -354,6 +354,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `speed_of_sound` | m/s | `m/s` |
 | `outward_normal_velocity` (complex) | m/s | `mm/s m/s` |
 | `specific_acoustic_impedance` (complex) | Pa s/m | `Pa s/m` |
+| `pml_absorption_rate`(s = 1 + iσ/ω의 σ_max) | 1/s | `1/s` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 

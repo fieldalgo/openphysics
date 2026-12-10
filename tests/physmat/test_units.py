@@ -1326,6 +1326,10 @@ VIEW_FACTOR_MENUS = {"gap": L_MENU, "separation": L_MENU, "offset": L_MENU, "arc
 VIEW_FACTOR_OUTPUT_ONLY = {"view_factor": "1"}
 
 
+# The registry addition of the acoustics3d box PML: its peak absorption rate sigma_max.
+ACOUSTICS_PML_MENUS = {"pml_absorption_rate": ("1/s",)}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
@@ -1334,13 +1338,14 @@ def test_r11_every_menu_equals_the_design_table():
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
               PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY, FRACTURE_MENUS,
-              FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY)
+              FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY,
+              ACOUSTICS_PML_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
-                       **FRACTURE_MENUS, **VIEW_FACTOR_MENUS}.items():
+                       **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1651,7 +1656,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # opening_stress_intensity_factor, sliding_stress_intensity_factor and energy_release_rate: 349 and 491 until then.
     # refsol.view_factors_2d adds gap, separation, offset, arc_angle, included_angle and view_factor (output only):
     # 355 and 497 until then.
-    assert len(units._ENTRIES) == 361 and len(names) == 503
+    # The acoustics3d box PML adds pml_absorption_rate: 361 and 503 until then.
+    assert units.q("2 1/s", "pml_absorption_rate") == 2.0
+    assert len(units._ENTRIES) == 362 and len(names) == 504
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
