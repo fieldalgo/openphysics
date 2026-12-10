@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v6.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 5](cad_document_v5.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 5](cad_document_v5.md) · [버전 7](cad_document_v7.md)
 
 **상태: 계획된 계약.** 이 문서는 Studio CAD 4단계, 곧 버전 5가 만들 수 있는 모든 모델의 메시와
 정상 열해석의 계약입니다. Studio와 CAD 작업기는 아직 버전 6을 읽거나 쓰지 않습니다. 12절의 갈래가

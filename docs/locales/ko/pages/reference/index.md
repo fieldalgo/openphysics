@@ -82,6 +82,7 @@
 - [CAD 문서 버전 4 계약](../packages/simcase/cad_document_v4.md)
 - [CAD 문서 버전 5 계약](../packages/simcase/cad_document_v5.md)
 - [CAD 문서 버전 6 계약(계획)](../packages/simcase/cad_document_v6.md)
+- [CAD 문서 버전 7 계약(계획)](../packages/simcase/cad_document_v7.md)
 
 ## SIPI 계약
 
