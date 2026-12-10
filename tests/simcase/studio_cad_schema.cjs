@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD document version 6 (docs/packages/simcase/cad_document_v6.md, extending versions 4 and 5):
-// reading, upgrading versions 1-5, refusal codes with JSON pointers, and the same answers from the
+// CAD documents of versions 6-8 (docs/packages/simcase/cad_document_v6.md to cad_document_v8.md):
+// reading, upgrading versions 1-7, refusal codes with JSON pointers, and the same answers from the
 // native worker.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
@@ -41,19 +41,24 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
-/** A version 6 document from a version 7 one without files: the list is dropped. */
+/** A version 7 document from a version 8 one without shells, patterns or drafts: only the version. */
+function asV7(doc){
+ assert.ok(!doc.commands.some(c=>['shell','pattern','draft'].includes(c.op)),'asV7 takes version 7 commands only');
+ return {...structuredClone(doc),version:7};
+}
+/** A version 6 document from a version 7 or 8 one without files: the list is dropped. */
 function asV6(doc){
- const {files,...out}=structuredClone(doc);
+ const {files,...out}=doc.version===8?asV7(doc):structuredClone(doc);
  assert.ok(!files.length,'asV6 drops an empty list only');
  return {...out,version:6};
 }
-/** A version 5 document from a version 6 or 7 one without physics: the three lists are dropped. */
+/** A version 5 document from a version 6, 7 or 8 one without physics: the three lists are dropped. */
 function asV5(doc){
- const {materials,bodies,interfaces,...out}=doc.version===7?asV6(doc):structuredClone(doc);
+ const {materials,bodies,interfaces,...out}=doc.version>=7?asV6(doc):structuredClone(doc);
  assert.ok(!materials.length&&!bodies.length&&!interfaces.length,'asV5 drops empty lists only');
  return {...out,version:5};
 }
-/** A version 4 document from a version 5, 6 or 7 one: the keys that versions 5-7 add are dropped. */
+/** A version 4 document from a version 5-8 one: the keys that versions 5-8 add are dropped. */
 function asV4(doc){
  const out=doc.version>=6?asV5(doc):structuredClone(doc);out.version=4;
  for(const c of out.commands){
@@ -70,7 +75,7 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
  assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions']);
- assert.equal(v1.version,7);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.equal(v1.version,8);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
  assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
@@ -103,14 +108,16 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
 const v6Of=({conditions,...rest})=>({...rest,version:6,materials:[],bodies:[],interfaces:[],conditions});
 /** The version 7 form of a version 6 document (version 7 section 11), in the writer's key order. */
 const v7Of=({format,version,name,unit,next_id,...rest})=>({format,version:7,name,unit,next_id,files:[],...rest});
+/** The version 8 form of a version 7 document (version 8 section 9): only the version. */
+const v8Of=doc=>({...doc,version:8});
 
-test('a version 4 file is upgraded to version 5, then 6, then 7, exactly as the contracts say',()=>{
+test('a version 4 file is upgraded to version 5, then 6, then 7, then 8, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v4=asV4(v6),again=S.readCadDocument(v4);
   // version 5: arcs and circles [] on each sketch, operation new and flip false on each extrusion;
-  // version 6: the three lists [] after commands; version 7: files [] after next_id; in the
-  // writer's key order; IDs, next_id, workplanes, references and conditions unchanged
-  assert.equal(JSON.stringify(again),JSON.stringify(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)}))));
+  // version 6: the three lists [] after commands; version 7: files [] after next_id; version 8: the
+  // version only; in the writer's key order; IDs, next_id, workplanes, references and conditions unchanged
+  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)})))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v6));
   assert.equal(v4.version,4,'the input is left unchanged');
@@ -119,10 +126,10 @@ test('a version 4 file is upgraded to version 5, then 6, then 7, exactly as the 
  assert.deepEqual(S.readCadDocument(planes).workplanes,planes.workplanes);
 });
 
-test('a version 5 file is upgraded to version 6, then 7, exactly as the contracts say',()=>{
+test('a version 5 file is upgraded to version 6, then 7, then 8, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v5=asV5(v6),again=S.readCadDocument(v5);
-  assert.equal(JSON.stringify(again),JSON.stringify(v7Of(v6Of(v5))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7Of(v6Of(v5)))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v5)),JSON.stringify(v6));
   assert.equal(v5.version,5,'the input is left unchanged');
@@ -136,12 +143,12 @@ test('a version 5 file is upgraded to version 6, then 7, exactly as the contract
   e=>e.code==='CAD_SCHEMA'&&e.path==='/conditions/0/size','version 5 knows fixed temperatures only');
 });
 
-test('a version 6 file is upgraded to version 7 exactly as the contract says',()=>{
+test('a version 6 file is upgraded to version 7, then 8, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
-  const v7=S.readCadDocument(doc),v6=asV6(v7),again=S.readCadDocument(v6);
-  assert.equal(JSON.stringify(again),JSON.stringify(v7Of(v6)));
-  assert.equal(JSON.stringify(again),JSON.stringify(v7));
-  assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v7));
+  const v8=S.readCadDocument(doc),v6=asV6(v8),again=S.readCadDocument(v6);
+  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7Of(v6))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v8));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v8));
   assert.ok(!('files' in v6),'the input is left unchanged');
  }
  // a version 6 file is checked against the version 6 grammar first: a key or command that version 7 adds is refused
@@ -151,29 +158,49 @@ test('a version 6 file is upgraded to version 7 exactly as the contract says',()
   e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op');
 });
 
-test('saving writes version 7 and reopening keeps the document byte for byte',()=>{
+test('a version 7 file is upgraded to version 8 exactly as the contract says',()=>{
+ for(const doc of Object.values(legacyFixtures())){
+  const v8=S.readCadDocument(doc),v7=asV7(v8),again=S.readCadDocument(v7);
+  // version 8: only the version changes, in the writer's key order
+  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7)));
+  assert.equal(JSON.stringify(again),JSON.stringify(v8));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v7)),JSON.stringify(v8));
+  assert.equal(v7.version,7,'the input is left unchanged');
+ }
+ // files are kept as they are, text included
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n',withFile={...asV7(S.readCadDocument(plate(1))),
+  files:[{id:'file9',name:'part.step',...stepDigest(text),text}]};
+ assert.equal(JSON.stringify(S.readCadDocument(withFile)),JSON.stringify(v8Of(withFile)));
+ // a version 7 file is checked against the version 7 grammar first: a command that version 8 adds is refused
+ const v7=asV7(S.readCadDocument(legacyFixtures().v2));
+ for(const command of [{op:'shell',id:'shell9',body:'body1',thickness:1,open:[prefix+'end']},
+  {op:'draft',id:'draft9',body:'body1',angle:2,neutral:'XY',flip:false,faces:[side('top')]},
+  {op:'pattern',id:'pattern9',body:'body1',features:['extrude1'],kind:'mirror',plane:'YZ'}])
+  assert.throws(()=>S.readCadDocument({...v7,commands:[...v7.commands,command]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op',command.op);
+});
+
+test('saving writes version 8 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,7);
+  assert.equal(JSON.parse(text).document.version,8);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
-  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 7 file is the identity');
+  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 8 file is the identity');
  }
- // a session holding a version 1-3 document opens as version 7
+ // a session holding a version 1-3 document opens as version 8
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,7);
+ assert.equal(M.readModel3dSession(old).document.version,8);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
- assert.throws(()=>M.writeModel3dSession(asV4(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 7 only');
- assert.throws(()=>M.writeModel3dSession(asV5(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 7 only');
- assert.throws(()=>M.writeModel3dSession(asV6(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 7 only');
+ for(const older of [asV4,asV5,asV6,asV7])
+  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 8 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:8,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 8/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:9,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 9/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
@@ -369,6 +396,79 @@ function refusals(){
  add('offset of a face twice',d=>faceEdit(d,{faces:[face('end'),face('end')]}),'CAD_SCHEMA','/commands/2/faces');
  add('delete of an empty reference',d=>{d.commands.push({op:'delete_faces',id:'delete12',body:'body1',faces:['']});},'CAD_SCHEMA','/commands/2/faces/0');
  add('delete with a distance',d=>{d.commands.push({op:'delete_faces',id:'delete12',body:'body1',faces:[face('end')],distance:1});},'CAD_SCHEMA','/commands/2/distance');
+ // version 8 (sections 3 and 4): patterns, shells and drafts; the pattern of a hole sits at index 4
+ const pattern=(d,extra={})=>{hole(d);d.commands.push({op:'pattern',id:'pattern11',body:'body1',features:['hole10'],kind:'linear',
+  direction:{plane:'XY',axis:'x',flip:false},spacing:3,count:3,...extra});};
+ const circular=(d,extra={})=>pattern(d,{kind:'circular',direction:undefined,spacing:undefined,axis:{plane:'XY',axis:'normal',flip:false},angle:360,count:4,...extra});
+ const mirror=(d,extra={})=>pattern(d,{kind:'mirror',direction:undefined,spacing:undefined,count:undefined,plane:'YZ',...extra});
+ const clean=d=>{const c=d.commands.at(-1);for(const k of Object.keys(c))if(c[k]===undefined)delete c[k];};
+ const pat=(f=pattern)=>(d,extra)=>{f(d,extra);clean(d);};
+ const shell=(d,extra={})=>{d.commands.push({op:'shell',id:'shell12',body:'body1',thickness:1,open:[face('end')],...extra});};
+ const draft=(d,extra={})=>{d.commands.push({op:'draft',id:'draft12',body:'body1',angle:2,neutral:'XY',flip:false,faces:[side('top')],...extra});};
+ const later=d=>{d.commands.push({op:'extrude',id:'extrude14',sketch:'sketch15',body:'body1',operation:'join',depth:1,flip:false});};
+ const onLater=d=>{d.workplanes.push({id:'wp9',on_face:'body1/extrude14/sketch15/end',offset:0});};
+ add('pattern of an unknown kind',d=>pat()(d,{kind:'grid'}),'CAD_SCHEMA','/commands/4/kind');
+ add('mirror with a count',d=>pat(mirror)(d,{count:2}),'CAD_SCHEMA','/commands/4/count');
+ add('linear pattern without spacing',d=>pat()(d,{spacing:undefined}),'CAD_SCHEMA','/commands/4/spacing');
+ add('circular pattern with a direction',d=>pat(circular)(d,{direction:{plane:'XY',axis:'x',flip:false}}),'CAD_SCHEMA','/commands/4/direction');
+ add('pattern of no feature',d=>pat()(d,{features:[]}),'CAD_SCHEMA','/commands/4/features');
+ add('pattern naming a feature twice',d=>pat()(d,{features:['hole10','hole10']}),'CAD_SCHEMA','/commands/4/features');
+ add('pattern feature that is no text',d=>pat()(d,{features:[7]}),'CAD_SCHEMA','/commands/4/features/0');
+ add('pattern of 65 features',d=>pat()(d,{features:Array.from({length:65},(_,k)=>'f'+k)}),'CAD_SCHEMA','/commands/4/features');
+ add('direction with both key sets',d=>pat()(d,{direction:{face:face('end'),plane:'XY',axis:'x',flip:false}}),'CAD_SCHEMA','/commands/4/direction/plane');
+ add('direction without flip',d=>pat()(d,{direction:{plane:'XY',axis:'x'}}),'CAD_SCHEMA','/commands/4/direction/flip');
+ add('direction along z',d=>pat()(d,{direction:{plane:'XY',axis:'z',flip:false}}),'CAD_SCHEMA','/commands/4/direction/axis');
+ add('direction flip as text',d=>pat()(d,{direction:{face:face('end'),flip:'yes'}}),'CAD_SCHEMA','/commands/4/direction/flip');
+ add('direction that is a plane name',d=>pat()(d,{direction:'XY'}),'CAD_SCHEMA','/commands/4/direction');
+ add('axis face that is no text',d=>pat(circular)(d,{axis:{face:7,flip:false}}),'CAD_SCHEMA','/commands/4/axis/face');
+ add('mirror plane as an object',d=>pat(mirror)(d,{plane:{plane:'YZ'}}),'CAD_SCHEMA','/commands/4/plane');
+ add('count of one',d=>pat()(d,{count:1}),'CAD_RANGE','/commands/4/count');
+ add('count of 65',d=>pat()(d,{count:65}),'CAD_RANGE','/commands/4/count');
+ add('count that is not whole',d=>pat()(d,{count:2.5}),'CAD_RANGE','/commands/4/count');
+ add('count as text',d=>pat()(d,{count:'3'}),'CAD_SCHEMA','/commands/4/count');
+ add('spacing below bounds',d=>pat()(d,{spacing:0.0009}),'CAD_RANGE','/commands/4/spacing');
+ add('spacing beyond bounds after conversion',d=>{d.unit='m';pat()(d,{spacing:2});},'CAD_RANGE','/commands/4/spacing');
+ add('circular angle below one degree',d=>pat(circular)(d,{angle:0.5}),'CAD_RANGE','/commands/4/angle');
+ add('circular angle beyond a turn',d=>pat(circular)(d,{angle:361}),'CAD_RANGE','/commands/4/angle');
+ add('direction on an unknown workplane',d=>pat()(d,{direction:{plane:'wp9',axis:'x',flip:false}}),'CAD_ID_UNKNOWN','/commands/4/direction/plane');
+ add('axis on an unknown workplane',d=>pat(circular)(d,{axis:{plane:'wp9',axis:'normal',flip:false}}),'CAD_ID_UNKNOWN','/commands/4/axis/plane');
+ add('mirror in an unknown plane',d=>pat(mirror)(d,{plane:'wp9'}),'CAD_ID_UNKNOWN','/commands/4/plane');
+ add('mirror in a workplane on a later face',d=>{onLater(d);pat(mirror)(d,{plane:'wp9'});later(d);},'CAD_FEATURE_ORDER','/commands/4');
+ add('direction along a later face',d=>{pat()(d,{direction:{face:'body1/extrude14/sketch15/end',flip:false}});later(d);},'CAD_FEATURE_ORDER','/commands/4');
+ add('pattern of an unknown feature',d=>pat()(d,{features:['hole9']}),'CAD_ID_UNKNOWN','/commands/4/features/0');
+ add('pattern of a later feature',d=>{d.commands.push({op:'pattern',id:'pattern11',body:'body1',features:['hole10'],kind:'mirror',plane:'YZ'});hole(d);},
+  'CAD_FEATURE_ORDER','/commands/2');
+ add('pattern of a sketch',d=>pat()(d,{features:['sketch8']}),'CAD_PATTERN','/commands/4',{reason:'feature',feature:'sketch8',cause:'kind'});
+ add('pattern of a new extrusion',d=>pat()(d,{features:['hole10','extrude1']}),'CAD_PATTERN','/commands/4',{reason:'feature',feature:'extrude1',cause:'new'});
+ // a hole on body1 whose sketch is sketch16, beside the second body's sketch8
+ const hole16=d=>{hole(d);d.commands.at(-2).id='sketch16';d.commands.at(-1).sketch='sketch16';};
+ add('pattern of a feature of another body',d=>{second(d);hole16(d);
+  d.commands.push({op:'pattern',id:'pattern11',body:'body10',features:['hole10'],kind:'mirror',plane:'YZ'});},
+  'CAD_PATTERN','/commands/6',{reason:'feature',feature:'hole10',cause:'body'});
+ add('pattern of a consumed body',d=>{union(d);hole16(d);d.commands.push({op:'pattern',id:'pattern11',body:'body10',features:['hole10'],kind:'mirror',plane:'YZ'});},
+  'CAD_FEATURE_ORDER','/commands/7',{body:'body10',consumed_by:'boolean11'});
+ add('patterns past 256 applications',d=>{pat()(d,{count:64});
+  for(let k=12;k<16;k++)d.commands.push({...d.commands[4],id:'pattern'+k});},
+  'CAD_PATTERN','/commands/8',{reason:'limit',applications:315,limit:256});
+ add('pattern id used by a sketch',d=>pat()(d,{id:'sketch1'}),'CAD_ID_DUPLICATE','/commands/4/id');
+ add('shell thickness of zero',d=>shell(d,{thickness:0}),'CAD_RANGE','/commands/2/thickness');
+ add('shell thickness beyond bounds',d=>shell(d,{thickness:1000.5}),'CAD_RANGE','/commands/2/thickness');
+ add('shell thickness as text',d=>shell(d,{thickness:'1'}),'CAD_SCHEMA','/commands/2/thickness');
+ add('closed shell',d=>shell(d,{open:[]}),'CAD_SCHEMA','/commands/2/open');
+ add('shell opening a face twice',d=>shell(d,{open:[face('end'),face('end')]}),'CAD_SCHEMA','/commands/2/open');
+ add('shell of 129 open faces',d=>shell(d,{open:Array.from({length:129},(_,k)=>side('s'+k))}),'CAD_SCHEMA','/commands/2/open');
+ add('shell open face of no text',d=>shell(d,{open:[null]}),'CAD_SCHEMA','/commands/2/open/0');
+ add('shell with a flip',d=>shell(d,{flip:false}),'CAD_SCHEMA','/commands/2/flip');
+ add('shell of an unknown body',d=>shell(d,{body:'body9'}),'CAD_ID_UNKNOWN','/commands/2/body');
+ add('shell opening a later face',d=>{shell(d,{open:['body1/extrude14/sketch15/end']});later(d);},'CAD_FEATURE_ORDER','/commands/2');
+ add('draft angle below bounds',d=>draft(d,{angle:0.05}),'CAD_RANGE','/commands/2/angle');
+ add('draft angle beyond bounds',d=>draft(d,{angle:45.5}),'CAD_RANGE','/commands/2/angle');
+ add('draft flip as text',d=>draft(d,{flip:'no'}),'CAD_SCHEMA','/commands/2/flip');
+ add('draft of no face',d=>draft(d,{faces:[]}),'CAD_SCHEMA','/commands/2/faces');
+ add('draft neutral as a direction',d=>draft(d,{neutral:{plane:'XY',axis:'normal',flip:false}}),'CAD_SCHEMA','/commands/2/neutral');
+ add('draft on an unknown neutral plane',d=>draft(d,{neutral:'wp9'}),'CAD_ID_UNKNOWN','/commands/2/neutral');
+ add('draft on a workplane of a later face',d=>{onLater(d);draft(d,{neutral:'wp9'});later(d);},'CAD_FEATURE_ORDER','/commands/2');
+ add('draft of a later face',d=>{draft(d,{faces:['body1/extrude14/sketch15/end']});later(d);},'CAD_FEATURE_ORDER','/commands/2');
  // version 4 files keep the version 4 grammar and its pointers
  add4('a version 5 key',d=>{d.commands[1].operation='new';},'CAD_SCHEMA','/commands/1/operation');
  add4('arcs',d=>{d.commands[0].arcs=[];},'CAD_SCHEMA','/commands/0/arcs');
@@ -400,6 +500,51 @@ test('document errors carry a stable code and a JSON pointer',()=>{
  assert.throws(()=>S.readCadDocument({...plate(1),commands:[...plate(1).commands,{op:'set_dimension',target:'depth',value:3}]}),
   e=>e.code==='CAD_ID_UNKNOWN'&&e.path==='/commands/2/target');
  assert.throws(()=>S.readCadDocument({...plate(1),unit:'cm'}),e=>e.code==='CAD_UNIT','cm and in are version 4 units');
+});
+
+/** The example of cad_document_v8.md section 1, as the page writes it. */
+function contractExample(){
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../docs/packages/simcase/cad_document_v8.md'),'utf8');
+ return JSON.parse(/```json\n([\s\S]*?)\n```/.exec(page)[1]);
+}
+
+test('version 8 shells, patterns and drafts that the contract allows are kept as written',()=>{
+ // the page's own example: every key in the writer's order, read and saved byte for byte
+ const example=contractExample(),text=JSON.stringify(example);
+ assert.equal(example.version,8);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
+ assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(example))).document),text);
+ for(const c of example.commands.filter(c=>['shell','pattern','draft'].includes(c.op)))
+  assert.deepEqual(Object.keys(c),c.op==='pattern'?[...S.CAD_PATTERN_KEYS[c.kind]]:{shell:['op','id','body','thickness','open'],draft:['op','id','body','angle','neutral','flip','faces']}[c.op]);
+ // the IDs of the new commands are in the one namespace and raise next_id
+ assert.deepEqual(S.allocateIds({...example,next_id:9},['x']).ids,['x9']);
+ assert.throws(()=>S.readCadDocument({...example,materials:[{id:'pattern11',name:'Steel',thermal_conductivity:45}],bodies:[]}),
+  e=>e.code==='CAD_ID_DUPLICATE'&&e.path==='/materials/0/id');
+ // every kind and both direction forms; a face of an earlier feature, of a copy or a workplane on a face
+ const base=S.readCadDocument(legacyFixtures().v2);
+ base.workplanes=[{id:'wp20',on_face:prefix+'end',offset:0}];
+ base.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'p9',xy:[5,5]}],lines:[],arcs:[],circles:[],constraints:[]},
+  {op:'hole',id:'hole10',sketch:'sketch8',body:'body1',diameter:2,depth:'through'});
+ const kinds=[
+  {op:'pattern',id:'pattern11',body:'body1',features:['hole10'],kind:'linear',direction:{face:prefix+'end',flip:true},spacing:3,count:3},
+  {op:'pattern',id:'pattern12',body:'body1',features:['hole10'],kind:'circular',axis:{plane:'wp20',axis:'normal',flip:false},angle:90,count:2},
+  {op:'pattern',id:'pattern13',body:'body1',features:['hole10'],kind:'mirror',plane:'wp20'},
+  {op:'draft',id:'draft14',body:'body1',angle:45,neutral:'wp20',flip:true,faces:[side('top'),'body1/pattern11/2/hole10/sketch8/wall/p9']},
+  {op:'shell',id:'shell15',body:'body1',thickness:1000,open:[prefix+'end','body1/shell15x/inner/extrude1/sketch1/end']}];
+ const all={...base,commands:[...base.commands,...kinds],next_id:16},again=JSON.stringify(all);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(again))),again);
+ // a face of a feature that is no command (a copy's or an inner wall's tail) is left to the worker
+ // exactly 256 applications are allowed; a mirror makes one per feature
+ const limit={...base,commands:[...base.commands],next_id:30};
+ for(let k=0;k<4;k++)limit.commands.push({op:'pattern',id:'pattern'+(11+k),body:'body1',features:['hole10'],kind:'linear',
+  direction:{plane:'XY',axis:'x',flip:false},spacing:1,count:64});
+ limit.commands.push({op:'pattern',id:'pattern15',body:'body1',features:['hole10'],kind:'linear',direction:{plane:'XY',axis:'y',flip:false},spacing:1,count:4});
+ limit.commands.push({op:'pattern',id:'pattern16',body:'body1',features:['hole10'],kind:'mirror',plane:'YZ'});
+ assert.ok(S.readCadDocument(limit),'4 × 63 + 3 + 1 = 256 applications');
+ limit.commands[8].count=5;
+ assert.throws(()=>S.readCadDocument(limit),e=>{
+  assert.deepEqual([e.code,e.path,e.params],['CAD_PATTERN','/commands/9',{reason:'limit',applications:257,limit:256}]);return true;});
+ assert.equal(S.CAD_PATTERN_LIMIT,256);
 });
 
 /** A version 6 document with two bodies and every list in use (version 6 sections 1 and 4-6). The
