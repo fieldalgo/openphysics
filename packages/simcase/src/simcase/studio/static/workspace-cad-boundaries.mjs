@@ -6,26 +6,42 @@ import {resolveConditionItem} from './workspace-cad-physics.mjs';
 import {conditionCategory} from './workspace-cad-schema.mjs';
 
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
+/** The command op an ID prefix stands for, where no document is at hand. */
+const PREFIX_OPS=[['extrude','extrude'],['revolve','revolve'],['hole','hole'],['import','import'],['fillet','fillet'],
+ ['chamfer','chamfer'],['pattern','pattern'],['shell','shell']];
+const prefixOp=id=>PREFIX_OPS.find(([prefix])=>new RegExp('^'+prefix+'\\d+$').test(id))?.[1]??null;
 /**
- * A face reference in words (version 5 section 7, version 7 section 5), by the feature that made it:
- * an imported face by its STEP entity number, a round or bevel by its edge entry, a cap or side by its
- * feature, a hole's wall and floor. `offset_faces` and `delete_faces` make no faces; a face they keep
- * keeps its reference and so its words. A reference of no known form is shown as it is.
+ * A face reference in words (version 5 section 7, version 7 section 5, version 8 section 5), by the
+ * op of the command its second part names (version 8 section 5: never by the shape of an ID; the ID's
+ * prefix is used only for an ID that `doc` does not hold, or without a document): an imported face by its STEP entity number, a round
+ * or bevel by its edge entry, a cap or side by its feature, a hole's wall and floor; a pattern copy as
+ * its original with the copy's number, a shell's inner wall as the outer face it lies under.
+ * `offset_faces`, `delete_faces` and drafts make no faces; a face they keep keeps its reference and so
+ * its words. A reference of no known form is shown as it is.
  */
-export function cadFaceLabel(ref,word){
- const parts=String(ref).split('/'),feature=parts[1]??'',kind=parts.length===4?parts[2]:parts[3];
- const of=prefix=>new RegExp('^'+prefix+'\\d+$').test(feature);
- if(parts.length===4&&kind==='face'&&of('import'))return word('Face','면')+' '+parts[3];
- if(parts.length===4&&kind==='round'&&of('fillet'))return word('Round','라운드')+' '+parts[3];
- if(parts.length===4&&kind==='bevel'&&of('chamfer'))return word('Bevel','모따기')+' '+parts[3];
- if(parts.length===5&&parts[3]==='side'&&(of('extrude')||of('revolve')))return word('Side','옆면')+' · '+parts[4];
- if(parts.length===5&&parts[3]==='wall'&&of('hole'))return word('Hole wall','구멍 벽면')+' · '+parts[4];
- if(parts.length===5&&parts[3]==='floor'&&of('hole'))return word('Hole floor','구멍 바닥면')+' · '+parts[4];
+export function cadFaceLabel(ref,word,doc=null){
+ const parts=String(ref).split('/'),feature=parts[1]??'';
+ const op=doc?.commands?.find?.(c=>c.id===feature)?.op??prefixOp(feature);
+ const tail=n=>[parts[0],...parts.slice(n)].join('/');
+ if(op==='pattern'&&parts.length>=6&&/^[1-9]\d*$/.test(parts[2])){
+  const original=tail(3),words=cadFaceLabel(original,word,doc);
+  return words===original?String(ref):words+' · '+word('copy','사본')+' '+parts[2];
+ }
+ if(op==='shell'&&parts.length>=5&&parts[2]==='inner'){
+  const outer=tail(3),words=cadFaceLabel(outer,word,doc);
+  return words===outer?String(ref):word('Inner wall','안쪽 벽')+' · '+words;
+ }
+ if(parts.length===4&&parts[2]==='face'&&op==='import')return word('Face','면')+' '+parts[3];
+ if(parts.length===4&&parts[2]==='round'&&op==='fillet')return word('Round','라운드')+' '+parts[3];
+ if(parts.length===4&&parts[2]==='bevel'&&op==='chamfer')return word('Bevel','모따기')+' '+parts[3];
+ if(parts.length===5&&parts[3]==='side'&&(op==='extrude'||op==='revolve'))return word('Side','옆면')+' · '+parts[4];
+ if(parts.length===5&&parts[3]==='wall'&&op==='hole')return word('Hole wall','구멍 벽면')+' · '+parts[4];
+ if(parts.length===5&&parts[3]==='floor'&&op==='hole')return word('Hole floor','구멍 바닥면')+' · '+parts[4];
  const end=parts.length===4?parts[3]:null;
- if(of('extrude')&&end==='start')return word('Extrusion start','돌출 시작면');
- if(of('extrude')&&end==='end')return word('Extrusion end','돌출 끝면');
- if(of('revolve')&&end==='start')return word('Revolution start','회전 시작면');
- if(of('revolve')&&end==='end')return word('Revolution end','회전 끝면');
+ if(op==='extrude'&&end==='start')return word('Extrusion start','돌출 시작면');
+ if(op==='extrude'&&end==='end')return word('Extrusion end','돌출 끝면');
+ if(op==='revolve'&&end==='start')return word('Revolution start','회전 시작면');
+ if(op==='revolve'&&end==='end')return word('Revolution end','회전 끝면');
  return String(ref);
 }
 
@@ -87,7 +103,7 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   if(!choices.has(f.reference))choices.set(f.reference,[]);
   choices.get(f.reference).push(f);
  }
- const label=ref=>cadFaceLabel(ref,word);
+ const label=ref=>cadFaceLabel(ref,word,doc);
  let note='';
  const refusal=e=>e?.name==='CadRefusal'||e?.name==='CadDocumentError';
  const thermalOf=ref=>doc.conditions.find(c=>conditionCategory(c.kind)==='thermal'&&c.faces.includes(ref))??null;
