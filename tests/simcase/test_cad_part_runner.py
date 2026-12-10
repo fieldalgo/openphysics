@@ -22,7 +22,7 @@ to references before a step runs, as a user picks faces; it must select exactly 
 
 Mesh checks: each body's mesh volume against the measures (or each solid's stored OCCT volume) within
 1e-6 V + s A_curved (s the largest deviation_mm of the body's tags in the PLC, A_curved the curved area
-of the body: the stage 4 body bound), or at the planar tolerance for a body with no curved face; for a
+of the body: the stage 4 body bound), or at the planar tolerance for a body with no curved face; and
 every face's mesh area within 1e-6 A + s * its chord factor where the measures give one (s the face's
 own deviation_mm for a curved face, the body's largest for a planar one: the stage 4 face bound), and
 at the planar tolerance otherwise (sampled planar faces too: a lattice in a plane keeps its area).
@@ -354,7 +354,8 @@ def check_mesh(run, step):
     """Each body's mesh volume within 1e-6 V + s A_curved (s the largest deviation_mm of the body's tags,
     A_curved the area of its curved faces in the replay's face table, which the case's check steps hold to
     the measures), against the measures or the stored OCCT volume of each solid; every face's (and group's)
-    mesh area by its chord factor or at the planar tolerance; the sampled faces named by the step; the inscribed signs the measures write; and K2's floor."""
+    mesh area by its chord factor or at the planar tolerance; the sampled faces named by the step; the
+    inscribed signs the measures write; and K2's floor."""
     h = step["h_mm"]
     expect = step["expect"]
     reply = run.mesh(h)
@@ -407,7 +408,7 @@ def check_mesh(run, step):
             listed["unreferenced"] = expr(m["unreferenced_area_mm2"])
             if "chord_unreferenced_per_sag_mm" in m:
                 factors["unreferenced"] = expr(m["chord_unreferenced_per_sag_mm"])
-                sag["unreferenced"] = max(sag[t] for t in rest)
+                sag["unreferenced"] = max((sag[t] for t in rest if t in sag), default=largest[body])
                 surface["unreferenced"] = "curved"
         worst, at = 0.0, None
         for label, exact in listed.items():
