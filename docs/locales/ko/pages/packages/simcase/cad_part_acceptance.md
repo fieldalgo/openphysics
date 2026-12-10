@@ -18,7 +18,11 @@
 그에 맞추면서 개정이 더한 내용의 사례도 넣었습니다. 기대값은 나중에 약화하지 않습니다.
 
 모음은 [`tests/simcase/cad_part_cases.json`](../../../../../../tests/simcase/cad_part_cases.json)입니다. 사례는
-64개이고, 5단계 트랙이 실행기에 연결할 때까지 모두 **등록** 상태입니다.
+64개이고, 실행기에 연결할 때까지 모두 **등록** 상태입니다. 실행기는
+[`test_cad_part_runner.py`](../../../../../../tests/simcase/test_cad_part_runner.py)(pytest, 사례마다
+`test_case[<ID>]` 하나)이고, 5a를 구현하는 트랙과 떨어진 수용 트랙이 썼습니다: Studio의 경로, Node의 문서 코드,
+작업기를 거쳐 돌리고, 기대값은 모음, 그 오라클, 저장한 OCCT 값에서만 읽습니다. 사례에 대한 발견이 열려 있는
+동안 그 사례는 등록 상태로 남습니다.
 [`test_cad_part_corpus.py`](../../../../../../tests/simcase/test_cad_part_corpus.py)(pytest)는 모음 자체를 검사합니다:
 측정 식마다 [`cad_part_oracle.py`](../../../../../../tests/simcase/cad_part_oracle.py)의 닫힌 형식과(구멍 필렛은 직접
 구적과도), 열 값마다 그 식과, STEP 파일을 기록한 SHA-256과, 손으로 만든 파일을 그 생성기와, 식별자와 모서리

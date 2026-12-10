@@ -22,7 +22,11 @@ aligned with it the same day in a commit of its own, which also added the cases 
 added. Expected values are not weakened later.
 
 The corpus is [`tests/simcase/cad_part_cases.json`](../../../tests/simcase/cad_part_cases.json). It
-has 64 cases, all **registered** until a stage 5 track wires them to a runner.
+has 64 cases, all **registered** until they are wired to a runner. The runner is
+[`test_cad_part_runner.py`](../../../tests/simcase/test_cad_part_runner.py) (pytest, one `test_case[<ID>]` per
+case), written by the acceptance track apart from the tracks that implement stage 5a: it drives Studio's
+routes, its document code in Node and the worker, and reads expected values only from the corpus, its
+oracle and the stored OCCT values. A case stays registered while a finding about it is open.
 [`test_cad_part_corpus.py`](../../../tests/simcase/test_cad_part_corpus.py) (pytest) checks the corpus
 itself: every measure expression against the closed forms of
 [`cad_part_oracle.py`](../../../tests/simcase/cad_part_oracle.py) (and the hole fillet against direct
