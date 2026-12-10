@@ -379,5 +379,11 @@ These are answered before this page lands, and the answers replace this section.
    touching it along an edge?
 5. **Pattern limit (C, E).** Are 64 copies per pattern and 256 applications per document right for the
    mesh times the cases register?
-6. **Copy references (A).** Answered: no collision where references are read by their first two parts;
-   the change record, worker reference and label rules are now in section 5.
+6. **Copy references (A).** Answered: no lexical collision. In every version 5–7 reference the second
+   part is the command that made the face, and IDs are unique, so readers and Studio dispatch on the
+   `op` of that command, never on an ID prefix or the position of a segment. A `pattern` or `shell`
+   reference is then read as `<body>/<feature>/<k or inner>/<tail>`, the tail a reference without its
+   body read by the same rules. Change records do need a rule, now in section 5.
+7. **Face directions (B).** Can the worker report the direction section 3 gives a cylindrical or
+   conical face (the extrusion, revolve axis or drilling direction of the feature that made it), rather
+   than the kernel's surface axis?
