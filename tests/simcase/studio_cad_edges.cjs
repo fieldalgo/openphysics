@@ -58,3 +58,12 @@ test('a selection holds face pairs; the same pair in either order is one edge, a
  const chain=E.displayEdges({edgeFaces:Uint32Array.from([0,2,2,0]),edgeFirst:Uint32Array.from([0,1]),segments:2},faces);
  assert.deepEqual(E.edgesOfPair(chain,['body3/import2/face/102','body3/import2/face/31']).map(e=>e.index),[0,1]);
 });
+
+test('the 3D view draws a segment when either face of its edge is shown (protocol 6 per edge, else per segment)',async()=>{
+ const V=await import(base+'model3d-model.mjs');
+ // two edges: [wall, top] over segments 0-1, the seam [wall, 2^32 - 1] over segment 2
+ const per=V.segmentFaces(Uint32Array.from([4,7, 4,N]),Uint32Array.from([0,2]),3);
+ assert.deepEqual([...per],[4,7, 4,7, 4,N]);
+ // an older display: one face per segment
+ assert.deepEqual([...V.segmentFaces(Uint32Array.from([3,5]),null,2)],[3,N, 5,N]);
+});
