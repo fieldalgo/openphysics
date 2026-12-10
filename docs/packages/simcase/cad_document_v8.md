@@ -36,24 +36,71 @@ fails on (`tests/KNOWN_FAILING_TESTS` of that revision); section 6 names how the
   "version": 8,
   "name": "Heat sink",
   "unit": "mm",
-  "next_id": 12,
+  "next_id": 17,
   "files": [],
-  "workplanes": [{"id": "wp6", "on_face": "body3/extrude2/sketch1/end", "offset": 0}],
+  "workplanes": [{"id": "wp4", "on_face": "body3/extrude2/sketch1/end", "offset": 0}],
   "commands": [
-    {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new", "depth": 4, "flip": false},
-    {"op": "extrude", "id": "extrude5", "sketch": "sketch4", "body": "body3", "operation": "join", "depth": 20, "flip": false},
-    {"op": "pattern", "id": "pattern7", "body": "body3", "features": ["extrude5"],
-     "kind": "linear", "direction": {"plane": "XY", "axis": "x", "flip": false}, "spacing": 6, "count": 8},
-    {"op": "draft", "id": "draft8", "body": "body3", "angle": 2, "neutral": "wp6", "flip": false,
-     "faces": ["body3/extrude5/sketch4/side/a1", "body3/pattern7/1/extrude5/sketch4/side/a1"]},
-    {"op": "shell", "id": "shell9", "body": "body10", "thickness": 1.5,
-     "open": ["body10/extrude11/sketch10/end"]}
+    {"op": "sketch", "id": "sketch1", "plane": "XY",
+     "points": [{"id": "a", "xy": [0, 0]}, {"id": "b", "xy": [40, 0]},
+                {"id": "c", "xy": [40, 20]}, {"id": "d", "xy": [0, 20]}],
+     "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"},
+               {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}],
+     "arcs": [], "circles": [],
+     "constraints": [{"id": "origin", "kind": "origin", "point": "a"},
+                     {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+                     {"id": "align-right", "kind": "vertical", "line": "right"},
+                     {"id": "align-top", "kind": "horizontal", "line": "top"},
+                     {"id": "align-left", "kind": "vertical", "line": "left"},
+                     {"id": "width", "kind": "length", "line": "bottom", "value": 40},
+                     {"id": "height", "kind": "length", "line": "right", "value": 20}]},
+    {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new",
+     "depth": 4, "flip": false},
+    {"op": "sketch", "id": "sketch5", "plane": "wp4",
+     "points": [{"id": "p6", "xy": [8, 10]}], "lines": [], "arcs": [],
+     "circles": [{"id": "pin", "center": "p6", "r": 2}],
+     "constraints": [{"id": "k7", "kind": "coordinate", "point": "p6", "axis": "x", "value": 8},
+                     {"id": "k8", "kind": "coordinate", "point": "p6", "axis": "y", "value": 10},
+                     {"id": "k9", "kind": "radius", "curve": "pin", "value": 2}]},
+    {"op": "extrude", "id": "extrude10", "sketch": "sketch5", "body": "body3", "operation": "join",
+     "depth": 20, "flip": false},
+    {"op": "pattern", "id": "pattern11", "body": "body3", "features": ["extrude10"], "kind": "linear",
+     "direction": {"plane": "XY", "axis": "x", "flip": false}, "spacing": 8, "count": 4},
+    {"op": "draft", "id": "draft12", "body": "body3", "angle": 2, "neutral": "wp4", "flip": false,
+     "faces": ["body3/extrude10/sketch5/side/pin", "body3/pattern11/1/extrude10/sketch5/side/pin"]},
+    {"op": "sketch", "id": "sketch13", "plane": "XY",
+     "points": [{"id": "e", "xy": [60, 0]}, {"id": "f", "xy": [90, 0]},
+                {"id": "g", "xy": [90, 20]}, {"id": "h", "xy": [60, 20]}],
+     "lines": [{"id": "l1", "start": "e", "end": "f"}, {"id": "l2", "start": "f", "end": "g"},
+               {"id": "l3", "start": "g", "end": "h"}, {"id": "l4", "start": "h", "end": "e"}],
+     "arcs": [], "circles": [],
+     "constraints": []},
+    {"op": "extrude", "id": "extrude14", "sketch": "sketch13", "body": "body15", "operation": "new",
+     "depth": 15, "flip": false},
+    {"op": "shell", "id": "shell16", "body": "body15", "thickness": 1.5,
+     "open": ["body15/extrude14/sketch13/end"]}
+  ],
+  "materials": [{"id": "mat-al", "name": "Aluminium", "thermal_conductivity": 167}],
+  "bodies": [{"body": "body3", "material": "mat-al"}, {"body": "body15", "material": "mat-al"}],
+  "interfaces": [],
+  "conditions": [
+    {"id": "bc-base", "kind": "fixed_temperature", "kelvin": 350,
+     "faces": ["body3/extrude2/sketch1/start"], "unresolved": []},
+    {"id": "bc-pin", "kind": "convection", "coefficient": 25, "ambient_kelvin": 293.15,
+     "faces": ["body3/pattern11/3/extrude10/sketch5/side/pin"], "unresolved": []}
   ]
 }
 ```
 
-The other keys and their order are those of version 7 section 1. Readers refuse unknown keys at every
-level and a `version` newer than they support (`CAD_VERSION_NEWER`).
+The plate `body3` carries a pin (`extrude10`) and three copies of it 8 mm apart along x (copies 1 to 3,
+section 4). The draft tilts the original pin and copy 1 by 2 degrees about the plate's top face
+(`wp4`); a draft's `faces` and a shell's `open` may name a copy's faces. `body15` is a box shelled to
+1.5 mm walls, open at its top. The convection condition lies on copy 3's pin.
+
+The other keys and their order are those of version 7 section 1, and the keys of each new command are
+written in the order shown (section 4). All keys shown are required. Readers refuse unknown keys at every
+level and a `version` newer than they support (`CAD_VERSION_NEWER`). With the `pattern`, `draft` and
+`shell` commands and the condition on copy 3 left out, this document at version 7 passes the version 7
+reader unchanged.
 
 ## 2. Identifiers
 
