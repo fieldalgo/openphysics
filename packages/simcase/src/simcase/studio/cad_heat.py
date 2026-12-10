@@ -20,6 +20,10 @@ HEAT_ADAPTER_VERSION = 3
 #: a request field that was not sent (None is a value the request carried)
 ABSENT = object()
 
+#: document versions that carry their own materials, sources and conditions (cad_document_v6.md
+#: section 9; version 7 keeps them, cad_document_v7.md section 11)
+OWN_PHYSICS = (6, 7)
+
 
 def _refused(code, message, **params):
     return dict(ok=False, code=code, refused=message, **({"params": params} if params else {}))
@@ -31,13 +35,13 @@ def _conditions(doc):
 
 
 def unresolved_refusal(doc):
-    """The CAD_UNRESOLVED refusal for a version 4–6 document with an unresolved condition, else None.
+    """The CAD_UNRESOLVED refusal for a version 4–7 document with an unresolved condition, else None.
 
     Meshing, solving and recomputing from the current model all refuse such a document
     (cad_document_v4.md section 6, v6 section 6 for every kind). The message names the first such
     condition and its face. The document need not be validated yet: this check only reads.
     """
-    if not isinstance(doc, dict) or doc.get("version") not in (4, 5, 6):
+    if not isinstance(doc, dict) or doc.get("version") not in (4, 5, *OWN_PHYSICS):
         return None
     for c in _conditions(doc):
         if isinstance(c.get("unresolved"), list) and c["unresolved"]:
@@ -345,13 +349,14 @@ def _surface(surface, solid, key):
 
 
 def _request_refusal(doc, conductivity, heat_source_density):
-    """Section 9: a version 6 document is the only source of materials and sources; a version 1–5 run
-    takes a positive conductivity and a nonnegative source from the request."""
-    if isinstance(doc, dict) and doc.get("version") == 6:
+    """Section 9: a version 6 or 7 document is the only source of materials and sources
+    (cad_document_v7.md section 11); a version 1–5 run takes a positive conductivity and a nonnegative
+    source from the request."""
+    if isinstance(doc, dict) and doc.get("version") in OWN_PHYSICS:
         for name, value in (("conductivity", conductivity), ("heat_source_density", heat_source_density)):
             if value is not ABSENT:
                 return dict(ok=False, code="CAD_SCHEMA", path="/" + name,
-                            refused="A version 6 document carries its own materials and heat sources.")
+                            refused=f"A version {doc['version']} document carries its own materials and heat sources.")
         return None
     if conductivity is ABSENT or not _number(conductivity, 0, None, low_open=True):
         return _refused("CAD_HEAT_K", "Provide a positive finite conductivity in W/(m K).")
@@ -367,7 +372,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
     refusal = _request_refusal(doc, conductivity, heat_source_density)
     if refusal:
         return refusal
-    if doc.get("version") != 6 and doc.get("pending_temperatures"):
+    if doc.get("version") not in OWN_PHYSICS and doc.get("pending_temperatures"):
         return _refused("CAD_BOUNDARY_RESELECT", "Reselect every unresolved temperature face before solving.")
     refusal = overlap_refusal(doc)
     if refusal:
@@ -377,7 +382,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         return blocked
     # The worker replays the document as written; a version 1-5 run solves its in-memory upgrade.
     model = doc
-    if doc.get("version") != 6:
+    if doc.get("version") not in OWN_PHYSICS:
         model, refusal = upgrade_to_v6(doc)
         refusal = refusal or overlap_refusal(model)
         if refusal:
@@ -386,7 +391,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
     if refusal:
         return refusal
     solid = prepared["solid"]
-    if doc.get("version") != 6:
+    if doc.get("version") not in OWN_PHYSICS:
         source = 0 if heat_source_density is ABSENT else heat_source_density
         model = assign_run_material(model, [b["id"] for b in solid["bodies"]], conductivity, source)
     bonded = bonded_contacts(model, solid)
