@@ -258,7 +258,9 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
 # ---- STEP files (cad_document_v7.md sections 3, 4, 9 and 10) ------------------------------------------
 
 STEP_PROTOCOL = 6
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+#: section 3: a C0 control character other than TAB, LF and CR (DEL is allowed); the JSON writers of
+#: JavaScript and Python escape these differently, which would break byte stability
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
 def cache_dir():
@@ -341,7 +343,7 @@ def step_list(name, text):
                     refused="The STEP file is not valid UTF-8 text.")
     if _CONTROL.search(text):
         return dict(ok=False, code="CAD_IMPORT", params=dict(reason="encoding"),
-                    refused="The STEP file holds a control character other than CR, LF and TAB.")
+                    refused="The STEP file holds a control character (U+0000 to U+001F) other than CR, LF and TAB.")
     sha256, size = text_digest(text)
     if size > FILE_BYTES:
         return dict(ok=False, code="CAD_IMPORT", params=dict(reason="size", bytes=size, limit=FILE_BYTES),
