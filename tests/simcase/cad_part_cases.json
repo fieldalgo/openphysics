@@ -39,7 +39,7 @@
   "planar_basis": "As stage 4: planar faces and their bodies are exact up to rounding; a relative 1e-9 leaves the rounding of mm-sized doubles a margin of 10^6 and catches a missing sliver of 1e-9 of a face.",
   "bbox_abs_mm": 1e-09,
   "bbox_basis": "Planar bodies: the box of the exact solid, up to rounding. Bodies with curved faces in a built or round-tripped model: their box within the same 1e-9 of the original's, which the exact STEP writing allows.",
-  "chord": "With d_f the deviation_mm the worker reports for a curved tag in the PLC's curved list (Q1) and s the largest d_f of the body: |A_mesh - A_cad| <= 1e-6 A_cad + s * chord_area_per_sag_mm for every face that has the factor (d_f for a curved face), and |V_mesh - V_cad| <= 1e-6 V_cad + s * chord_volume_per_sag_mm2 for each body. A face's mesh area is that of its exposed part plus the contact facets on it; the CAD area is the face table's. A curved face's bound is A/rho (rho its smallest radius of curvature), three times the first-order deficit s/(3 rho) of an inscribed polygon's perimeter. A planar face's is its curved edges' length (the sliver between an edge and its chords is at most s wide). A body's is the sum of its curved face areas (the gap between a surface and its inscribed triangles is at most s thick).",
+  "chord": "With d_f the deviation_mm the worker reports for a curved tag in the PLC's curved list (stage 4 Q1) and s the largest d_f of the body: |A_mesh - A_cad| <= 1e-6 A_cad + s * chord_area_per_sag_mm for every face that has the factor (d_f for a curved face), and |V_mesh - V_cad| <= 1e-6 V_cad + s * chord_volume_per_sag_mm2 for each body. A face's mesh area is that of its exposed part plus the contact facets on it; the CAD area is the face table's. A curved face's bound is A/rho (rho its smallest radius of curvature), three times the first-order deficit s/(3 rho) of an inscribed polygon's perimeter. A planar face's is its curved edges' length (the sliver between an edge and its chords is at most s wide). A body's is the sum of its curved face areas (the gap between a surface and its inscribed triangles is at most s thick).",
   "inscribed": "With nodes on the exact curved surfaces (locked facets, Q1), signs are expected only where geometry makes them certain. A planar face's mesh area is at most its CAD area when every curved edge bounds it from outside (a disc cap), at least when every curved edge bounds a hole in it (a plate cap around a hole), and unsigned otherwise (an annulus). A body's mesh volume is at most its CAD volume when every curved face is convex with the material inside (a cylinder: an inscribed polyhedron lies in the convex hull), at least when every curved face is a hole wall (a plate with holes), and unsigned otherwise (a ring, a shell). A curved face's mesh area carries no sign: a triangulation with every vertex on a curved surface can have more area than the surface (Schwarz's lantern); it is held by the chord bound alone. Corrected on 2026-12-09, before any curved case ran: the registered text also signed curved face areas, which the runner measured +5.0e-5 relative on the ring's cylinders at h = 1 mm, within the chord bound. The signs are written in measures: inscribed_volume_sign on a body and inscribed_area_sign on a planar face ('le': at most the CAD value, 'ge': at least); where neither is written there is no sign.",
   "round_trip": {
    "rel": 1e-09,
@@ -82,6 +82,7 @@
   "mesh_count": "Mesh the fixture's model at each h_mm: the number of tetrahedra at most tetrahedra_max (ratio_max times the independent count); the time of each mesh is printed.",
   "runner": "Run the named runner or runners; they pass.",
   "check_replay": "Replay the fixture; it replays without a refusal.",
+  "export": "Send the fixture to --step-export; expect the refusal.",
   "check_solid": "The imported body's volume and box within the given absolute bounds, its face count, and the reply's repaired list printed."
  },
  "questions": {
@@ -4054,6 +4055,20 @@
    "interfaces": [],
    "conditions": []
   },
+  "empty_model": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 1,
+   "files": [],
+   "workplanes": [],
+   "commands": [],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
   "file_assembly": {
    "format": "openphysics-cad",
    "version": 7,
@@ -7579,6 +7594,32 @@
     "step",
     "heat",
     "save"
+   ]
+  },
+  {
+   "id": "J10",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "A model without bodies is not exported",
+   "start": "empty_model",
+   "steps": [
+    {
+     "op": "export",
+     "expect": {
+      "code": "CAD_EXPORT",
+      "params": {
+       "reason": "empty"
+      }
+     }
+    }
+   ],
+   "expect_text": "A version 7 document with no commands: --step-export refuses with CAD_EXPORT empty, and the document is unchanged.",
+   "needs": [
+    "step",
+    "export",
+    "refusal"
    ]
   }
  ]

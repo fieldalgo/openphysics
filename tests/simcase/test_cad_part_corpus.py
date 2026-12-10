@@ -61,7 +61,7 @@ def test_case_shape(cid):
     for step in c["steps"]:
         assert step["op"] in {"check", "mesh", "heat", "set_material", "set_condition", "converge", "step_list",
                               "import_listed", "check_reference", "round_trip", "edit", "add_file", "read_document",
-                              "upgrade", "save_load", "mesh_count", "runner", "check_replay", "check_solid"}, step["op"]
+                              "upgrade", "save_load", "mesh_count", "runner", "check_replay", "check_solid", "export"}, step["op"]
         expect = step.get("expect") if isinstance(step.get("expect"), dict) else {}
         for geometry in (step.get("geometry"), expect.get("geometry"), expect.get("same_as")):
             if geometry:

@@ -22,7 +22,7 @@ aligned with it the same day in a commit of its own, which also added the cases 
 added. Expected values are not weakened later.
 
 The corpus is [`tests/simcase/cad_part_cases.json`](../../../tests/simcase/cad_part_cases.json). It
-has 57 cases, all **registered** until a stage 5 track wires them to a runner.
+has 58 cases, all **registered** until a stage 5 track wires them to a runner.
 [`test_cad_part_corpus.py`](../../../tests/simcase/test_cad_part_corpus.py) (pytest) checks the corpus
 itself: every measure expression against the closed forms of
 [`cad_part_oracle.py`](../../../tests/simcase/cad_part_oracle.py) (and the hole fillet against direct
@@ -165,3 +165,4 @@ of the contract, the cost bounds, and both pages. It runs no Studio, worker, mes
 | E6 | registered | Offsetting a hole wall outward makes the hole smaller | The wall of the hole of radius 4 moved by +1 mm along its outward normal (into the hole): radius 3, V = 4,800 - 54 pi mm3, caps 800 - 9 pi, wall 36 pi, the wall keeping its reference. (Q14) |
 | V3 | registered | Adding the same file twice keeps one entry | Adding a file whose SHA-256 equals an existing entry's reuses that entry: still one file. |
 | V4 | registered | A heat result of an imported model recomputes without the STEP file | H1's run saves a cad-steady-heat-v3 record whose embedded version 7 document holds the file's text (same SHA-256), and recomputing from the record alone gives the same values. |
+| J10 | registered | A model without bodies is not exported | A version 7 document with no commands: --step-export refuses with CAD_EXPORT empty, and the document is unchanged. |
