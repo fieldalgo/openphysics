@@ -427,3 +427,41 @@ implementing tracks.
   server gives it to every worker request in the environment variable `OPENPHYSICS_CAD_STEP_CACHE`
   (an absolute path), and removes that variable from the worker's environment when there is no cache,
   so the worker uses no directory the server did not choose.
+- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+  `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
+  code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
+  6 file is checked against the version 6 grammar first (a `files` key or a version 7 command is
+  `CAD_SCHEMA`), then upgraded and checked as version 7.
+- **Order of checks.** The keys and types of the file entries come right after `next_id`; then those of
+  workplanes, commands (with the new commands' fields: `item` a positive safe integer, `occurrence` at
+  most 64 safe integers ≥ 0, `edges` 1–64 entries, `faces` 1–128) and the version 6 lists and
+  conditions. Then the identifiers, in the order files, commands (an edge entry's ID after its
+  command's), workplanes, materials, conditions. Then each file's text, in order: a control character
+  (`encoding`), then `bytes`, then `sha256` (`hash`, `params.field`), and last the total (`size` at
+  `/files`). Then the commands as in version 5 section 14: an import's `file` (`CAD_ID_UNKNOWN`), and
+  for a fillet, chamfer or face edit its `body` (made by a `new` feature or an import and not
+  consumed), the feature part of each named face, which must not name this or a later command
+  (`CAD_FEATURE_ORDER` at `/commands/<i>`; a name that no command defines is left to the worker), and
+  last its size (`CAD_RANGE`).
+- **Hashing.** Both readers compute SHA-256 themselves (`workspace-cad-sha256.mjs` and
+  `sha256_hex` in `document.rs`), checked against Node's. Studio remembers the digests of the last eight
+  texts it checked, so an operation that keeps a file entry does not hash it again; 10 MB takes about
+  0.2 s in a browser. A control character is one of Unicode general category Cc other than TAB, LF and
+  CR; Studio also refuses a lone surrogate (`encoding`), which the worker cannot receive (its JSON
+  reader refuses it with `CAD_SCHEMA`).
+- **Editing (track A).** `addImport(doc, {name, text, solids})` in `workspace-cad-features.mjs` adds the
+  file (or reuses the entry with the same `sha256` and `bytes`) and one import per solid, with IDs from
+  `next_id` (file, then import and body per solid), in one operation. A feature edit removes a file
+  that an import named before the edit and none names after it; a file that no import named before is
+  kept. `edgeEntry(doc, faces, id)` writes an edge entry's faces in the order of their features' commands,
+  ties by string order (`<`); `addFeature` and `editFeature` give an edge entry without an ID one from
+  `next_id` (prefix `e`). `featureDependents` counts the faces that edges and face edits name. An
+  import counts as a body-making command in `workspace-cad-physics.mjs` too (body entries, the run
+  material). The unit change scales `radius` and `distance`, keeping an offset's sign.
+- **Undo history.** `Model3dHistory` lives in `workspace-model3d-history.mjs` (re-exported by
+  `workspace-model3d.mjs`). It stores each entry with every file text replaced by a mark that names its
+  `sha256` and length, keeps each text once while an entry names it, and returns the full JSON text of
+  an entry, byte for byte (`items`, `text`, `undo`, `redo`).
+- **Worker.** The worker reads the version 7 commands; its import, fillet, chamfer and face-edit steps
+  are track B's, and until they land it refuses such a command with `CAD_REPLAY` at `/commands/<i>`.
+  `--upgrade` writes `files` after `next_id` and an edge entry's keys as `id`, `faces`.
