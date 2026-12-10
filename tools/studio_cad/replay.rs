@@ -13,7 +13,8 @@ mod planes;
 mod plc;
 mod sketch;
 mod step;
-use document::{Command, Document, Error};
+use document::{Command, Direction, Document, Error, PatternKind, PlaneAxis};
+use solidcraft_kernel::api::record::{Plane, Vec3};
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -51,6 +52,64 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
     )?;
     Ok(mm)
 }
+/// A plane that a pattern or a draft names (version 8 section 3): a built-in plane or a workplane.
+fn named_plane(workplanes: &[document::Workplane], model: &features::Features, name: &str, scale: f64, path: String) -> Result<Plane, Error> {
+    if let Some(builtin) = planes::builtin(name) {
+        return Ok(builtin);
+    }
+    let (w, workplane) = workplanes
+        .iter()
+        .enumerate()
+        .find(|(_, w)| planes::workplane_id(w) == name)
+        .ok_or_else(|| Error::new("CAD_ID_UNKNOWN", path, "Unknown plane"))?;
+    model.frames.workplane(&planes::Workplane::from(workplane), w, scale, &|r| model.lookup(r))
+}
+
+/// A direction or an axis (version 8 section 3) at `path`: a point of its line and its unit
+/// direction. An axis needs a face with an axis line (a cylinder or a cone).
+fn resolve_direction(
+    workplanes: &[document::Workplane],
+    model: &features::Features,
+    direction: &Direction,
+    scale: f64,
+    path: &str,
+    axis: bool,
+) -> Result<(Vec3, Vec3), Error> {
+    let (point, along, flip) = match direction {
+        Direction::Plane { plane, axis, flip } => {
+            let p = named_plane(workplanes, model, plane, scale, format!("{path}/plane"))?;
+            let along = match axis {
+                PlaneAxis::X => p.x,
+                PlaneAxis::Y => p.y,
+                PlaneAxis::Normal => planes::normal(&p),
+            };
+            (p.origin, along, *flip)
+        }
+        Direction::Face { face, flip } => {
+            let at = format!("{path}/face");
+            let no_direction = || {
+                Error::new(
+                    "CAD_PLANE_FACE",
+                    at.clone(),
+                    "This face gives no direction: a copy, an inner wall, a drafted face, or a face that is neither planar nor on a cylinder or a cone",
+                )
+            };
+            match model.face_direction(face) {
+                Err(features::NoDirection::Unresolved) => {
+                    return Err(Error::new("CAD_REF_UNRESOLVED", at, "The face is not in the model"));
+                }
+                Err(features::NoDirection::None) => return Err(no_direction()),
+                Ok((_, _, false)) if axis => {
+                    return Err(Error::new("CAD_PLANE_FACE", at, "A planar face has no axis"));
+                }
+                Ok((point, along, _)) => (point, along, *flip),
+            }
+        }
+    };
+    let along = if flip { planes::scaled(along, -1.) } else { along };
+    Ok((point, along))
+}
+
 fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<Value, Error> {
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
@@ -223,14 +282,53 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
             Command::DeleteFaces { id, body, faces } => {
                 model.edit_faces(&mut ids, index, id, body, None, faces, scale)?
             }
-            // Version 8 section 4: the worker's shell, pattern and draft steps are track B's; until
-            // they land, a document that the readers accept is refused here, at its command.
-            Command::Shell { .. } | Command::Pattern { .. } | Command::Draft { .. } => {
-                return Err(Error::new(
-                    "CAD_REPLAY",
-                    format!("/commands/{index}"),
-                    "This CAD worker cannot build shells, patterns or drafts yet.",
-                ));
+            // Version 8 section 4.
+            Command::Shell { id, body, thickness, open } => {
+                model.shell(&mut ids, index, id, body, length(thickness, scale)?, open)?
+            }
+            Command::Draft { id, body, angle, neutral, flip, faces } => {
+                let neutral = named_plane(&doc.workplanes, &model, &neutral, scale, format!("/commands/{index}/neutral"))?;
+                model.draft(&mut ids, index, id, body, angle, neutral, flip, faces)?
+            }
+            Command::Pattern { id, body, features, kind, direction, spacing, axis, angle, count, plane } => {
+                let path = format!("/commands/{index}");
+                let missing = || Error::new("CAD_SCHEMA", path.clone(), "A pattern lacks a field of its kind");
+                let count = count.unwrap_or(2);
+                let places: Vec<features::Placement> = match kind {
+                    PatternKind::Linear => {
+                        let d = direction.as_ref().ok_or_else(missing)?;
+                        let (_, along) = resolve_direction(&doc.workplanes, &model, d, scale, &format!("{path}/direction"), false)?;
+                        let spacing = length(spacing.ok_or_else(missing)?, scale)?;
+                        (1..count)
+                            .map(|k| features::Placement::Rigid {
+                                translate: planes::scaled(along, k as f64 * spacing),
+                                origin: Vec3::ZERO,
+                                axis: Vec3::Z,
+                                angle: 0.,
+                            })
+                            .collect()
+                    }
+                    PatternKind::Circular => {
+                        let a = axis.as_ref().ok_or_else(missing)?;
+                        let (origin, along) = resolve_direction(&doc.workplanes, &model, a, scale, &format!("{path}/axis"), true)?;
+                        let angle = angle.ok_or_else(missing)?;
+                        let step = if angle == 360. { 360. / count as f64 } else { angle / (count - 1) as f64 };
+                        (1..count)
+                            .map(|k| features::Placement::Rigid {
+                                translate: Vec3::ZERO,
+                                origin,
+                                axis: along,
+                                angle: (k as f64 * step).to_radians(),
+                            })
+                            .collect()
+                    }
+                    PatternKind::Mirror => {
+                        let plane = plane.as_ref().ok_or_else(missing)?;
+                        let mirror = named_plane(&doc.workplanes, &model, plane, scale, format!("{path}/plane"))?;
+                        vec![features::Placement::Mirror { point: mirror.origin, normal: planes::normal(&mirror) }]
+                    }
+                };
+                model.pattern(&mut ids, index, id, body, features, places)?
             }
         }
     }
