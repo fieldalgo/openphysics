@@ -15423,7 +15423,8 @@
    "criteria": [
     11
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[D1]",
    "title": "Drafting a box's four sides narrows it along the pull",
    "start": "b8_box_draft",
    "steps": [
@@ -15451,7 +15452,8 @@
     11,
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[D2]",
    "title": "A drafted cylinder is a cone frustum on the cone lattice",
    "start": "b8_cylinder_draft",
    "steps": [
@@ -15484,7 +15486,8 @@
    "criteria": [
     11
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[D3]",
    "title": "A draft that collapses the top is refused",
    "start": "b8_box_10",
    "steps": [
@@ -15523,7 +15526,8 @@
    "criteria": [
     11
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[D4]",
    "title": "Draft angles outside 0.1 to 45 degrees are out of range",
    "start": "b8_box",
    "steps": [
@@ -15574,7 +15578,8 @@
    "criteria": [
     11
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[D5]",
    "title": "A face that does not contain the pull is refused",
    "start": "b8_box",
    "steps": [
@@ -15611,7 +15616,8 @@
    "criteria": [
     11
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[D6]",
    "title": "A face that does not meet the neutral plane is refused",
    "start": "b8_box_wp10",
    "steps": [
@@ -15648,7 +15654,8 @@
    "criteria": [
     11
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[D7]",
    "title": "A steep draft that leaves a small top builds",
    "start": "b8_box_10_draft44",
    "steps": [
