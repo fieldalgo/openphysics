@@ -109,26 +109,42 @@ from `next_id`.
 
 ## 3. Directions, axes and planes
 
-Patterns and drafts name their directions through the planes the document already has, so that a
-direction on a face-attached workplane follows the face when dimensions change (version 5 section 4):
+Patterns and drafts name their directions through the planes and faces the document already has, so
+that a direction on a face-attached workplane or a face follows it when dimensions change (version 5
+section 4):
 
-- a **plane** is a built-in plane (`XY`, `YZ`, `ZX`) or a workplane ID;
-- a **direction** is one of
+- a **plane** is a string: a built-in plane (`XY`, `YZ`, `ZX`) or a workplane ID. A mirror's `plane` and
+  a draft's `neutral` are planes;
+- a **direction** is an object with exactly one of two key sets, written in this order (missing,
+  unknown or mixed keys are `CAD_SCHEMA`):
   - `{"plane", "axis", "flip"}`: the plane's `x_axis`, `y_axis` or `normal` (`axis` `"x"`, `"y"` or
-    `"normal"`), reversed when `flip` is true;
-  - `{"face", "flip"}`: a face reference; a planar face gives its outward normal, a face on a cylinder
-    or a cone its axis, directed as the kernel's surface axis (`flip` reverses it); a face of another
-    kind is `CAD_PLANE_FACE`, as for a workplane;
-- an **axis** is a direction placed on a line: through the plane's origin for the first form, on the
-  surface axis of the face for the second (so a circular pattern can turn about a hole's or a boss's
-  axis).
+    `"normal"`; another value is `CAD_SCHEMA`), reversed when `flip` is true;
+  - `{"face", "flip"}`: a face reference, reversed when `flip` is true. A planar face gives its outward
+    normal. A face on a cylinder or a cone gives its axis, directed by the feature that made the face:
+    an extrusion's side along the extrusion (its `flip` applied), a revolve's side along the revolve
+    axis, a hole's wall in the drilling direction; an imported face along the kernel's surface axis,
+    which may reverse when the file changes. A face of another kind is `CAD_PLANE_FACE`;
+- an **axis** has the same two forms and is a direction placed on a line: through the plane's origin
+  for the first form, on the surface axis of the face for the second (so a circular pattern can turn
+  about a hole's or a boss's axis; a planar face has no axis and is `CAD_PLANE_FACE`). `flip` reverses
+  the axis and so the sense of the right-handed turn.
 
-A face named here is looked up in the model built by the commands before the command that names it,
-as a workplane's `on_face` is (`CAD_REF_UNRESOLVED` at the field's path), and the command refers to the
-face's feature (`CAD_FEATURE_IN_USE`). Edge directions are not in this version. A workplane named here must be defined before the command that names it, in the model built by the
-commands before it (else `CAD_FEATURE_ORDER`, or `CAD_REF_UNRESOLVED` at `/workplanes/<i>/on_face` as
-in version 5). Deleting a workplane that a pattern or a draft names is `CAD_FEATURE_IN_USE` with the
-command among `params.dependents`.
+**References and order.** A workplane named here (in `direction`, `axis`, `plane` or `neutral`) must
+exist (`CAD_ID_UNKNOWN` at `/commands/<i>/direction/plane`, `/commands/<i>/axis/plane`,
+`/commands/<i>/plane` or `/commands/<i>/neutral`), and the feature of its `on_face` must come before
+the command (`CAD_FEATURE_ORDER` at `/commands/<i>`), as for a sketch's plane in version 5 section 14.
+For a `face`, readers check that its feature part names a command before this one (`CAD_FEATURE_ORDER`
+at `/commands/<i>`, as in version 7 section 6); the worker looks the face up in the model built by the
+commands before it (`CAD_REF_UNRESOLVED` at `/commands/<i>/direction/face` or `/commands/<i>/axis/face`).
+
+In this version a `face` here, and a workplane's `on_face`, cannot name a face of a pattern copy, a
+shell's inner wall or a drafted face: the worker refuses them with `CAD_PLANE_FACE` at that path (or at
+`/workplanes/<i>/on_face`). A draft's `faces` and a shell's `open` may name such faces (section 4).
+
+**Dependents.** A command that names a workplane or a face here refers to the workplane and to the
+face's feature: deleting either is `CAD_FEATURE_IN_USE` with the command among `params.dependents`. A
+workplane and the first feature that names it may be added in one history entry. Edge directions are
+not in this version.
 
 ## 4. Shell, pattern and draft features
 
