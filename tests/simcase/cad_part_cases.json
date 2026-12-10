@@ -14877,7 +14877,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[V5]",
    "title": "A version 7 document reads as version 8 unchanged",
    "start": "plate_fillet_one",
    "steps": [
@@ -15997,7 +15998,8 @@
    "criteria": [
     13
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[K5]",
    "title": "A wall as thick as the size meshes near the independent count",
    "start": "b8_box_shell",
    "steps": [
@@ -16030,7 +16032,8 @@
    "criteria": [
     13
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[K4]",
    "title": "Sixty-four patterned pins mesh near the independent count",
    "start": "b8_pins64",
    "steps": [
