@@ -166,18 +166,18 @@ PML were committed first. The tests are `tests/galerkin/test_acoustics3d_pml.py`
 
 | Criterion | Threshold | Result |
 |---|---|---|
-| (a) end layer, 343 and 686 Hz, P1 m = 2, 4, 8, P2 m = 1, 2, 4 | finest \|e\| ≤ 0.1; last-pair order P1 2 ± 0.3, P2 ≥ 3.0; no sign change in the judged pair | met: orders P1 1.99 (343 Hz), 2.08 (686 Hz); P2 3.99, 3.97. Finest e: P1 −0.0155, +0.0042; P2 −3.9e-5, −4.4e-5 |
-| (c) box layer with edges and corner, 343 Hz, nodal L2 against the stretched plane field | last-pair order P1 2 ± 0.3, P2 ≥ 2.7 | met: P1 2.22 (finest 3.3e-3), P2 3.34 (finest 1.6e-5) |
+| (a) end layer, 343 and 686 Hz, P1 m = 2, 4, 8, P2 m = 1, 2, 4 | finest \|e\| ≤ 0.1; last-pair order P1 2 ± 0.3, P2 ≥ 3.0; no sign change in the judged pair (an acceptance condition: a sign change makes the order not judgeable) | met: orders P1 1.99 (343 Hz), 2.08 (686 Hz); P2 3.99, 3.97. Finest e: P1 −0.0155, +0.0042; P2 −3.9e-5, −4.4e-5 |
+| (c) box layer with edges and corner, 343 Hz, relative nodal L2 over all nodes (layers included) against the continuous solution at the exact k (no fit) | last-pair order P1 2 ± 0.3, P2 ≥ 2.7 | met: P1 2.22 (finest 3.3e-3), P2 3.34 (finest 1.6e-5) |
 | (d) without `pml`: tube pressures (P1, P2) and the mode solver's matrices, SHA-256 | equal to the base commit's on Linux x86_64, CPython 3.12, one thread | met |
 | injections: σ negated, σ = 0, mass-only and stiffness-only stretching (P1 m = 2, 343 Hz) | each breaks (a-i) | caught |
 | injection: the velocity face's tangential stretching dropped ((c) P1) | (c) fails | caught: order 0.011 |
-| independent check: an independent scikit-fem implementation, blind (written from the registration only, its values sealed before ours were seen), case (a) P1 343 Hz m = 4 on the same mesh and layer rule | B/A at k and nodal pressure (relative to the largest) 1e-10; k_h, B/A at k_h and \|R_h\| max(1e-10, 10 × both rounding floors) = 1e-10, 2.71e-9, 2.66e-9 | met: B/A at k 5.2e-12, k_h 1.1e-14, B/A at k_h 4.9e-12, \|R_h\| 2.5e-12, nodal pressure 7.6e-13 |
+| independent check: an independent scikit-fem implementation, blind (written from the registration and its approval only, its values sealed before ours were seen), case (a) P1 343 Hz m = 4 on the same mesh and layer rule | B/A at k and nodal pressure (relative to the largest) 1e-10; k_h, B/A at k_h and \|R_h\| max(1e-10, 10 × both rounding floors) = 1e-10, 2.71e-9, 2.66e-9 | met: B/A at k 5.2e-12, k_h 1.1e-14, B/A at k_h 4.9e-12, \|R_h\| 2.5e-12, nodal pressure 7.6e-13 |
 
 Reported, not judged: the signed e per level of (a) P1 343 Hz is −0.238, −0.0615, −0.0155 and at
 686 Hz +0.0837, +0.0177, +0.0042 (the sign differs between the frequencies, not within a judged
 pair); (k_h − k)/k falls from −1.0e-3 to −6.4e-5 (P1, 343 Hz). At P2 m = 2 the degree-9 layer rule
-changes e by about 1e-3 of itself (343 Hz: −6.238e-4 against −6.245e-4), so the degree-5 rule is not
-the limit.
+changes e by about 1e-3 of itself (343 Hz: −6.238e-4 against −6.245e-4; 686 Hz: −6.924e-4 against
+−6.929e-4), so at P2 m = 2 the degree-5 rule is not the limit.
 
 ## Limits
 
