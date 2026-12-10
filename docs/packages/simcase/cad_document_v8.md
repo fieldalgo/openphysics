@@ -440,8 +440,10 @@ implementing tracks.
   `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
   code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
   7 file is checked against the version 7 grammar first (a `shell`, `pattern` or `draft` command is
-  `CAD_SCHEMA` at its `op`), then only its version becomes 8. An object with two unknown keys may be
-  refused at either of them: Studio names the first as written, the worker the first in sorted order.
+  `CAD_SCHEMA` at its `op`), then only its version becomes 8. When one object has two or more unknown
+  keys, which key the refusal points at may differ between the readers (Studio names the first as
+  written, the worker the first in sorted order); the code is the same. This holds since version 7 and
+  changes no rule of this page.
 - **Order of checks.** A pattern's `kind` is checked before its keys (`CAD_SCHEMA` at `/kind`), so a
   key of another kind is named as unknown. Within a command the types come in key order: a shell's
   `thickness`, then `open`; a draft's `angle`, `flip`, then `faces`; a pattern's `features`, then its

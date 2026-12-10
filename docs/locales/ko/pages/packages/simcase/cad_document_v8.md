@@ -403,8 +403,9 @@ A와 C 갈래는 함께 착지합니다. 읽는 쪽이 버전 8로 옮겨 갈 �
 - **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
   같은 검사와 같은 올림을 적용하고, 문서 오류마다 같은 코드, 포인터, `params`를 줍니다
   (`tests/simcase/studio_cad_schema.cjs`). 버전 7 파일은 먼저 버전 7 문법으로 검사하고(`shell`, `pattern`,
-  `draft` 명령은 그 `op`에서 `CAD_SCHEMA`), 그다음 버전만 8이 됩니다. 모르는 키가 둘인 객체는 둘 가운데
-  어느 키에서든 거부될 수 있습니다. Studio는 쓴 순서의 첫 키를, 작업기는 정렬 순서의 첫 키를 가리킵니다.
+  `draft` 명령은 그 `op`에서 `CAD_SCHEMA`), 그다음 버전만 8이 됩니다. 한 객체에 모르는 키가 둘 이상이면
+  거부가 가리키는 키는 읽기마다 다를 수 있습니다(Studio는 쓴 순서의 첫 키, 작업기는 정렬 순서의 첫 키).
+  오류 코드는 같습니다. 버전 7부터 있던 성질이며 이 문서의 규칙을 바꾸지 않습니다.
 - **검사 순서.** 패턴의 `kind`를 키보다 먼저 검사하므로(`/kind`에서 `CAD_SCHEMA`) 다른 종류의 키는 모르는
   키로 거부됩니다. 명령 안의 형식은 키 순서대로입니다. 셸은 `thickness` 다음 `open`, 구배는 `angle`,
   `flip`, `faces`, 패턴은 `features` 다음 방향이나 축(키, `axis`, `flip`), `spacing`이나 `angle`,
