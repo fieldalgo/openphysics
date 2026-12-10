@@ -5492,7 +5492,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[X1]",
    "title": "An external STEP part: NIST FTC-11",
    "start": "nist_ftc_11",
    "steps": [
@@ -5534,7 +5535,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[X2]",
    "title": "An external STEP part: NIST CTC-01",
    "start": "nist_ctc_01",
    "steps": [
@@ -5576,7 +5578,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[X3]",
    "title": "An external STEP part: NIST CTC-05",
    "start": "nist_ctc_05",
    "steps": [
@@ -5621,7 +5624,8 @@
     2,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[X4]",
    "title": "An external part meshes within the chord bound and conserves heat",
    "start": "nist_ftc_11",
    "steps": [
@@ -5696,7 +5700,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U1]",
    "title": "An inch file is read in millimetres",
    "start": "file_box_inch",
    "steps": [
@@ -5756,7 +5761,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U2]",
    "title": "The document unit does not change an imported body",
    "start": "box_step_inch_doc",
    "steps": [
@@ -5777,7 +5783,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U3]",
    "title": "An assembly places each occurrence",
    "start": "file_assembly",
    "steps": [
@@ -5842,7 +5849,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U4]",
    "title": "Importing one occurrence places that body",
    "start": "assembly_right",
    "steps": [
@@ -5866,7 +5874,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U5]",
    "title": "One of two solids in a part is chosen by its item",
    "start": "file_two_solids",
    "steps": [
@@ -5932,7 +5941,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U6]",
    "title": "An imported box keeps the STEP face numbers as references",
    "start": "box_step",
    "steps": [
