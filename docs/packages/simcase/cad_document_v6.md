@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v6.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 5](cad_document_v5.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 5](cad_document_v5.md) · [Version 7](cad_document_v7.md)
 
 **Status: planned contract.** This page is the contract for the fourth stage of Studio CAD:
 meshing and steady heat on every model that version 5 can build. Studio and the CAD worker do not

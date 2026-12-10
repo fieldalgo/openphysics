@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- Docs: **the planned CAD document version 7 contract** for the first part of stage 5 of Studio CAD. It keeps STEP files inside the document with their size and SHA-256 checked; adds an `import` feature that makes one body from one solid of such a file, placed by the file's units and assembly placements, with its faces referenced by their STEP face entity, and a solid list with measures, warnings and repair before importing (worker protocol 6 `--step-list`); exports the model's bodies to AP242 with face references as face names (`--step-export`); adds edge references by the two faces that meet there, constant-radius `fillet` and equal-distance `chamfer` features, and `offset_faces` and `delete_faces` features on any body, with drags on imported faces creating offsets; meshes planar faces on any plane, which version 6 refuses when their points are not exactly coplanar; and adds the `CAD_IMPORT`, `CAD_EDGE`, `CAD_FILLET`, `CAD_CHAMFER`, `CAD_FACE_EDIT` and `CAD_EXPORT` refusals, the upgrade from version 6 and which files each implementation track owns. Studio does not read or write version 7 yet. [CAD document version 7](docs/packages/simcase/cad_document_v7.md).
+
+## 한국어
+
+- 문서: Studio CAD 5단계 첫 부분을 위한 **계획된 CAD 문서 버전 7 계약**을 적었습니다. STEP 파일을 크기와 SHA-256을 검사해 문서 안에 넣어 두고, 그 파일의 솔리드 하나로 바디 하나를 만드는 `import` 피처(파일의 단위와 조립 배치로 놓고 면은 STEP 면 개체로 참조, 가져오기 전 측정값·경고·복구가 보이는 솔리드 목록, 작업기 프로토콜 6 `--step-list`)를 더합니다. 모델의 바디를 면 참조를 면 이름으로 한 AP242로 내보내고(`--step-export`), 만나는 두 면으로 정하는 모서리 참조, 반지름이 일정한 `fillet`과 거리가 같은 `chamfer` 피처, 모든 바디의 `offset_faces`·`delete_faces` 피처(가져온 면을 끌면 오프셋이 생김)를 더합니다. 버전 6이 점들이 정확히 같은 평면에 있지 않을 때 거부하던 어떤 평면 위의 평면 면이든 메시하고, `CAD_IMPORT`, `CAD_EDGE`, `CAD_FILLET`, `CAD_CHAMFER`, `CAD_FACE_EDIT`, `CAD_EXPORT` 거부, 버전 6에서 올리기, 구현 갈래별로 맡는 파일을 더합니다. Studio는 아직 버전 7을 읽거나 쓰지 않습니다. [CAD 문서 버전 7](packages/simcase/cad_document_v7.md).
