@@ -199,7 +199,7 @@ function act(doc,action){
 function v5AsCurrent(doc){
  assert.equal(doc.version,5);
  const {format,name,unit,next_id,conditions,...rest}=structuredClone(doc);
- return {format,version:7,name,unit,next_id,files:[],...rest,version:7,materials:[],bodies:[],interfaces:[],conditions};
+ return {format,version:K.CAD_DOCUMENT_VERSION,name,unit,next_id,files:[],...rest,version:K.CAD_DOCUMENT_VERSION,materials:[],bodies:[],interfaces:[],conditions};
 }
 
 /** A case's own steps that need no starting fixture. */
@@ -227,7 +227,7 @@ const SPECIAL={
    if(raw.version!==5)continue;
    const once=M.writeModel3dSession(K.readCadDocument(structuredClone(raw)));
    assert.equal(JSON.stringify(K.readCadDocument(structuredClone(raw))),JSON.stringify(v5AsCurrent(raw)),name);
-   assert.equal(JSON.parse(once).document.version,7,name);
+   assert.equal(JSON.parse(once).document.version,K.CAD_DOCUMENT_VERSION,name);
    const again=M.writeModel3dSession(M.readModel3dSession(JSON.parse(once)).document);
    assert.equal(again,once,name);
    assert.equal(M.writeModel3dSession(M.readModel3dSession(JSON.parse(again)).document),once,name+': second round trip');
@@ -413,7 +413,7 @@ function apply(doc,step,c,history){
   case 'check_body_count':{const r=replay(doc);assert.ok(r.ok,r.refused);assert.equal(r.bodies.length,step.bodies);return doc;}
   case 'open':return K.readCadDocument(doc);
   // V2: a version 5 fixture is compared in its exact current form, the version Studio reads into
-  // (6 since stage 4, 7 since stage 5; section 11 of both contracts)
+  // (6 since stage 4, 7 since stage 5a, 8 since stage 5b; section 11 of versions 6 and 7, section 9 of 8)
   case 'compare_document':{const expected=CORPUS.fixtures[step.with];
    assert.equal(JSON.stringify(doc),JSON.stringify(expected.version===5?v5AsCurrent(expected):expected));return doc;}
   default:throw new Error('unknown wired op '+step.op);
