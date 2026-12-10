@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay the versioned Studio CAD commands in a separate, pinned native worker."""
 import base64
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -250,3 +252,123 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
         _slots.release()
+
+
+# ---- STEP files (cad_document_v7.md sections 3, 4, 9 and 10) ------------------------------------------
+
+STEP_PROTOCOL = 6
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def cache_dir():
+    """The directory the server chooses for the worker's import cache (section 4), or None.
+
+    ``OPENPHYSICS_CAD_CACHE`` names it (empty: no cache); otherwise ``$XDG_CACHE_HOME`` or
+    ``~/.cache``, then ``openphysics/cad-import``. The directory is made private to this user; one
+    that cannot be made, or that another user owns or can write, is not used. A missing cache only
+    means reading again: no result depends on it."""
+    chosen = os.environ.get("OPENPHYSICS_CAD_CACHE")
+    if chosen == "":
+        return None
+    if chosen is None:
+        base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+        chosen = os.path.join(base, "openphysics", "cad-import")
+    try:
+        os.makedirs(chosen, mode=0o700, exist_ok=True)
+        info = os.stat(chosen)
+        if hasattr(os, "getuid") and (info.st_uid != os.getuid() or info.st_mode & 0o022):
+            return None
+        return os.path.abspath(chosen)
+    except OSError:
+        return None
+
+
+def _step_args(worker, request):
+    args = [worker, request]
+    where = cache_dir()
+    if where is not None:
+        args.append(f"--cache-dir={where}")
+    return args
+
+
+def text_digest(text):
+    """(sha256, bytes) of a file's text as section 3 defines them: of its UTF-8 encoding."""
+    encoded = text.encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest(), len(encoded)
+
+
+def _run_step(request, raw, seconds):
+    """Run one STEP request of protocol 6 in the worker: its reply, or a refusal."""
+    def refused(code, message):
+        return dict(ok=False, code=code, refused=message)
+
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker:
+        return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
+    if not _slots.acquire(blocking=False):
+        return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
+    try:
+        job = subprocess.run(_step_args(worker, request), input=raw, capture_output=True, timeout=seconds,
+                             check=True)
+        result = json.loads(job.stdout)
+        if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
+            raise ValueError("not a worker reply")
+        if not result["ok"]:
+            return result
+        if result["protocol"] != STEP_PROTOCOL or result["kernel_commit"] != REVISION:
+            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+        return result
+    except subprocess.TimeoutExpired:
+        return _timed_out()
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+        return refused("CAD_WORKER", "The SolidCore worker could not return a valid reply.")
+    finally:
+        _slots.release()
+
+
+def step_list(name, text):
+    """The solids of a STEP file (section 4, ``--step-list``), with ``sha256`` and ``bytes`` of
+    ``text``; or a refusal. ``name`` is for display only and does not reach the worker."""
+    del name
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return dict(ok=False, code="CAD_IMPORT", params=dict(reason="encoding"),
+                    refused="The STEP file is not valid UTF-8 text.")
+    if _CONTROL.search(text):
+        return dict(ok=False, code="CAD_IMPORT", params=dict(reason="encoding"),
+                    refused="The STEP file holds a control character other than CR, LF and TAB.")
+    sha256, size = text_digest(text)
+    if size > FILE_BYTES:
+        return dict(ok=False, code="CAD_IMPORT", params=dict(reason="size", bytes=size, limit=FILE_BYTES),
+                    refused=f"A STEP file is at most {FILE_BYTES} bytes.")
+    raw = reader.dumps(dict(protocol=STEP_PROTOCOL, text=text), separators=(",", ":"),
+                       ensure_ascii=False).encode()
+    result = _run_step("--step-list", raw, 20 + 3 * size / (1024 * 1024))
+    if not result["ok"]:
+        return result
+    try:
+        listed = {key: result[key] for key in ("schema", "system", "warnings", "solids")}
+        if not isinstance(listed["solids"], list) or not isinstance(listed["warnings"], list):
+            raise TypeError("solids and warnings are lists")
+    except (KeyError, TypeError):
+        return dict(ok=False, code="CAD_WORKER", refused="The SolidCore worker could not return a valid reply.")
+    return dict(ok=True, **listed, sha256=sha256, bytes=size)
+
+
+def step_export(doc):
+    """One STEP file of the bodies of ``doc`` (section 9, ``--step-export``): ``{"ok", "text",
+    "sha256", "bytes"}``, or the replay's own refusal or ``CAD_EXPORT``."""
+    problem = check_document(doc)
+    if problem:
+        return problem
+    raw, too_large = _encoded(doc)
+    if too_large:
+        return too_large
+    result = _run_step("--step-export", raw, time_limit(doc))
+    if not result["ok"]:
+        return result
+    text = result.get("text")
+    if not isinstance(text, str) or (result.get("sha256"), result.get("bytes")) != text_digest(text):
+        return dict(ok=False, code="CAD_WORKER", refused="The SolidCore worker could not return a valid reply.")
+    return dict(ok=True, text=text, sha256=result["sha256"], bytes=result["bytes"])

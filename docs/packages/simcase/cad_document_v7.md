@@ -415,3 +415,12 @@ implementing tracks.
   `CAD_WORKER` with `params.reason` `timeout` for every document version, in place of the earlier
   `CAD_TIMEOUT`. The server checks neither `sha256` nor the 10 MiB total of section 3: the document
   readers do.
+- **STEP routes and the import cache (track C).** `step-list` takes exactly `{"name", "text"}` (`name`
+  1–255 code points; it does not reach the worker) and refuses, before a worker starts, a text with a
+  control character other than CR, LF and TAB or with an unpaired surrogate (`CAD_IMPORT` `encoding`)
+  and a text over 10 MiB (`CAD_IMPORT` `size`), as Studio's page already does. Its time limit is
+  20 s + 3 s per MiB of the text. `step-export` checks that the worker's `sha256` and `bytes` describe
+  its `text`. The import cache is `OPENPHYSICS_CAD_CACHE` when set (empty: no cache), else
+  `$XDG_CACHE_HOME/openphysics/cad-import` or `~/.cache/openphysics/cad-import`; the server makes it
+  with mode 700 and does not use a directory that another user owns or that others can write. The
+  server passes it as `--cache-dir=<absolute path>` to the STEP requests.
