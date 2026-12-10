@@ -19,6 +19,10 @@ the same measures from each geometry's parameters, from elementary solid geometr
 - a box with all its edges rounded: the core grown by r (a Minkowski sum), the corners rolling-ball
   sphere octants.
 
+Each face's chord factor (``chord``, the stage 4 rule of tolerances.chord) follows from the same
+parameters: a curved face's area over its smallest radius of curvature (a cylinder's radius, a round's
+radius, which is the smaller of a torus's two), a planar face's curved edge length.
+
 It imports nothing from simcase, Studio, the CAD worker or a reference tool.
 """
 import ast
@@ -236,6 +240,47 @@ SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet,
 
 def measure(spec):
     return SHAPES[spec["shape"]](spec["params"])
+
+
+def chord(spec):
+    """Each face's chord factor (tolerances.chord, as stage 4's chord_area_per_sag_mm): a curved face's
+    area over its smallest radius of curvature, a planar face's curved edge length; faces with neither
+    have none (the planar tolerance holds them). ``unreferenced`` is that of the faces without a source."""
+    p, shape = spec["params"], spec["shape"]
+    m = measure(spec)
+    out = {}
+    pre = p.get("prefix")
+    if shape == "box_edges" and p["kind"] == "fillet":
+        r = p["size"]
+        for entry in p["edges"]:
+            out[f"{p['feature']}/round/{entry}"] = m["faces"][f"{p['feature']}/round/{entry}"] / r
+        for cap in ("start", "end"):
+            out[f"{pre}/{cap}"] = len(p["edges"]) * PI * r / 2
+    elif shape in ("plate_hole", "plate_hole_fillet"):
+        R = p["diameter"] / 2
+        out[p["wall"]] = m["faces"][p["wall"]] / R
+        out[f"{pre}/start"] = 2 * PI * R
+        out[f"{pre}/end"] = 2 * PI * R
+        if shape == "plate_hole_fillet":
+            r = p["radius"]
+            out[f"{p['feature']}/round/{p['edge']}"] = m["faces"][f"{p['feature']}/round/{p['edge']}"] / r
+            out[f"{pre}/end"] = 2 * PI * (R + r)
+    elif shape == "grooved":
+        R, n, r = 5.0, p["faces"], p.get("top_fillet", 0.0)
+        out[f"{pre}/face/{n['core']}"] = m["faces"][f"{pre}/face/{n['core']}"] / 3
+        out[f"{pre}/face/{n['wall']}"] = sum(m["groups"][f"{pre}/face/{n['wall']}"]) / R
+        out[f"{pre}/face/{n['bottom']}"] = 2 * PI * R
+        out[f"{pre}/face/{n['top']}"] = 2 * PI * (R - r)
+        out[f"{pre}/face/{n['floor']}"] = 2 * PI * (R + 3)
+        out[f"{pre}/face/{n['ceiling']}"] = 2 * PI * (R + 3)
+        if r:
+            out[f"{p['feature']}/round/{p['edge']}"] = m["faces"][f"{p['feature']}/round/{p['edge']}"] / r
+    elif shape == "rounded_box":
+        r = p["radius"]
+        for entry in p["edges"]:
+            out[f"{p['feature']}/round/{entry}"] = m["faces"][f"{p['feature']}/round/{entry}"] / r
+        out["unreferenced"] = m["unreferenced"] / r
+    return out
 
 
 # ---- heat closed forms, parameters in SI units ---------------------------------------------------
