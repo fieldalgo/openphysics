@@ -28,9 +28,9 @@ test('the files of a model hold at most 10 MiB together; a file already held add
  I.checkFilesLimit({files:[]},10485760);
 });
 
-// a --step-list reply as worker protocol 6 gives it (B, claude/cad5-worker 1f1ceaf)
+// a --step-list reply as worker protocol 6 gives it (B, claude/cad5-worker 1f1ceaf), at protocol 7
 const measure=(min,max,volume,area)=>({volume,area,centroid:[0,0,0],bbox:{min,max},faces:112,edges:300,vertices:190,shells:1,merged:{},measured_by:'smlib'});
-const list={ok:true,protocol:6,kernel_commit:'021f715',schema:'AP242',system:'Writer 3',warnings:['solid 187: the file states a volume 0.4 % from the measured one'],solids:[
+const list={ok:true,protocol:7,kernel_commit:'021f715',schema:'AP242',system:'Writer 3',warnings:['solid 187: the file states a volume 0.4 % from the measured one'],solids:[
  {item:187,occurrence:[0,1],names:['Assembly','Bracket'],name:'Bracket',closed:true,faces:112,file_faces:112,measure:measure([0,0,0],[40,20,10.5],12345.678912,4321.5),validation:null},
  {item:187,occurrence:[0,2],names:['Assembly','Bracket'],name:'Bracket',closed:true,faces:112,file_faces:112,measure:measure([50,0,0],[90,20,10.5],12345.678912,4321.5),validation:null},
  {item:402,occurrence:[],names:[],name:'Skin',closed:false,faces:8,file_faces:9,measure:null,validation:null}]};
