@@ -212,6 +212,22 @@ def measure_memory(kind, order, m):
     return peak_rss_bytes(), int((~fixed).sum())
 
 
+# Peak resident memory (bytes) of building and factorizing each level alone, one process per level, at
+# the harness commit (Linux x86_64, CPython 3.12, one thread): (kind, order, m) -> (free nodes, bytes).
+PEAK_MEMORY = {("control", 1, 1): (56, 80416768), ("control", 1, 2): (485, 83611648),
+               ("control", 1, 4): (3971, 140378112), ("control", 2, 1): (485, 82702336),
+               ("control", 2, 2): (3971, 156090368), ("control", 2, 3): (13481, 603406336),
+               ("pml", 1, 1): (504, 86585344), ("pml", 1, 2): (3348, 132919296),
+               ("pml", 1, 4): (24264, 1253449728), ("pml", 2, 1): (3348, 136732672),
+               ("pml", 2, 2): (24264, 1646043136), ("pml", 2, 3): (79164, 9654448128)}
+
+
+def test_every_registered_level_was_measured_below_the_memory_limit():
+    levels = {(kind, order, m) for kind in ("control", "pml") for order, ms in LEVELS.items() for m in ms}
+    assert set(PEAK_MEMORY) == levels
+    assert all(rss <= MEMORY_LIMIT_BYTES for _, rss in PEAK_MEMORY.values())
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "memory":
         rss, free = measure_memory(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
