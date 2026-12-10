@@ -22,8 +22,7 @@ aligned with it the same day in a commit of its own, which also added the cases 
 added. Expected values are not weakened later.
 
 The corpus is [`tests/simcase/cad_part_cases.json`](../../../tests/simcase/cad_part_cases.json). It
-has 64 cases, each **registered** until it is wired to a runner and then **wired** (4 so far: K1, K2, V1
-and V2). The runner is
+has 64 cases, each **registered** until it is wired to a runner and then **wired** (10 so far). The runner is
 [`test_cad_part_runner.py`](../../../tests/simcase/test_cad_part_runner.py) (pytest, one `test_case[<ID>]` per
 case), written by the acceptance track apart from the tracks that implement stage 5a: it drives Studio's
 routes, its document code in Node and the worker, and reads expected values only from the corpus, its
@@ -113,12 +112,12 @@ of the contract, the cost bounds, and both pages. It runs no Studio, worker, mes
 
 | ID | Status | Title | Expected |
 |---|---|---|---|
-| R1 | registered | A box exported and read back has the same measures | Export the 20 x 10 x 5 mm box to STEP (AP242, one MANIFOLD_SOLID_BREP named body3), list the file and import its one solid into a new document: one closed solid, six faces, 1,000 mm3, the face areas 200, 200, 100, 100, 50, 50 and the box [0, 0, 0, 20, 10, 5] within the round-trip tolerance. (Q18) |
-| R2 | registered | A plate with a through hole read back keeps the hole | 40 x 20 x 6 mm with a hole of diameter 8: 4,800 - 96 pi mm3, seven faces, and among them one cylindrical face of 48 pi mm2 (the hole's diameter and depth), within the round-trip tolerance. (Q0) |
-| R3 | registered | A revolved ring read back | The stage 4 ring (r 10-15 mm, height 2 mm, a full turn): its volume, its four faces (two cylinders, two annuli) and their areas as the kernel measures the built ring, within the round-trip tolerance. (Q0) |
-| R4 | registered | Two bodies export as two solids | The two stacked 20 x 10 x 5 mm boxes: two solids in the file, in body order, 1,000 mm3 each, their boxes [0, 0, 0, 20, 10, 5] and [0, 0, 5, 20, 10, 10]; read back as two bodies. (Q17) |
-| R5 | registered | A box with a closed cavity exports its void | The 20 mm cube with a closed 10 mm cubic cavity: one solid with an inner shell, 7,000 mm3 and twelve faces read back. |
-| R6 | registered | A spherical shell read back | The stage 4 spherical shell (r 5 and 10 mm): 3,500 pi / 3 mm3 and its two spheres, within the round-trip tolerance of the built body's measures. |
+| R1 | wired | A box exported and read back has the same measures | Export the 20 x 10 x 5 mm box to STEP (AP242, one MANIFOLD_SOLID_BREP named body3), list the file and import its one solid into a new document: one closed solid, six faces, 1,000 mm3, the face areas 200, 200, 100, 100, 50, 50 and the box [0, 0, 0, 20, 10, 5] within the round-trip tolerance. (Q18) |
+| R2 | wired | A plate with a through hole read back keeps the hole | 40 x 20 x 6 mm with a hole of diameter 8: 4,800 - 96 pi mm3, seven faces, and among them one cylindrical face of 48 pi mm2 (the hole's diameter and depth), within the round-trip tolerance. (Q0) |
+| R3 | wired | A revolved ring read back | The stage 4 ring (r 10-15 mm, height 2 mm, a full turn): its volume, its four faces (two cylinders, two annuli) and their areas as the kernel measures the built ring, within the round-trip tolerance. (Q0) |
+| R4 | wired | Two bodies export as two solids | The two stacked 20 x 10 x 5 mm boxes: two solids in the file, in body order, 1,000 mm3 each, their boxes [0, 0, 0, 20, 10, 5] and [0, 0, 5, 20, 10, 10]; read back as two bodies. (Q17) |
+| R5 | wired | A box with a closed cavity exports its void | The 20 mm cube with a closed 10 mm cubic cavity: one solid with an inner shell, 7,000 mm3 and twelve faces read back. |
+| R6 | wired | A spherical shell read back | The stage 4 spherical shell (r 5 and 10 mm): 3,500 pi / 3 mm3 and its two spheres, within the round-trip tolerance of the built body's measures. |
 | X1 | registered | An external STEP part: NIST FTC-11 | NIST FTC-11 (AP203, millimetres, 6 faces: planes, cylinders, tori). Listing gives one closed solid, item 189. Importing the closed solid gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run). (Q6) |
 | X2 | registered | An external STEP part: NIST CTC-01 | NIST CTC-01 (AP203, millimetres, 139 faces: planes, cylinders, cones). Listing gives one closed solid, item 101. Importing the closed solid gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run). (Q6) |
 | X3 | registered | An external STEP part: NIST CTC-05 | NIST CTC-05 (AP203, inches, 208 faces including B-spline surfaces; it carries its own validation properties). Listing gives two items in reader order: the file's SHELL_BASED_SURFACE_MODEL #6535 (the one-face 'surface data' of its validation properties), which section 4 reads as open (closed false), and the closed MANIFOLD_SOLID_BREP #6534. Importing the closed solid gives a body whose volume, area, box and face count equal the stored OCCT values within the external tolerance (test_reference_cad_part.compare_run). (Q6, Q3) |
