@@ -6936,7 +6936,7 @@
      },
      "expect": {
       "volume_mm3": "4800 - 96*pi - (29/3)*pi + (5/2)*pi**2",
-      "tol": "chord"
+      "tol": "planar_volume_rel"
      }
     },
     {
