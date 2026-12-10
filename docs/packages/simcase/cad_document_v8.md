@@ -345,10 +345,13 @@ A change that adds a code adds it to section 6 in both languages.
 
 | Track | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | the version 7 files of track A | Version 8 read, validate and save; the upgrade from version 7; the three commands with their fields, ranges, the pattern limit and the plane and direction references of section 3; `CAD_FEATURE_IN_USE` through patterned features and named workplanes; change records of section 5 |
+| A — schema and editing | the version 7 files of track A | Version 8 read, validate and save; the upgrade from version 7; the three commands with their fields, ranges, the pattern limit and the plane and direction references of section 3; `CAD_FEATURE_IN_USE` through patterned features, named faces and named workplanes (`featureDependents`); the change-record copy rule of section 5 (`changeRecord`); face labels of copies and inner walls (`cadFaceLabel`); the oracle's `upgrade_v7` |
 | B — worker | `tools/studio_cad/` (a new `shell.rs` or the step in `blend.rs`, the pattern step in `features.rs`, `faces.rs`, `sample.rs`) | Protocol 7; the shell, pattern and draft steps with exact face history and the sources of section 5; the refusals of section 6; the cone lattice of section 7. Also, as an investigation only: whether a newer SolidCraft release repairs the stage 5a case U7 and computes the area of W3 within its registered tolerance (no pin change in this version) |
-| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py` | Protocol 7 in Python; thin walls and many-copy patterns through mesh and heat with the registered counts, times and K2 floor; the meshloom sliver open item of stage 5a |
-| D — Studio | the version 7 files of track D | Shell (open faces), pattern (features, kind, direction or axis or plane, preview of the copies) and draft (faces, neutral plane, angle) editing in the feature tree; the drags of section 5; the new refusals in English and Korean |
+| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py` | Protocol 7 in Python; the in-memory upgrade of a version 1–5 run carried to version 8 (`upgrade_v6` in `cad_heat.py` checks the current version); thin walls and many-copy patterns through mesh and heat with the registered counts, times and K2 floor; the meshloom sliver open item of stage 5a |
+| D — Studio | the version 7 files of track D | Shell (open faces), pattern (features, kind, direction or axis or plane, preview of the copies) and draft (faces, neutral plane, angle) editing in the feature tree, previewed by replaying the candidate document (nothing is recorded until Apply); the drags of section 5; the new refusals in English and Korean |
+
+Tracks A and C land together: when the readers move to version 8, the Python side's in-memory upgrade
+and its checks of the current version must move with them.
 
 The acceptance cases and their independent expected values are registered apart from all four tracks,
 before the implementation. Tests and pages whose version 7 expectations this page changes (mesh keys of
