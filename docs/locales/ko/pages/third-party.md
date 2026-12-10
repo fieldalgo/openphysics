@@ -269,6 +269,7 @@ origin에 요청하지 않았음을 확인합니다.
 |---|---|---|
 | Gmsh(`gmshio[gmsh]`와 CI의 pip 배포판 `gmsh`, 또는 사용자가 설치한 [`gmsh`](https://gmsh.info) 실행 파일) | GPL-2.0-or-later. Gmsh를 Netgen, METIS, OpenCASCADE, ParaView와 결합하도록 허용하는 예외 포함(Gmsh `LICENSE.txt`) | `gmshio`가 `.geo` 스크립트를 쓰고 `gmsh`를 별도 프로세스로 실행한 뒤, 공개된 형식 설명으로 새로 작성한 파서로 `.msh` 파일을 읽음. pip 배포판의 `gmsh` 명령은 그 별도 프로세스 안에서 Gmsh 자신의 Python 모듈과 `libgmsh`를 로드하는 실행 스크립트임. 패키지 코드는 `gmsh`를 import하지 않고(검사함) 아무것도 번들하지 않음. [gmshio NOTICE](../../../../packages/gmshio/NOTICE) 참고 |
 | NGSolve와 Netgen(pip 배포판 `ngsolve`, `netgen-mesher`) | LGPL-2.1-only(패키지 메타데이터 기준) | [재료 공동 비교](packages/galerkin/material_cavity.md#레퍼런스-도구-비교)의 레퍼런스 도구. PyPI 휠로 별도 환경에 설치하고 별도 프로세스로 실행함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 보고하고 코드는 복사하지 않음. 그 휠은 `netgen-occt`(분류자 기준 LGPL)와 macOS 외에서 `ngsolve-openblas`(BSD-3-Clause)도 설치함 |
+| cadquery-ocp 8.0.1.1.0을 통한 OCCT 8.0.1(PyPI 휠, `cadquery-ocp-proxy`와 `vtk` 9.6.2 포함) | Apache-2.0(OCP 바인딩) AND LGPL-2.1-only WITH OCCT-exception-1.0(함께 든 OCCT 라이브러리); vtk BSD-3-Clause | [CAD 부품 수용 기준](packages/simcase/cad_part_acceptance.md#독립-값)의 외부 STEP 사례를 위한 레퍼런스 도구: `studies/cad_part_reference_values.py`가 uv로 별도 환경에 설치해 별도 프로세스로 실행함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치만 `tests/simcase/reference_values/occt/`에 저장하고, OCCT 소스는 읽지 않으며 코드를 복사하지 않음 |
 | modesolver 3.0.2(git `6f54c5e`, PyPI 배포 없음) | MIT | [SOI strip 비교](reference-comparisons.md#저장값-비교)의 레퍼런스 도구. git 커밋에서 별도 환경에 설치함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 `tests/simcase/reference_values/modesolver/`에 저장하고 코드는 복사하지 않음 |
 | EMpy 2.2.3(PyPI 배포판 `ElectroMagneticPython`; PyPI의 `EMpy` 프로젝트는 무관한 도구) | MIT | SOI strip과 정사각형 코어의 모드 TE 비율과 n_eff 레퍼런스 도구(`tests/simcase/test_reference_empy_modes.py`). 생성기가 해시 고정 PyPI 휠(`tests/simcase/reference_values/empy/requirements.txt`)로 별도 환경에 설치함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 `tests/simcase/reference_values/empy/`에 저장하고 코드는 복사하지 않음 |
 | Node.js | MIT | CI에서 Studio JavaScript 검사 실행 |
@@ -282,6 +283,7 @@ origin에 요청하지 않았음을 확인합니다.
 | 출처 | 조건 | 쓰는 방식 |
 |---|---|---|
 | [refractiveindex.info 데이터베이스](https://github.com/polyanskiy/refractiveindex.info-database) | CC0-1.0 | 일부 표와 분산 계수를 physmat(`physmat/_tables.py`, `physmat/library.py`)에 포함. CI는 `tools/rii-revision.txt`에 고정한 커밋을 내려받으며 그 사본은 배포하지 않음. 인용과 기록별 출처: [physmat NOTICE](../../../../packages/physmat/NOTICE) |
+| [NIST MBE PMI 시험 모델](https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0), `NIST-PMI-STEP-Files.zip`(2024-06-19) | 내려받기 페이지: "The test cases, CAD models, and STEP files can be used without any restrictions"; NIST는 출처 표시를 부탁하고 홍보물에 로고 사용을 허락하지 않음 | [CAD 부품 수용 기준](packages/simcase/cad_part_acceptance.md#독립-값)을 위해 AP203 형상 전용 STEP 파일 셋(FTC-11, CTC-01, CTC-05)을 `tests/simcase/data/cad_step/nist/`에 고치지 않고 보관하고 그곳에 출처를 밝힘. 배포하지 않음 |
 | G. R. Hadley, J. Lightwave Technol. 20(7), 1210 (2002) | 출판된 사실 | `galerkin-refsol`의 benchmark 값. femwell(GPL-3.0)과 함께 공개된 표와 대조했고 숫자만 옮겼으며 코드·글은 옮기지 않음. [galerkin-refsol NOTICE](../../../../packages/galerkin-refsol/NOTICE) 참고 |
 | NAFEMS T4 벤치마크 목표값((0.6, 0.2) m에서 18.3 °C), DIANA FEA 튜토리얼(NAFEMS, *The Standard NAFEMS Benchmarks*, 1990 인용)과 FEATool `ex_heattransfer4.m`(Cameron, Casey, Simpson, *Benchmark Tests for Thermal Analysis*, NAFEMS, 1986 인용)에서 옮김 | 출판된 사실 | `refsol.thermal_convection`의 문제 설정과 목표값. 숫자만 옮겼으며 두 문서의 글·코드는 옮기지 않음. [galerkin-refsol NOTICE](../../../../packages/galerkin-refsol/NOTICE) 참고 |
 | handbook 유형의 열·기계 상수 | 근사 예제 입력 | 인증된 측정값이 아님. [자산 출처](assets.md) 참고 |
@@ -344,7 +346,7 @@ URL을 목록에 항목으로 추가하고, CI 플랫폼마다 그 휠에 묶인
 ## 저장값 도구 목록
 
 `tools/third_party_licenses.json`의 `external_tools`는 설치 의존성과 별개인 출처 목록입니다.
-NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. modesolver 항목은 stored 방식이며 값 기록 `soi_strip_modes` 하나가 있습니다. EMpy 항목은 stored 방식이며, 추적되는 생성기가 별도 환경에서 쓴 값 기록 `strip_square_modes` 하나가 있습니다. 로더와 감사 형식은
+NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. modesolver 항목은 stored 방식이며 값 기록 `soi_strip_modes` 하나가 있습니다. EMpy 항목은 stored 방식이며, 추적되는 생성기가 별도 환경에서 쓴 값 기록 `strip_square_modes` 하나가 있습니다. cadquery-ocp(OCCT) 항목은 stored 방식이며, 별도 환경과 프로세스에서 그것을 돌리는 연구 스크립트가 쓴 값 기록 `cad_part_nist_step` 하나가 있습니다. 로더와 감사 형식은
 [저장 레퍼런스 값](stored-reference-values.md)을 따릅니다. 기존 의존성 허용 규칙은 그대로입니다.
 
 ## 레퍼런스 import 경계
@@ -357,6 +359,7 @@ NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. modesol
 | `ngsolve` | stored | 별도 생성 환경; 아직 값 기록은 커밋되지 않음 |
 | `modesolver` | stored | 별도 생성 환경; 값 기록 하나(`tests/simcase/reference_values/modesolver/soi_strip_modes.json`) |
 | `empy` | stored | 별도 생성 환경; 값 기록 하나(`tests/simcase/reference_values/empy/strip_square_modes.json`); 옆의 추적되는 생성기만 import함 |
+| `cadquery-ocp` | stored | 별도 생성 환경과 프로세스; `studies/cad_part_reference_values.py`가 쓴 값 기록 하나(`tests/simcase/reference_values/occt/cad_part_nist_step.json`); 이 트리에서 import하는 곳 없음 |
 
 정적 구역 검사는 git 추적 Python 소스를 읽으며 실행하거나 import하지 않습니다.
 비허용형 레퍼런스는 목록에 등록된 시험 함수 안에서 늦게, 또는 등록된 생성기·연구에서만

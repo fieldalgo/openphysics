@@ -1,3 +1,5 @@
 * text=auto eol=lf
 # Vendored third-party files are stored and checked out byte for byte (docs/third-party.md).
 packages/simcase/src/simcase/studio/static/vendor/** -text
+# STEP files of the CAD acceptance corpus are stored byte for byte: the corpus records their SHA-256.
+tests/simcase/data/cad_step/** -text

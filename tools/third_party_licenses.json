@@ -65,6 +65,26 @@
         }
       }
     },
+    "cadquery-ocp": {
+      "spdx": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0",
+      "url": "https://github.com/cadquery/ocp-build-system",
+      "review": "PyPI cadquery-ocp 8.0.1.1.0, cp312 manylinux_2_28_x86_64 wheel (67,184,172 bytes): dist-info License Apache-2.0 for the OCP bindings and its LICENSE file the Apache-2.0 text; the wheel bundles the OCCT 8.0.1 shared libraries (cadquery_ocp.libs/libTK*), licensed LGPL-2.1-only with the Open CASCADE exception, whose license text the wheel does not carry. Depends on cadquery-ocp-proxy 8.0.1.1.0 and vtk 9.6.2 (BSD-3-Clause). Installed with uv into its own environment and run as a separate process by studies/cad_part_reference_values.py, whose own measuring program it runs; OCCT source is not read.",
+      "reference": {
+        "mode": ["stored"],
+        "execution": "separate-process",
+        "modules": ["OCP"],
+        "imported_by": [],
+        "values": ["tests/simcase/reference_values/occt/cad_part_nist_step.json"],
+        "generators": "studies/cad_part_reference_values.py",
+        "light": {
+          "verdict": false,
+          "reason": "A 67 MB weak-copyleft wheel with vtk, used only to store the values of three STEP files; CI and development sessions never install it.",
+          "date": "2026-12-10", "runner": "separate reference environment",
+          "python": "3.12", "os": "linux", "install_s": null,
+          "cases_s": 3, "peak_rss_mb": null, "pins_unchanged": null, "pip_check": null
+        }
+      }
+    },
     "modesolver": {
       "spdx": "MIT",
       "url": "https://github.com/thomas-e-murphy/modesolver/blob/6f54c5e82a8de9d7c78a1c86eef2d658b45bc443/LICENSE.md",
