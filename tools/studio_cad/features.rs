@@ -79,6 +79,14 @@ impl Features {
         !self.bodies.is_empty()
     }
 
+    /// The bodies with each face's reference (`None` for a face without one), for the STEP export
+    /// (version 7 section 9).
+    pub fn export_bodies(&self) -> Vec<(&str, &kernel::Body, Vec<Option<String>>)> {
+        let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+        let refs = faces::references(&bodies, &self.owners);
+        bodies.iter().zip(refs).map(|((id, solid), r)| (*id, &solid.body, r)).collect()
+    }
+
     fn body(&self, id: &str) -> Option<&Solid> {
         self.bodies.iter().find(|(b, _)| b == id).map(|(_, s)| s)
     }

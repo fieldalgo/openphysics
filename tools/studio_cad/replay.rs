@@ -11,6 +11,7 @@ mod features;
 mod planes;
 mod plc;
 mod sketch;
+mod step;
 use document::{Command, Document, Error};
 use serde_json::{Value, json};
 use std::{
@@ -48,7 +49,7 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
     )?;
     Ok(mm)
 }
-fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> {
+fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<Value, Error> {
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
     let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
@@ -98,6 +99,10 @@ fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> 
         )?;
     }
     let header = json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
+    let name = doc.name.clone();
+    if export && doc.commands.is_empty() {
+        return step::export(&name, &[]);
+    }
     if doc.commands.is_empty() {
         let mut reply = header;
         reply["stage"] = json!("empty");
@@ -210,6 +215,9 @@ fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> 
             }
         }
     }
+    if export {
+        return step::export(&name, &model.export_bodies());
+    }
     if !model.has_solid() {
         return Ok(sketches.reply(header));
     }
@@ -235,13 +243,16 @@ fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> 
     })?;
     Ok(reply)
 }
+/// The largest request: a document of 131 072 bytes without its files' text, and the text of up
+/// to 10 MiB of STEP files, escaped in JSON (version 7 section 10: at most twice its bytes).
+const MAX_INPUT: u64 = 131_072 + 2 * 10_485_760;
 fn read_input(raw: &mut Vec<u8>) -> Result<(), Error> {
     io::stdin()
-        .take(131073)
+        .take(MAX_INPUT + 1)
         .read_to_end(raw)
         .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
         .and_then(|n| {
-            if n <= 131072 {
+            if n as u64 <= MAX_INPUT {
                 Ok(())
             } else {
                 Err(Error::new("CAD_SIZE", "", "CAD document too large"))
@@ -272,10 +283,33 @@ fn main() {
         }
         return;
     }
+    // --step-export: the replayed model as one STEP file (version 7 section 9); no option.
+    if std::env::args().nth(1).as_deref() == Some("--step-export") {
+        let extra = match std::env::args().nth(2) {
+            Some(arg) => Err(Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}"))),
+            None => Ok(()),
+        };
+        let reply = extra
+            .and_then(|()| read_input(&mut raw))
+            .and_then(|()| document::read(&raw))
+            .and_then(|doc| replay(doc, None, true));
+        println!("{}", reply.unwrap_or_else(|e| e.reply()));
+        return;
+    }
+    // --step-list: the solids of one STEP file (version 7 section 4); it takes no option.
+    if std::env::args().nth(1).as_deref() == Some("--step-list") {
+        let extra = match std::env::args().nth(2) {
+            Some(arg) => Err(Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}"))),
+            None => Ok(()),
+        };
+        let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| step::list(&raw));
+        println!("{}", reply.unwrap_or_else(|e| e.reply()));
+        return;
+    }
     let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
         read_input(&mut raw)
             .and_then(|()| document::read(&raw))
-            .and_then(|doc| replay(doc, request))
+            .and_then(|doc| replay(doc, request, false))
     });
     println!(
         "{}",
