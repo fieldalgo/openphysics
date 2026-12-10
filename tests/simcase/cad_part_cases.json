@@ -7588,7 +7588,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U8]",
    "title": "A box whose vertex lies 0.00005 mm off its edges is repaired",
    "start": "file_vertex_off_small",
    "steps": [
@@ -7646,7 +7647,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[W1]",
    "title": "One STEP face in two bands is one group with one reference",
    "start": "grooved",
    "steps": [
@@ -7684,7 +7686,8 @@
     4,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[W2]",
    "title": "A condition on a group holds on all its faces",
    "start": "grooved",
    "steps": [
@@ -7776,7 +7779,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[W4]",
    "title": "An edge named by a group and a face rounds one chain, and the group keeps its reference",
    "start": "grooved_top_fillet",
    "steps": [
