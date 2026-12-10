@@ -99,7 +99,7 @@ The criteria were registered on 2026-12-08, before any result:
   - the observed order of the J error between R/64 and R/128 in [0.75, 1.35]
 - **Comparison:** a center-cracked plate against the Tada–Paris–Irwin handbook form, reported only, plus a blind same-mesh comparison with scikit-fem.
 
-`tests/galerkin/test_fracture2d.py` runs the R/128 gates with `OPENPHYSICS_FRACTURE_GATES=1`. Every run checks:
+`tests/galerkin/test_fracture2d.py` runs the R/128 gates in every full run (marked `slow`, about 70 s on one thread). Every run checks:
 - the auxiliary fields against their constitutive law
 - the quadrature
 - the refusals

@@ -99,7 +99,7 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
   - R/64와 R/128 사이 J 오차의 관측 차수가 [0.75, 1.35]
 - **비교:** 중앙 균열 판을 Tada–Paris–Irwin 핸드북 식과 견줍니다(보고만). 같은 메시에서 scikit-fem과 맹검 비교도 합니다.
 
-`tests/galerkin/test_fracture2d.py`는 `OPENPHYSICS_FRACTURE_GATES=1`일 때 R/128 판정을 돌립니다. 매 실행에서 다음을 확인합니다.
+`tests/galerkin/test_fracture2d.py`는 전체 실행마다 R/128 판정을 돌립니다(`slow` 표시, 한 스레드에서 약 70초). 매 실행에서 다음을 확인합니다.
 - 보조장이 구성 법칙을 따르는지
 - 적분 규칙
 - 거부
