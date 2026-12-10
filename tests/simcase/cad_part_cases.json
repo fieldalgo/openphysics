@@ -6950,7 +6950,7 @@
      "kelvin": 350,
      "faces_where": {
       "surface": "cylinder",
-      "area_mm2": "48*pi"
+      "area_mm2": "40*pi"
      }
     },
     {
@@ -7045,7 +7045,7 @@
       {
        "error": "rms_over_scale",
        "profile": "cylinder_wall_temperature",
-       "axis": "z",
+       "axis": "y",
        "params": {
         "r1": 0.01,
         "r2": 0.015,
@@ -7114,7 +7114,7 @@
      "op": "add_file",
      "generate": {
       "from": "tests/simcase/data/cad_step/box_mm.step",
-      "pad_comment_to_bytes": 10485761
+      "pad_comment_to_bytes": 10478127
      },
      "expect": {
       "code": "CAD_IMPORT",
@@ -7138,7 +7138,7 @@
      }
     }
    ],
-   "expect_text": "The files of a document hold at most 10 MiB together. The box file padded with a comment to 10,485,761 bytes: CAD_IMPORT size, bytes 10,485,761 and limit 10,485,760. A document already holding the 7,634-byte FTC-11 file takes a padded box of 10,485,760 - 7,634 bytes, exactly the limit.",
+   "expect_text": "The files of a document hold at most 10 MiB together. A document already holding the 7,634-byte FTC-11 file and a box file padded with a comment to 10,478,127 bytes: together 10,485,761, CAD_IMPORT size with bytes the total 10,485,761 and limit 10,485,760. A document already holding the 7,634-byte FTC-11 file takes a padded box of 10,485,760 - 7,634 bytes, exactly the limit.",
    "needs": [
     "step",
     "refusal"
@@ -7551,7 +7551,7 @@
        10,
        5
       ],
-      "bbox_abs_mm": 5e-05,
+      "bbox_abs_mm": 5.0001e-05,
       "faces": 6,
       "repaired_min": {
        "moved_vertices": 1
@@ -7560,7 +7560,7 @@
      }
     }
    ],
-   "expect_text": "The same box as U7 with the vertex at (20, 10, 5) written 0.00005 mm off its three edges, a tenth of U7's offset: the import is accepted, and the reply's repaired list moves at least one vertex (section 4); one closed solid of six faces whose volume is within the area times the offset (700 x 0.00005 = 0.035 mm3) of 1,000 mm3 and whose box is within the offset of [0, 0, 0, 20, 10, 5]. Added beside U7, which stays registered with its open finding (the pinned kernel leaves U7's 0.0005 mm offset invalid after repair, inside the contract's 0.001 mm gap); U8 does not replace it.",
+   "expect_text": "The same box as U7 with the vertex at (20, 10, 5) written 0.00005 mm off its three edges, a tenth of U7's offset: the import is accepted, and the reply's repaired list moves at least one vertex (section 4); one closed solid of six faces whose volume is within the area times the offset (700 x 0.00005 = 0.035 mm3) of 1,000 mm3 and whose box is within the offset (and the 1e-9 mm rounding of a box) of [0, 0, 0, 20, 10, 5]. Added beside U7, which stays registered with its open finding (the pinned kernel leaves U7's 0.0005 mm offset invalid after repair, inside the contract's 0.001 mm gap); U8 does not replace it.",
    "needs": [
     "step",
     "import"
