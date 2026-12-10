@@ -76,9 +76,10 @@ SolidCore `solidcore-step`)의 것으로, 공개 표준에서 직접 작성했�
 
 - `text`는 STEP 파일 전체를 바꾸지 않은 것입니다. Studio는 고른 파일을 바이트로 읽고, 잘못된 순서를
   거부하며 BOM과 모든 CR을 유지하는 UTF-8 디코더로 풉니다. STEP Part 21은 7비트 문자로 쓰므로 표준을
-  따르는 파일은 모두 풀립니다. 풀리지 않거나 CR·LF·TAB 밖의 제어 문자를 담은 파일은 요청 전에
-  `CAD_IMPORT` `encoding`으로 거부하며, Studio는 변환하거나 고치지 않습니다. (제어 문자는 JavaScript와
-  Python이 다르게 이스케이프해 바이트 안정성을 깨뜨립니다.)
+  따르는 파일은 모두 풀립니다. 풀리지 않거나 TAB·LF·CR 밖의 U+0000–U+001F 문자를 담은 파일은 요청 전에
+  `CAD_IMPORT` `encoding`으로 거부하며, Studio는 변환하거나 고치지 않습니다. (이 문자들은 JavaScript와
+  Python의 JSON 쓰기가 다르게 이스케이프해 바이트 안정성을 깨뜨립니다. DEL과 U+0080–U+009F는 둘 다 그대로
+  쓰므로 허용합니다.)
 - `bytes`는 `text`의 UTF-8 길이, `sha256`은 그 인코딩의 SHA-256(소문자 16진수)입니다. 문서를 읽을 때와
   파일을 추가할 때 검사하고, 항목을 그대로 두는 작업에서는 다시 검사하지 않습니다. 어긋나면
   `/files/<i>`에서 `CAD_IMPORT` `hash`이고 `params`는 `{"field"}`(`sha256` 또는 `bytes`)이므로, 손으로 고친
@@ -208,9 +209,11 @@ STEP 면을 띠마다 한 면으로 나누고, 모서리 사슬을 따라가는 
 커널은 블렌드를 매끈한 사슬을 따라 퍼뜨리므로, 가리킨 사슬과 그것에 접선 연속인 모서리를 둥글게(또는
 깎게) 합니다. 그 라운드나 베벨은 묶음 하나입니다(5절).
 
-바디 이름을 바꾸는 편집은 `edges`, `offset_faces`·`delete_faces`의 `faces`, 작업면 `on_face`에 있는 모든
-면 참조의 `<body>` 부분을 같은 기록 항목에서 고칩니다. 조건은 버전 6처럼 변경 기록을 따라갑니다. 편집 뒤
-모서리나 면 참조가 더 이상 풀리지 않으면 그 편집을 거부하고 마지막 유효 모델을 둡니다(버전 5 9절).
+바디 이름을 바꾸는 편집은 그 바디를 가리키는 작업면 `on_face`의 `<body>` 부분을 같은 기록 항목에서
+고칩니다. 조건은 버전 6처럼 변경 기록을 따라갑니다. 뒤 명령이 `body`나 `tools`로 가리키는 바디는 이름을
+바꿀 수 없으며, 그 편집은 버전 5 9절과 같이 거부합니다(그 명령의 `body`나 `tools/<k>`에서
+`CAD_ID_UNKNOWN`). 필렛, 모따기, `offset_faces`, `delete_faces`의 `edges`와 `faces`는 늘 그 명령의 `body`
+위에 있으므로 이름 바꾸기가 필요 없습니다. 편집 뒤 모서리나 면 참조가 더 이상 풀리지 않으면 그 편집을 거부하고 마지막 유효 모델을 둡니다(버전 5 9절).
 필렛, 모따기, `offset_faces`, `delete_faces`는 자기가 가리키는 면의 피처를 참조하므로, 그 피처를 지우면
 `CAD_FEATURE_IN_USE`이고 그 명령이 `params.dependents`에 들어갑니다.
 
@@ -382,11 +385,16 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   피처나 가져오기가 만들고 소비되지 않은 바디), 가리키는 면마다 그 피처 부분이 이 명령이나 뒤 명령을
   가리키지 않는지(`/commands/<i>`에서 `CAD_FEATURE_ORDER`; 어느 명령도 정의하지 않는 이름은 작업기가
   판단), 마지막으로 크기(`CAD_RANGE`)입니다.
-- **해시.** 두 읽기는 SHA-256을 직접 계산하며(`workspace-cad-sha256.mjs`와 `document.rs`의 `sha256_hex`),
-  Node의 값과 맞춰 시험했습니다. Studio는 마지막으로 검사한 텍스트 여덟 개의 다이제스트를 기억해, 파일
-  항목을 그대로 두는 연산은 다시 해시하지 않습니다. 브라우저에서 10 MB에 약 0.2초입니다. 제어 문자는
-  유니코드 일반 범주 Cc 가운데 TAB, LF, CR을 뺀 것입니다. Studio는 짝 없는 서로게이트도 `encoding`으로
-  거부하며, 작업기는 이를 받을 수 없습니다(JSON 읽기가 `CAD_SCHEMA`로 거부).
+- **해시.** Studio는 SHA-256을 동기적으로 직접 계산하고(`workspace-cad-sha256.mjs`, Node의 값과 맞춰 시험),
+  작업기는 고정된 커널 빌드의 `sha2` crate로 계산합니다(`document.rs`의 `sha256_hex`). Studio는 마지막으로
+  검사한 텍스트 여덟 개의 다이제스트를 기억해, 파일 항목을 그대로 두는 연산은 다시 해시하지 않습니다.
+  브라우저에서 10 MB에 약 0.2초입니다. `isFileText`가 하나뿐인 인코딩 검사입니다(TAB·LF·CR 밖의
+  U+0000–U+001F). Studio는 짝 없는 서로게이트도 `encoding`으로 거부하며, 작업기는 이를 받을 수 없습니다(JSON
+  읽기가 `CAD_SCHEMA`로 거부).
+- **문서 크기.** 두 읽기는 파일의 `text`를 뺀 문서를 압축 JSON의 UTF-8 바이트로 세고(`documentBytes`),
+  131 072를 넘으면 파일 항목의 키를 본 바로 뒤에 `CAD_SIZE`(경로 없음)로 거부합니다. JavaScript, Rust,
+  Python은 숫자를 다르게 쓸 수 있어(`1e-05`, `1e-5`, `0.00001`) 한도 근처에서 몇 바이트 어긋날 수 있습니다.
+  서버(`cad_replay`)의 셈이 최종이고, Studio의 셈은 미리 알리는 용도입니다.
 - **편집(A 갈래).** `workspace-cad-features.mjs`의 `addImport(doc, {name, text, solids})`는 파일을
   더하거나(같은 `sha256`과 `bytes`의 항목이 있으면 재사용) 고체마다 가져오기 하나를 `next_id`의 ID(파일, 그다음
   고체마다 가져오기와 바디)로 한 연산에 더합니다. 피처 편집은 편집 전에는 가져오기가 가리켰고 편집 뒤에는
@@ -394,8 +402,12 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   `edgeEntry(doc, faces, id)`는 모서리 항목의 면을 그 피처 명령의 순서로, 같으면 문자열 순서(`<`)로 씁니다.
   `addFeature`와 `editFeature`는 ID 없는 모서리 항목에 `next_id`의 ID(접두어 `e`)를 줍니다.
   `featureDependents`는 모서리와 면 편집이 가리키는 면을 셉니다. 가져오기는 `workspace-cad-physics.mjs`에서도
-  바디를 만드는 명령입니다(바디 항목, 실행 재료). 단위 변경은 `radius`와 `distance`의 크기를 바꾸고
-  오프셋의 부호는 지킵니다.
+  바디를 만드는 명령입니다(바디 항목, 실행 재료). 이것이 `workspace-cad-physics.mjs`의 유일한 변경이며,
+  12절에 따라 조정 세션을 거쳐 합의했습니다. 단위 변경은 `radius`와 `distance`의 크기를 바꾸고 오프셋의
+  부호는 지킵니다. 바디 이름 바꾸기는 작업면 `on_face`를 고치고, 뒤 명령이 가리키는 바디의 이름 바꾸기는
+  읽기가 거부합니다. `offsetFaceDrag(doc, face, distance)`는 7절 끌기의 문서 쪽입니다. 마지막 명령이 그 면
+  하나의 `offset_faces`이면 고치거나 지우고, 아니면 하나를 더합니다. `blankCadDocument(name, unit)`은 새 빈
+  문서를 만듭니다.
 - **실행 취소 기록.** `Model3dHistory`는 `workspace-model3d-history.mjs`에 있습니다(`workspace-model3d.mjs`가
   다시 내보냄). 항목마다 파일 텍스트를 그 `sha256`과 길이를 가리키는 표시로 바꿔 저장하고, 어느 항목이
   가리키는 동안 텍스트를 한 벌만 두며, 항목의 전체 JSON 텍스트를 바이트 그대로 돌려줍니다(`items`, `text`,

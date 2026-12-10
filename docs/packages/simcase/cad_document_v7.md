@@ -82,9 +82,10 @@ A file entry is `{"id", "name", "sha256", "bytes", "text"}`:
 - `text` is the whole STEP file, unchanged: Studio reads the chosen file as bytes and decodes it with a
   UTF-8 decoder that refuses invalid sequences and keeps a byte order mark and every carriage return.
   STEP Part 21 is written in a 7-bit alphabet, so every conforming file decodes. A file that does not
-  decode, or that holds a control character other than CR, LF and TAB, is refused before any request
-  with `CAD_IMPORT` `encoding`; Studio does not convert or correct it. (Control characters would be
-  escaped differently by the JavaScript and Python writers and break byte stability.)
+  decode, or that holds a character U+0000–U+001F other than TAB, LF and CR, is refused before any
+  request with `CAD_IMPORT` `encoding`; Studio does not convert or correct it. (Those are the characters
+  that the JavaScript and Python JSON writers escape differently, which would break byte stability; DEL
+  and U+0080–U+009F are written as they are by both and are allowed.)
 - `bytes` is the length of the UTF-8 encoding of `text`, and `sha256` the lowercase hexadecimal
   SHA-256 of that encoding. They are checked when a document is read and when a file is added, not
   again by an operation that keeps the entry unchanged. A mismatch is `CAD_IMPORT` `hash` at
@@ -230,10 +231,12 @@ the commands before the feature:
 The kernel rounds (or bevels) the named chain and the edges tangent-continuous with it, as it
 propagates a blend along a smooth chain; the round or bevel is one group (section 5).
 
-An edit that renames a body rewrites the `<body>` part of every face reference in `edges`, in
-`offset_faces` and `delete_faces` `faces` and in workplane `on_face`, in the same history entry;
-conditions follow through the change record, as in version 6. An edit after which an edge or face
-reference no longer resolves is refused, and the last valid model is kept (version 5 section 9). A
+An edit that renames a body rewrites the `<body>` part of every workplane `on_face` that names it, in
+the same history entry; conditions follow through the change record, as in version 6. A body that a
+later command names in `body` or `tools` cannot be renamed: the edit is refused as in version 5
+section 9 (`CAD_ID_UNKNOWN` at that command's `body`, or `tools/<k>`). The `edges` and `faces` of a
+fillet, chamfer, `offset_faces` or `delete_faces` lie on its own `body`, so they never need the
+rename. An edit after which an edge or face reference no longer resolves is refused, and the last valid model is kept (version 5 section 9). A
 fillet, chamfer, `offset_faces` or `delete_faces` refers to the features of the faces it names, so
 deleting one of them is `CAD_FEATURE_IN_USE` with the command among `params.dependents`.
 
@@ -424,12 +427,17 @@ implementing tracks.
   consumed), the feature part of each named face, which must not name this or a later command
   (`CAD_FEATURE_ORDER` at `/commands/<i>`; a name that no command defines is left to the worker), and
   last its size (`CAD_RANGE`).
-- **Hashing.** Both readers compute SHA-256 themselves (`workspace-cad-sha256.mjs` and
-  `sha256_hex` in `document.rs`), checked against Node's. Studio remembers the digests of the last eight
-  texts it checked, so an operation that keeps a file entry does not hash it again; 10 MB takes about
-  0.2 s in a browser. A control character is one of Unicode general category Cc other than TAB, LF and
-  CR; Studio also refuses a lone surrogate (`encoding`), which the worker cannot receive (its JSON
-  reader refuses it with `CAD_SCHEMA`).
+- **Hashing.** Studio computes SHA-256 synchronously itself (`workspace-cad-sha256.mjs`, checked
+  against Node's), and the worker with the `sha2` crate of the pinned kernel build (`sha256_hex` in
+  `document.rs`). Studio remembers the digests of the last eight texts it checked, so an operation that
+  keeps a file entry does not hash it again; 10 MB takes about 0.2 s in a browser. `isFileText` is the
+  one encoding check (U+0000–U+001F other than TAB, LF and CR); Studio also refuses a lone surrogate
+  (`encoding`), which the worker cannot receive (its JSON reader refuses it with `CAD_SCHEMA`).
+- **Document size.** Both readers count the document without the `text` of its files as compact JSON
+  in UTF-8 bytes (`documentBytes`) and refuse more than 131 072 with `CAD_SIZE` (no path), right after
+  the file entries' keys. JavaScript, Rust and Python may spell a number differently (`1e-05`,
+  `1e-5`, `0.00001`), so near the limit the counts can differ by a few bytes; the server's count
+  (`cad_replay`) has the last word, and Studio's is an early warning.
 - **Editing (track A).** `addImport(doc, {name, text, solids})` in `workspace-cad-features.mjs` adds the
   file (or reuses the entry with the same `sha256` and `bytes`) and one import per solid, with IDs from
   `next_id` (file, then import and body per solid), in one operation. A feature edit removes a file
@@ -438,7 +446,12 @@ implementing tracks.
   ties by string order (`<`); `addFeature` and `editFeature` give an edge entry without an ID one from
   `next_id` (prefix `e`). `featureDependents` counts the faces that edges and face edits name. An
   import counts as a body-making command in `workspace-cad-physics.mjs` too (body entries, the run
-  material). The unit change scales `radius` and `distance`, keeping an offset's sign.
+  material); this is the one change to `workspace-cad-physics.mjs`, agreed through the coordinator
+  under section 12. The unit change scales `radius` and `distance`, keeping an offset's sign. A body
+  rename rewrites workplane `on_face`; a rename of a body that a later command names is refused by the
+  reader. `offsetFaceDrag(doc, face, distance)` is the document side of the drag of section 7: it edits
+  or deletes the last command when it is an `offset_faces` of that face alone, and adds one otherwise.
+  `blankCadDocument(name, unit)` makes a new empty document.
 - **Undo history.** `Model3dHistory` lives in `workspace-model3d-history.mjs` (re-exported by
   `workspace-model3d.mjs`). It stores each entry with every file text replaced by a mark that names its
   `sha256` and length, keeps each text once while an entry names it, and returns the full JSON text of
