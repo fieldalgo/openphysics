@@ -15,7 +15,7 @@ import numpy as np
 from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 5
+PROTOCOL = 6  # cad_document_v7.md section 10
 #: cad_document_v7.md section 10: a document without its files' text, as JSON, is at most this
 MAX_BYTES = 128 * 1024
 #: section 3: the files' text of a document together (checked by the document readers, not here)
@@ -270,7 +270,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
 
 # ---- STEP files (cad_document_v7.md sections 3, 4, 9 and 10) ------------------------------------------
 
-STEP_PROTOCOL = 6
+STEP_PROTOCOL = PROTOCOL
 #: section 3: a C0 control character other than TAB, LF and CR (DEL is allowed); the JSON writers of
 #: JavaScript and Python escape these differently, which would break byte stability
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
