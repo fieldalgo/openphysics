@@ -281,6 +281,7 @@ const labels = new Map(Object.entries({
   'A STEP file is at most 10485760 bytes.': 'STEP 파일은 10485760바이트까지입니다.',
   'A CAD request body is at most 21102592 bytes.': 'CAD 요청 본문은 21102592바이트까지입니다.',
   'A version 7 document carries its own materials and heat sources.': '버전 7 문서는 재료와 열원을 문서 안에 담습니다.',
+  'A version 8 document carries its own materials and heat sources.': '버전 8 문서는 재료와 열원을 문서 안에 담습니다.',
   'The SolidCore worker is not installed on this Studio server.': '이 Studio 서버에 SolidCore CAD 작업기가 설치되어 있지 않습니다.',
   'The CAD worker is busy. Try again.': 'CAD 작업기가 사용 중입니다. 다시 시도하세요.',
   'The installed CAD worker has an incompatible version.': '설치된 CAD 작업기의 버전이 맞지 않습니다.',
