@@ -152,7 +152,7 @@ not in this version.
 |---|---|---|
 | `shell` | `body`, `thickness`, `open` | hollows `body` inward to a wall of constant `thickness`, removing the faces of `open` (at least one face) so the hollow opens through them |
 | `pattern` | `body`, `features`, `kind`, and per kind the fields below | repeats each feature of `features`, in order, at each copy position; copy `k` (1 to `count` − 1) applies the feature's tool moved by the copy's placement, with the feature's own operation, to `body`; `count` includes the original (copy 0) |
-| `draft` | `body`, `faces`, `neutral`, `angle`, `flip` | tilts each face of `faces` by `angle` degrees about its line of intersection with the `neutral` plane, so the faces open toward the pull direction: the neutral plane's normal, reversed by `flip`. With `flip` false the body narrows from the neutral plane toward the pull direction (below) |
+| `draft` | `body`, `faces`, `neutral`, `angle`, `flip` | tilts each face of `faces` by `angle` degrees about its line of intersection with the `neutral` plane; the pull direction is the neutral plane's normal, reversed by `flip`. With `flip` false the body narrows from the neutral plane toward the pull direction (below) |
 
 **Pattern kinds.**
 
@@ -214,7 +214,8 @@ copy's `k`; editing `count` adds or removes the copies at the end.
 neutral plane. With `flip` false, each drafted face leans inward as it goes from the neutral plane along
 the pull direction: for a box 20 × 10 × 5 mm on `XY` with neutral plane `XY` (z = 0), pull +z and
 tan θ = 1/10, the top face is 19 × 9 mm and the volume is 2780/3 mm³. This defines the sign; the worker
-matches the kernel to it. A face that does not contain the pull direction (one that is not parallel to
+matches the kernel to it. The worker's measurement agrees: drafting only the x = 20 side of that box by
+5 degrees gives 1000 − ½ · 5² · tan 5° · 10 = 989.064 mm³. A face that does not contain the pull direction (one that is not parallel to
 it) is refused with `CAD_DRAFT` `pull`, and one that does not meet the neutral plane with `CAD_DRAFT`
 `neutral` (section 6), both checked by the worker before the kernel runs.
 
@@ -302,7 +303,7 @@ New codes, at `/commands/<i>` with `params.reason`:
 | `CAD_SHELL` | `body` | a face of `open` lies on another body; `params.face` |
 | `CAD_PATTERN` | `feature`, `limit` | section 4 |
 | `CAD_PATTERN` | `kernel` | the kernel refuses a copy; `params` `{"copy", "feature"}`, the copy's `k` and the feature ID |
-| `CAD_DRAFT` | `pull` | a face of `faces` does not contain the pull direction (it is not parallel to it); checked by the worker before the kernel; `params.face` |
+| `CAD_DRAFT` | `pull` | a face of `faces` does not contain the pull direction (it is not parallel to it, such as a top cap); checked by the worker before the kernel; `params.face` |
 | `CAD_DRAFT` | `neutral` | a face of `faces` does not meet the neutral plane; checked by the worker before the kernel; `params.face` |
 | `CAD_DRAFT` | `kernel` | the kernel refuses the draft; `params.face` only when the worker can name the face, else omitted |
 | `CAD_DRAFT` | `body` | a face of `faces` lies on another body; `params.face` |
@@ -383,14 +384,17 @@ features, so a `join` copy that does not touch the body is `disconnected`).
 These are answered before this page lands, and the answers replace this section.
 
 1. **Shell history (B).** Answered: outer faces are `Modified`, each inner wall is `Generated` from one
-   outer face by the offset; sources and references are those of section 5.
+   outer face by the offset, one per outer face; an open face is `Modified` into the rim ring, whose
+   source the worker drops (section 5).
 2. **Shell `too_thick` (B).** Can the worker give `params.max_mm` by halving as the fillet does, within
    the time limits of version 7 section 10?
 3. **Pattern tools (B).** Does the worker keep each patterned feature's tool solid (or can it rebuild it
    from the feature) so a copy applies the moved tool, not a moved body?
 4. **Draft neutral line (B).** Answered: each face turns about its line with the neutral plane
-   (section 4); a face that does not contain the pull direction is `CAD_DRAFT` `pull`, one that does not
-   meet the neutral plane `CAD_DRAFT` `neutral` (section 6).
+   (section 4), also when the face touches the neutral plane only along an edge (checked on a box at
+   z = 0); drafted and neighbouring faces are `Modified` and no face is new. A face that does not contain
+   the pull direction (such as a top cap) is `CAD_DRAFT` `pull`, one that does not meet the neutral plane
+   `CAD_DRAFT` `neutral` (section 6).
 5. **Pattern limit (C, E).** Are 64 copies per pattern and 256 applications per document right for the
    mesh times the cases register?
 6. **Copy references (A).** Answered: no lexical collision. In every version 5–7 reference the second
