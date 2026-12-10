@@ -249,11 +249,14 @@ export function createCadPanel({ops=null,physics=null}={}){
     const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
    }
-   if(reply.bodies?.length){
+   // version 8: while a preview is shown, the measures are the preview's
+   const measured=(preview?.reply&&!surface)?preview.reply:reply;
+   if(measured.bodies?.length){
     // protocol 4: faces and volume summed over the bodies (contract section 7)
     const metrics=document.createElement('p');metrics.id='cad-measure';
-    const m={faces:reply.bodies.reduce((n,b)=>n+b.measure.faces,0),volume:reply.bodies.reduce((v,b)=>v+b.measure.volume,0)};
-    metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
+    const m={faces:measured.bodies.reduce((n,b)=>n+b.measure.faces,0),volume:measured.bodies.reduce((v,b)=>v+b.measure.volume,0)};
+    metrics.textContent=(measured!==reply?word('Preview: ','미리보기: '):'')+word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
+    if(measured!==reply)metrics.dataset.preview='true';
     host.insertBefore(metrics,host.firstChild);
    }
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
