@@ -6,7 +6,7 @@
 // vendored unmodified and served by Studio (docs/third-party.md, browser-served files).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,frameOf,norm,orbit,pan,pick,rayAt,
- clickAction,regionColor,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
+ clickAction,regionColor,segmentFaces,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
@@ -43,6 +43,10 @@ export class View3D{
   this.owner=decode(view.triangle_faces,Uint32Array);
   this.edgePositions=decode(view.edges,Float32Array);
   this.edgeFaces=decode(view.edge_faces,Uint32Array);
+  // a CAD display of protocol 6 gives both faces per edge (edge_first); a segment is drawn when
+  // either of its faces is shown
+  this.edgeFirst=view.edge_first?decode(view.edge_first,Uint32Array):null;
+  this.segmentFaces=segmentFaces(this.edgeFaces,this.edgeFirst,this.edgePositions.length/6);
   this.regionsByName=Object.fromEntries(view.regions.map(r=>[r.name,r]));
   this.hidden=new Set([...this.hidden].filter(n=>n in this.regionsByName));
   if(this.selected!==null&&!view.faces[this.selected])this.selected=null;
@@ -78,7 +82,7 @@ export class View3D{
   g.setIndex(new THREE.BufferAttribute(drawn(v,this.indices,shown).indices,1));
   this.mesh=new THREE.Mesh(g,this.material);
   const seg=[];
-  for(let e=0;e<this.edgeFaces.length;e++)if(shown.has(this.edgeFaces[e]))
+  for(let e=0;e<this.edgePositions.length/6;e++)if(shown.has(this.segmentFaces[2*e])||shown.has(this.segmentFaces[2*e+1]))
    for(let k=0;k<6;k++)seg.push(this.edgePositions[6*e+k]);
   const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(seg),3));
   this.edges=new THREE.LineSegments(eg,this.edgeMaterial);
