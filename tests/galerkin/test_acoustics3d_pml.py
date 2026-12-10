@@ -129,6 +129,31 @@ def test_d_tube_pressure_bit_unchanged(order, n):
     assert hashlib.sha256(np.ascontiguousarray(p).tobytes()).hexdigest() == TUBE_SHA[order]
 
 
+# Post-hoc (portability): the recorded digests above are a bit-for-bit record on Linux x86_64, CPython 3.12,
+# one thread, and are kept as they are; on another platform or BLAS build they can fail without any change of
+# the code. The checks below hold on any platform: without a PML the solver takes the code path of the base
+# commit (the PML functions are never called), and an explicit pml=None gives the same bits as no pml argument.
+
+@pytest.mark.parametrize("order,n", [(1, 20), (2, 10)])
+def test_d_without_pml_never_calls_the_pml_code(monkeypatch, order, n):
+    def refuse(*args, **kwargs):
+        raise AssertionError("a PML function ran without a PML")
+    for name in ("_pml_setup", "_pml_matrices", "_stretch", "_velocity_faces_in_layer", "_layer_face_load"):
+        monkeypatch.setattr(ac, name, refuse)
+    tube_solve(n, order, K_TUBE, RHO_C)
+
+
+@pytest.mark.parametrize("order,n", [(1, 20), (2, 10)])
+def test_d_explicit_none_equals_no_pml_argument(order, n):
+    mesh = space(box_mesh(1.0, 0.1, 0.1, n, 1, 1), order)
+    kwargs = dict(frequency=K_TUBE * C / (2 * np.pi), mass_density=RHO, speed_of_sound=C,
+                  outward_normal_velocity={"x0": -V0}, specific_acoustic_impedance={"x1": RHO_C})
+    default = ac.solve_acoustic_pressure_3d(mesh, **kwargs).acoustic_pressure
+    explicit = ac.solve_acoustic_pressure_3d(mesh, pml=None, **kwargs).acoustic_pressure
+    assert np.array_equal(default, explicit)
+    assert np.array_equal(default, tube_solve(n, order, K_TUBE, RHO_C)[1])
+
+
 @pytest.mark.parametrize("order,cells", [(1, (10, 8, 6)), (2, (5, 4, 3))])
 def test_d_mode_matrices_bit_unchanged(order, cells):
     mesh = space(box_mesh(LX, LY, LZ, *(c * 2 for c in cells)), order)
