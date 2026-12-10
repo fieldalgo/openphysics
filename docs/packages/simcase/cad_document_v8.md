@@ -151,32 +151,49 @@ not in this version.
 | Command | Fields | Effect |
 |---|---|---|
 | `shell` | `body`, `thickness`, `open` | hollows `body` inward to a wall of constant `thickness`, removing the faces of `open` (at least one face) so the hollow opens through them |
-| `pattern` | `body`, `features`, `kind`, and per kind the fields below | repeats each feature of `features`, in order, at each copy position; copy `k` (1 to `count` − 1) applies the feature's tool moved by the copy's placement, with the feature's own operation, to `body` |
-| `draft` | `body`, `faces`, `neutral`, `angle`, `flip` | tilts each face of `faces` by `angle` degrees about its line of intersection with the `neutral` plane, so the faces open toward the pull direction: the neutral plane's normal, reversed by `flip` |
+| `pattern` | `body`, `features`, `kind`, and per kind the fields below | repeats each feature of `features`, in order, at each copy position; copy `k` (1 to `count` − 1) applies the feature's tool moved by the copy's placement, with the feature's own operation, to `body`; `count` includes the original (copy 0) |
+| `draft` | `body`, `faces`, `neutral`, `angle`, `flip` | tilts each face of `faces` by `angle` degrees about its line of intersection with the `neutral` plane, so the faces open toward the pull direction: the neutral plane's normal, reversed by `flip`. With `flip` false the body narrows from the neutral plane toward the pull direction (below) |
 
 **Pattern kinds.**
 
 | `kind` | Fields | Copy `k` |
 |---|---|---|
 | `linear` | `direction` (section 3), `spacing`, `count` | moved by `k × spacing` along `direction` |
-| `circular` | `axis` (section 3), `angle`, `count` | turned by `k × angle / count` degrees about `axis`, right-handed; `angle` 360 spaces the copies evenly around |
-| `mirror` | `plane` (section 3) | mirrored in the plane; `count` is not written and is 2 |
+| `circular` | `axis` (section 3), `angle`, `count` | turned about `axis`, right-handed, by `k × 360 / count` degrees when `angle` is 360 (the copies evenly around), else by `k × angle / (count − 1)` degrees, so the last copy lies at `angle` |
+| `mirror` | `plane` (section 3, a string) | mirrored in the plane; `count` is not written (a written `count` is `CAD_SCHEMA`) and is 2 |
 
 Copies are numbered `k` = 1 to `count` − 1 in the order of the table (increasing distance along the
 direction, increasing angle about the axis; the mirror copy is 1). The original feature is copy 0 and is
 never written in a reference. Editing `direction`, `axis`, `plane`, `spacing` or `angle` keeps every
 copy's `k`; editing `count` adds or removes the copies at the end.
 
+**Keys.** Writers write the keys in this order; readers accept only these keys (`CAD_SCHEMA`):
+
+| Command | Keys |
+|---|---|
+| `shell` | `op`, `id`, `body`, `thickness`, `open` |
+| `pattern` `linear` | `op`, `id`, `body`, `features`, `kind`, `direction`, `spacing`, `count` |
+| `pattern` `circular` | `op`, `id`, `body`, `features`, `kind`, `axis`, `angle`, `count` |
+| `pattern` `mirror` | `op`, `id`, `body`, `features`, `kind`, `plane` |
+| `draft` | `op`, `id`, `body`, `angle`, `neutral`, `flip`, `faces` |
+
 **Fields.**
 
 - `thickness`, `spacing` are lengths in the document unit, 10⁻³–10³ mm after conversion (`CAD_RANGE`),
   scaled by a unit change. `angle` of a draft is 0.1–45 degrees, of a circular pattern 1–360 degrees
   (`CAD_RANGE`); angles are not scaled.
-- `count` is an integer 2–64 (`CAD_RANGE`); the copies of all patterns of a document hold at most 256
-  feature applications together (`CAD_PATTERN` `limit`, `params` `{"applications", "limit"}`).
-- `open` and `faces` hold at least one face reference and none twice (`CAD_SCHEMA`); they lie on the
-  feature's `body`.
-- `features` holds at least one feature ID and none twice (`CAD_SCHEMA`). Each is an `extrude` or
+- `count` is an integer 2–64 (`CAD_RANGE`). A pattern makes (`count` − 1) × (number of `features`)
+  feature applications, a mirror 1 × (number of `features`); for example a `count` of 64 makes 63 with
+  one feature and 126 with two. The patterns of a document make at most 256 together: readers add them
+  up in command order and refuse the pattern that passes 256 with `CAD_PATTERN` `limit` at
+  `/commands/<i>`, `params` `{"applications", "limit"}` (`applications` the total with that pattern).
+- `open` and `faces` hold 1–128 face references and none twice (`CAD_SCHEMA`). Readers check the
+  feature part of each, which must name a command before this one (`CAD_FEATURE_ORDER` at
+  `/commands/<i>`, as in version 7 section 6); the worker refuses a face that does not resolve
+  (`CAD_REF_UNRESOLVED` at `/commands/<i>/faces/<j>` or `/open/<j>`) or that lies on another body
+  (`CAD_SHELL` or `CAD_DRAFT` `body`, section 6). They may name faces of pattern copies, inner walls and
+  drafted faces.
+- `features` holds 1–64 feature IDs and none twice (`CAD_SCHEMA`). Each is an `extrude` or
   `revolve` whose `operation` is `join`, `cut` or `intersect`, or a `hole`, made before the pattern on
   the same `body` (else `CAD_PATTERN` `feature`, `params` `{"feature", "reason"}` with reason `kind`,
   `new` or `body`). A pattern of a pattern, of a fillet, chamfer, face edit, shell, draft or import is
@@ -184,6 +201,16 @@ copy's `k`; editing `count` adds or removes the copies at the end.
 - Each feature changes its `body`, which must be made by an earlier `new` feature or import and not
   consumed (`CAD_FEATURE_ORDER` with `{body, consumed_by}`, as in version 5 section 6). The editable
   fields are every field but `body` and `kind`.
+- A feature that a pattern names, and a feature whose faces a shell's `open` or a draft's `faces` name,
+  stay checked through every edit: changing a patterned feature's `operation` to `new` or its `body` is
+  `CAD_PATTERN` `feature` (reason `new` or `body`); moving it to or after the pattern, shell or draft is
+  `CAD_FEATURE_ORDER`; deleting it is `CAD_FEATURE_IN_USE` with the pattern, shell or draft among
+  `params.dependents`. Later commands may name a patterned feature's faces (a fillet, a draft) as they
+  name any face.
+
+**Draft direction.** With `flip` false, each drafted face leans inward as it goes from the neutral plane
+along the pull direction: for a box 20 × 10 × 5 mm on `XY` with neutral plane `XY` (z = 0), pull +z and tan θ = 1/10, the top face is
+19 × 9 mm and the volume is 2780/3 mm³. This defines the sign; the worker matches the kernel to it.
 
 The kernel result of each feature must be one connected closed solid (`empty`, `disconnected`, as for
 version 5 booleans). A pattern copy whose cut or hole tool does not meet the body is applied as it is
