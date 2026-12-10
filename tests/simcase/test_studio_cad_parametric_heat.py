@@ -50,11 +50,11 @@ def node_step(case, at, doc=None):
 
 def heat_request(doc):
     """The heat route's request for ``doc`` with the run's inputs (cad_document_v6.md section 9). A
-    version 1-5 document takes the conductivity from the request. A version 6 document carries its own
+    version 1-5 document takes the conductivity from the request. A version 6 or 7 document carries its own
     materials and refuses one in the request, so the same conductivity goes into the document as one
     material on every body, through track A's operations. The inputs are the same; only where the
     conductivity is written changes."""
-    if doc.get("version") != 6:
+    if doc.get("version", 0) < 6:
         return dict(doc=doc, **SETTINGS)
     job = subprocess.run(["node", str(DRIVER), "--material", str(SETTINGS["conductivity"])], input=json.dumps(doc),
                          capture_output=True, text=True, timeout=300, env=NODE_ENV)
