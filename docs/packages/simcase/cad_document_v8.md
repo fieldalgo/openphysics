@@ -511,7 +511,23 @@ implementing tracks.
   r 5 → 3 over 6 mm the cone has 1.39 to 1.53 times area / (0.433 step²) triangles at sizes 2, 1 and
   0.5 mm (version 6 sampling: 1.6 to 3.2). One count per turn costs most where the radii differ most:
   on a frustum r 5 → 0.5 at curve tolerance 0.01 the mesh has about twice the tetrahedra of version 6
-  sampling and takes four to five times as long.
+  sampling and takes four to five times as long. On a cone the lattice's sides are not all within
+  the step: rows a third of a step apart about the axis make sides of up to about 1.09 steps on the
+  widest row, and about 1.24 steps once points move along their generators. As on every curved face,
+  the sampler then bisects each side longer than the size or farther from the surface than the curve
+  tolerance, so the size and the tolerance hold as before.
+- **Open items of the cone lattice (track C, for a later stage).** (1) A rim shared by two cones
+  whose widest radii differ (an hourglass 5 → 2 → 4) takes the smaller step of the two, so the cone
+  with the smaller widest radius has rows with a count per turn other than that rim's. It meshed
+  above the K2 floor in every measured case, but the rows and the rim are not in step. (2) A narrow
+  neck at curve tolerance 0.01 and size 2 is below the K2 floor of 1e-6 with the lattice and with
+  version 6 sampling alike: a neck 4 → 1 → 4 over 4 mm gives 2.6e-7 (version 6: 2.3e-7). At size
+  1 it gives 2.0e-6 (version 6: 1.8e-6). A neck 5 → 1.5 → 5 over 6 mm at size 2 gives 1.3e-6
+  (version 6: 8.1e-7). Near such a neck the move along the generators has faded to a few
+  thousandths of a millimetre. A larger move or a different fade lifted these necks above 2e-5 but
+  brought a pin cone r 1 → 5 or a frustum r 5 → 0.5 to or below the floor, so both are left as
+  they are here. A count per row that changes in steps that keep the rows out of phase would remove
+  the long strips of the narrow rows, and with them both this conflict and most of the cost above.
 - **Thin walls in the estimate (track C, section 7).** The estimate before meshing adds, for each
   body, 6.3 times the integral of 1 / (1.26 t)³ − 1 / size³ over its walls thinner than size / 1.26,
   t the local thickness: measured on an open cup of planar walls at sizes 1 and 2 mm, meshloom's cells

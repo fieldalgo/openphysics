@@ -521,10 +521,13 @@ pub fn fill(
     // 7): on a cone the rows' radii differ, and rows with different counts drift into phase
     // somewhere about the axis, where two points of each lie at the same two angles (an isosceles
     // trapezoid: four points in one plane and on one circle, which no flip removes and which leaves
-    // a flat tetrahedron between them). With one count, every second row half a step on stays half
-    // a step from its neighbours all the way round. On a cylinder every row has the same radius, so
-    // nothing changes there. No side is longer than the step: the widest row's spacing is the step
-    // and narrower rows are closer.
+    // a flat tetrahedron between them). With one count, each row keeps its offset from its
+    // neighbours all the way round. On a cylinder every row has the same radius, so nothing changes
+    // there, and no side is longer than the step. On a cone, rows a third of a step apart about the
+    // axis make sides of up to about 1.09 steps on the widest row, and about 1.24 steps once points
+    // move along their generators (below). The caller's refinement bisects every side longer than
+    // the size or farther from the surface than the curve tolerance, as it does for every curved
+    // face, so the size and the tolerance still hold.
     let widest = (0..=rows).map(|j| rev.rho(s0 + (s1 - s0) * j as f64 / rows as f64)).fold(0., f64::max);
     let per_turn = (2. * PI * widest / step).ceil().max(3.);
     for j in 1..rows {
