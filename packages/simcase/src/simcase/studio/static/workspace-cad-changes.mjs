@@ -19,6 +19,13 @@
 // face, or a merged face) is named by an unnamed token `?<body>#<index>`, valid only within this
 // record: it is never a reference, never a candidate and never takes a condition, so a condition
 // on its parent becomes unresolved (`split` or `merge`) with no candidates.
+//
+// Version 8 (cad_document_v8.md section 5) adds the copy rule: every item that a rule above gives
+// for a feature is repeated, in the same record, for each pattern copy of that feature
+// (<body>/<pattern>/<k>/<tail>) and for the inner wall of each shell that hollows it
+// (<body>/<shell>/inner/<tail>); and from the documents alone: a pattern deleted, a feature removed
+// from a pattern or a lowered count ends those copies' faces, and a shell deleted or a face added
+// to its open faces ends the inner walls (and that face).
 
 import {applyChangeRecord} from './workspace-cad-selection.mjs';
 
@@ -157,6 +164,82 @@ function ended(before,after){
  return gone;
 }
 
+// ---- version 8: pattern copies and shell inner walls (cad_document_v8.md section 5) ----------------
+const bodyPart=r=>r.slice(0,r.indexOf('/'));
+const tailPart=r=>r.slice(r.indexOf('/')+1);
+/** A reference's copy k under a pattern, and its inner wall under a shell. */
+const copyRef=(r,pattern,k)=>`${bodyPart(r)}/${pattern}/${k}/${tailPart(r)}`;
+const innerRef=(r,shell)=>`${bodyPart(r)}/${shell}/inner/${tailPart(r)}`;
+const indexOf=(doc,id)=>commandsOf(doc).findIndex(c=>c.id===id);
+/** The number of copies (k = 1 to n) a pattern makes. */
+const copyCount=p=>p.kind==='mirror'?1:Math.max(0,(p.count??1)-1);
+/** The patterns of `doc` that repeat the feature `id`. */
+const patternsOf=(doc,id)=>commandsOf(doc).filter(c=>c.op==='pattern'&&(c.features||[]).includes(id));
+/** The shells of `doc` after command `index` whose body ends in `body` (they hollow the faces made before them). */
+const shellsAfter=(doc,index,body)=>commandsOf(doc).filter((c,i)=>c.op==='shell'&&i>index&&holder(doc,c.body)===body);
+
+/** Each item of feature `f` (an item's references are all of one feature) repeated for the copies of
+ * the patterns that repeat `f`, then every one of these for the inner walls of the shells after them. */
+function copyItems(before,after,items){
+ const out=[];
+ const inner=(item,index)=>{
+  const body=bodyPart(item.from[0]??item.to[0]);
+  for(const s of shellsAfter(before,index,body)){
+   const kept=commandsOf(after).find(c=>c.op==='shell'&&c.id===s.id);
+   out.push({from:item.from.map(r=>innerRef(r,s.id)),to:kept?item.to.map(r=>innerRef(r,s.id)):[]});
+  }
+ };
+ for(const item of items){
+  const ref=item.from[0]??item.to[0];
+  if(ref===undefined)continue;
+  const f=ref.split('/')[1];
+  inner(item,indexOf(before,f));
+  for(const p of patternsOf(before,f)){
+   const now=patternsOf(after,f).find(c=>c.id===p.id),n=now?copyCount(now):0;
+   for(let k=1;k<=copyCount(p);k++){
+    const copy={from:item.from.map(r=>copyRef(r,p.id,k)),to:k<=n?item.to.map(r=>copyRef(r,p.id,k)):[]};
+    out.push(copy);inner(copy,indexOf(before,p.id));
+   }
+  }
+ }
+ return out;
+}
+
+/** Pattern and shell edits from the documents alone: copies and inner walls that end. */
+function bodyEditItems(before,after){
+ const items=[];
+ const ended=refs=>refs.forEach(r=>items.push({from:[r],to:[]}));
+ for(const p of commandsOf(before).filter(c=>c.op==='pattern')){
+  const now=commandsOf(after).find(c=>c.op==='pattern'&&c.id===p.id);
+  for(const id of p.features||[]){
+   const f=featureById(before,id);
+   if(!f)continue;
+   const first=now&&(now.features||[]).includes(id)?copyCount(now)+1:1;
+   const shells=shellsAfter(before,indexOf(before,p.id),holder(before,p.body));
+   for(let k=first;k<=copyCount(p);k++){
+    const refs=featureRefs(before,f).map(r=>copyRef(r,p.id,k));
+    ended(refs);for(const sh of shells)ended(refs.map(r=>innerRef(r,sh.id)));
+   }
+  }
+ }
+ for(const s of commandsOf(before).filter(c=>c.op==='shell')){
+  const now=commandsOf(after).find(c=>c.op==='shell'&&c.id===s.id),at=indexOf(before,s.id),body=holder(before,s.body);
+  if(!now){
+   // every inner wall of the faces made before the shell, copies included
+   for(const f of commandsOf(before).slice(0,at).filter(c=>FEATURES.has(c.op)&&holder(before,c.body)===body)){
+    const refs=featureRefs(before,f);
+    ended(refs.map(r=>innerRef(r,s.id)));
+    for(const p of patternsOf(before,f.id).filter(p=>indexOf(before,p.id)<at))
+     for(let k=1;k<=copyCount(p);k++)ended(refs.map(r=>innerRef(copyRef(r,p.id,k),s.id)));
+   }
+   continue;
+  }
+  const open=new Set(s.open||[]);
+  for(const r of now.open||[])if(!open.has(r))ended([r,innerRef(r,s.id)]);
+ }
+ return items;
+}
+
 /** Items from the documents alone. */
 function documentItems(before,after,gone){
  const items=[];
@@ -184,7 +267,7 @@ function documentItems(before,after,gone){
     if(!q.lines.has(id)&&!q.others.includes(id))items.push({from:[side(p,id)],to:[]});
   }
  }
- return items;
+ return [...items,...copyItems(before,after,items),...bodyEditItems(before,after)];
 }
 
 /** A face table, a protocol 4 `bodies` list or a whole reply, as faces that know their body. */
@@ -195,9 +278,11 @@ function tableFaces(table){
  return list.flatMap(x=>Array.isArray(x?.face_table)?x.face_table.map(f=>({...f,body:x.id})):[x]);
 }
 
-/** The feature a source belongs to (contract version 5 section 7). */
+/** The feature a source belongs to (contract version 5 section 7); a pattern copy's or a shell inner
+ * wall's source (version 8 section 5) belongs to the feature of the source it repeats. */
 function sourceFeature(doc,source){
- const [first,kind]=source.split('/');
+ const [first,kind]=source.split('/'),op=commandsOf(doc).find(c=>c.id===first)?.op;
+ if((op==='pattern'&&/^[1-9]\d*$/.test(kind))||(op==='shell'&&kind==='inner'))return sourceFeature(doc,source.split('/').slice(2).join('/'));
  if(kind==='cap'||kind==='wall'||kind==='floor')return first;
  return commandsOf(doc).find(c=>FEATURES.has(c.op)&&c.sketch===first)?.id;
 }
