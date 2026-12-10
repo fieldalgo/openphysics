@@ -13403,7 +13403,7 @@
    ],
    "status": "wired",
    "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[V1]",
-   "title": "A version 6 document reads as version 7 unchanged",
+   "title": "A version 6 document reads as the current version unchanged",
    "start": "plate_hole",
    "steps": [
     {
@@ -13416,7 +13416,7 @@
      }
     }
    ],
-   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): version 7 with files [] inserted after next_id, nothing else changed; on the same worker it replays with the same measures and the same mesh key at h = 2 mm as the original read without upgrading (the lattice changes keys against version 6 builds, which this case does not compare).",
+   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): read as version 8 through version 7: files [] inserted after next_id, the version 8, nothing else changed; on the same worker it replays with the same measures and the same mesh key at h = 2 mm as the original read without upgrading (the lattice changes keys against version 6 builds, which this case does not compare).",
    "needs": [
     "upgrade"
    ]
