@@ -1,11 +1,11 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""One upgrade to CAD document version 6 in Studio, the worker and the oracles (cad_document_v6.md
-sections 11 and 13).
+"""One upgrade to the current CAD document version (7) in Studio, the worker and the oracles
+(section 11 of cad_document_v6.md and cad_document_v7.md, and their section 13).
 
 Studio's reader (drivers/cad_document_driver.cjs over the imported package's static files), the
 worker's ``--upgrade`` (cad_replay.upgrade, which the heat route embeds in a record) and, for
-version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 and upgrade_v5) give
+version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4, upgrade_v5 and upgrade_v6) give
 the same document: the same keys in the same order and the same values. A document error is refused
 by Studio and the worker with the same code and pointer.
 """
@@ -19,7 +19,7 @@ import pytest
 
 import simcase
 from simcase.studio import cad_replay
-from cad_parametric_oracle import upgrade_v4, upgrade_v5
+from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6
 
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_document_driver.cjs"
@@ -76,17 +76,17 @@ def test_studio_the_worker_and_the_oracle_upgrade_alike(tools, name):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine), name
-    assert mine["version"] == 6 and list(mine)[7:10] == ["materials", "bodies", "interfaces"]
+    assert mine["version"] == 7 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
     if doc["version"] in (4, 5):
-        oracle = upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc)
+        oracle = upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc))
         assert ordered(oracle) == ordered(mine), name
-    # a version 6 document upgrades to itself
+    # a version 7 document upgrades to itself
     assert ordered(cad_replay.upgrade(mine)["document"]) == ordered(mine)
 
 
 def test_a_document_error_is_refused_alike(tools):
     v5 = STAGE3["fixtures"]["v5_plate_caps"]
-    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, version=7),
+    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, files=[]), dict(v5, version=8),
            dict(v5, conditions=[dict(v5["conditions"][0], kelvin=2001)])]
     for doc in bad:
         mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
@@ -122,3 +122,32 @@ def test_the_upgrade_request_takes_no_option(tools):
     assert json.loads(job.stdout)["code"] == "CAD_WORKER"
     job = subprocess.run([worker, "--upgrade"], input=v5, capture_output=True, text=True, timeout=20)
     assert json.loads(job.stdout)["ok"] is True
+
+
+def test_a_version_7_document_reads_alike(tools):
+    # cad_document_v7.md sections 1-7: files, an import, a fillet with an edge entry and face edits,
+    # read by Studio and written back by the worker key for key; a hand-edited text is refused alike
+    import hashlib
+    text = "ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nDATA;\r\n#187=MANIFOLD_SOLID_BREP('',#188);\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n"
+    raw = text.encode("utf-8")
+    doc = {"format": "openphysics-cad", "version": 7, "name": "Bracket", "unit": "mm", "next_id": 9,
+           "files": [{"id": "file1", "name": "bracket.step", "sha256": hashlib.sha256(raw).hexdigest(),
+                      "bytes": len(raw), "text": text}],
+           "workplanes": [],
+           "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": 187, "occurrence": [0, 1]},
+                        {"op": "fillet", "id": "fillet4", "body": "body3", "radius": 2,
+                         "edges": [{"id": "e5", "faces": ["body3/import2/face/58", "body3/import2/face/31"]}]},
+                        {"op": "offset_faces", "id": "offset6", "body": "body3", "distance": -1.5,
+                         "faces": ["body3/import2/face/102"]},
+                        {"op": "delete_faces", "id": "delete7", "body": "body3", "faces": ["body3/import2/face/7"]}],
+           "materials": [{"id": "mat8", "name": "Aluminium", "thermal_conductivity": 167}],
+           "bodies": [{"body": "body3", "material": "mat8"}], "interfaces": [], "conditions": []}
+    mine = studio("read", doc)
+    worker = cad_replay.upgrade(doc)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+    edited = json.loads(json.dumps(doc))
+    edited["files"][0]["text"] = text.replace("187", "186")
+    mine, worker = studio("read", edited)["error"], cad_replay.upgrade(edited)
+    assert (worker["code"], worker["path"], worker["params"]) == (mine["code"], mine["path"], mine["params"]) == \
+        ("CAD_IMPORT", "/files/0", {"reason": "hash", "field": "sha256"})
