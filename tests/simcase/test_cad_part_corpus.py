@@ -73,7 +73,7 @@ def test_case_shape(cid):
 def test_measures_equal_the_closed_form(name):
     oracle, written = measure(CORPUS["geometries"][name]), CORPUS["measures"][name]
     assert expr(written["volume_mm3"]) == pytest.approx(oracle["volume"], rel=1e-12)
-    assert written["bbox_mm"] == pytest.approx(oracle["bbox"], abs=1e-12)
+    assert [expr(x) for x in written["bbox_mm"]] == pytest.approx(oracle["bbox"], abs=1e-12)
     assert ("unreferenced_area_mm2" in written) == ("unreferenced" in oracle)
     if "unreferenced" in oracle:
         assert expr(written["unreferenced_area_mm2"]) == pytest.approx(oracle["unreferenced"], rel=1e-12)
@@ -138,6 +138,17 @@ def test_fixture_files_match_their_hash(name, entry):
     data = (ROOT / entry["path"]).read_bytes()
     assert hashlib.sha256(data).hexdigest() == entry["sha256"] and len(data) == entry["bytes"], name
     assert re.fullmatch(r"file\d+", entry["id"]) and 1 <= len(entry["name"]) <= 255
+
+
+def test_the_tilted_box_has_irrational_corners():
+    """P1 must reach section 8's sampled path. Its workplane's normal is (0, -1/2, sqrt(3)/2), so the box's
+    corners y c - z s and y s + z c are not integers. (The 3-4-5 normal registered first gave integer
+    corners, whose faces the worker keeps as one facet each, so P1 would not have seen the new path.)"""
+    n = CORPUS["fixtures"]["tilted_box"]["workplanes"][0]["normal"]
+    s, c = -n[1], n[2]
+    assert abs(s * s + c * c - 1) < 1e-15 and abs(c - math.sqrt(3) / 2) < 1e-16
+    corners = [y * c - z * s for y in (0, 10) for z in (0, 5)] + [y * s + z * c for y in (0, 10) for z in (0, 5)]
+    assert any(v != round(v) for v in corners)
 
 
 def test_the_rounded_box_is_the_minkowski_sum():
