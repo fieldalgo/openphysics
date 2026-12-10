@@ -82,7 +82,7 @@
   "edit": "Apply one change as Studio does through runCadEdit: add_command appends the command. expect: the conditions after it (kelvin, faces, unresolved with reasons), faces_without_condition_include, measures (volume_mm3 with tol), or a refusal: code, path, params, max_mm_range [low, high] (low excluded), and unchanged: the document and model are the last valid ones.",
   "add_file": "Add a file as Studio's import does, from path, or from generate (a file padded with a Part 21 comment to the byte count); expect a refusal and an unchanged document.",
   "read_document": "Read the fixture after a mutation (a JSON pointer to a new value; '+1' adds one to a number); expect the refusal.",
-  "upgrade": "Read the fixture as version 7: the version and files after the upgrade, the same measures and the same mesh key at h_mm as the original version.",
+  "upgrade": "Read the fixture as the current version (7 in stage 5a, 8 since stage 5b): the version and files after the upgrade, the same measures and the same mesh key at h_mm as the original version.",
   "save_load": "Save the document and read it back; each file's text has the recorded SHA-256 and keeps its line ends.",
   "mesh_count": "Mesh the fixture's model at each h_mm: the number of tetrahedra at most tetrahedra_max (ratio_max times the independent count); the time of each mesh is printed.",
   "runner": "Run the named runner or runners; they pass.",
@@ -13473,7 +13473,7 @@
      "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[H1]"
     }
    ],
-   "expect_text": "The 44 stage 4 cases (among them H1, the version 4 plate), the 100 stage 3 cases and their runners pass unchanged on the version 7 path.",
+   "expect_text": "The 44 stage 4 cases (among them H1, the version 4 plate), the 100 stage 3 cases and their runners pass unchanged on the version 7 path, and since stage 5b on the version 8 path.",
    "needs": [
     "regression"
    ]
@@ -14125,7 +14125,7 @@
      ]
     }
    ],
-   "expect_text": "H1's run saves a cad-steady-heat-v3 record whose embedded version 7 document holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
+   "expect_text": "H1's run saves a cad-steady-heat-v3 record whose embedded current-version document (version 7 in stage 5a, 8 since 5b) holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
    "needs": [
     "step",
     "heat",
