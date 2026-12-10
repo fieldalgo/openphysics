@@ -188,6 +188,12 @@ def check_measures(reply, name):
 class Run(S4.Run):
     """One case's run, on Studio's routes; the stage 4 Run's heat and mesh routes and records."""
 
+    def mesh(self, h_mm, curve_tolerance_mm=None):
+        request = dict(doc=self.doc, h_mm=h_mm)
+        if curve_tolerance_mm is not None:
+            request["curve_tolerance_mm"] = curve_tolerance_mm
+        return self.client.post("/api/model3d/cad/mesh", json=request).json()
+
     def __init__(self, case):
         cad_mesh._cache.clear()
         self.case, self.client = case, TestClient(app)
@@ -374,10 +380,11 @@ def check_mesh(run, step):
     mesh area by its chord factor or at the planar tolerance; the sampled faces named by the step; the
     inscribed signs the measures write; and K2's floor."""
     h = step["h_mm"]
+    tol = step.get("curve_tolerance_mm")  # the run's optional chord tolerance on curved faces
     expect = step["expect"]
-    reply = run.mesh(h)
+    reply = run.mesh(h, tol)
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
-    solid = cad_replay.replay(run.doc, for_mesh=True, h_mm=h)
+    solid = cad_replay.replay(run.doc, for_mesh=True, h_mm=h, curve_tolerance_mm=tol)
     assert solid["ok"], solid
     curved = solid["plc"]["curved"]
     mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
@@ -446,8 +453,8 @@ def check_mesh(run, step):
         assert set(expect["plc_sampled"]) <= set(tags), sorted(tags)
         assert not set(expect["plc_one_facet"]) & set(tags), sorted(tags)
         assert max(tags[t]["deviation_mm"] for t in expect["plc_sampled"]) <= expect["sampled_deviation_max_mm"]
-    S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h}, mesh["nodes_m"], mesh["tetrahedra"],
-                       mesh["regions"], mesh["bodies"])
+    S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h, "curve_tolerance_mm": tol}, mesh["nodes_m"],
+                       mesh["tetrahedra"], mesh["regions"], mesh["bodies"])
     return reply
 
 
