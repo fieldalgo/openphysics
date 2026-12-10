@@ -1,0 +1,234 @@
+# CAD document version 8: shells, patterns and drafts
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v8.md)
+
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 7](cad_document_v7.md)
+
+**Status: planned contract.** This page is the contract for the second part of the fifth stage of
+Studio CAD (5b): shells, patterns and drafts on any body, imported or built. Studio and the CAD worker
+do not read or write version 8 yet. The tracks of section 10 implement it, and the acceptance cases are
+registered apart from them. A later change may amend this page. The amending change must edit this
+page, its Korean counterpart and the affected tests together.
+
+Version 8 extends [version 7](cad_document_v7.md). Where this page does not restate a rule, the
+version 7 section applies unchanged, and through it versions 6, 5 and 4. Version 8 adds:
+
+- a `shell` feature that hollows a body to a constant wall thickness, leaving chosen faces open;
+- a `pattern` feature that repeats earlier features of a body along a line, about an axis or in a
+  mirror plane, each copy applied to the same body with its feature's own operation;
+- a `draft` feature that tilts faces of a body by an angle about a neutral plane;
+- the face sources and references of the faces these features make, and their refusals;
+- a lattice for faces on cones, so that drafted cylinders mesh as planes and cylinders do.
+
+Sweeps and lofts (stage 5c), variable thickness, closed hollows without an open face, patterns of
+bodies, of fillets or of imports, assembly constraints, transient heat, Joule heating and structures are
+not in this version.
+
+The kernel is the one version 7 names (SolidCraft v0.55.0, `021f71592a29056834e713a49926b41980b15825`).
+Its shell and draft operations and its booleans build the features below. The kernel lists inputs it
+fails on (`tests/KNOWN_FAILING_TESTS` of that revision); section 6 names how they are refused.
+
+## 1. Document
+
+```json
+{
+  "format": "openphysics-cad",
+  "version": 8,
+  "name": "Heat sink",
+  "unit": "mm",
+  "next_id": 12,
+  "files": [],
+  "workplanes": [{"id": "wp6", "on_face": "body3/extrude2/sketch1/end", "offset": 0}],
+  "commands": [
+    {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new", "depth": 4, "flip": false},
+    {"op": "extrude", "id": "extrude5", "sketch": "sketch4", "body": "body3", "operation": "join", "depth": 20, "flip": false},
+    {"op": "pattern", "id": "pattern7", "body": "body3", "features": ["extrude5"],
+     "kind": "linear", "direction": {"plane": "XY", "axis": "x", "flip": false}, "spacing": 6, "count": 8},
+    {"op": "draft", "id": "draft8", "body": "body3", "angle": 2, "neutral": "wp6", "flip": false,
+     "faces": ["body3/extrude5/sketch4/side/a1", "body3/pattern7/1/extrude5/sketch4/side/a1"]},
+    {"op": "shell", "id": "shell9", "body": "body10", "thickness": 1.5,
+     "open": ["body10/extrude11/sketch10/end"]}
+  ]
+}
+```
+
+The other keys and their order are those of version 7 section 1. Readers refuse unknown keys at every
+level and a `version` newer than they support (`CAD_VERSION_NEWER`).
+
+## 2. Identifiers
+
+Version 7 section 2 applies. The new features take the prefixes `shell`, `pattern` and `draft`, with IDs
+from `next_id`.
+
+## 3. Directions, axes and planes
+
+Patterns and drafts name their directions through the planes the document already has, so that a
+direction on a face-attached workplane follows the face when dimensions change (version 5 section 4):
+
+- a **plane** is a built-in plane (`XY`, `YZ`, `ZX`) or a workplane ID;
+- a **direction** is `{"plane", "axis", "flip"}`: the plane's `x_axis`, `y_axis` or `normal` (`axis`
+  `"x"`, `"y"` or `"normal"`), reversed when `flip` is true;
+- an **axis** is a direction placed through the plane's origin.
+
+A workplane named here must be defined before the command that names it, in the model built by the
+commands before it (else `CAD_FEATURE_ORDER`, or `CAD_REF_UNRESOLVED` at `/workplanes/<i>/on_face` as
+in version 5). Deleting a workplane that a pattern or a draft names is `CAD_FEATURE_IN_USE` with the
+command among `params.dependents`.
+
+## 4. Shell, pattern and draft features
+
+| Command | Fields | Effect |
+|---|---|---|
+| `shell` | `body`, `thickness`, `open` | hollows `body` inward to a wall of constant `thickness`, removing the faces of `open` (at least one face) so the hollow opens through them |
+| `pattern` | `body`, `features`, `kind`, and per kind the fields below | repeats each feature of `features`, in order, at each copy position; copy `k` (1 to `count` − 1) applies the feature's tool moved by the copy's placement, with the feature's own operation, to `body` |
+| `draft` | `body`, `faces`, `neutral`, `angle`, `flip` | tilts each face of `faces` by `angle` degrees about its line of intersection with the `neutral` plane, so the faces open toward the pull direction: the neutral plane's normal, reversed by `flip` |
+
+**Pattern kinds.**
+
+| `kind` | Fields | Copy `k` |
+|---|---|---|
+| `linear` | `direction` (section 3), `spacing`, `count` | moved by `k × spacing` along `direction` |
+| `circular` | `axis` (section 3), `angle`, `count` | turned by `k × angle / count` degrees about `axis`, right-handed; `angle` 360 spaces the copies evenly around |
+| `mirror` | `plane` (section 3) | mirrored in the plane; `count` is not written and is 2 |
+
+**Fields.**
+
+- `thickness`, `spacing` are lengths in the document unit, 10⁻³–10³ mm after conversion (`CAD_RANGE`),
+  scaled by a unit change. `angle` of a draft is 0.1–45 degrees, of a circular pattern 1–360 degrees
+  (`CAD_RANGE`); angles are not scaled.
+- `count` is an integer 2–64 (`CAD_RANGE`); the copies of all patterns of a document hold at most 256
+  feature applications together (`CAD_PATTERN` `limit`, `params` `{"applications", "limit"}`).
+- `open` and `faces` hold at least one face reference and none twice (`CAD_SCHEMA`); they lie on the
+  feature's `body`.
+- `features` holds at least one feature ID and none twice (`CAD_SCHEMA`). Each is an `extrude` or
+  `revolve` whose `operation` is `join`, `cut` or `intersect`, or a `hole`, made before the pattern on
+  the same `body` (else `CAD_PATTERN` `feature`, `params` `{"feature", "reason"}` with reason `kind`,
+  `new` or `body`). A pattern of a pattern, of a fillet, chamfer, face edit, shell, draft or import is
+  not in this version.
+- Each feature changes its `body`, which must be made by an earlier `new` feature or import and not
+  consumed (`CAD_FEATURE_ORDER` with `{body, consumed_by}`, as in version 5 section 6). The editable
+  fields are every field but `body` and `kind`.
+
+The kernel result of each feature must be one connected closed solid (`empty`, `disconnected`, as for
+version 5 booleans). A pattern copy whose cut or hole tool does not meet the body is applied as it is
+and changes nothing; a copy whose `join` tool does not touch the body makes the body fall apart and is
+refused as `disconnected`.
+
+## 5. Face sources and references
+
+The grammar of version 7 section 5 is extended:
+
+| Feature | Reference | Source (worker protocol 7) |
+|---|---|---|
+| shell | `<body>/<shell>/inner/<face reference without its body>` | `<shell>/inner/<source>` |
+| pattern | `<body>/<pattern>/<k>/<face reference without its body>` | `<pattern>/<k>/<source>` |
+
+- **Shell.** Each inner wall is the offset of one outer face, and takes that face's source under
+  `<shell>/inner/`: the inner wall of `body10/extrude11/sketch10/side/a2` is
+  `body10/shell9/inner/extrude11/sketch10/side/a2`. Outer faces keep their sources. A face of `open` is
+  removed. A face the kernel makes new (a rim where the wall meets an open face, a blend at a concave
+  corner) has no source.
+- **Pattern.** The faces that copy `k` of a feature makes take the sources of the faces the original
+  feature makes, under `<pattern>/<k>/`, so every copy's faces have their own references. Faces that
+  copies merge (coplanar faces that touch) follow version 5: a merged face lists all its sources and
+  has no reference.
+- **Draft.** A drafted face is `Modified` and keeps its source; faces trimmed by it keep theirs.
+
+The version 5 and 7 rules then apply: a face has a reference only when it has exactly one source and no
+other face carries it; a group (version 7 section 5) keeps its reference while its faces are kept one to
+one; where the kernel reports no exact history for a step, the worker refuses with `CAD_WORKER`
+`history`.
+
+**Change records.** `changeRecord` needs no change: it matches faces by source. A shell keeps the outer
+faces with their conditions; its inner walls are new references with no condition. A face of `open`
+has no successor, so a condition on it becomes `unresolved` with reason `deleted` (rule 2). Raising a
+pattern's `count` adds copies with new references and no conditions; lowering it removes the last
+copies, and a condition on their faces becomes `unresolved` with reason `deleted`. A draft keeps its
+faces and their conditions.
+
+**Dragging faces.** Version 7 drags are unchanged. A shell's inner wall and a pattern copy's face are
+not dragged; their drag names the dimension to edit (the shell's `thickness`, the pattern's `spacing`
+or `angle`).
+
+## 6. Refusals
+
+New codes, at `/commands/<i>` with `params.reason`:
+
+| Code | Reason | When |
+|---|---|---|
+| `CAD_SHELL` | `too_thick` | the wall does not fit the body: `thickness` is at least half of the body's smallest inner width the kernel reports, or the inner offset collapses; `params.max_mm` as for a fillet's `too_large`, or `null` |
+| `CAD_SHELL` | `kernel` | the kernel refuses the shell (such as a gap in the offset's loops where two cylinders cross under an open face) |
+| `CAD_PATTERN` | `feature`, `limit` | section 4 |
+| `CAD_PATTERN` | `kernel` | the kernel refuses a copy; `params.copy` is its `k` |
+| `CAD_DRAFT` | `neutral` | a face of `faces` is parallel to the neutral plane or does not cross it |
+| `CAD_DRAFT` | `kernel` | the kernel refuses the draft |
+| all three | `empty`, `disconnected` | the result is empty or falls into pieces |
+
+A `kernel` refusal carries `params.message`, the kernel's English text; Studio words every refusal from
+its code and its other `params`.
+
+## 7. Meshing
+
+Version 7 section 8 applies, with one change: **faces on cones** are sampled on the lattice of
+version 7 section 8, laid in the cone's developed (unrolled) parameter plane, with the same rules for
+triangle size and Delaunay flips. Faces on spheres and tori, and of kinds `other` and `bspline`, keep
+the version 6 sampling.
+
+A thin wall is meshed at the requested size as any other wall; the version 6 and 7 rules about the
+size and the curve tolerance are unchanged, and the K2 quality floor of the stage 5a cases applies.
+The acceptance cases register the tetrahedron counts and times of thin shells and many-copy patterns.
+
+## 8. Worker protocol 7
+
+Protocol 7 keeps the protocol 6 requests and replies and adds the `shell`, `pattern` and `draft` steps,
+their sources (section 5) and refusals (section 6), and the cone lattice (section 7). Studio and the
+Python side check protocol 7 and the pinned kernel revision, as before.
+
+## 9. Results and compatibility
+
+**Results.** A run of a version 8 document saves a `cad-steady-heat-v3` record with the version 8
+document embedded. The `-v3` reader accepts embedded documents of versions 6–8 and checks each with its
+own version's rules. A run of a version 1–5 document embeds its upgrade to version 8.
+
+**Compatibility.**
+
+- **Reading.** Readers accept versions 1–8. A version 7 file is checked against the version 7 grammar
+  first, then upgraded: `version` becomes 8. Nothing else changes.
+- **Saving** writes version 8. An upgraded file replays with the same measures, references, conditions
+  and mesh key as the original, except that faces on cones are now sampled on the lattice, so a model
+  with such a face gets a new mesh key.
+- **Older Studio builds** read at most version 7 and refuse version 8 with `CAD_VERSION_NEWER`.
+
+A change that adds a code adds it to section 6 in both languages.
+
+## 10. Who changes what
+
+| Track | Owns | Delivers |
+|---|---|---|
+| A — schema and editing | the version 7 files of track A | Version 8 read, validate and save; the upgrade from version 7; the three commands with their fields, ranges, the pattern limit and the plane and direction references of section 3; `CAD_FEATURE_IN_USE` through patterned features and named workplanes; change records of section 5 |
+| B — worker | `tools/studio_cad/` (a new `shell.rs` or the step in `blend.rs`, the pattern step in `features.rs`, `faces.rs`, `sample.rs`) | Protocol 7; the shell, pattern and draft steps with exact face history and the sources of section 5; the refusals of section 6; the cone lattice of section 7. Also, as an investigation only: whether a newer SolidCraft release repairs the stage 5a case U7 and computes the area of W3 within its registered tolerance (no pin change in this version) |
+| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py` | Protocol 7 in Python; thin walls and many-copy patterns through mesh and heat with the registered counts, times and K2 floor; the meshloom sliver open item of stage 5a |
+| D — Studio | the version 7 files of track D | Shell (open faces), pattern (features, kind, direction or axis or plane, preview of the copies) and draft (faces, neutral plane, angle) editing in the feature tree; the drags of section 5; the new refusals in English and Korean |
+
+The acceptance cases and their independent expected values are registered apart from all four tracks,
+before the implementation. Tests and pages whose version 7 expectations this page changes (mesh keys of
+models with faces on cones) are updated by the track that lands the change, in a commit of its own that
+names the reason.
+
+## 11. Open questions for review
+
+These are answered before this page lands, and the answers replace this section.
+
+1. **Shell history (B).** Does the pinned kernel's shell report each inner wall as made from one outer
+   face, so section 5's `inner` sources are exact? If not, which faces it reports.
+2. **Shell `too_thick` (B).** Can the worker give `params.max_mm` by halving as the fillet does, within
+   the time limits of version 7 section 10?
+3. **Pattern tools (B).** Does the worker keep each patterned feature's tool solid (or can it rebuild it
+   from the feature) so a copy applies the moved tool, not a moved body?
+4. **Draft neutral line (B).** Does the kernel's `draft(body, faces, neutral, pull, angle)` hinge each face
+   on its line with the neutral plane, as section 4 states, for faces crossing the plane and faces
+   touching it along an edge?
+5. **Pattern limit (C, E).** Are 64 copies per pattern and 256 applications per document right for the
+   mesh times the cases register?
+6. **Copy references (A).** Do `<pattern>/<k>/…` references collide with any version 5–7 reference or
+   change record rule?
