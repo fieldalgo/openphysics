@@ -156,8 +156,9 @@ def check_document(doc):
 
 
 def _check_sources(result):
-    """Protocol 3 and 4: each reference is derived from the one source its face alone carries,
-    over the faces of every body."""
+    """Protocol 3 to 6: each reference is derived from the one source its face carries, over the faces
+    of every body; a source on several faces is unresolved or names one face group (version 7
+    section 5), whose faces all carry that one source and the same reference."""
     table, unresolved = faces_of(result), result["unresolved_sources"]
     if not (isinstance(unresolved, list) and all(isinstance(s, str) for s in unresolved)):
         raise ValueError("Invalid unresolved CAD sources")
@@ -171,9 +172,21 @@ def _check_sources(result):
             carried[source] = carried.get(source, 0) + 1
         if face["reference"] is not None and (len(sources) != 1 or sources[0] in unresolved):
             raise ValueError("A CAD face reference lacks one unique source")
+    # A source on several faces is unresolved, or it names a face group (cad_document_v7.md section 5):
+    # every face that carries it has it as its one source and they share one reference.
     shared = {s for f in table if len(f["sources"]) > 1 for s in f["sources"]}
-    if not shared | {s for s, n in carried.items() if n > 1} <= set(unresolved):
-        raise ValueError("A shared CAD source is not reported as unresolved")
+    for source in (shared | {s for s, n in carried.items() if n > 1}) - set(unresolved):
+        holders = [f for f in table if source in f["sources"]]
+        if not all(f["sources"] == [source] and f["reference"] is not None for f in holders) \
+                or len({f["reference"] for f in holders}) != 1:
+            raise ValueError("A shared CAD source is neither unresolved nor one face group")
+    # and a reference names one source: the faces of one group, or one face
+    named = {}
+    for face in table:
+        if face["reference"] is not None:
+            named.setdefault(face["reference"], set()).update(face["sources"])
+    if any(len(sources) != 1 for sources in named.values()):
+        raise ValueError("A CAD face reference names faces of different sources")
 
 
 def upgrade(doc):
