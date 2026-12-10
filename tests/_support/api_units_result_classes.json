@@ -45,6 +45,8 @@
     {"module": "galerkin.structural_modes3d", "class": "StructuralModes3DResult", "reason": "returned by solve_structural_modes_3d"},
     {"module": "galerkin.maxwell3d", "class": "TimeHarmonicElectricField3DResult", "reason": "returned by solve_time_harmonic_electric_field_3d"},
     {"module": "galerkin.maxwell3d", "class": "ScatteringMatrix3DResult", "reason": "returned by scattering_matrix_3d"},
+    {"module": "galerkin.acoustics3d", "class": "AcousticPressure3DResult", "reason": "returned by solve_acoustic_pressure_3d"},
+    {"module": "galerkin.acoustics3d", "class": "AcousticModes3DResult", "reason": "returned by solve_acoustic_modes_3d"},
     {"module": "galerkin.section_convergence3d", "class": "SectionMeshConvergence3D", "reason": "returned by check_section_mesh_convergence_3d"},
     {"module": "galerkin.section_convergence3d", "class": "SectionLoadTrend3D", "reason": "one signed component of a section mesh study"},
     {"module": "galerkin.elasticity3d", "class": "SectionResultant3D", "reason": "returned by the static and transient solid section_resultant methods"},

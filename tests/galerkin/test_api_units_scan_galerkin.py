@@ -240,6 +240,23 @@ def _maxwell_scattering_3d():
     return scattering_matrix_3d, dict(mesh=box_mesh(.02, .01, .04, 2, 1, 4), frequency=10e9, relative_permittivity=1.0,
                                       port_faces=["z0", "z1"])
 
+
+def _acoustic_pressure_3d():
+    from galerkin.acoustics3d import solve_acoustic_pressure_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_acoustic_pressure_3d, dict(mesh=box_mesh(1, .1, .1, 4, 1, 1), frequency=343., mass_density=1.2,
+                                            speed_of_sound=343., prescribed_acoustic_pressure={"x0": 1.0},
+                                            outward_normal_velocity={"y0": 1e-3},
+                                            specific_acoustic_impedance={"x1": 411.6})
+
+
+def _acoustic_modes_3d():
+    from galerkin.acoustics3d import solve_acoustic_modes_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_acoustic_modes_3d, dict(mesh=box_mesh(1, .8, .6, 2, 2, 2), mass_density=1.2, speed_of_sound=343.,
+                                         mode_count=2, prescribed_acoustic_pressure={"x1": 0.0})
+
+
 def _snapshot():
     import numpy as np
     from galerkin.thermoelasticity import TemperatureSnapshot
@@ -655,6 +672,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
                 "galerkin.maxwell3d:solve_time_harmonic_electric_field_3d": _maxwell_field_3d,
                 "galerkin.maxwell3d:scattering_matrix_3d": _maxwell_scattering_3d,
+                "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
+                "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.section_resultant": _static_section_3d,
                 "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,
