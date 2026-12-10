@@ -190,7 +190,7 @@ copy's `k`; editing `count` adds or removes the copies at the end.
 - `open` and `faces` hold 1–128 face references and none twice (`CAD_SCHEMA`). Readers check the
   feature part of each, which must name a command before this one (`CAD_FEATURE_ORDER` at
   `/commands/<i>`, as in version 7 section 6); the worker refuses a face that does not resolve
-  (`CAD_REF_UNRESOLVED` at `/commands/<i>/faces/<j>` or `/open/<j>`) or that lies on another body
+  (`CAD_REF_UNRESOLVED` at `/commands/<i>/faces/<j>` or `/commands/<i>/open/<j>`) or that lies on another body
   (`CAD_SHELL` or `CAD_DRAFT` `body`, section 6). They may name faces of pattern copies, inner walls and
   drafted faces.
 - `features` holds 1–64 feature IDs and none twice (`CAD_SCHEMA`). Each is an `extrude` or
