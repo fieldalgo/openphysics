@@ -433,8 +433,19 @@ pub fn fill(
     let s0 = loops[0].points.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
     let s1 = loops[0].points.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
     // The plane: x the arc length about the axis from the outer loop's least angle, y the
-    // meridian arc length.
-    let xy = |t: f64, s: f64| ((t - t0) * rev.rho(s), s);
+    // meridian arc length. A cone is laid in its developed plane instead (version 8 section 7): the
+    // cone unrolled into a sector about its apex, a generator at distance s from the apex at polar
+    // radius s and the angle about the axis scaled by sin of the half angle, so that distances in
+    // the plane are distances on the cone and the triangulation there is Delaunay on the cone (the
+    // arc-length plane of a cylinder stretches a cone's rows apart by their radii and joins points
+    // of neighbouring rows far apart about the axis).
+    let xy = |t: f64, s: f64| match rev.shape {
+        Shape::Cone { sin, .. } => {
+            let phi = (t - t0) * sin;
+            (s * phi.cos(), s * phi.sin())
+        }
+        _ => ((t - t0) * rev.rho(s), s),
+    };
     let polys: Vec<Vec<(f64, f64)>> = loops.iter().map(|l| l.points.iter().map(|&(_, t, s)| xy(t, s)).collect()).collect();
     let step = match tolerance {
         Some(tol) => h.min((8. * rev.least_radius(s0, s1) * tol).sqrt()),
@@ -496,13 +507,22 @@ pub fn fill(
         let band = 1e-9 * (s1 - s0).abs().max(size);
         loops.iter().flat_map(|l| l.points.iter()).find(|p| (p.2 - at).abs() <= band).map(|p| (p.1 - t0).rem_euclid(dt))
     };
+    // Every row has the same number of points per turn, that of the widest row (version 8 section
+    // 7): on a cone the rows' radii differ, and rows with different counts drift into phase
+    // somewhere about the axis, where two points of each lie at the same two angles (an isosceles
+    // trapezoid: four points in one plane and on one circle, which no flip removes and which leaves
+    // a flat tetrahedron between them). With one count, every second row half a step on stays half
+    // a step from its neighbours all the way round. On a cylinder every row has the same radius, so
+    // nothing changes there. No side is longer than the step: the widest row's spacing is the step
+    // and narrower rows are closer.
+    let widest = (0..=rows).map(|j| rev.rho(s0 + (s1 - s0) * j as f64 / rows as f64)).fold(0., f64::max);
+    let per_turn = (2. * PI * widest / step).ceil().max(3.);
     for j in 1..rows {
         let s = s0 + (s1 - s0) * j as f64 / rows as f64;
         let rho = rev.rho(s);
         if rho <= 0. {
             continue;
         }
-        let per_turn = (2. * PI * rho / step).ceil().max(3.);
         let dt = 2. * PI / per_turn;
         let below = edge_phase(s0, dt).unwrap_or(0.);
         let above = edge_phase(s1, dt).unwrap_or(below);
