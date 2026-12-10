@@ -11,6 +11,8 @@
 //   decode        {bytes_b64}                 a chosen file's bytes read as File › Import STEP… reads them
 //                                             (workspace-cad-import.mjs: decodeStepFile, the limit of one
 //                                             file): {text} or the refusal
+//   edit_feature  {doc, id, set}              editFeature: change parameters of a command, with the
+//                                             replay and condition transfer of add_command
 //   add_import    {doc, name, text, solids}   addImport: a file and its imports in one entry
 //   save_reopen   {doc}                       the document written to a session file and read back
 // The physics steps (materials, conditions) use the stage 4 driver, cad_analysis_driver.cjs.
@@ -41,8 +43,10 @@ function replay(doc){
     const text=I.decodeStepFile(new Uint8Array(Buffer.from(input.bytes_b64,'base64')));
     if(I.utf8Bytes(text)>I.FILES_LIMIT)I.checkFilesLimit({files:[]},I.utf8Bytes(text));
     return out({text});}
-   case 'add_command':{
-    const before=input.doc,after=F.addFeature(before,input.command).doc;
+   case 'add_command':
+   case 'edit_feature':{
+    const before=input.doc;
+    const after=mode==='add_command'?F.addFeature(before,input.command).doc:F.editFeature(before,input.id,input.set);
     // a refusal of the worker is the edit's refusal (version 5 section 9): the last valid model stays
     const now=replay(after);
     if(!now.ok)return out({error:{code:now.code,path:now.path??null,params:now.params??null}});

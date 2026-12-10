@@ -295,8 +295,20 @@ def round_trip(run, step):
 
 def edit(run, step):
     expect = step["expect"]
-    command = resolved(run.doc, step["add_command"])
     before = copy.deepcopy(run.doc)
+    if "change" in step:
+        # L7: a parameter of an existing command changed through Studio's editFeature
+        change = dict(step["change"])
+        out = driver("edit_feature", doc=run.doc, id=change.pop("command"), set=change)
+        if "code" in expect:
+            refused(out, expect)
+            assert run.doc == before
+            return
+        assert "doc" in out, out
+        run.doc = out["doc"]
+        check_conditions(run, expect)
+        return
+    command = resolved(run.doc, step["add_command"])
     if expect.get("entry_kept_as_written"):
         # section 6: readers accept either order of an edge's faces and keep it as written (writers,
         # addFeature among them, order the pair), so the command is read as a saved document holds it
@@ -323,6 +335,18 @@ def edit(run, step):
         return
     assert "doc" in out, out
     run.doc = out["doc"]
+    check_conditions(run, expect)
+    if "geometry" in expect:
+        reply = replay(run.doc)
+        reply["_doc"] = run.doc
+        check_measures(reply, expect["geometry"])
+    if "volume_mm3" in expect:
+        # the kernel's volume of the built body, exact surfaces: the planar tolerance
+        assert expect.get("tol") == "planar_volume_rel", expect.get("tol")
+        body_bound(replay(run.doc), expr(expect["volume_mm3"]))
+
+
+def check_conditions(run, expect):
     if "conditions" in expect:
         # each unresolved entry on the keys the corpus lists (face and reason; Studio adds candidates)
         got = [{"kelvin": c.get("kelvin"), "faces": c["faces"],
@@ -334,14 +358,6 @@ def edit(run, step):
         assert not held & set(expect["faces_without_condition_include"])
         names = {f["reference"] for f in table(replay(run.doc)) if f.get("reference")}
         assert set(expect["faces_without_condition_include"]) <= names
-    if "geometry" in expect:
-        reply = replay(run.doc)
-        reply["_doc"] = run.doc
-        check_measures(reply, expect["geometry"])
-    if "volume_mm3" in expect:
-        # the kernel's volume of the built body, exact surfaces: the planar tolerance
-        assert expect.get("tol") == "planar_volume_rel", expect.get("tol")
-        body_bound(replay(run.doc), expr(expect["volume_mm3"]))
 
 
 def body_bound(reply, want):
@@ -487,7 +503,9 @@ def upgrade(run, step):
     old = upgrade_v5(upgrade_v4(raw) if raw["version"] == 4 else raw) if raw["version"] < 6 else raw
     want = upgrade_v7(upgrade_v6(old) if old["version"] == 6 else old)
     assert json.dumps(run.doc) == json.dumps(want), "the upgrade is not the oracle's, key order included"
-    assert run.doc["version"] == expect["version"] and run.doc["files"] == expect["files"]
+    assert run.doc["version"] == expect["version"]
+    if "files" in expect:
+        assert run.doc["files"] == expect["files"]
     a, b = replay(raw), replay(run.doc)
     assert [x["measure"] for x in a["bodies"]] == [x["measure"] for x in b["bodies"]]
     assert table(a) == table(b)
@@ -522,8 +540,9 @@ def mesh_count(run, step):
         ratios = {t: round(n / (areas[t] / (0.433 * h * h)), 2) for t, n in sampled.items() if t in areas}
         print(f"{run.case['id']} h {h}: {count} tetrahedra ({count / independent:.2f} x independent, bound {most}), "
               f"{seconds:.1f} s; triangles / (area / 0.433 h^2): {ratios}")
-        near = near_walls(cad_mesh.unpack_mesh(reply["volume_mesh"]), sampled, 1.0)
-        print(f"{run.case['id']} h {h}: {near:.1%} of tetrahedra have their centroid within 1 mm of a node of the "
+        near = near_walls(cad_mesh.unpack_mesh(reply["volume_mesh"]), sampled, 1.0) if sampled else None
+        if near is not None:
+            print(f"{run.case['id']} h {h}: {near:.1%} of tetrahedra have their centroid within 1 mm of a node of the "
               f"sampled curved walls (a lower bound on the share within 1 mm of those walls)")
         assert count <= most and count <= expect["ratio_max"] * independent, (h, count, most)
 
