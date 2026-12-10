@@ -1000,15 +1000,34 @@ pub fn build(
         for (f, &piece) in pieces.iter().enumerate() {
             let Some(surf) = s.pieces[piece].surf else { continue };
             let Some(rings) = rings(&s, topo, &lines, f) else { continue };
-            // Cylinders only in this version: on a cone, sphere or torus the rows' radii differ, so
-            // their counts per turn do, and two rows drift into phase somewhere, where their four
-            // points lie on one circle (an isosceles trapezoid); those faces keep the version 6
-            // sampling (cad_document_v7.md section 13).
+            // Cylinders and cones (version 8 section 7): the lattice gives every row of a cone the
+            // same number of points per turn, so neighbouring rows stay half a step apart. On a
+            // sphere or torus the rows' radii differ too, and those faces keep the version 6
+            // sampling (a later version).
             let (rev, step) = match surf {
                 Surf::Cylinder { origin, axis, radius } => (
                     lattice::Revolution::cylinder(origin, axis, radius),
                     s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
                 ),
+                Surf::Cone { apex, axis, half_angle } => {
+                    // the smallest radius of curvature on the face: its least distance from the
+                    // axis over the cosine of the half angle (the curvature about the axis; the
+                    // generators are straight)
+                    let a = unit(axis).unwrap_or(axis);
+                    let least = rings
+                        .iter()
+                        .flatten()
+                        .map(|&v| {
+                            let w = s.p(v) - apex;
+                            len(w - a * (w.x * a.x + w.y * a.y + w.z * a.z))
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    let radius = least / half_angle.cos().abs().max(f64::MIN_POSITIVE);
+                    (
+                        lattice::Revolution::cone(apex, axis, half_angle),
+                        s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
+                    )
+                }
                 _ => (None, s.sizing.h),
             };
             let Some(rev) = rev else { continue };
@@ -1018,10 +1037,25 @@ pub fn build(
                 if s.pieces[piece].kept {
                     s.pieces[piece].lattice = Some(lattice::Domain::Revolution(rev));
                 }
+                // On a cone the lattice's rows all have the count per turn of the widest row; a rim
+                // (a circle of the face) is sampled with that count too, its step scaled by its
+                // radius over the widest radius, so that the rows take their phase from rims in step
+                // with them (a rim with its own count would drift into phase with the row beside it).
+                // On a cylinder the ratio is 1. Straight edges (a seam) keep the step: their samples
+                // are the rows.
+                let widest = rings
+                    .iter()
+                    .flatten()
+                    .map(|&v| rev_distance(&surf, s.p(v)))
+                    .fold(0., f64::max);
                 for (edge, _) in topo.face_edge_loops(f).into_iter().flatten().flatten() {
                     if let Some(l) = lines[edge as usize] {
                         s.line_sampled[l] = true;
-                        s.line_step[l] = s.line_step[l].min(step);
+                        let edge_step = match (surf, s.curves[l]) {
+                            (Surf::Cone { .. }, Curve::Circle { radius, .. }) if widest > 0. => step * (radius / widest).min(1.),
+                            _ => step,
+                        };
+                        s.line_step[l] = s.line_step[l].min(edge_step);
                     }
                 }
             }
@@ -1580,6 +1614,18 @@ fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
 
 /// The loops of face `f` as vertex rings, each edge's polyline in the loop's direction, chained;
 /// `None` when an edge has no polyline.
+/// The distance of `p` from the axis of a surface of revolution (0 for another surface).
+fn rev_distance(surf: &Surf, p: Vec3) -> f64 {
+    let (o, a) = match *surf {
+        Surf::Cylinder { origin, axis, .. } => (origin, axis),
+        Surf::Cone { apex, axis, .. } => (apex, axis),
+        _ => return 0.,
+    };
+    let Some(a) = unit(a) else { return 0. };
+    let w = p - o;
+    len(w - a * dot(w, a))
+}
+
 fn rings(s: &Sampler, topo: kernel::topology::BodyTopology<'_>, lines: &[Option<usize>], f: usize) -> Option<Vec<Vec<u32>>> {
     let mut out = Vec::new();
     for uses in topo.face_edge_loops(f)? {
