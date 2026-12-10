@@ -661,8 +661,8 @@ impl Features {
                     .with_params(json!({"reason":"overlap","bodies":[ids[i], ids[j]]})));
             }
             let other = |c: &plc::Contact| {
-                c.pieces_a.iter().any(|p| faces::surface(kernels[c.a], p.face) == "other")
-                    || c.pieces_b.iter().any(|p| faces::surface(kernels[c.b], p.face) == "other")
+                c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
+                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face))
             };
             if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")

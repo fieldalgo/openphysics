@@ -181,7 +181,8 @@ impl Owners {
     }
 }
 
-/// The surface kind of a face (contract section 7).
+/// The surface kind of a face (contract section 7; version 7 section 10 adds `bspline` for a
+/// B-spline or rational B-spline surface in which the kernel finds no analytic surface).
 pub fn surface(body: &Body, face: usize) -> &'static str {
     use kernel::{FaceSurface as S, FaceSurfaceKind as K};
     match kernel::face_surface_kind(body, face) {
@@ -190,8 +191,15 @@ pub fn surface(body: &Body, face: usize) -> &'static str {
         K::Analytic(S::Cone { .. }) => "cone",
         K::Analytic(S::Sphere { .. }) => "sphere",
         K::Analytic(S::Torus { .. }) => "torus",
+        K::Spline => "bspline",
         _ => "other",
     }
+}
+
+/// Whether a face is on a surface the worker samples through the kernel's projection (kinds
+/// `other` and `bspline`), not in closed form.
+pub fn freeform(body: &Body, face: usize) -> bool {
+    matches!(surface(body, face), "other" | "bspline")
 }
 
 /// The area and centroid of a face from its exact surface and trim, never from a tessellation
