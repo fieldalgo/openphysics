@@ -226,15 +226,18 @@ The grammar of version 7 section 5 is extended:
 | shell | `<body>/<shell>/inner/<face reference without its body>` | `<shell>/inner/<source>` |
 | pattern | `<body>/<pattern>/<k>/<face reference without its body>` | `<pattern>/<k>/<source>` |
 
+A face of a pattern copy, an inner wall and a drafted face cannot be a workplane's `on_face` or a
+direction's `face` in this version (`CAD_PLANE_FACE`, section 3).
+
 - **Shell.** Each inner wall is the offset of one outer face, and takes that face's source under
-  `<shell>/inner/`: the inner wall of `body10/extrude11/sketch10/side/a2` is
-  `body10/shell9/inner/extrude11/sketch10/side/a2`. Outer faces keep their sources. A face of `open` is
+  `<shell>/inner/`: in section 1, the inner wall of `body15/extrude14/sketch13/side/l2` is
+  `body15/shell16/inner/extrude14/sketch13/side/l2`. Outer faces keep their sources. A face of `open` is
   removed. A face the kernel makes new (a rim where the wall meets an open face, a blend at a concave
   corner) has no source.
 - **Pattern.** The faces that copy `k` of a feature makes take the sources of the faces the original
   feature makes, under `<pattern>/<k>/`, so every copy's faces have their own references. Source and
-  reference are written apart, each with its own tail: the source `pattern9/2/sketch1/line/l4` is the
-  face referenced `body3/pattern9/2/extrude2/sketch1/side/l4`. A group of the original (version 7
+  reference are written apart, each with its own tail: in section 1, the source
+  `pattern11/2/sketch5/circle/pin` is the face referenced `body3/pattern11/2/extrude10/sketch5/side/pin`. A group of the original (version 7
   section 5) is a group in each copy, with the same count. Faces that copies merge with each other or
   with the body (coplanar faces that touch, such as a boss copy's end cap on a plate) follow version 5,
   exactly as the original feature's faces do: a merged face lists all its sources and has no reference.
@@ -248,24 +251,35 @@ other face carries it; a group (version 7 section 5) keeps its reference while i
 one; where the kernel reports no exact history for a step, the worker refuses with `CAD_WORKER`
 `history`.
 
-**Change records.** `changeRecord` needs no change: it matches faces by source. A shell keeps the outer
-faces with their conditions; its inner walls are new references with no condition. A face of `open`
-has no successor, so a condition on it becomes `unresolved` with reason `deleted` (rule 2). Raising a
-pattern's `count` adds copies with new references and no conditions; lowering it removes the last
-copies, and a condition on their faces becomes `unresolved` with reason `deleted`. A draft keeps its
-faces and their conditions.
+**Change records.** `changeRecord` keeps its version 5–7 rules (the structural rules of version 5
+section 9 first, then the sources) and adds the copy rule below. A condition on a face of the original
+feature never extends to the copies, nor one on a copy to the original or the other copies: each copy's
+faces, and each inner wall, take conditions by their own references. Nothing is put on a face by
+position, so no condition lands on the wrong face.
 
-A condition on a face of the original feature never extends to the copies, nor one on a copy to the
-original or the other copies: each copy's faces take conditions by their own references. Every edit
-that changes how an original feature's faces map (the structural rules of version 5 section 9 for
-extrude profiles, hole points and revolve curves) adds, in the same change record, the same item for
-each copy: an item `{"from": [X], "to": [Y]}` of the original feature gives `{"from": [<pattern>/<k>/X],
-"to": [<pattern>/<k>/Y]}` for each `k`. Lowering `count` gives the removed copies' faces no successor
-(rule 2, `deleted`). Nothing is put on a face by position, so no condition lands on the wrong face.
+- **Copies and inner walls follow their original.** Every item that a structural rule gives for a
+  feature `f` (extrude profiles, hole points, revolve curves, a move to another body) is repeated in the
+  same change record for each copy of `f`: `{"from": [X], "to": [Y]}` gives
+  `{"from": [<body>/<pattern>/<k>/X'], "to": [<body>/<pattern>/<k>/Y']}` for each `k`, `X'` and `Y'`
+  being `X` and `Y` without their body part. The same holds for the inner walls of a shell:
+  `<body>/<shell>/inner/X'` to `<body>/<shell>/inner/Y'`. A feature whose faces all end (deleted, or
+  rebuilt on another sketch, body or operation) ends its copies and inner walls too.
+- **Pattern edits.** Editing `spacing`, `angle`, `direction`, `axis` or `plane` keeps every copy `k`
+  and its conditions. Raising `count` adds copies at the end, with no condition; lowering it gives the
+  removed copies' faces no successor (rule 2, `deleted`). Removing a feature from `features` does the
+  same for its copies; adding one adds copies with no condition; reordering `features` changes no
+  reference.
+- **Shell edits.** Editing `thickness` keeps the inner walls and their conditions. A face added to
+  `open` has no successor (`deleted`), and so has its inner wall; a face removed from `open` comes back
+  with its version 5–7 reference and an inner wall, both with no condition. The outer faces keep their
+  conditions.
+- **Draft edits.** A draft keeps its faces and their conditions; removing a face from `faces` keeps it
+  as well (it is no longer tilted).
 
 **Dragging faces.** Version 7 drags are unchanged. A shell's inner wall and a pattern copy's face are
 not dragged; their drag names the dimension to edit (the shell's `thickness`, the pattern's `spacing`
-or `angle`).
+or `angle`; the mirror copy's face names the pattern's `plane`). A drafted face keeps the drag of its
+source; the draft's `angle` is edited in its row.
 
 ## 6. Refusals
 
