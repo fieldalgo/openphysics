@@ -447,7 +447,7 @@ Status: being built (stage 5b). The [version 8 contract](cad_document_v8.md) fix
 - **Shells.** A wall too thick for the body says so without a size, because the worker does not search for one. A shell the kernel cannot offset names the faces involved when the worker reports them.
 - **Patterns.** A feature a pattern cannot repeat says why: it is not a join, cut or intersect extrusion or revolve, or a hole, or an edit would make it a new body or move it to another body. Past 256 feature copies in a model, the refusal gives the total. A copy that fails is named by its number and feature, for example *copy 3 of extrude10*.
 - **Drafts.** A face not parallel to the pull direction, or one that does not reach the neutral plane, is named.
-- **Directions and planes.** A face of a pattern copy, a shell's inner wall or a drafted face cannot give a direction, an axis or a workplane in this version, and the refusal says which of the three it is. Studio tells these faces apart by the command a reference names, never by the shape of an ID.
+- **Directions and planes.** A face of a pattern copy, a shell's inner wall or a drafted face cannot give a direction, an axis or a workplane in this version, and the refusal says which of the three it is. **Sketch on a face** refuses such a face before asking the worker. Studio tells these faces apart by the command a reference names, never by the shape of an ID.
 
 ### Steady heat on a CAD extrusion
 

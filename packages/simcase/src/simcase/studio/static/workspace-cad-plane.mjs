@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {faceRole} from './workspace-cad-v8.mjs';
 import {sketchGrid,sketchPoint,svgNode} from './workspace-sketch-plane.mjs';
 import {drawCadRectangle} from './workspace-cad-document.mjs';
 import {CAD_PLANES,CAD_UNITS} from './workspace-cad-schema.mjs';
@@ -216,6 +217,8 @@ export function planeAxes(doc,name,reply=null){
 export function faceHostRefusal(doc,entry,reply=null){
  if(!entry?.reference)return {code:'CAD_REF_UNRESOLVED',params:{}};
  if(entry.surface&&entry.surface!=='plane')return {code:'CAD_PLANE_FACE',params:{face:entry.reference}};
+ // version 8 (cad_document_v8.md section 3): a pattern copy's face, an inner wall or a drafted face hosts no workplane
+ if(doc?.version>=8&&faceRole(doc,entry.reference))return {code:'CAD_PLANE_FACE',params:{face:entry.reference}};
  try{faceFrame(doc,entry.reference,reply);return null;}
  catch(e){return {code:e.code??'CAD_PLANE_FACE',params:e.params??{face:entry.reference}};}
 }
