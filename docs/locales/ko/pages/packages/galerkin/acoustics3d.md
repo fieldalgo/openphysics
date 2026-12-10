@@ -13,8 +13,9 @@
 
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
-  specific_acoustic_impedance=None)`는 `AcousticPressure3DResult.acoustic_pressure`를
-  돌려줍니다. 메시 공간의 모든 절점에 대한 (N,) 복소 배열입니다.
+  specific_acoustic_impedance=None, pml=None)`는
+  `AcousticPressure3DResult.acoustic_pressure`를 돌려줍니다. 메시 공간의 모든 절점에 대한
+  (N,) 복소 배열입니다.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)`는 가장 낮은 고유 진동수(Hz)를 오름차순으로 돌려주며,
   모드 형상은 모드 질량이 1인 실수입니다.
@@ -33,6 +34,18 @@
 태그가 없는 면은 강벽(v_n = 0)입니다. Z = ρc는 n 방향으로 떠나는 파의 1차 흡수 조건
 ∂p/∂n = ikp입니다. 태그 하나에는 조건 하나만 줄 수 있습니다.
 
+`pml=PMLBox(lower_corner_position=..., upper_corner_position=..., pml_thickness={면: m},
+pml_absorption_rate={면: 1/s})`는 두 꼭짓점 사이의 안쪽 상자(m) 둘레에 직교 완전 정합층(PML)을
+둡니다. 면은 `box_mesh` 태그와 같은 `x0`, `x1`, `y0`, `y1`, `z0`, `z1`(축마다 아래·위 면)입니다.
+두 매핑은 층이 있는 면을 똑같이 나열하고 값은 양수입니다. 그 면에서는 메시가 안쪽 상자 밖으로
+정확히 두께만큼 나가야 하고, 다른 면에서는 나가면 안 됩니다. `pml_absorption_rate`가
+σ_max입니다. 수직 입사에서 강벽으로 막힌 연속 층의 반사는 |R| = exp(−2σ_max d/(3c))입니다.
+
+압력 지정 면과 임피던스 면은 층 안에 둘 수 없습니다. 속도 면은 자기에게 접선인 층은 가로질러도
+되지만, 자기 법선 방향 층 안에 있으면 안 됩니다. 층에 걸친 부분의 하중은
+∫ iω v_n s_t1 s_t2 q dS로, 접선 두 축의 늘임으로 가중합니다. 그래야 접선 좌표에 무관한 장이
+계속 해가 됩니다.
+
 공진처럼 손실이 없는 계가 정확히 특이하면 "singular acoustic system"으로 거부합니다.
 판정은 반올림 수준의 LU 피벗입니다.
 
@@ -50,6 +63,19 @@
 이 행렬들은 모두 요소와 면마다 상수인 계수에 대해 정확합니다. 기하는 곧은 변이라서 곡면
 경계는 두 차수 모두 다각형입니다. 희소 계는 SuperLU로 직접 풉니다. 모드는 스펙트럼 바로 아래의
 shift-invert로 구하므로, 강벽 공동의 0 Hz 상수 모드가 맨 앞에 옵니다.
+
+**PML:** 안쪽 상자 밖에서 축 j의 좌표를 s_j = 1 + iσ_j/ω, σ_j = σ_max (ξ/d)²로 늘입니다.
+ξ는 안쪽 상자 면 밖으로 나간 거리, d는 그 면의 층 두께입니다. 두 축이나 세 축에서 상자
+밖에 있는 점(모서리·꼭짓점)은 모든 늘임을 받습니다. 약형은 다음이 됩니다.
+
+∫ (1/ρ)∇p·Λ∇q − ω² s_x s_y s_z/(ρc²) p q dV, Λ = diag(s_y s_z/s_x, s_x s_z/s_y, s_x s_y/s_z)
+
+꼭짓점이 모두 안쪽 상자에 있는 사면체는 정확한 행렬을 그대로 씁니다. 나머지는 계수가 요소
+안에서 변하므로 15점 5차 Grundmann–Möller 규칙으로 적분합니다. 층에 닿는 속도 면은 7점 5차
+Radon 규칙으로 적분합니다. 무게중심 좌표로 중심점의 가중치는 9/40, ((6 − √15)/21,
+(6 − √15)/21, (9 + 2√15)/21)의 세 순열은 (155 − √15)/1200, ((6 + √15)/21, (6 + √15)/21,
+(9 − 2√15)/21)의 세 순열은 (155 + √15)/1200이고, 가중치의 합은 1입니다.
+`pml`이 없으면 행렬과 해는 PML 이전 코드와 비트 단위로 같습니다.
 
 ## 검증
 
@@ -111,6 +137,7 @@ R1의 (b) 차수와 (d) P2 판정은 미달입니다. 이 미달은 기록에 �
 
 - 곧은 변 기하만 지원합니다. 곡면 경계에서 P2는 O(h²) 기하 오차에 묶입니다.
 - 계수는 사면체마다, 경계값은 면 태그마다 상수입니다.
-- 1차 흡수 조건만 있고 3D PML은 없습니다.
+- PML은 σ가 2차 분포인 직교 상자뿐이고, 모드 풀이는 PML을 받지 않습니다. 층 사면체는
+  정확히가 아니라 5차 규칙으로 적분합니다.
 - 유동·점성·열 손실, 시간 영역, 구조 연성은 없습니다.
 - 직접 풀이라 문제 크기에 한계가 있고, 반복 풀이 경로는 없습니다.

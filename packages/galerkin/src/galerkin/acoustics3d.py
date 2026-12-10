@@ -19,9 +19,19 @@ straight-sided geometry). Density and speed of sound are positive real scalars o
 boundary values are constant per face tag. Matrices are exact for coefficients constant per tetrahedron
 and per face. The sparse system is solved directly. ``solve_acoustic_modes_3d`` returns the lowest
 eigenfrequencies of the rigid or pressure-released cavity, K p = omega^2 M p.
+
+A Cartesian perfectly matched layer (``PMLBox``) can surround an inner box of the domain: outside the inner
+box along axis j the coordinate is stretched, s_j = 1 + i sigma_j / omega with sigma_j = sigma_max (xi / d)^2,
+xi the distance beyond the inner box's face and d the layer's thickness on that side. A point beyond the
+box on two or three axes (edges and corners) takes every stretching. The weak form becomes
+int (1/rho) grad p . Lambda grad q - omega^2 s_x s_y s_z / (rho c^2) p q dV with
+Lambda = diag(s_y s_z / s_x, s_x s_z / s_y, s_x s_y / s_z). Tetrahedra with every vertex in the inner box keep
+the exact matrices; the others are integrated with the Grundmann-Moeller degree-5 rule. A layer of
+continuous reflection exp(-2 sigma_max d / (3 c)) at normal incidence is the target of ``sigma_max``.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
+from itertools import product
 from math import factorial
 from types import MappingProxyType
 
@@ -34,13 +44,14 @@ from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import FACE_MASS as _P2_FACE_MASS
 from ._thermal3d_p2 import FACE_LOAD as _P2_FACE_LOAD
 from ._thermal3d_p2 import LOCAL_EDGES, assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
+from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "solve_acoustic_pressure_3d",
+__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "PMLBox", "solve_acoustic_pressure_3d",
            "solve_acoustic_modes_3d"]
 
 _P1_FACE_MASS = np.array([[2.0, 1.0, 1.0], [1.0, 2.0, 1.0], [1.0, 1.0, 2.0]]) / 12.0
@@ -95,6 +106,211 @@ class AcousticModes3DResult(ResultSurface):
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "acoustic_pressure": "Pa"})
+
+
+_SIDES = ("x0", "x1", "y0", "y1", "z0", "z1")
+
+
+@dataclass(frozen=True, kw_only=True)
+class PMLBox:
+    """A Cartesian perfectly matched layer around the inner box [lower_corner_position,
+    upper_corner_position] (m, (x, y, z) each).
+
+    pml_thickness: {side: m} and pml_absorption_rate: {side: 1/s}, each > 0, for the sides "x0", "x1",
+    "y0", "y1", "z0" and "z1" (lower and upper face per axis, the tags of ``box_mesh``) that carry a layer;
+    the two maps name the same sides. The mesh must extend beyond the inner box by exactly the thickness
+    on those sides and not at all on the others. On a side, sigma = pml_absorption_rate (xi / d)^2 and
+    s = 1 + i sigma / omega, xi being the distance beyond the inner box and d the thickness.
+    """
+
+    lower_corner_position: tuple
+    upper_corner_position: tuple
+    pml_thickness: Mapping
+    pml_absorption_rate: Mapping
+
+    def __post_init__(self):
+        lower = _real_vector(self.lower_corner_position, "lower_corner_position")
+        upper = _real_vector(self.upper_corner_position, "upper_corner_position")
+        if np.any(lower >= upper):
+            raise ValueError("lower_corner_position must be below upper_corner_position on every axis")
+        maps = {}
+        for name in ("pml_thickness", "pml_absorption_rate"):
+            value = getattr(self, name)
+            refuse_text(name, value)
+            if not isinstance(value, Mapping) or not value or set(value) - set(_SIDES):
+                raise ValueError(f"{name} must map one or more of {', '.join(_SIDES)} to a positive number")
+            maps[name] = MappingProxyType({side: _positive(v, f"{name}[{side!r}]") for side, v in value.items()})
+        if set(maps["pml_thickness"]) != set(maps["pml_absorption_rate"]):
+            raise ValueError("pml_thickness and pml_absorption_rate must name the same sides")
+        object.__setattr__(self, "lower_corner_position", tuple(lower))
+        object.__setattr__(self, "upper_corner_position", tuple(upper))
+        for name, value in maps.items():
+            object.__setattr__(self, name, value)
+
+
+def _grundmann_moeller(s):
+    """Barycentric points (Q, 4) and weights (Q,) summing to 1 of the Grundmann-Moeller rule of degree
+    2 s + 1 on a tetrahedron; the integral of f is the volume times sum(w f). Some weights are negative."""
+    n, d = 3, 2 * s + 1
+    points, weights = [], []
+    for i in range(s + 1):
+        denom = d + n - 2 * i
+        w = (-1) ** i * 2.0 ** (-2 * s) * denom ** d / (factorial(i) * factorial(d + n - i)) * factorial(n)
+        for beta in product(range(s - i + 1), repeat=n + 1):
+            if sum(beta) == s - i:
+                points.append([(2 * b + 1) / denom for b in beta])
+                weights.append(w)
+    return np.array(points), np.array(weights)
+
+
+_GM5 = _grundmann_moeller(2)
+
+
+def _real_vector(value, name):
+    refuse_text(name, value)
+    refuse_live(value, name)
+    v = np.asarray(value)
+    if v.shape != (3,) or v.dtype.kind not in "iuf":
+        raise TypeError(f"{name} must be three real numbers")
+    v = v.astype(float)
+    if not np.all(np.isfinite(v)):
+        raise ValueError(f"{name} must be finite")
+    return v
+
+
+def _pml_setup(pml, linear):
+    """(lower, upper, thickness (3, 2), sigma_max (3, 2) zero on sides without a layer, tolerance)."""
+    if not isinstance(pml, PMLBox):
+        raise TypeError("pml must be a galerkin.acoustics3d.PMLBox")
+    lower, upper = np.array(pml.lower_corner_position), np.array(pml.upper_corner_position)
+    thickness, sigma = np.ones((3, 2)), np.zeros((3, 2))
+    layer = np.zeros((3, 2), dtype=bool)
+    for side in pml.pml_thickness:
+        axis, end = "xyz".index(side[0]), int(side[1])
+        thickness[axis, end], sigma[axis, end] = pml.pml_thickness[side], pml.pml_absorption_rate[side]
+        layer[axis, end] = True
+    lo, hi = linear.nodes.min(axis=0), linear.nodes.max(axis=0)
+    tol = 1e-9 * float(np.max(hi - lo))
+    if np.any(lower < lo - tol) or np.any(upper > hi + tol):
+        raise ValueError("the PML's inner box must lie inside the mesh's bounding box")
+    extent = np.stack([lower - lo, hi - upper], axis=1)                       # (3, 2) beyond the inner box
+    if np.any(~layer & (extent > tol)):
+        raise ValueError("the mesh extends beyond the PML's inner box on a side without a layer")
+    if np.any(layer & (np.abs(extent - thickness) > tol)):
+        raise ValueError("pml_thickness must equal the mesh's extent beyond the inner box on every side with a layer")
+    return lower, upper, thickness, sigma, tol
+
+
+def _stretch(setup, x, omega):
+    """(..., 3) complex s_j at points x (..., 3)."""
+    lower, upper, thickness, sigma, _ = setup
+    below = np.clip(lower - x, 0.0, None) / thickness[:, 0]
+    above = np.clip(x - upper, 0.0, None) / thickness[:, 1]
+    return 1.0 + 1j / omega * (sigma[:, 0] * below ** 2 + sigma[:, 1] * above ** 2)
+
+
+def _pml_coefficients(s):
+    """Lambda's diagonal (..., 3) and the mass factor s_x s_y s_z (...,) from the stretchings (..., 3)."""
+    volume = s[..., 0] * s[..., 1] * s[..., 2]
+    return volume[..., None] / s ** 2, volume
+
+
+def _pml_matrices(linear, quad, rho, c, setup, omega, rule=None):
+    """Stiffness and mass as ``_matrices``, with the stretched coefficients on the tetrahedra not inside
+    the inner box (integrated with ``rule``, default Grundmann-Moeller degree 5)."""
+    lower, upper, _, _, tol = setup
+    corners = linear.nodes[linear.tets]                                       # (T, 4, 3)
+    inside = np.all((corners >= lower - tol) & (corners <= upper + tol), axis=(1, 2))
+    keep = inside.astype(float)
+    if quad is None:
+        k = _assemble_stiffness_3d(linear, keep / rho).tocsr()
+        m = _assemble_mass_3d(linear, keep / (rho * c * c)).tocsr()
+        tets = linear.tets
+    else:
+        _, volume = _tet_gradients(linear)
+        k = _assemble_p2(quad, _p2_unit_stiffness(linear) * (keep / rho)[:, None, None])
+        m = _assemble_p2(quad, (keep * volume / (rho * c * c))[:, None, None] * _P2_UNIT_MASS)
+        tets = quad.tets
+    outer = np.flatnonzero(~inside)
+    if not outer.size:
+        return k.astype(complex), m.astype(complex)
+    bary, weights = _GM5 if rule is None else rule
+    grad, volume = _tet_gradients(linear)
+    grad, volume, corners = grad[outer], volume[outer], corners[outer]
+    points = np.einsum("qa,tad->tqd", bary, corners)                           # (T', Q, 3)
+    lam, factor = _pml_coefficients(_stretch(setup, points, omega))
+    if quad is None:
+        phi = np.broadcast_to(bary, (len(outer),) + bary.shape)                # (T', Q, 4)
+        dphi = np.broadcast_to(grad[:, None], (len(outer), len(weights), 4, 3))
+    else:
+        phi = np.broadcast_to(_p2_basis(bary), (len(outer), len(weights), 10))
+        dphi = _p2_basis_gradients(grad, bary)
+    w = weights[None, :] * volume[:, None]                                     # (T', Q)
+    k_loc = np.einsum("tq,tqd,tqid,tqjd->tij", w / rho[outer, None], lam, dphi, dphi)
+    m_loc = np.einsum("tq,tq,tqi,tqj->tij", w / (rho[outer] * c[outer] ** 2)[:, None], factor, phi, phi)
+    t = tets[outer]
+    nloc, n = t.shape[1], k.shape[0]
+    rows, cols = np.repeat(t, nloc, axis=1).ravel(), np.tile(t, (1, nloc)).ravel()
+    k = k + sp.coo_matrix((k_loc.ravel(), (rows, cols)), shape=(n, n)).tocsr()
+    m = m + sp.coo_matrix((m_loc.ravel(), (rows, cols)), shape=(n, n)).tocsr()
+    return k.tocsr(), m.tocsr()
+
+
+# the 7-point Radon rule on a triangle, exact to degree 5: barycentric points and weights summing to 1
+_R15 = np.sqrt(15.0)
+_TRI5_POINTS = np.array([[1 / 3, 1 / 3, 1 / 3]]
+                        + [np.roll([(6 - _R15) / 21, (6 - _R15) / 21, (9 + 2 * _R15) / 21], i) for i in range(3)]
+                        + [np.roll([(6 + _R15) / 21, (6 + _R15) / 21, (9 - 2 * _R15) / 21], i) for i in range(3)])
+_TRI5_WEIGHTS = np.array([9 / 40] + [(155 - _R15) / 1200] * 3 + [(155 + _R15) / 1200] * 3)
+
+
+def _outside(points, setup):
+    """(..., 3) bool: beyond the inner box along each axis."""
+    lower, upper, _, _, tol = setup
+    return (points < lower - tol) | (points > upper + tol)
+
+
+def _faces_outside(linear, faces, setup):
+    return bool(np.any(_outside(linear.nodes[faces[:, :3]].mean(axis=1), setup)))
+
+
+def _velocity_faces_in_layer(linear, faces, setup):
+    """Split velocity faces into (away from the layer, touching it). A face may cross only layers tangential
+    to it: its normal must lie along an axis and the face must not be beyond the inner box along that axis."""
+    p = linear.nodes[faces[:, :3]]
+    touching = np.any(_outside(p, setup), axis=(1, 2))
+    normal = np.cross(p[touching, 1] - p[touching, 0], p[touching, 2] - p[touching, 0])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    axis = np.argmax(np.abs(normal), axis=1)
+    rows = np.arange(len(axis))
+    aligned = np.abs(normal[rows, axis]) >= 1.0 - 1e-12
+    across = _outside(p[touching].mean(axis=1), setup)[rows, axis]
+    if not np.all(aligned & ~across):
+        return None
+    return faces[~touching], faces[touching]
+
+
+def _face_stretch(s):
+    """The load weight of a face crossing tangential layers: s_t1 s_t2 = s_x s_y s_z, the normal axis's
+    stretching being 1 on such a face."""
+    return s[..., 0] * s[..., 1] * s[..., 2]
+
+
+def _layer_face_load(linear, quad, n, faces, value, setup, omega):
+    """(N,) int value s_t1 s_t2 phi_i dS over faces touching the layer, with the degree-5 Radon rule."""
+    p = linear.nodes[faces[:, :3]]                                             # (F, 3, 3)
+    area = _face_areas(linear.nodes, faces)
+    points = np.einsum("qa,fad->fqd", _TRI5_POINTS, p)
+    weight = _face_stretch(_stretch(setup, points, omega)) * _TRI5_WEIGHTS * area[:, None]   # (F, Q)
+    lam = _TRI5_POINTS
+    if quad is None:
+        phi = lam
+    else:
+        phi = np.concatenate([lam * (2 * lam - 1)] + [4 * lam[:, [i]] * lam[:, [j]] for i, j in ((0, 1), (1, 2), (2, 0))],
+                             axis=1)
+    load = np.zeros(n, dtype=complex)
+    np.add.at(load, faces, value * np.einsum("fq,qi->fi", weight, phi))
+    return load
 
 
 def _positive(value, name):
@@ -190,20 +406,26 @@ def _boundary(linear, quad, n, groups):
 
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
-                               outward_normal_velocity=None, specific_acoustic_impedance=None):
+                               outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None):
     """Complex pressure amplitude of a driven acoustic field (exp(-i omega t)).
 
     frequency (Hz, > 0); mass_density (kg/m^3) and speed_of_sound (m/s): positive real scalars or
     {region name: value}; prescribed_acoustic_pressure (Pa), outward_normal_velocity (m/s) and
     specific_acoustic_impedance (Pa s/m, nonzero): {exterior face tag: complex value}. A tag appears in
-    at most one of the three. Untagged faces are rigid. Returns an AcousticPressure3DResult.
+    at most one of the three. Untagged faces are rigid. pml: an optional ``PMLBox``; no tagged face may
+    lie in its layer, except a velocity face crossing layers tangential to it, whose load is weighted by the
+    tangential stretchings s_t1 s_t2. Returns an AcousticPressure3DResult.
     """
     linear, quad, order = _space(mesh)
     f = _positive(frequency, "frequency")
     omega = 2.0 * np.pi * f
     rho, c = _material(linear, mass_density, speed_of_sound)
     space_nodes = quad.num_nodes if quad is not None else linear.num_nodes
-    k_mat, m_mat = _matrices(linear, quad, rho, c)
+    if pml is None:
+        k_mat, m_mat = _matrices(linear, quad, rho, c)
+    else:
+        setup = _pml_setup(pml, linear)
+        k_mat, m_mat = _pml_matrices(linear, quad, rho, c, setup, omega)
     seen = set()
     pressure = _tag_faces(linear, quad, prescribed_acoustic_pressure or {}, "prescribed_acoustic_pressure")
     velocity = _tag_faces(linear, quad, outward_normal_velocity or {}, "outward_normal_velocity")
@@ -213,16 +435,31 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         if clash:
             raise ValueError(f"face tags {sorted(clash)} are given more than one boundary condition")
         seen |= set(group)
+        if pml is not None and group is not velocity:
+            for tag, (faces, _) in group.items():
+                if _faces_outside(linear, faces, setup):
+                    raise ValueError(f"face tag {tag!r} has a boundary condition inside the PML layer")
     imp_groups = []
     for tag, (faces, value) in impedance.items():
         z = _complex_value(value, f"specific_acoustic_impedance[{tag!r}]")
         if z == 0:
             raise ValueError("specific_acoustic_impedance must be nonzero (use prescribed_acoustic_pressure = 0)")
         imp_groups.append((faces, 1.0 / z))
-    vel_groups = [(faces, _complex_value(value, f"outward_normal_velocity[{tag!r}]"))
-                  for tag, (faces, value) in velocity.items()]
+    vel_groups, layer_load = [], np.zeros(space_nodes, dtype=complex)
+    for tag, (faces, value) in velocity.items():
+        v = _complex_value(value, f"outward_normal_velocity[{tag!r}]")
+        if pml is not None:
+            split = _velocity_faces_in_layer(linear, faces, setup)
+            if split is None:
+                raise ValueError(f"face tag {tag!r}: a velocity face may cross only PML layers tangential to it")
+            faces, in_layer = split
+            if len(in_layer):
+                layer_load += _layer_face_load(linear, quad, space_nodes, in_layer, v, setup, omega)
+        vel_groups.append((faces, v))
     b_imp, _ = _boundary(linear, quad, space_nodes, imp_groups)
     _, load = _boundary(linear, quad, space_nodes, vel_groups)
+    if pml is not None:
+        load = load + layer_load
     system = (k_mat - omega ** 2 * m_mat - 1j * omega * b_imp).astype(complex).tocsr()
     rhs = 1j * omega * load
     p = np.zeros(space_nodes, dtype=complex)
