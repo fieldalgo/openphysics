@@ -407,3 +407,18 @@ and the stage 5 cases.
 
 Notes that record how the version 7 implementation reads the rules above are added here by the
 implementing tracks.
+
+- **STEP list and export (track B).** `--step-list` reads the whole file with healing on and lists
+  the solids in the reader's order. Each solid's `measure` is the kernel's measure object, the same
+  as a body's `measure` in the model reply (`volume`, `area`, `centroid`, `bbox` with `min` and `max`,
+  and the topology counts), and `file_faces` is the number of faces the file gives the solid. The
+  reader hangs a solid that is in no product under a root of its own making; such a solid has no
+  product path, and its `occurrence` and `names` are `[]`. The pinned reader refuses a file that
+  holds no body with an error rather than an empty list; the worker answers that error with
+  `CAD_IMPORT` `empty`. The kernel checks a file's stated validation properties against the bodies
+  read and reports each part that measures otherwise among `warnings`, but does not give the stated
+  figures, so each solid's `validation` is `null` in this build. `--step-export` writes the bodies in
+  the order the model reply lists them; a model without a body is refused with `CAD_EXPORT`,
+  `params.reason` `empty`. The worker reads at most 131 072 + 2 × 10 485 760 bytes of input; the
+  131 072-byte limit of a document without its files' text is checked where the document is read.
+  SHA-256 comes from the `sha2` crate that the pinned kernel already builds (0.10.9).
