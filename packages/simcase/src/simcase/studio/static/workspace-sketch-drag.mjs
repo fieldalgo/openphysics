@@ -18,7 +18,7 @@ export function bindProjectedPull(viewer,context,start,feedback,finish,cancelTex
   drag.moved=true;
   try{
    const edit=drag.face.update((dx*drag.sx+dy*drag.sy)/drag.norm2);
-   drag.value=edit.value;viewer.previewSolid(edit.preview);feedback(edit.label);
+   drag.value=edit.value;drag.history=edit.history??null;viewer.previewSolid(edit.preview);feedback(edit.label);
   }catch(error){drag.value=null;viewer.previewSolid(null);feedback(error.message);}
  }
  canvas.addEventListener('pointerdown',event=>{
@@ -46,8 +46,9 @@ export function bindProjectedPull(viewer,context,start,feedback,finish,cancelTex
  canvas.addEventListener('pointerup',event=>{
   if(drag?.pointer!==event.pointerId)return;
   event.stopImmediatePropagation();move(event);
-  const {value,document}=drag;stop();
-  if(value!==null&&context()?.document===document)finish(value);
+  const {value,document,history}=drag;stop();
+  // an edit may carry its history label (a version 7 offset drag); others read it from the change
+  if(value!==null&&context()?.document===document)finish(value,history);
  },true);
  canvas.addEventListener('lostpointercapture',stop);canvas.addEventListener('pointercancel',stop);
  canvas.addEventListener('keydown',event=>{
