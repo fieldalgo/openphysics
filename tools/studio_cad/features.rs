@@ -15,7 +15,7 @@ use faces::{Owners, Solid, refuse};
 use kernel::BoolOp;
 use kernel::api::{
     OpKind,
-    record::{Loop2, Plane, Region2, Seg2, Vec2},
+    record::{Loop2, Plane, Region2, Seg2, Vec2, Vec3},
 };
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
@@ -38,6 +38,89 @@ pub struct Features {
     splits: HashMap<String, [String; 2]>,
     /// The body each import made, with what the model reply says of it (version 7 section 10).
     imports: HashMap<String, Value>,
+    /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
+    /// section 4).
+    repeats: HashMap<String, (String, Repeat)>,
+}
+
+/// What a pattern repeats of a feature (version 8 section 4).
+#[derive(Clone)]
+pub enum Repeat {
+    /// An extrusion's or revolve's tools, and the operation it applies them with.
+    Tools { op: Option<BoolOp>, tools: Vec<Solid> },
+    /// A hole: its tools are built again at each copy, so that a through hole goes through the
+    /// body there.
+    Hole { plane: Plane, radius: f64, points: Vec<(String, Vec2)>, floor: Option<f64> },
+}
+
+/// Where a pattern puts a copy (version 8 section 4): turned by `angle` radians about the axis
+/// through `origin` along `axis` (right-handed), then moved by `translate`; or mirrored in the
+/// plane through `point` with unit normal `normal`.
+#[derive(Clone, Copy, Debug)]
+#[allow(dead_code)] // built by the pattern command once the version 8 reader lands
+pub enum Placement {
+    Rigid { translate: Vec3, origin: Vec3, axis: Vec3, angle: f64 },
+    Mirror { point: Vec3, normal: Vec3 },
+}
+
+impl Placement {
+    fn vector(&self, v: Vec3) -> Vec3 {
+        match *self {
+            Placement::Rigid { axis, angle, .. } => {
+                let len = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).sqrt();
+                if angle == 0. || len == 0. {
+                    return v;
+                }
+                let k = Vec3::new(axis.x / len, axis.y / len, axis.z / len);
+                let (c, s) = (angle.cos(), angle.sin());
+                let kv = k.x * v.x + k.y * v.y + k.z * v.z;
+                let cross = Vec3::new(k.y * v.z - k.z * v.y, k.z * v.x - k.x * v.z, k.x * v.y - k.y * v.x);
+                Vec3::new(
+                    v.x * c + cross.x * s + k.x * kv * (1. - c),
+                    v.y * c + cross.y * s + k.y * kv * (1. - c),
+                    v.z * c + cross.z * s + k.z * kv * (1. - c),
+                )
+            }
+            Placement::Mirror { normal: n, .. } => {
+                let d = 2. * (n.x * v.x + n.y * v.y + n.z * v.z);
+                Vec3::new(v.x - d * n.x, v.y - d * n.y, v.z - d * n.z)
+            }
+        }
+    }
+    fn point(&self, p: Vec3) -> Vec3 {
+        match *self {
+            Placement::Rigid { translate, origin, .. } => {
+                let r = self.vector(Vec3::new(p.x - origin.x, p.y - origin.y, p.z - origin.z));
+                Vec3::new(origin.x + r.x + translate.x, origin.y + r.y + translate.y, origin.z + r.z + translate.z)
+            }
+            Placement::Mirror { point, .. } => {
+                let r = self.vector(Vec3::new(p.x - point.x, p.y - point.y, p.z - point.z));
+                Vec3::new(point.x + r.x, point.y + r.y, point.z + r.z)
+            }
+        }
+    }
+    /// The body placed: the kernel's rigid move, or a mirror as a matrix (row vectors, the
+    /// translation in the last row).
+    fn body(&self, body: &kernel::Body) -> Result<kernel::Body, kernel::KernelError> {
+        match *self {
+            Placement::Rigid { translate, origin, axis, angle } => kernel::transform(body, translate, origin, axis, angle),
+            Placement::Mirror { point, normal: n } => {
+                let r = |a: f64, b: f64| if a == b { 1. } else { 0. };
+                let m = |i: usize, j: usize| {
+                    let nv = [n.x, n.y, n.z];
+                    r(i as f64, j as f64) - 2. * nv[i] * nv[j]
+                };
+                let d = 2. * (n.x * point.x + n.y * point.y + n.z * point.z);
+                let matrix = [
+                    [m(0, 0), m(0, 1), m(0, 2), 0.],
+                    [m(1, 0), m(1, 1), m(1, 2), 0.],
+                    [m(2, 0), m(2, 1), m(2, 2), 0.],
+                    [d * n.x, d * n.y, d * n.z, 1.],
+                ];
+                kernel::place_matrix(body, matrix)
+            }
+        }
+    }
 }
 
 /// A fillet or a chamfer (version 7 section 7).
@@ -65,6 +148,57 @@ fn source_kind(curve: Curve) -> &'static str {
 
 fn near(a: Vec2, b: Vec2) -> bool {
     (a.x - b.x).hypot(a.y - b.y) <= 1e-9 + 32. * f64::EPSILON * a.x.hypot(a.y).max(b.x.hypot(b.y))
+}
+
+/// The tools of a hole on `plane`: one cylinder per point from the plane against its normal, to
+/// `floor` or, through, past the far side of `body`'s box (contract version 5 section 6).
+fn hole_tools(
+    body: &kernel::Body,
+    plane: &Plane,
+    radius: f64,
+    points: &[(String, Vec2)],
+    floor: Option<f64>,
+    id: &str,
+) -> Result<Vec<Solid>, Error> {
+    // Through: past the far side of the body's box, measured against the plane normal.
+    let reach = match floor {
+        Some(d) => d,
+        None => {
+            let b = body.exact_bounds().map_err(|e| e.to_string())?;
+            let n = planes::normal(plane);
+            let o = plane.origin;
+            let mut lowest = f64::INFINITY;
+            for x in [b.min.x, b.max.x] {
+                for y in [b.min.y, b.max.y] {
+                    for z in [b.min.z, b.max.z] {
+                        lowest = lowest.min((x - o.x) * n.x + (y - o.y) * n.y + (z - o.z) * n.z);
+                    }
+                }
+            }
+            let size = (b.max.x - b.min.x).hypot(b.max.y - b.min.y).hypot(b.max.z - b.min.z);
+            (-lowest).max(0.) + 0.01 * size.max(1.)
+        }
+    };
+    let mut tools = Vec::with_capacity(points.len());
+    for (point, centre) in points {
+        let region = Region2 {
+            outer: Loop2::circle(*centre, radius),
+            holes: Vec::new(),
+        };
+        let bodies = kernel::extrude(plane, std::slice::from_ref(&region), -reach, 0.)
+            .map_err(|e| refuse("CAD_HOLE", "kernel", format!("The CAD kernel refused the hole: {e}")))?;
+        let body = faces::one_piece(bodies, "CAD_HOLE")?;
+        let cap = |end: bool| (!end && floor.is_some()).then(|| format!("{id}/floor/{point}"));
+        let wall = |_: usize| Some(format!("{id}/wall/{point}"));
+        tools.push(faces::swept(body, &cap, &wall)?);
+    }
+    Ok(tools)
+}
+
+/// The kernel face that a refusal names ("at face <n>"), if any.
+fn named_face(message: &str) -> Option<usize> {
+    let rest = &message[message.find("at face ")? + 8..];
+    rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
 }
 
 impl Features {
@@ -333,6 +467,7 @@ impl Features {
             }
         }
         self.own(&id, &sketch, "extrude", &tools);
+        self.remember(&id, &body, operation, &tools);
         self.place(&body, operation, tools).map_err(|e| at(&path, e))?;
         self.frames.0.insert(id, frame);
         Ok(())
@@ -465,6 +600,7 @@ impl Features {
             })
             .unwrap_or(origin);
         self.own(&id, &sketch, "revolve", &tools);
+        self.remember(&id, &body, operation, &tools);
         self.place(&body, operation, tools).map_err(|e| at(&path, e))?;
         self.frames.0.insert(
             id,
@@ -515,45 +651,9 @@ impl Features {
             HoleDepth::Length(d) => Some(length(d, scale)?),
             HoleDepth::Through(_) => None,
         };
-        // Through: past the far side of the body's box, measured against the plane normal.
-        let reach = match floor {
-            Some(d) => d,
-            None => {
-                let b = target.body.exact_bounds().map_err(|e| e.to_string())?;
-                let n = planes::normal(&plane);
-                let o = plane.origin;
-                let mut lowest = f64::INFINITY;
-                for x in [b.min.x, b.max.x] {
-                    for y in [b.min.y, b.max.y] {
-                        for z in [b.min.z, b.max.z] {
-                            lowest = lowest.min((x - o.x) * n.x + (y - o.y) * n.y + (z - o.z) * n.z);
-                        }
-                    }
-                }
-                let size = (b.max.x - b.min.x)
-                    .hypot(b.max.y - b.min.y)
-                    .hypot(b.max.z - b.min.z);
-                (-lowest).max(0.) + 0.01 * size.max(1.)
-            }
-        };
-        let mut tools = Vec::with_capacity(entry.solved.points.len());
-        for (point, centre) in &entry.solved.points {
-            let region = Region2 {
-                outer: Loop2::circle(*centre, radius),
-                holes: Vec::new(),
-            };
-            let bodies = kernel::extrude(&plane, std::slice::from_ref(&region), -reach, 0.)
-                .map_err(|e| {
-                    at(
-                        &path,
-                        refuse("CAD_HOLE", "kernel", format!("The CAD kernel refused the hole: {e}")),
-                    )
-                })?;
-            let body = faces::one_piece(bodies, "CAD_HOLE").map_err(|e| at(&path, e))?;
-            let cap = |end: bool| (!end && floor.is_some()).then(|| format!("{id}/floor/{point}"));
-            let wall = |_: usize| Some(format!("{id}/wall/{point}"));
-            tools.push(faces::swept(body, &cap, &wall).map_err(|e| at(&path, e))?);
-        }
+        let points: Vec<(String, Vec2)> = entry.solved.points.iter().map(|(p, c)| (p.clone(), *c)).collect();
+        let tools = hole_tools(&target.body, &plane, radius, &points, floor, &id).map_err(|e| at(&path, e))?;
+        self.repeats.insert(id.clone(), (body.clone(), Repeat::Hole { plane, radius, points, floor }));
         self.own(&id, &sketch, "hole", &tools);
         self.apply(&body, BoolOp::Cut, tools, "CAD_HOLE")
             .map_err(|e| at(&path, e))?;
@@ -845,6 +945,279 @@ impl Features {
         }
         let solid = faces::modified(&target, made, &|_| None).map_err(|e| at(&path, e))?;
         self.kinds.insert(id, if distance.is_some() { "offset_faces" } else { "delete_faces" });
+        let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+        self.bodies[slot].1 = solid;
+        Ok(())
+    }
+
+    /// Keep what a pattern repeats of an extrusion or revolve (version 8 section 4); a `new`
+    /// feature is not repeated.
+    fn remember(&mut self, id: &str, body: &str, operation: Operation, tools: &[Solid]) {
+        let op = match operation {
+            Operation::New => None,
+            Operation::Join => Some(BoolOp::Union),
+            Operation::Cut => Some(BoolOp::Cut),
+            Operation::Intersect => Some(BoolOp::Intersect),
+        };
+        self.repeats.insert(id.to_string(), (body.to_string(), Repeat::Tools { op, tools: tools.to_vec() }));
+    }
+
+    /// The tools of copy `k` of feature `feature`, named `<pattern>/<k>/<source>`.
+    fn copy_tools(&self, pattern: &str, feature: &str, k: usize, place: &Placement, body: &kernel::Body) -> Result<(BoolOp, Vec<Solid>), Error> {
+        let prefix = format!("{pattern}/{k}");
+        let (_, repeat) = self.repeats.get(feature).ok_or_else(|| Error::coded("CAD_WORKER", "A patterned feature has no tools"))?;
+        match repeat {
+            Repeat::Tools { op, tools } => {
+                let op = op.ok_or_else(|| Error::coded("CAD_WORKER", "A new feature is not patterned"))?;
+                let mut out = Vec::with_capacity(tools.len());
+                for tool in tools {
+                    let moved = place
+                        .body(&tool.body)
+                        .map_err(|e| refuse("CAD_PATTERN", "kernel", format!("The CAD kernel refused a copy: {e}")))?;
+                    out.push(faces::renamed(tool, moved, &prefix)?);
+                }
+                Ok((op, out))
+            }
+            Repeat::Hole { plane, radius, points, floor } => {
+                // The hole's plane placed: a mirror reverses the plane's turn, so its y axis is
+                // reversed too (keeping the drilling direction mirrored) and so are the points' y.
+                let mirror = matches!(place, Placement::Mirror { .. });
+                let y = place.vector(plane.y);
+                let moved = Plane {
+                    origin: place.point(plane.origin),
+                    x: place.vector(plane.x),
+                    y: if mirror { Vec3::new(-y.x, -y.y, -y.z) } else { y },
+                };
+                let points: Vec<(String, Vec2)> =
+                    points.iter().map(|(p, c)| (p.clone(), if mirror { Vec2::new(c.x, -c.y) } else { *c })).collect();
+                let tools = hole_tools(body, &moved, *radius, &points, *floor, feature)?;
+                Ok((BoolOp::Cut, tools.into_iter().map(|t| faces::prefixed(t, &prefix)).collect()))
+            }
+        }
+    }
+
+    /// A `pattern` command (version 8 section 4): each feature of `features`, in order, applied
+    /// again at each placement of `places` (copy `k` = 1, 2, ...). The copies of one feature are
+    /// joined and applied in one boolean, checked once; when the kernel refuses that, the copies
+    /// are applied one at a time to name the first one it refuses.
+    #[allow(dead_code)]
+    pub fn pattern(&mut self, ids: &mut HashSet<String>, index: usize, id: String, body: String, features: Vec<String>, places: Vec<Placement>) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        let slot = self
+            .bodies
+            .iter()
+            .position(|(b, _)| *b == body)
+            .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?;
+        let mut solid = self.bodies[slot].1.clone();
+        let feature_refusal = |feature: &str, cause: &str| {
+            at(&path, Error::coded("CAD_PATTERN", "A pattern cannot repeat this feature.")
+                .with_params(json!({"reason": "feature", "feature": feature, "cause": cause})))
+        };
+        let mut made: Vec<String> = Vec::new();
+        for feature in &features {
+            match self.repeats.get(feature) {
+                None => return Err(feature_refusal(feature, "kind")),
+                Some((_, Repeat::Tools { op: None, .. })) => return Err(feature_refusal(feature, "new")),
+                Some((b, _)) if *b != body => return Err(feature_refusal(feature, "body")),
+                Some(_) => {}
+            }
+            let with_copy = |e: Error, k: usize| {
+                let reason = e.params.as_ref().and_then(|p| p.get("reason")).cloned().unwrap_or(json!("kernel"));
+                let mut params = json!({"reason": reason, "copy": k, "feature": feature});
+                if let Some(message) = e.params.as_ref().and_then(|p| p.get("message")) {
+                    params["message"] = message.clone();
+                }
+                at(&path, Error { code: "CAD_PATTERN".into(), params: Some(params), ..e })
+            };
+            let mut copies: Vec<Vec<Solid>> = Vec::with_capacity(places.len());
+            let mut op = BoolOp::Cut;
+            for (n, place) in places.iter().enumerate() {
+                let (o, tools) = self.copy_tools(&id, feature, n + 1, place, &solid.body).map_err(|e| with_copy(e, n + 1))?;
+                op = o;
+                copies.push(tools);
+            }
+            let all: Vec<Solid> = copies.iter().flatten().cloned().collect();
+            let united = match op {
+                BoolOp::Intersect => None,
+                _ => faces::join_tools(&all, "CAD_PATTERN")
+                    .and_then(|(joined, _)| faces::combine_with(&solid, &joined, op, "CAD_PATTERN", false))
+                    .ok(),
+            };
+            solid = match united {
+                Some(done) => done,
+                None => {
+                    // One copy at a time: the first refusal names its copy.
+                    let mut one = solid.clone();
+                    for (n, tools) in copies.iter().enumerate() {
+                        for tool in tools {
+                            one = faces::combine_with(&one, tool, op, "CAD_PATTERN", false).map_err(|e| with_copy(e, n + 1))?;
+                        }
+                    }
+                    one
+                }
+            };
+            for tool in &all {
+                made.extend(tool.sources.iter().flatten().cloned());
+            }
+        }
+        // A group of an original feature is a group in each copy, with the same count.
+        for s in &made {
+            let original = s.splitn(3, '/').nth(2).unwrap_or_default();
+            if let Some(&k) = self.owners.groups.get(original) {
+                self.owners.groups.insert(s.clone(), k);
+            }
+        }
+        self.created.extend(made);
+        self.owners.ops.insert(id.clone(), "pattern");
+        self.kinds.insert(id, "pattern");
+        self.bodies[slot].1 = solid;
+        Ok(())
+    }
+
+    /// The faces `names` name on `body` (all of a group's), or the refusal at
+    /// `<path>/<field>/<j>`: unresolved, or (`code` `body`) on another body.
+    fn named_faces(&self, path: &str, field: &str, body: &str, names: &[String], code: &'static str) -> Result<Vec<usize>, Error> {
+        let mut picked = Vec::new();
+        for (j, reference) in names.iter().enumerate() {
+            match self.faces_of(body, reference) {
+                Some(Ok(found)) => picked.extend(found.into_iter().filter(|f| !picked.contains(f)).collect::<Vec<_>>()),
+                Some(Err(())) => {
+                    return Err(Error::new(code, path.to_string(), "The face is not on the feature's body")
+                        .with_params(json!({"reason": "body", "face": reference})));
+                }
+                None => {
+                    return Err(Error::new("CAD_REF_UNRESOLVED", format!("{path}/{field}/{j}"), "Face reference does not resolve"));
+                }
+            }
+        }
+        Ok(picked)
+    }
+
+    /// The reference of face `face` of body `body`, if it has one.
+    fn reference_of(&self, body: &str, face: usize) -> Option<String> {
+        let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+        let at = bodies.iter().position(|(b, _)| *b == body)?;
+        faces::references(&bodies, &self.owners).swap_remove(at).get(face).cloned().flatten()
+    }
+
+    /// A `shell` command (version 8 sections 4 and 5): `body` hollowed inward to `thickness`
+    /// (millimetres), open through the faces of `open`.
+    #[allow(dead_code)]
+    pub fn shell(&mut self, ids: &mut HashSet<String>, index: usize, id: String, body: String, thickness: f64, open: Vec<String>) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        let target = self
+            .body(&body)
+            .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?
+            .clone();
+        let picked = self.named_faces(&path, "open", &body, &open, "CAD_SHELL")?;
+        let inside = plc::face_points(&target.body).map_err(|e| Error::coded("CAD_WORKER", e))?;
+        let points: Vec<Vec3> = picked
+            .iter()
+            .map(|&f| inside[f].ok_or_else(|| Error::coded("CAD_WORKER", "An open face has no interior point.")))
+            .collect::<Result<_, _>>()?;
+        let made = kernel::shell(&target.body, &points, thickness).map_err(|e| {
+            let message = e.to_string();
+            if message.contains("the wall is too thick") {
+                return at(&path, Error::coded("CAD_SHELL", "The wall leaves no room inside the body.").with_params(json!({"reason": "too_thick"})));
+            }
+            let mut refusal = blend::kernel_refusal("CAD_SHELL", "shell", message.clone());
+            if let Some(reference) = named_face(&message).and_then(|f| self.reference_of(&body, f)) {
+                refusal.params.as_mut().expect("params")["faces"] = json!([reference]);
+            }
+            at(&path, refusal)
+        })?;
+        blend::one_solid("CAD_SHELL", &made).map_err(|e| at(&path, e))?;
+        let invalid = made.validity();
+        if !invalid.is_empty() {
+            return Err(at(&path, blend::kernel_refusal("CAD_SHELL", "shell", invalid.join("; "))));
+        }
+        let solid = faces::shelled(&target, made, &picked, &id).map_err(|e| at(&path, e))?;
+        let prefix = format!("{id}/inner/");
+        self.created.extend(solid.sources.iter().flatten().filter(|s| s.starts_with(&prefix)).cloned());
+        self.owners.ops.insert(id.clone(), "shell");
+        self.kinds.insert(id, "shell");
+        let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+        self.bodies[slot].1 = solid;
+        Ok(())
+    }
+
+    /// A `draft` command (version 8 sections 4 and 5): each face of `faces` tilted by `angle`
+    /// degrees about its line on the `neutral` plane, pulled along the plane's normal (reversed
+    /// with `flip`), narrowing toward the pull. Each face must contain the pull direction
+    /// (`pull`) and meet the neutral plane (`neutral`), checked before the kernel runs.
+    #[allow(dead_code, clippy::too_many_arguments)]
+    pub fn draft(&mut self, ids: &mut HashSet<String>, index: usize, id: String, body: String, angle: f64, neutral: Plane, flip: bool, faces: Vec<String>) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        let target = self
+            .body(&body)
+            .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?
+            .clone();
+        let picked = self.named_faces(&path, "faces", &body, &faces, "CAD_DRAFT")?;
+        let n = planes::normal(&neutral);
+        let pull = if flip { Vec3::new(-n.x, -n.y, -n.z) } else { n };
+        let dot = |a: Vec3, b: Vec3| a.x * b.x + a.y * b.y + a.z * b.z;
+        let size = target.body.exact_bounds().map(|b| (b.max.x - b.min.x).hypot(b.max.y - b.min.y).hypot(b.max.z - b.min.z)).unwrap_or(1.).max(1.);
+        let mesh = target.body.mesh(&kernel::MeshTolerance::chord(1e-3 * size)).map_err(|e| e.to_string())?;
+        let level = dot(neutral.origin, pull);
+        for (j, &f) in picked.iter().enumerate() {
+            let name = faces.get(j).cloned().unwrap_or_default();
+            let named = self.reference_of(&body, f).unwrap_or(name);
+            let bad = |reason: &str, message: &str| {
+                at(&path, Error::coded("CAD_DRAFT", message).with_params(json!({"reason": reason, "face": named})))
+            };
+            use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+            let contains = match kernel::face_surface_kind(&target.body, f) {
+                K::Analytic(S::Plane { normal, .. }) => dot(normal.vec(), pull).abs() <= 1e-9,
+                K::Analytic(S::Cylinder { axis, .. }) | K::Analytic(S::Cone { axis, .. }) => {
+                    let a = axis.vec();
+                    (dot(a, pull).abs() - 1.).abs() <= 1e-9
+                }
+                _ => true,
+            };
+            if !contains {
+                return Err(bad("pull", "The face does not contain the pull direction."));
+            }
+            // The face's extent along the pull, from its mesh (its edges' points are on it).
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for (tri, &owner) in mesh.triangles.iter().zip(&mesh.tri_face) {
+                if owner as usize != f {
+                    continue;
+                }
+                for &v in tri {
+                    let p = mesh.positions[v as usize];
+                    let d = dot(p, pull);
+                    lo = lo.min(d);
+                    hi = hi.max(d);
+                }
+            }
+            let slack = 1e-9 * size;
+            if !(lo - slack <= level && level <= hi + slack) {
+                return Err(bad("neutral", "The face does not meet the neutral plane."));
+            }
+        }
+        let inside = plc::face_points(&target.body).map_err(|e| Error::coded("CAD_WORKER", e))?;
+        let points: Vec<Vec3> = picked
+            .iter()
+            .map(|&f| inside[f].ok_or_else(|| Error::coded("CAD_WORKER", "A drafted face has no interior point.")))
+            .collect::<Result<_, _>>()?;
+        let made = kernel::draft(&target.body, &points, &neutral, pull, angle.to_radians()).map_err(|e| {
+            let message = e.to_string();
+            let mut refusal = blend::kernel_refusal("CAD_DRAFT", "draft", message.clone());
+            if let Some(reference) = named_face(&message).and_then(|f| self.reference_of(&body, f)) {
+                refusal.params.as_mut().expect("params")["face"] = json!(reference);
+            }
+            at(&path, refusal)
+        })?;
+        blend::one_solid("CAD_DRAFT", &made).map_err(|e| at(&path, e))?;
+        let invalid = made.validity();
+        if !invalid.is_empty() {
+            return Err(at(&path, blend::kernel_refusal("CAD_DRAFT", "draft", invalid.join("; "))));
+        }
+        let solid = faces::modified(&target, made, &|_| None).map_err(|e| at(&path, e))?;
+        self.kinds.insert(id, "draft");
         let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
         self.bodies[slot].1 = solid;
         Ok(())
