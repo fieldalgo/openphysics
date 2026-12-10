@@ -423,4 +423,6 @@ implementing tracks.
   its `text`. The import cache is `OPENPHYSICS_CAD_CACHE` when set (empty: no cache), else
   `$XDG_CACHE_HOME/openphysics/cad-import` or `~/.cache/openphysics/cad-import`; the server makes it
   with mode 700 and does not use a directory that another user owns or that others can write. The
-  server passes it as `--cache-dir=<absolute path>` to the STEP requests.
+  server gives it to every worker request in the environment variable `OPENPHYSICS_CAD_STEP_CACHE`
+  (an absolute path), and removes that variable from the worker's environment when there is no cache,
+  so the worker uses no directory the server did not choose.
