@@ -197,15 +197,15 @@ copy's `k`; editing `count` adds or removes the copies at the end.
   drafted faces.
 - `features` holds 1–64 feature IDs and none twice (`CAD_SCHEMA`). Each is an `extrude` or
   `revolve` whose `operation` is `join`, `cut` or `intersect`, or a `hole`, made before the pattern on
-  the same `body` (else `CAD_PATTERN` `feature`, `params` `{"feature", "reason"}` with reason `kind`,
-  `new` or `body`). A pattern of a pattern, of a fillet, chamfer, face edit, shell, draft or import is
+  the same `body` (else `CAD_PATTERN` `feature`, `params`
+  `{"reason": "feature", "feature": <id>, "cause": "kind" | "new" | "body"}`). A pattern of a pattern, of a fillet, chamfer, face edit, shell, draft or import is
   not in this version.
 - Each feature changes its `body`, which must be made by an earlier `new` feature or import and not
   consumed (`CAD_FEATURE_ORDER` with `{body, consumed_by}`, as in version 5 section 6). The editable
   fields are every field but `body` and `kind`.
 - A feature that a pattern names, and a feature whose faces a shell's `open` or a draft's `faces` name,
   stay checked through every edit: changing a patterned feature's `operation` to `new` or its `body` is
-  `CAD_PATTERN` `feature` (reason `new` or `body`); moving it to or after the pattern, shell or draft is
+  `CAD_PATTERN` `feature` (`params.cause` `new` or `body`); moving it to or after the pattern, shell or draft is
   `CAD_FEATURE_ORDER`; deleting it is `CAD_FEATURE_IN_USE` with the pattern, shell or draft among
   `params.dependents`. Later commands may name a patterned feature's faces (a fillet, a draft) as they
   name any face.
@@ -301,7 +301,8 @@ New codes, at `/commands/<i>` with `params.reason`:
 | `CAD_SHELL` | `too_thick` | the wall does not fit the body: `thickness` is at least half of the body's smallest inner width the kernel reports, or the inner offset collapses; `params.max_mm`, when given, is a thickness the kernel built (it is not promised to be the largest), else `null` |
 | `CAD_SHELL` | `kernel` | the kernel refuses the shell (such as a gap in the offset's loops where two cylinders cross under an open face); `params.faces`, the references of the faces involved, when the kernel names them, else omitted |
 | `CAD_SHELL` | `body` | a face of `open` lies on another body; `params.face` |
-| `CAD_PATTERN` | `feature`, `limit` | section 4 |
+| `CAD_PATTERN` | `feature` | a feature of `features` that a pattern cannot repeat (section 4); `params` `{"reason": "feature", "feature", "cause"}`, `cause` `kind`, `new` or `body` (`reason` keeps one meaning, as `CAD_IMPORT` `hash` takes `params.field` in version 7) |
+| `CAD_PATTERN` | `limit` | section 4; `params` `{"reason": "limit", "applications", "limit"}` |
 | `CAD_PATTERN` | `kernel` | the kernel refuses a copy; `params` `{"copy", "feature"}`, the copy's `k` and the feature ID |
 | `CAD_DRAFT` | `pull` | a face of `faces` does not contain the pull direction (it is not parallel to it, such as a top cap); checked by the worker before the kernel; `params.face` |
 | `CAD_DRAFT` | `neutral` | a face of `faces` does not meet the neutral plane; checked by the worker before the kernel; `params.face` |
