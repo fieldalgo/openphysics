@@ -15,7 +15,9 @@ the same measures from each geometry's parameters, from elementary solid geometr
   quarter circle's length times its centroid's travel;
 - a planar face moved along its normal by delta: the volume changes by its area times delta and its
   four neighbours by their edge length times delta;
-- a through hole whose wall is deleted: the plate is whole again.
+- a through hole whose wall is deleted: the plate is whole again;
+- a box with all its edges rounded: the core grown by r (a Minkowski sum), the corners rolling-ball
+  sphere octants.
 
 It imports nothing from simcase, Studio, the CAD worker or a reference tool.
 """
@@ -149,6 +151,23 @@ def tilted_box(p):
     return out
 
 
+def rounded_box(p):
+    """A box w x h x d with all twelve edges rounded with radius r in one fillet: the core
+    (w - 2r)(h - 2r)(d - 2r) grown by r (a Minkowski sum). Each round is a quarter cylinder over its edge
+    less 2r; the eight corners are rolling-ball sphere octants with no source, so no reference
+    (``unreferenced``, 4 pi r^2 together)."""
+    w, h, d, r, pre, feature = p["width"], p["height"], p["depth"], p["radius"], p["prefix"], p["feature"]
+    a, b, c = w - 2 * r, h - 2 * r, d - 2 * r
+    lines = {"bottom": "bottom", "right": "right", "top": "top", "left": "left"}
+    faces = {f"{pre}/start": a * b, f"{pre}/end": a * b, f"{pre}/side/{lines['bottom']}": a * c,
+             f"{pre}/side/{lines['top']}": a * c, f"{pre}/side/{lines['right']}": b * c,
+             f"{pre}/side/{lines['left']}": b * c}
+    for entry, length in p["edges"].items():
+        faces[f"{feature}/round/{entry}"] = PI * r * (length - 2 * r) / 2
+    volume = a * b * c + 2 * r * (a * b + b * c + a * c) + PI * r * r * (a + b + c) + 4 / 3 * PI * r ** 3
+    return {"volume": volume, "faces": faces, "bbox": [0, 0, 0, w, h, d], "unreferenced": 4 * PI * r * r}
+
+
 def imported_box(p):
     """A box read from a STEP file: faces named <body>/<import>/face/<entity number>."""
     w, h, d = p["size"]
@@ -189,7 +208,7 @@ def imported_box_offset(p):
 
 
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
-                                  tilted_box, imported_box, imported_box_edges, imported_box_offset)}
+                                  tilted_box, rounded_box, imported_box, imported_box_edges, imported_box_offset)}
 
 
 def measure(spec):
