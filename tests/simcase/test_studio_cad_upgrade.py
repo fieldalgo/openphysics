@@ -128,7 +128,8 @@ def test_a_version_7_document_reads_alike(tools):
     # cad_document_v7.md sections 1-7: files, an import, a fillet with an edge entry and face edits,
     # read by Studio and written back by the worker key for key; a hand-edited text is refused alike
     import hashlib
-    text = "ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nDATA;\r\n#187=MANIFOLD_SOLID_BREP('',#188);\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n"
+    # DEL and U+0085 are kept (section 3: only U+0000-U+001F other than TAB, LF and CR are refused)
+    text = "ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nDATA;\r\n#187=MANIFOLD_SOLID_BREP('\u007f\u0085',#188);\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n"
     raw = text.encode("utf-8")
     doc = {"format": "openphysics-cad", "version": 7, "name": "Bracket", "unit": "mm", "next_id": 9,
            "files": [{"id": "file1", "name": "bracket.step", "sha256": hashlib.sha256(raw).hexdigest(),
