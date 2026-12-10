@@ -14641,7 +14641,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S1]",
    "title": "Shelling a box with its top open leaves a wall of the thickness",
    "start": "b8_box_shell",
    "steps": [
@@ -14668,7 +14669,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S2]",
    "title": "A cylinder shelled with one cap open is a cup",
    "start": "b8_cup",
    "steps": [
@@ -14696,7 +14698,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S3]",
    "title": "A cylinder shelled with both caps open is a tube",
    "start": "b8_tube",
    "steps": [
@@ -14716,7 +14719,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S5]",
    "title": "A wall that does not fit is refused",
    "start": "b8_box",
    "steps": [
@@ -14750,7 +14754,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S7]",
    "title": "A shell needs an open face",
    "start": "b8_box",
    "steps": [
@@ -14780,7 +14785,8 @@
     4,
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S8]",
    "title": "Shelling keeps the outer faces' conditions and unresolves the open face's",
    "start": "b8_box",
    "steps": [
@@ -14849,7 +14855,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S4]",
    "title": "Shelling an imported box names its inner walls after the STEP faces",
    "start": "b8_box_step_shell",
    "steps": [
@@ -14893,7 +14900,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S9]",
    "title": "A wall just below the limit builds",
    "start": "b8_box_shell49",
    "steps": [
@@ -14912,7 +14920,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[S6]",
    "title": "The kernel's known failing shell input is refused by name",
    "start": "b8_kernel_shell",
    "steps": [
