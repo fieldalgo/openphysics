@@ -485,3 +485,15 @@ implementing tracks.
   the readers accept with `CAD_REPLAY` at its command. `cad_replay.DOCUMENT_VERSION` is 8; the in-memory
   upgrade of a version 1–5 heat run (`upgrade_v6` in `cad_heat.py`) takes a version 6 document step by
   step to the current version, and a version 8 document carries its own physics as versions 6 and 7 do.
+- **Cone lattice (track C, section 7).** Every row of a cone face has the number of points per turn
+  of its widest row, so each row stays half a step from its neighbours all the way round (rows with
+  their own counts drift into phase somewhere, where two points of each lie at the same two angles: an
+  isosceles trapezoid, four points in one plane and on one circle, which no flip removes and which
+  leaves a flat tetrahedron between them). The face is triangulated in its developed plane: a point at
+  distance s from the apex and angle θ about the axis lies at polar radius s and angle (θ − θ0) sin α.
+  A circle edge of a cone face is sampled with that count, its step scaled by its radius over the
+  widest radius; straight edges keep the step. The curve tolerance shortens the step by the face's
+  least radius of curvature, its least distance from the axis over cos α. A face whose boundary
+  reaches the apex keeps the version 6 sampling. Cylinder faces are sampled exactly as in version 7
+  (the same PLC bytes). On a frustum r 5 → 3 over 6 mm the cone has 1.39 to 1.53 times
+  area / (0.433 step²) triangles at sizes 2, 1 and 0.5 mm (version 6 sampling: 1.6 to 3.2).
