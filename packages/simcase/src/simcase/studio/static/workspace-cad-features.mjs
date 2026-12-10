@@ -54,17 +54,14 @@ export function edgeEntry(doc,faces,id){
 /** The rename of a body in a face reference <body>/<feature>/... */
 const renamed=(ref,from,to)=>ref.split('/')[0]===from?to+ref.slice(from.length):ref;
 /**
- * A body rename in every face reference that commands and workplanes name (version 7 section 6):
- * edge faces, face edits' faces and workplane on_face. Conditions follow through the change record.
+ * A body rename in the face references of workplanes (version 7 section 6). A fillet's, chamfer's or
+ * face edit's faces lie on its own `body`, and a body that a later command names cannot be renamed
+ * (version 5 section 9: the command's `body` no longer resolves), so no command reference is
+ * rewritten. Conditions follow through the change record.
  */
 function renameReferences(doc,from,to){
  const fix=ref=>renamed(ref,from,to);
- return {...doc,workplanes:doc.workplanes.map(w=>w.on_face!==undefined&&fix(w.on_face)!==w.on_face?{...w,on_face:fix(w.on_face)}:w),
-  commands:doc.commands.map(c=>{
-   if(hasEdges(c)&&c.edges.some(e=>e.faces.some(f=>fix(f)!==f)))return {...c,edges:c.edges.map(e=>({...e,faces:e.faces.map(fix)}))};
-   if((c.op==='offset_faces'||c.op==='delete_faces')&&c.faces.some(f=>fix(f)!==f))return {...c,faces:c.faces.map(fix)};
-   return c;
-  })};
+ return {...doc,workplanes:doc.workplanes.map(w=>w.on_face!==undefined&&fix(w.on_face)!==w.on_face?{...w,on_face:fix(w.on_face)}:w)};
 }
 /** The files that no import names any more, removed when `before` still used them (version 7 section 3). */
 function dropUnusedFiles(before,after){
@@ -178,7 +175,7 @@ export function editFeature(doc,id,set){
  const commands=[...next.commands];
  commands[index]={...command,...change};
  // a new feature that names another body renames the body in its entry and interfaces (version 6
- // section 7) and in the face references of commands and workplanes (version 7 section 6)
+ // section 7) and in the face references of workplanes (version 7 section 6)
  const rename=createsBody(command)&&createsBody(commands[index])?{from:command.body,to:commands[index].body}:null;
  const edited={...next,commands};
  return checked(doc,rename&&rename.from!==rename.to?renameReferences(edited,rename.from,rename.to):edited,rename);
@@ -347,4 +344,19 @@ export function addImport(doc,{name,text,solids}){
   commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence)});
  }
  return {doc:checked(doc,{...next,commands:[...next.commands,...commands]}),file,ids,bodies};
+}
+
+/**
+ * The document side of a face drag that offsets a face (version 7 section 7): when the last command
+ * is an offset_faces of `face` alone, its distance becomes `distance`, or it is deleted when
+ * `distance` is 0; otherwise a new offset_faces of the face's body moves it by `distance`, and a
+ * distance of 0 changes nothing (the input is returned). One history entry; the reader checks the
+ * distance (CAD_RANGE).
+ */
+export function offsetFaceDrag(doc,face,distance){
+ const last=doc.commands.at(-1);
+ if(last?.op==='offset_faces'&&last.faces.length===1&&last.faces[0]===face)
+  return distance===0?deleteFeature(doc,last.id):last.distance===distance?doc:editFeature(doc,last.id,{distance});
+ if(distance===0)return doc;
+ return addFeature(doc,{op:'offset_faces',body:face.split('/')[0],distance,faces:[face]}).doc;
 }
