@@ -244,7 +244,7 @@ export function createCadPanel({ops=null,physics=null}={}){
   if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings);
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
-  const text=refusal?.code?cadRefusal(refusal,doc):null;
+  const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
   $('sequence').textContent=word('Sketch → Feature','스케치 → 형상');
   $('breadcrumb').textContent=doc.name;
