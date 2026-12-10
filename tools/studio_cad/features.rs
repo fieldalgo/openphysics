@@ -41,6 +41,16 @@ pub struct Features {
     /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
     /// section 4).
     repeats: HashMap<String, (String, Repeat)>,
+    /// The sources of the faces a draft tilted (they give no direction, version 8 section 3).
+    drafted: HashSet<String>,
+}
+
+/// Why a face gives no direction (version 8 section 3).
+pub enum NoDirection {
+    /// The reference names no face of the model.
+    Unresolved,
+    /// The face has no direction or axis in this version (`CAD_PLANE_FACE`).
+    None,
 }
 
 /// What a pattern repeats of a feature (version 8 section 4).
@@ -57,7 +67,6 @@ pub enum Repeat {
 /// through `origin` along `axis` (right-handed), then moved by `translate`; or mirrored in the
 /// plane through `point` with unit normal `normal`.
 #[derive(Clone, Copy, Debug)]
-#[allow(dead_code)] // built by the pattern command once the version 8 reader lands
 pub enum Placement {
     Rigid { translate: Vec3, origin: Vec3, axis: Vec3, angle: f64 },
     Mirror { point: Vec3, normal: Vec3 },
@@ -243,6 +252,9 @@ impl Features {
             };
             let source = &solid.sources[index][0];
             let parts: Vec<&str> = source.split('/').collect();
+            if self.derived(source) {
+                return FaceLookup::Derived;
+            }
             let feature = match parts.as_slice() {
                 [f, "cap" | "wall" | "floor" | "face" | "round" | "bevel", _] => f.to_string(),
                 [s, ..] => match self.owners.feature_of.get(*s) {
@@ -1217,10 +1229,102 @@ impl Features {
             return Err(at(&path, blend::kernel_refusal("CAD_DRAFT", "draft", invalid.join("; "))));
         }
         let solid = faces::modified(&target, made, &|_| None).map_err(|e| at(&path, e))?;
+        for &f in &picked {
+            self.drafted.extend(target.sources[f].iter().cloned());
+        }
         self.kinds.insert(id, "draft");
         let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
         self.bodies[slot].1 = solid;
         Ok(())
+    }
+
+    /// Whether `source` is a face of a pattern copy, a shell's inner wall or a drafted face
+    /// (version 8 section 3: it gives no direction and hosts no workplane).
+    fn derived(&self, source: &str) -> bool {
+        let first = source.split('/').next().unwrap_or_default();
+        self.owners.ops.contains_key(first) || self.drafted.contains(source)
+    }
+
+    /// The direction that face `reference` gives, with a point of its line (version 8 section 3):
+    /// a planar face its outward normal through a point of it (no axis: `axis` is false); a face
+    /// on a cylinder or a cone its surface axis, directed by the feature that made it (an
+    /// extrusion's side along the extrusion, a revolve's along its axis, a hole's wall in the
+    /// drilling direction, an imported face as the kernel gives the axis). A face of a pattern
+    /// copy, a shell's inner wall or a drafted face gives none.
+    pub fn face_direction(&self, reference: &str) -> Result<(Vec3, Vec3, bool), NoDirection> {
+        let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+        let refs = faces::references(&bodies, &self.owners);
+        // A face group (version 7 section 5) carries one reference on each of its faces.
+        let named: Vec<(&Solid, usize)> = bodies
+            .iter()
+            .zip(&refs)
+            .flat_map(|((_, s), r)| {
+                r.iter().enumerate().filter(|(_, x)| x.as_deref() == Some(reference)).map(move |(f, _)| (*s, f))
+            })
+            .collect();
+        let mut found: Option<(Vec3, Vec3, bool)> = None;
+        for &(solid, face) in &named {
+            let (point, along, axis) = self.one_direction(solid, face)?;
+            if let Some((p, a, x)) = found {
+                let dot = a.x * along.x + a.y * along.y + a.z * along.z;
+                // The same axis line: the other's point lies on this one's line.
+                let d = Vec3::new(point.x - p.x, point.y - p.y, point.z - p.z);
+                let along_d = d.x * a.x + d.y * a.y + d.z * a.z;
+                let off = (d.x - along_d * a.x).hypot(d.y - along_d * a.y).hypot(d.z - along_d * a.z);
+                let size = p.x.abs().max(p.y.abs()).max(p.z.abs()).max(1.);
+                if x != axis || dot < 1. - 1e-9 || (axis && off > 1e-9 * size) {
+                    return Err(NoDirection::None);
+                }
+            } else {
+                found = Some((point, along, axis));
+            }
+        }
+        found.ok_or(NoDirection::Unresolved)
+    }
+
+    /// The direction of one face of the model (see `face_direction`).
+    fn one_direction(&self, solid: &Solid, face: usize) -> Result<(Vec3, Vec3, bool), NoDirection> {
+        let source = solid.sources[face].first().ok_or(NoDirection::None)?;
+        if self.derived(source) {
+            return Err(NoDirection::None);
+        }
+        let unit = |v: Vec3| {
+            let l = (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
+            (l > 0.).then(|| Vec3::new(v.x / l, v.y / l, v.z / l))
+        };
+        use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+        let (point, axis) = match kernel::face_surface_kind(&solid.body, face) {
+            // The kernel's plane normal is the outward one.
+            K::Analytic(S::Plane { normal, point }) => return Ok((point, normal.vec(), false)),
+            K::Analytic(S::Cylinder { origin, axis, .. }) => (origin, axis.vec()),
+            K::Analytic(S::Cone { apex, axis, .. }) => (apex, axis.vec()),
+            _ => return Err(NoDirection::None),
+        };
+        let parts: Vec<&str> = source.split('/').collect();
+        let along = match parts.as_slice() {
+            [s, "line" | "arc" | "circle", ..] => {
+                let feature = self.owners.feature_of.get(*s).ok_or(NoDirection::None)?;
+                match self.frames.0.get(feature) {
+                    Some(FeatureFrame::Extrude { plane, signed_depth, .. }) => {
+                        let n = planes::normal(plane);
+                        if *signed_depth < 0. { Vec3::new(-n.x, -n.y, -n.z) } else { n }
+                    }
+                    Some(FeatureFrame::Revolve { plane, axis_direction, .. }) => planes::direction(plane, *axis_direction),
+                    _ => return Err(NoDirection::None),
+                }
+            }
+            [h, "wall", _] => match self.frames.0.get(*h) {
+                Some(FeatureFrame::Hole { plane, .. }) => {
+                    let n = planes::normal(plane);
+                    Vec3::new(-n.x, -n.y, -n.z)
+                }
+                _ => return Err(NoDirection::None),
+            },
+            [_, "face", _] => axis,
+            _ => return Err(NoDirection::None),
+        };
+        let along = unit(along).ok_or(NoDirection::None)?;
+        Ok((point, along, true))
     }
 
     /// A `boolean` command: `body` with each tool body in turn; the tools are consumed.
