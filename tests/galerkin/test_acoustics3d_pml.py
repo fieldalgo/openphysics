@@ -362,3 +362,56 @@ def test_a_degree_9_rule_is_reported(monkeypatch, f):
     e9, _, _ = reflection_error("a", 2, 2, f)
     print(f"(a) P2 m = 2 {f} Hz signed e: degree 5 {e5}, degree 9 {e9}")
     assert np.isfinite(e9)
+
+
+# ---------------------------------------------------------------- independent check: our rounding floor
+# Committed before any value is exchanged (revision 2). Case (a), P1, 343 Hz, m = 4. The floor of each
+# quantity is its largest relative change over node and element renumberings (with an even cyclic
+# reordering of each tetrahedron's and face's vertices, which keeps orientation) and over scalings of v0
+# by 3 and 1/7 undone afterwards, measured at the engine commit on Linux x86_64, CPython 3.12, one thread.
+# The comparison tolerances are 1e-10 for B/A at the exact k and for the nodal pressure (relative to the
+# largest magnitude), and max(1e-10, 10 x (both sides' floors)) for k_h, B/A at k_h and |R_h|.
+
+OUR_FLOOR = {"ratio_exact_k": 3.9e-12, "k_h": 4.5e-12, "ratio_k_h": 1.5e-10, "reflection_k_h": 1.5e-10,
+             "nodal_pressure": 2.3e-13}
+
+
+def renumbered(mesh, seed):
+    from galerkin.mesh3d import Mesh3D
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(mesh.num_nodes)
+    inverse = np.empty_like(perm)
+    inverse[perm] = np.arange(mesh.num_nodes)
+    tets = inverse[mesh.tets][rng.permutation(mesh.num_tets)][:, [1, 2, 0, 3]]
+    faces = {tag: inverse[f][:, [1, 2, 0]] for tag, f in mesh.tagged_faces.items()}
+    return Mesh3D(mesh.nodes[perm], tets, tagged_faces=faces)
+
+
+def check_quantities(mesh, scale):
+    f = 343.0
+    k = 2 * np.pi * f / C
+    p = ac.solve_acoustic_pressure_3d(mesh, frequency=f, mass_density=RHO, speed_of_sound=C,
+                                      outward_normal_velocity={"x0": -V0 * scale},
+                                      pml=end_layer()).acoustic_pressure / scale
+    x = mesh.nodes[:, 0]
+    sel = (x >= 0.2 - 1e-12) & (x <= 0.8 + 1e-12)
+    a, b = np.linalg.lstsq(np.column_stack([np.exp(1j * k * x[sel]), np.exp(-1j * k * x[sel])]), p[sel],
+                           rcond=None)[0]
+    k_h, ratio, _ = fit_reflection(x, p, k)
+    by_coordinates = np.lexsort(mesh.nodes.T[::-1])
+    return {"ratio_exact_k": b / a, "k_h": k_h, "ratio_k_h": ratio, "reflection_k_h": abs(ratio)}, p[by_coordinates]
+
+
+@pytest.mark.slow
+def test_independent_check_floor_is_reported():
+    base = pml_mesh("a", 4)
+    reference, p_ref = check_quantities(base, 1.0)
+    floor = dict.fromkeys(OUR_FLOOR, 0.0)
+    for mesh, scale in ((renumbered(base, 1), 1.0), (renumbered(base, 2), 1.0), (base, 3.0), (base, 1 / 7),
+                        (renumbered(base, 3), 3.0)):
+        values, p = check_quantities(mesh, scale)
+        for key, value in values.items():
+            floor[key] = max(floor[key], abs(value - reference[key]) / abs(reference[key]))
+        floor["nodal_pressure"] = max(floor["nodal_pressure"], np.max(np.abs(p - p_ref)) / np.max(np.abs(p_ref)))
+    print(f"independent check floor: {floor} (recorded {OUR_FLOOR})")
+    assert all(np.isfinite(v) for v in floor.values())
