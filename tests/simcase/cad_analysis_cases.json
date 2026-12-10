@@ -103,7 +103,7 @@
   "set_condition": "A version 6 condition on faces: fixed_temperature (kelvin), convection (coefficient, ambient_kelvin), heat_flux (flux, positive into the solid) or mesh_size (size, in the document unit); replace: replace the faces' condition of the other kind; code: the refusal expected (the document is unchanged). remove_condition removes faces from their condition of a category.",
   "set_source": "heat_source_density in W/m^3 for one body.",
   "set_interface": "state bonded (no interfaces entry: perfect contact, shared nodes) or separated (an interfaces entry: both sides insulated) for a pair of touching bodies.",
-  "heat_document": "The heat route on a fixture as written (version 4 or 5) with the request's conductivity (a version 1-5 run, contract section 9); record_document: the embedded document is the fixture upgraded to version 6 plus exactly the listed keys.",
+  "heat_document": "The heat route on a fixture as written (version 4 or 5) with the request's conductivity (a version 1-5 run, contract section 9); record_document: the embedded document is the fixture upgraded to the current version (6 in stage 4, 7 since stage 5) plus exactly the listed keys.",
   "results": "The stored runs with current (contract section 9, History) and their embedded document.",
   "other": "start replaces the document by a fixture; check, edit_dimensions, edit_sketch, save_reopen, change_unit: as in the stage 3 corpus; edit_feature changes one feature parameter; edit_condition changes the temperature of the condition on the faces; results lists the stored results; balance_all, open_all_stage3_fixtures, stage3_corpus and open_saved_result are described in their cases."
  },
@@ -5497,7 +5497,7 @@
         ],
         "interfaces": [],
         "next_id": 7,
-        "version": 6
+        "version": 7
        }
       },
       {
@@ -8310,7 +8310,7 @@
         ],
         "interfaces": [],
         "next_id": 7,
-        "version": 6
+        "version": 7
        }
       }
      ]
