@@ -2,33 +2,93 @@
 // SPDX-License-Identifier: Apache-2.0
 // The document side of the feature tree (docs/packages/simcase/cad_document_v5.md section 9):
 // add a sketch or a feature, edit a feature's parameters, move a command and delete a feature with
-// its sketch. Each operation maps one valid version 6 document to another and leaves its input
+// its sketch. Each operation maps one valid version 7 document to another and leaves its input
 // unchanged, or throws a CadDocumentError with a code, a JSON pointer and, where the contract names
 // them, params. A feature edit keeps the body entries and interfaces consistent in the same step
 // (cad_document_v6.md section 7); what it removed is returned with its document by
-// cadOperationNotice. The replay, the change record and the history are composed by the caller, as
-// for dimension edits.
-import {allocateIds,reserveIds,validateCadDocument,referenceFeature,CadDocumentError,CAD_DOCUMENT_VERSION} from './workspace-cad-schema.mjs';
+// cadOperationNotice. Version 7 (cad_document_v7.md sections 3-7) adds STEP imports with their files,
+// fillets, chamfers and face edits, edge entries written by edgeEntry, body renames in face
+// references, and the removal of a file that no import uses any more. The replay, the change record
+// and the history are composed by the caller, as for dimension edits.
+import {allocateIds,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT}
+ from './workspace-cad-schema.mjs';
 import {keepBodiesConsistent,noteRemovals} from './workspace-cad-physics.mjs';
 
-/** ID prefixes of the commands (contract sections 2 and 6 of versions 4 and 5). */
-export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split'});
-/** The parameters that editing a feature may change, by command (section 9). */
+/** ID prefixes of the commands (section 2 of versions 4, 5 and 7). */
+export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split',
+ import:'import',fillet:'fillet',chamfer:'chamfer',offset_faces:'offset',delete_faces:'delete'});
+/** The parameters that editing a feature may change, by command (version 5 section 9, version 7 sections 4 and 7). */
 export const CAD_FEATURE_PARAMETERS=Object.freeze({
  extrude:Object.freeze(['depth','flip','operation','body']),
  revolve:Object.freeze(['angle','flip','operation','axis','body']),
  hole:Object.freeze(['diameter','depth','body']),
- boolean:Object.freeze(['operation','tools','body'])});
+ boolean:Object.freeze(['operation','tools','body']),
+ import:Object.freeze(['item','occurrence']),
+ fillet:Object.freeze(['radius','edges']),
+ chamfer:Object.freeze(['distance','edges']),
+ offset_faces:Object.freeze(['distance','faces']),
+ delete_faces:Object.freeze(['faces'])});
+/** The keys of each feature in the order writers use (section 1 of versions 5 and 7). */
+const FEATURE_KEYS={extrude:['sketch','body','operation','depth','flip'],revolve:['sketch','body','operation','axis','angle','flip'],
+ hole:['sketch','body','diameter','depth'],boolean:['body','operation','tools'],split_side:['line','children'],
+ import:['file','body','item','occurrence'],fillet:['body','radius','edges'],chamfer:['body','distance','edges'],
+ offset_faces:['body','distance','faces'],delete_faces:['body','faces']};
 
-const createsBody=c=>(c.op==='extrude'||c.op==='revolve')&&c.operation==='new';
-/** The entity IDs that a command defines (version 5 section 2). */
+const createsBody=c=>c.op==='import'||(c.op==='extrude'||c.op==='revolve')&&c.operation==='new';
+const hasEdges=c=>c.op==='fillet'||c.op==='chamfer';
+/** The face references a command names: a fillet's or chamfer's edge faces, a face edit's faces. */
+const namedFaces=c=>hasEdges(c)?(c.edges??[]).flatMap(e=>e.faces??[]):c.op==='offset_faces'||c.op==='delete_faces'?c.faces??[]:[];
+/** The entity IDs that a command defines (section 2 of versions 5 and 7). */
 const definedIds=c=>c.op==='sketch'?[c.id,...['points','lines','arcs','circles','constraints'].flatMap(k=>(c[k]??[]).map(x=>x.id))]
- :c.op==='split_side'?[c.id,...(c.children??[])]:[c.id,...(createsBody(c)?[c.body]:[])];
+ :c.op==='split_side'?[c.id,...(c.children??[])]:[c.id,...(createsBody(c)?[c.body]:[]),...(hasEdges(c)?(c.edges??[]).map(e=>e.id):[])];
+
+/**
+ * An edge entry as writers write it (version 7 section 6): the two face references in the order of
+ * their features in `commands`, ties by string order. `id` is kept when given.
+ */
+export function edgeEntry(doc,faces,id){
+ const at=ref=>{const i=doc.commands.findIndex(c=>c.id===referenceFeature(ref));return i<0?Infinity:i;};
+ const [a,b]=faces,ordered=at(a)<at(b)||(at(a)===at(b)&&a<=b)?[a,b]:[b,a];
+ return id===undefined?{faces:ordered}:{id,faces:ordered};
+}
+/** The rename of a body in a face reference <body>/<feature>/... */
+const renamed=(ref,from,to)=>ref.split('/')[0]===from?to+ref.slice(from.length):ref;
+/**
+ * A body rename in every face reference that commands and workplanes name (version 7 section 6):
+ * edge faces, face edits' faces and workplane on_face. Conditions follow through the change record.
+ */
+function renameReferences(doc,from,to){
+ const fix=ref=>renamed(ref,from,to);
+ return {...doc,workplanes:doc.workplanes.map(w=>w.on_face!==undefined&&fix(w.on_face)!==w.on_face?{...w,on_face:fix(w.on_face)}:w),
+  commands:doc.commands.map(c=>{
+   if(hasEdges(c)&&c.edges.some(e=>e.faces.some(f=>fix(f)!==f)))return {...c,edges:c.edges.map(e=>({...e,faces:e.faces.map(fix)}))};
+   if((c.op==='offset_faces'||c.op==='delete_faces')&&c.faces.some(f=>fix(f)!==f))return {...c,faces:c.faces.map(fix)};
+   return c;
+  })};
+}
+/** The files that no import names any more, removed when `before` still used them (version 7 section 3). */
+function dropUnusedFiles(before,after){
+ if(!after.files?.length)return after;
+ const used=docs=>new Set(docs.commands.filter(c=>c.op==='import').map(c=>c.file));
+ const was=used(before),now=used(after);
+ const files=after.files.filter(f=>now.has(f.id)||!was.has(f.id));
+ return files.length===after.files.length?after:{...after,files};
+}
+/** Edge entries with an ID from next_id (prefix e) where they have none, written by edgeEntry. */
+function namedEdges(doc,edges){
+ let next=doc;
+ const out=(edges??[]).map(e=>{
+  if(e?.id!==undefined){next=reserveIds(next,[e.id]);return Array.isArray(e.faces)&&e.faces.length===2?edgeEntry(next,e.faces,e.id):e;}
+  const made=allocateIds(next,['e']);next=made.doc;
+  return Array.isArray(e?.faces)&&e.faces.length===2?edgeEntry(next,e.faces,made.ids[0]):{id:made.ids[0],...e};
+ });
+ return {doc:next,edges:out};
+}
 const isFeature=c=>Object.hasOwn(CAD_FEATURE_PARAMETERS,c.op);
 
 /** `after`, a feature edit of `before`, with consistent body entries and interfaces, checked. */
 function checked(before,after,rename=null){
- const {doc,removed}=keepBodiesConsistent(before,after,rename);
+ const {doc,removed}=keepBodiesConsistent(before,dropUnusedFiles(before,after),rename);
  return noteRemovals(validateCadDocument(doc),removed);
 }
 
@@ -95,8 +155,8 @@ export function addFeature(doc,feature){
  const id=f.id===undefined?take(CAD_COMMAND_PREFIXES[f.op]):keep(f.id);
  if(createsBody(f))f.body=f.body===undefined?take('body'):keep(f.body);
  if(f.op==='split_side')f.children=f.children===undefined?[take('part'),take('part')]:f.children.map(keep);
- const order={extrude:['sketch','body','operation','depth','flip'],revolve:['sketch','body','operation','axis','angle','flip'],
-  hole:['sketch','body','diameter','depth'],boolean:['body','operation','tools'],split_side:['line','children']}[f.op];
+ if(hasEdges(f)&&Array.isArray(f.edges)){const made=namedEdges(next,f.edges);next=made.doc;f.edges=made.edges;}
+ const order=FEATURE_KEYS[f.op];
  const command={op:f.op,id};
  for(const key of order)if(Object.hasOwn(f,key))command[key]=f[key];
  for(const key of Object.keys(f))if(!Object.hasOwn(command,key))command[key]=f[key];  // refused by the reader
@@ -112,11 +172,16 @@ export function editFeature(doc,id,set){
  if(!isFeature(command))throw new CadDocumentError('CAD_SCHEMA',path,`${id} has no parameters to edit.`);
  for(const key of Object.keys(set))
   if(!CAD_FEATURE_PARAMETERS[command.op].includes(key))throw new CadDocumentError('CAD_SCHEMA',`${path}/${key}`,`A ${command.op} has no parameter ${JSON.stringify(key)}.`);
- const commands=[...doc.commands];
- commands[index]={...command,...structuredClone(set)};
- // a new feature that names another body renames the body in its entry and interfaces (version 6 section 7)
+ let next=doc;
+ const change=structuredClone(set);
+ if(hasEdges(command)&&Array.isArray(change.edges)){const made=namedEdges(doc,change.edges);next=made.doc;change.edges=made.edges;}
+ const commands=[...next.commands];
+ commands[index]={...command,...change};
+ // a new feature that names another body renames the body in its entry and interfaces (version 6
+ // section 7) and in the face references of commands and workplanes (version 7 section 6)
  const rename=createsBody(command)&&createsBody(commands[index])?{from:command.body,to:commands[index].body}:null;
- return checked(doc,{...doc,commands},rename);
+ const edited={...next,commands};
+ return checked(doc,rename&&rename.from!==rename.to?renameReferences(edited,rename.from,rename.to):edited,rename);
 }
 
 /**
@@ -137,7 +202,8 @@ export function moveFeature(doc,id,to){
 /**
  * The direct referrers of a command (section 9): the workplanes and then the commands, in document
  * order, that name the command, its sketch or an entity of that sketch, the body it creates, or a
- * face reference whose feature part is the command. The command and its own sketch are left out.
+ * face reference whose feature part is the command: a workplane's on_face, a fillet's or chamfer's
+ * edge faces, a face edit's faces (version 7 section 6). The command and its own sketch are left out.
  */
 export function featureDependents(doc,id){
  const index=find(doc,id),command=doc.commands[index];
@@ -150,7 +216,7 @@ export function featureDependents(doc,id){
  for(const c of doc.commands){
   if(c===command||c===sketch)continue;
   const names=[c.sketch,c.line,c.plane,...(c.op==='boolean'?[c.body,...c.tools]:[]),...(c.op==='sketch'||createsBody(c)?[]:[c.body])];
-  if(names.some(n=>n!==undefined&&gone.has(n)))out.push(c.id);
+  if(names.some(n=>n!==undefined&&gone.has(n))||namedFaces(c).some(ref=>referenceFeature(ref)===command.id))out.push(c.id);
  }
  return out;
 }
@@ -178,8 +244,10 @@ export function deleteFeature(doc,id){
  * them. Name and unit are the target's.
  */
 export function rebuildFromBlank(target){
- let doc={format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:target.name,unit:target.unit,next_id:1,workplanes:[],commands:[],
-  materials:[],bodies:[],interfaces:[],conditions:[]};
+ // the files are not features: they are carried over as written, before the imports that name them
+ let doc={format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:target.name,unit:target.unit,next_id:1,
+  files:structuredClone(target.files??[]),workplanes:[],commands:[],materials:[],bodies:[],interfaces:[],conditions:[]};
+ doc=reserveIds(doc,doc.files.map(f=>f.id));
  let n=doc.next_id;
  // the ID as written, or undefined where next_id gives exactly it
  const suffix=id=>{const m=/(\d+)$/.exec(id),k=m?Number(m[1]):0;return k<Number.MAX_SAFE_INTEGER?k:0;};
@@ -250,4 +318,33 @@ export function editSketch(doc,id,edit={}){
  sketch.constraints.push(...named(add_constraints,'k'));
  const commands=[...next.commands];commands[index]=sketch;
  return validateCadDocument({...next,commands});
+}
+
+/**
+ * Add a STEP file and import solids of it in one operation, one history entry (version 7 sections 3
+ * and 4): `text` is the file as Studio decoded it, `name` the file name, `solids` the chosen
+ * [{item, occurrence}] in the order listed. A text that is not UTF-8 or holds a control character
+ * other than CR, LF and TAB is CAD_IMPORT `encoding`; a file beyond the 10 MiB total is CAD_IMPORT
+ * `size` with {bytes, limit}. A file whose SHA-256 equals an entry's reuses that entry. Each solid
+ * becomes one `import` command with a new body. Returns {doc, file, ids, bodies}.
+ */
+export function addImport(doc,{name,text,solids}){
+ if(!isFileText(text))throw new CadDocumentError('CAD_IMPORT','','The STEP file is not UTF-8 text without control characters.',{reason:'encoding'});
+ if(!Array.isArray(solids)||!solids.length)throw new CadDocumentError('CAD_SCHEMA','','Choose at least one solid to import.');
+ const {bytes,sha256}=fileDigest(text);
+ let next={...doc},file=doc.files.find(f=>f.sha256===sha256&&f.bytes===bytes)?.id;
+ if(file===undefined){
+  const total=doc.files.reduce((sum,f)=>sum+f.bytes,0)+bytes;
+  if(total>CAD_FILE_LIMIT)throw new CadDocumentError('CAD_IMPORT','',`The STEP files would hold ${total} bytes, more than ${CAD_FILE_LIMIT}.`,
+   {reason:'size',bytes:total,limit:CAD_FILE_LIMIT});
+  const made=allocateIds(next,['file']);next=made.doc;file=made.ids[0];
+  next={...next,files:[...next.files,{id:file,name,sha256,bytes,text}]};
+ }
+ const ids=[],bodies=[],commands=[];
+ for(const {item,occurrence} of solids){
+  const made=allocateIds(next,['import','body']);next=made.doc;
+  const [id,body]=made.ids;ids.push(id);bodies.push(body);
+  commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence)});
+ }
+ return {doc:checked(doc,{...next,commands:[...next.commands,...commands]}),file,ids,bodies};
 }
