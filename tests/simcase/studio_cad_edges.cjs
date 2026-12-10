@@ -58,3 +58,12 @@ test('a selection holds face pairs; the same pair in either order is one edge, a
  const chain=E.displayEdges({edgeFaces:Uint32Array.from([0,2,2,0]),edgeFirst:Uint32Array.from([0,1]),segments:2},faces);
  assert.deepEqual(E.edgesOfPair(chain,['body3/import2/face/102','body3/import2/face/31']).map(e=>e.index),[0,1]);
 });
+
+test('an edge between two faces of one face group is not offered: one reference on both sides',()=>{
+ // faces 0 and 1 are the two bands of one STEP face (section 5); face 2 is a plane
+ const group=[{id:0,names:['body3/import2/face/102']},{id:1,names:['body3/import2/face/102']},{id:2,names:['body3/import2/face/75']}];
+ const edges=E.displayEdges({edgeFaces:Uint32Array.from([0,1, 0,2]),edgeFirst:Uint32Array.from([0,1]),segments:2},group);
+ assert.deepEqual(edges.map(e=>[e.reason,e.pickable]),[['group',false],[null,true]]);
+ assert.match(E.edgeRefusal(edges[0]).en,/^Both sides of this edge belong to body3\/import2\/face\/102/);
+ assert.match(E.edgeRefusal(edges[0]).ko,/여러 조각/);
+});
