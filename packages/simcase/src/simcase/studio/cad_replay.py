@@ -15,7 +15,7 @@ from simcase import reader
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 5
 MAX_BYTES = 128 * 1024
-DOCUMENT_VERSION = 6  # docs/packages/simcase/cad_document_v6.md
+DOCUMENT_VERSION = 7  # docs/packages/simcase/cad_document_v7.md
 _slots = threading.BoundedSemaphore(2)
 
 
@@ -118,9 +118,9 @@ def _check_sources(result):
 
 
 def upgrade(doc):
-    """The checked version 6 form of a version 1-6 document: {ok: True, document} or a refusal.
+    """The checked version 7 form of a version 1-7 document: {ok: True, document} or a refusal.
 
-    The worker reads and upgrades the document exactly as Studio does (cad_document_v6.md sections
+    The worker reads and upgrades the document exactly as Studio does (cad_document_v7.md sections
     11 and 13) and writes every object's keys in the writer's order, which json.loads keeps. A
     document error is refused with its code and JSON pointer, as on replay."""
     def refused(code, message):
@@ -145,7 +145,7 @@ def upgrade(doc):
         if result["protocol"] != PROTOCOL or result["kernel_commit"] != REVISION:
             return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
         if not isinstance(result["document"], dict) or result["document"].get("version") != DOCUMENT_VERSION:
-            raise ValueError("The CAD worker did not return a version 6 document")
+            raise ValueError("The CAD worker did not return a document of the current version")
         return dict(ok=True, document=result["document"])
     except subprocess.TimeoutExpired:
         return refused("CAD_TIMEOUT", "CAD replay exceeded its time limit.")
