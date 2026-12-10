@@ -7153,7 +7153,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J1]",
    "title": "A file that is not UTF-8 is refused on adding",
    "start": "plate",
    "steps": [
@@ -7183,7 +7184,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J2]",
    "title": "Files over 10 MiB together are refused on adding",
    "start": "nist_ftc_11",
    "steps": [
@@ -7226,7 +7228,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J3]",
    "title": "A document whose file text does not match its hash is refused",
    "start": "box_step",
    "steps": [
@@ -7270,7 +7273,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J4]",
    "title": "A file the reader rejects",
    "start": "file_not_step",
    "steps": [
@@ -7295,7 +7299,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J5]",
    "title": "A file without a solid",
    "start": "file_no_solid",
    "steps": [
@@ -7320,7 +7325,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J6]",
    "title": "An item that names no solid",
    "start": "file_box",
    "steps": [
@@ -7361,7 +7367,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J7]",
    "title": "A solid whose shell misses a face",
    "start": "file_missing_face",
    "steps": [
@@ -7820,7 +7827,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J8]",
    "title": "A file with a control character is refused on adding",
    "start": "plate",
    "steps": [
@@ -7850,7 +7858,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J9]",
    "title": "A file name of 0 or 256 code points is refused",
    "start": "box_step",
    "steps": [
@@ -8190,7 +8199,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[J10]",
    "title": "A model without bodies is not exported",
    "start": "empty_model",
    "steps": [
