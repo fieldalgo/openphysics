@@ -23,7 +23,7 @@ unchanged. Version 7 adds:
 - `offset_faces` and `delete_faces` features, the first direct edits of a face of any body;
 - import diagnostics and repair, and the refusals that name what a file or an edit cannot do;
 - meshing of planar faces on any plane (version 6 refuses most planes that are not normal to an
-  axis), with every planar and analytic curved face sampled on a lattice no finer than the size.
+  axis), with planar faces and faces on cylinders sampled on a lattice no finer than the size.
 
 Shells, sweeps, lofts, patterns, drafts, replacing the file of an import, edges shared by two faces
 along separate chains, assembly constraints, transient heat, Joule heating and structures are not in
@@ -283,13 +283,14 @@ nothing, or deletes that last `offset_faces`. Each is one history entry.
 
 Version 6 section 8 applies to every body, imported or built, with these changes:
 
-- **Lattice sampling.** A planar face and a face on a cylinder, cone, sphere or torus is sampled from a
+- **Lattice sampling.** A planar face and a face on a cylinder is sampled from a
   staggered equilateral lattice laid in the face's parameters, with sides of the size (the size at the
   face, shortened only to meet `curve_tolerance_mm`), clipped to the face and joined to the samples of
   its edges by a constrained Delaunay triangulation in the parameter plane, then Lawson flips. No
   triangle edge is longer than the size at its midpoint, the interior points are placed for that rule
-  only, not finer, and no two triangles sharing a side have their four points on one circle. Faces of
-  kind `other` and `bspline` keep the version 6 sampling.
+  only, not finer, and no two triangles sharing a side have their four points on one circle. Faces on
+  a cone, sphere or torus, and faces of kind `other` and `bspline`, keep the version 6 sampling; a
+  lattice for cones, spheres and tori is an open item (section 13).
 - **Planar faces on any plane.** A planar face whose points are exactly coplanar on the doubles stays
   one facet, as in version 6. Any other planar face is no longer refused with `CAD_MESH_UNSUPPORTED`
   `surface`: its lattice triangles are locked, as a curved face's are, and listed in `curved` with
@@ -407,3 +408,50 @@ and the stage 5 cases.
 
 Notes that record how the version 7 implementation reads the rules above are added here by the
 implementing tracks.
+
+- **Faces on the lattice (section 8).** The worker samples on the lattice the faces on a cylinder
+  whose edge loops close in its parameters, enclose no pole and agree with the face's area within
+  5%, and the planar faces described below.
+- **Why not cones, spheres and tori.** On these surfaces the rows of the lattice have different
+  radii, so different numbers of points per turn. Two neighbouring rows then drift into phase
+  somewhere around the axis, and there their four points lie on one circle (an isosceles
+  trapezoid): no flip removes it, and the sampling does not settle. This was measured on a torus:
+  the face was still unsettled after the 8 rounds and refused as `surface`. An open item is a lattice with the same number of points in every row and a phase rule
+  per row.
+- **Rows and edges.** The rows of a cylinder face are at most size·√3/2 apart, an even number of
+  them, each started at the phase of the samples of the rims it lies between, interpolated, and
+  every second one half a step on. Interior points closer than 0.4 of a step to the boundary are
+  left out.
+- **Four fixes the lattice needed.** (1) An edge that bounds a lattice face, and no face with kernel
+  triangles, is sampled again at equal steps: a circle at equal arcs between its ends and the ends
+  of other bodies' samples on it (so that both bodies' samples of a shared rim agree), a line at
+  steps of at most size·√3/2, an even number of them. (2) The PLC lists only the vertices its facets
+  use: samples that resampling replaced are left out, not written as stray points. (3) Boundary
+  parameters within rounding of each other are made equal, so that samples in line on a rim or seam
+  stay in line for the exact predicates of the triangulation. (4) A lattice face's triangles are not
+  flipped across the chords of an edge's samples. A boundary triangle whose three points are in line
+  is flipped with its neighbour, or left out when it lies outside the face.
+- **Thin tetrahedra at a lattice face's edges.** Two more rules keep the mesher from tetrahedra
+  much flatter than the version 6 sampling gave (measured with a curve tolerance of 0.01 mm). (1)
+  Edges of two bodies on one curve are sampled again together or not at all: when one bounds a face
+  with kernel triangles, its partner keeps its samples too, else sharing would put both bodies'
+  samples on the edge a hair apart. (2) An edge is sampled again at the step of the lattice faces
+  it bounds, shortened like theirs to meet the curve tolerance (a circle also by its own radius),
+  so that a seam's samples are the rows and a rim's are in step with the row beside it. A rule that
+  broke near ties of the flips toward the fold leaving a quad's tetrahedron outside the body was
+  tried and left out: on the ring's inner wall at size 1 mm, whose rows make right isosceles
+  triangles (exact ties), it doubled the triangles.
+- **Planar faces on any plane.** A planar face on a plane normal to an axis is one facet, as in
+  version 6. On any other plane, a face stays one facet while its samples are exactly coplanar; it
+  is sampled on the lattice of its plane when its kernel samples are not, or when the refinement of
+  a neighbouring face of locked triangles puts points along a shared edge that are not (the worker
+  checks again after each such refinement, a few rounds at most, and refuses as `surface` a face
+  still left). Such a face's `deviation_mm` includes each sample point's distance from the exact
+  plane (about 1e-15 mm on the skew box).
+- **Counts.** Every entry of `curved` has `triangles`; a planar face that stays one facet has no
+  entry. On the ring of case N1 the tetrahedra fall from 20,906 to 6,572 at size 1 mm and from
+  80,217 to 37,209 at 0.5 mm (criterion K1: at most 6,765 and 46,875), with the root mean square
+  error over ΔT at 1.10e-3 and 3.65e-4 and the heat rate within 3.9e-4 and 1.6e-4 of the reference.
+  The wall faces have 1.76, 1.31 and 1.08 times area / (0.433 size²) triangles at sizes 1, 0.5 and
+  0.25 mm: the wall is 2 mm high, and an even number of rows at most size·√3/2 apart puts them 0.5,
+  0.33 and 0.2 mm apart.

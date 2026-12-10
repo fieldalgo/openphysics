@@ -26,7 +26,7 @@ def build(source, output):
             if row["reason"] == "compiler-artifact" for file in row["filenames"] if file.endswith(".rlib")}
     args = ["rustc", pin, "--edition=2024", Path(__file__).with_name("replay.rs").resolve(),
             "-L", f"dependency={libs['serde_json'].parent}"]
-    for name in ("solidcraft_sketch", "solidcraft_kernel", "serde", "serde_json", "robust"):
+    for name in ("solidcraft_sketch", "solidcraft_kernel", "serde", "serde_json", "robust", "spade"):
         args += ["--extern", f"{name}={libs[name]}"]
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([*args, "-o", output], cwd=source, check=True,
