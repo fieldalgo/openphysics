@@ -9758,6 +9758,342 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "b8_hourglass": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        5,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        2,
+        3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        5,
+        6
+       ]
+      },
+      {
+       "id": "e",
+       "xy": [
+        0,
+        6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "lower",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "upper",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "top",
+       "start": "d",
+       "end": "e"
+      },
+      {
+       "id": "axis",
+       "start": "e",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "c-x",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "x",
+       "value": 2
+      },
+      {
+       "id": "c-y",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "d-x",
+       "kind": "coordinate",
+       "point": "d",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "d-y",
+       "kind": "coordinate",
+       "point": "d",
+       "axis": "y",
+       "value": 6
+      },
+      {
+       "id": "e-x",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "e-y",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "y",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "b8_hourglass_uneven": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        5,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        2,
+        3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        4,
+        7
+       ]
+      },
+      {
+       "id": "e",
+       "xy": [
+        0,
+        7
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "lower",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "upper",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "top",
+       "start": "d",
+       "end": "e"
+      },
+      {
+       "id": "axis",
+       "start": "e",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "c-x",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "x",
+       "value": 2
+      },
+      {
+       "id": "c-y",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "d-x",
+       "kind": "coordinate",
+       "point": "d",
+       "axis": "x",
+       "value": 4
+      },
+      {
+       "id": "d-y",
+       "kind": "coordinate",
+       "point": "d",
+       "axis": "y",
+       "value": 7
+      },
+      {
+       "id": "e-x",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "e-y",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "y",
+       "value": 7
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -10382,6 +10718,30 @@
     "slot_height": 1,
     "count": 4,
     "prefix": "body3/extrude2/sketch1"
+   }
+  },
+  "b8_hourglass": {
+   "fixture": "b8_hourglass",
+   "shape": "hourglass",
+   "params": {
+    "r_bottom": 5,
+    "r_neck": 2,
+    "r_top": 5,
+    "h_lower": 3,
+    "h_upper": 3,
+    "prefix": "body3/revolve2/sketch1"
+   }
+  },
+  "b8_hourglass_uneven": {
+   "fixture": "b8_hourglass_uneven",
+   "shape": "hourglass",
+   "params": {
+    "r_bottom": 5,
+    "r_neck": 2,
+    "r_top": 4,
+    "h_lower": 3,
+    "h_upper": 4,
+    "prefix": "body3/revolve2/sketch1"
    }
   }
  },
@@ -11201,6 +11561,52 @@
     20,
     5
    ]
+  },
+  "b8_hourglass": {
+   "volume_mm3": "78*pi",
+   "faces": {
+    "body3/revolve2/sketch1/side/lower": "21*sqrt(2)*pi",
+    "body3/revolve2/sketch1/side/upper": "21*sqrt(2)*pi",
+    "body3/revolve2/sketch1/side/bottom": "25*pi",
+    "body3/revolve2/sketch1/side/top": "25*pi"
+   },
+   "bbox_mm": [
+    -5,
+    0,
+    -5,
+    5,
+    6,
+    5
+   ],
+   "chord_area_per_sag_mm": {
+    "body3/revolve2/sketch1/side/lower": "(21/2)*pi",
+    "body3/revolve2/sketch1/side/upper": "(21/2)*pi",
+    "body3/revolve2/sketch1/side/bottom": "10*pi",
+    "body3/revolve2/sketch1/side/top": "10*pi"
+   }
+  },
+  "b8_hourglass_uneven": {
+   "volume_mm3": "229*pi/3",
+   "faces": {
+    "body3/revolve2/sketch1/side/lower": "21*sqrt(2)*pi",
+    "body3/revolve2/sketch1/side/upper": "12*sqrt(5)*pi",
+    "body3/revolve2/sketch1/side/bottom": "25*pi",
+    "body3/revolve2/sketch1/side/top": "16*pi"
+   },
+   "bbox_mm": [
+    -5,
+    0,
+    -5,
+    5,
+    7,
+    5
+   ],
+   "chord_area_per_sag_mm": {
+    "body3/revolve2/sketch1/side/lower": "(21/2)*pi",
+    "body3/revolve2/sketch1/side/upper": "12*pi",
+    "body3/revolve2/sketch1/side/bottom": "10*pi",
+    "body3/revolve2/sketch1/side/top": "8*pi"
+   }
   }
  },
  "cases": [
@@ -15567,6 +15973,98 @@
     "pattern",
     "mesh",
     "cost",
+    "curved"
+   ]
+  },
+  {
+   "id": "T1",
+   "criteria": [
+    12
+   ],
+   "status": "registered",
+   "title": "Two cones that share a narrow neck mesh on the cone lattice",
+   "start": "b8_hourglass",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_hourglass"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_hourglass",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/lower",
+       "body3/revolve2/sketch1/side/upper"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "b8_hourglass",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/lower",
+       "body3/revolve2/sketch1/side/upper"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1
+     }
+    }
+   ],
+   "expect_text": "A profile (0, 0) (5, 0) (2, 3) (5, 6) (0, 6) revolved about its axis: two cone frustums, radius 5 to 2 and 2 to 5, 3 mm high each, sharing the neck circle r = 2. V = 2 pi 3/3 (25 + 10 + 4) = 78 pi mm3; each cone pi (5 + 2) 3 sqrt(2) = 21 sqrt(2) pi, the caps 25 pi. Meshed at h = 1 and 0.5 mm: both cones on the lattice of version 8 section 7 (in the PLC's curved list, deviation_mm at most 0.1 mm), every face within its chord bound (a cone's factor A / rho_min with rho_min = r / cos alpha = 2 sqrt(2) at the neck: 21/2 pi each; the caps their circles 10 pi), K2's floor. Registered on 2026-12-10, before the fix, after the mesh and worker tracks found the cone lattice refusing such necks as slivers.",
+   "needs": [
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "T2",
+   "criteria": [
+    12
+   ],
+   "status": "registered",
+   "title": "Two unequal cones at a neck mesh on the cone lattice",
+   "start": "b8_hourglass_uneven",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_hourglass_uneven"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_hourglass_uneven",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/lower",
+       "body3/revolve2/sketch1/side/upper"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "b8_hourglass_uneven",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/lower",
+       "body3/revolve2/sketch1/side/upper"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1
+     }
+    }
+   ],
+   "expect_text": "A profile (0, 0) (5, 0) (2, 3) (4, 7) (0, 7) revolved: a frustum radius 5 to 2 over 3 mm and one 2 to 4 over 4 mm sharing the neck r = 2. V = 39 pi + 112 pi/3 = 229 pi/3 mm3; the cones 21 sqrt(2) pi and pi (2 + 4) 2 sqrt(5) = 12 sqrt(5) pi, the caps 25 pi and 16 pi. Meshed at h = 1 and 0.5 mm as T1 (chord factors 21/2 pi and 12 pi, rho_min = 2 sqrt(2) and sqrt(5) at the neck; the caps 10 pi and 8 pi), K2's floor.",
+   "needs": [
+    "mesh",
     "curved"
    ]
   }
