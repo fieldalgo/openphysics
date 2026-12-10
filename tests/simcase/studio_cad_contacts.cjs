@@ -40,7 +40,7 @@ test('two boxes touching on part of a face: the contact area, its faces and the 
  // a 20 x 10 x 5 box and a 20 x 10 box on top of it shifted by (10, 5): a 10 x 5 contact
  const r=replay(doc([rect('sketch1','XY',0,0,20,10,'a'),extrude('extrude2','sketch1','body3',5),
   rect('sketch4','wp9',10,5,20,10,'b'),extrude('extrude5','sketch4','body6',5)],at(5)));
- assert.equal(r.protocol,5);assert.equal(r.contacts.length,1);
+ assert.equal(r.protocol,6);assert.equal(r.contacts.length,1);
  const c=r.contacts[0];
  assert.deepEqual([c.bodies,c.tag,c.faces],[['body3','body6'],'~body3|body6',[[P+'end',Q+'start']]]);
  near(c.area_mm2,50,'contact');near(exposed(r,'body3',P+'end'),150,'exposed end');near(exposed(r,'body6',Q+'start'),150,'exposed start');

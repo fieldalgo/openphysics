@@ -19,8 +19,9 @@ use std::{
     io::{self, Read},
 };
 
-/// Studio accepts this reply protocol only from a worker at the pinned revision.
-const PROTOCOL: u32 = 5;
+/// Studio accepts this reply protocol only from a worker at the pinned revision (6: CAD document
+/// version 7, section 10; the STEP requests and every model reply).
+const PROTOCOL: u32 = step::PROTOCOL;
 
 /// One fixed face of a condition, as faces.rs assigns it.
 pub struct FixedTemperature {
