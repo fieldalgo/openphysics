@@ -494,7 +494,17 @@ pub fn fill(
     // beside an edge would form rectangles with its samples, whose diagonals are longer than the
     // step and whose four points lie on one circle).
     let mut rows = (((s1 - s0) / (step * 3f64.sqrt() / 2.)).ceil() as usize).max(1);
-    if rows > 1 && rows % 2 == 1 {
+    // On a cone each row is a third of a step on from the row before it (below), so the gaps are a
+    // multiple of three: the rows next to both edges are then a third of a step from them.
+    let thirds = match rev.shape {
+        Shape::Cone { cos, .. } => Some(if cos < 0. { -1. } else { 1. }),
+        _ => None,
+    };
+    if thirds.is_some() {
+        if rows > 1 {
+            rows = rows.div_ceil(3) * 3;
+        }
+    } else if rows > 1 && rows % 2 == 1 {
         rows += 1;
     }
     // Each row's phase: the edges at the outer loop's least and greatest meridian coordinates are
@@ -531,7 +541,21 @@ pub fn fill(
             drift -= dt;
         }
         let phase = below + drift * j as f64 / rows as f64;
-        let shift = phase + if j % 2 == 1 { dt / 2. } else { 0. };
+        // A cone's rows go on by a third of a step each, in the sense of the angle that turns about
+        // the axis pointing away from the apex (`thirds`): two rows of points at offsets 0 and a
+        // half step from each other are both symmetric about the same planes through the axis, and
+        // two points of each mirrored in such a plane are an isosceles trapezoid, four points on one
+        // circle; with a third no plane is a mirror of both. The row beside an edge is a third of a
+        // step on from it in that sense, so on two cones that meet at a rim from either side (an
+        // hourglass, whose axes point away from each other) the rows beside the rim lie a third of
+        // a step on either side of its samples, not in phase with each other.
+        let shift = phase
+            + match thirds {
+                Some(sense) => (j as f64 * sense / 3.).rem_euclid(1.) * dt,
+                None => {
+                    if j % 2 == 1 { dt / 2. } else { 0. }
+                }
+            };
         let mut k: i64 = -1;
         loop {
             let t = t0 + shift + k as f64 * dt;
