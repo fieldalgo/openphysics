@@ -488,7 +488,7 @@ implementing tracks.
   `sha256` and length, keeps each text once while an entry names it, and returns the full JSON text of
   an entry, byte for byte (`items`, `text`, `undo`, `redo`).
 - **Worker.** The worker reads the version 7 commands; its import, fillet, chamfer and face-edit steps
-  are track B's, and until they land it refuses such a command with `CAD_REPLAY` at `/commands/<i>`.
+  are track B's (below).
   `--upgrade` writes `files` after `next_id` and an edge entry's keys as `id`, `faces`.
 - **Faces on the lattice (section 8).** The worker samples on the lattice the faces on a cylinder
   whose edge loops close in its parameters, enclose no pole and agree with the face's area within
@@ -550,3 +550,29 @@ implementing tracks.
   `params.reason` `empty` (section 9). The worker reads at most 131 072 + 2 × 10 485 760 bytes of input; the
   131 072-byte limit of a document without its files' text is checked where the document is read.
   SHA-256 comes from the `sha2` crate that the pinned kernel already builds (0.10.9).
+- **Imports (track B).** An import reads its solid as section 4 says and names each face
+  `<import>/face/<n>` from the STEP face the reader reports for it. When the reader gives one STEP
+  face several faces, they are one group (section 5). The model reply's `import` is
+  `{"file", "item", "occurrence", "repaired"}`, `repaired` `null` when the solid was valid as read,
+  else `{"rebuilt", "refused", "sewn", "healed", "moved_vertices", "grown_vertices", "grown_edges",
+  "largest_gap_mm"}`. A repair that changes the number of faces is refused as `invalid`, since the
+  face references would no longer hold.
+- **Face groups (track B).** The step that creates a source records how many faces it gave it (k).
+  The source keeps its reference while exactly k faces of the model carry it, each as its only
+  source; every face of the group then has the group's reference, and a condition on it applies to
+  all of them. Contact areas between bodies are cut only in the PLC (version 6 section 8), never in
+  the model's faces, so they do not touch a group.
+- **Edges and blends (track B).** An edge entry's two references stand for all their faces (a group's
+  too). The edges with one face on each side, never a seam, are joined at shared vertices; one piece
+  is the chain, several are `several`. The kernel takes each chain edge by the middle of its own
+  curve, all entries' edges in one call; an edge in two entries' chains belongs to the first. A blend
+  face along the edges of one entry takes `<feature>/round/<edge ID>` (or `bevel`); one along edges
+  the kernel added by tangency takes the entry of the blend face it meets; one where entries meet,
+  such as the rolling ball at a box corner, has no source. The pinned kernel builds some rounds
+  that run off a face and consume it: a blend fits only when every face its edge entries name keeps
+  a face. A fillet that does not fit is `too_large`, with `max_mm` found by halving the interval
+  from 0 to the radius 20 times, rounded down to 3 significant figures and built once more (`null`
+  when nothing fits); a chamfer that does not fit is `CAD_CHAMFER` `kernel`.
+- **Face edits (track B).** `offset_faces` gives the kernel a point inside each named face and the
+  distance with its sign; `delete_faces` gives it the faces. The faces of the result keep the sources
+  of the faces they come from.

@@ -7,8 +7,8 @@
 //! The model is built while the command loop runs, so that a later sketch can lie on a face of
 //! it. Each body keeps the document sources of its faces from the kernel's exact history
 //! (faces.rs); references are derived from those sources only.
-use super::{Error, FixedTemperature, PROTOCOL, faces, length, plc, register, require};
-use crate::document::{BooleanOperation, Command, HoleDepth, Operation, Unresolved, check};
+use super::{Error, FixedTemperature, PROTOCOL, blend, faces, length, plc, register, require, step};
+use crate::document::{BooleanOperation, Command, Edge, FileEntry, HoleDepth, Operation, Unresolved, check};
 use crate::planes::{self, FaceLookup, FaceRole, FeatureFrame, Frames};
 use crate::sketch::{self, Curve, Entry, Sketches};
 use faces::{Owners, Solid, refuse};
@@ -36,6 +36,15 @@ pub struct Features {
     /// Every `split_side` of the document: sketch line → its two children. A split is applied
     /// when its line's extrusion replays; the `split_side` command itself comes later.
     splits: HashMap<String, [String; 2]>,
+    /// The body each import made, with what the model reply says of it (version 7 section 10).
+    imports: HashMap<String, Value>,
+}
+
+/// A fillet or a chamfer (version 7 section 7).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Blend {
+    Fillet,
+    Chamfer,
 }
 
 /// A refusal of a feature at its command path, unless it names a more precise one.
@@ -101,7 +110,7 @@ impl Features {
             let source = &solid.sources[index][0];
             let parts: Vec<&str> = source.split('/').collect();
             let feature = match parts.as_slice() {
-                [f, "cap" | "wall" | "floor", _] => f.to_string(),
+                [f, "cap" | "wall" | "floor" | "face" | "round" | "bevel", _] => f.to_string(),
                 [s, ..] => match self.owners.feature_of.get(*s) {
                     Some(f) => f.clone(),
                     None => return FaceLookup::Unresolved,
@@ -554,6 +563,288 @@ impl Features {
         Ok(())
     }
 
+    /// An `import` command (version 7 section 4): the new body `body` from solid `item` at
+    /// `occurrence` of file `file`, each face named by its STEP face; a STEP face read as several
+    /// faces is one group.
+    #[allow(clippy::too_many_arguments)]
+    pub fn import(
+        &mut self,
+        ids: &mut HashSet<String>,
+        files: &[FileEntry],
+        index: usize,
+        id: String,
+        file: String,
+        body: String,
+        item: u64,
+        occurrence: Vec<u64>,
+    ) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        register(ids, &body)?;
+        let entry = files
+            .iter()
+            .find(|f| f.id == file)
+            .ok_or_else(|| Error::new("CAD_ID_UNKNOWN", format!("{path}/file"), "Unknown file"))?;
+        let positions: Vec<usize> = occurrence.iter().map(|&p| p as usize).collect();
+        let imported = step::import(&entry.text, item, &positions).map_err(|e| at(&path, e))?;
+        let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();
+        let mut count: HashMap<&str, usize> = HashMap::new();
+        for s in sources.iter().flatten() {
+            *count.entry(s).or_default() += 1;
+        }
+        for (s, k) in count {
+            if k > 1 {
+                self.owners.groups.insert(s.to_string(), k);
+            }
+        }
+        self.created.extend(sources.iter().flatten().cloned());
+        self.kinds.insert(id, "import");
+        self.imports.insert(
+            body.clone(),
+            json!({"file": file, "item": item, "occurrence": occurrence, "repaired": imported.repaired}),
+        );
+        self.bodies.push((body, faces::Solid { body: imported.body, sources }));
+        Ok(())
+    }
+
+    /// The faces of `body` that `reference` names (all of a group's), or `None` when it names no
+    /// face of the model; `Some(Err(()))` when it names faces of another body only.
+    fn faces_of(&self, body: &str, reference: &str) -> Option<Result<Vec<usize>, ()>> {
+        let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+        let refs = faces::references(&bodies, &self.owners);
+        let mut elsewhere = false;
+        for ((id, _), refs) in bodies.iter().zip(&refs) {
+            let found: Vec<usize> = (0..refs.len()).filter(|&i| refs[i].as_deref() == Some(reference)).collect();
+            if found.is_empty() {
+                continue;
+            }
+            if *id == body {
+                return Some(Ok(found));
+            }
+            elsewhere = true;
+        }
+        elsewhere.then_some(Err(()))
+    }
+
+    /// A `fillet` or `chamfer` command (version 7 sections 6 and 7): every edge entry's chain, in
+    /// one kernel call; each entry's round or bevel is one group.
+    #[allow(clippy::too_many_arguments)]
+    pub fn blend(
+        &mut self,
+        ids: &mut HashSet<String>,
+        index: usize,
+        kind: Blend,
+        id: String,
+        body: String,
+        size: f64,
+        edges: Vec<Edge>,
+        scale: f64,
+    ) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        for e in &edges {
+            register(ids, &e.id)?;
+        }
+        let size = length(size, scale)?;
+        let (code, what, part) = match kind {
+            Blend::Fillet => ("CAD_FILLET", "fillet", "round"),
+            Blend::Chamfer => ("CAD_CHAMFER", "chamfer", "bevel"),
+        };
+        let target = self
+            .body(&body)
+            .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?
+            .clone();
+        let mut owner: HashMap<usize, String> = HashMap::new();
+        let mut picked: Vec<usize> = Vec::new();
+        // The faces the entries name: a blend fits only when each of them keeps a face.
+        let mut named: Vec<usize> = Vec::new();
+        for (j, entry) in edges.iter().enumerate() {
+            let mut sides: Vec<Vec<usize>> = Vec::with_capacity(2);
+            for (k, reference) in entry.faces.iter().enumerate() {
+                match self.faces_of(&body, reference) {
+                    Some(Ok(found)) => sides.push(found),
+                    Some(Err(())) => {
+                        return Err(Error::new("CAD_EDGE", format!("{path}/edges/{j}"), "The edge is not on the feature's body")
+                            .with_params(json!({"reason": "body"})));
+                    }
+                    None => {
+                        return Err(Error::new(
+                            "CAD_REF_UNRESOLVED",
+                            format!("{path}/edges/{j}/faces/{k}"),
+                            "Face reference does not resolve",
+                        ));
+                    }
+                }
+            }
+            let chain = blend::chain(&target.body, &sides[0], &sides[1]).map_err(|why| match why {
+                blend::NoChain::None => Error::new("CAD_EDGE", format!("{path}/edges/{j}"), "The two faces share no edge")
+                    .with_params(json!({"reason": "none"})),
+                blend::NoChain::Several(count) => {
+                    Error::new("CAD_EDGE", format!("{path}/edges/{j}"), "The two faces share several separate chains of edges")
+                        .with_params(json!({"reason": "several", "count": count}))
+                }
+            })?;
+            named.extend(sides.iter().flatten().copied());
+            for e in chain {
+                if !owner.contains_key(&e) {
+                    owner.insert(e, entry.id.clone());
+                    picked.push(e);
+                }
+            }
+        }
+        let points = blend::middles(&target.body, &picked).map_err(|e| at(&path, e))?;
+        let call = |size: f64| match kind {
+            Blend::Fillet => kernel::fillet(&target.body, &points, size),
+            Blend::Chamfer => kernel::chamfer(&target.body, &points, size),
+        };
+        // Built, one valid solid, and every named face kept: a round that runs off a face (which
+        // the kernel may build, consuming it) does not fit.
+        let fits = |b: &kernel::Body| {
+            b.material_region_count() == 1
+                && b.validity().is_empty()
+                && b.history().is_some_and(|h| {
+                    named.iter().all(|&f| {
+                        h.faces.iter().any(|x| {
+                            x.origins.iter().any(|o| matches!(*o, kernel::history::FaceOrigin::Face { operand: 0, face } if face == f))
+                        })
+                    })
+                })
+        };
+        let too_large = |message: String| {
+            let max = blend::largest_below(size, &|r| call(r).is_ok_and(|b| fits(&b)));
+            at(
+                &path,
+                Error::coded("CAD_FILLET", format!("The radius is too large for the faces around an edge: {message}"))
+                    .with_params(json!({"reason": "too_large", "max_mm": max})),
+            )
+        };
+        let made = match call(size) {
+            Ok(b) => b,
+            Err(e @ kernel::KernelError::TooLarge(_)) if kind == Blend::Fillet => return Err(too_large(e.to_string())),
+            Err(e) => return Err(at(&path, blend::kernel_refusal(code, what, e.to_string()))),
+        };
+        if made.material_region_count() == 1 && made.validity().is_empty() && !fits(&made) {
+            return Err(match kind {
+                Blend::Fillet => too_large("the round runs off a face at the edge".into()),
+                Blend::Chamfer => at(&path, blend::kernel_refusal(code, what, "the bevel runs off a face at the edge".into())),
+            });
+        }
+        blend::one_solid(code, &made).map_err(|e| at(&path, e))?;
+        let invalid = made.validity();
+        if !invalid.is_empty() {
+            return Err(at(&path, blend::kernel_refusal(code, what, invalid.join("; "))));
+        }
+        let name = |e: usize| owner.get(&e).map(|entry| format!("{id}/{part}/{entry}"));
+        let mut solid = faces::modified(&target, made, &name).map_err(|e| at(&path, e))?;
+        // A face of the blend along an edge the kernel added (one tangent-continuous with a
+        // picked chain) takes the entry of the blend face it meets.
+        if let Some(history) = solid.body.history() {
+            // Only faces along edges of no entry: a corner where entries meet stays without one.
+            let blended: Vec<usize> = (0..history.faces.len())
+                .filter(|&f| {
+                    let edges: Vec<usize> = history.faces[f]
+                        .origins
+                        .iter()
+                        .filter_map(|o| match *o {
+                            kernel::history::FaceOrigin::Edge { edge, .. } => Some(edge),
+                            _ => None,
+                        })
+                        .collect();
+                    !edges.is_empty() && edges.iter().all(|e| !owner.contains_key(e))
+                })
+                .collect();
+            let topo = solid.body.topology();
+            let prefix = format!("{id}/{part}/");
+            loop {
+                let mut changed = false;
+                for &f in &blended {
+                    if !solid.sources[f].is_empty() {
+                        continue;
+                    }
+                    let found = topo.face_edge_loops(f).into_iter().flatten().flatten().find_map(|(edge, _)| {
+                        topo.edge_faces(edge as usize).into_iter().filter(|&g| g != f).find_map(|g| {
+                            solid.sources[g].iter().find(|s| s.starts_with(&prefix)).cloned()
+                        })
+                    });
+                    if let Some(s) = found {
+                        solid.sources[f] = vec![s];
+                        changed = true;
+                    }
+                }
+                if !changed {
+                    break;
+                }
+            }
+        }
+        let mut count: HashMap<String, usize> = HashMap::new();
+        for s in solid.sources.iter().flatten().filter(|s| s.starts_with(&format!("{id}/"))) {
+            *count.entry(s.clone()).or_default() += 1;
+        }
+        for (s, k) in count {
+            self.created.insert(s.clone());
+            if k > 1 {
+                self.owners.groups.insert(s, k);
+            }
+        }
+        self.kinds.insert(id, what);
+        let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+        self.bodies[slot].1 = solid;
+        Ok(())
+    }
+
+    /// An `offset_faces` (`distance` given) or `delete_faces` command (version 7 section 7): the
+    /// faces moved along their outward normals, or removed with the gap closed by their neighbours.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_faces(
+        &mut self,
+        ids: &mut HashSet<String>,
+        index: usize,
+        id: String,
+        body: String,
+        distance: Option<f64>,
+        names: Vec<String>,
+        scale: f64,
+    ) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        let target = self
+            .body(&body)
+            .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?
+            .clone();
+        let mut picked: Vec<usize> = Vec::new();
+        for (j, reference) in names.iter().enumerate() {
+            match self.faces_of(&body, reference) {
+                Some(Ok(found)) => picked.extend(found.into_iter().filter(|f| !picked.contains(f)).collect::<Vec<_>>()),
+                _ => {
+                    return Err(Error::new("CAD_REF_UNRESOLVED", format!("{path}/faces/{j}"), "Face reference does not resolve"));
+                }
+            }
+        }
+        let made = match distance {
+            Some(d) => {
+                let d = if d < 0. { -length(-d, scale)? } else { length(d, scale)? };
+                let inside = plc::face_points(&target.body).map_err(|e| Error::coded("CAD_WORKER", e))?;
+                let points: Vec<kernel::api::record::Vec3> = picked
+                    .iter()
+                    .map(|&f| inside[f].ok_or_else(|| Error::coded("CAD_WORKER", "A face to offset has no interior point.")))
+                    .collect::<Result<_, _>>()?;
+                kernel::offset_faces(&target.body, &points, d).map_err(|e| ("offset", e))
+            }
+            None => kernel::delete_faces(&target.body, &picked).map_err(|e| ("face deletion", e)),
+        };
+        let made = made.map_err(|(what, e)| at(&path, blend::kernel_refusal("CAD_FACE_EDIT", what, e.to_string())))?;
+        blend::one_solid("CAD_FACE_EDIT", &made).map_err(|e| at(&path, e))?;
+        let invalid = made.validity();
+        if !invalid.is_empty() {
+            return Err(at(&path, blend::kernel_refusal("CAD_FACE_EDIT", "face edit", invalid.join("; "))));
+        }
+        let solid = faces::modified(&target, made, &|_| None).map_err(|e| at(&path, e))?;
+        self.kinds.insert(id, if distance.is_some() { "offset_faces" } else { "delete_faces" });
+        let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+        self.bodies[slot].1 = solid;
+        Ok(())
+    }
+
     /// A `boolean` command: `body` with each tool body in turn; the tools are consumed.
     pub fn boolean(
         &mut self,
@@ -628,7 +919,11 @@ impl Features {
                 "CAD_EXTRUDE",
                 "SolidCore mass properties unavailable",
             )?;
-            out.push(json!({"id":id,"measure":measure,"face_table":table}));
+            let mut entry = json!({"id":id,"measure":measure,"face_table":table});
+            if let Some(import) = self.imports.get(*id) {
+                entry["import"] = import.clone();
+            }
+            out.push(entry);
         }
         // Protocol 5: the touching pairs and the exposed part of each face (contract version 6,
         // section 5). A face's `?<body>/<n>` tag is its position in its body's face table.

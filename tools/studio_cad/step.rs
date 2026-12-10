@@ -260,7 +260,6 @@ fn settled(imp: &kernel::StepImport, index: usize) -> (kernel::Body, Vec<u64>) {
 }
 
 /// One imported solid: the placed body, the STEP face of each of its faces, and what repair did.
-#[allow(dead_code)] // the import command of the replay uses it once the version 7 commands are read
 pub struct Imported {
     pub body: kernel::Body,
     pub face_origin: Vec<u64>,
@@ -271,7 +270,6 @@ pub struct Imported {
 /// knows its slot (checked against the item and the product names), else from a whole read; then
 /// closed, valid, or repaired once with the fixed options. Refusals are `CAD_IMPORT` with the
 /// section 4 reasons, without a path (the caller adds `/commands/<i>`).
-#[allow(dead_code)]
 pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, Error> {
     pin_reader();
     let sha = sha256_hex(text.as_bytes());

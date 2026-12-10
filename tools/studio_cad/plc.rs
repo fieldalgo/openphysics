@@ -123,7 +123,7 @@ fn volume(body: &kernel::Body) -> Result<f64, String> {
 
 /// One point inside each face of `body`, on the face: the centroid of the face's largest
 /// triangle of a fine tessellation, projected onto the exact face.
-fn face_points(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
+pub fn face_points(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
     let chord = (body.size() * 1e-3).max(1e-4);
     let mesh = body.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
     let mut best: Vec<Option<(f64, Vec3)>> = vec![None; body.face_count()];
