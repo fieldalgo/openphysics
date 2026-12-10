@@ -499,18 +499,19 @@ def mesh_count(run, step):
         ratios = {t: round(n / (areas[t] / (0.433 * h * h)), 2) for t, n in sampled.items() if t in areas}
         print(f"{run.case['id']} h {h}: {count} tetrahedra ({count / independent:.2f} x independent, bound {most}), "
               f"{seconds:.1f} s; triangles / (area / 0.433 h^2): {ratios}")
-        near = near_walls(cad_mesh.unpack_mesh(reply["volume_mesh"]), 1.0)
-        print(f"{run.case['id']} h {h}: {near:.1%} of tetrahedra have their centroid within 1 mm of a boundary node "
-              f"(a lower bound on the share within 1 mm of the walls)")
+        near = near_walls(cad_mesh.unpack_mesh(reply["volume_mesh"]), sampled, 1.0)
+        print(f"{run.case['id']} h {h}: {near:.1%} of tetrahedra have their centroid within 1 mm of a node of the "
+              f"sampled curved walls (a lower bound on the share within 1 mm of those walls)")
         assert count <= most and count <= expect["ratio_max"] * independent, (h, count, most)
 
 
-def near_walls(mesh, distance_mm):
-    """The share of tetrahedra whose centroid lies within ``distance_mm`` of a boundary node; the distance
-    to the nearest boundary node is at least that to the boundary, so this is a lower bound on the share
-    within that distance of the walls (a recorded number, not a bound)."""
+def near_walls(mesh, tags, distance_mm):
+    """The share of tetrahedra whose centroid lies within ``distance_mm`` of a node of the faces ``tags``
+    (the sampled curved walls; caps left out, which on a thin ring are near every point); the distance to
+    the nearest such node is at least that to the walls, so this is a lower bound on the share within
+    that distance of the walls (a recorded number, not a bound)."""
     nodes = mesh["nodes_m"] * 1e3
-    wall = nodes[np.unique(np.concatenate([t.ravel() for t in mesh["faces"].values()]))]
+    wall = nodes[np.unique(np.concatenate([mesh["faces"][t].ravel() for t in tags]))]
     centroids = nodes[mesh["tetrahedra"]].mean(axis=1)
     near = 0
     for i in range(0, len(centroids), 2000):
