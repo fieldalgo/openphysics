@@ -61,7 +61,7 @@ def test_case_shape(cid):
     for step in c["steps"]:
         assert step["op"] in {"check", "mesh", "heat", "set_material", "set_condition", "converge", "step_list",
                               "import_listed", "check_reference", "round_trip", "edit", "add_file", "read_document",
-                              "upgrade", "save_load", "mesh_count", "runner", "check_replay"}, step["op"]
+                              "upgrade", "save_load", "mesh_count", "runner", "check_replay", "check_solid"}, step["op"]
         expect = step.get("expect") if isinstance(step.get("expect"), dict) else {}
         for geometry in (step.get("geometry"), expect.get("geometry"), expect.get("same_as")):
             if geometry:
@@ -75,6 +75,9 @@ def test_measures_equal_the_closed_form(name):
     oracle, written = measure(CORPUS["geometries"][name]), CORPUS["measures"][name]
     assert expr(written["volume_mm3"]) == pytest.approx(oracle["volume"], rel=1e-12)
     assert written["bbox_mm"] == pytest.approx(oracle["bbox"], abs=1e-12)
+    assert ("unreferenced_area_mm2" in written) == ("unreferenced" in oracle)
+    if "unreferenced" in oracle:
+        assert expr(written["unreferenced_area_mm2"]) == pytest.approx(oracle["unreferenced"], rel=1e-12)
     if "faces" in written:
         assert set(written["faces"]) == set(oracle["faces"])
         for face, area in written["faces"].items():
@@ -143,6 +146,17 @@ def test_hand_made_files_are_what_their_generator_writes():
         assert (ROOT / "tests/simcase/data/cad_step" / name).read_bytes() == module.encode(text), name
 
 
+def test_the_rounded_box_is_the_minkowski_sum():
+    """F12 by the steiner formula of a box grown by r: V = V_core + A_core r + (pi/4) L_core r^2 + 4/3 pi r^3,
+    L_core the core's total edge length, and the faces' areas adding up to its area."""
+    a, b, c, r = 18, 8, 3, 1
+    m = measure(CORPUS["geometries"]["plate_rounded"])
+    assert m["volume"] == pytest.approx(a * b * c + 2 * (a * b + b * c + a * c) * r + math.pi / 4 * 4 * (a + b + c) * r * r
+                                        + 4 / 3 * math.pi * r ** 3, rel=1e-14)
+    area = sum(m["faces"].values()) + m["unreferenced"]
+    assert area == pytest.approx(2 * (a * b + b * c + a * c) + 2 * math.pi * r * (a + b + c) + 4 * math.pi * r * r, rel=1e-14)
+
+
 def test_the_refusal_files_are_what_their_cases_say():
     data = ROOT / "tests/simcase/data/cad_step"
     with pytest.raises(UnicodeDecodeError):
@@ -152,7 +166,11 @@ def test_the_refusal_files_are_what_their_cases_say():
     missing = (data / "box_missing_face.step").read_text(encoding="utf-8")
     assert missing.count("=ADVANCED_FACE(") == 5 and "CLOSED_SHELL" in missing  # J7
     assert "MANIFOLD_SOLID_BREP" not in (data / "no_solid.step").read_text(encoding="utf-8")  # J5
-    assert (data / "box_mm.step").stat().st_size < 20971521 - 1  # J2 pads it past the limit
+    assert (data / "box_mm.step").stat().st_size < 10485761 - 7634  # J2 pads it to the limit and past it
+    text = (data / "control_char.step").read_bytes().decode("utf-8")
+    assert "\x01" in text  # J8
+    off = (data / "box_vertex_off.step").read_text(encoding="utf-8")
+    assert "(20.0005,10.0,5.0)" in off and "MANIFOLD_SOLID_BREP('box'" in off  # U7
 
 
 def test_nist_files_are_recorded_with_their_terms():
@@ -203,6 +221,9 @@ def all_edges():
     for c in CASES.values():
         doc = CORPUS["fixtures"][c["start"]]
         for step in c["steps"]:
+            expect = step["expect"] if isinstance(step.get("expect"), dict) else {}
+            if expect.get("code") == "CAD_SCHEMA" or expect.get("entry_kept_as_written"):
+                continue  # F11: a pair named twice, and a reader's acceptance of the other order
             for e in (step.get("add_command") or {}).get("edges", []):
                 if "faces" in e:
                     yield c["id"], doc, e

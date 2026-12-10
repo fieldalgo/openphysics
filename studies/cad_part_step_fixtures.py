@@ -5,7 +5,8 @@
 Each file is written from the public ISO 10303-21 and AP214 structure by this script alone, with
 boxes whose measures are exact: a millimetre box, an inch box, one part holding two solids, an
 assembly placing one box part twice, a box whose closed shell misses a face, a file without a solid,
-a file that is not STEP and a file with a byte that is not UTF-8. The corpus records each file's
+a file that is not STEP, a file with a byte that is not UTF-8, one with a control character, and a
+box with one vertex 0.0005 mm off its edges. The corpus records each file's
 SHA-256; ``python studies/cad_part_step_fixtures.py --check`` writes nothing and fails when a file
 differs from what this script makes.
 
@@ -59,7 +60,7 @@ class Writer:
         return self.add("(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((" + unc + "))"
                         f"GLOBAL_UNIT_ASSIGNED_CONTEXT(({length},{rad},{sr}))REPRESENTATION_CONTEXT('',''))")
 
-    def box(self, lo, size, name="", skip_face=None):
+    def box(self, lo, size, name="", skip_face=None, vertex_shift=None):
         """A box solid [lo, lo + size] as a MANIFOLD_SOLID_BREP of six planar ADVANCED_FACEs, faces outward."""
         x0, y0, z0 = lo
         dx, dy, dz = size
@@ -67,7 +68,10 @@ class Writer:
         for i in (0, 1):
             for j in (0, 1):
                 for k in (0, 1):
-                    corner[i, j, k] = self.add(f"VERTEX_POINT('',{self.point((x0 + i * dx, y0 + j * dy, z0 + k * dz))})")
+                    p = [x0 + i * dx, y0 + j * dy, z0 + k * dz]
+                    if vertex_shift and vertex_shift[0] == (i, j, k):
+                        p = [c + d for c, d in zip(p, vertex_shift[1])]
+                    corner[i, j, k] = self.add(f"VERTEX_POINT('',{self.point(p)})")
         edges = {}
 
         def edge(a, b):
@@ -177,6 +181,20 @@ def empty_file():
     return w.text("a part without a solid")
 
 
+def _shifted_vertex():
+    """A 20 x 10 x 5 mm box whose vertex at (20, 10, 5) lies 0.0005 mm off its three edges (in x), inside
+    the 0.001 mm gap that the worker's repair closes; the lines and planes are exact."""
+    w = Writer()
+    app = w.application()
+    ctx = w.context()
+    definition = w.product("box", app)
+    shape = w.add(f"PRODUCT_DEFINITION_SHAPE('','',{definition})")
+    solid = w.box((0, 0, 0), (20, 10, 5), "box", vertex_shift=((1, 1, 1), (0.0005, 0, 0)))
+    rep = w.add(f"ADVANCED_BREP_SHAPE_REPRESENTATION('box',({w.axis()},{solid}),{ctx})")
+    w.add(f"SHAPE_DEFINITION_REPRESENTATION({shape},{rep})")
+    return w.text("box with one vertex 0.0005 mm off its edges")
+
+
 def files():
     box = part_file([((0, 0, 0), (20, 10, 5), "box")], "box 20 x 10 x 5 mm")
     out = {
@@ -191,6 +209,9 @@ def files():
     }
     # a box file whose description holds one ISO 8859-1 byte (0xE9), which is not UTF-8
     out["latin1.step"] = box.replace("box 20 x 10 x 5 mm", "pi\udce8ce")
+    # a box file whose description holds a control character (U+0001), valid UTF-8 but refused
+    out["control_char.step"] = box.replace("box 20 x 10 x 5 mm", "box\x01")
+    out["box_vertex_off.step"] = _shifted_vertex()
     return out
 
 

@@ -2,7 +2,7 @@
  "format": "openphysics-cad-part-acceptance",
  "version": 1,
  "registered": "2026-12-10",
- "registered_against": "main 34fa236 (CAD document version 6, stage 4 done) and the version 7 contract draft on claude/cad5-contract at 812f1c1 (docs/packages/simcase/cad_document_v7.md)",
+ "registered_against": "main 34fa236 (CAD document version 6, stage 4 done) and the version 7 contract draft on claude/cad5-contract at 812f1c1 (docs/packages/simcase/cad_document_v7.md); aligned with its amendment 459e4fc (fieldalgo/openphysics#681) on 2026-12-10",
  "page": "docs/packages/simcase/cad_part_acceptance.md",
  "about": "Acceptance cases for the first part of CAD stage 5 (5a): STEP import and export, fillets and chamfers, face offsets and deletions, planar faces on any plane, and imported and edited bodies through meshing and steady heat. Registered before any implementation; every case starts registered and a stage 5 track wires it. Expected values come from closed forms (cad_part_oracle.py), from the exact construction of hand-made STEP files (studies/cad_part_step_fixtures.py), and, for STEP files from other CAD systems, from values stored from OCCT run outside the product (studies/cad_part_reference_values.py).",
  "criteria": {
@@ -81,92 +81,93 @@
   "save_load": "Save the document and read it back; each file's text has the recorded SHA-256 and keeps its line ends.",
   "mesh_count": "Mesh the fixture's model at each h_mm: the number of tetrahedra at most tetrahedra_max (ratio_max times the independent count); the time of each mesh is printed.",
   "runner": "Run the named runner or runners; they pass.",
-  "check_replay": "Replay the fixture; it replays without a refusal."
+  "check_replay": "Replay the fixture; it replays without a refusal.",
+  "check_solid": "The imported body's volume and box within the given absolute bounds, its face count, and the reply's repaired list printed."
  },
  "questions": {
   "Q0": {
    "asked": "Seam pieces of an imported face: a full cylinder written as one STEP face may be cut at its seam by the kernel; section 5 then makes the pieces unresolved, so a read-back hole wall takes no condition and its edge no fillet. Proposed: the pieces the reader makes of one STEP face share its reference.",
-   "answer": null
+   "answer": "Section 5 (459e4fc): a closed STEP face such as a full cylinder stays one face with a seam edge; a source that a step gives to several faces at once (a STEP face split into bands, a round in pieces) is a group whose reference names all its faces, for conditions, PLC tags and edge lookup."
   },
   "Q1": {
    "asked": "Files: is a file with ISO 8859-1 bytes refused (encoding) and never converted; are CR LF and a byte order mark kept in text and counted in bytes?",
-   "answer": null
+   "answer": "Section 3: decoded strictly, a byte order mark and every carriage return kept and counted; a file that does not decode or holds a control character other than CR, LF and TAB is CAD_IMPORT encoding; nothing is converted."
   },
   "Q2": {
    "asked": "Is a file name of 0 or 256 characters CAD_SCHEMA?",
-   "answer": null
+   "answer": "Section 3: 1-255 code points, else CAD_SCHEMA."
   },
   "Q3": {
    "asked": "Which entity number is the item of a FACETED_BREP or SHELL_BASED_SURFACE_MODEL solid?",
-   "answer": null
+   "answer": "Section 4: the entity number of the representation item (MANIFOLD_SOLID_BREP, BREP_WITH_VOIDS, FACETED_BREP); surface models read as open."
   },
   "Q4": {
    "asked": "Occurrence by NAUO names: names are often empty or repeated in real files. Entity numbers, or a rule for repeated names?",
-   "answer": null
+   "answer": "Section 4: occurrence is the path of 0-based child positions in the reader's product tree, from the list of root products; empty for a solid outside any product."
   },
   "Q5": {
    "asked": "Units: is each solid converted by its own representation context's unit?",
-   "answer": null
+   "answer": "Section 4: units are read per representation context."
   },
   "Q6": {
    "asked": "The listed bounding box: the box of the exact solid, to what precision?",
-   "answer": null
+   "answer": "Section 4: the exact axis-aligned box of the solid's faces, edges and vertices, in mm."
   },
   "Q7": {
    "asked": "A CLOSED_SHELL that misses a face: open (left_out empty) or invalid? Is it listed with closed false?",
-   "answer": null
+   "answer": "Section 4: the solid is listed with closed false; importing it is CAD_IMPORT open with faces, file_faces and message."
   },
   "Q8": {
    "asked": "Repair: what do the default options do, with one input that gives a known repaired entry?",
-   "answer": null
+   "answer": "Section 4: repair once with gap 0.001 mm, patch_holes off, heal_first on; reading heals tolerances first. The case U7 checks a vertex 0.0005 mm off its edges."
   },
   "Q9": {
    "asked": "An edge entry's faces out of order: CAD_SCHEMA, or normalized?",
-   "answer": null
+   "answer": "Section 6: writers order the pair; readers accept either order and keep it; the same reference twice is CAD_SCHEMA."
   },
   "Q10": {
    "asked": "Two faces that share two edges (a D-shaft's flat and side): several, not supported in 5a?",
-   "answer": null
+   "answer": "Section 6: faces sharing separate chains (the D-shaft) are CAD_EDGE several, count the chains, not supported in 5a."
   },
   "Q11": {
    "asked": "How the kernel finds max_mm for too_large, and to what precision.",
-   "answer": null
+   "answer": "Section 7: max_mm is the largest radius below the one asked, to 3 significant figures, within a fixed number of tries, or null."
   },
   "Q12": {
    "asked": "A face moved through the body: empty, disconnected or kernel?",
-   "answer": null
+   "answer": "Section 7: CAD_FACE_EDIT kernel (an offset that leaves no room inside the body)."
   },
   "Q13": {
    "asked": "Is the corner blend of three equal rounds a sphere?",
-   "answer": null
+   "answer": "Section 7: a rolling ball where three rounds meet; the blend has no source."
   },
   "Q14": {
    "asked": "offset_faces and delete_faces on built bodies, and offset of a curved face (a hole's radius)?",
-   "answer": null
+   "answer": "Section 7: offset_faces and delete_faces apply to any body; a curved face moves too (a hole wall offset outward by d makes the radius d smaller)."
   },
   "Q15": {
    "asked": "Is a sampled planar face listed with its deviation_mm, so a case can tell the new path?",
-   "answer": null
+   "answer": "Section 8: every sampled planar face is listed in curved with its deviation_mm, and --plc lists each sampled face's triangle count."
   },
   "Q16": {
    "asked": "The tolerance of locked planar triangles on an inclined plane: the planar 1e-9?",
-   "answer": null
+   "answer": "Section 8: the area and volume checks use the reported deviation as for a curved face; the deviation of an exact plane is rounding only."
   },
   "Q17": {
    "asked": "Product structure of an export with several bodies: one product or one per body?",
-   "answer": null
+   "answer": "Section 9: one product holding one MANIFOLD_SOLID_BREP per body."
   },
   "Q18": {
    "asked": "Where read-back face names (the references written on export) are shown.",
-   "answer": null
+   "answer": "Section 9: face names are written but not read back through the API; round trips compare measures only."
   },
   "Q19": {
    "asked": "Export of an inch document in millimetres; does the export carry validation properties?",
-   "answer": null
+   "answer": "Section 9: millimetres, no time stamp and no validation properties, so a model exports to the same bytes."
   },
   "Q20": {
    "asked": "Is the mesh key the same across operating systems a checked claim?",
-   "answer": null
+   "answer": "Section 8: keys are compared within one platform only; the cases compare two replays in one run."
   }
  },
  "fixtures": {
@@ -2824,6 +2825,398 @@
    "interfaces": [],
    "conditions": []
   },
+  "plate_hole_wall_offset": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 9,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        20.2,
+        9.7
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 8,
+     "depth": "through"
+    },
+    {
+     "op": "offset_faces",
+     "id": "offset8",
+     "body": "body3",
+     "distance": 1,
+     "faces": [
+      "body3/hole7/sketch5/wall/p6"
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "plate_rounded": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 17,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "fillet",
+     "id": "fillet4",
+     "body": "body3",
+     "radius": 1,
+     "edges": [
+      {
+       "id": "e5",
+       "faces": [
+        "body3/extrude2/sketch1/side/bottom",
+        "body3/extrude2/sketch1/start"
+       ]
+      },
+      {
+       "id": "e6",
+       "faces": [
+        "body3/extrude2/sketch1/end",
+        "body3/extrude2/sketch1/side/bottom"
+       ]
+      },
+      {
+       "id": "e7",
+       "faces": [
+        "body3/extrude2/sketch1/side/top",
+        "body3/extrude2/sketch1/start"
+       ]
+      },
+      {
+       "id": "e8",
+       "faces": [
+        "body3/extrude2/sketch1/end",
+        "body3/extrude2/sketch1/side/top"
+       ]
+      },
+      {
+       "id": "e9",
+       "faces": [
+        "body3/extrude2/sketch1/side/right",
+        "body3/extrude2/sketch1/start"
+       ]
+      },
+      {
+       "id": "e10",
+       "faces": [
+        "body3/extrude2/sketch1/end",
+        "body3/extrude2/sketch1/side/right"
+       ]
+      },
+      {
+       "id": "e11",
+       "faces": [
+        "body3/extrude2/sketch1/side/left",
+        "body3/extrude2/sketch1/start"
+       ]
+      },
+      {
+       "id": "e12",
+       "faces": [
+        "body3/extrude2/sketch1/end",
+        "body3/extrude2/sketch1/side/left"
+       ]
+      },
+      {
+       "id": "e13",
+       "faces": [
+        "body3/extrude2/sketch1/side/bottom",
+        "body3/extrude2/sketch1/side/right"
+       ]
+      },
+      {
+       "id": "e14",
+       "faces": [
+        "body3/extrude2/sketch1/side/right",
+        "body3/extrude2/sketch1/side/top"
+       ]
+      },
+      {
+       "id": "e15",
+       "faces": [
+        "body3/extrude2/sketch1/side/left",
+        "body3/extrude2/sketch1/side/top"
+       ]
+      },
+      {
+       "id": "e16",
+       "faces": [
+        "body3/extrude2/sketch1/side/bottom",
+        "body3/extrude2/sketch1/side/left"
+       ]
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
   "plate_hole_deleted": {
    "format": "openphysics-cad",
    "version": 7,
@@ -3341,7 +3734,9 @@
      "file": "file1",
      "body": "body3",
      "item": 168,
-     "occurrence": []
+     "occurrence": [
+      0
+     ]
     }
    ],
    "materials": [],
@@ -3372,7 +3767,9 @@
      "file": "file1",
      "body": "body3",
      "item": 168,
-     "occurrence": []
+     "occurrence": [
+      0
+     ]
     }
    ],
    "materials": [],
@@ -3403,7 +3800,9 @@
      "file": "file1",
      "body": "body3",
      "item": 171,
-     "occurrence": []
+     "occurrence": [
+      0
+     ]
     }
    ],
    "materials": [],
@@ -3434,7 +3833,9 @@
      "file": "file1",
      "body": "body3",
      "item": 318,
-     "occurrence": []
+     "occurrence": [
+      0
+     ]
     }
    ],
    "materials": [],
@@ -3466,7 +3867,8 @@
      "body": "body3",
      "item": 168,
      "occurrence": [
-      "right"
+      0,
+      1
      ]
     }
    ],
@@ -3498,7 +3900,9 @@
      "file": "file1",
      "body": "body3",
      "item": 168,
-     "occurrence": []
+     "occurrence": [
+      0
+     ]
     },
     {
      "op": "chamfer",
@@ -3565,7 +3969,9 @@
      "file": "file1",
      "body": "body3",
      "item": 168,
-     "occurrence": []
+     "occurrence": [
+      0
+     ]
     },
     {
      "op": "offset_faces",
@@ -3801,6 +4207,28 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "file_vertex_off": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 2,
+   "files": [
+    {
+     "id": "file1",
+     "name": "box_vertex_off.step",
+     "sha256": "eaac960e866d83068af06b003ab703ff6e37940a0f8b288310bf4cc5fd74638b",
+     "bytes": 6515,
+     "path": "tests/simcase/data/cad_step/box_vertex_off.step"
+    }
+   ],
+   "workplanes": [],
+   "commands": [],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -3943,6 +4371,44 @@
     "width": 40,
     "height": 20,
     "thickness": 6
+   }
+  },
+  "plate_hole_wall_offset": {
+   "fixture": "plate_hole_wall_offset",
+   "shape": "plate_hole",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "width": 40,
+    "height": 20,
+    "thickness": 6,
+    "diameter": 6,
+    "wall": "body3/hole7/sketch5/wall/p6"
+   }
+  },
+  "plate_rounded": {
+   "fixture": "plate_rounded",
+   "shape": "rounded_box",
+   "params": {
+    "prefix": "body3/extrude2/sketch1",
+    "width": 20,
+    "height": 10,
+    "depth": 5,
+    "radius": 1,
+    "feature": "body3/fillet4",
+    "edges": {
+     "e5": 20,
+     "e6": 20,
+     "e7": 20,
+     "e8": 20,
+     "e9": 10,
+     "e10": 10,
+     "e11": 10,
+     "e12": 10,
+     "e13": 5,
+     "e14": 5,
+     "e15": 5,
+     "e16": 5
+    }
    }
   },
   "tilted_box": {
@@ -4313,6 +4779,58 @@
     20,
     6
    ]
+  },
+  "plate_hole_wall_offset": {
+   "volume_mm3": "4800 - 54*pi",
+   "faces": {
+    "body3/extrude2/sketch1/start": "800 - 9*pi",
+    "body3/extrude2/sketch1/end": "800 - 9*pi",
+    "body3/extrude2/sketch1/side/bottom": "240",
+    "body3/extrude2/sketch1/side/top": "240",
+    "body3/extrude2/sketch1/side/right": "120",
+    "body3/extrude2/sketch1/side/left": "120",
+    "body3/hole7/sketch5/wall/p6": "36*pi"
+   },
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    40,
+    20,
+    6
+   ]
+  },
+  "plate_rounded": {
+   "volume_mm3": "876 + (91/3)*pi",
+   "faces": {
+    "body3/extrude2/sketch1/start": "144",
+    "body3/extrude2/sketch1/end": "144",
+    "body3/extrude2/sketch1/side/bottom": "54",
+    "body3/extrude2/sketch1/side/top": "54",
+    "body3/extrude2/sketch1/side/right": "24",
+    "body3/extrude2/sketch1/side/left": "24",
+    "body3/fillet4/round/e5": "9*pi",
+    "body3/fillet4/round/e6": "9*pi",
+    "body3/fillet4/round/e7": "9*pi",
+    "body3/fillet4/round/e8": "9*pi",
+    "body3/fillet4/round/e9": "4*pi",
+    "body3/fillet4/round/e10": "4*pi",
+    "body3/fillet4/round/e11": "4*pi",
+    "body3/fillet4/round/e12": "4*pi",
+    "body3/fillet4/round/e13": "(3/2)*pi",
+    "body3/fillet4/round/e14": "(3/2)*pi",
+    "body3/fillet4/round/e15": "(3/2)*pi",
+    "body3/fillet4/round/e16": "(3/2)*pi"
+   },
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    20,
+    10,
+    5
+   ],
+   "unreferenced_area_mm2": "4*pi"
   },
   "tilted_box": {
    "volume_mm3": "1000",
@@ -4864,6 +5382,11 @@
       ],
       "items": [
        171
+      ],
+      "occurrence": [
+       [
+        0
+       ]
       ]
      }
     },
@@ -4932,10 +5455,12 @@
       ],
       "occurrence": [
        [
-        "left"
+        0,
+        0
        ],
        [
-        "right"
+        0,
+        1
        ]
       ],
       "volume_mm3": [
@@ -4963,7 +5488,7 @@
      }
     }
    ],
-   "expect_text": "One 20 x 10 x 5 mm box part used twice by an assembly: moved by (30, 0, 0), and turned 90 degrees about z and moved by (0, 50, 10). The listing gives the same solid item twice, told apart by occurrence, each with its placed box.",
+   "expect_text": "One 20 x 10 x 5 mm box part used twice by an assembly: moved by (30, 0, 0), and turned 90 degrees about z and moved by (0, 50, 10). The listing gives the same solid item twice, in reader order, told apart by occurrence, the child positions from the root product: [0, 0] for the first usage ('left', written first) and [0, 1] for the second, each with its placed box.",
    "needs": [
     "step",
     "assembly"
@@ -4987,7 +5512,7 @@
      "volume_only": true
     }
    ],
-   "expect_text": "Importing item 168 with occurrence ['right']: 1,000 mm3 in the box [-10, 50, 10, 0, 70, 15].",
+   "expect_text": "Importing item 168 with occurrence [0, 1], the second usage: 1,000 mm3 in the box [-10, 50, 10, 0, 70, 15].",
    "needs": [
     "step",
     "assembly"
@@ -5012,6 +5537,14 @@
       "items": [
        168,
        318
+      ],
+      "occurrence": [
+       [
+        0
+       ],
+       [
+        0
+       ]
       ],
       "volume_mm3": [
        "1000",
@@ -5332,11 +5865,12 @@
        0,
        10
       ],
+      "max_mm_figures": 3,
       "unchanged": true
      }
     }
    ],
-   "expect_text": "r = 11 on the edge between faces 10 and 20 mm wide: CAD_FILLET too_large; params.max_mm is null or within (0, 10] (no round wider than the narrower face); the model is the last valid one.",
+   "expect_text": "r = 11 on the edge between faces 10 and 20 mm wide: CAD_FILLET too_large; params.max_mm is null or a number of at most 3 significant figures within (0, 10] (no round wider than the narrower face); the model is the last valid one.",
    "needs": [
     "fillet",
     "refusal"
@@ -5656,11 +6190,14 @@
      },
      "expect": {
       "code": "CAD_FACE_EDIT",
+      "params": {
+       "reason": "kernel"
+      },
       "unchanged": true
      }
     }
    ],
-   "expect_text": "The 5 mm box's end cap moved by -5 mm leaves no solid: CAD_FACE_EDIT, the model unchanged. Its reason is registered when the contract names one (question Q12).",
+   "expect_text": "The 5 mm box's end cap moved by -5 mm leaves no room inside the body: CAD_FACE_EDIT kernel (with the kernel's message), the model unchanged.",
    "needs": [
     "offset",
     "refusal"
@@ -5687,7 +6224,18 @@
      "op": "mesh",
      "h_mm": 2,
      "expect": {
-      "geometry": "tilted_box"
+      "geometry": "tilted_box",
+      "plc_sampled": [
+       "body4/extrude3/sketch2/start",
+       "body4/extrude3/sketch2/end",
+       "body4/extrude3/sketch2/side/bottom",
+       "body4/extrude3/sketch2/side/top"
+      ],
+      "plc_one_facet": [
+       "body4/extrude3/sketch2/side/left",
+       "body4/extrude3/sketch2/side/right"
+      ],
+      "sampled_deviation_max_mm": 1e-09
      }
     },
     {
@@ -5760,7 +6308,7 @@
      ]
     }
    ],
-   "expect_text": "The 20 x 10 x 5 mm box on a workplane with normal (0, -0.6, 0.8): its corners are not exactly coplanar in doubles, which version 6 refuses as surface. Version 7 meshes it with the planar tolerances (1,000 mm3, faces 200, 200, 100, 100, 50, 50, box [0, -3, 0, 20, 8, 10]) and P1 carries the linear field exactly: 8 W through each cap (k A dT / L = 10 x 2e-4 x 20 / 0.005).",
+   "expect_text": "The 20 x 10 x 5 mm box on a workplane with normal (0, -0.6, 0.8): its corners are not exactly coplanar in doubles, which version 6 refuses as surface. Version 7 samples the four inclined faces on a lattice, locks them and lists them in the PLC's curved list with deviation_mm at most 1e-9 mm (rounding only), while the two faces at x = 0 and 20 stay one facet each; it meshes with the planar tolerances (1,000 mm3, faces 200, 200, 100, 100, 50, 50, box [0, -3, 0, 20, 8, 10]) and P1 carries the linear field exactly: 8 W through each cap (k A dT / L = 10 x 2e-4 x 20 / 0.005).",
    "needs": [
     "mesh",
     "heat",
@@ -6265,27 +6813,38 @@
     6
    ],
    "status": "registered",
-   "title": "A file over 20 MiB is refused on adding",
-   "start": "plate",
+   "title": "Files over 10 MiB together are refused on adding",
+   "start": "nist_ftc_11",
    "steps": [
     {
      "op": "add_file",
      "generate": {
       "from": "tests/simcase/data/cad_step/box_mm.step",
-      "pad_comment_to_bytes": 20971521
+      "pad_comment_to_bytes": 10485761
      },
      "expect": {
       "code": "CAD_IMPORT",
       "params": {
        "reason": "size",
-       "bytes": 20971521,
-       "limit": 20971520
+       "bytes": 10485761,
+       "limit": 10485760
       },
       "unchanged": true
      }
+    },
+    {
+     "op": "add_file",
+     "generate": {
+      "from": "tests/simcase/data/cad_step/box_mm.step",
+      "pad_comment_to_bytes": 10478126
+     },
+     "expect": {
+      "files": 2,
+      "total_bytes": 10485760
+     }
     }
    ],
-   "expect_text": "The box file padded with a comment to 20,971,521 bytes, one over the limit: CAD_IMPORT size with bytes and limit.",
+   "expect_text": "The files of a document hold at most 10 MiB together. The box file padded with a comment to 10,485,761 bytes: CAD_IMPORT size, bytes 10,485,761 and limit 10,485,760. A document already holding the 7,634-byte FTC-11 file takes a padded box of 10,485,760 - 7,634 bytes, exactly the limit.",
    "needs": [
     "step",
     "refusal"
@@ -6309,7 +6868,8 @@
       "code": "CAD_IMPORT",
       "path": "/files/0",
       "params": {
-       "reason": "hash"
+       "reason": "hash",
+       "field": "sha256"
       }
      }
     },
@@ -6322,12 +6882,13 @@
       "code": "CAD_IMPORT",
       "path": "/files/0",
       "params": {
-       "reason": "hash"
+       "reason": "hash",
+       "field": "bytes"
       }
      }
     }
    ],
-   "expect_text": "A wrong SHA-256, and a wrong byte count, of the embedded file: CAD_IMPORT hash at /files/0 on reading.",
+   "expect_text": "A wrong SHA-256, and a wrong byte count, of the embedded file: CAD_IMPORT hash at /files/0 on reading, params.field sha256 and bytes.",
    "needs": [
     "step",
     "refusal"
@@ -6400,7 +6961,9 @@
       "file": "file1",
       "body": "body3",
       "item": 66,
-      "occurrence": []
+      "occurrence": [
+       0
+      ]
      },
      "expect": {
       "code": "CAD_IMPORT",
@@ -6408,7 +6971,9 @@
       "params": {
        "reason": "item",
        "item": 66,
-       "occurrence": []
+       "occurrence": [
+        0
+       ]
       },
       "unchanged": true
      }
@@ -6432,11 +6997,40 @@
     {
      "op": "step_list",
      "expect": {
-      "refused_or_not_closed": true
+      "solids": 1,
+      "items": [
+       156
+      ],
+      "closed": [
+       false
+      ]
+     }
+    },
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "import",
+      "id": "import2",
+      "file": "file1",
+      "body": "body3",
+      "item": 156,
+      "occurrence": [
+       0
+      ]
+     },
+     "expect": {
+      "code": "CAD_IMPORT",
+      "path": "/commands/0",
+      "params": {
+       "reason": "open",
+       "faces": 5,
+       "file_faces": 5
+      },
+      "unchanged": true
      }
     }
    ],
-   "expect_text": "The box with its top face left out of the CLOSED_SHELL: not importable as a solid. Which of CAD_IMPORT open (left_out) or invalid it is, and whether the listing shows it with closed false, is registered when the contract answers question Q7.",
+   "expect_text": "The box with its top face left out of the CLOSED_SHELL: listed with closed false; importing it is CAD_IMPORT open, faces 5 read of the 5 in the file (with the reader's message).",
    "needs": [
     "step",
     "refusal"
@@ -6470,7 +7064,11 @@
        31250
       ],
       "ratio_max": 1.5,
-      "record_time": true
+      "record_time": true,
+      "record": [
+       "triangles of each sampled face against area / (0.433 h^2)",
+       "share of tetrahedra within 1 mm of the walls"
+      ]
      }
     },
     {
@@ -6478,7 +7076,7 @@
      "runner": "pytest:tests/simcase/test_cad_analysis_runner.py::test_case[N1]"
     }
    ],
-   "expect_text": "N1's ring meshed at h = 1 and 0.5 mm: at most 1.5 times the independent Gmsh count at the same size (6,765 and 46,875; on main 34fa236 the product gives 20,906 and 80,217), and N1 itself still passes. The time of each mesh is recorded.",
+   "expect_text": "N1's ring meshed at h = 1 and 0.5 mm: at most 1.5 times the independent Gmsh count at the same size (6,765 and 46,875; on main 34fa236 the product gives 20,906 and 80,217), and N1 itself still passes. The time of each mesh is recorded, and, as numbers to read and not bounds, each sampled face's triangle count against area / (0.433 h^2) and the share of tetrahedra within 1 mm of the walls (on main 34fa236: 6.5 and 4.95 times on the walls, 80 % within 1 mm at h = 1, as the mesh track measured; the cause, walls sampled finer than the size, is what the lattice of section 8 changes).",
    "needs": [
     "mesh",
     "cost"
@@ -6503,7 +7101,7 @@
      }
     }
    ],
-   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): version 7 with files [] inserted after next_id, nothing else changed; it replays with the same measures and the same mesh key at h = 2 mm.",
+   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): version 7 with files [] inserted after next_id, nothing else changed; on the same worker it replays with the same measures and the same mesh key at h = 2 mm as the original read without upgrading (the lattice changes keys against version 6 builds, which this case does not compare).",
    "needs": [
     "upgrade"
    ]
@@ -6561,6 +7159,426 @@
    "expect_text": "The 44 stage 4 cases (among them H1, the version 4 plate), the 100 stage 3 cases and their runners pass unchanged on the version 7 path.",
    "needs": [
     "regression"
+   ]
+  },
+  {
+   "id": "U7",
+   "criteria": [
+    2
+   ],
+   "status": "registered",
+   "title": "A box whose vertex lies just off its edges reads as a valid solid",
+   "start": "file_vertex_off",
+   "steps": [
+    {
+     "op": "step_list",
+     "expect": {
+      "solids": 1,
+      "items": [
+       168
+      ],
+      "closed": [
+       true
+      ]
+     }
+    },
+    {
+     "op": "import_listed",
+     "solid": 0,
+     "body": "body3"
+    },
+    {
+     "op": "check_solid",
+     "expect": {
+      "volume_mm3": "1000",
+      "volume_abs_mm3": 0.7,
+      "bbox_mm": [
+       0,
+       0,
+       0,
+       20,
+       10,
+       5
+      ],
+      "bbox_abs_mm": 0.001,
+      "faces": 6,
+      "record_repaired": true
+     }
+    }
+   ],
+   "expect_text": "The box file with its vertex at (20, 10, 5) written 0.0005 mm off its three edges, inside the 0.001 mm gap of the worker's repair: the import is accepted (healed on reading or repaired; the reply's repaired list is printed), one closed solid of six faces whose volume is within the area times the gap (700 x 0.001 = 0.7 mm3) of 1,000 mm3 and whose box is within 0.001 mm of [0, 0, 0, 20, 10, 5].",
+   "needs": [
+    "step",
+    "import"
+   ],
+   "contract_question": [
+    "Q8"
+   ]
+  },
+  {
+   "id": "J8",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "A file with a control character is refused on adding",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "add_file",
+     "path": "tests/simcase/data/cad_step/control_char.step",
+     "expect": {
+      "code": "CAD_IMPORT",
+      "params": {
+       "reason": "encoding"
+      },
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "Valid UTF-8 holding U+0001 in its description: CAD_IMPORT encoding (only CR, LF and TAB are allowed among control characters); nothing is converted.",
+   "needs": [
+    "step",
+    "refusal"
+   ],
+   "contract_question": [
+    "Q1"
+   ]
+  },
+  {
+   "id": "J9",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "A file name of 0 or 256 code points is refused",
+   "start": "box_step",
+   "steps": [
+    {
+     "op": "read_document",
+     "mutate": {
+      "files/0/name": ""
+     },
+     "expect": {
+      "code": "CAD_SCHEMA"
+     }
+    },
+    {
+     "op": "read_document",
+     "mutate": {
+      "files/0/name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     },
+     "expect": {
+      "code": "CAD_SCHEMA"
+     }
+    },
+    {
+     "op": "read_document",
+     "mutate": {
+      "files/0/name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     },
+     "expect": {
+      "ok": true
+     }
+    }
+   ],
+   "expect_text": "A file entry's name of 0 or 256 code points is CAD_SCHEMA; 255 reads.",
+   "needs": [
+    "step",
+    "refusal"
+   ],
+   "contract_question": [
+    "Q2"
+   ]
+  },
+  {
+   "id": "F11",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "An edge entry naming one face twice is refused",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "fillet",
+      "id": "fillet4",
+      "body": "body3",
+      "radius": 1,
+      "edges": [
+       {
+        "id": "e5",
+        "faces": [
+         "body3/extrude2/sketch1/side/right",
+         "body3/extrude2/sketch1/side/right"
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/commands/2/edges/0/faces",
+      "unchanged": true
+     }
+    },
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "fillet",
+      "id": "fillet4",
+      "body": "body3",
+      "radius": 2,
+      "edges": [
+       {
+        "id": "e5",
+        "faces": [
+         "body3/extrude2/sketch1/side/top",
+         "body3/extrude2/sketch1/side/right"
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "geometry": "plate_fillet_one",
+      "entry_kept_as_written": true
+     }
+    }
+   ],
+   "expect_text": "The same reference twice: CAD_SCHEMA at the entry's faces. The two faces in the other order are accepted and kept as written (readers take either order), and give F1's body.",
+   "needs": [
+    "fillet",
+    "refusal"
+   ],
+   "contract_question": [
+    "Q9"
+   ]
+  },
+  {
+   "id": "F12",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "Rounding all twelve edges blends the corners with rolling balls",
+   "start": "plate_rounded",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "plate_rounded"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "plate_rounded",
+      "inscribed": true
+     }
+    }
+   ],
+   "expect_text": "All twelve edges of the 20 x 10 x 5 mm box rounded with r = 1 in one fillet: the core 18 x 8 x 3 grown by 1 mm, V = 876 + (91/3) pi mm3; caps 144, sides 54 and 24; each round a quarter cylinder over its edge less 2 r (9 pi, 4 pi, 3/2 pi); the eight corners are rolling-ball sphere octants, 4 pi mm2 together, with no source and so no reference.",
+   "needs": [
+    "fillet",
+    "curved",
+    "mesh"
+   ],
+   "contract_question": [
+    "Q13"
+   ]
+  },
+  {
+   "id": "F13",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Sizes out of range are refused",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "offset_faces",
+      "id": "offset4",
+      "body": "body3",
+      "distance": 0,
+      "faces": [
+       "body3/extrude2/sketch1/end"
+      ]
+     },
+     "expect": {
+      "code": "CAD_RANGE",
+      "unchanged": true
+     }
+    },
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "fillet",
+      "id": "fillet4",
+      "body": "body3",
+      "radius": 0.0005,
+      "edges": [
+       {
+        "id": "e5",
+        "faces": [
+         "body3/extrude2/sketch1/side/right",
+         "body3/extrude2/sketch1/side/top"
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "code": "CAD_RANGE",
+      "unchanged": true
+     }
+    },
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "chamfer",
+      "id": "chamfer4",
+      "body": "body3",
+      "distance": 1001,
+      "edges": [
+       {
+        "id": "e5",
+        "faces": [
+         "body3/extrude2/sketch1/side/right",
+         "body3/extrude2/sketch1/side/top"
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "code": "CAD_RANGE",
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "An offset of 0, a radius of 0.0005 mm and a distance of 1,001 mm (outside 1e-3 to 1e3 mm): CAD_RANGE.",
+   "needs": [
+    "fillet",
+    "chamfer",
+    "offset",
+    "refusal"
+   ]
+  },
+  {
+   "id": "E6",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "Offsetting a hole wall outward makes the hole smaller",
+   "start": "plate_hole_wall_offset",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "plate_hole_wall_offset"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "plate_hole_wall_offset",
+      "inscribed": true
+     }
+    }
+   ],
+   "expect_text": "The wall of the hole of radius 4 moved by +1 mm along its outward normal (into the hole): radius 3, V = 4,800 - 54 pi mm3, caps 800 - 9 pi, wall 36 pi, the wall keeping its reference.",
+   "needs": [
+    "offset",
+    "curved",
+    "mesh"
+   ],
+   "contract_question": [
+    "Q14"
+   ]
+  },
+  {
+   "id": "V3",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "Adding the same file twice keeps one entry",
+   "start": "box_step",
+   "steps": [
+    {
+     "op": "add_file",
+     "path": "tests/simcase/data/cad_step/box_mm.step",
+     "expect": {
+      "files": 1,
+      "reused": "file1"
+     }
+    }
+   ],
+   "expect_text": "Adding a file whose SHA-256 equals an existing entry's reuses that entry: still one file.",
+   "needs": [
+    "step"
+   ]
+  },
+  {
+   "id": "V4",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "A heat result of an imported model recomputes without the STEP file",
+   "start": "box_step_chamfer_four",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 320,
+     "faces": [
+      "body3/import2/face/154"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/import2/face/166"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "record_kind",
+       "value": "cad-steady-heat-v3"
+      },
+      {
+       "quantity": "record_document",
+       "version": 7,
+       "files_text_sha256": [
+        "517227dbea13930bd93144a9f554d29b44842b64a40ce78019a150c3dad356ee"
+       ]
+      },
+      {
+       "quantity": "recompute_from_record",
+       "same_values": true
+      }
+     ]
+    }
+   ],
+   "expect_text": "H1's run saves a cad-steady-heat-v3 record whose embedded version 7 document holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
+   "needs": [
+    "step",
+    "heat",
+    "save"
    ]
   }
  ]
