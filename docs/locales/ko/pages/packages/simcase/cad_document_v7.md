@@ -129,12 +129,13 @@ B-spline 곡선; SI 접두사가 붙은 미터 길이 단위와 변환 단위(�
 문맥의 단위를 씁니다; 배치(`AXIS2_PLACEMENT_3D`)와 조립 인스턴스. 좌표는 밀리미터가 되므로 바디는 문서
 단위와 상관없이 같은 값으로 측정됩니다. 지원하지 않는 것: 매개변수 공간 곡선으로만 주어진 모서리,
 커널이 인증하지 못하는 스플라인 오프셋, 대칭·배율 변환, 곡면 모델(`SHELL_BASED_SURFACE_MODEL`, 커널이
-열린 바디로 읽음: `open`), 입력으로서의 검증 속성(진단용으로만 나열).
+열린 바디로 읽음: `open`), 입력으로서의 검증 속성(커널이 읽은 솔리드와 맞춰 보고 불일치를 경고에 적음).
 
 **가져오기 추가.** Studio는 파일을 작업기의 `--step-list` 요청(10절)으로 보냅니다. 작업기는 파일 전체를
 읽고 읽는 순서대로 솔리드를 돌려줍니다. 솔리드마다 `item`, `occurrence`, 그 경로의 제품 `names`(표시용),
 `name`, `closed`, `faces`, 배치된 솔리드의 측정값(부피, 넓이, 면·모서리·꼭짓점의 정확한 축 정렬 외곽
-상자, mm), 있으면 파일의 검증 속성, 그리고 파일의 스키마·작성 시스템·읽기 경고입니다. 솔리드는 최대
+상자, mm), 이 버전에서 `null`인 `validation`(커널은 파일의 검증 속성을 읽은 솔리드와 맞춰 보고 다르게
+재이는 부품을 경고에 적지만 적힌 값은 주지 않음), 그리고 파일의 스키마·작성 시스템·읽기 경고입니다. 솔리드는 최대
 10 000개까지 나열하며, 더 많은 파일은 `CAD_IMPORT` `read`로 거부하고 `params.message`에 개수를 적습니다.
 사용자가 닫힌 솔리드를 하나 이상 고르면 각각이 `import` 명령 하나가 되어, 목록 순서대로 파일과 함께 기록
 항목 하나에 들어갑니다. 열린 CAD 모델이 없으면 가져오기는 파일 이름(확장자 뺌)을 이름으로 한 밀리미터
@@ -282,8 +283,8 @@ AP242, 밀리미터, 바디마다 바디 ID 이름의 `MANIFOLD_SOLID_BREP`을 �
 참조를 이름으로(없으면 이름 없음), 시간 표시와 검증 속성 없음 — 그래서 같은 모델은 같은 바이트로
 내보내집니다. 기본 파일 이름은 모델 이름에 `.step`입니다. 내보내기는 문서를 바꾸지 않고 기록 항목도
 아닙니다. 풀리지 않은 조건이 있는 모델도 재생되면 내보냅니다(조건은 쓰지 않음). 재생되지 않는 모델은
-재생의 거부 그대로 거부하고, 커널이 쓸 수 없는 바디는 `CAD_EXPORT` `kernel`과 `params.body`로
-거부합니다. 내보낸 파일을 다시 읽으면 인수 허용오차 안에서 측정값이 같은 바디가 되며, 그 면 참조는
+재생의 거부 그대로 거부하고, 커널이 쓸 수 없는 바디는 `CAD_EXPORT` `kernel`과 `params.body`로, 바디가
+없는 모델은 `CAD_EXPORT` `empty`로 거부합니다. 내보낸 파일을 다시 읽으면 인수 허용오차 안에서 측정값이 같은 바디가 되며, 그 면 참조는
 새것(`face/<n>`)입니다.
 
 ## 10. 작업기 프로토콜 6과 Studio 경로
@@ -325,7 +326,7 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
 | `CAD_FILLET` | 커널이 거부한 필렛. `params.reason` `too_large`, `kernel`, `empty`, `disconnected` |
 | `CAD_CHAMFER` | 커널이 거부한 모따기. `params.reason` `kernel`, `empty`, `disconnected` |
 | `CAD_FACE_EDIT` | 커널이 거부한 `offset_faces`나 `delete_faces`. `params.reason` `kernel`, `empty`, `disconnected` |
-| `CAD_EXPORT` | STEP 쓰기가 거부한 바디. `params.body` |
+| `CAD_EXPORT` | STEP 쓰기가 거부한 바디(`params.reason` `kernel`, `params.body`) 또는 바디가 없는 모델(`empty`) |
 
 `CAD_WORKER`에 `params.reason` `timeout`이 생깁니다(10절). 정확히 같은 평면이 아닌 평면 면에는
 `CAD_MESH_UNSUPPORTED` `surface`를 더 이상 주지 않습니다(8절). 코드를 더하는 변경은 두 언어의 이 표에 그
@@ -354,7 +355,7 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
 | A — 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-model3d-history.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py`의 `check_document`, `workspace-cad-heat-record.mjs` | 버전 7 읽기·검증·저장; 버전 6에서 올리기; 인코딩·해시·크기 검사가 있는 파일(JavaScript와 Rust의 동기 SHA-256, 새 의존성 없음); 새 명령과 모서리 항목, 그 스키마 거부와 `edgeEntry`; 참조의 바디 이름 바꾸기; 파일과 가져오기를 한 항목으로 추가, 파일 재사용과 지우기; 가리키는 면을 통한 `CAD_FEATURE_IN_USE`; 실행 취소 기록에서 텍스트 사본 하나; 버전 7 문서의 `-v3` 기록 |
 | B — 작업기 | 새 `tools/studio_cad/step.rs`, 새 `tools/studio_cad/blend.rs`(모서리 찾기와 피처 단계; 필렛·모따기·오프셋·삭제는 커널 자체의 것), `replay.rs` 명령 반복과 `features.rs`, `faces.rs`, `sample.rs`, `plc.rs`의 새 단계 | 프로토콜 6: `--step-list`, `--step-export`, 선택·배치·치유·유효성·복구·가져오기 캐시가 있는 가져오기 단계; 면 묶음; 면 쌍과 사슬로 모서리 찾기; 정확한 면 이력을 가진 필렛·모따기·오프셋·삭제 단계; `bspline` 곡면 종류; 면별 삼각형 수를 알리는 8절 격자 표본(4단계 열린 항목, 곧 곡면 벽을 크기보다 몇 배 잘게 표본해 독립 메셔보다 사면체가 많던 원인도 여기서); 4·6·7절 거부 |
 | C — 메시, 풀이, 서버 | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`(프로토콜 검사, 새 작업기 요청과 그 크기·시간 한도), `model3d_api.py`, 새 경로 둘 | 가져오고 편집한 바디의 메시·열해석; Python의 프로토콜 6; 10절 한도와 캐시 디렉터리를 가진 경로; `cad_heat.py`의 버전 7 문서 `-v3` 기록; 표시 메시의 `edge_faces` 쌍과 `edge_first`; B의 격자를 등록된 사면체 기준으로 확인 |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-import.mjs`와 `workspace-cad-edges.mjs` | 3절의 엄격한 디코딩을 거친 파일 메뉴의 STEP 가져오기·내보내기; 가져오기 전 측정값·검증 속성·경고가 보이는 솔리드 목록과 재생 뒤 복구가 한 일; 3D 보기에서 모서리 고르기(모서리는 두 면을 보여 줌); 피처 트리의 필렛·모따기·오프셋·삭제 편집; 7절의 끌기; 세션 파일과 복구에서 텍스트 사본 하나; 새 거부의 영어·한국어 문구 |
+| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-import.mjs`와 `workspace-cad-edges.mjs` | 3절의 엄격한 디코딩을 거친 파일 메뉴의 STEP 가져오기·내보내기; 가져오기 전 측정값과 경고(검증 속성 불일치 포함)가 보이는 솔리드 목록과 재생 뒤 복구가 한 일; 3D 보기에서 모서리 고르기(모서리는 두 면을 보여 줌); 피처 트리의 필렛·모따기·오프셋·삭제 편집; 7절의 끌기; 세션 파일과 복구에서 텍스트 사본 하나; 새 거부의 영어·한국어 문구 |
 
 `workspace-cad-changes.mjs`, `workspace-cad-selection.mjs`, `workspace-cad-physics.mjs`는 버전 6 동작을
 유지합니다. 이 중 하나를 바꿔야 하는 갈래는 이 문서를 통해 조율합니다. 조건 이전은 한 경로
@@ -377,6 +378,6 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   빈 목록 대신 오류로 거부하며, 작업기는 그 오류를 `CAD_IMPORT` `empty`로 답합니다. 커널은 파일이 적은
   검증 속성을 읽은 바디와 맞춰 보고 다르게 재이는 부품을 `warnings`에 적지만 적힌 값 자체는 주지 않으므로,
   이 빌드에서 솔리드마다 `validation`은 `null`입니다. `--step-export`는 모델 응답이 나열하는 순서로 바디를
-  쓰며, 바디가 없는 모델은 `CAD_EXPORT`, `params.reason` `empty`로 거부합니다. 작업기는 입력을 최대
+  쓰며, 바디가 없는 모델은 `CAD_EXPORT`, `params.reason` `empty`로 거부합니다(9절). 작업기는 입력을 최대
   131 072 + 2 × 10 485 760바이트 읽습니다. 파일 텍스트를 뺀 문서의 131 072바이트 한도는 문서를 읽는 곳에서
   검사합니다. SHA-256은 고정된 커널이 이미 빌드하는 `sha2` 크레이트(0.10.9)를 씁니다.
