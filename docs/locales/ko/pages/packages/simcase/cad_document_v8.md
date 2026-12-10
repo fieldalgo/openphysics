@@ -395,3 +395,42 @@ A와 C 갈래는 함께 착지합니다. 읽는 쪽이 버전 8로 옮겨 갈 �
    출처에서 3절의 방향을 줍니다. 가져온 면은 커널의 축을 줍니다. 병합 면은 참조가 없어 가리킬 수
    없고(`CAD_REF_UNRESOLVED`), 면 묶음은 모든 면이 같은 방향을 줄 때만 방향을 주며 아니면
    `CAD_PLANE_FACE`입니다.
+
+## 12. 구현 노트
+
+위 규칙을 구현이 어떻게 읽는지 적은 노트입니다. 구현하는 갈래가 더합니다.
+
+- **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+  같은 검사와 같은 올림을 적용하고, 문서 오류마다 같은 코드, 포인터, `params`를 줍니다
+  (`tests/simcase/studio_cad_schema.cjs`). 버전 7 파일은 먼저 버전 7 문법으로 검사하고(`shell`, `pattern`,
+  `draft` 명령은 그 `op`에서 `CAD_SCHEMA`), 그다음 버전만 8이 됩니다. 모르는 키가 둘인 객체는 둘 가운데
+  어느 키에서든 거부될 수 있습니다. Studio는 쓴 순서의 첫 키를, 작업기는 정렬 순서의 첫 키를 가리킵니다.
+- **검사 순서.** 패턴의 `kind`를 키보다 먼저 검사하므로(`/kind`에서 `CAD_SCHEMA`) 다른 종류의 키는 모르는
+  키로 거부됩니다. 명령 안의 형식은 키 순서대로입니다. 셸은 `thickness` 다음 `open`, 구배는 `angle`,
+  `flip`, `faces`, 패턴은 `features` 다음 방향이나 축(키, `axis`, `flip`), `spacing`이나 `angle`,
+  `count`입니다. 참조는 ID 다음에 명령마다 검사합니다. 바디(만들어졌고 소비되지 않음), 셸의 열린 면이나
+  구배의 면(각각의 피처 부분이 이 명령 앞), 구배의 중립면과 각도 또는 셸의 두께 순입니다. 패턴은 각
+  피처를 차례로(패턴 앞에 있는 명령: `/features/<k>`에서 `CAD_ID_UNKNOWN`이나 `CAD_FEATURE_ORDER`, 그다음
+  `cause` `kind`, `new`, `body`인 `CAD_PATTERN` `feature`), 방향이나 축(있고 앞 피처의 면 위에 놓인
+  작업면, 또는 앞 피처의 면)과 간격이나 각도, 또는 대칭면, 그다음 `count`, 마지막으로 적용 수 누계
+  (`CAD_PATTERN` `limit`)를 검사합니다. `features`에는 어떤 명령 ID든 쓸 수 있고, `extrude`, `revolve`,
+  `hole`이 아니면 `cause` `kind`입니다.
+- **편집(A 갈래).** `workspace-cad-features.mjs`의 `addFeature`와 `editFeature`는 세 명령을 받아
+  `next_id`에서 ID(접두어 `shell`, `pattern`, `draft`)를 주고, 명령과 방향·축의 키를 3·4절 순서로 씁니다.
+  `CAD_FEATURE_PARAMETERS`는 `body`와 `kind`를 뺀 모든 필드이고, 다른 종류의 필드는 읽기가 거부합니다.
+  `featureDependents`는 피처를 반복하는 패턴과, 셸이 여는 면·구배가 기울이는 면·방향이 가리키는 면을
+  셉니다. 작업면 ID를 주면 그 작업면을 쓰는 스케치, 패턴, 구배를 돌려주고, `deleteWorkplane`은 그런
+  작업면을 `/workplanes/<i>`에서 `CAD_FEATURE_IN_USE`로 거부합니다. 단위를 바꾸면 `thickness`와
+  `spacing`이 바뀝니다.
+- **변경 기록(A 갈래).** `changeRecord`는 문서 규칙의 항목마다, 항목의 참조가 속한 피처의 사본과 안쪽
+  벽(5절)마다 같은 항목을 둡니다. 사본을 먼저, 그다음 같은 바디에서 그 피처나 패턴 뒤에 오는 셸의 안쪽
+  벽입니다. 문서만으로도, 줄인 `count`나 `features`에서 뺀 피처나 지운 패턴이 없앤 사본의 면, 지운 셸의
+  안쪽 벽, `open`에 더한 면과 그 안쪽 벽을 끝냅니다. 출처 규칙에서 사본과 안쪽 벽의 출처는 그것이
+  반복하는 피처의 것입니다.
+- **면 이름(A 갈래).** `cadFaceLabel(ref, word, doc)`는 참조의 둘째 부분이 가리키는 명령의 op를 읽습니다.
+  ID 접두어는 문서에 없는 명령에만 씁니다. 사본은 원본의 이름에 "사본 k"("copy k")를, 안쪽 벽은 바깥 면의
+  이름 앞에 "안쪽 벽"("Inner wall")을 붙입니다.
+- **작업기(A 갈래 몫).** B 갈래의 단계가 들어가기 전까지 재생은 읽기가 받은 셸, 패턴, 구배를 그 명령에서
+  `CAD_REPLAY`로 거부합니다. `cad_replay.DOCUMENT_VERSION`은 8입니다. 버전 1–5 열 실행의 메모리 올림
+  (`cad_heat.py`의 `upgrade_v6`)은 버전 6 문서를 한 단계씩 현재 버전으로 올리고, 버전 8 문서는 버전 6·7처럼
+  자기 물리를 담습니다.
