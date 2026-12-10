@@ -250,6 +250,12 @@ def _acoustic_pressure_3d():
                                             specific_acoustic_impedance={"x1": 411.6})
 
 
+def _pml_box():
+    from galerkin.acoustics3d import PMLBox
+    return PMLBox, dict(lower_corner_position=(0., 0., 0.), upper_corner_position=(1., .1, .1),
+                        pml_thickness={"x1": .25}, pml_absorption_rate={"x1": 9477.44})
+
+
 def _acoustic_modes_3d():
     from galerkin.acoustics3d import solve_acoustic_modes_3d
     from galerkin.mesh3d import box_mesh
@@ -674,6 +680,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.maxwell3d:scattering_matrix_3d": _maxwell_scattering_3d,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
                 "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
+                "galerkin.acoustics3d:PMLBox": _pml_box,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.section_resultant": _static_section_3d,
                 "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,
