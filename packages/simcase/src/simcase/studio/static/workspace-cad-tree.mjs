@@ -13,12 +13,15 @@ import {cadLabel,applyCadEdit} from './workspace-cad-history.mjs';
 import {transferThroughEdit} from './workspace-cad-changes.mjs';
 import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {repairLines} from './workspace-cad-import.mjs';
 
-export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side']);
+export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces']);
 /** Editable parameters of each feature (section 9 "edit a feature"). */
 export const FEATURE_PARAMETERS=Object.freeze({
  extrude:['depth','operation','flip','body'],revolve:['angle','axis','operation','flip','body'],
- hole:['diameter','depth','body'],boolean:['operation','tools','body']});
+ hole:['diameter','depth','body'],boolean:['operation','tools','body'],
+ // version 7 (cad_document_v7.md sections 4 and 7)
+ import:['item','occurrence'],fillet:['radius','edges'],chamfer:['distance','edges'],offset_faces:['distance','faces'],delete_faces:['faces']});
 const OPERATIONS={extrude:['new','join','cut','intersect'],revolve:['new','join','cut','intersect'],boolean:['union','cut','intersect']};
 
 /**
@@ -57,6 +60,11 @@ export function featureText(doc,c){
   case 'hole':return `${c.id} · ${c.body} · ⌀ ${c.diameter} ${u} · ${c.depth==='through'?'through':'depth '+c.depth+' '+u}`;
   case 'boolean':return `${c.id} · ${c.operation} ${c.body} with ${c.tools.join(', ')}`;
   case 'split_side':return `split ${c.line} into ${c.children.join(', ')}`;
+  case 'import':{const f=(doc.files??[]).find(x=>x.id===c.file);return `${c.id} · ${c.body} from ${f?.name??c.file} · #${c.item}${c.occurrence?.length?' ['+c.occurrence.join('.')+']':''}`;}
+  case 'fillet':return `${c.id} · round ${c.body} · r ${c.radius} ${u} · ${c.edges.length} ${c.edges.length===1?'edge':'edges'}`;
+  case 'chamfer':return `${c.id} · bevel ${c.body} · ${c.distance} ${u} · ${c.edges.length} ${c.edges.length===1?'edge':'edges'}`;
+  case 'offset_faces':return `${c.id} · ${c.body} · ${c.faces.length} ${c.faces.length===1?'face':'faces'} by ${c.distance} ${u}`;
+  case 'delete_faces':return `${c.id} · ${c.body} · delete ${c.faces.length} ${c.faces.length===1?'face':'faces'}`;
   default:return c.id??c.op;
  }
 }
@@ -74,6 +82,8 @@ export function treeOperations(features){
   editFeature:(doc,id,set)=>features.editFeature(doc,id,set),
   moveFeature:(doc,id,to)=>features.moveFeature(doc,id,to),
   deleteFeature:(doc,id)=>features.deleteFeature(doc,id),
+  // version 7 (section 7): a drag's offset of one face; absent before track A's stage 5a operations
+  ...(features.offsetFaceDrag?{offsetFaceDrag:(doc,face,distance)=>features.offsetFaceDrag(doc,face,distance)}:{}),
  });
 }
 
@@ -104,8 +114,8 @@ export async function runCadEdit({history,doc,reply,request,label=null,current=(
 /** History labels of the tree operations, in both languages. */
 export const treeLabels={
  addSketch:plane=>cadLabel(`New sketch on ${plane}`,`${plane}에 새 스케치`),
- addFeature:op=>cadLabel(`Add ${op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언'})[op]??op} 추가`),
- edit:(id,keys)=>cadLabel(`Edit ${id} ${keys.join(', ')}`,`${id} ${keys.map(k=>({depth:'깊이',angle:'각도',flip:'방향',operation:'연산',diameter:'지름',axis:'축',tools:'도구',body:'바디'})[k]??k).join(', ')} 변경`),
+ addFeature:op=>cadLabel(`Add ${({offset_faces:'face offset',delete_faces:'face delete'})[op]??op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언',fillet:'필렛',chamfer:'모따기',offset_faces:'면 오프셋',delete_faces:'면 삭제',import:'가져오기'})[op]??op} 추가`),
+ edit:(id,keys)=>cadLabel(`Edit ${id} ${keys.join(', ')}`,`${id} ${keys.map(k=>({depth:'깊이',angle:'각도',flip:'방향',operation:'연산',diameter:'지름',axis:'축',tools:'도구',body:'바디',radius:'반지름',distance:'거리',edges:'모서리',faces:'면',item:'솔리드',occurrence:'배치'})[k]??k).join(', ')} 변경`),
  move:(id,up)=>cadLabel(`Move ${id} ${up?'up':'down'}`,`${id} ${up?'위로':'아래로'} 이동`),
  remove:id=>cadLabel(`Delete ${id}`,`${id} 삭제`),
 };
@@ -132,6 +142,12 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
   const title=document.createElement('span');title.translate=false;
   title.textContent=row.kind==='sketch'?`${row.command.id} · ${planeText(doc,row.command.plane)}`:featureText(doc,row.command);
   item.append(title);
+  if(row.kind==='import'){
+   // what repair did, from the model reply (worker protocol 6), once the import replays
+   const lines=repairLines(reply?.bodies?.find(b=>b.id===row.command.body)?.import?.repaired);
+   if(lines.length){const ul=document.createElement('ul');ul.className='cad-import-repair';ul.setAttribute('aria-label',word('What repair did','복구가 한 일'));
+    for(const l of lines){const li=document.createElement('li');cadText(li,l);ul.append(li);}item.append(ul);}
+  }
   if(row.kind!=='sketch'&&row.kind!=='split_side'){
    const id=row.command.id,pos=featureRows.indexOf(row);
    const up=button(word('Up','위로'),word(`Move ${id} up`,`${id} 위로 이동`));
@@ -189,6 +205,21 @@ function parameterForm(doc,c,{word,run,ops}){
   inputs.angle=field(form,word('Angle (°)','각도 (°)'),numberInput(c.angle));
   const sketch=doc.commands.find(s=>s.op==='sketch'&&s.id===c.sketch);
   inputs.axis=field(form,word('Axis','축'),selectInput(['x','y',...(sketch?.lines??[]).filter(l=>l.construction).map(l=>l.id)],c.axis));
+ }
+ if(c.op==='fillet')inputs.radius=field(form,word(`Radius (${u})`,`반지름 (${u})`),numberInput(c.radius));
+ if(c.op==='chamfer'||c.op==='offset_faces')inputs.distance=field(form,word(`Distance (${u})`,`거리 (${u})`),numberInput(c.distance));
+ // version 7: an edge or a face is dropped from the list as one edit (adding is done in the 3D view)
+ for(const key of ['edges','faces'])if(Array.isArray(c[key])){
+  const list=document.createElement('ul');list.className='cad-feature-items';list.dataset.key=key;
+  c[key].forEach((entry,i)=>{
+   const text=key==='edges'?`${entry.id??''} ${entry.faces.join(' ∩ ')}`.trim():entry;
+   const li=document.createElement('li'),span=document.createElement('span');span.translate=false;span.textContent=text;
+   const drop=button(word('Drop','빼기'),word(`Drop ${key==='edges'?'edge':'face'} ${i+1} of ${c.id}`,`${c.id}의 ${key==='edges'?'모서리':'면'} ${i+1} 빼기`));
+   drop.disabled=c[key].length===1;
+   drop.onclick=()=>run(()=>ops.editFeature(doc,c.id,{[key]:c[key].filter((_,j)=>j!==i)}),treeLabels.edit(c.id,[key]));
+   li.append(span,' ',drop);list.append(li);
+  });
+  form.append(list);
  }
  if(OPERATIONS[c.op])inputs.operation=field(form,word('Operation','연산'),selectInput(OPERATIONS[c.op],c.operation));
  if('flip' in c){const box=document.createElement('input');box.type='checkbox';box.checked=!!c.flip;inputs.flip=field(form,word('Flip','반대 방향'),box);}
