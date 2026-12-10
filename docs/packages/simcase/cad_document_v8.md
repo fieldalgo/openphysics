@@ -329,7 +329,11 @@ own version's rules. A run of a version 1–5 document embeds its upgrade to ver
 **Compatibility.**
 
 - **Reading.** Readers accept versions 1–8. A version 7 file is checked against the version 7 grammar
-  first, then upgraded: `version` becomes 8. Nothing else changes.
+  first (a `shell`, `pattern` or `draft` command in it is `CAD_SCHEMA`), then upgraded: `version`
+  becomes 8. Nothing else changes. Versions 1–6 are upgraded to version 7 first, as in version 7
+  section 11.
+- **Limits.** The limits of version 7 are unchanged: 131 072 bytes for the document without its file
+  texts (`CAD_SIZE`) and 10 MiB of files (`CAD_IMPORT` `size`).
 - **Saving** writes version 8. An upgraded file replays with the same measures, references, conditions
   and mesh key as the original, except that faces on cones are now sampled on the lattice, so a model
   with such a face gets a new mesh key.
