@@ -193,7 +193,7 @@ export function createCadPanel({ops=null,physics=null}={}){
    else if(!viewer){
     viewer=new View3D(document.createElement('canvas'),controls);
     stopPull=bindProjectedPull(viewer,()=>pullContext&&!pullContext.drafts.size?pullContext:null,(c,picked,event,v)=>c.document.version>=5?cadPull5(c,picked,event,v):cadPull(c,picked),
-     text=>{if(pullNote)pullNote.textContent=text;},next=>pullContext?.apply(next),word('Face edit cancelled.','면 편집을 취소했습니다.'));
+     text=>{if(pullNote)pullNote.textContent=text;},(next,label)=>pullContext?.apply(next,label??null),word('Face edit cancelled.','면 편집을 취소했습니다.'));
    }
    const target=surface?meshViewer:viewer,canvas=target.canvas;
    canvas.id='cad-canvas';canvas.tabIndex=0;canvas.dataset.surface=surface?'mesh':'cad';
@@ -216,7 +216,10 @@ export function createCadPanel({ops=null,physics=null}={}){
     if(pullEnabled){
      if(!isChecking())pullContext={document:doc,reply,word,apply,drafts,ops};
      pullNote=document.createElement('p');pullNote.id='cad-pull-note';pullNote.setAttribute('role','status');
-     pullNote.textContent=word('Drag an end cap or a rectangle side in 0.1 mm steps. Esc cancels.','끝면이나 직사각형 옆면을 끌어 0.1 mm 단위로 조절합니다. Esc로 취소합니다.');host.insertBefore(pullNote,canvas);
+     pullNote.textContent=doc.version>=7
+      ?word('Drag an end cap or a rectangle side to change its dimension, or an imported face, a round, a bevel or an offset face to offset it (Alt: any face), in 0.1 mm steps. Esc cancels.',
+       '끝면이나 직사각형 옆면을 끌면 치수가, 가져온 면·필렛·모따기·오프셋한 면을 끌면 오프셋이 0.1 mm 단위로 바뀝니다(Alt: 아무 면). Esc로 취소합니다.')
+      :word('Drag an end cap or a rectangle side in 0.1 mm steps. Esc cancels.','끝면이나 직사각형 옆면을 끌어 0.1 mm 단위로 조절합니다. Esc로 취소합니다.');host.insertBefore(pullNote,canvas);
     }
    }
    if(reply.bodies?.length){
