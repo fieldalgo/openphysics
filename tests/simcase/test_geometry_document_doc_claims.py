@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 import simcase
-from simcase import Document, DocumentError
+from simcase import Document, DocumentError, resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = {name: [ROOT / "docs" / "packages" / "simcase" / name,
@@ -57,7 +57,7 @@ def test_a_study_sweep_names_a_physics_value_and_the_cited_lines_are_its_refusal
     for page in PAGES["geometry_document.md"]:
         cited = re.findall(r"packages/simcase/src/simcase/resolve\.py:(\d+)-(\d+)`\)", page.read_text(encoding="utf-8"))
         assert len(cited) >= 1
-        source = (ROOT / "packages" / "simcase" / "src" / "simcase" / "resolve.py").read_text(encoding="utf-8")
+        source = Path(resolve.__file__).read_text(encoding="utf-8")    # the cited file, checkout or installed
         lines = source.splitlines()
         hit = [c for c in cited if "only a physics value can be swept" in "\n".join(lines[int(c[0]) - 1:int(c[1])])]
         assert hit, cited
@@ -78,7 +78,7 @@ def test_the_reading_and_scaling_citations_point_at_physmat():
     """The 1 pm grid section cited packages/simcase/src/simcase/units.py, retired in 4a30c1076."""
     from fractions import Fraction
     from physmat import units
-    source = (ROOT / "packages" / "physmat" / "src" / "physmat" / "units.py").read_text(encoding="utf-8").splitlines()
+    source = Path(units.__file__).read_text(encoding="utf-8").splitlines()  # the cited file, checkout or installed
     assert "float.__repr__" in "\n".join(source[465:470])                 # lines 466-470: a float by its repr
     assert source[106].startswith("LENGTH_UNITS")                         # line 107
     for page in PAGES["geometry_document.md"]:
