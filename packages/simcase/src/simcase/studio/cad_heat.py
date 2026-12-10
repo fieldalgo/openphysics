@@ -21,8 +21,8 @@ HEAT_ADAPTER_VERSION = 3
 ABSENT = object()
 
 #: document versions that carry their own materials, sources and conditions (cad_document_v6.md
-#: section 9; version 7 keeps them, cad_document_v7.md section 11)
-OWN_PHYSICS = (6, 7)
+#: section 9; versions 7 and 8 keep them, cad_document_v7.md section 11, cad_document_v8.md section 9)
+OWN_PHYSICS = (6, 7, 8)
 
 
 def _refused(code, message, **params):
@@ -70,7 +70,8 @@ def upgrade_to_v6(doc):
     ``upgrade_v6`` brings it to the current version. Versions 1–4 go through the worker's upgrade
     (track A's document reader, ``cad_replay.upgrade``), which gives the same bytes as Studio's and
     returns the current version; without it such a run is refused. A run record embeds this
-    document, so a version 1–5 run saves the current version (cad_document_v7.md section 11)."""
+    document, so a version 1–5 run saves the current version (cad_document_v7.md section 11,
+    cad_document_v8.md section 9)."""
     if doc.get("version") == 5:
         out = {k: copy.deepcopy(v) for k, v in doc.items()}
         out.update(version=6, materials=[], bodies=[], interfaces=[])
@@ -85,16 +86,20 @@ def upgrade_to_v6(doc):
 
 
 def upgrade_v6(doc6):
-    """A version 6 document as the current version: for version 7, `version` 7 and `"files": []`
-    inserted after `next_id`, nothing else changed (cad_document_v7.md section 11)."""
-    if cad_replay.DOCUMENT_VERSION == 6:
-        return doc6
-    assert cad_replay.DOCUMENT_VERSION == 7, cad_replay.DOCUMENT_VERSION
-    out = {}
-    for key, value in doc6.items():
-        out[key] = 7 if key == "version" else value
-        if key == "next_id":
-            out["files"] = []
+    """A version 6 document as the current version, step by step: from version 7, `version` 7 and
+    `"files": []` inserted after `next_id` (cad_document_v7.md section 11); from version 8, `version`
+    8 (cad_document_v8.md section 9). Nothing else changes."""
+    current = cad_replay.DOCUMENT_VERSION
+    assert 6 <= current <= 8, current
+    out = doc6
+    if current >= 7:
+        out = {}
+        for key, value in doc6.items():
+            out[key] = 7 if key == "version" else value
+            if key == "next_id":
+                out["files"] = []
+    if current >= 8:
+        out = {**out, "version": 8}
     return out
 
 
@@ -366,8 +371,8 @@ def _surface(surface, solid, key):
 
 
 def _request_refusal(doc, conductivity, heat_source_density):
-    """Section 9: a version 6 or 7 document is the only source of materials and sources
-    (cad_document_v7.md section 11); a version 1–5 run takes a positive conductivity and a nonnegative
+    """Section 9: a version 6, 7 or 8 document is the only source of materials and sources
+    (cad_document_v7.md section 11, cad_document_v8.md section 9); a version 1–5 run takes a positive conductivity and a nonnegative
     source from the request."""
     if isinstance(doc, dict) and doc.get("version") in OWN_PHYSICS:
         for name, value in (("conductivity", conductivity), ("heat_source_density", heat_source_density)):
