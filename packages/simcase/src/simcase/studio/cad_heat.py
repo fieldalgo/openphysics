@@ -63,22 +63,39 @@ def _number(value, low=None, high=None, low_open=False):
 # ---- version 1-5 runs (section 9): the request's conductivity and source, upgraded in memory -------
 
 def upgrade_to_v6(doc):
-    """A version 1–5 document as version 6 (section 11), or a refusal: (document, refusal).
+    """A version 1–5 document as the current version (version 6 section 11, version 7 section 11),
+    or a refusal: (document, refusal).
 
-    Version 5 takes `version` 6 and empty `materials`, `bodies` and `interfaces`, here. Versions 1–4
-    go through the worker's upgrade (track A's document reader, ``cad_replay.upgrade``), which gives
-    the same bytes as Studio's; without it such a run is refused."""
+    Version 5 takes `version` 6 and empty `materials`, `bodies` and `interfaces` here, then
+    ``upgrade_v6`` brings it to the current version. Versions 1–4 go through the worker's upgrade
+    (track A's document reader, ``cad_replay.upgrade``), which gives the same bytes as Studio's and
+    returns the current version; without it such a run is refused. A run record embeds this
+    document, so a version 1–5 run saves the current version (cad_document_v7.md section 11)."""
     if doc.get("version") == 5:
         out = {k: copy.deepcopy(v) for k, v in doc.items()}
         out.update(version=6, materials=[], bodies=[], interfaces=[])
         order = ["format", "version", "name", "unit", "next_id", "workplanes", "commands", "materials", "bodies",
                  "interfaces", "conditions"]
-        return {k: out[k] for k in order if k in out}, None
+        return upgrade_v6({k: out[k] for k in order if k in out}), None
     upgrade = getattr(cad_replay, "upgrade", None)
     if upgrade is None:
         return None, _refused("CAD_WORKER", "This Studio server cannot upgrade a CAD document of this version yet.")
     reply = upgrade(doc)
     return (reply["document"], None) if reply.get("ok") else (None, reply)
+
+
+def upgrade_v6(doc6):
+    """A version 6 document as the current version: for version 7, `version` 7 and `"files": []`
+    inserted after `next_id`, nothing else changed (cad_document_v7.md section 11)."""
+    if cad_replay.DOCUMENT_VERSION == 6:
+        return doc6
+    assert cad_replay.DOCUMENT_VERSION == 7, cad_replay.DOCUMENT_VERSION
+    out = {}
+    for key, value in doc6.items():
+        out[key] = 7 if key == "version" else value
+        if key == "next_id":
+            out["files"] = []
+    return out
 
 
 def assign_run_material(doc6, bodies, conductivity, source):

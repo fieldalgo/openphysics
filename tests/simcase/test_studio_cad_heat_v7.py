@@ -59,3 +59,21 @@ def test_the_document_is_meshed_as_written(monkeypatch, version):
 def test_a_version_5_run_still_takes_its_conductivity():
     assert cad_heat._request_refusal({"version": 5}, cad_heat.ABSENT, cad_heat.ABSENT)["code"] == "CAD_HEAT_K"
     assert cad_heat._request_refusal({"version": 5}, 10, cad_heat.ABSENT) is None
+
+
+@pytest.mark.parametrize("current", [6, 7])
+def test_a_version_5_run_document_is_upgraded_to_the_current_version(monkeypatch, current):
+    """cad_document_v7.md section 11: a run of a version 1-5 document embeds the current version; the
+    version 7 upgrade only sets `version` and inserts `"files": []` after `next_id`."""
+    from simcase.studio import cad_replay
+    monkeypatch.setattr(cad_replay, "DOCUMENT_VERSION", current)
+    v5 = {"format": "openphysics-cad", "version": 5, "name": "m", "unit": "mm", "next_id": 3,
+          "workplanes": [], "commands": [{"op": "sketch", "id": "sketch1"}], "conditions": []}
+    out, refusal = cad_heat.upgrade_to_v6(v5)
+    assert refusal is None
+    keys = ["format", "version", "name", "unit", "next_id", *(["files"] if current == 7 else []),
+            "workplanes", "commands", "materials", "bodies", "interfaces", "conditions"]
+    assert list(out) == keys
+    assert out["version"] == current and out.get("files", []) == []
+    assert out["commands"] == v5["commands"] and out["commands"] is not v5["commands"]
+    assert v5["version"] == 5 and "materials" not in v5                       # the request's document is unchanged
