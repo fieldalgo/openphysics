@@ -137,3 +137,14 @@ def test_every_worker_request_gets_the_import_cache(monkeypatch, tmp_path, call)
     call(document())
     assert seen["cache"] == str(tmp_path / "c")
     assert not any(a.startswith("--cache") for a in seen["args"])
+
+
+def test_the_refusals_built_from_limits_have_korean_words():
+    """studio_model3d_korean.cjs reads the plain refusal strings; these three are built from the
+    limits at run time, so their Korean keys must carry the same numbers."""
+    from pathlib import Path
+    words = (Path(cad_replay.__file__).parent / "static" / "workspace-cad-ko.mjs").read_text(encoding="utf-8")
+    for english in (f"A STEP file is at most {cad_replay.FILE_BYTES} bytes.",
+                    f"A CAD request body is at most {cad_replay.REQUEST_BYTES} bytes.",
+                    "A version 7 document carries its own materials and heat sources."):
+        assert f"'{english}':" in words, english
