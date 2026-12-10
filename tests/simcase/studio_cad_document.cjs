@@ -93,7 +93,7 @@ test('fixed temperatures resolve from extrusion history after reordering and rev
   const job=spawnSync(process.env.OPENPHYSICS_CAD_WORKER,[],{encoding:'utf8',input:JSON.stringify(d)});
   assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
  }
- assert.equal(doc.version,7);
+ assert.equal(doc.version,8);
  assert.deepEqual(readModel3dSession(JSON.parse(writeModel3dSession(doc))).document,doc);
  const edited=editCad(doc,[['width',25]],8);
  edited.commands[0].lines.reverse();
