@@ -417,8 +417,9 @@ implementing tracks.
   readers do.
 - **STEP routes and the import cache (track C).** `step-list` takes exactly `{"name", "text"}` (`name`
   1–255 code points; it does not reach the worker) and refuses, before a worker starts, a text with a
-  control character other than CR, LF and TAB or with an unpaired surrogate (`CAD_IMPORT` `encoding`)
-  and a text over 10 MiB (`CAD_IMPORT` `size`), as Studio's page already does. Its time limit is
+  C0 control character (U+0000–U+001F) other than TAB, LF and CR, or with an unpaired surrogate
+  (`CAD_IMPORT` `encoding`; DEL and the C1 characters are allowed), and a text over 10 MiB
+  (`CAD_IMPORT` `size`), as Studio's page already does. Its time limit is
   20 s + 3 s per MiB of the text. `step-export` checks that the worker's `sha256` and `bytes` describe
   its `text`. The import cache is `OPENPHYSICS_CAD_CACHE` when set (empty: no cache), else
   `$XDG_CACHE_HOME/openphysics/cad-import` or `~/.cache/openphysics/cad-import`; the server makes it

@@ -106,7 +106,7 @@ def test_a_name_of_255_code_points_is_accepted(worker):
     assert TestClient(app).post(LIST, json={"name": "가" * 255, "text": TEXT}).json()["ok"] is True
 
 
-@pytest.mark.parametrize("text", [TEXT + "\x00", TEXT + "\x1b", TEXT + "\x7f", TEXT + "\x0c"])
+@pytest.mark.parametrize("text", [TEXT + "\x00", TEXT + "\x1b", TEXT + "\x1f", TEXT + "\x0c", TEXT + "\x0b"])
 def test_a_control_character_is_an_encoding_refusal(worker, text):
     worker.answer(ok(**LISTED))
     reply = TestClient(app).post(LIST, json={"name": "a.step", "text": text}).json()
@@ -114,9 +114,11 @@ def test_a_control_character_is_an_encoding_refusal(worker, text):
     assert not worker.ran()
 
 
-def test_a_tab_is_not_a_control_refusal(worker):
+@pytest.mark.parametrize("allowed", ["\t", "\x7f", "\x80", "\x9f"])
+def test_tab_del_and_c1_are_not_control_refusals(worker, allowed):
+    """Section 3 refuses the C0 controls only (U+0000 to U+001F except TAB, LF and CR)."""
     worker.answer(ok(**LISTED))
-    assert TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT + "\t"}).json()["ok"] is True
+    assert TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT + allowed}).json()["ok"] is True
 
 
 def test_a_file_over_10_mib_is_a_size_refusal(worker):
