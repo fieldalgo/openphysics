@@ -12,6 +12,11 @@
 // run is transient; otherwise as version 1, byte for byte. Version 1 holds steady documents and
 // records only. Studio before T1 refuses version 2 in its own words (newer than it reads).
 // S1: a mechanics.thermoelastic3d document and mechanics-thermoelastic3d-run-v1 records are version 2 too.
+// version 3 (CAD stage 5a, cad_document_v7.md section 3): a CAD session whose document or runs hold
+// STEP file texts writes each text once, in "texts" ({sha256: text}, in the order the texts first
+// appear: the document, then the runs), and the document and each run hold their file entries
+// without "text"; reading restores every document and record exactly. A session without file texts
+// is written as before, byte for byte. Studio before stage 5a refuses version 3 (newer than it reads).
 // parseSession (workspace-notebook.mjs) sends a file with application "model3d" here before its own
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
@@ -22,9 +27,9 @@ import {readCadDocument,validateCadDocument,CadDocumentError} from './workspace-
 
 export const MODEL3D_APPLICATION='model3d';
 /** The newest model3d session version this Studio reads and writes. */
-export const MODEL3D_SESSION_VERSION=2;
+export const MODEL3D_SESSION_VERSION=3;
 const MAX_BYTES=16*1024*1024;
-const KEYS=Object.freeze(['format','version','application','document','view','runs']);
+const KEYS=Object.freeze(['format','version','application','document','view','runs','texts']);
 export const RUN_RECORD='thermal-steady3d-run-v1';
 export const TRANSIENT_RECORD='thermal-transient3d-run-v1';
 export const TRANSIENT_KIND='thermal.transient3d';
@@ -88,18 +93,56 @@ export const sessionVersion=(document,runs=[])=>
  (rowOfKind(documentKind(document))?.version??1)>1||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
 const recordWords=version=>orList(KIND_TABLE.filter(k=>k.version<=version).map(k=>k.record));
 
+// ---- one copy of each STEP file text (version 3) ----------------------------------------------------
+const hasTexts=doc=>isObject(doc)&&Array.isArray(doc.files)&&doc.files.some(f=>isObject(f)&&typeof f.text==='string');
+/** A CAD document with its file entries' texts moved into `table` (Map sha256 -> text, first
+ * appearance first); the document itself is not changed. Two texts under one sha256 are refused. */
+function lendTexts(doc,table){
+ if(!hasTexts(doc))return doc;
+ return {...doc,files:doc.files.map(f=>{
+  if(!isObject(f)||typeof f.text!=='string')return f;
+  const held=table.get(f.sha256);
+  if(held!==undefined&&held!==f.text)fail(`Two file texts of the 3D model have the same SHA-256 ${f.sha256}.`);
+  table.set(f.sha256,f.text);
+  const {text,...entry}=f;return entry;
+ })};
+}
+const lendRecord=(r,table)=>isObject(r)&&hasTexts(r.document)?{...r,document:lendTexts(r.document,table)}:r;
+/**
+ * The parts a session writes for a document and its runs: {document, runs, texts} with every file
+ * text held once in `texts` ({sha256: text}, or null when there is none). Recovery and Save measure
+ * their sizes on these parts, so a text counts once.
+ */
+export function sessionParts(document,runs=[]){
+ const table=new Map(),d=lendTexts(document,table),rs=runs.map(r=>lendRecord(r,table));
+ return {document:d,runs:rs,texts:table.size?Object.fromEntries(table):null};
+}
+/** The texts table of a read session restored into a document: every entry without text gets its
+ * text from the table by sha256 (refused when the table has none). `used` collects the keys used. */
+function restoreTexts(doc,table,used){
+ if(!isObject(doc)||!Array.isArray(doc.files))return doc;
+ return {...doc,files:doc.files.map(f=>{
+  if(!isObject(f)||Object.hasOwn(f,'text'))return f;
+  if(!Object.hasOwn(table,f.sha256))fail(`The model3d session has no text for file ${f.id ?? ''} (SHA-256 ${f.sha256}).`);
+  used.add(f.sha256);
+  const {id,name,sha256,bytes,...rest}=f;return {id,name,sha256,bytes,text:table[f.sha256],...rest};
+ })};
+}
+
 /** The session text of a 3D model: its document, its view when given (not part of Undo), and its
- * kept runs when there are any. */
+ * kept runs when there are any; version 3 holds each STEP file text once. */
 export function writeModel3dSession(document,view=null,runs=[]){
  checkDocument(document);
  const cad=isCadDocument(document);
  if(cad&&runs.some(r=>!isCadHeatRecord(r)))fail('CAD sessions cannot contain incompatible solver runs.');
- const version=sessionVersion(document,runs);
- const out={format:'openphysics-studio-session',version,application:MODEL3D_APPLICATION,document};
+ const parts=cad?sessionParts(document,runs):{document,runs,texts:null};
+ const version=parts.texts?3:sessionVersion(document,runs);
+ const out={format:'openphysics-studio-session',version,application:MODEL3D_APPLICATION,document:parts.document};
  if(view!==null&&view!==undefined){if(!isObject(view))fail('The model3d session has an invalid view.');out.view=view;}
  if(runs.length>MAX_RUNS)fail(`The 3D model keeps at most ${MAX_RUNS} runs.`);
  runs.forEach((r,i)=>{if(!cad&&!isRecord(r,version))fail(`Run ${i+1} of the 3D model is not a ${recordWords(version)} record.`);});
- if(runs.length)out.runs=runs;
+ if(runs.length)out.runs=parts.runs;
+ if(parts.texts)out.texts=parts.texts;
  const text=sessionJson(out),bytes=byteLength(text);
  if(bytes>MAX_BYTES)fail(`The 3D model is ${sizeText(bytes)}, over the 16 MiB session limit.`);
  return text;
@@ -145,17 +188,36 @@ export function isRecord(r,version=1){
  return r.maps==='not kept'&&isObject(r.counts)&&(!transient||r.frames.length===0);
 }
 
+/** A version 3 session with its texts restored into the document and the runs (then read as a
+ * CAD session of version 1 or 2 is): the table must be an object of SHA-256 keys to texts whose
+ * SHA-256 they are, every key used, and only a CAD session holds it. */
+function readTexts(doc){
+ const table=doc.texts;
+ if(doc.version!==3||!isObject(table)||!Object.keys(table).length)fail('Only a version 3 model3d session holds file texts, and it holds at least one.');
+ if(!isCadDocument(doc.document))fail('Only a CAD model3d session holds file texts.');
+ for(const [key,text] of Object.entries(table))
+  if(!HEX64.test(key)||typeof text!=='string'||sha256Hex(text)!==key)fail(`The model3d session holds a file text whose SHA-256 is not ${key}.`);
+ const used=new Set(),document=restoreTexts(doc.document,table,used);
+ const runs=Array.isArray(doc.runs)?doc.runs.map(r=>isObject(r)&&isObject(r.document)?{...r,document:restoreTexts(r.document,table,used)}:r):doc.runs;
+ const unused=Object.keys(table).find(k=>!used.has(k));
+ if(unused)fail(`The model3d session holds a file text that no document uses (SHA-256 ${unused}).`);
+ const {texts,...rest}=doc;
+ return {...rest,document,...(runs===undefined?{}:{runs})};
+}
+
 /** A parsed model3d session file checked: {application, version, document, view, runs}. */
 export function readModel3dSession(doc){
  if(Number.isInteger(doc.version)&&doc.version>MODEL3D_SESSION_VERSION)
   fail(`This model3d session is version ${doc.version}, newer than this Studio reads (version ${MODEL3D_SESSION_VERSION}). Open it in a newer Studio.`);
- if(doc.version!==1&&doc.version!==2)fail('Unsupported model3d session version.');
+ if(![1,2,3].includes(doc.version))fail('Unsupported model3d session version.');
  const unknown=Object.keys(doc).find(k=>!KEYS.includes(k));if(unknown!==undefined)fail(`Unknown key ${JSON.stringify(unknown)} in the model3d session.`);
+ if(doc.version===3||Object.hasOwn(doc,'texts'))doc=readTexts(doc);
  const document=checkDocument(doc.document,true);
  if(Object.hasOwn(doc,'view')&&!isObject(doc.view))fail('The model3d session has an invalid view.');
  const runs=doc.runs??[];
  const cad=isCadDocument(doc.document);
- if(cad&&Array.isArray(runs)&&doc.version!==(runs.length?2:1))fail('Expected version 2 for a CAD session with heat runs and version 1 without runs.');
+ if(cad&&Array.isArray(runs)&&doc.version!==3&&doc.version!==(runs.length?2:1))fail('Expected version 2 for a CAD session with heat runs and version 1 without runs.');
+ if(doc.version===3&&!cad)fail('Only a CAD model3d session is version 3.');
  if(!Array.isArray(runs))fail('The model3d session has runs that are not a list.');
  if(runs.length>MAX_RUNS)fail(`The model3d session holds ${runs.length} runs; at most ${MAX_RUNS} are kept.`);
  if(doc.version===1&&documentKind(doc.document)!==null&&documentKind(doc.document)!==STEADY_KIND)fail(`A version 1 model3d session holds no ${documentKind(doc.document)} document.`);
