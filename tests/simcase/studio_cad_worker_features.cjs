@@ -40,7 +40,7 @@ const refused=(reply,code,reason)=>{
 
 test('protocol 5 reply: bodies with measure, face table (surface kinds) and mesh; no top-level body fields',{skip},()=>{
  const reply=replay(plate());
- assert.equal(reply.ok,true,reply.refused);assert.equal(reply.protocol,6);
+ assert.equal(reply.ok,true,reply.refused);assert.equal(reply.protocol,7);
  for(const key of ['body','measure','face_table','mesh'])assert.ok(!(key in reply),key);
  assert.equal(reply.bodies.length,1);
  const [b]=reply.bodies;
