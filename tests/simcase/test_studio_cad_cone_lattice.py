@@ -18,6 +18,15 @@ Each profile, as (radius, height) pairs, is closed along the axis and revolved a
 Every mesh must be accepted, and its smallest V/h^3 must be at least 1e-6, the floor of case K2.
 With h_loc <= h, V/h^3 is the stricter ratio. The test needs OPENPHYSICS_CAD_WORKER and the compiled
 mesher; without them it is skipped, not passed.
+
+Narrow necks, from the margin check that followed B's review, at curve tolerance 0.01:
+- 5 -> 1.5 -> 5 over 6 mm at size 2 must hold the floor (1.3e-6 measured; version 6 sampling gives
+  8.1e-7);
+- 4 -> 1 -> 4 over 4 mm at size 1 must hold it too (2.0e-6; version 6: 1.8e-6).
+At size 2 the 4 -> 1 -> 4 neck is below the floor with the lattice and with version 6 sampling
+(2.6e-7 and 2.3e-7): it is the open item of cad_document_v8.md section 12, and it is held here as a
+strict expected failure. Should it start to pass, the test fails, so the open item gets closed
+rather than forgotten.
 """
 import os
 import shutil
@@ -35,8 +44,17 @@ HOURGLASSES = {
     "taller top": [(5, 0), (2, 3), (5, 7)],
     "narrower top": [(5, 0), (2, 3), (4, 6)],
 }
+NECKS = {
+    "neck 5-1.5-5": [(5, 0), (1.5, 3), (5, 6)],
+    "neck 4-1-4": [(4, 0), (1, 2), (4, 4)],
+}
+#: below the K2 floor with the lattice and with version 6 sampling alike (section 12, open item)
+OPEN = {("neck 4-1-4", 2.0, 0.01)}
 CASES = ([("symmetric", h, tol) for h in (2.0, 1.0, 0.5) for tol in (None, 0.01)]
-         + [(name, h, tol) for name in ("taller top", "narrower top") for h in (2.0, 1.0) for tol in (None, 0.01)])
+         + [(name, h, tol) for name in ("taller top", "narrower top") for h in (2.0, 1.0) for tol in (None, 0.01)]
+         + [("neck 5-1.5-5", 2.0, 0.01), ("neck 4-1-4", 1.0, 0.01)]
+         + [pytest.param(*case, marks=pytest.mark.xfail(strict=True, reason="below the K2 floor with v6 sampling too"))
+            for case in sorted(OPEN)])
 
 
 def revolved(profile):
@@ -84,7 +102,7 @@ def test_the_profiles_are_closed_and_fully_constrained():
 @pytest.mark.parametrize("name,h,tol", CASES)
 def test_hourglass_meshes_above_the_k2_floor(native, name, h, tol):
     cad_mesh._cache.clear()
-    reply = cad_mesh.generate(revolved(HOURGLASSES[name]), h, tol, jobs=Jobs())
+    reply = cad_mesh.generate(revolved({**HOURGLASSES, **NECKS}[name]), h, tol, jobs=Jobs())
     assert reply["ok"], reply
     mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
     p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
