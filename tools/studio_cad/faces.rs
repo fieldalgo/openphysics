@@ -152,6 +152,67 @@ pub fn combine(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str) -> 
     Ok(Solid { body, sources })
 }
 
+/// `target` with every tool cut away in one boolean (a hole's points, the regions of a `cut`
+/// extrusion): the tools are joined in one kernel call first, named through its history, so the
+/// result has the same faces and sources as cutting them one after another, with one validity
+/// check instead of one per tool. Each tool must meet the body and remove something of it, as
+/// each cut of [`combine`] must (`apart` otherwise).
+pub fn cut_all(target: &Solid, tools: &[Solid], code: &'static str) -> Result<Solid, Error> {
+    let failed = |e: String| refuse(code, "kernel", format!("The CAD kernel refused the operation: {e}"));
+    let apart = || refuse(code, "apart", "The tool does not meet the body.");
+    if tools.len() == 1 {
+        return combine(target, &tools[0], BoolOp::Cut, code);
+    }
+    for tool in tools {
+        if kernel::apart(&target.body, &tool.body).map_err(|e| failed(e.to_string()))? {
+            return Err(apart());
+        }
+    }
+    let bodies: Vec<&Body> = tools.iter().map(|t| &t.body).collect();
+    let joined = kernel::union_all(&bodies).map_err(|e| failed(e.to_string()))?;
+    let history = joined.history().ok_or_else(|| no_history("boolean"))?;
+    if history.operands != tools.len() || history.faces.len() != joined.face_count() {
+        return Err(no_history("boolean"));
+    }
+    // Each face of the joined tools: its sources, and the tools it comes from.
+    let mut sources = Vec::with_capacity(history.faces.len());
+    let mut from: Vec<Vec<usize>> = Vec::with_capacity(history.faces.len());
+    for face in &history.faces {
+        let mut named = BTreeSet::new();
+        let mut tools_of = Vec::new();
+        if face.change != Change::Generated {
+            for origin in &face.origins {
+                let FaceOrigin::Face { operand, face } = *origin else {
+                    return Err(no_history("boolean"));
+                };
+                let of = tools.get(operand).and_then(|s| s.sources.get(face)).ok_or_else(|| no_history("boolean"))?;
+                named.extend(of.iter().cloned());
+                tools_of.push(operand);
+            }
+        }
+        sources.push(named.into_iter().collect());
+        from.push(tools_of);
+    }
+    let joined = Solid { body: joined, sources };
+    let result = combine(target, &joined, BoolOp::Cut, code)?;
+    // Every tool removes something: one of its faces is in the result.
+    let history = result.body.history().ok_or_else(|| no_history("boolean"))?;
+    let mut used = vec![false; tools.len()];
+    for face in &history.faces {
+        for origin in &face.origins {
+            if let FaceOrigin::Face { operand: 1, face } = *origin {
+                for &k in from.get(face).into_iter().flatten() {
+                    used[k] = true;
+                }
+            }
+        }
+    }
+    if used.contains(&false) {
+        return Err(apart());
+    }
+    Ok(result)
+}
+
 /// Which feature made each sketch's faces, and which sketch each feature used.
 #[derive(Default)]
 pub struct Owners {
