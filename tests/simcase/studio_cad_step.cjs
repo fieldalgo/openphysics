@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// The worker's STEP requests of protocol 6 (CAD document version 7, sections 4, 9 and 10):
+// The worker's STEP requests of protocol 7 (CAD document version 7, sections 4, 9 and 10; version 8 section 8):
 // --step-export writes the replayed bodies as one AP242 file, and --step-list reads a file back and
 // lists its solids. Expected measures come from the worker's own model reply of the same document,
 // which the stage 3 corpus checks against closed forms. Skipped without OPENPHYSICS_CAD_WORKER; a
@@ -14,7 +14,7 @@ function run(args,input){
  const job=spawnSync(WORKER,args,{input:JSON.stringify(input),encoding:'utf8',timeout:120000,maxBuffer:1<<28});
  assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
 }
-const list=text=>run(['--step-list'],{protocol:6,text});
+const list=text=>run(['--step-list'],{protocol:7,text});
 const near=(a,b,what)=>assert.ok(Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(b)),`${what}: ${a} vs ${b}`);
 
 // Two boxes, the second standing on the first (two bodies in one model).
@@ -54,7 +54,7 @@ test('an export is AP242 with one solid per body and every referenced face named
 test('listing an exported file gives back each body: closed, its faces, its measures',opts,()=>{
  for(const [name,doc] of [['plate_hole',CORPUS.fixtures.plate_hole],['two boxes',twoBoxes]]){
   const model=run([],doc),text=run(['--step-export'],doc).text,r=list(text);
-  assert.ok(r.ok,`${name}: ${r.refused}`);assert.equal(r.protocol,6);
+  assert.ok(r.ok,`${name}: ${r.refused}`);assert.equal(r.protocol,7);
   assert.match(r.schema,/^AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF/);assert.equal(r.system,'SolidCraft');
   assert.equal(r.solids.length,model.bodies.length,name);
   const items=new Set();
@@ -87,7 +87,7 @@ test('--step-list refuses what is not a STEP file, a file without a solid and a 
  const empty=list('ISO-10303-21;\nHEADER;\nFILE_SCHEMA((\'AUTOMOTIVE_DESIGN\'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n');
  assert.equal(empty.code,'CAD_IMPORT');assert.equal(empty.params.reason,'empty');
  assert.equal(run(['--step-list'],{protocol:5,text:'x'}).code,'CAD_WORKER');
- const extra=run(['--step-list'],{protocol:6,text:'x',name:'a.step'});
+ const extra=run(['--step-list'],{protocol:7,text:'x',name:'a.step'});
  assert.equal(extra.code,'CAD_SCHEMA');assert.equal(extra.path,'/name');
  assert.equal(spawnSync(WORKER,['--step-list','--x'],{input:'{}',encoding:'utf8'}).stdout.includes('CAD_WORKER'),true);
 });

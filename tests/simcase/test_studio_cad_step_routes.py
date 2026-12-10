@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The STEP list and export routes of cad_document_v7.md section 10, with a stand-in worker.
 
-The pinned worker's protocol 6 is built by another track; these tests pin what the server does around
+The pinned worker's protocol 7 is built by another track; these tests pin what the server does around
 it: the request it sends, the limits, the checks of the reply and the import cache directory.
 """
 import hashlib
@@ -61,7 +61,7 @@ def worker(tmp_path, monkeypatch):
 
 
 def ok(**more):
-    return {"ok": True, "protocol": 6, "kernel_commit": cad_replay.REVISION, **more}
+    return {"ok": True, "protocol": 7, "kernel_commit": cad_replay.REVISION, **more}
 
 
 def test_step_list_sends_the_text_and_adds_its_digest(worker, tmp_path):
@@ -71,7 +71,7 @@ def test_step_list_sends_the_text_and_adds_its_digest(worker, tmp_path):
     assert reply == {"ok": True, **LISTED, "sha256": hashlib.sha256(encoded).hexdigest(), "bytes": len(encoded)}
     assert worker.args() == ["--step-list"]                                # the worker takes no options
     assert worker.cache() == str(tmp_path / "cache")
-    assert json.loads(worker.input()) == {"protocol": 6, "text": TEXT}     # the name stays with Studio
+    assert json.loads(worker.input()) == {"protocol": 7, "text": TEXT}     # the name stays with Studio
     assert "\r\n" in json.loads(worker.input())["text"]                    # carriage returns kept
 
 

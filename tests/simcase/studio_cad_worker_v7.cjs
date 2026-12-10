@@ -115,7 +115,7 @@ function importing(text,item,occurrence=[0]){
 }
 
 test('an import makes the listed solid with its STEP faces as references, and the reply says where it came from',opts,()=>{
- const text=run(['--step-export'],plate()).text,listed=run(['--step-list'],{protocol:6,text}).solids;
+ const text=run(['--step-export'],plate()).text,listed=run(['--step-list'],{protocol:7,text}).solids;
  assert.equal(listed.length,1);
  const r=run([],importing(text,listed[0].item,listed[0].occurrence));
  assert.ok(r.ok,r.refused);
@@ -138,7 +138,7 @@ test('an import makes the listed solid with its STEP faces as references, and th
 });
 
 test('an import that names no solid, or a solid that is not closed, is refused at its command',opts,()=>{
- const text=run(['--step-export'],plate()).text,item=run(['--step-list'],{protocol:6,text}).solids[0].item;
+ const text=run(['--step-export'],plate()).text,item=run(['--step-list'],{protocol:7,text}).solids[0].item;
  refused(run([],importing(text,item+1)),'CAD_IMPORT','/commands/0',{reason:'item',item:item+1,occurrence:[0]});
  refused(run([],importing(text,item,[1])),'CAD_IMPORT','/commands/0',{reason:'item'});
  // The shell without its last face: read as an open body.

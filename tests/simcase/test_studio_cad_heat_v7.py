@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A version 7 document runs heat as a version 6 document does (cad_document_v7.md section 11):
 the document is the only source of materials and heat sources, and it is not upgraded in memory.
-These tests stop before the worker; a version 7 replay needs the protocol 6 worker."""
+These tests stop before the worker; a version 7 replay needs the protocol 7 worker."""
 import pytest
 
 from simcase.studio import cad_heat, cad_mesh
