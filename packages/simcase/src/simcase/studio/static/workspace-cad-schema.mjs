@@ -383,7 +383,7 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(!Object.hasOwn(CAD_UNITS,doc.unit))fail('CAD_UNIT','/unit');
  if(!Number.isSafeInteger(doc.next_id)||doc.next_id<1)fail('CAD_SCHEMA','/next_id');
  const scale=CAD_UNITS[doc.unit];
- if(v7)checkFileKeys(doc.files);
+ if(v7){checkFileKeys(doc.files);checkDocumentSize(doc);}
  list(doc.workplanes,'/workplanes',32).forEach((w,i)=>checkPlane(w,'/workplanes/'+i,scale,grammar));
  checkCommands(doc.commands,grammar);
  if(v6)checkPhysics(doc);
@@ -468,8 +468,9 @@ function checkFileKeys(files){
   text(f.text,q+'/text');
  });
 }
-/** A control character other than CR, LF and TAB, or a lone surrogate (no UTF-8 encoding). */
-const BAD_TEXT=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+/** A control character U+0000-U+001F other than TAB, LF and CR (the characters that JavaScript's and
+ * Python's JSON writers escape differently), or a lone surrogate (no UTF-8 encoding). */
+const BAD_TEXT=/[\u0000-\u0008\u000B\u000C\u000E-\u001F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 /** Digests of texts checked before, so that an operation that keeps a file entry does not hash it again. */
 const digests=new Map();
 function digestOf(text){
@@ -477,7 +478,8 @@ function digestOf(text){
  if(!d){d=textDigest(text);digests.set(text,d);if(digests.size>8)digests.delete(digests.keys().next().value);}
  return d;
 }
-/** Whether a file text can be kept: UTF-8 without control characters other than CR, LF and TAB. */
+/** Whether a file text can be kept (version 7 section 3): UTF-8 without a character U+0000-U+001F
+ * other than TAB, LF and CR. DEL and U+0080-U+009F are allowed. */
 export const isFileText=text=>typeof text==='string'&&!BAD_TEXT.test(text);
 /** The text, size and hash of each file, then their total (version 7 section 3). */
 function checkFileTexts(files){
@@ -491,6 +493,21 @@ function checkFileTexts(files){
   total+=f.bytes;
  });
  if(total>CAD_FILE_LIMIT)fail('CAD_IMPORT','/files',`The STEP files hold ${total} bytes, more than ${CAD_FILE_LIMIT}.`,{reason:'size',bytes:total,limit:CAD_FILE_LIMIT});
+}
+/** The largest document without its file texts, in bytes of compact JSON (version 7 section 10). */
+export const CAD_DOCUMENT_LIMIT=131072;
+/**
+ * The bytes of a document without the `text` of its files, serialized as it is sent to the worker:
+ * compact JSON, non-ASCII characters as UTF-8. The server (cad_replay) counts the same way and has the
+ * last word: number spellings can differ by a few bytes between JavaScript and Python.
+ */
+export function documentBytes(doc){
+ const textless=Array.isArray(doc.files)?{...doc,files:doc.files.map(f=>{if(f===null||typeof f!=='object')return f;const {text,...rest}=f;return rest;})}:doc;
+ return new TextEncoder().encode(JSON.stringify(textless)).length;
+}
+function checkDocumentSize(doc){
+ const bytes=documentBytes(doc);
+ if(bytes>CAD_DOCUMENT_LIMIT)fail('CAD_SIZE','','The CAD document exceeds 128 KiB.');
 }
 /** {bytes, sha256} of a file text, as the reader checks it. */
 export const fileDigest=text=>({...digestOf(text)});
