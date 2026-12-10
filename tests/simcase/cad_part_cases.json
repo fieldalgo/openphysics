@@ -8922,7 +8922,7 @@
    "version": 8,
    "name": "Acceptance part",
    "unit": "mm",
-   "next_id": 7,
+   "next_id": 11,
    "files": [],
    "workplanes": [
     {
@@ -9059,20 +9059,6 @@
         4,
         4
        ]
-      },
-      {
-       "id": "p2",
-       "xy": [
-        10,
-        4
-       ]
-      },
-      {
-       "id": "p3",
-       "xy": [
-        16,
-        4
-       ]
       }
      ],
      "lines": [],
@@ -9081,16 +9067,6 @@
       {
        "id": "c1",
        "center": "p1",
-       "r": 1.0
-      },
-      {
-       "id": "c2",
-       "center": "p2",
-       "r": 1.0
-      },
-      {
-       "id": "c3",
-       "center": "p3",
        "r": 1.0
       }
      ],
@@ -9114,7 +9090,41 @@
        "kind": "diameter",
        "curve": "c1",
        "value": 2
-      },
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body3",
+     "operation": "join",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch6",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p2",
+       "xy": [
+        10,
+        4
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "c2",
+       "center": "p2",
+       "r": 1.0
+      }
+     ],
+     "constraints": [
       {
        "id": "p2-x",
        "kind": "coordinate",
@@ -9134,7 +9144,41 @@
        "kind": "diameter",
        "curve": "c2",
        "value": 2
-      },
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude7",
+     "sketch": "sketch6",
+     "body": "body3",
+     "operation": "join",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch8",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p3",
+       "xy": [
+        16,
+        4
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "c3",
+       "center": "p3",
+       "r": 1.0
+      }
+     ],
+     "constraints": [
       {
        "id": "p3-x",
        "kind": "coordinate",
@@ -9159,8 +9203,8 @@
     },
     {
      "op": "extrude",
-     "id": "extrude5",
-     "sketch": "sketch4",
+     "id": "extrude9",
+     "sketch": "sketch8",
      "body": "body3",
      "operation": "join",
      "depth": 10,
@@ -9168,10 +9212,12 @@
     },
     {
      "op": "pattern",
-     "id": "pattern6",
+     "id": "pattern10",
      "body": "body3",
      "features": [
-      "extrude5"
+      "extrude5",
+      "extrude7",
+      "extrude9"
      ],
      "kind": "linear",
      "direction": {
@@ -15716,16 +15762,22 @@
       "body3/extrude2/sketch1/end",
       "body3/extrude5/sketch4/end",
       "body3/extrude5/sketch4/side/c1",
-      "body3/extrude5/sketch4/side/c2",
-      "body3/extrude5/sketch4/side/c3",
-      "body3/pattern6/1/extrude5/sketch4/end",
-      "body3/pattern6/1/extrude5/sketch4/side/c1",
-      "body3/pattern6/1/extrude5/sketch4/side/c2",
-      "body3/pattern6/1/extrude5/sketch4/side/c3",
-      "body3/pattern6/2/extrude5/sketch4/end",
-      "body3/pattern6/2/extrude5/sketch4/side/c1",
-      "body3/pattern6/2/extrude5/sketch4/side/c2",
-      "body3/pattern6/2/extrude5/sketch4/side/c3"
+      "body3/extrude7/sketch6/end",
+      "body3/extrude7/sketch6/side/c2",
+      "body3/extrude9/sketch8/end",
+      "body3/extrude9/sketch8/side/c3",
+      "body3/pattern10/1/extrude5/sketch4/end",
+      "body3/pattern10/1/extrude5/sketch4/side/c1",
+      "body3/pattern10/1/extrude7/sketch6/end",
+      "body3/pattern10/1/extrude7/sketch6/side/c2",
+      "body3/pattern10/1/extrude9/sketch8/end",
+      "body3/pattern10/1/extrude9/sketch8/side/c3",
+      "body3/pattern10/2/extrude5/sketch4/end",
+      "body3/pattern10/2/extrude5/sketch4/side/c1",
+      "body3/pattern10/2/extrude7/sketch6/end",
+      "body3/pattern10/2/extrude7/sketch6/side/c2",
+      "body3/pattern10/2/extrude9/sketch8/end",
+      "body3/pattern10/2/extrude9/sketch8/side/c3"
      ]
     },
     {
@@ -15779,7 +15831,7 @@
      ]
     }
    ],
-   "expect_text": "A 20 x 20 x 2 mm base with one sketch of three circles R = 1 (x 4, 10, 16 at y = 4) extruded 10 mm and joined, repeated along y every 6 mm, count 3: nine pins. k = 200, the base bottom at 350 K, convection h = 50 W/m2K to 300 K on the pins (ends and sides of the original and both copies) and the base top; the base sides adiabatic. The heat through the base against an independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve (-clmax h, curvature sizing off) extrapolated to h = 0: 2.3812 W (2.19221, 2.33794, 2.36966, 2.37573, 2.37812 W at h = 2, 1, 0.5, 0.35, 0.25 mm; observed order 1.91). Tolerances as stage 4's curved_basis, 3 times the independent error at the same h rounded up: 6e-2 at h = 1 (error 1.82 %), 2e-2 at h = 0.5 (0.48 %), and the heat balance at each. Cross-check: nine 1D fins with a corrected tip, 0.162 W each, and the base top's (400 - 9 pi) mm2 near 50 K give about 2.39 W, 0.4 % off (Bi = 2.5e-4).",
+   "expect_text": "A 20 x 20 x 2 mm base with three pins R = 1 (x 4, 10, 16 at y = 4), each its own sketch extruded 10 mm and joined, the three features repeated along y every 6 mm, count 3: nine pins. k = 200, the base bottom at 350 K, convection h = 50 W/m2K to 300 K on the pins (ends and sides of the original and both copies) and the base top; the base sides adiabatic. The heat through the base against an independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve (-clmax h, curvature sizing off) extrapolated to h = 0: 2.3812 W (2.19221, 2.33794, 2.36966, 2.37573, 2.37812 W at h = 2, 1, 0.5, 0.35, 0.25 mm; observed order 1.91). Tolerances as stage 4's curved_basis, 3 times the independent error at the same h rounded up: 6e-2 at h = 1 (error 1.82 %), 2e-2 at h = 0.5 (0.48 %), and the heat balance at each. Cross-check: nine 1D fins with a corrected tip, 0.162 W each, and the base top's (400 - 9 pi) mm2 near 50 K give about 2.39 W, 0.4 % off (Bi = 2.5e-4).",
    "needs": [
     "pattern",
     "heat",
