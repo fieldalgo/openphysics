@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Studio accepts only protocol 5 replies whose references follow their face sources."""
+"""Studio accepts only protocol 6 replies whose references follow their face sources."""
 import copy
 import json
 import subprocess
@@ -94,3 +94,53 @@ def test_meshing_replay_sends_the_target_size_and_curve_tolerance(monkeypatch):
     cad_replay.replay({}, for_mesh=True, h_mm=4)
     cad_replay.replay({})
     assert sent == [["--plc", "--h-mm=2.5", "--curve-tolerance-mm=0.1"], ["--plc", "--h-mm=4.0"], []]
+
+
+# ---- face groups (cad_document_v7.md section 5) -----------------------------------------------------
+
+G = "body1/import2/face/102"
+
+
+def _grouped(*faces):
+    """The reply with extra faces (reference, sources) after the three planar ones."""
+    reply = _reply()
+    table = reply["bodies"][0]["face_table"]
+    for reference, sources in faces:
+        table.append(dict(index=len(table), reference=reference, sources=list(sources)))
+    return reply
+
+
+def test_a_face_group_is_accepted(worker):
+    """Two bands of one STEP face: each carries the one resolved source and the same reference."""
+    worker.append(_grouped((G, ["import2/face/102"]), (G, ["import2/face/102"])))
+    assert cad_replay.replay({}, for_mesh=True)["ok"] is True
+
+
+def test_a_group_of_three_beside_single_faces_is_accepted(worker):
+    worker.append(_grouped(*[("body1/fillet4/round/e5", ["fillet4/round/e5"])] * 3,
+                           ("body1/fillet4/round/e6", ["fillet4/round/e6"])))
+    assert cad_replay.replay({}, for_mesh=True)["ok"] is True
+
+
+@pytest.mark.parametrize("faces", [
+    # one reference over two different sources
+    [(G, ["import2/face/102"]), (G, ["import2/face/103"])],
+    # a group face that also carries a second source
+    [(G, ["import2/face/102"]), (None, ["import2/face/102", "import2/face/103"])],
+    # one face of the shared source without the reference
+    [(G, ["import2/face/102"]), (None, ["import2/face/102"])],
+    # the shared source under two references
+    [(G, ["import2/face/102"]), ("body1/import2/face/103", ["import2/face/102"])],
+    # a single face whose reference another source's face also uses
+    [(P + "start", ["import2/face/102"])],
+])
+def test_what_looks_like_a_group_but_breaks_the_rule_is_refused(worker, faces):
+    worker.append(_grouped(*faces))
+    assert cad_replay.replay({}, for_mesh=True)["code"] == "CAD_WORKER"
+
+
+def test_an_unresolved_shared_source_still_leaves_its_faces_unnamed(worker):
+    reply = _grouped((None, ["import2/face/102"]), (None, ["import2/face/102"]))
+    reply["unresolved_sources"] = ["import2/face/102"]
+    worker.append(reply)
+    assert cad_replay.replay({}, for_mesh=True)["ok"] is True
