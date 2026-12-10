@@ -35,6 +35,14 @@
 //    character is refused before any request; Pick edges then a click near an edge picks one
 //    referenced edge and draws it; a 1 mm fillet on it removes (1 - pi/4) x 1 x L of volume for its
 //    length L (5, 10 or 20 mm), as one "Add fillet" entry.
+// X  version 8 (cad_document_v8.md sections 4 and 5), needing the stage 5b worker: on a 20 x 10 x 5 mm box
+//    opened from a session file, a 1 mm shell open at the top previews as 1000 - 18 x 8 x 4 = 424 mm3
+//    (screenshot x-shell-preview.png) and records nothing, then Apply records one "Add shell" entry; on the
+//    box with a 1 mm-radius cut through it at (3, 5), a linear pattern along XY x of 3 at 5 mm previews
+//    and applies as 1000 - 15 pi mm3, its two copies named pattern/1 and pattern/2; drafting the
+//    x = 20 side 5 degrees about XY gives the contract's 1000 - 1/2 x 5^2 x tan 5 x 10 mm3, and about a
+//    workplane on the start face (outward normal -z, so the pull is -z) 1000 + the same wedge, the
+//    workplane and the draft one "Add draft" entry that one Undo removes.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -356,6 +364,90 @@ try {
       && !!pair && /^body\d+\/import\d+\/face\/\d+\|body\d+\/import\d+\/face\/\d+$/.test(pair) && length !== undefined
       && /^fillet\d+ · round body\d+ · r 1 mm · 1 edge$/.test(filleted.tree.at(-1)) && filleted.undo === 'Undo: Add fillet',
       {exported, control, listed, imported, pair, filleted, removed, length});
+  }
+
+  // ---- X: version 8 shells, patterns and drafts on the real worker ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const sketch = {op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+      lines: [{id: 'l1', start: 'a', end: 'b'}, {id: 'l2', start: 'b', end: 'c'}, {id: 'l3', start: 'c', end: 'd'}, {id: 'l4', start: 'd', end: 'a'}], arcs: [], circles: [],
+      constraints: [k('k1', 'coordinate', {point: 'a', axis: 'x', value: 0}), k('k2', 'coordinate', {point: 'a', axis: 'y', value: 0}), k('k3', 'horizontal', {line: 'l1'}),
+        k('k4', 'vertical', {line: 'l2'}), k('k5', 'horizontal', {line: 'l3'}), k('k6', 'vertical', {line: 'l4'}), k('k7', 'length', {line: 'l1', value: 20}), k('k8', 'length', {line: 'l2', value: 10})]};
+    const box = {format: 'openphysics-cad', version: 8, name: 'Box', unit: 'mm', next_id: 20, files: [], workplanes: [],
+      commands: [sketch, {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [], bodies: [], interfaces: [], conditions: []};
+    const open = async doc => {
+      await tab.setInputFiles('#session-file', {name: 'v8.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      return tab.waitForSelector('#cad-shape-editor', {timeout: 30000}).then(() => true).catch(() => false);
+    };
+    const state = () => tab.evaluate(() => ({measure: document.querySelector('#cad-measure')?.textContent ?? '', bar: document.querySelector('#cad-preview-bar')?.dataset.state ?? null,
+      faces: [...document.querySelectorAll('#cad-face-list button')].map(b => b.dataset.face), note: document.querySelector('#cad-shape-note')?.textContent ?? '',
+      messages: document.querySelector('#mp-messages')?.textContent ?? '',
+      tree: [...document.querySelectorAll('#cad-feature-tree > ol > li > span')].map(s => s.textContent),
+      undo: [...document.querySelectorAll('button')].map(b => b.title || '').find(t => /^Undo/.test(t)) ?? ''}));
+    const settle = async (test, ms = 30000) => { const until = Date.now() + ms; let st;
+      do { await tab.waitForTimeout(200); st = await state(); } while (!test(st) && Date.now() < until); return st; };
+    const volume = text => Number((/Volume ([\d,.]+)/.exec(text)?.[1] ?? 'NaN').replace(/,/g, ''));
+    const near = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b));
+    const set = async (sel, value) => { await tab.fill(sel, String(value)); await tab.dispatchEvent(sel, 'change'); };
+    const result = {};
+    // shell
+    result.opened = await open(box);
+    await tab.click('[data-face="body3/extrude2/sketch1/end"]');
+    await tab.selectOption('#cad-shape-kind', 'shell'); await set('#cad-shell-thickness', 1);
+    await tab.click('#cad-shape-preview');
+    result.shellPreview = await settle(st => st.bar === 'shown' || st.bar === 'refused');
+    await tab.screenshot({path: join(out, 'x-shell-preview.png')});
+    await tab.click('#cad-preview-apply').catch(() => {});
+    result.shell = await settle(st => /^Faces/.test(st.measure) && st.undo === 'Undo: Add shell');
+    // pattern
+    const cut = [{op: 'sketch', id: 'sketch4', plane: 'XY', points: [{id: 'p', xy: [3, 5]}], lines: [], arcs: [], circles: [{id: 'pin', center: 'p', r: 1}],
+      constraints: [k('k9', 'coordinate', {point: 'p', axis: 'x', value: 3}), k('k10', 'coordinate', {point: 'p', axis: 'y', value: 5}), k('k11', 'radius', {curve: 'pin', value: 1})]},
+      {op: 'extrude', id: 'extrude5', sketch: 'sketch4', body: 'body3', operation: 'cut', depth: 5, flip: false}];
+    await open({...box, name: 'Plate', commands: [...box.commands, ...cut]});
+    await settle(st => /Volume/.test(st.measure));
+    await tab.selectOption('#cad-shape-kind', 'pattern'); await tab.check('#cad-pattern-feature-extrude5');
+    await set('#cad-pattern-spacing', 5); await set('#cad-pattern-count', 3);
+    await tab.click('#cad-shape-preview');
+    result.patternPreview = await settle(st => st.bar === 'shown' || st.bar === 'refused');
+    await tab.screenshot({path: join(out, 'x-pattern-preview.png')});
+    await tab.click('#cad-preview-apply').catch(() => {});
+    result.pattern = await settle(st => !/^Preview/.test(st.measure) && st.undo === 'Undo: Add pattern');
+    // draft about XY, then about a workplane on the start face added with the draft
+    await open({...box, name: 'Block'});
+    await settle(st => /Volume/.test(st.measure));
+    await tab.click('[data-face="body3/extrude2/sketch1/side/l2"]');
+    await tab.selectOption('#cad-shape-kind', 'draft'); await set('#cad-draft-angle', 5); await tab.selectOption('#cad-draft-neutral', 'XY');
+    await tab.click('#cad-shape-add');
+    result.draftXY = await settle(st => st.undo === 'Undo: Add draft');
+    await tab.click('button[title^="Undo"]');
+    result.undoneXY = await settle(st => volume(st.measure) === 1000);
+    await tab.click('[data-face="body3/extrude2/sketch1/start"]'); await tab.click('#cad-draft-neutral-face');
+    await tab.click('[data-face="body3/extrude2/sketch1/side/l2"]');
+    await tab.click('#cad-shape-preview');
+    result.draftPreview = await settle(st => st.bar === 'shown' || st.bar === 'refused');
+    await tab.click('#cad-preview-apply').catch(() => {});
+    result.draftFace = await settle(st => !/^Preview/.test(st.measure) && st.undo === 'Undo: Add draft');
+    await tab.click('button[title^="Undo"]');
+    result.undoneFace = await settle(st => volume(st.measure) === 1000);
+    await tab.close();
+    const wedge = 0.5 * 25 * Math.tan(5 * Math.PI / 180) * 10;
+    const r = result, inner = r.shell.faces.filter(f => /^body3\/shell\d+\/inner\//.test(f)).length;
+    const copies = r.pattern.faces.filter(f => /^body3\/pattern\d+\/[12]\/extrude5\/sketch4\/side\/pin$/.test(f)).length;
+    check('X version 8: shell, pattern and draft previewed, then applied as one entry each, on the real worker',
+      r.opened && r.shellPreview.bar === 'shown' && /^Preview: Faces 11 · Volume 424 mm³/.test(r.shellPreview.measure) && r.shellPreview.undo !== 'Undo: Add shell'
+      && near(volume(r.shell.measure), 424) && inner === 5 && /^shell\d+ · shell body3 · wall 1 mm · 1 open face$/.test(r.shell.tree.at(-1))
+      && r.patternPreview.bar === 'shown' && near(volume(r.patternPreview.measure), 1000 - 15 * Math.PI)
+      && near(volume(r.pattern.measure), 1000 - 15 * Math.PI) && copies === 2 && /^pattern\d+ · 3 × extrude5 along XY x · 5 mm$/.test(r.pattern.tree.at(-1))
+      && Math.abs(volume(r.draftXY.measure) - (1000 - wedge)) < 1e-6 && Math.abs(volume(r.draftFace.measure) - (1000 + wedge)) < 1e-6
+      && r.draftPreview.bar === 'shown' && /^draft\d+ · draft 1 face of body3 · 5° from wp\d+$/.test(r.draftFace.tree.at(-1))
+      && volume(r.undoneXY.measure) === 1000 && volume(r.undoneFace.measure) === 1000 && r.undoneFace.tree.length === 1,
+      {...result, expected: {shell: 424, pattern: 1000 - 15 * Math.PI, draftXY: 1000 - wedge, draftFace: 1000 + wedge}, inner, copies});
   }
 
   // ---- L: Korean from data-cad-ko ----
