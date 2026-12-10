@@ -61,6 +61,20 @@ export function directionSpec(doc,{source='plane',plane='XY',axis='x',face=null,
 }
 
 /**
+ * A workplane on a face for a mirror plane or a neutral plane (section 3, "Dependents"): the workplane
+ * and the first feature that names it are one history entry, so this returns the document with the
+ * workplane added, {doc, id}, for the feature to be added to. The face must be one that may host a
+ * workplane (not a pattern copy's face, an inner wall or a drafted face, and named).
+ */
+export function withFacePlane(ops,doc,face){
+ if(!face)throw new ShapeSpecError('no_plane_face');
+ const role=faceRole(doc,face);
+ if(role||!directionFace(doc,face))throw new ShapeSpecError('plane_face',{face,role});
+ if(typeof ops?.addWorkplane!=='function')throw new ShapeSpecError('no_workplanes');
+ return ops.addWorkplane(doc,{on_face:face,offset:0});
+}
+
+/**
  * The spec of a new shell, pattern or draft, keys in the contract's order (section 4). fields:
  * shell {thickness, faces}; pattern {body, features, kind, direction | axis (directionSpec fields),
  * spacing, angle, count, plane}; draft {faces, neutral, angle, flip}. Throws a ShapeSpecError with
@@ -98,6 +112,12 @@ export function shapeSpecText(e){
   case 'limit':return {en:`The patterns of a model make at most ${e.limit} feature copies together, and this one would make ${e.applications}. Lower the count, or repeat fewer features.`,
    ko:`한 모델의 패턴은 모두 합쳐 형상 복사본을 ${e.limit}개까지 만드는데, 이 패턴까지 더하면 ${e.applications}개가 됩니다. 개수를 줄이거나 반복할 형상을 줄이세요.`};
   case 'no_direction_face':return {en:'Select one face to give the direction, or choose a plane and an axis.',ko:'방향을 줄 면 하나를 고르거나 평면과 축을 고르세요.'};
+  case 'no_plane_face':return {en:'Select the face to place the plane on first.',ko:'먼저 평면을 놓을 면을 고르세요.'};
+  case 'no_workplanes':return {en:'This Studio build cannot add a workplane here.',ko:'이 Studio 빌드는 여기서 작업 평면을 더할 수 없습니다.'};
+  case 'plane_face':{
+   const why={copy:['a face of a pattern copy','패턴 복사본의 면'],inner:["a shell's inner wall",'셸의 안쪽 벽'],drafted:['a drafted face','구배를 준 면']}[e.role]??['a face without a name','이름 없는 면'];
+   return {en:`Face ${e.face} is ${why[0]}, which cannot hold a plane in this version. Pick another face, or a built-in plane or a workplane.`,ko:`면 ${e.face}은(는) ${why[1]}이어서 이 버전에서는 평면을 놓을 수 없습니다. 다른 면이나 기본 평면, 작업 평면을 고르세요.`};
+  }
   case 'direction_face':{
    const why={copy:['a face of a pattern copy','패턴 복사본의 면'],inner:["a shell's inner wall",'셸의 안쪽 벽'],drafted:['a drafted face','구배를 준 면']}[e.role]??['a face without a name','이름 없는 면'];
    return {en:`Face ${e.face} is ${why[0]}, which cannot give a direction in this version. Pick another face, or a plane and an axis.`,ko:`면 ${e.face}은(는) ${why[1]}이어서 이 버전에서는 방향이 될 수 없습니다. 다른 면이나 평면과 축을 고르세요.`};
@@ -173,16 +193,25 @@ export function mountShapeEditor(host,doc,state,{word,ops,selection,label,previe
  const flip=check('cad-pattern-flip',F.flip);
  const spacing=number('cad-pattern-spacing',F.spacing),count=number('cad-pattern-count',F.count??2);count.step='1';count.min='2';count.max='64';
  const angle=number('cad-pattern-angle',F.patternAngle??360);
+ // a mirror or neutral plane may be a new workplane on a face, added with the feature as one entry
+ const FACE='@face',withFace=ref=>ref?[...planes,[FACE,word(`On face ${ref}`,`면 ${ref} 위`)]]:planes;
+ const faceButton=(id,key,input)=>{const b=el('button',{type:'button',id},word('Use the selected face','고른 면 쓰기'));
+  b.onclick=()=>{const ref=selection.face??(selection.faces??[])[0]??null;
+   if(!ref){say(shapeSpecText({studio:'no_plane_face'}));return;}
+   F[key]=ref;input.replaceChildren(...withFace(ref).map(([v,t])=>new Option(t,v)));input.value=FACE;input.dispatchEvent(new Event('change'));};
+  return b;};
  F.mirror??='YZ';
- const mirror=select('cad-pattern-mirror',planes,F.mirror,word('Mirror plane','대칭 평면'));
+ const mirror=select('cad-pattern-mirror',withFace(F.mirrorFace),F.mirror,word('Mirror plane','대칭 평면'));
+ const mirrorFace=faceButton('cad-pattern-mirror-face','mirrorFace',mirror);
  const dirRow=el('p',{className:'cad-pattern-direction'},labelled(word('Direction from','방향 기준'),source),' ',labelled(word('Plane','평면'),plane),' ',labelled(word('Axis','축'),axis),' ',labelled(word('Reverse','반대로'),flip));
  const pattern=el('div',{dataset:{kind:'pattern'}},labelled(word('Body','바디'),body),features,el('p',{},labelled(word('Pattern','패턴'),pkind)),dirRow,
-  labelled(word(`Spacing (${u})`,`간격 (${u})`),spacing),' ',labelled(word('Angle (°)','각도 (°)'),angle),' ',labelled(word('Count, original included','개수(원본 포함)'),count),' ',labelled(word('Mirror plane','대칭 평면'),mirror));
+  labelled(word(`Spacing (${u})`,`간격 (${u})`),spacing),' ',labelled(word('Angle (°)','각도 (°)'),angle),' ',labelled(word('Count, original included','개수(원본 포함)'),count),' ',labelled(word('Mirror plane','대칭 평면'),mirror),' ',mirrorFace);
  // draft
  F.neutral??='XY';
- const neutral=select('cad-draft-neutral',planes,F.neutral,word('Neutral plane','중립 평면'));
+ const neutral=select('cad-draft-neutral',withFace(F.neutralFace),F.neutral,word('Neutral plane','중립 평면'));
+ const neutralFace=faceButton('cad-draft-neutral-face','neutralFace',neutral);
  const dangle=number('cad-draft-angle',F.draftAngle),dflip=check('cad-draft-flip',F.draftFlip);
- const draft=el('div',{dataset:{kind:'draft'}},labelled(word('Neutral plane','중립 평면'),neutral),' ',labelled(word('Angle (°)','각도 (°)'),dangle),' ',labelled(word('Reverse the pull','당기는 방향 반대로'),dflip),
+ const draft=el('div',{dataset:{kind:'draft'}},labelled(word('Neutral plane','중립 평면'),neutral),' ',neutralFace,' ',labelled(word('Angle (°)','각도 (°)'),dangle),' ',labelled(word('Reverse the pull','당기는 방향 반대로'),dflip),
   el('p',{className:'cad-shape-hint'},word('The selected faces tilt about where they meet the neutral plane; the pull direction is its normal.','고른 면이 중립 평면과 만나는 선을 중심으로 기울며, 당기는 방향은 그 법선입니다.')));
  const read=()=>{
   Object.assign(F,{thickness:thickness.valueAsNumber,body:body.value,patternKind:pkind.value,source:source.value,plane:plane.value,axis:axis.value,flip:flip.checked,
@@ -195,7 +224,7 @@ export function mountShapeEditor(host,doc,state,{word,ops,selection,label,previe
   const k=pkind.value,face=source.value==='face';
   dirRow.hidden=k==='mirror';plane.closest('label').hidden=axis.closest('label').hidden=face;
   spacing.closest('label').hidden=k!=='linear';angle.closest('label').hidden=k!=='circular';
-  count.closest('label').hidden=k==='mirror';mirror.closest('label').hidden=k!=='mirror';
+  count.closest('label').hidden=k==='mirror';mirror.closest('label').hidden=mirrorFace.hidden=k!=='mirror';
   dirRow.firstChild.firstChild.textContent=(k==='circular'?word('Axis from','축 기준'):word('Direction from','방향 기준'))+' ';
  };
  const changed=()=>{read();sync();note.textContent='';note.removeAttribute('data-cad-ko');};
@@ -204,11 +233,15 @@ export function mountShapeEditor(host,doc,state,{word,ops,selection,label,previe
  const build=()=>{
   read();
   const sel=selection.faces??[];
+  // a plane on a face: the workplane first, in the same candidate
+  let base=doc,mirrorPlane=F.mirror,neutralPlane=F.neutral;
+  if(state.kind==='pattern'&&F.patternKind==='mirror'&&F.mirror===FACE){const w=withFacePlane(ops,doc,F.mirrorFace);base=w.doc;mirrorPlane=w.id;}
+  if(state.kind==='draft'&&F.neutral===FACE){const w=withFacePlane(ops,doc,F.neutralFace);base=w.doc;neutralPlane=w.id;}
   const dir={source:F.source,plane:F.plane,axis:F.axis,face:selection.face??sel[0]??null,flip:F.flip};
-  const spec=shapeFeatureSpec(doc,state.kind,state.kind==='shell'?{thickness:F.thickness,faces:sel}
-   :state.kind==='draft'?{faces:sel,neutral:F.neutral,angle:F.draftAngle,flip:F.draftFlip}
-   :{body:F.body,features:F.features,kind:F.patternKind,direction:dir,axis:dir,spacing:F.spacing,angle:F.patternAngle,count:F.count,plane:F.mirror});
-  return {spec,candidate:ops.addFeature(doc,spec)};
+  const spec=shapeFeatureSpec(base,state.kind,state.kind==='shell'?{thickness:F.thickness,faces:sel}
+   :state.kind==='draft'?{faces:sel,neutral:neutralPlane,angle:F.draftAngle,flip:F.draftFlip}
+   :{body:F.body,features:F.features,kind:F.patternKind,direction:dir,axis:dir,spacing:F.spacing,angle:F.patternAngle,count:F.count,plane:mirrorPlane});
+  return {spec,candidate:ops.addFeature(base,spec)};
  };
  const attempt=then=>{
   let made;
