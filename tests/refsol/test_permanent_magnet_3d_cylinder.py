@@ -16,6 +16,9 @@ M3  against the face-charge Coulomb integral over the two end discs by mpmath qu
     a point whose two quadratures differ by more than 1e-13 is undecidable (not a pass), and with fewer than 40
     decidable points M3 as a whole is undecidable. Run outside this file: undecidable (its method cross-check could not
     be decided at the working precision); not asserted here;
+M3b against the same integral at 50 new points (stored mpmath quadrature at 30 and 50 digits, with its error
+    estimates and an independent tanh-sinh cross-check asserted first): <= 1e-12 of |H|; asserted in
+    test_reference_mpmath_cylinder_coulomb.py;
 M4  div B = 0, curl H = 0 at the outside and inside points (fourth-order differences, h = 1e-8 L, in the rewrite):
     <= 1e-12 of |B|/r (|H|/r); B.n and H x n continuous at 100 face points per case 0.05 L or more from the edge
     circles (both sides 1e-30 L off the surface in the rewrite): <= 1e-12;

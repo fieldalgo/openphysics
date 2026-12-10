@@ -173,6 +173,7 @@ prefactor × 1.001, a changed K/E mix) each broke the axis or small-rho check.
 |---|---|---|
 | M1: axis against `B_z = (B_r/2)[(z + h)/sqrt((z + h)² + a²) − (z − h)/sqrt((z − h)² + a²)]`; B_x, B_y; H_z | 9.5e-17; 0.0; 1.5e-15 | 1e-13 |
 | M2: rho ≤ 1e-3 a against the axis series to rho² (B_z) and rho³ (B_rho) | B_z 5.7e-13, B_rho 1.9e-12: missed (reported) | 1e-13, 1e-12 |
+| M3b: against the face-charge Coulomb integral over the end discs at 50 new points, by stored mpmath quadrature (16 × 16 panels at 50 digits); the reference is checked first (error estimates ≤ 1e-13, an independent tanh-sinh quadrature within 1e-14) | 50 decidable; 3.0e-16 | 1e-12 |
 | M4: div B, curl H at outside and inside points; B.n continuous at face points | 7.2e-29, 1.6e-28; 2.1e-29 | 1e-12 |
 | M4: H × n continuous at face points | 36.2: missed (reported) | 1e-12 |
 | M5: far field against the dipole at 10, 20, 40 L | orders 2.0000–2.0001 (length/diameter √3/2, reported: 4.00) | ≥ 1.9 |
