@@ -245,8 +245,109 @@ def winding_inside(x, tri):
     return np.abs(w) > 0.5
 
 
+#: cad_document_v8.md section 7: a wall thinner than about the size is meshed with cells about this
+#: many times its thickness (meshloom refines a facet the opposite wall encroaches). Measured on an
+#: open box cup of planar walls, outer 20 mm, at sizes 1 and 2 mm and thicknesses 0.25 to 1 mm: the
+#: count gives an equivalent size of 1.23 to 1.26 times the thickness.
+THIN_SIZE = 1.26
+#: the least thickness the estimate reads, a fraction of the size (keeps a sharp wedge finite)
+THIN_FLOOR = 0.05
+
+
+def _surface_samples(tri, spacing):
+    """Points on each triangle of ``tri`` (m, 3, 3) about ``spacing`` apart, as many as its area needs:
+    rows along its longest side and across its height (a long thin triangle gets points along its
+    length, not a square grid on its longest side). A point at fraction u of a cross-section at height
+    fraction v toward the apex; the density grows as 1 / (1 - v), so each weight carries (1 - v) and a
+    triangle's weights sum to its area. Returns (points, weights, triangle of each point)."""
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    corners = np.stack([a, b, c], axis=1)
+    lengths = np.linalg.norm(np.stack([b - a, c - b, a - c], axis=1), axis=2)
+    k = np.argmax(lengths, axis=1)
+    rows = np.arange(len(tri))
+    base0, base1, apex = corners[rows, k], corners[rows, (k + 1) % 3], corners[rows, (k + 2) % 3]
+    area = 0.5 * np.linalg.norm(np.cross(base1 - base0, apex - base0), axis=1)
+    longest = lengths[rows, k]
+    height = 2 * area / np.maximum(longest, 1e-300)
+    along = np.maximum(1, np.ceil(longest / spacing)).astype(np.int64)
+    across = np.maximum(1, np.ceil(height / spacing)).astype(np.int64)
+    count = along * across
+    idx = np.repeat(rows, count)
+    local = np.arange(int(count.sum())) - np.repeat(np.cumsum(count) - count, count)
+    u = (local % along[idx] + 0.5) / along[idx]
+    v = (local // along[idx] + 0.5) / across[idx]
+    points = base0[idx] + (u * (1 - v))[:, None] * (base1 - base0)[idx] + v[:, None] * (apex - base0)[idx]
+    weights = area[idx] * 2 * (1 - v) / (along[idx] * across[idx])
+    return points, weights, idx
+
+
+def _inward_surface(plc, body):
+    """(triangles (m, 3, 3), unit inward normals (m, 3)) of ``body``'s boundary. The triangles of one
+    facet tag share an orientation, so one winding test per tag (on its largest triangle) gives the
+    inward side of all of them."""
+    whole = plc.body_triangles(body)
+    scale = float(np.ptp(whole.reshape(-1, 3), axis=0).max())
+    tris, inward = [], []
+    for tag in dict.fromkeys(plc.tags):
+        if body not in tag_bodies(tag):
+            continue
+        t3 = plc.tag_triangles(tag)
+        n = np.cross(t3[:, 1] - t3[:, 0], t3[:, 2] - t3[:, 0])
+        norm = np.linalg.norm(n, axis=1)
+        keep = norm > 0
+        if not keep.any():
+            continue
+        t3, n, norm = t3[keep], n[keep] / norm[keep, None], norm[keep]
+        k = int(np.argmax(norm))
+        probe = t3[k].mean(axis=0) - 1e-6 * scale * n[k]
+        sign = -1.0 if winding_inside(probe[None], whole)[0] else 1.0
+        tris.append(t3)
+        inward.append(sign * n)
+    if not tris:
+        return np.zeros((0, 3, 3)), np.zeros((0, 3))
+    return np.concatenate(tris), np.concatenate(inward)
+
+
+def thin_wall_excess(plc, body, size):
+    """The integral of (1 / (THIN_SIZE t)³ - 1 / size³) over the walls of ``body`` thinner than
+    size / THIN_SIZE, t the local thickness (cad_document_v8.md section 7). The boundary is sampled
+    about size / 2 apart; the thickness at a sample is the distance along its inward normal to the
+    nearest sample within size / THIN_SIZE that faces it and lies ahead; each sample stands for half
+    the wall's volume over its area. Facing means normals within about 26 degrees of opposite (a
+    wall's two sides are nearly parallel): the two faces of a wedge, such as a cone meeting a plane at
+    45 degrees, approach each other only at their edge, where the mesher grades its cells, and are no
+    wall. A thickness is read as at least THIN_FLOOR times the size, so that a sharp wedge's thickness
+    going to 0 at its edge keeps the integral finite. A gap outside the body (a slot) is not a wall:
+    its sides' inward normals point apart. Returns (excess, thin samples)."""
+    from scipy.spatial import cKDTree
+
+    tri, inward = _inward_surface(plc, body)
+    if not len(tri):
+        return 0.0, 0
+    points, weights, owner = _surface_samples(tri, size / 2)
+    n = inward[owner]
+    reach = size / THIN_SIZE
+    pairs = cKDTree(points).query_pairs(reach, output_type="ndarray")
+    if not len(pairs):
+        return 0.0, 0
+    p, q = pairs[:, 0], pairs[:, 1]
+    facing = np.einsum("ij,ij->i", n[p], n[q]) < -0.9
+    p, q = p[facing], q[facing]
+    d = points[q] - points[p]
+    thickness = np.full(len(points), np.inf)
+    for a, b, ahead in ((p, q, np.einsum("ij,ij->i", d, n[p])), (q, p, -np.einsum("ij,ij->i", d, n[q]))):
+        ok = ahead > 1e-9 * size
+        np.minimum.at(thickness, a[ok], ahead[ok])
+    thin = thickness < reach
+    t = np.maximum(thickness[thin], THIN_FLOOR * size)
+    excess = float(np.sum(weights[thin] * t / 2 * (1 / (THIN_SIZE * t) ** 3 - 1 / size ** 3)))
+    return excess, int(thin.sum())
+
+
 def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
-    """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies.
+    """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies, with the
+    size in a wall thinner than about the size taken as THIN_SIZE times the wall's thickness
+    (cad_document_v8.md section 7, thin_wall_excess).
 
     Without mesh_size faces it is exact: 6.3 sum(V_b / s_b³) with each body's exact volume and size
     s_b = min(h, mesh_size(b)). A mesh_size face only lowers the size within 2 (s_b - size_f) of it,
@@ -255,6 +356,9 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     (the field changes by at most half the distance), and counted for the body that holds its centre.
     The excess is never negative, so the integration stops as soon as the total passes ``limit``."""
     base = sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
+    # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
+    if base <= limit:
+        base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
     if not sizes.faces or base > limit:
         return base
     largest = max(sizes.body_size(b) for b in plc.bodies)

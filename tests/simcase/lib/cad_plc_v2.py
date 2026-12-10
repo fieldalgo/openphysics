@@ -184,3 +184,67 @@ def parallelepiped(a=(10, 3, 1), b=(-2, 9, 4), c=(1, -3, 7), body="A"):
     points = np.array([corner(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)])
     builder.body(body, volume, points.min(0), points.max(0), faces, seed=((a + b + c) / 2).tolist())
     return builder.solid()
+
+
+def open_cup(t, size=20.0, body="A"):
+    """An open-top box cup of planar walls: outer box [0, size]³ without its top, inner box
+    [t, size - t]² x [t, size], the rim at z = size an annulus. Wall thickness ``t`` everywhere."""
+    b, faces = Builder(), []
+    outer = dict(box_faces((0, 0, 0), (size, size, size)))
+    inner = dict(box_faces((t, t, t), (size - t, size - t, size)))
+    for name in ("bottom", "front", "right", "back", "left"):
+        b.facet(f"{body}/outer/{name}", outer[name])
+        faces.append((f"{body}/outer/{name}", _area(outer[name]), None))
+        b.facet(f"{body}/inner/{name}", inner[name][::-1])
+        faces.append((f"{body}/inner/{name}", _area(inner[name]), None))
+    b.facet(f"{body}/rim", outer["top"], holes=[inner["top"][::-1]])
+    faces.append((f"{body}/rim", size * size - (size - 2 * t) ** 2, None))
+    volume = size ** 3 - (size - 2 * t) ** 2 * (size - t)
+    b.body(body, volume, (0, 0, 0), (size, size, size), faces, seed=(t / 2, t / 2, t / 2))
+    return b.solid()
+
+
+def slotted_block(gap, size=20.0, body="A"):
+    """A 20 mm block with a straight slot of width ``gap`` cut halfway down through it (a U seen from
+    the front): two thick prongs with a thin gap of air between them, no thin wall."""
+    b, faces = Builder(), []
+    x0, x1 = (size - gap) / 2, (size + gap) / 2
+    h = size / 2                                    # the slot's floor
+    P = lambda x, z: [(x, 0, z), (x, size, z)]
+    # the outline in x-z (counter-clockwise seen from -y): extruded along y
+    outline = [(0, 0), (size, 0), (size, size), (x1, size), (x1, h), (x0, h), (x0, size), (0, size)]
+    front = [(x, 0, z) for x, z in outline]
+    back = [(x, size, z) for x, z in outline][::-1]
+    b.facet(f"{body}/front", front[::-1])
+    b.facet(f"{body}/back", back[::-1])
+    faces += [(f"{body}/front", 0.0, None), (f"{body}/back", 0.0, None)]
+    for i in range(len(outline)):
+        (xa, za), (xb, zb) = outline[i], outline[(i + 1) % len(outline)]
+        quad = [(xa, 0, za), (xb, 0, zb), (xb, size, zb), (xa, size, za)]
+        b.facet(f"{body}/side{i}", quad)
+        faces.append((f"{body}/side{i}", 0.0, None))
+    volume = size ** 3 - gap * (size - h) * size
+    b.body(body, volume, (0, 0, 0), (size, size, size), faces, seed=(1.0, 1.0, 1.0))
+    return b.solid()
+
+
+def wedge_prism(angle_deg, length=20.0, depth=10.0, body="A"):
+    """A prism whose cross-section is a triangle with ``angle_deg`` at the origin (one side along x of
+    ``length``, the other at that angle, closed by a side normal to the first), extruded ``depth`` along z:
+    an edge where two faces meet at that angle."""
+    import math
+    a = math.radians(angle_deg)
+    tri2 = [(0.0, 0.0), (length, 0.0), (length, length * math.tan(a))]
+    b, faces = Builder(), []
+    bottom = [(x, y, 0.0) for x, y in tri2][::-1]
+    top = [(x, y, depth) for x, y in tri2]
+    b.facet(f"{body}/bottom", bottom); b.facet(f"{body}/top", top)
+    faces += [(f"{body}/bottom", 0.0, None), (f"{body}/top", 0.0, None)]
+    for i in range(3):
+        (xa, ya), (xb, yb) = tri2[i], tri2[(i + 1) % 3]
+        b.facet(f"{body}/side{i}", [(xa, ya, 0.0), (xb, yb, 0.0), (xb, yb, depth), (xa, ya, depth)])
+        faces.append((f"{body}/side{i}", 0.0, None))
+    volume = 0.5 * length * length * math.tan(a) * depth
+    seed = (2 * length / 3, length * math.tan(a) / 3, depth / 2)
+    b.body(body, volume, (0, 0, 0), (length, length * math.tan(a), depth), faces, seed=seed)
+    return b.solid()
