@@ -675,8 +675,9 @@ if WIRED:  # no parametrized test without a wired case: an empty one would be a 
         run_case(case_id)
 
 
-#: runners other than this file that a wired case of this corpus may name (none yet)
-OTHER_RUNNERS = set()
+#: runners other than this file that a wired case of this corpus may name: G1 has its own file, so the
+#: test shards can place its stage 3 and 4 reruns apart from this runner
+OTHER_RUNNERS = {"pytest:tests/simcase/test_cad_part_regression.py::test_case[G1]"}
 
 
 def test_the_wired_cases_name_this_runner_and_the_others_none():

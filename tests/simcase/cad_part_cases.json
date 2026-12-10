@@ -7521,7 +7521,7 @@
     8
    ],
    "status": "wired",
-   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[G1]",
+   "runner": "pytest:tests/simcase/test_cad_part_regression.py::test_case[G1]",
    "title": "Stage 3 and 4 acceptance and the version 4 plate stay green",
    "start": "plate",
    "steps": [
