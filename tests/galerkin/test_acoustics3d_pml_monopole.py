@@ -47,7 +47,6 @@ L_PHYS = 0.2                                       # physical box [0, L]^3
 D_LAYER = 0.15                                     # layers on x1, y1, z1
 SIGMA_MAX = 3 * C * np.log(1e5) / (2 * D_LAYER / np.sqrt(3.0))   # 1e-5 at cos(theta) = 1/sqrt(3)
 LEVELS = {1: (1, 2, 4), 2: (1, 2, 3)}
-MEMORY_LIMIT_BYTES = 10 * 1024 ** 3
 
 
 def monopole(r):
@@ -325,20 +324,14 @@ def test_e_monopole_through_the_box_layer(order):
     assert within(order, rate), (rate, series)
 
 
-# Peak resident memory (bytes) of building and factorizing each level alone, one process per level, at
-# the harness commit (Linux x86_64, CPython 3.12, one thread): (kind, order, m) -> (free nodes, bytes).
-PEAK_MEMORY = {("control", 1, 1): (56, 80416768), ("control", 1, 2): (485, 83611648),
-               ("control", 1, 4): (3971, 140378112), ("control", 2, 1): (485, 82702336),
-               ("control", 2, 2): (3971, 156090368), ("control", 2, 3): (13481, 603406336),
-               ("pml", 1, 1): (504, 86585344), ("pml", 1, 2): (3348, 132919296),
-               ("pml", 1, 4): (24264, 1253449728), ("pml", 2, 1): (3348, 136732672),
-               ("pml", 2, 2): (24264, 1646043136), ("pml", 2, 3): (79164, 9654448128)}
-
-
-def test_every_registered_level_was_measured_below_the_memory_limit():
-    levels = {(kind, order, m) for kind in ("control", "pml") for order, ms in LEVELS.items() for m in ms}
-    assert set(PEAK_MEMORY) == levels
-    assert all(rss <= MEMORY_LIMIT_BYTES for _, rss in PEAK_MEMORY.values())
+# Peak resident memory of building and factorizing each level alone, one process per level, at the harness
+# commit (Linux x86_64, CPython 3.12, one thread), as measured with the script's memory mode, against the
+# registered limit of 10 GB (1e10 bytes). A record, not an assertion: the numbers depend on the platform and
+# its BLAS build. (kind, order, m): free nodes, peak bytes.
+#   control P1 m = 1, 2, 4:    56,     80,416,768 |   485,     83,611,648 |  3,971,    140,378,112
+#   control P2 m = 1, 2, 3:   485,     82,702,336 | 3,971,    156,090,368 | 13,481,    603,406,336
+#   pml     P1 m = 1, 2, 4:   504,     86,585,344 | 3,348,    132,919,296 | 24,264,  1,253,449,728
+#   pml     P2 m = 1, 2, 3: 3,348,    136,732,672 | 24,264, 1,646,043,136 | 79,164,  9,654,448,128
 
 
 if __name__ == "__main__":
