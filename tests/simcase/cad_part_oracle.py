@@ -207,8 +207,31 @@ def imported_box_offset(p):
     return out
 
 
+def grooved(p):
+    """The grooved cylinder of grooved_two_bands.step: r = 5, z 0-10, a ring groove r 3-5, z 4-6. Its outer
+    wall is one STEP face read as two bands, a group (``groups``: the reference and each band's area).
+    ``top_offset`` moves the top disc up; ``top_fillet`` rounds the edge between the top disc and the upper
+    band with that radius (the removed ring by Pappus, as plate_hole_fillet, but on a convex outer edge)."""
+    R, pre = 5.0, p["prefix"]
+    n = p["faces"]
+    top = 10.0 + p.get("top_offset", 0.0)
+    r = p.get("top_fillet", 0.0)
+    upper = 2 * PI * R * (top - 6 - r)
+    faces = {f"{pre}/face/{n['bottom']}": PI * R * R, f"{pre}/face/{n['top']}": PI * (R - r) ** 2,
+             f"{pre}/face/{n['floor']}": PI * (R * R - 9), f"{pre}/face/{n['ceiling']}": PI * (R * R - 9),
+             f"{pre}/face/{n['core']}": 2 * PI * 3 * 2}
+    volume = PI * R * R * top - PI * (R * R - 9) * 2
+    if r:
+        area = (1 - PI / 4) * r * r
+        xbar = (10 - 3 * PI) / (12 - 3 * PI) * r
+        volume -= 2 * PI * (R - xbar) * area
+        faces[f"{p['feature']}/round/{p['edge']}"] = 2 * PI * r * ((R - r) * PI / 2 + r)
+    groups = {f"{pre}/face/{n['wall']}": [2 * PI * R * 4, upper]}
+    return {"volume": volume, "faces": faces, "groups": groups, "bbox": [-R, -R, 0, R, R, top]}
+
+
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
-                                  tilted_box, rounded_box, imported_box, imported_box_edges, imported_box_offset)}
+                                  tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset)}
 
 
 def measure(spec):
