@@ -139,7 +139,8 @@ commands before it (`CAD_REF_UNRESOLVED` at `/commands/<i>/direction/face` or `/
 
 In this version a `face` here, and a workplane's `on_face`, cannot name a face of a pattern copy, a
 shell's inner wall or a drafted face: the worker refuses them with `CAD_PLANE_FACE` at that path (or at
-`/workplanes/<i>/on_face`). A draft's `faces` and a shell's `open` may name such faces (section 4).
+`/workplanes/<i>/on_face`). A `face` here with several sources or none (a merged face) has no
+direction either (`CAD_PLANE_FACE`). A draft's `faces` and a shell's `open` may name such faces (section 4).
 
 **Dependents.** A command that names a workplane or a face here refers to the workplane and to the
 face's feature: deleting either is `CAD_FEATURE_IN_USE` with the command among `params.dependents`. A
@@ -217,12 +218,16 @@ tan θ = 1/10, the top face is 19 × 9 mm and the volume is 2780/3 mm³. This de
 matches the kernel to it. The worker's measurement agrees: drafting only the x = 20 side of that box by
 5 degrees gives 1000 − ½ · 5² · tan 5° · 10 = 989.064 mm³. A face that does not contain the pull direction (one that is not parallel to
 it) is refused with `CAD_DRAFT` `pull`, and one that does not meet the neutral plane with `CAD_DRAFT`
-`neutral` (section 6), both checked by the worker before the kernel runs.
+`neutral` (section 6), both checked by the worker before the kernel runs. A face meets the neutral
+plane when the plane lies within the face's extent along the pull direction, its ends included. An
+angle at which drafted faces meet each other (such as all four sides of a box narrower than
+2 × height × tan θ) is refused by the kernel (`CAD_DRAFT` `kernel`).
 
 The kernel result of each feature must be one connected closed solid (`empty`, `disconnected`, as for
 version 5 booleans). A pattern copy whose cut or hole tool does not meet the body is applied as it is
 and changes nothing; a copy whose `join` tool does not touch the body makes the body fall apart and is
-refused as `disconnected`.
+refused as `disconnected`. A copy of a through hole goes through the body at its copy position: the
+worker sizes the copy's tool there, not where the original hole is.
 
 ## 5. Face sources and references
 
@@ -298,7 +303,7 @@ New codes, at `/commands/<i>` with `params.reason`:
 
 | Code | Reason | When |
 |---|---|---|
-| `CAD_SHELL` | `too_thick` | the wall does not fit the body: `thickness` is at least half of the body's smallest inner width the kernel reports, or the inner offset collapses; `params.max_mm`, when given, is a thickness the kernel built (it is not promised to be the largest), else `null` |
+| `CAD_SHELL` | `too_thick` | the kernel reports that the wall leaves no room inside the body; no other `params` (the worker does not search for a thickness that fits) |
 | `CAD_SHELL` | `kernel` | the kernel refuses the shell (such as a gap in the offset's loops where two cylinders cross under an open face); `params.faces`, the references of the faces involved, when the kernel names them, else omitted |
 | `CAD_SHELL` | `body` | a face of `open` lies on another body; `params.face` |
 | `CAD_PATTERN` | `feature` | a feature of `features` that a pattern cannot repeat (section 4); `params` `{"reason": "feature", "feature", "cause"}`, `cause` `kind`, `new` or `body` (`reason` keeps one meaning, as `CAD_IMPORT` `hash` takes `params.field` in version 7) |
@@ -323,9 +328,13 @@ version 7 section 8, laid in the cone's developed (unrolled) parameter plane, wi
 triangle size and Delaunay flips. Faces on spheres and tori, and of kinds `other` and `bspline`, keep
 the version 6 sampling.
 
-A thin wall is meshed at the requested size as any other wall; the version 6 and 7 rules about the
-size and the curve tolerance are unchanged, and the K2 quality floor of the stage 5a cases applies.
-The acceptance cases register the tetrahedron counts and times of thin shells and many-copy patterns.
+A wall thinner than about half the requested size is meshed with tetrahedra about as large as its
+thickness, because the mesher refines a facet that the opposite wall encroaches; their count grows
+about as (size / thickness)². The estimate before meshing counts that, from a local thickness (the
+distance between facing facets of one body), so a model over the element limit is refused before
+meshing (`CAD_MESH_LIMIT`). The version 6 and 7 rules about the size and the curve tolerance are
+unchanged, and the K2 quality floor of the stage 5a cases applies. The acceptance cases register the
+tetrahedron counts and times of thin shells and many-copy patterns.
 
 ## 8. Worker protocol 7
 
@@ -359,8 +368,8 @@ A change that adds a code adds it to section 6 in both languages.
 | Track | Owns | Delivers |
 |---|---|---|
 | A — schema and editing | the version 7 files of track A | Version 8 read, validate and save; the upgrade from version 7; the three commands with their fields, ranges, the pattern limit and the plane and direction references of section 3; `CAD_FEATURE_IN_USE` through patterned features, named faces and named workplanes (`featureDependents`); the change-record copy rule of section 5 (`changeRecord`); face labels of copies and inner walls (`cadFaceLabel`); the oracle's `upgrade_v7` |
-| B — worker | `tools/studio_cad/` (a new `shell.rs` or the step in `blend.rs`, the pattern step in `features.rs`, `faces.rs`, `sample.rs`) | Protocol 7; the shell, pattern and draft steps with exact face history and the sources of section 5; the refusals of section 6; the cone lattice of section 7. Also, as an investigation only: whether a newer SolidCraft release repairs the stage 5a case U7 and computes the area of W3 within its registered tolerance (no pin change in this version) |
-| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py` | Protocol 7 in Python; the in-memory upgrade of a version 1–5 run carried to version 8 (`upgrade_v6` in `cad_heat.py` checks the current version); thin walls and many-copy patterns through mesh and heat with the registered counts, times and K2 floor; the meshloom sliver open item of stage 5a |
+| B — worker | `tools/studio_cad/` (a new `shell.rs` or the step in `blend.rs`, the pattern step in `features.rs`, `faces.rs`) | Protocol 7; the shell, pattern and draft steps with exact face history and the sources of section 5; the refusals of section 6; the face directions of section 3; review of track C's cone lattice. Also, as an investigation only: whether a newer SolidCraft release repairs the stage 5a case U7 and computes the area of W3 within its registered tolerance (no pin change in this version) |
+| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py` | Protocol 7 in Python; the in-memory upgrade of a version 1–5 run carried to version 8 (`upgrade_v6` in `cad_heat.py` checks the current version); the estimate before meshing from a local thickness (section 7); thin walls and many-copy patterns through mesh and heat with the registered counts, times and K2 floor; the cone lattice of section 7 in the cone path of `tools/studio_cad/sample.rs` and `lattice.rs` (rows of equal point count with a staggered phase, so that no four points of neighbouring rows lie on one circle), which also closes the meshloom sliver open item of stage 5a |
 | D — Studio | the version 7 files of track D | Shell (open faces), pattern (features, kind, direction or axis or plane, preview of the copies) and draft (faces, neutral plane, angle) editing in the feature tree, previewed by replaying the candidate document (nothing is recorded until Apply); the drags of section 5; the new refusals in English and Korean |
 
 Tracks A and C land together: when the readers move to version 8, the Python side's in-memory upgrade
@@ -387,10 +396,16 @@ These are answered before this page lands, and the answers replace this section.
 1. **Shell history (B).** Answered: outer faces are `Modified`, each inner wall is `Generated` from one
    outer face by the offset, one per outer face; an open face is `Modified` into the rim ring, whose
    source the worker drops (section 5).
-2. **Shell `too_thick` (B).** Can the worker give `params.max_mm` by halving as the fillet does, within
-   the time limits of version 7 section 10?
-3. **Pattern tools (B).** Does the worker keep each patterned feature's tool solid (or can it rebuild it
-   from the feature) so a copy applies the moved tool, not a moved body?
+2. **Shell `too_thick` (B).** Answered: the kernel refuses a wall with no room inside by a fixed error
+   (from a box 20 × 10 × 5 open at the top, every thickness up to 4.99 builds with the volume
+   1000 − (20 − 2t)(10 − 2t)(5 − t), and 5 is refused), so the worker tells `too_thick` from `kernel`. A
+   search for the largest thickness could take seconds per try on a large imported body, so
+   `too_thick` gives no thickness (section 6).
+3. **Pattern tools (B).** Answered: the worker keeps each feature's tool solid with its sources, and a
+   moved tool reports the same history as the original (a fin copy on a plate: four faces kept and two
+   merged with the plate's coplanar faces, as the original), so section 5's copy sources are exact. A
+   mirror uses the kernel's placement with a reflection; a through hole's copy is sized at its position
+   (section 4).
 4. **Draft neutral line (B).** Answered: each face turns about its line with the neutral plane
    (section 4), also when the face touches the neutral plane only along an edge (checked on a box at
    z = 0); drafted and neighbouring faces are `Modified` and no face is new. A face that does not contain
@@ -403,6 +418,7 @@ These are answered before this page lands, and the answers replace this section.
    `op` of that command, never on an ID prefix or the position of a segment. A `pattern` or `shell`
    reference is then read as `<body>/<feature>/<k or inner>/<tail>`, the tail a reference without its
    body read by the same rules. Change records do need a rule, now in section 5.
-7. **Face directions (B).** Can the worker report the direction section 3 gives a cylindrical or
-   conical face (the extrusion, revolve axis or drilling direction of the feature that made it), rather
-   than the kernel's surface axis?
+7. **Face directions (B).** Answered: the worker keeps each feature's frame (an extrusion's plane and
+   `flip`, a revolve's axis, a hole's plane), so it gives the direction of section 3 from the face's
+   source; an imported face gives the kernel's axis; a face with several sources or none has no
+   direction and is `CAD_PLANE_FACE`.
