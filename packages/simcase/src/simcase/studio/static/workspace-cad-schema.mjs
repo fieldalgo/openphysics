@@ -1,10 +1,11 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD document version 7 (docs/packages/simcase/cad_document_v7.md): validation, the in-memory
-// upgrade of versions 1-6, identifier allocation and the per-face view of conditions.
+// CAD document version 8 (docs/packages/simcase/cad_document_v8.md, extending cad_document_v7.md):
+// validation, the in-memory upgrade of versions 1-7, identifier allocation and the per-face view of
+// conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=7;
+export const CAD_DOCUMENT_VERSION=8;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -29,6 +30,7 @@ const MESSAGES={
  CAD_SKETCH_REUSED:'A sketch is used by two features.',
  CAD_FEATURE_IN_USE:'A later command, a workplane or a body entry still refers to this item.',
  CAD_IMPORT:'A STEP file of the CAD document cannot be used.',
+ CAD_PATTERN:'A CAD pattern cannot repeat this feature, or the patterns make too many copies.',
 };
 /**
  * A document error: a stable code, a JSON pointer into the document, an English sentence and, for
@@ -85,12 +87,28 @@ const RULES5={...RULES4,coincident:['id','kind','points'],point_on:['id','kind',
 const OPS7={...OPS5,import:['op','id','file','body','item','occurrence'],
  fillet:['op','id','body','radius','edges'],chamfer:['op','id','body','distance','edges'],
  offset_faces:['op','id','body','distance','faces'],delete_faces:['op','id','body','faces']};
-/** The keys and constraint kinds of each grammar: 3 (versions 1-3), 4, 5, 6 (the commands of 5) and 7. */
+/** The keys of a pattern by kind (version 8 section 4). */
+export const CAD_PATTERN_KEYS=Object.freeze({
+ linear:Object.freeze(['op','id','body','features','kind','direction','spacing','count']),
+ circular:Object.freeze(['op','id','body','features','kind','axis','angle','count']),
+ mirror:Object.freeze(['op','id','body','features','kind','plane'])});
+/** Version 8 adds shells, patterns and drafts (version 8 section 4); a pattern's keys depend on its kind. */
+const OPS8={...OPS7,shell:['op','id','body','thickness','open'],pattern:CAD_PATTERN_KEYS.linear,
+ draft:['op','id','body','angle','neutral','flip','faces']};
+/** The keys and constraint kinds of each grammar: 3 (versions 1-3), 4, 5, 6 (the commands of 5), 7 and 8. */
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5}};
+/** The features a pattern can repeat (version 8 section 4). */
+const PATTERNABLE=['extrude','revolve','hole'];
+/** The feature applications that the patterns of one document may make together (version 8 section 4). */
+export const CAD_PATTERN_LIMIT=256;
+/** The axis of a plane that a direction names (version 8 section 3). */
+const PLANE_AXES=['x','y','normal'];
 /** The commands of version 7 that change an existing body by naming its faces or edges (section 7). */
 export const CAD_FACE_EDITS=Object.freeze(['fillet','chamfer','offset_faces','delete_faces']);
 const REASONS=['split','merge','deleted'];
+/** The commands of version 8 that name faces of a body to change it: shell `open`, draft `faces`. */
+export const CAD_BODY_EDITS=Object.freeze(['shell','draft']);
 const OPERATIONS=['new','join','cut','intersect'],BOOLEANS=['union','cut','intersect'];
 /** Constraint dimensions: Studio edits their value in place (contract section 5). */
 export const CAD_DIMENSION_KINDS=Object.freeze(['length','coordinate','distance','radius','diameter','angle']);
@@ -119,6 +137,21 @@ const inBounds=(key,v)=>{const [lo,hi,open]=BOUNDS[key];return (open?v>lo:v>=lo)
 
 /** A face reference: text of 1-300 characters (version 4 section 5). */
 function reference(value,path){if(typeof value!=='string'||!value||value.length>300)fail('CAD_SCHEMA',path);}
+/** A shell's `open` or a draft's `faces`: 1-128 face references, none twice (version 8 section 4). */
+function faceList(value,path,message){
+ const faces=list(value,path,128);
+ faces.forEach((f,k)=>reference(f,`${path}/${k}`));
+ if(!faces.length||new Set(faces).size!==faces.length)fail('CAD_SCHEMA',path,message);
+}
+/** A direction or an axis: exactly {plane, axis, flip} or {face, flip} (version 8 section 3). */
+function direction(value,path){
+ if(isObject(value)&&Object.hasOwn(value,'face')){shape(value,path,['face','flip']);reference(value.face,path+'/face');}
+ else{
+  shape(value,path,['plane','axis','flip']);text(value.plane,path+'/plane');
+  if(!PLANE_AXES.includes(value.axis))fail('CAD_SCHEMA',path+'/axis');
+ }
+ if(typeof value.flip!=='boolean')fail('CAD_SCHEMA',path+'/flip');
+}
 function pair(value,path){list(value,path,2);if(value.length!==2)fail('CAD_SCHEMA',path);value.forEach((x,k)=>text(x,`${path}/${k}`));}
 function construction(curve,q){if(Object.hasOwn(curve,'construction')&&typeof curve.construction!=='boolean')fail('CAD_SCHEMA',q+'/construction');}
 
@@ -128,8 +161,11 @@ function checkCommands(commands,grammar){
  list(commands,'/commands',128).forEach((c,i)=>{
   const path='/commands/'+i;
   if(!isObject(c)||!Object.hasOwn(ops,c.op))fail('CAD_SCHEMA',path+'/op',`Unknown CAD command ${JSON.stringify(c?.op)}.`);
-  shape(c,path,ops[c.op]);
-  for(const key of ['id','plane','sketch','body','line','target','axis'])if(Object.hasOwn(c,key))text(c[key],pointer(path,key));
+  if(c.op==='pattern'&&!Object.hasOwn(CAD_PATTERN_KEYS,c.kind))fail('CAD_SCHEMA',path+'/kind',`Unknown CAD pattern kind ${JSON.stringify(c.kind)}.`);
+  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op]);
+  // a pattern's axis is an object (version 8 section 3); every other of these keys is text
+  for(const key of ['id','plane','sketch','body','line','target','axis','neutral'])
+   if(Object.hasOwn(c,key)&&!(c.op==='pattern'&&key==='axis'))text(c[key],pointer(path,key));
   if(c.op==='sketch'){
    list(c.points,path+'/points',64).forEach((p,j)=>{shape(p,`${path}/points/${j}`,['id','xy']);text(p.id,`${path}/points/${j}/id`);vector(p.xy,`${path}/points/${j}/xy`,2);});
    const optional=grammar>=5?['construction']:[];
@@ -185,6 +221,20 @@ function checkCommands(commands,grammar){
    const faces=list(c.faces,path+'/faces',128);
    faces.forEach((f,k)=>reference(f,`${path}/faces/${k}`));
    if(!faces.length||new Set(faces).size!==faces.length)fail('CAD_SCHEMA',path+'/faces','A face edit names at least one face, each once.');
+  }
+  if(c.op==='shell'){number(c.thickness,path+'/thickness');faceList(c.open,path+'/open','A shell opens through at least one face, each named once.');}
+  if(c.op==='draft'){
+   number(c.angle,path+'/angle');
+   if(typeof c.flip!=='boolean')fail('CAD_SCHEMA',path+'/flip');
+   faceList(c.faces,path+'/faces','A draft names at least one face, each once.');
+  }
+  if(c.op==='pattern'){
+   const features=list(c.features,path+'/features',64);
+   features.forEach((x,k)=>text(x,`${path}/features/${k}`));
+   if(!features.length||new Set(features).size!==features.length)fail('CAD_SCHEMA',path+'/features','A pattern names at least one feature, each once.');
+   if(c.kind==='linear'){direction(c.direction,path+'/direction');number(c.spacing,path+'/spacing');}
+   if(c.kind==='circular'){direction(c.axis,path+'/axis');number(c.angle,path+'/angle');}
+   if(c.kind!=='mirror')number(c.count,path+'/count');
   }
   if(c.op==='set_dimension')number(c.value,path+'/value');
   if(c.op==='split_side'){list(c.children,path+'/children',2);if(c.children.length!==2)fail('CAD_SCHEMA',path+'/children');c.children.forEach((x,j)=>text(x,`${path}/children/${j}`));}
@@ -296,15 +346,24 @@ function upgradeV5(doc){
  */
 function upgradeV6(doc){
  const {format,name,unit,next_id,...rest}=structuredClone(doc);
- return {format,version:CAD_DOCUMENT_VERSION,name,unit,next_id,files:[],...rest,version:CAD_DOCUMENT_VERSION};
+ return {format,version:7,name,unit,next_id,files:[],...rest,version:7};
 }
 
-/** A document of version 1-6 as a version 7 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes. The input
+ * is left unchanged.
+ */
+function upgradeV7(doc){
+ return {...structuredClone(doc),version:8};
+}
+
+/** A document of version 1-7 as a version 8 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===6)return upgradeV6(validateCadDocument(doc,6));
- if(doc?.version===5)return upgradeV6(upgradeV5(validateCadDocument(doc,5)));
- if(doc?.version===4)return upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4))));
- return upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc))));
+ if(doc?.version===7)return upgradeV7(validateCadDocument(doc,7));
+ if(doc?.version===6)return upgradeV7(upgradeV6(validateCadDocument(doc,6)));
+ if(doc?.version===5)return upgradeV7(upgradeV6(upgradeV5(validateCadDocument(doc,5))));
+ if(doc?.version===4)return upgradeV7(upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4)))));
+ return upgradeV7(upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc)))));
 }
 
 function checkPlane(w,path,scale,grammar){
@@ -451,11 +510,13 @@ function checkConditions(doc,scale){
   });
  });
 }
-/** A fillet radius, a chamfer distance or the size of an offset: 10^-3 to 10^3 mm (version 7 section 7). */
-function blend(value,scale,path){
+/** A length of version 7 and 8 features: 10^-3 to 10^3 mm after conversion. */
+function size(value,scale,path,message){
  const mm=value*scale;
- if(!(mm>=1e-3&&mm<=1e3))fail('CAD_RANGE',path,'A fillet, chamfer or offset size must be between 0.001 and 1000 mm.');
+ if(!(mm>=1e-3&&mm<=1e3))fail('CAD_RANGE',path,message);
 }
+/** A fillet radius, a chamfer distance or the size of an offset (version 7 section 7). */
+const blend=(value,scale,path)=>size(value,scale,path,'A fillet, chamfer or offset size must be between 0.001 and 1000 mm.');
 
 // ---- files (version 7 section 3) -------------------------------------------------------------------
 /** Keys and types of the file entries. */
@@ -550,6 +611,21 @@ function checkFeatures(doc,scale,grammar){
   if(consumed.has(body))fail('CAD_FEATURE_ORDER',path,`Command ${i} names ${JSON.stringify(body)}, which ${consumed.get(body)} consumed.`,
    {body,consumed_by:consumed.get(body)});
  };
+ // a named face belongs to an earlier feature; whether it resolves is the worker's (version 7 section 6)
+ const faceOrder=(ref,i,path)=>{
+  const at=defs.features.get(referenceFeature(ref));
+  if(at!==undefined&&at>=i)fail('CAD_FEATURE_ORDER',path,`Command ${i} names a face of ${referenceFeature(ref)}, which a later command makes.`);
+ };
+ // a plane: built in, or a workplane whose face belongs to an earlier feature (version 8 section 3)
+ const planeOrder=(name,i,path,field)=>{
+  if(Object.hasOwn(CAD_PLANES,name))return;
+  if(!planes.has(name))fail('CAD_ID_UNKNOWN',path+field,`The plane ${JSON.stringify(name)} does not exist.`);
+  if(Object.hasOwn(planes.get(name),'on_face'))faceOrder(planes.get(name).on_face,i,path);
+ };
+ const directionOrder=(d,i,path,field)=>{if(Object.hasOwn(d,'face'))faceOrder(d.face,i,path);else planeOrder(d.plane,i,path,field+'/plane');};
+ let applications=0;
+ const commandAt=new Map();
+ doc.commands.forEach((c,i)=>{if(typeof c.id==='string'&&!commandAt.has(c.id))commandAt.set(c.id,i);});
  doc.commands.forEach((c,i)=>{
   const path='/commands/'+i;
   if(c.op==='sketch'){
@@ -582,12 +658,37 @@ function checkFeatures(doc,scale,grammar){
    earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);
    // a named face belongs to an earlier feature; whether it resolves is the worker's (version 7 section 6)
    const refs=c.op==='fillet'||c.op==='chamfer'?c.edges.flatMap(e=>e.faces):c.faces;
-   for(const ref of refs){
-    const at=defs.features.get(referenceFeature(ref));
-    if(at!==undefined&&at>=i)fail('CAD_FEATURE_ORDER',path,`Command ${i} names a face of ${referenceFeature(ref)}, which a later command makes.`);
-   }
+   for(const ref of refs)faceOrder(ref,i,path);
    if(c.op==='fillet')blend(c.radius,scale,path+'/radius');
    if(c.op==='chamfer'||c.op==='offset_faces')blend(Math.abs(c.distance),scale,path+'/distance');
+  }else if(CAD_BODY_EDITS.includes(c.op)){
+   earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);
+   for(const ref of c.op==='shell'?c.open:c.faces)faceOrder(ref,i,path);
+   if(c.op==='shell')size(c.thickness,scale,path+'/thickness','A shell thickness must be between 0.001 and 1000 mm.');
+   else{
+    planeOrder(c.neutral,i,path,'/neutral');
+    if(!(c.angle>=0.1&&c.angle<=45))fail('CAD_RANGE',path+'/angle','A draft angle must be between 0.1 and 45 degrees.');
+   }
+  }else if(c.op==='pattern'){
+   earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);
+   c.features.forEach((id,k)=>{
+    // any command may be named; one that a pattern cannot repeat is refused by its kind
+    earlier(commandAt,id,i,path,`/features/${k}`);
+    const f=doc.commands[commandAt.get(id)];
+    const cause=!PATTERNABLE.includes(f.op)?'kind':createsBody(f)?'new':f.body!==c.body?'body':null;
+    if(cause)fail('CAD_PATTERN',path,`The pattern ${c.id} cannot repeat ${id} (${cause}).`,{reason:'feature',feature:id,cause});
+   });
+   if(c.kind==='linear'){directionOrder(c.direction,i,path,'/direction');size(c.spacing,scale,path+'/spacing','A pattern spacing must be between 0.001 and 1000 mm.');}
+   if(c.kind==='circular'){
+    directionOrder(c.axis,i,path,'/axis');
+    if(!(c.angle>=1&&c.angle<=360))fail('CAD_RANGE',path+'/angle','A circular pattern angle must be between 1 and 360 degrees.');
+   }
+   if(c.kind==='mirror')planeOrder(c.plane,i,path,'/plane');
+   if(c.kind!=='mirror'&&!(Number.isInteger(c.count)&&c.count>=2&&c.count<=64))
+    fail('CAD_RANGE',path+'/count','A pattern count must be a whole number from 2 to 64.');
+   applications+=((c.kind==='mirror'?2:c.count)-1)*c.features.length;
+   if(applications>CAD_PATTERN_LIMIT)fail('CAD_PATTERN',path,
+    `The patterns make ${applications} feature applications, more than ${CAD_PATTERN_LIMIT}.`,{reason:'limit',applications,limit:CAD_PATTERN_LIMIT});
   }
  });
  return consumed;
@@ -623,12 +724,12 @@ function checkSketch(c,path,scale){
  });
 }
 
-/** A CAD document of any supported version as a validated version 7 copy. */
+/** A CAD document of any supported version as a validated version 8 copy. */
 export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }
