@@ -139,8 +139,10 @@ commands before it (`CAD_REF_UNRESOLVED` at `/commands/<i>/direction/face` or `/
 
 In this version a `face` here, and a workplane's `on_face`, cannot name a face of a pattern copy, a
 shell's inner wall or a drafted face: the worker refuses them with `CAD_PLANE_FACE` at that path (or at
-`/workplanes/<i>/on_face`). A `face` here with several sources or none (a merged face) has no
-direction either (`CAD_PLANE_FACE`). A draft's `faces` and a shell's `open` may name such faces (section 4).
+`/workplanes/<i>/on_face`). A draft's `faces` and a shell's `open` may name such faces (section 4). A
+merged face has no reference (version 5), so it cannot be named here (`CAD_REF_UNRESOLVED`). A face group
+(version 7 section 5) gives a direction only when all its faces give the same one (a cylinder split into
+bands); otherwise it is `CAD_PLANE_FACE`.
 
 **Dependents.** A command that names a workplane or a face here refers to the workplane and to the
 face's feature: deleting either is `CAD_FEATURE_IN_USE` with the command among `params.dependents`. A
@@ -420,5 +422,6 @@ These are answered before this page lands, and the answers replace this section.
    body read by the same rules. Change records do need a rule, now in section 5.
 7. **Face directions (B).** Answered: the worker keeps each feature's frame (an extrusion's plane and
    `flip`, a revolve's axis, a hole's plane), so it gives the direction of section 3 from the face's
-   source; an imported face gives the kernel's axis; a face with several sources or none has no
-   direction and is `CAD_PLANE_FACE`.
+   source; an imported face gives the kernel's axis. A merged face has no reference and cannot be named
+   (`CAD_REF_UNRESOLVED`); a face group gives a direction only when all its faces give the same one,
+   else `CAD_PLANE_FACE`.
