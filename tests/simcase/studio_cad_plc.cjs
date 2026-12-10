@@ -407,7 +407,7 @@ function coplanar(V,f){
 }
 const tilted=(normal,x_axis,shape)=>doc([shape,extrude('extrude2','sketch1','body3',5)],[{id:'wp9',origin:[1,2,3],x_axis,normal}]);
 
-test('planar facets are exactly coplanar; a planar face that is not is refused as surface',opts,()=>{
+test('planar facets are exactly coplanar; a planar face that is not is sampled into triangles in its plane',opts,()=>{
  const s=Math.sqrt(0.5),box=rect('sketch1','wp9',0,0,20,10,'a');
  // a cylinder's caps on axis planes take the plane's exact coordinate
  const cyl=plc(doc([circle('sketch1','XY',0,0,5,'c'),extrude('extrude2','sketch1','body3',10)]),['--plc','--h-mm=1']);
@@ -418,12 +418,20 @@ test('planar facets are exactly coplanar; a planar face that is not is refused a
   const r=plc(tilted(normal,[1,0,0],box),['--plc','--h-mm=2']);closed(r);
   r.plc.facets.forEach((f,i)=>assert.ok(coplanar(r.plc.vertices_mm,f),`${normal}: ${r.plc.tags[i]}`));
  }
- // a box on a skew plane, and a cylinder on a tilted one, have caps that are not: surface
- for(const d of [tilted([1/3,2/3,2/3],[2/3,1/3,-2/3],box),tilted([0,s,s],[1,0,0],circle('sketch1','wp9',0,0,5,'c'))]){
-  const r=JSON.parse(spawnSync(WORKER,['--plc','--h-mm=2'],{input:JSON.stringify(d),encoding:'utf8',timeout:60000}).stdout);
-  assert.deepEqual([r.ok,r.code,r.params?.reason],[false,'CAD_MESH_UNSUPPORTED','surface'],r.refused);
-  assert.ok(r.params.face.startsWith(P),r.params.face);
+ // a box on a skew plane, and a cylinder on a tilted one, have caps that are not; those caps, and
+ // the box's sides once the refinement of the caps' edges takes them out of their planes, are
+ // sampled into locked triangles whose points lie in the exact plane (contract version 7 section
+ // 8), not refused as surface
+ const skew=['start','end','side/a1','side/a2','side/a3','side/a4'];
+ for(const [d,planes] of [[tilted([1/3,2/3,2/3],[2/3,1/3,-2/3],box),skew],[tilted([0,s,s],[1,0,0],circle('sketch1','wp9',0,0,5,'c')),['start','end']]]){
+  const r=plc(d,['--plc','--h-mm=2']);closed(r);
+  r.plc.facets.forEach((f,i)=>{if(!r.plc.locked.includes(i))assert.ok(coplanar(r.plc.vertices_mm,f),r.plc.tags[i]);});
   const faces=JSON.parse(spawnSync(WORKER,[],{input:JSON.stringify(d),encoding:'utf8',timeout:60000}).stdout).bodies[0].face_table;
-  assert.ok(faces.some(f=>f.reference===r.params.face&&f.surface==='plane'),`${r.params.face} is a planar face`);
+  for(const name of planes){
+   const c=r.plc.curved.find(x=>x.tag===P+name);
+   assert.ok(c&&c.triangles>0,`${name} is sampled into triangles`);
+   assert.ok(c.deviation_mm<1e-12,`${name}: deviation ${c.deviation_mm}`);
+   assert.ok(faces.some(f=>f.reference===P+name&&f.surface==='plane'),`${name} is a planar face`);
+  }
  }
 });
