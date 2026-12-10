@@ -9,8 +9,9 @@ use crate::document::Error;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
-/// Worker protocol of the STEP requests (and, from version 7, of every reply).
-pub const PROTOCOL: u32 = 6;
+/// Worker protocol of the STEP requests (and, from version 7, of every reply): 7 from CAD document
+/// version 8, section 8 (the shell, pattern and draft steps and the cone lattice).
+pub const PROTOCOL: u32 = 7;
 /// The most solids `--step-list` lists (section 4); a file with more is refused.
 const MAX_SOLIDS: usize = 10_000;
 
@@ -57,7 +58,7 @@ fn placements(imp: &kernel::StepImport) -> Vec<(Vec<usize>, Vec<String>)> {
     out
 }
 
-/// `--step-list`: input `{"protocol": 6, "text"}`; reply the file's schema, originating system,
+/// `--step-list`: input `{"protocol": 7, "text"}`; reply the file's schema, originating system,
 /// the reader's warnings and its solids in reader order, or a `CAD_IMPORT` refusal (`read`,
 /// `empty`).
 pub fn list(raw: &[u8]) -> Result<Value, Error> {
