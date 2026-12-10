@@ -157,6 +157,9 @@ pub fn combine(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str) -> 
 pub struct Owners {
     pub sketch_of: HashMap<String, String>,
     pub feature_of: HashMap<String, String>,
+    /// The sources that the step creating them gave to several faces at once, with how many
+    /// (version 7 section 5: an imported STEP face split into bands, a round or bevel in pieces).
+    pub groups: HashMap<String, usize>,
 }
 
 impl Owners {
@@ -176,6 +179,9 @@ impl Owners {
             [s, "line", _, child] => {
                 Some(format!("{body}/{}/{s}/side/{child}", self.feature_of.get(*s)?))
             }
+            // Version 7 section 5: an imported face by its STEP entity, a round or bevel by its
+            // edge entry.
+            [f, kind @ ("face" | "round" | "bevel"), name] => Some(format!("{body}/{f}/{kind}/{name}")),
             _ => None,
         }
     }
@@ -282,6 +288,10 @@ pub fn model_faces(
                 )
             })?;
         face.kelvin = Some(c.kelvin);
+        // A group's reference names every face of the group (version 7 section 5).
+        for other in tables.iter_mut().flatten().filter(|f| f.reference.as_ref() == Some(&c.face)) {
+            other.kelvin = Some(c.kelvin);
+        }
     }
     let mut expected: BTreeSet<&String> = created.iter().collect();
     for (_, solid) in bodies {
@@ -296,14 +306,26 @@ pub fn model_faces(
 }
 
 /// The reference of every face of every body (in the order given): a face has one only when it
-/// has exactly one source and no other face of any body carries that source.
+/// has exactly one source and no other face of any body carries that source; or (version 7
+/// section 5) when its one source is a group's, and exactly the group's number of faces carry it,
+/// each as its only source: then every face of the group has the group's reference.
 pub fn references(bodies: &[(&str, &Solid)], owners: &Owners) -> Vec<Vec<Option<String>>> {
     let mut carriers: HashMap<&str, usize> = HashMap::new();
+    let mut alone: HashMap<&str, usize> = HashMap::new();
     for (_, solid) in bodies {
-        for s in solid.sources.iter().flatten() {
-            *carriers.entry(s).or_default() += 1;
+        for sources in &solid.sources {
+            for s in sources {
+                *carriers.entry(s).or_default() += 1;
+            }
+            if let [s] = sources.as_slice() {
+                *alone.entry(s).or_default() += 1;
+            }
         }
     }
+    let named = |s: &str| {
+        let n = carriers[s];
+        n == 1 || owners.groups.get(s).is_some_and(|&k| k == n && alone.get(s) == Some(&n))
+    };
     bodies
         .iter()
         .map(|(id, solid)| {
@@ -311,10 +333,43 @@ pub fn references(bodies: &[(&str, &Solid)], owners: &Owners) -> Vec<Vec<Option<
                 .sources
                 .iter()
                 .map(|sources| match sources.as_slice() {
-                    [s] if carriers[s.as_str()] == 1 => owners.reference(s, id),
+                    [s] if named(s) => owners.reference(s, id),
                     _ => None,
                 })
                 .collect()
         })
         .collect()
+}
+
+/// The result of an edit of one body (a fillet, chamfer, offset or delete), named through its
+/// history over `[target]`: a face from faces of the target keeps their sources, a face made in
+/// place of target edges takes `edge(e)` of each, an offset of a target face that face's sources,
+/// and a face made from nothing has none. Refused as `CAD_WORKER` `history` without an exact
+/// history.
+pub fn modified(target: &Solid, body: Body, edge: &dyn Fn(usize) -> Option<String>) -> Result<Solid, Error> {
+    let history = body.history().ok_or_else(|| no_history("edit"))?;
+    if history.operands != 1 || history.faces.len() != body.face_count() {
+        return Err(no_history("edit"));
+    }
+    let mut sources = Vec::with_capacity(history.faces.len());
+    for face in &history.faces {
+        let mut named = BTreeSet::new();
+        let mut along = BTreeSet::new();
+        for origin in &face.origins {
+            match *origin {
+                FaceOrigin::Face { operand: 0, face } | FaceOrigin::Offset { operand: 0, face } => {
+                    named.extend(target.sources.get(face).ok_or_else(|| no_history("edit"))?.iter().cloned());
+                }
+                FaceOrigin::Edge { operand: 0, edge: e } => along.extend(edge(e)),
+                _ => return Err(no_history("edit")),
+            }
+        }
+        // A face made along the edges of one entry is that entry's; one where several meet (the
+        // rolling ball of a corner) is made new and has no source (version 7 section 5).
+        if along.len() == 1 {
+            named.extend(along);
+        }
+        sources.push(named.into_iter().collect());
+    }
+    Ok(Solid { body, sources })
 }
