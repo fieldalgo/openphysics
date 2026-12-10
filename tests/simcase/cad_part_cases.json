@@ -15674,7 +15674,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[A1]",
    "title": "Heat along a slab with patterned slots is exact",
    "start": "b8_slots",
    "steps": [
@@ -15764,7 +15765,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[A2]",
    "title": "A patterned pin-fin heat sink against an independent solve",
    "start": "b8_pinfin",
    "steps": [
@@ -15871,7 +15873,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[A3]",
    "title": "Heat through a shelled tube's wall",
    "start": "b8_tube",
    "steps": [
