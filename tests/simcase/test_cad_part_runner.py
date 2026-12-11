@@ -377,8 +377,10 @@ def check_mesh(run, step):
     """Each body's mesh volume within 1e-6 V + s A_curved (s the largest deviation_mm of the body's tags,
     A_curved the area of its curved faces in the replay's face table, which the case's check steps hold to
     the measures), against the measures or the stored OCCT volume of each solid; every face's (and group's)
-    mesh area by its chord factor or at the planar tolerance; the sampled faces named by the step; the
-    inscribed signs the measures write; and K2's floor."""
+    mesh area by its chord factor or at the planar tolerance, except the curved faces the step lists in
+    area_unbounded (free-form faces, for which no area bound is derived) and none with volume_only (faces
+    the measures do not fix); the sampled faces named by the step; the inscribed signs the measures write;
+    and K2's floor."""
     h = step["h_mm"]
     tol = step.get("curve_tolerance_mm")  # the run's optional chord tolerance on curved faces
     expect = step["expect"]
@@ -413,7 +415,8 @@ def check_mesh(run, step):
         print(f"{run.case['id']} mesh h {h} {b}: {int((mesh['regions'] == bodies.index(b)).sum())} tetrahedra, "
               f"V {volume[b]!r} want {want[b]!r} (bound {bound:.3e}, s {largest[b]:.3e})")
         assert abs(volume[b] - want[b]) <= bound, (b, volume[b], want[b], bound)
-    if m is not None:
+    unbounded = set(expect.get("area_unbounded", []))  # free-form faces: no derived area bound (stage 5c)
+    if m is not None and not expect.get("volume_only"):
         # each face's (each group's) mesh area: within 1e-6 A + s * factor where the measures give a chord
         # factor (s the face's own deviation_mm for a curved face, the body's largest for a planar one;
         # tolerances.chord), else at the planar tolerance; a curved model must give its factors
@@ -438,6 +441,9 @@ def check_mesh(run, step):
                 surface["unreferenced"] = "curved"
         worst, at = 0.0, None
         for label, exact in listed.items():
+            if label in unbounded:
+                assert label not in factors and surface[label] != "plane", label
+                continue
             if label in factors:
                 s_f = sag[label] if surface[label] != "plane" else largest[body]
                 bound = 1e-6 * exact + s_f * factors[label] + rims.get(label, 0.0)

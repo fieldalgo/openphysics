@@ -687,6 +687,18 @@ def chord(spec):
         out[f"{pre}/side/{rim}"] = m["faces"][f"{pre}/side/{rim}"] / (r * math.sqrt(1 + tn * tn))
         out[f"{pre}/start"] = 2 * PI * R
         out[f"{pre}/end"] = 2 * PI * r
+    elif shape == "sweep_tube" and "groups" not in m:
+        # one wall: a cylinder (radius r) or a torus band, whose smallest radius of curvature is the tube's r
+        # while the bend leaves R - r >= r (the inner side's other principal radius is (R - r) / 1 there)
+        r = p["radius"]
+        rho = min([r] + [seg[1] - r for seg in p["segments"] if seg[0] == "arc"])
+        out[f"{pre}/side/{p['curve']}"] = m["faces"][f"{pre}/side/{p['curve']}"] / rho
+        out[f"{pre}/start"] = out[f"{pre}/end"] = 2 * PI * r
+    elif shape == "loft_ruled" and p["kind"] == "circle":
+        # the caps' circles only: the free-form wall has no derived bound (doubly curved, no basis yet)
+        out[f"{pre}/start"], out[f"{pre}/end"] = 2 * PI * p["a"], 2 * PI * p["b"]
+    elif shape == "loft_skin_circles":
+        out[f"{pre}/start"], out[f"{pre}/end"] = 2 * PI * p["radii"][0], 2 * PI * p["radii"][-1]
     return out
 
 
