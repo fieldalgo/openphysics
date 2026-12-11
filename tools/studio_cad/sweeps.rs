@@ -88,7 +88,8 @@ fn tangent(seg: &PathSeg, end: bool) -> Option<Vec3> {
 }
 
 /// The path of a sweep (version 9 section 3): the path sketch's lines and arcs, in chain order from
-/// the end that lies in the profile's plane, with their tangent and start checks. `size` is the
+/// the end that lies in the profile's plane (when both do, from the one where the profile is
+/// perpendicular to the path), with their tangent and start checks. `size` is the
 /// model's size (mm) for the start test; `at` is the command's pointer.
 pub fn path_chain(path_sketch: &Entry, profile_plane: &Plane, size: f64, at: &str) -> Result<Vec<Step>, Error> {
     let solved = &path_sketch.solved;
@@ -160,30 +161,54 @@ pub fn path_chain(path_sketch: &Entry, profile_plane: &Plane, size: f64, at: &st
     let n = planes::normal(profile_plane);
     let off = |q: Vec3| dot(sub(q, profile_plane.origin), n).abs();
     let tol = 1e-6 * size.max(1.);
+    // The chain's first end: an end of the earliest path curve in the sketch's order, its start
+    // point when that curve holds both ends.
+    let first_end = curves
+        .iter()
+        .find_map(|(_, _, s, e)| [class(s), class(e)].into_iter().find(|p| ends.contains(p)))
+        .ok_or("The path has no end")?;
+    let mut ends = ends;
+    ends.sort_by_key(|p| *p != first_end);
     let on: Vec<&String> = ends.iter().filter(|p| position(p).is_some_and(|q| off(q) <= tol)).collect();
-    let start = match on.as_slice() {
-        [one] => (*one).clone(),
-        [] => {
-            return Err(sweep_error(
-                format!("{at}/sketch"),
-                "start",
-                "Neither end of the path lies in the profile's plane.",
-                json!({ "cause": "off_plane" }),
-            ));
-        }
+    let walk = |start: &str| -> Result<Vec<Step>, Error> { walk_chain(path_sketch, &curves, &class, start, at) };
+    match on.as_slice() {
+        [one] => walk(one),
+        [] => Err(sweep_error(
+            format!("{at}/sketch"),
+            "start",
+            "Neither end of the path lies in the profile's plane.",
+            json!({ "cause": "off_plane" }),
+        )),
         _ => {
-            return Err(sweep_error(
-                format!("{at}/sketch"),
-                "start",
-                "Both ends of the path lie in the profile's plane.",
-                json!({ "cause": "both_ends" }),
-            ));
+            // Both ends lie in the plane: the path starts at the end where the profile is
+            // perpendicular to it; at both, the start is ambiguous; at neither, the angle is the one
+            // at the chain's first end.
+            let mut walks = Vec::with_capacity(on.len());
+            for p in &on {
+                let steps = walk(p)?;
+                let angle = start_angle(profile_plane, &steps)?;
+                walks.push((steps, angle));
+            }
+            let square: Vec<usize> = (0..walks.len()).filter(|&k| walks[k].1 <= MAX_ANGLE_DEG).collect();
+            match square.as_slice() {
+                [k] => Ok(walks.swap_remove(*k).0),
+                [] => Err(not_perpendicular(walks[0].1, at)),
+                _ => Err(sweep_error(
+                    format!("{at}/sketch"),
+                    "start",
+                    "Both ends of the path lie in the profile's plane, square to it.",
+                    json!({ "cause": "both_ends" }),
+                )),
+            }
         }
-    };
-    // Walk the chain from the start.
+    }
+}
+
+/// The path's curves in chain order from `start`, with the tangent check at every joint.
+fn walk_chain(path_sketch: &Entry, curves: &[(String, Curve, String, String)], class: &dyn Fn(&str) -> String, start: &str, at: &str) -> Result<Vec<Step>, Error> {
     let normal = planes::normal(&path_sketch.plane);
     let mut used = vec![false; curves.len()];
-    let mut at_point = start;
+    let mut at_point = start.to_string();
     let mut steps: Vec<Step> = Vec::with_capacity(curves.len());
     let mut joints: Vec<String> = Vec::new();
     while let Some(k) = (0..curves.len()).find(|&k| !used[k] && (class(&curves[k].2) == at_point || class(&curves[k].3) == at_point)) {
@@ -213,7 +238,12 @@ pub fn path_chain(path_sketch: &Entry, profile_plane: &Plane, size: f64, at: &st
         at_point = class(if forward { e } else { s });
     }
     if used.iter().any(|u| !u) {
-        return Err(refuse_path("several", json!({})));
+        return Err(sweep_error(
+            format!("{at}/path"),
+            "path",
+            "The path sketch is not one open chain of lines and arcs.",
+            json!({ "cause": "several" }),
+        ));
     }
     // Tangent at every joint.
     for (j, pair) in steps.windows(2).enumerate() {
@@ -233,18 +263,27 @@ pub fn path_chain(path_sketch: &Entry, profile_plane: &Plane, size: f64, at: &st
     Ok(steps)
 }
 
-/// The profile's plane must be perpendicular to the path's first tangent (version 9 section 3).
-pub fn check_start(profile_plane: &Plane, steps: &[Step], at: &str) -> Result<(), Error> {
+/// The angle (degrees) between the profile's plane normal, either way, and the path's first tangent.
+fn start_angle(profile_plane: &Plane, steps: &[Step]) -> Result<f64, Error> {
     let t = steps.first().and_then(|s| tangent(&s.seg, false)).ok_or_else(|| Error::coded("CAD_WORKER", "The path has no tangent"))?;
     let n = planes::normal(profile_plane);
-    let angle = degrees(n, t).min(degrees(scale(n, -1.), t));
+    Ok(degrees(n, t).min(degrees(scale(n, -1.), t)))
+}
+
+fn not_perpendicular(angle: f64, at: &str) -> Error {
+    sweep_error(
+        format!("{at}/sketch"),
+        "start",
+        "The profile is not perpendicular to the path where it starts.",
+        json!({ "cause": "not_perpendicular", "angle": angle }),
+    )
+}
+
+/// The profile's plane must be perpendicular to the path's first tangent (version 9 section 3).
+pub fn check_start(profile_plane: &Plane, steps: &[Step], at: &str) -> Result<(), Error> {
+    let angle = start_angle(profile_plane, steps)?;
     if angle > MAX_ANGLE_DEG {
-        return Err(sweep_error(
-            format!("{at}/sketch"),
-            "start",
-            "The profile is not perpendicular to the path where it starts.",
-            json!({ "cause": "not_perpendicular", "angle": angle }),
-        ));
+        return Err(not_perpendicular(angle, at));
     }
     Ok(())
 }
