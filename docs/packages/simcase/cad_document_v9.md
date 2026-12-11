@@ -33,11 +33,14 @@ fails on (`tests/KNOWN_FAILING_TESTS` of that revision); section 6 names how the
 {
   "format": "openphysics-cad",
   "version": 9,
-  "name": "Bent tube and tapered fin",
+  "name": "Swept and lofted parts",
   "unit": "mm",
-  "next_id": 12,
+  "next_id": 21,
   "files": [],
-  "workplanes": [],
+  "workplanes": [{"id": "wp5", "origin": [60, 0, 0], "x_axis": [1, 0, 0], "normal": [0, 0, 1]},
+                 {"id": "wp9", "origin": [0, 0, 30], "x_axis": [1, 0, 0], "normal": [0, 0, 1]},
+                 {"id": "wp14", "origin": [0, 0, 20], "x_axis": [1, 0, 0], "normal": [0, 0, 1]},
+                 {"id": "wp15", "origin": [0, 0, 40], "x_axis": [1, 0, 0], "normal": [0, 0, 1]}],
   "commands": [
     {"op": "sketch", "id": "sketch1", "plane": "ZX",
      "points": [{"id": "a", "xy": [0, 0]}, {"id": "b", "xy": [20, 0]}, {"id": "c", "xy": [40, 20]},
@@ -47,10 +50,10 @@ fails on (`tests/KNOWN_FAILING_TESTS` of that revision); section 6 names how the
      "constraints": [{"id": "origin", "kind": "origin", "point": "a"},
                      {"id": "flat", "kind": "horizontal", "line": "straight"},
                      {"id": "run", "kind": "length", "line": "straight", "value": 20},
-                     {"id": "smooth", "kind": "tangent", "line": "straight", "curve": "bend"},
+                     {"id": "smooth", "kind": "tangent", "curves": ["straight", "bend"]},
                      {"id": "r-bend", "kind": "radius", "curve": "bend", "value": 20},
-                     {"id": "quarter", "kind": "angle", "curve": "bend", "value": 90}]},
-    {"op": "sketch", "id": "sketch2", "plane": "YZ",
+                     {"id": "quarter", "kind": "coordinate", "point": "c", "axis": "y", "value": 20}]},
+    {"op": "sketch", "id": "sketch2", "plane": "XY",
      "points": [{"id": "p", "xy": [0, 0]}], "lines": [], "arcs": [],
      "circles": [{"id": "outer", "center": "p", "r": 3}, {"id": "inner", "center": "p", "r": 2}],
      "constraints": [{"id": "k1", "kind": "origin", "point": "p"},
@@ -58,30 +61,89 @@ fails on (`tests/KNOWN_FAILING_TESTS` of that revision); section 6 names how the
                      {"id": "k3", "kind": "radius", "curve": "inner", "value": 2}]},
     {"op": "sweep", "id": "sweep3", "sketch": "sketch2", "body": "body4", "operation": "new",
      "path": {"sketch": "sketch1"}},
-    {"op": "sketch", "id": "sketch5", "plane": "XY", "...": "a 10 x 2 rectangle at x = 60"},
-    {"op": "sketch", "id": "sketch7", "plane": "wp6", "...": "a 4 x 1 rectangle, 30 mm above"},
-    {"op": "loft", "id": "loft8", "body": "body9", "operation": "new",
-     "sections": [{"sketch": "sketch5"}, {"sketch": "sketch7"}]}
+    {"op": "sketch", "id": "sketch6", "plane": "ZX",
+     "points": [{"id": "q", "xy": [0, 65]}], "lines": [], "arcs": [],
+     "circles": [{"id": "wire", "center": "q", "r": 1}],
+     "constraints": [{"id": "q-z", "kind": "coordinate", "point": "q", "axis": "x", "value": 0},
+                     {"id": "q-x", "kind": "coordinate", "point": "q", "axis": "y", "value": 65},
+                     {"id": "r-wire", "kind": "radius", "curve": "wire", "value": 1}]},
+    {"op": "sweep", "id": "sweep7", "sketch": "sketch6", "body": "body8", "operation": "new",
+     "path": {"axis": {"plane": "wp5", "axis": "normal", "flip": false}, "pitch": 4, "turns": 3, "hand": "right"}},
+    {"op": "sketch", "id": "sketch10", "plane": "XY",
+     "points": [{"id": "f1", "xy": [100, 0]}, {"id": "f2", "xy": [110, 0]}, {"id": "f3", "xy": [110, 2]}, {"id": "f4", "xy": [100, 2]}],
+     "lines": [{"id": "base-1", "start": "f1", "end": "f2"}, {"id": "base-2", "start": "f2", "end": "f3"},
+               {"id": "base-3", "start": "f3", "end": "f4"}, {"id": "base-4", "start": "f4", "end": "f1"}],
+     "arcs": [], "circles": [],
+     "constraints": [{"id": "f1-x", "kind": "coordinate", "point": "f1", "axis": "x", "value": 100},
+                     {"id": "f1-y", "kind": "coordinate", "point": "f1", "axis": "y", "value": 0},
+                     {"id": "base-h1", "kind": "horizontal", "line": "base-1"},
+                     {"id": "base-v2", "kind": "vertical", "line": "base-2"},
+                     {"id": "base-h3", "kind": "horizontal", "line": "base-3"},
+                     {"id": "base-v4", "kind": "vertical", "line": "base-4"},
+                     {"id": "base-w", "kind": "length", "line": "base-1", "value": 10},
+                     {"id": "base-t", "kind": "length", "line": "base-2", "value": 2}]},
+    {"op": "sketch", "id": "sketch11", "plane": "wp9",
+     "points": [{"id": "g1", "xy": [103, 0.5]}, {"id": "g2", "xy": [107, 0.5]}, {"id": "g3", "xy": [107, 1.5]}, {"id": "g4", "xy": [103, 1.5]}],
+     "lines": [{"id": "tip-1", "start": "g1", "end": "g2"}, {"id": "tip-2", "start": "g2", "end": "g3"},
+               {"id": "tip-3", "start": "g3", "end": "g4"}, {"id": "tip-4", "start": "g4", "end": "g1"}],
+     "arcs": [], "circles": [],
+     "constraints": [{"id": "g1-x", "kind": "coordinate", "point": "g1", "axis": "x", "value": 103},
+                     {"id": "g1-y", "kind": "coordinate", "point": "g1", "axis": "y", "value": 0.5},
+                     {"id": "tip-h1", "kind": "horizontal", "line": "tip-1"},
+                     {"id": "tip-v2", "kind": "vertical", "line": "tip-2"},
+                     {"id": "tip-h3", "kind": "horizontal", "line": "tip-3"},
+                     {"id": "tip-v4", "kind": "vertical", "line": "tip-4"},
+                     {"id": "tip-w", "kind": "length", "line": "tip-1", "value": 4},
+                     {"id": "tip-t", "kind": "length", "line": "tip-2", "value": 1}]},
+    {"op": "loft", "id": "loft12", "body": "body13", "operation": "new",
+     "sections": [{"sketch": "sketch10"}, {"sketch": "sketch11"}]},
+    {"op": "sketch", "id": "sketch16", "plane": "XY",
+     "points": [{"id": "v1", "xy": [150, 0]}], "lines": [], "arcs": [],
+     "circles": [{"id": "foot", "center": "v1", "r": 4}],
+     "constraints": [{"id": "v1-x", "kind": "coordinate", "point": "v1", "axis": "x", "value": 150},
+                     {"id": "v1-y", "kind": "coordinate", "point": "v1", "axis": "y", "value": 0},
+                     {"id": "r-foot", "kind": "radius", "curve": "foot", "value": 4}]},
+    {"op": "sketch", "id": "sketch17", "plane": "wp14",
+     "points": [{"id": "v2", "xy": [150, 0]}], "lines": [], "arcs": [],
+     "circles": [{"id": "neck", "center": "v2", "r": 2}],
+     "constraints": [{"id": "v2-x", "kind": "coordinate", "point": "v2", "axis": "x", "value": 150},
+                     {"id": "v2-y", "kind": "coordinate", "point": "v2", "axis": "y", "value": 0},
+                     {"id": "r-neck", "kind": "radius", "curve": "neck", "value": 2}]},
+    {"op": "sketch", "id": "sketch18", "plane": "wp15",
+     "points": [{"id": "v3", "xy": [150, 0]}], "lines": [], "arcs": [],
+     "circles": [{"id": "lip", "center": "v3", "r": 4}],
+     "constraints": [{"id": "v3-x", "kind": "coordinate", "point": "v3", "axis": "x", "value": 150},
+                     {"id": "v3-y", "kind": "coordinate", "point": "v3", "axis": "y", "value": 0},
+                     {"id": "r-lip", "kind": "radius", "curve": "lip", "value": 4}]},
+    {"op": "loft", "id": "loft19", "body": "body20", "operation": "new",
+     "sections": [{"sketch": "sketch16"}, {"sketch": "sketch17"}, {"sketch": "sketch18"}]}
   ],
   "materials": [{"id": "mat-cu", "name": "Copper", "thermal_conductivity": 390}],
-  "bodies": [{"body": "body4", "material": "mat-cu"}, {"body": "body9", "material": "mat-cu"}],
+  "bodies": [{"body": "body4", "material": "mat-cu"}, {"body": "body8", "material": "mat-cu"},
+             {"body": "body13", "material": "mat-cu"}, {"body": "body20", "material": "mat-cu"}],
   "interfaces": [],
   "conditions": [
     {"id": "bc-in", "kind": "fixed_temperature", "kelvin": 350,
      "faces": ["body4/sweep3/sketch2/start"], "unresolved": []},
     {"id": "bc-wall", "kind": "convection", "coefficient": 10, "ambient_kelvin": 293.15,
-     "faces": ["body4/sweep3/sketch2/side/outer"], "unresolved": []}
+     "faces": ["body4/sweep3/sketch2/side/outer", "body8/sweep7/sketch6/side/wire",
+               "body13/loft12/sketch10/side/base-2", "body20/loft19/sketch16/side/foot"], "unresolved": []},
+    {"id": "bc-root", "kind": "fixed_temperature", "kelvin": 330,
+     "faces": ["body13/loft12/sketch10/start"], "unresolved": []}
   ]
 }
 ```
 
-**(review)** The example is abridged (`"..."`) until the keys of section 4 are settled; the landed page
-gives a complete document that the worker replays as written, as version 8 section 1 does.
-
 `body4` is a tube of 3 mm outer and 2 mm inner radius swept along a 20 mm straight run and a 90 degree
-bend of 20 mm radius. Its outer wall is one face group (version 7 section 5) of a cylinder band, a torus
-band and nothing more, named by the profile curve `outer`. `body9` is a fin lofted from a 10 × 2 mm
-rectangle to a 4 × 1 mm one 30 mm above it.
+bend of 20 mm radius (`sketch1`, on `ZX`: the run is along z, the bend turns toward x). The path starts
+at `a`, the end that lies in the profile's plane `XY`, and the profile is perpendicular to the run
+there. Its outer wall is one face group (version 7 section 5) of a cylinder band and a torus band, named
+by the profile curve `outer`. `body8` is a wire of 1 mm radius wound three turns, right-handed, at a
+pitch of 4 mm about the z axis through (60, 0, 0) (`wp5`); its profile lies on `ZX`, which holds that
+axis. `body13` is a fin lofted from a 10 × 2 mm rectangle on `XY` to a 4 × 1 mm one 30 mm above it
+(`wp9`), a ruled wall between two sections. `body20` is a vase lofted through three circles of 4, 2 and
+4 mm radius at heights 0, 20 and 40 mm (`wp14`, `wp15`), a smooth skin. Every sketch is fully
+constrained, and each is used by one feature.
 
 ## 2. Identifiers
 
