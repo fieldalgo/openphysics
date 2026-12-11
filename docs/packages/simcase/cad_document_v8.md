@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v8.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 7](cad_document_v7.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 7](cad_document_v7.md) · [Version 9](cad_document_v9.md)
 
 **Status: planned contract.** This page is the contract for the second part of the fifth stage of
 Studio CAD (5b): shells, patterns and drafts on any body, imported or built. Studio and the CAD worker
