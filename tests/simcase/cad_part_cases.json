@@ -22479,7 +22479,7 @@
     16
    ],
    "status": "registered",
-   "title": "A swept torus band meshes within its tolerance",
+   "title": "A swept torus band meshes on the projected sampling",
    "start": "c9_sweep_arc",
    "steps": [
     {
@@ -22512,7 +22512,7 @@
      }
     }
    ],
-   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance and with 0.01 mm: the band is a face on a torus the model made, sampled as version 9 section 7 decides for tori (a lattice in the torus's parameter plane or version 6's projected sampling; not settled), in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal: in particular no CAD_MESH_QUALITY angle, every sampled triangle's smallest angle at least 15 degrees (version 9 section 7). Its area within the existing chord rule, A / rho with rho = r = 2 the smallest radius of curvature (R - r = 8 on the inner side is larger): 10 pi^2; its rims are meridian circles, geodesics of the torus, so no rim term arises as on a cone's lattice; the caps 4 pi each. These expectations hold on either path; the path is asserted once section 7 decides it and the PLC reports it.",
+   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance and with 0.01 mm: the band is a face on a torus the model made, on version 6's projected sampling with the default curve tolerance, as version 9 section 7 decides for tori (a lattice on tori is an open item for a later stage), in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal: in particular no CAD_MESH_QUALITY angle, every sampled triangle's smallest angle at least 15 degrees (version 9 section 7). Its area within the existing chord rule, A / rho with rho = r = 2 the smallest radius of curvature (R - r = 8 on the inner side is larger): 10 pi^2; the caps 4 pi each. The path is asserted once the PLC reports each face's sampling.",
    "needs": [
     "sweep",
     "curved",
