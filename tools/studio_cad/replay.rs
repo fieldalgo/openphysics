@@ -283,6 +283,15 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
             Command::DeleteFaces { id, body, faces } => {
                 model.edit_faces(&mut ids, index, id, body, None, faces, scale)?
             }
+            // Version 9 section 4: the worker's sweep and loft steps are track B's; until they land,
+            // a document that the readers accept is refused here, at its command.
+            Command::Sweep { .. } | Command::Loft { .. } => {
+                return Err(Error::new(
+                    "CAD_REPLAY",
+                    format!("/commands/{index}"),
+                    "This CAD worker cannot build sweeps or lofts yet.",
+                ));
+            }
             // Version 8 section 4.
             Command::Shell { id, body, thickness, open } => {
                 model.shell(&mut ids, index, id, body, length(thickness, scale)?, open)?

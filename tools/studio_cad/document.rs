@@ -1,14 +1,14 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! CAD document version 8 (docs/packages/simcase/cad_document_v8.md, extending version 7): the
-//! input types, the in-memory upgrade of versions 1-7 and the document checks with a refusal code and a JSON
+//! CAD document version 9 (docs/packages/simcase/cad_document_v9.md, extending version 8): the
+//! input types, the in-memory upgrade of versions 1-8 and the document checks with a refusal code and a JSON
 //! pointer. Mirrors workspace-cad-schema.mjs: both give the same code and pointer for each
 //! document error (tests/simcase/studio_cad_schema.cjs).
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: u64 = 8;
+pub const VERSION: u64 = 9;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -294,6 +294,21 @@ pub enum Command {
         body: String,
         faces: Vec<String>,
     },
+    /// Version 9 section 4: every closed region of `sketch` moved along `path`.
+    Sweep {
+        id: String,
+        sketch: String,
+        body: String,
+        operation: Operation,
+        path: SweepPath,
+    },
+    /// Version 9 section 4: one solid skinned through `sections` in order.
+    Loft {
+        id: String,
+        body: String,
+        operation: Operation,
+        sections: Vec<Section>,
+    },
     /// Version 8 section 4: a body hollowed to a wall of constant thickness, open through `open`.
     Shell {
         id: String,
@@ -330,6 +345,36 @@ pub enum Command {
         flip: bool,
         faces: Vec<String>,
     },
+}
+/// The path of a sweep (version 9 sections 3 and 4): a path sketch, or a helix about an axis.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(untagged)]
+#[allow(dead_code)]
+pub enum SweepPath {
+    Sketch {
+        sketch: String,
+    },
+    Helix {
+        axis: Direction,
+        pitch: f64,
+        turns: f64,
+        hand: Hand,
+    },
+}
+/// The sense in which a helix turns about its axis (version 9 section 3).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum Hand {
+    Right,
+    Left,
+}
+/// A section of a loft (version 9 section 4).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Section {
+    pub sketch: String,
 }
 /// The kind of a pattern (version 8 section 4).
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -572,6 +617,9 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
 }
 fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
+        ("sweep", 9) => &["op", "id", "sketch", "body", "operation", "path"],
+        ("loft", 9) => &["op", "id", "body", "operation", "sections"],
+        (_, 9) => return op_keys(op, 8),
         ("shell", 8) => &["op", "id", "body", "thickness", "open"],
         ("draft", 8) => &["op", "id", "body", "angle", "neutral", "flip", "faces"],
         // a pattern's keys depend on its kind (pattern_keys); these are the linear ones
@@ -651,7 +699,7 @@ fn direction(v: &Value, path: &str) -> Result<()> {
 /// keeps the commands of version 5; version 7 adds the import and the edits of any body; version 8
 /// shells, patterns and drafts.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
-    let ops = if grammar >= 7 { grammar.min(8) } else { grammar.min(5) };
+    let ops = if grammar >= 7 { grammar.min(9) } else { grammar.min(5) };
     let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
@@ -869,6 +917,42 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                     "A draft names at least one face, each once.",
                 )?;
             }
+            "sweep" | "loft" if !matches!(map["operation"].as_str(), Some(o) if OPERATIONS.contains(&o)) => {
+                return Err(schema(&format!("{path}/operation")));
+            }
+            "sweep" => {
+                // exactly {sketch} or {axis, pitch, turns, hand} (version 9 section 4)
+                let q = format!("{path}/path");
+                let p = &map["path"];
+                if p.get("sketch").is_some() && p.is_object() {
+                    let p = object(p, &q, &["sketch"], &[])?;
+                    text(&p["sketch"], &format!("{q}/sketch"))?;
+                } else {
+                    let p = object(p, &q, &["axis", "pitch", "turns", "hand"], &[])?;
+                    direction(&p["axis"], &format!("{q}/axis"))?;
+                    number(&p["pitch"], &format!("{q}/pitch"))?;
+                    number(&p["turns"], &format!("{q}/turns"))?;
+                    if !matches!(p["hand"].as_str(), Some("right" | "left")) {
+                        return Err(schema(&format!("{q}/hand")));
+                    }
+                }
+            }
+            "loft" => {
+                let sections = list(&map["sections"], &format!("{path}/sections"), 16)?;
+                let mut unique = HashSet::new();
+                for (j, x) in sections.iter().enumerate() {
+                    let q = format!("{path}/sections/{j}");
+                    let x = object(x, &q, &["sketch"], &[])?;
+                    unique.insert(text(&x["sketch"], &format!("{q}/sketch"))?);
+                }
+                if sections.len() < 2 || unique.len() != sections.len() {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/sections"),
+                        "A loft names 2 to 16 sections, each sketch once.",
+                    ));
+                }
+            }
             "pattern" => {
                 let features = list(&map["features"], &format!("{path}/features"), 64)?;
                 for (k, x) in features.iter().enumerate() {
@@ -928,12 +1012,122 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
     Ok(())
 }
 
-/// Whether a feature creates the body it names: every extrusion before version 5, operation new,
-/// and an import.
+/// Whether a feature creates the body it names: every extrusion before version 5, an extrusion,
+/// revolve, sweep or loft with operation new, and an import (versions 5, 7 and 9).
 fn creates_body(c: &Value) -> bool {
     c["op"] == "import"
-        || matches!(c["op"].as_str(), Some("extrude" | "revolve"))
+        || matches!(c["op"].as_str(), Some("extrude" | "revolve" | "sweep" | "loft"))
             && matches!(c.get("operation").and_then(Value::as_str), None | Some("new"))
+}
+
+// ---- paths and sections by topology (version 9 section 3) -----------------------------------------
+/// The sketch's non-construction lines and arcs as edges between nodes: point IDs, with the points
+/// of a `coincident` constraint as one node; and its non-construction circles.
+struct CurveGraph<'a> {
+    edges: Vec<(String, String)>,
+    circles: Vec<&'a str>,
+    node: HashMap<String, String>,
+}
+fn find(parent: &mut HashMap<String, String>, x: &str) -> String {
+    let mut x = x.to_string();
+    while parent.get(&x).is_some_and(|p| *p != x) {
+        let p = parent[&x].clone();
+        let gp = parent.get(&p).cloned().unwrap_or(p.clone());
+        parent.insert(x.clone(), gp.clone());
+        x = gp;
+    }
+    x
+}
+fn curve_graph(sketch: &Value) -> CurveGraph<'_> {
+    let arr = |k: &str| sketch.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut parent: HashMap<String, String> = HashMap::new();
+    for p in sketch["points"].as_array().into_iter().flatten() {
+        let id = p["id"].as_str().unwrap_or_default().to_string();
+        parent.insert(id.clone(), id);
+    }
+    for r in sketch["constraints"].as_array().into_iter().flatten() {
+        if r["kind"] == "coincident" {
+            let a = find(&mut parent, r["points"][0].as_str().unwrap_or_default());
+            let b = find(&mut parent, r["points"][1].as_str().unwrap_or_default());
+            if a != b {
+                parent.insert(a, b);
+            }
+        }
+    }
+    let solid = |x: &Value| x.get("construction") != Some(&Value::Bool(true));
+    let mut edges = Vec::new();
+    for x in arr("lines").iter().chain(arr("arcs").iter()).filter(|x| solid(x)) {
+        let a = find(&mut parent, x["start"].as_str().unwrap_or_default());
+        let b = find(&mut parent, x["end"].as_str().unwrap_or_default());
+        edges.push((a, b));
+    }
+    let circles = sketch
+        .get("circles")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|x| solid(x))
+        .map(|x| x["id"].as_str().unwrap_or_default())
+        .collect();
+    let node = parent
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|k| (k.clone(), find(&mut parent, &k)))
+        .collect();
+    CurveGraph { edges, circles, node }
+}
+/// The connected pieces of a curve graph.
+fn pieces(edges: &[(String, String)]) -> usize {
+    let mut parent: HashMap<String, String> = HashMap::new();
+    for (a, b) in edges {
+        parent.entry(a.clone()).or_insert_with(|| a.clone());
+        parent.entry(b.clone()).or_insert_with(|| b.clone());
+        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+        if ra != rb {
+            parent.insert(ra, rb);
+        }
+    }
+    let keys: Vec<String> = parent.keys().cloned().collect();
+    keys.iter().map(|k| find(&mut parent, k)).collect::<HashSet<_>>().len()
+}
+/// Why a path sketch is not one open chain of lines and arcs, or None: in the order circle, empty,
+/// branch, several, closed (version 9 section 3), with the params Studio's reader gives.
+fn path_chain(sketch: &Value) -> Option<Value> {
+    let g = curve_graph(sketch);
+    if let Some(curve) = g.circles.first() {
+        return Some(json!({"cause": "circle", "curve": curve}));
+    }
+    if g.edges.is_empty() {
+        return Some(json!({"cause": "empty"}));
+    }
+    let mut degree: HashMap<&str, usize> = HashMap::new();
+    for (a, b) in &g.edges {
+        *degree.entry(a.as_str()).or_default() += 1;
+        *degree.entry(b.as_str()).or_default() += 1;
+    }
+    for p in sketch["points"].as_array().into_iter().flatten() {
+        let id = p["id"].as_str().unwrap_or_default();
+        if g.node.get(id).is_some_and(|n| degree.get(n.as_str()).copied().unwrap_or(0) >= 3) {
+            return Some(json!({"cause": "branch", "point": id}));
+        }
+    }
+    if pieces(&g.edges) > 1 {
+        return Some(json!({"cause": "several"}));
+    }
+    if !degree.values().any(|d| *d == 1) {
+        return Some(json!({"cause": "closed"}));
+    }
+    None
+}
+/// The closed loops of a sketch by topology: independent cycles of its non-construction lines and
+/// arcs (edges − nodes + pieces) and its non-construction circles (version 9 section 3).
+fn closed_loops(sketch: &Value) -> usize {
+    let g = curve_graph(sketch);
+    let nodes: HashSet<&str> = g.edges.iter().flat_map(|(a, b)| [a.as_str(), b.as_str()]).collect();
+    let pieces = if g.edges.is_empty() { 0 } else { pieces(&g.edges) };
+    g.edges.len() + pieces - nodes.len() + g.circles.len()
 }
 /// A JSON number that is a safe integer >= 0, as JavaScript's Number.isSafeInteger reads it (3.0 is 3).
 fn safe_integer(v: &Value) -> Option<u64> {
@@ -1322,6 +1516,12 @@ fn upgrade_v6(doc: &Value) -> Value {
     let mut out = doc.clone();
     out["version"] = json!(7);
     out["files"] = json!([]);
+    out
+}
+/// Version 8 to version 9 (version 9 section 9): `version` becomes 9. Nothing else changes.
+fn upgrade_v8(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(9);
     out
 }
 /// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
@@ -1916,6 +2116,24 @@ fn check_features(
         }
     }
     let mut applications: u64 = 0;
+    // The sketches whose sides make a sweep's or loft's walls (version 9 section 4: no split side).
+    let mut profiles: HashMap<&str, &str> = HashMap::new();
+    for c in commands {
+        let id = c["id"].as_str().unwrap_or_default();
+        match c["op"].as_str() {
+            Some("sweep") => {
+                if let Some(sk) = c["sketch"].as_str() {
+                    profiles.insert(sk, id);
+                }
+            }
+            Some("loft") => {
+                if let Some(sk) = c["sections"][0]["sketch"].as_str() {
+                    profiles.insert(sk, id);
+                }
+            }
+            _ => {}
+        }
+    }
     for (i, c) in commands.iter().enumerate() {
         let path = format!("/commands/{i}");
         let s = |k: &str| c[k].as_str().unwrap_or_default();
@@ -1993,7 +2211,92 @@ fn check_features(
                     consumed.insert(t.as_str().unwrap(), c["id"].as_str().unwrap());
                 }
             }
-            "split_side" => earlier(&defs.lines, s("line"), i, &path, "/line")?,
+            "split_side" => {
+                earlier(&defs.lines, s("line"), i, &path, "/line")?;
+                let of = commands[defs.lines[s("line")]]["id"].as_str().unwrap_or_default();
+                if let Some(feature) = profiles.get(of) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        path,
+                        format!(
+                            "The side {} lies on {of}, the profile of {feature}, which this version does not split.",
+                            s("line")
+                        ),
+                    ));
+                }
+            }
+            op @ ("sweep" | "loft") => {
+                // Every sketch a sweep or loft names is before it and used by this feature only.
+                let mut sketch_of = |id: &'_ str, field: &str| -> Result<&Value> {
+                    earlier(&defs.sketches, id, i, &path, field)?;
+                    if used.contains(id) {
+                        return Err(Error::new(
+                            "CAD_SKETCH_REUSED",
+                            path.clone(),
+                            format!("Sketch {id} is used by two features."),
+                        ));
+                    }
+                    used.insert(defs.sketches.get_key_value(id).unwrap().0);
+                    Ok(&commands[defs.sketches[id]])
+                };
+                if op == "sweep" {
+                    sketch_of(s("sketch"), "/sketch")?;
+                }
+                if !creates_body(c) {
+                    earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                    alive(&consumed, s("body"), i, &path)?;
+                }
+                if op == "sweep" {
+                    let p = &c["path"];
+                    if let Some(sketch) = p.get("sketch").and_then(Value::as_str) {
+                        let sk = sketch_of(sketch, "/path/sketch")?;
+                        if let Some(mut problem) = path_chain(sk) {
+                            let cause = problem["cause"].as_str().unwrap_or_default().to_string();
+                            problem["reason"] = json!("path");
+                            let mut params = Map::new();
+                            params.insert("reason".into(), json!("path"));
+                            for (k, v) in problem.as_object().unwrap() {
+                                if k != "reason" {
+                                    params.insert(k.clone(), v.clone());
+                                }
+                            }
+                            return Err(Error::new(
+                                "CAD_SWEEP",
+                                format!("{path}/path"),
+                                format!("The path sketch {sketch} is not one open chain of lines and arcs ({cause})."),
+                            )
+                            .with_params(Value::Object(params)));
+                        }
+                    } else {
+                        direction_order(&p["axis"], i, &path, "/path/axis")?;
+                        size(
+                            p["pitch"].as_f64().unwrap(),
+                            scale,
+                            format!("{path}/path/pitch"),
+                            "A helix pitch must be between 0.001 and 1000 mm.",
+                        )?;
+                        let turns = p["turns"].as_f64().unwrap();
+                        if !(0.1..=20.).contains(&turns) {
+                            return Err(range(format!("{path}/path/turns"), "A helix makes 0.1 to 20 turns."));
+                        }
+                    }
+                }
+                if op == "loft" {
+                    for (j, x) in c["sections"].as_array().unwrap().iter().enumerate() {
+                        let sketch = x["sketch"].as_str().unwrap();
+                        let loops = closed_loops(sketch_of(sketch, &format!("/sections/{j}/sketch"))?);
+                        if loops != 1 {
+                            return Err(Error::new(
+                                "CAD_LOFT",
+                                format!("{path}/sections/{j}"),
+                                format!("The section {sketch} has {loops} closed loops; a section has one."),
+                            )
+                            .with_params(json!({"reason": "section", "sketch": sketch,
+                                "cause": if loops == 0 { "none" } else { "several" }})));
+                        }
+                    }
+                }
+            }
             "import" => {
                 if !files.contains(s("file")) {
                     return Err(Error::new(
@@ -2243,7 +2546,7 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
     Ok(())
 }
 
-/// Read a document of version 1-8 as a checked version 8 document.
+/// Read a document of version 1-9 as a checked version 9 document.
 pub fn read(raw: &[u8]) -> Result<Document> {
     serde_json::from_value(upgrade(raw)?).map_err(|e| {
         Error::new(
@@ -2253,7 +2556,7 @@ pub fn read(raw: &[u8]) -> Result<Document> {
         )
     })
 }
-/// A document of version 1-8, checked and upgraded to version 8, as JSON (version 8 section 9).
+/// A document of version 1-9, checked and upgraded to version 9, as JSON (version 9 section 9).
 pub fn upgrade(raw: &[u8]) -> Result<Value> {
     let value: Value = serde_json::from_slice(raw).map_err(|e| {
         Error::new(
@@ -2276,22 +2579,26 @@ pub fn upgrade(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))),
+        Some(1..=3) => upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))
+            upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))
+            upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value))))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v7(&upgrade_v6(&value))
+            upgrade_v8(&upgrade_v7(&upgrade_v6(&value)))
         }
         Some(7) => {
             validate(&value, 7)?;
-            upgrade_v7(&value)
+            upgrade_v8(&upgrade_v7(&value))
+        }
+        Some(8) => {
+            validate(&value, 8)?;
+            upgrade_v8(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -2313,6 +2620,8 @@ enum Place {
     File,
     Edge,
     Direction,
+    Path,
+    Section,
     Workplane,
     Command,
     Point,
@@ -2338,7 +2647,10 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Workplane if map.contains_key("on_face") => vec!["id", "on_face", "offset"],
         Place::Workplane => vec!["id", "origin", "x_axis", "normal"],
         Place::Command if s("op") == "pattern" => pattern_keys(s("kind")).unwrap_or(&[]).to_vec(),
-        Place::Command => op_keys(s("op"), 8).unwrap_or(&[]).to_vec(),
+        Place::Path if map.contains_key("sketch") => vec!["sketch"],
+        Place::Path => vec!["axis", "pitch", "turns", "hand"],
+        Place::Section => vec!["sketch"],
+        Place::Command => op_keys(s("op"), VERSION).unwrap_or(&[]).to_vec(),
         Place::Direction if map.contains_key("face") => vec!["face", "flip"],
         Place::Direction => vec!["plane", "axis", "flip"],
         Place::Point => vec!["id", "xy"],
@@ -2365,6 +2677,9 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Top, "files") => Place::File,
         (Place::Command, "edges") => Place::Edge,
         (Place::Command, "direction" | "axis") => Place::Direction,
+        (Place::Command, "path") => Place::Path,
+        (Place::Path, "axis") => Place::Direction,
+        (Place::Command, "sections") => Place::Section,
         (Place::Top, "workplanes") => Place::Workplane,
         (Place::Top, "commands") => Place::Command,
         (Place::Top, "materials") => Place::Material,

@@ -41,18 +41,24 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
-/** A version 7 document from a version 8 one without shells, patterns or drafts: only the version. */
-function asV7(doc){
- assert.ok(!doc.commands.some(c=>['shell','pattern','draft'].includes(c.op)),'asV7 takes version 7 commands only');
- return {...structuredClone(doc),version:7};
+/** A version 8 document from a version 9 one without sweeps or lofts: only the version. */
+function asV8(doc){
+ assert.ok(!doc.commands.some(c=>['sweep','loft'].includes(c.op)),'asV8 takes version 8 commands only');
+ return {...structuredClone(doc),version:8};
 }
-/** A version 6 document from a version 7 or 8 one without files: the list is dropped. */
+/** A version 7 document from a version 8 or 9 one without shells, patterns, drafts, sweeps or lofts. */
+function asV7(doc){
+ const out=doc.version===9?asV8(doc):structuredClone(doc);
+ assert.ok(!out.commands.some(c=>['shell','pattern','draft'].includes(c.op)),'asV7 takes version 7 commands only');
+ return {...out,version:7};
+}
+/** A version 6 document from a version 7, 8 or 9 one without files: the list is dropped. */
 function asV6(doc){
- const {files,...out}=doc.version===8?asV7(doc):structuredClone(doc);
+ const {files,...out}=doc.version>=8?asV7(doc):structuredClone(doc);
  assert.ok(!files.length,'asV6 drops an empty list only');
  return {...out,version:6};
 }
-/** A version 5 document from a version 6, 7 or 8 one without physics: the three lists are dropped. */
+/** A version 5 document from a version 6 to 9 one without physics: the three lists are dropped. */
 function asV5(doc){
  const {materials,bodies,interfaces,...out}=doc.version>=7?asV6(doc):structuredClone(doc);
  assert.ok(!materials.length&&!bodies.length&&!interfaces.length,'asV5 drops empty lists only');
@@ -75,7 +81,7 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
  assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions']);
- assert.equal(v1.version,8);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.equal(v1.version,9);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
  assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
@@ -110,14 +116,17 @@ const v6Of=({conditions,...rest})=>({...rest,version:6,materials:[],bodies:[],in
 const v7Of=({format,version,name,unit,next_id,...rest})=>({format,version:7,name,unit,next_id,files:[],...rest});
 /** The version 8 form of a version 7 document (version 8 section 9): only the version. */
 const v8Of=doc=>({...doc,version:8});
+/** The version 9 form of a version 8 document (version 9 section 9): only the version. */
+const v9Of=doc=>({...doc,version:9});
 
-test('a version 4 file is upgraded to version 5, then 6, then 7, then 8, exactly as the contracts say',()=>{
+test('a version 4 file is upgraded to version 5, then 6, 7, 8 and 9, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v4=asV4(v6),again=S.readCadDocument(v4);
   // version 5: arcs and circles [] on each sketch, operation new and flip false on each extrusion;
-  // version 6: the three lists [] after commands; version 7: files [] after next_id; version 8: the
-  // version only; in the writer's key order; IDs, next_id, workplanes, references and conditions unchanged
-  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)})))));
+  // version 6: the three lists [] after commands; version 7: files [] after next_id; versions 8 and
+  // 9: the version only; in the writer's key order; IDs, next_id, workplanes, references and
+  // conditions unchanged
+  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)}))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v6));
   assert.equal(v4.version,4,'the input is left unchanged');
@@ -126,10 +135,10 @@ test('a version 4 file is upgraded to version 5, then 6, then 7, then 8, exactly
  assert.deepEqual(S.readCadDocument(planes).workplanes,planes.workplanes);
 });
 
-test('a version 5 file is upgraded to version 6, then 7, then 8, exactly as the contracts say',()=>{
+test('a version 5 file is upgraded to version 6, then 7, 8 and 9, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v5=asV5(v6),again=S.readCadDocument(v5);
-  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7Of(v6Of(v5)))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7Of(v6Of(v5))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v5)),JSON.stringify(v6));
   assert.equal(v5.version,5,'the input is left unchanged');
@@ -143,12 +152,12 @@ test('a version 5 file is upgraded to version 6, then 7, then 8, exactly as the 
   e=>e.code==='CAD_SCHEMA'&&e.path==='/conditions/0/size','version 5 knows fixed temperatures only');
 });
 
-test('a version 6 file is upgraded to version 7, then 8, exactly as the contracts say',()=>{
+test('a version 6 file is upgraded to version 7, then 8 and 9, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
-  const v8=S.readCadDocument(doc),v6=asV6(v8),again=S.readCadDocument(v6);
-  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7Of(v6))));
-  assert.equal(JSON.stringify(again),JSON.stringify(v8));
-  assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v8));
+  const v9=S.readCadDocument(doc),v6=asV6(v9),again=S.readCadDocument(v6);
+  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7Of(v6)))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v9));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v9));
   assert.ok(!('files' in v6),'the input is left unchanged');
  }
  // a version 6 file is checked against the version 6 grammar first: a key or command that version 7 adds is refused
@@ -158,19 +167,19 @@ test('a version 6 file is upgraded to version 7, then 8, exactly as the contract
   e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op');
 });
 
-test('a version 7 file is upgraded to version 8 exactly as the contract says',()=>{
+test('a version 7 file is upgraded to version 8, then 9, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
-  const v8=S.readCadDocument(doc),v7=asV7(v8),again=S.readCadDocument(v7);
-  // version 8: only the version changes, in the writer's key order
-  assert.equal(JSON.stringify(again),JSON.stringify(v8Of(v7)));
-  assert.equal(JSON.stringify(again),JSON.stringify(v8));
-  assert.equal(JSON.stringify(S.upgradeCadDocument(v7)),JSON.stringify(v8));
+  const v9=S.readCadDocument(doc),v7=asV7(v9),again=S.readCadDocument(v7);
+  // versions 8 and 9: only the version changes, in the writer's key order
+  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v9));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v7)),JSON.stringify(v9));
   assert.equal(v7.version,7,'the input is left unchanged');
  }
  // files are kept as they are, text included
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',withFile={...asV7(S.readCadDocument(plate(1))),
   files:[{id:'file9',name:'part.step',...stepDigest(text),text}]};
- assert.equal(JSON.stringify(S.readCadDocument(withFile)),JSON.stringify(v8Of(withFile)));
+ assert.equal(JSON.stringify(S.readCadDocument(withFile)),JSON.stringify(v9Of(v8Of(withFile))));
  // a version 7 file is checked against the version 7 grammar first: a command that version 8 adds is refused
  const v7=asV7(S.readCadDocument(legacyFixtures().v2));
  for(const command of [{op:'shell',id:'shell9',body:'body1',thickness:1,open:[prefix+'end']},
@@ -179,28 +188,44 @@ test('a version 7 file is upgraded to version 8 exactly as the contract says',()
   assert.throws(()=>S.readCadDocument({...v7,commands:[...v7.commands,command]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op',command.op);
 });
 
-test('saving writes version 8 and reopening keeps the document byte for byte',()=>{
+test('a version 8 file is upgraded to version 9 exactly as the contract says',()=>{
+ for(const doc of Object.values(legacyFixtures())){
+  const v9=S.readCadDocument(doc),v8=asV8(v9),again=S.readCadDocument(v8);
+  // version 9: only the version changes, in the writer's key order
+  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8)));
+  assert.equal(JSON.stringify(again),JSON.stringify(v9));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v8)),JSON.stringify(v9));
+  assert.equal(v8.version,8,'the input is left unchanged');
+ }
+ // a version 8 file is checked against the version 8 grammar first: a command that version 9 adds is refused
+ const v8=asV8(S.readCadDocument(legacyFixtures().v2));
+ for(const command of [{op:'sweep',id:'sweep9',sketch:'sketch1',body:'body10',operation:'new',path:{sketch:'sketch1'}},
+  {op:'loft',id:'loft9',body:'body10',operation:'new',sections:[{sketch:'sketch1'},{sketch:'sketch1'}]}])
+  assert.throws(()=>S.readCadDocument({...v8,commands:[...v8.commands,command]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op',command.op);
+});
+
+test('saving writes version 9 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,8);
+  assert.equal(JSON.parse(text).document.version,9);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
-  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 8 file is the identity');
+  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 9 file is the identity');
  }
- // a session holding a version 1-3 document opens as version 8
+ // a session holding a version 1-3 document opens as version 9
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,8);
+ assert.equal(M.readModel3dSession(old).document.version,9);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
- for(const older of [asV4,asV5,asV6,asV7])
-  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 8 only');
+ for(const older of [asV4,asV5,asV6,asV7,asV8])
+  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 9 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:9,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 9/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:10,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 10/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
@@ -471,6 +496,76 @@ function refusals(){
  add('draft on an unknown neutral plane',d=>draft(d,{neutral:'wp9'}),'CAD_ID_UNKNOWN','/commands/2/neutral');
  add('draft on a workplane of a later face',d=>{onLater(d);draft(d,{neutral:'wp9'});later(d);},'CAD_FEATURE_ORDER','/commands/2');
  add('draft of a later face',d=>{draft(d,{faces:['body1/extrude14/sketch15/end']});later(d);},'CAD_FEATURE_ORDER','/commands/2');
+ // version 9 (sections 3 and 4): sweeps and lofts. A sweep: its path sketch8 (index 2), its profile
+ // sketch9 (3), the sweep (4); a loft: sections sketch12 and sketch13 (2, 3), the loft (4)
+ const sk=(id,plane,{points=[],lines=[],arcs=[],circles=[],constraints=[]}={})=>({op:'sketch',id,plane,points,lines,arcs,circles,constraints});
+ const pt=(id,x,y)=>({id,xy:[x,y]}),ln=(id,start,end,extra={})=>({id,start,end,...extra});
+ const chain={points:[pt('p1',0,0),pt('p2',0,5),pt('p3',5,5)],lines:[ln('s1','p1','p2'),ln('s2','p2','p3')]};
+ const ring=(c,x=0)=>({points:[pt('c'+c,x,0)],circles:[{id:'o'+c,center:'c'+c,r:1}]});
+ const sweep=(d,{path={sketch:'sketch8'},pathSketch=chain,extra={}}={})=>{
+  d.commands.push(sk('sketch8','ZX',pathSketch),sk('sketch9','XY',ring(9)),
+   {op:'sweep',id:'sweep10',sketch:'sketch9',body:'body11',operation:'new',path,...extra});
+  const c=d.commands.at(-1);for(const k of Object.keys(c))if(c[k]===undefined)delete c[k];
+ };
+ const helix=(extra={})=>({axis:{plane:'XY',axis:'normal',flip:false},pitch:4,turns:3,hand:'right',...extra});
+ const loft=(d,{first=ring(12),second=ring(13,20),extra={}}={})=>{
+  d.commands.push(sk('sketch12','XY',first),sk('sketch13','XY',second),
+   {op:'loft',id:'loft14',body:'body15',operation:'new',sections:[{sketch:'sketch12'},{sketch:'sketch13'}],...extra});
+ };
+ add('sweep path with a helix key',d=>sweep(d,{path:{sketch:'sketch8',pitch:4}}),'CAD_SCHEMA','/commands/4/path/pitch');
+ add('helix without a hand',d=>sweep(d,{path:{axis:helix().axis,pitch:4,turns:3}}),'CAD_SCHEMA','/commands/4/path/hand');
+ add('helix of an unknown hand',d=>sweep(d,{path:helix({hand:'up'})}),'CAD_SCHEMA','/commands/4/path/hand');
+ add('path as a sketch ID',d=>sweep(d,{path:'sketch8'}),'CAD_SCHEMA','/commands/4/path');
+ add('sweep without a path',d=>sweep(d,{extra:{path:undefined}}),'CAD_SCHEMA','/commands/4/path');
+ add('sweep of an unknown operation',d=>sweep(d,{extra:{operation:'merge'}}),'CAD_SCHEMA','/commands/4/operation');
+ add('sweep with a flip',d=>sweep(d,{extra:{flip:false}}),'CAD_SCHEMA','/commands/4/flip');
+ add('path sketch that does not exist',d=>sweep(d,{path:{sketch:'sketch7'}}),'CAD_ID_UNKNOWN','/commands/4/path/sketch');
+ add('path sketch after the sweep',d=>{sweep(d);d.commands.push(d.commands.splice(2,1)[0]);},'CAD_FEATURE_ORDER','/commands/3');
+ add('the profile as its own path',d=>sweep(d,{path:{sketch:'sketch9'}}),'CAD_SKETCH_REUSED','/commands/4');
+ add('a path sketch an extrusion uses',d=>sweep(d,{path:{sketch:'sketch1'}}),'CAD_SKETCH_REUSED','/commands/4');
+ add('path of construction lines only',d=>sweep(d,{pathSketch:{points:chain.points,lines:chain.lines.map(l=>({...l,construction:true}))}}),
+  'CAD_SWEEP','/commands/4/path',{reason:'path',cause:'empty'});
+ add('path with a circle',d=>sweep(d,{pathSketch:{...chain,points:[...chain.points,pt('m',9,9)],circles:[{id:'loop',center:'m',r:1}]}}),
+  'CAD_SWEEP','/commands/4/path',{reason:'path',cause:'circle',curve:'loop'});
+ add('path that branches',d=>sweep(d,{pathSketch:{points:[...chain.points,pt('p4',-5,5)],lines:[...chain.lines,ln('s3','p2','p4')]}}),
+  'CAD_SWEEP','/commands/4/path',{reason:'path',cause:'branch',point:'p2'});
+ add('closed path',d=>sweep(d,{pathSketch:{points:chain.points,lines:[...chain.lines,ln('s3','p3','p1')]}}),
+  'CAD_SWEEP','/commands/4/path',{reason:'path',cause:'closed'});
+ add('path of two chains',d=>sweep(d,{pathSketch:{points:[...chain.points,pt('p4',9,9),pt('p5',9,12)],lines:[...chain.lines,ln('s3','p4','p5')]}}),
+  'CAD_SWEEP','/commands/4/path',{reason:'path',cause:'several'});
+ add('path joined only by position',d=>sweep(d,{pathSketch:{points:[...chain.points,pt('p2b',0,5)],lines:[ln('s1','p1','p2'),ln('s2','p2b','p3')]}}),
+  'CAD_SWEEP','/commands/4/path',{reason:'path',cause:'several'});
+ add('helix pitch below bounds',d=>sweep(d,{path:helix({pitch:0.0005})}),'CAD_RANGE','/commands/4/path/pitch');
+ add('helix pitch beyond bounds after conversion',d=>{d.unit='m';sweep(d,{path:helix({pitch:2})});},'CAD_RANGE','/commands/4/path/pitch');
+ add('helix of too few turns',d=>sweep(d,{path:helix({turns:0.05})}),'CAD_RANGE','/commands/4/path/turns');
+ add('helix of too many turns',d=>sweep(d,{path:helix({turns:21})}),'CAD_RANGE','/commands/4/path/turns');
+ add('helix about an unknown plane',d=>sweep(d,{path:helix({axis:{plane:'wp9',axis:'normal',flip:false}})}),'CAD_ID_UNKNOWN','/commands/4/path/axis/plane');
+ add('helix about a plane axis z',d=>sweep(d,{path:helix({axis:{plane:'XY',axis:'z',flip:false}})}),'CAD_SCHEMA','/commands/4/path/axis/axis');
+ add('helix about a face of a later feature',d=>{sweep(d,{path:helix({axis:{face:'body1/extrude14/sketch15/end',flip:false}})});
+  d.commands.push({op:'extrude',id:'extrude14',sketch:'sketch15',body:'body1',operation:'join',depth:1,flip:false});},'CAD_FEATURE_ORDER','/commands/4');
+ add('sweep joining an unknown body',d=>sweep(d,{extra:{operation:'join',body:'body9'}}),'CAD_ID_UNKNOWN','/commands/4/body');
+ add('sweep body that already exists',d=>sweep(d,{extra:{body:'body1'}}),'CAD_ID_DUPLICATE','/commands/4/body');
+ add('loft of one section',d=>loft(d,{extra:{sections:[{sketch:'sketch12'}]}}),'CAD_SCHEMA','/commands/4/sections');
+ add('loft of 17 sections',d=>loft(d,{extra:{sections:Array.from({length:17},(_,k)=>({sketch:'s'+k}))}}),'CAD_SCHEMA','/commands/4/sections');
+ add('loft naming a section twice',d=>loft(d,{extra:{sections:[{sketch:'sketch12'},{sketch:'sketch12'}]}}),'CAD_SCHEMA','/commands/4/sections');
+ add('section with a start point',d=>loft(d,{extra:{sections:[{sketch:'sketch12',start:'c12'},{sketch:'sketch13'}]}}),'CAD_SCHEMA','/commands/4/sections/0/start');
+ add('section that is a sketch ID',d=>loft(d,{extra:{sections:['sketch12','sketch13']}}),'CAD_SCHEMA','/commands/4/sections/0');
+ add('section that does not exist',d=>loft(d,{extra:{sections:[{sketch:'sketch7'},{sketch:'sketch13'}]}}),'CAD_ID_UNKNOWN','/commands/4/sections/0/sketch');
+ add('section an extrusion uses',d=>loft(d,{extra:{sections:[{sketch:'sketch12'},{sketch:'sketch1'}]}}),'CAD_SKETCH_REUSED','/commands/4');
+ add('section of no loop',d=>loft(d,{second:{points:[pt('e1',0,0),pt('e2',1,0)],lines:[ln('e',  'e1','e2')]}}),
+  'CAD_LOFT','/commands/4/sections/1',{reason:'section',sketch:'sketch13',cause:'none'});
+ add('section of two circles',d=>loft(d,{first:{points:[pt('c12',0,0)],circles:[{id:'a1',center:'c12',r:1},{id:'a2',center:'c12',r:2}]}}),
+  'CAD_LOFT','/commands/4/sections/0',{reason:'section',sketch:'sketch12',cause:'several'});
+ add('section of a square with a diagonal',d=>loft(d,{second:{points:[pt('q1',0,0),pt('q2',1,0),pt('q3',1,1),pt('q4',0,1)],
+  lines:[ln('m1','q1','q2'),ln('m2','q2','q3'),ln('m3','q3','q4'),ln('m4','q4','q1'),ln('m5','q1','q3')]}}),
+  'CAD_LOFT','/commands/4/sections/1',{reason:'section',sketch:'sketch13',cause:'several'});
+ add('split side of a sweep profile',d=>{sweep(d,{pathSketch:chain});d.commands[3]=sk('sketch9','XY',{points:[pt('r1',0,0),pt('r2',1,0),pt('r3',0,1)],
+  lines:[ln('t1','r1','r2'),ln('t2','r2','r3'),ln('t3','r3','r1')]});d.commands.push({op:'split_side',id:'split16',line:'t1',children:['part17','part18']});},
+  'CAD_SCHEMA','/commands/5');
+ add('split side of a loft first section',d=>{loft(d,{first:{points:[pt('r1',0,0),pt('r2',1,0),pt('r3',0,1)],lines:[ln('t1','r1','r2'),ln('t2','r2','r3'),ln('t3','r3','r1')]}});
+  d.commands.push({op:'split_side',id:'split16',line:'t1',children:['part17','part18']});},'CAD_SCHEMA','/commands/5');
+ add('pattern of a sweep',d=>{sweep(d,{extra:{operation:'join',body:'body1'}});d.commands.push({op:'pattern',id:'pattern16',body:'body1',features:['sweep10'],kind:'mirror',plane:'YZ'});},
+  'CAD_PATTERN','/commands/5',{reason:'feature',feature:'sweep10',cause:'kind'});
  // version 4 files keep the version 4 grammar and its pointers
  add4('a version 5 key',d=>{d.commands[1].operation='new';},'CAD_SCHEMA','/commands/1/operation');
  add4('arcs',d=>{d.commands[0].arcs=[];},'CAD_SCHEMA','/commands/0/arcs');
@@ -485,7 +580,7 @@ function refusals(){
 test('document errors carry a stable code and a JSON pointer',()=>{
  for(const {name,doc,code,path,params} of refusals())
   assert.throws(()=>S.readCadDocument(doc),e=>{
-   assert.ok(e instanceof S.CadDocumentError,name);assert.deepEqual({code:e.code,path:e.path,params:e.params},{code,path,params},name);return true;});
+   assert.ok(e instanceof S.CadDocumentError,name);assert.deepEqual({code:e.code,path:e.path,params:e.params},{code,path,params},name);return true;},name);
  // a boolean used in order is accepted, and the consumed body may be named before the boolean
  const ok=S.readCadDocument(legacyFixtures().v2);
  ok.commands.push({op:'sketch',id:'sketch8',plane:'XY',points:[{id:'q1',xy:[0,0]},{id:'q2',xy:[1,0]},{id:'q3',xy:[0,1]}],
@@ -505,17 +600,19 @@ test('document errors carry a stable code and a JSON pointer',()=>{
 });
 
 /** The example of cad_document_v8.md section 1, as the page writes it. */
-function contractExample(){
- const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../docs/packages/simcase/cad_document_v8.md'),'utf8');
+/** The example of section 1 of cad_document_v<version>.md, as the page writes it. */
+function contractExample(version=8){
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,`../../docs/packages/simcase/cad_document_v${version}.md`),'utf8');
  return JSON.parse(/```json\n([\s\S]*?)\n```/.exec(page)[1]);
 }
 
 test('version 8 shells, patterns and drafts that the contract allows are kept as written',()=>{
- // the page's own example: every key in the writer's order, read and saved byte for byte
- const example=contractExample(),text=JSON.stringify(example);
+ // the version 8 page's own example: every key in the writer's order, read as version 9 with only the
+ // version changed, and saved byte for byte
+ const example=contractExample(8),text=JSON.stringify(v9Of(example));
  assert.equal(example.version,8);
- assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
- assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(example))).document),text);
+ assert.equal(JSON.stringify(S.readCadDocument(example)),text);
+ assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(JSON.parse(text)))).document),text);
  for(const c of example.commands.filter(c=>['shell','pattern','draft'].includes(c.op)))
   assert.deepEqual(Object.keys(c),c.op==='pattern'?[...S.CAD_PATTERN_KEYS[c.kind]]:{shell:['op','id','body','thickness','open'],draft:['op','id','body','angle','neutral','flip','faces']}[c.op]);
  // the IDs of the new commands are in the one namespace and raise next_id
@@ -547,6 +644,43 @@ test('version 8 shells, patterns and drafts that the contract allows are kept as
  assert.throws(()=>S.readCadDocument(limit),e=>{
   assert.deepEqual([e.code,e.path,e.params],['CAD_PATTERN','/commands/9',{reason:'limit',applications:257,limit:256}]);return true;});
  assert.equal(S.CAD_PATTERN_LIMIT,256);
+});
+
+test('version 9 sweeps and lofts that the contract allows are kept as written',()=>{
+ // the version 9 page's own example: read and saved byte for byte, keys in the writers' order
+ const example=contractExample(9),text=JSON.stringify(example);
+ assert.equal(example.version,9);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
+ assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(example))).document),text);
+ for(const c of example.commands.filter(c=>c.op==='sweep'||c.op==='loft')){
+  assert.deepEqual(Object.keys(c),c.op==='sweep'?['op','id','sketch','body','operation','path']:['op','id','body','operation','sections']);
+  if(c.op==='sweep')assert.deepEqual(Object.keys(c.path),[...S.CAD_SWEEP_PATH_KEYS[Object.hasOwn(c.path,'sketch')?'sketch':'helix']]);
+ }
+ // the bodies they make are bodies of the model; an arc's centre is not a node of the path's chain
+ assert.deepEqual(['body4','body8','body13','body20'].map(b=>example.commands.some(c=>c.body===b&&S.cadCreatesBody(c))),[true,true,true,true]);
+ assert.equal(S.pathChain(example.commands[0]),null);
+ assert.deepEqual(example.commands.filter(c=>c.op==='sketch').map(S.closedLoops),[0,2,1,1,1,1,1,1]);
+ // a path joined through a coincident constraint; a helix about a face, left-handed, at the bounds;
+ // a sweep that cuts an earlier body; a loft of 16 sections
+ const base=S.readCadDocument(legacyFixtures().v2);
+ const sk=(id,plane,more)=>({op:'sketch',id,plane,points:[],lines:[],arcs:[],circles:[],constraints:[],...more});
+ const circle=(c,x=0)=>({points:[{id:'c'+c,xy:[x,0]}],circles:[{id:'o'+c,center:'c'+c,r:1}]});
+ const doc={...base,next_id:60,commands:[...base.commands,
+  sk('sketch8','ZX',{points:[{id:'p1',xy:[0,0]},{id:'p2',xy:[0,5]},{id:'p2b',xy:[0,5]},{id:'p3',xy:[5,5]}],
+   lines:[{id:'s1',start:'p1',end:'p2'},{id:'s2',start:'p2b',end:'p3'},{id:'aid',start:'p1',end:'p3',construction:true}],
+   constraints:[{id:'join',kind:'coincident',points:['p2','p2b']}]}),
+  sk('sketch9','XY',circle(9,5)),
+  {op:'sweep',id:'sweep10',sketch:'sketch9',body:'body1',operation:'cut',path:{sketch:'sketch8'}},
+  sk('sketch11','ZX',circle(11,40)),
+  {op:'sweep',id:'sweep12',sketch:'sketch11',body:'body13',operation:'new',
+   path:{axis:{face:prefix+'end',flip:true},pitch:0.001,turns:20,hand:'left'}},
+  sk('sketch14','XY',circle(14,80)),
+  {op:'sweep',id:'sweep15',sketch:'sketch14',body:'body16',operation:'new',
+   path:{axis:{plane:'YZ',axis:'y',flip:false},pitch:1000,turns:0.1,hand:'right'}},
+  ...Array.from({length:16},(_,k)=>sk('sketch'+(20+k),'XY',circle(20+k,120))),
+  {op:'loft',id:'loft40',body:'body41',operation:'new',sections:Array.from({length:16},(_,k)=>({sketch:'sketch'+(20+k)}))}]};
+ const again=JSON.stringify(doc);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(again))),again);
 });
 
 /** A version 6 document with two bodies and every list in use (version 6 sections 1 and 4-6). The
@@ -692,11 +826,11 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:9});
+ const newer=replay({...S.readCadDocument(plate(1)),version:10});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
- // a version 4, 5, 6 or 7 file and its version 8 upgrade replay identically
- for(const doc of Object.values(legacyFixtures())){const v8=S.readCadDocument(doc);
-  for(const older of [asV4,asV5,asV6,asV7])assert.deepEqual(replay(older(v8)),replay(v8),older.name);}
+ // a version 4 to 8 file and its version 9 upgrade replay identically
+ for(const doc of Object.values(legacyFixtures())){const v9=S.readCadDocument(doc);
+  for(const older of [asV4,asV5,asV6,asV7,asV8])assert.deepEqual(replay(older(v9)),replay(v9),older.name);}
  // the page's example builds as written: the copies, the drafted pin and the shell's inner walls are
  // named as section 5 names them
  const example=contractExample();
@@ -706,6 +840,10 @@ test('the worker refuses each document error with the same code and pointer',{sk
   'body15/shell16/inner/extrude14/sketch13/start'])assert.ok(refs.includes(ref),ref);
  assert.ok(!refs.includes('body15/extrude14/sketch13/end'),'the open face is gone');
  assert.ok(Math.abs(r.bodies[1].measure.volume-(30*20*15-27*17*13.5))<1e-6,'the shell: abc - (a - 2t)(b - 2t)(c - t)');
+ // until the worker builds them (track B), a sweep or loft that the readers accept is refused at its
+ // command: the version 9 page's example, without its conditions, stops at its first sweep
+ const v9=replay({...contractExample(9),conditions:[]});
+ assert.deepEqual([v9.ok,v9.code,v9.path],[false,'CAD_REPLAY','/commands/2']);
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{

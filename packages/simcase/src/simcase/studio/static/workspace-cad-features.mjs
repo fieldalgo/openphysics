@@ -12,7 +12,7 @@
 // sections 3 and 4) adds shells, patterns and drafts, the features, faces and workplanes they name
 // as dependencies, and the deletion of a workplane that nothing names. The replay, the change record
 // and the history are composed by the caller, as for dimension edits.
-import {allocateIds,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,
+import {allocateIds,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,cadCreatesBody,
  CAD_PATTERN_KEYS}
  from './workspace-cad-schema.mjs';
 import {keepBodiesConsistent,noteRemovals} from './workspace-cad-physics.mjs';
@@ -53,7 +53,7 @@ function directionKeys(d){
 }
 const withDirections=f=>{for(const k of ['direction','axis'])if(f.op==='pattern'&&Object.hasOwn(f,k))f[k]=directionKeys(f[k]);return f;};
 
-const createsBody=c=>c.op==='import'||(c.op==='extrude'||c.op==='revolve')&&c.operation==='new';
+const createsBody=cadCreatesBody;
 const hasEdges=c=>c.op==='fillet'||c.op==='chamfer';
 /** The face references a command names: a fillet's or chamfer's edge faces, a face edit's or a
  * draft's faces, a shell's open faces, a pattern direction's or axis's face. */

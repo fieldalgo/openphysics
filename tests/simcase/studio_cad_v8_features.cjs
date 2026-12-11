@@ -29,7 +29,7 @@ const rectangle=(id,plane,[x,y],[w,h],names)=>({op:'sketch',id,plane,
 /** A 40 × 20 × 4 plate (body3) with a 4 × 4 × 10 boss (extrude5, join) repeated twice along x every
  * 10 mm (pattern6), the whole body shelled to 0.5 mm walls open at the plate's bottom (shell7). */
 function bossPlate(){
- return S.validateCadDocument({format:'openphysics-cad',version:8,name:'Bosses',unit:'mm',next_id:8,files:[],workplanes:[],
+ return S.validateCadDocument({format:'openphysics-cad',version:9,name:'Bosses',unit:'mm',next_id:8,files:[],workplanes:[],
   commands:[rectangle('sketch1','XY',[0,0],[40,20],['a','b','c','d','bottom','right','top','left']),
    {op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:4,flip:false},
    rectangle('sketch4','XY',[5,8],[4,4],['e','f','g','h','l1','l2','l3','l4']),
@@ -66,7 +66,7 @@ test('shells, patterns and drafts are added in the writers\' key order with IDs 
   {reason:'feature',feature:'extrude2',cause:'new'});
  // the contract's example is rebuilt from a blank document with the same bytes (conditions are not
  // features: rebuildFromBlank leaves them to the caller)
- assert.equal(text(F.rebuildFromBlank(example())),text({...example(),conditions:[]}));
+ assert.equal(text(F.rebuildFromBlank(example())),text({...example(),version:9,conditions:[]}));
 });
 
 test('every field but body and kind is editable; edits that break a pattern are refused',()=>{
