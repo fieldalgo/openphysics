@@ -19960,12 +19960,12 @@
       "params": {
        "reason": "section",
        "sketch": "sketch3",
-       "cause": "hole"
+       "cause": "several"
       }
      }
     }
    ],
-   "expect_text": "A loft from a circle to an annulus (r 3 with a hole r 1): a section has one region and no hole, CAD_LOFT section at /commands/<i>/sections/1 with params sketch sketch3 and cause hole; the document unchanged.",
+   "expect_text": "A loft from a circle to an annulus (r 3 with a hole r 1): a section has exactly one closed loop, and the annulus has two, so the reader refuses it first: CAD_LOFT section at /commands/<i>/sections/1 with params sketch sketch3 and cause several (hole is the worker's, for a loop of an imported sketch that encloses another); the document unchanged.",
    "needs": [
     "loft",
     "refusal"
