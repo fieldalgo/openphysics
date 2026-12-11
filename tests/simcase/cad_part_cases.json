@@ -14470,7 +14470,7 @@
     {
      "op": "upgrade",
      "expect": {
-      "version": 8,
+      "version": 9,
       "files": [],
       "same_measures": true,
       "same_mesh_key_h_mm": 2
@@ -15174,7 +15174,7 @@
       },
       {
        "quantity": "record_document",
-       "version": 8,
+       "version": 9,
        "files_text_sha256": [
         "517227dbea13930bd93144a9f554d29b44842b64a40ce78019a150c3dad356ee"
        ]
@@ -15494,7 +15494,7 @@
     {
      "op": "upgrade",
      "expect": {
-      "version": 8,
+      "version": 9,
       "same_measures": true,
       "same_mesh_key_h_mm": 1
      }
