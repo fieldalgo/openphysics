@@ -169,3 +169,16 @@ def test_b1c_a_cap_at_the_node_count_gives_the_same_mesh_and_one_less_raises():
     assert_same_mesh(capped, uncapped)
     with pytest.raises(MeshSizeLimitError, match=f"more than {n - 1} points; check sizes / min_angle"):
         generate(plate_and_background(), sides, min_angle=28, max_points=n - 1)
+
+def test_uncapped_progress_reports_actual_rounds_without_changing_the_mesh():
+    events = []
+    domain = Domain(size=0.19)
+    domain.add_region("core", rectangle(0., 0., 1., 1.))
+    mesh = generate(domain, max_points=None, on_progress=lambda r, n: events.append((r, n)))
+    original = generate(domain)
+    np.testing.assert_array_equal(mesh.nodes, original.nodes)
+    np.testing.assert_array_equal(mesh.triangles, original.triangles)
+    assert events[0] == (1, 4)
+    assert [r for r, _ in events] == list(range(1, len(events) + 1))
+    counts = [n for _, n in events]
+    assert counts == sorted(counts) and counts[-1] == len(mesh.nodes) > 4

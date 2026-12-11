@@ -321,3 +321,5 @@ grading; meshine's guarantee is the angle bound.
 Apache License 2.0 - see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 Copyright 2026 Yongha Kim (FieldAlgo)
+
+An interactive caller can pass `max_points=None` to continue past the default point budget and `on_progress=callback` to receive the round number (starting at 1) and the current vertex count before each triangulation. The round limit still applies.

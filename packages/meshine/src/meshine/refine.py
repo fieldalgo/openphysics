@@ -146,9 +146,10 @@ class _Corner(NamedTuple):
 
 def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
              size_fn: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
-             size_factor: float = 0.6, max_rounds: int = 80, max_points: int = 300_000,
+             size_factor: float = 0.6, max_rounds: int = 80, max_points: int | None = 300_000,
              smooth: int = 2, verbose: bool = False,
-             candidate_order: str = "legacy") -> TriMesh:
+             candidate_order: str = "legacy",
+             on_progress: Callable[[int, int], None] | None = None) -> TriMesh:
     """Mesh a ``Domain``.
 
     Parameters
@@ -168,7 +169,9 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
                   (an equilateral triangle of edge h has circumradius 0.577 h)
     max_rounds : MeshingError (a RuntimeError) when refinement has not finished after this many rounds
     max_points : hard cap; MeshSizeLimitError (a MeshingError) when the input domain as built
-                 has more points, or before an insertion would pass it
+                 has more points, or before an insertion would pass it. None disables the point cap.
+    on_progress : optional callback receiving the one-based refinement round and actual
+                  vertex count before triangulation. The final mesh can omit unused vertices.
     smooth : Laplacian smoothing sweeps of interior nodes after refinement
     candidate_order : "legacy" preserves the existing NumPy quicksort selection;
                       "stable" retains input order for equal circumradii;
@@ -189,12 +192,13 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
           lambda x: x >= 0.0)               # false for NaN; 34 and above keep the message below
     _length("generate", "size_factor", size_factor)
     _count("generate", "max_rounds", max_rounds, 1)
-    _count("generate", "max_points", max_points, 1)
+    if max_points is not None:
+        _count("generate", "max_points", max_points, 1)
     _count("generate", "smooth", smooth, 0)
     if min_angle >= 34:
         raise ValueError("min_angle above ~33 degrees cannot be guaranteed; use <= 33")
     pts, seg_list, regions = domain.build(boundary_names)
-    if len(pts) > max_points:       # before the corner analysis, the lattice splits and Qhull
+    if max_points is not None and len(pts) > max_points:       # before the corner analysis, the lattice splits and Qhull
         raise MeshSizeLimitError(f"more than {max_points} points; the input domain has {len(pts)}")
     P = pts.copy()
     segs: dict[tuple[int, int], Segment] = {s.key: s for s in seg_list}
@@ -213,7 +217,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
 
     def add_points(new: np.ndarray, constrained: bool) -> list[int]:
         nonlocal P, on_segment
-        if len(P) + len(new) > max_points:
+        if max_points is not None and len(P) + len(new) > max_points:
             raise MeshSizeLimitError(f"more than {max_points} points; check sizes / min_angle")
         start = len(P)
         P = np.vstack([P, new])
@@ -272,6 +276,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
 
     tri = None
     for rnd in range(max_rounds):
+        if on_progress is not None:
+            on_progress(rnd + 1, len(P))
         update_loops()
         tri = Delaunay(P)
         if len(tri.coplanar) and on_segment[tri.coplanar[:, 0]].any():
