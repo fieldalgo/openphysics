@@ -29,13 +29,20 @@ export const draftsOf = (doc, ref) => (doc?.commands ?? []).filter(c => c.op ===
 
 /**
  * The version 8 role of a face that keeps it from naming a direction, an axis or a workplane's face
- * (section 3): 'copy', 'inner' or 'drafted', else null.
+ * (section 3): 'copy', 'inner' or 'drafted', and in version 9 'wall' or 'swept_end', else null.
  */
 export function faceRole(doc, ref) {
   const r = referenceParts(doc, ref);
   if (r?.copy) return 'copy';
   if (r?.inner) return 'inner';
-  return draftsOf(doc, ref).length ? 'drafted' : null;
+  if (draftsOf(doc, ref).length) return 'drafted';
+  // version 9 (cad_document_v9.md section 5): sweep and loft walls, and a sweep's end cap
+  if (r?.op === 'sweep' || r?.op === 'loft') {
+    const role = String(ref).split('/')[3];
+    if (role === 'side') return 'wall';
+    if (role === 'end' && r.op === 'sweep') return 'swept_end';
+  }
+  return null;
 }
 
 // the count of feature applications of a pattern (section 4): count − 1 per feature, 1 for a mirror

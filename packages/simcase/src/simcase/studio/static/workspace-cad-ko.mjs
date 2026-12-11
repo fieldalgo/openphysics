@@ -465,6 +465,20 @@ export function cadPathSubject(doc, path) {
     if (c?.id && f) return v8[2] === 'open' ? {en: `open face ${f} of ${c.id}`, ko: `${c.id}의 열린 면 ${f}`}
       : {en: `face ${f} of ${c.id}`, ko: `${c.id}의 면 ${f}`};
   }
+  // version 9: a sweep's path or profile, a loft's section
+  const v9 = /^\/commands\/(\d+)\/(path|sketch|sections\/(\d+))(\/|$)/.exec(path ?? '');
+  if (v9) {
+    const c = doc?.commands?.[Number(v9[1])];
+    if (c?.id && (c.op === 'sweep' || c.op === 'loft')) {
+      if (v9[3] !== undefined) {
+        const s = c.sections?.[Number(v9[3])]?.sketch;
+        return {en: `section ${Number(v9[3]) + 1}${s ? ' (' + s + ')' : ''} of ${c.id}`, ko: `${c.id}의 단면 ${Number(v9[3]) + 1}${s ? '(' + s + ')' : ''}`};
+      }
+      if (v9[2] === 'path') return c.path?.sketch ? {en: `the path ${c.path.sketch} of ${c.id}`, ko: `${c.id}의 경로 ${c.path.sketch}`}
+        : {en: `the helix of ${c.id}`, ko: `${c.id}의 나선`};
+      return {en: `the profile ${c.sketch ?? ''} of ${c.id}`.replace(/ {2,}/g, ' '), ko: `${c.id}의 단면 스케치 ${c.sketch ?? ''}`.trim()};
+    }
+  }
   const v8plane = /^\/commands\/(\d+)\/(direction|axis|plane|neutral)(\/|$)/.exec(path ?? '');
   if (v8plane) {
     const c = doc?.commands?.[Number(v8plane[1])];
@@ -606,6 +620,9 @@ const ROLE_WORDS = {
   copy: ['it is a face of a pattern copy, which this version does not use for directions and planes', '패턴 복사본의 면이며, 이 버전은 이런 면을 방향이나 평면에 쓰지 않습니다'],
   inner: ["it is a shell's inner wall, which this version does not use for directions and planes", '셸의 안쪽 벽이며, 이 버전은 이런 면을 방향이나 평면에 쓰지 않습니다'],
   drafted: ['it is a drafted face, which this version does not use for directions and planes', '구배를 준 면이며, 이 버전은 이런 면을 방향이나 평면에 쓰지 않습니다'],
+  // version 9 (cad_document_v9.md section 5): only a sweep's start cap and a loft's caps may
+  wall: ['it is a wall of a sweep or a loft, which does not hold a plane or a direction', '스윕이나 로프트의 벽이며, 평면이나 방향이 될 수 없습니다'],
+  swept_end: ["it is a sweep's end cap, which the path has moved; use its start cap or the profile's plane", '경로를 따라 옮겨진 스윕의 끝면입니다. 시작면이나 단면 평면을 쓰세요'],
 };
 // the words of a pattern's copy k of a feature (params {copy, feature})
 const copyWords = p => Number.isInteger(p.copy) && p.feature ? [`copy ${p.copy} of ${p.feature}`, `${p.feature}의 복사본 ${p.copy}`]
@@ -625,7 +642,38 @@ const V8_RANGES = {
   'pattern/count': ['count', '개수', 'a whole number from 2 to 64, the original included', '원본을 포함해 2~64의 정수'],
   'pattern/angle': ['angle', '각도', '1–360 degrees', '1~360도'],
   'draft/angle': ['draft angle', '구배 각도', '0.1–45 degrees', '0.1~45도'],
+  // version 9: a helix's pitch and turns (path/pitch, path/turns)
+  'sweep/pitch': ['helix pitch', '나선 피치', '0.001–1,000 mm', '0.001~1,000 mm'],
+  'sweep/turns': ['number of helix turns', '나선 회전 수', '0.1–20', '0.1~20'],
 };
+
+// version 9 (cad_document_v9.md sections 3, 4 and 6)
+const SWEEP_PATH = {
+  empty: () => ['it has no line or arc', '선이나 원호가 없습니다'],
+  circle: p => [`it holds a circle${p.curve ? ' (' + p.curve + ')' : ''}; a path is lines and arcs only`, `원${p.curve ? '(' + p.curve + ')' : ''}이 있습니다. 경로는 선과 원호로만 이룹니다`],
+  branch: p => [`three or more curves meet at ${p.point ? 'point ' + p.point : 'one point'}; a path is one chain`, `${p.point ? '점 ' + p.point + '에서' : '한 점에서'} 곡선 셋 이상이 만납니다. 경로는 한 줄로 이어져야 합니다`],
+  closed: () => ['it is closed; a path in this version has two ends', '닫혀 있습니다. 이 버전의 경로는 끝이 둘이어야 합니다'],
+  several: () => ['its curves form more than one chain', '곡선이 둘 이상의 줄로 나뉩니다'],
+};
+const SWEEP_START = {
+  off_plane: () => ["neither end of the path lies in the profile's plane. Draw the profile on a plane through one end", '경로의 어느 끝도 단면 평면 위에 없습니다. 경로 한 끝을 지나는 평면에 단면을 그리세요'],
+  both_ends: () => ["both ends of the path lie in the profile's plane, so its start is not known", '경로의 두 끝이 모두 단면 평면 위에 있어 시작점을 정할 수 없습니다'],
+  not_perpendicular: p => [`the profile's plane is not perpendicular to the path where it starts${Number.isFinite(p.angle) ? ` (off by ${fmt(p.angle)} degrees)` : ''}; Studio does not move it`,
+    `단면 평면이 경로 시작점에서 경로에 수직이 아닙니다${Number.isFinite(p.angle) ? `(${fmt(p.angle)}도 어긋남)` : ''}. Studio는 단면을 옮기지 않습니다`],
+};
+const SWEEP_HELIX = {
+  plane: () => ["the profile's plane does not contain the helix axis", '단면 평면이 나선 축을 품지 않습니다'],
+  axis: () => ['a region of the profile crosses the helix axis', '단면의 영역이 나선 축을 가로지릅니다'],
+  hole: () => ['a region of the profile has a hole, and a helix sweeps outer outlines only', '단면 영역에 구멍이 있는데, 나선 스윕은 바깥 윤곽만 씁니다'],
+  overlap: (p, u) => [`the turns overlap: the pitch${Number.isFinite(p.pitch) ? ' ' + fmt(p.pitch) + ' ' + u : ''} is below the profile's extent along the axis${Number.isFinite(p.extent) ? ' (' + fmt(p.extent) + ' ' + u + ')' : ''}. Use a larger pitch`,
+    `회전이 겹칩니다: 피치${Number.isFinite(p.pitch) ? ' ' + fmt(p.pitch) + ' ' + u : ''}가 축 방향 단면 크기${Number.isFinite(p.extent) ? '(' + fmt(p.extent) + ' ' + u + ')' : ''}보다 작습니다. 피치를 키우세요`],
+};
+const LOFT_SECTION = {
+  none: () => ['it has no closed outline', '닫힌 윤곽이 없습니다'],
+  several: () => ['it has more than one closed outline; a section has exactly one', '닫힌 윤곽이 둘 이상입니다. 단면에는 하나만 있어야 합니다'],
+  hole: () => ['its outline encloses another; a section has no hole', '윤곽이 다른 윤곽을 둘러쌉니다. 단면에는 구멍이 없어야 합니다'],
+};
+const fmt = x => String(Number(Number(x).toPrecision(4)));
 
 /**
  * The message of a refusal {code, params, path} of the CAD worker, the document reader or a Studio
@@ -751,6 +799,56 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
           'CAD 커널이 이 모서리에서 만들지 못합니다. 크기를 바꾸거나 모서리를 나눠서 해 보세요'];
       return pair(`${subject[0]} is refused: ${hint[0]}.`, `${subject[1]}을(를) 할 수 없습니다: ${hint[1]}.`);
     }
+    case 'CAD_SWEEP': {
+      const c = doc?.commands?.[Number(/^\/commands\/(\d+)/.exec(path ?? '')?.[1])];
+      const name = c?.op === 'sweep' && c.id ? c.id : null, u = doc?.unit ?? 'mm';
+      const subject = name ? [`Sweep ${name}`, `스윕 ${name}`] : ['The sweep', '스윕'];
+      if (p.reason === 'path') {
+        const [en, ko] = (SWEEP_PATH[p.cause] ?? SWEEP_PATH.several)(p);
+        const s = c?.path?.sketch;
+        return pair(`${subject[0]} cannot use ${s ? 'sketch ' + s : 'its path sketch'} as a path: ${en}.`, `${subject[1]}은(는) ${s ? '스케치 ' + s + '을(를)' : '경로 스케치를'} 경로로 쓸 수 없습니다: ${ko}.`);
+      }
+      if (p.reason === 'corner')
+        return pair(`${subject[0]} needs a smooth path: at ${p.point ? 'point ' + p.point : 'a joint'} two path curves meet at ${Number.isFinite(p.angle) ? fmt(p.angle) + ' degrees' : 'an angle'}. Make them tangent (a tangent constraint, or an arc between them).`,
+          `${subject[1]}에는 매끄러운 경로가 필요합니다: ${p.point ? '점 ' + p.point + '에서' : '이음점에서'} 두 경로 곡선이 ${Number.isFinite(p.angle) ? fmt(p.angle) + '도로' : '각을 이루며'} 만납니다. 접선 구속이나 사이의 원호로 접하게 하세요.`);
+      if (p.reason === 'start') {
+        const [en, ko] = (SWEEP_START[p.cause] ?? SWEEP_START.off_plane)(p);
+        return pair(`${subject[0]} cannot start: ${en}.`, `${subject[1]}을(를) 시작할 수 없습니다: ${ko}.`);
+      }
+      if (p.reason === 'helix') {
+        const [en, ko] = (SWEEP_HELIX[p.cause] ?? SWEEP_HELIX.plane)(p, u);
+        return pair(`${subject[0]} cannot follow its helix: ${en}.`, `${subject[1]}은(는) 나선을 따라갈 수 없습니다: ${ko}.`);
+      }
+      if (p.reason === 'self_intersection') {
+        if (Number.isFinite(p.radius) && Number.isFinite(p.extent))
+          return pair(`${subject[0]} would fold onto itself: the bend${p.curve ? ' ' + p.curve : ''} has a radius of ${fmt(p.radius)} ${u}, and the profile reaches ${fmt(p.extent)} ${u} toward its centre. Use a larger bend radius or a smaller profile.`,
+            `${subject[1]}이(가) 스스로 겹칩니다: 굽힘${p.curve ? ' ' + p.curve : ''}의 반지름은 ${fmt(p.radius)} ${u}인데 단면이 중심 쪽으로 ${fmt(p.extent)} ${u}까지 뻗습니다. 굽힘 반지름을 키우거나 단면을 줄이세요.`);
+        return pair(`${subject[0]} would meet itself. Change the path or the profile.`, `${subject[1]}이(가) 스스로 만납니다. 경로나 단면을 바꾸세요.`);
+      }
+      if (p.reason === 'empty' || p.reason === 'disconnected')
+        return pair(`${subject[0]} would leave ${p.reason === 'empty' ? 'no solid' : 'the body in separate pieces'}. Change the path, the profile or the operation.`,
+          `${subject[1]}을(를) 하면 ${p.reason === 'empty' ? '입체가 남지 않습니다' : '바디가 여러 조각으로 나뉩니다'}. 경로, 단면, 연산을 바꾸세요.`);
+      return pair(`${subject[0]} is refused: the CAD kernel cannot build it along this path. Try another path or profile.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 이 경로를 따라 만들지 못합니다. 다른 경로나 단면으로 해 보세요.`);
+    }
+    case 'CAD_LOFT': {
+      const c = doc?.commands?.[Number(/^\/commands\/(\d+)/.exec(path ?? '')?.[1])];
+      const name = c?.op === 'loft' && c.id ? c.id : null;
+      const subject = name ? [`Loft ${name}`, `로프트 ${name}`] : ['The loft', '로프트'];
+      if (p.reason === 'section') {
+        const [en, ko] = (LOFT_SECTION[p.cause] ?? LOFT_SECTION.none)(p);
+        return pair(`${p.sketch ? 'Sketch ' + p.sketch : 'A section'} cannot be a section of ${name ?? 'the loft'}: ${en}.`,
+          `${p.sketch ? '스케치 ' + p.sketch + '은(는)' : '단면은'} ${name ?? '로프트'}의 단면이 될 수 없습니다: ${ko}.`);
+      }
+      if (p.reason === 'order')
+        return pair(`${subject[0]} is refused: its sections do not follow one another along the loft. Put them in order from one end to the other.`,
+          `${subject[1]}을(를) 할 수 없습니다: 단면이 로프트를 따라 차례로 놓여 있지 않습니다. 한쪽 끝부터 차례로 놓으세요.`);
+      if (p.reason === 'empty' || p.reason === 'disconnected')
+        return pair(`${subject[0]} would leave ${p.reason === 'empty' ? 'no solid' : 'the body in separate pieces'}. Change the sections or the operation.`,
+          `${subject[1]}을(를) 하면 ${p.reason === 'empty' ? '입체가 남지 않습니다' : '바디가 여러 조각으로 나뉩니다'}. 단면이나 연산을 바꾸세요.`);
+      return pair(`${subject[0]} is refused: the CAD kernel cannot skin these sections (neighbouring sections on one plane, for example). Move or change a section.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 이 단면들로 면을 만들지 못합니다(예: 이웃 단면이 한 평면 위). 단면을 옮기거나 바꾸세요.`);
+    }
     case 'CAD_SHELL': {
       const subject = at ? [capital(at.en), at.ko] : ['The shell', '셸'];
       if (p.reason === 'too_thick')
@@ -841,14 +939,26 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         return pair(`The volume mesh${p.body ? ' of ' + p.body : ''} has nearly flat tetrahedra${ve}, so its solution cannot be trusted. ${RETRY[0]}`,
           `${p.body ? p.body + '의 ' : ''}체적 메시에 거의 납작한 사면체가 있어${vk} 해석을 믿을 수 없습니다. ${RETRY[1]}`, false);
       }
+      if (p.reason === 'angle') {
+        const a = Number.isFinite(p.min_angle_deg) ? fmt(p.min_angle_deg) : null;
+        return pair(`The surface mesh of face ${p.face ?? ''} has a triangle with an angle of ${a ?? 'less than 15'} degrees${a ? ', below 15' : ''}, so its solution cannot be trusted. ${RETRY[0]}`.replace(/ {2,}/g, ' '),
+          `면 ${p.face ?? ''}의 표면 메시에 각이 ${a ? a + '도로 15도보다 작은' : '15도보다 작은'} 삼각형이 있어 해석을 믿을 수 없습니다. ${RETRY[1]}`.replace(/ {2,}/g, ' '), false);
+      }
       const [en, ko] = reason(QUALITY_REASONS, p.reason);
       const what = [p.body, p.face].filter(Boolean).join(', ');
       return pair(`The mesh failed its checks${what ? ' (' + what + ')' : ''}: ${en}. Try a smaller size; the model is unchanged.`,
         `메시가 검사를 통과하지 못했습니다${what ? '(' + what + ')' : ''}: ${ko}. 크기를 줄여 보세요. 모델은 바뀌지 않았습니다.`, false);
     }
-    case 'CAD_MESH_LIMIT':
-      return pair('The mesh would exceed the element limit. Use a larger size, or larger body and face mesh sizes.',
-        '메시가 요소 한도를 넘습니다. 크기나 바디·면의 메시 크기를 키우세요.', false);
+    case 'CAD_MESH_LIMIT': {
+      // version 9: {reason elements | time, estimate, limit}; older replies carry no numbers
+      const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
+      const has = Number.isFinite(p.estimate) && Number.isFinite(p.limit);
+      if (p.reason === 'time')
+        return pair(`Meshing this model would take too long${has ? ` (about ${n(p.estimate)} s, limit ${n(p.limit)} s)` : ''}. Use a larger size, or fewer pattern copies or helix turns.`,
+          `이 모델의 메시를 만드는 데 너무 오래 걸립니다${has ? `(약 ${nk(p.estimate)}초, 한도 ${nk(p.limit)}초)` : ''}. 크기를 키우거나 패턴 복사본이나 나선 회전 수를 줄이세요.`, false);
+      return pair(`The mesh would exceed the element limit${has ? ` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})` : ''}. Use a larger size, or larger body and face mesh sizes.`,
+        `메시가 요소 한도를 넘습니다${has ? `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)` : ''}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
+    }
     case 'CAD_MATERIAL_MISSING':
       return pair(`${p.body ?? 'A body'} has no material. Choose one under Bodies before solving.`,
         `${p.body ?? '바디'}에 재료가 없습니다. 해석하기 전에 바디에서 재료를 고르세요.`, false);
@@ -888,7 +998,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
-      const rc = /^\/commands\/(\d+)\/(\w+)$/.exec(path ?? ''), v8f = rc && V8_RANGES[`${doc?.commands?.[Number(rc[1])]?.op}/${rc[2]}`];
+      const rc = /^\/commands\/(\d+)\/(?:path\/)?(\w+)$/.exec(path ?? ''), v8f = rc && V8_RANGES[`${doc?.commands?.[Number(rc[1])]?.op}/${rc[2]}`];
       if (v8f) return pair(`The ${v8f[0]} is outside its range${where[0]}: ${v8f[2]}.`, `${v8f[1]} 값이 허용 범위를 벗어났습니다${where[1]}: ${v8f[3]}.`);
       const field = FIELDS[String(path ?? '').split('/').at(-1)];
       if (field) return pair(`The ${field[0]} is outside its range${where[0]}: ${field[2]}.`, `${field[1]} 값이 허용 범위를 벗어났습니다${where[1]}: ${field[3]}.`);

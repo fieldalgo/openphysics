@@ -115,11 +115,11 @@ export function shapeSpecText(e){
   case 'no_plane_face':return {en:'Select the face to place the plane on first.',ko:'먼저 평면을 놓을 면을 고르세요.'};
   case 'no_workplanes':return {en:'This Studio build cannot add a workplane here.',ko:'이 Studio 빌드는 여기서 작업 평면을 더할 수 없습니다.'};
   case 'plane_face':{
-   const why={copy:['a face of a pattern copy','패턴 복사본의 면'],inner:["a shell's inner wall",'셸의 안쪽 벽'],drafted:['a drafted face','구배를 준 면']}[e.role]??['a face without a name','이름 없는 면'];
+   const why={copy:['a face of a pattern copy','패턴 복사본의 면'],inner:["a shell's inner wall",'셸의 안쪽 벽'],drafted:['a drafted face','구배를 준 면'],wall:['a wall of a sweep or a loft','스윕이나 로프트의 벽'],swept_end:["a sweep's end cap",'스윕의 끝면']}[e.role]??['a face without a name','이름 없는 면'];
    return {en:`Face ${e.face} is ${why[0]}, which cannot hold a plane in this version. Pick another face, or a built-in plane or a workplane.`,ko:`면 ${e.face}은(는) ${why[1]}이어서 이 버전에서는 평면을 놓을 수 없습니다. 다른 면이나 기본 평면, 작업 평면을 고르세요.`};
   }
   case 'direction_face':{
-   const why={copy:['a face of a pattern copy','패턴 복사본의 면'],inner:["a shell's inner wall",'셸의 안쪽 벽'],drafted:['a drafted face','구배를 준 면']}[e.role]??['a face without a name','이름 없는 면'];
+   const why={copy:['a face of a pattern copy','패턴 복사본의 면'],inner:["a shell's inner wall",'셸의 안쪽 벽'],drafted:['a drafted face','구배를 준 면'],wall:['a wall of a sweep or a loft','스윕이나 로프트의 벽'],swept_end:["a sweep's end cap",'스윕의 끝면']}[e.role]??['a face without a name','이름 없는 면'];
    return {en:`Face ${e.face} is ${why[0]}, which cannot give a direction in this version. Pick another face, or a plane and an axis.`,ko:`면 ${e.face}은(는) ${why[1]}이어서 이 버전에서는 방향이 될 수 없습니다. 다른 면이나 평면과 축을 고르세요.`};
   }
   default:return null;
