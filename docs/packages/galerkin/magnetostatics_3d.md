@@ -241,7 +241,10 @@ Gates against the direct solve on the same mesh: (a) `max |dB| / max |B| <= 1e-1
 energy inductances within 1e-10; (c) no fallback; (d) bitwise determinism of two fresh single-thread
 processes; (e) the default path's B bytes unchanged; (f) refusals and the fallback. The 1e-10 margin
 is a size estimate (the accepted correction is at most 1e-12 of B; the direct solve's own rounding
-was 1e-13 to 2.2e-12 in earlier records), not a proven bound.
+was 1e-13 to 2.2e-12 in earlier records), not a proven bound. (e) was judged on B digests recorded on
+Linux x86_64, CPython 3.12 with one thread. Those bytes follow the CPU's numpy and BLAS kernels (they
+differed on a CI runner), so since 2026-12-10 the test suite checks (e) on any platform instead: a
+default solve never runs the hx-pcg code, equals `solver="direct"` bit for bit and imports no PyAMG.
 
 | Case | Free edges | dB | dL linkage / energy | Iterations (corrections, AMG levels, Laplacian) | hx-pcg time, memory | direct time, memory | Verdict |
 |---|---|---|---|---|---|---|---|

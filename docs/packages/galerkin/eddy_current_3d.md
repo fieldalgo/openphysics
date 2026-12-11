@@ -167,6 +167,11 @@ earlier meshes (64 kept). Gates against the direct solve on the same mesh and fr
 1e-10; (c) no fallback and at least one correction per column; (d) bitwise determinism of two fresh
 single-thread processes; (e) the default eddy-current and magnetostatic iterative paths unchanged byte
 for byte; (f) refusals and the fallback; and injection checks of the kernel projection and a breakdown.
+(e) was judged on bytes recorded on Linux x86_64, CPython 3.12 with one thread. Those bytes follow the
+CPU's numpy and BLAS kernels (they differed on a CI runner), so since 2026-12-10 the test suite checks
+instead, on any platform, that the default eddy-current solve never runs the hx-pcg code, equals
+`solver="direct"` bit for bit and imports no PyAMG, and that the magnetostatic hx-pcg runs keep their
+iteration and correction counts.
 
 | Case | Free edges | delta / size | dB | dZ | Loss | Iterations per column | hx-pcg time, memory | direct time, memory |
 |---|---|---|---|---|---|---|---|---|
