@@ -91,11 +91,12 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
 ## 3. Paths and sections
 
 - A **path sketch** is a sketch whose non-construction lines and arcs form one open chain: curves joined
-  end to end through shared point IDs (version 5 section 5), every point used by at most two of them,
-  exactly two ends, no circle. Readers check this from the IDs alone, before any geometry, and refuse
+  end to end through shared point IDs (version 5 section 5; points joined by a `coincident` constraint
+  count as one), every point used by at most two of them, exactly two ends, no circle. Readers check
+  this from the IDs alone, before any geometry, and refuse
   with `CAD_SWEEP` `path` at `/commands/<i>/path`, `params` `{"cause", …}`: `cause` `empty` (no line
   or arc), `circle` (with `curve`, its ID), `branch` (a point of three or more curves, with `point`, its
-  ID), `closed` (no end) or `chains` (more than one chain). Construction curves are ignored. The path sketch must be fully constrained, as every
+  ID), `closed` (no end) or `several` (more than one chain). Construction curves are ignored. The path sketch must be fully constrained, as every
   sketch is (`CAD_SKETCH_CONSTRAINTS`).
 - The path **starts** at the end that lies in the profile's plane, within 10⁻⁶ of the model's size;
   if neither end or both ends do, the worker refuses with `CAD_SWEEP` `start`, `params.cause`
@@ -116,8 +117,11 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
   not change the hand. The start angle is where the profile lies. **(review, B)** the kernel takes a
   negative pitch; whether that gives the left hand. The profile's plane must contain the axis (else `CAD_SWEEP` `helix`, `params.cause`
   `plane`) and no region may cross it (`cause` `axis`).
-- A **section** of a loft is a sketch with exactly one closed region and no holes (else `CAD_LOFT`
-  `section`, `params` `{"sketch", "cause"}`). Sections are skinned in the order written.
+- A **section** of a loft is a sketch with exactly one closed loop of non-construction curves and no
+  hole. Readers count the closed loops by topology (cycles of curves joined through point IDs, and
+  circles) and refuse none or more than one with `CAD_LOFT` `section`, `params` `{"sketch", "cause"}`,
+  `cause` `none` or `several`; a single loop cannot hold a hole, so `hole` is the worker's (a loop of an
+  imported or face-attached sketch that encloses another is reported by the worker). Sections are skinned in the order written.
   **(review)** Two sections give a ruled wall (degree 1 across them); three give a skin of degree 2 and
   four or more of degree 3, as the kernel does: the document does not choose. Sections need not be
   parallel or have the same number of curves; the kernel pairs their spans by parameter (track B to
@@ -148,8 +152,10 @@ entry, as a feature's first use of a workplane may (version 8 section 3).
 
 **Fields.**
 
+- `path` holds exactly the keys `{"sketch"}` or `{"axis", "pitch", "turns", "hand"}` in that order;
+  missing, unknown or mixed keys are `CAD_SCHEMA` at `/commands/<i>/path`, as a version 8 direction's.
 - `pitch` is a length, 10⁻³–10³ mm after conversion (`CAD_RANGE`), scaled by a unit change. `turns` is
-  0.1–100 (`CAD_RANGE`; the kernel accepts up to its `MAX_HELIX_TURNS`, **(review, B)** its value). A
+  0.1–100 (`CAD_RANGE`; the pinned kernel accepts up to its `MAX_HELIX_TURNS`, 1500). A
   pitch smaller than the profile's extent along the axis makes turns overlap and is refused
   (`CAD_SWEEP` `helix`, `params` `{"cause": "overlap", "pitch", "extent"}`, lengths in the document
   unit).
@@ -159,9 +165,13 @@ entry, as a feature's first use of a workplane may (version 8 section 3).
   from each loop's first point); the document does not choose the pairing in this version.
 - `body` and `operation` follow version 5 section 6: `new` makes a body, the others change a body made
   before and not consumed.
-- The editable fields are every field but `body`; editing `path` may switch between a sketch and a
-  helix. A unit change scales `pitch`; paths and sections are sketch coordinates and scale with them. Dependents follow version 8 section 4: a sweep or loft that a later feature, condition or
-  reference uses keeps its faces' references through edits that keep its sketches' curves (section 5).
+- Every field is editable, `body` and `operation` included, as an extrusion's (version 5); editing
+  `path` may switch between a sketch and a helix. A unit change scales `pitch`; paths and sections are
+  sketch coordinates and scale with them. How each edit carries references is in section 5.
+- Deleting a sketch that a sweep or loft uses, or a sweep or loft whose faces a later command names, is
+  `CAD_FEATURE_IN_USE` (version 8 section 4).
+- A profile sketch or a loft's first section whose side is split (`split_side`, version 5) is not in
+  this version (`CAD_SCHEMA` at the split).
 
 Sweeps and lofts cannot be patterned in this version (`CAD_PATTERN` `feature`, `cause` `kind`), and a
 draft's `faces` or a shell's `open` may name their faces as any face.
@@ -184,8 +194,14 @@ draft's `faces` or a shell's `open` may name their faces as any face.
   a section is one group. **(review, A, B)** the alternative `<body>/<loft>/side/<k>` (k the pairing
   number) reads no curve ID but shifts with any curve added before `k`. **(review, B)** whether a loft reports exact history; if not, the worker refuses with
   `CAD_WORKER` `history` (version 8 section 5) and this row changes.
+- A source of these features reads `<feature>/<sketch>/<kind>/<curve>`; readers and the worker tell it
+  apart from a version 5 source (`<sketch>/line/<line>/<child>`, also four parts) by the `op` of the
+  command its first part names, as version 8 section 5 does for references.
 - The version 5–8 rules then apply: a face has a reference only when it has exactly one source and no
-  other face carries it; groups keep their reference while their faces are kept one to one.
+  other face carries it; groups keep their reference while their faces are kept one to one. A wall
+  group is formed by its own feature's step: editing the path re-forms the group under the same
+  reference (version 7's rule that a later feature splitting a group makes it unresolved does not apply
+  to the feature's own edits), and its conditions apply to all its faces.
 
 **Change records.** The structural rules of version 5 section 9 extend to the new features. Nothing is
 put on a face by position:
@@ -199,12 +215,14 @@ put on a face by position:
   which sketch is first ends every wall (no successor, `deleted`): the pairing may move, and a condition
   is not carried to a wall it may no longer name. Reordering the other sections, or editing their
   dimensions, keeps every reference. The caps follow the first and last sections.
-- A feature that ends (version 8: another sketch, body or operation) ends its walls and caps.
+- Replacing a sweep's profile sketch, or the loft's first section (also by removing it or reordering
+  another sketch to first), ends every face of the feature, caps included (rule 2, `deleted`), as
+  rebuilding an extrusion on another sketch does. A feature that ends (another body or operation, as
+  in version 8) ends its walls and caps.
 
-**Planes, directions and drags.** A sweep's or loft's caps are planar and may be a workplane's
-`on_face` or a direction's `face` (their frame is the profile's or the section's sketch frame, moved by
-the path for a sweep's end). Their walls have no plane and no axis: naming one there is
-`CAD_PLANE_FACE`. A wall or cap is not dragged; its drag names where to edit it, as a pattern copy's does
+**Planes, directions and drags.** A sweep's `start` cap and a loft's `start` and `end` caps lie in their
+sketches' planes and may be a workplane's `on_face` or a direction's `face`, with that sketch's frame. A
+sweep's `end` cap (its frame moved by the path) and every wall are `CAD_PLANE_FACE` there. A wall or cap is not dragged; its drag names where to edit it, as a pattern copy's does
 in version 8: a sweep's profile sketch and its path sketch (or, for a helix, its `pitch` and `turns`); a
 loft's section sketches in order, and for a cap the one section it lies on. A draft or shell that names
 such a face follows version 8.
@@ -290,7 +308,7 @@ own version's rules. A run of a version 1–5 document embeds its upgrade to ver
 
 | Track | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | the version 8 files of track A | Version 9 read, validate and save; the upgrade from version 8; the two commands with their fields and ranges; path and section checks readers can make without the kernel (a path sketch's chain and branches, a section's regions); `CAD_FEATURE_IN_USE` through used sketches; the change records of section 5; face labels; the oracle's `upgrade_v8` |
+| A — schema and editing | the version 8 files of track A | Version 9 read, validate and save; the upgrade from version 8; the two commands with their fields and ranges; path and section checks readers can make without the kernel (a path sketch's chain and branches, a section's closed loops, by topology); `CAD_FEATURE_IN_USE` through used sketches; the change records of section 5; face labels; the oracle's `upgrade_v8` |
 | B — worker | `tools/studio_cad/` | Protocol 8; the sweep, helix sweep and loft steps with exact face history and the sources of section 5; the tangency, start and helix checks before the kernel; the refusals of section 6; areas and centroids of torus bands and frustums in closed form where the kernel's integration is the slow path. Also, as an investigation only: what a newer SolidCraft release changes for the kernel's known loft and shell failures (T-156, T-202) and for the stage 5a cases U7 and W3 (no pin change in this version) |
 | C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py`, the cone path of `sample.rs` and `lattice.rs` | Protocol 8 in Python; the in-memory upgrade carried to version 9; points per row on cones (and tori if section 7 so decides); the time estimate before meshing; the K3 and frustum measurements of section 7 |
 | D — Studio | the version 8 files of track D | Sweep (profile, path sketch or helix) and loft (sections in order) editing in the feature tree, previewed by replaying the candidate document; choosing a path sketch (a new selection kind); the drags of section 5; the new refusals and `CAD_MESH_LIMIT` `time` in English and Korean |
