@@ -558,7 +558,8 @@ pub fn fill(
     // the size or farther from the surface than the curve tolerance, as it does for every curved
     // face, so the size and the tolerance still hold.
     let widest = (0..=rows).map(|j| rev.rho(s0 + (s1 - s0) * j as f64 / rows as f64)).fold(0., f64::max);
-    let per_turn = (2. * PI * widest / step).ceil().max(3.);
+    // at least four per turn, as a rim has (sample.rs, resample)
+    let per_turn = (2. * PI * widest / step).ceil().max(4.);
     // A cone's rows (version 9 section 7): each row has its own count per turn, `cone_count` of its
     // radius, so a narrow row has fewer points than a wide one; from one row to the next the count
     // stays or doubles or halves. Each row's phase is chosen so that it shares no plane of symmetry
