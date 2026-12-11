@@ -358,10 +358,19 @@ def test_a_circular_segment_is_two_thirds_chord_times_sagitta_to_first_order(l_o
     assert exact == pytest.approx(first, rel=0.5 * l_over_r ** 2 + 1e-12)
 
 
-def test_without_a_tolerance_each_rim_adds_the_same():
-    """(b), boundary: (pi/6) h^2 sin(alpha) per rim, whatever its radius, when the chords are h."""
-    b = cone_bounds(2, 5, 2, 2)
-    assert b["boundary_mm2"] == pytest.approx(2 * math.pi / 6 * 4 * math.sin(math.atan2(3, 2)), rel=1e-14)
+def test_where_the_size_sets_the_chords_each_rim_adds_the_same():
+    """(b), boundary: (pi/6) h^2 sin(alpha) per rim, whatever its radius, when the chords are h (h^2 below
+    8 rho_c tol on both rims: here the default tolerance, 0.1 mm)."""
+    b = cone_bounds(2, 5, 2, 1)
+    assert b["boundary_mm2"] == pytest.approx(2 * math.pi / 6 * math.sin(math.atan2(3, 2)), rel=1e-14)
+
+
+def test_no_tolerance_means_the_workers_default():
+    """Version 9 section 7: without a curve tolerance the worker samples to 0.1 mm, so the cap is
+    min(h^2 / (8 rho_min), 0.1) and the rims' chords min(h^2, 8 rho_c 0.1)."""
+    assert cone_bounds(1, 4, 2, 2) == cone_bounds(1, 4, 2, 2, tol=0.1)
+    assert cone_bounds(1, 4, 2, 2)["deviation_cap_mm"] == 0.1
+    assert cone_bounds(2, 5, 2, 1)["deviation_cap_mm"] == pytest.approx(1 / (8 * math.sqrt(13)), rel=1e-14)
 
 
 def test_with_a_tolerance_each_rim_follows_its_own_spacing():
@@ -388,7 +397,10 @@ def test_the_deviation_cap_is_the_smaller_of_the_sagitta_and_the_tolerance():
 
 
 def test_the_bounds_apply_only_where_the_cap_is_within_rho_min_over_8():
-    """First order: a 2 mm size on a neck of rho_min 1.8 mm is out of range, 1 mm is in."""
-    assert not cone_bounds(1, 4, 2, 2)["first_order"]
-    assert cone_bounds(1, 4, 2, 1)["first_order"]
-    assert cone_bounds(1, 4, 2, 2, tol=0.01)["first_order"]
+    """First order, with d = min(h^2 / (8 rho_min), tol): the stage 5b necks at h = 2 mm are in range at
+    the default 0.1 mm (T5's rho_min 1.25: 0.1 <= 0.156); a neck of rho_min 0.3 is not, and is at 0.01."""
+    for r_small, r_large, height in ((2, 5, 2), (1, 4, 2), (1, 4, 4)):
+        assert cone_bounds(r_small, r_large, height, 2)["first_order"]
+    assert not cone_bounds(0.3, 0.5, 5, 2)["first_order"]
+    assert cone_bounds(0.3, 0.5, 5, 2, tol=0.01)["first_order"]
+    assert not cone_bounds(1, 4, 2, 2, tol=0.5)["first_order"]
