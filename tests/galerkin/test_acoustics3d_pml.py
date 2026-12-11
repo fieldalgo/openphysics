@@ -14,7 +14,6 @@ stretchings, and adds injection 5. The engine follows: refusals, the quadrature 
 injections (asserted before the criteria) and criteria (a) and (c).
 """
 import functools
-import hashlib
 
 import numpy as np
 import pytest
@@ -107,39 +106,29 @@ def test_registered_mesh_hashes_finest(case):
     assert canonical_sha256(pml_mesh(case, 8)) == HASHES[case][8]
 
 
-# ---------------------------------------------------------------- (d) bit-unchanged without a PML
+# ---------------------------------------------------------------- (d) unchanged without a PML
 
-TUBE_SHA = {1: "11cdbdab93a19bc91bb460e7ae68cb39f6fe5b8cf97aa185e15b6c96fa96a01d",
-            2: "ff46f11b67bae69cc5b38ee7268535e57bf55976706d10f4046a7dbde2dd6896"}
-MATRIX_SHA = {1: ("0eb6f254dee9b1a7e74fa7cbe18d1b1ad893f50c5289d901258b77f9a99d79b3",
-                  "e646e0f603da786ae3276bbf66b9c348a82da051b3885fb9ea026d04976a0849"),
-              2: ("9786b44ff7590a85eec51385ab83a7b365de5a89557e7c966641b0de80a1d9bc",
-                  "496ca681f5c543eccbf02ef7c7cf269fb504419b85eb6e2de86b2f18ff237ec1")}
+# Criterion (d) was judged on SHA-256 digests of the tube pressure (P1 N = 20, P2 N = 10) and of the mode
+# solve's stiffness and mass matrices (P1 and P2, s = 2), recorded at the base commit on Linux x86_64,
+# CPython 3.12, one thread, and met there. Those bytes also follow the CPU's numpy/BLAS kernels: on a CI
+# runner the matrices themselves differed (Validate packages run 48649842429), so the digests are no longer
+# compared here (decision of 2026-12-10). The checks below hold on any platform: without a PML neither the
+# driven solve nor the mode solve calls the PML code, and an explicit pml=None gives the same bits as no
+# pml argument.
 
-
-def csr_sha256(matrix):
-    m = matrix.tocsr()
-    return hashlib.sha256(m.data.tobytes() + m.indices.astype(np.int64).tobytes()
-                          + m.indptr.astype(np.int64).tobytes()).hexdigest()
+PML_FUNCTIONS = ("_pml_setup", "_pml_matrices", "_stretch", "_velocity_faces_in_layer", "_layer_face_load")
 
 
-@pytest.mark.parametrize("order,n", [(1, 20), (2, 10)])
-def test_d_tube_pressure_bit_unchanged(order, n):
-    _, p = tube_solve(n, order, K_TUBE, RHO_C)
-    assert hashlib.sha256(np.ascontiguousarray(p).tobytes()).hexdigest() == TUBE_SHA[order]
+def refuse_pml_code(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("a PML function ran without a PML")
+    for name in PML_FUNCTIONS:
+        monkeypatch.setattr(ac, name, refuse)
 
-
-# Post-hoc (portability): the recorded digests above are a bit-for-bit record on Linux x86_64, CPython 3.12,
-# one thread, and are kept as they are; on another platform or BLAS build they can fail without any change of
-# the code. The checks below hold on any platform: without a PML the solver takes the code path of the base
-# commit (the PML functions are never called), and an explicit pml=None gives the same bits as no pml argument.
 
 @pytest.mark.parametrize("order,n", [(1, 20), (2, 10)])
 def test_d_without_pml_never_calls_the_pml_code(monkeypatch, order, n):
-    def refuse(*args, **kwargs):
-        raise AssertionError("a PML function ran without a PML")
-    for name in ("_pml_setup", "_pml_matrices", "_stretch", "_velocity_faces_in_layer", "_layer_face_load"):
-        monkeypatch.setattr(ac, name, refuse)
+    refuse_pml_code(monkeypatch)
     tube_solve(n, order, K_TUBE, RHO_C)
 
 
@@ -155,12 +144,11 @@ def test_d_explicit_none_equals_no_pml_argument(order, n):
 
 
 @pytest.mark.parametrize("order,cells", [(1, (10, 8, 6)), (2, (5, 4, 3))])
-def test_d_mode_matrices_bit_unchanged(order, cells):
+def test_d_mode_solve_never_calls_the_pml_code(monkeypatch, order, cells):
     mesh = space(box_mesh(LX, LY, LZ, *(c * 2 for c in cells)), order)
-    linear, quad, _ = ac._space(mesh)
-    rho, c = ac._material(linear, RHO, C)
-    stiffness, mass = ac._matrices(linear, quad, rho, c)
-    assert (csr_sha256(stiffness), csr_sha256(mass)) == MATRIX_SHA[order]
+    refuse_pml_code(monkeypatch)
+    modes = ac.solve_acoustic_modes_3d(mesh, mass_density=RHO, speed_of_sound=C, mode_count=2)
+    assert np.all(np.isfinite(modes.frequency))
 
 
 # ---------------------------------------------------------------- the engine

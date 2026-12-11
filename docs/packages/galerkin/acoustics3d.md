@@ -184,10 +184,11 @@ changes e by about 1e-3 of itself (343 Hz: −6.238e-4 against −6.245e-4; 686 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
   geometry error.
 - Coefficients are constant per tetrahedron and boundary values constant per face tag.
-- PML criterion (d) records SHA-256 digests on Linux x86_64, CPython 3.12 with one thread; on another
-  platform or BLAS build those comparisons can fail without any change of the code. The checks that the
-  code without a PML never calls the PML functions, and that `pml=None` equals no argument bit for bit,
-  hold on any platform.
+- PML criterion (d) was judged on SHA-256 digests recorded on Linux x86_64, CPython 3.12 with one thread.
+  Those bytes follow the CPU's numpy and BLAS kernels (on a CI runner even the matrices differed), so since
+  2026-12-10 the test suite no longer compares them. It checks instead, on any platform, that neither the
+  driven solve nor the mode solve calls the PML functions without a PML, and that `pml=None` equals no
+  argument bit for bit.
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
 - No flow, viscous or thermal losses; no time domain; no structural coupling.
