@@ -423,7 +423,7 @@ derivation.
   A model with F over 400 is refused before meshing with `CAD_MESH_LIMIT`, `params`
   `{"reason": "time", "estimate", "limit"}`, instead of the worker's timeout `CAD_WORKER` `timeout`.
   Free-form faces are not in the estimate: on their chart their time does not follow their area or
-  their sample points but the kernel's trim and centroid checks (with a 0.1 mm tolerance at h 1, a
+  their sample points but the kernel's trim, centroid and fallback queries (with a 0.1 mm tolerance at h 1, a
   two-turn helix of 118 mm² takes 1.0 to 1.1 s and a twenty-turn helix of 1,184 mm² 23 to 24 s, ten
   times the area in 22 times the time, with 8,192 triangles). A model whose free-form faces take
   longer than the worker's 20 s is refused by its timeout, `CAD_WORKER` `timeout`, as the
