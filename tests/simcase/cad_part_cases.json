@@ -72,7 +72,7 @@
    "ratio_max": 1.5,
    "basis": "Stage 4 left an open item: on N1's ring the product's mesh had 4.64 times the tetrahedra of an independent Gmsh mesh at h = 1 mm and 2.57 times at h = 0.5 mm (20,906 and 80,217 against 4,510 and 31,250), above Studio's own estimate 6.3 V/h^3 (4,948 and 39,584). Registered before the cause is known: at most 1.5 times the independent count at both sizes (6,765 and 46,875), about 1.2 times Studio's estimate, with N1's accuracy criteria still met. Time is recorded, not bounded: it depends on the machine."
   },
-  "chord_cone": "Stage 5c, derived from the contract's sampling rules and the geometry alone, before any stage 5b neck case was run again (cad_part_oracle.cone_bounds, with its assumptions): on a cone frustum face sampled on the lattice with every side at most h, (a) the deviation is at most the cap d = min(h^2 / (8 rho_min), tol), tol the curve_tolerance_mm or, without one, the worker's default of 0.1 mm (version 9 section 7), rho_min = r_small / cos(alpha) the smallest radius of curvature; (b) |A - A_mesh| <= d A / rho_min + (pi/6) sin(alpha) sum over the rims c of min(h^2, 8 rho_c tol), d the face's deviation (reported or capped), rho_c = r_c / cos(alpha): the version 6 chord rule's interior term, derived from the deviation itself (max |e'|^2 = 2 k d) with no further margin, plus a boundary term the rule lacks, the segments between each rim (an arc of geodesic curvature sin(alpha) / r_c in the developed plane) and its chords, which follow that rim's own spacing (tol the default 0.1 mm without one; every triangle's smallest angle at least 15 degrees). A cylinder (alpha = 0) has no boundary term. Both hold to first order and apply only where the cap is at most rho_min / 8; a face reaching the apex (r_small = 0) is outside them. These bounds replace the cone cases' deviation cap and chord factor only in a later commit of their own; where a derived bound is looser than a registered number, it is not applied before the user approves."
+  "chord_cone": "Stage 5c, derived from the contract's sampling rules and the geometry alone, before any stage 5b neck case was run again (cad_part_oracle.cone_bounds, with its assumptions): on a cone frustum face sampled on the lattice with every side at most h, (a) the deviation is at most the cap d = min(h^2 / (8 rho_min), tol), tol the curve_tolerance_mm or, without one, the worker's default of 0.1 mm (version 9 section 7), rho_min = r_small / cos(alpha) the smallest radius of curvature; (b) |A - A_mesh| <= d A / rho_min + (pi/6) sin(alpha) sum over the rims c of min(h^2, 8 rho_c tol), d the face's deviation (reported or capped), rho_c = r_c / cos(alpha): the version 6 chord rule's interior term, derived from the deviation itself (max |e'|^2 = 2 k d) with no further margin, plus a boundary term the rule lacks, the segments between each rim (an arc of geodesic curvature sin(alpha) / r_c in the developed plane) and its chords, which follow that rim's own spacing (tol the default 0.1 mm without one; every triangle's smallest angle at least 15 degrees). A cylinder (alpha = 0) has no boundary term. Both hold to first order and apply only where the cap is at most rho_min / 8; a face reaching the apex (r_small = 0) is outside them. Applied, on the user's approval of 2026-12-11, to the stage 5b open cases T3, T4 and T5 only: their cone faces' area bound adds the rim term (measures chord_cone_rims: r_small, r_large, height), at the run's h and tolerance; the deviation cap stays the registered 0.1 mm, and D2, T1 and T2 keep the registered rule."
  },
  "steps": {
   "check": "Replay the fixture; expect.geometry names a measures entry: each body's volume, each listed face's area (planar tolerances for planar faces and bodies; curved faces of built bodies: the stage 4 chord rule on the mesh, the kernel's face table within 1e-9 of the expression) and the box. volume_only: only volume and box (the face numbers of a file the case does not fix).",
@@ -16385,6 +16385,18 @@
     "body3/revolve2/sketch1/side/upper": "7*pi",
     "body3/revolve2/sketch1/side/bottom": "10*pi",
     "body3/revolve2/sketch1/side/top": "10*pi"
+   },
+   "chord_cone_rims": {
+    "body3/revolve2/sketch1/side/lower": [
+     2,
+     5,
+     2
+    ],
+    "body3/revolve2/sketch1/side/upper": [
+     2,
+     5,
+     2
+    ]
    }
   },
   "b8_hourglass_narrow": {
@@ -16408,6 +16420,18 @@
     "body3/revolve2/sketch1/side/upper": "20*pi",
     "body3/revolve2/sketch1/side/bottom": "8*pi",
     "body3/revolve2/sketch1/side/top": "8*pi"
+   },
+   "chord_cone_rims": {
+    "body3/revolve2/sketch1/side/lower": [
+     1,
+     4,
+     4
+    ],
+    "body3/revolve2/sketch1/side/upper": [
+     1,
+     4,
+     4
+    ]
    }
   },
   "b8_hourglass_neck4": {
@@ -16431,6 +16455,18 @@
     "body3/revolve2/sketch1/side/upper": "10*pi",
     "body3/revolve2/sketch1/side/bottom": "8*pi",
     "body3/revolve2/sketch1/side/top": "8*pi"
+   },
+   "chord_cone_rims": {
+    "body3/revolve2/sketch1/side/lower": [
+     1,
+     4,
+     2
+    ],
+    "body3/revolve2/sketch1/side/upper": [
+     1,
+     4,
+     2
+    ]
    }
   },
   "c9_sweep_line": {
@@ -21276,7 +21312,7 @@
      }
     }
    ],
-   "expect_text": "T1's neck made steeper: profile (0, 0) (5, 0) (2, 2) (5, 4) (0, 4) revolved, two frustums 5 to 2 to 5, 2 mm high each. V = 2 pi 2/3 (25 + 10 + 4) = 52 pi mm3; each cone pi (5 + 2) sqrt(13) = 7 sqrt(13) pi, the caps 25 pi. Meshed at h = 2 and 1 mm, each with the default curve tolerance and with curve_tolerance_mm 0.01: both cones on the lattice, every face within its chord bound (the cones 7 pi each, rho_min = r s / h = sqrt(13) at the neck; the caps 10 pi), K2's floor unchanged. Registered after the mesh track measured this neck at h = 2, tolerance 0.01, 2.5 times above K2's floor on a tuned offset. An open item: at h = 2 mm with the default tolerance the lower cone's mesh area is 77.777 against 79.290 mm2, 1.12 times its chord bound; the reported deviation_mm (0.0615 mm) equals the sag measured independently inside its triangles (0.0614 mm), so the cone lattice's area deficit is about s / rho, some three times the s / (3 rho) the chord rule assumes for a singly curved face, a gap in the rule's basis as F12's on doubly curved faces; the other three steps pass. The basis is to be derived in stage 5c, apart from any result.",
+   "expect_text": "T1's neck made steeper: profile (0, 0) (5, 0) (2, 2) (5, 4) (0, 4) revolved, two frustums 5 to 2 to 5, 2 mm high each. V = 2 pi 2/3 (25 + 10 + 4) = 52 pi mm3; each cone pi (5 + 2) sqrt(13) = 7 sqrt(13) pi, the caps 25 pi. Meshed at h = 2 and 1 mm, each with the default curve tolerance and with curve_tolerance_mm 0.01: both cones on the lattice, every face within its chord bound (the cones 7 pi each, rho_min = r s / h = sqrt(13) at the neck; the caps 10 pi), K2's floor unchanged. Registered after the mesh track measured this neck at h = 2, tolerance 0.01, 2.5 times above K2's floor on a tuned offset. An open item: at h = 2 mm with the default tolerance the lower cone's mesh area is 77.777 against 79.290 mm2, 1.12 times its chord bound; the reported deviation_mm (0.0615 mm) equals the sag measured independently inside its triangles (0.0614 mm), so the cone lattice's area deficit is about s / rho, some three times the s / (3 rho) the chord rule assumes for a singly curved face, a gap in the rule's basis as F12's on doubly curved faces; the other three steps pass. The basis is to be derived in stage 5c, apart from any result. The cone faces' area bound adds the rim term of tolerances.chord_cone at the run's h and tolerance (the user's approval of 2026-12-11, for the stage 5b open cases).",
    "needs": [
     "mesh",
     "curved"
@@ -21350,7 +21386,7 @@
      }
     }
    ],
-   "expect_text": "A neck four times narrower than the ends: profile (0, 0) (4, 0) (1, 4) (4, 8) (0, 8) revolved, two frustums 4 to 1 to 4, 4 mm high each. V = 2 pi 4/3 (16 + 4 + 1) = 56 pi mm3; each cone pi (4 + 1) 5 = 25 pi, the caps 16 pi. Meshed as T3 (h = 2 and 1 mm, the default tolerance and 0.01), the same rules: cones on the lattice with deviation_mm at most 0.1 mm, chord bounds (the cones 20 pi each, rho_min = 1 x 5 / 4 = 1.25 at the neck; the caps 8 pi), K2's floor unchanged. Registered before its result, as T3; an open item: at h = 2 mm with the default tolerance the cones' deviation_mm is 0.144, above the 0.1 mm the case carries over from D2, T1 and T2 (meshed at h <= 1), which has no basis at h = 2; the basis of that cap and of the chord rule on the cone lattice is to be derived in stage 5c, from h and the curvature and apart from any result.",
+   "expect_text": "A neck four times narrower than the ends: profile (0, 0) (4, 0) (1, 4) (4, 8) (0, 8) revolved, two frustums 4 to 1 to 4, 4 mm high each. V = 2 pi 4/3 (16 + 4 + 1) = 56 pi mm3; each cone pi (4 + 1) 5 = 25 pi, the caps 16 pi. Meshed as T3 (h = 2 and 1 mm, the default tolerance and 0.01), the same rules: cones on the lattice with deviation_mm at most 0.1 mm, chord bounds (the cones 20 pi each, rho_min = 1 x 5 / 4 = 1.25 at the neck; the caps 8 pi), K2's floor unchanged. Registered before its result, as T3; an open item: at h = 2 mm with the default tolerance the cones' deviation_mm is 0.144, above the 0.1 mm the case carries over from D2, T1 and T2 (meshed at h <= 1), which has no basis at h = 2; the basis of that cap and of the chord rule on the cone lattice is to be derived in stage 5c, from h and the curvature and apart from any result. The cone faces' area bound adds the rim term of tolerances.chord_cone at the run's h and tolerance (the user's approval of 2026-12-11, for the stage 5b open cases).",
    "needs": [
     "mesh",
     "curved"
@@ -21424,7 +21460,7 @@
      }
     }
    ],
-   "expect_text": "The narrow neck the mesh track found: profile (0, 0) (4, 0) (1, 2) (4, 4) (0, 4) revolved, two frustums 4 to 1 to 4, 2 mm high each. V = 2 pi 2/3 (16 + 4 + 1) = 28 pi mm3; each cone pi (4 + 1) sqrt(13) = 5 sqrt(13) pi, the caps 16 pi. Meshed as T3 (h = 2 and 1 mm, the default tolerance and curve_tolerance_mm 0.01), the same rules: cones on the lattice with deviation_mm at most 0.1 mm, chord bounds (the cones 10 pi each, rho_min = r s / h = sqrt(13)/2 at the neck; the caps 8 pi), K2's floor unchanged. Registered as an open item: the mesh track measured its smallest V / h^3 at h = 2 mm, tolerance 0.01, at 2.56e-7 on the lattice and 2.27e-7 with version 6's sampling, both below the floor (2.04e-6 and 1.77e-6 at h = 1); the structural fix is planned for stage 5c. The bound is not to be loosened to pass.",
+   "expect_text": "The narrow neck the mesh track found: profile (0, 0) (4, 0) (1, 2) (4, 4) (0, 4) revolved, two frustums 4 to 1 to 4, 2 mm high each. V = 2 pi 2/3 (16 + 4 + 1) = 28 pi mm3; each cone pi (4 + 1) sqrt(13) = 5 sqrt(13) pi, the caps 16 pi. Meshed as T3 (h = 2 and 1 mm, the default tolerance and curve_tolerance_mm 0.01), the same rules: cones on the lattice with deviation_mm at most 0.1 mm, chord bounds (the cones 10 pi each, rho_min = r s / h = sqrt(13)/2 at the neck; the caps 8 pi), K2's floor unchanged. Registered as an open item: the mesh track measured its smallest V / h^3 at h = 2 mm, tolerance 0.01, at 2.56e-7 on the lattice and 2.27e-7 with version 6's sampling, both below the floor (2.04e-6 and 1.77e-6 at h = 1); the structural fix is planned for stage 5c. The bound is not to be loosened to pass. The cone faces' area bound adds the rim term of tolerances.chord_cone at the run's h and tolerance (the user's approval of 2026-12-11, for the stage 5b open cases).",
    "needs": [
     "mesh",
     "curved"
