@@ -15,7 +15,7 @@ import numpy as np
 from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 7  # cad_document_v8.md section 8
+PROTOCOL = 8  # cad_document_v9.md section 8
 #: cad_document_v7.md section 10: a document without its files' text, as JSON, is at most this
 MAX_BYTES = 128 * 1024
 #: section 3: the files' text of a document together (checked by the document readers, not here)
@@ -193,7 +193,7 @@ def upgrade(doc):
     """The checked version 9 form of a version 1-9 document: {ok: True, document} or a refusal.
 
     The worker reads and upgrades the document exactly as Studio does (cad_document_v9.md section 9,
-    cad_document_v7.md sections 11 and 13) and writes every object's keys in the writer's order, which json.loads keeps. A
+    cad_document_v8.md section 9, cad_document_v7.md sections 11 and 13) and writes every object's keys in the writer's order, which json.loads keeps. A
     document error is refused with its code and JSON pointer, as on replay."""
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
