@@ -1,11 +1,11 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD document version 8 (docs/packages/simcase/cad_document_v8.md, extending cad_document_v7.md):
-// validation, the in-memory upgrade of versions 1-7, identifier allocation and the per-face view of
+// CAD document version 9 (docs/packages/simcase/cad_document_v9.md, extending cad_document_v8.md):
+// validation, the in-memory upgrade of versions 1-8, identifier allocation and the per-face view of
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=8;
+export const CAD_DOCUMENT_VERSION=9;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -31,6 +31,8 @@ const MESSAGES={
  CAD_FEATURE_IN_USE:'A later command, a workplane or a body entry still refers to this item.',
  CAD_IMPORT:'A STEP file of the CAD document cannot be used.',
  CAD_PATTERN:'A CAD pattern cannot repeat this feature, or the patterns make too many copies.',
+ CAD_SWEEP:'A CAD sweep has a path that is not one open chain of lines and arcs.',
+ CAD_LOFT:'A CAD loft has a section that is not one closed loop.',
 };
 /**
  * A document error: a stable code, a JSON pointer into the document, an English sentence and, for
@@ -96,8 +98,12 @@ export const CAD_PATTERN_KEYS=Object.freeze({
 const OPS8={...OPS7,shell:['op','id','body','thickness','open'],pattern:CAD_PATTERN_KEYS.linear,
  draft:['op','id','body','angle','neutral','flip','faces']};
 /** The keys and constraint kinds of each grammar: 3 (versions 1-3), 4, 5, 6 (the commands of 5), 7 and 8. */
+/** Version 9 adds sweeps and lofts (version 9 section 4). */
+const OPS9={...OPS8,sweep:['op','id','sketch','body','operation','path'],loft:['op','id','body','operation','sections']};
+/** The keys of a sweep's path: a path sketch or a helix (version 9 section 4). */
+export const CAD_SWEEP_PATH_KEYS=Object.freeze({sketch:Object.freeze(['sketch']),helix:Object.freeze(['axis','pitch','turns','hand'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -236,6 +242,23 @@ function checkCommands(commands,grammar){
    if(c.kind==='circular'){direction(c.axis,path+'/axis');number(c.angle,path+'/angle');}
    if(c.kind!=='mirror')number(c.count,path+'/count');
   }
+  if(c.op==='sweep'||c.op==='loft'){if(!OPERATIONS.includes(c.operation))fail('CAD_SCHEMA',path+'/operation');}
+  if(c.op==='sweep'){
+   const q=path+'/path',p=c.path;
+   // exactly {sketch} or {axis, pitch, turns, hand} (version 9 section 4), as a version 8 direction
+   shape(p,q,isObject(p)&&Object.hasOwn(p,'sketch')?CAD_SWEEP_PATH_KEYS.sketch:CAD_SWEEP_PATH_KEYS.helix);
+   if(Object.hasOwn(p,'sketch'))text(p.sketch,q+'/sketch');
+   else{
+    direction(p.axis,q+'/axis');number(p.pitch,q+'/pitch');number(p.turns,q+'/turns');
+    if(p.hand!=='right'&&p.hand!=='left')fail('CAD_SCHEMA',q+'/hand');
+   }
+  }
+  if(c.op==='loft'){
+   const sections=list(c.sections,path+'/sections',16);
+   sections.forEach((x,j)=>{shape(x,`${path}/sections/${j}`,['sketch']);text(x.sketch,`${path}/sections/${j}/sketch`);});
+   if(sections.length<2||new Set(sections.map(x=>x.sketch)).size!==sections.length)
+    fail('CAD_SCHEMA',path+'/sections','A loft names 2 to 16 sections, each sketch once.');
+  }
   if(c.op==='set_dimension')number(c.value,path+'/value');
   if(c.op==='split_side'){list(c.children,path+'/children',2);if(c.children.length!==2)fail('CAD_SCHEMA',path+'/children');c.children.forEach((x,j)=>text(x,`${path}/children/${j}`));}
  });
@@ -259,7 +282,11 @@ function checkLegacy(doc){
 }
 
 /** Whether a feature creates the body it names: every extrusion before version 5, operation new, and an import. */
-const createsBody=c=>c.op==='import'||(c.op==='extrude'||c.op==='revolve')&&(c.operation===undefined||c.operation==='new');
+/** Whether a feature creates the body it names: every extrusion before version 5, and an extrusion,
+ * revolve, sweep or loft with operation new, and an import (versions 5, 7 and 9). The one rule for
+ * Studio's modules. */
+export const cadCreatesBody=c=>c?.op==='import'||['extrude','revolve','sweep','loft'].includes(c?.op)&&(c.operation===undefined||c.operation==='new');
+const createsBody=cadCreatesBody;
 
 /** Every entity ID in a document of any version, with its JSON pointer, in document order. */
 function entityIds(doc){
@@ -357,13 +384,22 @@ function upgradeV7(doc){
  return {...structuredClone(doc),version:8};
 }
 
-/** A document of version 1-7 as a version 8 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 8 to version 9 (version 9 section 9): `version` becomes 9. Nothing else changes. The input
+ * is left unchanged.
+ */
+function upgradeV8(doc){
+ return {...structuredClone(doc),version:9};
+}
+
+/** A document of version 1-8 as a version 9 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===7)return upgradeV7(validateCadDocument(doc,7));
- if(doc?.version===6)return upgradeV7(upgradeV6(validateCadDocument(doc,6)));
- if(doc?.version===5)return upgradeV7(upgradeV6(upgradeV5(validateCadDocument(doc,5))));
- if(doc?.version===4)return upgradeV7(upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4)))));
- return upgradeV7(upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc)))));
+ if(doc?.version===8)return upgradeV8(validateCadDocument(doc,8));
+ if(doc?.version===7)return upgradeV8(upgradeV7(validateCadDocument(doc,7)));
+ if(doc?.version===6)return upgradeV8(upgradeV7(upgradeV6(validateCadDocument(doc,6))));
+ if(doc?.version===5)return upgradeV8(upgradeV7(upgradeV6(upgradeV5(validateCadDocument(doc,5)))));
+ if(doc?.version===4)return upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4))))));
+ return upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc))))));
 }
 
 function checkPlane(w,path,scale,grammar){
@@ -624,6 +660,12 @@ function checkFeatures(doc,scale,grammar){
  };
  const directionOrder=(d,i,path,field)=>{if(Object.hasOwn(d,'face'))faceOrder(d.face,i,path);else planeOrder(d.plane,i,path,field+'/plane');};
  let applications=0;
+ // the sketches whose sides make a sweep's or loft's walls (version 9 section 4: no split side)
+ const profiles=new Map();
+ for(const c of doc.commands){
+  if(c.op==='sweep'&&typeof c.sketch==='string')profiles.set(c.sketch,c.id);
+  if(c.op==='loft'&&typeof c.sections?.[0]?.sketch==='string')profiles.set(c.sections[0].sketch,c.id);
+ }
  const commandAt=new Map();
  doc.commands.forEach((c,i)=>{if(typeof c.id==='string'&&!commandAt.has(c.id))commandAt.set(c.id,i);});
  doc.commands.forEach((c,i)=>{
@@ -652,7 +694,35 @@ function checkFeatures(doc,scale,grammar){
    earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);
    c.tools.forEach((t,k)=>{earlier(defs.bodies,t,i,path,`/tools/${k}`);alive(t,i,path);});
    for(const t of c.tools)consumed.set(t,c.id);
-  }else if(c.op==='split_side')earlier(defs.lines,c.line,i,path,'/line');
+  }else if(c.op==='split_side'){
+   earlier(defs.lines,c.line,i,path,'/line');
+   // a sweep's profile or a loft's first section has no split side in this version (version 9 section 4)
+   const of=doc.commands[defs.lines.get(c.line)]?.id;
+   if(profiles.has(of))fail('CAD_SCHEMA',path,`The side ${c.line} lies on ${of}, the profile of ${profiles.get(of)}, which this version does not split.`);
+  }
+  else if(c.op==='sweep'||c.op==='loft'){
+   // every sketch a sweep or loft names is before it and used by this feature only (version 9 section 3)
+   const sketchOf=(id,field)=>{
+    earlier(defs.sketches,id,i,path,field);
+    if(used.has(id))fail('CAD_SKETCH_REUSED',path,`Sketch ${id} is used by two features.`);
+    used.add(id);return doc.commands[defs.sketches.get(id)];
+   };
+   if(c.op==='sweep')sketchOf(c.sketch,'/sketch');
+   if(!createsBody(c)){earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);}
+   if(c.op==='sweep'&&Object.hasOwn(c.path,'sketch')){
+    const problem=pathChain(sketchOf(c.path.sketch,'/path/sketch'));
+    if(problem)fail('CAD_SWEEP',path+'/path',`The path sketch ${c.path.sketch} is not one open chain of lines and arcs (${problem.cause}).`,{reason:'path',...problem});
+   }else if(c.op==='sweep'){
+    directionOrder(c.path.axis,i,path,'/path/axis');
+    size(c.path.pitch,scale,path+'/path/pitch','A helix pitch must be between 0.001 and 1000 mm.');
+    if(!(c.path.turns>=0.1&&c.path.turns<=20))fail('CAD_RANGE',path+'/path/turns','A helix makes 0.1 to 20 turns.');
+   }
+   if(c.op==='loft')c.sections.forEach((x,j)=>{
+    const loops=closedLoops(sketchOf(x.sketch,`/sections/${j}/sketch`));
+    if(loops!==1)fail('CAD_LOFT',`${path}/sections/${j}`,`The section ${x.sketch} has ${loops||'no'} closed loop${loops===1?'':'s'}; a section has one.`,
+     {reason:'section',sketch:x.sketch,cause:loops?'several':'none'});
+   });
+  }
   else if(c.op==='import'){if(!files.has(c.file))fail('CAD_ID_UNKNOWN',path+'/file',`The file ${JSON.stringify(c.file)} does not exist.`);}
   else if(CAD_FACE_EDITS.includes(c.op)){
    earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);
@@ -694,6 +764,49 @@ function checkFeatures(doc,scale,grammar){
  return consumed;
 }
 
+// ---- paths and sections by topology (version 9 section 3) -----------------------------------------
+/** The sketch's non-construction lines and arcs as edges between nodes: point IDs, with the points of
+ * a `coincident` constraint as one node. Returns {node, edges, circles}. */
+function curveGraph(sketch){
+ const parent=new Map(sketch.points.map(p=>[p.id,p.id]));
+ const node=id=>{let x=id;while(parent.get(x)!==x){parent.set(x,parent.get(parent.get(x)));x=parent.get(x);}return x;};
+ for(const r of sketch.constraints)if(r.kind==='coincident'){const [a,b]=r.points.map(node);if(a!==b)parent.set(a,b);}
+ const solid=x=>!x.construction;
+ const edges=[...sketch.lines,...(sketch.arcs??[])].filter(solid).map(x=>[node(x.start),node(x.end),x.id]);
+ return {node,edges,circles:(sketch.circles??[]).filter(solid)};
+}
+/** The connected pieces of a curve graph, as sets of nodes. */
+function pieces(edges){
+ const parent=new Map(),find=x=>{while(parent.get(x)!==x){parent.set(x,parent.get(parent.get(x)));x=parent.get(x);}return x;};
+ for(const [a,b] of edges){if(!parent.has(a))parent.set(a,a);if(!parent.has(b))parent.set(b,b);parent.set(find(a),find(b));}
+ return new Set([...parent.keys()].map(find)).size;
+}
+/**
+ * Why a path sketch is not one open chain of lines and arcs, or null (version 9 section 3): in the
+ * order circle (the first non-construction circle), empty, branch (the first point, in the sketch's
+ * point order, on three or more curves), several (more than one connected piece), closed (no end).
+ * An arc's centre is not a node of the chain.
+ */
+export function pathChain(sketch){
+ const {node,edges,circles}=curveGraph(sketch);
+ if(circles.length)return {cause:'circle',curve:circles[0].id};
+ if(!edges.length)return {cause:'empty'};
+ const degree=new Map();
+ for(const [a,b] of edges){degree.set(a,(degree.get(a)??0)+1);degree.set(b,(degree.get(b)??0)+1);}
+ const branch=sketch.points.find(p=>(degree.get(node(p.id))??0)>=3);
+ if(branch)return {cause:'branch',point:branch.id};
+ if(pieces(edges)>1)return {cause:'several'};
+ if(![...degree.values()].includes(1))return {cause:'closed'};
+ return null;
+}
+/** The closed loops of a sketch by topology: independent cycles of its non-construction lines and arcs
+ * (edges − nodes + pieces) and its non-construction circles (version 9 section 3). */
+export function closedLoops(sketch){
+ const {edges,circles}=curveGraph(sketch);
+ const nodes=new Set(edges.flatMap(([a,b])=>[a,b]));
+ return edges.length-nodes.size+(edges.length?pieces(edges):0)+circles.length;
+}
+
 /** A sketch refers only to its own entities; values within their bounds. */
 function checkSketch(c,path,scale){
  const points=new Set(c.points.map(p=>p.id)),lines=new Set(c.lines.map(l=>l.id));
@@ -724,12 +837,12 @@ function checkSketch(c,path,scale){
  });
 }
 
-/** A CAD document of any supported version as a validated version 8 copy. */
+/** A CAD document of any supported version as a validated version 9 copy. */
 export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }
