@@ -840,6 +840,10 @@ test('the worker refuses each document error with the same code and pointer',{sk
   'body15/shell16/inner/extrude14/sketch13/start'])assert.ok(refs.includes(ref),ref);
  assert.ok(!refs.includes('body15/extrude14/sketch13/end'),'the open face is gone');
  assert.ok(Math.abs(r.bodies[1].measure.volume-(30*20*15-27*17*13.5))<1e-6,'the shell: abc - (a - 2t)(b - 2t)(c - t)');
+ // until the worker builds them (track B), a sweep or loft that the readers accept is refused at its
+ // command: the version 9 page's example, without its conditions, stops at its first sweep
+ const v9=replay({...contractExample(9),conditions:[]});
+ assert.deepEqual([v9.ok,v9.code,v9.path],[false,'CAD_REPLAY','/commands/2']);
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{

@@ -23,7 +23,7 @@ FILE_BYTES = 10 * 1024 * 1024
 #: section 10: a CAD request body, refused with HTTP 413 before it is parsed (the files' text as JSON
 #: strings, whose escapes at most double it, plus the document)
 REQUEST_BYTES = MAX_BYTES + 2 * FILE_BYTES
-DOCUMENT_VERSION = 8  # docs/packages/simcase/cad_document_v8.md
+DOCUMENT_VERSION = 9  # docs/packages/simcase/cad_document_v9.md
 _slots = threading.BoundedSemaphore(2)
 
 
@@ -190,9 +190,9 @@ def _check_sources(result):
 
 
 def upgrade(doc):
-    """The checked version 8 form of a version 1-8 document: {ok: True, document} or a refusal.
+    """The checked version 9 form of a version 1-9 document: {ok: True, document} or a refusal.
 
-    The worker reads and upgrades the document exactly as Studio does (cad_document_v8.md section 9,
+    The worker reads and upgrades the document exactly as Studio does (cad_document_v9.md section 9,
     cad_document_v7.md sections 11 and 13) and writes every object's keys in the writer's order, which json.loads keeps. A
     document error is refused with its code and JSON pointer, as on replay."""
     def refused(code, message):
