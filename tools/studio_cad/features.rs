@@ -7,7 +7,7 @@
 //! The model is built while the command loop runs, so that a later sketch can lie on a face of
 //! it. Each body keeps the document sources of its faces from the kernel's exact history
 //! (faces.rs); references are derived from those sources only.
-use super::{Error, FixedTemperature, PROTOCOL, blend, faces, length, plc, register, require, step};
+use super::{Error, FixedTemperature, PROTOCOL, blend, faces, length, plc, register, require, step, sweeps};
 use crate::document::{BooleanOperation, Command, Edge, FileEntry, HoleDepth, Operation, Unresolved, check};
 use crate::planes::{self, FaceLookup, FaceRole, FeatureFrame, Frames};
 use crate::sketch::{self, Curve, Entry, Sketches};
@@ -264,7 +264,10 @@ impl Features {
                 [] => return FaceLookup::Unresolved,
             };
             let extrude = self.kinds.get(&feature) == Some(&"extrude");
+            let capped = matches!(self.kinds.get(&feature), Some(&("sweep" | "loft")));
             let role = match parts.as_slice() {
+                [_, "cap", "start"] if capped => FaceRole::CapStart,
+                [_, "cap", "end"] if capped => FaceRole::CapEnd,
                 [_, "cap", "start"] if extrude => FaceRole::ExtrudeStart,
                 [_, "cap", "end"] if extrude => FaceRole::ExtrudeEnd,
                 [_, "cap", "start"] => FaceRole::RevolveStart,
@@ -481,6 +484,205 @@ impl Features {
         self.own(&id, &sketch, "extrude", &tools);
         self.remember(&id, &body, operation, &tools);
         self.place(&body, operation, tools).map_err(|e| at(&path, e))?;
+        self.frames.0.insert(id, frame);
+        Ok(())
+    }
+
+    /// The size (mm) the start and plane tests of a sweep are relative to: the largest extent of
+    /// the model's bodies and of the given points, at least 1.
+    fn model_size(&self, points: &[Vec3]) -> f64 {
+        let mut size: f64 = 1.;
+        for (_, s) in &self.bodies {
+            size = size.max(s.body.size());
+        }
+        if let Some(first) = points.first() {
+            let (mut lo, mut hi) = (*first, *first);
+            for p in points {
+                lo = Vec3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+                hi = Vec3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+            }
+            size = size.max((hi.x - lo.x).hypot(hi.y - lo.y).hypot(hi.z - lo.z));
+        }
+        size
+    }
+
+    /// The faces of `tools` named by each source, counted: a source on several faces is a group
+    /// (version 7 section 5) whose count the references check (version 9 section 5: a sweep wall
+    /// is one face per path curve, a helix wall one per part of a turn, a loft wall may be split).
+    fn group_faces(&mut self, tools: &[Solid]) {
+        let mut count: HashMap<String, usize> = HashMap::new();
+        for t in tools {
+            for s in t.sources.iter().flatten() {
+                *count.entry(s.clone()).or_default() += 1;
+            }
+        }
+        for (s, n) in count {
+            if n > 1 {
+                self.owners.groups.insert(s, n);
+            }
+        }
+    }
+
+    /// The frames of the caps of a new sweep or loft (version 9 section 5): each cap's sketch
+    /// plane and its outward normal, read from the built cap face.
+    fn cap_frames(tools: &[Solid], id: &str, start: Option<&Plane>, end: Option<&Plane>) -> FeatureFrame {
+        let normal_of = |name: &str| {
+            tools.iter().find_map(|t| {
+                let f = t.sources.iter().position(|s| s.iter().any(|x| x == name))?;
+                match kernel::face_surface_kind(&t.body, f) {
+                    kernel::FaceSurfaceKind::Analytic(kernel::FaceSurface::Plane { normal, .. }) => Some(normal.vec()),
+                    _ => None,
+                }
+            })
+        };
+        let start = start.and_then(|p| Some((*p, normal_of(&format!("{id}/cap/start"))?)));
+        let end = end.and_then(|p| Some((*p, normal_of(&format!("{id}/cap/end"))?)));
+        FeatureFrame::Caps { start, end }
+    }
+
+    /// A `sweep` command (version 9 sections 3 to 6): every closed region of `sketch` moved along
+    /// `path`, a path sketch or a helix; the checks of `sweeps` first, then the kernel's sweep of
+    /// each region, named from its history.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sweep(
+        &mut self,
+        ids: &mut HashSet<String>,
+        sketches: &Sketches,
+        index: usize,
+        id: String,
+        sketch: String,
+        body: String,
+        operation: Operation,
+        path: sweeps::PathIn,
+        scale: f64,
+    ) -> Result<(), Error> {
+        let here = format!("/commands/{index}");
+        register(ids, &id)?;
+        if operation == Operation::New {
+            register(ids, &body)?;
+        }
+        let entry = sketches.get(&sketch).ok_or("Expected a sweep of a preceding sketch")?;
+        let regions = entry.profile(&here)?;
+        let named = self.split_profile(entry, regions)?;
+        let region_refs: Vec<&Region2> = named.iter().map(|(r, _)| &r.region).collect();
+        let outline = sweeps::boundary_points(&entry.plane, &region_refs);
+        let kernel_error = |e: kernel::KernelError| {
+            sweeps::sweep_refusal(&here, "kernel", &format!("The CAD kernel refused the sweep: {e}"), json!({ "message": e.to_string() }))
+        };
+        let mut bodies: Vec<(kernel::Body, &Vec<String>)> = Vec::with_capacity(named.len());
+        match path {
+            sweeps::PathIn::Sketch(path_sketch) => {
+                let path_entry = sketches.get(&path_sketch).ok_or("Expected a sweep along a preceding sketch")?;
+                let mut points = outline.clone();
+                points.extend(path_entry.solved.points.iter().map(|(_, p)| planes::point(&path_entry.plane, *p)));
+                let size = self.model_size(&points);
+                let steps = sweeps::path_chain(path_entry, &entry.plane, size, &here)?;
+                sweeps::check_start(&entry.plane, &steps, &here)?;
+                sweeps::check_bends(&outline, &steps, scale, &here)?;
+                let segs: Vec<kernel::PathSeg> = steps.iter().map(|s| s.seg).collect();
+                for (region, names) in &named {
+                    bodies.push((kernel::sweep(&entry.plane, &region.region, &segs).map_err(kernel_error)?, names));
+                }
+            }
+            sweeps::PathIn::Helix { origin, axis, pitch, turns, left } => {
+                let size = self.model_size(&outline);
+                sweeps::check_helix(&entry.plane, &region_refs, origin, axis, pitch, turns, size, scale, &here)?;
+                // The kernel's screw is right-handed about its axis: a left hand reverses the axis
+                // and the pitch, so that it still rises along the written axis.
+                let (k, p) = if left { (Vec3::new(-axis.x, -axis.y, -axis.z), -pitch) } else { (axis, pitch) };
+                for (region, names) in &named {
+                    bodies.push((kernel::sweep_helix(&entry.plane, &region.region, origin, k, p, turns).map_err(kernel_error)?, names));
+                }
+            }
+        }
+        let mut tools = Vec::with_capacity(bodies.len());
+        for (made, names) in bodies {
+            // What the path checks cannot see (an S-shaped path that comes back to itself) falls to
+            // the result: pieces, or the kernel's validity check.
+            if made.material_region_count() != 1 {
+                return Err(sweeps::sweep_refusal(&here, "disconnected", "The sweep falls into several pieces.", json!({})));
+            }
+            let invalid = made.validity();
+            if !invalid.is_empty() {
+                return Err(sweeps::sweep_refusal(
+                    &here,
+                    "self_intersection",
+                    "The swept solid meets itself.",
+                    json!({ "message": invalid.join("; ") }),
+                ));
+            }
+            let cap = |end: bool| Some(format!("{id}/cap/{}", if end { "end" } else { "start" }));
+            let segment = |k: usize| names.get(k).map(|n| format!("{id}/{n}"));
+            tools.push(faces::swept(made, &cap, &segment).map_err(|e| at(&here, e))?);
+        }
+        self.group_faces(&tools);
+        let frame = Self::cap_frames(&tools, &id, Some(&entry.plane), None);
+        self.own(&id, &sketch, "sweep", &tools);
+        self.owners.ops.insert(id.clone(), "sweep");
+        self.place(&body, operation, tools).map_err(|e| at(&here, e))?;
+        self.frames.0.insert(id, frame);
+        Ok(())
+    }
+
+    /// A `loft` command (version 9 sections 3 to 6): one solid skinned through `sections` in
+    /// order, named from its history by the first section's curves.
+    #[allow(clippy::too_many_arguments)]
+    pub fn loft(
+        &mut self,
+        ids: &mut HashSet<String>,
+        sketches: &Sketches,
+        index: usize,
+        id: String,
+        body: String,
+        operation: Operation,
+        sections: Vec<String>,
+    ) -> Result<(), Error> {
+        let here = format!("/commands/{index}");
+        register(ids, &id)?;
+        if operation == Operation::New {
+            register(ids, &body)?;
+        }
+        let mut made: Vec<sweeps::Section> = Vec::with_capacity(sections.len());
+        for (j, sketch) in sections.iter().enumerate() {
+            let entry = sketches.get(sketch).ok_or("Expected a loft through preceding sketches")?;
+            let section_at = format!("{here}/sections/{j}");
+            let refuse = |cause: &str, message: &str| {
+                sweeps::loft_error(&section_at, "section", message, json!({ "sketch": sketch, "cause": cause }))
+            };
+            let regions = entry.profile(&here)?;
+            let mut named = self.split_profile(entry, regions)?;
+            let (region, names) = match named.len() {
+                0 => return Err(refuse("none", "A loft section has no closed region.")),
+                1 => named.remove(0),
+                _ => return Err(refuse("several", "A loft section has more than one closed region.")),
+            };
+            if !region.region.holes.is_empty() {
+                return Err(refuse("hole", "A loft section has a hole."));
+            }
+            made.push(sweeps::Section { plane: entry.plane, outline: region.region.outer.clone(), names });
+        }
+        let input: Vec<(Plane, kernel::api::record::Loop2)> = made.iter().map(|s| (s.plane, s.outline.clone())).collect();
+        let solid = kernel::loft(&input).map_err(|e| {
+            sweeps::loft_error(&here, "kernel", &format!("The CAD kernel refused the loft: {e}"), json!({ "message": e.to_string() }))
+        })?;
+        // Sections that do not follow one another give a solid with no positive volume.
+        match kernel::measure(&solid) {
+            Ok(m) if m.volume > 0. && m.volume.is_finite() => {}
+            _ => {
+                return Err(sweeps::loft_error(&here, "order", "The loft's sections do not follow one another.", json!({})));
+            }
+        }
+        if solid.material_region_count() != 1 {
+            return Err(sweeps::loft_error(&here, "disconnected", "The loft falls into several pieces.", json!({})));
+        }
+        let first: Vec<String> = made[0].names.iter().map(|n| format!("{id}/{n}")).collect();
+        let cap = |end: bool| format!("{id}/cap/{}", if end { "end" } else { "start" });
+        let tools = vec![faces::lofted(solid, &first, &cap).map_err(|e| at(&here, e))?];
+        self.group_faces(&tools);
+        let frame = Self::cap_frames(&tools, &id, Some(&made[0].plane), made.last().map(|s| &s.plane));
+        self.own(&id, &sections[0], "loft", &tools);
+        self.owners.ops.insert(id.clone(), "loft");
+        self.place(&body, operation, tools).map_err(|e| at(&here, e))?;
         self.frames.0.insert(id, frame);
         Ok(())
     }
@@ -1241,8 +1443,16 @@ impl Features {
     /// Whether `source` is a face of a pattern copy, a shell's inner wall or a drafted face
     /// (version 8 section 3: it gives no direction and hosts no workplane).
     fn derived(&self, source: &str) -> bool {
-        let first = source.split('/').next().unwrap_or_default();
-        self.owners.ops.contains_key(first) || self.drafted.contains(source)
+        let parts: Vec<&str> = source.split('/').collect();
+        let first = parts.first().copied().unwrap_or_default();
+        match self.owners.ops.get(first) {
+            // Version 9 section 5: a sweep's start cap and a loft's caps may host a plane; a
+            // sweep's end cap and every wall may not.
+            Some(&"sweep") => parts.as_slice() != [first, "cap", "start"],
+            Some(&"loft") => !matches!(parts.as_slice(), [_, "cap", "start" | "end"]),
+            Some(_) => true,
+            None => self.drafted.contains(source),
+        }
     }
 
     /// The direction that face `reference` gives, with a point of its line (version 8 section 3):
