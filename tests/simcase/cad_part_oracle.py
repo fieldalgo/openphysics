@@ -532,6 +532,19 @@ def _gauss_legendre(n):
     return out
 
 
+def plate_hole_lines(p):
+    """Stage 5b fixture b8_hole_patterns, meshed in stage 5c: a plate w x h x t (corner at the origin) with a
+    through hole of diameter D at ``origin``, repeated by linear patterns (``lines``: axis "x" or "y" and a
+    count, each of the original hole at ``spacing``). Patterns that repeat the same positions cut nothing
+    more, so the holes are the distinct centres: V = w h t - n_distinct pi r^2 t."""
+    w, h, t, r, (x0, y0), sp = p["width"], p["height"], p["thickness"], p["diameter"] / 2, p["origin"], p["spacing"]
+    centres = {(round(x0, 9), round(y0, 9))}
+    for axis, count in p["lines"]:
+        for k in range(1, count):
+            centres.add((round(x0 + (k * sp if axis == "x" else 0), 9), round(y0 + (k * sp if axis == "y" else 0), 9)))
+    return {"volume": w * h * t - len(centres) * PI * r * r * t, "holes": len(centres), "bbox": [0, 0, 0, w, h, t]}
+
+
 def slot_slab(p):
     """Stage 5b: a slab L (x) x w (y) x t (z) with a slot sw (y) x st (z) cut through it along x, repeated
     by a linear pattern along y: the cross-section left is w t - n sw st; every slot wall is parallel to x."""
@@ -544,7 +557,7 @@ SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
                                   draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
-                                  loft_ruled, loft_wedge, loft_skin_circles)}
+                                  loft_ruled, loft_wedge, loft_skin_circles, plate_hole_lines)}
 
 
 DEFAULT_CURVE_TOLERANCE_MM = 0.1  # version 9 section 7: the worker samples curved faces to this without one
