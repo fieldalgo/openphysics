@@ -104,11 +104,13 @@ class Plc:
                 raise ValueError("Each CAD facet needs a unique boundary name.")
             self.locked = []
             self.curved = {}
+            self.curved_entries = []
             self.seeds = None
             self.holes = []
         else:
             self.locked = sorted(int(i) for i in plc["locked"])
             self.curved = {c["tag"]: float(c["deviation_mm"]) for c in plc.get("curved", [])}
+            self.curved_entries = list(plc.get("curved", []))
             seeds = {r["body"]: np.asarray(r["seed_mm"], dtype=float) for r in plc["regions"]}
             if [r["body"] for r in plc["regions"]] != self.bodies:
                 raise ValueError("The PLC regions do not follow the bodies of the reply.")
@@ -455,6 +457,21 @@ MESHER_STAGES = {"RecoveryError": "recovery", "RoundingError": "rounding", "Inva
                  "RegionError": "regions", "MeshError": "internal"}
 
 
+#: the smallest triangle angle (degrees) of a cone face sampled on the lattice (cad_document_v9.md
+#: sections 6 and 7): the cone bounds of the part corpus assume no flatter triangle at the face's rims
+#: than inside it. Other curved faces record their smallest angle in the PLC and are not refused by it.
+CONE_MIN_ANGLE_DEG = 15.0
+
+
+def _cone_angle(plc):
+    """The first cone face sampled on the lattice whose smallest angle is below CONE_MIN_ANGLE_DEG, as
+    (tag, angle), or None."""
+    for c in plc.curved_entries:
+        if c.get("sampling") == "lattice" and c.get("surface") == "cone" and c.get("min_angle_deg", 180.0) < CONE_MIN_ANGLE_DEG:
+            return c["tag"], float(c["min_angle_deg"])
+    return None
+
+
 class Quality(ValueError):
     """A mesh that fails the checks of cad_document_v6.md section 8 (CAD_MESH_QUALITY)."""
 
@@ -501,6 +518,10 @@ def build(solid, doc, settings):
     # meshloom meshes in the worker's millimetres: scaling the points first would round them and can
     # break the exact coplanarity of a tilted planar facet; the nodes become metres afterwards.
     h = {b: sizes.body_size(b) for b in plc.bodies} if sizes.body_cap else sizes.h
+    # version 9 sections 6 and 7: a cone face on the lattice with a triangle flatter than 15 degrees
+    flat = _cone_angle(plc)
+    if flat:
+        raise Quality("angle", tag_bodies(flat[0])[0], flat[0], min_angle_deg=flat[1])
     try:
         raw = meshloom.generate3d(plc.points, plc.facets, h=h, facet_tags=plc.tags,
                                   region_points=[(seeds[b], b) for b in plc.bodies] + [(p, None) for p in plc.holes],
