@@ -657,7 +657,9 @@ const SWEEP_PATH = {
 };
 const SWEEP_START = {
   off_plane: () => ["neither end of the path lies in the profile's plane. Draw the profile on a plane through one end", '경로의 어느 끝도 단면 평면 위에 없습니다. 경로 한 끝을 지나는 평면에 단면을 그리세요'],
-  both_ends: () => ["both ends of the path lie in the profile's plane, so its start is not known", '경로의 두 끝이 모두 단면 평면 위에 있어 시작점을 정할 수 없습니다'],
+  // cad_document_v9.md section 3: both ends lie in the plane and the plane is perpendicular to the path at both
+  both_ends: () => ["both ends of the path lie in the profile's plane, and the plane is perpendicular to the path at both, so its start is not known. Move the profile to one end, or tilt the path at the other",
+    '경로의 두 끝이 모두 단면 평면 위에 있고 두 끝 모두에서 경로에 수직이어서 시작점을 정할 수 없습니다. 단면을 한쪽 끝으로 옮기거나 다른 쪽 끝에서 경로 방향을 바꾸세요'],
   not_perpendicular: p => [`the profile's plane is not perpendicular to the path where it starts${Number.isFinite(p.angle) ? ` (off by ${fmt(p.angle)} degrees)` : ''}; Studio does not move it`,
     `단면 평면이 경로 시작점에서 경로에 수직이 아닙니다${Number.isFinite(p.angle) ? `(${fmt(p.angle)}도 어긋남)` : ''}. Studio는 단면을 옮기지 않습니다`],
 };
