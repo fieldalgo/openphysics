@@ -252,6 +252,11 @@ def winding_inside(x, tri):
 THIN_SIZE = 1.26
 #: the least thickness the estimate reads, a fraction of the size (keeps a sharp wedge finite)
 THIN_FLOOR = 0.05
+#: tetrahedra per locked triangle of a thin wall: the worker samples the planar faces of a wall thinner
+#: than the size / THIN_SIZE into locked triangles (cad_document_v9.md section 7), the mesher adds no
+#: point to them and fills the wall across its thickness. Measured on the box of case S1 shelled to
+#: t = 0.1-1.2 mm at h = 1 and 2 mm: 1.6-3.1 tetrahedra per locked triangle.
+LOCKED_THIN_TETRAHEDRA = 3.2
 
 
 def _surface_samples(tri, spacing):
@@ -282,12 +287,12 @@ def _surface_samples(tri, spacing):
 
 
 def _inward_surface(plc, body):
-    """(triangles (m, 3, 3), unit inward normals (m, 3)) of ``body``'s boundary. The triangles of one
-    facet tag share an orientation, so one winding test per tag (on its largest triangle) gives the
-    inward side of all of them."""
+    """(triangles (m, 3, 3), unit inward normals (m, 3), the tags, the tag of each triangle (m,)) of
+    ``body``'s boundary. The triangles of one facet tag share an orientation, so one winding test per
+    tag (on its largest triangle) gives the inward side of all of them."""
     whole = plc.body_triangles(body)
     scale = float(np.ptp(whole.reshape(-1, 3), axis=0).max())
-    tris, inward = [], []
+    tris, inward, names, owner = [], [], [], []
     for tag in dict.fromkeys(plc.tags):
         if body not in tag_bodies(tag):
             continue
@@ -303,9 +308,11 @@ def _inward_surface(plc, body):
         sign = -1.0 if winding_inside(probe[None], whole)[0] else 1.0
         tris.append(t3)
         inward.append(sign * n)
+        owner.append(np.full(len(t3), len(names)))
+        names.append(tag)
     if not tris:
-        return np.zeros((0, 3, 3)), np.zeros((0, 3))
-    return np.concatenate(tris), np.concatenate(inward)
+        return np.zeros((0, 3, 3)), np.zeros((0, 3)), [], np.zeros(0, dtype=np.int64)
+    return np.concatenate(tris), np.concatenate(inward), names, np.concatenate(owner)
 
 
 def thin_wall_excess(plc, body, size):
@@ -318,10 +325,15 @@ def thin_wall_excess(plc, body, size):
     45 degrees, approach each other only at their edge, where the mesher grades its cells, and are no
     wall. A thickness is read as at least THIN_FLOOR times the size, so that a sharp wedge's thickness
     going to 0 at its edge keeps the integral finite. A gap outside the body (a slot) is not a wall:
-    its sides' inward normals point apart. Returns (excess, thin samples)."""
+    its sides' inward normals point apart.
+
+    A wall whose facets are locked (the worker samples the planar faces of a thin wall into locked
+    triangles, cad_document_v9.md section 7) is not refined: its samples add nothing to the integral,
+    and each locked triangle of a tag with thin samples counts LOCKED_THIN_TETRAHEDRA tetrahedra
+    instead (divided by TETRAHEDRA_PER_VOLUME, the caller's factor). Returns (excess, thin samples)."""
     from scipy.spatial import cKDTree
 
-    tri, inward = _inward_surface(plc, body)
+    tri, inward, names, owner_tag = _inward_surface(plc, body)
     if not len(tri):
         return 0.0, 0
     points, weights, owner = _surface_samples(tri, size / 2)
@@ -339,8 +351,15 @@ def thin_wall_excess(plc, body, size):
         ok = ahead > 1e-9 * size
         np.minimum.at(thickness, a[ok], ahead[ok])
     thin = thickness < reach
-    t = np.maximum(thickness[thin], THIN_FLOOR * size)
-    excess = float(np.sum(weights[thin] * t / 2 * (1 / (THIN_SIZE * t) ** 3 - 1 / size ** 3)))
+    locked_facets = set(plc.locked)
+    locked_tag = np.array([all(i in locked_facets for i, t in enumerate(plc.tags) if t == name) for name in names])
+    sample_tag = owner_tag[owner]
+    free = thin & ~locked_tag[sample_tag]
+    t = np.maximum(thickness[free], THIN_FLOOR * size)
+    excess = float(np.sum(weights[free] * t / 2 * (1 / (THIN_SIZE * t) ** 3 - 1 / size ** 3)))
+    locked_thin = {int(k) for k in np.unique(sample_tag[thin]) if locked_tag[k]}
+    count = sum(int((owner_tag == k).sum()) for k in locked_thin)
+    excess += LOCKED_THIN_TETRAHEDRA * count / TETRAHEDRA_PER_VOLUME
     return excess, int(thin.sum())
 
 

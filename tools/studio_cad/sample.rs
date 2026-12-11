@@ -49,6 +49,10 @@ impl Sizing {
 fn len(a: Vec3) -> f64 {
     dot(a, a).sqrt()
 }
+/// A wall thinner than the size over this is thin (version 9 section 7; cad_mesh.THIN_SIZE: the
+/// mesher's cells in such a wall are about this many times its thickness).
+const THIN_SIZE: f64 = 1.26;
+
 fn unit(a: Vec3) -> Option<Vec3> {
     let l = len(a);
     (l > 0. && l.is_finite()).then(|| a / l)
@@ -962,9 +966,70 @@ pub fn build(
         // triangles is refined (the points put along their shared edge need not lie in its plane)
         // is put on the lattice then, in `late`.
         let edges_of = |f: usize| -> Vec<u32> { topo.face_edge_loops(f).into_iter().flatten().flatten().map(|(edge, _)| edge).collect() };
+        // The planar faces of a thin wall (version 9 section 7): two planar faces of this body that
+        // face each other (outward normals within about 8 degrees of opposite) less than the size
+        // over THIN_SIZE apart, whose outlines overlap in the plane. Left to the mesher, such a wall
+        // is refined until its cells are about as large as its thickness (the opposite face
+        // encroaches every facet); sampled into locked triangles on the lattice of their planes,
+        // the mesher adds no point to them and fills the wall with tetrahedra across it. A face
+        // without such a partner is sampled as before.
+        let thin: std::collections::HashSet<usize> = {
+            use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+            let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>)> = Vec::new();
+            for (f, &piece) in pieces.iter().enumerate() {
+                if s.pieces[piece].surf.is_some() {
+                    continue;
+                }
+                let K::Analytic(S::Plane { normal, point }) = kernel::face_surface_kind(&cut, f) else { continue };
+                let Some(rings) = rings(&s, topo, &lines, f) else { continue };
+                let Some(inner) = points[f] else { continue };
+                let Some(outward) = cut.face_normal_at(f, inner).ok().flatten() else { continue };
+                let Some(n) = unit(normal.vec()) else { continue };
+                let n = if dot(n, outward) < 0. { n * -1. } else { n };
+                faces.push((f, n, point, rings.iter().flatten().map(|&v| s.p(v)).collect()));
+            }
+            let reach = s.sizing.h / THIN_SIZE;
+            let mut out = std::collections::HashSet::new();
+            for a in 0..faces.len() {
+                for b in a + 1..faces.len() {
+                    let (fa, na, pa, ra) = &faces[a];
+                    let (fb, nb, pb, rb) = &faces[b];
+                    if dot(*na, *nb) > -0.99 {
+                        continue;
+                    }
+                    // b lies behind a (inside the body), less than `reach` from it
+                    let gap = dot(*pa - *pb, *na);
+                    if !(gap > 1e-9 * reach && gap < reach) {
+                        continue;
+                    }
+                    let seed = if na.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
+                    let Some(e1) = unit(seed - *na * dot(seed, *na)) else { continue };
+                    let e2 = cross(*na, e1);
+                    let bbox = |r: &Vec<Vec3>| {
+                        r.iter().fold((f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY), |(x0, x1, y0, y1), &q| {
+                            let (x, y) = (dot(q, e1), dot(q, e2));
+                            (x0.min(x), x1.max(x), y0.min(y), y1.max(y))
+                        })
+                    };
+                    let (ax0, ax1, ay0, ay1) = bbox(ra);
+                    let (bx0, bx1, by0, by1) = bbox(rb);
+                    let over = (ax1.min(bx1) - ax0.max(bx0)).min(ay1.min(by1) - ay0.max(by0));
+                    if over > gap {
+                        out.insert(*fa);
+                        out.insert(*fb);
+                    }
+                }
+            }
+            out
+        };
         for (f, &piece) in pieces.iter().enumerate() {
-            if s.pieces[piece].surf.is_some() || s.pieces[piece].level.is_some() {
+            // a plane normal to an axis stays one facet (its points snapped to the plane), unless it
+            // is a face of a thin wall
+            if s.pieces[piece].surf.is_some() || (s.pieces[piece].level.is_some() && !thin.contains(&f)) {
                 continue;
+            }
+            if thin.contains(&f) {
+                s.pieces[piece].level = None;
             }
             use kernel::{FaceSurface as S, FaceSurfaceKind as K};
             let K::Analytic(S::Plane { normal, point }) = kernel::face_surface_kind(&cut, f) else { continue };
@@ -975,7 +1040,7 @@ pub fn build(
             let Some(inner) = points[f] else { continue };
             let Some(outward) = cut.face_normal_at(f, inner).ok().flatten() else { continue };
             let sense = if dot(normal, outward) < 0. { -1. } else { 1. };
-            if coplanar(&rings, &s.pool.points) {
+            if coplanar(&rings, &s.pool.points) && !thin.contains(&f) {
                 if s.pieces[piece].kept {
                     late.push((body_pieces.len(), f, piece, Surf::Plane { point, normal }, plane, sense));
                 }
