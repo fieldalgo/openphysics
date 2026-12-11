@@ -322,8 +322,8 @@ def test_the_cone_bounds_reduce_to_the_chord_rule_on_a_cylinder():
     """A cylinder is a cone of half angle 0: no boundary term, and the interior factor is the version 6
     chord rule's A / rho."""
     b = cone_bounds(5, 5, 10, 1)
-    assert b["boundary"] == 0 and b["rho_min"] == 5
-    assert b["area_per_deviation"] == pytest.approx(2 * math.pi * 5 * 10 / 5, rel=1e-15)
+    assert b["boundary_mm2"] == 0 and b["rho_min"] == 5
+    assert b["interior"] == pytest.approx(2 * math.pi * 5 * 10 / 5, rel=1e-15)
     assert b["deviation_cap_mm"] == pytest.approx(1 / 40, rel=1e-15)
 
 
@@ -334,6 +334,16 @@ def test_the_sagitta_of_an_arc_is_within_l2_over_8_rho(l_over_rho):
     rho = 3.0
     l = l_over_rho * rho
     assert rho * (1 - math.cos(l / (2 * rho))) <= l * l / (8 * rho) * (1 + 1e-15)
+
+
+@pytest.mark.parametrize("k, l", [(0.5, 0.3), (1.0, 1.0), (0.2, 2.0)])
+def test_the_interior_slope_is_bounded_by_the_deviation(k, l):
+    """(b), interior: k x^2 / 2 less its interpolant on [0, l] has max e = k l^2 / 8 and max |e'|^2 =
+    (k l / 2)^2 = 2 k max e, with no side length or angle in the bound."""
+    x = [i * l / 1000 for i in range(1001)]
+    e = [k * t * (l - t) / 2 for t in x]
+    slope = [abs(k * (l - 2 * t) / 2) for t in x]
+    assert max(slope) ** 2 == pytest.approx(2 * k * max(e), rel=1e-12)
 
 
 @pytest.mark.parametrize("l_over_r", [0.01, 0.05, 0.2])
@@ -348,15 +358,20 @@ def test_a_circular_segment_is_two_thirds_chord_times_sagitta_to_first_order(l_o
     assert exact == pytest.approx(first, rel=0.5 * l_over_r ** 2 + 1e-12)
 
 
-def test_the_boundary_term_is_the_same_for_each_circle():
-    """(b): (pi/6) l^2 sin(alpha) per circle, whatever its radius; written with d = l^2 / (8 rho_min)."""
+def test_without_a_tolerance_each_rim_adds_the_same():
+    """(b), boundary: (pi/6) h^2 sin(alpha) per rim, whatever its radius, when the chords are h."""
     b = cone_bounds(2, 5, 2, 2)
-    alpha = math.atan2(3, 2)
-    l2 = 8 * b["rho_min"] * b["deviation_cap_mm"]
-    assert l2 == pytest.approx(4, rel=1e-15)
-    per_circle = b["boundary"] / 2 * b["deviation_cap_mm"]
-    assert per_circle == pytest.approx(math.pi / 6 * l2 * math.sin(alpha), rel=1e-12)
+    assert b["boundary_mm2"] == pytest.approx(2 * math.pi / 6 * 4 * math.sin(math.atan2(3, 2)), rel=1e-14)
 
+
+def test_with_a_tolerance_each_rim_follows_its_own_spacing():
+    """A frustum 0.5 to 5 at tolerance 0.01: the wide rim's chord is set by its own radius of curvature,
+    ten times the narrow rim's c^2, not by rho_min."""
+    alpha = math.atan2(4.5, 5)
+    b = cone_bounds(0.5, 5, 5, 2, tol=0.01)
+    narrow, wide = 8 * 0.5 / math.cos(alpha) * 0.01, 8 * 5 / math.cos(alpha) * 0.01
+    assert wide == pytest.approx(10 * narrow, rel=1e-14) and wide < 4
+    assert b["boundary_mm2"] == pytest.approx(math.pi / 6 * math.sin(alpha) * (narrow + wide), rel=1e-14)
 
 
 def test_the_cone_bounds_refuse_a_face_that_reaches_the_apex():
@@ -365,23 +380,15 @@ def test_the_cone_bounds_refuse_a_face_that_reaches_the_apex():
         cone_bounds(0, 5, 5, 1)
 
 
-def test_a_longer_lattice_side_raises_the_bounds_by_its_square():
-    """A lattice whose sides reach 1.04 h is held to l = 1.04 h: both caps grow by 1.04^2."""
-    a, b = cone_bounds(2, 5, 2, 1), cone_bounds(2, 5, 2, 1, edge=1.04)
-    assert b["deviation_cap_mm"] == pytest.approx(1.04 ** 2 * a["deviation_cap_mm"], rel=1e-14)
-    assert b["area_cap_mm2"] == pytest.approx(1.04 ** 2 * a["area_cap_mm2"], rel=1e-14)
-
-
-def test_the_area_cap_is_written_in_the_side_and_not_in_a_measured_deviation():
-    """(b) uses the cap d = l^2 / (8 rho_min); with a tolerance, l is the shortened side that meets it."""
+def test_the_deviation_cap_is_the_smaller_of_the_sagitta_and_the_tolerance():
     b = cone_bounds(2, 5, 2, 2, tol=0.01)
     assert b["deviation_cap_mm"] == 0.01
-    assert b["edge_mm"] ** 2 == pytest.approx(8 * b["rho_min"] * 0.01, rel=1e-14)
-    assert b["area_cap_mm2"] == pytest.approx(0.01 * b["area_per_deviation"], rel=1e-15)
+    assert b["area_cap_mm2"] == pytest.approx(0.01 * b["interior"] + b["boundary_mm2"], rel=1e-15)
+    assert cone_bounds(5, 5, 10, 0.1, tol=0.01)["deviation_cap_mm"] == pytest.approx(0.01 / 40, rel=1e-15)  # h^2 / (8 rho) < tol
 
 
-def test_the_bounds_apply_only_where_the_side_is_within_rho_min():
-    """First order in l / rho_min: a 2 mm side on a neck of rho_min 1.8 mm is out of range, 1 mm is in."""
+def test_the_bounds_apply_only_where_the_cap_is_within_rho_min_over_8():
+    """First order: a 2 mm size on a neck of rho_min 1.8 mm is out of range, 1 mm is in."""
     assert not cone_bounds(1, 4, 2, 2)["first_order"]
     assert cone_bounds(1, 4, 2, 1)["first_order"]
     assert cone_bounds(1, 4, 2, 2, tol=0.01)["first_order"]
