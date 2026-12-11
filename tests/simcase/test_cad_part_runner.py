@@ -157,7 +157,8 @@ def bbox_of(measure):
 
 def check_measures(reply, name):
     """The replay of a model against the measures ``name`` (planar tolerance for every listed face, a
-    group's faces by their areas in any order, the unreferenced area, the box), or the stage 4 measures
+    group's faces by their areas in any order, the unreferenced area, the box, the centroids listed within
+    the box tolerance), or the stage 4 measures
     for 'stage4:<name>'."""
     if name.startswith("stage4:"):
         return S4.check_geometry(reply["_doc"], name[7:])
@@ -179,6 +180,10 @@ def check_measures(reply, name):
         assert len(got) == len(want) and all(abs(a - b) <= rel * b for a, b in zip(got, want)), (name, ref, got)
     if "unreferenced_area_mm2" in m:
         assert abs(sum(by.get(None, [])) - expr(m["unreferenced_area_mm2"])) <= rel * expr(m["unreferenced_area_mm2"])
+    for ref, at in m.get("centroids_mm", {}).items():  # where a face lies (stage 5c: which end a sweep starts)
+        hits = [f["centroid_mm"] for f in table(reply) if f.get("reference") == ref]
+        assert len(hits) == 1, (name, ref, len(hits))
+        assert np.max(np.abs(np.array(hits[0]) - [expr(x) for x in at])) <= box, (name, ref, hits[0], at)
     if "faces" in m:
         named = set(m["faces"]) | set(m.get("groups", {}))
         assert {r for r in by if r} == named, (name, {r for r in by if r} ^ named)

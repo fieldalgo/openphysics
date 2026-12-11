@@ -14571,6 +14571,326 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "c9_sw20": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "run",
+       "start": "a",
+       "end": "b"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "YZ",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sweep_hook": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "o1",
+       "xy": [
+        0,
+        10
+       ]
+      },
+      {
+       "id": "j",
+       "xy": [
+        10,
+        10
+       ]
+      },
+      {
+       "id": "o2",
+       "xy": [
+        5,
+        10
+       ]
+      },
+      {
+       "id": "e",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [
+      {
+       "id": "rise",
+       "center": "o1",
+       "start": "a",
+       "end": "j"
+      },
+      {
+       "id": "fall",
+       "center": "o2",
+       "start": "j",
+       "end": "e"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "o1-x",
+       "kind": "coordinate",
+       "point": "o1",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "o1-y",
+       "kind": "coordinate",
+       "point": "o1",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "j-x",
+       "kind": "coordinate",
+       "point": "j",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "j-y",
+       "kind": "coordinate",
+       "point": "j",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "o2-x",
+       "kind": "coordinate",
+       "point": "o2",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "o2-y",
+       "kind": "coordinate",
+       "point": "o2",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "e-x",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "e-y",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "sketch": "sketch1"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -15550,6 +15870,35 @@
       "y",
       64
      ]
+    ]
+   }
+  },
+  "c9_sweep_hook": {
+   "fixture": "c9_sweep_hook",
+   "shape": "sweep_tube",
+   "params": {
+    "radius": 2,
+    "prefix": "body4/sweep3/sketch2",
+    "curve": "rim",
+    "segments": [
+     [
+      "arc",
+      10,
+      90
+     ],
+     [
+      "arc",
+      5,
+      180
+     ]
+    ],
+    "bbox": [
+     -2,
+     -2,
+     -2,
+     17,
+     2,
+     12
     ]
    }
   }
@@ -16729,6 +17078,39 @@
     30,
     2
    ]
+  },
+  "c9_sweep_hook": {
+   "volume_mm3": "40*pi**2",
+   "faces": {
+    "body4/sweep3/sketch2/start": "4*pi",
+    "body4/sweep3/sketch2/end": "4*pi"
+   },
+   "groups": {
+    "body4/sweep3/sketch2/side/rim": [
+     "20*pi**2",
+     "20*pi**2"
+    ]
+   },
+   "bbox_mm": [
+    -2,
+    -2,
+    -2,
+    17,
+    2,
+    12
+   ],
+   "centroids_mm": {
+    "body4/sweep3/sketch2/start": [
+     0,
+     0,
+     0
+    ],
+    "body4/sweep3/sketch2/end": [
+     10,
+     0,
+     0
+    ]
+   }
   }
  },
  "cases": [
@@ -22371,6 +22753,65 @@
     }
    ],
    "expect_text": "SW18 with the axis flipped (XY's normal, flip true: rise along -z), still left-handed: a left-handed screw descending turns counterclockwise seen from +z, from +x toward +y, while falling 1 mm; V = 5 pi^2/2 mm3, the box [0, 0, -2, 6, 6, 1]. The hand is the sense of turn about the direction of rise, so flipping the axis alone does not mirror the solid.",
+   "needs": [
+    "sweep",
+    "curved"
+   ]
+  },
+  {
+   "id": "SW20",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "Both ends in the profile's plane and perpendicular at neither is refused with the first end's angle",
+   "start": "c9_sw20",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "sketch": "sketch1"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "path": "/commands/2/sketch",
+      "params": {
+       "reason": "start",
+       "cause": "not_perpendicular",
+       "angle": 90
+      }
+     }
+    }
+   ],
+   "expect_text": "The profile on YZ (the plane x = 0) and the path along +z from the origin on ZX: both ends lie in the profile's plane and the path runs in it, perpendicular at neither end, so by the start rule (contract section 3 as amended after the worker track's report on SW8) CAD_SWEEP start with cause not_perpendicular and the angle at the chain's first end, 90; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW21",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "With both ends in the profile's plane the sweep starts where the profile is perpendicular",
+   "start": "c9_sweep_hook",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_hook"
+    }
+   ],
+   "expect_text": "A path on ZX of two tangent arcs: a quarter arc of radius 10 (centre x = 10 on z = 0) from the origin, leaving along +z and arriving along +x at (10, 0, 10), then a half arc of radius 5 (centre (10, 0, 5)) over x = 15 back down to (10, 0, 0), arriving along -x. Both ends lie on z = 0, the plane of the profile (a circle r = 2 on XY at the origin); the profile is perpendicular to the path at the origin only, so by the start rule (contract section 3 as amended after the worker track's report on SW8) the sweep starts there and is not refused. V = pi r^2 (5 pi + 5 pi) = 40 pi^2 mm3; the wall one group side/rim of two torus bands, 20 pi^2 each; the caps 4 pi, the start cap's centroid at the origin and the end cap's at (10, 0, 0) (the end cap in the plane x = 10); the box [-2, -2, -2, 17, 2, 12] (x from the start disc to the half arc's outside at 10 + 7, z from the end cap's lower edge to the top at 12).",
    "needs": [
     "sweep",
     "curved"
