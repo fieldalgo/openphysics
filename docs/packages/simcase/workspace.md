@@ -461,6 +461,7 @@ Status: being built (stage 5c). The [version 9 contract](cad_document_v9.md) fix
 - **Profiles and helices.** A profile whose plane holds neither end of the path, or both, or is not perpendicular to it (with the angle) is refused; Studio does not move it. A helix whose turns would overlap gives the pitch and the profile's extent along the axis, in the document unit, and a bend that folds the solid gives the bend's radius and how far the profile reaches toward its centre.
 - **Lofts.** A section sketch with no closed outline, several, or one inside another names the sketch; sections out of order are refused as such.
 - **Meshing.** A model that would take too long to mesh, or exceed the element limit, gives the estimate and the limit (seconds or tetrahedra). A surface triangle below 15 degrees on a curved face names the face and the smallest angle.
+- **Drags.** With **Push/pull face**, a sweep's or loft's face is not dragged. The note names where to edit it instead: the profile and path sketches (or the helix's pitch and turns in its row), a loft's sections in order, or for a cap the one section it lies on.
 - **Planes and directions.** A wall of a sweep or a loft, and a sweep's end cap, cannot hold a workplane or give a direction; **Sketch on a face** refuses them before asking the worker. A sweep's start cap and a loft's caps can.
 
 ### Steady heat on a CAD extrusion

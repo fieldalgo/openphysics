@@ -5,6 +5,7 @@ import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {faceFrame} from './workspace-cad-plane.mjs';
 import {cadLabel} from './workspace-cad-history.mjs';
 import {copyDragText} from './workspace-cad-v8.mjs';
+import {sweepDragText} from './workspace-cad-sweeps.mjs';
 
 /** Restrict side dragging to a rectangle with one fixed corner and two driving lengths.
  * Measure the plane and outward direction on the solved body, including reversed sketches. */
@@ -188,8 +189,9 @@ function offsetPull({document:doc,word,ops},ref,normal){
 }
 
 export function cadPull5({document:doc,reply,word,ops},picked,event=null,viewer=null){
- // version 8 (section 5): a pattern copy's face or an inner wall is not dragged; its drag names the dimension
- const copy=doc?.version>=8?copyDragText(doc,picked.names?.[0]):null;
+ // version 8 (section 5): a pattern copy's face or an inner wall is not dragged; its drag names the dimension;
+ // version 9: nor is a sweep's or loft's face, whose drag names where to edit it
+ const copy=doc?.version>=8?copyDragText(doc,picked.names?.[0])??(doc.version>=9?sweepDragText(doc,picked.names?.[0]):null):null;
  if(copy)throw new Error(word(copy.en,copy.ko));
  if(offsetDrag(doc,picked.names?.[0],!!event?.altKey))return offsetPull({document:doc,word,ops},picked.names[0],viewer?displayNormal(viewer,picked):null);
  // the display face carries its reference as its first name, as the condition editor reads it
