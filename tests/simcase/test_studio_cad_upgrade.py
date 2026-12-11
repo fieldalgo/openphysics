@@ -77,7 +77,7 @@ def test_studio_the_worker_and_the_oracle_upgrade_alike(tools, name):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine), name
-    assert mine["version"] == 8 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
+    assert mine["version"] == 9 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
     if doc["version"] in (4, 5):
         oracle = upgrade_v7(upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc)))
         assert ordered(oracle) == ordered(mine), name
