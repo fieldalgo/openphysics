@@ -817,7 +817,7 @@ test('a saved heat run with maps keeps no tag for a face without a reference (ve
 });
 
 function replay(doc,plc=false){
- const job=spawnSync(WORKER,plc?['--plc']:[],{input:JSON.stringify(doc),encoding:'utf8',timeout:20000});
+ const job=spawnSync(WORKER,plc?['--plc']:[],{input:JSON.stringify(doc),encoding:'utf8',timeout:120000,maxBuffer:1<<28});
  assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
 }
 
@@ -840,10 +840,20 @@ test('the worker refuses each document error with the same code and pointer',{sk
   'body15/shell16/inner/extrude14/sketch13/start'])assert.ok(refs.includes(ref),ref);
  assert.ok(!refs.includes('body15/extrude14/sketch13/end'),'the open face is gone');
  assert.ok(Math.abs(r.bodies[1].measure.volume-(30*20*15-27*17*13.5))<1e-6,'the shell: abc - (a - 2t)(b - 2t)(c - t)');
- // until the worker builds them (track B), a sweep or loft that the readers accept is refused at its
- // command: the version 9 page's example, without its conditions, stops at its first sweep
- const v9=replay({...contractExample(9),conditions:[]});
- assert.deepEqual([v9.ok,v9.code,v9.path],[false,'CAD_REPLAY','/commands/2']);
+ // the version 9 page's example builds with its conditions: the tube 5pi(20 + 10pi) (an annulus of
+ // area 5pi along a straight run of 20 and a quarter bend of radius 20), the wire 30pi^2 (a circle of
+ // radius 1 in a plane through the axis, at radius 5, 3 turns: area times 2pi * 5 * 3) and the
+ // ruled fin 330; the vase's skin has no closed form and is checked by name only
+ const v9=replay(contractExample(9));assert.equal(v9.ok,true,v9.refused);
+ const volume=Object.fromEntries(v9.bodies.map(b=>[b.id,b.measure.volume]));
+ assert.ok(Math.abs(volume.body4-5*Math.PI*(20+10*Math.PI))<1e-6,'the tube');
+ assert.ok(Math.abs(volume.body8-30*Math.PI**2)<1e-6,'the wire');
+ assert.ok(Math.abs(volume.body13-330)<1e-6,'the ruled fin');
+ const named=new Set(v9.bodies.flatMap(b=>b.face_table.map(f=>f.reference)));
+ for(const ref of ['body4/sweep3/sketch2/start','body4/sweep3/sketch2/end','body4/sweep3/sketch2/side/outer',
+  'body4/sweep3/sketch2/side/inner','body8/sweep7/sketch6/side/wire','body8/sweep7/sketch6/start',
+  'body13/loft12/sketch10/start','body13/loft12/sketch10/end','body13/loft12/sketch10/side/base-2',
+  'body20/loft19/sketch16/side/foot','body20/loft19/sketch16/end'])assert.ok(named.has(ref),ref);
 });
 
 test('an upgraded file replays with the same measures and resolved references as the original',{skip:!WORKER},()=>{
