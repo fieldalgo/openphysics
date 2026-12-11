@@ -363,15 +363,16 @@ derivation.
   outside the trim, and with a tolerance of 0.01 mm the version 6 sampling gives a torus face 6,144 to
   8,960 triangles. On the NIST CTC-05 part the kernel's torus parameters also differ from the imported
   surface by about 1e-3 mm, so an analytic projection of imported tori is not safe.
-- **Free-form faces.** **(decided, C)** Free-form faces (`bspline`, `other`: sweeps along a helix, lofts)
+- **Free-form faces.** **(decided, C)** Free-form faces (sweeps along a helix, lofts, imported B-spline faces)
   keep the version 6 sampling: points projected onto the exact surface by the kernel; their
   `deviation_mm` is measured as for any curved face. The sampling follows the face's kind, so the same
   shape can arrive by two routes: a frustum lofted between two circles is a free-form face (version 6
   sampling), while the same frustum imported from STEP is a cone (the cone lattice); a helical face is
-  `other` when swept and `bspline` when imported, both on the version 6 sampling. Each curved face's
+  free-form whether swept or imported, on the version 6 sampling. Each curved face's
   entry in the boundary description names its sampling, `"sampling"`: `"lattice"` or `"projection"`,
-  and its surface kind, `"surface"` (as the kernel reports it: `plane`, `cylinder`, `cone`, `sphere`,
-  `torus`, `bspline` or `other`).
+  and its surface kind, `"surface"`: `plane`, `cylinder`, `cone`, `sphere`, `torus` or `other`, where
+  `other` is every free-form face, swept, lofted or imported (the kernel's B-spline kind is not told
+  apart).
 - **Sides and angles of curved-face samples.** **(decided, C)** The worker's refinement after the lattice
   splits every curved-face side longer than the size and every side farther from the surface than the
   curve tolerance, so every side is at most h long and, with a tolerance, every deviation is at most the
