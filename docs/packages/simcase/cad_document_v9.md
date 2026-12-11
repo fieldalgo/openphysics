@@ -154,7 +154,8 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
 
 - A **path sketch** is a sketch whose non-construction lines and arcs form one open chain: curves joined
   end to end through shared point IDs (version 5 section 5; points joined by a `coincident` constraint
-  count as one), every point used by at most two of them, exactly two ends, no circle. Readers check
+  count as one), every curve end point used by at most two of them (an arc's `center` does not count),
+  exactly two ends, no circle. Readers check
   this from the IDs alone, before any geometry, and refuse
   with `CAD_SWEEP` `path` at `/commands/<i>/path`, `params` `{"cause", …}`: `cause` `empty` (no line
   or arc), `circle` (with `curve`, its ID), `branch` (a point of three or more curves, with `point`, its
