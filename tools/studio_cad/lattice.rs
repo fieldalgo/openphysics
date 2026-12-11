@@ -143,6 +143,35 @@ impl Revolution {
     }
 }
 
+/// The number of points per turn of a cone's row (or rim) at distance `radius` from the axis, for
+/// the step `step` (cad_document_v9.md section 7): the least power of two, at least 4, that keeps the
+/// points no more than a step apart about the axis. It depends on the radius and the step alone, so
+/// two cones meeting at a rim give it the same count when their steps agree, and from one row to
+/// the next the count stays or doubles or halves.
+pub fn cone_count(radius: f64, step: f64) -> u64 {
+    let wanted = (2. * PI * radius / step).ceil().max(4.);
+    let mut n: u64 = 4;
+    while (n as f64) < wanted {
+        n *= 2;
+    }
+    n
+}
+
+fn gcd(a: u64, b: u64) -> u64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+/// How far two rows of points are from sharing a plane of symmetry through the axis: rows of `na`
+/// and `nb` points per turn at phases `pa` and `pb` (radians) share such a plane exactly when
+/// 2 lcm(na, nb) (pa - pb) / 2π is a whole number, and two points of each mirrored in that plane are
+/// an isosceles trapezoid (four points on one circle). The result is that number's distance from
+/// the nearest whole number: 0 for a shared plane, 1/2 at most.
+fn mirror_margin(na: u64, pa: f64, nb: u64, pb: f64) -> f64 {
+    let l = na / gcd(na, nb) * nb;
+    let x = 2. * l as f64 * (pa - pb) / (2. * PI);
+    (x - x.round()).abs()
+}
+
 /// Why a face is not sampled on the lattice: the caller samples it as before.
 #[derive(Debug)]
 pub enum NotLattice {
@@ -530,13 +559,129 @@ pub fn fill(
     // face, so the size and the tolerance still hold.
     let widest = (0..=rows).map(|j| rev.rho(s0 + (s1 - s0) * j as f64 / rows as f64)).fold(0., f64::max);
     let per_turn = (2. * PI * widest / step).ceil().max(3.);
+    // A cone's rows (version 9 section 7): each row has its own count per turn, `cone_count` of its
+    // radius, so a narrow row has fewer points than a wide one; from one row to the next the count
+    // stays or doubles or halves. Each row's phase is chosen so that it shares no plane of symmetry
+    // through the axis with the row or rim before it, nor (the last row) with the rim after it:
+    // rows that share such a plane make isosceles trapezoids, four points on one circle, wherever
+    // their counts bring them into step (`mirror_margin`). Among the phases that keep that margin
+    // (0.3, a third of a step between rows of one count), the one nearest a third of a step on from
+    // the row before, in the sense of the angle about the axis pointing away from the apex, is
+    // taken; the last row is aimed at a third of a step back from the far rim. Two cones meeting at
+    // a rim from either side (an hourglass) then have their rows beside the rim on either side of
+    // its samples.
+    // The rows of a cone are graded (version 9 section 7): with a curve tolerance, each row's step is
+    // that of its own radius of curvature, min(h, sqrt(8 rho / cos(alpha) tol)), not the face's
+    // least, so a frustum's wide end is not sampled at its narrow end's step; the rows are spaced by
+    // step sqrt(3) / 2 of the local step (the gaps follow the integral of 1 / gap along the
+    // meridian), and each row's count is that of its own step.
+    let local_step = |at: f64| match tolerance {
+        Some(tol) => h.min((8. * rev.least_radius(at, at) * tol).sqrt()).max(1e-9 * size),
+        None => h,
+    };
+    // (meridian coordinate, step) of each row of a cone, the two rims included
+    let graded: Option<Vec<(f64, f64)>> = match rev.shape {
+        Shape::Cone { .. } => {
+            const SAMPLES: usize = 512;
+            let gap = |at: f64| local_step(at) * 3f64.sqrt() / 2.;
+            let mut u = vec![0.; SAMPLES + 1];
+            for i in 1..=SAMPLES {
+                let (a, b) = (s0 + (s1 - s0) * (i - 1) as f64 / SAMPLES as f64, s0 + (s1 - s0) * i as f64 / SAMPLES as f64);
+                u[i] = u[i - 1] + (b - a) * (1. / gap(a) + 1. / gap(b)) / 2.;
+            }
+            let n = (u[SAMPLES].ceil() as usize).max(1);
+            let mut out = Vec::with_capacity(n + 1);
+            let mut i = 0;
+            for j in 0..=n {
+                let want = u[SAMPLES] * j as f64 / n as f64;
+                while i + 1 < SAMPLES && u[i + 1] < want {
+                    i += 1;
+                }
+                let f = if u[i + 1] > u[i] { ((want - u[i]) / (u[i + 1] - u[i])).clamp(0., 1.) } else { 0. };
+                let at = if j == 0 { s0 } else if j == n { s1 } else { s0 + (s1 - s0) * (i as f64 + f) / SAMPLES as f64 };
+                out.push((at, local_step(at)));
+            }
+            Some(out)
+        }
+        _ => None,
+    };
+    let rows = match &graded {
+        Some(g) => g.len() - 1,
+        None => rows,
+    };
+    let cone_rows: Option<Vec<(f64, f64)>> = match (rev.shape, thirds) {
+        (Shape::Cone { .. }, Some(sense)) if rows > 1 => {
+            let graded = graded.as_ref().expect("a cone is graded");
+            // a rim's count per turn and phase, from its samples
+            let rim = |at: f64| -> Option<(u64, f64)> {
+                let band = 1e-9 * (s1 - s0).abs().max(size);
+                let mut ts: Vec<f64> = loops
+                    .iter()
+                    .flat_map(|l| l.points.iter())
+                    .filter(|p| (p.2 - at).abs() <= band)
+                    .map(|p| (p.1 - t0).rem_euclid(2. * PI))
+                    .collect();
+                ts.sort_by(|a, b| a.total_cmp(b));
+                ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+                let gap = ts.windows(2).map(|w| w[1] - w[0]).fold(f64::INFINITY, f64::min);
+                if !gap.is_finite() || gap <= 0. {
+                    return None;
+                }
+                Some(((2. * PI / gap).round().max(1.) as u64, ts[0]))
+            };
+            let first = rim(s0);
+            let last = rim(s1);
+            let mut prev = first.unwrap_or((cone_count(rev.rho(s0), graded[0].1), 0.));
+            let mut out = Vec::with_capacity(rows);
+            out.push((0., 0.));
+            for j in 1..rows {
+                let n = cone_count(rev.rho(graded[j].0), graded[j].1);
+                let dt = 2. * PI / n as f64;
+                let target = match last {
+                    Some((_, pl)) if j == rows - 1 => pl - sense * dt / 3.,
+                    _ => prev.1 + sense * dt / 3.,
+                };
+                let mut best = (f64::NEG_INFINITY, f64::INFINITY, target);
+                for k in 0..24 {
+                    let c = target + dt * k as f64 / 24.;
+                    let mut m = mirror_margin(prev.0, prev.1, n, c);
+                    if j == rows - 1 {
+                        if let Some((nl, pl)) = last {
+                            m = m.min(mirror_margin(n, c, nl, pl));
+                        }
+                    }
+                    let away = ((c - target) / dt).rem_euclid(1.);
+                    let away = away.min(1. - away);
+                    let score = (m.min(0.3), away);
+                    if score.0 > best.0 + 1e-12 || ((score.0 - best.0).abs() <= 1e-12 && away < best.1) {
+                        best = (score.0, away, c);
+                    }
+                }
+                out.push((dt, best.2));
+                prev = (n, best.2);
+            }
+            Some(out)
+        }
+        _ => None,
+    };
     for j in 1..rows {
-        let s = s0 + (s1 - s0) * j as f64 / rows as f64;
+        let s = match &graded {
+            Some(g) => g[j].0,
+            None => s0 + (s1 - s0) * j as f64 / rows as f64,
+        };
+        // the step at this row: a cone's own, else the face's
+        let row_step = match &graded {
+            Some(g) => g[j].1,
+            None => step,
+        };
         let rho = rev.rho(s);
         if rho <= 0. {
             continue;
         }
-        let dt = 2. * PI / per_turn;
+        let dt = match &cone_rows {
+            Some(r) => r[j].0,
+            None => 2. * PI / per_turn,
+        };
         let below = edge_phase(s0, dt).unwrap_or(0.);
         let above = edge_phase(s1, dt).unwrap_or(below);
         let mut drift = (above - below).rem_euclid(dt);
@@ -552,13 +697,18 @@ pub fn fill(
         // step on from it in that sense, so on two cones that meet at a rim from either side (an
         // hourglass, whose axes point away from each other) the rows beside the rim lie a third of
         // a step on either side of its samples, not in phase with each other.
-        let shift = phase
-            + match thirds {
-                Some(sense) => (j as f64 * sense / 3.).rem_euclid(1.) * dt,
-                None => {
-                    if j % 2 == 1 { dt / 2. } else { 0. }
-                }
-            };
+        let shift = match &cone_rows {
+            Some(r) => r[j].1.rem_euclid(dt),
+            None => {
+                phase
+                    + match thirds {
+                        Some(sense) => (j as f64 * sense / 3.).rem_euclid(1.) * dt,
+                        None => {
+                            if j % 2 == 1 { dt / 2. } else { 0. }
+                        }
+                    }
+            }
+        };
         let mut k: i64 = -1;
         loop {
             let t = t0 + shift + k as f64 * dt;
@@ -578,7 +728,10 @@ pub fn fill(
             // where it is a quarter.
             let s = match thirds {
                 Some(_) => {
-                    let gap = (s1 - s0) / rows as f64;
+                    let gap = match &graded {
+                        Some(g) => (g[j + 1].0 - g[j - 1].0) / 2.,
+                        None => (s1 - s0) / rows as f64,
+                    };
                     let fade = ((rho * dt / gap - 0.25) / 0.25).clamp(0., 1.);
                     let w = ((k as f64) * 0.618_033_988_749_895 + j as f64 * 0.414_213_562_373_095).fract() - 0.5;
                     s + 0.2 * w * fade * gap.min(rho * dt)
@@ -588,7 +741,7 @@ pub fn fill(
             let (x, y) = xy(t, s);
             // A shifted row's first point lies half a step from an edge along the meridian (a seam)
             // by design: the bound leaves it in.
-            if !inside(&polys, x, y) || segments.iter().any(|&(a, b)| to_segment(x, y, a, b) < 0.4 * step) {
+            if !inside(&polys, x, y) || segments.iter().any(|&(a, b)| to_segment(x, y, a, b) < 0.4 * row_step) {
                 continue;
             }
             let v = add(rev.eval(t, s));
