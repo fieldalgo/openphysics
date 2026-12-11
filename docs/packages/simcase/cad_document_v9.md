@@ -347,18 +347,22 @@ derivation.
   19 cone profiles at h 2, 1 and 0.5, with no tolerance and with 0.01 mm (114 meshes, all accepted):
   smallest V/h³ at least 4.3e-6; T4 at h 2 and 0.01 mm 1.7e-4 (stage 5b: 2.56e-7); frustum 5 to 0.5 at
   h 2 and 0.01 mm 4,794 tetrahedra in 3.7 s (stage 5b: 31,725 in 70 s).
-- **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc) are sampled on the
-  lattice in the torus's parameter plane with points per row and graded rows as for cones. On the
-  version 6 sampling a groove of radius 2 in a cylinder of radius 5 at h 2 is refused
-  (`CAD_MESH_QUALITY`, a sliver of 7.5e-17), and at a tolerance of 0.01 mm the torus face takes 6,144
-  to 8,960 triangles. Only tori the model makes (a revolve or a sweep along an arc) use the lattice,
-  with the parameters the model gives. Imported tori keep the version 6 sampling: on the NIST CTC-05
-  part the kernel's torus parameters differ from the imported surface by about 1e-3 mm, so an analytic
-  projection lands off the trimmed face.
-- **Free-form faces.** **(review, C)** Free-form faces (`bspline`, `other`: sweeps along a helix, lofts)
+- **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc, an imported torus) keep
+  the version 6 sampling, with the default curve tolerance below. Measured with it on a cylinder of
+  radius 5 with a groove or a bead of radius 2 at h 2, 1 and 0.5: smallest V/h³ 3.77e-4 to 8.54e-3,
+  torus-face deviation 0.011 to 0.042 mm. Without that default, the groove at h 2 was refused
+  (`CAD_MESH_QUALITY`, a sliver of 7.5e-17). A lattice on tori is an open item for a later stage: two
+  attempts in stage 5c left slivers at the rims (smallest angles 0.1 to 1.7 degrees) and refined points
+  outside the trim, and with a tolerance of 0.01 mm the version 6 sampling gives a torus face 6,144 to
+  8,960 triangles. On the NIST CTC-05 part the kernel's torus parameters also differ from the imported
+  surface by about 1e-3 mm, so an analytic projection of imported tori is not safe.
+- **Free-form faces.** **(decided, C)** Free-form faces (`bspline`, `other`: sweeps along a helix, lofts)
   keep the version 6 sampling: points projected onto the exact surface by the kernel; their
-  `deviation_mm` is measured as for any curved face. Track C measures them on track B's sweep and loft
-  branch.
+  `deviation_mm` is measured as for any curved face. The sampling follows the face's kind, so the same
+  shape can arrive by two routes: a frustum lofted between two circles is a free-form face (version 6
+  sampling), while the same frustum imported from STEP is a cone (the cone lattice); a helical face is
+  `other` when swept and `bspline` when imported, both on the version 6 sampling. Each curved face's
+  entry in the boundary description names its sampling, `"sampling"`: `"lattice"` or `"projection"`.
 - **Sides and angles of curved-face samples.** **(review, C)** The worker's refinement after the lattice
   splits every curved-face side longer than the size and every side farther from the surface than the
   curve tolerance, so every side is at most h long and, with a tolerance, every deviation is at most the
