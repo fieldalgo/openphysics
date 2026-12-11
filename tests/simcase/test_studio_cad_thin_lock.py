@@ -1,0 +1,107 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The planar faces of a thin wall are sampled into locked triangles (cad_document_v9.md section 7).
+
+Left to the mesher, a wall thinner than about the size is refined until its cells are about as large
+as its thickness: a facet that the opposite wall encroaches is split. The box of case S1 shelled to
+t = 0.2 mm (case K3, the part corpus's fixture b8_thin_shell) had 38,286 tetrahedra at h = 1 mm.
+K3's bound is 5,484 (1.5 times an independent Gmsh mesh of 3,656). The worker now finds two planar
+faces of one body that face each other less than the size / THIN_SIZE apart, and samples them into
+locked triangles on the lattice of their planes. The mesher adds no point to them and fills the wall
+with tetrahedra across its thickness.
+
+The estimate before meshing follows: a locked wall adds no refinement excess, and each of its locked
+triangles counts cad_mesh.LOCKED_THIN_TETRAHEDRA tetrahedra.
+
+The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not
+passed.
+"""
+import copy
+import json
+import os
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simcase.studio import cad_mesh
+
+#: the sliver floor of case K2 and the bound of case K3 (tests/simcase/cad_part_cases.json)
+K2_FLOOR = 1e-6
+K3_BOUND = 5484
+CASES = json.loads((Path(__file__).parent / "cad_part_cases.json").read_text())
+
+
+def shell(t):
+    doc = copy.deepcopy(CASES["fixtures"]["b8_thin_shell"])
+    doc["commands"][2]["thickness"] = t
+    return doc
+
+
+def wall_volume(t):
+    return 20 * 10 * 5 - (20 - 2 * t) * (10 - 2 * t) * (5 - t)
+
+
+class Jobs:
+    def claim_slot(self, owner):
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+@pytest.fixture
+def native():
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+def mesh(doc, h):
+    cad_mesh._cache.clear()
+    reply = cad_mesh.generate(doc, h, None, jobs=Jobs())
+    assert reply["ok"], reply
+    m = cad_mesh.unpack_mesh(reply["volume_mesh"])
+    p = m["nodes_m"][m["tetrahedra"]] * 1e3
+    return np.linalg.det(p[:, 1:] - p[:, :1]) / 6
+
+
+def test_case_k3_meshes_within_its_bound(native):
+    v = mesh(shell(0.2), 1.0)
+    assert len(v) <= K3_BOUND, len(v)
+    assert v.min() / 1.0 ** 3 >= K2_FLOOR, v.min()
+    assert abs(v.sum() - wall_volume(0.2)) <= 1e-9 * wall_volume(0.2)
+
+
+@pytest.mark.parametrize("t,h", [(0.1, 1.0), (0.4, 1.0), (0.1, 2.0), (0.7, 2.0)])
+def test_thin_shells_mesh_across_their_thickness(native, t, h):
+    """The count is that of the locked surface (measured 1.6 to 3.1 tetrahedra per locked
+    triangle), not of cells as thin as the wall: at most three times the K3 bound at h = 1 and one
+    K3 bound at h = 2, where the unlocked mesh had 9,182 to 152,195."""
+    v = mesh(shell(t), h)
+    assert len(v) <= (3 if h == 1.0 else 1) * K3_BOUND, len(v)
+    assert v.min() / h ** 3 >= K2_FLOOR, v.min()
+    assert abs(v.sum() - wall_volume(t)) <= 1e-9 * wall_volume(t)
+
+
+@pytest.mark.parametrize("t,h", [(0.2, 1.0), (0.1, 2.0)])
+def test_the_estimate_counts_the_locked_wall(native, t, h):
+    """Within a factor 1 to 2.5 of the mesh (measured 1.0 to 2.5), where it counted the refined wall
+    before (38,127 and 154,970)."""
+    doc = shell(t)
+    prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), h, None)
+    assert refusal is None, refusal
+    plc = cad_mesh.Plc(prepared["solid"])
+    assert plc.locked
+    estimate = cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(doc, plc, h))
+    count = len(mesh(doc, h))
+    assert count <= estimate <= 2.5 * count, (estimate, count)
+
+
+def test_a_wall_thicker_than_the_threshold_is_not_locked(native):
+    """t = 1.2 mm at h = 1 mm is above the size / THIN_SIZE (0.79 mm): the faces stay polygon facets,
+    and no facet is locked."""
+    prepared, refusal = cad_mesh.prepare(shell(1.2), 1.0, None)
+    assert refusal is None, refusal
+    assert cad_mesh.Plc(prepared["solid"]).locked == []

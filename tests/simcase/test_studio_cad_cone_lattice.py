@@ -23,9 +23,16 @@ Narrow necks, from the margin check that followed B's review, at curve tolerance
 - 5 -> 1.5 -> 5 over 6 mm at size 2 must hold the floor (1.3e-6 measured; version 6 sampling gives
   8.1e-7);
 - 4 -> 1 -> 4 over 4 mm at size 1 must hold it too (2.0e-6; version 6: 1.8e-6).
-At size 2 the 4 -> 1 -> 4 neck is below the floor with the lattice and with version 6 sampling
-(2.6e-7 and 2.3e-7). It is the open item of cad_document_v8.md section 12, to be registered in the
-part corpus (case T4, profile (0,0),(4,0),(1,2),(4,4),(0,4)), and is not run here.
+At size 2 the 4 -> 1 -> 4 neck was below the floor with the stage 5b lattice and with version 6
+sampling (2.6e-7 and 2.3e-7), the open item of cad_document_v8.md section 12 (case T4). With each
+row's own count and the rows graded by their own step (cad_document_v9.md section 7) it is 1.7e-4,
+and it is held to the floor here.
+
+Every triangle of a cone face in the PLC has a smallest angle of at least 15 degrees (version 9
+section 7; the cone bounds of the part corpus assume no flatter triangle at the face's boundary than
+inside it). A frustum r 5 -> 0.5 over 6 mm at size 2 and curve tolerance 0.01 has fewer tetrahedra
+than version 6 sampling gave it (15,690): the stage 5b lattice gave 31,725, a step set by the face's
+least radius everywhere; graded rows give 4,794.
 """
 import os
 import shutil
@@ -47,9 +54,16 @@ NECKS = {
     "neck 5-1.5-5": [(5, 0), (1.5, 3), (5, 6)],
     "neck 4-1-4": [(4, 0), (1, 2), (4, 4)],
 }
+OTHERS = {
+    "frustum 5-0.5": [(5, 0), (0.5, 6)],
+    "pin r1": [(1, 0), (1, 5), (5, 7), (5, 8)],
+}
+PROFILES = {**HOURGLASSES, **NECKS, **OTHERS}
+#: the smallest angle of a cone triangle, degrees
+MIN_ANGLE = 15.0
 CASES = ([("symmetric", h, tol) for h in (2.0, 1.0, 0.5) for tol in (None, 0.01)]
          + [(name, h, tol) for name in ("taller top", "narrower top") for h in (2.0, 1.0) for tol in (None, 0.01)]
-         + [("neck 5-1.5-5", 2.0, 0.01), ("neck 4-1-4", 1.0, 0.01)])
+         + [("neck 5-1.5-5", 2.0, 0.01), ("neck 4-1-4", 1.0, 0.01), ("neck 4-1-4", 2.0, 0.01)])
 
 
 def revolved(profile):
@@ -97,9 +111,46 @@ def test_the_profiles_are_closed_and_fully_constrained():
 @pytest.mark.parametrize("name,h,tol", CASES)
 def test_hourglass_meshes_above_the_k2_floor(native, name, h, tol):
     cad_mesh._cache.clear()
-    reply = cad_mesh.generate(revolved({**HOURGLASSES, **NECKS}[name]), h, tol, jobs=Jobs())
+    reply = cad_mesh.generate(revolved(PROFILES[name]), h, tol, jobs=Jobs())
     assert reply["ok"], reply
     mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
     p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
     ratio = (np.linalg.det(p[:, 1:] - p[:, :1]) / 6 / h ** 3).min()
     assert ratio >= K2_FLOOR, ratio
+
+
+def cone_triangles(profile, h, tol):
+    """The corners (k, 3, 3) of the PLC triangles of each cone face of the revolved profile, by tag."""
+    prepared, refusal = cad_mesh.prepare(revolved(profile), h, tol)
+    assert refusal is None, refusal
+    plc = cad_mesh.Plc(prepared["solid"])
+    pts = [(0, profile[0][1])] + list(profile) + [(0, profile[-1][1])]
+    out = {}
+    for k in range(len(pts) - 1):
+        (ra, ya), (rb, yb) = pts[k], pts[k + 1]
+        if ra != rb and ya != yb:
+            tag = next(t for t in plc.tags if t.endswith(f"/l{k}"))
+            out[tag] = plc.tag_triangles(tag)
+    return out
+
+
+@pytest.mark.parametrize("tol", [None, 0.01])
+@pytest.mark.parametrize("h", [2.0, 1.0])
+@pytest.mark.parametrize("name", list(PROFILES))
+def test_cone_triangles_are_no_flatter_than_15_degrees(native, name, h, tol):
+    for tag, p in cone_triangles(PROFILES[name], h, tol).items():
+        assert len(p), tag
+        smallest = np.full(len(p), 180.0)
+        for i in range(3):
+            u, v = p[:, (i + 1) % 3] - p[:, i], p[:, (i + 2) % 3] - p[:, i]
+            cos = (u * v).sum(1) / np.linalg.norm(u, axis=1) / np.linalg.norm(v, axis=1)
+            smallest = np.minimum(smallest, np.degrees(np.arccos(np.clip(cos, -1, 1))))
+        assert smallest.min() >= MIN_ANGLE, (tag, float(smallest.min()))
+
+
+def test_a_frustum_with_a_tolerance_has_fewer_tetrahedra_than_version_6_sampling(native):
+    cad_mesh._cache.clear()
+    reply = cad_mesh.generate(revolved(OTHERS["frustum 5-0.5"]), 2.0, 0.01, jobs=Jobs())
+    assert reply["ok"], reply
+    mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
+    assert len(mesh["tetrahedra"]) < 15690, len(mesh["tetrahedra"])
