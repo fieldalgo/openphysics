@@ -109,23 +109,35 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
 - The **profile** of a sweep is a sketch with closed regions, as an extrusion's. Its plane must be
   perpendicular to the path's first tangent within 0.01 degrees (else `CAD_SWEEP` `start`,
   `params` `{"cause": "not_perpendicular", "angle"}`, the angle in degrees); Studio does not move it. The profile keeps its attitude to the path as it moves (the kernel's perpendicular
-  frame).
+  frame). The profile is swept where it is drawn: a profile beside the path's start sweeps parallel to
+  the path (about an arc's axis at its own distance), as the kernel does; nothing moves it onto the
+  path.
+- The worker checks before the kernel what the kernel would build without refusal: a corner (above),
+  and a bend that folds the solid onto itself, where the profile reaches as far toward an arc's centre,
+  in the arc's plane, as the arc's radius or farther (`CAD_SWEEP` `self_intersection`, section 6).
 - A **helix** path is written instead of a path sketch: an `axis` (version 8 section 3, both forms), a
   `pitch` (the rise per turn, in the document unit), `turns` and `hand` (`"right"` or `"left"`); the
   height is `pitch` × `turns` and is not written. The profile rises along the axis and turns about it,
   right-handed or left-handed, keeping its attitude to the axis (a screw motion). Flipping the axis does
-  not change the hand. The start angle is where the profile lies. **(review, B)** the kernel takes a
-  negative pitch; whether that gives the left hand. The profile's plane must contain the axis (else `CAD_SWEEP` `helix`, `params.cause`
-  `plane`) and no region may cross it (`cause` `axis`).
+  not change the hand: the axis gives the direction of rise, `hand` the sense of turn. The worker gives
+  the kernel's right-handed screw a left hand by reversing both the axis and the pitch's sign (the
+  kernel turns right-handed about the reversed axis and, with the negative pitch, still rises along the
+  written axis). The start angle is where the profile lies. The profile's plane must contain the axis
+  (else `CAD_SWEEP` `helix`, `params.cause` `plane`), no region may cross it (`cause` `axis`), and its
+  regions have no holes (`cause` `hole`: the kernel sweeps only outer loops along a helix).
 - A **section** of a loft is a sketch with exactly one closed loop of non-construction curves and no
   hole. Readers count the closed loops by topology (cycles of curves joined through point IDs, and
   circles) and refuse none or more than one with `CAD_LOFT` `section`, `params` `{"sketch", "cause"}`,
   `cause` `none` or `several`; a single loop cannot hold a hole, so `hole` is the worker's (a loop of an
   imported or face-attached sketch that encloses another is reported by the worker). Sections are skinned in the order written.
-  **(review)** Two sections give a ruled wall (degree 1 across them); three give a skin of degree 2 and
-  four or more of degree 3, as the kernel does: the document does not choose. Sections need not be
-  parallel or have the same number of curves; the kernel pairs their spans by parameter (track B to
-  confirm the pairing rule and where it refuses).
+  Two sections give a ruled wall (degree 1 across them); three or more give a smooth skin (degree 2 for
+  three, 3 for four or more), as the kernel does: the document does not choose, and Studio shows which.
+  A ruled loft through three or more sections is not in this version. Sections need not be parallel or
+  have the same number of curves; the kernel pairs their spans by parameter and matches their start
+  points and orientation itself, so no start point is written. Sections that do not follow one another
+  along the loft (a solid the kernel returns with a non-positive volume) are refused with `CAD_LOFT`
+  `order`; coplanar neighbouring sections and other inputs the kernel refuses are `CAD_LOFT` `kernel`.
+  A ruled loft between two circles is a free-form face, not a cone (section 7).
 
 **References and order.** A sweep's `sketch` and its path's `sketch`, and each section's `sketch`, must
 name a sketch before the command (`CAD_ID_UNKNOWN`, `CAD_FEATURE_ORDER` as for an extrusion). Version 5's
@@ -188,12 +200,14 @@ draft's `faces` or a shell's `open` may name their faces as any face.
 - **Sweep walls.** Each profile curve makes one wall. Where the path has several curves, the wall is one
   face per path curve (a plane or cylinder along a line, a torus or cylinder along an arc, free-form
   elsewhere); together they are one **face group** (version 7 section 5) named by the profile curve, in
-  path order. A helix makes one free-form wall per profile curve. **(review, B)** whether the kernel's
-  history gives each face of a wall its profile curve and path curve exactly (`sweep_origins`).
+  path order. Along a helix a wall is split per turn into free-form and cylindrical faces, one group per
+  profile curve. The kernel reports every wall face as generated from its profile curve and the caps as
+  the start and end caps, exactly (track B, section 11).
 - **Loft walls** are named by the curves of the first section; a wall the kernel splits at a knot or at
   a section is one group. Naming by pairing number (`side/<k>`) was not taken: `k` shifts when a
-  first-section curve is added or removed, while curve IDs keep the extrusion outline rules. **(review, B)** whether a loft reports exact history; if not, the worker refuses with
-  `CAD_WORKER` `history` (version 8 section 5) and this row changes.
+  first-section curve is added or removed, while curve IDs keep the extrusion outline rules. The kernel
+  reports each wall face with the curve of every section it joins, numbered across the sections from
+  the first; the worker names it by the first section's curve.
 - A source of these features reads `<feature>/<sketch>/<kind>/<curve>`; readers and the worker tell it
   apart from a version 5 source (`<sketch>/line/<line>/<child>`, also four parts) by the `op` of the
   command its first part names, as version 8 section 5 does for references.
@@ -236,10 +250,11 @@ New codes, at `/commands/<i>` with `params.reason`:
 | `CAD_SWEEP` | `path` | at `/commands/<i>/path`: the path sketch is not one open chain of lines and arcs; `params` `{"cause"}` with `point` or `curve` (section 3) |
 | `CAD_SWEEP` | `corner` | at `/commands/<i>/path`: consecutive path curves are not tangent; `params` `{"point", "angle"}` |
 | `CAD_SWEEP` | `start` | at `/commands/<i>/sketch`: `params.cause` `off_plane`, `both_ends` or `not_perpendicular` (with `angle`) |
-| `CAD_SWEEP` | `helix` | at `/commands/<i>/path`: `params.cause` `plane`, `axis` or `overlap` (with `pitch`, `extent`) |
+| `CAD_SWEEP` | `helix` | at `/commands/<i>/path`: `params.cause` `plane`, `axis`, `hole` or `overlap` (with `pitch`, `extent`); `overlap` when `turns` > 1 and `pitch` is below the profile's extent along the axis, which the kernel builds as one solid with too little volume |
 | `CAD_SWEEP` | `self_intersection` | the swept solid meets itself. Where the worker finds it from the path, a bend radius below the profile's extent toward the bend's centre: `params` `{"curve", "radius", "extent"}` (the arc's ID, lengths in the document unit); else from the kernel, `params.message` |
 | `CAD_SWEEP` | `kernel` | the kernel refuses the sweep; `params.message` |
 | `CAD_LOFT` | `section` | at `/commands/<i>/sections/<j>`: `params` `{"sketch", "cause"}`, `cause` `none` (no closed region), `several` or `hole` |
+| `CAD_LOFT` | `order` | the sections do not follow one another along the loft (the kernel's solid has a non-positive volume) |
 | `CAD_LOFT` | `kernel` | the kernel refuses the loft (such as a section whose curves split an edge on a planar common line, the kernel's known failure T-156); `params.message` |
 | both | `empty`, `disconnected` | the result is empty or falls into pieces |
 
@@ -323,6 +338,33 @@ reason.
 
 The tracks answer the **(review)** questions above before this page lands; their answers are recorded
 here, and the rules they settle move into the sections named.
+
+1. **Kernel sweeps (B, 12-11, pinned revision).** `sweep` takes path segments of lines and arcs; the
+   profile is swept where it is drawn (beside a line path: the same prism moved; beside an arc: about
+   the arc's axis at its own distance; tilted: accepted, keeping its attitude). A profile plane that
+   contains the start direction is refused in words. Kinked paths (mitred), a bend radius below the
+   profile's reach (a body in two regions that passes the validity checks) and an overlapping helix
+   (one valid body with too little volume) build without refusal, so the worker checks them
+   (section 3). Path segments not end to end are refused by the kernel; the readers check the chain
+   first. `sweep_helix` turns right-handed about its axis, `turns` in (0, 1500], any finite non-zero
+   pitch (a negative one descends), no start angle, outer loops only.
+2. **Kernel lofts (B).** Two to fifty closed planar sections in order; two are ruled (squares 2 → 1 over
+   3 mm: 7 mm³; circles 2 → 1: 7π mm³, the wall a spline), three or more smooth (sections 2, 1, 2:
+   20 % below the ruled frusta); no switch. Shifted start vertices, reversed loops and circles started
+   90 degrees apart give untwisted solids, and different curve counts are accepted (a circle's one
+   curve spans all four sides of a square). Out-of-order sections return a body with a non-positive
+   volume; coplanar sections are refused in words. The kernel's known failure T-156 (two 20 × 10
+   rectangles on planes 45 degrees apart sharing a long side on their common line) is refused as
+   "SMLib loft: SMLib failed (status 1001)"; 5 mm off that line the loft builds.
+3. **Face history (B).** All faces are generated from operand 0: sweep walls from their profile curve
+   (outer loop, then holes), caps start and end; a circle along line, arc, line is a cylinder, a torus
+   band and a cylinder from the same curve (one group). Loft walls carry the curves they join, numbered
+   across the sections.
+4. **Measures (B).** The kernel's area of a torus band takes 60–250 ms and of a helical face 360 ms, so
+   the worker computes them in closed form: a band of a circle `r` swept along an arc `R`, angle `θ`,
+   has area 2π r R θ and its centroid on the arc's bisector at (R² + r²/2) / R · sin(θ/2) / (θ/2) from the
+   arc's centre; a helical face's area is a one-dimensional quadrature, which differs from the kernel's
+   approximated face by about 10⁻⁷ relative (the volumes agree to 10⁻¹⁶). Loft walls take 5 ms or less.
 
 ## 12. Implementation notes
 
