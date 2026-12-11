@@ -201,8 +201,11 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
   A ruled loft through three or more sections is not in this version. Sections need not be parallel or
   have the same number of curves; the kernel pairs their spans by parameter and matches their start
   points and orientation itself, so no start point is written. Sections that do not follow one another
-  along the loft (a solid the kernel returns with a non-positive volume) are refused with `CAD_LOFT`
-  `order`; coplanar neighbouring sections and other inputs the kernel refuses are `CAD_LOFT` `kernel`.
+  along the loft are refused with `CAD_LOFT` `order`: before the kernel, where at an inner section the
+  way from the previous section's centre and the way on to the next one cross its plane in opposite
+  directions (circles that fold back through one another give the kernel a solid with a positive
+  volume that passes its own validity check), and after it, where the kernel's solid has a non-positive
+  volume; coplanar neighbouring sections and other inputs the kernel refuses are `CAD_LOFT` `kernel`.
   A ruled loft between two circles is a free-form face, not a cone (section 7).
 
 **References and order.** A sweep's `sketch` and its path's `sketch`, and each section's `sketch`, must
@@ -324,7 +327,7 @@ New codes, at `/commands/<i>` with `params.reason`:
 | `CAD_SWEEP` | `self_intersection` | the swept solid meets itself. Where the worker finds it from the path, a bend radius below the profile's extent toward the bend's centre: `params` `{"curve", "radius", "extent"}` (the arc's ID, lengths in the document unit); else a self-intersection the path does not show (an S-shaped path that comes back to itself) falls to the result checks after the kernel (`disconnected`, or the kernel's validity check, `params.message`) |
 | `CAD_SWEEP` | `kernel` | the kernel refuses the sweep; `params.message` |
 | `CAD_LOFT` | `section` | at `/commands/<i>/sections/<j>`: `params` `{"sketch", "cause"}`, `cause` `none` (no closed region), `several` or `hole` |
-| `CAD_LOFT` | `order` | the sections do not follow one another along the loft (the kernel's solid has a non-positive volume) |
+| `CAD_LOFT` | `order` | the sections do not follow one another along the loft: the way through an inner section's plane turns back (before the kernel), or the kernel's solid has a non-positive volume (section 4) |
 | `CAD_LOFT` | `kernel` | the kernel refuses the loft (such as a section whose curves split an edge on a planar common line, the kernel's known failure T-156); `params.message` |
 | both | `empty`, `disconnected` | the result is empty or falls into pieces |
 
