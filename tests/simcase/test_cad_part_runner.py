@@ -488,7 +488,7 @@ def heat(run, step):
             held = [f for f in table(replay(run.doc)) if f.get("reference") == item["faces"][0]]
             assert len(held) == item["faces_of_group"], held
         if item["quantity"] == "record_document":
-            # V4: the record embeds the current (version 8) document with its files' text
+            # V4: the record embeds the current (version 9) document with its files' text
             doc = record["document"]
             assert doc["version"] == item["version"]
             got = [hashlib.sha256(f["text"].encode("utf-8")).hexdigest() for f in doc["files"]]
@@ -503,14 +503,17 @@ def heat(run, step):
 
 
 def upgrade(run, step):
-    """V1: the fixture read as the current version (7 in stage 5a, 8 since stage 5b) is the oracle's
-    upgrade (files [] after next_id, then the version), and replays and meshes as the fixture does on
-    the same worker: the same measures and the same mesh key."""
-    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7
+    """V1 and V5: the fixture read as the current version (7 in stage 5a, 8 in stage 5b, 9 since stage
+    5c) is the oracle's upgrade (files [] after next_id, then the version), and replays and meshes as
+    the fixture does on the same worker: the same measures and the same mesh key."""
+    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8
     raw = CORPUS["fixtures"][run.case["start"]]
     expect = step["expect"]
     old = upgrade_v5(upgrade_v4(raw) if raw["version"] == 4 else raw) if raw["version"] < 6 else raw
-    want = upgrade_v7(upgrade_v6(old) if old["version"] == 6 else old)
+    want = old
+    for version, step_up in ((6, upgrade_v6), (7, upgrade_v7), (8, upgrade_v8)):
+        if want["version"] == version:
+            want = step_up(want)
     assert json.dumps(run.doc) == json.dumps(want), "the upgrade is not the oracle's, key order included"
     assert run.doc["version"] == expect["version"]
     if "files" in expect:
