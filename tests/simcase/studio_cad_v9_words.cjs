@@ -38,6 +38,7 @@ test('corner, start and helix refusals carry their numbers; the kernel message s
   const t=both(R('CAD_SWEEP',{reason:'start',cause,angle:3.25},'/commands/2/sketch'),cause);assert.match(t.en,/^Sweep sweep3 cannot start: /);
  }
  assert.match(R('CAD_SWEEP',{reason:'start',cause:'not_perpendicular',angle:3.25},'/commands/2/sketch').en,/off by 3\.25 degrees\); Studio does not move it/);
+ assert.match(R('CAD_SWEEP',{reason:'start',cause:'both_ends'},'/commands/2/sketch').en,/both ends of the path lie in the profile's plane, and the plane is perpendicular to the path at both, so its start is not known/,'cad_document_v9.md section 3 (amended)');
  for(const cause of ['plane','axis','hole','overlap'])
   assert.match(both(R('CAD_SWEEP',{reason:'helix',cause,pitch:2,extent:3},'/commands/7/path'),cause).en,/^Sweep q10 cannot follow its helix: /);
  assert.match(R('CAD_SWEEP',{reason:'helix',cause:'overlap',pitch:2,extent:3},'/commands/7/path').en,/the pitch 2 mm is below the profile's extent along the axis \(3 mm\)\. Use a larger pitch/);
