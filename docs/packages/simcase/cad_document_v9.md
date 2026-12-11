@@ -269,19 +269,30 @@ other `params`; a `kernel` refusal carries the kernel's English text in `params.
 
 ## 7. Meshing
 
-Version 8 section 7 applies, with these changes. Each is to be settled by track C's measurements and
-track E's derivation before this page lands.
+Version 8 section 7 applies, with these changes, settled by track C's measurements and track E's
+derivation.
 
-- **Cones: points per row.** **(review, C)** Version 8 lays rows of equal point count with a staggered
-  phase. On a cone the row circles shrink toward a narrow neck, so equal counts make short sides there
-  (the stage 5b open item T4). Version 9 gives each row its own count, from the size at the row and its
-  radius, with a rule that changes the count between neighbouring rows only where no four points of the
-  two rows lie on one circle (phase-safe). Neighbouring faces that share a rim take the same samples on it.
-- **Tori and free-form faces.** **(review, C)** Faces on tori (a sweep along an arc) are sampled on the
-  same lattice in the torus's developed parameter plane with points per row as for cones, or keep the
-  version 6 sampling, as track C's measurements decide. Free-form faces (`bspline`, `other`: sweeps
-  along a helix, lofts) keep the version 6 sampling: points projected onto the exact surface by the
-  kernel; their `deviation_mm` is measured as for any curved face.
+- **Cones: points per row.** **(decided, C: `claude/cad5c-mesh @ 37252826d`)** Version 8 lays rows of equal
+  point count with a staggered phase. On a cone the row circles shrink toward a narrow neck, so equal
+  counts make short sides there (the stage 5b open item T4), and with a curve tolerance the step of the
+  whole face was set by its smallest radius, oversampling the wide end about three times. Version 9
+  gives each row its own count: the least power of two, at least 4, with 2πr/N at most the local step,
+  where the local step is min(h, √(8ρ·tol/cos α)) and ρ is the row's radius of curvature. The rows are
+  graded by the same local step. Phases are chosen so that 2·lcm(n_a, n_b)·(p_a − p_b)/2π stays at least
+  0.3 from a whole number (a third of a step where it can), so that no four points of two neighbouring
+  rows lie on one circle. Neighbouring faces that share a rim take the same samples on it. Measured on
+  19 cone profiles at h 2, 1 and 0.5, with no tolerance and with 0.01 mm (114 meshes, all accepted):
+  smallest V/h³ at least 4.3e-6; T4 at h 2 and 0.01 mm 1.7e-4 (stage 5b: 2.56e-7); frustum 5 to 0.5 at
+  h 2 and 0.01 mm 4,794 tetrahedra in 3.7 s (stage 5b: 31,725 in 70 s).
+- **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc) are sampled on the
+  lattice in the torus's parameter plane with points per row and graded rows as for cones. On the
+  version 6 sampling a groove of radius 2 in a cylinder of radius 5 at h 2 is refused
+  (`CAD_MESH_QUALITY`, a sliver of 7.5e-17), and at a tolerance of 0.01 mm the torus face takes 6,144
+  to 8,960 triangles.
+- **Free-form faces.** **(review, C)** Free-form faces (`bspline`, `other`: sweeps along a helix, lofts)
+  keep the version 6 sampling: points projected onto the exact surface by the kernel; their
+  `deviation_mm` is measured as for any curved face. Track C measures them on track B's sweep and loft
+  branch.
 - **Sides and angles of curved-face samples.** **(review, C)** The worker's refinement after the lattice
   splits every curved-face side longer than the size and every side farther from the surface than the
   curve tolerance, so every side is at most h long and, with a tolerance, every deviation is at most the
@@ -295,33 +306,34 @@ track E's derivation before this page lands.
   stricter than the stage 5b numbers, the worker meets it (for instance by tying the default curve
   tolerance to the size on curved faces). Where it is looser, the numbers are not changed until the user
   approves, and an approved change is a commit of its own that names the reason.
-- **Time before meshing.** The estimate before meshing also bounds the worker's sampling and replay time
-  from the model. **(review, C; decided)** The estimate counts curved faces times pattern applications,
-  not sampled points: track C measured the replay for meshing at about 0.019·N + 7.2e-5·N² s for N
-  pattern holes, nearly unchanged when the size halves (2.5 times the points, 1.53 to 1.70 s). Track C
-  looks for the source of the quadratic term first and fixes it in this version where it can; the limit
-  is set from the measurements after that, and covers sweeps along a helix (about 802 faces at 100
-  turns). A model over the bound is refused before meshing with `CAD_MESH_LIMIT`,
-  `params` `{"reason": "time", "estimate", "limit"}` (seconds), instead of the worker's timeout
-  `CAD_WORKER` `timeout` (stage 5b: about 324–400 pattern holes at a size of 2 mm).
+- **Time before meshing.** **(decided, C: `claude/cad5c-mesh @ 024dc41ae`; limit pending track B)** The
+  estimate before meshing also bounds the worker's sampling and replay time. It counts F, the curved
+  faces times their pattern applications, not sampled points: halving the size gives 2.5 times the
+  points and 1.53 to 1.70 s. The quadratic term of stage 5b came from one exact closest-point query per
+  face, each costing about as much as the whole body; version 9 classifies sample points by an analytic
+  projection on planes, cylinders, cones and spheres, and moves points with the kernel only on the faces
+  it seeds, with a byte-identical boundary description. Replay for meshing at h 2 then takes 1.6, 3.6,
+  7.8, 10.6 and 14.6 s for 64, 144, 256, 324 and 400 holes (stage 5b: a timeout at 400); about
+  1.6 + 0.02·F + 6e-5·F² s on track C's machine. What remains is mostly the pattern step of the worker
+  (track B). A model with F over a limit (proposed: 400) is refused before meshing with
+  `CAD_MESH_LIMIT`, `params` `{"reason": "time", "estimate", "limit"}`, instead of the worker's timeout
+  `CAD_WORKER` `timeout`. The limit is set after track B's measurement of the pattern step, and covers
+  sweeps along a helix (about 802 faces at 100 turns).
 
-The thin wall estimate of version 8 section 7 is unchanged. **(review, C)** The stage 5b case K3 (a 0.2 mm
-shell at 1 mm, at most 1.5 times an independent Gmsh mesh) and the cost of frustums (about twice the
-tetrahedra and five times the time of a cylinder of the same size) are measured, and this section states
-what changes, if anything.
-
-- **Thin walls (K3).** **(review, C; decided by the coordinator, measurements pending)** On the stage 5b
-  tree K3 gives 38,286 tetrahedra, 7.0 times its bound of 5,484; the estimate (38,127) predicts it. The
-  cause is the mesher's radius-edge bound, which refines the surface of a thin wall down to about its
-  thickness. Version 9 changes the worker, not the mesher: when the estimate finds a wall thinner than
-  h/1.26, the planar faces of that wall (the facing pair the estimate found) are sampled on the lattice at
-  the size and passed to the mesher as locked facets. If the samples on edges shared with the body's other
-  faces cannot be kept equal that way, all of the body's planar faces are locked; track C reports which
-  rule it implements and why. A body with no thin wall keeps a byte-identical boundary description. In
-  track C's experiment on K3 (lock at 1 mm): 4,701 tetrahedra (0.86 times the bound), smallest V/h³
-  1.6e-3, exact volume, 0.5 s. The wall is then one tetrahedron thick, with an aspect of about h/t = 5,
-  so track E registers, before track C implements, a case on conduction across a thin wall against the
-  closed form q = kAΔT/t, under the existing heat tolerances.
+- **Thin walls (K3).** **(decided, C: `claude/cad5c-mesh @ 8d8d7d728`)** On the stage 5b tree K3 (a 0.2 mm
+  shell at 1 mm, at most 1.5 times an independent Gmsh mesh, 5,484) gives 38,286 tetrahedra; the
+  mesher's radius-edge bound refines the surface of a thin wall down to about its thickness. Version 9
+  changes the worker, not the mesher. A thin wall is two planar faces of one body whose normals are
+  within about 8 degrees of opposite, whose gap is less than h/1.26 and whose outlines' bounding boxes
+  overlap in the plane. Both faces are sampled on the planar lattice at the size and passed to the
+  mesher as locked triangles; the body's other faces are not locked (shared edges keep their line
+  samples). The estimate counts no excess for a locked wall and 3.2 tetrahedra per locked triangle
+  (measured 1.6 to 3.1; estimate over actual 1.0 to 2.5). Measured: K3 5,268 tetrahedra, smallest V/h³
+  1.46e-3, exact volume, 1.4 s; a 0.1 mm shell at 1 mm 5,990 tetrahedra in 1.6 s (stage 5b: 152,195 in
+  32 s); a 1.2 mm wall at 2 mm is not locked. Of 150 boundary descriptions of the corpus (75 fixtures at
+  h 2 and 1), the 132 without a cone or a thin wall are byte-identical. The wall is then one
+  tetrahedron thick (aspect about h/t = 5), so the acceptance case K6 checks conduction across it
+  against an independent reference (1789.4 W, tolerance 0.05).
 
 ## 8. Worker protocol 8
 
