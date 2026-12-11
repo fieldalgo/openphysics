@@ -191,8 +191,8 @@ draft's `faces` or a shell's `open` may name their faces as any face.
   path order. A helix makes one free-form wall per profile curve. **(review, B)** whether the kernel's
   history gives each face of a wall its profile curve and path curve exactly (`sweep_origins`).
 - **Loft walls** are named by the curves of the first section; a wall the kernel splits at a knot or at
-  a section is one group. **(review, A, B)** the alternative `<body>/<loft>/side/<k>` (k the pairing
-  number) reads no curve ID but shifts with any curve added before `k`. **(review, B)** whether a loft reports exact history; if not, the worker refuses with
+  a section is one group. Naming by pairing number (`side/<k>`) was not taken: `k` shifts when a
+  first-section curve is added or removed, while curve IDs keep the extrusion outline rules. **(review, B)** whether a loft reports exact history; if not, the worker refuses with
   `CAD_WORKER` `history` (version 8 section 5) and this row changes.
 - A source of these features reads `<feature>/<sketch>/<kind>/<curve>`; readers and the worker tell it
   apart from a version 5 source (`<sketch>/line/<line>/<child>`, also four parts) by the `op` of the
