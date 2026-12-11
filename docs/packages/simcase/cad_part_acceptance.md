@@ -259,21 +259,21 @@ rho_min = r_small / cos(alpha) the smallest radius of curvature:
 - **Deviation.** A side is a geodesic of curvature at most 1/rho_min, so it lies within l² / (8 rho_min)
   of its chord, and a flat triangle with its corners on a surface curved in one direction is within the
   largest of its sides' sagittas. Every side is at most h (the sampler halves longer ones; measured at
-  1.000 h at the most), so the cap is d = h² / (8 rho_min), or the tolerance when one is given and is
-  smaller.
+  1.000 h at the most), so the cap is d = min(h² / (8 rho_min), tol), tol the curve tolerance or,
+  without one, the worker's default of 0.1 mm (version 9 section 7).
 - **Area.** |A − A_mesh| ≤ d A / rho_min + (π/6) sin(alpha) Σ_c min(h², 8 rho_c tol), d the face's
   deviation (reported or capped). The first term comes from the deviation itself: over a triangle the
   surface departs from it by e = k x² / 2 less its interpolant, with max |e′|² = 2 k d, so the area lost
   is at most A d / rho_min; it is the version 6 chord rule's, with no further margin. The second is
   the segments between each rim, an arc of geodesic curvature sin(alpha) / r_c in the developed plane,
   and its chords, whose length follows that rim's own spacing: c² ≤ min(h², 8 rho_c tol) with
-  rho_c = r_c / cos(alpha), h² alone without a tolerance. The rule lacks it; a cylinder (alpha = 0) has
+  rho_c = r_c / cos(alpha), tol the default 0.1 mm without one. The rule lacks it; a cylinder (alpha = 0) has
   none. It assumes every triangle's smallest angle is at least 15 degrees (the mesh track's sampler
   check; measured 16.0 at the least).
 
 Both hold to first order in the sampling size over rho_min and are applied only where the cap is at
-most rho_min / 8 (a side as long as rho_min); T4 and T5 at h = 2 mm with the default tolerance are
-outside that range. A face that reaches the apex (r_small = 0) is outside these bounds.
+most rho_min / 8 (a side as long as rho_min); with the default tolerance the stage 5b necks are inside
+it at h = 2 mm (T5: 0.1 ≤ 0.156). A face that reaches the apex (r_small = 0) is outside these bounds.
 
 These bounds replace the cone cases' deviation cap and chord factor only in a later commit of its own.
 Where a derived bound is looser than a registered number, it is not applied before the user approves.
