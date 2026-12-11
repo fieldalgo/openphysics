@@ -204,8 +204,9 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
   along the loft are refused with `CAD_LOFT` `order`: before the kernel, where at an inner section the
   way from the previous section's centre and the way on to the next one cross its plane in opposite
   directions (circles that fold back through one another give the kernel a solid with a positive
-  volume that passes its own validity check), and after it, where the kernel's solid has a non-positive
-  volume; coplanar neighbouring sections and other inputs the kernel refuses are `CAD_LOFT` `kernel`.
+  volume that passes its own validity check; a section's centre is the centroid of its region), and
+  after it, where the kernel's solid has a non-positive volume; coplanar neighbouring sections and
+  other inputs the kernel refuses are `CAD_LOFT` `kernel`.
   A ruled loft between two circles is a free-form face, not a cone (section 7).
 
 **References and order.** A sweep's `sketch` and its path's `sketch`, and each section's `sketch`, must
