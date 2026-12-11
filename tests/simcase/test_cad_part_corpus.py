@@ -404,3 +404,23 @@ def test_the_bounds_apply_only_where_the_cap_is_within_rho_min_over_8():
     assert not cone_bounds(0.3, 0.5, 5, 2)["first_order"]
     assert cone_bounds(0.3, 0.5, 5, 2, tol=0.01)["first_order"]
     assert not cone_bounds(1, 4, 2, 2, tol=0.5)["first_order"]
+
+
+def test_the_derived_rim_term_applies_to_the_open_neck_cases_only():
+    """The user's approval of 2026-12-11: the rim term of tolerances.chord_cone joins the area bound of
+    T3, T4 and T5's cone faces only. Each entry is that face's frustum (r_small, r_large, height) as the
+    oracle builds it, and its written chord factor is the derivation's interior term A / rho_min."""
+    carrying = {name for name, m in CORPUS["measures"].items() if "chord_cone_rims" in m}
+    assert carrying == {"b8_hourglass_steep", "b8_hourglass_neck4", "b8_hourglass_narrow"}
+    used = {c["id"] for c in CORPUS["cases"] for s in c["steps"]
+            if s["op"] == "mesh" and s["expect"].get("geometry") in carrying}
+    assert used == {"T3", "T4", "T5"}
+    for name in carrying:
+        p, m = CORPUS["geometries"][name]["params"], CORPUS["measures"][name]
+        pre = p["prefix"]
+        assert m["chord_cone_rims"] == {f"{pre}/side/lower": [p["r_neck"], p["r_bottom"], p["h_lower"]],
+                                        f"{pre}/side/upper": [p["r_neck"], p["r_top"], p["h_upper"]]}
+        for face, (r_small, r_large, height) in m["chord_cone_rims"].items():
+            b = cone_bounds(r_small, r_large, height, 1)
+            assert expr(m["chord_area_per_sag_mm"][face]) == pytest.approx(b["interior"], rel=1e-12), face
+            assert expr(m["faces"][face]) == pytest.approx(b["area"], rel=1e-12), face

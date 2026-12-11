@@ -53,7 +53,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "_support"))
-from cad_part_oracle import expr  # noqa: E402
+from cad_part_oracle import cone_bounds, expr  # noqa: E402
 import test_cad_analysis_runner as S4  # noqa: E402
 import test_reference_cad_part as REF  # noqa: E402
 
@@ -424,6 +424,8 @@ def check_mesh(run, step):
         sag = {c["tag"]: c["deviation_mm"] for c in curved}
         surface = {f["reference"]: f["surface"] for f in faces[body] if f.get("reference")}
         factors = {k: expr(v) for k, v in m.get("chord_area_per_sag_mm", {}).items()}
+        # T3, T4 and T5 only (the user's approval of 2026-12-11): a cone face's bound adds the derived rim term
+        rims = {k: cone_bounds(*v, h, tol=tol)["boundary_mm2"] for k, v in m.get("chord_cone_rims", {}).items()}
         listed = {**{k: expr(v) for k, v in m["faces"].items()},
                   **{k: sum(expr(a) for a in v) for k, v in m.get("groups", {}).items()}}
         if "unreferenced_area_mm2" in m:
@@ -438,7 +440,7 @@ def check_mesh(run, step):
         for label, exact in listed.items():
             if label in factors:
                 s_f = sag[label] if surface[label] != "plane" else largest[body]
-                bound = 1e-6 * exact + s_f * factors[label]
+                bound = 1e-6 * exact + s_f * factors[label] + rims.get(label, 0.0)
             else:
                 bound = TOL["planar_area_rel"] * exact
             assert abs(area[label] - exact) <= bound, (label, area[label], exact, bound)
