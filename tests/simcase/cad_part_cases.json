@@ -22,7 +22,7 @@
   "14": "Sweeps: a profile moved along a tangent chain of lines and arcs, or along a helix, has the closed-form volume, faces and box, its wall one face group per profile curve in path order, and paths, profiles and helices that cannot be swept are refused by name.",
   "15": "Lofts: sections skinned in order give the closed-form volume and faces where the result does not depend on the pairing or the skin's degree, the walls named by the first section's curves, and sections that cannot be lofted are refused by name."
  },
- "units": "Lengths in millimetres; measures written as expressions with pi and sqrt (cad_part_oracle.expr); heat parameters in SI units.",
+ "units": "Lengths in millimetres; measures written as expressions with pi, sqrt, tan and log (natural) (cad_part_oracle.expr); heat parameters in SI units.",
  "data": {
   "hand_made": {
    "generator": "studies/cad_part_step_fixtures.py",
@@ -14116,6 +14116,441 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "c9_loft_waist": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp2",
+     "origin": [
+      0,
+      0,
+      3
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "id": "wp4",
+     "origin": [
+      0,
+      0,
+      6
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch1",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch1",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch1-x",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch1-y",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch3",
+     "plane": "wp2",
+     "points": [
+      {
+       "id": "c-sketch3",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim3",
+       "center": "c-sketch3",
+       "r": 3
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch3-x",
+       "kind": "coordinate",
+       "point": "c-sketch3",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch3-y",
+       "kind": "coordinate",
+       "point": "c-sketch3",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim3-d",
+       "kind": "diameter",
+       "curve": "rim3",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "c-sketch5",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim5",
+       "center": "c-sketch5",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch5-x",
+       "kind": "coordinate",
+       "point": "c-sketch5",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch5-y",
+       "kind": "coordinate",
+       "point": "c-sketch5",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim5-d",
+       "kind": "diameter",
+       "curve": "rim5",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "loft",
+     "id": "loft6",
+     "body": "body7",
+     "operation": "new",
+     "sections": [
+      {
+       "sketch": "sketch1"
+      },
+      {
+       "sketch": "sketch3"
+      },
+      {
+       "sketch": "sketch5"
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_helix_sw17": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "axis": {
+       "plane": "XY",
+       "axis": "normal",
+       "flip": false
+      },
+      "pitch": 4,
+      "turns": 0.25,
+      "hand": "right"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_helix_sw18": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "axis": {
+       "plane": "XY",
+       "axis": "normal",
+       "flip": false
+      },
+      "pitch": 4,
+      "turns": 0.25,
+      "hand": "left"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_helix_sw19": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "axis": {
+       "plane": "XY",
+       "axis": "normal",
+       "flip": true
+      },
+      "pitch": 4,
+      "turns": 0.25,
+      "hand": "left"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -14985,6 +15420,83 @@
      20.0,
      15.0,
      10.606601717798213
+    ]
+   }
+  },
+  "c9_loft_waist": {
+   "fixture": "c9_loft_waist",
+   "shape": "loft_skin_circles",
+   "params": {
+    "radii": [
+     5,
+     3,
+     5
+    ],
+    "heights": [
+     0,
+     3,
+     6
+    ],
+    "prefix": "body7/loft6/sketch1",
+    "curve": "rim",
+    "bbox": [
+     -5,
+     -5,
+     0,
+     5,
+     5,
+     6
+    ]
+   }
+  },
+  "c9_helix_sw17": {
+   "fixture": "c9_helix_sw17",
+   "shape": "sweep_helix",
+   "params": {
+    "area": 3.141592653589793,
+    "centroid_radius": 5,
+    "turns": 0.25,
+    "bbox": [
+     0,
+     0,
+     -1,
+     6,
+     6,
+     2
+    ]
+   }
+  },
+  "c9_helix_sw18": {
+   "fixture": "c9_helix_sw18",
+   "shape": "sweep_helix",
+   "params": {
+    "area": 3.141592653589793,
+    "centroid_radius": 5,
+    "turns": 0.25,
+    "bbox": [
+     0,
+     -6,
+     -1,
+     6,
+     0,
+     2
+    ]
+   }
+  },
+  "c9_helix_sw19": {
+   "fixture": "c9_helix_sw19",
+   "shape": "sweep_helix",
+   "params": {
+    "area": 3.141592653589793,
+    "centroid_radius": 5,
+    "turns": 0.25,
+    "bbox": [
+     0,
+     0,
+     -2,
+     6,
+     6,
+     1
     ]
    }
   }
@@ -16054,6 +16566,55 @@
     20,
     15,
     "15*sqrt(2)/2"
+   ]
+  },
+  "c9_loft_waist": {
+   "volume_mm3": "414*pi/5",
+   "faces": {
+    "body7/loft6/sketch1/start": "25*pi",
+    "body7/loft6/sketch1/end": "25*pi",
+    "body7/loft6/sketch1/side/rim": "pi*(2740 + 783*log(3))/64"
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    6
+   ]
+  },
+  "c9_helix_sw17": {
+   "volume_mm3": "5*pi**2/2",
+   "bbox_mm": [
+    0,
+    0,
+    -1,
+    6,
+    6,
+    2
+   ]
+  },
+  "c9_helix_sw18": {
+   "volume_mm3": "5*pi**2/2",
+   "bbox_mm": [
+    0,
+    -6,
+    -1,
+    6,
+    0,
+    2
+   ]
+  },
+  "c9_helix_sw19": {
+   "volume_mm3": "5*pi**2/2",
+   "bbox_mm": [
+    0,
+    0,
+    -2,
+    6,
+    6,
+    1
    ]
   }
  },
@@ -21246,6 +21807,26 @@
    ]
   },
   {
+   "id": "LF5",
+   "criteria": [
+    15
+   ],
+   "status": "registered",
+   "title": "Three sections off one cone skin to a waisted solid of revolution",
+   "start": "c9_loft_waist",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_loft_waist"
+    }
+   ],
+   "expect_text": "Circles r = 5, 3 and 5 at z = 0, 3 and 6 on the z axis, lofted with three sections: the kernel interpolates (degree 2), and with the sections equally far apart and the ends alike the middle one sits at parameter 1/2 whatever rule spaces them. The circles' nets are similar about the axis, so every section is a circle: r(t) = 5 - 8t + 8t^2 at z = 6t, r(z) = 5 - 4z/3 + 2z^2/9. V = pi int r^2 dz = 414 pi/5 mm3; the wall 2 pi int r sqrt(1 + r'^2) dz = pi (2740 + 783 ln 3)/64 (asinh(4/3) = ln 3), one group side/rim if split at the middle section; the caps 25 pi; the box [-5, -5, 0, 5, 5, 6].",
+   "needs": [
+    "loft",
+    "curved"
+   ]
+  },
+  {
    "id": "LF6",
    "criteria": [
     15
@@ -21480,6 +22061,69 @@
    "needs": [
     "sweep",
     "refusal"
+   ]
+  },
+  {
+   "id": "SW17",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A right-handed quarter turn turns from +x toward +y",
+   "start": "c9_helix_sw17",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_helix_sw17",
+     "volume_only": true
+    }
+   ],
+   "expect_text": "SW4's profile (a circle r = 1 on ZX, its centre at x = 5) swept a quarter turn (pitch 4, turns 0.25) right-handed about +z: seen from +z it turns counterclockwise, from +x toward +y, while rising 1 mm; V = pi 2 pi 5 / 4 = 5 pi^2/2 mm3, and the box [0, 0, -1, 6, 6, 2] tells the hand (x and y stay non-negative over the quarter turn; z from -1 to 1 + 1).",
+   "needs": [
+    "sweep",
+    "curved"
+   ]
+  },
+  {
+   "id": "SW18",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A left-handed quarter turn turns from +x toward -y",
+   "start": "c9_helix_sw18",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_helix_sw18",
+     "volume_only": true
+    }
+   ],
+   "expect_text": "SW17 with hand left: it turns clockwise seen from +z, from +x toward -y, still rising along +z (the worker reverses the axis and the pitch's sign for the kernel); V = 5 pi^2/2 mm3, the box [0, -6, -1, 6, 0, 2], SW17's mirrored in y.",
+   "needs": [
+    "sweep",
+    "curved"
+   ]
+  },
+  {
+   "id": "SW19",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "Flipping the axis keeps the hand",
+   "start": "c9_helix_sw19",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_helix_sw19",
+     "volume_only": true
+    }
+   ],
+   "expect_text": "SW18 with the axis flipped (XY's normal, flip true: rise along -z), still left-handed: a left-handed screw descending turns counterclockwise seen from +z, from +x toward +y, while falling 1 mm; V = 5 pi^2/2 mm3, the box [0, 0, -2, 6, 6, 1]. The hand is the sense of turn about the direction of rise, so flipping the axis alone does not mirror the solid.",
+   "needs": [
+    "sweep",
+    "curved"
    ]
   },
   {
