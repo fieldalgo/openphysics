@@ -77,7 +77,7 @@
  },
  "steps": {
   "check": "Replay the fixture; expect.geometry names a measures entry: each body's volume, each listed face's area (planar tolerances for planar faces and bodies; curved faces of built bodies: the stage 4 chord rule on the mesh, the kernel's face table within 1e-9 of the expression) and the box. volume_only: only volume and box (the face numbers of a file the case does not fix).",
-  "mesh": "As stage 4; volume_against_reference X<n>: |V_mesh - V_ref| <= 1e-5 V_ref + s A_ref with the stored OCCT volume and area and s the largest reported deviation_mm. area_unbounded lists curved faces whose area is not checked (free-form faces: no derived bound); volume_only checks the volume, the sampled faces and K2's floor, not face areas.",
+  "mesh": "As stage 4; volume_against_reference X<n>: |V_mesh - V_ref| <= 1e-5 V_ref + s A_ref with the stored OCCT volume and area and s the largest reported deviation_mm. area_unbounded lists curved faces whose area is not checked (free-form faces: no derived bound); volume_only checks the volume, the sampled faces and K2's floor, not face areas. plc_sampling names the sampling every face in plc_sampled reports in the PLC (\"lattice\" or \"projection\").",
   "heat, set_material, set_condition, converge, balance": "As stage 4 (tests/simcase/cad_analysis_cases.json, steps). faces_where selects faces of the current model by a predicate instead of references: surface kind, area_mm2 (an expression, relative 1e-6), or the planar face whose centroid is largest (side max) or smallest (side min) along an axis; it must select exactly one face, and the runner writes the selected references into the document as a user would.",
   "step_list": "Send the fixture's first file to --step-list; expect solids (count), closed, items, occurrence, volume_mm3 (expressions, planar tolerance), bbox_mm (planar tolerance), or a refusal (code, params); reference X<n>: the listed solid's measures against the stored OCCT values.",
   "import_listed": "Add one import command for the listed solid at index solid, with its item and occurrence, making body.",
@@ -22946,7 +22946,8 @@
       "sampled_deviation_max_mm": 0.1,
       "area_unbounded": [
        "body5/loft4/sketch1/side/rim"
-      ]
+      ],
+      "plc_sampling": "projection"
      }
     },
     {
@@ -22962,11 +22963,12 @@
       "sampled_deviation_max_mm": 0.01,
       "area_unbounded": [
        "body5/loft4/sketch1/side/rim"
-      ]
+      ],
+      "plc_sampling": "projection"
      }
     }
    ],
-   "expect_text": "LF2's loft (circles r 5 and 3, 6 mm apart; V = 98 pi mm3) meshed at h = 1 mm, with the default curve tolerance and with 0.01 mm. The wall is a free-form face (the kernel's ruled skin, not a cone), so it keeps version 6's sampling, points projected onto the exact surface (version 9 section 7), not the cone lattice: listed in the PLC's curved list with deviation_mm at most 0.1 mm, and 0.01 mm at that tolerance. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). The caps hold their chord bounds (circles 10 pi and 6 pi). No area bound on the free-form wall: the chord rule's basis is derived for singly curved faces and cones only, and a doubly curved free-form face has none yet; the wall is listed in area_unbounded.",
+   "expect_text": "LF2's loft (circles r 5 and 3, 6 mm apart; V = 98 pi mm3) meshed at h = 1 mm, with the default curve tolerance and with 0.01 mm. The wall is a free-form face (the kernel's ruled skin, not a cone), so it keeps version 6's sampling, points projected onto the exact surface (version 9 section 7), not the cone lattice: listed in the PLC's curved list with deviation_mm at most 0.1 mm, and 0.01 mm at that tolerance. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). The caps hold their chord bounds (circles 10 pi and 6 pi). No area bound on the free-form wall: the chord rule's basis is derived for singly curved faces and cones only, and a doubly curved free-form face has none yet; the wall is listed in area_unbounded. Each sampled wall's PLC entry reports sampling \"projection\" (the lattice is for cylinders and cones only; version 9 section 7).",
    "needs": [
     "loft",
     "curved",
@@ -22998,7 +23000,8 @@
       "sampled_deviation_max_mm": 0.1,
       "area_unbounded": [
        "body7/loft6/sketch1/side/rim"
-      ]
+      ],
+      "plc_sampling": "projection"
      }
     },
     {
@@ -23014,11 +23017,12 @@
       "sampled_deviation_max_mm": 0.01,
       "area_unbounded": [
        "body7/loft6/sketch1/side/rim"
-      ]
+      ],
+      "plc_sampling": "projection"
      }
     }
    ],
-   "expect_text": "LF5's waisted loft (circles r 5, 3, 5; V = 414 pi/5 mm3), a degree 2 skin, meshed at h = 1 mm with the default tolerance and with 0.01 mm: the wall (one group side/rim if split at the middle section) on version 6's projected sampling, in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). The caps hold their chord bounds (10 pi each). No area bound on the free-form wall: the chord rule's basis is derived for singly curved faces and cones only, and a doubly curved free-form face has none yet; the wall is listed in area_unbounded.",
+   "expect_text": "LF5's waisted loft (circles r 5, 3, 5; V = 414 pi/5 mm3), a degree 2 skin, meshed at h = 1 mm with the default tolerance and with 0.01 mm: the wall (one group side/rim if split at the middle section) on version 6's projected sampling, in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). The caps hold their chord bounds (10 pi each). No area bound on the free-form wall: the chord rule's basis is derived for singly curved faces and cones only, and a doubly curved free-form face has none yet; the wall is listed in area_unbounded. Each sampled wall's PLC entry reports sampling \"projection\" (the lattice is for cylinders and cones only; version 9 section 7).",
    "needs": [
     "loft",
     "curved",
@@ -23047,7 +23051,8 @@
        "body4/sweep3/sketch2/side/rim"
       ],
       "plc_one_facet": [],
-      "sampled_deviation_max_mm": 0.1
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "projection"
      }
     },
     {
@@ -23060,11 +23065,12 @@
        "body4/sweep3/sketch2/side/rim"
       ],
       "plc_one_facet": [],
-      "sampled_deviation_max_mm": 0.01
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "projection"
      }
     }
    ],
-   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance and with 0.01 mm: the band is a face on a torus the model made, on version 6's projected sampling with the default curve tolerance, as version 9 section 7 decides for tori (a lattice on tori is an open item for a later stage), in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). Its area within the existing chord rule, A / rho with rho = r = 2 the smallest radius of curvature (R - r = 8 on the inner side is larger): 10 pi^2; the caps 4 pi each. The path is asserted once the PLC reports each face's sampling.",
+   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance and with 0.01 mm: the band is a face on a torus the model made, on version 6's projected sampling with the default curve tolerance, as version 9 section 7 decides for tori (a lattice on tori is an open item for a later stage), in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). Its area within the existing chord rule, A / rho with rho = r = 2 the smallest radius of curvature (R - r = 8 on the inner side is larger): 10 pi^2; the caps 4 pi each. The path is asserted once the PLC reports each face's sampling. Each sampled wall's PLC entry reports sampling \"projection\" (the lattice is for cylinders and cones only; version 9 section 7).",
    "needs": [
     "sweep",
     "curved",
@@ -23095,11 +23101,12 @@
       ],
       "plc_one_facet": [],
       "sampled_deviation_max_mm": 0.1,
-      "volume_only": true
+      "volume_only": true,
+      "plc_sampling": "projection"
      }
     }
    ],
-   "expect_text": "SW4's helix sweep (a circle r = 1 at 5 mm from the axis, pitch 4, 2 turns; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance: the wall, split per turn into free-form and cylindrical faces by the kernel, on version 6's projected sampling (version 9 section 7), its group in the PLC's curved list with deviation_mm at most 0.1 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). The face areas are not checked (volume_only): the measures do not fix the kernel's split, and no area bound on the free-form wall: the chord rule's basis is derived for singly curved faces and cones only, and a doubly curved free-form face has none yet.",
+   "expect_text": "SW4's helix sweep (a circle r = 1 at 5 mm from the axis, pitch 4, 2 turns; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance: the wall, split per turn into free-form and cylindrical faces by the kernel, on version 6's projected sampling (version 9 section 7), its group in the PLC's curved list with deviation_mm at most 0.1 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). The face areas are not checked (volume_only): the measures do not fix the kernel's split, and no area bound on the free-form wall: the chord rule's basis is derived for singly curved faces and cones only, and a doubly curved free-form face has none yet. Each sampled wall's PLC entry reports sampling \"projection\" (the lattice is for cylinders and cones only; version 9 section 7).",
    "needs": [
     "sweep",
     "curved",

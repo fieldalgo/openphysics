@@ -465,6 +465,9 @@ def check_mesh(run, step):
         tags = {c["tag"]: c for c in curved}
         assert set(expect["plc_sampled"]) <= set(tags), sorted(tags)
         assert not set(expect["plc_one_facet"]) & set(tags), sorted(tags)
+        if "plc_sampling" in expect:  # stage 5c: how each sampled face was sampled, as the PLC reports it
+            assert all(tags[t].get("sampling") == expect["plc_sampling"] for t in expect["plc_sampled"]), (
+                expect["plc_sampling"], {t: tags[t].get("sampling") for t in expect["plc_sampled"]})
         worst = max(expect["plc_sampled"], key=lambda t: tags[t]["deviation_mm"])
         assert tags[worst]["deviation_mm"] <= expect["sampled_deviation_max_mm"], (
             "deviation_mm", worst, tags[worst]["deviation_mm"], expect["sampled_deviation_max_mm"])
