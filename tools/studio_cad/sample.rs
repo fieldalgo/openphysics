@@ -249,6 +249,9 @@ struct Sampler {
     /// The lattice step of the pieces a sampled polyline bounds (the size, shortened on a
     /// curved piece to meet the curve tolerance), at which it is sampled again.
     line_step: Vec<f64>,
+    /// A cone's seam: where it is sampled, as fractions from its first point to its last (the
+    /// cone's graded rows, lattice::seam_rows), instead of evenly at its step.
+    line_rows: Vec<Option<Vec<f64>>>,
     line_body: Vec<usize>,
     line_face: Vec<(usize, usize)>,
     /// Triangles of curved pieces, counter-clockwise seen from outside, and their piece.
@@ -670,6 +673,11 @@ impl Sampler {
                     return;
                 }
                 let mut at: Vec<f64> = others.iter().map(|&v| dot(self.p(v) - a, b - a) / (total * total)).filter(|&u| u > 0. && u < 1.).collect();
+                // A cone's seam with no other body's samples on it: at the cone's rows.
+                if let (true, Some(rows)) = (at.is_empty(), &self.line_rows[l]) {
+                    let out = rows.iter().map(|&u| a + (b - a) * u).collect();
+                    return self.relink(l, first, last, out);
+                }
                 at.push(0.);
                 at.push(1.);
                 at.sort_by(f64::total_cmp);
@@ -746,6 +754,12 @@ impl Sampler {
             }
             Curve::Other { .. } => return,
         };
+        self.relink(l, first, last, new_points)
+    }
+
+    /// Replaces polyline `l` (from `first` to `last`) with the points `new_points` between them.
+    fn relink(&mut self, l: usize, first: u32, last: u32, new_points: Vec<Vec3>) {
+        let line = self.lines[l].clone();
         let mut new_line = vec![first];
         new_line.extend(new_points.into_iter().map(|q| self.pool.at(q)));
         new_line.push(last);
@@ -840,6 +854,7 @@ pub fn build(
         curved_line: Vec::new(),
         line_sampled: Vec::new(),
         line_step: Vec::new(),
+        line_rows: Vec::new(),
         line_body: Vec::new(),
         line_face: Vec::new(),
         tris: Vec::new(),
@@ -955,6 +970,7 @@ pub fn build(
             s.curved_line.push(curved);
             s.line_sampled.push(false);
             s.line_step.push(f64::INFINITY);
+            s.line_rows.push(None);
             s.line_body.push(i);
             s.line_face.push(face);
             lines[e] = Some(l);
@@ -1125,6 +1141,13 @@ pub fn build(
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);
+                        // a cone's seam: sampled on the cone's graded rows
+                        if let (Surf::Cone { .. }, Curve::Line { .. }) = (surf, s.curves[l]) {
+                            let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
+                            if let Some(rows) = lattice::seam_rows(&rev, a, b, s.sizing.h, s.sizing.tolerance, size) {
+                                s.line_rows[l] = Some(rows);
+                            }
+                        }
                     }
                 }
             }
