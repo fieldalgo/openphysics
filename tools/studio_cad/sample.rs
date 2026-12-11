@@ -262,6 +262,95 @@ struct Sampler {
     /// Which polylines and triangles use each segment (vertex pair, lower first).
     segs: HashMap<(u32, u32), Vec<usize>>,
     sides: HashMap<(u32, u32), Vec<usize>>,
+    /// The exact charts of free-form faces (`Surf::Other`), by (body, cut face).
+    charts: HashMap<(usize, usize), Chart>,
+    /// The chart parameters of sample points on free-form faces, by (body, cut face, point); and
+    /// of points just found on a chart, by their coordinates, until they are welded into the pool.
+    uv: std::cell::RefCell<HashMap<(usize, usize, u32), [f64; 2]>>,
+    found: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), [f64; 2]>>,
+    /// The foot on a chart of each segment's midpoint, once found: (uv, point).
+    feet: std::cell::RefCell<HashMap<(usize, usize, u32, u32), Option<([f64; 2], Vec3)>>>,
+}
+
+/// The exact chart of a free-form face: the surface over its parameters (u, v), and its outer trim
+/// when that is the rectangle of its parameter span. A point of the face's sampling is found on it
+/// by Gauss–Newton steps from nearby parameters instead of the kernel's closest point, which
+/// searches the whole trimmed face (about a third of a millisecond each, nearly all the time of
+/// sampling such a face).
+struct Chart {
+    geom: kernel::FaceGeometry,
+    rect: Option<[[f64; 2]; 2]>,
+    /// How far a sample point may lie from the surface when its parameters are read (mm).
+    tol: f64,
+    /// The surface's size, for convergence (mm).
+    size: f64,
+    /// +1 when the chart's normal (∂S/∂u × ∂S/∂v) points out of the body, -1 when the reverse.
+    sign: f64,
+}
+
+impl Chart {
+    /// The chart of `face`, its sense read at its interior point `inner` against the kernel's
+    /// outward normal `outward` there.
+    fn new(cut: &kernel::Body, face: usize, size: f64, inner: Vec3, outward: Vec3) -> Option<Chart> {
+        let geom = kernel::face_geometry(cut, face).ok()?;
+        let span = kernel::face_parameter_span(cut, face).ok()?;
+        let rect = kernel::has_rectangular_trim(cut, face, span).ok()?.then_some(span);
+        let mut chart = Chart { geom, rect, tol: (size * 1e-6).clamp(1e-6, 1e-3), size: size.max(1.), sign: 1. };
+        let uv = chart.geom.parameters(inner, None, chart.tol).ok()?;
+        let n = chart.normal(uv)?;
+        chart.sign = if dot(n, outward) < 0. { -1. } else { 1. };
+        Some(chart)
+    }
+
+    /// The unit normal at `uv`, out of the body; `None` at a degenerate point.
+    fn normal(&self, uv: [f64; 2]) -> Option<Vec3> {
+        let (_, du, dv) = self.at(uv)?;
+        unit(cross(du, dv)).map(|n| n * self.sign)
+    }
+
+    fn at(&self, uv: [f64; 2]) -> Option<(Vec3, Vec3, Vec3)> {
+        let (p, du, dv) = self.geom.surface.derivs(uv[0], uv[1])?;
+        Some((Vec3::new(p.x, p.y, p.z), Vec3::new(du.x, du.y, du.z), Vec3::new(dv.x, dv.y, dv.z)))
+    }
+
+    /// The foot of `m` on the surface by Gauss–Newton steps from `start`: its parameters and point,
+    /// once a step moves it less than 1e-12 of the surface's size; `None` when the steps do not
+    /// settle (a degenerate point, or no foot near `start`).
+    fn foot(&self, m: Vec3, start: [f64; 2]) -> Option<([f64; 2], Vec3)> {
+        let mut uv = start;
+        for _ in 0..24 {
+            let (p, du, dv) = self.at(uv)?;
+            let r = m - p;
+            let (a, b, c) = (dot(du, du), dot(du, dv), dot(dv, dv));
+            let det = a * c - b * b;
+            if !(det > 1e-20 * a * c) {
+                return None;
+            }
+            let (g0, g1) = (dot(du, r), dot(dv, r));
+            let (d0, d1) = ((c * g0 - b * g1) / det, (a * g1 - b * g0) / det);
+            uv = [uv[0] + d0, uv[1] + d1];
+            if !(uv[0].is_finite() && uv[1].is_finite()) {
+                return None;
+            }
+            if len(du * d0 + dv * d1) <= 1e-12 * self.size {
+                let (p, ..) = self.at(uv)?;
+                return Some((uv, p));
+            }
+        }
+        None
+    }
+
+    /// Whether parameters `uv` (point `q`) lie on the trimmed face: inside the rectangle of a
+    /// rectangular trim, else where the kernel gives the face a normal at `q`.
+    fn inside(&self, cut: &kernel::Body, face: usize, uv: [f64; 2], q: Vec3) -> bool {
+        match self.rect {
+            Some(r) => (0..2).all(|d| {
+                let e = (r[d][1] - r[d][0]) * 1e-9;
+                (r[d][0] - e..=r[d][1] + e).contains(&uv[d])
+            }),
+            None => matches!(cut.face_normal_at(face, q), Ok(Some(_))),
+        }
+    }
 }
 
 fn key(a: u32, b: u32) -> (u32, u32) {
@@ -341,7 +430,74 @@ impl Sampler {
         }
         let t = *self.sides.get(&k)?.first()?;
         let surf = self.pieces[self.tri_piece[t]].surf?;
+        if let Some((_, q)) = self.chart_foot(surf, a, b) {
+            return Some(q);
+        }
         Some(surf.project(&self.cuts, m)?.0)
+    }
+
+    /// The parameters of point `v` on the chart of free-form face (`body`, `face`): kept from when
+    /// it was found on the chart, else read from the kernel once.
+    fn uv_of(&self, body: usize, face: usize, chart: &Chart, v: u32) -> Option<[f64; 2]> {
+        if let Some(&uv) = self.uv.borrow().get(&(body, face, v)) {
+            return Some(uv);
+        }
+        let p = self.p(v);
+        let bits = [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
+        let uv = match self.found.borrow().get(&(body, face, bits)) {
+            Some(&uv) => uv,
+            None => chart.geom.parameters(p, None, chart.tol).ok()?,
+        };
+        self.uv.borrow_mut().insert((body, face, v), uv);
+        Some(uv)
+    }
+
+    /// The foot of the midpoint of side `a`–`b` on the chart of a free-form face, from the mean
+    /// of its ends' parameters, else from either end's (across a periodic seam the mean lies a
+    /// half period away): the parameters and point, kept for the split. `None` when the surface
+    /// has no chart, the steps do not settle, or the foot is off the trimmed face; the kernel's
+    /// closest point is taken then.
+    fn chart_foot(&self, surf: Surf, a: u32, b: u32) -> Option<([f64; 2], Vec3)> {
+        let Surf::Other { body, face } = surf else { return None };
+        let chart = self.charts.get(&(body, face))?;
+        let (lo, hi) = key(a, b);
+        if let Some(&r) = self.feet.borrow().get(&(body, face, lo, hi)) {
+            return r;
+        }
+        let r = self.chart_near(body, face, chart, &[a, b]);
+        if let Some((uv, q)) = r {
+            self.found.borrow_mut().insert((body, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]), uv);
+        }
+        self.feet.borrow_mut().insert((body, face, lo, hi), r);
+        r
+    }
+
+    /// The foot on `chart` of the centroid of points `vs` (on face (`body`, `face`)), from the
+    /// mean of their parameters, else from each one's; within the largest distance between them
+    /// and on the trimmed face.
+    fn chart_near(&self, body: usize, face: usize, chart: &Chart, vs: &[u32]) -> Option<([f64; 2], Vec3)> {
+        let uvs = vs.iter().map(|&v| self.uv_of(body, face, chart, v)).collect::<Option<Vec<_>>>()?;
+        let ps: Vec<Vec3> = vs.iter().map(|&v| self.p(v)).collect();
+        let k = 1. / vs.len() as f64;
+        let m = ps.iter().fold(Vec3::new(0., 0., 0.), |acc, &q| acc + q) * k;
+        let mean = [uvs.iter().map(|q| q[0]).sum::<f64>() * k, uvs.iter().map(|q| q[1]).sum::<f64>() * k];
+        let reach = ps.iter().flat_map(|&x| ps.iter().map(move |&y| len(y - x))).fold(0., f64::max);
+        for start in std::iter::once(mean).chain(uvs.iter().copied()) {
+            let Some((uv, q)) = chart.foot(m, start) else { continue };
+            if len(q - m) <= reach && chart.inside(&self.cuts[body], face, uv, q) {
+                return Some((uv, q));
+            }
+        }
+        None
+    }
+
+    /// The foot of triangle `tri`'s centroid on the chart of its free-form face, and the outward
+    /// normal there; `None` when the face has no chart or no foot is found on it.
+    fn chart_centroid(&self, surf: Surf, tri: [u32; 3]) -> Option<(Vec3, Vec3)> {
+        let Surf::Other { body, face } = surf else { return None };
+        let chart = self.charts.get(&(body, face))?;
+        let (uv, q) = self.chart_near(body, face, chart, &tri)?;
+        Some((q, chart.normal(uv)?))
     }
 
     /// How far the chord `a`–`b` lies from the geometry it samples: its curve when it is a
@@ -356,7 +512,10 @@ impl Sampler {
         }
         for &t in self.sides.get(&k).into_iter().flatten() {
             if let Some(surf) = self.pieces[self.tri_piece[t]].surf {
-                d = d.max(surf.sagitta(&self.cuts, pa, pb)?);
+                d = d.max(match self.chart_foot(surf, a, b) {
+                    Some((_, q)) => len(q - mid(pa, pb)),
+                    None => surf.sagitta(&self.cuts, pa, pb)?,
+                });
             }
         }
         Some(d)
@@ -863,6 +1022,10 @@ pub fn build(
         pieces: Vec::new(),
         segs: HashMap::new(),
         sides: HashMap::new(),
+        charts: HashMap::new(),
+        uv: Default::default(),
+        found: Default::default(),
+        feet: Default::default(),
     };
     // The first samples: the kernel's tessellation, no coarser than a quarter of the size or the
     // curve tolerance, and refined below.
@@ -930,6 +1093,11 @@ pub fn build(
                 Some(j) => (tag(ids[i], ids[j]), true),
                 None => (name(i, original), true),
             };
+            if let Some(Surf::Other { .. }) = surf {
+                if let Some(chart) = Chart::new(&cut, f, size, p, outward) {
+                    s.charts.insert((i, f), chart);
+                }
+            }
             pieces.push(s.pieces.len());
             let level = if surf.is_none() { level(&cut, f) } else { None };
             s.pieces.push(Piece { tag, face: (i, original), surf, sense, kept, level, lattice: None });
@@ -1327,7 +1495,7 @@ pub fn build(
         let (a, b, c) = (s.p(tri[0]), s.p(tri[1]), s.p(tri[2]));
         let n = cross(b - a, c - a);
         let centroid = (a + b + c) / 3.;
-        let Some((_, normal)) = piece.surf.and_then(|sf| sf.project(&s.cuts, centroid)) else {
+        let Some((_, normal)) = piece.surf.and_then(|sf| s.chart_centroid(sf, *tri).or_else(|| sf.project(&s.cuts, centroid))) else {
             return Ok(Err(Unsampled(piece.face.0, piece.face.1)));
         };
         if dot(n, normal * piece.sense) <= 0. {
@@ -1413,7 +1581,7 @@ pub fn build(
         let surf = piece.surf.expect("curved piece");
         let (a, b, c) = (s.p(tri[0]), s.p(tri[1]), s.p(tri[2]));
         let centroid = (a + b + c) / 3.;
-        let mut d = match surf.project(&s.cuts, centroid) {
+        let mut d = match s.chart_centroid(surf, *tri).or_else(|| surf.project(&s.cuts, centroid)) {
             Some((q, _)) => len(q - centroid),
             None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
         };
@@ -1424,8 +1592,9 @@ pub fn build(
                 d = d.max(dot(x - point, normal).abs());
             }
         }
-        for (x, y) in [(a, b), (b, c), (c, a)] {
-            match surf.sagitta(&s.cuts, x, y) {
+        for (k, (x, y)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
+            let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
+            match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
                 Some(e) => d = d.max(e),
                 None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
             }
