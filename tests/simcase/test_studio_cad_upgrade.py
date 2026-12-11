@@ -1,12 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""One upgrade to the current CAD document version (8) in Studio, the worker and the oracles
+"""One upgrade to the current CAD document version (9) in Studio, the worker and the oracles
 (section 11 of cad_document_v6.md and cad_document_v7.md and their section 13, section 9 of
-cad_document_v8.md).
+cad_document_v8.md and cad_document_v9.md).
 
 Studio's reader (drivers/cad_document_driver.cjs over the imported package's static files), the
 worker's ``--upgrade`` (cad_replay.upgrade, which the heat route embeds in a record) and, for
-version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4, upgrade_v5, upgrade_v6 and upgrade_v7) give
+version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 to upgrade_v8) give
 the same document: the same keys in the same order and the same values. A document error is refused
 by Studio and the worker with the same code and pointer.
 """
@@ -20,7 +20,7 @@ import pytest
 
 import simcase
 from simcase.studio import cad_replay
-from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7
+from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8
 
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_document_driver.cjs"
@@ -77,17 +77,17 @@ def test_studio_the_worker_and_the_oracle_upgrade_alike(tools, name):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine), name
-    assert mine["version"] == 8 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
+    assert mine["version"] == 9 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
     if doc["version"] in (4, 5):
-        oracle = upgrade_v7(upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc)))
+        oracle = upgrade_v8(upgrade_v7(upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc))))
         assert ordered(oracle) == ordered(mine), name
-    # a version 8 document upgrades to itself
+    # a version 9 document upgrades to itself
     assert ordered(cad_replay.upgrade(mine)["document"]) == ordered(mine)
 
 
 def test_a_document_error_is_refused_alike(tools):
     v5 = STAGE3["fixtures"]["v5_plate_caps"]
-    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, files=[]), dict(v5, version=8), dict(v5, version=9),
+    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, files=[]), dict(v5, version=8), dict(v5, version=9), dict(v5, version=10),
            dict(v5, conditions=[dict(v5["conditions"][0], kelvin=2001)])]
     for doc in bad:
         mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
@@ -147,8 +147,8 @@ def test_a_version_7_document_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    # version 8 section 9: only the version changes
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v7(doc))
+    # sections 9 of versions 8 and 9: only the version changes
+    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v8(upgrade_v7(doc)))
     edited = json.loads(json.dumps(doc))
     edited["files"][0]["text"] = text.replace("187", "186")
     mine, worker = studio("read", edited)["error"], cad_replay.upgrade(edited)
@@ -156,10 +156,10 @@ def test_a_version_7_document_reads_alike(tools):
         ("CAD_IMPORT", "/files/0", {"reason": "hash", "field": "sha256"})
 
 
-def contract_example():
-    """The example of cad_document_v8.md section 1, as the page writes it."""
+def contract_example(version=8):
+    """The example of cad_document_v<version>.md section 1, as the page writes it."""
     import re
-    page = (HERE.parents[1] / "docs/packages/simcase/cad_document_v8.md").read_text(encoding="utf-8")
+    page = (HERE.parents[1] / f"docs/packages/simcase/cad_document_v{version}.md").read_text(encoding="utf-8")
     return json.loads(re.search(r"```json\n(.*?)\n```", page, re.S).group(1))
 
 
@@ -171,10 +171,10 @@ def test_a_version_8_document_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v8(doc))
     as_v7 = dict(doc, version=7, commands=[c for c in doc["commands"] if c["op"] not in ("pattern", "draft", "shell")],
                  conditions=[c for c in doc["conditions"] if not any("pattern" in f for f in c["faces"])])
-    assert ordered(cad_replay.upgrade(as_v7)["document"]) == ordered(upgrade_v7(as_v7))
+    assert ordered(cad_replay.upgrade(as_v7)["document"]) == ordered(upgrade_v8(upgrade_v7(as_v7)))
     many = json.loads(json.dumps(doc))
     pattern = next(c for c in many["commands"] if c["op"] == "pattern")
     pattern.update(features=["extrude10"] * 1, count=64)
@@ -183,3 +183,29 @@ def test_a_version_8_document_reads_alike(tools):
     mine, worker = studio("read", many)["error"], cad_replay.upgrade(many)
     assert (worker["code"], worker["path"], worker["params"]) == (mine["code"], mine["path"], mine["params"]) == \
         ("CAD_PATTERN", "/commands/8", {"reason": "limit", "applications": 315, "limit": 256})
+
+
+def test_a_version_9_document_reads_alike(tools):
+    # cad_document_v9.md sections 1, 3 and 4: sweeps along a path sketch and a helix and lofts through
+    # two and three sections, read by Studio and written back by the worker key for key (paths and
+    # sections in their own key order); a path that branches and a section of two loops are refused
+    # alike, with the same params
+    doc = contract_example(9)
+    mine = studio("read", doc)
+    worker = cad_replay.upgrade(doc)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+    as_v8 = dict(doc, version=8, commands=[c for c in doc["commands"] if c["op"] not in ("sweep", "loft")],
+                 bodies=[], materials=[], conditions=[])
+    assert ordered(cad_replay.upgrade(as_v8)["document"]) == ordered(upgrade_v8(as_v8))
+    branched = json.loads(json.dumps(doc))
+    path = branched["commands"][0]
+    path["points"].append({"id": "x", "xy": [20, -10]})
+    path["lines"].append({"id": "spur", "start": "b", "end": "x"})
+    two = json.loads(json.dumps(doc))
+    two["commands"][8]["circles"].append({"id": "extra", "center": "v1", "r": 1})
+    for bad, expect in ((branched, ("CAD_SWEEP", "/commands/2/path", {"reason": "path", "cause": "branch", "point": "b"})),
+                        (two, ("CAD_LOFT", "/commands/11/sections/0",
+                               {"reason": "section", "sketch": "sketch16", "cause": "several"}))):
+        mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
+        assert (worker["code"], worker["path"], worker["params"]) == (mine["code"], mine["path"], mine["params"]) == expect
