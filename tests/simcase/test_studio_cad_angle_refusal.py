@@ -1,0 +1,80 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A cone face on the lattice with a triangle flatter than 15 degrees is refused (cad_document_v9.md
+sections 6 and 7).
+
+The worker writes each curved tag's smallest triangle angle (min_angle_deg), how it was sampled
+(sampling: "lattice" or "projection") and its surface's kind (surface) in the PLC's curved list. The
+part corpus's cone bounds assume no flatter triangle at a cone face's rims than inside it, so cad_mesh
+refuses a cone face sampled on the lattice whose smallest angle is below 15 degrees, with
+CAD_MESH_QUALITY {"reason": "angle", "face", "min_angle_deg"}, before meshing.
+
+Other curved faces only record their angle. Across the corpus, faces sampled by projection (a shell's
+sides, a fillet, a torus groove, a helix) and the tilted planes of a drafted box on the planar lattice
+go down to 9.9 degrees and mesh, so refusing them would refuse models that mesh today.
+
+The first tests need no worker. The last needs OPENPHYSICS_CAD_WORKER; without it, it is skipped,
+not passed.
+"""
+import copy
+import os
+import shutil
+
+import pytest
+
+from simcase.studio import cad_mesh
+
+
+class Entries:
+    def __init__(self, entries):
+        self.curved_entries = entries
+
+
+def entry(tag, angle, sampling="lattice", surface="cone"):
+    return {"tag": tag, "triangles": 10, "deviation_mm": 0.01, "min_angle_deg": angle, "sampling": sampling,
+            "surface": surface}
+
+
+def test_a_flat_cone_lattice_face_is_found():
+    plc = Entries([entry("A/revolve2/sketch1/side/l1", 20.0), entry("A/revolve2/sketch1/side/l2", 12.5)])
+    assert cad_mesh._cone_angle(plc) == ("A/revolve2/sketch1/side/l2", 12.5)
+
+
+@pytest.mark.parametrize("sampling,surface", [("projection", "cone"), ("lattice", "plane"), ("lattice", "cylinder"),
+                                              ("projection", "torus"), ("projection", "other")])
+def test_other_faces_only_record_their_angle(sampling, surface):
+    assert cad_mesh._cone_angle(Entries([entry("A/x/y", 9.9, sampling, surface)])) is None
+
+
+def test_fifteen_degrees_is_not_refused():
+    assert cad_mesh._cone_angle(Entries([entry("A/x/y", cad_mesh.CONE_MIN_ANGLE_DEG)])) is None
+
+
+def test_a_plc_without_the_new_keys_is_not_refused():
+    """A version 2 PLC from an older worker has no sampling or surface keys."""
+    assert cad_mesh._cone_angle(Entries([{"tag": "A/x/y", "triangles": 3, "deviation_mm": 0.01}])) is None
+
+
+@pytest.fixture
+def native():
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+def test_the_mesh_route_refuses_it_before_meshing(native):
+    """A frustum's cone face, with its recorded smallest angle lowered to 10 degrees: refused with the
+    face and its angle; with the angle as the worker gave it, the same PLC meshes."""
+    from test_studio_cad_cone_lattice import OTHERS, revolved
+    doc = revolved(OTHERS["frustum 5-0.5"])
+    prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), 2.0, None)
+    assert refusal is None, refusal
+    cones = [c for c in prepared["solid"]["plc"]["curved"] if c["surface"] == "cone"]
+    assert cones and all(c["sampling"] == "lattice" and c["min_angle_deg"] >= 15 for c in cones), cones
+    flat = copy.deepcopy(prepared["solid"])
+    tag = cones[0]["tag"]
+    next(c for c in flat["plc"]["curved"] if c["tag"] == tag)["min_angle_deg"] = 10.0
+    with pytest.raises(cad_mesh.Quality) as caught:
+        cad_mesh.build(flat, doc, prepared["settings"])
+    assert caught.value.params["reason"] == "angle"
+    assert caught.value.params["face"] == tag and caught.value.params["min_angle_deg"] == 10.0
