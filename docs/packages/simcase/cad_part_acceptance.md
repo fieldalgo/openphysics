@@ -22,7 +22,7 @@ aligned with it the same day in a commit of its own, which also added the cases 
 added. Expected values are not weakened later.
 
 The corpus is [`tests/simcase/cad_part_cases.json`](../../../tests/simcase/cad_part_cases.json). It
-has 104 cases, each **registered** until it is wired to a runner and then **wired** (98 so far; of stage 5a's 64, U7 and W3 are still registered, and of the 40 stage 5b cases, 36 are wired and 4 registered (K3, T3, T4, T5))). The runner is
+has 121 cases, each **registered** until it is wired to a runner and then **wired** (98 so far; of stage 5a's 64, U7 and W3 are still registered, and of the 40 stage 5b cases, 36 are wired and 4 registered (K3, T3, T4, T5); the 17 stage 5c cases are registered). The runner is
 [`test_cad_part_runner.py`](../../../tests/simcase/test_cad_part_runner.py) (pytest, one `test_case[<ID>]` per
 case), written by the acceptance track apart from the tracks that implement stage 5a: it drives Studio's
 routes, its document code in Node and the worker, and reads expected values only from the corpus, its
@@ -266,3 +266,37 @@ rho_min = r_small / cos(alpha) the smallest radius of curvature:
 
 These bounds replace the cone cases' deviation cap and chord factor only in a later commit of its own.
 Where a derived bound is looser than a registered number, it is not applied before the user approves.
+
+## Stage 5c: sweeps and lofts
+
+Registered before contract version 9 (`cad_document_v9.md`, draft) is implemented, on the terms of the
+cases above. Sweep cases use paths and profiles whose closed forms do not depend on the kernel's frame
+(Pappus for runs, arcs and screw motions); loft cases use sections whose skin does not depend on the
+pairing of their curves or on the skin's degree (similar sections about one axis, sections on one cone).
+Boxes are worked out by hand from the paths and given to the oracle. The fixtures are version 9
+documents.
+
+**Criteria.**
+
+14. Sweeps: a profile moved along a tangent chain of lines and arcs, or along a helix, has the closed-form volume, faces and box, its wall one face group per profile curve in path order, and paths, profiles and helices that cannot be swept are refused by name.
+15. Lofts: sections skinned in order give the closed-form volume and faces where the result does not depend on the pairing or the skin's degree, the walls named by the first section's curves, and sections that cannot be lofted are refused by name.
+
+| ID | Status | Title | Expected |
+|---|---|---|---|
+| SW1 | registered | A circle swept along a straight path is a cylinder | A circle r = 2 on XY swept along a 20 mm path along +z (a line on ZX from the origin): V = pi r^2 L = 80 pi mm3; the wall body4/sweep3/sketch2/side/rim 2 pi r L = 80 pi, the caps start and end 4 pi; the box [-2, -2, 0, 2, 2, 20]. |
+| SW2 | registered | A circle swept along a quarter arc is a torus band | The circle r = 2 swept along a quarter arc of radius R = 10 (centre at x = 10 on the ZX plane, from the origin, leaving along +z and arriving along +x): V = pi r^2 R theta = 20 pi^2 mm3 (Pappus), the torus band 2 pi r R theta = 20 pi^2, the caps 4 pi; the box [-2, -2, 0, 10, 2, 12] (the end cap lies in the plane x = 10). |
+| SW3 | registered | A line, an arc and a line make one wall group in path order | The circle r = 2 swept along 10 mm along +z, a quarter arc R = 10 and 10 mm along +x, tangent where they meet: V = pi r^2 (10 + 5 pi + 10) = 4 pi (20 + 5 pi) mm3; the wall is one face group body4/sweep3/sketch2/side/rim (version 7 section 5) of a cylinder 40 pi, a torus band 20 pi^2 and a cylinder 40 pi; the caps 4 pi; the box [-2, -2, 0, 20, 2, 22]. |
+| SW4 | registered | A circle swept along a helix has the volume of its turns | A circle r = 1 on ZX (a plane containing the z axis), its centre 5 mm from the axis, swept along a right-handed helix about z of pitch 4 mm and 2 turns (turns 2 mm apart do not overlap: the profile's extent along the axis is 2): V = A 2 pi Rc n = pi 2 pi 5 2 = 20 pi^2 mm3 (Pappus for a screw motion of a meridian region); the box [-6, -6, -1, 6, 6, 9]. |
+| SW5 | registered | A path with a corner is refused at the corner | A path of two lines meeting at 90 degrees at point b: CAD_SWEEP corner at /commands/<i>/path with params point b and angle 90; the document unchanged. |
+| SW6 | registered | A circle is not a path | A path sketch holding only a circle: CAD_SWEEP path with params cause circle and curve loop, checked from the IDs before any geometry; the document unchanged. |
+| SW7 | registered | A profile off the path's start is refused | The path starts at z = 3 and the profile lies on z = 0: neither end of the path is in the profile's plane, CAD_SWEEP start with cause off_plane at /commands/<i>/sketch; the document unchanged. |
+| SW8 | registered | A profile not across the path is refused with its angle | The profile on YZ (normal +x) and the path along +z from the origin: the profile's plane holds the start but is not perpendicular to the path, CAD_SWEEP start with cause not_perpendicular and angle 90; the document unchanged. |
+| SW9 | registered | A helix needs its profile in a plane holding the axis | The profile on XY (normal to the z axis) swept along a helix about z: the profile's plane does not contain the axis, CAD_SWEEP helix with cause plane; the document unchanged. |
+| SW10 | registered | Helix turns that overlap are refused with the pitch and extent | SW4's profile with pitch 1 mm, smaller than the profile's 2 mm extent along the axis: the turns overlap, CAD_SWEEP helix with cause overlap, pitch 1 and extent 2; the document unchanged. |
+| SW11 | registered | More than 100 helix turns are out of range | SW4 with 101 turns (the range is 0.1 to 100): CAD_RANGE and the document unchanged. |
+| SW12 | registered | A bend tighter than the profile is refused before the kernel | A circle r = 12 swept along SW2's arc of radius 10: the profile reaches 12 mm toward the bend's centre, beyond its 10 mm radius, so the solid would meet itself; the worker finds it from the path, CAD_SWEEP self_intersection with params curve bend, radius 10 and extent 12; the document unchanged. |
+| LF1 | registered | A ruled loft between similar squares is a frustum of a pyramid | Squares of sides 10 (on XY) and 5 (on a workplane at z = 10), centred on the z axis, each written from its lower left corner counterclockwise, lofted with two sections (a ruled wall): every section between is a similar square, so V = h/3 (A1 + A2 + sqrt(A1 A2)) = 10/3 (100 + 25 + 50) = 1750/3 mm3 for any pairing that matches the corners; the four walls are trapezoids (10 + 5)/2 x sqrt(100 + 6.25) = (75/4) sqrt(17), named by the first section's lines (body5/loft4/sketch1/side/s1-<line>); the caps 100 and 25. |
+| LF2 | registered | A ruled loft between circles is a cone frustum | Circles r = 5 (on XY) and r = 3 (at z = 6) on the z axis lofted with two sections: a cone frustum whatever the pairing (the sections are similar about the axis), V = pi h/3 (25 + 15 + 9) = 98 pi mm3; the wall pi (5 + 3) sqrt(36 + 4) = 16 sqrt(10) pi named by the first section's circle (side/rim, one group if the kernel splits it); the caps 25 pi and 9 pi. |
+| LF4 | registered | Three sections on one cone skin to that cone | Circles r = 5, 4 and 3 at z = 0, 3 and 6 on the z axis, lofted with three sections (the kernel's degree 2 skin): the sections' corresponding points lie on straight lines, so a skin through them, of any degree and parameterisation, lies on the frustum of LF2: V = 98 pi mm3, the wall 16 sqrt(10) pi (one group side/rim if split at the middle section), the caps 25 pi and 9 pi. |
+| LF6 | registered | A section with a hole is refused | A loft from a circle to an annulus (r 3 with a hole r 1): a section has one region and no hole, CAD_LOFT section at /commands/<i>/sections/1 with params sketch sketch3 and cause hole; the document unchanged. |
+| LF7 | registered | A loft needs two sections | A loft with one section (2 to 16 are needed): CAD_SCHEMA and the document unchanged. |

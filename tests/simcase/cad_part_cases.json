@@ -18,7 +18,9 @@
   "10": "Patterns: copies of joined, cut and hole features have the closed-form volume, each copy's faces their own references, merged faces none, and the limits and disconnected copies refused by name.",
   "11": "Drafts: drafted faces tilt about their line with the neutral plane so the body narrows along the pull, with closed-form volume and faces, and refusals by name.",
   "12": "Shelled, patterned and drafted bodies mesh (cone faces on the lattice) and solve steady heat against closed forms or independent stored values, with heat balance.",
-  "13": "Cost: thin shells and many-copy patterns mesh within 1.5 times an independent count, under K2's floor."
+  "13": "Cost: thin shells and many-copy patterns mesh within 1.5 times an independent count, under K2's floor.",
+  "14": "Sweeps: a profile moved along a tangent chain of lines and arcs, or along a helix, has the closed-form volume, faces and box, its wall one face group per profile curve in path order, and paths, profiles and helices that cannot be swept are refused by name.",
+  "15": "Lofts: sections skinned in order give the closed-form volume and faces where the result does not depend on the pairing or the skin's degree, the walls named by the first section's curves, and sections that cannot be lofted are refused by name."
  },
  "units": "Lengths in millimetres; measures written as expressions with pi and sqrt (cad_part_oracle.expr); heat parameters in SI units.",
  "data": {
@@ -10645,6 +10647,2202 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "c9_sweep_line": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "run",
+       "start": "a",
+       "end": "b"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "sketch": "sketch1"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sweep_arc": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "o",
+       "xy": [
+        0,
+        10
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        10
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [
+      {
+       "id": "bend",
+       "center": "o",
+       "start": "a",
+       "end": "b"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "o-x",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "o-y",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "sketch": "sketch1"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sweep_bend": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        0
+       ]
+      },
+      {
+       "id": "o",
+       "xy": [
+        10,
+        10
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        20,
+        20
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "in",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "out",
+       "start": "c",
+       "end": "d"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "bend",
+       "center": "o",
+       "start": "b",
+       "end": "c"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "o-x",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "o-y",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "c-x",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "c-y",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "d-x",
+       "kind": "coordinate",
+       "point": "d",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "d-y",
+       "kind": "coordinate",
+       "point": "d",
+       "axis": "y",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "sketch": "sketch1"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sweep_helix": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "axis": {
+       "plane": "XY",
+       "axis": "normal",
+       "flip": false
+      },
+      "pitch": 4,
+      "turns": 2,
+      "hand": "right"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw5": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        10,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "in",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "up",
+       "start": "b",
+       "end": "c"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "c-x",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "c-y",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw6": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "o",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "loop",
+       "center": "o",
+       "r": 10
+      }
+     ],
+     "constraints": [
+      {
+       "id": "o-x",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "o-y",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "loop-d",
+       "kind": "diameter",
+       "curve": "loop",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw7": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        3,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "run",
+       "start": "a",
+       "end": "b"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 3
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw8": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "run",
+       "start": "a",
+       "end": "b"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "YZ",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 2
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 4
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw9": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        5,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw10": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw11": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sw12": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "o",
+       "xy": [
+        0,
+        10
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        10
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [
+      {
+       "id": "bend",
+       "center": "o",
+       "start": "a",
+       "end": "b"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "o-x",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "o-y",
+       "kind": "coordinate",
+       "point": "o",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 12
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 24
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_loft_squares": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 6,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp2",
+     "origin": [
+      0,
+      0,
+      10
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "s1-a",
+       "xy": [
+        -5,
+        -5
+       ]
+      },
+      {
+       "id": "s1-b",
+       "xy": [
+        5,
+        -5
+       ]
+      },
+      {
+       "id": "s1-c",
+       "xy": [
+        5,
+        5
+       ]
+      },
+      {
+       "id": "s1-d",
+       "xy": [
+        -5,
+        5
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "s1-bottom",
+       "start": "s1-a",
+       "end": "s1-b"
+      },
+      {
+       "id": "s1-right",
+       "start": "s1-b",
+       "end": "s1-c"
+      },
+      {
+       "id": "s1-top",
+       "start": "s1-c",
+       "end": "s1-d"
+      },
+      {
+       "id": "s1-left",
+       "start": "s1-d",
+       "end": "s1-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "s1-a-x",
+       "kind": "coordinate",
+       "point": "s1-a",
+       "axis": "x",
+       "value": -5
+      },
+      {
+       "id": "s1-a-y",
+       "kind": "coordinate",
+       "point": "s1-a",
+       "axis": "y",
+       "value": -5
+      },
+      {
+       "id": "s1-b-x",
+       "kind": "coordinate",
+       "point": "s1-b",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "s1-b-y",
+       "kind": "coordinate",
+       "point": "s1-b",
+       "axis": "y",
+       "value": -5
+      },
+      {
+       "id": "s1-c-x",
+       "kind": "coordinate",
+       "point": "s1-c",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "s1-c-y",
+       "kind": "coordinate",
+       "point": "s1-c",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "s1-d-x",
+       "kind": "coordinate",
+       "point": "s1-d",
+       "axis": "x",
+       "value": -5
+      },
+      {
+       "id": "s1-d-y",
+       "kind": "coordinate",
+       "point": "s1-d",
+       "axis": "y",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch3",
+     "plane": "wp2",
+     "points": [
+      {
+       "id": "s3-a",
+       "xy": [
+        -2.5,
+        -2.5
+       ]
+      },
+      {
+       "id": "s3-b",
+       "xy": [
+        2.5,
+        -2.5
+       ]
+      },
+      {
+       "id": "s3-c",
+       "xy": [
+        2.5,
+        2.5
+       ]
+      },
+      {
+       "id": "s3-d",
+       "xy": [
+        -2.5,
+        2.5
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "s3-bottom",
+       "start": "s3-a",
+       "end": "s3-b"
+      },
+      {
+       "id": "s3-right",
+       "start": "s3-b",
+       "end": "s3-c"
+      },
+      {
+       "id": "s3-top",
+       "start": "s3-c",
+       "end": "s3-d"
+      },
+      {
+       "id": "s3-left",
+       "start": "s3-d",
+       "end": "s3-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "s3-a-x",
+       "kind": "coordinate",
+       "point": "s3-a",
+       "axis": "x",
+       "value": -2.5
+      },
+      {
+       "id": "s3-a-y",
+       "kind": "coordinate",
+       "point": "s3-a",
+       "axis": "y",
+       "value": -2.5
+      },
+      {
+       "id": "s3-b-x",
+       "kind": "coordinate",
+       "point": "s3-b",
+       "axis": "x",
+       "value": 2.5
+      },
+      {
+       "id": "s3-b-y",
+       "kind": "coordinate",
+       "point": "s3-b",
+       "axis": "y",
+       "value": -2.5
+      },
+      {
+       "id": "s3-c-x",
+       "kind": "coordinate",
+       "point": "s3-c",
+       "axis": "x",
+       "value": 2.5
+      },
+      {
+       "id": "s3-c-y",
+       "kind": "coordinate",
+       "point": "s3-c",
+       "axis": "y",
+       "value": 2.5
+      },
+      {
+       "id": "s3-d-x",
+       "kind": "coordinate",
+       "point": "s3-d",
+       "axis": "x",
+       "value": -2.5
+      },
+      {
+       "id": "s3-d-y",
+       "kind": "coordinate",
+       "point": "s3-d",
+       "axis": "y",
+       "value": 2.5
+      }
+     ]
+    },
+    {
+     "op": "loft",
+     "id": "loft4",
+     "body": "body5",
+     "operation": "new",
+     "sections": [
+      {
+       "sketch": "sketch1"
+      },
+      {
+       "sketch": "sketch3"
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_loft_circles": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 6,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp2",
+     "origin": [
+      0,
+      0,
+      6
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch1",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch1",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch1-x",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch1-y",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch3",
+     "plane": "wp2",
+     "points": [
+      {
+       "id": "c-sketch3",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim3",
+       "center": "c-sketch3",
+       "r": 3
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch3-x",
+       "kind": "coordinate",
+       "point": "c-sketch3",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch3-y",
+       "kind": "coordinate",
+       "point": "c-sketch3",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim3-d",
+       "kind": "diameter",
+       "curve": "rim3",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "loft",
+     "id": "loft4",
+     "body": "body5",
+     "operation": "new",
+     "sections": [
+      {
+       "sketch": "sketch1"
+      },
+      {
+       "sketch": "sketch3"
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_loft_three": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp2",
+     "origin": [
+      0,
+      0,
+      3
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "id": "wp4",
+     "origin": [
+      0,
+      0,
+      6
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch1",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch1",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch1-x",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch1-y",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch3",
+     "plane": "wp2",
+     "points": [
+      {
+       "id": "c-sketch3",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim3",
+       "center": "c-sketch3",
+       "r": 4
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch3-x",
+       "kind": "coordinate",
+       "point": "c-sketch3",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch3-y",
+       "kind": "coordinate",
+       "point": "c-sketch3",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim3-d",
+       "kind": "diameter",
+       "curve": "rim3",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "c-sketch5",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim5",
+       "center": "c-sketch5",
+       "r": 3
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch5-x",
+       "kind": "coordinate",
+       "point": "c-sketch5",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch5-y",
+       "kind": "coordinate",
+       "point": "c-sketch5",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim5-d",
+       "kind": "diameter",
+       "curve": "rim5",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "op": "loft",
+     "id": "loft6",
+     "body": "body7",
+     "operation": "new",
+     "sections": [
+      {
+       "sketch": "sketch1"
+      },
+      {
+       "sketch": "sketch3"
+      },
+      {
+       "sketch": "sketch5"
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_lf6": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp2",
+     "origin": [
+      0,
+      0,
+      6
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch1",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch1",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch1-x",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch1-y",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch3",
+     "plane": "wp2",
+     "points": [
+      {
+       "id": "q",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "outer",
+       "center": "q",
+       "r": 3
+      },
+      {
+       "id": "inner",
+       "center": "q",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "q-x",
+       "kind": "coordinate",
+       "point": "q",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y",
+       "kind": "coordinate",
+       "point": "q",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "outer-d",
+       "kind": "diameter",
+       "curve": "outer",
+       "value": 6
+      },
+      {
+       "id": "inner-d",
+       "kind": "diameter",
+       "curve": "inner",
+       "value": 2
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_lf7": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 2,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-sketch1",
+       "xy": [
+        0,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch1",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch1-x",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch1-y",
+       "kind": "coordinate",
+       "point": "c-sketch1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 10
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -11329,6 +13527,167 @@
     "h_lower": 2,
     "h_upper": 2,
     "prefix": "body3/revolve2/sketch1"
+   }
+  },
+  "c9_sweep_line": {
+   "fixture": "c9_sweep_line",
+   "shape": "sweep_tube",
+   "params": {
+    "radius": 2,
+    "prefix": "body4/sweep3/sketch2",
+    "curve": "rim",
+    "segments": [
+     [
+      "line",
+      20
+     ]
+    ],
+    "bbox": [
+     -2,
+     -2,
+     0,
+     2,
+     2,
+     20
+    ]
+   }
+  },
+  "c9_sweep_arc": {
+   "fixture": "c9_sweep_arc",
+   "shape": "sweep_tube",
+   "params": {
+    "radius": 2,
+    "prefix": "body4/sweep3/sketch2",
+    "curve": "rim",
+    "segments": [
+     [
+      "arc",
+      10,
+      90
+     ]
+    ],
+    "bbox": [
+     -2,
+     -2,
+     0,
+     10,
+     2,
+     12
+    ]
+   }
+  },
+  "c9_sweep_bend": {
+   "fixture": "c9_sweep_bend",
+   "shape": "sweep_tube",
+   "params": {
+    "radius": 2,
+    "prefix": "body4/sweep3/sketch2",
+    "curve": "rim",
+    "segments": [
+     [
+      "line",
+      10
+     ],
+     [
+      "arc",
+      10,
+      90
+     ],
+     [
+      "line",
+      10
+     ]
+    ],
+    "bbox": [
+     -2,
+     -2,
+     0,
+     20,
+     2,
+     22
+    ]
+   }
+  },
+  "c9_sweep_helix": {
+   "fixture": "c9_sweep_helix",
+   "shape": "sweep_helix",
+   "params": {
+    "area": 3.141592653589793,
+    "centroid_radius": 5,
+    "turns": 2,
+    "bbox": [
+     -6,
+     -6,
+     -1,
+     6,
+     6,
+     9
+    ]
+   }
+  },
+  "c9_loft_squares": {
+   "fixture": "c9_loft_squares",
+   "shape": "loft_ruled",
+   "params": {
+    "a": 10,
+    "b": 5,
+    "height": 10,
+    "prefix": "body5/loft4/sketch1",
+    "kind": "square",
+    "lines": [
+     "s1-bottom",
+     "s1-right",
+     "s1-top",
+     "s1-left"
+    ],
+    "bbox": [
+     -5,
+     -5,
+     0,
+     5,
+     5,
+     10
+    ]
+   }
+  },
+  "c9_loft_circles": {
+   "fixture": "c9_loft_circles",
+   "shape": "loft_ruled",
+   "params": {
+    "a": 5,
+    "b": 3,
+    "height": 6,
+    "prefix": "body5/loft4/sketch1",
+    "kind": "circle",
+    "curve": "rim",
+    "bbox": [
+     -5,
+     -5,
+     0,
+     5,
+     5,
+     6
+    ]
+   }
+  },
+  "c9_loft_three": {
+   "fixture": "c9_loft_three",
+   "shape": "loft_ruled",
+   "params": {
+    "a": 5,
+    "b": 3,
+    "height": 6,
+    "prefix": "body7/loft6/sketch1",
+    "kind": "circle",
+    "curve": "rim",
+    "bbox": [
+     -5,
+     -5,
+     0,
+     5,
+     5,
+     6
+    ]
    }
   }
  },
@@ -12263,6 +14622,122 @@
     "body3/revolve2/sketch1/side/bottom": "8*pi",
     "body3/revolve2/sketch1/side/top": "8*pi"
    }
+  },
+  "c9_sweep_line": {
+   "volume_mm3": "80*pi",
+   "faces": {
+    "body4/sweep3/sketch2/start": "4*pi",
+    "body4/sweep3/sketch2/end": "4*pi",
+    "body4/sweep3/sketch2/side/rim": "80*pi"
+   },
+   "bbox_mm": [
+    -2,
+    -2,
+    0,
+    2,
+    2,
+    20
+   ]
+  },
+  "c9_sweep_arc": {
+   "volume_mm3": "20*pi**2",
+   "faces": {
+    "body4/sweep3/sketch2/start": "4*pi",
+    "body4/sweep3/sketch2/end": "4*pi",
+    "body4/sweep3/sketch2/side/rim": "20*pi**2"
+   },
+   "bbox_mm": [
+    -2,
+    -2,
+    0,
+    10,
+    2,
+    12
+   ]
+  },
+  "c9_sweep_bend": {
+   "volume_mm3": "4*pi*(20 + 5*pi)",
+   "faces": {
+    "body4/sweep3/sketch2/start": "4*pi",
+    "body4/sweep3/sketch2/end": "4*pi"
+   },
+   "groups": {
+    "body4/sweep3/sketch2/side/rim": [
+     "40*pi",
+     "20*pi**2",
+     "40*pi"
+    ]
+   },
+   "bbox_mm": [
+    -2,
+    -2,
+    0,
+    20,
+    2,
+    22
+   ]
+  },
+  "c9_sweep_helix": {
+   "volume_mm3": "20*pi**2",
+   "bbox_mm": [
+    -6,
+    -6,
+    -1,
+    6,
+    6,
+    9
+   ]
+  },
+  "c9_loft_squares": {
+   "volume_mm3": "1750/3",
+   "faces": {
+    "body5/loft4/sketch1/start": "100",
+    "body5/loft4/sketch1/end": "25",
+    "body5/loft4/sketch1/side/s1-bottom": "(75/4)*sqrt(17)",
+    "body5/loft4/sketch1/side/s1-right": "(75/4)*sqrt(17)",
+    "body5/loft4/sketch1/side/s1-top": "(75/4)*sqrt(17)",
+    "body5/loft4/sketch1/side/s1-left": "(75/4)*sqrt(17)"
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    10
+   ]
+  },
+  "c9_loft_circles": {
+   "volume_mm3": "98*pi",
+   "faces": {
+    "body5/loft4/sketch1/start": "25*pi",
+    "body5/loft4/sketch1/end": "9*pi",
+    "body5/loft4/sketch1/side/rim": "16*sqrt(10)*pi"
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    6
+   ]
+  },
+  "c9_loft_three": {
+   "volume_mm3": "98*pi",
+   "faces": {
+    "body7/loft6/sketch1/start": "25*pi",
+    "body7/loft6/sketch1/end": "9*pi",
+    "body7/loft6/sketch1/side/rim": "16*sqrt(10)*pi"
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    6
+   ]
   }
  },
  "cases": [
@@ -16986,6 +19461,548 @@
    "needs": [
     "mesh",
     "curved"
+   ]
+  },
+  {
+   "id": "SW1",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A circle swept along a straight path is a cylinder",
+   "start": "c9_sweep_line",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_line"
+    }
+   ],
+   "expect_text": "A circle r = 2 on XY swept along a 20 mm path along +z (a line on ZX from the origin): V = pi r^2 L = 80 pi mm3; the wall body4/sweep3/sketch2/side/rim 2 pi r L = 80 pi, the caps start and end 4 pi; the box [-2, -2, 0, 2, 2, 20].",
+   "needs": [
+    "sweep"
+   ]
+  },
+  {
+   "id": "SW2",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A circle swept along a quarter arc is a torus band",
+   "start": "c9_sweep_arc",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_arc"
+    }
+   ],
+   "expect_text": "The circle r = 2 swept along a quarter arc of radius R = 10 (centre at x = 10 on the ZX plane, from the origin, leaving along +z and arriving along +x): V = pi r^2 R theta = 20 pi^2 mm3 (Pappus), the torus band 2 pi r R theta = 20 pi^2, the caps 4 pi; the box [-2, -2, 0, 10, 2, 12] (the end cap lies in the plane x = 10).",
+   "needs": [
+    "sweep",
+    "curved"
+   ]
+  },
+  {
+   "id": "SW3",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A line, an arc and a line make one wall group in path order",
+   "start": "c9_sweep_bend",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_bend"
+    }
+   ],
+   "expect_text": "The circle r = 2 swept along 10 mm along +z, a quarter arc R = 10 and 10 mm along +x, tangent where they meet: V = pi r^2 (10 + 5 pi + 10) = 4 pi (20 + 5 pi) mm3; the wall is one face group body4/sweep3/sketch2/side/rim (version 7 section 5) of a cylinder 40 pi, a torus band 20 pi^2 and a cylinder 40 pi; the caps 4 pi; the box [-2, -2, 0, 20, 2, 22].",
+   "needs": [
+    "sweep",
+    "curved"
+   ]
+  },
+  {
+   "id": "SW4",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A circle swept along a helix has the volume of its turns",
+   "start": "c9_sweep_helix",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_helix",
+     "volume_only": true
+    }
+   ],
+   "expect_text": "A circle r = 1 on ZX (a plane containing the z axis), its centre 5 mm from the axis, swept along a right-handed helix about z of pitch 4 mm and 2 turns (turns 2 mm apart do not overlap: the profile's extent along the axis is 2): V = A 2 pi Rc n = pi 2 pi 5 2 = 20 pi^2 mm3 (Pappus for a screw motion of a meridian region); the box [-6, -6, -1, 6, 6, 9].",
+   "needs": [
+    "sweep",
+    "curved"
+   ]
+  },
+  {
+   "id": "SW5",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A path with a corner is refused at the corner",
+   "start": "c9_sw5",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "sketch": "sketch1"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "path": "/commands/2/path",
+      "params": {
+       "reason": "corner",
+       "point": "b",
+       "angle": 90
+      }
+     }
+    }
+   ],
+   "expect_text": "A path of two lines meeting at 90 degrees at point b: CAD_SWEEP corner at /commands/<i>/path with params point b and angle 90; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW6",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A circle is not a path",
+   "start": "c9_sw6",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "sketch": "sketch1"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "path": "/commands/2/path",
+      "params": {
+       "reason": "path",
+       "cause": "circle",
+       "curve": "loop"
+      }
+     }
+    }
+   ],
+   "expect_text": "A path sketch holding only a circle: CAD_SWEEP path with params cause circle and curve loop, checked from the IDs before any geometry; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW7",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A profile off the path's start is refused",
+   "start": "c9_sw7",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "sketch": "sketch1"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "path": "/commands/2/sketch",
+      "params": {
+       "reason": "start",
+       "cause": "off_plane"
+      }
+     }
+    }
+   ],
+   "expect_text": "The path starts at z = 3 and the profile lies on z = 0: neither end of the path is in the profile's plane, CAD_SWEEP start with cause off_plane at /commands/<i>/sketch; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW8",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A profile not across the path is refused with its angle",
+   "start": "c9_sw8",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "sketch": "sketch1"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "path": "/commands/2/sketch",
+      "params": {
+       "reason": "start",
+       "cause": "not_perpendicular",
+       "angle": 90
+      }
+     }
+    }
+   ],
+   "expect_text": "The profile on YZ (normal +x) and the path along +z from the origin: the profile's plane holds the start but is not perpendicular to the path, CAD_SWEEP start with cause not_perpendicular and angle 90; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW9",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A helix needs its profile in a plane holding the axis",
+   "start": "c9_sw9",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "axis": {
+        "plane": "XY",
+        "axis": "normal",
+        "flip": false
+       },
+       "pitch": 4,
+       "turns": 2,
+       "hand": "right"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "path": "/commands/1/path",
+      "params": {
+       "reason": "helix",
+       "cause": "plane"
+      }
+     }
+    }
+   ],
+   "expect_text": "The profile on XY (normal to the z axis) swept along a helix about z: the profile's plane does not contain the axis, CAD_SWEEP helix with cause plane; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW10",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "Helix turns that overlap are refused with the pitch and extent",
+   "start": "c9_sw10",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "axis": {
+        "plane": "XY",
+        "axis": "normal",
+        "flip": false
+       },
+       "pitch": 1,
+       "turns": 2,
+       "hand": "right"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "path": "/commands/1/path",
+      "params": {
+       "reason": "helix",
+       "cause": "overlap",
+       "pitch": 1,
+       "extent": 2
+      }
+     }
+    }
+   ],
+   "expect_text": "SW4's profile with pitch 1 mm, smaller than the profile's 2 mm extent along the axis: the turns overlap, CAD_SWEEP helix with cause overlap, pitch 1 and extent 2; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW11",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "More than 100 helix turns are out of range",
+   "start": "c9_sw11",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "axis": {
+        "plane": "XY",
+        "axis": "normal",
+        "flip": false
+       },
+       "pitch": 4,
+       "turns": 101,
+       "hand": "right"
+      }
+     },
+     "expect": {
+      "code": "CAD_RANGE",
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "SW4 with 101 turns (the range is 0.1 to 100): CAD_RANGE and the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "SW12",
+   "criteria": [
+    14
+   ],
+   "status": "registered",
+   "title": "A bend tighter than the profile is refused before the kernel",
+   "start": "c9_sw12",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "sweep",
+      "id": "sweep3",
+      "sketch": "sketch2",
+      "body": "body4",
+      "operation": "new",
+      "path": {
+       "sketch": "sketch1"
+      }
+     },
+     "expect": {
+      "code": "CAD_SWEEP",
+      "unchanged": true,
+      "params": {
+       "reason": "self_intersection",
+       "curve": "bend",
+       "radius": 10,
+       "extent": 12
+      }
+     }
+    }
+   ],
+   "expect_text": "A circle r = 12 swept along SW2's arc of radius 10: the profile reaches 12 mm toward the bend's centre, beyond its 10 mm radius, so the solid would meet itself; the worker finds it from the path, CAD_SWEEP self_intersection with params curve bend, radius 10 and extent 12; the document unchanged.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
+   "id": "LF1",
+   "criteria": [
+    15
+   ],
+   "status": "registered",
+   "title": "A ruled loft between similar squares is a frustum of a pyramid",
+   "start": "c9_loft_squares",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_loft_squares"
+    }
+   ],
+   "expect_text": "Squares of sides 10 (on XY) and 5 (on a workplane at z = 10), centred on the z axis, each written from its lower left corner counterclockwise, lofted with two sections (a ruled wall): every section between is a similar square, so V = h/3 (A1 + A2 + sqrt(A1 A2)) = 10/3 (100 + 25 + 50) = 1750/3 mm3 for any pairing that matches the corners; the four walls are trapezoids (10 + 5)/2 x sqrt(100 + 6.25) = (75/4) sqrt(17), named by the first section's lines (body5/loft4/sketch1/side/s1-<line>); the caps 100 and 25.",
+   "needs": [
+    "loft"
+   ]
+  },
+  {
+   "id": "LF2",
+   "criteria": [
+    15
+   ],
+   "status": "registered",
+   "title": "A ruled loft between circles is a cone frustum",
+   "start": "c9_loft_circles",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_loft_circles"
+    }
+   ],
+   "expect_text": "Circles r = 5 (on XY) and r = 3 (at z = 6) on the z axis lofted with two sections: a cone frustum whatever the pairing (the sections are similar about the axis), V = pi h/3 (25 + 15 + 9) = 98 pi mm3; the wall pi (5 + 3) sqrt(36 + 4) = 16 sqrt(10) pi named by the first section's circle (side/rim, one group if the kernel splits it); the caps 25 pi and 9 pi.",
+   "needs": [
+    "loft",
+    "curved"
+   ]
+  },
+  {
+   "id": "LF4",
+   "criteria": [
+    15
+   ],
+   "status": "registered",
+   "title": "Three sections on one cone skin to that cone",
+   "start": "c9_loft_three",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_loft_three"
+    }
+   ],
+   "expect_text": "Circles r = 5, 4 and 3 at z = 0, 3 and 6 on the z axis, lofted with three sections (the kernel's degree 2 skin): the sections' corresponding points lie on straight lines, so a skin through them, of any degree and parameterisation, lies on the frustum of LF2: V = 98 pi mm3, the wall 16 sqrt(10) pi (one group side/rim if split at the middle section), the caps 25 pi and 9 pi.",
+   "needs": [
+    "loft",
+    "curved"
+   ]
+  },
+  {
+   "id": "LF6",
+   "criteria": [
+    15
+   ],
+   "status": "registered",
+   "title": "A section with a hole is refused",
+   "start": "c9_lf6",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "loft",
+      "id": "loft4",
+      "body": "body5",
+      "operation": "new",
+      "sections": [
+       {
+        "sketch": "sketch1"
+       },
+       {
+        "sketch": "sketch3"
+       }
+      ]
+     },
+     "expect": {
+      "code": "CAD_LOFT",
+      "unchanged": true,
+      "path": "/commands/2/sections/1",
+      "params": {
+       "reason": "section",
+       "sketch": "sketch3",
+       "cause": "hole"
+      }
+     }
+    }
+   ],
+   "expect_text": "A loft from a circle to an annulus (r 3 with a hole r 1): a section has one region and no hole, CAD_LOFT section at /commands/<i>/sections/1 with params sketch sketch3 and cause hole; the document unchanged.",
+   "needs": [
+    "loft",
+    "refusal"
+   ]
+  },
+  {
+   "id": "LF7",
+   "criteria": [
+    15
+   ],
+   "status": "registered",
+   "title": "A loft needs two sections",
+   "start": "c9_lf7",
+   "steps": [
+    {
+     "op": "edit",
+     "add_command": {
+      "op": "loft",
+      "id": "loft2",
+      "body": "body3",
+      "operation": "new",
+      "sections": [
+       {
+        "sketch": "sketch1"
+       }
+      ]
+     },
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "unchanged": true
+     }
+    }
+   ],
+   "expect_text": "A loft with one section (2 to 16 are needed): CAD_SCHEMA and the document unchanged.",
+   "needs": [
+    "loft",
+    "refusal"
    ]
   }
  ],
