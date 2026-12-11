@@ -8,14 +8,15 @@ import {conditionCategory} from './workspace-cad-schema.mjs';
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 /** The command op an ID prefix stands for, where no document is at hand. */
 const PREFIX_OPS=[['extrude','extrude'],['revolve','revolve'],['hole','hole'],['import','import'],['fillet','fillet'],
- ['chamfer','chamfer'],['pattern','pattern'],['shell','shell']];
+ ['chamfer','chamfer'],['pattern','pattern'],['shell','shell'],['sweep','sweep'],['loft','loft']];
 const prefixOp=id=>PREFIX_OPS.find(([prefix])=>new RegExp('^'+prefix+'\\d+$').test(id))?.[1]??null;
 /**
  * A face reference in words (version 5 section 7, version 7 section 5, version 8 section 5), by the
  * op of the command its second part names (version 8 section 5: never by the shape of an ID; the ID's
  * prefix is used only for an ID that `doc` does not hold, or without a document): an imported face by its STEP entity number, a round
  * or bevel by its edge entry, a cap or side by its feature, a hole's wall and floor; a pattern copy as
- * its original with the copy's number, a shell's inner wall as the outer face it lies under.
+ * its original with the copy's number, a shell's inner wall as the outer face it lies under, a sweep's
+ * or loft's wall by its curve and its start and end caps (version 9 section 5).
  * `offset_faces`, `delete_faces` and drafts make no faces; a face they keep keeps its reference and so
  * its words. A reference of no known form is shown as it is.
  */
@@ -35,6 +36,9 @@ export function cadFaceLabel(ref,word,doc=null){
  if(parts.length===4&&parts[2]==='round'&&op==='fillet')return word('Round','라운드')+' '+parts[3];
  if(parts.length===4&&parts[2]==='bevel'&&op==='chamfer')return word('Bevel','모따기')+' '+parts[3];
  if(parts.length===5&&parts[3]==='side'&&(op==='extrude'||op==='revolve'))return word('Side','옆면')+' · '+parts[4];
+ // a sweep's wall is named by its profile's curve, a loft's by its first section's (version 9 section 5)
+ if(parts.length===5&&parts[3]==='side'&&op==='sweep')return word('Sweep wall','스윕 벽')+' · '+parts[4];
+ if(parts.length===5&&parts[3]==='side'&&op==='loft')return word('Loft wall','로프트 벽')+' · '+parts[4];
  if(parts.length===5&&parts[3]==='wall'&&op==='hole')return word('Hole wall','구멍 벽면')+' · '+parts[4];
  if(parts.length===5&&parts[3]==='floor'&&op==='hole')return word('Hole floor','구멍 바닥면')+' · '+parts[4];
  const end=parts.length===4?parts[3]:null;
@@ -42,6 +46,10 @@ export function cadFaceLabel(ref,word,doc=null){
  if(op==='extrude'&&end==='end')return word('Extrusion end','돌출 끝면');
  if(op==='revolve'&&end==='start')return word('Revolution start','회전 시작면');
  if(op==='revolve'&&end==='end')return word('Revolution end','회전 끝면');
+ if(op==='sweep'&&end==='start')return word('Sweep start','스윕 시작면');
+ if(op==='sweep'&&end==='end')return word('Sweep end','스윕 끝면');
+ if(op==='loft'&&end==='start')return word('Loft start','로프트 시작면');
+ if(op==='loft'&&end==='end')return word('Loft end','로프트 끝면');
  return String(ref);
 }
 
