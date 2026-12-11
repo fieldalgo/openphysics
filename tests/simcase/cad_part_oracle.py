@@ -470,6 +470,22 @@ def loft_ruled(p):
     return {"volume": h / 3 * (A1 + A2 + math.sqrt(A1 * A2)), "faces": faces, "bbox": p["bbox"]}
 
 
+def loft_wedge(p):
+    """Stage 5c: a ruled loft between two congruent rectangles of length L and width w on planes that meet
+    along a line at the angle phi, each rectangle's long sides parallel to that line at distances d and
+    d + w from it (corresponding corners matched). Every cross-section across the line is the same
+    quadrilateral, spanned by the two width sides: area (1/2) sin(phi) ((d + w)^2 - d^2), so
+    V = L (1/2) sin(phi) ((d + w)^2 - d^2). Walls: the two long ones are planar strips between parallel
+    sides, L 2 x sin(phi / 2) at x = d and x = d + w; the two ends are that quadrilateral; the caps L w."""
+    L, w, d, phi, pre, lines = p["length"], p["width"], p["offset"], math.radians(p["angle"]), p["prefix"], p["lines"]
+    quad = 0.5 * math.sin(phi) * ((d + w) ** 2 - d * d)
+    faces = {f"{pre}/start": L * w, f"{pre}/end": L * w,
+             f"{pre}/side/{lines['near']}": L * 2 * d * math.sin(phi / 2),
+             f"{pre}/side/{lines['far']}": L * 2 * (d + w) * math.sin(phi / 2),
+             f"{pre}/side/{lines['end0']}": quad, f"{pre}/side/{lines['end1']}": quad}
+    return {"volume": L * quad, "faces": faces, "bbox": p["bbox"]}
+
+
 def slot_slab(p):
     """Stage 5b: a slab L (x) x w (y) x t (z) with a slot sw (y) x st (z) cut through it along x, repeated
     by a linear pattern along y: the cross-section left is w t - n sw st; every slot wall is parallel to x."""
@@ -482,7 +498,7 @@ SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
                                   draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
-                                  loft_ruled)}
+                                  loft_ruled, loft_wedge)}
 
 
 def cone_bounds(r_small, r_large, height, h, tol=None, circles=2):
