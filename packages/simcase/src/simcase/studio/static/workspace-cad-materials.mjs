@@ -9,7 +9,8 @@ import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS} from './workspace-c
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
-const MAKES_BODY=c=>(c.op==='extrude'||c.op==='revolve')&&(c.operation??'new')==='new';
+// an import makes its body too (cad_document_v7.md section 4), with no operation
+const MAKES_BODY=c=>c.op==='import'||((c.op==='extrude'||c.op==='revolve')&&(c.operation??'new')==='new');
 
 /**
  * The bodies of the model in the order of their `new` features, without those a boolean consumed:
