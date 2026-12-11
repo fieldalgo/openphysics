@@ -300,6 +300,19 @@ shell at 1 mm, at most 1.5 times an independent Gmsh mesh) and the cost of frust
 tetrahedra and five times the time of a cylinder of the same size) are measured, and this section states
 what changes, if anything.
 
+- **Thin walls (K3).** **(review, C; decided by the coordinator, measurements pending)** On the stage 5b
+  tree K3 gives 38,286 tetrahedra, 7.0 times its bound of 5,484; the estimate (38,127) predicts it. The
+  cause is the mesher's radius-edge bound, which refines the surface of a thin wall down to about its
+  thickness. Version 9 changes the worker, not the mesher: when the estimate finds a wall thinner than
+  h/1.26, the planar faces of that wall (the facing pair the estimate found) are sampled on the lattice at
+  the size and passed to the mesher as locked facets. If the samples on edges shared with the body's other
+  faces cannot be kept equal that way, all of the body's planar faces are locked; track C reports which
+  rule it implements and why. A body with no thin wall keeps a byte-identical boundary description. In
+  track C's experiment on K3 (lock at 1 mm): 4,701 tetrahedra (0.86 times the bound), smallest V/h³
+  1.6e-3, exact volume, 0.5 s. The wall is then one tetrahedron thick, with an aspect of about h/t = 5,
+  so track E registers, before track C implements, a case on conduction across a thin wall against the
+  closed form q = kAΔT/t, under the existing heat tolerances.
+
 ## 8. Worker protocol 8
 
 Protocol 8 keeps the protocol 7 requests and replies and adds the `sweep` and `loft` steps, their
