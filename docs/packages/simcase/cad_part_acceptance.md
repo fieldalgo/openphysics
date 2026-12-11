@@ -257,12 +257,20 @@ rho_min = r_small / cos(alpha) the smallest radius of curvature:
 
 - **Deviation.** A side is a geodesic of curvature at most 1/rho_min, so it lies within l² / (8 rho_min)
   of its chord, and a flat triangle with its corners on a surface curved in one direction is within the
-  largest of its sides' sagittas: deviation ≤ h² / (8 rho_min), and ≤ the tolerance when one is given.
-- **Area.** With d the face's deviation, |A − A_mesh| ≤ d (A / rho_min + n (4π/3) rho_min sin(alpha)),
+  largest of its sides' sagittas: the cap d = l² / (8 rho_min), with l = h, and d = the tolerance when
+  one is given and is smaller.
+- **Area.** With d that cap (not a deviation a mesh reports: the terms are written in l, and
+  l² = 8 rho_min d holds only for the cap), |A − A_mesh| ≤ d (A / rho_min + n (4π/3) rho_min sin(alpha)),
   n the face's boundary circles. The first term is the version 6 chord rule's, which holds with no
   further margin; the second is the segments between the end circles, arcs of geodesic curvature
   sin(alpha) / r in the developed plane, and the straight sides that sample them, which the rule lacks.
   A cylinder (alpha = 0) has none.
+
+Both hold to first order in l / rho_min and are applied only where l ≤ rho_min; T4 and T5 at h = 2 mm
+with the default tolerance (l / rho_min 1.11 and 1.60) are outside that range. A face that reaches the
+apex (r_small = 0) is outside these bounds. A lattice whose rows are shifted along the generator can
+stretch a side to about 1.04 h; it is then held to l = 1.04 h, which raises both bounds by about 8 %,
+unless the lattice keeps its sides within h.
 
 These bounds replace the cone cases' deviation cap and chord factor only in a later commit of its own.
 Where a derived bound is looser than a registered number, it is not applied before the user approves.
