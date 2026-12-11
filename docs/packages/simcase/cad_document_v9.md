@@ -386,7 +386,7 @@ derivation.
   which is looser than the registered rule because of the rim term, applies to the stage 5b open cases
   T3, T4 and T5 only, in a commit of its own that names the reason; D2, T1 and T2 keep the registered
   rule, and if the version 9 sampling makes one of them exceed it, the user is asked again.
-- **Time before meshing.** **(decided, C: `claude/cad5c-mesh @ 024dc41ae`; limit pending track B)** The
+- **Time before meshing.** **(decided, C: `claude/cad5c-mesh @ 024dc41ae`; B: `claude/cad5c-pattern @ 5ee7e9cf7`)** The
   estimate before meshing also bounds the worker's sampling and replay time. It counts F, the curved
   faces times their pattern applications, not sampled points: halving the size gives 2.5 times the
   points and 1.53 to 1.70 s. The quadratic term of stage 5b came from one exact closest-point query per
@@ -394,11 +394,17 @@ derivation.
   projection on planes, cylinders, cones and spheres, and moves points with the kernel only on the faces
   it seeds, with a byte-identical boundary description. Replay for meshing at h 2 then takes 1.6, 3.6,
   7.8, 10.6 and 14.6 s for 64, 144, 256, 324 and 400 holes (stage 5b: a timeout at 400); about
-  1.6 + 0.02·F + 6e-5·F² s on track C's machine. What remains is mostly the pattern step of the worker
-  (track B). A model with F over a limit (proposed: 400) is refused before meshing with
-  `CAD_MESH_LIMIT`, `params` `{"reason": "time", "estimate", "limit"}`, instead of the worker's timeout
-  `CAD_WORKER` `timeout`. The limit is set after track B's measurement of the pattern step, and covers
-  sweeps along a helix (about 802 faces at 100 turns).
+  1.6 + 0.02·F + 6e-5·F² s on track C's machine. The pattern step then builds each hole tool once and
+  moves its copies by a rigid transform (a through hole's tool reaches the farthest copy's exit; a blind
+  hole keeps its depth), with the same references, sources and refusals and areas and volumes within
+  1.5e-14 relative; replay for meshing at h 2 takes 12.2, 21.5 and 38.8 s for 400, 576 and 784 holes.
+  A model with F over 400 is refused before meshing with `CAD_MESH_LIMIT`, `params`
+  `{"reason": "time", "estimate", "limit"}`, instead of the worker's timeout `CAD_WORKER` `timeout`.
+  Free-form faces are sampled point by point, so their time grows with their sample points (a helix
+  at h 2 and 0.01 mm, or a smooth loft at h 0.5, timed out at 20 s): the estimate adds a term for each
+  free-form face, its area over the square of its step min(h, √(8ρ·tol)) (the tolerance where no
+  curvature is known), with a coefficient measured by track C. Sweeps along a helix (about 802 faces
+  at 100 turns) are counted by the same rule.
 
 - **Thin walls (K3).** **(decided, C: `claude/cad5c-mesh @ 8d8d7d728`)** On the stage 5b tree K3 (a 0.2 mm
   shell at 1 mm, at most 1.5 times an independent Gmsh mesh, 5,484) gives 38,286 tetrahedra; the
