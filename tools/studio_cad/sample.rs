@@ -13,7 +13,7 @@
 //! triangle that uses it is split with it, so the faces that share an edge keep the same samples.
 //! Edges of different bodies that coincide are given each other's samples, so they are one sampled
 //! edge. A planar face becomes one facet with all its loops; a curved face its triangles, locked.
-use super::{Error, Meeting, Pool, dot, face_points, tag};
+use super::{Error, Meeting, Pool, dot, tag};
 use kernel::api::record::Vec3;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
@@ -875,7 +875,7 @@ pub fn build(
             }
         }
         let tol = (size * 1e-6).max(1e-6);
-        let points = face_points(&cut)?;
+        let points = super::face_points_by(&cut, true)?;
         let mut pieces = Vec::new();
         for (f, p) in points.iter().enumerate() {
             let Some(p) = *p else { return Err(format!("face {f} of {} has no interior point", ids[i]).into()) };
@@ -1370,7 +1370,7 @@ pub fn build(
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
     // the chords of the exact surface, so a point just inside the exact body may lie outside them.
     for (i, body) in bodies.iter().enumerate() {
-        let sd = seed(body, &facets, &tags, ids[i], &s.pool.points).ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
+        let sd = seed(body, &facets, &tags, ids[i], &s.pool.points, s.sizing.h).ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
         regions.push(json!({"body":ids[i],"seed_mm":[sd.x, sd.y, sd.z]}));
     }
     // One point in each cavity: a bounded space outside every body, closed by one body's inner
@@ -1542,12 +1542,54 @@ fn cavities(
 /// A point strictly inside `body` and inside its facets: from the interior point of one of its
 /// faces, a step against the face's outward normal (the largest that works first), checked by the
 /// kernel's exact classification and by the winding number of the body's facets.
-fn seed(body: &kernel::Body, facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3]) -> Option<Vec3> {
-    let starts = face_points(body).ok()?;
+fn seed(body: &kernel::Body, facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3], h: f64) -> Option<Vec3> {
+    // Each face's point is moved onto the face only when it is tried (by the kernel, as
+    // `face_points` does, so the seed is the same): the first face usually gives the seed, and a
+    // closest-point query per face of a body of many faces grows as the square of their count.
+    let starts = super::face_starts(body).ok()?;
+    let mut moved: Vec<Option<Option<Vec3>>> = vec![None; starts.len()];
     let size = body.size();
+    // A try whose point lies outside the box of the body's facets, widened by the size, cannot be
+    // inside the body (the facets' points lie on its boundary, at most the size apart, and no facet
+    // lies farther than the size from the surface it samples), so it is skipped before the kernel
+    // moves the face's point: its point is reckoned from the face's surface directly
+    // (`onto_surface`), a long body's first, largest steps leave it through its thin side for
+    // almost every face. The seed found is the same.
+    let (lo, hi) = {
+        let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for (f, t) in facets.iter().zip(tags) {
+            let owners: Vec<&str> = match t.strip_prefix('~') {
+                Some(pair) => pair.split('|').collect(),
+                None => vec![t.trim_start_matches('?').split('/').next().unwrap_or("")],
+            };
+            if !owners.contains(&id) {
+                continue;
+            }
+            for &v in f.iter().flatten() {
+                let p = points[v as usize];
+                lo = Vec3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+                hi = Vec3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+            }
+        }
+        let m = h + 1e-6 * size;
+        (Vec3::new(lo.x - m, lo.y - m, lo.z - m), Vec3::new(hi.x + m, hi.y + m, hi.z + m))
+    };
+    let outside = |q: Vec3| q.x < lo.x || q.y < lo.y || q.z < lo.z || q.x > hi.x || q.y > hi.y || q.z > hi.z;
     for step in [1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4, 1e-5] {
-        for (f, p) in starts.iter().enumerate() {
-            let Some(p) = *p else { continue };
+        for f in 0..starts.len() {
+            let Some(start) = starts[f] else { continue };
+            if moved[f].is_none() {
+                if let Some(near) = super::onto_surface(body, f, start) {
+                    if let Some(n) = body.face_normal_at(f, near).ok().flatten() {
+                        if outside(near - n * (step * size)) {
+                            continue;
+                        }
+                    }
+                }
+                moved[f] = Some(super::onto_face(body, f, start).ok());
+            }
+            let Some(Some(p)) = moved[f] else { continue };
             let Some(n) = body.face_normal_at(f, p).ok().flatten() else { continue };
             let q = p - n * (step * size);
             if matches!(body.classify_point(q), Ok(kernel::PointClass::Inside)) && (winding(facets, tags, id, points, q) - 1.).abs() < 0.25 {

@@ -124,6 +124,12 @@ fn volume(body: &kernel::Body) -> Result<f64, String> {
 /// One point inside each face of `body`, on the face: the centroid of the face's largest
 /// triangle of a fine tessellation, projected onto the exact face.
 pub fn face_points(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
+    face_points_by(body, false)
+}
+
+/// The centroid of each face's largest mesh triangle, before it is moved onto the face, and the
+/// body's mesh: the starting points of `face_points`.
+fn face_centroids(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
     let chord = (body.size() * 1e-3).max(1e-4);
     let mesh = body.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
     let mut best: Vec<Option<(f64, Vec3)>> = vec![None; body.face_count()];
@@ -139,17 +145,79 @@ pub fn face_points(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
             *slot = Some((area, centroid));
         }
     }
-    best.into_iter()
+    Ok(best.into_iter().map(|b| b.map(|(_, p)| p)).collect())
+}
+
+/// `p` moved onto face `f` by the kernel's closest-point query.
+pub fn onto_face(body: &kernel::Body, f: usize, p: Vec3) -> Result<Vec3, String> {
+    Ok(body
+        .closest_to_point(&[f], &[], [p.x, p.y, p.z])
+        .map_err(|e| e.to_string())?
+        .map_or(p, |c| Vec3::new(c.to[0], c.to[1], c.to[2])))
+}
+
+/// `p` moved onto the surface of face `f` when the surface is a plane, cylinder, cone or sphere
+/// (the closest point of the surface, computed directly), else `None`. The kernel's query costs
+/// about as much as the whole body each time, so one per face of a body of many faces (a pattern of
+/// many holes) grows as the square of the face count (version 9 section 7).
+pub fn onto_surface(body: &kernel::Body, f: usize, p: Vec3) -> Option<Vec3> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let unit = |v: Vec3| {
+        let l = dot(v, v).sqrt();
+        (l > 0. && l.is_finite()).then(|| scale(v, 1. / l))
+    };
+    match kernel::face_surface_kind(body, f) {
+        K::Analytic(S::Plane { normal, point }) => {
+            let n = unit(normal.vec())?;
+            Some(add(p, scale(n, -dot(add(p, scale(point, -1.)), n))))
+        }
+        K::Analytic(S::Cylinder { origin, axis, radius }) => {
+            let a = unit(axis.vec())?;
+            let w = add(p, scale(origin, -1.));
+            let along = scale(a, dot(w, a));
+            let r = unit(add(w, scale(along, -1.)))?;
+            Some(add(add(origin, along), scale(r, radius)))
+        }
+        K::Analytic(S::Cone { apex, axis, half_angle }) => {
+            let a = unit(axis.vec())?;
+            let w = add(p, scale(apex, -1.));
+            let along = dot(w, a);
+            let r = unit(add(w, scale(a, -along)))?;
+            let rho = dot(w, r);
+            let t = (along * half_angle.cos() + rho * half_angle.sin()).max(0.);
+            Some(add(apex, add(scale(a, t * half_angle.cos()), scale(r, t * half_angle.sin()))))
+        }
+        K::Analytic(S::Sphere { center, radius }) => {
+            let d = unit(add(p, scale(center, -1.)))?;
+            Some(add(center, scale(d, radius)))
+        }
+        _ => None,
+    }
+}
+
+/// `face_points`, with each point moved onto its face's surface directly where the surface is a
+/// plane, cylinder, cone or sphere (`onto_surface`), and by the kernel otherwise (`fast`), or by the
+/// kernel always. The fast points are for classification and face lookups only; a point that is
+/// written out (a region seed) uses the kernel's, so that the PLC's bytes do not change.
+pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3>>, String> {
+    face_centroids(body)?
+        .into_iter()
         .enumerate()
         .map(|(f, found)| {
-            let Some((_, p)) = found else { return Ok(None) };
-            let on = body
-                .closest_to_point(&[f], &[], [p.x, p.y, p.z])
-                .map_err(|e| e.to_string())?
-                .map_or(p, |c| Vec3::new(c.to[0], c.to[1], c.to[2]));
-            Ok(Some(on))
+            let Some(p) = found else { return Ok(None) };
+            if fast {
+                if let Some(q) = onto_surface(body, f, p) {
+                    return Ok(Some(q));
+                }
+            }
+            onto_face(body, f, p).map(Some)
         })
         .collect()
+}
+
+/// The starting points of `face_points`, unmoved: `seed` moves only the ones it tries.
+pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
+    face_centroids(body)
 }
 
 /// The pieces of `a`'s faces that lie on `b`'s boundary facing `b`: imprint `a` with `b`, then
@@ -162,7 +230,7 @@ fn pieces(a: &kernel::Body, b: &kernel::Body) -> Result<Vec<Piece>, String> {
         Some(cut) => kernel::body_from_smlib(&cut).map_err(|e| e.to_string())?,
         None => a.clone(),
     };
-    let points = face_points(&cut)?;
+    let points = face_points_by(&cut, true)?;
     let at: Vec<(usize, Vec3)> = points.iter().enumerate().filter_map(|(f, p)| p.map(|p| (f, p))).collect();
     let classes = b.classify_points(&at.iter().map(|(_, p)| *p).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
     let tol = (a.size().max(b.size()) * 1e-6).max(1e-6);
