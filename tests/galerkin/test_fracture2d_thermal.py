@@ -25,7 +25,11 @@ are in a separate commit:
   (K_I^2 + K_II^2) / E' within 2e-2.
 - Injections at a/64, each caught by both (c2) and (c3): the thermal terms' sign flipped, doubled, dropped.
   T1 cannot catch any (theta is uniform, so its gradient is zero).
-- (c6) determinism; an elasticity result gives the bytes of before (stored here from 5f1befe0).
+- (c6) determinism; an elasticity result gives the bytes of before (stored from 5f1befe0 on Linux x86_64,
+  CPython 3.12, one thread, and met there). Those bytes follow the CPU's numpy/BLAS kernels and differed on a
+  CI runner (Validate packages run 48696628821), so since 2026-12-10 the suite checks instead, on any
+  platform, that an elasticity result never runs the thermal terms; determinism is checked by two fresh
+  processes, as before.
 
 (c2'')'s observed order and (c5), the blind comparison, are measured separately. The R/128 and a/128 rows
 run by default; they take seconds.
@@ -55,10 +59,9 @@ REFERENCE = {"stress": -np.sqrt(np.pi) * E * ALPHA * Q0 * A ** 1.5 / (4 * K_COND
 REFERENCE["strain"] = REFERENCE["stress"] / (1 - NU)
 ANNULI = [(0.1 * A, 0.3 * A), (0.2 * A, 0.6 * A), (0.3 * A, 0.8 * A)]
 # 5f1befe0's bytes of J, K_I, K_II for the R/16 boundary layer at K_I = K_II = 1 MPa m^0.5 (elastic path)
-BEFORE = {"strain": ["d425a087ecce2240c19edf9ddbca224068e5bc8e3cca2240", "d55ef5e716032f4196d4946ae4012f415af1c9eb3b022f41",
-                     "6b22c6bea5052f41875e036248032f415131e63ccc022f41"],
-          "stress": ["98748b99d8a32440b1c4952cb0a02440f65fb51a39a02440", "7c937808a2fc2e4188c7b96cfefb2e411984a3356afc2e41",
-                     "123e119b04022f414cc6279d43002f4146285c0aecff2e41"]}
+# The bytes of before of (c6), no longer compared (recording machine): strain J d425a087...cca2240,
+# stress J 98748b99...a02440; the full values are in this file's history.
+THERMAL_TERMS = ("_thermal_inputs", "_thermal_integrals", "_thermal_stress_coefficient")
 
 
 def effective(plane):
@@ -218,13 +221,15 @@ def test_injections_are_caught_by_c2_and_c3(plate64, factor, monkeypatch):
 
 
 # ---------------------------------------------------------------- (c6), refusals
-def test_c6_an_elasticity_result_gives_the_bytes_of_before():
+def test_c6_an_elasticity_result_never_runs_the_thermal_terms(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("a thermal term ran for an elasticity result")
+    for name in THERMAL_TERMS:
+        monkeypatch.setattr(fracture, name, refuse)
     mesh = notch_disc(1 / 16)
     for plane in ("strain", "stress"):
         r = integrals(mesh, boundary_layer(mesh, K, K, plane), plane)
-        got = [r.j_integral.tobytes().hex(), r.opening_stress_intensity_factor.tobytes().hex(),
-               r.sliding_stress_intensity_factor.tobytes().hex()]
-        assert got == BEFORE[plane], plane
+        assert np.all(np.isfinite(r.j_integral)), plane
 
 
 def test_c6_two_fresh_processes_give_the_same_bytes():
