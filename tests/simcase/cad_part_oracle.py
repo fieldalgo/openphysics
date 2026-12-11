@@ -547,11 +547,15 @@ SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet,
                                   loft_ruled, loft_wedge, loft_skin_circles)}
 
 
+DEFAULT_CURVE_TOLERANCE_MM = 0.1  # version 9 section 7: the worker samples curved faces to this without one
+
+
 def cone_bounds(r_small, r_large, height, h, tol=None, rims=None):
     """Stage 5c: the bounds a cone frustum face's sampling must meet, derived from the contract's rules
     (version 7 section 8 lattice, version 8 section 7 on cones) and the geometry alone, with no measured
     value. Inputs: the face's end radii and axial height (mm), the run's size h and optional
-    curve_tolerance_mm, and ``rims``, the radii of its boundary circles (default both ends).
+    curve_tolerance_mm (none means the worker's default, 0.1 mm, version 9 section 7), and ``rims``, the
+    radii of its boundary circles (default both ends).
 
     Assumptions:
     1. Every triangle side of the face is at most h (v7 section 8: no edge longer than the size; the
@@ -569,8 +573,8 @@ def cone_bounds(r_small, r_large, height, h, tol=None, rims=None):
     of length l and curvature at most k lies within (1 - cos(k l / 2)) / k <= k l^2 / 8 of its chord
     (Schur's comparison), and a flat triangle with its corners on a surface curved in one direction is
     within the largest of its sides' sagittas (the linear interpolant's error of k x^2 / 2 is
-    k Var(x) / 2 <= k (range of x)^2 / 8). So the cap is d = h^2 / (8 rho_min), and the smaller of that
-    and the tolerance when one is given.
+    k Var(x) / 2 <= k (range of x)^2 / 8). So the cap is d = min(h^2 / (8 rho_min), tol), tol the
+    curve tolerance or, without one, the worker's default of 0.1 mm.
 
     (b) Area, in two parts.
     - interior, from the deviation itself: over a triangle the surface is the graph of
@@ -583,7 +587,7 @@ def cone_bounds(r_small, r_large, height, h, tol=None, rims=None):
       the region between such an arc and its chords of length c is outside every developed triangle,
       (2/3) c s per chord with s = c^2 sin(alpha) / (8 r) to first order, (pi/6) c^2 sin(alpha) over the
       whole circle. Each rim's chord follows its own spacing: c^2 <= min(h^2, 8 rho_c tol), rho_c =
-      r_c / cos(alpha) (h^2 alone without a tolerance). So the boundary term is
+      r_c / cos(alpha) (tol the default 0.1 mm without one). So the boundary term is
       (pi/6) sin(alpha) sum over the rims of min(h^2, 8 rho_c tol), in mm2, the same for any deviation.
       A cylinder (alpha = 0) has none, which is why the current rule held on cylinders.
     So |A - A_mesh| <= d A / rho_min + boundary_mm2, d the face's deviation: ``area_cap_mm2`` at the cap.
@@ -594,13 +598,14 @@ def cone_bounds(r_small, r_large, height, h, tol=None, rims=None):
     """
     if r_small <= 0:
         raise ValueError("a face that reaches the apex (r_small = 0) is outside these bounds")
+    tol = DEFAULT_CURVE_TOLERANCE_MM if tol is None else tol
     alpha = math.atan2(r_large - r_small, height)  # the half angle, from the axis
     cos_a, sin_a = math.cos(alpha), math.sin(alpha)
     rho_min = r_small / cos_a
     slant = math.hypot(height, r_large - r_small)
     area = PI * (r_small + r_large) * slant
-    cap = h * h / (8 * rho_min) if tol is None else min(tol, h * h / (8 * rho_min))
-    chords = [h * h if tol is None else min(h * h, 8 * r / cos_a * tol) for r in (rims or (r_small, r_large))]
+    cap = min(tol, h * h / (8 * rho_min))
+    chords = [min(h * h, 8 * r / cos_a * tol) for r in (rims or (r_small, r_large))]
     boundary = PI / 6 * sin_a * sum(chords)
     interior = area / rho_min
     return {"rho_min": rho_min, "alpha": alpha, "area": area, "deviation_cap_mm": cap,
