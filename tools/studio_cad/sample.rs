@@ -1379,7 +1379,9 @@ pub fn build(
     // Curved pieces: their triangles, locked, and the largest deviation of each tag.
     // Each sampled tag's largest deviation and its number of triangles (version 7 section 8: a
     // face's triangle count can be compared with its area / (0.433 size²)).
-    let mut curved: Vec<(String, f64, usize)> = Vec::new();
+    // (tag, largest deviation, triangles, smallest angle in degrees, every piece on the lattice, the
+    // surface's kind)
+    let mut curved: Vec<(String, f64, usize, f64, bool, &'static str)> = Vec::new();
     for (t, tri) in s.tris.iter().enumerate() {
         if !s.alive[t] {
             continue;
@@ -1405,12 +1407,31 @@ pub fn build(
                 None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
             }
         }
-        match curved.iter_mut().find(|(g, _, _)| *g == piece.tag) {
-            Some((_, e, n)) => {
+        // the triangle's smallest angle (version 9 section 7: cad_mesh refuses a curved face with
+        // one below 15 degrees)
+        let corner = |p: Vec3, q: Vec3, r: Vec3| {
+            let (u, v) = (q - p, r - p);
+            let c = dot(u, v) / (len(u) * len(v));
+            if c.is_finite() { c.clamp(-1., 1.).acos().to_degrees() } else { 0. }
+        };
+        let angle = corner(a, b, c).min(corner(b, c, a)).min(corner(c, a, b));
+        let on_lattice = piece.lattice.is_some();
+        let kind = match surf {
+            Surf::Plane { .. } => "plane",
+            Surf::Cylinder { .. } => "cylinder",
+            Surf::Cone { .. } => "cone",
+            Surf::Sphere { .. } => "sphere",
+            Surf::Torus { .. } => "torus",
+            Surf::Other { .. } => "other",
+        };
+        match curved.iter_mut().find(|(g, ..)| *g == piece.tag) {
+            Some((_, e, n, m, all, _)) => {
                 *e = e.max(d);
                 *n += 1;
+                *m = m.min(angle);
+                *all &= on_lattice;
             }
-            None => curved.push((piece.tag.clone(), d, 1)),
+            None => curved.push((piece.tag.clone(), d, 1, angle, on_lattice, kind)),
         }
         locked.push(facets.len());
         facets.push(vec![tri.to_vec()]);
@@ -1472,7 +1493,15 @@ pub fn build(
     for v in facets.iter_mut().flatten().flatten() {
         *v = renumber[*v as usize];
     }
-    let curved: Vec<Value> = curved.into_iter().map(|(tag, d, n)| json!({"tag":tag,"triangles":n,"deviation_mm":d})).collect();
+    // version 9 section 7: each tag's smallest triangle angle, how it was sampled ("lattice" when
+    // every piece of it was laid on the lattice, else "projection": points moved onto the surface),
+    // and its surface's kind (plane, cylinder, cone, sphere, torus or other)
+    let curved: Vec<Value> = curved
+        .into_iter()
+        .map(|(tag, d, n, m, all, kind)| {
+            json!({"tag":tag,"triangles":n,"deviation_mm":d,"min_angle_deg":m,"sampling":if all {"lattice"} else {"projection"},"surface":kind})
+        })
+        .collect();
     Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved})))
 }
 
