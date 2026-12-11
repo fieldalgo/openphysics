@@ -886,12 +886,15 @@ pub fn build(
             let original = body.face_at(p, tol).ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
             let surf = Surf::of(&cut, i, f);
             let outward = cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?;
+            // The sense of an analytic surface against the outward normal. A face of another kind has
+            // the outward normal as its own (Surf::project): it is not projected here, where the cut
+            // bodies are not given yet (indexing them panicked the worker on every free-form face).
             let sense = match surf {
-                Some(sf) => match sf.project(&[], p).filter(|_| !matches!(sf, Surf::Other { .. })) {
+                Some(Surf::Other { .. }) | None => 1.,
+                Some(sf) => match sf.project(&[], p) {
                     Some((_, n)) if dot(n, outward) < 0. => -1.,
                     _ => 1.,
                 },
-                None => 1.,
             };
             // A piece in a contact area with body j: kept once, on the body that comes first.
             let mut contact = None;
