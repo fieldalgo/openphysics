@@ -406,7 +406,7 @@ boundary- and corner-panel tests (2026-11-25) the table sums to about 378 minute
 balanced parts still ran 21 to 42 minutes of tests because runner speed varies, so CI runs
 sixteen parts of about 24 minutes by the table, and since 2026-12-02 eighteen parts of 21.7 minutes
 by the table (below) for the source and installed tests. On an EPYC 7763 runner the corner-harmonic
-solves run about 2.3 times slower, so the test jobs' limit is 60 minutes; it only stops hung runs. A file missing from the table is counted as the
+solves run about 2.3 times slower, so the test jobs' limit was 60 minutes, and since 2026-12-10 it is 90 minutes: the registered MINRES iteration and memory test (`tests/galerkin/test_stokes3d_minres.py`) took 40 minutes on one thread locally, and the installed part that ran it did not finish within 60 minutes on a runner (run 48649842429, part 7). The limit only stops hung runs. A file missing from the table is counted as the
 median, a few seconds, however long it runs: rebuild the table from a complete run's
 `source-tests-*.xml` when files are added (part 5 of main's run 45415835896 reached the
 limit after the 3-minute `test_studio_closed_target.py` was added, unlisted, on a slow
@@ -415,7 +415,10 @@ of 2026-12-01 to 03 and, for the files the last five of them first contain or ch
 (`--slowest`, below; each run's source parts and installed parts, sixteen of each before 2026-12-03
 and eighteen after, with the tests
 moved by the split below mapped to their new file from the same JUnit times): 616 test files, 393.8
-minutes, 21.9 minutes per part of eighteen by the table.
+minutes, 21.9 minutes per part of eighteen by the table. On 2026-12-10 the files of the batch in run
+48649842429 were added from that run's JUnit times, each file keeping its longest time (842 test files,
+684.4 minutes, 38.0 per part); `tests/galerkin/test_stokes3d_minres.py`, which no part finished there, is
+its local one-thread time until a complete run measures it.
 `tests/galerkin/test_transient_heat3d_factorizations.py` is taken only from the four runs after its
 fixture stopped collecting garbage after every factorization (30.8 s; 1464.8 s in the two runs
 before, when the collections grew with the objects of the tests before it in its part). Before it, the files of two series were missing and
@@ -532,7 +535,7 @@ together run every test file once, and each writes `shard.json` with its files
 and estimated time. In one job the run took 39 to 71 minutes on 2026-11-20,
 depending on the runner CPU; the eight parts of a 63-minute run would be 7.1 to
 10.9 minutes each, the longest being the M3 slab refinement study alone, and
-the 60-minute limit (as for the source parts) only stops hung runs. Without `--shard`,
+the 90-minute limit (as for the source parts, since 2026-12-10) only stops hung runs. Without `--shard`,
 as locally, the script runs every test file.
 
 **Licenses** (`tools/check_licenses.py`). Before the tests, the pinned validation
