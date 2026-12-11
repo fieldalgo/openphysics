@@ -1037,22 +1037,23 @@ pub fn build(
                 if s.pieces[piece].kept {
                     s.pieces[piece].lattice = Some(lattice::Domain::Revolution(rev));
                 }
-                // On a cone the lattice's rows all have the count per turn of the widest row; a rim
-                // (a circle of the face) is sampled with that count too, its step scaled by its
-                // radius over the widest radius, so that the rows take their phase from rims in step
-                // with them (a rim with its own count would drift into phase with the row beside it).
-                // On a cylinder the ratio is 1. Straight edges (a seam) keep the step: their samples
-                // are the rows.
-                let widest = rings
-                    .iter()
-                    .flatten()
-                    .map(|&v| rev_distance(&surf, s.p(v)))
-                    .fold(0., f64::max);
+                // On a cone a rim (a circle of the face) is sampled with the count per turn that a row
+                // of its radius has (lattice::cone_count of the rim's own step, version 9 section 7),
+                // so that the rows beside it take their phase from samples they are in step with; two
+                // cones that meet at the rim give it the same count when their steps there agree. On
+                // a cylinder a rim keeps the step. Straight edges (a seam) keep the step too: their
+                // samples are the rows.
                 for (edge, _) in topo.face_edge_loops(f).into_iter().flatten().flatten() {
                     if let Some(l) = lines[edge as usize] {
                         s.line_sampled[l] = true;
                         let edge_step = match (surf, s.curves[l]) {
-                            (Surf::Cone { .. }, Curve::Circle { radius, .. }) if widest > 0. => step * (radius / widest).min(1.),
+                            (Surf::Cone { half_angle, .. }, Curve::Circle { radius, .. }) if radius > 0. => {
+                                // the rim's own step (its radius of curvature), as the cone's rows have
+                                let local = s.sizing.tolerance.map_or(s.sizing.h, |tol| {
+                                    s.sizing.h.min((8. * radius / half_angle.cos().abs().max(f64::MIN_POSITIVE) * tol).sqrt())
+                                });
+                                2. * std::f64::consts::PI * radius / lattice::cone_count(radius, local) as f64 * (1. + 1e-9)
+                            }
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);
@@ -1656,18 +1657,6 @@ fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
 
 /// The loops of face `f` as vertex rings, each edge's polyline in the loop's direction, chained;
 /// `None` when an edge has no polyline.
-/// The distance of `p` from the axis of a surface of revolution (0 for another surface).
-fn rev_distance(surf: &Surf, p: Vec3) -> f64 {
-    let (o, a) = match *surf {
-        Surf::Cylinder { origin, axis, .. } => (origin, axis),
-        Surf::Cone { apex, axis, .. } => (apex, axis),
-        _ => return 0.,
-    };
-    let Some(a) = unit(a) else { return 0. };
-    let w = p - o;
-    len(w - a * dot(w, a))
-}
-
 fn rings(s: &Sampler, topo: kernel::topology::BodyTopology<'_>, lines: &[Option<usize>], f: usize) -> Option<Vec<Vec<u32>>> {
     let mut out = Vec::new();
     for uses in topo.face_edge_loops(f)? {
