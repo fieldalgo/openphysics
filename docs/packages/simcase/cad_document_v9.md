@@ -288,7 +288,10 @@ derivation.
   lattice in the torus's parameter plane with points per row and graded rows as for cones. On the
   version 6 sampling a groove of radius 2 in a cylinder of radius 5 at h 2 is refused
   (`CAD_MESH_QUALITY`, a sliver of 7.5e-17), and at a tolerance of 0.01 mm the torus face takes 6,144
-  to 8,960 triangles.
+  to 8,960 triangles. Only tori the model makes (a revolve or a sweep along an arc) use the lattice,
+  with the parameters the model gives. Imported tori keep the version 6 sampling: on the NIST CTC-05
+  part the kernel's torus parameters differ from the imported surface by about 1e-3 mm, so an analytic
+  projection lands off the trimmed face.
 - **Free-form faces.** **(review, C)** Free-form faces (`bspline`, `other`: sweeps along a helix, lofts)
   keep the version 6 sampling: points projected onto the exact surface by the kernel; their
   `deviation_mm` is measured as for any curved face. Track C measures them on track B's sweep and loft
