@@ -93,26 +93,28 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
 - A **path sketch** is a sketch whose non-construction lines and arcs form one open chain: curves joined
   end to end through shared point IDs (version 5 section 5), every point used by at most two of them,
   exactly two ends, no circle. Readers check this from the IDs alone, before any geometry, and refuse
-  with `CAD_SWEEP` `path`, `params` `{"cause", "point"}`: `cause` `empty` (no line or arc), `circle`,
-  `branch` (a point of three or more curves, `point` its ID), `closed` (no end) or `chains` (more than
-  one chain). Construction curves are ignored. The path sketch must be fully constrained, as every
+  with `CAD_SWEEP` `path` at `/commands/<i>/path`, `params` `{"cause", …}`: `cause` `empty` (no line
+  or arc), `circle` (with `curve`, its ID), `branch` (a point of three or more curves, with `point`, its
+  ID), `closed` (no end) or `chains` (more than one chain). Construction curves are ignored. The path sketch must be fully constrained, as every
   sketch is (`CAD_SKETCH_CONSTRAINTS`).
 - The path **starts** at the end that lies in the profile's plane, within 10⁻⁶ of the model's size;
-  if neither end or both ends do, the worker refuses with `CAD_SWEEP` `start`. Its curves are then taken
+  if neither end or both ends do, the worker refuses with `CAD_SWEEP` `start`, `params.cause`
+  `off_plane` or `both_ends`. Its curves are then taken
   in chain order from that end.
 - Consecutive path curves meet **tangentially**: the angle between their tangents at the shared point is
   at most 0.01 degrees, checked by the worker on the solved sketch before the kernel (else
   `CAD_SWEEP` `corner`, `params` `{"point", "angle"}`, `point` the shared point's ID, so Studio can mark
   it). The kernel's mitred corners are not in this version.
 - The **profile** of a sweep is a sketch with closed regions, as an extrusion's. Its plane must be
-  perpendicular to the path's first tangent within 0.01 degrees (else `CAD_SWEEP` `start`); Studio does
-  not move it. The profile keeps its attitude to the path as it moves (the kernel's perpendicular
+  perpendicular to the path's first tangent within 0.01 degrees (else `CAD_SWEEP` `start`,
+  `params` `{"cause": "not_perpendicular", "angle"}`, the angle in degrees); Studio does not move it. The profile keeps its attitude to the path as it moves (the kernel's perpendicular
   frame).
 - A **helix** path is written instead of a path sketch: an `axis` (version 8 section 3, both forms), a
-  `pitch` (the rise per turn, in the document unit) and `turns`; the height is `pitch` × `turns` and is
-  not written. The profile turns about the axis right-handed and rises along it, keeping its attitude to
-  the axis (a screw motion); a left-handed helix is the same axis with `flip`. The start angle is where
-  the profile lies. The profile's plane must contain the axis (else `CAD_SWEEP` `helix`, `params.cause`
+  `pitch` (the rise per turn, in the document unit), `turns` and `hand` (`"right"` or `"left"`); the
+  height is `pitch` × `turns` and is not written. The profile rises along the axis and turns about it,
+  right-handed or left-handed, keeping its attitude to the axis (a screw motion). Flipping the axis does
+  not change the hand. The start angle is where the profile lies. **(review, B)** the kernel takes a
+  negative pitch; whether that gives the left hand. The profile's plane must contain the axis (else `CAD_SWEEP` `helix`, `params.cause`
   `plane`) and no region may cross it (`cause` `axis`).
 - A **section** of a loft is a sketch with exactly one closed region and no holes (else `CAD_LOFT`
   `section`, `params` `{"sketch", "cause"}`). Sections are skinned in the order written.
@@ -141,14 +143,16 @@ entry, as a feature's first use of a workplane may (version 8 section 3).
 | Command | Keys |
 |---|---|
 | `sweep` (sketch path) | `op`, `id`, `sketch`, `body`, `operation`, `path` with `{"sketch"}` |
-| `sweep` (helix) | `op`, `id`, `sketch`, `body`, `operation`, `path` with `{"axis", "pitch", "turns"}` |
+| `sweep` (helix) | `op`, `id`, `sketch`, `body`, `operation`, `path` with `{"axis", "pitch", "turns", "hand"}` |
 | `loft` | `op`, `id`, `body`, `operation`, `sections`, each `{"sketch"}` |
 
 **Fields.**
 
 - `pitch` is a length, 10⁻³–10³ mm after conversion (`CAD_RANGE`), scaled by a unit change. `turns` is
-  0.1 up to the kernel's `MAX_HELIX_TURNS` (`CAD_RANGE`). A pitch smaller than the profile's extent along
-  the axis makes turns overlap and is refused (`CAD_SWEEP` `helix`, `cause` `overlap`).
+  0.1–100 (`CAD_RANGE`; the kernel accepts up to its `MAX_HELIX_TURNS`, **(review, B)** its value). A
+  pitch smaller than the profile's extent along the axis makes turns overlap and is refused
+  (`CAD_SWEEP` `helix`, `params` `{"cause": "overlap", "pitch", "extent"}`, lengths in the document
+  unit).
 - `sections` holds 2–16 sections and no sketch twice (`CAD_SCHEMA`), in skinning order; reordering them
   is an edit. Sections wrap in a `{"sketch"}` object so that a later version can add a section's start
   point or tangency. The worker pairs the sections' curves (track B: by the kernel's span parameters,
@@ -200,8 +204,10 @@ put on a face by position:
 **Planes, directions and drags.** A sweep's or loft's caps are planar and may be a workplane's
 `on_face` or a direction's `face` (their frame is the profile's or the section's sketch frame, moved by
 the path for a sweep's end). Their walls have no plane and no axis: naming one there is
-`CAD_PLANE_FACE`. A wall or cap is not dragged; its drag names the feature row to edit
-(**(review, D)**: or a nearer sketch dimension).
+`CAD_PLANE_FACE`. A wall or cap is not dragged; its drag names where to edit it, as a pattern copy's does
+in version 8: a sweep's profile sketch and its path sketch (or, for a helix, its `pitch` and `turns`); a
+loft's section sketches in order, and for a cap the one section it lies on. A draft or shell that names
+such a face follows version 8.
 
 ## 6. Refusals
 
@@ -209,13 +215,13 @@ New codes, at `/commands/<i>` with `params.reason`:
 
 | Code | Reason | When |
 |---|---|---|
-| `CAD_SWEEP` | `path` | the path sketch is not one open chain of lines and arcs; `params.cause` |
-| `CAD_SWEEP` | `corner` | consecutive path curves are not tangent; `params` `{"point", "angle"}` |
-| `CAD_SWEEP` | `start` | the profile's plane does not hold the path's start or is not perpendicular to it |
-| `CAD_SWEEP` | `helix` | `params.cause` `plane`, `axis` or `overlap` (section 3, 4) |
-| `CAD_SWEEP` | `self_intersection` | the swept solid meets itself (a bend radius below the profile's extent toward the centre); checked by the worker where it can be from the path's radii, else reported by the kernel |
+| `CAD_SWEEP` | `path` | at `/commands/<i>/path`: the path sketch is not one open chain of lines and arcs; `params` `{"cause"}` with `point` or `curve` (section 3) |
+| `CAD_SWEEP` | `corner` | at `/commands/<i>/path`: consecutive path curves are not tangent; `params` `{"point", "angle"}` |
+| `CAD_SWEEP` | `start` | at `/commands/<i>/sketch`: `params.cause` `off_plane`, `both_ends` or `not_perpendicular` (with `angle`) |
+| `CAD_SWEEP` | `helix` | at `/commands/<i>/path`: `params.cause` `plane`, `axis` or `overlap` (with `pitch`, `extent`) |
+| `CAD_SWEEP` | `self_intersection` | the swept solid meets itself. Where the worker finds it from the path, a bend radius below the profile's extent toward the bend's centre: `params` `{"curve", "radius", "extent"}` (the arc's ID, lengths in the document unit); else from the kernel, `params.message` |
 | `CAD_SWEEP` | `kernel` | the kernel refuses the sweep; `params.message` |
-| `CAD_LOFT` | `section` | a section has no region, several regions or a hole; `params` `{"sketch", "cause"}` |
+| `CAD_LOFT` | `section` | at `/commands/<i>/sections/<j>`: `params` `{"sketch", "cause"}`, `cause` `none` (no closed region), `several` or `hole` |
 | `CAD_LOFT` | `kernel` | the kernel refuses the loft (such as a section whose curves split an edge on a planar common line, the kernel's known failure T-156); `params.message` |
 | both | `empty`, `disconnected` | the result is empty or falls into pieces |
 
