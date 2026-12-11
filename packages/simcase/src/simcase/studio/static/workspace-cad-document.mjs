@@ -98,7 +98,7 @@ export function editDimensions(doc,values){
  * extrusion depths, hole diameters and depths, workplane origins and offsets, body mesh sizes and
  * the size of mesh size conditions (version 6 section 3), fillet radii and chamfer and offset
  * distances (version 7 section 7; the sign of an offset is kept), shell thicknesses and pattern
- * spacings (version 8 section 4). STEP files carry their own unit. Angles (angle constraints,
+ * spacings (version 8 section 4), helix pitches (version 9 section 4). STEP files carry their own unit. Angles (angle constraints,
  * revolves, drafts, circular patterns), counts, directions, physical values in SI units,
  * temperatures, IDs and references do not change.
  */
@@ -124,6 +124,7 @@ export function changeCadUnit(doc,unit){
   else if(c.op==='chamfer'||c.op==='offset_faces')c.distance=convert(c.distance);
   else if(c.op==='shell')c.thickness=convert(c.thickness);
   else if(c.op==='pattern'&&typeof c.spacing==='number')c.spacing=convert(c.spacing);
+  else if(c.op==='sweep'&&typeof c.path?.pitch==='number')c.path.pitch=convert(c.path.pitch);
  }
  for(const b of next.bodies??[])if(typeof b.mesh_size==='number')b.mesh_size=convert(b.mesh_size);
  for(const c of next.conditions)if(c.kind==='mesh_size')c.size=convert(c.size);

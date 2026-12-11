@@ -19,7 +19,8 @@ import {keepBodiesConsistent,noteRemovals} from './workspace-cad-physics.mjs';
 
 /** ID prefixes of the commands (section 2 of versions 4, 5, 7 and 8). */
 export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split',
- import:'import',fillet:'fillet',chamfer:'chamfer',offset_faces:'offset',delete_faces:'delete',shell:'shell',pattern:'pattern',draft:'draft'});
+ import:'import',fillet:'fillet',chamfer:'chamfer',offset_faces:'offset',delete_faces:'delete',shell:'shell',pattern:'pattern',draft:'draft',
+ sweep:'sweep',loft:'loft'});
 /** The parameters that editing a feature may change, by command (version 5 section 9, version 7 sections 4 and 7,
  * version 8 section 4: every field but `body` and `kind`; a pattern's are those of its kind). */
 export const CAD_FEATURE_PARAMETERS=Object.freeze({
@@ -34,13 +35,15 @@ export const CAD_FEATURE_PARAMETERS=Object.freeze({
  delete_faces:Object.freeze(['faces']),
  shell:Object.freeze(['thickness','open']),
  pattern:Object.freeze(['features','direction','spacing','axis','angle','count','plane']),
- draft:Object.freeze(['angle','neutral','flip','faces'])});
+ draft:Object.freeze(['angle','neutral','flip','faces']),
+ sweep:Object.freeze(['sketch','body','operation','path']),
+ loft:Object.freeze(['body','operation','sections'])});
 /** The keys of each feature in the order writers use (section 1 of versions 5 and 7). */
 const FEATURE_KEYS={extrude:['sketch','body','operation','depth','flip'],revolve:['sketch','body','operation','axis','angle','flip'],
  hole:['sketch','body','diameter','depth'],boolean:['body','operation','tools'],split_side:['line','children'],
  import:['file','body','item','occurrence'],fillet:['body','radius','edges'],chamfer:['body','distance','edges'],
  offset_faces:['body','distance','faces'],delete_faces:['body','faces'],shell:['body','thickness','open'],
- draft:['body','angle','neutral','flip','faces']};
+ draft:['body','angle','neutral','flip','faces'],sweep:['sketch','body','operation','path'],loft:['body','operation','sections']};
 /** The keys after op and id of a feature, a pattern's by its kind (version 8 section 4). */
 const featureKeys=f=>f.op==='pattern'?(CAD_PATTERN_KEYS[f.kind]??CAD_PATTERN_KEYS.linear).slice(2):FEATURE_KEYS[f.op];
 /** A direction or an axis in the writers' key order (version 8 section 3); unknown keys are kept for the reader. */
@@ -51,7 +54,25 @@ function directionKeys(d){
  for(const k of Object.keys(d))if(!Object.hasOwn(out,k))out[k]=d[k];
  return out;
 }
-const withDirections=f=>{for(const k of ['direction','axis'])if(f.op==='pattern'&&Object.hasOwn(f,k))f[k]=directionKeys(f[k]);return f;};
+/** An object's keys in the given order, then any other keys (kept for the reader to refuse). */
+function ordered(x,order){
+ if(x===null||typeof x!=='object'||Array.isArray(x))return x;
+ const out={};
+ for(const k of order)if(Object.hasOwn(x,k))out[k]=x[k];
+ for(const k of Object.keys(x))if(!Object.hasOwn(out,k))out[k]=x[k];
+ return out;
+}
+/** A pattern's direction or axis, a sweep's path (a helix's axis inside it) and a loft's sections in
+ * the writers' key order (version 8 section 3, version 9 section 4). */
+const withDirections=f=>{
+ for(const k of ['direction','axis'])if(f.op==='pattern'&&Object.hasOwn(f,k))f[k]=directionKeys(f[k]);
+ if(f.op==='sweep'&&Object.hasOwn(f,'path')){
+  f.path=ordered(f.path,Object.hasOwn(f.path??{},'sketch')?['sketch']:['axis','pitch','turns','hand']);
+  if(f.path&&typeof f.path==='object'&&Object.hasOwn(f.path,'axis'))f.path.axis=directionKeys(f.path.axis);
+ }
+ if(f.op==='loft'&&Array.isArray(f.sections))f.sections=f.sections.map(x=>ordered(x,['sketch']));
+ return f;
+};
 
 const createsBody=cadCreatesBody;
 const hasEdges=c=>c.op==='fillet'||c.op==='chamfer';
@@ -59,10 +80,15 @@ const hasEdges=c=>c.op==='fillet'||c.op==='chamfer';
  * draft's faces, a shell's open faces, a pattern direction's or axis's face. */
 const namedFaces=c=>hasEdges(c)?(c.edges??[]).flatMap(e=>e.faces??[])
  :c.op==='offset_faces'||c.op==='delete_faces'||c.op==='draft'?c.faces??[]:c.op==='shell'?c.open??[]
- :c.op==='pattern'?[c.direction?.face,c.axis?.face].filter(f=>typeof f==='string'):[];
-/** The workplanes or built-in planes a command names (version 8 section 3). */
+ :c.op==='pattern'?[c.direction?.face,c.axis?.face].filter(f=>typeof f==='string')
+ :c.op==='sweep'?[c.path?.axis?.face].filter(f=>typeof f==='string'):[];
+/** The workplanes or built-in planes a command names (version 8 section 3, a helix's axis in version 9). */
 const namedPlanes=c=>c.op==='sketch'?[c.plane]:c.op==='draft'?[c.neutral]
- :c.op==='pattern'?[c.direction?.plane,c.axis?.plane,c.plane].filter(p=>typeof p==='string'):[];
+ :c.op==='pattern'?[c.direction?.plane,c.axis?.plane,c.plane].filter(p=>typeof p==='string')
+ :c.op==='sweep'?[c.path?.axis?.plane].filter(p=>typeof p==='string'):[];
+/** The sketches a feature uses (version 9 section 3): its sketch, a sweep's path sketch, a loft's sections. */
+export const featureSketches=c=>c.op==='sketch'?[]:c.op==='loft'?(c.sections??[]).map(x=>x?.sketch).filter(x=>typeof x==='string')
+ :[c.sketch,c.path?.sketch].filter(x=>typeof x==='string');
 /** The entity IDs that a command defines (section 2 of versions 5 and 7). */
 const definedIds=c=>c.op==='sketch'?[c.id,...['points','lines','arcs','circles','constraints'].flatMap(k=>(c[k]??[]).map(x=>x.id))]
  :c.op==='split_side'?[c.id,...(c.children??[])]:[c.id,...(createsBody(c)?[c.body]:[]),...(hasEdges(c)?(c.edges??[]).map(e=>e.id):[])];
@@ -171,6 +197,7 @@ export function addFeature(doc,feature){
   throw new CadDocumentError('CAD_SCHEMA','',`Unknown CAD feature ${JSON.stringify(feature?.op)}.`);
  const f=structuredClone(feature);
  if(f.op==='extrude'||f.op==='revolve'){f.operation??='new';f.flip??=false;}
+ if(f.op==='sweep'||f.op==='loft')f.operation??='new';
  let next={...doc};
  const take=prefix=>{const made=allocateIds(next,[prefix]);next=made.doc;return made.ids[0];};
  const keep=id=>{next=reserveIds(next,[id]);return id;};
@@ -224,26 +251,30 @@ export function moveFeature(doc,id,to){
 
 /**
  * The direct referrers of a command (section 9): the workplanes and then the commands, in document
- * order, that name the command, its sketch or an entity of that sketch, the body it creates, or a
- * face reference whose feature part is the command: a workplane's on_face, a fillet's or chamfer's
- * edge faces, a face edit's faces (version 7 section 6), a shell's open faces, a draft's faces, a
- * pattern direction's or axis's face; and a pattern that repeats the command (version 8 sections 3
- * and 4). The command and its own sketch are left out. For a workplane ID: the commands that name the
- * workplane, a sketch's plane, a pattern's direction, axis or mirror plane, a draft's neutral plane.
+ * order, that name the command, a sketch it uses (its sketch, a sweep's path sketch, a loft's
+ * sections) or an entity of one, the body it creates, or a face reference whose feature part is the
+ * command: a workplane's on_face, a fillet's or chamfer's edge faces, a face edit's faces (version 7
+ * section 6), a shell's open faces, a draft's faces, a pattern direction's or axis's face, a helix's
+ * axis face; and a pattern that repeats the command (version 8 sections 3 and 4, version 9 section 3).
+ * The command and its own sketches are left out. For a workplane ID: the commands that name the
+ * workplane, a sketch's plane, a pattern's direction, axis or mirror plane, a draft's neutral plane, a
+ * helix's axis.
  */
 export function featureDependents(doc,id){
  if(!doc.commands.some(c=>c.id===id)&&doc.workplanes.some(w=>w.id===id))
   return doc.commands.filter(c=>namedPlanes(c).includes(id)).map(c=>c.id);
  const index=find(doc,id),command=doc.commands[index];
- const sketch=command.op==='sketch'?command:doc.commands.find(c=>c.op==='sketch'&&c.id===command.sketch);
+ // the command's own sketches: itself, or the sketches it uses (a sweep's two, a loft's sections)
+ const own=new Set(command.op==='sketch'?[command.id]:featureSketches(command));
+ const sketches=doc.commands.filter(c=>c.op==='sketch'&&own.has(c.id));
  const gone=new Set([command.id]);
- if(sketch){gone.add(sketch.id);for(const key of ['points','lines','arcs','circles','constraints'])for(const x of sketch[key])gone.add(x.id);}
+ for(const sketch of sketches){gone.add(sketch.id);for(const key of ['points','lines','arcs','circles','constraints'])for(const x of sketch[key])gone.add(x.id);}
  if(createsBody(command))gone.add(command.body);
  const out=[];
  for(const w of doc.workplanes)if(w.on_face!==undefined&&referenceFeature(w.on_face)===command.id)out.push(w.id);
  for(const c of doc.commands){
-  if(c===command||c===sketch)continue;
-  const names=[c.sketch,c.line,c.plane,...(c.op==='boolean'?[c.body,...c.tools]:[]),...(c.op==='sketch'||createsBody(c)?[]:[c.body])];
+  if(c===command||sketches.includes(c))continue;
+  const names=[...featureSketches(c),c.line,c.plane,...(c.op==='boolean'?[c.body,...c.tools]:[]),...(c.op==='sketch'||createsBody(c)?[]:[c.body])];
   if(names.some(n=>n!==undefined&&gone.has(n))||namedFaces(c).some(ref=>referenceFeature(ref)===command.id)
    ||(c.op==='pattern'&&(c.features??[]).includes(command.id)))out.push(c.id);
  }
@@ -251,7 +282,8 @@ export function featureDependents(doc,id){
 }
 
 /**
- * Delete a command and the sketch it uses (section 9). A command that a later command or a
+ * Delete a command and the sketches it uses (section 9; a sweep's two, a loft's sections: version 9
+ * section 3). A command that a later command or a
  * workplane refers to is refused with CAD_FEATURE_IN_USE at its path, with params.dependents the
  * direct referrers (featureDependents); the user deletes from the end of the chain. Deleting a
  * sketch on its own is deleting it alone; a feature that uses it is its dependent.
@@ -261,8 +293,8 @@ export function deleteFeature(doc,id){
  const index=find(doc,id),command=doc.commands[index],dependents=featureDependents(doc,id);
  if(dependents.length)throw new CadDocumentError('CAD_FEATURE_IN_USE','/commands/'+index,
   `${id} is still used by ${dependents.join(', ')}. Delete ${dependents.length>1?'them':'it'} first.`,{dependents});
- const removed=new Set([command.id]);
- if(command.op!=='sketch'&&command.sketch!==undefined)removed.add(command.sketch);
+ // a feature goes with every sketch it uses (version 9 section 3)
+ const removed=new Set([command.id,...featureSketches(command)]);
  return checked(doc,{...doc,commands:doc.commands.filter(c=>!removed.has(c.id))});
 }
 
@@ -312,6 +344,12 @@ export function rebuildFromBlank(target){
     args[key]=c[key].map(x=>{const id=take(prefix,x.id);const {id:_,...rest}=x;return id===undefined?rest:{id,...rest};});
    doc=addSketch(doc,args).doc;
   }else{
+   // a workplane that this feature names first (a draft's neutral plane, a pattern's direction, a
+   // helix's axis) and no earlier sketch lies on is added just before it
+   for(const id of namedPlanes(c)){
+    const w=target.workplanes.find(x=>x.id===id);
+    if(w&&!doc.workplanes.some(x=>x.id===id)){doc=addWorkplane(doc,{...w,id:take('wp',w.id)}).doc;sync();}
+   }
    const f={...c,id:take(CAD_COMMAND_PREFIXES[c.op],c.id)};
    if(createsBody(c))f.body=take('body',c.body);
    if(c.op==='split_side'&&c.children[0]===`part${n}`&&c.children[1]===`part${n+1}`){n+=2;delete f.children;}
