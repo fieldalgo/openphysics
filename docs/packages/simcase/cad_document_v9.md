@@ -351,10 +351,17 @@ derivation.
   where the local step is min(h, √(8ρ·tol/cos α)) and ρ is the row's radius of curvature. The rows are
   graded by the same local step. Phases are chosen so that 2·lcm(n_a, n_b)·(p_a − p_b)/2π stays at least
   0.3 from a whole number (a third of a step where it can), so that no four points of two neighbouring
-  rows lie on one circle. Neighbouring faces that share a rim take the same samples on it. Measured on
-  19 cone profiles at h 2, 1 and 0.5, with no tolerance and with 0.01 mm (114 meshes, all accepted):
-  smallest V/h³ at least 4.3e-6; T4 at h 2 and 0.01 mm 1.7e-4 (stage 5b: 2.56e-7); frustum 5 to 0.5 at
-  h 2 and 0.01 mm 4,794 tetrahedra in 3.7 s (stage 5b: 31,725 in 70 s).
+  rows lie on one circle. Neighbouring faces that share a rim take the same samples on it. A full cone
+  face's seam (its straight edge along a generator) is sampled at the graded rows' positions, not
+  evenly at the face's smallest step, so that no thin triangles join it to the rows of the wide end
+  (**decided, C: `claude/cad5c-mesh @ df7a9d561`**; frustum 5 to 0.5 at h 2 with a 0.1 mm tolerance
+  had a smallest angle of 13.3 degrees with even seam samples). Measured on
+  19 cone profiles at h 2, 1 and 0.5, with no tolerance and with 0.01 mm (114 meshes, all accepted),
+  before the seam rule: smallest V/h³ at least 4.3e-6; T4 at h 2 and 0.01 mm 1.7e-4 (stage 5b:
+  2.56e-7); frustum 5 to 0.5 at h 2 and 0.01 mm 4,794 tetrahedra in 3.7 s (stage 5b: 31,725 in 70 s).
+  With the seam rule, T4 at h 2 and 0.01 mm gives 4.2e-6, four times the floor of 1e-6, and every
+  deviation of T3 to T5 stays within 0.1 mm with every smallest angle above 22 degrees; the 19
+  profiles are not measured again.
 - **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc, an imported torus) keep
   the version 6 sampling, with the default curve tolerance below. Measured with it on a cylinder of
   radius 5 with a groove or a bead of radius 2 at h 2, 1 and 0.5: smallest V/h³ 3.77e-4 to 8.54e-3,
