@@ -357,3 +357,31 @@ def test_the_boundary_term_is_the_same_for_each_circle():
     per_circle = b["boundary"] / 2 * b["deviation_cap_mm"]
     assert per_circle == pytest.approx(math.pi / 6 * l2 * math.sin(alpha), rel=1e-12)
 
+
+
+def test_the_cone_bounds_refuse_a_face_that_reaches_the_apex():
+    """rho_min = 0 at an apex: such a face is sampled by the version 6 rules, outside these bounds."""
+    with pytest.raises(ValueError):
+        cone_bounds(0, 5, 5, 1)
+
+
+def test_a_longer_lattice_side_raises_the_bounds_by_its_square():
+    """A lattice whose sides reach 1.04 h is held to l = 1.04 h: both caps grow by 1.04^2."""
+    a, b = cone_bounds(2, 5, 2, 1), cone_bounds(2, 5, 2, 1, edge=1.04)
+    assert b["deviation_cap_mm"] == pytest.approx(1.04 ** 2 * a["deviation_cap_mm"], rel=1e-14)
+    assert b["area_cap_mm2"] == pytest.approx(1.04 ** 2 * a["area_cap_mm2"], rel=1e-14)
+
+
+def test_the_area_cap_is_written_in_the_side_and_not_in_a_measured_deviation():
+    """(b) uses the cap d = l^2 / (8 rho_min); with a tolerance, l is the shortened side that meets it."""
+    b = cone_bounds(2, 5, 2, 2, tol=0.01)
+    assert b["deviation_cap_mm"] == 0.01
+    assert b["edge_mm"] ** 2 == pytest.approx(8 * b["rho_min"] * 0.01, rel=1e-14)
+    assert b["area_cap_mm2"] == pytest.approx(0.01 * b["area_per_deviation"], rel=1e-15)
+
+
+def test_the_bounds_apply_only_where_the_side_is_within_rho_min():
+    """First order in l / rho_min: a 2 mm side on a neck of rho_min 1.8 mm is out of range, 1 mm is in."""
+    assert not cone_bounds(1, 4, 2, 2)["first_order"]
+    assert cone_bounds(1, 4, 2, 1)["first_order"]
+    assert cone_bounds(1, 4, 2, 2, tol=0.01)["first_order"]
