@@ -299,13 +299,16 @@ derivation.
   tolerance (measured: longest side 1.000 h, deviation 0.00999 mm at a tolerance of 0.01 mm). Every
   sampled triangle has a smallest angle of at least 15 degrees (measured: at least 16.0); the worker
   checks this and a test covers it.
-- **The chord and deviation rule.** **(review, E)** Track E derives, before any acceptance case is run
-  again, an upper bound on a sampled face's area deficit and on its `deviation_mm` from the size, the
-  curve tolerance and the principal curvatures, for singly curved faces first (cylinders, cones) and
-  doubly curved ones after. The derivation is a section of this page. Where its bound is as strict as or
-  stricter than the stage 5b numbers, the worker meets it (for instance by tying the default curve
-  tolerance to the size on curved faces). Where it is looser, the numbers are not changed until the user
-  approves, and an approved change is a commit of its own that names the reason.
+- **The chord and deviation rule.** **(decided; the user approved on 2026-12-11)** Track E's derivation
+  (`claude/cad5c-acceptance @ 4727295`) bounds a cone face's `deviation_mm` by h²/(8ρ_min), or by the
+  curve tolerance where it is smaller, and its area deficit by an interior term A·d/ρ_min plus a term
+  for each rim, (π/6)·sin α·min(h², 8ρ_c·tol), valid while d ≤ ρ_min/8 and every triangle's smallest
+  angle is at least 15 degrees. The registered deviation bound of 0.1 mm stays. Where no curve
+  tolerance is given, the worker samples curved faces with a default curve tolerance of 0.1 mm, so the
+  stage 5b cases T3, T4 and T5 at h 2 meet 0.1 mm inside the derivation's range. The derived area bound,
+  which is looser than the registered rule because of the rim term, applies to the stage 5b open cases
+  T3, T4 and T5 only, in a commit of its own that names the reason; D2, T1 and T2 keep the registered
+  rule, and if the version 9 sampling makes one of them exceed it, the user is asked again.
 - **Time before meshing.** **(decided, C: `claude/cad5c-mesh @ 024dc41ae`; limit pending track B)** The
   estimate before meshing also bounds the worker's sampling and replay time. It counts F, the curved
   faces times their pattern applications, not sampled points: halving the size gives 2.5 times the
