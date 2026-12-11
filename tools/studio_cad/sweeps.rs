@@ -387,6 +387,32 @@ pub struct Section {
     pub names: Vec<String>,
 }
 
+/// Whether the sections follow one another along the loft (version 9 section 6, `order`): at each
+/// inner section, the way from the previous section's centre and the way on to the next one cross
+/// its plane in the same direction. The kernel skins sections that turn back (circles at heights 0,
+/// 2 and 1) into a solid that folds through itself and passes its own checks with a positive
+/// volume; only a fold that cancels the volume out is refused by the kernel's measure. Returns the
+/// index of the first section where the loft turns back.
+pub fn turns_back(sections: &[Section]) -> Option<usize> {
+    let centre = |s: &Section| {
+        let region = Region2 { outer: s.outline.clone(), holes: Vec::new() };
+        let pts = boundary_points(&s.plane, &[&region]);
+        let n = pts.len().max(1) as f64;
+        let sum = pts.iter().fold(Vec3::new(0., 0., 0.), |a, &p| add(a, p));
+        scale(sum, 1. / n)
+    };
+    let c: Vec<Vec3> = sections.iter().map(centre).collect();
+    for k in 1..sections.len().saturating_sub(1) {
+        let n = planes::normal(&sections[k].plane);
+        let before = dot(sub(c[k], c[k - 1]), n);
+        let after = dot(sub(c[k + 1], c[k]), n);
+        if before * after < 0. {
+            return Some(k);
+        }
+    }
+    None
+}
+
 /// The kernel's loft refused or returned no solid (version 9 section 6).
 pub fn loft_error(at: &str, reason: &str, message: &str, extra: serde_json::Value) -> Error {
     let mut params = json!({ "reason": reason });
