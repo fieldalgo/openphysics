@@ -14,7 +14,7 @@ mod plc;
 mod sketch;
 mod step;
 mod sweeps;
-use document::{Command, Direction, Document, Error, PatternKind, PlaneAxis};
+use document::{Command, Direction, Document, Error, Hand, PatternKind, PlaneAxis, SweepPath};
 use solidcraft_kernel::api::record::{Plane, Vec3};
 use serde_json::{Value, json};
 use std::{
@@ -156,7 +156,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
         require(
             doc.commands
                 .iter()
-                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. })),
+                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. } | Command::Sweep { .. } | Command::Loft { .. })),
             "A CAD boundary condition requires a solid",
         )?;
     }
@@ -283,14 +283,27 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
             Command::DeleteFaces { id, body, faces } => {
                 model.edit_faces(&mut ids, index, id, body, None, faces, scale)?
             }
-            // Version 9 section 4: the worker's sweep and loft steps are track B's; until they land,
-            // a document that the readers accept is refused here, at its command.
-            Command::Sweep { .. } | Command::Loft { .. } => {
-                return Err(Error::new(
-                    "CAD_REPLAY",
-                    format!("/commands/{index}"),
-                    "This CAD worker cannot build sweeps or lofts yet.",
-                ));
+            // Version 9 sections 3 and 4.
+            Command::Sweep { id, sketch, body, operation, path } => {
+                let path = match path {
+                    SweepPath::Sketch { sketch } => sweeps::PathIn::Sketch(sketch),
+                    SweepPath::Helix { axis, pitch, turns, hand } => {
+                        let at = format!("/commands/{index}/path");
+                        let (origin, along) = resolve_direction(&doc.workplanes, &model, &axis, scale, &format!("{at}/axis"), true)?;
+                        sweeps::PathIn::Helix {
+                            origin,
+                            axis: along,
+                            pitch: length(pitch, scale)?,
+                            turns,
+                            left: hand == Hand::Left,
+                        }
+                    }
+                };
+                model.sweep(&mut ids, &sketches, index, id, sketch, body, operation, path, scale)?
+            }
+            Command::Loft { id, body, operation, sections } => {
+                let sections = sections.into_iter().map(|s| s.sketch).collect();
+                model.loft(&mut ids, &sketches, index, id, body, operation, sections)?
             }
             // Version 8 section 4.
             Command::Shell { id, body, thickness, open } => {
