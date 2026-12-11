@@ -327,7 +327,8 @@ New codes, at `/commands/<i>` with `params.reason`:
 
 `CAD_MESH_LIMIT` before meshing carries `params` `{"reason", "estimate", "limit"}`: `reason`
 `elements` (version 6, the estimate and limit in tetrahedra) or `time` (section 7, in seconds), so Studio
-can say "about N, limit M". Studio words every refusal from its code and
+can say "about N, limit M". `CAD_MESH_QUALITY` gains `reason` `angle` (section 7), with `face` and
+`min_angle_deg`. Studio words every refusal from its code and
 other `params`; a `kernel` refusal carries the kernel's English text in `params.message`.
 
 ## 7. Meshing
@@ -363,12 +364,18 @@ derivation.
   sampling), while the same frustum imported from STEP is a cone (the cone lattice); a helical face is
   `other` when swept and `bspline` when imported, both on the version 6 sampling. Each curved face's
   entry in the boundary description names its sampling, `"sampling"`: `"lattice"` or `"projection"`.
-- **Sides and angles of curved-face samples.** **(review, C)** The worker's refinement after the lattice
+- **Sides and angles of curved-face samples.** **(decided, C)** The worker's refinement after the lattice
   splits every curved-face side longer than the size and every side farther from the surface than the
   curve tolerance, so every side is at most h long and, with a tolerance, every deviation is at most the
-  tolerance (measured: longest side 1.000 h, deviation 0.00999 mm at a tolerance of 0.01 mm). Every
-  sampled triangle has a smallest angle of at least 15 degrees (measured: at least 16.0); the worker
-  checks this and a test covers it.
+  tolerance (measured: longest side 1.000 h, deviation 0.00999 mm at a tolerance of 0.01 mm). Each
+  curved face's entry in the boundary description records its smallest triangle angle,
+  `"min_angle_deg"`. On a cone sampled on the lattice, the face the chord rule below is derived for,
+  the smallest angle must be at least 15 degrees, or meshing is refused with `CAD_MESH_QUALITY`,
+  `params` `{"reason": "angle", "face", "min_angle_deg"}` (measured on 340 lattice faces of the corpus
+  and the stage 5c probes: every cone face at least 16.0 degrees). Other curved faces only record it:
+  measured smallest angles there go down to 9.89 degrees (shell sides, a torus groove at h 1 and 0.5,
+  fillets, a helix at h 1) on models that mesh today, so refusing them would be a regression. The
+  smallest angle of 9.95 degrees on the drafted planar faces of a draft at h 2 is an open item.
 - **The chord and deviation rule.** **(decided; the user approved on 2026-12-11)** Track E's derivation
   (`claude/cad5c-acceptance @ 4727295`) bounds a cone face's `deviation_mm` by h²/(8ρ_min), or by the
   curve tolerance where it is smaller, and its area deficit by an interior term A·d/ρ_min plus a term
