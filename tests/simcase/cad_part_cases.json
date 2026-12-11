@@ -21113,7 +21113,7 @@
     14
    ],
    "status": "registered",
-   "title": "More than 100 helix turns are out of range",
+   "title": "More than 20 helix turns are out of range",
    "start": "c9_sw11",
    "steps": [
     {
@@ -21131,7 +21131,7 @@
         "flip": false
        },
        "pitch": 4,
-       "turns": 101,
+       "turns": 21,
        "hand": "right"
       }
      },
@@ -21141,7 +21141,7 @@
      }
     }
    ],
-   "expect_text": "SW4 with 101 turns (the range is 0.1 to 100): CAD_RANGE and the document unchanged.",
+   "expect_text": "SW4 with 21 turns (the range is 0.1 to 20): CAD_RANGE and the document unchanged.",
    "needs": [
     "sweep",
     "refusal"
