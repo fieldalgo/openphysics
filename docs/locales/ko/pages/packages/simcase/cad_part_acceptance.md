@@ -281,7 +281,7 @@ chord 계수와 함께)이나 독립 저장값이고, 사례는 연결될 때까
 | SW5 | 등록 | 모서리가 있는 경로는 그 모서리에서 거부한다 | 점 b에서 90도로 만나는 두 선의 경로: /commands/<i>/path에서 params point b, angle 90의 CAD_SWEEP corner; 문서는 그대로. |
 | SW6 | 등록 | 원은 경로가 아니다 | 원만 담은 경로 스케치: 형상 전에 ID로 확인해 params cause circle, curve loop의 CAD_SWEEP path; 문서는 그대로. |
 | SW7 | 등록 | 경로 시작에서 벗어난 프로필은 거부한다 | 경로는 z = 3에서 시작하고 프로필은 z = 0에 놓인다: 경로의 어느 끝도 프로필 평면에 없어 /commands/<i>/sketch에서 cause off_plane의 CAD_SWEEP start; 문서는 그대로. |
-| SW8 | 등록 | 경로를 가로지르지 않는 프로필은 각도와 함께 거부한다 | YZ(법선 +x)의 프로필과 원점에서 +z로 가는 경로: 프로필 평면이 시작점을 품지만 경로에 수직이 아니어서 cause not_perpendicular, angle 90의 CAD_SWEEP start; 문서는 그대로. |
+| SW8 | 등록 | 경로를 가로지르지 않는 프로필은 각도와 함께 거부한다 | 원점을 지나 y축에 대해 45도 기운 작업 평면(법선 (√2/2, 0, √2/2))의 프로필과 원점에서 +z로 가는 경로: 프로필 평면이 시작점은 품지만 끝(z = 20, 평면에서 10√2)은 품지 않고 경로에 수직이 아니어서 cause not_perpendicular, angle 45의 CAD_SWEEP start; 문서는 그대로. |
 | SW9 | 등록 | 나선은 축을 품은 평면의 프로필이 필요하다 | XY(z축에 수직)의 프로필을 z축 나선으로 훑음: 프로필 평면이 축을 품지 않아 cause plane의 CAD_SWEEP helix; 문서는 그대로. |
 | SW10 | 등록 | 겹치는 나선 바퀴는 피치와 길이와 함께 거부한다 | SW4의 프로필을 피치 1 mm로, 프로필의 축 방향 길이 2 mm보다 작아 바퀴가 겹친다: cause overlap, pitch 1, extent 2의 CAD_SWEEP helix; 문서는 그대로. |
 | SW11 | 등록 | 20바퀴를 넘는 나선은 범위 밖이다 | SW4를 21바퀴로(범위 0.1–20): CAD_RANGE, 문서는 그대로. |

@@ -11591,7 +11591,26 @@
    "unit": "mm",
    "next_id": 4,
    "files": [],
-   "workplanes": [],
+   "workplanes": [
+    {
+     "id": "wp2",
+     "origin": [
+      0,
+      0,
+      0
+     ],
+     "x_axis": [
+      0,
+      1,
+      0
+     ],
+     "normal": [
+      0.7071067811865476,
+      0,
+      0.7071067811865476
+     ]
+    }
+   ],
    "commands": [
     {
      "op": "sketch",
@@ -11655,8 +11674,8 @@
     },
     {
      "op": "sketch",
-     "id": "sketch2",
-     "plane": "YZ",
+     "id": "sketch3",
+     "plane": "wp2",
      "points": [
       {
        "id": "c-sketch2",
@@ -21781,9 +21800,9 @@
      "op": "edit",
      "add_command": {
       "op": "sweep",
-      "id": "sweep3",
-      "sketch": "sketch2",
-      "body": "body4",
+      "id": "sweep4",
+      "sketch": "sketch3",
+      "body": "body5",
       "operation": "new",
       "path": {
        "sketch": "sketch1"
@@ -21796,12 +21815,12 @@
       "params": {
        "reason": "start",
        "cause": "not_perpendicular",
-       "angle": 90
+       "angle": 45
       }
      }
     }
    ],
-   "expect_text": "The profile on YZ (normal +x) and the path along +z from the origin: the profile's plane holds the start but is not perpendicular to the path, CAD_SWEEP start with cause not_perpendicular and angle 90; the document unchanged.",
+   "expect_text": "The profile on a workplane through the origin tilted 45 degrees about y (normal (sqrt(2)/2, 0, sqrt(2)/2)) and the path along +z from the origin: the profile's plane holds the start but not the end (z = 20 lies 10 sqrt(2) from it) and is not perpendicular to the path, CAD_SWEEP start with cause not_perpendicular and angle 45; the document unchanged.",
    "needs": [
     "sweep",
     "refusal"
