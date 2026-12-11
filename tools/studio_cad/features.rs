@@ -661,6 +661,9 @@ impl Features {
             }
             made.push(sweeps::Section { plane: entry.plane, outline: region.region.outer.clone(), names });
         }
+        if sweeps::turns_back(&made).is_some() {
+            return Err(sweeps::loft_error(&here, "order", "The loft's sections do not follow one another.", json!({})));
+        }
         let input: Vec<(Plane, kernel::api::record::Loop2)> = made.iter().map(|s| (s.plane, s.outline.clone())).collect();
         let solid = kernel::loft(&input).map_err(|e| {
             sweeps::loft_error(&here, "kernel", &format!("The CAD kernel refused the loft: {e}"), json!({ "message": e.to_string() }))
