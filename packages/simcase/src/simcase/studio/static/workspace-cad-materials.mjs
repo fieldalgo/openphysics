@@ -6,11 +6,12 @@
 // (contacts, exposed_area_mm2). The document edits are track A's operations, passed in by the panel.
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS} from './workspace-cad-ko.mjs';
+import {cadCreatesBody} from './workspace-cad-schema.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
-// an import makes its body too (cad_document_v7.md section 4), with no operation
-const MAKES_BODY=c=>c.op==='import'||((c.op==='extrude'||c.op==='revolve')&&(c.operation??'new')==='new');
+// the reader's rule of a body-making command: an import, or a new extrusion, revolve, sweep or loft
+const MAKES_BODY=cadCreatesBody;
 
 /**
  * The bodies of the model in the order of their `new` features, without those a boolean consumed:

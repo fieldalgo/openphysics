@@ -37,6 +37,10 @@ test('the bodies of the model, in the order of their new features, without consu
  // version 7: an imported body is a body of the model, listed for its material
  const imported={...doc,commands:[{op:'import',id:'import9',file:'file8',body:'body10',item:1,occurrence:[]},...doc.commands]};
  assert.deepEqual(M.modelBodies(imported).map(b=>[b.body,b.feature]),[['body10','import9'],['body3','extrude2'],['body7','extrude6']]);
+ // version 9: a new sweep or loft makes a body; one that joins, cuts or intersects does not
+ const swept={...doc,commands:[...doc.commands,{op:'sweep',id:'sweep11',sketch:'s',body:'body12',operation:'new',path:{sketch:'p'}},
+  {op:'loft',id:'loft13',body:'body14',operation:'new',sections:[{sketch:'a'},{sketch:'b'}]},{op:'loft',id:'loft15',body:'body3',operation:'cut',sections:[{sketch:'c'},{sketch:'d'}]}]};
+ assert.deepEqual(M.modelBodies(swept).map(b=>b.body),['body3','body7','body12','body14']);
  assert.deepEqual(M.materialUsers(doc,'mat9'),['body7']);assert.equal(M.bodyOfFace('body7/extrude6/sketch4/end'),'body7');
  assert.equal(M.bodyOfFace('?body3/4'),null);
 });
