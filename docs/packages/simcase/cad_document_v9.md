@@ -4,11 +4,11 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 8](cad_document_v8.md)
 
-**Status: draft for review.** This page is the draft contract for the third part of the fifth stage of
+**Status: planned contract.** This page is the contract for the third part of the fifth stage of
 Studio CAD (5c): sweeps and lofts, and the meshing rules they and the stage 5b open items need. Studio
-and the CAD worker do not read or write version 9. The tracks of section 10 review this draft before it
-lands; the acceptance cases are registered apart from them. Questions still open for review are marked
-**(review)**.
+and the CAD worker do not read or write version 9 yet. The tracks of section 10 implement it, and the
+acceptance cases are registered apart from them. A later change may amend this page. The amending
+change must edit this page, its Korean counterpart and the affected tests together.
 
 Version 9 extends [version 8](cad_document_v8.md). Where this page does not restate a rule, the
 version 8 section applies unchanged, and through it versions 7 to 4. Version 9 adds:
@@ -363,7 +363,9 @@ derivation.
   shape can arrive by two routes: a frustum lofted between two circles is a free-form face (version 6
   sampling), while the same frustum imported from STEP is a cone (the cone lattice); a helical face is
   `other` when swept and `bspline` when imported, both on the version 6 sampling. Each curved face's
-  entry in the boundary description names its sampling, `"sampling"`: `"lattice"` or `"projection"`.
+  entry in the boundary description names its sampling, `"sampling"`: `"lattice"` or `"projection"`,
+  and its surface kind, `"surface"` (as the kernel reports it: `plane`, `cylinder`, `cone`, `sphere`,
+  `torus`, `bspline` or `other`).
 - **Sides and angles of curved-face samples.** **(decided, C)** The worker's refinement after the lattice
   splits every curved-face side longer than the size and every side farther from the surface than the
   curve tolerance, so every side is at most h long and, with a tolerance, every deviation is at most the
@@ -461,8 +463,8 @@ reason.
 
 ## 11. Review answers
 
-The tracks answer the **(review)** questions above before this page lands; their answers are recorded
-here, and the rules they settle move into the sections named.
+The tracks answered the review questions of the draft before this page landed; their answers are
+recorded here, and the rules they settled moved into the sections named.
 
 1. **Kernel sweeps (B, 12-11, pinned revision).** `sweep` takes path segments of lines and arcs; the
    profile is swept where it is drawn (beside a line path: the same prism moved; beside an arc: about
