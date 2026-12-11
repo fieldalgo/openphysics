@@ -425,6 +425,51 @@ def hourglass(p):
     return {"volume": V, "faces": faces, "bbox": [-R, 0, -R, R, h1 + h2, R]}
 
 
+def sweep_tube(p):
+    """Stage 5c: a circle of radius r swept along a tangent-continuous path of straight runs and circular
+    arcs (``segments``: ("line", L) or ("arc", R, theta in degrees)), R > r. Pappus: each run adds
+    pi r^2 L of volume and 2 pi r L of wall, each arc pi r^2 R theta and 2 pi r R theta (a torus band); the
+    walls are one face group named by the profile circle, a face per path curve in path order; the caps
+    are the profile's disc. The box depends on how the path lies in the world, so it is given (``bbox``,
+    worked out by hand from the path in the case's text) rather than computed here."""
+    r, pre, curve = p["radius"], p["prefix"], p["curve"]
+    lengths = [seg[1] if seg[0] == "line" else seg[1] * math.radians(seg[2]) for seg in p["segments"]]
+    L = sum(lengths)
+    faces = {f"{pre}/start": PI * r * r, f"{pre}/end": PI * r * r}
+    out = {"volume": PI * r * r * L, "faces": faces, "bbox": p["bbox"]}
+    walls = [2 * PI * r * l for l in lengths]
+    if len(walls) == 1:
+        faces[f"{pre}/side/{curve}"] = walls[0]
+    else:
+        out["groups"] = {f"{pre}/side/{curve}": walls}
+    return out
+
+
+def sweep_helix(p):
+    """Stage 5c: a region of area A in a plane containing the axis, its centroid at distance Rc from the
+    axis, swept along a helix of n turns (a screw motion, turns not overlapping): V = A 2 pi Rc n
+    (Pappus; the rise does not change the volume of a screw motion of a meridian region)."""
+    return {"volume": p["area"] * 2 * PI * p["centroid_radius"] * p["turns"], "bbox": p["bbox"]}
+
+
+def loft_ruled(p):
+    """Stage 5c: a ruled loft between two parallel sections a height h apart whose corresponding points
+    are similar about one axis (squares of sides a and b, or circles of radii a and b): the section at
+    height z is similar too, its area quadratic in z, so V = h/3 (A1 + A2 + sqrt(A1 A2)) exactly, for any
+    pairing that matches similar points. Walls: for squares four trapezoids, (a + b)/2 times the slant
+    sqrt(h^2 + ((a - b)/2)^2); for circles a frustum pi (a + b)/2 times sqrt(h^2 + (a - b)^2) (radii)."""
+    a, b, h, pre, kind = p["a"], p["b"], p["height"], p["prefix"], p["kind"]
+    if kind == "square":
+        A1, A2 = a * a, b * b
+        slant = math.hypot(h, (a - b) / 2)
+        faces = {f"{pre}/side/{line}": (a + b) / 2 * slant for line in p["lines"]}
+    else:
+        A1, A2 = PI * a * a, PI * b * b
+        faces = {f"{pre}/side/{p['curve']}": PI * (a + b) * math.hypot(h, a - b)}
+    faces[f"{pre}/start"], faces[f"{pre}/end"] = A1, A2
+    return {"volume": h / 3 * (A1 + A2 + math.sqrt(A1 * A2)), "faces": faces, "bbox": p["bbox"]}
+
+
 def slot_slab(p):
     """Stage 5b: a slab L (x) x w (y) x t (z) with a slot sw (y) x st (z) cut through it along x, repeated
     by a linear pattern along y: the cross-section left is w t - n sw st; every slot wall is parallel to x."""
@@ -436,7 +481,8 @@ def slot_slab(p):
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
-                                  draft_cylinder, slot_slab, hourglass)}
+                                  draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
+                                  loft_ruled)}
 
 
 def cone_bounds(r_small, r_large, height, h, tol=None, circles=2):
