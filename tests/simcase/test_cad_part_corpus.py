@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from cad_part_oracle import chord, evaluate, expr, measure
+from cad_part_oracle import chord, cone_bounds, evaluate, expr, measure
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = json.loads((ROOT / "tests/simcase/cad_part_cases.json").read_text(encoding="utf-8"))
@@ -314,3 +314,46 @@ def test_the_pages_list_every_case_and_question():
             assert f"| {cid} |" in text, (page.name, cid)
         for q in CORPUS["questions"]:
             assert f"**{q}**" in text, (page.name, q)
+
+
+# ---- stage 5c: the cone bounds' derivation (cad_part_oracle.cone_bounds) ---------------------------------
+
+def test_the_cone_bounds_reduce_to_the_chord_rule_on_a_cylinder():
+    """A cylinder is a cone of half angle 0: no boundary term, and the interior factor is the version 6
+    chord rule's A / rho."""
+    b = cone_bounds(5, 5, 10, 1)
+    assert b["boundary"] == 0 and b["rho_min"] == 5
+    assert b["area_per_deviation"] == pytest.approx(2 * math.pi * 5 * 10 / 5, rel=1e-15)
+    assert b["deviation_cap_mm"] == pytest.approx(1 / 40, rel=1e-15)
+
+
+@pytest.mark.parametrize("l_over_rho", [0.05, 0.3, 1.0, 2.0])
+def test_the_sagitta_of_an_arc_is_within_l2_over_8_rho(l_over_rho):
+    """(a): an arc of length l on a circle of radius rho lies within rho (1 - cos(l / (2 rho))) of its
+    chord, at most l^2 / (8 rho) for every l (1 - cos x <= x^2 / 2)."""
+    rho = 3.0
+    l = l_over_rho * rho
+    assert rho * (1 - math.cos(l / (2 * rho))) <= l * l / (8 * rho) * (1 + 1e-15)
+
+
+@pytest.mark.parametrize("l_over_r", [0.01, 0.05, 0.2])
+def test_a_circular_segment_is_two_thirds_chord_times_sagitta_to_first_order(l_over_r):
+    """(b), boundary: the area between an arc of length l and its chord, r^2 (theta - sin theta) / 2 with
+    theta = l / r, is (2/3) l s (s = l^2 / (8 r)) to first order in l / r."""
+    r = 2.0
+    l = l_over_r * r
+    theta = l / r
+    exact = r * r * (theta - math.sin(theta)) / 2
+    first = 2 / 3 * l * (l * l / (8 * r))
+    assert exact == pytest.approx(first, rel=0.5 * l_over_r ** 2 + 1e-12)
+
+
+def test_the_boundary_term_is_the_same_for_each_circle():
+    """(b): (pi/6) l^2 sin(alpha) per circle, whatever its radius; written with d = l^2 / (8 rho_min)."""
+    b = cone_bounds(2, 5, 2, 2)
+    alpha = math.atan2(3, 2)
+    l2 = 8 * b["rho_min"] * b["deviation_cap_mm"]
+    assert l2 == pytest.approx(4, rel=1e-15)
+    per_circle = b["boundary"] / 2 * b["deviation_cap_mm"]
+    assert per_circle == pytest.approx(math.pi / 6 * l2 * math.sin(alpha), rel=1e-12)
+
