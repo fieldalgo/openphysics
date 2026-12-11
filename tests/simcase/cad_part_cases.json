@@ -20991,6 +20991,95 @@
    ]
   },
   {
+   "id": "K6",
+   "criteria": [
+    12
+   ],
+   "status": "registered",
+   "title": "Heat through a wall five times thinner than the size",
+   "start": "b8_thin_shell",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 15
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 350,
+     "faces": [
+      "body3/shell4/inner/extrude2/sketch1/start",
+      "body3/shell4/inner/extrude2/sketch1/side/bottom",
+      "body3/shell4/inner/extrude2/sketch1/side/right",
+      "body3/shell4/inner/extrude2/sketch1/side/top",
+      "body3/shell4/inner/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "kelvin": 300,
+     "faces": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "heat",
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/shell4/inner/extrude2/sketch1/start",
+        "body3/shell4/inner/extrude2/sketch1/side/bottom",
+        "body3/shell4/inner/extrude2/sketch1/side/right",
+        "body3/shell4/inner/extrude2/sketch1/side/top",
+        "body3/shell4/inner/extrude2/sketch1/side/left"
+       ],
+       "factor": -1,
+       "value": 1789.4,
+       "tol": {
+        "rel": 0.05
+       },
+       "reference": "thin_shell_wall"
+      },
+      {
+       "quantity": "outward_rate_w",
+       "faces": [
+        "body3/extrude2/sketch1/start",
+        "body3/extrude2/sketch1/side/bottom",
+        "body3/extrude2/sketch1/side/right",
+        "body3/extrude2/sketch1/side/top",
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "value": 1789.4,
+       "tol": {
+        "rel": 0.05
+       },
+       "reference": "thin_shell_wall"
+      },
+      {
+       "quantity": "balance",
+       "tol": {
+        "rel": 1e-09,
+        "abs_floor_w": 1e-11
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "K3's wall (S1's 20 x 10 x 5 mm box shelled inward to t = 0.2 mm, the end open) at K3's size h = 1 mm, k = 15, 350 K on the five inner faces (body3/shell4/inner/extrude2/sketch1/...) and 300 K on the five outer faces, the rim adiabatic: the heat through the wall, in through the inner faces and out through the outer, against an independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve extrapolated to h = 0: 1789.4 W (P2 elements on meshes graded toward the eight re-entrant inner edges: 1789.754, 1789.539 and 1789.505 W at edge sizes 0.02, 0.01 and 0.01 mm and sizes 0.25, 0.25 and 0.177 mm elsewhere, extrapolated in the edge size; uniform P2 meshes approach it slowly, 1795.86, 1793.01, 1792.13 and 1790.67 W at h = 0.5, 0.25, 0.125 and 0.088). The slab rule k A dT / t gives 1756.8 W on the inner faces' area and 1875 W on the outer's; the edges and corners place the wall between. The flat tetrahedra a size five times the thickness leaves across the wall must still carry it: within 0.05, 3 times the independent error at the same h (one layer of P1 elements, every node on a face: 1815.6 W, 1.46 % above; 3 times is 4.39 %) rounded up, with the heat balance. Registered before the mesh track's thin-wall sampling is implemented.",
+   "needs": [
+    "shell",
+    "heat"
+   ]
+  },
+  {
    "id": "K4",
    "criteria": [
     13
@@ -22235,6 +22324,10 @@
   "pinfin": {
    "source": "independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve, Richardson to h = 0",
    "value": 2.3812
+  },
+  "thin_shell_wall": {
+   "source": "independent scikit-fem 12.0.2 / Gmsh 4.15.2 solve (P2, meshes graded toward the re-entrant inner edges), extrapolated in the edge size",
+   "value": 1789.4
   }
  }
 }
