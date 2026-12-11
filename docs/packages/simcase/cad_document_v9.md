@@ -167,14 +167,18 @@ entry, as a feature's first use of a workplane may (version 8 section 3).
 - `path` holds exactly the keys `{"sketch"}` or `{"axis", "pitch", "turns", "hand"}` in that order;
   missing, unknown or mixed keys are `CAD_SCHEMA` at `/commands/<i>/path`, as a version 8 direction's.
 - `pitch` is a length, 10⁻³–10³ mm after conversion (`CAD_RANGE`), scaled by a unit change. `turns` is
-  0.1–100 (`CAD_RANGE`; the pinned kernel accepts up to its `MAX_HELIX_TURNS`, 1500). A
+  0.1–20 (`CAD_RANGE`). The pinned kernel accepts up to its `MAX_HELIX_TURNS`, 1500, but its
+  records cap the length of a helical edge well before that (a 0.4 mm circle at pitch 1 builds 100 turns
+  in 8.5 s and fails at 400), and a square profile makes about eight faces per turn (802 faces at 100
+  turns, 9 s), so this version stops at 20 turns and counts the helix's faces in the time estimate of
+  section 7. A
   pitch smaller than the profile's extent along the axis makes turns overlap and is refused
   (`CAD_SWEEP` `helix`, `params` `{"cause": "overlap", "pitch", "extent"}`, lengths in the document
   unit).
 - `sections` holds 2–16 sections and no sketch twice (`CAD_SCHEMA`), in skinning order; reordering them
   is an edit. Sections wrap in a `{"sketch"}` object so that a later version can add a section's start
-  point or tangency. The worker pairs the sections' curves (track B: by the kernel's span parameters,
-  from each loop's first point); the document does not choose the pairing in this version.
+  point or tangency. The kernel matches the sections' start points and orientation and pairs their
+  spans by parameter (section 3); the document does not choose the pairing in this version.
 - `body` and `operation` follow version 5 section 6: `new` makes a body, the others change a body made
   before and not consumed.
 - Every field is editable, `body` and `operation` included, as an extrusion's (version 5); editing
@@ -251,7 +255,7 @@ New codes, at `/commands/<i>` with `params.reason`:
 | `CAD_SWEEP` | `corner` | at `/commands/<i>/path`: consecutive path curves are not tangent; `params` `{"point", "angle"}` |
 | `CAD_SWEEP` | `start` | at `/commands/<i>/sketch`: `params.cause` `off_plane`, `both_ends` or `not_perpendicular` (with `angle`) |
 | `CAD_SWEEP` | `helix` | at `/commands/<i>/path`: `params.cause` `plane`, `axis`, `hole` or `overlap` (with `pitch`, `extent`); `overlap` when `turns` > 1 and `pitch` is below the profile's extent along the axis, which the kernel builds as one solid with too little volume |
-| `CAD_SWEEP` | `self_intersection` | the swept solid meets itself. Where the worker finds it from the path, a bend radius below the profile's extent toward the bend's centre: `params` `{"curve", "radius", "extent"}` (the arc's ID, lengths in the document unit); else from the kernel, `params.message` |
+| `CAD_SWEEP` | `self_intersection` | the swept solid meets itself. Where the worker finds it from the path, a bend radius below the profile's extent toward the bend's centre: `params` `{"curve", "radius", "extent"}` (the arc's ID, lengths in the document unit); else a self-intersection the path does not show (an S-shaped path that comes back to itself) falls to the result checks after the kernel (`disconnected`, or the kernel's validity check, `params.message`) |
 | `CAD_SWEEP` | `kernel` | the kernel refuses the sweep; `params.message` |
 | `CAD_LOFT` | `section` | at `/commands/<i>/sections/<j>`: `params` `{"sketch", "cause"}`, `cause` `none` (no closed region), `several` or `hole` |
 | `CAD_LOFT` | `order` | the sections do not follow one another along the loft (the kernel's solid has a non-positive volume) |
@@ -365,6 +369,16 @@ here, and the rules they settle move into the sections named.
    has area 2π r R θ and its centroid on the arc's bisector at (R² + r²/2) / R · sin(θ/2) / (θ/2) from the
    arc's centre; a helical face's area is a one-dimensional quadrature, which differs from the kernel's
    approximated face by about 10⁻⁷ relative (the volumes agree to 10⁻¹⁶). Loft walls take 5 ms or less.
+5. **Hand, skins and turns (B).** A negative pitch turns the kernel's screw left-handed: from (3, 0, 0)
+   a quarter turn about +z with pitch 2 ends at (0, 3, 0.5); about −z with pitch −2 at (0, −3, 0.5),
+   rising along +z and turning left, as section 3 writes. Skins through three or more sections
+   interpolate them (points 10⁻⁴ mm inside and outside a middle section classify inside and outside,
+   ±10⁻⁵ mm on the boundary, for circles 2, 1, 2, squares 2, 1, 2 and four squares 2, 1, 1.5, 2). A ruled
+   loft through three or more sections can be built as two-section lofts united (squares 2, 1, 2:
+   14/3 mm³ exactly), but where neighbouring walls are coplanar the union merges them into a face with
+   two sources and no reference, which needs a naming rule; it is left out of this version. The turn
+   limit of section 4 comes from the probes there. The loop's first point plays no part in a loft's
+   pairing (the kernel matches); a circle starts at its sketch's +x.
 
 ## 12. Implementation notes
 
