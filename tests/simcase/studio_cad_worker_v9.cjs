@@ -114,3 +114,23 @@ test('a helix sweep turns right- or left-handed about its axis and rises along i
   near(end.centroid_mm[2],1,hand+': risen a quarter pitch',1e-6);
  }
 });
+
+test("a loft's order check takes each section's centre as the centroid of its region",opts,()=>{
+ // A half disc of radius 10 (a long arc and its diameter) on a plane through the origin tilted 30
+ // degrees about x, then circles of radius 3 on z = h and z = 2h + 6, moved 20 and 40 mm along x so
+ // that no section meets another. The half disc's centroid is 4r / 3pi = 4.244 mm along its plane's
+ // y, at z = 2.122; points spread evenly along its outline average 2r / pi along y, at z = 3.18. The
+ // loft turns back at the middle section exactly when h is below the centroid's height.
+ const dee={op:'sketch',id:'sketch1',plane:'wp1',points:[{id:'o',xy:[0,0]},{id:'e1',xy:[10,0]},{id:'e2',xy:[-10,0]}],
+  lines:[{id:'flat',start:'e2',end:'e1'}],arcs:[{id:'dome',center:'o',start:'e1',end:'e2'}],circles:[],
+  constraints:[k('ko','origin',{point:'o'}),k('k1','coordinate',{point:'e1',axis:'y',value:0}),k('k2','coordinate',{point:'e2',axis:'y',value:0}),
+   k('kr','radius',{curve:'dome',value:10})]};
+ const t=Math.PI/6;
+ const loft=h=>doc([dee,circle('sketch2','wp2','q',20,4,3),circle('sketch3','wp3','u',40,4,3),
+  {op:'loft',id:'loft4',body:'body5',operation:'new',sections:[{sketch:'sketch1'},{sketch:'sketch2'},{sketch:'sketch3'}]}],
+  [{id:'wp1',origin:[0,0,0],x_axis:[1,0,0],normal:[0,-Math.sin(t),Math.cos(t)]},
+   {id:'wp2',origin:[0,0,h],x_axis:[1,0,0],normal:[0,0,1]},{id:'wp3',origin:[0,0,2*h+6],x_axis:[1,0,0],normal:[0,0,1]}]);
+ for(const h of [2.6,2.15]){const r=run(loft(h));assert.equal(r.ok,true,`h ${h}: ${r.refused}`);assert.ok(volume(r)>0,`h ${h}`);}
+ const r=run(loft(2.1));
+ assert.deepEqual([r.ok,r.code,r.path,r.params],[false,'CAD_LOFT','/commands/3',{reason:'order'}],'h 2.1');
+});
