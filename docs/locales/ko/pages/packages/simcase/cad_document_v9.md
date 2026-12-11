@@ -479,3 +479,39 @@ A와 C 갈래는 버전 8처럼 함께 착지합니다. 인수 사례, 그 독�
 ## 12. 구현 노트
 
 갈래들이 착지하면서 A, B, C, D 순서로 더합니다.
+
+- **읽기와 쓰기(갈래 A).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+  같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 냅니다
+  (`tests/simcase/studio_cad_schema.cjs`, `tests/simcase/test_studio_cad_upgrade.py`). 버전 8 파일은
+  먼저 버전 8 문법으로 검사하고(`sweep`이나 `loft` 명령은 그 `op`에서 `CAD_SCHEMA`), 그다음 버전만
+  9가 됩니다. 1절의 예는 두 읽기가 모두 시험으로 읽습니다.
+- **검사 순서.** 명령 안에서 형은 키 순서로 봅니다. 스윕은 `operation`, 그다음 `path`이며, `path`는
+  `sketch` 키가 있으면 `{sketch}`, 아니면 나선으로 검사합니다. 그 모양 밖의 키는 버전 8 방향처럼
+  `/commands/<i>/path/<key>`에서 `CAD_SCHEMA`입니다. 나선의 `axis`는 버전 8 방향으로 검사하고, 그다음
+  `pitch`, `turns`, `hand`입니다. 로프트의 `sections`는 16개 이하의 목록이고 각각 정확히 `{sketch}`이며, 그다음
+  두 개 이상이고 스케치가 두 번 나오지 않는지를 봅니다(`/sections`에서 `CAD_SCHEMA`). 참조는 식별자 다음에
+  명령마다 봅니다. 스윕은 프로필 스케치, 바디(소비가 아닌 생성), 그다음 경로입니다. 경로 스케치는
+  스윕 앞에 있고 다른 피처가 쓰지 않는지, 그다음 3절의 사슬을 보며, 나선은 축, 피치 범위, 회전 수
+  범위를 봅니다. 로프트는 바디가 먼저이고, 그다음 단면을 차례로 하나씩 끝까지(로프트 앞에 있는지,
+  다른 피처가 쓰지 않는지, 그다음 고리) 본 뒤 다음 단면으로 갑니다. 여러 피처가 같은 스케치를
+  가리키면 두 번째 피처의 `/commands/<i>`에서 `CAD_SKETCH_REUSED`입니다.
+- **편집(갈래 A).** `addFeature`와 `editFeature`는 `sweep`과 `loft`를 `next_id`의 ID(접두어 `sweep`,
+  `loft`)로 받고, 그 키와 경로·나선 축·단면의 키를 4절 순서로 씁니다. `operation`은 돌출처럼 `new`가
+  기본입니다. `CAD_FEATURE_PARAMETERS`는 `body`와 `operation`을 포함해 모든 필드를 나열합니다.
+  `featureSketches`는 피처가 쓰는 모든 스케치(프로필, 경로 스케치, 단면)를 돌려주며, 각각은 피처의
+  의존이고, 하나만 지우면 `CAD_FEATURE_IN_USE`이며, 피처를 지우면 모두 지워집니다. 나선 축이 가리키는
+  작업면은 그 작업면의 의존입니다. 단위를 바꾸면 `pitch`는 바뀌고 `turns`는 그대로입니다.
+  `rebuildFromBlank`는 피처가 처음 가리키는 작업면(나선 축, 구배의 중립 평면, 패턴의 방향)을 그 피처
+  바로 앞에 더합니다.
+- **변경 기록(갈래 A).** 스윕의 프로필과 로프트의 첫 단면은 돌출의 외곽 규칙을 따릅니다. 스윕의
+  경로나 다른 단면의 치수·순서를 고치면 모든 참조가 남습니다. 다른 단면의 스케치 집합이나 곡선
+  수가 바뀐 로프트는 벽을 모두 끝내고 캡은 남기며, 프로필이나 첫 단면이 바뀌면 피처의 면이 모두
+  끝납니다. 스윕과 로프트의 출처 `<feature>/<sketch>/<kind>/<curve>`는 출처 규칙에서 첫 부분이
+  가리키는 피처의 것입니다.
+- **면 이름(갈래 A).** `cadFaceLabel`은 참조가 가리키는 명령의 op로 스윕 벽을 "스윕 벽 · <curve>"
+  ("Sweep wall · <curve>"), 캡을 "스윕 시작면", "스윕 끝면"("Sweep start", "Sweep end")으로, 로프트를
+  "로프트 벽 · <curve>", "로프트 시작면", "로프트 끝면"("Loft wall · <curve>", "Loft start",
+  "Loft end")으로 부릅니다.
+- **작업기(갈래 A 몫).** `cad_replay.DOCUMENT_VERSION`은 9이고, `cad_heat.py`의 `upgrade_v6`은 버전 6
+  문서를 한 단계씩 9까지 올립니다. 열 기록은 버전 6에서 9까지의 문서를 품습니다. 갈래 B의 단계가
+  들어가기 전까지 작업기는 스윕과 로프트를 그 명령에서 거부합니다(`CAD_REPLAY`).

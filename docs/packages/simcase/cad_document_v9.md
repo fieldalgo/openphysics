@@ -513,3 +513,43 @@ recorded here, and the rules they settled moved into the sections named.
 ## 12. Implementation notes
 
 Added by the tracks as they land, in the order A, B, C, D.
+
+- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+  `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
+  code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`,
+  `tests/simcase/test_studio_cad_upgrade.py`). A version 8 file is checked against the version 8
+  grammar first (a `sweep` or `loft` command is `CAD_SCHEMA` at its `op`), then only its version
+  becomes 9. The example of section 1 is read by both readers as a test.
+- **Order of checks.** Within a command the types come in key order: a sweep's `operation`, then its
+  `path`, which is `{sketch}` when it has a `sketch` key and is otherwise checked as a helix; a key
+  outside that shape is `CAD_SCHEMA` at `/commands/<i>/path/<key>`, as a version 8 direction's is. A
+  helix's `axis` is checked as a version 8 direction, then `pitch`, `turns` and `hand`. A loft's
+  `sections` are a list of at most 16, each exactly `{sketch}`, then at least two with no sketch named
+  twice (`CAD_SCHEMA` at `/sections`). The references come after the identifiers, command by command:
+  a sweep's profile sketch, then the body (made, not consumed), then the path: a path sketch (before the
+  sweep, used by no other feature, then the chain of section 3), or a helix's axis, pitch range and
+  turns range. A loft's body comes first, then each section in order, each one completely (before the
+  loft, used by no other feature, then its loops) before the next. A sketch named twice across features
+  is `CAD_SKETCH_REUSED` at `/commands/<i>` of the second.
+- **Editing (track A).** `addFeature` and `editFeature` take `sweep` and `loft` with IDs from `next_id`
+  (prefixes `sweep`, `loft`) and write their keys, a path's, a helix axis's and each section's, in the
+  order of section 4; `operation` defaults to `new`, as an extrusion's does. `CAD_FEATURE_PARAMETERS`
+  lists every field, `body` and `operation` included. `featureSketches` returns every sketch a feature
+  uses (its profile, its path sketch, its sections); each is a dependent of the feature, deleting one
+  alone is `CAD_FEATURE_IN_USE`, and deleting the feature deletes them all. A workplane that a helix's
+  axis names is a dependent of the workplane. A unit change scales `pitch` and keeps `turns`.
+  `rebuildFromBlank` adds a workplane that a feature names first (a helix's axis, a draft's neutral
+  plane, a pattern's direction) just before that feature.
+- **Change records (track A).** A sweep's profile and a loft's first section follow the extrusion
+  outline rules; editing a sweep's path, or another section's dimensions or order, keeps every
+  reference. A loft whose other sections change their sketch set or curve counts ends every wall and
+  keeps its caps; another profile or first section ends every face of the feature. A sweep's or loft's
+  source `<feature>/<sketch>/<kind>/<curve>` belongs, for the source rules, to the feature its first
+  part names.
+- **Face labels (track A).** `cadFaceLabel` words a sweep's wall as "Sweep wall · <curve>" ("스윕 벽 ·
+  <curve>") and its caps as "Sweep start", "Sweep end" ("스윕 시작면", "스윕 끝면"), and a loft's
+  as "Loft wall · <curve>", "Loft start", "Loft end" ("로프트 벽 · <curve>", "로프트 시작면",
+  "로프트 끝면"), by the op of the command the reference names.
+- **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 9, and `upgrade_v6` in `cad_heat.py`
+  takes a version 6 document step by step to it; a heat record embeds a document of version 6 to 9.
+  Until track B's steps land, the worker refuses a sweep or loft at its command (`CAD_REPLAY`).
