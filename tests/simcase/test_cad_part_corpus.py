@@ -424,3 +424,22 @@ def test_the_derived_rim_term_applies_to_the_open_neck_cases_only():
             b = cone_bounds(r_small, r_large, height, 1)
             assert expr(m["chord_area_per_sag_mm"][face]) == pytest.approx(b["interior"], rel=1e-12), face
             assert expr(m["faces"][face]) == pytest.approx(b["area"], rel=1e-12), face
+
+
+def test_area_unbounded_and_volume_only_meshes_say_why():
+    """Stage 5c: a mesh step may leave a curved face's area unchecked only for a free-form face (no derived
+    bound), naming a measured face that has no chord factor, and only where the case says so; volume_only
+    only where the measures fix no faces."""
+    for c in CORPUS["cases"]:
+        for s in c["steps"]:
+            if s["op"] != "mesh":
+                continue
+            e = s["expect"]
+            m = CORPUS["measures"].get(e.get("geometry"), {})
+            for face in e.get("area_unbounded", []):
+                assert face in m["faces"] and face not in m.get("chord_area_per_sag_mm", {}), (c["id"], face)
+                assert CORPUS["geometries"][e["geometry"]]["shape"] in ("loft_ruled", "loft_skin_circles"), c["id"]
+                assert "No area bound on the free-form wall" in c["expect_text"], c["id"]
+            if e.get("volume_only"):
+                assert "faces" not in m and "groups" not in m, c["id"]
+                assert "no area bound on the free-form wall" in c["expect_text"], c["id"]
