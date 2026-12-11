@@ -24,9 +24,15 @@ pub use sample::{Sizing, Unsampled};
 pub struct Request {
     /// The run's target element size `h` (mm); infinite when the request names none.
     pub h_mm: f64,
-    /// The largest chord deviation allowed on curved faces (mm), when given.
+    /// The largest chord deviation allowed on curved faces (mm), when given; else
+    /// DEFAULT_CURVE_TOLERANCE_MM (or h_mm where that is smaller).
     pub curve_tolerance_mm: Option<f64>,
 }
+
+/// The curve tolerance a meshing request without one is sampled with (cad_document_v9.md section 7,
+/// approved by the user on 2026-12-11): the registered deviation bound of the part corpus, 0.1 mm, so
+/// that a curved face's deviation meets it at any size, inside the range of the cone bounds' derivation.
+pub const DEFAULT_CURVE_TOLERANCE_MM: f64 = 0.1;
 
 impl Request {
     /// The request named by the worker's arguments: `None` for an ordinary replay, or
