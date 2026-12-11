@@ -162,9 +162,12 @@ Version 8 section 2 applies. The new features take the prefixes `sweep` and `lof
   ID), `closed` (no end) or `several` (more than one chain). Construction curves are ignored. The path sketch must be fully constrained, as every
   sketch is (`CAD_SKETCH_CONSTRAINTS`).
 - The path **starts** at the end that lies in the profile's plane, within 10⁻⁶ of the model's size;
-  if neither end or both ends do, the worker refuses with `CAD_SWEEP` `start`, `params.cause`
-  `off_plane` or `both_ends`. Its curves are then taken
-  in chain order from that end.
+  if neither end does, the worker refuses with `CAD_SWEEP` `start`, `params.cause` `off_plane`. When
+  both ends do, the path starts at the end where the profile's plane is perpendicular to the path (within
+  0.01 degrees, as below); perpendicular at both ends is refused with `both_ends`, and at neither with
+  `not_perpendicular`, its `angle` measured at the chain's first end: an end of the earliest path curve
+  in the sketch's order, or that curve's start point when it holds both ends. Its curves are then taken
+  in chain order from the start.
 - Consecutive path curves meet **tangentially**: the angle between their tangents at the shared point is
   at most 0.01 degrees, checked by the worker on the solved sketch before the kernel (else
   `CAD_SWEEP` `corner`, `params` `{"point", "angle"}`, `point` the shared point's ID, so Studio can mark
