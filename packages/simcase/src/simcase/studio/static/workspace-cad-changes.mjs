@@ -20,6 +20,11 @@
 // record: it is never a reference, never a candidate and never takes a condition, so a condition
 // on its parent becomes unresolved (`split` or `merge`) with no candidates.
 //
+// Version 9 (cad_document_v9.md section 5) names a sweep's walls by its profile's curves and a loft's by
+// its first section's, so the extrusion's outline rules apply to them; a loft whose other sections
+// change their curves, or gain or lose one, ends its walls, and a new profile or first section ends
+// every face of the feature.
+//
 // Version 8 (cad_document_v8.md section 5) adds the copy rule: every item that a rule above gives
 // for a feature is repeated, in the same record, for each pattern copy of that feature
 // (<body>/<pattern>/<k>/<tail>) and for the inner wall of each shell that hollows it
@@ -31,7 +36,10 @@ import {applyChangeRecord} from './workspace-cad-selection.mjs';
 
 const commandsOf=doc=>Array.isArray(doc?.commands)?doc.commands:[];
 const sketchById=(doc,id)=>commandsOf(doc).find(c=>c.op==='sketch'&&c.id===id);
-const FEATURES=new Set(['extrude','revolve','hole']);
+const FEATURES=new Set(['extrude','revolve','hole','sweep','loft']);
+/** The sketch whose curves name a feature's faces: its sketch, or a loft's first section (version 9
+ * section 5). */
+const profileOf=f=>f?.op==='loft'?f.sections?.[0]?.sketch:f?.sketch;
 const featureById=(doc,id)=>commandsOf(doc).find(c=>FEATURES.has(c.op)&&c.id===id);
 const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 const solid=c=>!c.construction;
@@ -45,7 +53,7 @@ function holder(doc,body){
 
 /** The parts of one extrusion feature that its references are made of. */
 function parts(doc,extrude){
- const sketch=sketchById(doc,extrude?.sketch);
+ const sketch=sketchById(doc,profileOf(extrude));
  if(!sketch)return null;
  const prefix=[holder(doc,extrude.body),extrude.id,sketch.id].join('/');
  const lines=new Map((sketch.lines||[]).filter(solid).map(l=>[l.id,[l.start,l.end]]));
@@ -60,7 +68,7 @@ const faces=(p,line)=>(p.splits.get(line)??[line]).map(id=>side(p,id));
 
 /** Every reference a feature's faces can carry in `doc`, from the document alone. */
 function featureRefs(doc,f){
- const sketch=sketchById(doc,f.sketch);
+ const sketch=sketchById(doc,profileOf(f));
  if(!sketch)return [];
  const prefix=[holder(doc,f.body),f.id,sketch.id].join('/');
  if(f.op==='hole')return (sketch.points||[]).flatMap(pt=>[`${prefix}/wall/${pt.id}`,
@@ -159,7 +167,8 @@ function ended(before,after){
  const gone=new Set();
  for(const f of commandsOf(before).filter(c=>FEATURES.has(c.op))){
   const g=featureById(after,f.id);
-  if(!g||g.op!==f.op||g.sketch!==f.sketch||g.body!==f.body||(g.operation??'new')!==(f.operation??'new'))gone.add(f.id);
+  // a sweep's profile or a loft's first section replaced is a rebuild on another sketch (version 9 section 5)
+  if(!g||g.op!==f.op||profileOf(g)!==profileOf(f)||g.body!==f.body||(g.operation??'new')!==(f.operation??'new'))gone.add(f.id);
  }
  return gone;
 }
@@ -240,6 +249,16 @@ function bodyEditItems(before,after){
  return items;
 }
 
+/** The curves of a sketch that make faces: its non-construction lines, arcs and circles. */
+const curveCount=s=>[...(s?.lines??[]),...(s?.arcs??[]),...(s?.circles??[])].filter(solid).length;
+/** Whether a loft keeps its other sections: the same sketches, in any order, with the same number of
+ * curves each (version 9 section 5). */
+function sameSections(before,f,after,g){
+ const rest=(doc,x)=>(x.sections??[]).slice(1).map(s=>`${s.sketch}:${curveCount(sketchById(doc,s.sketch))}`).sort();
+ const a=rest(before,f),b=rest(after,g);
+ return a.length===b.length&&a.every((x,i)=>x===b[i]);
+}
+
 /** Items from the documents alone. */
 function documentItems(before,after,gone){
  const items=[];
@@ -253,7 +272,14 @@ function documentItems(before,after,gone){
    const tail=r=>r.slice(r.indexOf('/'));
    for(const r of old){const n=hn+tail(r);if(now.has(n))items.push({from:[r],to:[n]});}
   }
-  if(f.op==='extrude'){
+  if(f.op==='loft'&&!sameSections(before,f,after,g)){
+   // the other sections changed their curves, or a section came or went: the pairing may move, so
+   // every wall ends and the caps keep their references (version 9 section 5)
+   const caps=new Set([`${parts(before,f).prefix}/start`,`${parts(before,f).prefix}/end`]);
+   items.push(...old.filter(r=>!caps.has(r)).map(r=>({from:[r],to:[]})));
+  }
+  else if(f.op==='extrude'||f.op==='sweep'||f.op==='loft'){
+   // a sweep's walls are its profile's sides, a loft's its first section's (version 9 section 5)
    const p=parts(before,f),q=parts(after,g);
    items.push(...(loop(p.lines)&&loop(q.lines)&&!p.others.length&&!q.others.length?outlineItems(p,q):curveItems(p,q)));
   }
@@ -283,7 +309,8 @@ function tableFaces(table){
 function sourceFeature(doc,source){
  const [first,kind]=source.split('/'),op=commandsOf(doc).find(c=>c.id===first)?.op;
  if((op==='pattern'&&/^[1-9]\d*$/.test(kind))||(op==='shell'&&kind==='inner'))return sourceFeature(doc,source.split('/').slice(2).join('/'));
- if(kind==='cap'||kind==='wall'||kind==='floor')return first;
+ // a sweep's or loft's source <feature>/<sketch>/<kind>/<curve> (version 9 section 5)
+ if(op==='sweep'||op==='loft'||kind==='cap'||kind==='wall'||kind==='floor')return first;
  return commandsOf(doc).find(c=>FEATURES.has(c.op)&&c.sketch===first)?.id;
 }
 
