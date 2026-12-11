@@ -547,54 +547,50 @@ SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet,
                                   loft_ruled, loft_wedge, loft_skin_circles)}
 
 
-def cone_bounds(r_small, r_large, height, h, tol=None, circles=2, edge=None):
+def cone_bounds(r_small, r_large, height, h, tol=None, rims=None):
     """Stage 5c: the bounds a cone frustum face's sampling must meet, derived from the contract's rules
     (version 7 section 8 lattice, version 8 section 7 on cones) and the geometry alone, with no measured
     value. Inputs: the face's end radii and axial height (mm), the run's size h and optional
-    curve_tolerance_mm, the number of its boundary circles that are circles (2 for a frustum face), and
-    ``edge``, the longest triangle side l the lattice can lay in the developed plane (default h).
+    curve_tolerance_mm, and ``rims``, the radii of its boundary circles (default both ends).
 
-    Assumptions, each from the contract unless said otherwise:
-    1. Every triangle side of the face is at most l in the developed plane (v7 section 8: no edge longer
-       than the size at its midpoint, so l = h; v8 section 7: the lattice is laid in the developed plane,
-       which is isometric to the cone, so a side's length there is its geodesic length). A lattice whose
-       rows are shifted along the generator (the mesh track's 0f6824f moves a row by up to 0.1 of the row
-       spacing) can stretch a side to about 1.04 h; such a lattice is held to l = 1.04 h, which raises
-       every bound below by l^2, about 8 %, unless the lattice keeps its sides within h.
+    Assumptions:
+    1. Every triangle side of the face is at most h (v7 section 8: no edge longer than the size; the
+       sampler halves every curved side longer than the size, and the mesh track measured the longest
+       side at 1.000 h on frustums, necks and pins at h = 2 and 1, with and without a tolerance).
     2. Every sample point lies on the exact surface (locked facets, v6 section 8).
-    3. A tolerance, when given, is met by shortening the sides (v7 section 8).
-    4. r_small > 0: a face that reaches the apex has rho_min = 0 and is sampled by the version 6 rules,
+    3. A tolerance, when given, is met by the sampler: no triangle lies farther from the surface.
+    4. Every triangle's smallest angle is at least 15 degrees (the mesh track's sampler check; measured
+       16.0 at the least). Used by the boundary term only.
+    5. r_small > 0: a face that reaches the apex has rho_min = 0 and is sampled by the version 6 rules,
        outside these bounds (refused here).
 
     (a) Deviation. A side is a geodesic of the cone, a curve whose curvature is the surface's normal
     curvature along it, at most 1/rho_min (rho_min = r_small / cos(alpha), alpha the half angle). A curve
     of length l and curvature at most k lies within (1 - cos(k l / 2)) / k <= k l^2 / 8 of its chord
-    (Schur's comparison), and the deviation of a flat triangle with its corners on the surface from the
-    surface is, for a surface curved in one direction, the largest over its sides of that sagitta (the
-    linear interpolant's error of k x^2 / 2 is k Var(x) / 2 <= k (range of x)^2 / 8). So the cap is
-    d = l^2 / (8 rho_min), and d = min(tol, l^2 / (8 rho_min)) when a tolerance is given.
+    (Schur's comparison), and a flat triangle with its corners on a surface curved in one direction is
+    within the largest of its sides' sagittas (the linear interpolant's error of k x^2 / 2 is
+    k Var(x) / 2 <= k (range of x)^2 / 8). So the cap is d = h^2 / (8 rho_min), and the smaller of that
+    and the tolerance when one is given.
 
-    (b) Area. Two parts, with d the cap of (a), not a measured deviation: the terms are written in l,
-    and l^2 = 8 rho_min d holds for the cap, not for a deviation a mesh reports (with a tolerance, l is
-    the shortened side that meets it).
-    - interior: a flat triangle over a surface curved in one direction loses at most the integral of
-      |grad e|^2 / 2, e the deviation function, |grad e| <= l / (2 rho_min) on a triangle whose
-      projected range is at most l; so at most A l^2 / (8 rho_min^2) = A d / rho_min. This is the current
-      chord rule's factor A / rho_min (version 6 basis), with no further margin.
-    - boundary: a frustum's end circles are arcs in the developed plane with geodesic curvature
-      sin(alpha) / r; the region between such an arc and the straight sides that sample it is outside
-      every developed triangle, at most (2/3) s_dev per unit length with s_dev = l^2 sin(alpha) / (8 r)
-      the arc's sagitta there (a circular segment's area is (2/3) chord x sagitta to first order). Over
-      a circle of length 2 pi r that is (pi/6) l^2 sin(alpha) = (4 pi / 3) rho_min sin(alpha) d, the same
-      for each circle. A cylinder (alpha = 0) has none, which is why the current rule held on cylinders.
-    So |A - A_mesh| <= d (A / rho_min + circles (4 pi / 3) rho_min sin(alpha)) = ``area_cap_mm2``, the
-    factor being ``area_per_deviation``.
+    (b) Area, in two parts.
+    - interior, from the deviation itself: over a triangle the surface is the graph of
+      e = k x^2 / 2 less its linear interpolant, x across the generators and k <= 1/rho_min; with d the
+      largest e on the triangle, max |e'|^2 = 2 k d (on an interval of length l: d = k l^2 / 8 and
+      max |e'| = k l / 2), and the area lost, the integral of |grad e|^2 / 2, is at most A k d <= A d /
+      rho_min. This holds for the deviation a face reports as well as for the cap, needs no side length
+      and no angle, and is the current chord rule's term, with no further margin.
+    - boundary: a frustum's rims are arcs in the developed plane with geodesic curvature sin(alpha) / r;
+      the region between such an arc and its chords of length c is outside every developed triangle,
+      (2/3) c s per chord with s = c^2 sin(alpha) / (8 r) to first order, (pi/6) c^2 sin(alpha) over the
+      whole circle. Each rim's chord follows its own spacing: c^2 <= min(h^2, 8 rho_c tol), rho_c =
+      r_c / cos(alpha) (h^2 alone without a tolerance). So the boundary term is
+      (pi/6) sin(alpha) sum over the rims of min(h^2, 8 rho_c tol), in mm2, the same for any deviation.
+      A cylinder (alpha = 0) has none, which is why the current rule held on cylinders.
+    So |A - A_mesh| <= d A / rho_min + boundary_mm2, d the face's deviation: ``area_cap_mm2`` at the cap.
 
-    Range. (a) and (b) both hold to first order in l / rho_min (the cone is not a quadric in the
-    developed coordinates, and the segment area is first order); they are applied only where
-    l <= rho_min (``first_order``), and assume, as the version 6 chord rule does, that the clipped
-    triangles at the face's boundary are no flatter than the bound in the interior allows. Where
-    l > rho_min, the bounds are reported but not to be applied.
+    Range. Both hold to first order in the sampling size over rho_min: applied only where the cap is at
+    most rho_min / 8, the sagitta of a side as long as rho_min (``first_order``); outside it they are
+    reported but not to be applied.
     """
     if r_small <= 0:
         raise ValueError("a face that reaches the apex (r_small = 0) is outside these bounds")
@@ -603,15 +599,13 @@ def cone_bounds(r_small, r_large, height, h, tol=None, circles=2, edge=None):
     rho_min = r_small / cos_a
     slant = math.hypot(height, r_large - r_small)
     area = PI * (r_small + r_large) * slant
-    l = h if edge is None else edge
-    deviation_cap = l * l / (8 * rho_min) if tol is None else min(tol, l * l / (8 * rho_min))
-    side = math.sqrt(8 * rho_min * deviation_cap)  # the longest side the cap allows
+    cap = h * h / (8 * rho_min) if tol is None else min(tol, h * h / (8 * rho_min))
+    chords = [h * h if tol is None else min(h * h, 8 * r / cos_a * tol) for r in (rims or (r_small, r_large))]
+    boundary = PI / 6 * sin_a * sum(chords)
     interior = area / rho_min
-    boundary = circles * 4 * PI / 3 * rho_min * sin_a
-    return {"rho_min": rho_min, "alpha": alpha, "area": area, "edge_mm": side, "l_over_rho": side / rho_min,
-            "first_order": side <= rho_min, "deviation_cap_mm": deviation_cap,
-            "area_per_deviation": interior + boundary, "interior": interior, "boundary": boundary,
-            "area_cap_mm2": deviation_cap * (interior + boundary)}
+    return {"rho_min": rho_min, "alpha": alpha, "area": area, "deviation_cap_mm": cap,
+            "first_order": cap <= rho_min / 8, "interior": interior, "boundary_mm2": boundary,
+            "area_cap_mm2": cap * interior + boundary}
 
 
 def measure(spec):
