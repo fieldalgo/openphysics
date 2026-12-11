@@ -449,7 +449,7 @@ own version's rules. A run of a version 1–5 document embeds its upgrade to ver
   Nothing else changes. Versions 1–7 are upgraded to version 8 first.
 - **Limits.** The limits of version 8 are unchanged.
 - **Saving** writes version 9. An upgraded file replays with the same measures, references and
-  conditions as the original. Models with faces on cones (and, if section 7 so decides, on tori) get a
+  conditions as the original. Models with faces on cones get a
   new mesh key, because those faces are sampled with a count per row.
 - **Older Studio builds** read at most version 8 and refuse version 9 with `CAD_VERSION_NEWER`.
 
@@ -459,7 +459,7 @@ own version's rules. A run of a version 1–5 document embeds its upgrade to ver
 |---|---|---|
 | A — schema and editing | the version 8 files of track A | Version 9 read, validate and save; the upgrade from version 8; the two commands with their fields and ranges; path and section checks readers can make without the kernel (a path sketch's chain and branches, a section's closed loops, by topology); `CAD_FEATURE_IN_USE` through used sketches; the change records of section 5; face labels; the oracle's `upgrade_v8` |
 | B — worker | `tools/studio_cad/` | Protocol 8; the sweep, helix sweep and loft steps with exact face history and the sources of section 5; the tangency, start and helix checks before the kernel; the refusals of section 6; areas and centroids of torus bands and frustums in closed form where the kernel's integration is the slow path. Also, as an investigation only: what a newer SolidCraft release changes for the kernel's known loft and shell failures (T-156, T-202) and for the stage 5a cases U7 and W3 (no pin change in this version) |
-| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py`, the cone path of `sample.rs` and `lattice.rs` | Protocol 8 in Python; the in-memory upgrade carried to version 9; points per row on cones (and tori if section 7 so decides); the time estimate before meshing; the K3 and frustum measurements of section 7 |
+| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py`, the cone path of `sample.rs` and `lattice.rs` | Protocol 8 in Python; the in-memory upgrade carried to version 9; points per row on cones; the time estimate before meshing; the K3 and frustum measurements of section 7 |
 | D — Studio | the version 8 files of track D | Sweep (profile, path sketch or helix) and loft (sections in order) editing in the feature tree, previewed by replaying the candidate document; choosing a path sketch (a new selection kind); the drags of section 5; the new refusals and `CAD_MESH_LIMIT` `time` in English and Korean |
 
 Tracks A and C land together, as in version 8. The acceptance cases, their independent expected values
