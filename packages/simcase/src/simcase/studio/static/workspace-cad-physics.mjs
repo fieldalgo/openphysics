@@ -7,7 +7,7 @@
 // operation that changes nothing returns its input, so it records no history entry. What an
 // operation removed or moved besides its own edit is returned with its document by
 // cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
-import {allocateIds,conditionCategory,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,CAD_CONDITION_FIELDS} from './workspace-cad-schema.mjs';
+import {allocateIds,conditionCategory,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,CAD_CONDITION_FIELDS,cadCreatesBody} from './workspace-cad-schema.mjs';
 
 const fail=(code,path,message,params)=>{throw new CadDocumentError(code,path,message,params);};
 const unique=list=>[...new Set(list)];
@@ -28,8 +28,8 @@ const withNotice=(doc,notice)=>{notices.set(doc,notice);return doc;};
 export const cadOperationNotice=doc=>notices.get(doc)??null;
 
 // ---- bodies ----------------------------------------------------------------------------------------
-/** A command that makes a new body: an extrusion or revolve with operation new, or an import (version 7 section 4). */
-const createsBody=c=>c.op==='import'||(c.op==='extrude'||c.op==='revolve')&&c.operation==='new';
+/** A command that makes a new body: an extrusion, revolve, sweep or loft with operation new, or an import (versions 5, 7 and 9). */
+const createsBody=cadCreatesBody;
 /** The bodies of the model: made by a `new` feature and not consumed by a boolean, in the order of their `new` features. */
 export function liveBodies(doc){
  const consumed=new Set(doc.commands.filter(c=>c.op==='boolean').flatMap(c=>c.tools));
@@ -252,15 +252,15 @@ export function resolveConditionItem(doc,id,index,chosen){
 
 // ---- the run material ------------------------------------------------------------------------------
 /**
- * The run material of section 9: a version 1-5 document upgraded in memory to the current version (8
- * since cad_document_v8.md), with one
+ * The run material of section 9: a version 1-5 document upgraded in memory to the current version (9
+ * since cad_document_v9.md), with one
  * material {"id": "mat<n>", "name": "Material", "thermal_conductivity": k}, n the document's next_id,
  * which then increases by 1, and one body entry per body of the model, in the order of their `new`
  * features, {"body", "material": "mat<n>"} plus `heat_source_density` only when it is not 0. The heat
  * route writes the same bytes (cad_heat.py); this is the reference. The input is left unchanged.
  */
 export function assignRunMaterial(doc,conductivity,heatSourceDensity=0){
- if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6, 7 or 8 document takes its materials from the document, not from the run.');
+ if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 to 9 document takes its materials from the document, not from the run.');
  const v6=readCadDocument(doc),id='mat'+v6.next_id;
  const entry=body=>heatSourceDensity===0?{body,material:id}:{body,material:id,heat_source_density:heatSourceDensity};
  return validateCadDocument({...v6,next_id:v6.next_id+1,
