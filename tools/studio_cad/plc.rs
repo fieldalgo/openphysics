@@ -130,22 +130,30 @@ pub fn face_points(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
 /// The centroid of each face's largest mesh triangle, before it is moved onto the face, and the
 /// body's mesh: the starting points of `face_points`.
 fn face_centroids(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
+    Ok(face_candidates(body)?.into_iter().map(|c| c.first().copied()).collect())
+}
+
+/// The centroids of each face's largest mesh triangles, the largest first (at most 8; among equal
+/// areas the first triangle, as the single largest was chosen before).
+fn face_candidates(body: &kernel::Body) -> Result<Vec<Vec<Vec3>>, String> {
     let chord = (body.size() * 1e-3).max(1e-4);
     let mesh = body.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
-    let mut best: Vec<Option<(f64, Vec3)>> = vec![None; body.face_count()];
-    for (t, f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+    let mut all: Vec<Vec<(f64, usize, Vec3)>> = vec![Vec::new(); body.face_count()];
+    for (k, (t, f)) in mesh.triangles.iter().zip(&mesh.tri_face).enumerate() {
         let p = |i: u32| mesh.positions[i as usize];
         let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
         let (u, v) = (add(b, scale(a, -1.)), add(c, scale(a, -1.)));
         let n = Vec3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
         let area = dot(n, n).sqrt();
-        let centroid = scale(add(add(a, b), c), 1. / 3.);
-        let slot = &mut best[*f as usize];
-        if slot.is_none_or(|(s, _)| area > s) {
-            *slot = Some((area, centroid));
-        }
+        all[*f as usize].push((area, k, scale(add(add(a, b), c), 1. / 3.)));
     }
-    Ok(best.into_iter().map(|b| b.map(|(_, p)| p)).collect())
+    Ok(all
+        .into_iter()
+        .map(|mut v| {
+            v.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
+            v.into_iter().take(8).map(|(_, _, p)| p).collect()
+        })
+        .collect())
 }
 
 /// `p` moved onto face `f` by the kernel's closest-point query.
@@ -200,17 +208,28 @@ pub fn onto_surface(body: &kernel::Body, f: usize, p: Vec3) -> Option<Vec3> {
 /// kernel always. The fast points are for classification and face lookups only; a point that is
 /// written out (a region seed) uses the kernel's, so that the PLC's bytes do not change.
 pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3>>, String> {
-    face_centroids(body)?
+    face_candidates(body)?
         .into_iter()
         .enumerate()
-        .map(|(f, found)| {
-            let Some(p) = found else { return Ok(None) };
-            if fast {
-                if let Some(q) = onto_surface(body, f, p) {
+        .map(|(f, candidates)| {
+            // The centroid of the face's largest triangle, moved onto the face; where the face has
+            // no normal there (the point lies outside its trim: on an imported near-horn torus of
+            // NIST CTC-05 the kernel's closest point from that centroid settles outside the face),
+            // the next largest triangle's, up to 8; failing all, the first as before.
+            let mut first = None;
+            for &p in &candidates {
+                let q = match fast.then(|| onto_surface(body, f, p)).flatten() {
+                    Some(q) => q,
+                    None => onto_face(body, f, p)?,
+                };
+                if first.is_none() {
+                    first = Some(q);
+                }
+                if matches!(body.face_normal_at(f, q), Ok(Some(_))) {
                     return Ok(Some(q));
                 }
             }
-            onto_face(body, f, p).map(Some)
+            Ok(first)
         })
         .collect()
 }
