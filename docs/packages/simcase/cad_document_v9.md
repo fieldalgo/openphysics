@@ -282,6 +282,12 @@ track E's derivation before this page lands.
   version 6 sampling, as track C's measurements decide. Free-form faces (`bspline`, `other`: sweeps
   along a helix, lofts) keep the version 6 sampling: points projected onto the exact surface by the
   kernel; their `deviation_mm` is measured as for any curved face.
+- **Sides and angles of curved-face samples.** **(review, C)** The worker's refinement after the lattice
+  splits every curved-face side longer than the size and every side farther from the surface than the
+  curve tolerance, so every side is at most h long and, with a tolerance, every deviation is at most the
+  tolerance (measured: longest side 1.000 h, deviation 0.00999 mm at a tolerance of 0.01 mm). Every
+  sampled triangle has a smallest angle of at least 15 degrees (measured: at least 16.0); the worker
+  checks this and a test covers it.
 - **The chord and deviation rule.** **(review, E)** Track E derives, before any acceptance case is run
   again, an upper bound on a sampled face's area deficit and on its `deviation_mm` from the size, the
   curve tolerance and the principal curvatures, for singly curved faces first (cylinders, cones) and
@@ -290,8 +296,12 @@ track E's derivation before this page lands.
   tolerance to the size on curved faces). Where it is looser, the numbers are not changed until the user
   approves, and an approved change is a commit of its own that names the reason.
 - **Time before meshing.** The estimate before meshing also bounds the worker's sampling and replay time
-  from the model (**(review, C)**: from the number of sampled points, or from faces and pattern
-  applications). A model over the bound is refused before meshing with `CAD_MESH_LIMIT`,
+  from the model. **(review, C; decided)** The estimate counts curved faces times pattern applications,
+  not sampled points: track C measured the replay for meshing at about 0.019·N + 7.2e-5·N² s for N
+  pattern holes, nearly unchanged when the size halves (2.5 times the points, 1.53 to 1.70 s). Track C
+  looks for the source of the quadratic term first and fixes it in this version where it can; the limit
+  is set from the measurements after that, and covers sweeps along a helix (about 802 faces at 100
+  turns). A model over the bound is refused before meshing with `CAD_MESH_LIMIT`,
   `params` `{"reason": "time", "estimate", "limit"}` (seconds), instead of the worker's timeout
   `CAD_WORKER` `timeout` (stage 5b: about 324–400 pattern holes at a size of 2 mm).
 
