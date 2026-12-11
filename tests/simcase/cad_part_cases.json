@@ -15500,6 +15500,39 @@
      1
     ]
    }
+  },
+  "b8_hole_patterns": {
+   "fixture": "b8_hole_patterns",
+   "shape": "plate_hole_lines",
+   "params": {
+    "width": 30,
+    "height": 30,
+    "thickness": 2,
+    "diameter": 0.2,
+    "origin": [
+     1,
+     1
+    ],
+    "spacing": 0.3,
+    "lines": [
+     [
+      "x",
+      64
+     ],
+     [
+      "y",
+      64
+     ],
+     [
+      "x",
+      64
+     ],
+     [
+      "y",
+      64
+     ]
+    ]
+   }
   }
  },
  "measures": {
@@ -16665,6 +16698,17 @@
     6,
     6,
     1
+   ]
+  },
+  "b8_hole_patterns": {
+   "volume_mm3": "1800 - 127*pi/50",
+   "bbox_mm": [
+    0,
+    0,
+    0,
+    30,
+    30,
+    2
    ]
   }
  },
@@ -21127,6 +21171,54 @@
    "needs": [
     "shell",
     "heat"
+   ]
+  },
+  {
+   "id": "MP1",
+   "criteria": [
+    12
+   ],
+   "status": "registered",
+   "title": "A plate with 127 patterned pinholes meshes",
+   "start": "b8_hole_patterns",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_hole_patterns",
+     "volume_only": true
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "b8_hole_patterns",
+      "volume_only": true,
+      "plc_sampled": [
+       "body3/hole7/sketch5/wall/p6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_hole_patterns",
+      "volume_only": true,
+      "plc_sampled": [
+       "body3/hole7/sketch5/wall/p6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1
+     }
+    }
+   ],
+   "expect_text": "L5's start (a 30 x 30 x 2 mm plate; a through hole of diameter 0.2 mm at (1, 1) on the top face, repeated by four linear patterns of count 64 at 0.3 mm: two along x and two along y, the second pair over the first's positions, so 64 + 63 = 127 distinct holes; V = 1800 - 127 pi/50 mm3, the box [0, 0, 0, 30, 30, 2]) meshed at h = 2 and 1 mm with the default curve tolerance: the mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, no refusal, and the original hole's wall body3/hole7/sketch5/wall/p6 in the PLC's curved list with deviation_mm at most 0.1 mm. The face areas are not checked (volume_only): the names of the copies that repeat positions are not fixed. Registered as an open item: the mesh track found that main refuses this model at h = 2 and 1 mm with CAD_MESH_UNSUPPORTED surface on hole7's wall p6; meshing a patterned-hole body is what stage 5b promised, so the refusal is a defect, and the expectation is not changed to a refusal. If it is not fixed in stage 5c, it stays open for a later stage.",
+   "needs": [
+    "pattern",
+    "curved",
+    "mesh"
    ]
   },
   {

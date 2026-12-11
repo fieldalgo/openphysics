@@ -429,7 +429,7 @@ def test_the_derived_rim_term_applies_to_the_open_neck_cases_only():
 def test_area_unbounded_and_volume_only_meshes_say_why():
     """Stage 5c: a mesh step may leave a curved face's area unchecked only for a free-form face (no derived
     bound), naming a measured face that has no chord factor, and only where the case says so; volume_only
-    only where the measures fix no faces."""
+    only where the measures fix no faces, saying so."""
     for c in CORPUS["cases"]:
         for s in c["steps"]:
             if s["op"] != "mesh":
@@ -442,4 +442,4 @@ def test_area_unbounded_and_volume_only_meshes_say_why():
                 assert "No area bound on the free-form wall" in c["expect_text"], c["id"]
             if e.get("volume_only"):
                 assert "faces" not in m and "groups" not in m, c["id"]
-                assert "no area bound on the free-form wall" in c["expect_text"], c["id"]
+                assert "face areas are not checked" in c["expect_text"].lower(), c["id"]
