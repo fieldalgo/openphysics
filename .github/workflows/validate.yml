@@ -237,8 +237,11 @@ jobs:
     # (run 45536602993), and twelve balanced parts still ran 21-42 min of tests because the
     # runners' speed varies. On an EPYC 7763 runner the corner-harmonic solves run about 2.3
     # times slower (run 45553196144: a part balanced to 23.5 min took 40.7 min of tests and
-    # 43 min in all), so the limit is 60 min; it still only stops hung jobs.
-    timeout-minutes: 60
+    # 43 min in all), so the limit was 60 min. Since 2026-12-10 it is 90 min: the registered
+    # MINRES iteration and memory test (tests/galerkin/test_stokes3d_minres.py) took 40 min on
+    # one thread locally, and the installed part that ran it did not finish within 60 min on a
+    # runner (run 48649842429, part 7). It still only stops hung jobs.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -328,8 +331,10 @@ jobs:
     # 9V45 39, Xeon 8573C 51, EPYC 7763 63 and over 74, Xeon 8370C 71); the eight parts of
     # the 63-min run would be 7.1-10.9 min, the longest being one test
     # (test_cavity_mesh_slab_refinement.py). 60 min, like the source parts, for the slow
-    # runners with the corner-panel tests; the limit only stops hung jobs.
-    timeout-minutes: 60
+    # runners with the corner-panel tests; 90 min since 2026-12-10, like the source parts, for the
+    # registered MINRES test (tests/galerkin/test_stokes3d_minres.py, 40 min on one thread locally;
+    # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
