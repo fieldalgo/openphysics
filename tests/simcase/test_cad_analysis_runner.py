@@ -520,11 +520,14 @@ def rate_rel(e, values):
 
 
 def converge(run, step):
-    """Heat at each h_mm; each error decreases strictly from level to level when asked, its order on
+    """Heat at each h_mm (with its curve_tolerance_mm when the step lists one per level); each error
+    decreases strictly from level to level when asked, its order on
     the finest pair is at least order_min_finest_pair, and its last value at most finest_max."""
     errors = {e["error"]: [] for e in step["errors"]}
-    for h in step["h_mm"]:
-        reply = run.heat(run.doc, h_mm=h)
+    tols = step.get("curve_tolerance_mm", [None] * len(step["h_mm"]))  # a tolerance per level, in order
+    assert len(tols) == len(step["h_mm"]), (step["h_mm"], tols)
+    for h, tol in zip(step["h_mm"], tols):
+        reply = run.heat(run.doc, h_mm=h, **({"curve_tolerance_mm": tol} if tol is not None else {}))
         assert reply.get("ok"), (h, reply)
         record = reply["record"]
         v = record["values"]
