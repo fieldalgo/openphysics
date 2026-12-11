@@ -36,11 +36,12 @@ import math
 
 PI = math.pi
 NAMES = {"pi": math.pi}
-FUNCTIONS = {"sqrt": math.sqrt, "tan": math.tan}
+FUNCTIONS = {"sqrt": math.sqrt, "tan": math.tan, "log": math.log}
 
 
 def expr(text):
-    """The value of a corpus expression: numbers, pi, + - * / **, parentheses, sqrt() and tan() (radians)."""
+    """The value of a corpus expression: numbers, pi, + - * / **, parentheses, sqrt(), tan() (radians) and
+    log() (natural)."""
     def ev(node):
         if isinstance(node, ast.Expression):
             return ev(node.body)
@@ -486,6 +487,51 @@ def loft_wedge(p):
     return {"volume": L * quad, "faces": faces, "bbox": p["bbox"]}
 
 
+def loft_skin_circles(p):
+    """Stage 5c: a loft through three coaxial circles (radii r0, r1, r2 at heights z0, z1, z2 on one axis)
+    skinned by interpolation of degree 2, with the middle section at parameter 1/2 (by symmetry whenever
+    the sections are equally far apart and r0 = r2, whatever rule spaces the parameters). The circles'
+    rational nets are similar about the axis with equal weights, so every section of the skin is a circle
+    of radius r(t), the quadratic through the three radii, at height z(t), the quadratic through the three
+    heights: a surface of revolution. V = pi int r^2 z' dt, the wall 2 pi int r sqrt(r'^2 + z'^2) dt,
+    integrated here by Gauss-Legendre quadrature (exact for the volume's polynomial)."""
+    (r0, r1, r2), (z0, z1, z2), pre, curve = p["radii"], p["heights"], p["prefix"], p["curve"]
+
+    def quad(a, b, c):  # the quadratic through (0, a), (1/2, b), (1, c), and its derivative
+        return (lambda t: a * (2 * t - 1) * (t - 1) - 4 * b * t * (t - 1) + c * t * (2 * t - 1),
+                lambda t: a * (4 * t - 3) - 4 * b * (2 * t - 1) + c * (4 * t - 1))
+    r, dr = quad(r0, r1, r2)
+    _, dz = quad(z0, z1, z2)
+    nodes = [(0.5 + 0.5 * x, 0.5 * w) for x, w in _gauss_legendre(40)]
+    pieces = 64
+    vol = wall = 0.0
+    for k in range(pieces):
+        for x, w in nodes:
+            t = (k + x) / pieces
+            vol += w / pieces * PI * r(t) ** 2 * dz(t)
+            wall += w / pieces * 2 * PI * r(t) * math.hypot(dr(t), dz(t))
+    faces = {f"{pre}/start": PI * r0 * r0, f"{pre}/end": PI * r2 * r2, f"{pre}/side/{curve}": wall}
+    return {"volume": vol, "faces": faces, "bbox": p["bbox"]}
+
+
+def _gauss_legendre(n):
+    """Nodes and weights on [-1, 1] by Newton's method on the Legendre polynomial."""
+    out = []
+    for i in range(1, n + 1):
+        x = math.cos(PI * (i - 0.25) / (n + 0.5))
+        for _ in range(100):
+            p0, p1 = 1.0, x
+            for k in range(2, n + 1):
+                p0, p1 = p1, ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
+            dp = n * (x * p1 - p0) / (x * x - 1)
+            dx = p1 / dp
+            x -= dx
+            if abs(dx) < 1e-16:
+                break
+        out.append((x, 2 / ((1 - x * x) * dp * dp)))
+    return out
+
+
 def slot_slab(p):
     """Stage 5b: a slab L (x) x w (y) x t (z) with a slot sw (y) x st (z) cut through it along x, repeated
     by a linear pattern along y: the cross-section left is w t - n sw st; every slot wall is parallel to x."""
@@ -498,7 +544,7 @@ SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
                                   draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
-                                  loft_ruled, loft_wedge)}
+                                  loft_ruled, loft_wedge, loft_skin_circles)}
 
 
 def cone_bounds(r_small, r_large, height, h, tol=None, circles=2):
