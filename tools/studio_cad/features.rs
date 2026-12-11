@@ -1451,7 +1451,7 @@ impl Features {
             };
             // PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
             let request = request.expect("a meshing request");
-            let sizing = plc::Sizing { h: request.h_mm, tolerance: request.curve_tolerance_mm };
+            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))) };
             return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                 Ok(built) => {
                     reply["bodies"] = json!(out);
