@@ -14,8 +14,9 @@ import {transferThroughEdit} from './workspace-cad-changes.mjs';
 import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
+import {sketchesOf,loftSkin} from './workspace-cad-sweeps.mjs';
 
-export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces','shell','pattern','draft']);
+export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces','shell','pattern','draft','sweep','loft']);
 /** Editable parameters of each feature (section 9 "edit a feature"). */
 export const FEATURE_PARAMETERS=Object.freeze({
  extrude:['depth','operation','flip','body'],revolve:['angle','axis','operation','flip','body'],
@@ -23,24 +24,28 @@ export const FEATURE_PARAMETERS=Object.freeze({
  // version 7 (cad_document_v7.md sections 4 and 7)
  import:['item','occurrence'],fillet:['radius','edges'],chamfer:['distance','edges'],offset_faces:['distance','faces'],delete_faces:['faces'],
  // version 8 (cad_document_v8.md section 4): every field but body and kind
- shell:['thickness','open'],pattern:['features','direction','axis','plane','spacing','angle','count'],draft:['angle','neutral','flip','faces']});
-const OPERATIONS={extrude:['new','join','cut','intersect'],revolve:['new','join','cut','intersect'],boolean:['union','cut','intersect']};
+ shell:['thickness','open'],pattern:['features','direction','axis','plane','spacing','angle','count'],draft:['angle','neutral','flip','faces'],
+ // version 9 (cad_document_v9.md section 4): every field
+ sweep:['sketch','body','operation','path'],loft:['body','operation','sections']});
+const OPERATIONS={extrude:['new','join','cut','intersect'],revolve:['new','join','cut','intersect'],boolean:['union','cut','intersect'],sweep:['new','join','cut','intersect'],loft:['new','join','cut','intersect']};
 
 /**
  * The tree rows in document order: a feature with the sketch it uses (`sketch`), or a sketch no
- * feature uses yet (an open sketch, kind 'sketch'). [{kind, command, index, sketch, sketchIndex}].
+ * feature uses yet (an open sketch, kind 'sketch'). [{kind, command, index, sketch, sketchIndex,
+ * sketches}]: `sketches` lists every sketch the feature names with its role (version 9: a sweep's
+ * profile and path, a loft's sections in order), `sketch` the first of them.
  */
 export function featureTree(doc){
  const used=new Map();
- doc.commands.forEach(c=>{if(c.op!=='sketch'&&c.sketch)used.set(c.sketch,c.id);});
+ doc.commands.forEach(c=>{for(const s of sketchesOf(c))used.set(s.sketch,c.id);});
  const rows=[];
  doc.commands.forEach((command,index)=>{
   if(command.op==='sketch'){
    if(!used.has(command.id))rows.push({kind:'sketch',command,index,sketch:null,sketchIndex:null});
    return;
   }
-  const sketchIndex=command.sketch?doc.commands.findIndex(c=>c.op==='sketch'&&c.id===command.sketch):-1;
-  rows.push({kind:command.op,command,index,sketch:sketchIndex>=0?doc.commands[sketchIndex]:null,sketchIndex:sketchIndex>=0?sketchIndex:null});
+  const sketches=sketchesOf(command).map(s=>{const i=doc.commands.findIndex(c=>c.op==='sketch'&&c.id===s.sketch);return {...s,command:i>=0?doc.commands[i]:null,index:i>=0?i:null};}).filter(s=>s.command);
+  rows.push({kind:command.op,command,index,sketch:sketches[0]?.command??null,sketchIndex:sketches[0]?.index??null,sketches});
  });
  return rows;
 }
@@ -75,6 +80,12 @@ export function featureText(doc,c){
    if(c.kind==='circular')return `${c.id} · ${c.count} × ${what} about ${directionText(c.axis)} · ${c.angle}°`;
    return `${c.id} · ${c.count} × ${what} along ${directionText(c.direction)} · ${c.spacing} ${u}`;
   }
+  // version 9
+  case 'sweep':{
+   const along=c.path?.sketch?`along ${c.path.sketch}`:`along a ${c.path?.hand==='left'?'left':'right'}-handed helix · pitch ${c.path?.pitch} ${u} · ${c.path?.turns} ${c.path?.turns===1?'turn':'turns'}`;
+   return `${c.id} · ${c.operation} ${c.body??''} · ${c.sketch} ${along}`.replace(/ {2,}/g,' ');
+  }
+  case 'loft':return `${c.id} · ${c.operation} ${c.body??''} · ${(c.sections??[]).map(x=>x.sketch).join(' → ')} · ${(c.sections??[]).length<=2?'ruled':'smooth'}`.replace(/ {2,}/g,' ');
   case 'draft':return `${c.id} · draft ${c.faces.length} ${c.faces.length===1?'face':'faces'} of ${c.body} · ${c.angle}° from ${c.neutral}${c.flip?' · pull reversed':''}`;
   default:return c.id??c.op;
  }
@@ -132,8 +143,8 @@ export async function runCadEdit({history,doc,reply,request,label=null,current=(
 /** History labels of the tree operations, in both languages. */
 export const treeLabels={
  addSketch:plane=>cadLabel(`New sketch on ${plane}`,`${plane}에 새 스케치`),
- addFeature:op=>cadLabel(`Add ${({offset_faces:'face offset',delete_faces:'face delete'})[op]??op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언',fillet:'필렛',chamfer:'모따기',offset_faces:'면 오프셋',delete_faces:'면 삭제',import:'가져오기',shell:'셸',pattern:'패턴',draft:'구배'})[op]??op} 추가`),
- edit:(id,keys)=>cadLabel(`Edit ${id} ${keys.join(', ')}`,`${id} ${keys.map(k=>({depth:'깊이',angle:'각도',flip:'방향',operation:'연산',diameter:'지름',axis:'축',tools:'도구',body:'바디',radius:'반지름',distance:'거리',edges:'모서리',faces:'면',item:'솔리드',occurrence:'배치',thickness:'두께',open:'열린 면',features:'형상',direction:'방향',plane:'대칭 평면',spacing:'간격',count:'개수',neutral:'중립 평면'})[k]??k).join(', ')} 변경`),
+ addFeature:op=>cadLabel(`Add ${({offset_faces:'face offset',delete_faces:'face delete'})[op]??op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언',fillet:'필렛',chamfer:'모따기',offset_faces:'면 오프셋',delete_faces:'면 삭제',import:'가져오기',shell:'셸',pattern:'패턴',draft:'구배',sweep:'스윕',loft:'로프트'})[op]??op} 추가`),
+ edit:(id,keys)=>cadLabel(`Edit ${id} ${keys.join(', ')}`,`${id} ${keys.map(k=>({depth:'깊이',angle:'각도',flip:'방향',operation:'연산',diameter:'지름',axis:'축',tools:'도구',body:'바디',radius:'반지름',distance:'거리',edges:'모서리',faces:'면',item:'솔리드',occurrence:'배치',thickness:'두께',open:'열린 면',features:'형상',direction:'방향',plane:'대칭 평면',spacing:'간격',count:'개수',neutral:'중립 평면',path:'경로',sections:'단면',sketch:'스케치'})[k]??k).join(', ')} 변경`),
  move:(id,up)=>cadLabel(`Move ${id} ${up?'up':'down'}`,`${id} ${up?'위로':'아래로'} 이동`),
  remove:id=>cadLabel(`Delete ${id}`,`${id} 삭제`),
 };
@@ -157,7 +168,7 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
  const featureRows=rows.filter(r=>r.kind!=='sketch');
  rows.forEach(row=>{
   const item=document.createElement('li');item.dataset.command=row.command.id??row.command.op;item.dataset.kind=row.kind;
-  if(row.index===refusedIndex||row.sketchIndex===refusedIndex)item.dataset.refused=refusal.code;
+  if(row.index===refusedIndex||(row.sketches??[]).some(s=>s.index===refusedIndex)||row.sketchIndex===refusedIndex)item.dataset.refused=refusal.code;
   const title=document.createElement('span');title.translate=false;
   title.textContent=row.kind==='sketch'?`${row.command.id} · ${planeText(doc,row.command.plane)}`:featureText(doc,row.command);
   item.append(title);
@@ -179,15 +190,24 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
    del.onclick=()=>run(()=>ops.deleteFeature(doc,id),treeLabels.remove(id));
    item.append(' ',up,down,del,parameterForm(doc,row.command,{word,run,ops,preview}));
   }
-  const sketch=row.kind==='sketch'?row.command:row.sketch;
-  if(sketch){
-   const sub=document.createElement('ul'),leaf=document.createElement('li');
-   if(row.kind!=='sketch'){const s=document.createElement('span');s.translate=false;s.textContent=`${sketch.id} · ${planeText(doc,sketch.plane)}`;leaf.append(s,' ');}
-   const open=button(selected===sketch.id?word('Editing','편집 중'):word('Edit sketch','스케치 편집'),word(`Edit sketch ${sketch.id}`,`스케치 ${sketch.id} 편집`));
-   open.setAttribute('aria-pressed',String(selected===sketch.id));open.dataset.sketch=sketch.id;
-   open.onclick=()=>openSketch(sketch.id);leaf.append(open);
-   if(row.kind==='sketch'){sub.append(leaf);item.append(sub,addFeatureForm(doc,sketch,{word,run,ops}));}
-   else{sub.append(leaf);item.append(sub);}
+  // every sketch the row names, each with its role (version 9: a sweep's profile and path, a loft's sections)
+  const named=row.kind==='sketch'?[{role:null,command:row.command}]:(row.sketches??[]);
+  if(named.length){
+   const sub=document.createElement('ul');
+   const roles={profile:['profile','단면'],path:['path','경로'],section:['section','단면']};
+   for(const {role,n,command:sketch} of named){
+    const leaf=document.createElement('li');leaf.dataset.sketchRole=role??'';
+    if(row.kind!=='sketch'){
+     const s=document.createElement('span');s.translate=false;
+     const tag=(row.kind==='sweep'||row.kind==='loft')&&role?word(`${roles[role][0]}${n?' '+n:''}: `,`${roles[role][1]}${n?' '+n:''}: `):'';
+     s.textContent=`${tag}${sketch.id} · ${planeText(doc,sketch.plane)}`;leaf.append(s,' ');
+    }
+    const open=button(selected===sketch.id?word('Editing','편집 중'):word('Edit sketch','스케치 편집'),word(`Edit sketch ${sketch.id}`,`스케치 ${sketch.id} 편집`));
+    open.setAttribute('aria-pressed',String(selected===sketch.id));open.dataset.sketch=sketch.id;
+    open.onclick=()=>openSketch(sketch.id);leaf.append(open);sub.append(leaf);
+   }
+   if(row.kind==='sketch')item.append(sub,addFeatureForm(doc,row.command,{word,run,ops}));
+   else item.append(sub);
   }
   list.append(item);
  });
@@ -247,6 +267,30 @@ function parameterForm(doc,c,{word,run,ops,preview=null}){
   }
  }
  if(c.op==='chamfer'||c.op==='offset_faces')inputs.distance=field(form,word(`Distance (${u})`,`거리 (${u})`),numberInput(c.distance));
+ // version 9: a helix's pitch, turns, hand and axis reversal; a loft's sections reordered or dropped
+ if(c.op==='sweep'&&c.path&&!c.path.sketch){
+  const pitch=numberInput(c.path.pitch),turns=numberInput(c.path.turns),hand=selectInput(['right','left'],c.path.hand);
+  field(form,word(`Pitch (${u})`,`피치 (${u})`),pitch);field(form,word('Turns','회전 수'),turns);field(form,word('Hand','방향'),hand);
+  const flip=document.createElement('input');flip.type='checkbox';flip.checked=!!c.path.axis?.flip;field(form,word('Reverse the axis','축 반대로'),flip);
+  inputs.path={composite:true,read:()=>({axis:{...c.path.axis,flip:flip.checked},pitch:pitch.valueAsNumber,turns:turns.valueAsNumber,hand:hand.value})};
+ }
+ if(c.op==='loft'){
+  const order=document.createElement('ol');order.className='cad-loft-order';
+  const names=(c.sections??[]).map(x=>x.sketch);
+  names.forEach((id,i)=>{
+   const li=document.createElement('li'),span=document.createElement('span');span.translate=false;span.textContent=id;
+   const up=button(word('Up','위로'),word(`Move section ${i+1} of ${c.id} up`,`${c.id}의 단면 ${i+1} 위로`)),down=button(word('Down','아래로'),word(`Move section ${i+1} of ${c.id} down`,`${c.id}의 단면 ${i+1} 아래로`));
+   const drop=button(word('Drop','빼기'),word(`Drop section ${i+1} of ${c.id}`,`${c.id}의 단면 ${i+1} 빼기`));
+   up.disabled=i===0;down.disabled=i===names.length-1;drop.disabled=names.length<=2;
+   const edit=next=>run(()=>ops.editFeature(doc,c.id,{sections:next.map(sketch=>({sketch}))}),treeLabels.edit(c.id,['sections']));
+   up.onclick=()=>{const n=[...names];[n[i-1],n[i]]=[n[i],n[i-1]];edit(n);};
+   down.onclick=()=>{const n=[...names];[n[i+1],n[i]]=[n[i],n[i+1]];edit(n);};
+   drop.onclick=()=>edit(names.filter((_,k)=>k!==i));
+   li.append(span,' ',up,down,drop);order.append(li);
+  });
+  const skin=document.createElement('p');skin.className='cad-loft-skin';cadText(skin,loftSkin(names.length));
+  form.append(order,skin);
+ }
  // version 7: an edge or a face is dropped from the list as one edit (adding is done in the 3D view)
  for(const key of ['edges','faces','open','features'])if(Array.isArray(c[key])){
   const list=document.createElement('ul');list.className='cad-feature-items';list.dataset.key=key;
@@ -277,7 +321,7 @@ function parameterForm(doc,c,{word,run,ops,preview=null}){
   if(Object.keys(set).length)run(()=>ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,Object.keys(set)));
  };
  // version 8: a shell, pattern or draft edit is previewed by its replay before it is recorded
- if(preview&&['shell','pattern','draft'].includes(c.op)){
+ if(preview&&['shell','pattern','draft','sweep','loft'].includes(c.op)){
   const look=button(word('Preview','미리보기'),word(`Preview the edit of ${c.id}`,`${c.id} 편집 미리보기`));look.className='cad-feature-preview';
   look.onclick=()=>{const set=changes();if(Object.keys(set).length)run(()=>{preview(ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,Object.keys(set)));return null;},null);};
   form.append(' ',look);
