@@ -900,9 +900,14 @@ impl Sampler {
                     None => h,
                 }
                 .min(self.line_step[l]);
+                // At least four points per turn (a quarter turn apart at most), whatever the step: a
+                // circle much shorter than the step otherwise got two points per turn, a chord through
+                // the axis, on which a cylinder's side has no point to project to (a hole of 0.2 mm
+                // at h 2 was refused as `surface`). The lattice's rows have as many (lattice::fill).
+                let quarter = std::f64::consts::FRAC_PI_2;
                 let mut out = Vec::new();
                 for w in at.windows(2) {
-                    let n = ((w[1] - w[0]).abs() * radius / step).ceil().max(1.) as usize;
+                    let n = ((w[1] - w[0]).abs() * radius / step).ceil().max(((w[1] - w[0]).abs() / quarter - 1e-9).ceil()).max(1.) as usize;
                     for k in 0..n {
                         let t = w[0] + (w[1] - w[0]) * k as f64 / n as f64;
                         out.push(base + (e1 * t.cos() + e2 * t.sin()) * radius);
