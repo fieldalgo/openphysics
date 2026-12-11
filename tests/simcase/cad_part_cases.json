@@ -14477,7 +14477,7 @@
      }
     }
    ],
-   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): read as version 8 through version 7: files [] inserted after next_id, the version 8, nothing else changed; on the same worker it replays with the same measures and the same mesh key at h = 2 mm as the original read without upgrading (the lattice changes keys against version 6 builds, which this case does not compare).",
+   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): read as version 9 through versions 7 and 8: files [] inserted after next_id, the version 9, nothing else changed; on the same worker it replays with the same measures and the same mesh key at h = 2 mm as the original read without upgrading (the lattice changes keys against version 6 builds, which this case does not compare).",
    "needs": [
     "upgrade"
    ]
@@ -15186,7 +15186,7 @@
      ]
     }
    ],
-   "expect_text": "H1's run saves a cad-steady-heat-v3 record whose embedded current-version document (version 7 in stage 5a, 8 since 5b) holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
+   "expect_text": "H1's run saves a cad-steady-heat-v3 record whose embedded current-version document (version 7 in stage 5a, 8 in 5b, 9 since 5c) holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
    "needs": [
     "step",
     "heat",
@@ -15488,7 +15488,7 @@
    ],
    "status": "wired",
    "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[V5]",
-   "title": "A version 7 document reads as version 8 unchanged",
+   "title": "A version 7 document reads as the current version unchanged",
    "start": "plate_fillet_one",
    "steps": [
     {
@@ -15500,7 +15500,7 @@
      }
     }
    ],
-   "expect_text": "The stage 5a plate with one rounded edge (version 7, no face on a cone): read as version 8 with only the version changed; it replays with the same measures and the same mesh key at h = 1 mm (a model with a face on a cone would get a new key, version 8 section 9; none is registered here).",
+   "expect_text": "The stage 5a plate with one rounded edge (version 7, no face on a cone): read as version 9 (through version 8) with only the version changed; it replays with the same measures and the same mesh key at h = 1 mm (a model with a face on a cone would get a new key, version 8 section 9 and version 9 section 7; none is registered here).",
    "needs": [
     "upgrade"
    ]
