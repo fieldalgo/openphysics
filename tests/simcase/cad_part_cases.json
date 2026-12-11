@@ -21,7 +21,7 @@
   "13": "Cost: thin shells and many-copy patterns mesh within 1.5 times an independent count, under K2's floor.",
   "14": "Sweeps: a profile moved along a tangent chain of lines and arcs, or along a helix, has the closed-form volume, faces and box, its wall one face group per profile curve in path order, and paths, profiles and helices that cannot be swept are refused by name.",
   "15": "Lofts: sections skinned in order give the closed-form volume and faces where the result does not depend on the pairing or the skin's degree, the walls named by the first section's curves, and sections that cannot be lofted are refused by name.",
-  "16": "Meshing the faces sweeps and lofts make: free-form faces on the projected sampling and tori on their lattice (contract version 9 section 7), within the curve tolerance and without a CAD_MESH_QUALITY refusal, the mesh's volume and K2's floor by the existing rules, and face areas by the chord rule only where it has a basis."
+  "16": "Meshing the faces sweeps and lofts make: free-form faces and tori on the projected sampling (contract version 9 section 7), within the curve tolerance and without a CAD_MESH_QUALITY refusal, the mesh's volume and K2's floor by the existing rules, and face areas by the chord rule only where it has a basis."
  },
  "units": "Lengths in millimetres; measures written as expressions with pi, sqrt, tan and log (natural) (cad_part_oracle.expr); heat parameters in SI units.",
  "data": {
