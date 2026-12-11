@@ -359,7 +359,10 @@ derivation.
   19 cone profiles at h 2, 1 and 0.5, with no tolerance and with 0.01 mm (114 meshes, all accepted),
   before the seam rule: smallest V/h³ at least 4.3e-6; T4 at h 2 and 0.01 mm 1.7e-4 (stage 5b:
   2.56e-7); frustum 5 to 0.5 at h 2 and 0.01 mm 4,794 tetrahedra in 3.7 s (stage 5b: 31,725 in 70 s).
-  With the seam rule, T4 at h 2 and 0.01 mm gives 4.2e-6, four times the floor of 1e-6, and every
+  With the seam rule, T4 at h 2 and 0.01 mm gives 4.2e-6, four times the floor of 1e-6 (four sample
+  points on the cone near one circle; moving the seam samples between rows, changing the phase of the
+  row beside the rim or the threshold for flat quads did not restore the margin without losing it
+  elsewhere, so a check for near-cocircular samples is an open item for a later stage), and every
   deviation of T3 to T5 stays within 0.1 mm with every smallest angle above 22 degrees; the 19
   profiles are not measured again.
 - **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc, an imported torus) keep
