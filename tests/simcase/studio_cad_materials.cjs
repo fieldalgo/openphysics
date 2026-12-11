@@ -34,6 +34,9 @@ test('the bodies of the model, in the order of their new features, without consu
  assert.deepEqual(M.modelBodies(unioned).map(b=>b.body),['body3']);
  const joined=structuredClone(doc);joined.commands[3].operation='join';joined.commands[3].body='body3';
  assert.deepEqual(M.modelBodies(joined).map(b=>b.body),['body3'],'a join makes no body');
+ // version 7: an imported body is a body of the model, listed for its material
+ const imported={...doc,commands:[{op:'import',id:'import9',file:'file8',body:'body10',item:1,occurrence:[]},...doc.commands]};
+ assert.deepEqual(M.modelBodies(imported).map(b=>[b.body,b.feature]),[['body10','import9'],['body3','extrude2'],['body7','extrude6']]);
  assert.deepEqual(M.materialUsers(doc,'mat9'),['body7']);assert.equal(M.bodyOfFace('body7/extrude6/sketch4/end'),'body7');
  assert.equal(M.bodyOfFace('?body3/4'),null);
 });
