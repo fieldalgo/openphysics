@@ -490,8 +490,10 @@ implementing tracks.
   its copy), applies the union with the feature's operation in one boolean and checks the body once; a
   hole with several points, and a cut extrusion with several regions, cut their tools the same way.
   When the kernel refuses the united step, the copies are applied one at a time to name the first that
-  it refuses or that leaves the body in pieces (`params.copy`). A hole's copy is rebuilt at its copy
-  position, so a through hole goes through the body there; a mirror reverses the hole plane's turn.
+  it refuses or that leaves the body in pieces (`params.copy`). A hole's copies are its tools, built
+  once and moved with the kernel's rigid transform (a mirror reflects them); a through hole's tools
+  are built to the longest reach any copy needs at its own plane, so each copy goes through the body
+  there, and the extra length of a shorter copy lies past the body's box, where it cuts nothing.
   Section 3 is read in `face_direction`: a planar face gives the kernel's outward normal; a face on a
   cylinder or a cone gives its surface axis, directed by the frame of the feature that made it (an
   extrusion's signed depth, a revolve's axis, a hole's plane normal reversed); an imported face takes

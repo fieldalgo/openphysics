@@ -231,12 +231,6 @@ pub fn join_tools(tools: &[Solid], code: &'static str) -> Result<(Solid, Vec<Vec
     Ok((Solid { body: joined, sources }, from))
 }
 
-/// `solid` with every source under `prefix`.
-pub fn prefixed(solid: Solid, prefix: &str) -> Solid {
-    let sources = solid.sources.iter().map(|f| f.iter().map(|s| format!("{prefix}/{s}")).collect()).collect();
-    Solid { body: solid.body, sources }
-}
-
 /// A shell of `target` (version 8 section 5), named through its history over `[target]`: an outer
 /// face keeps the sources of its face, except the faces of `open`, which the kernel turns into
 /// the rim ring and which keep none (a condition on an open face becomes unresolved); each inner

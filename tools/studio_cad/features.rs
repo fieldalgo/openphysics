@@ -169,8 +169,14 @@ fn hole_tools(
     floor: Option<f64>,
     id: &str,
 ) -> Result<Vec<Solid>, Error> {
-    // Through: past the far side of the body's box, measured against the plane normal.
-    let reach = match floor {
+    let reach = hole_reach(body, plane, floor)?;
+    hole_tools_reaching(plane, radius, points, floor, id, reach)
+}
+
+/// How far a hole's tools reach from its plane against the normal: the floor depth, or, through,
+/// past the far side of the body's box.
+fn hole_reach(body: &kernel::Body, plane: &Plane, floor: Option<f64>) -> Result<f64, Error> {
+    Ok(match floor {
         Some(d) => d,
         None => {
             let b = body.exact_bounds().map_err(|e| e.to_string())?;
@@ -187,7 +193,18 @@ fn hole_tools(
             let size = (b.max.x - b.min.x).hypot(b.max.y - b.min.y).hypot(b.max.z - b.min.z);
             (-lowest).max(0.) + 0.01 * size.max(1.)
         }
-    };
+    })
+}
+
+/// The tools of a hole reaching `reach` from its plane.
+fn hole_tools_reaching(
+    plane: &Plane,
+    radius: f64,
+    points: &[(String, Vec2)],
+    floor: Option<f64>,
+    id: &str,
+    reach: f64,
+) -> Result<Vec<Solid>, Error> {
     let mut tools = Vec::with_capacity(points.len());
     for (point, centre) in points {
         let region = Region2 {
@@ -975,7 +992,7 @@ impl Features {
     }
 
     /// The tools of copy `k` of feature `feature`, named `<pattern>/<k>/<source>`.
-    fn copy_tools(&self, pattern: &str, feature: &str, k: usize, place: &Placement, body: &kernel::Body) -> Result<(BoolOp, Vec<Solid>), Error> {
+    fn copy_tools(&self, pattern: &str, feature: &str, k: usize, place: &Placement, bases: Option<&Vec<Solid>>) -> Result<(BoolOp, Vec<Solid>), Error> {
         let prefix = format!("{pattern}/{k}");
         let (_, repeat) = self.repeats.get(feature).ok_or_else(|| Error::coded("CAD_WORKER", "A patterned feature has no tools"))?;
         match repeat {
@@ -990,22 +1007,44 @@ impl Features {
                 }
                 Ok((op, out))
             }
-            Repeat::Hole { plane, radius, points, floor } => {
-                // The hole's plane placed: a mirror reverses the plane's turn, so its y axis is
-                // reversed too (keeping the drilling direction mirrored) and so are the points' y.
-                let mirror = matches!(place, Placement::Mirror { .. });
-                let y = place.vector(plane.y);
-                let moved = Plane {
-                    origin: place.point(plane.origin),
-                    x: place.vector(plane.x),
-                    y: if mirror { Vec3::new(-y.x, -y.y, -y.z) } else { y },
-                };
-                let points: Vec<(String, Vec2)> =
-                    points.iter().map(|(p, c)| (p.clone(), if mirror { Vec2::new(c.x, -c.y) } else { *c })).collect();
-                let tools = hole_tools(body, &moved, *radius, &points, *floor, feature)?;
-                Ok((BoolOp::Cut, tools.into_iter().map(|t| faces::prefixed(t, &prefix)).collect()))
+            Repeat::Hole { .. } => {
+                let base = bases.ok_or_else(|| Error::coded("CAD_WORKER", "A patterned hole has no tools"))?;
+                let mut out = Vec::with_capacity(base.len());
+                for tool in base {
+                    let moved = place
+                        .body(&tool.body)
+                        .map_err(|e| refuse("CAD_PATTERN", "kernel", format!("The CAD kernel refused a copy: {e}")))?;
+                    out.push(faces::renamed(tool, moved, &prefix)?);
+                }
+                Ok((BoolOp::Cut, out))
             }
         }
+    }
+
+    /// The tools of hole `feature` that its copies at `places` are moved from (version 8 section 4):
+    /// built once and moved with the kernel's rigid transform, as the tools of an extrusion are.
+    /// Extruding a hole's cylinder costs some 25 ms, so building one per point per copy made most
+    /// of a pattern of many holes; the transform keeps every face one to one (`faces::renamed`).
+    /// A hole with a floor reaches its depth from its plane at every copy, so its tools are the
+    /// original's. A through hole goes through the body at each copy's own position: its tools are
+    /// built to the longest reach any copy needs (`hole_reach` at that copy's plane). A copy whose
+    /// own reach is shorter gets a longer tool, and the extra length lies wholly past the far side
+    /// of the body's box measured from that copy's plane, where there is no material, so the cut
+    /// is the same.
+    fn hole_bases(&self, feature: &str, places: &[Placement], body: &kernel::Body) -> Result<Option<Vec<Solid>>, Error> {
+        let Some((_, Repeat::Hole { plane, radius, points, floor })) = self.repeats.get(feature) else { return Ok(None) };
+        let mut reach: f64 = 0.;
+        for place in places {
+            let mirror = matches!(place, Placement::Mirror { .. });
+            let y = place.vector(plane.y);
+            let moved = Plane {
+                origin: place.point(plane.origin),
+                x: place.vector(plane.x),
+                y: if mirror { Vec3::new(-y.x, -y.y, -y.z) } else { y },
+            };
+            reach = reach.max(hole_reach(body, &moved, *floor)?);
+        }
+        hole_tools_reaching(plane, *radius, points, *floor, feature, reach).map(Some)
     }
 
     /// A `pattern` command (version 8 section 4): each feature of `features`, in order, applied
@@ -1044,8 +1083,9 @@ impl Features {
             };
             let mut copies: Vec<Vec<Solid>> = Vec::with_capacity(places.len());
             let mut op = BoolOp::Cut;
+            let bases = self.hole_bases(feature, &places, &solid.body).map_err(|e| with_copy(e, 1))?;
             for (n, place) in places.iter().enumerate() {
-                let (o, tools) = self.copy_tools(&id, feature, n + 1, place, &solid.body).map_err(|e| with_copy(e, n + 1))?;
+                let (o, tools) = self.copy_tools(&id, feature, n + 1, place, bases.as_ref()).map_err(|e| with_copy(e, n + 1))?;
                 op = o;
                 copies.push(tools);
             }

@@ -121,3 +121,29 @@ test('a mirror copies a fin across a plane; a workplane cannot stand on a copy, 
  refused(run([],on(P+'side/a2',draft(5,'XY',[P+'side/a2']))),'CAD_PLANE_FACE','/workplanes/1/on_face');
  refused(run([],on('body3/shell20/inner/extrude2/sketch1/side/a2',shell(0.5,[P+'start']))),'CAD_PLANE_FACE','/workplanes/1/on_face');
 });
+
+test('hole copies are the original tools moved: a floor keeps its depth, a through copy below the top goes through from its own plane',opts,()=>{
+ // A 2 mm hole at (-10, 0) in the 40 x 40 x 5 mm plate, with two copies 10 mm apart along x.
+ const plate=(depth,direction,workplanes=[top])=>doc([rect('sketch1','XY',-20,-20,40,40,'a'),extrude('extrude2','sketch1','body3',5),
+  point('sketch5','wp9','p6',-10,0),{...hole('hole7','sketch5',2),depth},
+  {op:'pattern',id:'pattern20',body:'body3',features:['hole7'],kind:'linear',direction,spacing:Math.hypot(10,2),count:3}],workplanes);
+ const walls=r=>Object.fromEntries(faces(r).filter(f=>f.surface==='cylinder').map(f=>[f.reference,f]));
+ // A blind hole 2 mm deep: every copy's floor lies 2 mm below the top (the tools are not lengthened).
+ const blind=run([],plate(2,{plane:'XY',axis:'x',flip:false}));
+ assert.ok(blind.ok,blind.refused);
+ near(volume(blind),8000-3*2*Math.PI,'three blind holes of pi r^2 2');
+ const floors=faces(blind).filter(f=>f.reference?.includes('/floor/'));
+ assert.equal(floors.length,3);
+ for(const f of floors){near(f.area_mm2,Math.PI,'a floor of radius 1');near(f.centroid_mm[2],3,'its depth');}
+ // Through holes copied along (10, 0, -2): copy 1's plane lies at z = 3 and copy 2's at z = 1, so
+ // they cut 3 mm and 1 mm. Their tools are built to the original's reach from z = 5 and moved: the
+ // extra 2 mm and 4 mm lie below the plate, where there is nothing to cut.
+ const down={id:'wp30',origin:[0,0,0],x_axis:[10,0,-2],normal:[2,0,10]};
+ const through=run([],plate('through',{plane:'wp30',axis:'x',flip:false},[top,down]));
+ assert.ok(through.ok,through.refused);
+ near(volume(through),8000-(5+3+1)*Math.PI,'cuts of 5, 3 and 1 mm');
+ const w=walls(through);
+ near(w['body3/hole7/sketch5/wall/p6'].area_mm2,2*Math.PI*5,'the original wall');
+ near(w['body3/pattern20/1/hole7/sketch5/wall/p6'].area_mm2,2*Math.PI*3,'copy 1 from z = 3');
+ near(w['body3/pattern20/2/hole7/sketch5/wall/p6'].area_mm2,2*Math.PI*1,'copy 2 from z = 1');
+});
