@@ -319,3 +319,13 @@ def test_registered_cases_are_reported_as_not_run(capsys):
     with capsys.disabled():
         print(f"\nCAD stage 4 corpus: {len(wired)} wired, {len(registered)} registered and not run by anything")
     assert len(wired) + len(registered) == len(CORPUS["cases"])
+
+
+def test_the_convergence_study_shrinks_its_curve_tolerance_with_h():
+    """N1 (stage 5c): each level's curve tolerance is h^2 / (16 rho_min), rho_min = 10 mm the inner wall,
+    half the deviation the size alone allows, so the geometric error falls as h^2 and a default that does
+    not shrink with h cannot spoil the study."""
+    (step,) = [s for s in CASES["N1"]["steps"] if s["op"] == "converge"]
+    assert step["curve_tolerance_mm"] == pytest.approx([h * h / (16 * 10) for h in step["h_mm"]], rel=1e-15)
+    for h, tol in zip(step["h_mm"], step["curve_tolerance_mm"]):
+        assert tol < h * h / (8 * 15)  # binds on the outer wall (rho 15) as on the inner
