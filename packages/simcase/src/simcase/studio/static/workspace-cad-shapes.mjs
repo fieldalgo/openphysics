@@ -139,10 +139,10 @@ export async function previewCandidate(request,candidate,{current=()=>true}={}){
  return {status:'shown',reply:answer.reply,doc:candidate};
 }
 
-/** The faces of a previewed reply that a pattern's copies or a shell's inner walls make, for the view's highlight. */
+/** The faces of a previewed reply that a pattern's copies or a shell's inner walls make, or a sweep or loft makes (version 9), for the view's highlight. */
 export function previewFaces(doc,reply,feature){
  const names=(reply?.display?.faces??[]).map(f=>f.names?.[0]??null);
- return names.flatMap((ref,i)=>{const r=ref&&referenceParts(doc,ref);return r&&r.feature===feature&&(r.copy||r.inner)?[i]:[];});
+ return names.flatMap((ref,i)=>{const r=ref&&referenceParts(doc,ref);return r&&r.feature===feature&&(r.copy||r.inner||r.op==='sweep'||r.op==='loft')?[i]:[];});
 }
 
 /**
@@ -260,8 +260,8 @@ export function mountShapeEditor(host,doc,state,{word,ops,selection,label,previe
  return {box,say};
 }
 
-/** The shell, pattern or draft a candidate adds or changes against its base document, or null. */
+/** The shell, pattern, draft, sweep or loft a candidate adds or changes against its base document, or null. */
 export function changedShape(base,candidate){
  const before=new Map((base?.commands??[]).map(c=>[c.id,JSON.stringify(c)]));
- return (candidate?.commands??[]).find(c=>['shell','pattern','draft'].includes(c.op)&&before.get(c.id)!==JSON.stringify(c))??null;
+ return (candidate?.commands??[]).find(c=>['shell','pattern','draft','sweep','loft'].includes(c.op)&&before.get(c.id)!==JSON.stringify(c))??null;
 }

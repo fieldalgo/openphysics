@@ -18,6 +18,7 @@ import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 import {mountPhysicsPanels} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
+import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 
 /** The panel of a CAD document. ops: the feature tree's document operations (track A's
  * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
@@ -37,7 +38,9 @@ export function createCadPanel({ops=null,physics=null}={}){
  const edgeState={};
  // version 8: the shell, pattern and draft editor's state, and the preview {base, doc, label, reply | refusal}
  const shapeState={};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(shapeState))delete shapeState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ // version 9: the sweep and loft editor's state (its previews share shapeState.preview)
+ const sweepState={};
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
@@ -269,9 +272,10 @@ export function createCadPanel({ops=null,physics=null}={}){
    }else target.edgePick=null;
    if(doc.version>=8&&!surface){
     mountShapeEditor(inspector,doc,shapeState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
-    // the faces of a previewed pattern's copies or shell's inner walls are lit
+    if(doc.version>=9)mountSweepEditor(inspector,doc,sweepState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
+    // the faces of a previewed pattern's copies, shell's inner walls, or sweep or loft are lit
     const made=preview?.reply&&changedShape(preview.base,preview.doc);
-    if(made&&(made.op==='pattern'||made.op==='shell'))target.mark?.(previewFaces(preview.doc,preview.reply,made.id));
+    if(made&&['pattern','shell','sweep','loft'].includes(made.op))target.mark?.(previewFaces(preview.doc,preview.reply,made.id));
    }
   }
   if(doc.version>=6&&reply){
