@@ -372,8 +372,13 @@ derivation.
   8,960 triangles. On the NIST CTC-05 part the kernel's torus parameters also differ from the imported
   surface by about 1e-3 mm, so an analytic projection of imported tori is not safe.
 - **Free-form faces.** **(decided, C)** Free-form faces (sweeps along a helix, lofts, imported B-spline faces)
-  keep the version 6 sampling: points projected onto the exact surface by the kernel; their
-  `deviation_mm` is measured as for any curved face. The sampling follows the face's kind, so the same
+  keep the version 6 sampling: points moved onto the exact surface; their `deviation_mm` is measured
+  as for any curved face. **(decided, C: `claude/cad5c-mesh @ c8ac286e4`)** A sample's foot is found
+  on the face's chart, the kernel's parameterisation of the face, by Gauss–Newton steps from the
+  parameters of the side's ends, and is kept where it lies on the trimmed face; anything the chart
+  does not settle falls back to the kernel's closest point. The samples are those of the kernel's
+  closest point (every point within 4e-12 mm) in a fraction of the time: a two-turn helix at h 1 and
+  0.01 mm takes 3.9 s (105.9 s by closest points), a smooth loft 0.65 s (13.1 s). The sampling follows the face's kind, so the same
   shape can arrive by two routes: a frustum lofted between two circles is a free-form face (version 6
   sampling), while the same frustum imported from STEP is a cone (the cone lattice); a helical face is
   free-form whether swept or imported, on the version 6 sampling. Each curved face's
@@ -417,11 +422,14 @@ derivation.
   1.5e-14 relative; replay for meshing at h 2 takes 12.2, 21.5 and 38.8 s for 400, 576 and 784 holes.
   A model with F over 400 is refused before meshing with `CAD_MESH_LIMIT`, `params`
   `{"reason": "time", "estimate", "limit"}`, instead of the worker's timeout `CAD_WORKER` `timeout`.
-  Free-form faces are sampled point by point, so their time grows with their sample points (a helix
-  at h 2 and 0.01 mm, or a smooth loft at h 0.5, timed out at 20 s): the estimate adds a term for each
-  free-form face, its area over the square of its step min(h, √(8ρ·tol)) (the tolerance where no
-  curvature is known), with a coefficient measured by track C. Sweeps along a helix (about 802 faces
-  at 100 turns) are counted by the same rule.
+  Free-form faces are not in the estimate: on their chart their time does not follow their area or
+  their sample points but the kernel's trim and centroid checks (with a 0.1 mm tolerance at h 1, a
+  two-turn helix of 118 mm² takes 1.0 to 1.1 s and a twenty-turn helix of 1,184 mm² 23 to 24 s, ten
+  times the area in 22 times the time, with 8,192 triangles). A model whose free-form faces take
+  longer than the worker's 20 s is refused by its timeout, `CAD_WORKER` `timeout`, as the
+  twenty-turn helix is at h 2 and 1; at h 0.5 or 0.01 mm it is refused `CAD_MESH_UNSUPPORTED`
+  (`surface`). A faster trim check on faces whose trim is not their chart's rectangle is an open item
+  for a later stage.
 
 - **Thin walls (K3).** **(decided, C: `claude/cad5c-mesh @ 8d8d7d728`)** On the stage 5b tree K3 (a 0.2 mm
   shell at 1 mm, at most 1.5 times an independent Gmsh mesh, 5,484) gives 38,286 tetrahedra; the
