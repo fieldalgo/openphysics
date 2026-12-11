@@ -2,8 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D magnetostatics with solver="hx-pcg": the pre-registered stage-1 criteria (fixed before results).
 
-- (e) the default path is unchanged: the direct B of T1 n = 14 and S1 s = 1 has the SHA-256 it had
-  before the option existed, and a default solve does not import PyAMG;
+- (e) the default path is unchanged: judged on the SHA-256 the direct B of T1 n = 14 and S1 s = 1 had
+  before the option existed, recorded on Linux x86_64, CPython 3.12, one thread, and met there. Those
+  bytes follow the CPU's numpy/BLAS kernels and differed on a CI runner (Validate packages run
+  48696628821), so since 2026-12-10 the suite checks instead, on any platform, that a default solve
+  never runs the hx-pcg code, equals solver="direct" bit for bit, reports no solver_info and does not
+  import PyAMG;
 - (f) refusals and fallback: an unknown solver value, magnets or nonlinear materials with "hx-pcg",
   "hx-pcg" without PyAMG (an ImportError naming galerkin[amg]), and an iteration cap of 1 that ends in
   the direct fallback with the direct result.
@@ -23,8 +27,16 @@ from galerkin.magnetostatics import FrohlichBH
 from galerkin.magnetostatics3d import curl_current_density, solve_magnetostatics_3d
 from magnetostatics3d_cases import BOX_WALLS, gmsh_command, toroid_field, toroid_mesh
 
-BEFORE = {"H1_n14": "adc4f681c1c8ccb91a4695f91e9d7d7312304c0e3c792d86c3476ba42246d70e",
-          "H2_s1": "9cf07f22731378414f4eb17203a5ccbc70d906cbccc75eaf7bebee2567dda70f"}
+# The registered digests of (e), no longer compared (recording machine): H1_n14 adc4f681...d70e, H2_s1 9cf07f22...a70f.
+REFUSE_HX = '''
+import galerkin._curl_iterate as _ci, galerkin.magnetostatics3d as _ms
+def _refuse(*args, **kwargs):
+    raise AssertionError("hx-pcg code ran on the default path")
+for _name in ("nodal_interpolation", "amg_preconditioner", "hx_preconditioner", "projected_pcg", "solve",
+              "vertex_gradients", "eddy_preconditioner", "projected_cocg", "solve_complex"):
+    setattr(_ci, _name, _refuse)
+_ms._solve_hx = _refuse
+'''
 
 
 def _child_env(**extra):
@@ -34,19 +46,19 @@ def _child_env(**extra):
 @pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh not found")
 def test_e_default_path_unchanged_and_never_imports_pyamg():
     code = textwrap.dedent("""
-        import sys, json, hashlib, numpy as np
+        import sys, json, numpy as np
         sys.path[:0] = [p for p in sys.argv[1:]]
         from magnetostatics3d_cases import (BOX_WALLS, toroid_field, toroid_mesh, solenoid_mesh,
                                             solenoid_winding_field)
         from galerkin.magnetostatics3d import curl_current_density, solve_magnetostatics_3d
-        sha = lambda x: hashlib.sha256(np.ascontiguousarray(x, dtype="<f8").tobytes()).hexdigest()
+    """) + REFUSE_HX + textwrap.dedent("""
         out = {}
-        m = toroid_mesh(14)
-        r = solve_magnetostatics_3d(m, current_density=curl_current_density(m, toroid_field), flux_walls=BOX_WALLS)
-        out["H1_n14"] = sha(r.magnetic_flux_density)
-        m = solenoid_mesh(1.0)
-        r = solve_magnetostatics_3d(m, current_density=curl_current_density(m, solenoid_winding_field))
-        out["H2_s1"] = sha(r.magnetic_flux_density)
+        for key, m, field, walls in (("H1_n14", toroid_mesh(14), toroid_field, BOX_WALLS),
+                                     ("H2_s1", solenoid_mesh(1.0), solenoid_winding_field, [])):
+            j = curl_current_density(m, field)
+            r = solve_magnetostatics_3d(m, current_density=j, flux_walls=walls)
+            d = solve_magnetostatics_3d(m, current_density=j, flux_walls=walls, solver="direct")
+            out[key] = [r.magnetic_flux_density.tobytes() == d.magnetic_flux_density.tobytes(), r.solver_info]
         out["pyamg"] = "pyamg" in sys.modules
         print(json.dumps(out))
     """)
@@ -57,7 +69,7 @@ def test_e_default_path_unchanged_and_never_imports_pyamg():
     assert out.returncode == 0, out.stderr[-2000:]
     got = json.loads(out.stdout.strip().splitlines()[-1])
     assert got.pop("pyamg") is False
-    assert got == BEFORE
+    assert got == {"H1_n14": [True, None], "H2_s1": [True, None]}
 
 
 def _t1(n=8):
