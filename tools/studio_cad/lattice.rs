@@ -575,34 +575,8 @@ pub fn fill(
     // least, so a frustum's wide end is not sampled at its narrow end's step; the rows are spaced by
     // step sqrt(3) / 2 of the local step (the gaps follow the integral of 1 / gap along the
     // meridian), and each row's count is that of its own step.
-    let local_step = |at: f64| match tolerance {
-        Some(tol) => h.min((8. * rev.least_radius(at, at) * tol).sqrt()).max(1e-9 * size),
-        None => h,
-    };
-    // (meridian coordinate, step) of each row of a cone, the two rims included
     let graded: Option<Vec<(f64, f64)>> = match rev.shape {
-        Shape::Cone { .. } => {
-            const SAMPLES: usize = 512;
-            let gap = |at: f64| local_step(at) * 3f64.sqrt() / 2.;
-            let mut u = vec![0.; SAMPLES + 1];
-            for i in 1..=SAMPLES {
-                let (a, b) = (s0 + (s1 - s0) * (i - 1) as f64 / SAMPLES as f64, s0 + (s1 - s0) * i as f64 / SAMPLES as f64);
-                u[i] = u[i - 1] + (b - a) * (1. / gap(a) + 1. / gap(b)) / 2.;
-            }
-            let n = (u[SAMPLES].ceil() as usize).max(1);
-            let mut out = Vec::with_capacity(n + 1);
-            let mut i = 0;
-            for j in 0..=n {
-                let want = u[SAMPLES] * j as f64 / n as f64;
-                while i + 1 < SAMPLES && u[i + 1] < want {
-                    i += 1;
-                }
-                let f = if u[i + 1] > u[i] { ((want - u[i]) / (u[i + 1] - u[i])).clamp(0., 1.) } else { 0. };
-                let at = if j == 0 { s0 } else if j == n { s1 } else { s0 + (s1 - s0) * (i as f64 + f) / SAMPLES as f64 };
-                out.push((at, local_step(at)));
-            }
-            Some(out)
-        }
+        Shape::Cone { .. } => Some(graded_rows(rev, s0, s1, h, tolerance, size)),
         _ => None,
     };
     let rows = match &graded {
@@ -750,6 +724,61 @@ pub fn fill(
     }
     // The triangles inside the face.
     finish(&cdt, &polys, &vertex_of, boundary_count)
+}
+
+/// The rows of a cone between meridian coordinates `s0` and `s1`, the two rims included: (meridian
+/// coordinate, step) of each (cad_document_v9.md section 7). With a curve tolerance each row's step
+/// is that of its own radius of curvature, min(h, sqrt(8 rho / cos(alpha) tol)), not the face's
+/// least, so a frustum's wide end is not sampled at its narrow end's step; the rows are spaced by
+/// step sqrt(3) / 2 of the local step (the gaps follow the integral of 1 / gap along the meridian).
+fn graded_rows(rev: &Revolution, s0: f64, s1: f64, h: f64, tolerance: Option<f64>, size: f64) -> Vec<(f64, f64)> {
+    let local_step = |at: f64| match tolerance {
+        Some(tol) => h.min((8. * rev.least_radius(at, at) * tol).sqrt()).max(1e-9 * size),
+        None => h,
+    };
+    const SAMPLES: usize = 512;
+    let gap = |at: f64| local_step(at) * 3f64.sqrt() / 2.;
+    let mut u = vec![0.; SAMPLES + 1];
+    for i in 1..=SAMPLES {
+        let (a, b) = (s0 + (s1 - s0) * (i - 1) as f64 / SAMPLES as f64, s0 + (s1 - s0) * i as f64 / SAMPLES as f64);
+        u[i] = u[i - 1] + (b - a) * (1. / gap(a) + 1. / gap(b)) / 2.;
+    }
+    let n = (u[SAMPLES].ceil() as usize).max(1);
+    let mut out = Vec::with_capacity(n + 1);
+    let mut i = 0;
+    for j in 0..=n {
+        let want = u[SAMPLES] * j as f64 / n as f64;
+        while i + 1 < SAMPLES && u[i + 1] < want {
+            i += 1;
+        }
+        let f = if u[i + 1] > u[i] { ((want - u[i]) / (u[i + 1] - u[i])).clamp(0., 1.) } else { 0. };
+        let at = if j == 0 { s0 } else if j == n { s1 } else { s0 + (s1 - s0) * (i as f64 + f) / SAMPLES as f64 };
+        out.push((at, local_step(at)));
+    }
+    out
+}
+
+/// Where a straight edge of a cone's face along a generator (a seam) from `a` to `b` is sampled
+/// (cad_document_v9.md section 7): at the meridian coordinates of the cone's graded rows, as
+/// fractions of the way from `a` to `b` strictly between 0 and 1, so that each sample of the seam
+/// lies on a row. A seam sampled at the face's least step instead puts samples between the rows of
+/// the wide end, and the triangles joining them to the rows are thin (13.3 degrees on a frustum
+/// 5 -> 0.5 at h 2 with the default tolerance). `None` when `a`-`b` is not along a generator.
+pub fn seam_rows(rev: &Revolution, a: Vec3, b: Vec3, h: f64, tolerance: Option<f64>, size: f64) -> Option<Vec<f64>> {
+    let Shape::Cone { .. } = rev.shape else { return None };
+    let (sa, sb) = (rev.meridian(a), rev.meridian(b));
+    let along = unit(b - a)?;
+    let (wa, wb) = (a - rev.o, b - rev.o);
+    // both ends on one generator: the edge points away from (or toward) the apex
+    let outward = if sb >= sa { unit(wb)? } else { unit(wa)? };
+    if (dot(along, outward).abs() - 1.).abs() > 1e-9 || (sb - sa).abs() <= 1e-9 * size {
+        return None;
+    }
+    let (lo, hi) = (sa.min(sb), sa.max(sb));
+    let rows = graded_rows(rev, lo, hi, h, tolerance, size);
+    let mut out: Vec<f64> = rows[1..rows.len() - 1].iter().map(|&(at, _)| (at - sa) / (sb - sa)).collect();
+    out.sort_by(f64::total_cmp);
+    Some(out)
 }
 
 /// A plane with a frame: `e1`, `e2` across its unit normal, through `o`.
