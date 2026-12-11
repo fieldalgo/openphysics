@@ -379,6 +379,13 @@ here, and the rules they settle move into the sections named.
    two sources and no reference, which needs a naming rule; it is left out of this version. The turn
    limit of section 4 comes from the probes there. The loop's first point plays no part in a loft's
    pairing (the kernel matches); a circle starts at its sketch's +x.
+6. **A newer kernel (B, investigation only; the pin is unchanged).** The same probes on SolidCraft
+   v0.60.2 (`f4a4d76`) give the same volumes and face kinds for every sweep and loft; only the face order
+   of a square-to-circle loft differs. T-156 is still refused. The kernel's known failure T-202, a 2 mm
+   shell of a box with a lofted tunnel, is refused on the pin ("Face Near missing Seam", so `CAD_SHELL`
+   `kernel`) and builds on v0.60.2 (fixed after the pin). The stage 5a open items stay open: U7 is
+   still refused, with more validity failures than on the pin, and W3 measures the same. A pin change
+   would bring only the T-202 fix; it is not made in this version.
 
 ## 12. Implementation notes
 
