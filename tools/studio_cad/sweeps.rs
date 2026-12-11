@@ -426,21 +426,55 @@ pub struct Section {
     pub names: Vec<String>,
 }
 
-/// Whether the sections follow one another along the loft (version 9 section 6, `order`): at each
-/// inner section, the way from the previous section's centre and the way on to the next one cross
-/// its plane in the same direction. The kernel skins sections that turn back (circles at heights 0,
-/// 2 and 1) into a solid that folds through itself and passes its own checks with a positive
-/// volume; only a fold that cancels the volume out is refused by the kernel's measure. Returns the
-/// index of the first section where the loft turns back.
-pub fn turns_back(sections: &[Section]) -> Option<usize> {
-    let centre = |s: &Section| {
-        let region = Region2 { outer: s.outline.clone(), holes: Vec::new() };
-        let pts = boundary_points(&s.plane, &[&region]);
-        let n = pts.len().max(1) as f64;
-        let sum = pts.iter().fold(Vec3::new(0., 0., 0.), |a, &p| add(a, p));
-        scale(sum, 1. / n)
+/// The area centroid of the region a closed loop bounds, in its plane's coordinates (version 9
+/// section 4: a section's centre). Green's theorem per segment: A = 1/2 ∮ (x dy - y dx),
+/// A cx = 1/2 ∮ x² dy, A cy = -1/2 ∮ y² dx, in closed form for lines and arcs. None for any other
+/// curve (a sketch's sections have none) or a loop without area.
+pub fn loop_centroid(lp: &Loop2) -> Option<Vec2> {
+    let (mut a2, mut mx, mut my) = (0., 0., 0.);
+    let mut line = |a: Vec2, b: Vec2| {
+        a2 += a.x * b.y - a.y * b.x;
+        mx += (b.y - a.y) * (a.x * a.x + a.x * b.x + b.x * b.x) / 3.;
+        my -= (b.x - a.x) * (a.y * a.y + a.y * b.y + b.y * b.y) / 3.;
     };
-    let c: Vec<Vec3> = sections.iter().map(centre).collect();
+    let mut arcs = (0., 0., 0.);
+    for seg in &lp.segs {
+        match *seg {
+            Seg2::Line { a, b } => line(a, b),
+            Seg2::Arc { center: c, radius: r, start: t0, sweep } => {
+                let t1 = t0 + sweep;
+                let (s0, s1, c0, c1) = (t0.sin(), t1.sin(), t0.cos(), t1.cos());
+                // x = cx + r cos t, y = cy + r sin t
+                arcs.0 += r * c.x * (s1 - s0) - r * c.y * (c1 - c0) + r * r * sweep;
+                let cos2 = |t: f64| t / 2. + (2. * t).sin() / 4.;
+                let sin2 = |t: f64| t / 2. - (2. * t).sin() / 4.;
+                let cos3 = |t: f64| t.sin() - t.sin().powi(3) / 3.;
+                let sin3 = |t: f64| -t.cos() + t.cos().powi(3) / 3.;
+                arcs.1 += c.x * c.x * r * (s1 - s0) + 2. * c.x * r * r * (cos2(t1) - cos2(t0)) + r.powi(3) * (cos3(t1) - cos3(t0));
+                arcs.2 += -c.y * c.y * r * (c1 - c0) + 2. * c.y * r * r * (sin2(t1) - sin2(t0)) + r.powi(3) * (sin3(t1) - sin3(t0));
+            }
+            // sketch sections hold lines, arcs and circles only
+            _ => return None,
+        }
+    }
+    let (a2, mx, my) = (a2 + arcs.0, mx + arcs.1, my + arcs.2);
+    if !(a2.abs() > 0.) {
+        return None;
+    }
+    // 2A = a2, so cx = (mx / 2) / (a2 / 2) = mx / a2
+    Some(Vec2::new(mx / a2, my / a2))
+}
+
+/// Whether the sections follow one another along the loft (version 9 sections 4 and 6, `order`): at
+/// each inner section, the way from the previous section's centre and the way on to the next one
+/// cross its plane in the same direction; a section's centre is the centroid of its region (holes are
+/// refused before this). The kernel skins sections that turn back (circles at heights 0, 2 and 1)
+/// into a solid that folds through itself and passes its own checks with a positive volume; only a
+/// fold that cancels the volume out is refused by the kernel's measure. Returns the index of the
+/// first section where the loft turns back; None also when a centre cannot be found, leaving the
+/// kernel's measure to judge.
+pub fn turns_back(sections: &[Section]) -> Option<usize> {
+    let c: Vec<Vec3> = sections.iter().map(|s| loop_centroid(&s.outline).map(|p| planes::point(&s.plane, p))).collect::<Option<_>>()?;
     for k in 1..sections.len().saturating_sub(1) {
         let n = planes::normal(&sections[k].plane);
         let before = dot(sub(c[k], c[k - 1]), n);
