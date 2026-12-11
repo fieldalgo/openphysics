@@ -13,6 +13,7 @@ mod planes;
 mod plc;
 mod sketch;
 mod step;
+mod sweeps;
 use document::{Command, Direction, Document, Error, PatternKind, PlaneAxis};
 use solidcraft_kernel::api::record::{Plane, Vec3};
 use serde_json::{Value, json};

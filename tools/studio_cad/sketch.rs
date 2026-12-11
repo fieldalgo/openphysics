@@ -705,6 +705,11 @@ impl Solved {
 
     /// Whether the sketch holds no curves (points only, for a hole).
     #[allow(dead_code)]
+    /// The representative of the point class `point` belongs to (points with one ID, or held
+    /// together by a `coincident` or `origin` constraint, are one vertex).
+    pub fn vertex(&self, point: &str) -> Option<&str> {
+        self.vertex.get(point).map(String::as_str)
+    }
     pub fn points_only(&self) -> bool {
         self.curves.is_empty()
     }

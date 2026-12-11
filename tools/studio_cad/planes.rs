@@ -110,6 +110,12 @@ pub enum FeatureFrame {
         /// Point ID → hole centre on the sketch plane.
         centres: HashMap<String, Vec2>,
     },
+    /// The caps of a sweep or loft (version 9 section 5) that a plane may stand on: the sketch
+    /// plane each lies in and the cap's outward normal. A sweep's end cap has none.
+    Caps {
+        start: Option<(Plane, Vec3)>,
+        end: Option<(Plane, Vec3)>,
+    },
 }
 
 /// Frames of the features replayed so far, by feature ID.
@@ -131,6 +137,9 @@ pub enum FaceRole {
     HoleFloor {
         point: String,
     },
+    /// The start or end cap of a sweep or loft.
+    CapStart,
+    CapEnd,
     /// The side of an arc or circle, a revolve side or a hole wall: no frame rule.
     Other,
 }
@@ -273,6 +282,10 @@ impl Frames {
                 let n = normal(plane);
                 let c = point(plane, *centres.get(id)?);
                 Some(frame(add(c, scaled(n, -depth)), plane.x, n))
+            }
+            (FeatureFrame::Caps { start: Some((plane, outward)), .. }, FaceRole::CapStart)
+            | (FeatureFrame::Caps { end: Some((plane, outward)), .. }, FaceRole::CapEnd) => {
+                Some(frame(plane.origin, plane.x, *outward))
             }
             _ => None,
         }
