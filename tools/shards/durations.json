@@ -46,7 +46,6 @@
   "tests/galerkin/test_crosscheck_skfem_elasticity3d.py": 0.1,
   "tests/galerkin/test_crosscheck_skfem_electric.py": 0.1,
   "tests/galerkin/test_crosscheck_skfem_electric3d.py": 0.1,
-  "tests/galerkin/test_crosscheck_skfem_fracture2d.py": 16.3,
   "tests/galerkin/test_crosscheck_skfem_joule.py": 0.1,
   "tests/galerkin/test_crosscheck_skfem_joule_heating_3d.py": 0.1,
   "tests/galerkin/test_crosscheck_skfem_laplace_boundary.py": 2.0,
