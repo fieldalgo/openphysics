@@ -8,7 +8,7 @@
 basic parametric modelling. Studio and the CAD worker read, validate and save version 5, upgrade
 versions 1–4, and build, edit and measure every construct of this page; every case of the
 [stage 3 acceptance corpus](cad_parametric_acceptance.md) runs. Meshing and the heat solve stay
-limited as section 10 says; the planned [version 6](cad_document_v6.md) widens them. A later change
+limited as section 10 says; [version 6](cad_document_v6.md) widens them. A later change
 may amend this page. The amending change must edit
 this page, its Korean counterpart and the affected tests together.
 

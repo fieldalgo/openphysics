@@ -4,10 +4,14 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 6](cad_document_v6.md) · [Version 8](cad_document_v8.md)
 
-**Status: planned contract.** This page is the contract for the first part of the fifth stage of
+**Status: contract, implemented.** This page is the contract for the first part of the fifth stage of
 Studio CAD (5a): reading and writing STEP, and the first edits of any body, imported or built. Studio
-and the CAD worker do not read or write version 7 yet. The tracks of section 12 implement it, and the
-acceptance cases are registered apart from them. A later change may amend this page. The amending
+and the CAD worker read and validate version 7 and upgrade it, and versions 1–6, to the current
+version, which they save ([version 9](cad_document_v9.md) since stage 5c); the worker imports and
+exports STEP and builds the fillets, chamfers and face edits of this page. Of the 64 stage 5a cases of
+the [stage 5 acceptance corpus](cad_part_acceptance.md), 62 are wired and run; U7 (a box whose vertex
+lies 0.0005 mm off its edges reads as a valid solid) and W3 (a face group keeps its reference through
+an offset of a neighbour) stay registered as open items. A later change may amend this page. The amending
 change must edit this page, its Korean counterpart and the affected tests together.
 
 Version 7 extends [version 6](cad_document_v6.md). It keeps the version 6 materials, body entries,
