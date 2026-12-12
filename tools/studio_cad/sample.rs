@@ -688,6 +688,24 @@ impl Sampler {
                     2. * 3f64.sqrt() * len(cross(y - x, z - x)) / squares
                 };
                 if [(q, b), (b, p), (p, d), (d, q)].iter().any(|&(u, w)| quality(self.p(u), self.p(w), at) < MIN_CONTACT_FAN_QUALITY) {
+                    // Its fan would be too thin to recover, and left as it is the quad is four
+                    // points on one circle, which the mesher fills with a flat tetrahedron (the
+                    // ball in its cup at h 1 and 0.5 with the default tolerance: V / h³ 2.4e-17):
+                    // its longest outer side inside the piece is split at its point on the
+                    // surface, which leaves the quad's points off one circle.
+                    let side = [(q, b), (b, p), (p, d), (d, q)]
+                        .into_iter()
+                        .filter(|&(u, w)| !self.segs.contains_key(&key(u, w)))
+                        .max_by(|x, y| len(self.p(x.1) - self.p(x.0)).total_cmp(&len(self.p(y.1) - self.p(y.0))).then(key(y.0, y.1).cmp(&key(x.0, x.1))));
+                    if let Some((u, w)) = side {
+                        let m = self.split_point(u, w).ok_or_else(|| self.unsampled(u, w))?;
+                        let m = self.pool.at(m);
+                        if m == u || m == w {
+                            return Err(self.unsampled(u, w));
+                        }
+                        self.split(u.min(w), u.max(w), m);
+                        changed = true;
+                    }
                     continue;
                 }
             }
