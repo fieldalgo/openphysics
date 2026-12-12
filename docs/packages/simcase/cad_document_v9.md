@@ -365,6 +365,17 @@ derivation.
   elsewhere, so a check for near-cocircular samples is an open item for a later stage), and every
   deviation of T3 to T5 stays within 0.1 mm with every smallest angle above 22 degrees; the 19
   profiles are not measured again.
+- **Small circles and contact areas.** **(decided, C: `claude/cad5c-mesh @ 300c5d9fa`,
+  `a37468040`)** A circle edge has at least four samples per turn, and a cylinder's lattice rows at
+  least four points per turn (version 8: three), so a hole much narrower than the size no longer gets
+  a chord through its axis, where a cylinder has no closest point and the wall was refused
+  `CAD_MESH_UNSUPPORTED` (`surface`); the stage 5b fixture of 127 holes of 0.2 mm meshes at h 2 and
+  1 (case MP1). On an area where two bodies touch, a flat quad of samples whose fan about its centre
+  would be too thin (version 8 left it flat) has its longest outer side split at its point on the
+  surface: a sphere in a spherical seat was refused as a sliver at h 1 and 0.5 with the default curve
+  tolerance, four samples on one circle, and meshes with V/h³ at least 1.3e-3. At 0.01 mm that seat
+  now meshes with V/h³ down to 3.5e-9, above Studio's floor of 1e-12 but below the corpus floor of
+  1e-6, from triangles of 5 degrees near the sphere's pole; that is an open item for a later stage.
 - **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc, an imported torus) keep
   the version 6 sampling, with the default curve tolerance below. Measured with it on a cylinder of
   radius 5 with a groove or a bead of radius 2 at h 2, 1 and 0.5: smallest V/h³ 3.77e-4 to 8.54e-3,
