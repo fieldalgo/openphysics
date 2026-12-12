@@ -32,8 +32,12 @@ from test_studio_cad_heat import corpus_fixture  # noqa: E402
 MODELS = {"cylinder": lambda: corpus_fixture("cylinder"), "shaft in hole": shaft_in_hole,
           "ball cup": ball_cup, "cone seat": cone_seat}
 #: models whose curved contact is still sampled with slivers at curve tolerance 0.01 (spheres keep the
-#: version 6 sampling; cones are on the lattice from version 8)
-SLIVERED = {("ball cup", 0.01)}
+#: version 6 sampling; cones are on the lattice from version 8). None since a flat quad of a contact
+#: area that cannot be fanned is split on its longest side: the ball cup at 0.01 meshes above
+#: Studio's floor (1e-12), though below the corpus's K2 floor (1e-6) at h 2 and 1.
+SLIVERED = set()
+#: the sliver floor of case K2 (tests/simcase/cad_part_cases.json)
+K2_FLOOR = 1e-6
 
 
 class Jobs:
@@ -72,3 +76,15 @@ def test_curved_meshes_have_no_slivers(native, model, h, tol):
     # an independent recount of the floor with the global size (h_loc <= h, so V / h^3 <= V / h_loc^3
     # is the stricter ratio here: no mesh_size condition makes h_loc smaller than h)
     assert (np.linalg.det(p[:, 1:] - p[:, :1]) / 6 / h ** 3).min() >= cad_mesh.SLIVER_RATIO
+
+
+@pytest.mark.parametrize("h", [2.0, 1.0, 0.5])
+def test_the_ball_cup_meshes_above_the_k2_floor_with_the_default_tolerance(native, h):
+    """The ball in its cup with the default curve tolerance (0.1 mm): its contact area's flat quads
+    whose fan is too thin were left flat and refused as sliver at h 1 and 0.5 (V / h^3 2.4e-17)."""
+    cad_mesh._cache.clear()
+    reply = cad_mesh.generate(copy.deepcopy(ball_cup()), h, None, jobs=Jobs())
+    assert reply["ok"], reply
+    mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
+    p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
+    assert (np.linalg.det(p[:, 1:] - p[:, :1]) / 6 / h ** 3).min() >= K2_FLOOR
