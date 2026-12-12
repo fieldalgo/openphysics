@@ -21423,7 +21423,8 @@
    "criteria": [
     13
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[K3]",
    "title": "A thin shell meshes near the independent count",
    "start": "b8_thin_shell",
    "steps": [
@@ -21490,7 +21491,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[K6]",
    "title": "Heat through a wall five times thinner than the size",
    "start": "b8_thin_shell",
    "steps": [
@@ -21579,7 +21581,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MP1]",
    "title": "A plate with 127 patterned pinholes meshes",
    "start": "b8_hole_patterns",
    "steps": [
@@ -21830,7 +21833,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[T5]",
    "title": "A 4 to 1 neck with 4 mm cones meshes on the cone lattice",
    "start": "b8_hourglass_narrow",
    "steps": [
@@ -21904,7 +21908,8 @@
    "criteria": [
     12
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[T4]",
    "title": "A narrow 4 to 1 neck with 2 mm cones meshes on the cone lattice",
    "start": "b8_hourglass_neck4",
    "steps": [
@@ -21978,7 +21983,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW1]",
    "title": "A circle swept along a straight path is a cylinder",
    "start": "c9_sweep_line",
    "steps": [
@@ -21997,7 +22003,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW2]",
    "title": "A circle swept along a quarter arc is a torus band",
    "start": "c9_sweep_arc",
    "steps": [
@@ -22017,7 +22024,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW3]",
    "title": "A line, an arc and a line make one wall group in path order",
    "start": "c9_sweep_bend",
    "steps": [
@@ -22037,7 +22045,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW4]",
    "title": "A circle swept along a helix has the volume of its turns",
    "start": "c9_sweep_helix",
    "steps": [
@@ -22058,7 +22067,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW5]",
    "title": "A path with a corner is refused at the corner",
    "start": "c9_sw5",
    "steps": [
@@ -22097,7 +22107,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW6]",
    "title": "A circle is not a path",
    "start": "c9_sw6",
    "steps": [
@@ -22136,7 +22147,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW7]",
    "title": "A profile off the path's start is refused",
    "start": "c9_sw7",
    "steps": [
@@ -22174,7 +22186,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW8]",
    "title": "A profile not across the path is refused with its angle",
    "start": "c9_sw8",
    "steps": [
@@ -22213,7 +22226,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW9]",
    "title": "A helix needs its profile in a plane holding the axis",
    "start": "c9_sw9",
    "steps": [
@@ -22258,7 +22272,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW10]",
    "title": "Helix turns that overlap are refused with the pitch and extent",
    "start": "c9_sw10",
    "steps": [
@@ -22305,7 +22320,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW11]",
    "title": "More than 20 helix turns are out of range",
    "start": "c9_sw11",
    "steps": [
@@ -22345,7 +22361,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW12]",
    "title": "A bend tighter than the profile is refused before the kernel",
    "start": "c9_sw12",
    "steps": [
@@ -22384,7 +22401,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF1]",
    "title": "A ruled loft between similar squares is a frustum of a pyramid",
    "start": "c9_loft_squares",
    "steps": [
@@ -22403,7 +22421,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF2]",
    "title": "A ruled loft between circles is a cone frustum",
    "start": "c9_loft_circles",
    "steps": [
@@ -22423,7 +22442,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF4]",
    "title": "Three sections on one cone skin to that cone",
    "start": "c9_loft_three",
    "steps": [
@@ -22443,7 +22463,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF5]",
    "title": "Three sections off one cone skin to a waisted solid of revolution",
    "start": "c9_loft_waist",
    "steps": [
@@ -22463,7 +22484,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF6]",
    "title": "A section with a hole is refused",
    "start": "c9_lf6",
    "steps": [
@@ -22506,7 +22528,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF7]",
    "title": "A loft needs two sections",
    "start": "c9_lf7",
    "steps": [
@@ -22540,7 +22563,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW13]",
    "title": "A helix profile with a hole is refused",
    "start": "c9_sw13",
    "steps": [
@@ -22585,7 +22609,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW14]",
    "title": "A path with both ends in the profile's plane is refused",
    "start": "c9_sw14",
    "steps": [
@@ -22623,7 +22648,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW15]",
    "title": "A path that branches is refused at the branch point",
    "start": "c9_sw15",
    "steps": [
@@ -22662,7 +22688,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW16]",
    "title": "A closed path is refused",
    "start": "c9_sw16",
    "steps": [
@@ -22700,7 +22727,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW17]",
    "title": "A right-handed quarter turn turns from +x toward +y",
    "start": "c9_helix_sw17",
    "steps": [
@@ -22721,7 +22749,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW18]",
    "title": "A left-handed quarter turn turns from +x toward -y",
    "start": "c9_helix_sw18",
    "steps": [
@@ -22742,7 +22771,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW19]",
    "title": "Flipping the axis keeps the hand",
    "start": "c9_helix_sw19",
    "steps": [
@@ -22763,7 +22793,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW20]",
    "title": "Both ends in the profile's plane and perpendicular at neither is refused with the first end's angle",
    "start": "c9_sw20",
    "steps": [
@@ -22802,7 +22833,8 @@
    "criteria": [
     14
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[SW21]",
    "title": "With both ends in the profile's plane the sweep starts where the profile is perpendicular",
    "start": "c9_sweep_hook",
    "steps": [
@@ -22822,7 +22854,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF8]",
    "title": "Sections out of order are refused",
    "start": "c9_lf8",
    "steps": [
@@ -22866,7 +22899,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF9]",
    "title": "Sections meeting on a planar common line are the kernel's known failure",
    "start": "c9_lf9",
    "steps": [
@@ -22907,7 +22941,8 @@
    "criteria": [
     15
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[LF10]",
    "title": "The T-156 pair moved off the common line lofts to a wedge",
    "start": "c9_loft_wedge",
    "steps": [
@@ -22926,7 +22961,8 @@
    "criteria": [
     16
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MF1]",
    "title": "A ruled loft's free-form wall meshes on the projected sampling",
    "start": "c9_loft_circles",
    "steps": [
@@ -22980,7 +23016,8 @@
    "criteria": [
     16
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MF2]",
    "title": "A smooth three-section loft meshes on the projected sampling",
    "start": "c9_loft_waist",
    "steps": [
@@ -23034,7 +23071,8 @@
    "criteria": [
     16
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MF3]",
    "title": "A swept torus band meshes on the projected sampling",
    "start": "c9_sweep_arc",
    "steps": [
@@ -23082,7 +23120,8 @@
    "criteria": [
     16
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MF4]",
    "title": "A helix sweep meshes on the projected sampling",
    "start": "c9_sweep_helix",
    "steps": [
