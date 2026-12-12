@@ -4,10 +4,12 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 5](cad_document_v5.md) · [Version 7](cad_document_v7.md)
 
-**Status: planned contract.** This page is the contract for the fourth stage of Studio CAD:
-meshing and steady heat on every model that version 5 can build. Studio and the CAD worker do not
-read or write version 6 yet. The tracks of section 12 implement it, and the acceptance cases are
-registered apart from them. A later change may amend this page. The amending change must edit
+**Status: contract, implemented.** This page is the contract for the fourth stage of Studio CAD:
+meshing and steady heat on every model that version 5 can build. Studio and the CAD worker read and
+validate version 6 and upgrade it, and versions 1–5, to the current version, which they save
+([version 9](cad_document_v9.md) since stage 5c); the worker meshes and solves the models of this
+page. All 44 cases of the [stage 4 acceptance corpus](cad_analysis_acceptance.md) are wired and run.
+A later change may amend this page. The amending change must edit
 this page, its Korean counterpart and the affected tests together.
 
 Version 6 extends [version 5](cad_document_v5.md). It keeps the version 5 sketches, features, face
