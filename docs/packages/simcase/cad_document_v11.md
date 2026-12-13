@@ -192,13 +192,27 @@ offending item in document order:
 6. `CAD_CONDITION_SYMMETRY` (from the face table and the PLC);
 7. `CAD_MESH_LIMIT`, meshing and `CAD_MESH_QUALITY`;
 8. the heat solve (for `thermo_structural`), then the elastic solve: `CAD_STRUCTURE_ANCHOR` with
-   `reason` `rigid` and `params.bodies` when the supports of a connected part of the mesh hold fewer than
-   the six rigid motions (one symmetry plane alone, a support on one line), and `CAD_STRUCTURE` with
-   `reason` `balance` when the checks of section 10 fail.
+   `reason` `rigid`, `params.bodies` and `params.free` when the supports of a connected part of the mesh
+   hold fewer than the six rigid motions (one symmetry plane alone, a support on one line), and
+   `CAD_STRUCTURE` with `reason` `balance` when the checks of section 10 fail.
+
+**Free motions.** `params.free` lists the rigid motions the supports of the part leave free, as a basis
+of the null space of their constraints over the six motions: translations along x, y and z and
+rotations about the x, y and z axes through the part's centroid (mm), reduced to row echelon form in the
+order tx, ty, tz, rx, ry, rz and normalized. Each motion is
+`{"kind": "translation", "axis": "x" | "y" | "z"}`,
+`{"kind": "rotation", "axis": "x" | "y" | "z", "point_mm": [x, y, z]}` (a rotation about the line
+through the point parallel to the axis), or, for a combination that neither names (a rotation about a tilted axis, a screw motion),
+`{"kind": "other", "rotation": [ωx, ωy, ωz], "translation_mm": [x, y, z]}` normalized to length 1. One
+symmetry plane z = 0 alone leaves `tx`, `ty` and a rotation about z through a point of the plane; a
+support on one line leaves the rotation about that line. Studio names the kinds and axes; `point_mm` is
+optional to show. A `reason` `none` refusal has no `free` (all six motions are free).
 
 **Equation.** On every body, `div σ = 0` with `σ = C(ε(u) − α (T − T_ref) I)`, C isotropic from the
 body's `young_modulus` and `poisson_ratio`, α its `thermal_expansion` (0 in a `structural` study), T
-the heat solve's temperature and `T_ref` the study's `reference_kelvin`. Supports prescribe their
+the heat solve's temperature and `T_ref` the study's `reference_kelvin`. On the P1 mesh the thermal
+strain of a tetrahedron uses the mean of its four nodal temperatures, `σ_e = C(ε_e − α (T̄_e − T_ref) I)`,
+as galerkin computes it; the record's stresses are these. Supports prescribe their
 components at the nodes of their exposed faces; loads apply their traction to the exposed faces; every
 other face, and the covered parts of separated pairs, is traction-free. Bonded contacts share
 displacement (one node); separated pairs transfer nothing, so touching separated bodies may overlap
@@ -245,9 +259,11 @@ the `-v3` values; transient: the transient values).
   (no body forces in this version);
 - `load_time_s` (`thermo_structural` only): the time of the heat solve whose temperature loads the
   structure, `t_end` for a transient one, `null` for a steady one;
-- `overlaps`: per contact tag of a separated pair, `{"max_overlap_mm"}`: the largest overlap of the
-  pair's coincident nodes after the solve, `max(0, −(u_b − u_a) · n_a)` over them, n_a the outward
-  normal of body a's face; 0 when the pair parts;
+- `overlaps`: per contact tag of a separated pair (`"~a|b"`, as version 10 names the pair), every
+  separated pair that touches, `{"max_overlap_mm"}`: the largest overlap of the pair's coincident nodes
+  (the two nodes the node split of version 6 section 8 places at one point) after the solve,
+  `max(0, −(u_b − u_a) · n_a)` over them, n_a body a's outward normal at the node, the area-weighted
+  mean of the normals of a's triangles around it; 0 when the pair parts;
 - `bodies`: per body, `volume_mm3`, `max_displacement_mm` (the largest nodal displacement magnitude),
   `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` (over its tetrahedra), and, in a
   `structural` study only, `strain_energy_j` (`½ ∫ σ : ε dV`; it adds no independent check, since it is
@@ -258,7 +274,10 @@ the `-v3` values; transient: the transient values).
   exact as `Σ V_e σ_e : ε_e` on P1 tetrahedra; it equals `load_work_j` (the discrete equilibrium tested
   with the solution itself, also with prescribed nonzero displacements and in a `thermo_structural`
   study, where it may be negative), and in a `structural` study it equals twice the sum of
-  `strain_energy_j` (Clapeyron). Track C measured both equalities to better than 10⁻¹² on a two-material mesh.
+  `strain_energy_j` (Clapeyron). Track C measured both equalities to better than 10⁻¹² on a two-material mesh;
+  with galerkin's iterative solve, on a box of 35,721 nodes (about 105,000 free components), the work
+  differed by 3.6·10⁻¹² (elastic) and 4.3·10⁻¹¹ (thermo-elastic) and the force balance by 7.7·10⁻¹³ and
+  1.4·10⁻¹³, the thermo-elastic work gap growing with the mesh.
 
 **Fields.** `field` keeps the mesh as version 10 does and adds `displacement_m` (three numbers per
 node), `von_mises_pa` and `principal_stress_pa` (one and three numbers per tetrahedron, the principal
@@ -291,7 +310,7 @@ The version 10 codes apply. New and changed codes:
 
 | Code | Meaning |
 |---|---|
-| `CAD_STRUCTURE_ANCHOR` | a structural group free to move or turn; `params` `{reason, bodies}`, `reason` `none` (no support) or `rigid` (supports that leave a rigid motion free) |
+| `CAD_STRUCTURE_ANCHOR` | a structural group free to move or turn; `params` `{reason, bodies}`, `reason` `none` (no support) or `rigid` (supports that leave a rigid motion free, with `free`, section 9) |
 | `CAD_STRUCTURE` | the elastic solve failed; with `params.reason` `balance`, `params.error_rel` the force or work ratio that failed (refused above 10⁻⁹) |
 | `CAD_CONDITION_SYMMETRY` | a symmetry face that cannot be held exactly; `params` `{face, reason}`, `reason` `not_planar` or `not_axis_aligned` |
 | `CAD_MATERIAL_PROPERTY` | also for `young_modulus`, `poisson_ratio` and `thermal_expansion` |
@@ -346,8 +365,14 @@ The version 10 codes apply. New and changed codes:
 - **Q8 (all) Separated bodies.** Answered: allowed and reported: `overlaps` gives each separated pair's
   largest overlap; a refusal would block common assemblies.
 - **Q9 (E) Poisson ratio range.** Answered: [0, 0.5) in this version; negative ratios stay an open item.
-- **Q10 (C) The free motion.** Can `CAD_STRUCTURE_ANCHOR` `rigid` name the motion left free (a
-  translation along or a rotation about an axis) in `params`, for Studio's words?
+- **Q10 (C) The free motion.** Answered: yes. The wrapper builds the constraint matrix of the
+  prescribed components over the six rigid motions per part, as galerkin's own check does, and gives a
+  basis of its null space as `params.free` (section 9).
+- **C's notes on section 10.** Every touching separated pair is recorded in `overlaps`, 0 included;
+  `load_time_s` is `t_end` or `null`; the thermal strain uses the tetrahedron's mean temperature
+  (section 9), so the record's stresses equal galerkin's exactly. The 10⁻⁹ threshold stays provisional
+  until C's measurement on E's finest registered mesh; C will warn in advance if that mesh is much larger
+  than 105,000 free components.
 
 ## 15. Implementation notes
 
