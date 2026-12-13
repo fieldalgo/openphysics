@@ -15,7 +15,7 @@ import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
-import {mountPhysicsPanels} from './workspace-cad-materials.mjs';
+import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
@@ -288,7 +288,9 @@ export function createCadPanel({ops=null,physics=null}={}){
     notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection});
   }
   // version 10 (cad_document_v10.md section 5): the studies, edited as the model is; a run names one
-  if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,onSelect:()=>ctx.render()});
+  // version 11: the touching pairs set as separated, which a structural study warns about
+  const separated=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies):[];
+  if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,onSelect:()=>ctx.render()});
   if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState);
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';

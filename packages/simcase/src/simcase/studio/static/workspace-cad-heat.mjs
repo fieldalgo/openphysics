@@ -37,7 +37,7 @@ export function createCadHeatControls(){
  function studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState){
   const box=document.createElement('div');box.id='cad-study-run';
   const study=(doc.studies??[]).find(s=>s.id===studyState?.selected)??doc.studies[0];
-  const line=element('p','');line.id='cad-study-run-study';cadText(line,studyText(study));
+  const line=element('p','');line.id='cad-study-run-study';cadText(line,studyText(study,doc.studies));
   const say=element('p','');say.id='cad-study-run-status';say.setAttribute('role','status');say.setAttribute('aria-live','polite');
   if(jobState?.status==='running'||jobState?.status==='starting'){
    if(jobState.progress)cadText(say,jobState.progress);else say.textContent=word('Starting…','시작하는 중…');
