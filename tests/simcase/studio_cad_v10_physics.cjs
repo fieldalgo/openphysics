@@ -197,6 +197,14 @@ test('the records of version 10 studies are read with exactly the fields of sect
  bad(I,x=>{const v=f8(x.field.potential_v);v[v.findIndex(p=>!Number.isNaN(p))]=NaN;x.field.potential_v=packed(v);},'a conducting node without a potential');
  bad(I,x=>{const v=f8(x.field.current_density_a_m2);const t=Buffer.from(x.field.regions,'base64');let k=0;while(t.readUInt32LE(4*k)!==1)k++;
   v[3*k]=1;x.field.current_density_a_m2=packed(v);},'current in an insulating tetrahedron');
+ // two conductors bonded in series: the contact carries the current from body3 to body7, each body
+ // balances, and the current is V / (L1 / (sigma1 A) + L2 / (sigma2 A)) = 40/3 A
+ const B=records.electric_bonded_conductors;
+ assert.ok(R.isCadStudyRecord(B));
+ const contact=B.values.interfaces['~body3|body7'];
+ assert.equal(contact.state,'bonded');assert.ok(Math.abs(contact.a-40/3)<=1e-12*40/3);
+ bad(B,x=>{x.values.interfaces['~body3|body7'].a*=-1;},'a contact current against the bodies\' balance');
+ bad(B,x=>{x.values.interfaces['~body3|body7'].a=0;},'no current through a bonded contact in series');
  // the study's grid decides the saved times: 4 steps saving every 2nd give t_0, t_2 and t_4
  assert.deepEqual(T.field.saved_s,[T.values.times_s[0],T.values.times_s[2],T.values.times_s[4]]);
  assert.equal(T.field.saved_s.length,S.cadSavedTimes(4,2));
