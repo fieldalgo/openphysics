@@ -111,6 +111,21 @@ def test_a_rotation_names_its_axis_point(bar):
     assert motion["point_mm"][1:] == pytest.approx([0.0, 0.0], abs=1e-9)
 
 
+def test_a_rotation_about_the_volume_centroid_on_a_graded_mesh():
+    """One symmetry plane z = 0 leaves the rotation about z through the part's volume centroid, which
+    on a mesh graded along x is not the mean of its nodes."""
+    g, t, reg, faces = box(6, 2, 2, SIZE)
+    g = g.copy()
+    g[:, 0] = SIZE[0] * (g[:, 0] / SIZE[0]) ** 2                 # nodes crowd towards x = 0
+    mesh = mesh_of(g, t, reg, ["bar"], faces)
+    assert abs(g[:, 0].mean() - SIZE[0] / 2) > 1e-3
+    with pytest.raises(ValueError) as info:
+        simcase.solve_linear_elastic3d(mesh, {(int(n), 2): 0.0 for n in on(faces, "z0")}, E, NU)
+    rotation = info.value.free[2]
+    assert rotation["axis"] == "z"
+    assert rotation["point_mm"] == pytest.approx([30.0, 5.0, 5.0], abs=1e-9)
+
+
 def test_a_failed_work_check_carries_its_ratio(bar, monkeypatch):
     g, faces, mesh = bar
     monkeypatch.setattr(structure3d, "BALANCE_BOUND", -1.0)
