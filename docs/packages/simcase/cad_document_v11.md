@@ -155,8 +155,11 @@ condition besides its thermal, electric and mesh size conditions.
   section 8) and prescribe different values for one displacement component at a shared node are
   refused for a structural solve with `CAD_CONDITION_CONFLICT` and `params.faces`. Meeting supports
   that agree (two `fixed`, or `fixed` and `symmetry`) are allowed.
-- **Symmetry faces.** A `symmetry` face that is not planar, or whose normal is not along x, y or z
-  within 10⁻⁹, is refused for a structural solve with `CAD_CONDITION_SYMMETRY` and `params.face`.
+- **Symmetry faces.** A `symmetry` face is refused for a structural solve with `CAD_CONDITION_SYMMETRY`
+  and `params` `{face, reason}`: `reason` `not_planar` when the worker's face table gives a surface other
+  than `plane`, `not_axis_aligned` when the normal of its PLC facets is not along x, y or z within
+  10⁻⁹. galerkin prescribes Cartesian components only, so a support normal to a tilted plane cannot be
+  held exactly; such supports are left for a later version.
 - **Following faces** and **blocking** are those of version 6 section 6; a structural condition on a
   face with no exposed part is `CAD_CONDITION_INTERFACE`.
 
@@ -183,13 +186,14 @@ offending item in document order:
 4. `CAD_MATERIAL_MISSING`, then `CAD_MATERIAL_PROPERTY` for `young_modulus`, `poisson_ratio` and,
    for `thermo_structural`, `thermal_expansion`;
 5. `CAD_STRUCTURE_ANCHOR` with `reason` `none` and `params.bodies` for a **structural group** (bodies
-   joined by bonded contact areas) without an exposed face of a support;
-6. `CAD_MESH_LIMIT`, meshing and `CAD_MESH_QUALITY`; then `CAD_CONDITION_SYMMETRY` (it needs the mesh's
-   triangles);
-7. the heat solve (for `thermo_structural`), then the elastic solve: `CAD_STRUCTURE_ANCHOR` with
-   `reason` `rigid` when galerkin finds a group whose supports leave a rigid motion free (one symmetry
-   plane alone, a support on one line), and `CAD_STRUCTURE` with `reason` `balance` when the checks of
-   section 10 fail.
+   joined by bonded contact areas) without an exposed face of a support. Bodies that touch but are not
+   bonded are separate groups, each needing its own support;
+6. `CAD_CONDITION_SYMMETRY` (from the face table and the PLC);
+7. `CAD_MESH_LIMIT`, meshing and `CAD_MESH_QUALITY`;
+8. the heat solve (for `thermo_structural`), then the elastic solve: `CAD_STRUCTURE_ANCHOR` with
+   `reason` `rigid` and `params.bodies` when the supports of a connected part of the mesh hold fewer than
+   the six rigid motions (one symmetry plane alone, a support on one line), and `CAD_STRUCTURE` with
+   `reason` `balance` when the checks of section 10 fail.
 
 **Equation.** On every body, `div σ = 0` with `σ = C(ε(u) − α (T − T_ref) I)`, C isotropic from the
 body's `young_modulus` and `poisson_ratio`, α its `thermal_expansion` (0 in a `structural` study), T
@@ -210,11 +214,16 @@ used. Track C adds a mesh-level wrapper beside `solve_steady_heat3d`:
 - `solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
   temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`: galerkin's
   `elasticity3d.solve_elasticity_3d`, or `thermoelasticity3d.solve_thermoelasticity_3d` when a
-  temperature is given. Returns `(solution, solver_version)`; galerkin's refusal of a free rigid motion
-  becomes `CAD_STRUCTURE_ANCHOR` `rigid`.
+  temperature is given. Returns `(solution, solver_version)`. Before the solve it checks, as galerkin
+  does, that the prescribed components of each connected part of the mesh hold all six rigid motions,
+  and raises `ValueError` with `bodies` (the region names of a part that does not; galerkin's own
+  message names only an internal component number); after the solve it checks the force balance and
+  the work of section 10 and raises `ValueError` with `balance_error` when one fails. There is no body
+  force in this version, so the wrapper takes none.
 
-The name and signature are this draft's; track C confirms or changes them before landing and records
-them in section 15.
+Bonded bodies share nodes after the node split of version 6 section 8, so galerkin's
+`bonded_interfaces` are not used. Track C confirmed this signature (it may still record a final form in
+section 15).
 
 ## 10. Results
 
@@ -227,17 +236,21 @@ records do, `versions` with `analysis_adapter` (2 from this version).
 the `-v3` values; transient: the transient values).
 
 - `reactions_n`: per support condition ID, the total reaction force `[x, y, z]` in N on its exposed
-  faces (the force the support exerts on the solid);
+  faces (the force the support exerts on the solid). A node that the faces of two supports share counts
+  for the first of them in document order, so the reactions of all supports sum to the total reaction;
 - `loads_n`: per load condition ID, the total applied force `[x, y, z]` in N;
 - `force_balance_n`: the sum of all reactions and loads, `[x, y, z]`, zero up to the solver's precision
   (no body forces in this version);
 - `bodies`: per body, `volume_mm3`, `max_displacement_mm` (the largest nodal displacement magnitude),
-  `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` (over its tetrahedra), and
-  `strain_energy_j` (`½ ∫ (ε − ε_th) : C : (ε − ε_th) dV`);
-- `load_work_j`: `Σ (f_applied + f_reaction) · u` over the nodes, without a factor ½;
-- `stress_work_j`: `∫ σ : ε(u) dV`; it equals `load_work_j` (the discrete equilibrium tested with the
-  solution itself), and in a `structural` study it also equals twice the sum of `strain_energy_j`
-  (Clapeyron).
+  `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` (over its tetrahedra), and, in a
+  `structural` study only, `strain_energy_j` (`½ ∫ σ : ε dV`);
+- `load_work_j`: `Σ (f_applied + f_reaction) · u` over the nodes, without a factor ½; the applied force
+  holds the loads of the conditions, not the thermal strain;
+- `stress_work_j`: `∫ σ : ε(u) dV` with σ the physical stress `C(ε − ε_th)` and ε the total strain,
+  exact as `Σ V_e σ_e : ε_e` on P1 tetrahedra; it equals `load_work_j` (the discrete equilibrium tested
+  with the solution itself, also with prescribed nonzero displacements and in a `thermo_structural`
+  study, where it may be negative), and in a `structural` study it equals twice the sum of
+  `strain_energy_j` (Clapeyron). Track C measured both equalities to better than 10⁻¹² on a two-material mesh.
 
 **Fields.** `field` keeps the mesh as version 10 does and adds `displacement_m` (three numbers per
 node), `von_mises_pa` and `principal_stress_pa` (one and three numbers per tetrahedron, the principal
@@ -267,7 +280,7 @@ The version 10 codes apply. New and changed codes:
 |---|---|
 | `CAD_STRUCTURE_ANCHOR` | a structural group free to move or turn; `params` `{reason, bodies}`, `reason` `none` (no support) or `rigid` (supports that leave a rigid motion free) |
 | `CAD_STRUCTURE` | the elastic solve failed; with `params.reason` `balance`, `params.error_rel` the force or work ratio that failed (refused above 10⁻⁹) |
-| `CAD_CONDITION_SYMMETRY` | a symmetry face that is not planar or not normal to x, y or z; `params.face` |
+| `CAD_CONDITION_SYMMETRY` | a symmetry face that cannot be held exactly; `params` `{face, reason}`, `reason` `not_planar` or `not_axis_aligned` |
 | `CAD_MATERIAL_PROPERTY` | also for `young_modulus`, `poisson_ratio` and `thermal_expansion` |
 | `CAD_CONDITION_CONFLICT` | also for meeting supports that prescribe different values for one component |
 | `CAD_FEATURE_IN_USE` | also for deleting a study that a `thermo_structural` study's `heat` names; `params` `{study, dependents}` |
@@ -297,10 +310,10 @@ The version 10 codes apply. New and changed codes:
 - **Q1 (E) Benchmarks and tolerances.** Are the cases of section 13 the right set, and which need a
   quadratic-element comparison (P1 is stiff in bending)? Section 8 keeps P1; galerkin offers P2 on
   straight-sided meshes.
-- **Q2 (C) Wrapper.** The name, the signature and the return value of `solve_linear_elastic3d`, and
-  whether galerkin's rigid-motion refusal tells which group.
-- **Q3 (C, E) Work check.** `stress_work_j = load_work_j` to 10⁻⁹, and `= 2 Σ strain_energy_j` for
-  purely mechanical studies: exact in the discrete solve?
+- **Q2 (C) Wrapper.** Answered: the signature of section 9, without a body force; the wrapper checks
+  rigid motions itself to name the bodies, and checks the balance and the work.
+- **Q3 (C, E) Work check.** Answered by C's measurement (section 10): both equalities hold to better than
+  10⁻¹²; the thermo-elastic stored energy is left out. E to confirm the 10⁻⁹ threshold.
 - **Q4 (D) Displacement components.** One condition with one to three components, or one condition
   per component? Studio shows "free" for an omitted component.
 - **Q5 (D) Results.** A deformation scale chosen by Studio (not stored), von Mises as the default map,

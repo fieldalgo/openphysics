@@ -147,8 +147,10 @@
 - **만나는 지지.** 노출된 부분이 만나는(버전 6 8절의 절점 분리 뒤) 두 지지가 공유 절점에서 한 변위 성분에
   서로 다른 값을 정하면, 구조 풀이에서 `CAD_CONDITION_CONFLICT`와 `params.faces`로 거부합니다. 값이 맞는
   만나는 지지(`fixed` 둘, 또는 `fixed`와 `symmetry`)는 허용합니다.
-- **대칭 면.** 평면이 아니거나 법선이 10⁻⁹ 안에서 x, y, z를 따르지 않는 `symmetry` 면은 구조 풀이에서
-  `CAD_CONDITION_SYMMETRY`와 `params.face`로 거부합니다.
+- **대칭 면.** `symmetry` 면은 구조 풀이에서 `CAD_CONDITION_SYMMETRY`와 `params` `{face, reason}`으로
+  거부합니다. 작업기 면 표의 면이 `plane`이 아니면 `reason` `not_planar`, PLC 면 조각의 법선이 10⁻⁹ 안에서
+  x, y, z를 따르지 않으면 `not_axis_aligned`입니다. galerkin은 직교 좌표 성분만 정하므로 기운 평면에 수직인
+  지지는 정확히 둘 수 없으며, 그런 지지는 나중 버전으로 둡니다.
 - **면 따라가기**와 **막기**는 버전 6 6절의 것입니다. 노출된 부분이 없는 면의 구조 조건은
   `CAD_CONDITION_INTERFACE`입니다.
 
@@ -174,11 +176,12 @@
 4. `CAD_MATERIAL_MISSING`, 그다음 `young_modulus`, `poisson_ratio`, `thermo_structural`이면
    `thermal_expansion`의 `CAD_MATERIAL_PROPERTY`;
 5. 지지의 노출 면이 없는 **구조 묶음**(붙은 접촉 면적으로 이어진 바디)은 `reason` `none`과 `params.bodies`의
-   `CAD_STRUCTURE_ANCHOR`;
-6. `CAD_MESH_LIMIT`, 메시, `CAD_MESH_QUALITY`, 그다음 `CAD_CONDITION_SYMMETRY`(메시의 삼각형이 필요함);
-7. 열 풀이(`thermo_structural`), 그다음 탄성 풀이: 지지가 강체 운동을 자유롭게 남기는 묶음(대칭면 하나뿐,
-   한 선 위의 지지)을 galerkin이 찾으면 `reason` `rigid`의 `CAD_STRUCTURE_ANCHOR`, 10절의 검사에 실패하면
-   `reason` `balance`의 `CAD_STRUCTURE`.
+   `CAD_STRUCTURE_ANCHOR`. 맞닿았지만 붙지 않은 바디는 서로 다른 묶음이며 각자 지지가 필요함;
+6. `CAD_CONDITION_SYMMETRY`(면 표와 PLC로);
+7. `CAD_MESH_LIMIT`, 메시, `CAD_MESH_QUALITY`;
+8. 열 풀이(`thermo_structural`), 그다음 탄성 풀이: 메시의 연결된 부분의 지지가 강체 운동 여섯을 다 묶지
+   못하면(대칭면 하나뿐, 한 선 위의 지지) `reason` `rigid`와 `params.bodies`의 `CAD_STRUCTURE_ANCHOR`, 10절의
+   검사에 실패하면 `reason` `balance`의 `CAD_STRUCTURE`.
 
 **방정식.** 모든 바디에서 `div σ = 0`, `σ = C(ε(u) − α (T − T_ref) I)`입니다. C는 바디의 `young_modulus`와
 `poisson_ratio`로 정한 등방성 강성, α는 `thermal_expansion`(`structural` 스터디에서는 0), T는 열 풀이의 온도,
@@ -197,10 +200,13 @@ A는 메시 위 조건 면의 노출 면적이므로 가한 힘의 합이 정확
 - `solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
   temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`: galerkin의
   `elasticity3d.solve_elasticity_3d`, 온도가 주어지면 `thermoelasticity3d.solve_thermoelasticity_3d`.
-  `(solution, solver_version)`을 돌려주며, 자유 강체 운동에 대한 galerkin의 거부는 `CAD_STRUCTURE_ANCHOR`
-  `rigid`가 됩니다.
+  `(solution, solver_version)`을 돌려줍니다. 풀기 전에 galerkin처럼 메시의 연결된 부분마다 정한 성분이 강체
+  운동 여섯을 모두 묶는지 검사하고, 묶지 못하면 `bodies`(그 부분의 영역 이름. galerkin 자신의 문구는 내부
+  성분 번호만 말함)가 있는 `ValueError`를 냅니다. 풀고 나서는 10절의 힘 균형과 일을 검사하고, 실패하면
+  `balance_error`가 있는 `ValueError`를 냅니다. 이 버전에는 체적력이 없으므로 감싸기도 받지 않습니다.
 
-이름과 서명은 이 초안의 것이며, 갈래 C가 착지 전에 확인하거나 바꾸고 15절에 적습니다.
+붙은 바디는 버전 6 8절의 절점 분리 뒤 절점을 공유하므로 galerkin의 `bonded_interfaces`는 쓰지 않습니다. 갈래
+C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 
 ## 10. 결과
 
@@ -211,14 +217,20 @@ A는 메시 위 조건 면의 노출 면적이므로 가한 힘의 합이 정확
 **값.** `structural` 스터디의 `values`는 아래 구조 부분이고, `thermo_structural`은 `{"heat", "structure"}`이며
 열 부분은 버전 10이 기록하는 대로 그 열 풀이의 값입니다(정상은 `-v3` 값, 과도는 과도 값).
 
-- `reactions_n`: 지지 조건 ID마다 노출 면의 총반력 `[x, y, z]`(N, 지지가 고체에 주는 힘);
+- `reactions_n`: 지지 조건 ID마다 노출 면의 총반력 `[x, y, z]`(N, 지지가 고체에 주는 힘). 두 지지의 면이
+  공유하는 절점은 문서 순서로 앞선 지지에 세므로, 모든 지지의 반력 합이 전체 반력과 같음;
 - `loads_n`: 하중 조건 ID마다 가한 총힘 `[x, y, z]`(N);
 - `force_balance_n`: 모든 반력과 하중의 합 `[x, y, z]`, 풀이기 정밀도 안에서 0(이 버전에 체적력 없음);
 - `bodies`: 바디마다 `volume_mm3`, `max_displacement_mm`(절점 변위 크기의 최대), `max_von_mises_pa`,
-  `min_principal_pa`, `max_principal_pa`(사면체 위), `strain_energy_j`(`½ ∫ (ε − ε_th) : C : (ε − ε_th) dV`);
-- `load_work_j`: 절점 위 `Σ (f_applied + f_reaction) · u`, ½ 없이;
-- `stress_work_j`: `∫ σ : ε(u) dV`. `load_work_j`와 같고(해 자신으로 시험한 이산 평형), `structural`
-  스터디에서는 `strain_energy_j` 합의 두 배와도 같음(클라페롱).
+  `min_principal_pa`, `max_principal_pa`(사면체 위), 그리고 `structural` 스터디에서만 `strain_energy_j`
+  (`½ ∫ σ : ε dV`);
+- `load_work_j`: 절점 위 `Σ (f_applied + f_reaction) · u`, ½ 없이. 가한 힘은 조건의 하중이며 열변형을 담지
+  않음;
+- `stress_work_j`: 물리 응력 `C(ε − ε_th)`인 σ와 전체 변형률 ε의 `∫ σ : ε(u) dV`이며, P1 사면체에서
+  `Σ V_e σ_e : ε_e`로 정확함. `load_work_j`와 같고(해 자신으로 시험한 이산 평형. 0이 아닌 정한 변위와
+  `thermo_structural` 스터디에서도 성립하며, 이때 음수일 수 있음), `structural` 스터디에서는
+  `strain_energy_j` 합의 두 배와도 같음(클라페롱). 갈래 C가 두 재료 메시에서 두 등식을 10⁻¹²보다 좋게
+  측정했음.
 
 **장.** `field`는 버전 10처럼 메시를 담고 `displacement_m`(절점마다 수 셋), `von_mises_pa`와
 `principal_stress_pa`(사면체마다 수 하나와 셋, 주응력은 내림차순), `thermo_structural`이면
@@ -244,7 +256,7 @@ A는 메시 위 조건 면의 노출 면적이므로 가한 힘의 합이 정확
 |---|---|
 | `CAD_STRUCTURE_ANCHOR` | 움직이거나 돌 수 있는 구조 묶음. `params` `{reason, bodies}`, `reason`은 `none`(지지 없음)이나 `rigid`(강체 운동을 자유롭게 남기는 지지) |
 | `CAD_STRUCTURE` | 탄성 풀이 실패. `params.reason` `balance`이면 `params.error_rel`이 실패한 힘이나 일 비율(10⁻⁹ 초과 시 거부) |
-| `CAD_CONDITION_SYMMETRY` | 평면이 아니거나 x, y, z에 수직이 아닌 대칭 면. `params.face` |
+| `CAD_CONDITION_SYMMETRY` | 정확히 둘 수 없는 대칭 면. `params` `{face, reason}`, `reason`은 `not_planar`나 `not_axis_aligned` |
 | `CAD_MATERIAL_PROPERTY` | `young_modulus`, `poisson_ratio`, `thermal_expansion`에도 씀 |
 | `CAD_CONDITION_CONFLICT` | 한 성분에 서로 다른 값을 정하는 만나는 지지에도 씀 |
 | `CAD_FEATURE_IN_USE` | `thermo_structural` 스터디의 `heat`가 가리키는 스터디를 지울 때에도 씀. `params` `{study, dependents}` |
@@ -273,10 +285,10 @@ A는 메시 위 조건 면의 노출 면적이므로 가한 힘의 합이 정확
 
 - **Q1 (E) 기준 문제와 허용오차.** 13절의 사례가 맞는 집합인지, 어느 것에 2차 요소 비교가 필요한지(P1은
   굽힘에서 뻣뻣함). 8절은 P1을 유지하며, galerkin은 곧은 변 메시에서 P2를 제공합니다.
-- **Q2 (C) 감싸기.** `solve_linear_elastic3d`의 이름, 서명, 돌려주는 값, 그리고 galerkin의 강체 운동 거부가
-  어느 묶음인지 알려 주는지.
-- **Q3 (C, E) 일 검사.** `stress_work_j = load_work_j`(10⁻⁹), 순수 역학 스터디에서 `= 2 Σ strain_energy_j`가
-  이산 풀이에서 정확한지.
+- **Q2 (C) 감싸기.** 답함: 체적력 없는 9절의 서명. 바디 이름을 알리려고 감싸기가 강체 운동을 직접 검사하고,
+  균형과 일도 검사합니다.
+- **Q3 (C, E) 일 검사.** C의 측정으로 답함(10절): 두 등식이 10⁻¹²보다 좋게 성립하며, 열탄성 저장 에너지는
+  뺍니다. E가 10⁻⁹ 문턱을 확인합니다.
 - **Q4 (D) 변위 성분.** 성분 하나에서 셋을 가진 조건 하나인지, 성분마다 조건 하나인지. Studio는 빠진 성분을
   "자유"로 보입니다.
 - **Q5 (D) 결과.** Studio가 정하는(저장하지 않는) 변형 배율, 기본 지도인 von Mises, N 단위의 지지별 반력.
