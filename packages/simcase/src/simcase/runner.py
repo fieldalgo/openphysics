@@ -36,7 +36,7 @@ from meshine import TriMesh, generate, shapes as mshapes
 
 from . import modes_document, physics_em_modes2d, results_common, views
 from .geometry import build_domain, provenance_edges_of, size_function
-from .mesh_limits import _is_region_document, _mesh_limits
+from .mesh_limits import MESH_ORDER, _is_region_document, _mesh_limits
 from .fields import VectorField
 from . import mode_postprocessing
 from .registry import PhysicsKind, kind_of, kind_of_type, register
@@ -164,7 +164,8 @@ def build_mesh(doc: Document) -> MeshedModel:
         g = grid.grading
         size_fn = mshapes.size_graded(g.near, g.far, g.distance, center=g.center)
     size_fn = _combined_size(size_fn, size_function(canonical))
-    tri_um = generate(domain, namer, min_angle=grid.minimum_angle_deg, size_fn=size_fn)
+    tri_um = generate(domain, namer, min_angle=grid.minimum_angle_deg, size_fn=size_fn,
+                      candidate_order=MESH_ORDER)
     if tri_um.num_triangles == 0 or tri_um.num_nodes == 0:
         raise DocumentError(
             f"meshing produced {tri_um.num_nodes} nodes and {tri_um.num_triangles} triangles. An empty mesh is "

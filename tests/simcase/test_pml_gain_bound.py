@@ -93,23 +93,16 @@ def test_c2_no_gain_like_candidate_of_the_bend_becomes_eligible():
 
 
 def test_the_template_bound_mode_is_returned_when_asked_for():
-    """At x 1 the template's bound 1.4923 mode (f_pml 1.7e-2, physical fraction 0.983) is returned
-    with 4 modes, labelled by the bound's rule. With 2 modes the selection is unchanged (TE-like and
-    TM-like).
-
-    Registered on the mesh of meshine's former default candidate order ("legacy"), where its
-    Im n_eff was -2.67e-7 and the mode was rejected as gain-like before the bound; this test then
-    also asserted Im < 0 and the label negative_within_pml_bound. On the mesh of the default
-    "stable" order (2026-12-12) the same mode has Re 1.49251 and Im +1.09e-7 (resolved_sign): an
-    Im n_eff of order 1e-7 takes its sign from the mesh. The label branch is checked on given values
-    in test_the_attenuation_labels and on solved modes by the slow C1 cases (x 1/2, x 1/4)."""
+    """At x 1 the template's bound 1.4923 mode (Im n_eff -2.67e-7, f_pml 1.7e-2, physical fraction
+    0.983) was rejected as gain-like; it is now eligible, returned with 4 modes and labelled
+    negative_within_pml_bound. With 2 modes the selection is unchanged (TE-like and TM-like)."""
     text = build("template", 4, edges=ALL, single=True)
     n, block = _block(json.loads(text))
     _check_record(block)
     assert len(n) == 3, n
     low = [c for c in block["candidates"] if c["selected"] and c["effective_index"]["re"] < 1.6]
-    assert len(low) == 1, low
-    assert abs(low[0]["effective_index"]["re"] - 1.4923) <= 5e-4
+    assert len(low) == 1 and low[0]["attenuation_status"] == "negative_within_pml_bound", low
+    assert abs(low[0]["effective_index"]["re"] - 1.4923) <= 5e-4 and low[0]["effective_index"]["im"] < 0
     two = json.loads(text)
     two["physics"]["em1"]["mode_count"] = 2
     n2, block2 = _block(two)

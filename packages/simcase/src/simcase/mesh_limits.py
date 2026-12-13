@@ -26,6 +26,12 @@ from __future__ import annotations
 import numbers
 from dataclasses import dataclass
 
+#: meshine candidate order of simcase's 2D meshes (region meshes, mode cross-sections, the 3D heat
+#: footprint plate). "legacy" keeps the meshes these kinds made before meshine's default became
+#: "stable"; their order of equal-radius candidates can still follow the CPU's SIMD level. Moving
+#: them to "stable" changes meshes that registered checks were measured on.
+MESH_ORDER = "legacy"
+
 #: What a loop-vertex refusal adds, because the rule surprises: an isolated circle (meshed
 #: as an exact meshine Circle) takes its vertex count from the global mesh.size, not from
 #: its own mesh_size.

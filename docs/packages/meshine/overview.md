@@ -129,7 +129,10 @@ in total. Stable ordering does not guarantee identical meshes across all Qhull
 versions, floating-point platforms or geometrically equivalent input orderings.
 Pass `candidate_order="legacy"` to reproduce a mesh that an earlier version made
 by default, on a CPU with the same SIMD level; stable changes the meshes with
-tied candidates. Other values are rejected with `ValueError`.
+tied candidates. simcase still passes `"legacy"` for its 2D meshes
+(`simcase.mesh_limits.MESH_ORDER`): registered checks were measured on those
+meshes, so its region meshes, mode cross-sections and 3D heat footprint plates keep
+their earlier form and can still follow the SIMD level. Other values are rejected with `ValueError`.
 
 With `candidate_order="canonical"`, refinement puts each Qhull triangulation
 in a fixed triangle order. It tests uncertain interior diagonals using exact
