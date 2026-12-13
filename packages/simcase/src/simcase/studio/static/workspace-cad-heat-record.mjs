@@ -210,6 +210,30 @@ function savedSteps(steps,every){
  if(out.at(-1)!==steps)out.push(steps);
  return out;
 }
+/** The little-endian numbers of a packed array (`cad_replay._packed`): 'f8', 'f4' or 'u4'. */
+function unpack(text,type){
+ const bin=atob(text),bytes=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+ const view=new DataView(bytes.buffer),size=type==='f8'?8:4,out=new Array(bytes.length/size);
+ for(let i=0;i<out.length;i++)out[i]=type==='f8'?view.getFloat64(i*8,true):type==='f4'?view.getFloat32(i*4,true):view.getUint32(i*4,true);
+ return out;
+}
+/**
+ * Whether the electric arrays of a field follow section 10: the potential is finite at every node of a
+ * conducting body's tetrahedra and NaN at every other node; the current density is finite in the
+ * conducting tetrahedra and exactly 0 in the others.
+ */
+function electricField(f,conducting){
+ const regions=unpack(f.regions,'u4'),cells=unpack(f.tetrahedra,'u4'),potential=unpack(f.potential_v,'f8');
+ const density=unpack(f.current_density_a_m2,'f8'),inside=new Set(conducting.map(b=>f.region_names.indexOf(b)));
+ const live=new Array(potential.length).fill(false);
+ for(let t=0;t<regions.length;t++){
+  const own=inside.has(regions[t]),j=density.slice(3*t,3*t+3);
+  if(own?!j.every(Number.isFinite):!j.every(x=>x===0))return false;
+  if(own)for(let k=0;k<4;k++)live[cells[4*t+k]]=true;
+ }
+ return potential.every((x,i)=>live[i]?Number.isFinite(x):Number.isNaN(x));
+}
 /** The live bodies whose material conducts (section 4), in the order of their new features. */
 function conductingBodies(d,bodies){
  const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b]));
@@ -289,8 +313,8 @@ function electricValues(v,d,conducting,reference){
  * holds the study, of the record's kind; the values name the document's faces, conditions, contact
  * pairs and bodies, their lists have one entry per interval or per grid time, and the sums and balances
  * the section defines agree with their terms. With maps kept, the field holds one temperature array per
- * saved time (or one for a steady solve), the potential and current density, and the surface the same
- * at its vertices.
+ * saved time (or one for a steady solve), the potential (NaN at nodes of insulating bodies only) and the
+ * current density (0 in insulating tetrahedra), and the surface the same at its vertices.
  */
 export function isCadStudyRecord(r){
  if(!isObject(r)||!isCadStudyType(r.result))return false;
@@ -338,7 +362,7 @@ export function isCadStudyRecord(r){
   }else if(bytesOf(f.temperature_k)!==nodes*8)return false;
  }
  if(electric&&(bytesOf(f.potential_v)!==nodes*8||bytesOf(f.current_density_a_m2)!==m.tetrahedra*24
-    ||JSON.stringify(f.conducting_regions)!==JSON.stringify(conducting)))return false;
+    ||JSON.stringify(f.conducting_regions)!==JSON.stringify(conducting)||!electricField(f,conducting)))return false;
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  const surfaceKeys=[...SURFACE_BASE,...(heat?['temperature']:[]),...(electric?['potential']:[]),...(heat?['temperature_min','temperature_max']:[])];
  if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes

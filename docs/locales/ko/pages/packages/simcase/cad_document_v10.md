@@ -314,8 +314,12 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 - `temperature_k`: 정상 풀이는 절점 배열 하나, 과도 풀이는 저장 시각마다 배열 하나이며 `saved_s`가 그
   시각들을 나열(`t_0`, `save_every`번째 걸음마다, `t_end`). `t_0`의 배열은 고정 온도 면의 절점에서는 그
   고정 값을, 다른 모든 절점에서는 `initial_kelvin`을 담음(9절);
-- `potential_v`(절점)와 `current_density_a_m2`(사면체마다 수 셋): 도체 바디의 사면체 위이며,
-  `conducting_regions`가 그 바디들을 나열.
+- `potential_v`(절점)와 `current_density_a_m2`(사면체마다 수 셋): 전체 메시 크기이고, 값은
+  `conducting_regions`가 나열하는 영역인 도체 바디 사면체의 것. 절연 바디의 사면체에만 속한 절점의
+  전위는 NaN(도체와의 접촉 면적 위 절점은 도체의 전위), 절연 사면체의 전류 밀도는 0.
+
+`field.boundary_faces`는 모든 기록 종류에서 `-v3`처럼 참조가 있는 노출 면을 모두 담습니다. 전기 기록도
+절연 바디의 면을 나열합니다.
 
 `surface`는 `-v3`처럼 노출된 면을 담고, 저장 시각마다 온도를, `electric`와 `joule`에서는 전위를 담습니다.
 장과 표면 배열의 값은 `-v3`처럼 묶어 씁니다.

@@ -351,8 +351,14 @@ there includes its `joule_w`.
   with `saved_s` listing those times (`t_0`, every `save_every`-th step, `t_end`). The array at `t_0`
   holds `initial_kelvin` at every node except those of fixed-temperature faces, which hold their fixed
   value (section 9);
-- `potential_v` (nodal) and `current_density_a_m2` (three numbers per tetrahedron), on the conducting
-  bodies' tetrahedra, listed by `conducting_regions`.
+- `potential_v` (nodal) and `current_density_a_m2` (three numbers per tetrahedron), sized to the whole
+  mesh; their values are those of the conducting bodies' tetrahedra, whose regions `conducting_regions`
+  lists. A node that only insulating bodies' tetrahedra hold has the potential NaN (a node of a contact
+  area with a conducting body has the conductor's potential), and an insulating tetrahedron has the
+  current density 0.
+
+`field.boundary_faces` holds every exposed face with a reference, as in `-v3`, in every record kind:
+an electric record lists the faces of insulating bodies too.
 
 `surface` holds, as in `-v3`, the exposed faces with the temperature at each saved time and, for
 `electric` and `joule`, the potential. Values in the field and surface arrays are packed as in `-v3`.
