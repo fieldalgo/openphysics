@@ -553,11 +553,67 @@ def slot_slab(p):
     return {"volume": L * A, "bbox": [0, 0, 0, L, w, t], "section": A}
 
 
+def revolve_groove(p):
+    """Stage 5d: a cylinder of radius R and height H about its axis with a ring groove of semicircular
+    section, radius a, centred on the wall at height zc: the profile (0, 0) (R, 0) (R, zc - a), an arc of
+    radius a about (R, zc) bulging toward the axis, (R, zc + a) (R, H) (0, H), revolved. Pappus: the
+    groove takes the half disc pi a^2 / 2 whose centroid lies 4a / (3 pi) inside the wall, so
+    V = pi R^2 H - 2 pi (R - 4a / (3 pi)) pi a^2 / 2 = pi R^2 H - pi^2 a^2 R + 4 pi a^3 / 3; its face (a
+    part of a torus, major radius R, minor a) is the arc pi a whose centroid lies 2a / pi inside the wall:
+    2 pi (R - 2a / pi) pi a = 2 pi^2 a R - 4 pi a^2; the two walls 2 pi R (zc - a) and 2 pi R (H - zc - a);
+    the caps pi R^2."""
+    R, H, a, zc, pre = p["radius"], p["height"], p["groove_radius"], p["groove_height"], p["prefix"]
+    faces = {f"{pre}/side/bottom": PI * R * R, f"{pre}/side/top": PI * R * R,
+             f"{pre}/side/lower": 2 * PI * R * (zc - a), f"{pre}/side/upper": 2 * PI * R * (H - zc - a),
+             f"{pre}/side/groove": 2 * PI * PI * a * R - 4 * PI * a * a}
+    V = PI * R * R * H - PI * PI * a * a * R + 4 * PI * a ** 3 / 3
+    return {"volume": V, "faces": faces, "bbox": [-R, 0, -R, R, H, R]}
+
+
+def loft_skin_squares(p):
+    """Stage 5d: a loft through three centred squares of half-widths w0, w1, w2 at heights z0, z1, z2 on one
+    axis, skinned by interpolation of degree 2 with the middle section at parameter 1/2 (as
+    loft_skin_circles; the squares' nets, two points per side, correspond corner to corner). The section
+    at parameter t is the square of half-width w(t), the quadratic through the three, at height z(t):
+    each side is the surface x = w(t), y = (2u - 1) w(t), z = z(t), so V = int (2 w)^2 z' dt and each side's
+    area int 2 w sqrt(w'^2 + z'^2) dt (the cross product of (0, 2w, 0) and (w', (2u - 1) w', z')), by
+    Gauss-Legendre quadrature (exact for the volume's polynomial)."""
+    (w0, w1, w2), (z0, z1, z2), pre, lines = p["half_widths"], p["heights"], p["prefix"], p["lines"]
+
+    def quad(a, b, c):
+        return (lambda t: a * (2 * t - 1) * (t - 1) - 4 * b * t * (t - 1) + c * t * (2 * t - 1),
+                lambda t: a * (4 * t - 3) - 4 * b * (2 * t - 1) + c * (4 * t - 1))
+    w, dw = quad(w0, w1, w2)
+    _, dz = quad(z0, z1, z2)
+    nodes = [(0.5 + 0.5 * x, 0.5 * g) for x, g in _gauss_legendre(40)]
+    pieces = 64
+    vol = side = 0.0
+    for k in range(pieces):
+        for x, g in nodes:
+            t = (k + x) / pieces
+            vol += g / pieces * 4 * w(t) ** 2 * dz(t)
+            side += g / pieces * 2 * w(t) * math.hypot(dw(t), dz(t))
+    faces = {f"{pre}/start": 4 * w0 * w0, f"{pre}/end": 4 * w2 * w2}
+    faces.update({f"{pre}/side/{line}": side for line in lines})
+    return {"volume": vol, "faces": faces, "bbox": p["bbox"]}
+
+
+def ball_cup(p):
+    """Stage 5d: two bodies in contact on a sphere: a hemisphere of radius r (its flat face on the
+    revolve's axis plane) seated in a cup, a cylinder of radius R and height H with that hemisphere taken
+    out. V_ball = 2 pi r^3 / 3, V_cup = pi R^2 H - 2 pi r^3 / 3; ``bodies`` gives each body's volume."""
+    r, R, H = p["radius"], p["cup_radius"], p["cup_height"]
+    ball = 2 * PI * r ** 3 / 3
+    cup = PI * R * R * H - ball
+    return {"volume": ball + cup, "bodies": {p["ball"]: ball, p["cup"]: cup}, "bbox": [-R, 0, -R, R, H, R]}
+
+
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
                                   draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
-                                  loft_ruled, loft_wedge, loft_skin_circles, plate_hole_lines)}
+                                  loft_ruled, loft_wedge, loft_skin_circles, plate_hole_lines,
+                                  revolve_groove, loft_skin_squares, ball_cup)}
 
 
 DEFAULT_CURVE_TOLERANCE_MM = 0.1  # version 9 section 7: the worker samples curved faces to this without one
@@ -712,6 +768,13 @@ def chord(spec):
         out[f"{pre}/start"], out[f"{pre}/end"] = 2 * PI * p["a"], 2 * PI * p["b"]
     elif shape == "loft_skin_circles":
         out[f"{pre}/start"], out[f"{pre}/end"] = 2 * PI * p["radii"][0], 2 * PI * p["radii"][-1]
+    elif shape == "revolve_groove":
+        # the cylinder walls by A / R and the caps by their rim 2 pi R; the groove (a torus face whose rims
+        # are parallels, not geodesics) has no derived bound
+        R = p["radius"]
+        for wall in ("lower", "upper"):
+            out[f"{pre}/side/{wall}"] = m["faces"][f"{pre}/side/{wall}"] / R
+        out[f"{pre}/side/bottom"] = out[f"{pre}/side/top"] = 2 * PI * R
     return out
 
 
