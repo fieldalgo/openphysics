@@ -21,15 +21,15 @@ unchanged. Version 10 adds:
 - **studies**: named analysis settings kept in the document, of three kinds: transient heat, steady
   electric conduction, and Joule heating (electric conduction heating the bodies, steady or
   transient);
-- the **electric** condition category, with fixed potential and total current conditions;
+- the **electric** condition category, with fixed potential conditions;
 - the solves of the three kinds through simcase's public API, their result records, conservation
   checks, size limits, progress and cancelling;
 - the upgrade from version 9 and the refusals of these routes.
 
 Temperature-dependent material properties, conditions that vary in time, heat sources switched in
-time, contact conductance between bodies, radiation, alternating current, magnetic effects, heating
-of the electric conductivity by temperature (two-way coupling), structures and comparisons between
-runs are not in this version (section 14 says why for each one that the engines already support).
+time, contact conductance between bodies, radiation, electrodes of a given total current, alternating
+current, magnetic effects, heating of the electric conductivity by temperature (two-way coupling),
+structures and comparisons between runs are not in this version (section 14 lists the open items).
 
 **Why a new version.** Version 9 readers refuse unknown keys at every level (version 6 section 1).
 Material properties, condition kinds and the `studies` list are new keys and values, so an amendment
@@ -62,7 +62,7 @@ refused by them with `CAD_VERSION_NEWER` instead, as every new version is.
   "conditions": [
     {"id": "bc5", "kind": "potential", "volts": 0,
      "faces": ["body3/extrude2/sketch1/start"], "unresolved": []},
-    {"id": "bc6", "kind": "current", "amperes": 200,
+    {"id": "bc6", "kind": "potential", "volts": 0.01,
      "faces": ["body3/extrude2/sketch1/end"], "unresolved": []},
     {"id": "bc7", "kind": "convection", "coefficient": 15, "ambient_kelvin": 293.15,
      "faces": ["body3/extrude2/sketch1/side/top", "body3/extrude2/sketch1/side/bottom"], "unresolved": []}
@@ -78,8 +78,9 @@ refused by them with `CAD_VERSION_NEWER` instead, as every new version is.
 ```
 
 The sketch is abbreviated (a 10 × 5 mm rectangle on YZ whose sides are `top`, `bottom`, `left` and
-`right`). A 200 A current enters the bar at its `end` cap and leaves at the `start` cap, held at 0 V;
-the top and bottom faces lose heat by convection and the other faces are insulated. `study8` gives the
+`right`). The `end` cap is held at 10 mV and the `start` cap at 0 V, which drives about 290 A through
+the bar (`R = L / (σ A) ≈ 34.5 μΩ`); the top and bottom faces lose heat by convection and the other
+faces are insulated. `study8` gives the
 bar's resistance; `study9` heats it for ten minutes and keeps every tenth state; `study10` lets it cool
 from a uniform 350 K, ignoring the electric conditions.
 
@@ -104,7 +105,6 @@ unit change leaves them unchanged. The new fields:
 | `specific_heat` | J/(kg·K) | (0, 10⁵] |
 | `electrical_conductivity` | S/m | (0, 10⁹] |
 | `volts` (potential) | V | [−10⁶, 10⁶] |
-| `amperes` (current) | A, positive into the solid | [−10⁶, 10⁶] |
 | `initial_kelvin` | K | [1, 2000] |
 | `time.end_s` | s | [10⁻⁶, 10⁹] |
 | `time.steps` | integer | 1–199 |
@@ -150,7 +150,7 @@ A study is a named analysis setting. `studies` lists at most 16 entries:
   `CAD_SCHEMA` at the study. A field of another kind (`time` on an `electric` study) is `CAD_SCHEMA` at
   that field.
 - `initial_kelvin` is one temperature for the whole model; a temperature per body is not in this
-  version (Q9).
+  version (section 14).
 - The steady heat of version 6 is not a study: a run that names no study is the version 6 heat route,
   unchanged (section 9).
 
@@ -172,7 +172,6 @@ Version 10 adds the **electric** category:
 | `fixed_temperature`, `convection`, `heat_flux` | thermal | as version 6 | unchanged |
 | `mesh_size` | mesh | `size` | unchanged |
 | `potential` | electric | `volts` | the potential of the exposed part of the faces |
-| `current` | electric | `amperes` | an ideal electrode: the exposed part of the faces is one equipotential surface through which this total current enters the solid; its potential is solved |
 
 A face without an electric condition is electrically insulated, as a face without a thermal condition
 is thermally insulated; there is no `insulated` kind, and ground is a `potential` of 0 V, not a kind of
@@ -184,8 +183,6 @@ electric conditions, `joule` both.
 - **Overlap.** A face may appear in at most one condition of each category: one thermal, one
   electric, one `mesh_size`. A document that breaks this is refused with `CAD_CONDITION_OVERLAP` as in
   version 6, and so is an editing operation.
-- **At most 8 `current` conditions.** A ninth is `CAD_RANGE` at `/conditions/<i>` with `params`
-  `{"limit": 8}` (the cost of section 9's superposition grows with their number).
 - **Meeting electrodes.** Two electric conditions whose exposed parts meet at an edge or a point (after
   the node split of version 6 section 8) are refused for an `electric` or `joule` solve with
   `CAD_CONDITION_CONFLICT` and `params.faces`, the first such pair in document order, whatever their
@@ -252,20 +249,11 @@ Each check up to step 6 needs only the document and the PLC, so no mesh is built
 be refused.
 
 **Electric equation.** On the conducting bodies, `−div(σ grad V) = 0` with each body's constant σ;
-`potential` conditions fix V on the exposed part of their faces; `current` electrodes are equipotential
-with their total inward current fixed; every other face, the covered parts of separated pairs, and the
+`potential` conditions fix V on the exposed part of their faces; every other face, the covered parts of separated pairs, and the
 contact areas between a conducting and an insulating body are insulated. Bonded contacts between
 conducting bodies carry current and keep V continuous. Tetrahedra are linear (P1), so the current
 density `J = −σ grad V` and the Joule heat density `q_J = σ |grad V|²` are constant in each
 tetrahedron.
-
-**Current electrodes by superposition.** With σ constant the problem is linear. The solve holds every
-`current` electrode at 0 V as a potential electrode for a base solve, and at 1 V (the others at 0 V)
-for one solve per current electrode. The currents of these solves give the conductance matrix G of the
-current electrodes; their potentials U solve `G U = I − I_base`, and the potential is the base solution
-plus `Σ U_j` times the unit solutions. Each current electrode's potential is reported. G is regular
-because every group has a `potential` electrode (step 5). A group with current electrodes only is
-refused at step 5; its potential level would be undefined.
 
 **Heat equation.** On every body, `ρc ∂T/∂t − div(k grad T) = q + q_J` (transient) or
 `−div(k grad T) = q + q_J` (steady `joule`), with q the body's `heat_source_density` and q_J the Joule
@@ -278,7 +266,7 @@ consistent P1 heat capacity.
 `fixed_temperature` condition, which take that condition's value from `t_0` on: a fixed face at another
 temperature is a step change at `t_0` (the classic suddenly heated wall). The document-level engine
 `thermal.transient3d` refuses a fixed temperature that differs from the initial one; the CAD route
-allows the step because a user models exactly that case (Q1).
+allows the step because a user models exactly that case (D1).
 
 **Engine connection.** Studio reaches the engines only through simcase's public API (`simcase.__all__`;
 `tests/simcase/test_studio.py::test_studio_uses_only_the_public_api` and
@@ -343,7 +331,7 @@ key, `galerkin` and `analysis_adapter: 1`.
 - `outward_a`: per face reference of a conducting body with an exposed part, the current leaving the
   solid through that part (0 for insulated faces);
 - `conditions`: per electric condition ID, `{"a", "v"}`: the current into the solid through its faces
-  and its potential (given for `potential`, solved for `current`);
+  and its potential;
 - `interfaces`: per contact tag between conducting bodies, `{"a", "area_mm2", "state"}`, the current
   from a to b (0 when separated);
 - `bodies`: per conducting body, `joule_w`, `volume_mm3`, `minimum_v` and `maximum_v`;
@@ -424,7 +412,6 @@ The version 9 codes apply. New and changed codes:
 | `CAD_CONDITION_OVERLAP` | also for two electric conditions on one face |
 | `CAD_CONDITION_INTERFACE` | also for an electric condition on a face with no exposed part |
 | `CAD_ID_UNKNOWN` | also for a run request naming a study that does not exist (`/study`) |
-| `CAD_RANGE` | also for a ninth `current` condition; `params.limit` 8 |
 
 A change that adds a code adds it to this table in both languages.
 
@@ -447,42 +434,48 @@ A change that adds a code adds it to this table in both languages.
 |---|---|---|
 | A — schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-physics.mjs`, `workspace-cad-features.mjs`, `workspace-cad-document.mjs`, `workspace-cad-heat-record.mjs` and a reader for the new records, `tools/studio_cad/document.rs`, `cad_replay.DOCUMENT_VERSION` | Version 10 read, validate and save in Studio and the worker alike; the upgrade from version 9; sections 3–7: material properties, studies, the electric category and its overlap and count rules, the editing operations; the record readers of section 10 and the history comparison |
 | B — worker | `tools/studio_cad/` outside `document.rs` | No change expected: protocol 8 and the PLC carry electric conditions' faces as they carry thermal ones. B reviews that and the worker's upgrade path |
-| C — solve | `cad_heat.py`, a new `cad_study.py` (or a name C chooses) for the three kinds, `cad_mesh.py` where needed, and the public wrappers of section 9 in simcase with their API reference pages | The refusal order of section 9; conducting sub-meshes; superposition for current electrodes; the transient, electric and Joule solves and rates; the records, size limits, jobs, progress, cancel and time limit of section 10; the `cad_heat.upgrade_v6` chain to version 10 (carried by whoever raises `DOCUMENT_VERSION`, A) |
+| C — solve | `cad_heat.py`, a new `cad_study.py` (or a name C chooses) for the three kinds, `cad_mesh.py` where needed, and the public wrappers of section 9 in simcase with their API reference pages | The refusal order of section 9; conducting sub-meshes; the transient, electric and Joule solves and rates; the records, size limits, jobs, progress, cancel and time limit of section 10; the `cad_heat.upgrade_v6` chain to version 10 (carried by whoever raises `DOCUMENT_VERSION`, A) |
 | D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-materials.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-cad-mesh.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new panel for studies | Material properties; electric conditions on faces; the study list and editor; starting, following and cancelling a study run; results: time series per face, condition and body, a time slider over saved fields, potential and current density maps, resistance (`V / I` of a two-electrode study) shown as derived text; current and earlier results; the new refusals and notices in English and Korean |
-| E — acceptance | the stage 6a corpus and its runner, apart from A–D | Cases with independent values: a slab after a step in surface temperature (series solution), a semi-infinite wall at early times (erfc), lumped capacitance, a bar's resistance `L / (σ A)` and its Joule heat `I² R`, two bodies in series, a current electrode, the steady Joule temperature of a bar with fixed ends (parabola), refusals of section 11, version 9 files upgraded, mesh and time step convergence |
+| E — acceptance | the stage 6a corpus and its runner, apart from A–D | Cases with independent values: a slab after a step in surface temperature (series solution), a semi-infinite wall at early times (erfc), lumped capacitance, a bar's resistance `L / (σ A)` and its Joule heat `I² R`, two bodies in series, the steady Joule temperature of a bar with fixed ends (parabola), refusals of section 11, version 9 files upgraded, mesh and time step convergence |
 
 The order of work: A's reader and operations (a types-first commit, as in stage 5c), then C and D in
 parallel against A's branch, E registering cases before C's solves land.
 
-## 14. Questions for review
+## 14. Decisions and open items
 
-- **Q1 Step at `t_0`.** Section 9 lets a fixed temperature differ from the initial one (a step).
-  The document-level engine refuses that. Keep the step?
-- **Q2 Meeting electrodes.** Section 6 refuses two electric conditions whose faces meet even with equal
-  potentials, so that each reports its own current. The alternative merges equal-potential electrodes
-  and splits the current by the consistent boundary flux, as `heat_rates_by_name` does for heat.
-- **Q3 Temperature-dependent σ.** galerkin has `ConductivityModel` and the coupled transient solver.
-  Leaving them out keeps 6a linear (one electric solve, superposition for current electrodes). A later
-  version can make `electrical_conductivity` accept an object without changing version 10 files.
-- **Q4 Insulating bodies.** Section 4 makes a body without `electrical_conductivity` an insulator in
-  electric and Joule studies, so a trace on a board needs no conductivity for the board. A body without
-  a material is also an insulator in an `electric` study (it is refused in `joule` and
-  `transient_heat`, which need its heat properties).
-- **Q5 Time grid.** Uniform steps only. Early-time cases (a semi-infinite wall) need small steps
-  near `t_0`; a geometric grading (`time.ratio`) could come later. Adaptive stepping is not offered by
-  the engine.
-- **Q6 Limits.** `5 × 10⁶` saved temperature values per record (about 40 MB as doubles) and 8 current
-  electrodes; 900 s per study run. C to confirm on the largest stage 5 model.
-- **Q7 `density` and `specific_heat`** rather than one `volumetric_heat_capacity`: closer to material
-  tables, and 6b may need density. The format 0.3 documents use `volumetric_heat_capacity`.
-- **Q8 Record kinds.** One record kind per study kind keeps each reader strict; a single kind with
-  optional parts was the alternative.
-- **Q9 Initial temperature per body.** One `initial_kelvin` per study covers the registered cases; a
+The review of the draft settled these questions (the decision first, then why):
+
+- **D1 Step at `t_0`: kept.** A fixed temperature may differ from the initial one (section 9). The
+  document-level engine's refusal is its own rule; the CAD route calls the solver through its own
+  wrapper, and the suddenly heated wall is a case users model and the corpus checks.
+- **D2 Meeting electrodes: refused**, even with equal potentials (section 6), so that each condition
+  reports its own current. Merging equal-potential electrodes is not in this version.
+- **D3 Temperature-dependent σ: not in this version.** The Joule solve stays one electric solve and a
+  heat solve with a source per tetrahedron (section 9). galerkin's `ConductivityModel` and its coupled
+  transient solver are an open item.
+- **D4 Insulating bodies: as section 4.** A body without `electrical_conductivity` is an insulator in
+  electric and Joule studies; the conducting sub-mesh is built inside track C's wrapper.
+- **D5 Uniform time steps only.** Every registered case uses a uniform step.
+- **D6 Limits: as section 10** (`2 × 10⁷` values held, `5 × 10⁶` saved, 900 s). How the server keeps
+  results in memory is an implementation detail, not part of this contract.
+- **D7 `density` and `specific_heat`**, not one `volumetric_heat_capacity`: closer to material tables,
+  and the acceptance corpus uses the same keys.
+- **D8 One record kind per study kind** (section 10), so that each reader stays strict.
+
+Open items, not in this version:
+
+- **Current electrodes.** A `current` condition (an equipotential electrode with a given total
+  current, solved by superposition of unit solves while σ is constant) was in the first draft and was
+  taken out to keep stage 6a's verification to the registered cases. A later version can add the kind
+  without changing version 10 files.
+- **Temperature-dependent electrical conductivity** (D3), **merged electrodes** (D2) and **graded or
+  adaptive time steps** (D5).
+- **Initial temperature per body.** One `initial_kelvin` per study covers the registered cases; a
   per-body value (an entry in `bodies`, used by transient studies) could come later without changing
   version 10 files.
-- **Q10 Steady heat as a job.** The job route also runs steady heat, and the synchronous route stays
-  for compatibility; Studio may move its steady runs to the job route. Retiring the synchronous route
-  is left to a later change.
+- **Steady heat as a job.** The job route also runs steady heat, and the synchronous route stays for
+  compatibility; Studio may move its steady runs to the job route. Retiring the synchronous route is
+  left to a later change.
 
 ## 15. Implementation notes
 
