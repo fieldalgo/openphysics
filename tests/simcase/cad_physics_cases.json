@@ -2685,7 +2685,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[TH1d]",
    "title": "The slab's error under version 10's start falls at P1's order within the reference's bound",
    "start": "plate",
    "steps": [
@@ -2783,7 +2784,7 @@
      }
     }
    ],
-   "expect_text": "TH1c with the reference's inputs computed for contract version 10's start (section 9: the held face's nodes at 400 K from t_0, every other node at 300 K), the discrete problem the route solves: at h = 0.25 mm, 100 steps to 0.5 s, the reference's time part -0.0404 K and -0.0635 J and space part +0.0486 K and +0.0581 J, so the bounds 2 |time part| + 4 |space part| are 0.275 K and 0.3592 J; the order from successive differences over h at least 1.5 (the reference gives 2.03 and 1.98). The t_0 layer next to the held face is part of the P1 field and of the stored heat (stored_j minus rho c T0 V_h). Registered before any route run; whether it replaces TH1c (whose inputs were computed with every node at 300 K at t_0) is the user's decision.",
+   "expect_text": "TH1c with the reference's inputs computed for contract version 10's start (section 9: the held face's nodes at 400 K from t_0, every other node at 300 K), the discrete problem the route solves: at h = 0.25 mm, 100 steps to 0.5 s, the reference's time part -0.0404 K and -0.0635 J and space part +0.0486 K and +0.0581 J, so the bounds 2 |time part| + 4 |space part| are 0.275 K and 0.3592 J; the order from successive differences over h at least 1.5 (the reference gives 2.03 and 1.98). The t_0 layer next to the held face is part of the P1 field and of the stored heat (stored_j minus rho c T0 V_h). Registered before any route run; whether it replaces TH1c (whose inputs were computed with every node at 300 K at t_0) is the user's decision. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the insulated face's error at the finest mesh 0.0969 K against 0.2750 K (h order 2.558, at least 1.5) and the stored heat's 0.0136 J against 0.3592 J (order 2.093); the balance within 2.4e-15 of the stored change (bound 1e-9).",
    "needs": [
     "transient",
     "heat"
