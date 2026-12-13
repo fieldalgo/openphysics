@@ -17,6 +17,7 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 import {mountPhysicsPanels} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
+import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 
@@ -36,11 +37,13 @@ export function createCadPanel({ops=null,physics=null}={}){
  const physicsState={bodies:new Set()};let physicsNotice=null;
  // version 7: the edge editor's state (kind, picking, picked pairs), kept across renders
  const edgeState={};
+ // version 10: the studies panel's state (the selected study, the values a kind change dropped)
+ const studyState={};
  // version 8: the shell, pattern and draft editor's state, and the preview {base, doc, label, reply | refusal}
  const shapeState={};
  // version 9: the sweep and loft editor's state (its previews share shapeState.preview)
  const sweepState={};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(studyState))delete studyState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
@@ -284,7 +287,9 @@ export function createCadPanel({ops=null,physics=null}={}){
    mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),
     notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection});
   }
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings);
+  // version 10 (cad_document_v10.md section 5): the studies, edited as the model is; a run names one
+  if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,onSelect:()=>ctx.render()});
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState);
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
