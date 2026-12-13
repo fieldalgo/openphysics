@@ -2565,7 +2565,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[TH4b]",
    "title": "The cylinder's lumped decay within the study step limit",
    "start": "cylinder",
    "steps": [
@@ -2676,7 +2677,7 @@
      }
     }
    ],
-   "expect_text": "TH4's cylinder (tau = 166.667 s) to 2 tau with 192 steps (within version 10's 199) at h = 1 mm, curve tolerance 0.01 mm: at tau and 2 tau the volume-mean temperature against lumped_temperature with the mesh's own V_h and A_h within lumped_temperature_bound at that step (margin 2), and V_h, A_h within the stage 4 chord bounds of the CAD values, as TH4; the balance at every step. Added beside TH4, whose 400 steps exceed the limit; whether it replaces TH4 is the user's decision.",
+   "expect_text": "TH4's cylinder (tau = 166.667 s) to 2 tau with 192 steps (within version 10's 199) at h = 1 mm, curve tolerance 0.01 mm: at tau and 2 tau the volume-mean temperature against lumped_temperature with the mesh's own V_h and A_h within lumped_temperature_bound at that step (margin 2), and V_h, A_h within the stage 4 chord bounds of the CAD values, as TH4; the balance at every step. Added beside TH4, whose 400 steps exceed the limit; whether it replaces TH4 is the user's decision. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: at tau and 2 tau the errors 0.241 and 0.178 K against bounds 0.504 and 0.372 K; the mesh's volume and convecting area as TH4 (1.54 against 3.10 mm3, 0.558 against 1.240 mm2); the balance within 7.6e-15 of the stored change (bound 1e-9).",
    "needs": [
     "transient",
     "heat",
