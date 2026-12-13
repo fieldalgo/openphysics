@@ -1233,6 +1233,34 @@ async def model3d_cad_heat(request: Request):
     return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity", "heat_source_density", "curve_tolerance_mm"))
 
 
+@router.post("/api/model3d/cad/runs")
+async def model3d_cad_runs(request: Request):
+    """A CAD study run as a job (cad_document_v10.md section 10): ``{doc, study, h_mm,
+    curve_tolerance_mm}``, ``study`` optional (without it the version 6 steady heat run)."""
+    return await _cad_request(request, cad_run_jobs().start, optional=("study", "h_mm", "curve_tolerance_mm"))
+
+
+@router.get("/api/model3d/cad/runs/{run_id}")
+def model3d_cad_run_status(run_id: str):
+    return exact_json(cad_run_jobs().status(run_id))
+
+
+@router.post("/api/model3d/cad/runs/{run_id}/cancel")
+def model3d_cad_run_cancel(run_id: str):
+    return exact_json(cad_run_jobs().cancel(run_id))
+
+
+_cad_runs = []
+
+
+def cad_run_jobs():
+    """The server's CAD study runs (cad_runs), on the one compute slot of ``jobs``."""
+    if not _cad_runs:
+        from . import cad_runs
+        _cad_runs.append(cad_runs.CadRuns(jobs))
+    return _cad_runs[0]
+
+
 @router.post("/api/model3d/cad/step-list")
 async def model3d_cad_step_list(request: Request):
     """The solids of a STEP file, ``{"name", "text"}`` (cad_document_v7.md sections 4 and 10)."""
