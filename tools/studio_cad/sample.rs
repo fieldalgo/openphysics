@@ -1279,6 +1279,83 @@ pub fn build(
             // same number of points per turn, so neighbouring rows stay half a step apart. On a
             // sphere or torus the rows' radii differ too, and those faces keep the version 6
             // sampling (a later version).
+            // A sphere (stage 5d): on its lattice about the axis of one of its boundary circles, when
+            // the face's loops enclose its area in the stereographic plane about a pole
+            // (lattice::fill_sphere); its rims are sampled with the count per turn of a row of their
+            // radius, as a cone's, and a seam (a meridian) at the sphere's step. A face whose boundary
+            // has no such circle, or that reaches both poles, keeps the version 6 sampling.
+            if let Surf::Sphere { center, radius } = surf {
+                let Some(area) = cut.face_area(f).ok().flatten() else { continue };
+                let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
+                let edges: Vec<usize> = topo.face_edge_loops(f).into_iter().flatten().flatten().map(|(e, _)| e as usize).collect();
+                // the axis: that of a boundary circle (a rim), else the direction to an edge's end (a
+                // pole, where a seam ends)
+                let mut axes: Vec<Vec3> = Vec::new();
+                let mut offer = |a: Option<Vec3>| {
+                    if let Some(a) = a {
+                        if !axes.iter().any(|&b| dot(a, b).abs() > 1. - 1e-9) {
+                            axes.push(a);
+                        }
+                    }
+                };
+                for &e in &edges {
+                    if let Some(l) = lines[e] {
+                        if let Curve::Circle { axis, .. } = s.curves[l] {
+                            offer(unit(axis));
+                        }
+                    }
+                }
+                for &e in &edges {
+                    if let Some(l) = lines[e] {
+                        for v in [s.lines[l][0], *s.lines[l].last().expect("a polyline has points")] {
+                            offer(unit(s.p(v) - center));
+                        }
+                    }
+                }
+                // A face of a revolved sphere only: each of its edges a circle, either a rim (about the
+                // axis) or a meridian seam that the face uses on both sides. Patches cut by other
+                // faces (a box's rounded corner: three arcs that each bound a neighbouring face) keep
+                // the version 6 sampling.
+                let mut uses: HashMap<usize, usize> = HashMap::new();
+                for &e in &edges {
+                    *uses.entry(e).or_default() += 1;
+                }
+                let revolved = |rev: &lattice::Revolution| {
+                    uses.iter().all(|(&e, &n)| match lines[e].map(|l| s.curves[l]) {
+                        Some(Curve::Circle { axis, .. }) => match unit(axis) {
+                            Some(a) if dot(a, rev.axis()).abs() > 1. - 1e-9 => true,
+                            Some(a) => dot(a, rev.axis()).abs() < 1e-9 && n == 2,
+                            None => false,
+                        },
+                        _ => false,
+                    })
+                };
+                let Some(rev) = axes
+                    .iter()
+                    .filter_map(|&a| lattice::Revolution::sphere(center, a, radius))
+                    .find(|rev| revolved(rev) && lattice::sphere_eligible(rev, &loops, size, area).is_ok())
+                else {
+                    continue;
+                };
+                if s.pieces[piece].kept {
+                    s.pieces[piece].lattice = Some(lattice::Domain::Sphere(rev, area));
+                }
+                let step = lattice::sphere_step(radius, s.sizing.h, s.sizing.tolerance);
+                for &e in &edges {
+                    if let Some(l) = lines[e] {
+                        s.line_sampled[l] = true;
+                        let edge_step = match s.curves[l] {
+                            // a rim: a circle about the axis, not through the poles
+                            Curve::Circle { radius: rr, axis, .. } if rr > 0. && unit(axis).is_some_and(|a| dot(a, rev.axis()).abs() > 1. - 1e-9) => {
+                                2. * std::f64::consts::PI * rr / lattice::cone_count(rr, step) as f64 * (1. + 1e-9)
+                            }
+                            _ => step,
+                        };
+                        s.line_step[l] = s.line_step[l].min(edge_step);
+                    }
+                }
+                continue;
+            }
             let (rev, step) = match surf {
                 Surf::Cylinder { origin, axis, radius } => (
                     lattice::Revolution::cylinder(origin, axis, radius),
