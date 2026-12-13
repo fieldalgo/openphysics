@@ -110,21 +110,26 @@ triangulation and which triangles touch across an edge are read from Qhull's own
 adjacency, and the last round, where nothing is bad, gives the final triangles
 without triangulating again.
 
-The separation filter considers larger circumradii first. The default
-`generate(..., candidate_order="legacy")` preserves the existing NumPy quicksort
-selection. Opt into `candidate_order="stable"` to retain the input candidate
-order when radii are equal; SIPI uses this mode for its cross-sections. An
-unstable tie order can select different points on native and WebAssembly NumPy
-builds, and on one native machine as well: NumPy sorts with the SIMD level the
-CPU offers, and candidates with equal radii come out in a different order with
-AVX-512, with AVX2 only and with neither. One 7,000-node domain meshed to 7,169,
-7,166 and 7,167 nodes on the same machine in those three cases, the last one
-bit for bit the Pyodide mesh (to see it, run with
+The separation filter considers larger circumradii first. By default
+(`candidate_order="stable"`) candidates with equal radii keep their input order,
+so the mesh does not depend on the SIMD level of the CPU; SIPI asked for this mode
+explicitly before it became the default. `candidate_order="legacy"`, the default
+until then, orders them with NumPy's quicksort, and that order follows the SIMD
+level NumPy sorts with: candidates with equal radii come out in a different order
+with AVX-512, with AVX2 only and with neither, and on native and WebAssembly
+NumPy builds. With legacy, one 7,000-node domain meshed to 7,169, 7,166 and 7,167
+nodes on the same machine in those three cases, the last one bit for bit the
+Pyodide mesh (to see it, run with
 `NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"`, then with `X86_V3`
-added). Stable ordering removes that source of variation, but does not guarantee
-identical meshes across all Qhull versions, floating-point platforms or
-geometrically equivalent input orderings. Choosing stable ordering can change
-meshes with tied candidates. Other values are rejected with `ValueError`.
+added). Over the package's tests (measured 2026-12-12, Linux x86-64), 615 of the
+734 tests that meshed with legacy had tied candidates whose order changed the
+points accepted; with stable, the meshes of all 812 tests that call `generate`
+were bit for bit the same at the three SIMD levels, and meshing took 2 % longer
+in total. Stable ordering does not guarantee identical meshes across all Qhull
+versions, floating-point platforms or geometrically equivalent input orderings.
+Pass `candidate_order="legacy"` to reproduce a mesh that an earlier version made
+by default, on a CPU with the same SIMD level; stable changes the meshes with
+tied candidates. Other values are rejected with `ValueError`.
 
 With `candidate_order="canonical"`, refinement puts each Qhull triangulation
 in a fixed triangle order. It tests uncertain interior diagonals using exact
@@ -529,7 +534,7 @@ written on the component, and region sizes become `element_size` strings in it. 
 - The unresolved-point check raises whenever Qhull drops a boundary point. That never happened in a mesh that finished before, but Qhull's choice is not guaranteed to be stable.
 - The cap now holds in every round, so a run whose segment rounds passed `max_points` just before a final round with nothing bad, which the old check accepted, is refused. An input domain that already has more than `max_points` points is refused before refinement, including one that needs no insertion, which used to come back over the cap.
 - Node-for-node identity and the dropped-point behaviour were measured on Linux with numpy 2.5.4 and scipy 1.18.1. Other Qhull builds may differ; macOS and Windows are unverified.
-- The same input can mesh slightly differently on different platforms. Measured on 2026-11-21 with numpy 2.5.4 and scipy 1.18.1: simcase's workspace Joule heating strip (2 × 1 mm, two materials, element size 0.125 mm) gives 289 nodes and 528 triangles on macOS arm64, and 288 nodes and 526 triangles, with bit-identical nodes, on Linux x86-64 and aarch64, Windows x86-64 and macOS x86-64. The strip refines on a square lattice, where four points lie exactly on one circle and both diagonals are Delaunay. Qhull picks one by its floating-point rounding, and scipy's macOS arm64 build rounds differently (its Qhull is compiled with fused multiply-add instructions; the other wheels' are not), so there a material-interface segment is missing one round earlier and is split. The largest temperature then differs by 0.0015 K and the dissipated power by 6e-5 W/m, within the discretization error at that size. A run repeats exactly on the same computer with the same packages. Choosing among exactly cocircular diagonals by a fixed rule would change the meshes on every platform and is not done; the order of equal-radius candidates (see [How it works](#how-it-works)) and the last bits of library functions are further sources of platform differences.
+- The same input can mesh slightly differently on different platforms. Measured on 2026-11-21 with numpy 2.5.4 and scipy 1.18.1, with the candidate order then the default (`"legacy"`): simcase's workspace Joule heating strip (2 × 1 mm, two materials, element size 0.125 mm) gives 289 nodes and 528 triangles on macOS arm64, and 288 nodes and 526 triangles, with bit-identical nodes, on Linux x86-64 and aarch64, Windows x86-64 and macOS x86-64. The strip refines on a square lattice, where four points lie exactly on one circle and both diagonals are Delaunay. Qhull picks one by its floating-point rounding, and scipy's macOS arm64 build rounds differently (its Qhull is compiled with fused multiply-add instructions; the other wheels' are not), so there a material-interface segment is missing one round earlier and is split. The largest temperature then differs by 0.0015 K and the dissipated power by 6e-5 W/m, within the discretization error at that size. A run repeats exactly on the same computer with the same packages. Choosing among exactly cocircular diagonals by a fixed rule would change the meshes on every platform and is not done (`candidate_order="canonical"` does it on request). With `candidate_order="legacy"` the order of equal-radius candidates (see [How it works](#how-it-works)) is a further source, and the last bits of library functions can be one.
 - Building a domain tests every input edge against every vertex for T-junctions, O(E·V) in the numbers of edges and vertices (one vectorized pass per edge). Merging the vertices takes a grid index and is close to linear; it used to compare every vertex with every earlier one, O(V²), which took most of the time (`benchmarks/benchmark_domain_register.py`).
 - Curved boundaries: circles are built in; other curves can be added as polylines (or by adding a `project` method to a loop object).
 
