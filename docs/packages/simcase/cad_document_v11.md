@@ -259,10 +259,10 @@ the `-v3` values; transient: the transient values).
   (no body forces in this version);
 - `load_time_s` (`thermo_structural` only): the time of the heat solve whose temperature loads the
   structure, `t_end` for a transient one, `null` for a steady one;
-- `stiffness_force_n` and `stiffness_work_j`: bounds of `|K||u|` and `|u|ᵀ|K||u|` for the rounding floor
-  of the checks below, with `c_e = 3(λ_e + 2μ_e) V_e` and `s_e = Σ_a ‖∇N_a‖ ‖u_a‖` over the nodes a of
-  tetrahedron e (`∇N_a` the gradient of its linear shape function): `stiffness_force_n` is
-  `Σ_e Σ_a c_e ‖∇N_a‖ s_e` and `stiffness_work_j` is `Σ_e c_e s_e²`;
+- `thermal_force_n` and `thermal_work_j` (`thermo_structural` only): the size of the thermal load, for
+  the checks below. `thermal_force_n` is `Σ_e Σ_a V_e |C ε_th,e · ∇N_a|` over the tetrahedra e and their
+  nodes a (the magnitude of the nodal forces the thermal strain makes); `thermal_work_j` is
+  `Σ_e V_e |C ε_th,e : ε_e|` (the magnitude of the work of the thermal stress on the total strain);
 - `overlaps`: per contact tag of a separated pair (`"~a|b"`, as version 10 names the pair), every
   separated pair that touches, `{"max_overlap_mm"}`: the largest overlap of the pair's coincident nodes
   (the two nodes the node split of version 6 section 8 places at one point) after the solve,
@@ -294,15 +294,13 @@ around the node), and their ranges `von_mises_min`, `von_mises_max`, `principal_
 the load, at `load_time_s`) and its `temperature_min` and `temperature_max`.
 
 **Checks.** The record is refused at the solve with `CAD_STRUCTURE` `reason` `balance` and the ratio in
-`params.error_rel` when a component of `force_balance_n` exceeds `10⁻⁹ F + 10⁻¹⁵ stiffness_force_n`, F
-the sum of the magnitudes of the reactions and loads, or when `stress_work_j` and `load_work_j` differ by
-more than `10⁻⁹ W + 10⁻¹⁵ stiffness_work_j`, W the larger of their magnitudes. `params.error_rel` is the
-ratio to F or W alone. The floor, of the kind galerkin's residual check uses (`|K||u| + |f|`), keeps a run
-whose exact work is zero from being refused for rounding alone: a freely heated bar, or separated bodies
-moved rigidly by prescribed displacements, where reactions, loads and work are at rounding level. Track C
-measured the rounding of rigid motions at 0.6–5.2·10⁻¹⁸ of these bounds (a margin of about 200 to the
-floor); on loaded runs the floor widens the test by 10⁻¹¹ of the work in tension and at most 10⁻⁹ in a
-cantilever, whose measured work gaps are 10⁻¹⁵ to 3.3·10⁻¹². Track C measures these ratios on the finest registered mesh before landing; the threshold
+`params.error_rel` when a component of `force_balance_n` exceeds 10⁻⁹ of the force scale, or when
+`stress_work_j` and `load_work_j` differ by more than 10⁻⁹ of the work scale. The force scale is the sum
+of the magnitudes of the reactions and loads, plus `thermal_force_n`; the work scale is the largest of
+`|stress_work_j|`, `|load_work_j|` and `thermal_work_j`. Without thermal strain the extra terms are 0;
+with it they keep a run whose exact solution is stress-free (a freely heated bar: reactions, loads and
+work all at rounding level) from being refused for rounding alone, as galerkin's own residual check
+scales by `|K||u| + |f|`. Track C measures these ratios on the finest registered mesh before landing; the threshold
 of 10⁻⁹ is provisional until then (the gap grows like the condition number of the stiffness times the
 rounding unit). Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
 `structural`), the record's fields, and that `reactions_n` and `loads_n` name exactly the document's
@@ -382,8 +380,17 @@ The version 10 codes apply. New and changed codes:
   `load_time_s` is `t_end` or `null`; the thermal strain uses the tetrahedron's mean temperature
   (section 9), so the record's stresses equal galerkin's exactly. The 10⁻⁹ threshold stays provisional
   until C's measurement on E's finest registered mesh; C will warn in advance if that mesh is much larger
-  than 105,000 free components. A floor of 10⁻¹⁵ times a stiffness bound joins each check (C's
-  measurement and proposal); the record carries the bounds so that readers apply the same checks.
+  than 105,000 free components. The scales of the checks include the thermal load (C's proposal; the
+  record carries `thermal_force_n` and `thermal_work_j` so that readers can apply the same checks).
+- **Open: a solution whose exact work is zero.** Separated bodies moved rigidly by prescribed
+  displacements (E's overlap case) have reactions, loads and work at rounding level, which the thermal
+  scales do not cover: the relative checks of section 10 refuse such a run for rounding alone (a real
+  run gave `error_rel` 1.0, with a load work of 10⁻¹⁷ to 10⁻¹⁶ J and a stress work of 10⁻²⁹ J). C
+  measured the rounding of rigid motions at 1·10⁻¹⁸ to 5·10⁻¹⁸ of the bounds `|u|ᵀ|K||u|` (work) and
+  `|K||u|` (force), and proposes adding a floor of 10⁻¹⁵ times these bounds to the relative criteria, as
+  galerkin's residual check does. On loaded runs that floor widens the work test by 10⁻¹¹ of the work in
+  tension and by up to 10⁻⁹ in a cantilever (so up to twice the 10⁻⁹ criterion). The decision is pending;
+  until then such a run is refused.
 
 ## 15. Implementation notes
 
