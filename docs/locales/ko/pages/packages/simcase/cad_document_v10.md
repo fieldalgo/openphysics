@@ -357,8 +357,9 @@ Studio는 이를 오류가 아니라 알림으로 보입니다. 서버의 스터
 
 **이력.** 기록은 그 스터디가 같은 필드로 아직 있고, `settings`가 보이는 실행 설정과 같고, `document`가 그
 스터디가 읽지 않는 것을 뺀 현재 문서와 같을 때 **현재**입니다. 빼는 것은 모델 `name`, 모든 재료와 스터디의
-`name`, 다른 모든 스터디, 스터디가 읽지 않는 범주의 조건, 쓰지 않는 재료 속성(정상 풀이의 `density`와
-`specific_heat`, `transient_heat`의 `electrical_conductivity`)입니다. 줄 스터디를 고쳐도 과도 열 결과는
+`name`, `next_id`(스터디나 조건을 더하면 커짐), 다른 모든 스터디, 스터디가 읽지 않는 범주의 조건, 쓰지 않는
+재료 속성(정상 풀이의 `density`와 `specific_heat`, `transient_heat`의 `electrical_conductivity`)입니다.
+이전 버전 문서를 담은 기록은 먼저 현재 버전으로 읽습니다. 줄 스터디를 고쳐도 과도 열 결과는
 이력이 되지 않습니다. 버전 10 문서의 `-v3` 기록도 같은 방법으로 비교하므로, 스터디, 전기 조건, 새 속성
 셋은 그것을 이력으로 만들지 않습니다. 메시 키는 비교하지 않습니다. 버전 6처럼 새 작업기, 메셔, 풀이기
 버전만으로는 기록이 이력이 되지 않습니다. 그 밖의 경우 기록은 버전 6 9절처럼 이력입니다.
@@ -442,3 +443,25 @@ C의 풀이가 착지하기 전에 사례를 등록합니다.
 ## 15. 구현 노트
 
 갈래들이 착지하면서 A, B, C, D 순서로 더합니다.
+
+- **읽기와 쓰기(갈래 A).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+  같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 냅니다
+  (`tests/simcase/studio_cad_schema.cjs`는 작업기와도 대조하고, `tests/simcase/test_studio_cad_upgrade.py`).
+  버전 9 파일은 먼저 버전 9 문법으로 검사합니다. `studies`는 모르는 키, `potential` 조건은 그 `kind`에서
+  `CAD_SCHEMA`, 재료 속성은 모르는 키입니다. 그다음 버전이 10이 되고 `"studies": []`가 붙습니다.
+- **검사 순서.** 재료 속성은 재료와 함께 키 순서로 형을 봅니다. 스터디는 조건 다음에 형을 봅니다. 먼저
+  종류(`/kind`에서 `CAD_SCHEMA`, 그래서 다른 종류의 키는 모르는 키로 알림), 그다음 키, `id`, `name`, 줄
+  스터디의 둘 다 또는 둘 다 아님 규칙(스터디에서), 그다음 `initial_kelvin`과 `time`(키, `end_s`, 그다음
+  정수인 `steps`와 `save_every`)입니다. 스터디 ID는 조건 ID 다음에 하나의 이름 공간에 듭니다. 범위는
+  피처, 바디 항목, 조건 다음입니다. 재료 속성은 다른 재료 값과 함께, `volts`는 조건 값과 함께, 그다음
+  스터디마다 `initial_kelvin`, `end_s`, `steps`, `save_every`를 문서 순서로 봅니다. 소수부가 0인 걸음
+  수(`10.0`)는 두 읽기에서 모두 수 10입니다.
+- **편집(갈래 A).** `workspace-cad-physics.mjs`는 `setMaterialProperty`(값, 또는 지우려면 null; 재료의
+  키는 쓰기 순서), `applyCondition`, `replaceCondition`, `removeConditionFaces`의 `electric` 범주,
+  `addStudy`(접두어 `study`), `editStudy`, `renameStudy`, `deleteStudy`를 더합니다. `editStudy`는 새
+  종류가 받지 않는 필드를 뺍니다. 연산이 정한 `save_every` 1은 기본값이므로 쓰지 않습니다. 단위를
+  바꿔도 스터디, 전위, 재료 속성은 그대로입니다. `workspace-cad-heat-record.mjs`의
+  `cadRecordView(doc, study)`는 실행이 읽는 문서 부분을 줍니다(10절). 기록은 그 문서와 현재 문서의 이
+  부분이 같을 때 현재입니다.
+- **작업기(갈래 A 몫).** `cad_replay.DOCUMENT_VERSION`은 10이고, `cad_heat.upgrade_v6`은 버전 6 문서를
+  거기까지 올리며(버전 10부터 `"studies": []`), `-v3` 기록은 버전 6부터 10까지의 문서를 품습니다.

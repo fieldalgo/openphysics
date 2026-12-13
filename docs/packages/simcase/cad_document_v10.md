@@ -395,9 +395,11 @@ key's versions, `galerkin` and `analysis_adapter`.
 
 **History.** A record is **current** when its study still exists with the same fields, its `settings`
 equal the run settings shown, and its `document` equals the current document after removing what the
-study does not read: the model `name`, every material and study `name`, every other study, the
-conditions of categories the study does not read, and the material properties it does not use
-(`density` and `specific_heat` for steady solves, `electrical_conductivity` for `transient_heat`).
+study does not read: the model `name`, every material and study `name`, `next_id` (which an added
+study or condition raises), every other study, the conditions of categories the study does not read,
+and the material properties it does not use (`density` and `specific_heat` for steady solves,
+`electrical_conductivity` for `transient_heat`). A record's document of an older version is read as
+the current version first.
 Editing a Joule study does not make a transient heat result history. A `-v3` record of a version 10
 document is compared the same way: studies, electric conditions and the three new properties do not
 make it history. The mesh key is not compared: a new worker, mesher or solver version alone does not
@@ -488,3 +490,29 @@ Open items, not in this version:
 ## 15. Implementation notes
 
 Added by the tracks as they land, in the order A, B, C, D.
+
+- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
+  (worker) apply the same checks and the same upgrade and give the same code, pointer and `params` for
+  each document error (`tests/simcase/studio_cad_schema.cjs`, also against the worker, and
+  `tests/simcase/test_studio_cad_upgrade.py`). A version 9 file is checked against the version 9
+  grammar first: `studies` is an unknown key, a `potential` condition is `CAD_SCHEMA` at its `kind`, a
+  material property is an unknown key; then the version becomes 10 and `"studies": []` is appended.
+- **Order of checks.** Material properties are typed with their material, in key order. Studies are
+  typed after the conditions: the kind first (`CAD_SCHEMA` at `/kind`, so a key of another kind is named
+  as unknown), then the keys, `id`, `name`, Joule's both-or-neither rule (at the study), then
+  `initial_kelvin` and `time` (keys, `end_s`, then `steps` and `save_every` as whole numbers). Study IDs
+  join the one namespace after the condition IDs. Ranges come after the features, body entries and
+  conditions: the material properties with the other material values, `volts` with the condition
+  values, then each study's `initial_kelvin`, `end_s`, `steps` and `save_every` in document order. A
+  count of steps written with a zero fraction (`10.0`) is the number 10 in both readers.
+- **Editing (track A).** `workspace-cad-physics.mjs` adds `setMaterialProperty` (a value, or null to
+  clear; the material's keys in the writers' order), the `electric` category for `applyCondition`,
+  `replaceCondition` and `removeConditionFaces`, and `addStudy` (prefix `study`), `editStudy`,
+  `renameStudy` and `deleteStudy`. `editStudy` drops the fields a new kind does not take; a `save_every`
+  of 1 that an operation sets is the default and is not written. A unit change leaves studies,
+  potentials and material properties unchanged. `cadRecordView(doc, study)` in
+  `workspace-cad-heat-record.mjs` gives the part of a document a run reads (section 10); a record is
+  current when the views of its document and of the current one are equal.
+- **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 10; `cad_heat.upgrade_v6` takes a
+  version 6 document to it (`"studies": []` from version 10 on), and a `-v3` record embeds a document of
+  version 6 to 10.
