@@ -1649,7 +1649,8 @@
     4,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[EJ5]",
    "title": "Current crosses a bonded contact between two conductors in series",
    "start": "stacked_bond",
    "steps": [
@@ -1774,7 +1775,7 @@
      ]
     }
    ],
-   "expect_text": "The two stacked plates (each 20 x 10 x 5 mm, bonded over 200 mm2), body3 sigma 1e5 S/m and body7 5e4 S/m, 0.01 V on body3's z = 0 face and 0 V on body7's z = 10 mm face: R = L1 / (sigma1 A) + L2 / (sigma2 A) = 7.5e-4 ohm, I = 13.333 A, the contact at 6.667e-3 V. The potential is linear in each body and continuous across the shared contact nodes, which P1 holds exactly: the terminal current, the current across the contact from body3 to body7 (equal to it: continuity) and the power V I within 1e-9 relative; every contact node within 1e-11 V of the contact potential.",
+   "expect_text": "The two stacked plates (each 20 x 10 x 5 mm, bonded over 200 mm2), body3 sigma 1e5 S/m and body7 5e4 S/m, 0.01 V on body3's z = 0 face and 0 V on body7's z = 10 mm face: R = L1 / (sigma1 A) + L2 / (sigma2 A) = 7.5e-4 ohm, I = 13.333 A, the contact at 6.667e-3 V. The potential is linear in each body and continuous across the shared contact nodes, which P1 holds exactly: the terminal current, the current across the contact from body3 to body7 (equal to it: continuity) and the power V I within 1e-9 relative; every contact node within 1e-11 V of the contact potential. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the terminal current and the current across the contact within 1.8e-15 A of 13.333 A (bound 1.3e-8 A), the power within 2.8e-17 W (bound 1.3e-10 W), every contact node within 4.3e-18 V of the contact potential (bound 1e-11 V).",
    "needs": [
     "electric",
     "bodies"
