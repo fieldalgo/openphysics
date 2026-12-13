@@ -1906,7 +1906,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[IV1]",
    "title": "An independent P1 assembly on the route's own mesh gives the same discrete solution",
    "start": "plate",
    "steps": [
@@ -1986,7 +1987,7 @@
      }
     }
    ],
-   "expect_text": "The runs of TH1 (to 0.5 s, step 0.05 s), EJ2 and EJ3 (to 2 s) at h = 2 mm, each solved again by an independent P1 assembly on the very mesh the route used (cad_physics_reference.py: numpy only, stiffness, consistent capacity, convection facets, Dirichlet rows, the electric problem and its Joule density, backward Euler; it imports nothing of the solvers it checks): the route's nodal temperatures within 1e-9 of the run's temperature span, potentials within 1e-12 V and terminal currents within 1e-9 relative. The same discrete problem solved twice: this checks that the CAD route hands the solver the model's materials, faces and conditions, independently of the accuracy cases above. The reference is written and checked against the closed forms before the route is wired.",
+   "expect_text": "The runs of TH1 (to 0.5 s, step 0.05 s), EJ2 and EJ3 (to 2 s) at h = 2 mm, each solved again by an independent P1 assembly on the very mesh the route used (cad_physics_reference.py: numpy only, stiffness, consistent capacity, convection facets, Dirichlet rows, the electric problem and its Joule density, backward Euler; it imports nothing of the solvers it checks): the route's nodal temperatures within 1e-9 of the run's temperature span, potentials within 1e-12 V and terminal currents within 1e-9 relative. The same discrete problem solved twice: this checks that the CAD route hands the solver the model's materials, faces and conditions, independently of the accuracy cases above. The reference is written and checked against the closed forms before the route is wired. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: on each run's own mesh the route's temperatures within 7.4e-13 K of the reference for TH1 (span 100 K), 8.5e-13 K for EJ2 (span 12.53 K) and 5.7e-13 K for EJ3 (span 5 K), all within 1e-9 of the span; potentials within 3.1e-16 V (bound 1e-12 V), terminal currents within 8.0e-15 relative (bound 1e-9).",
    "needs": [
     "transient",
     "electric",
