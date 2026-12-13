@@ -8,10 +8,10 @@
 Studio CAD (5b): shells, patterns and drafts on any body, imported or built. Studio and the CAD worker
 read and validate version 8 and upgrade it, and versions 1–7, to the current version, which they save
 ([version 9](cad_document_v9.md) since stage 5c); the worker builds the shells, patterns and drafts of
-this page and meshes faces on cones. Of the 40 stage 5b cases of the
-[stage 5 acceptance corpus](cad_part_acceptance.md#stage-5b-shells-patterns-and-drafts), 39 are wired
-and run; T3 (a steeper cone neck meshed at a coarse size and a fine curve tolerance) stays registered
-as an open item. A later change may amend this page. The amending change must edit this
+this page and meshes faces on cones. All 40 stage 5b cases of the
+[stage 5 acceptance corpus](cad_part_acceptance.md#stage-5b-shells-patterns-and-drafts) are wired and
+run; T3 (a steeper cone neck), registered as an open item until stage 5d, runs since the boundary sag
+of [version 9](cad_document_v9.md) section 7. A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
 Version 8 extends [version 7](cad_document_v7.md). Where this page does not restate a rule, the
