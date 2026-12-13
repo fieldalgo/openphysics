@@ -12,6 +12,7 @@ mod features;
 mod planes;
 mod plc;
 mod sketch;
+mod snap;
 mod step;
 mod sweeps;
 use document::{Command, Direction, Document, Error, Hand, PatternKind, PlaneAxis, SweepPath};

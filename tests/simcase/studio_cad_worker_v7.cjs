@@ -147,3 +147,27 @@ test('an import that names no solid, or a solid that is not closed, is refused a
  refused(run([],importing(open,item)),'CAD_IMPORT','/commands/0',{reason:'open'});
  refused(run([],importing('not a STEP file',item)),'CAD_IMPORT','/commands/0',{reason:'read'});
 });
+
+test('a vertex written up to 0.001 mm off its edges is moved to where they meet; farther off is refused',opts,()=>{
+ // The plate's vertex at (20, 10, 5) re-pointed to a new point off its three edges (version 7
+ // section 4, as amended in stage 5d): the worker moves it back to where the edges' lines meet,
+ // so the volume is exact, and lists the move. 0.002 mm off is past the repair's gap and refused.
+ // (Between 0.001 and 0.002 mm the kernel's own repair may still close this file's gap: it
+ // re-centres the vertex between the edges' ends, half the offset, as the worker did before.)
+ const text=run(['--step-export'],plate()).text,item=run(['--step-list'],{protocol:8,text}).solids[0].item;
+ const points=[...text.matchAll(/#(\d+)=CARTESIAN_POINT\('[^']*',\(([^)]*)\)\);/g)]
+  .filter(m=>m[2].split(',').map(Number).every((x,i)=>x===[20,10,5][i])).map(m=>m[1]);
+ const vertex=text.match(new RegExp(`#(\\d+)=VERTEX_POINT\\('[^']*',#(${points.join('|')})\\);`));
+ assert.ok(vertex,'the vertex at (20, 10, 5)');
+ const next=1+Math.max(...[...text.matchAll(/^#(\d+)=/gm)].map(m=>Number(m[1])));
+ const off=d=>text.replace(vertex[0],`#${vertex[1]}=VERTEX_POINT('',#${next});\n#${next}=CARTESIAN_POINT('',(${20+d[0]},${10+d[1]},${5+d[2]}));`);
+ for(const d of [[5e-4,0,0],[-5e-4,0,0],[4e-4,-3e-4,2e-4],[0,0,-9.9e-4]]){
+  const r=run([],importing(off(d),item));assert.ok(r.ok,`${d}: ${r.refused}`);
+  const body=r.bodies[0];
+  near(body.measure.volume,1000,`${d}: the plate`,1e-12);
+  const {largest_gap_mm,...rest}=body.import.repaired;
+  assert.deepEqual(rest,{rebuilt:0,refused:0,sewn:0,healed:false,moved_vertices:1,grown_vertices:0,grown_edges:0},String(d));
+  near(largest_gap_mm,Math.hypot(...d),`${d}: the move`,1e-6);
+ }
+ refused(run([],importing(off([2e-3,0,0]),item)),'CAD_IMPORT','/commands/0',{reason:'invalid'});
+});
