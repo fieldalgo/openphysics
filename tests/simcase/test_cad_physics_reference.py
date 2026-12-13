@@ -161,3 +161,43 @@ def test_two_conductors_in_series_share_the_contact_potential():
     contact = np.isclose(nodes[:, 2], 0.005)
     assert np.max(np.abs(phi[contact] - evaluate("series_interface_potential", ser))) < 1e-12
     assert reaction[bottom].sum() == pytest.approx(evaluate("series_current", ser), rel=1e-9)
+
+
+def components(shape, axis, measure, want):
+    """The reference's time part (100 steps against 1000, to 0.5 s) and space part (1000 steps against the
+    closed form) of an output at one h."""
+    nodes, tets, _ = box(*shape)
+    _, held = face(nodes, tets, axis, 0.0)
+    out = []
+    for n in (100, 1000):
+        temps, stored, _ = R.transient(nodes, tets, K, RHO_C, np.full(len(nodes), 300.0), 0.5 / n, n,
+                                       fixed={i: 400.0 for i in held})
+        out.append(measure(nodes, tets, temps, stored))
+    return out[0] - out[1], out[1] - want
+
+
+@pytest.mark.parametrize("key", ["TH1c", "TH3c"])
+def test_the_registered_reference_components_are_the_references(key):
+    """TH1c's and TH3c's bounds: 2 |time part| + 4 |space part| of this reference at h 0.25 mm, as registered."""
+    import json
+    from pathlib import Path
+    corpus = json.loads((Path(__file__).parent / "cad_physics_cases.json").read_text(encoding="utf-8"))
+    (case,) = [c for c in corpus["cases"] if c["id"] == key]
+    (step,) = [s for s in case["steps"] if s["op"] == "converge_space"]
+    for out in step["outputs"]:
+        if key == "TH1c":
+            shape, axis = (0.02, 0.01, 0.005, 4, 2, 20), 2
+        else:
+            shape, axis = (0.02, 0.01, 0.005, 80, 2, 1), 0
+        if out["quantity"] == "temperature_k_on_faces":
+            def measure(nodes, tets, temps, stored):
+                return temps[-1][np.isclose(nodes[:, 2], 0.005)].mean()
+        else:
+            def measure(nodes, tets, temps, stored):
+                return stored[-1]
+        time_part, space_part = components(shape, axis, measure, out["value"])
+        c = out["tol"]["reference_components"]
+        assert time_part == pytest.approx(c["time"], rel=2e-3, abs=2e-6)
+        assert space_part == pytest.approx(c["space"], rel=2e-3, abs=2e-6)
+        assert out["tol"]["abs"] == pytest.approx(2 * abs(c["time"]) + 4 * abs(c["space"]), rel=1e-12)
+
