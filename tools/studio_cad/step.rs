@@ -6,6 +6,7 @@
 //! The reader is the kernel's (SolidCore `solidcore-step` through `solidcraft_kernel`), run with
 //! the settings the contract fixes: tolerance healing on, the default validation mode and rigor.
 use crate::document::Error;
+use crate::snap;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
@@ -334,9 +335,30 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
     if failed.is_empty() {
         return Ok(Imported { body, face_origin, repaired: Value::Null });
     }
-    // Repair once with the fixed options (section 4); a valid result is accepted.
-    let options = kernel::RepairOptions { gap: 1e-3, patch_holes: false, heal_first: true };
+    // Vertex gaps within the repair's gap closed first (section 4): a vertex moved to where its
+    // edges' curves meet. A valid result is accepted with what was moved.
+    const GAP_MM: f64 = 1e-3;
     let invalid = |failed: Vec<&str>, message: String| refused("invalid", message.clone(), json!({"checks": failed, "message": message}));
+    let snapped = snap::snap_vertices(&body, GAP_MM);
+    let moved = snapped.as_ref().map_or(0, |s| s.moved);
+    let snap_gap = snapped.as_ref().map(|s| s.largest);
+    let body = match snapped {
+        Some(s) => {
+            let (still, _) = checks(&s.body);
+            if still.is_empty() && s.body.face_count() == face_origin.len() {
+                let repaired = json!({
+                    "rebuilt": 0, "refused": 0, "sewn": 0, "healed": false,
+                    "moved_vertices": s.moved, "grown_vertices": 0, "grown_edges": 0,
+                    "largest_gap_mm": s.largest,
+                });
+                return Ok(Imported { body: s.body, face_origin, repaired });
+            }
+            if s.body.face_count() == face_origin.len() { s.body } else { body }
+        }
+        None => body,
+    };
+    // Repair once with the fixed options (section 4); a valid result is accepted.
+    let options = kernel::RepairOptions { gap: GAP_MM, patch_holes: false, heal_first: true };
     let (repaired_body, report) = kernel::repair(&body, &options).map_err(|_| invalid(failed.clone(), message.clone()))?;
     let (still, after) = checks(&repaired_body);
     if !still.is_empty() {
@@ -350,10 +372,13 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
     let repaired = json!({
         "rebuilt": report.rebuilt.len(), "refused": report.refused.len(), "sewn": report.sewn.len(),
         "healed": report.healed.is_some(),
-        "moved_vertices": report.gap_repaired.as_ref().map_or(0, |g| g.moved_vertices),
+        "moved_vertices": moved + report.gap_repaired.as_ref().map_or(0, |g| g.moved_vertices),
         "grown_vertices": report.gap_repaired.as_ref().map_or(0, |g| g.grown_vertices),
         "grown_edges": report.gap_repaired.as_ref().map_or(0, |g| g.grown_edges),
-        "largest_gap_mm": report.gap_repaired.as_ref().map(|g| g.largest_gap),
+        "largest_gap_mm": match (snap_gap, report.gap_repaired.as_ref().map(|g| g.largest_gap)) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        },
     });
     Ok(Imported { body: repaired_body, face_origin, repaired })
 }
