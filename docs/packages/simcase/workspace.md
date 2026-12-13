@@ -468,6 +468,8 @@ Stage 5c. The [version 9 contract](cad_document_v9.md) fixes sweeps along a path
 
 Status: being built (stage 6a). The planned version 10 contract adds material densities, specific heats and electrical conductivities, electric conditions on faces, and studies kept in the document: transient heat, steady electric conduction and Joule heating, each run as a job that Studio follows and can cancel. This section grows as each part lands.
 
+**Studies.** For a version 10 model the inspector adds *Studies*, saved in the model. **Add study** makes a transient heat, electric conduction or Joule heating study; select one to rename it, change its kind, and for a transient study (or a Joule study ticked *Time dependent*) set the initial temperature, the end time, the number of time steps (at most 199) and how often the fields are saved. Changing the kind drops the fields the new kind does not take; the panel keeps them for the session, so changing back restores them. Each change is one **Undo** step. When the model has a mesh, the panel says how many temperature values a transient run would save and, past the record's limit, the smallest saving interval that fits. Steady heat runs without a study, as before.
+
 **Refusals and notices.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Materials.** A study that needs a density, a specific heat or an electrical conductivity the body's material lacks names the body, the material and the property.
