@@ -9,6 +9,7 @@ import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUC
 import {cadCreatesBody} from './workspace-cad-schema.mjs';
 import {cadRecordView} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
+import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -489,7 +490,8 @@ function resultsSection(doc,{word,records,settings,state={}}){
   box.append(el('h4',{},word('Earlier runs','이전 결과')),list);
  }
  // version 10 (cad_document_v10.md section 10): each study run, the newest open, current or earlier
- const studies=records.filter(r=>['cad-transient-heat-v1','cad-electric-v1','cad-joule-v1'].includes(r.result));
+ // version 11: a structural run is listed with them and shows its own results
+ const studies=records.filter(r=>['cad-transient-heat-v1','cad-electric-v1','cad-joule-v1','cad-structural-v1'].includes(r.result));
  if(studies.length){
   state.studyResults??={};
   box.append(el('h4',{},word('Study runs','스터디 실행')));
@@ -499,7 +501,9 @@ function resultsSection(doc,{word,records,settings,state={}}){
    const head=el('summary',{},word(`Run ${n}`,`결과 ${n}`),' · ',idText(study?.name??r.study??''),' · ',
     st.current?word('current model','현재 모델'):word(`earlier model (changed: ${what})`,`이전 모델 (바뀐 것: ${what})`));
    const d=el('details',{dataset:{run:r.run??'',current:String(st.current)}},head);d.open=k===studies.length-1;
-   mountStudyResults(d,r,state.studyResults,{word});box.append(d);
+   if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
+   else mountStudyResults(d,r,state.studyResults,{word});
+   box.append(d);
   });
  }
  return box;

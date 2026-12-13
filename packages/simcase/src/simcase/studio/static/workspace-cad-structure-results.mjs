@@ -1,0 +1,251 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// The results of a version 11 structural run (cad_document_v11.md section 10), from its record alone:
+// the reaction of each support and the force of each load, the force balance and the work check as the
+// record states them, per body the largest displacement and stresses, the overlap of separated pairs,
+// the temperature that loads a thermo-structural run, and the maps of the surface (von Mises first,
+// the principal stresses, the displacement and the load temperature) drawn on the deformed shape.
+// The deformation scale is Studio's (section 14, Q5): automatic unless the user gives one, never stored.
+import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
+import {timeText} from './workspace-cad-studies.mjs';
+
+export const STRUCTURAL_RECORD='cad-structural-v1';
+export const isStructuralRecord=r=>r?.result===STRUCTURAL_RECORD;
+/** The structure part of a record's values: the values of a structural run, `structure` of a thermo-structural one. */
+export const structureValues=r=>!isStructuralRecord(r)?null:r.values?.structure??r.values??null;
+/** The heat part of a thermo-structural record's values (as version 10 records it), or null. */
+export const structureHeat=r=>isStructuralRecord(r)&&r.values?.structure?r.values.heat??null:null;
+
+const g=x=>Number.isFinite(x)?String(Number(x.toPrecision(4))).replace('-','−'):'—';
+const norm=v=>Array.isArray(v)?Math.hypot(...v):NaN;
+/** A stress in the unit that reads best: "12.3 MPa", "−4.5 kPa", "2.1 GPa". */
+export function stressText(pa){
+ const a=Math.abs(pa);
+ const [s,u]=a>=1e9?[1e-9,'GPa']:a>=1e6?[1e-6,'MPa']:a>=1e3?[1e-3,'kPa']:[1,'Pa'];
+ return `${g(pa*s)} ${u}`;
+}
+/** A force vector and its size: "(0, −500, 0) N · 500 N". */
+export const forceText=v=>`(${v.map(g).join(', ')}) N · ${g(norm(v))} N`;
+/** A length in mm in the unit that reads best: "0.0123 mm", "4.56 µm", "1.2 nm". */
+export function lengthMm(mm){
+ const a=Math.abs(mm);
+ return a>=1e-2||a===0?`${g(mm)} mm`:a>=1e-5?`${g(mm*1e3)} µm`:`${g(mm*1e6)} nm`;
+}
+
+const conditionOf=(r,id)=>(r?.document?.conditions??[]).find(c=>c.id===id)??null;
+
+/**
+ * The supports and loads of a record: [{condition, kind, n: [x, y, z], magnitude}], reactions in the
+ * order the record gives them (document order), then the applied loads.
+ */
+export function forceRows(record){
+ const v=structureValues(record);if(!v)return {reactions:[],loads:[]};
+ const rows=table=>Object.entries(table??{}).map(([id,n])=>({condition:id,kind:conditionOf(record,id)?.kind??null,n,magnitude:norm(n)}));
+ return {reactions:rows(v.reactions_n),loads:rows(v.loads_n)};
+}
+
+/**
+ * The checks the record states (section 10): the force balance relative to the sum of the sizes of
+ * the reactions and loads (the largest component), and the relative gap between the stress work and the
+ * load work; the solve refuses either above 10⁻⁹, so a saved record shows how far below it is.
+ */
+export function structureChecks(record){
+ const v=structureValues(record);if(!v)return null;
+ const {reactions,loads}=forceRows(record);
+ const total=[...reactions,...loads].reduce((s,r)=>s+(Number.isFinite(r.magnitude)?r.magnitude:0),0);
+ const balance=v.force_balance_n??[0,0,0],worst=Math.max(...balance.map(Math.abs));
+ const lw=v.load_work_j,sw=v.stress_work_j,scale=Math.max(Math.abs(lw),Math.abs(sw));
+ return {balance_n:balance,balance_rel:total>0?worst/total:worst===0?0:Infinity,load_work_j:lw,stress_work_j:sw,
+  work_rel:scale>0?Math.abs(sw-lw)/scale:0};
+}
+
+/** The rows of the bodies: volume, largest displacement, largest von Mises, principal range, strain energy. */
+export function bodyRows(record){
+ const v=structureValues(record);
+ return Object.entries(v?.bodies??{}).map(([body,x])=>({body,...x}));
+}
+
+/** The separated pairs that touch, with their largest overlap after the solve: [{tag, bodies, max_overlap_mm}]. */
+export function overlapRows(record){
+ const v=structureValues(record);
+ return Object.entries(v?.overlaps??{}).map(([tag,x])=>({tag,bodies:tag.replace(/^~/,'').split('|'),max_overlap_mm:x.max_overlap_mm}));
+}
+
+/** The time whose temperature loads a thermo-structural record ({en, ko}), or null for a structural one. */
+export function loadTimeText(record){
+ const v=structureValues(record);
+ if(!structureHeat(record))return null;
+ const t=v?.load_time_s;
+ return t===null||t===undefined?{en:'Loaded by the steady temperature of its heat solve.',ko:'열해석의 정상 온도가 하중입니다.'}
+  :{en:`Loaded by the temperature of its heat solve at t = ${timeText(t)} (the end time).`,ko:`열해석의 t = ${timeText(t)}(끝 시각) 온도가 하중입니다.`};
+}
+
+// ---- maps on the deformed shape -------------------------------------------------------------------------
+
+function decode(b64,Type){
+ const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);
+ return new Type(bytes.buffer,bytes.byteOffset,bytes.byteLength/Type.BYTES_PER_ELEMENT);
+}
+function encode(a){
+ const bytes=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';
+ for(let k=0;k<bytes.length;k+=0x8000)s+=String.fromCharCode(...bytes.subarray(k,k+0x8000));
+ return btoa(s);
+}
+
+/**
+ * The maps a record keeps (section 10, `surface`): von Mises first (the default), the largest and the
+ * smallest principal stress, the displacement's size and, for a thermo-structural run, the load
+ * temperature. [{key, en, ko}]; empty when the record keeps no maps.
+ */
+export function structureMaps(record){
+ const s=record?.surface;if(!isStructuralRecord(record)||record.maps!=='kept'||!s)return [];
+ const out=[];
+ if(typeof s.von_mises==='string')out.push({key:'von_mises',en:'Von Mises stress',ko:'폰 미제스 응력'});
+ if(typeof s.principal_max==='string')out.push({key:'principal_max',en:'Largest principal stress',ko:'최대 주응력'});
+ if(typeof s.principal_min==='string')out.push({key:'principal_min',en:'Smallest principal stress',ko:'최소 주응력'});
+ if(typeof s.displacement==='string')out.push({key:'displacement',en:'Displacement',ko:'변위'});
+ if(typeof s.temperature==='string')out.push({key:'temperature',en:'Load temperature',ko:'하중 온도'});
+ return out;
+}
+
+/** The largest nodal displacement on the surface (m) and the diagonal of its undeformed box (m). */
+export function surfaceSize(record){
+ const s=record?.surface;if(typeof s?.positions!=='string'||typeof s?.displacement!=='string')return {umax:0,diagonal:0};
+ const p=decode(s.positions,Float32Array),u=decode(s.displacement,Float32Array),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ let umax=0;
+ for(let i=0;i<p.length;i+=3){
+  for(let a=0;a<3;a++){if(p[i+a]<lo[a])lo[a]=p[i+a];if(p[i+a]>hi[a])hi[a]=p[i+a];}
+  const m=Math.hypot(u[i],u[i+1],u[i+2]);if(m>umax)umax=m;
+ }
+ return {umax,diagonal:p.length?Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]):0};
+}
+
+/** The fraction of the model's diagonal the largest displacement is drawn as, by default. */
+export const AUTO_FRACTION=0.05;
+/**
+ * The automatic deformation scale (two significant figures): the largest displacement drawn as 5 % of
+ * the model's diagonal; 0 when nothing moves.
+ */
+export function autoScale(record){
+ const {umax,diagonal}=surfaceSize(record);
+ return umax>0&&diagonal>0?Number((AUTO_FRACTION*diagonal/umax).toPrecision(2)):0;
+}
+
+const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displacement:'mm',temperature:'K'};
+/**
+ * The surface the temperature viewer loads for a map key at a deformation scale: positions moved by
+ * scale × displacement, the undeformed ones as rest_positions, the map's values in `temperature` and
+ * their range: the record's von Mises range, the one principal range (principal_min_min to
+ * principal_max_max) for both principal maps so that they compare, the displacement's size in mm over
+ * its own range, and the load temperature's range. Null for a key the record does not keep.
+ */
+export function structureSurface(record,key,scale=autoScale(record)){
+ const s=record?.surface;if(!s||!structureMaps(record).some(m=>m.key===key))return null;
+ const rest=decode(s.positions,Float32Array),u=decode(s.displacement,Float32Array),n=rest.length/3;
+ const positions=new Float32Array(rest.length);for(let k=0;k<rest.length;k++)positions[k]=rest[k]+scale*u[k];
+ let values,lo,hi;
+ if(key==='displacement'){
+  values=new Float32Array(n);lo=0;hi=0;
+  for(let i=0;i<n;i++){values[i]=1e3*Math.hypot(u[3*i],u[3*i+1],u[3*i+2]);if(values[i]>hi)hi=values[i];}
+ }else{
+  values=decode(s[key],Float32Array);
+  const r=key==='von_mises'?[s.von_mises_min,s.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]:[s.principal_min_min,s.principal_max_max];
+  lo=r[0]?.value;hi=r[1]?.value;
+ }
+ if(!(hi>lo))hi=lo+Math.max(1e-12,Math.abs(lo)*1e-12);
+ const out={...s,positions:encode(positions),rest_positions:encode(rest),temperature:encode(values),
+  temperature_min:{value:lo,unit:RANGE_UNITS[key]},temperature_max:{value:hi,unit:RANGE_UNITS[key]},field:key};
+ for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'])delete out[k];
+ return out;
+}
+const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressText(hi.value)}`:unit==='mm'?`${lengthMm(lo.value)} — ${lengthMm(hi.value)}`:`${g(lo.value)} — ${g(hi.value)} ${unit}`;
+
+/**
+ * Mount the results of one structural record in `host`. state keeps, per record run ID, the map shown
+ * and the deformation scale the user gave (state.map, state.scale). word(en, ko) gives the page's language.
+ */
+export function mountStructureResults(host,record,state,{word}){
+ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+ const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
+  for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
+ const kindWord=kind=>{const w=STRUCTURAL_KINDS[kind];return w?word(w[0],w[1]):String(kind??'');};
+ const key=record.run??'run';
+ const box=el('div',{className:'cad-structure-results',dataset:{run:key}});
+ const load=loadTimeText(record);
+ if(load){const p=el('p',{className:'cad-structure-load'});cadText(p,load);box.append(p);}
+ const {reactions,loads}=forceRows(record);
+ box.append(table(word('Reactions at the supports (the force each support exerts on the solid)','지지 반력(지지 조건이 입체에 주는 힘)'),
+  [word('Support','지지'),word('Kind','종류'),word('Force','힘')],reactions.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));
+ if(loads.length)box.append(table(word('Applied loads','가한 하중'),[word('Load','하중'),word('Kind','종류'),word('Force','힘')],
+  loads.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));
+ const c=structureChecks(record);
+ if(c){
+  const p=el('p',{className:'cad-structure-checks'});
+  cadText(p,{en:`Force balance (${c.balance_n.map(g).join(', ')}) N, ${g(c.balance_rel)} of the forces · work of the loads ${g(c.load_work_j)} J, of the stresses ${g(c.stress_work_j)} J, differing by ${g(c.work_rel)} (the solve refuses above 1e−9)`,
+   ko:`힘 평형 (${c.balance_n.map(g).join(', ')}) N, 힘 크기의 ${g(c.balance_rel)} · 하중이 한 일 ${g(c.load_work_j)} J, 응력의 일 ${g(c.stress_work_j)} J, 차이 ${g(c.work_rel)} (1e−9를 넘으면 해석이 거부함)`});
+  box.append(p);
+ }
+ const bodies=bodyRows(record),energy=bodies.some(b=>Number.isFinite(b.strain_energy_j));
+ box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),word('Largest von Mises','최대 폰 미제스'),
+  word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[]],
+  bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm),stressText(b.max_von_mises_pa),`${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[]])));
+ const overlaps=overlapRows(record);
+ if(overlaps.length){
+  const over=overlaps.filter(o=>o.max_overlap_mm>0);
+  const p=el('p',{className:'cad-structure-overlap',dataset:{overlap:String(over.length>0)}});
+  cadText(p,over.length?{en:`Separated bodies pass no force in this version, and under this load they overlap: ${over.map(o=>`${o.bodies.join(' · ')} by up to ${lengthMm(o.max_overlap_mm)}`).join('; ')}. Bond them, or read the result as if they could pass through each other.`,
+   ko:`이 버전에서 분리된 바디는 힘을 전하지 않으며, 이 하중에서 서로 겹칩니다: ${over.map(o=>`${o.bodies.join('·')} 최대 ${lengthMm(o.max_overlap_mm)}`).join(', ')}. 접합하거나, 서로 통과할 수 있는 것으로 보고 결과를 읽으세요.`}
+   :{en:`Separated bodies that touch (${overlaps.map(o=>o.bodies.join(' · ')).join(', ')}) part under this load; they do not overlap.`,
+    ko:`맞닿은 분리 바디(${overlaps.map(o=>o.bodies.join('·')).join(', ')})는 이 하중에서 떨어지며 겹치지 않습니다.`});
+  box.append(p);
+ }
+ // the maps on the deformed shape, von Mises first; the scale is automatic unless the user gives one
+ const maps=structureMaps(record);
+ if(maps.length){
+  state.map??={};state.scale??={};
+  const auto=autoScale(record);
+  const choose=el('select',{id:`cad-structure-map-${key}`,'aria-label':word('Map','지도')});
+  choose.add(new Option(word('No map','지도 없음'),''));
+  for(const m of maps)choose.add(new Option(word(m.en,m.ko),m.key));
+  // von Mises is the default map (section 14, Q5); 'No map' stays a choice
+  choose.value=state.map[key]??maps[0].key;
+  const scale=el('input',{type:'number',step:'any',min:'0',id:`cad-structure-scale-${key}`,value:String(state.scale[key]??auto),
+   'aria-label':word('Deformation scale','변형 배율')});
+  const autoButton=el('button',{type:'button'},word('Automatic','자동'));
+  const scaleNote=el('span',{className:'cad-structure-scale'});
+  const legend=el('p',{className:'cad-structure-legend'}),view=el('div',{className:'cad-structure-map'});
+  const shownScale=()=>Number.isFinite(scale.valueAsNumber)&&scale.valueAsNumber>=0?scale.valueAsNumber:auto;
+  const words=()=>{
+   const s=shownScale(),isAuto=state.scale[key]===undefined;
+   cadText(scaleNote,s===0?{en:'nothing moves',ko:'움직임 없음'}:s===1?{en:'true scale',ko:'실제 크기'}
+    :{en:`displacements drawn × ${s.toLocaleString('en-US')}${isAuto?' (automatic: the largest as 5 % of the model)':''}`,ko:`변위를 ${s.toLocaleString('ko-KR')}배로 그림${isAuto?'(자동: 가장 큰 변위를 모델의 5 %로)':''}`});
+  };
+  let viewer=null;
+  const show=async k=>{
+   state.map[key]=k;words();
+   const surface=k?structureSurface(record,k,shownScale()):null;
+   if(!surface){view.replaceChildren();legend.textContent='';viewer=null;return;}
+   if(!viewer){
+    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
+    const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-structure-map-canvas';
+    canvas.setAttribute('aria-label',word('Saved field of the run on the deformed shape','변형된 형상 위의 실행 장'));
+    viewer=new TemperatureView3D(canvas,{});view.replaceChildren(canvas);
+   }
+   viewer.load(surface);
+   const unit=surface.temperature_min.unit;
+   cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}`,
+    ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}`});
+   legend.dataset.unit=unit;
+  };
+  choose.onchange=()=>show(choose.value);
+  scale.onchange=()=>{if(Number.isFinite(scale.valueAsNumber)&&scale.valueAsNumber>=0)state.scale[key]=scale.valueAsNumber;show(choose.value);};
+  autoButton.onclick=()=>{delete state.scale[key];scale.value=String(auto);show(choose.value);};
+  words();
+  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote),legend,view);
+  // a closed run (a <details> host) draws its map when first opened
+  const start=()=>{if(choose.value&&!viewer)show(choose.value);};
+  if(host.tagName==='DETAILS'&&!host.open)host.addEventListener('toggle',()=>{if(host.open)start();});else start();
+ }
+ host.append(box);
+ return box;
+}
