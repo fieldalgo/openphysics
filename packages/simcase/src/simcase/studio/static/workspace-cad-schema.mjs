@@ -5,7 +5,7 @@
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=9;
+export const CAD_DOCUMENT_VERSION=10;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -103,7 +103,7 @@ const OPS9={...OPS8,sweep:['op','id','sketch','body','operation','path'],loft:['
 /** The keys of a sweep's path: a path sketch or a helix (version 9 section 4). */
 export const CAD_SWEEP_PATH_KEYS=Object.freeze({sketch:Object.freeze(['sketch']),helix:Object.freeze(['axis','pitch','turns','hand'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -121,24 +121,40 @@ export const CAD_DIMENSION_KINDS=Object.freeze(['length','coordinate','distance'
 /** Constraint values that are lengths (bounded 1e-5 to 1e6 mm); a coordinate is a signed length. */
 export const CAD_LENGTH_KINDS=Object.freeze(['length','distance','radius','diameter']);
 const CURVES=['lines','arcs','circles'];
-/** The value fields of each condition kind (version 6 section 6); version 4 and 5 know the first. */
+/** The value fields of each condition kind (version 6 section 6, `potential` version 10 section 6);
+ * versions 4 and 5 know the first. */
 export const CAD_CONDITION_FIELDS=Object.freeze({fixed_temperature:Object.freeze(['kelvin']),
- convection:Object.freeze(['coefficient','ambient_kelvin']),heat_flux:Object.freeze(['flux']),mesh_size:Object.freeze(['size'])});
+ convection:Object.freeze(['coefficient','ambient_kelvin']),heat_flux:Object.freeze(['flux']),mesh_size:Object.freeze(['size']),
+ potential:Object.freeze(['volts'])});
 /** The thermal condition kinds; `mesh_size` is the other category (version 6 section 6). */
 export const CAD_THERMAL_KINDS=Object.freeze(['fixed_temperature','convection','heat_flux']);
-/** The category of a condition kind: 'thermal' or 'mesh_size'. */
-export const conditionCategory=kind=>kind==='mesh_size'?'mesh_size':'thermal';
+/** The electric condition kinds (version 10 section 6). */
+export const CAD_ELECTRIC_KINDS=Object.freeze(['potential']);
+/** The category of a condition kind: 'thermal', 'electric' or 'mesh_size'. */
+export const conditionCategory=kind=>kind==='mesh_size'?'mesh_size':CAD_ELECTRIC_KINDS.includes(kind)?'electric':'thermal';
+/** The study kinds and the keys of each (version 10 section 5); a `joule` study takes `initial_kelvin`
+ * and `time` together or not at all. */
+export const CAD_STUDY_KEYS=Object.freeze({transient_heat:Object.freeze(['id','name','kind','initial_kelvin','time']),
+ electric:Object.freeze(['id','name','kind']),joule:Object.freeze(['id','name','kind'])});
+/** The optional material properties of version 10 (section 4), in the order writers use. */
+export const CAD_MATERIAL_PROPERTIES=Object.freeze(['density','specific_heat','electrical_conductivity']);
+/** The most studies a document holds and the most steps of a study's time grid (version 10 sections 3, 5). */
+export const CAD_STUDY_LIMIT=16,CAD_STEP_LIMIT=199;
 /** The keys of the top level of each grammar, in the order writers use. */
 const TOP4=['format','version','name','unit','next_id','workplanes','commands','conditions'];
 const TOP6=['format','version','name','unit','next_id','workplanes','commands','materials','bodies','interfaces','conditions'];
 const TOP7=['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions'];
+const TOP10=[...TOP7,'studies'];
 /** The total size of a document's files (version 7 section 3). */
 export const CAD_FILE_LIMIT=10*1024*1024;
 /** The optional fields of a body entry (version 6 section 4). */
 const BODY_FIELDS=['material','heat_source_density','mesh_size'];
 /** Physical value bounds (version 6 section 3): [low, high, low excluded]. */
 const BOUNDS={thermal_conductivity:[0,1e5,true],heat_source_density:[0,1e12,false],coefficient:[0,1e6,true],
- ambient_kelvin:[1,2000,false],kelvin:[1,2000,false],flux:[-1e9,1e9,false]};
+ ambient_kelvin:[1,2000,false],kelvin:[1,2000,false],flux:[-1e9,1e9,false],
+ // version 10 section 3
+ density:[0,1e5,true],specific_heat:[0,1e5,true],electrical_conductivity:[0,1e9,true],volts:[-1e6,1e6,false],
+ initial_kelvin:[1,2000,false],end_s:[1e-6,1e9,false]};
 const inBounds=(key,v)=>{const [lo,hi,open]=BOUNDS[key];return (open?v>lo:v>=lo)&&v<=hi;};
 
 /** A face reference: text of 1-300 characters (version 4 section 5). */
@@ -306,6 +322,7 @@ function entityIds(doc){
  (doc.workplanes??[]).forEach((w,i)=>out.push([w.id,`/workplanes/${i}/id`]));
  (doc.materials??[]).forEach((m,i)=>out.push([m.id,`/materials/${i}/id`]));
  (doc.conditions??[]).forEach((c,i)=>out.push([c.id,`/conditions/${i}/id`]));
+ (doc.studies??[]).forEach((x,i)=>out.push([x.id,`/studies/${i}/id`]));
  return out;
 }
 
@@ -392,14 +409,23 @@ function upgradeV8(doc){
  return {...structuredClone(doc),version:9};
 }
 
-/** A document of version 1-8 as a version 9 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 9 to version 10 (version 10 section 12): `version` becomes 10 and `studies` is appended as []
+ * after `conditions`. Nothing else changes. The input is left unchanged.
+ */
+function upgradeV9(doc){
+ return {...structuredClone(doc),version:10,studies:[]};
+}
+
+/** A document of version 1-9 as a version 10 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===8)return upgradeV8(validateCadDocument(doc,8));
- if(doc?.version===7)return upgradeV8(upgradeV7(validateCadDocument(doc,7)));
- if(doc?.version===6)return upgradeV8(upgradeV7(upgradeV6(validateCadDocument(doc,6))));
- if(doc?.version===5)return upgradeV8(upgradeV7(upgradeV6(upgradeV5(validateCadDocument(doc,5)))));
- if(doc?.version===4)return upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4))))));
- return upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc))))));
+ if(doc?.version===9)return upgradeV9(validateCadDocument(doc,9));
+ if(doc?.version===8)return upgradeV9(upgradeV8(validateCadDocument(doc,8)));
+ if(doc?.version===7)return upgradeV9(upgradeV8(upgradeV7(validateCadDocument(doc,7))));
+ if(doc?.version===6)return upgradeV9(upgradeV8(upgradeV7(upgradeV6(validateCadDocument(doc,6)))));
+ if(doc?.version===5)return upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(validateCadDocument(doc,5))))));
+ if(doc?.version===4)return upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4)))))));
+ return upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc)))))));
 }
 
 function checkPlane(w,path,scale,grammar){
@@ -433,7 +459,8 @@ function checkCondition(c,q,grammar){
   if(c.kind!=='fixed_temperature')fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
  }else{
   if(!isObject(c))fail('CAD_SCHEMA',q);
-  if(!Object.hasOwn(CAD_CONDITION_FIELDS,c.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
+  if(!Object.hasOwn(CAD_CONDITION_FIELDS,c.kind)||(grammar<10&&CAD_ELECTRIC_KINDS.includes(c.kind)))
+   fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
   shape(c,q,['id','kind',...CAD_CONDITION_FIELDS[c.kind],'faces','unresolved']);text(c.id,q+'/id');
  }
  for(const key of CAD_CONDITION_FIELDS[c.kind])number(c[key],q+'/'+key);
@@ -447,12 +474,50 @@ function checkCondition(c,q,grammar){
  });
 }
 
-/** Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5). */
-function checkPhysics(doc){
+/** The CAD_RANGE messages of the version 10 material properties. */
+const PROPERTY_RANGES={density:'A density must be above 0 and at most 100000 kg/m³.',
+ specific_heat:'A specific heat must be above 0 and at most 100000 J/(kg·K).',
+ electrical_conductivity:'An electrical conductivity must be above 0 and at most 10^9 S/m.'};
+
+/** Keys and types of a study (version 10 section 5): its kind first, then its keys, then their types. */
+function checkStudy(x,q){
+ if(!isObject(x))fail('CAD_SCHEMA',q);
+ if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
+ const timed=x.kind==='joule'?['initial_kelvin','time']:[];
+ shape(x,q,CAD_STUDY_KEYS[x.kind],timed);text(x.id,q+'/id');
+ if(!materialName(x.name))fail('CAD_SCHEMA',q+'/name','A study name is 1 to 80 characters, not only spaces.');
+ if(x.kind==='joule'&&Object.hasOwn(x,'initial_kelvin')!==Object.hasOwn(x,'time'))
+  fail('CAD_SCHEMA',q,'A Joule study has an initial temperature and a time grid together, or neither.');
+ if(Object.hasOwn(x,'initial_kelvin'))number(x.initial_kelvin,q+'/initial_kelvin');
+ if(Object.hasOwn(x,'time')){
+  const t=x.time,p=q+'/time';
+  shape(t,p,['end_s','steps'],['save_every']);number(t.end_s,p+'/end_s');
+  for(const key of ['steps','save_every'])if(Object.hasOwn(t,key)&&!Number.isInteger(number(t[key],`${p}/${key}`)))
+   fail('CAD_SCHEMA',`${p}/${key}`,`A study's ${key} is a whole number.`);
+ }
+}
+
+/** The values of a study (version 10 section 3), after the conditions. */
+function studyRanges(x,q){
+ if(Object.hasOwn(x,'initial_kelvin')&&!inBounds('initial_kelvin',x.initial_kelvin))
+  fail('CAD_RANGE',q+'/initial_kelvin','An initial temperature must be between 1 and 2000 K.');
+ if(!Object.hasOwn(x,'time'))return;
+ const t=x.time,p=q+'/time';
+ if(!inBounds('end_s',t.end_s))fail('CAD_RANGE',p+'/end_s','A study ends between 10^-6 and 10^9 s.');
+ if(!(t.steps>=1&&t.steps<=CAD_STEP_LIMIT))fail('CAD_RANGE',p+'/steps',`A study takes 1 to ${CAD_STEP_LIMIT} time steps.`);
+ if(Object.hasOwn(t,'save_every')&&!(t.save_every>=1&&t.save_every<=t.steps))
+  fail('CAD_RANGE',p+'/save_every','A study saves every 1 to its number of steps.');
+}
+
+/** Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5); the
+ * material properties of version 10 (section 4). */
+function checkPhysics(doc,grammar){
+ const properties=grammar>=10?CAD_MATERIAL_PROPERTIES:[];
  list(doc.materials,'/materials',128).forEach((m,i)=>{
-  const q='/materials/'+i;shape(m,q,['id','name','thermal_conductivity']);text(m.id,q+'/id');
+  const q='/materials/'+i;shape(m,q,['id','name','thermal_conductivity'],properties);text(m.id,q+'/id');
   if(!materialName(m.name))fail('CAD_SCHEMA',q+'/name','A material name is 1 to 80 characters, not only spaces.');
   number(m.thermal_conductivity,q+'/thermal_conductivity');
+  for(const key of properties)if(Object.hasOwn(m,key))number(m[key],q+'/'+key);
  });
  list(doc.bodies,'/bodies',128).forEach((b,i)=>{
   const q='/bodies/'+i;shape(b,q,['body'],BODY_FIELDS);text(b.body,q+'/body');
@@ -472,8 +537,8 @@ function checkPhysics(doc){
 export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(doc.version!==grammar)fail('CAD_VERSION','/version');
- const v6=grammar>=6,v7=grammar>=7;
- shape(doc,'',v7?TOP7:v6?TOP6:TOP4);
+ const v6=grammar>=6,v7=grammar>=7,v10=grammar>=10;
+ shape(doc,'',v10?TOP10:v7?TOP7:v6?TOP6:TOP4);
  if(typeof doc.name!=='string'||!doc.name||doc.name.length>256)fail('CAD_SCHEMA','/name');
  if(!Object.hasOwn(CAD_UNITS,doc.unit))fail('CAD_UNIT','/unit');
  if(!Number.isSafeInteger(doc.next_id)||doc.next_id<1)fail('CAD_SCHEMA','/next_id');
@@ -481,8 +546,9 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(v7){checkFileKeys(doc.files);checkDocumentSize(doc);}
  list(doc.workplanes,'/workplanes',32).forEach((w,i)=>checkPlane(w,'/workplanes/'+i,scale,grammar));
  checkCommands(doc.commands,grammar);
- if(v6)checkPhysics(doc);
+ if(v6)checkPhysics(doc,grammar);
  list(doc.conditions,'/conditions',130).forEach((c,i)=>checkCondition(c,'/conditions/'+i,grammar));
+ if(v10)list(doc.studies,'/studies',CAD_STUDY_LIMIT).forEach((x,i)=>checkStudy(x,'/studies/'+i));
  // identifiers: syntax, one namespace, no dangling reference
  const seen=new Map();
  for(const [id,path] of entityIds(doc)){
@@ -494,6 +560,7 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  const consumed=checkFeatures(doc,scale,grammar);
  if(v6)checkBodies(doc,scale,consumed);
  checkConditions(doc,scale);
+ if(v10)doc.studies.forEach((x,i)=>studyRanges(x,'/studies/'+i));
  return doc;
 }
 
@@ -501,7 +568,9 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
 function checkBodies(doc,scale,consumed){
  const made=definitions(doc).bodies,materials=new Set(doc.materials.map(m=>m.id));
  doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
-  fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');});
+  fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');
+  for(const key of CAD_MATERIAL_PROPERTIES)if(Object.hasOwn(m,key)&&!inBounds(key,m[key]))
+   fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);});
  // steps 1 and 2: made by a new feature, and not consumed by a boolean
  const live=(body,q,field)=>{
   if(!made.has(body))fail('CAD_ID_UNKNOWN',q+field,`No feature makes the body ${JSON.stringify(body)}.`);
@@ -531,12 +600,12 @@ function checkBodies(doc,scale,consumed){
 
 /** Condition values and overlap per category (version 6 sections 3 and 6), in document order. */
 function checkConditions(doc,scale){
- const owner={thermal:new Map(),mesh_size:new Map()};
+ const owner={thermal:new Map(),electric:new Map(),mesh_size:new Map()};
  doc.conditions.forEach((c,i)=>{
   const q='/conditions/'+i;
   for(const key of CAD_CONDITION_FIELDS[c.kind]){
    if(key==='size')length(c.size,scale,q+'/size');
-   else if(!inBounds(key,c[key]))fail('CAD_RANGE',`${q}/${key}`,key==='kelvin'?'Fixed temperature must be between 1 and 2000 K':key==='ambient_kelvin'?'Ambient temperature must be between 1 and 2000 K':`The value of ${key} is outside its bounds.`);
+   else if(!inBounds(key,c[key]))fail('CAD_RANGE',`${q}/${key}`,key==='kelvin'?'Fixed temperature must be between 1 and 2000 K':key==='ambient_kelvin'?'Ambient temperature must be between 1 and 2000 K':key==='volts'?'A potential must be between -1000000 and 1000000 V.':`The value of ${key} is outside its bounds.`);
   }
   const seen=owner[conditionCategory(c.kind)];
   c.faces.forEach((f,j)=>{
@@ -842,7 +911,7 @@ export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7,8].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8,9].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }

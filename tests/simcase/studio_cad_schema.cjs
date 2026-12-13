@@ -41,30 +41,39 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
-/** A version 8 document from a version 9 one without sweeps or lofts: only the version. */
-function asV8(doc){
- assert.ok(!doc.commands.some(c=>['sweep','loft'].includes(c.op)),'asV8 takes version 8 commands only');
- return {...structuredClone(doc),version:8};
+/** A version 9 document from a version 10 one without studies or electric conditions: the empty
+ * `studies` list is dropped and the version changes. */
+function asV9(doc){
+ const {studies,...out}=structuredClone(doc);
+ assert.ok(!studies.length&&!out.conditions.some(c=>c.kind==='potential')
+  &&!out.materials.some(m=>S.CAD_MATERIAL_PROPERTIES.some(k=>Object.hasOwn(m,k))),'asV9 takes version 9 content only');
+ return {...out,version:9};
 }
-/** A version 7 document from a version 8 or 9 one without shells, patterns, drafts, sweeps or lofts. */
+/** A version 8 document from a version 9 or 10 one without sweeps or lofts: only the version. */
+function asV8(doc){
+ const out=doc.version===10?asV9(doc):structuredClone(doc);
+ assert.ok(!out.commands.some(c=>['sweep','loft'].includes(c.op)),'asV8 takes version 8 commands only');
+ return {...out,version:8};
+}
+/** A version 7 document from a version 8 to 10 one without shells, patterns, drafts, sweeps or lofts. */
 function asV7(doc){
- const out=doc.version===9?asV8(doc):structuredClone(doc);
+ const out=doc.version>=9?asV8(doc):structuredClone(doc);
  assert.ok(!out.commands.some(c=>['shell','pattern','draft'].includes(c.op)),'asV7 takes version 7 commands only');
  return {...out,version:7};
 }
-/** A version 6 document from a version 7, 8 or 9 one without files: the list is dropped. */
+/** A version 6 document from a version 7 to 10 one without files: the list is dropped. */
 function asV6(doc){
  const {files,...out}=doc.version>=8?asV7(doc):structuredClone(doc);
  assert.ok(!files.length,'asV6 drops an empty list only');
  return {...out,version:6};
 }
-/** A version 5 document from a version 6 to 9 one without physics: the three lists are dropped. */
+/** A version 5 document from a version 6 to 10 one without physics: the three lists are dropped. */
 function asV5(doc){
  const {materials,bodies,interfaces,...out}=doc.version>=7?asV6(doc):structuredClone(doc);
  assert.ok(!materials.length&&!bodies.length&&!interfaces.length,'asV5 drops empty lists only');
  return {...out,version:5};
 }
-/** A version 4 document from a version 5-8 one: the keys that versions 5-8 add are dropped. */
+/** A version 4 document from a version 5-10 one: the keys that versions 5-10 add are dropped. */
 function asV4(doc){
  const out=doc.version>=6?asV5(doc):structuredClone(doc);out.version=4;
  for(const c of out.commands){
@@ -80,8 +89,8 @@ const v5Commands=commands=>commands.map(c=>c.op==='sketch'?{op:c.op,id:c.id,plan
 test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
- assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions']);
- assert.equal(v1.version,9);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
+ assert.equal(v1.version,10);assert.deepEqual(v1.studies,[]);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
  assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
@@ -118,15 +127,18 @@ const v7Of=({format,version,name,unit,next_id,...rest})=>({format,version:7,name
 const v8Of=doc=>({...doc,version:8});
 /** The version 9 form of a version 8 document (version 9 section 9): only the version. */
 const v9Of=doc=>({...doc,version:9});
+/** The version 10 form of a version 9 document (version 10 section 12): the version, and `studies` as []
+ * after `conditions`. */
+const v10Of=doc=>({...doc,version:10,studies:[]});
 
-test('a version 4 file is upgraded to version 5, then 6, 7, 8 and 9, exactly as the contracts say',()=>{
+test('a version 4 file is upgraded to version 5, then 6, 7, 8, 9 and 10, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v4=asV4(v6),again=S.readCadDocument(v4);
   // version 5: arcs and circles [] on each sketch, operation new and flip false on each extrusion;
   // version 6: the three lists [] after commands; version 7: files [] after next_id; versions 8 and
-  // 9: the version only; in the writer's key order; IDs, next_id, workplanes, references and
-  // conditions unchanged
-  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)}))))));
+  // 9: the version only; version 10: studies [] after conditions; in the writer's key order; IDs,
+  // next_id, workplanes, references and conditions unchanged
+  assert.equal(JSON.stringify(again),JSON.stringify(v10Of(v9Of(v8Of(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)})))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v6));
   assert.equal(v4.version,4,'the input is left unchanged');
@@ -135,10 +147,10 @@ test('a version 4 file is upgraded to version 5, then 6, 7, 8 and 9, exactly as 
  assert.deepEqual(S.readCadDocument(planes).workplanes,planes.workplanes);
 });
 
-test('a version 5 file is upgraded to version 6, then 7, 8 and 9, exactly as the contracts say',()=>{
+test('a version 5 file is upgraded to version 6, then 7, 8, 9 and 10, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v5=asV5(v6),again=S.readCadDocument(v5);
-  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7Of(v6Of(v5))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v10Of(v9Of(v8Of(v7Of(v6Of(v5)))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v5)),JSON.stringify(v6));
   assert.equal(v5.version,5,'the input is left unchanged');
@@ -152,12 +164,12 @@ test('a version 5 file is upgraded to version 6, then 7, 8 and 9, exactly as the
   e=>e.code==='CAD_SCHEMA'&&e.path==='/conditions/0/size','version 5 knows fixed temperatures only');
 });
 
-test('a version 6 file is upgraded to version 7, then 8 and 9, exactly as the contracts say',()=>{
+test('a version 6 file is upgraded to version 7, then 8, 9 and 10, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
-  const v9=S.readCadDocument(doc),v6=asV6(v9),again=S.readCadDocument(v6);
-  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7Of(v6)))));
-  assert.equal(JSON.stringify(again),JSON.stringify(v9));
-  assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v9));
+  const v10=S.readCadDocument(doc),v6=asV6(v10),again=S.readCadDocument(v6);
+  assert.equal(JSON.stringify(again),JSON.stringify(v10Of(v9Of(v8Of(v7Of(v6))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v10));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v10));
   assert.ok(!('files' in v6),'the input is left unchanged');
  }
  // a version 6 file is checked against the version 6 grammar first: a key or command that version 7 adds is refused
@@ -167,19 +179,19 @@ test('a version 6 file is upgraded to version 7, then 8 and 9, exactly as the co
   e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op');
 });
 
-test('a version 7 file is upgraded to version 8, then 9, exactly as the contracts say',()=>{
+test('a version 7 file is upgraded to version 8, then 9 and 10, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
-  const v9=S.readCadDocument(doc),v7=asV7(v9),again=S.readCadDocument(v7);
-  // versions 8 and 9: only the version changes, in the writer's key order
-  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8Of(v7))));
-  assert.equal(JSON.stringify(again),JSON.stringify(v9));
-  assert.equal(JSON.stringify(S.upgradeCadDocument(v7)),JSON.stringify(v9));
+  const v10=S.readCadDocument(doc),v7=asV7(v10),again=S.readCadDocument(v7);
+  // versions 8 and 9: only the version changes; version 10 adds studies []; in the writer's key order
+  assert.equal(JSON.stringify(again),JSON.stringify(v10Of(v9Of(v8Of(v7)))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v10));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v7)),JSON.stringify(v10));
   assert.equal(v7.version,7,'the input is left unchanged');
  }
  // files are kept as they are, text included
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',withFile={...asV7(S.readCadDocument(plate(1))),
   files:[{id:'file9',name:'part.step',...stepDigest(text),text}]};
- assert.equal(JSON.stringify(S.readCadDocument(withFile)),JSON.stringify(v9Of(v8Of(withFile))));
+ assert.equal(JSON.stringify(S.readCadDocument(withFile)),JSON.stringify(v10Of(v9Of(v8Of(withFile)))));
  // a version 7 file is checked against the version 7 grammar first: a command that version 8 adds is refused
  const v7=asV7(S.readCadDocument(legacyFixtures().v2));
  for(const command of [{op:'shell',id:'shell9',body:'body1',thickness:1,open:[prefix+'end']},
@@ -188,13 +200,13 @@ test('a version 7 file is upgraded to version 8, then 9, exactly as the contract
   assert.throws(()=>S.readCadDocument({...v7,commands:[...v7.commands,command]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op',command.op);
 });
 
-test('a version 8 file is upgraded to version 9 exactly as the contract says',()=>{
+test('a version 8 file is upgraded to version 9, then 10, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
-  const v9=S.readCadDocument(doc),v8=asV8(v9),again=S.readCadDocument(v8);
-  // version 9: only the version changes, in the writer's key order
-  assert.equal(JSON.stringify(again),JSON.stringify(v9Of(v8)));
-  assert.equal(JSON.stringify(again),JSON.stringify(v9));
-  assert.equal(JSON.stringify(S.upgradeCadDocument(v8)),JSON.stringify(v9));
+  const v10=S.readCadDocument(doc),v8=asV8(v10),again=S.readCadDocument(v8);
+  // version 9: only the version changes; version 10 adds studies []; in the writer's key order
+  assert.equal(JSON.stringify(again),JSON.stringify(v10Of(v9Of(v8))));
+  assert.equal(JSON.stringify(again),JSON.stringify(v10));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v8)),JSON.stringify(v10));
   assert.equal(v8.version,8,'the input is left unchanged');
  }
  // a version 8 file is checked against the version 8 grammar first: a command that version 9 adds is refused
@@ -204,28 +216,46 @@ test('a version 8 file is upgraded to version 9 exactly as the contract says',()
   assert.throws(()=>S.readCadDocument({...v8,commands:[...v8.commands,command]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/commands/2/op',command.op);
 });
 
-test('saving writes version 9 and reopening keeps the document byte for byte',()=>{
+test('a version 9 file is upgraded to version 10 exactly as the contract says',()=>{
+ for(const doc of Object.values(legacyFixtures())){
+  const v10=S.readCadDocument(doc),v9=asV9(v10),again=S.readCadDocument(v9);
+  // version 10: the version, and studies [] after conditions; nothing else changes
+  assert.equal(JSON.stringify(again),JSON.stringify(v10Of(v9)));
+  assert.equal(JSON.stringify(again),JSON.stringify(v10));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v9)),JSON.stringify(v10));
+  assert.equal(v9.version,9,'the input is left unchanged');assert.ok(!('studies' in v9),'the input is left unchanged');
+ }
+ // a version 9 file is checked against the version 9 grammar first: what version 10 adds is refused
+ const v9=asV9(S.readCadDocument(legacyFixtures().v2));
+ assert.throws(()=>S.readCadDocument({...v9,studies:[]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/studies');
+ assert.throws(()=>S.readCadDocument({...v9,conditions:[{id:'bc9',kind:'potential',volts:1,faces:[prefix+'end'],unresolved:[]}]}),
+  e=>e.code==='CAD_SCHEMA'&&e.path==='/conditions/0/kind');
+ assert.throws(()=>S.readCadDocument({...v9,materials:[{id:'mat9',name:'Copper',thermal_conductivity:390,density:8940}]}),
+  e=>e.code==='CAD_SCHEMA'&&e.path==='/materials/0/density');
+});
+
+test('saving writes version 10 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,9);
+  assert.equal(JSON.parse(text).document.version,10);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
-  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 9 file is the identity');
+  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 10 file is the identity');
  }
- // a session holding a version 1-3 document opens as version 9
+ // a session holding a version 1-3 document opens as version 10
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,9);
+ assert.equal(M.readModel3dSession(old).document.version,10);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
- for(const older of [asV4,asV5,asV6,asV7,asV8])
-  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 9 only');
+ for(const older of [asV4,asV5,asV6,asV7,asV8,asV9])
+  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 10 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:10,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 10/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:11,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 11/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,'10',10.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
@@ -331,7 +361,7 @@ function refusals(){
  const physics=(d,{materials=[steel],bodies=[],interfaces=[]}={})=>{d.materials=materials;d.bodies=bodies;d.interfaces=interfaces;};
  const condition=(d,c)=>{d.conditions.push({id:'bc9',faces:[],unresolved:[],...c});};
  add('missing materials',d=>{delete d.materials;},'CAD_SCHEMA','/materials');
- add('unknown material key',d=>physics(d,{materials:[{...steel,density:7800}]}),'CAD_SCHEMA','/materials/0/density');
+ add('unknown material key',d=>physics(d,{materials:[{...steel,colour:'grey'}]}),'CAD_SCHEMA','/materials/0/colour');
  add('material name of spaces',d=>physics(d,{materials:[{...steel,name:' \u3000 '}]}),'CAD_SCHEMA','/materials/0/name');
  add('material name of 81 code points',d=>physics(d,{materials:[{...steel,name:'😀'.repeat(81)}]}),'CAD_SCHEMA','/materials/0/name');
  add('material conductivity as text',d=>physics(d,{materials:[{...steel,thermal_conductivity:'45'}]}),'CAD_SCHEMA','/materials/0/thermal_conductivity');
@@ -574,6 +604,39 @@ function refusals(){
  add4('an extrusion before its sketch',d=>{d.commands.reverse();},'CAD_ID_UNKNOWN','/commands/0/sketch');
  add4('a sketch used by two extrusions',d=>{d.commands.push({op:'extrude',id:'extrude8',sketch:'sketch1',body:'body9',depth:3});},'CAD_SKETCH_REUSED','/commands/2');
  add4('dangling line end',d=>{d.commands[0].lines[0].end='z';},'CAD_ID_UNKNOWN','/commands/0/lines/0/end');
+ // version 10 (sections 3-6): material properties, the electric category and studies
+ const copper={id:'mat8',name:'Copper',thermal_conductivity:390,density:8940,specific_heat:385,electrical_conductivity:5.8e7};
+ const potential=(d,c)=>{d.conditions.push({id:'bc9',kind:'potential',volts:1,faces:[],unresolved:[],...c});};
+ const study=(d,x)=>{d.studies.push({id:'study9',name:'Run',...x});};
+ const time={end_s:60,steps:10};
+ add('density as text',d=>physics(d,{materials:[{...copper,density:'8940'}]}),'CAD_SCHEMA','/materials/0/density');
+ add('density zero',d=>physics(d,{materials:[{...copper,density:0}]}),'CAD_RANGE','/materials/0/density');
+ add('specific heat above bounds',d=>physics(d,{materials:[{...copper,specific_heat:1.5e5}]}),'CAD_RANGE','/materials/0/specific_heat');
+ add('electrical conductivity above bounds',d=>physics(d,{materials:[{...copper,electrical_conductivity:2e9}]}),'CAD_RANGE','/materials/0/electrical_conductivity');
+ add('electrical conductivity zero',d=>physics(d,{materials:[{...copper,electrical_conductivity:0}]}),'CAD_RANGE','/materials/0/electrical_conductivity');
+ add('potential without volts',d=>{d.conditions.push({id:'bc9',kind:'potential',faces:[],unresolved:[]});},'CAD_SCHEMA','/conditions/2/volts');
+ add('potential with amperes',d=>potential(d,{amperes:5}),'CAD_SCHEMA','/conditions/2/amperes');
+ add('a current electrode',d=>{d.conditions.push({id:'bc9',kind:'current',amperes:5,faces:[],unresolved:[]});},'CAD_SCHEMA','/conditions/2/kind');
+ add('potential beyond bounds',d=>potential(d,{volts:-2e6}),'CAD_RANGE','/conditions/2/volts');
+ add('a face in two potentials',d=>{potential(d,{faces:[prefix+'end']});potential(d,{id:'bc10',volts:0,faces:[prefix+'end']});},
+  'CAD_CONDITION_OVERLAP','/conditions/3/faces/0',{face:prefix+'end',condition:'bc9',kind:'potential'});
+ add('missing studies',d=>{delete d.studies;},'CAD_SCHEMA','/studies');
+ add('seventeen studies',d=>{for(let k=0;k<17;k++)d.studies.push({id:'study'+(20+k),name:'Run',kind:'electric'});},'CAD_SCHEMA','/studies');
+ add('unknown study kind',d=>study(d,{kind:'modal'}),'CAD_SCHEMA','/studies/0/kind');
+ add('study with an unknown key',d=>study(d,{kind:'electric',colour:'red'}),'CAD_SCHEMA','/studies/0/colour');
+ add('electric study with a time grid',d=>study(d,{kind:'electric',time}),'CAD_SCHEMA','/studies/0/time');
+ add('transient study without a time grid',d=>study(d,{kind:'transient_heat',initial_kelvin:300}),'CAD_SCHEMA','/studies/0/time');
+ add('Joule study with a time grid alone',d=>study(d,{kind:'joule',time}),'CAD_SCHEMA','/studies/0');
+ add('study name of spaces',d=>study(d,{kind:'electric',name:'  '}),'CAD_SCHEMA','/studies/0/name');
+ add('study id used by a condition',d=>study(d,{kind:'electric',id:'bc2'}),'CAD_ID_DUPLICATE','/studies/0/id');
+ add('time grid with an unknown key',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,dt:1}}),'CAD_SCHEMA','/studies/0/time/dt');
+ add('fractional steps',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,steps:10.5}}),'CAD_SCHEMA','/studies/0/time/steps');
+ add('initial temperature as text',d=>study(d,{kind:'transient_heat',initial_kelvin:'300',time}),'CAD_SCHEMA','/studies/0/initial_kelvin');
+ add('initial temperature below bounds',d=>study(d,{kind:'joule',initial_kelvin:0.5,time}),'CAD_RANGE','/studies/0/initial_kelvin');
+ add('end time zero',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,end_s:0}}),'CAD_RANGE','/studies/0/time/end_s');
+ add('two hundred steps',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,steps:200}}),'CAD_RANGE','/studies/0/time/steps');
+ add('saving beyond the last step',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,save_every:11}}),'CAD_RANGE','/studies/0/time/save_every');
+ add('a condition range before a study range',d=>{potential(d,{volts:2e6});study(d,{kind:'transient_heat',initial_kelvin:0,time});},'CAD_RANGE','/conditions/2/volts');
  return out;
 }
 
@@ -607,9 +670,9 @@ function contractExample(version=8){
 }
 
 test('version 8 shells, patterns and drafts that the contract allows are kept as written',()=>{
- // the version 8 page's own example: every key in the writer's order, read as version 9 with only the
- // version changed, and saved byte for byte
- const example=contractExample(8),text=JSON.stringify(v9Of(example));
+ // the version 8 page's own example: every key in the writer's order, read as version 10 (studies [] is
+ // the only addition), and saved byte for byte
+ const example=contractExample(8),text=JSON.stringify(v10Of(v9Of(example)));
  assert.equal(example.version,8);
  assert.equal(JSON.stringify(S.readCadDocument(example)),text);
  assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(JSON.parse(text)))).document),text);
@@ -647,11 +710,12 @@ test('version 8 shells, patterns and drafts that the contract allows are kept as
 });
 
 test('version 9 sweeps and lofts that the contract allows are kept as written',()=>{
- // the version 9 page's own example: read and saved byte for byte, keys in the writers' order
- const example=contractExample(9),text=JSON.stringify(example);
+ // the version 9 page's own example: read as version 10 (studies [] is the only addition) and saved
+ // byte for byte, keys in the writers' order
+ const example=contractExample(9),text=JSON.stringify(v10Of(example));
  assert.equal(example.version,9);
- assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
- assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(example))).document),text);
+ assert.equal(JSON.stringify(S.readCadDocument(example)),text);
+ assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(JSON.parse(text)))).document),text);
  for(const c of example.commands.filter(c=>c.op==='sweep'||c.op==='loft')){
   assert.deepEqual(Object.keys(c),c.op==='sweep'?['op','id','sketch','body','operation','path']:['op','id','body','operation','sections']);
   if(c.op==='sweep')assert.deepEqual(Object.keys(c.path),[...S.CAD_SWEEP_PATH_KEYS[Object.hasOwn(c.path,'sketch')?'sketch':'helix']]);
@@ -702,6 +766,38 @@ function twoBodies(){
  return doc;
 }
 
+test('version 10 material properties, electric conditions and studies that the contract allows are kept as written',()=>{
+ // the version 10 page's own example: read and saved byte for byte, keys in the writers' order
+ const example=contractExample(10),text=JSON.stringify(example);
+ assert.equal(example.version,10);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
+ assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(example))).document),text);
+ assert.deepEqual(Object.keys(example).slice(-2),['conditions','studies']);
+ assert.deepEqual(Object.keys(example.materials[0]),['id','name','thermal_conductivity',...S.CAD_MATERIAL_PROPERTIES]);
+ assert.deepEqual(example.studies.map(x=>Object.keys(x)),[['id','name','kind'],['id','name','kind','initial_kelvin','time'],
+  ['id','name','kind','initial_kelvin','time']]);
+ // a face in one thermal, one electric and one mesh size condition; a material with some properties
+ // only; a steady Joule study; the bounds of every new field; a default save_every kept as written
+ const doc=S.readCadDocument(legacyFixtures().v2);
+ doc.materials=[{id:'mat9',name:'Board',thermal_conductivity:0.3,specific_heat:1e5},
+  {id:'mat10',name:'Wire',thermal_conductivity:1e5,density:1e5,electrical_conductivity:1e9}];
+ doc.bodies=[{body:'body1',material:'mat10'}];
+ doc.conditions.push({id:'bc11',kind:'potential',volts:-1e6,faces:[prefix+'end'],unresolved:[]},
+  {id:'bc12',kind:'potential',volts:1e6,faces:[side('top')],unresolved:[]},
+  {id:'bc13',kind:'mesh_size',size:1,faces:[prefix+'end'],unresolved:[]});
+ doc.studies=[{id:'study14',name:'Steady',kind:'joule'},{id:'study15',name:'Short',kind:'joule',initial_kelvin:1,time:{end_s:1e-6,steps:1,save_every:1}},
+  {id:'study16',name:'Long',kind:'transient_heat',initial_kelvin:2000,time:{end_s:1e9,steps:199,save_every:199}},
+  {id:'study17',name:'  Resistance  ',kind:'electric'}];
+ doc.next_id=18;
+ const again=JSON.stringify(doc);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(again))),again);
+ // studies take IDs from next_id in the one namespace
+ assert.deepEqual(S.allocateIds(doc,['study']).ids,['study18']);
+ assert.throws(()=>S.readCadDocument({...doc,studies:[...doc.studies,{id:'mat9',name:'x',kind:'electric'}]}),
+  e=>e.code==='CAD_ID_DUPLICATE'&&e.path==='/studies/4/id');
+ assert.equal(S.CAD_STUDY_LIMIT,16);assert.equal(S.CAD_STEP_LIMIT,199);
+});
+
 test('version 6 lists and condition kinds that the contract allows are kept as written',()=>{
  const doc=twoBodies(),text=JSON.stringify(doc);
  // names need not be unique, a material need not be used, a body entry need not name a material, a
@@ -709,8 +805,9 @@ test('version 6 lists and condition kinds that the contract allows are kept as w
  // one thermal and one mesh size condition
  assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
  assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(doc))).document),text);
- assert.deepEqual(S.CAD_CONDITION_FIELDS,{fixed_temperature:['kelvin'],convection:['coefficient','ambient_kelvin'],heat_flux:['flux'],mesh_size:['size']});
- assert.deepEqual(['fixed_temperature','convection','heat_flux','mesh_size'].map(S.conditionCategory),['thermal','thermal','thermal','mesh_size']);
+ assert.deepEqual(S.CAD_CONDITION_FIELDS,{fixed_temperature:['kelvin'],convection:['coefficient','ambient_kelvin'],heat_flux:['flux'],mesh_size:['size'],
+  potential:['volts']});
+ assert.deepEqual(['fixed_temperature','convection','heat_flux','mesh_size','potential'].map(S.conditionCategory),['thermal','thermal','thermal','mesh_size','electric']);
  // a material name is counted in code points: 80 four-byte characters are allowed
  assert.ok(S.readCadDocument({...doc,materials:[...doc.materials,{id:'mat16',name:'😀'.repeat(80),thermal_conductivity:1}],next_id:17}));
  // the identifiers of materials are in the one namespace and raise next_id on an allocation
@@ -826,11 +923,11 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:10});
+ const newer=replay({...S.readCadDocument(plate(1)),version:11});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
- // a version 4 to 8 file and its version 9 upgrade replay identically
- for(const doc of Object.values(legacyFixtures())){const v9=S.readCadDocument(doc);
-  for(const older of [asV4,asV5,asV6,asV7,asV8])assert.deepEqual(replay(older(v9)),replay(v9),older.name);}
+ // a version 4 to 9 file and its version 10 upgrade replay identically
+ for(const doc of Object.values(legacyFixtures())){const v10=S.readCadDocument(doc);
+  for(const older of [asV4,asV5,asV6,asV7,asV8,asV9])assert.deepEqual(replay(older(v10)),replay(v10),older.name);}
  // the page's example builds as written: the copies, the drafted pin and the shell's inner walls are
  // named as section 5 names them
  const example=contractExample();

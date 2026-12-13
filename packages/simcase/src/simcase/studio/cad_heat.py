@@ -21,8 +21,9 @@ HEAT_ADAPTER_VERSION = 3
 ABSENT = object()
 
 #: document versions that carry their own materials, sources and conditions (cad_document_v6.md
-#: section 9; versions 7 to 9 keep them, section 11 of cad_document_v7.md, section 9 of versions 8 and 9)
-OWN_PHYSICS = (6, 7, 8, 9)
+#: section 9; versions 7 to 10 keep them, section 11 of cad_document_v7.md, section 9 of versions 8 and 9,
+#: section 12 of version 10)
+OWN_PHYSICS = (6, 7, 8, 9, 10)
 
 
 def _refused(code, message, **params):
@@ -87,10 +88,11 @@ def upgrade_to_v6(doc):
 
 def upgrade_v6(doc6):
     """A version 6 document as the current version, step by step: from version 7, `version` 7 and
-    `"files": []` inserted after `next_id` (cad_document_v7.md section 11); from version 8 on, only the
-    version (section 9 of cad_document_v8.md and cad_document_v9.md). Nothing else changes."""
+    `"files": []` inserted after `next_id` (cad_document_v7.md section 11); from version 8 on, the
+    version (section 9 of cad_document_v8.md and cad_document_v9.md); from version 10 on, `"studies": []`
+    appended after `conditions` (cad_document_v10.md section 12). Nothing else changes."""
     current = cad_replay.DOCUMENT_VERSION
-    assert 6 <= current <= 9, current
+    assert 6 <= current <= 10, current
     out = doc6
     if current >= 7:
         out = {}
@@ -100,6 +102,8 @@ def upgrade_v6(doc6):
                 out["files"] = []
     if current >= 8:
         out = {**out, "version": current}
+    if current >= 10:
+        out = {**out, "studies": []}
     return out
 
 
@@ -371,7 +375,7 @@ def _surface(surface, solid, key):
 
 
 def _request_refusal(doc, conductivity, heat_source_density):
-    """Section 9: a version 6 to 9 document is the only source of materials and sources
+    """Section 9: a version 6 to 10 document is the only source of materials and sources
     (cad_document_v7.md section 11, cad_document_v8.md section 9); a version 1–5 run takes a positive conductivity and a nonnegative
     source from the request."""
     if isinstance(doc, dict) and doc.get("version") in OWN_PHYSICS:
