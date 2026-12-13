@@ -8,6 +8,7 @@
 - Studio: the worker's sentence for an unresolved boundary condition before meshing or solving, now for thermal and electric conditions alike, has its Korean line. [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
 - Studio: **current and earlier CAD results by what a run reads** (version 10): a result stays current when the model gains studies, electric conditions or material properties the run does not use, or a new next free ID; a study result becomes earlier when its own study changes (shown as changed: study). [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
 - Studio: **material properties and potential conditions** (version 10): each material takes an optional density, specific heat and electrical conductivity (an empty field clears it; one Apply is one Undo step), and the conditions on selected faces offer a potential (ground is 0 V), which a face holds beside its thermal condition and mesh size, with its own Remove. [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
+- Studio: **CAD study results** (version 10): each study run in Results, current or earlier, with its electrodes, conducting bodies, electric power and, for two electrodes, the resistance derived as ΔV / I; a transient run has a slider over its time steps with the bodies and conditions at that time, and graphs of the highest temperature and the heat rates over time. [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
 
 ## 한국어
 
@@ -17,3 +18,4 @@
 - Studio: 메시를 만들거나 풀기 전에 풀리지 않은 경계 조건을 알리는 작업기 문장(이제 열·전기 조건 모두)에 한국어 문장이 있습니다. [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).
 - Studio: **실행이 읽는 것으로 정하는 현재·이전 CAD 결과**(버전 10): 실행이 쓰지 않는 스터디, 전기 조건, 재료 속성이 더해지거나 다음 빈 ID만 바뀌면 결과는 현재로 남고, 스터디 결과는 자기 스터디가 바뀌면 이전 결과가 됩니다(바뀜: 스터디). [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).
 - Studio: **재료 속성과 전위 조건**(버전 10): 재료마다 밀도, 비열, 전기 전도율을 선택으로 받고(칸을 비우면 지움, 적용 한 번이 실행 취소 한 단계), 고른 면의 조건에 전위(접지는 0 V)가 더해집니다. 한 면은 열 조건·메시 크기와 함께 전위를 가질 수 있고, 따로 빼기가 있습니다. [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).
+- Studio: **CAD 스터디 결과**(버전 10): 결과에 실행마다 현재·이전 여부와 전극, 도체 바디, 전력, 전극이 둘이면 ΔV / I로 계산한 저항을 보여 주고, 과도 실행은 시간 단계 슬라이더로 그 시각의 바디와 조건을, 그래프로 최고 온도와 열량의 시간 변화를 보여 줍니다. [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).
