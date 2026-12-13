@@ -500,6 +500,16 @@ mesh size conditions, with its own Remove; covered faces are refused for a struc
 thermal one. A structural condition's value reads as its components (`x 0.25 mm, z −1 mm`), its
 pressure or its force vector.
 
+**Structural studies.** A version 11 model also offers *Structural* and *Thermo-structural* studies.
+A thermo-structural study takes a stress-free temperature (K, 293.15 K for a new one) and the
+temperature that loads it: the steady heat of the thermal conditions, or a transient heat or Joule
+study of the model at its end time. Its line in the list reads, for example, *Hot wall ·
+Thermo-structural · stress-free at 293.15 K, loaded by the steady heat*. A kind change keeps both for
+the session, as it keeps a time grid. When touching bodies are set as separated, a structural study
+says before the run that they pass no force and may move into each other under load; the result
+reports how far. A running structural study shows *Solving the structure* after meshing (and the heat,
+for a thermo-structural one).
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Supports.** A group of bodies without a support on an exposed face is named and told to add a fixed
