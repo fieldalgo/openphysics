@@ -192,3 +192,169 @@ function isV3(r){
    &&(x.names.length===0||bytesOf(f.boundary_faces[x.names[0]])===x.triangle_count*12))
   &&Object.keys(f.boundary_faces).every(k=>named.includes(k));
 }
+
+// ---- the records of version 10 studies (cad_document_v10.md section 10) ------------------------------
+
+/** The record kind of each study kind. */
+export const CAD_STUDY_RESULTS=Object.freeze({transient_heat:'cad-transient-heat-v1',electric:'cad-electric-v1',joule:'cad-joule-v1'});
+export const isCadStudyType=type=>Object.values(CAD_STUDY_RESULTS).includes(type);
+/** The versions of a study record: those of the mesh key, the solver and the analysis adapter. */
+export const CAD_STUDY_VERSIONS=Object.freeze(['cad_kernel','cad_protocol','plc','adapter','meshloom','meshloom_kernel','galerkin','analysis_adapter']);
+const TOP_STUDY=['result','run','document','study','settings','mesh_key','mesh','versions','values','maps'];
+const SURFACE_BASE=['origin_m','unit','faces','regions','counts','positions','indices','triangle_faces'];
+const list=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(finite);
+/** The indices of a grid's saved times: 0, every `every`-th step and the last (section 5). */
+function savedSteps(steps,every){
+ const out=[];
+ for(let k=0;k<=steps;k+=every)out.push(k);
+ if(out.at(-1)!==steps)out.push(steps);
+ return out;
+}
+/** The live bodies whose material conducts (section 4), in the order of their new features. */
+function conductingBodies(d,bodies){
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b]));
+ return bodies.filter(b=>Object.hasOwn(mats.get(entry.get(b)?.material)??{},'electrical_conductivity'));
+}
+/** The checks of a contact entry {<rate>, area_mm2, state} between two of `among` (version 6 section 9). */
+function contacts(v,d,among,check){
+ const live=new Set(among),separated=x=>d.interfaces.some(i=>i.bodies.includes(x[0])&&i.bodies.includes(x[1]));
+ return isObject(v)&&Object.entries(v).every(([tag,x])=>{
+  const pair=/^~([A-Za-z0-9_.-]{1,64})\|([A-Za-z0-9_.-]{1,64})$/.exec(tag)?.slice(1);
+  return pair&&pair[0]!==pair[1]&&pair.every(b=>live.has(b))&&among.indexOf(pair[0])<among.indexOf(pair[1])
+   &&positive(x?.area_mm2)&&x.state===(separated(pair)?'separated':'bonded')&&check(x,x.state==='separated');});
+}
+/**
+ * The heat values of a study run (section 10): transient (`time` given) or steady, the latter exactly a
+ * -v3 record's values. `joule` maps a body to its Joule heat in W (empty for transient heat).
+ */
+function heatValues(v,d,bodies,time,joule,reference){
+ const entry=new Map(d.bodies.map(b=>[b.body,b])),thermal=d.conditions.filter(c=>CAD_THERMAL_KINDS.includes(c.kind));
+ const made=b=>(entry.get(b).heat_source_density??0)*v.bodies[b].volume_mm3*1e-9+(joule[b]??0);
+ const generated=b=>{const x=v.bodies[b].generated_w,want=made(b);return finite(x)&&x>=0&&agrees(x,want,Math.abs(want)+Math.abs(x));};
+ const steps=time?.steps,n=time?steps:null,rates=a=>time?list(a,n):finite(a);
+ if(!exactly(v,time?['times_s','outward_w','conditions_w','interfaces','bodies','balance_w','level_error_k']
+  :['outward_w','conditions_w','interfaces','bodies','balance_w']))return false;
+ const out=v.outward_w;
+ if(!isObject(out)||!Object.entries(out).every(([k,w])=>reference(k)&&rates(w)))return false;
+ if(!thermal.every(c=>c.faces.every(f=>Object.hasOwn(out,f))))return false;
+ const at=(w,k)=>time?w[k]:w,intervals=time?[...Array(n).keys()]:[0];
+ if(!exactly(v.conditions_w,thermal.map(c=>c.id))||!thermal.every(c=>rates(v.conditions_w[c.id])&&intervals.every(k=>{
+  const terms=c.faces.map(f=>at(out[f],k));return agrees(at(v.conditions_w[c.id],k),sum(terms),sum(terms.map(Math.abs)));})))return false;
+ if(!contacts(v.interfaces,d,bodies,(x,apart)=>exactly(x,['w','area_mm2','state'])&&rates(x.w)
+  &&(!apart||(time?x.w.every(w=>w===0):x.w===0))))return false;
+ if(!exactly(v.bodies,bodies)||!bodies.every(b=>{
+  const x=v.bodies[b];
+  if(!positive(x?.volume_mm3)||!generated(b))return false;
+  if(!time)return exactly(x,['generated_w','volume_mm3','minimum_k','maximum_k'])&&finite(x.minimum_k)&&finite(x.maximum_k)&&x.minimum_k<=x.maximum_k;
+  return exactly(x,['generated_w','volume_mm3','stored_j','minimum_k','maximum_k'])&&list(x.stored_j,n+1)&&list(x.minimum_k,n+1)
+   &&list(x.maximum_k,n+1)&&x.minimum_k.every((lo,k)=>lo<=x.maximum_k[k]);}))return false;
+ const made_w=sum(bodies.map(b=>v.bodies[b].generated_w));
+ if(!time){
+  const outs=Object.values(out);
+  return agrees(v.balance_w,sum(outs)-made_w,sum(outs.map(Math.abs))+made_w);
+ }
+ const t=v.times_s;
+ if(!list(t,n+1)||!t.every((x,k)=>agrees(x,k*time.end_s/steps,time.end_s)))return false;
+ if(!list(v.balance_w,n)||!finite(v.level_error_k)||v.level_error_k<0)return false;
+ return intervals.every(k=>{
+  const dt=t[k+1]-t[k],stored=sum(bodies.map(b=>(v.bodies[b].stored_j[k+1]-v.bodies[b].stored_j[k])/dt));
+  const outs=Object.values(out).map(w=>w[k]);
+  return dt>0&&agrees(v.balance_w[k],stored+sum(outs)-made_w,Math.abs(stored)+sum(outs.map(Math.abs))+made_w);
+ });
+}
+/** The electric values of a study run (section 10), on the conducting bodies. */
+function electricValues(v,d,conducting,reference){
+ const electric=d.conditions.filter(c=>conditionCategory(c.kind)==='electric'),mine=new Set(conducting);
+ if(!exactly(v,['outward_a','conditions','interfaces','bodies','balance_a','power_w']))return false;
+ const out=v.outward_a;
+ if(!isObject(out)||!Object.entries(out).every(([k,a])=>reference(k)&&mine.has(k.split('/')[0])&&finite(a)))return false;
+ if(!electric.every(c=>c.faces.every(f=>Object.hasOwn(out,f))))return false;
+ if(!exactly(v.conditions,electric.map(c=>c.id))||!electric.every(c=>{
+  const x=v.conditions[c.id],terms=c.faces.map(f=>-out[f]);
+  return exactly(x,['a','v'])&&finite(x.a)&&x.v===c.volts&&agrees(x.a,sum(terms),sum(terms.map(Math.abs)));}))return false;
+ if(!contacts(v.interfaces,d,conducting,(x,apart)=>exactly(x,['a','area_mm2','state'])&&finite(x.a)&&(!apart||x.a===0)))return false;
+ if(!exactly(v.bodies,conducting)||!conducting.every(b=>{
+  const x=v.bodies[b];
+  return exactly(x,['joule_w','volume_mm3','minimum_v','maximum_v'])&&finite(x.joule_w)&&x.joule_w>=0&&positive(x.volume_mm3)
+   &&finite(x.minimum_v)&&finite(x.maximum_v)&&x.minimum_v<=x.maximum_v;}))return false;
+ const outs=Object.values(out),power=electric.map(c=>v.conditions[c.id].a*c.volts),heat=sum(conducting.map(b=>v.bodies[b].joule_w));
+ return finite(v.balance_a)&&agrees(v.balance_a,sum(outs),sum(outs.map(Math.abs)))&&finite(v.power_w)
+  &&agrees(v.power_w,sum(power),sum(power.map(Math.abs)))&&agrees(v.power_w,heat,Math.abs(v.power_w)+heat);
+}
+/**
+ * A record of a version 10 study (cad_document_v10.md section 10): `cad-transient-heat-v1`,
+ * `cad-electric-v1` or `cad-joule-v1`. The fields the section lists and no other at the top level, in
+ * `settings`, `values` and its parts, and each entry; exactly the versions of the mesh key, `galerkin`
+ * and `analysis_adapter` 1. Its document is a valid version 10 document without unresolved items that
+ * holds the study, of the record's kind; the values name the document's faces, conditions, contact
+ * pairs and bodies, their lists have one entry per interval or per grid time, and the sums and balances
+ * the section defines agree with their terms. With maps kept, the field holds one temperature array per
+ * saved time (or one for a steady solve), the potential and current density, and the surface the same
+ * at its vertices.
+ */
+export function isCadStudyRecord(r){
+ if(!isObject(r)||!isCadStudyType(r.result))return false;
+ if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
+ const d=r.document;
+ if(!isCadDocument(d)||d.version!==10)return false;
+ try{validateCadDocument(d,10);}catch{return false;}
+ const study=d.studies.find(x=>x.id===r.study);
+ if(!study||CAD_STUDY_RESULTS[study.kind]!==r.result||d.conditions.some(c=>c.unresolved.length))return false;
+ const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b])),conducting=conductingBodies(d,bodies);
+ const heat=study.kind!=='electric',electric=study.kind!=='transient_heat',time=study.time??null;
+ if(!bodies.length||(heat&&!bodies.every(b=>material.get(b)?.material!==undefined))||(electric&&!conducting.length))return false;
+ const s=r.settings;
+ if(!exactly(s,Object.hasOwn(s??{},'curve_tolerance_mm')?['h_mm','curve_tolerance_mm']:['h_mm'])||!positive(s.h_mm)
+    ||(Object.hasOwn(s,'curve_tolerance_mm')&&!(positive(s.curve_tolerance_mm)&&s.curve_tolerance_mm<=s.h_mm)))return false;
+ const ver=r.versions;
+ if(!exactly(ver,CAD_STUDY_VERSIONS)||ver.analysis_adapter!==1||!Number.isSafeInteger(ver.plc)||ver.plc<1
+    ||!Object.values(ver).every(x=>typeof x==='string'||Number.isSafeInteger(x)))return false;
+ const m=r.mesh;
+ if(!count(m?.nodes)||!count(m?.tetrahedra)||typeof r.mesh_key!=='string'||!/^[0-9a-f]{64}$/.test(r.mesh_key))return false;
+ const features=new Set(d.commands.map(c=>c.id));
+ const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
+ const v=r.values;
+ let ev=null,hv=null;
+ if(study.kind==='electric')ev=v;
+ else if(study.kind==='transient_heat')hv=v;
+ else{if(!exactly(v,['electric','heat']))return false;ev=v.electric;hv=v.heat;}
+ if(ev&&!electricValues(ev,d,conducting,reference))return false;
+ const joule=ev?Object.fromEntries(conducting.map(b=>[b,ev.bodies[b].joule_w])):{};
+ if(hv&&!heatValues(hv,d,bodies,time,joule,reference))return false;
+ if(r.maps==='not kept')return true;
+ if(r.maps!=='kept')return false;
+ const f=r.field,nodes=bytesOf(f?.nodes_m)/24,saved=time?savedSteps(time.steps,time.save_every??1):null;
+ const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',
+  ...(heat?(time?['temperature_k','saved_s']:['temperature_k']):[]),...(electric?['potential_v','current_density_a_m2','conducting_regions']:[])];
+ if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==m.tetrahedra*16||bytesOf(f.regions)!==m.tetrahedra*4
+    ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
+ const faces=Object.keys(f.boundary_faces);
+ if(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w)))return false;
+ if(!faces.every(reference)||(ev&&!Object.keys(ev.outward_a).every(k=>faces.includes(k))))return false;
+ if(heat){
+  if(time){
+   if(!Array.isArray(f.temperature_k)||f.temperature_k.length!==saved.length||!f.temperature_k.every(x=>bytesOf(x)===nodes*8))return false;
+   if(!list(f.saved_s,saved.length)||!saved.every((k,i)=>f.saved_s[i]===hv.times_s[k]))return false;
+  }else if(bytesOf(f.temperature_k)!==nodes*8)return false;
+ }
+ if(electric&&(bytesOf(f.potential_v)!==nodes*8||bytesOf(f.current_density_a_m2)!==m.tetrahedra*24
+    ||JSON.stringify(f.conducting_regions)!==JSON.stringify(conducting)))return false;
+ const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
+ const surfaceKeys=[...SURFACE_BASE,...(heat?['temperature']:[]),...(electric?['potential']:[]),...(heat?['temperature_min','temperature_max']:[])];
+ if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes
+    ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
+    ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(bodies)
+    ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
+ if(heat){
+  if(time?!(Array.isArray(surf.temperature)&&surf.temperature.length===saved.length&&surf.temperature.every(x=>bytesOf(x)===n*4))
+   :bytesOf(surf.temperature)!==n*4)return false;
+  if(!finite(surf.temperature_min?.value)||!finite(surf.temperature_max?.value)||surf.temperature_min.value>surf.temperature_max.value)return false;
+ }
+ if(electric&&bytesOf(surf.potential)!==n*4)return false;
+ const live=new Set(bodies),named=surf.faces.flatMap(x=>Array.isArray(x?.names)?x.names:[]);
+ return new Set(named).size===named.length&&named.every(name=>faces.includes(name))
+  &&surf.faces.every((x,i)=>x?.id===i&&Array.isArray(x.names)&&x.names.length<=1&&count(x.triangle_count)
+   &&Array.isArray(x.minus)&&x.minus.length===1&&live.has(x.minus[0])&&Array.isArray(x.plus)&&!x.plus.length
+   &&(x.names.length===0||bytesOf(f.boundary_faces[x.names[0]])===x.triangle_count*12))
+  &&faces.every(k=>named.includes(k));
+}
