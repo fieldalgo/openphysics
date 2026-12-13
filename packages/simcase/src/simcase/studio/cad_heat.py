@@ -395,6 +395,12 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
     """The heat route (cad_document_v6.md section 9)."""
     if not isinstance(doc, dict):            # the worker's reader names what is wrong with it
         return cad_replay.replay(doc)
+    # Version 10 (cad_document_v10.md section 9): a run without a study is this route, reading the
+    # thermal and mesh_size conditions only; the record embeds the whole document.
+    saved = doc
+    if doc.get("version") == 10:
+        from . import cad_study
+        doc = cad_study.model_for(doc, dict(kind="transient_heat"))
     refusal = _request_refusal(doc, conductivity, heat_source_density)
     if refusal:
         return refusal
@@ -413,7 +419,11 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         refusal = refusal or overlap_refusal(model)
         if refusal:
             return refusal
-    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model)
+    if saved.get("version") == 10:
+        from . import cad_study
+        prepared, refusal = cad_mesh.prepare(cad_study.for_worker(saved), h_mm, curve_tolerance_mm, model=model)
+    else:
+        prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model)
     if refusal:
         return refusal
     solid = prepared["solid"]
@@ -448,7 +458,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                         **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
                            if "curve_tolerance_mm" in built["settings"] else {}))
         versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
-        record = dict(result="cad-steady-heat-v3", run=run_id, document=model, settings=settings,
+        record = dict(result="cad-steady-heat-v3", run=run_id, document=saved if saved.get("version") == 10 else model,
+                      settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface)
         return dict(ok=True, record=record)
