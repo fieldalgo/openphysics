@@ -2361,6 +2361,293 @@
     "transient",
     "heat"
    ]
+  },
+  {
+   "id": "TH2b",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "The lumped capacity's time order within the study step limit",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "faces": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/end",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "coefficient": 10,
+     "ambient_kelvin": 300
+    },
+    {
+     "op": "converge_time",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 400,
+      "time": {
+       "end_s": 285.7142857142857,
+       "steps": [
+        24,
+        48,
+        96,
+        192
+       ]
+      }
+     },
+     "h_mm": 2,
+     "outputs": [
+      {
+       "quantity": "mean_temperature_k",
+       "formula": "lumped_temperature",
+       "params": {
+        "rho_c": 1000000.0,
+        "V": 1e-06,
+        "A": 0.0007,
+        "h_c": 10.0,
+        "T0": 400.0,
+        "T_inf": 300.0,
+        "k": 10.0,
+        "l": 0.01,
+        "t": 71.42857142857143
+       },
+       "value": 360.65306597126335,
+       "tol": {
+        "abs_formula": "lumped_temperature_bound",
+        "abs": 0.5164761145090959,
+        "params": {
+         "rho_c": 1000000.0,
+         "V": 1e-06,
+         "A": 0.0007,
+         "h_c": 10.0,
+         "T0": 400.0,
+         "T_inf": 300.0,
+         "k": 10.0,
+         "l": 0.01,
+         "t": 71.42857142857143,
+         "dt": 1.4880952380952381,
+         "margin": 2
+        }
+       },
+       "time_s": 71.42857142857143
+      },
+      {
+       "quantity": "mean_temperature_k",
+       "formula": "lumped_temperature",
+       "params": {
+        "rho_c": 1000000.0,
+        "V": 1e-06,
+        "A": 0.0007,
+        "h_c": 10.0,
+        "T0": 400.0,
+        "T_inf": 300.0,
+        "k": 10.0,
+        "l": 0.01,
+        "t": 142.85714285714286
+       },
+       "value": 336.7879441171442,
+       "tol": {
+        "abs_formula": "lumped_temperature_bound",
+        "abs": 0.6272153056833876,
+        "params": {
+         "rho_c": 1000000.0,
+         "V": 1e-06,
+         "A": 0.0007,
+         "h_c": 10.0,
+         "T0": 400.0,
+         "T_inf": 300.0,
+         "k": 10.0,
+         "l": 0.01,
+         "t": 142.85714285714286,
+         "dt": 1.4880952380952381,
+         "margin": 2
+        }
+       },
+       "time_s": 142.85714285714286
+      },
+      {
+       "quantity": "mean_temperature_k",
+       "formula": "lumped_temperature",
+       "params": {
+        "rho_c": 1000000.0,
+        "V": 1e-06,
+        "A": 0.0007,
+        "h_c": 10.0,
+        "T0": 400.0,
+        "T_inf": 300.0,
+        "k": 10.0,
+        "l": 0.01,
+        "t": 285.7142857142857
+       },
+       "value": 313.53352832366124,
+       "tol": {
+        "abs_formula": "lumped_temperature_bound",
+        "abs": 0.46250889578319193,
+        "params": {
+         "rho_c": 1000000.0,
+         "V": 1e-06,
+         "A": 0.0007,
+         "h_c": 10.0,
+         "T0": 400.0,
+         "T_inf": 300.0,
+         "k": 10.0,
+         "l": 0.01,
+         "t": 285.7142857142857,
+         "dt": 1.4880952380952381,
+         "margin": 2
+        }
+       },
+       "time_s": 285.7142857142857
+      }
+     ],
+     "order_min_finest_triple": 0.9,
+     "balance": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "TH2's plate cooling by convection (tau = 142.857 s) to 2 tau with 24, 48, 96 and 192 steps (within version 10's 199) at h = 2 mm: the volume-mean temperature at tau/2, tau and 2 tau, the order from successive differences at least 0.9, at 192 steps within lumped_temperature_bound (the lumped model's exp(Bi lam t / 3) - 1 plus backward Euler's exact factor at that step, margin 2), the balance at every step. Added beside TH2, whose finer levels exceed the limit; the independent reference on a structured mesh gives orders 0.976, 0.982, 0.992 and errors 0.38 of the bounds. Whether it replaces TH2 is the user's decision.",
+   "needs": [
+    "transient",
+    "heat"
+   ]
+  },
+  {
+   "id": "TH4b",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "The cylinder's lumped decay within the study step limit",
+   "start": "cylinder",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "convection",
+     "faces": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/end",
+      "body3/extrude2/sketch1/side/rim"
+     ],
+     "coefficient": 10,
+     "ambient_kelvin": 300
+    },
+    {
+     "op": "transient",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 400,
+      "time": {
+       "end_s": 333.3333333333333,
+       "steps": 192
+      }
+     },
+     "h_mm": 1,
+     "curve_tolerance_mm": 0.01,
+     "outputs": [
+      {
+       "quantity": "mean_temperature_k",
+       "formula": "lumped_temperature",
+       "params": {
+        "rho_c": 1000000.0,
+        "V": 7.853981633974482e-07,
+        "A": 0.00047123889803846896,
+        "h_c": 10.0,
+        "T0": 400.0,
+        "T_inf": 300.0,
+        "k": 10.0,
+        "l": 0.005,
+        "t": 166.66666666666666
+       },
+       "value": 336.7879441171442,
+       "tol": {
+        "abs_formula": "lumped_temperature_bound",
+        "abs": 0.5042818613362553,
+        "params": {
+         "rho_c": 1000000.0,
+         "V": 7.853981633974482e-07,
+         "A": 0.00047123889803846896,
+         "h_c": 10.0,
+         "T0": 400.0,
+         "T_inf": 300.0,
+         "k": 10.0,
+         "l": 0.005,
+         "t": 166.66666666666666,
+         "dt": 1.736111111111111,
+         "margin": 2
+        }
+       },
+       "time_s": 166.66666666666666,
+       "volume_and_area": "mesh"
+      },
+      {
+       "quantity": "mean_temperature_k",
+       "formula": "lumped_temperature",
+       "params": {
+        "rho_c": 1000000.0,
+        "V": 7.853981633974482e-07,
+        "A": 0.00047123889803846896,
+        "h_c": 10.0,
+        "T0": 400.0,
+        "T_inf": 300.0,
+        "k": 10.0,
+        "l": 0.005,
+        "t": 333.3333333333333
+       },
+       "value": 313.53352832366124,
+       "tol": {
+        "abs_formula": "lumped_temperature_bound",
+        "abs": 0.37183308435910817,
+        "params": {
+         "rho_c": 1000000.0,
+         "V": 7.853981633974482e-07,
+         "A": 0.00047123889803846896,
+         "h_c": 10.0,
+         "T0": 400.0,
+         "T_inf": 300.0,
+         "k": 10.0,
+         "l": 0.005,
+         "t": 333.3333333333333,
+         "dt": 1.736111111111111,
+         "margin": 2
+        }
+       },
+       "time_s": 333.3333333333333,
+       "volume_and_area": "mesh"
+      }
+     ],
+     "balance": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "TH4's cylinder (tau = 166.667 s) to 2 tau with 192 steps (within version 10's 199) at h = 1 mm, curve tolerance 0.01 mm: at tau and 2 tau the volume-mean temperature against lumped_temperature with the mesh's own V_h and A_h within lumped_temperature_bound at that step (margin 2), and V_h, A_h within the stage 4 chord bounds of the CAD values, as TH4; the balance at every step. Added beside TH4, whose 400 steps exceed the limit; whether it replaces TH4 is the user's decision.",
+   "needs": [
+    "transient",
+    "heat",
+    "curved"
+   ]
   }
  ]
 }
