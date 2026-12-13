@@ -259,6 +259,10 @@ the `-v3` values; transient: the transient values).
   (no body forces in this version);
 - `load_time_s` (`thermo_structural` only): the time of the heat solve whose temperature loads the
   structure, `t_end` for a transient one, `null` for a steady one;
+- `thermal_force_n` and `thermal_work_j` (`thermo_structural` only): the size of the thermal load, for
+  the checks below. `thermal_force_n` is `Σ_e Σ_a V_e |C ε_th,e · ∇N_a|` over the tetrahedra e and their
+  nodes a (the magnitude of the nodal forces the thermal strain makes); `thermal_work_j` is
+  `Σ_e V_e |C ε_th,e : ε_e|` (the magnitude of the work of the thermal stress on the total strain);
 - `overlaps`: per contact tag of a separated pair (`"~a|b"`, as version 10 names the pair), every
   separated pair that touches, `{"max_overlap_mm"}`: the largest overlap of the pair's coincident nodes
   (the two nodes the node split of version 6 section 8 places at one point) after the solve,
@@ -290,9 +294,13 @@ around the node), and their ranges `von_mises_min`, `von_mises_max`, `principal_
 the load, at `load_time_s`) and its `temperature_min` and `temperature_max`.
 
 **Checks.** The record is refused at the solve with `CAD_STRUCTURE` `reason` `balance` and the ratio in
-`params.error_rel` when `force_balance_n` exceeds 10⁻⁹ of the sum of the magnitudes of the reactions
-and loads in any component, or when `stress_work_j` and `load_work_j` differ by more than 10⁻⁹ of their
-magnitudes. Track C measures these ratios on the finest registered mesh before landing; the threshold
+`params.error_rel` when a component of `force_balance_n` exceeds 10⁻⁹ of the force scale, or when
+`stress_work_j` and `load_work_j` differ by more than 10⁻⁹ of the work scale. The force scale is the sum
+of the magnitudes of the reactions and loads, plus `thermal_force_n`; the work scale is the largest of
+`|stress_work_j|`, `|load_work_j|` and `thermal_work_j`. Without thermal strain the extra terms are 0;
+with it they keep a run whose exact solution is stress-free (a freely heated bar: reactions, loads and
+work all at rounding level) from being refused for rounding alone, as galerkin's own residual check
+scales by `|K||u| + |f|`. Track C measures these ratios on the finest registered mesh before landing; the threshold
 of 10⁻⁹ is provisional until then (the gap grows like the condition number of the stiffness times the
 rounding unit). Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
 `structural`), the record's fields, and that `reactions_n` and `loads_n` name exactly the document's
@@ -372,7 +380,8 @@ The version 10 codes apply. New and changed codes:
   `load_time_s` is `t_end` or `null`; the thermal strain uses the tetrahedron's mean temperature
   (section 9), so the record's stresses equal galerkin's exactly. The 10⁻⁹ threshold stays provisional
   until C's measurement on E's finest registered mesh; C will warn in advance if that mesh is much larger
-  than 105,000 free components.
+  than 105,000 free components. The scales of the checks include the thermal load (C's proposal; the
+  record carries `thermal_force_n` and `thermal_work_j` so that readers can apply the same checks).
 
 ## 15. Implementation notes
 
