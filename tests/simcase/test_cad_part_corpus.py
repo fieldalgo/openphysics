@@ -426,6 +426,18 @@ def test_the_derived_rim_term_applies_to_the_open_neck_cases_only():
             assert expr(m["faces"][face]) == pytest.approx(b["area"], rel=1e-12), face
 
 
+def test_the_cap_boundary_sag_applies_to_the_open_neck_caps_only():
+    """The user's decision of 2026-12-13 (option A2): the area bound of T3, T4 and T5's two caps takes the
+    larger of the body's s and its largest boundary_sag_mm; no other geometry or face carries it, and the
+    caps keep their written chord factors."""
+    carrying = {name for name, m in CORPUS["measures"].items() if "chord_cap_boundary_sag" in m}
+    assert carrying == {"b8_hourglass_steep", "b8_hourglass_neck4", "b8_hourglass_narrow"}
+    for name in carrying:
+        pre, m = CORPUS["geometries"][name]["params"]["prefix"], CORPUS["measures"][name]
+        assert m["chord_cap_boundary_sag"] == [f"{pre}/side/bottom", f"{pre}/side/top"]
+        assert all(face in m["chord_area_per_sag_mm"] for face in m["chord_cap_boundary_sag"])
+
+
 def test_area_unbounded_and_volume_only_meshes_say_why():
     """Stage 5c: a mesh step may leave a curved face's area unchecked only for a free-form face (no derived
     bound), naming a measured face that has no chord factor, and only where the case says so; volume_only
