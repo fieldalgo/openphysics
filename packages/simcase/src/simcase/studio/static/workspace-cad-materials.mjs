@@ -7,6 +7,7 @@
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS} from './workspace-cad-ko.mjs';
 import {cadCreatesBody} from './workspace-cad-schema.mjs';
+import {cadRecordView} from './workspace-cad-heat-record.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -131,34 +132,34 @@ export function conditionValue(c,unit='mm'){
 
 // ---- results ------------------------------------------------------------------------------------------
 
-const withoutNames=doc=>{
- const d=structuredClone(doc);delete d.name;
- for(const m of d.materials??[])delete m.name;
- return d;
-};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const pick=(d,keys)=>Object.fromEntries(keys.map(k=>[k,d?.[k]]));
 const meshOnly=doc=>({bodies:(doc.bodies??[]).map(e=>pick(e,['body','mesh_size'])),
  sizes:(doc.conditions??[]).filter(c=>kindOf(c)==='mesh_size').map(c=>pick(c,['size','faces']))});
-const physicsOnly=doc=>({materials:(doc.materials??[]).map(m=>pick(m,['id','thermal_conductivity'])),
+// the materials as the record view keeps them (the properties the run uses; version 10 section 10)
+const physicsOnly=doc=>({materials:doc.materials??[],
  bodies:(doc.bodies??[]).map(e=>pick(e,['body','material','heat_source_density'])),interfaces:doc.interfaces??[],
  conditions:(doc.conditions??[]).filter(c=>categoryOf(kindOf(c))!=='mesh_size')});
 
 /**
- * Whether a saved run is the current result (section 9): its document equals the current one with
- * the model name and every material name removed, and its settings equal the run settings shown.
- * Otherwise it is an earlier run, and `differs` says what changed: geometry (commands, workplanes,
- * unit), mesh (settings, body and face mesh sizes) and physics (materials, body materials and
- * sources, interfaces, thermal conditions).
+ * Whether a saved run is the current result (section 9; cad_document_v10.md section 10): the record
+ * view of its document (track A's cadRecordView: without names, next_id, other studies, the
+ * conditions of categories the run does not read and the material properties it does not use, an
+ * older version read as the current one) equals that view of the current document, and its settings
+ * equal the run settings shown. Otherwise it is an earlier run, and `differs` says what changed:
+ * geometry (commands, workplanes, unit), mesh (settings, body and face mesh sizes), physics
+ * (materials, body materials and sources, interfaces, conditions) and study (the run's study, gone or
+ * changed).
  */
 export function runStatus(record,doc,settings){
- const a=withoutNames(record.document),b=withoutNames(doc);
+ const study=record.study??null,a=cadRecordView(record.document,study),b=cadRecordView(doc,study);
  const settingsSame=same(normalSettings(record.settings),normalSettings(settings));
  if(same(a,b)&&settingsSame)return {current:true,differs:[]};
  const differs=[];
  if(!same(pick(a,['unit','workplanes','commands']),pick(b,['unit','workplanes','commands'])))differs.push('geometry');
  if(!settingsSame||!same(meshOnly(a),meshOnly(b)))differs.push('mesh');
  if(!same(physicsOnly(a),physicsOnly(b)))differs.push('physics');
+ if(study!==null&&!same(a.studies??[],b.studies??[]))differs.push('study');
  if(!differs.length)differs.push('physics');      // a difference outside the three (e.g. next_id): never shown as current
  return {current:false,differs};
 }
@@ -382,7 +383,7 @@ function coveredSection(reply,{word}){
  return box;
 }
 
-const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리']};
+const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
 function resultsSection(doc,{word,records,settings}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>r.result==='cad-steady-heat-v3');
