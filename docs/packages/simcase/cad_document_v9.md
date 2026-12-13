@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v9.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 8](cad_document_v8.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 8](cad_document_v8.md) · [Version 10](cad_document_v10.md)
 
 **Status: contract, implemented.** This page is the contract for the third part of the fifth stage of
 Studio CAD (5c): sweeps and lofts, and the meshing rules they and the stage 5b open items need. Studio
