@@ -97,7 +97,7 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
   - 고리 셋이 서로 1 % 안
   - J와 (K_I^2 + K_II^2)/E'의 차가 1e-2 안
   - R/64와 R/128 사이 J 오차의 관측 차수가 [0.75, 1.35]
-- **비교:** 중앙 균열 판을 Tada–Paris–Irwin 핸드북 식과 견줍니다(보고만). 같은 메시에서 scikit-fem과 한 맹검 비교도 있으나, 한 번 측정했을 뿐 시험 모음에서는 돌리지 않습니다(아래 참고).
+- **비교:** 중앙 균열 판을 Tada–Paris–Irwin 핸드북 식과 견줍니다(보고만). 같은 메시에서 저장된 scikit-fem 값과 하는 맹검 비교도 시험 모음에서 돌립니다(아래 참고).
 
 `tests/galerkin/test_fracture2d.py`는 전체 실행마다 R/128 판정을 돌립니다(`slow` 표시, 한 스레드에서 약 70초). 매 실행에서 다음을 확인합니다.
 - 보조장이 구성 법칙을 따르는지
@@ -105,7 +105,7 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
 - 거부
 - 두 프로세스가 같은 바이트를 주는지
 
-R/128에서 J, K_I, K_II는 정확해와 0.39 % 안, 혼합 모드의 위상각은 0.002° 안, 가짜 모드는 다른 모드의 1.2e-5 이하, 고리 셋은 서로 2.5e-6 안, J와 (K_I^2 + K_II^2)/E'의 차는 모든 메시에서 6.3e-4 안, J 오차의 관측 차수는 1.06(평면 변형률과 평면 응력)입니다. scikit-fem 비교는 측정 당시(2026-12-08) 등록 기준 1e-10에 대해 1.04e-12까지 일치했습니다. 이 비교는 시험 모음에서 돌리지 않습니다. 비교하는 메시가 CPU에 따라 달라지기 때문입니다. numpy가 AVX-512 커널 없이 돌면 meshine 경로가 다른 메시를 만듭니다. 위 기준은 모두 충족했습니다.
+R/128에서 J, K_I, K_II는 정확해와 0.39 % 안, 혼합 모드의 위상각은 0.002° 안, 가짜 모드는 다른 모드의 1.2e-5 이하, 고리 셋은 서로 2.5e-6 안, J와 (K_I^2 + K_II^2)/E'의 차는 모든 메시에서 6.3e-4 안, J 오차의 관측 차수는 1.06(평면 변형률과 평면 응력)입니다. `tests/galerkin/test_crosscheck_skfem_fracture2d.py`는 J, K_I, K_II를 저장된 scikit-fem 값(독립 P1 풀이와 자체 적분, 시험은 scikit-fem을 불러오지 않음)과 같은 메시에서 비교합니다. 메시는 meshine `candidate_order="canonical"`로 다시 만들고 먼저 SHA-256으로 확인합니다. 기준은 비교 전에 정한 1e-10입니다. 일치는 2.4e-13입니다(2026-12-13, Linux x86_64에서 numpy의 AVX-512, AVX2, 기본 커널 모두 같음. macOS와 Windows는 측정하지 않았고, 메시가 다르게 나오는 플랫폼은 해시 확인에서 실패합니다). 첫 비교(2026-12-08, 1.04e-12)는 meshine의 이전 후보 순서로 만든 메시를 썼는데, 그 메시가 CPU의 SIMD 수준에 따라 달라 시험 모음에서 돌릴 수 없었습니다. 저장값은 관리자 승인 뒤 canonical 메시에서 다시 생성했고 기준은 그대로입니다. 위 기준은 모두 충족했습니다.
 
 열 경로의 판정 기준은 결과 전인 2026-12-08에 정했고, `tests/galerkin/test_fracture2d_thermal.py`가 확인합니다. 충족:
 - 균일 열유속 속 단열 균열, h_tip = a/128: K_II가 닫힌 꼴과 0.33 % 안(기준 3 %), 가짜 K_I은 K_II의 2e-6 미만
