@@ -37,8 +37,9 @@ test('a transient run\'s size against section 10\'s limits, with the save_every 
  assert.equal(S.runSize(warm,null),null,'no mesh yet');
  const fits=S.runSize(warm,1e5);
  assert.deepEqual([fits.solve,fits.record,fits.saved,fits.over],[121e5,13e5,13,null]);
- const many=S.runSize({...cool,time:{end_s:600,steps:199}},2e5);
- assert.equal(many.over,'solve','200 × 2e5 = 4e7 > 2e7');
+ const many=S.runSize({...cool,time:{end_s:600,steps:1000,save_every:10}},1e5);
+ assert.equal(many.over,'solve','1001 × 1e5 = 1.001e8 > 2e7');
+ assert.equal(S.runSize({...cool,time:{end_s:600,steps:1000}},1e3).saveEvery,5,'1001 saved times are over 201: every 5th saves 201');
  const record=S.runSize({...cool,time:{end_s:600,steps:60}},1e5);
  assert.equal(record.over,'record','61 × 1e5 = 6.1e6 > 5e6');
  assert.equal(record.saveEvery,2,'every 2nd step: 31 × 1e5 = 3.1e6 fits');
@@ -52,7 +53,9 @@ test('Studio checks a study\'s fields as the reader words them',()=>{
  p({...warm,name:' '},'/studies/1/name','CAD_SCHEMA');
  p({...warm,initial_kelvin:0.5},'/studies/1/initial_kelvin');
  p({...warm,time:{end_s:0,steps:10}},'/studies/1/time/end_s');
- p({...warm,time:{end_s:1,steps:200}},'/studies/1/time/steps');
+ assert.equal(S.studyProblem({...warm,time:{end_s:1,steps:200,save_every:1}},1),null,'200 steps saving every step is 201 times');
+ p({...warm,time:{end_s:1,steps:10001,save_every:100}},'/studies/1/time/steps');
+ p({...warm,time:{end_s:1,steps:300}},'/studies/1/time/save_every'); // 301 saved times are over 201
  p({...warm,time:{end_s:1,steps:12.5}},'/studies/1/time/steps','CAD_SCHEMA');
  p({...warm,time:{end_s:1,steps:12,save_every:13}},'/studies/1/time/save_every');
  assert.deepEqual(S.writtenTime({end_s:60,steps:60,save_every:1}),{end_s:60,steps:60},'the default is not written');
