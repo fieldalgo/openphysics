@@ -93,7 +93,8 @@
   "runner": "Run the named runner or runners; they pass.",
   "check_replay": "Replay the fixture; it replays without a refusal.",
   "export": "Send the fixture to --step-export; expect the refusal.",
-  "check_solid": "The imported body's volume and box within the given absolute bounds, its face count, the reply's repaired list printed, and, with repaired_min, at least that many of each repaired item."
+  "check_solid": "The imported body's volume and box within the given absolute bounds, its face count, the reply's repaired list printed, and, with repaired_min, at least that many of each repaired item.",
+  "replay_plc": "Stage 5d: the replay for meshing at h_mm is not refused and lists every non-planar face in the PLC's curved list; time_limit lifted runs the worker without Studio's time limit (the sampling, not the time, is checked)."
  },
  "questions": {
   "Q0": {
@@ -24882,6 +24883,94 @@
    ],
    "expect_text": "The stage 4 spherical shell (spheres r 5 and 10 about the origin, the fixture R6 and the stage 4 corpus use; V = 3500 pi/3 mm3) meshed at h = 2, 1 and 0.5 mm with the default tolerance: both whole spheres, each with two poles, sampled on a sphere lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), the poles too; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule. Face areas are not checked (volume_only): the measures give the volume only (no area bound is derived for a doubly curved face on a lattice). Registered on track C's measurement of the shell on version 6's sampling: smallest angle 9.89 degrees. R6 and the stage 4 cases that use the same fixture expect no sampling. Registered before implementation (stage 5d).",
    "needs": [
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "X3a",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "CTC-05 meshes at h 10 within Studio's limits",
+   "start": "nist_ctc_05",
+   "steps": [
+    {
+     "op": "step_list",
+     "expect": {
+      "solids": 2,
+      "items": [
+       6535,
+       6534
+      ],
+      "closed": [
+       false,
+       true
+      ],
+      "reference": "X3"
+     }
+    },
+    {
+     "op": "import_listed",
+     "solid": 1,
+     "body": "body3"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 10,
+     "expect": {
+      "volume_against_reference": "X3"
+     }
+    }
+   ],
+   "expect_text": "X3's part (NIST CTC-05, the closed solid #6534, 208 faces: 62 planes, 100 cylinders, 26 cones, 16 tori, 4 spheres) meshed through the mesh route at h = 10 mm with the default tolerance, within Studio's limits: no refusal, in particular no CAD_WORKER timeout (the replay's limit is 20 s plus 3 s per MiB of file text, 20.94 s for this 326,817-byte file) and no CAD_MESH_LIMIT; the volume against the stored OCCT volume (volume_against_reference X3) and K2's floor (1e-6). Registered on measurements of stage 5d's base: the step meshes (221,328 tetrahedra), but its replay takes 20 to 23 s, at the limit, so whether it is refused depends on the machine. Registered before implementation (stage 5d).",
+   "needs": [
+    "import",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "X3b",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "CTC-05's replay at h 2 samples every face",
+   "start": "nist_ctc_05",
+   "steps": [
+    {
+     "op": "step_list",
+     "expect": {
+      "solids": 2,
+      "items": [
+       6535,
+       6534
+      ],
+      "closed": [
+       false,
+       true
+      ],
+      "reference": "X3"
+     }
+    },
+    {
+     "op": "import_listed",
+     "solid": 1,
+     "body": "body3"
+    },
+    {
+     "op": "replay_plc",
+     "h_mm": 2,
+     "expect": {
+      "time_limit": "lifted"
+     }
+    }
+   ],
+   "expect_text": "X3's part replayed for meshing at h = 2 mm with the default tolerance samples every face: the replay is not refused (no CAD_MESH_UNSUPPORTED surface) and every face whose surface is not a plane has an entry in the PLC's curved list. The step runs the worker without Studio's time limit (time_limit lifted): it checks the sampling, not the time, and meshing at h 2 is not asked (the estimate is far above the 600,000-tetrahedron limit, so CAD_MESH_LIMIT is the route's right answer there). Registered on measurements of stage 5d's base: after 70 to 79 s the replay is refused as CAD_MESH_UNSUPPORTED surface on body3/import2/face/4331, a sphere (43.15 mm2, centroid (136.8, 72.1, 28.6)). Registered before implementation (stage 5d).",
+   "needs": [
+    "import",
     "mesh",
     "curved"
    ]

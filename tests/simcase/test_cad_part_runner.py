@@ -682,10 +682,35 @@ def export_step(run, step):
     refused(run.step_export(run.doc), step["expect"])
 
 
+def replay_plc(run, step):
+    """Stage 5d (X3b): the replay for meshing at h_mm samples every face: it is not refused, and every curved
+    face of the model (each face whose surface is not a plane) has an entry in the PLC's curved list. With
+    time_limit "lifted" the worker runs without Studio's time limit: the step checks the sampling, not its
+    time (a mesh step checks the route within its limits)."""
+    expect = step["expect"]
+    limit = cad_replay.time_limit
+    if expect.get("time_limit") == "lifted":
+        cad_replay.time_limit = lambda doc: 3600.0
+    try:
+        started = time.perf_counter()
+        solid = cad_replay.replay(run.doc, for_mesh=True, h_mm=step["h_mm"],
+                                  curve_tolerance_mm=step.get("curve_tolerance_mm"))
+        seconds = time.perf_counter() - started
+    finally:
+        cad_replay.time_limit = limit
+    assert solid.get("ok"), {k: solid.get(k) for k in ("code", "params", "refused")}
+    curved = {c["tag"] for c in solid["plc"]["curved"]}
+    faces = [f for b in solid["bodies"] for f in b["face_table"] if f["surface"] != "plane"]
+    missing = sorted(f["reference"] for f in faces if f["reference"] not in curved)
+    print(f"{run.case['id']} replay h {step['h_mm']}: {len(curved)} curved entries, {len(faces)} curved faces, "
+          f"{seconds:.1f} s")
+    assert not missing, missing[:10]
+
+
 STEPS = {"step_list": step_list, "import_listed": import_listed, "check_solid": check_solid,
          "check_reference": check_reference, "round_trip": round_trip, "edit": edit, "mesh": check_mesh,
          "heat": heat, "mesh_count": mesh_count, "read_document": read_document, "add_file": add_file,
-         "export": export_step, "upgrade": upgrade, "save_load": save_load}
+         "export": export_step, "upgrade": upgrade, "save_load": save_load, "replay_plc": replay_plc}
 
 
 def other_runner(step):
