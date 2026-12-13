@@ -1787,7 +1787,8 @@
     4,
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[EJ6]",
    "title": "Changing the shape invalidates the result and the rerun follows the new shape",
    "start": "plate",
    "steps": [
@@ -1894,7 +1895,7 @@
      ]
     }
    ],
-   "expect_text": "EJ1's bar, run, then its extrusion made 10 mm deep (cross-section 100 mm2) and run again: the first record is history for the changed document (contract version 10 section 10), the mesh key differs, and the rerun's current is 50 A, twice the first (1e-9 relative), as R halves.",
+   "expect_text": "EJ1's bar, run, then its extrusion made 10 mm deep (cross-section 100 mm2) and run again: the first record is history for the changed document (contract version 10 section 10), the mesh key differs, and the rerun's current is 50 A, twice the first (1e-9 relative), as R halves. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the first run's currents within 5.7e-14 A of 25 A and the rerun's within 5.7e-14 A of 50 A; the rerun is twice the first within 3.4e-15 relative (bound 1e-9); the first record is history for the changed document and the mesh key differs.",
    "needs": [
     "electric",
     "edit"
