@@ -18,6 +18,9 @@ export const RESULT_LIMITS=Object.freeze({solve:2e7,record:5e6});
 /** An English ordinal: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st. */
 export const ordinal=n=>{const t=n%100,u=n%10;return n+(t>=11&&t<=13?'th':u===1?'st':u===2?'nd':u===3?'rd':'th');};
 
+// the fields a new transient heat study starts with
+export const NEW_TRANSIENT=Object.freeze({initial_kelvin:293.15,time:Object.freeze({end_s:60,steps:60})});
+
 /** Whether a study is transient: a transient heat study, or a Joule study with a time grid. */
 export const isTransientStudy=s=>s?.kind==='transient_heat'||(s?.kind==='joule'&&!!s.time);
 
@@ -129,7 +132,8 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSe
  const box=el('section',{id:'cad-studies',className:'cad-studies'},el('h3',{},word('Studies','스터디')));
  const note=el('p',{role:'status',id:'cad-studies-note'});
  const say=t=>cadText(note,t);
- const run=(make,label)=>{let next;try{next=make();}catch(e){say(cadRefusal({code:e.code,params:e.params,path:e.path},doc)??{en:e.message,ko:e.message});return;}apply(next,label);};
+ // A's operations return their input when nothing changes: no history entry then
+ const run=(make,label)=>{let next;try{next=make();}catch(e){say(cadRefusal({code:e.code,params:e.params,path:e.path},doc)??{en:e.message,ko:e.message});return;}if(next!==doc)apply(next,label);};
  const label=(en,ko)=>({en,ko});
  const list=el('ul',{id:'cad-study-list'});
  for(const [i,s] of studies.entries()){
@@ -144,7 +148,9 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSe
  for(const [k,[en,ko]] of Object.entries(STUDY_KINDS))kind.add(new Option(word(en,ko),k));
  const add=el('button',{type:'button',id:'cad-study-add'},word('Add study','스터디 추가'));
  add.disabled=studies.length>=STUDY_LIMIT;
- add.onclick=()=>{const [en,ko]=STUDY_KINDS[kind.value];run(()=>ops.addStudy(doc,{name:word(en,ko),kind:kind.value}),label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
+ // addStudy answers {doc, id}; a transient heat study is made with the panel's default grid (60 s in 60 steps from 293.15 K)
+ add.onclick=()=>{const [en,ko]=STUDY_KINDS[kind.value],k=kind.value;
+  run(()=>ops.addStudy(doc,{name:word(en,ko),kind:k,...(k==='transient_heat'?NEW_TRANSIENT:{})}).doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
  box.append(list,el('p',{},kind,' ',add));
  // the selected study's editor
  const index=studies.findIndex(s=>s.id===state.selected),s=studies[index];
