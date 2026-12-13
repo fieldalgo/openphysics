@@ -656,6 +656,58 @@ try {
       z);
   }
 
+  // ---- ZR: a version 11 structural study run as a job on the stage 6b server ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const face = side => `body3/extrude2/sketch1/${side}`;
+    // a 20 × 10 × 5 mm aluminium bar pulled by 1000 N along x, held by axial supports only (x on the
+    // left face, y on the bottom, z on the start cap), so that the field is linear and P1 exact:
+    // σ = F / A = 1000 N / 50 mm² = 20 MPa, δ = F L / (E A) = 5.714 µm, the left reaction −1000 N
+    const bar = {format: 'openphysics-cad', version: 11, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Aluminium', thermal_conductivity: 167, young_modulus: 7e10, poisson_ratio: 0.33}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'displacement', dx: 0, faces: [face('side/left')], unresolved: []},
+        {id: 'bc92', kind: 'displacement', dy: 0, faces: [face('side/bottom')], unresolved: []},
+        {id: 'bc93', kind: 'displacement', dz: 0, faces: [face('start')], unresolved: []},
+        {id: 'bc94', kind: 'force', fx: 1000, fy: 0, fz: 0, faces: [face('side/right')], unresolved: []}],
+      studies: [{id: 'study95', name: 'Tension', kind: 'structural'}]};
+    await tab.setInputFiles('#session-file', {name: 'tension.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    const seen = new Set();
+    await tab.click('#cad-study-run-button').catch(() => {});
+    for (let i = 0; i < 480; i++) {
+      await tab.waitForTimeout(250);
+      const st = await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? ''); if (st) seen.add(st);
+      if (await tab.evaluate(() => !!document.querySelector('#cad-results .cad-structure-results'))) break;
+    }
+    await tab.waitForTimeout(1500);
+    const run = await tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details')].at(-1);
+      return d ? {summary: d.querySelector('summary').textContent, cells: [...d.querySelectorAll('td')].map(x => x.textContent),
+        checks: d.querySelector('.cad-structure-checks')?.textContent ?? '', map: d.querySelector('select')?.value ?? '',
+        canvas: !!d.querySelector('canvas.cad-structure-map-canvas'), legend: d.querySelector('.cad-structure-legend')?.textContent ?? '',
+        scale: d.querySelector('.cad-structure-scale')?.textContent ?? ''} : null; });
+    await tab.screenshot({path: join(out, 'zr-structural-run.png')});
+    await tab.close();
+    const r = run ?? {cells: []}, row = id => r.cells.slice(r.cells.indexOf(id), r.cells.indexOf(id) + 3);
+    const delta = 1000 * 0.02 / (7e10 * 5e-5) * 1e3;   // mm
+    check('ZR version 11: a structural study run as a job (bar in tension: reaction −1000 N, 20 MPa, 5.714 µm)',
+      opened && [...seen].some(t => /^Solving the structure|^Meshing/.test(t)) && !!run && /Tension · current model/.test(r.summary)
+      && row('bc91')[2] === '(−1000, 0, 0) N · 1000 N' && row('bc94')[2] === '(1000, 0, 0) N · 1000 N'
+      && r.cells.includes(`${Number((delta * 1e3).toPrecision(4))} µm`) && r.cells.includes('20 MPa')
+      && r.map === 'von_mises' && r.canvas && /^Blue 20 MPa — Red 20 MPa$/.test(r.legend),
+      {opened, progress: [...seen], run, expected: {delta_mm: delta}});
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
