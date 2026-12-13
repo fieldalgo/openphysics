@@ -443,7 +443,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   them against closed forms: the work of a bar in tension, a freely heated plate (no stress, a corner
   displacement of `α ΔT` times its distance, the thermal work scale), a plate heated between two
   clamps (`σ = −E α ΔT`) and two separated plates heating into each other (`2 α ΔT` times their width).
-- **Track C (solve, `claude/cad6b-solve`).**
+- **Track C (solve, `claude/cad6b-solve`: the wrapper 889e808b, the structural run 41b10590, the tip 343f86d9).**
   `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None, temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`
   returns `(solution, solver_version)` as section 9 states; it is in
   `simcase.__all__`. Its support check builds, for each connected part of the mesh (tetrahedra joined
