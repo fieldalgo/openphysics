@@ -16926,6 +16926,14 @@
      81
     ]
    }
+  },
+  "c9_shell": {
+   "fixture": "shell",
+   "shape": "spherical_shell",
+   "params": {
+    "outer": 10,
+    "inner": 5
+   }
   }
  },
  "measures": {
@@ -18217,6 +18225,17 @@
     6,
     6,
     81
+   ]
+  },
+  "c9_shell": {
+   "volume_mm3": "3500*pi/3",
+   "bbox_mm": [
+    -10,
+    -10,
+    -10,
+    10,
+    10,
+    10
    ]
   }
  },
@@ -24794,6 +24813,74 @@
    "expect_text": "SW4's helix sweep (2 turns; V = 20 pi^2 mm3) meshed at h = 0.5 mm with curve_tolerance_mm 0.01: no CAD_MESH_UNSUPPORTED surface refusal (track C measured one there in stage 5c), the volume by the existing rule; K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only), as MF4. Registered before implementation (stage 5d).",
    "needs": [
     "sweep",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ9",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A spherical shell meshes on a sphere lattice, poles included",
+   "start": "shell",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_shell"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "c9_shell",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/outer",
+       "body3/revolve2/sketch1/side/inner"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "c9_shell",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/outer",
+       "body3/revolve2/sketch1/side/inner"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "c9_shell",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/outer",
+       "body3/revolve2/sketch1/side/inner"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    }
+   ],
+   "expect_text": "The stage 4 spherical shell (spheres r 5 and 10 about the origin, the fixture R6 and the stage 4 corpus use; V = 3500 pi/3 mm3) meshed at h = 2, 1 and 0.5 mm with the default tolerance: both whole spheres, each with two poles, sampled on a sphere lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), the poles too; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule. Face areas are not checked (volume_only): the measures give the volume only (no area bound is derived for a doubly curved face on a lattice). Registered on track C's measurement of the shell on version 6's sampling: smallest angle 9.89 degrees. R6 and the stage 4 cases that use the same fixture expect no sampling. Registered before implementation (stage 5d).",
+   "needs": [
     "mesh",
     "curved"
    ]

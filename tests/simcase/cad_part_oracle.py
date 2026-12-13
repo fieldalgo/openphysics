@@ -608,12 +608,19 @@ def ball_cup(p):
     return {"volume": ball + cup, "bodies": {p["ball"]: ball, p["cup"]: cup}, "bbox": [-R, 0, -R, R, H, R]}
 
 
+def spherical_shell(p):
+    """Stage 5d: the stage 4 shell between concentric spheres of radii r and R (a half annulus revolved about
+    its axis): V = 4 pi (R^3 - r^3) / 3, the box the outer sphere's."""
+    R, r = p["outer"], p["inner"]
+    return {"volume": 4 * PI * (R ** 3 - r ** 3) / 3, "bbox": [-R, -R, -R, R, R, R]}
+
+
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
                                   draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
                                   loft_ruled, loft_wedge, loft_skin_circles, plate_hole_lines,
-                                  revolve_groove, loft_skin_squares, ball_cup)}
+                                  revolve_groove, loft_skin_squares, ball_cup, spherical_shell)}
 
 
 DEFAULT_CURVE_TOLERANCE_MM = 0.1  # version 9 section 7: the worker samples curved faces to this without one
