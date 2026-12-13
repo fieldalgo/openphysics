@@ -321,7 +321,7 @@ export function deleteWorkplane(doc,id){
 export function rebuildFromBlank(target){
  // the files are not features: they are carried over as written, before the imports that name them
  let doc={format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:target.name,unit:target.unit,next_id:1,
-  files:structuredClone(target.files??[]),workplanes:[],commands:[],materials:[],bodies:[],interfaces:[],conditions:[]};
+  files:structuredClone(target.files??[]),workplanes:[],commands:[],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
  doc=reserveIds(doc,doc.files.map(f=>f.id));
  let n=doc.next_id;
  // the ID as written, or undefined where next_id gives exactly it
@@ -364,6 +364,11 @@ export function rebuildFromBlank(target){
   doc=reserveIds(doc,(target.materials??[]).map(m=>m.id));
   doc=validateCadDocument({...doc,materials:structuredClone(target.materials??[]),bodies:structuredClone(target.bodies??[]),
    interfaces:structuredClone(target.interfaces??[])});
+ }
+ // nor are the studies of version 10
+ if(target.studies?.length){
+  doc=reserveIds(doc,target.studies.map(x=>x.id));
+  doc=validateCadDocument({...doc,studies:structuredClone(target.studies)});
  }
  return doc;
 }

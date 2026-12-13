@@ -568,3 +568,13 @@ def upgrade_v8(doc):
     out = copy.deepcopy(doc)
     out["version"] = 9
     return out
+
+
+def upgrade_v9(doc):
+    """cad_document_v10.md section 12: version 9 -> 10. version 10; an empty studies list appended
+    after conditions; nothing else changes."""
+    import copy
+    out = copy.deepcopy(doc)
+    out["version"] = 10
+    out["studies"] = []
+    return out

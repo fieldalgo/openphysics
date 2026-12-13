@@ -11,7 +11,7 @@ export const CAD_BLANK=Object.freeze({id:'cad-blank',title:'Blank CAD sketch'});
 /** A new empty document; an import with no CAD model open names it after the file (version 7 section 4). */
 export function blankCadDocument(name='CAD model',unit='mm'){
  return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name,unit,next_id:1,files:[],workplanes:[],commands:[],
-  materials:[],bodies:[],interfaces:[],conditions:[]};
+  materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
 }
 
 /** The rectangle template keeps its descriptive point, line and constraint names in a fresh document. */
