@@ -540,7 +540,7 @@ export const CONDITION_KINDS = Object.freeze({
 });
 // version 10 (cad_document_v10.md section 6): the kinds of the electric category, apart from the
 // version 6 kinds so that a version 6 model offers none of them
-export const ELECTRIC_KINDS = Object.freeze({potential: ['potential', '전위'], current: ['current', '전류']});
+export const ELECTRIC_KINDS = Object.freeze({potential: ['potential', '전위']});
 const kindWords = kind => CONDITION_KINDS[kind] ?? ELECTRIC_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
 // The physical fields of version 6 section 3, by the last key of a path: words and range.
 const FIELDS = {
@@ -557,11 +557,10 @@ const FIELDS = {
   specific_heat: ['specific heat', '비열', '(0, 100,000] J/(kg·K)', '0 초과 100,000 이하 J/(kg·K)'],
   electrical_conductivity: ['electrical conductivity', '전기 전도율', '(0, 10⁹] S/m', '0 초과 10⁹ 이하 S/m'],
   volts: ['potential', '전위', '−10⁶ to 10⁶ V', '−10⁶~10⁶ V'],
-  amperes: ['current', '전류', '−10⁶ to 10⁶ A', '−10⁶~10⁶ A'],
   initial_kelvin: ['initial temperature', '초기 온도', '1–2,000 K', '1~2,000 K'],
   end_s: ['end time', '끝 시각', '10⁻⁶ to 10⁹ s', '10⁻⁶~10⁹ s'],
-  steps: ['number of time steps', '시간 단계 수', 'a whole number from 1 to 199', '1~199의 정수'],
-  save_every: ['saving interval', '저장 간격', 'a whole number from 1 to the number of steps', '1부터 시간 단계 수까지의 정수'],
+  steps: ['number of time steps', '시간 단계 수', 'a whole number from 1 to 10,000', '1~10,000의 정수'],
+  save_every: ['saving interval', '저장 간격', 'a whole number from 1 to the number of steps, saving at most 201 times', '1부터 시간 단계 수까지의 정수이며 저장 시각은 201개까지'],
 };
 // version 10 (cad_document_v10.md section 4): the words of a material property
 const PROPERTIES = {density: ['density', '밀도'], specific_heat: ['specific heat', '비열'], electrical_conductivity: ['electrical conductivity', '전기 전도율']};
@@ -1031,7 +1030,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_CONDITION_CONFLICT': {
       const faces = p.faces ?? [];
       // version 10: two electric conditions whose faces meet, whatever their values
-      const electric = faces.length && faces.every(f => (doc?.conditions ?? []).some(c => (c.kind === 'potential' || c.kind === 'current') && c.faces.includes(f)));
+      const electric = faces.length && faces.every(f => (doc?.conditions ?? []).some(c => ELECTRIC_KINDS[c.kind] && c.faces.includes(f)));
       if (electric)
         return pair(`Faces ${list(faces)} belong to two electric conditions that meet at an edge or a point; each electrode must stand apart so that it reports its own current. Put the faces in one condition, or leave a gap between them.`,
           `면 ${list(faces)}은(는) 모서리나 점에서 만나는 두 전기 조건에 속합니다. 전극마다 자기 전류를 알 수 있도록 떨어져 있어야 합니다. 두 면을 한 조건에 넣거나 사이를 띄우세요.`, false);
@@ -1068,9 +1067,6 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
-      // version 10: a ninth current condition
-      if (/^\/conditions\/\d+$/.test(path ?? '') && Number.isInteger(p.limit))
-        return pair(`A model holds at most ${p.limit} current conditions${where[0]}.`, `한 모델의 전류 조건은 ${p.limit}개까지입니다${where[1]}.`);
       const rc = /^\/commands\/(\d+)\/(?:path\/)?(\w+)$/.exec(path ?? ''), v8f = rc && V8_RANGES[`${doc?.commands?.[Number(rc[1])]?.op}/${rc[2]}`];
       if (v8f) return pair(`The ${v8f[0]} is outside its range${where[0]}: ${v8f[2]}.`, `${v8f[1]} 값이 허용 범위를 벗어났습니다${where[1]}: ${v8f[3]}.`);
       const field = FIELDS[String(path ?? '').split('/').at(-1)];

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // A CAD study run as a job (cad_document_v10.md section 10): Studio starts it, follows its phase and,
 // in a transient heat phase, its completed intervals, and may cancel it. The routes are the contract's
-// (POST /api/model3d/cad/runs, GET …/runs/<run>, POST …/runs/<run>/cancel); a cancelled or timed-out run
+// (POST /api/model3d/cad/runs {doc, study, h_mm, curve_tolerance_mm}, GET …/runs/<run>, POST …/runs/<run>/cancel);
+// a cancelled or timed-out run
 // saves nothing and is shown as a notice.
 import {cadRefusal} from './workspace-cad-ko.mjs';
 
@@ -55,7 +56,8 @@ export function startCadRun({post,get,doc,study=null,settings,onUpdate=()=>{},ev
  const done=(async()=>{
   emit(last);
   let start;
-  try{start=await post(CAD_RUNS,{document:doc,...(study?{study:study.id}:{}),...settings});}
+  // the request's envelope is the other CAD routes' ({doc, …}; coordination decision)
+  try{start=await post(CAD_RUNS,{doc,...(study?{study:study.id}:{}),...settings});}
   catch(e){return emit({status:'refused',refusal:null,words:{en:e.message,ko:e.message}});}
   if(!start?.run)return refusal(start??{});
   id=start.run;
