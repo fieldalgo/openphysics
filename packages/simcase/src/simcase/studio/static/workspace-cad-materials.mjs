@@ -5,7 +5,7 @@
 // pure: what Studio shows and offers is read from the document and the worker's protocol 5 reply
 // (contacts, exposed_area_mm2). The document edits are track A's operations, passed in by the panel.
 import {cadLabel} from './workspace-cad-history.mjs';
-import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {cadCreatesBody} from './workspace-cad-schema.mjs';
 import {cadRecordView} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
@@ -95,26 +95,36 @@ export const KINDS=Object.freeze({
  mesh_size:{fields:['size'],category:'mesh_size'},
  // version 10 (cad_document_v10.md section 6): the electric category
  potential:{fields:['volts'],category:'electric'},
+ // version 11 (cad_document_v11.md section 6): the structural category, supports then loads; a
+ // displacement takes one to three of its components (optional: an empty one is free)
+ fixed:{fields:[],category:'structural'},
+ displacement:{fields:[],optional:['dx','dy','dz'],category:'structural'},
+ symmetry:{fields:[],category:'structural'},
+ pressure:{fields:['pa'],category:'structural'},
+ force:{fields:['fx','fy','fz'],category:'structural'},
 });
-// a kind's words, of either table
-const kindWords=kind=>CONDITION_KINDS[kind]??ELECTRIC_KINDS[kind]??[kind,kind];
+// a kind's words, of any table
+const kindWords=kind=>CONDITION_KINDS[kind]??ELECTRIC_KINDS[kind]??STRUCTURAL_KINDS[kind]??[kind,kind];
 export const categoryOf=kind=>KINDS[kind]?.category??null;
 /** A condition's kind; a version 4 condition without one is a fixed temperature. */
 export const kindOf=c=>c.kind??'fixed_temperature';
 
-/** The conditions holding a face, by category: {thermal, mesh_size} and, in version 10, electric (each a condition or null). */
+/** The conditions holding a face, by category: {thermal, mesh_size}, in version 10 electric and in
+ * version 11 structural (each a condition or null). */
 export function faceConditions(doc,ref){
  const held=(doc.conditions??[]).filter(c=>c.faces.includes(ref)),of=cat=>held.find(c=>categoryOf(kindOf(c))===cat)??null;
  const out={thermal:of('thermal'),mesh_size:of('mesh_size')};
  if(doc.version>=10)out.electric=of('electric');
+ if(doc.version>=11)out.structural=of('structural');
  return out;
 }
 
 /**
  * What applying a kind to a selection meets (section 6): the faces whose condition in the same
  * category has another kind, with that condition ({face, condition, kind}); Studio then offers
- * Replace. And, for a thermal kind, the selected faces that are covered, which Studio refuses in its
- * own words; the faces whose cover is unknown are listed apart (the worker decides those).
+ * Replace. And, for a thermal or a structural kind (cad_document_v11.md section 6), the selected
+ * faces that are covered, which Studio refuses in its own words; the faces whose cover is unknown are
+ * listed apart (the worker decides those).
  */
 export function applyPlan(doc,reply,faces,kind){
  const category=categoryOf(kind),others=[];
@@ -122,10 +132,11 @@ export function applyPlan(doc,reply,faces,kind){
   const c=faceConditions(doc,face)[category];
   if(c&&kindOf(c)!==kind)others.push({face,condition:c.id,kind:kindOf(c)});
  }
- const thermal=category==='thermal';
- return {others,covered:thermal?coveredFaces(reply,faces):[],unknown:thermal?coveredFaces(reply,faces,'unknown'):[]};
+ const exposed=category==='thermal'||category==='structural';
+ return {others,covered:exposed?coveredFaces(reply,faces):[],unknown:exposed?coveredFaces(reply,faces,'unknown'):[]};
 }
 
+const signed=x=>String(x).replace('-','−');
 /** A condition's value in words of its kind: "400 K", "10 W/(m²·K), 300 K", "−50 W/m²", "0.5 mm". */
 export function conditionValue(c,unit='mm'){
  switch(kindOf(c)){
@@ -134,6 +145,10 @@ export function conditionValue(c,unit='mm'){
   case 'heat_flux':return `${String(c.flux).replace('-','−')} W/m²`;
   case 'mesh_size':return `${c.size} ${unit}`;
   case 'potential':return `${String(c.volts).replace('-','−')} V`;
+  // version 11: the components a displacement prescribes (the others are free), a pressure, a force
+  case 'displacement':return ['dx','dy','dz'].filter(k=>Object.hasOwn(c,k)).map(k=>`${k[1]} ${signed(c[k])} ${unit}`).join(', ');
+  case 'pressure':return `${signed(c.pa)} Pa`;
+  case 'force':return `(${[c.fx,c.fy,c.fz].map(signed).join(', ')}) N`;
   default:return '';
  }
 }
@@ -208,7 +223,7 @@ export const PHYSICS_LABELS=Object.freeze({
  deleteMaterial:id=>cadLabel(`Delete material ${id}`,`재료 ${id} 삭제`),
  bodies:(n,what)=>cadLabel(`Set ${what.en} of ${n} ${n===1?'body':'bodies'}`,`바디 ${n}개의 ${what.ko} 설정`),
  condition:(kind,n,replace)=>{const [en,ko]=kindWords(kind);return cadLabel(`${replace?'Replace with':'Apply'} ${en} on ${n} ${n===1?'face':'faces'}`,`면 ${n}개에 ${ko} ${replace?'바꿔 적용':'적용'}`);},
- removeFaces:(category,n)=>{const [en,ko]={thermal:['thermal','열'],electric:['electric','전기'],mesh_size:['mesh size','메시 크기']}[category];return cadLabel(`Remove ${n} ${n===1?'face':'faces'} from ${en} conditions`,`면 ${n}개를 ${ko} 조건에서 빼기`);},
+ removeFaces:(category,n)=>{const [en,ko]={thermal:['thermal','열'],electric:['electric','전기'],structural:['structural','구조'],mesh_size:['mesh size','메시 크기']}[category];return cadLabel(`Remove ${n} ${n===1?'face':'faces'} from ${en} conditions`,`면 ${n}개를 ${ko} 조건에서 빼기`);},
  // version 10: one Apply on a material's properties is one entry
  properties:id=>cadLabel(`Change properties of ${id}`,`${id} 속성 변경`),
  interface:([a,b],state)=>cadLabel(`${state==='separated'?'Separate':'Bond'} ${a} and ${b}`,`${a}·${b} ${state==='separated'?'분리':'접합'}`),
@@ -246,6 +261,8 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
 }
 
 const PROPERTY_FIELDS=[['density','Density','밀도','kg/m³'],['specific_heat','Specific heat','비열','J/(kg·K)'],['electrical_conductivity','Electrical conductivity','전기 전도율','S/m']];
+// version 11 (cad_document_v11.md section 4): the elastic properties, after those of version 10
+const ELASTIC_FIELDS=[['young_modulus',"Young's modulus",'영률','Pa'],['poisson_ratio',"Poisson's ratio",'푸아송 비',''],['thermal_expansion','Thermal expansion coefficient','열팽창 계수','1/K']];
 function materialsSection(doc,{word,run,ops}){
  const box=el('section',{id:'cad-materials'},el('h3',{},word('Materials','재료')));
  const list=el('ul',{'aria-label':word('Materials','재료')});
@@ -255,7 +272,8 @@ function materialsSection(doc,{word,run,ops}){
   const save=el('button',{type:'button'},word('Apply','적용'));
   // version 10 (cad_document_v10.md section 4): density, specific heat and electrical conductivity,
   // optional; an empty field clears the property
-  const props=doc.version>=10?PROPERTY_FIELDS.map(([key,en,ko,unit])=>{const i=numberInput(m[key],word(`${en} of ${m.id} (${unit})`,`${m.id} ${ko} (${unit})`));i.dataset.property=key;return [key,i,unit];}):[];
+  const shown=[...doc.version>=10?PROPERTY_FIELDS:[],...doc.version>=11?ELASTIC_FIELDS:[]];
+  const props=shown.map(([key,en,ko,unit])=>{const u=unit?` (${unit})`:'';const i=numberInput(m[key],word(`${en} of ${m.id}${u}`,`${m.id} ${ko}${u}`));i.dataset.property=key;return [key,i,unit];});
   save.onclick=()=>{
    const changed=props.filter(([key,i])=>(i.value===''?undefined:i.valueAsNumber)!==m[key]);
    if(changed.length){
@@ -269,7 +287,7 @@ function materialsSection(doc,{word,run,ops}){
    else if(name.value!==m.name)run(()=>ops.renameMaterial(doc,m.id,name.value),PHYSICS_LABELS.renameMaterial(m.id));
    else if(k.valueAsNumber!==m.thermal_conductivity)run(()=>ops.setMaterialConductivity(doc,m.id,k.valueAsNumber),PHYSICS_LABELS.conductivity(m.id));
   };
-  const propNodes=props.flatMap(([,i,unit])=>[' ',i,' '+unit]);
+  const propNodes=props.flatMap(([,i,unit])=>unit?[' ',i,' '+unit]:[' ',i]);
   const del=el('button',{type:'button','aria-label':word(`Delete material ${m.id}`,`재료 ${m.id} 삭제`)},word('Delete','삭제'));
   del.onclick=()=>run(()=>ops.deleteMaterial(doc,m.id),PHYSICS_LABELS.deleteMaterial(m.id));
   const used=materialUsers(doc,m.id);
@@ -343,7 +361,12 @@ function interfacesSection(doc,reply,{word,run,ops}){
  return box;
 }
 
-const FIELD_WORDS=unit=>({volts:['Potential (V)','전위 (V)'],kelvin:['Temperature (K)','온도 (K)'],coefficient:['Heat transfer coefficient (W/(m²·K))','열전달 계수 (W/(m²·K))'],
+const FIELD_WORDS=unit=>({
+ // version 11: a displacement component left empty is free
+ dx:[`x displacement (${unit}), empty: free`,`x 변위 (${unit}), 비우면 자유`],dy:[`y displacement (${unit}), empty: free`,`y 변위 (${unit}), 비우면 자유`],
+ dz:[`z displacement (${unit}), empty: free`,`z 변위 (${unit}), 비우면 자유`],pa:['Pressure into the solid (Pa)','입체로 누르는 압력 (Pa)'],
+ fx:['Total force x (N)','전체 힘 x (N)'],fy:['Total force y (N)','전체 힘 y (N)'],fz:['Total force z (N)','전체 힘 z (N)'],
+ volts:['Potential (V)','전위 (V)'],kelvin:['Temperature (K)','온도 (K)'],coefficient:['Heat transfer coefficient (W/(m²·K))','열전달 계수 (W/(m²·K))'],
  ambient_kelvin:['Ambient temperature (K)','주변 온도 (K)'],flux:['Heat flux into the solid (W/m²)','입체로 들어가는 열유속 (W/m²)'],size:[`Mesh size (${unit})`,`메시 크기 (${unit})`]});
 
 /**
@@ -358,9 +381,25 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
  for(const [k,[en,ko]] of Object.entries(CONDITION_KINDS))kind.add(new Option(word(en,ko),k));
  // version 10: the electric kinds (a potential; ground is 0 V), offered for version 10 models only
  if(doc.version>=10)for(const [k,[en,ko]] of Object.entries(ELECTRIC_KINDS))kind.add(new Option(word(en==='potential'?'potential (ground is 0 V)':en,ko==='전위'?'전위(접지는 0 V)':ko),k));
+ // version 11: the structural kinds (supports, then loads)
+ if(doc.version>=11)for(const [k,[en,ko]] of Object.entries(STRUCTURAL_KINDS))kind.add(new Option(word(en,ko),k));
  const fields=el('span',{id:'cad-condition-fields'}),words=FIELD_WORDS(doc.unit);
  const inputs={};
- const drawFields=()=>{fields.replaceChildren();for(const f of KINDS[kind.value].fields){inputs[f]=numberInput('',word(...words[f]));inputs[f].required=true;inputs[f].dataset.field=f;fields.append(inputs[f],' ');}};
+ // a displacement whose three components are all 0 is a fixed support: Studio offers that kind
+ const zero=el('span',{id:'cad-condition-fixed-hint',hidden:true});
+ const useFixed=el('button',{type:'button'},word('Use fixed support','고정 지지로 바꾸기'));
+ useFixed.onclick=()=>{kind.value='fixed';drawFields();};
+ zero.append(word('All three components are 0: a fixed support says the same.','세 성분이 모두 0이면 고정 지지와 같습니다.'),' ',useFixed,' ');
+ const allZero=()=>kind.value==='displacement'&&['dx','dy','dz'].every(f=>inputs[f]?.value!==''&&inputs[f]?.valueAsNumber===0);
+ const drawFields=()=>{
+  fields.replaceChildren();for(const k of Object.keys(inputs))delete inputs[k];
+  const kd=KINDS[kind.value];
+  for(const f of kd.fields){inputs[f]=numberInput('',word(...words[f]));inputs[f].required=true;inputs[f].dataset.field=f;fields.append(inputs[f],' ');}
+  for(const f of kd.optional??[]){inputs[f]=numberInput('',word(...words[f]));inputs[f].dataset.field=f;inputs[f].oninput=()=>{zero.hidden=!allZero();};fields.append(inputs[f],' ');}
+  if(!kd.fields.length&&!(kd.optional??[]).length&&kd.category==='structural')
+   fields.append(el('span',{},kind.value==='fixed'?word('every displacement component 0','모든 변위 성분 0'):word('no displacement normal to the face','면에 수직인 변위 0')),' ');
+  zero.hidden=!allZero();fields.append(zero);
+ };
  kind.onchange=drawFields;drawFields();
  const replace=el('input',{type:'checkbox','aria-label':word('Replace conditions of another kind','다른 종류의 조건 바꾸기')});
  form.append(kind,' ',fields,el('label',{},replace,word(' Replace',' 바꾸기')),' ',el('button',{},word('Apply to selected faces','고른 면에 적용')));
@@ -373,6 +412,8 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
   // overlaps (another kind in the category, part of a condition, two conditions) are refused by the
   // category-aware operation itself (CAD_CONDITION_OVERLAP {face, condition, kind})
   const values=Object.fromEntries(KINDS[k].fields.map(f=>[f,inputs[f].valueAsNumber]));
+  // a displacement writes only the components given; none is refused by the reader in its words
+  for(const f of KINDS[k].optional??[])if(inputs[f].value!=='')values[f]=inputs[f].valueAsNumber;
   const use=replace.checked;
   // Replace names the conditions the faces left: the operation's notice gives their IDs, the plan
   // the faces and kinds
@@ -384,6 +425,7 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
  const removers=el('p',{});
  const categories=[['thermal','Remove selected faces from thermal conditions','고른 면을 열 조건에서 빼기'],['mesh_size','Remove selected faces from mesh sizes','고른 면을 메시 크기에서 빼기']];
  if(doc.version>=10)categories.splice(1,0,['electric','Remove selected faces from electric conditions','고른 면을 전기 조건에서 빼기']);
+ if(doc.version>=11)categories.splice(categories.length-1,0,['structural','Remove selected faces from structural conditions','고른 면을 구조 조건에서 빼기']);
  for(const [category,en,ko] of categories){
   const b=el('button',{type:'button',dataset:{category}},word(en,ko));
   b.onclick=()=>{const chosen=faces();if(!chosen.length)return empty();
