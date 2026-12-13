@@ -12,8 +12,11 @@ keeps its rows' phases by the same rule, and its faces are held to the same angl
 ball cup's contact, is at 24.8 to 25.9 degrees at every size and tolerance measured.
 
 Other curved faces only record their angle. Across the corpus, faces sampled by projection (a shell's
-sides, a fillet, a torus groove, a helix) and the tilted planes of a drafted box on the planar lattice
-go down to 9.9 degrees and mesh, so refusing them would refuse models that mesh today.
+sides, a fillet, a torus groove, a helix) go down to 9.9 degrees and mesh, so refusing them would
+refuse models that mesh today. Planes and cylinders on their lattices are at 20.6 degrees and above
+across the corpus at h 2 and 1 (the tilted planes of a drafted box, 9.95 degrees at h 2 before stage
+5d2 graded a line's samples beside a much shorter edge, are at 24.3 or more); they are not refused
+either.
 
 The first tests need no worker. The last needs OPENPHYSICS_CAD_WORKER; without it, it is skipped,
 not passed.
