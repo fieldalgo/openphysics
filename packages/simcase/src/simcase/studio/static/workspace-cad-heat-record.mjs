@@ -4,34 +4,49 @@ import {isCadDocument} from './workspace-cad-document.mjs';
 import {readCadDocument,validateCadDocument,conditionCategory,CAD_DOCUMENT_VERSION,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
 import {liveBodies} from './workspace-cad-physics.mjs';
 
-/** The condition categories and material properties each run reads (cad_document_v10.md section 10);
- * a run without a study is the steady heat of version 6. */
-const READS={steady_heat:{categories:['thermal','mesh_size'],unused:['density','specific_heat','electrical_conductivity']},
- transient_heat:{categories:['thermal','mesh_size'],unused:['electrical_conductivity']},
- electric:{categories:['electric','mesh_size'],unused:['density','specific_heat']},
- joule:{categories:['thermal','electric','mesh_size'],unused:[]},
- transient_joule:{categories:['thermal','electric','mesh_size'],unused:[]}};
+/** The condition categories and material properties each run reads (cad_document_v10.md section 10,
+ * cad_document_v11.md section 10); a run without a study is the steady heat of version 6. Required
+ * properties stay; `unused` lists the optional ones a run does not read. */
+const ELASTIC=['young_modulus','poisson_ratio','thermal_expansion'];
+const READS={steady_heat:{categories:['thermal','mesh_size'],unused:['density','specific_heat','electrical_conductivity',...ELASTIC]},
+ transient_heat:{categories:['thermal','mesh_size'],unused:['electrical_conductivity',...ELASTIC]},
+ electric:{categories:['electric','mesh_size'],unused:['density','specific_heat',...ELASTIC]},
+ joule:{categories:['thermal','electric','mesh_size'],unused:ELASTIC},
+ transient_joule:{categories:['thermal','electric','mesh_size'],unused:ELASTIC},
+ structural:{categories:['structural','mesh_size'],unused:['density','specific_heat','electrical_conductivity','thermal_expansion']}};
+const readsKind=run=>!run?null:run.kind==='joule'&&Object.hasOwn(run,'time')?'transient_joule':run.kind;
+/** What a run of `run` reads, and the studies it reads: a thermo_structural study reads the structural
+ * conditions, the elastic properties and what its heat solve reads (the study `heat` names, or the
+ * steady heat of version 6). */
+function runReads(d,run){
+ if(run?.kind!=='thermo_structural')return {reads:READS[readsKind(run)]??null,studies:run?[run.id]:[]};
+ const heat=Object.hasOwn(run,'heat')?(d.studies??[]).find(x=>x.id===run.heat)??null:null;
+ const base=READS[Object.hasOwn(run,'heat')?readsKind(heat):'steady_heat'];
+ if(!base)return {reads:null,studies:[run.id]};
+ return {reads:{categories:[...base.categories,'structural'],unused:base.unused.filter(k=>!ELASTIC.includes(k))},
+  studies:heat?[run.id,heat.id]:[run.id]};
+}
 /**
  * The part of a document that a run of `study` (an ID, or null for the steady heat route) reads, for
- * deciding whether a saved run is current (cad_document_v10.md section 10): the document without the
- * model `name`, every material and study `name`, `next_id`, every other study, the conditions of
- * categories the run does not read, and the material properties it does not use. A record is current
- * when this view of its document equals this view of the current document (and its settings equal the
- * run settings shown). A document of an older version is read as the current version first (an
- * upgrade adds nothing a run reads), so a run saved before an upgrade compares as it was. The input is
- * left unchanged.
+ * deciding whether a saved run is current (cad_document_v10.md section 10, cad_document_v11.md
+ * section 10): the document without the model `name`, every material and study `name`, `next_id`,
+ * every study the run does not read, the conditions of categories the run does not read, and the
+ * optional material properties it does not use. A record is current when this view of its document
+ * equals this view of the current document (and its settings equal the run settings shown). A document
+ * of an older version is read as the current version first (an upgrade adds nothing a run reads), so a
+ * run saved before an upgrade compares as it was. The input is left unchanged.
  */
 export function cadRecordView(doc,study=null){
  let d;
  try{d=doc?.version<CAD_DOCUMENT_VERSION?readCadDocument(doc):structuredClone(doc);}catch{d=structuredClone(doc);}
  delete d.name;delete d.next_id;
  const run=study===null?null:(d.studies??[]).find(x=>x.id===study)??null;
- const kind=study===null?'steady_heat':!run?null:run.kind==='joule'&&Object.hasOwn(run,'time')?'transient_joule':run.kind;
- const reads=READS[kind]??{categories:['thermal','electric','mesh_size'],unused:[]};
+ const found=study===null?{reads:READS.steady_heat,studies:[]}:runReads(d,run);
+ const reads=found.reads??{categories:['thermal','electric','structural','mesh_size'],unused:[]};
  for(const m of d.materials??[]){delete m.name;for(const k of reads.unused)delete m[k];}
  if(Array.isArray(d.conditions))d.conditions=d.conditions.filter(c=>reads.categories.includes(conditionCategory(c.kind)));
  if(Array.isArray(d.studies)){
-  d.studies=d.studies.filter(x=>x.id===study).map(({name,...x})=>x);
+  d.studies=d.studies.filter(x=>x.id===study||found.studies.includes(x.id)).map(({name,...x})=>x);
   if(study===null)delete d.studies;
  }
  return d;
@@ -126,7 +141,7 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
 /**
  * A cad-steady-heat-v3 record (section 9): the fields the section lists and no other at the top
  * level, in `settings`, in `values` and in each entry of `values`, with exactly the versions of the
- * mesh key, `galerkin` and `heat_adapter` 3. Its document, of version 6 to 10 and checked by that
+ * mesh key, `galerkin` and `heat_adapter` 3. Its document, of version 6 to 11 and checked by that
  * version's rules (cad_document_v7.md section 11), is valid, has no unresolved item
  * and gives every body a material; the values name the document's faces, thermal conditions, contact
  * pairs and bodies, and the sums the section defines agree with their terms.
@@ -134,7 +149,7 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
 function isV3(r){
  if(!exactly(r,r.maps==='not kept'?TOP_V3:[...TOP_V3,'field','surface']))return false;
  const d=r.document;
- if(!isCadDocument(d)||![6,7,8,9,10].includes(d.version))return false;
+ if(!isCadDocument(d)||![6,7,8,9,10,11].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b]));
  if(!bodies.length||d.conditions.some(c=>c.unresolved.length)||!bodies.every(b=>material.get(b)?.material!==undefined))return false;
@@ -317,7 +332,7 @@ function electricValues(v,d,conducting,reference){
  * A record of a version 10 study (cad_document_v10.md section 10): `cad-transient-heat-v1`,
  * `cad-electric-v1` or `cad-joule-v1`. The fields the section lists and no other at the top level, in
  * `settings`, `values` and its parts, and each entry; exactly the versions of the mesh key, `galerkin`
- * and `analysis_adapter` 1. Its document is a valid version 10 document without unresolved items that
+ * and `analysis_adapter` 1. Its document is a valid version 10 or 11 document without unresolved items that
  * holds the study, of the record's kind; the values name the document's faces, conditions, contact
  * pairs and bodies, their lists have one entry per interval or per grid time, and the sums and balances
  * the section defines agree with their terms. With maps kept, the field holds one temperature array per
@@ -328,8 +343,8 @@ export function isCadStudyRecord(r){
  if(!isObject(r)||!isCadStudyType(r.result))return false;
  if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||d.version!==10)return false;
- try{validateCadDocument(d,10);}catch{return false;}
+ if(!isCadDocument(d)||![10,11].includes(d.version))return false;
+ try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||CAD_STUDY_RESULTS[study.kind]!==r.result||d.conditions.some(c=>c.unresolved.length))return false;
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b])),conducting=conductingBodies(d,bodies);
