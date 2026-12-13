@@ -1655,6 +1655,10 @@ impl Features {
                 "SolidCore mass properties unavailable",
             )?;
             let mut entry = json!({"id":id,"measure":measure,"face_table":table});
+            // a helix's box in closed form where the kernel's bounds the wall's net (version 9)
+            if let Some([lo, hi]) = faces::screw_box(&solid.body) {
+                entry["measure"]["bbox"] = json!({"min": lo, "max": hi});
+            }
             if let Some(import) = self.imports.get(*id) {
                 entry["import"] = import.clone();
             }

@@ -134,3 +134,28 @@ test("a loft's order check takes each section's centre as the centroid of its re
  const r=run(loft(2.1));
  assert.deepEqual([r.ok,r.code,r.path,r.params],[false,'CAD_LOFT','/commands/3',{reason:'order'}],'h 2.1');
 });
+
+test("a helix's wall is measured exactly, and a 20-turn helix samples for meshing",opts,()=>{
+ // A circle of radius 0.5 at radius 3 on ZX swept 2 and 20 turns of pitch 2 about +z. Under a screw
+ // motion each profile point's area element is the same at every angle, so the wall's area is
+ // 2 pi n rho times the integral over the profile angle phi of sqrt((R + rho cos phi)^2 +
+ // (p / 2 pi)^2 sin^2 phi): 118.770213451363338 for n = 2 (30-digit quadrature, mpmath), ten times
+ // that for n = 20. The kernel's own integral is 1.2e-7 off and took 7.5 s at 20 turns, and its
+ // box of the 20-turn helix is 8e-6 mm wide.
+ const helix=turns=>doc([circle('sketch1','ZX','p',0,3,0.5),
+  {op:'sweep',id:'sweep2',sketch:'sketch1',body:'body3',operation:'new',path:{axis:{plane:'XY',axis:'normal',flip:false},pitch:2,turns,hand:'right'}}]);
+ for(const [turns,area] of [[2,118.770213451363338],[20,1187.70213451363338]]){
+  const r=run(helix(turns));assert.equal(r.ok,true,r.refused);
+  const wall=r.bodies[0].face_table.find(f=>f.reference==='body3/sweep2/sketch1/side/pc');
+  near(wall.area_mm2,area,`${turns} turns: the wall`,1e-12*area);
+  near(wall.centroid_mm[2],turns,`${turns} turns: the wall's centroid halfway up`,1e-9);
+  // the box in closed form: radius 3.5 about the axis in whole turns, -0.5 to 2n + 0.5 along it
+  const box=r.bodies[0].measure.bbox;
+  [-3.5,-3.5,-0.5].forEach((x,i)=>near(box.min[i],x,`${turns} turns: box min ${i}`,1e-12));
+  [3.5,3.5,2*turns+0.5].forEach((x,i)=>near(box.max[i],x,`${turns} turns: box max ${i}`,1e-12));
+ }
+ const job=spawnSync(WORKER,['--plc','--h-mm=1'],{input:JSON.stringify(helix(20)),encoding:'utf8',timeout:120000,maxBuffer:1<<28});
+ assert.equal(job.status,0,job.stderr);
+ const plc=JSON.parse(job.stdout);assert.equal(plc.ok,true,plc.refused);
+ assert.ok(plc.plc.facets.length>1000,'the 20-turn wall sampled');
+});
