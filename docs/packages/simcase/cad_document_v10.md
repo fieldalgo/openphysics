@@ -513,6 +513,16 @@ Added by the tracks as they land, in the order A, B, C, D.
   potentials and material properties unchanged. `cadRecordView(doc, study)` in
   `workspace-cad-heat-record.mjs` gives the part of a document a run reads (section 10); a record is
   current when the views of its document and of the current one are equal.
+- **Record readers (track A).** `isCadStudyRecord` in `workspace-cad-heat-record.mjs` reads the three
+  records of section 10 (`isCadStudyType` names their kinds). Besides the fields, it checks that the
+  study is in the record's document and of the record's kind; that every interval list has `steps`
+  entries and every grid list `steps + 1`, `times_s` on the uniform grid; that conditions sum their
+  faces, each interval balances (`balance_w` equals the stored heat's rate of change plus the outward
+  rates minus the generated heat), `power_w` equals both `Σ a·v` and the Joule heat, and a body's
+  `generated_w` is its source times its volume plus its Joule heat, all to 10⁻⁹ of their terms; and,
+  with maps kept, that `saved_s` is the grid's saved times and the field and surface hold one
+  temperature array per saved time. The tests read three records made by track C's solve
+  (`tests/simcase/cad_study_records.json`).
 - **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 10; `cad_heat.upgrade_v6` takes a
   version 6 document to it (`"studies": []` from version 10 on), and a `-v3` record embeds a document of
   version 6 to 10.
