@@ -510,6 +510,19 @@ says before the run that they pass no force and may move into each other under l
 reports how far. A running structural study shows *Solving the structure* after meshing (and the heat,
 for a thermo-structural one).
 
+**Structural results.** *Results* lists a structural run under *Study runs* with the others. It
+shows the reaction of each support (the force the support exerts on the solid, as a vector and its
+size), the applied force of each load, the force balance relative to the sizes of those forces and the
+gap between the work of the loads and the work of the stresses (the solve refuses either above 10⁻⁹),
+and per body the largest displacement, the largest von Mises stress, the principal stress range and,
+for a structural study, the strain energy. A thermo-structural run first says which temperature loads
+it (the steady heat, or its heat study's end time). When separated bodies touch, the run says whether
+they overlap under the load and by how much, since this version passes no force between them. The map
+starts on the von Mises stress, drawn on the deformed shape; the largest and smallest principal
+stresses share one colour range, and the displacement and, for a thermo-structural run, the load
+temperature are maps too. The deformation scale is automatic (the largest displacement drawn as 5 % of
+the model's diagonal), can be typed (1 is true scale) and is not saved with the model.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Supports.** A group of bodies without a support on an exposed face is named and told to add a fixed
