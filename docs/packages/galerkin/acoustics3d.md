@@ -179,6 +179,40 @@ pair); (k_h − k)/k falls from −1.0e-3 to −6.4e-5 (P1, 343 Hz). At P2 m = 2
 changes e by about 1e-3 of itself (343 Hz: −6.238e-4 against −6.245e-4; 686 Hz: −6.924e-4 against
 −6.929e-4), so at P2 m = 2 the degree-5 rule is not the limit.
 
+## Arithmetic without a PML: independent assembly
+
+Since PML criterion (d) stopped comparing digests (see Limits), the code without a PML is held by
+values, not bytes. Before the new check, 37 small changes of that code were tried against the
+acoustics tests: 1e-6 relative factors on each term, sign flips, dropped or lumped boundary terms,
+shifted quadrature weights of the shared P2 kernels, and wrong handling of inputs. The scikit-fem
+cross-check (1e-10) caught every factor and sign change. Twelve changes passed every fast
+acoustics test, because no test used their inputs: a complex wall velocity, a prescribed pressure
+(its value, its lift into the right-hand side, the P2 edge nodes), density and speed of sound per
+region, several tags with the same kind of condition, and, in the mode solve, pressure-released
+faces and the unit modal mass.
+
+`tests/galerkin/test_acoustics3d_independent_assembly.py` was registered before it was run. It
+assembles the same discrete problem itself, with NumPy only: P1 element and face matrices from
+their closed forms, P2 element and six-node face matrices by exact integration of barycentric
+monomials, each edge node identified by its coordinates. The case is a 1.0 × 0.5 × 0.4 m box
+(`box_mesh` 6 × 3 × 2) with two regions (ρ 1.2 and 2.5 kg/m³, c 343 and 600 m/s) at 200 Hz, complex
+velocities on two faces, complex impedances on two faces and a complex prescribed pressure on a
+third; the mode solve takes four modes, rigid and with two released faces; P1 and P2.
+
+| Check | Threshold | Result (three NumPy SIMD levels, one thread) |
+|---|---|---|
+| reference self-checks: volume, constants, the energy of x (P1) and x² (P2), face areas, the textbook P2 mass table | 1e-13 (table 1e-14) | met |
+| driven: normwise backward error ‖Ap − b‖∞ / (‖A‖∞‖p‖∞ + ‖b‖∞) on the free rows of the independent system | ≤ 1e-12 | met: at most 1.2e-16 |
+| driven: pressure on the prescribed nodes | equal to the value | met |
+| modes: residual ‖Kφ − ω²Mφ‖∞ / ((‖K‖∞ + ω²_max‖M‖∞)‖φ‖∞), ω² against the Rayleigh quotient (relative to ω²_max), \|φᵀMφ − 1\| | ≤ 1e-10 each | met: at most 4.3e-15 |
+| modes: shapes on released nodes | exactly 0 | met |
+| the 37 changes, against this file alone | each caught | met: 37 of 37. The smallest margin is a 1e-6 change of one P2 vertex mass entry (driven backward error 4.0e-10) |
+
+The thresholds are ratios of norms, so they do not follow the last bits of a CPU's kernels: a
+backward-stable LU leaves a backward error near n ε, and ARPACK at machine-precision tolerance an
+eigen-residual of the same order. The file also runs in CI with OpenBLAS forced to the Haswell and
+Sandybridge kernels (met there by hand too: at most 1.2e-16 and 4.3e-15).
+
 ## Limits
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
@@ -188,7 +222,8 @@ changes e by about 1e-3 of itself (343 Hz: −6.238e-4 against −6.245e-4; 686 
   Those bytes follow the CPU's numpy and BLAS kernels (on a CI runner even the matrices differed), so since
   2026-12-10 the test suite no longer compares them. It checks instead, on any platform, that neither the
   driven solve nor the mode solve calls the PML functions without a PML, and that `pml=None` equals no
-  argument bit for bit.
+  argument bit for bit. The arithmetic of the code without a PML is checked against an independent
+  assembly instead (above).
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
 - No flow, viscous or thermal losses; no time domain; no structural coupling.
