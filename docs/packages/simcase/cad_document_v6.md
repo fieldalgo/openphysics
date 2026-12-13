@@ -350,7 +350,9 @@ components of the split mesh.
   at most `10⁻⁶ × A` (`area`; this checks the mesher);
 - the volume of each body's tetrahedra differs from the body's exact volume by at most
   `10⁻⁶ × V + Σ A_f × d_f`, summed over the body's tags in `curved` with exact area `A_f` and
-  `deviation_mm` `d_f` (`volume`; this checks the model);
+  `deviation_mm` `d_f` (`volume`; this checks the model); `A_f` is the area of every face the tag
+  covers (stage 5d, the user's decision of 2026-12-13: an earlier build took only the first face
+  carrying the tag, a third to a half of a sweep's side that joins two tubes and a torus);
 - no tetrahedron is a sliver: for each body, `min_ratio`, the smallest `V / h_loc³` over its
   tetrahedra, with `V` the tetrahedron's volume and `h_loc` the size field `size(x)` above at its
   centroid (both in millimetres, so the ratio has no unit), is at least `10⁻¹²` (`sliver`). Below it

@@ -367,7 +367,12 @@ derivation.
   row beside the rim or the threshold for flat quads did not restore the margin without losing it
   elsewhere, so a check for near-cocircular samples is an open item for a later stage), and every
   deviation of T3 to T5 stays within 0.1 mm with every smallest angle above 22 degrees; the 19
-  profiles are not measured again.
+  profiles are not measured again. Stage 5d (case MQ4, a target of 1e-4) left T4 open: the mesher
+  inserts no interior point in these cones (every candidate encroaches a locked surface facet, 3,564
+  rejected on T4's neck at h 2 and 0.01 mm), so their slivers are those of the surface samples. A
+  larger seam jitter (0.45 to 0.7 of the gap) lifted T4 to 1.3e-4 to 1.7e-4 but dropped other cones
+  to 3.9e-6 to 3.4e-5, so it was not adopted; inserting interior points away from locked facets is
+  an open item that awaits a decision.
 - **Small circles and contact areas.** **(decided, C: `claude/cad5c-mesh @ 300c5d9fa`,
   `a37468040`)** A circle edge has at least four samples per turn, and a cylinder's lattice rows at
   least four points per turn (version 8: three), so a hole much narrower than the size no longer gets
@@ -397,20 +402,39 @@ derivation.
   of 0.1121 mm at the default tolerance and 0.0121 mm at 0.01, √(5R·tol) 0.0109 mm at 0.01, and
   √(4R·tol) 0.0723 and 0.0091 mm, within both. That closes the open item above: at 0.01 mm the
   contact face's smallest angle goes from 5.0 to 24.8 degrees and the mesh's smallest V/h³ from
-  3.45e-9 to 2.29e-4 at h 2 (2.76e-8 to 1.89e-3 at h 1). Other sphere faces keep projection: a
-  patch bounded by edges of other faces (an eighth of a sphere at a rounded corner) and a face that
-  reaches both poles (the shell's spheres; case MQ9 is registered for them). The 210 corpus PLC
-  hashes do not change, since no corpus fixture has a revolved sphere face. The 15-degree refusal of
+  3.45e-9 to 2.29e-4 at h 2 (2.76e-8 to 1.89e-3 at h 1). **(decided, C, stage 5d: `28d412783`)** A
+  whole sphere (one loop with both poles on it, every other point of it on one half-plane through the
+  axis, and an area within 5 % of 4πR²) is split along the circle of latitude through its seam's
+  sample nearest the equator: that circle is one row, made once and shared by both sides, and each
+  side is a cap about its own pole, filled as above. The shell's spheres (case MQ9) go from smallest
+  angles of 10.4 and 11.4 to 25.0 and 25.1 degrees and from V/h³ 9.66e-4 to 1.01e-2 at h 2 (volume
+  −0.81 %, within the corpus bound); at h 1 and 0.5 their smallest angle is at least 22.1 degrees.
+  A patch bounded by edges of other faces (an eighth of a sphere at a rounded corner) keeps
+  projection, as does a whole sphere whose seam is not one meridian edge. Of the 210 corpus PLC
+  hashes, only the shell's at h 2 and 1 change. The 15-degree refusal of
   the next bullet covers sphere faces on the lattice as it does cones: the same row-phase rule keeps
   their angles, and the ball cup's contact face measures 24.8 to 25.9 degrees at h 2, 1 and 0.5 with
   the default tolerance, h 2 at 0.05 and h 2, 1 and 0.5 at 0.01, so no model meshing today is newly
   refused.
-- **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc, an imported torus) keep
-  the version 6 sampling, with the default curve tolerance below. Measured with it on a cylinder of
+- **Tori.** **(decided, C, stage 5d: `0ae7709cd`)** A face of a ring torus (R > r) is sampled on a
+  lattice: rows on circles about the axis, √3/2 of the step apart along the meridian, the step
+  min(h, √(8·min(r, R − r)·tol)) from the torus's least radius of curvature, each row with
+  cone_count of its radius points per turn and the cone's phase rule. The triangulation is the
+  constrained Delaunay one in the conformal plane (t, u), u = ∫ds/ρ, where the metric is
+  ρ²(dt² + du²), so shapes in that plane are shapes on the torus; stage 5c's attempts in the
+  arc-length plane stretched the rows by their radii. Rims take a row's count of their radius; seams
+  and closed tube circles take the rows' spacing. Measured with the default tolerance, projection to
+  lattice: a groove (R 5, r 2) 15.64 to 26.05 degrees at h 2, 11.47 to 27.39 at h 1 and 10.98 to
+  26.86 at h 0.5; a swept band (R 10, r 2) 17.37 to 27.3 at h 2; a fillet's torus 12.8 to 26.8 at
+  h 2; at 0.01 mm and h 2 the groove has 3,064 triangles instead of 6,144 and V/h³ 1.82e-4 instead
+  of 6.93e-5. Eight of the 210 corpus PLC hashes change, and case MF3 expects the lattice. Horn and
+  spindle tori (R ≤ r) keep projection; imported tori and tori cut by other faces were not measured
+  on the lattice. Before stage 5d, faces on tori (a sweep along an arc, a revolved arc, an imported
+  torus) kept the version 6 sampling, with the default curve tolerance below. Measured with it on a cylinder of
   radius 5 with a groove or a bead of radius 2 at h 2, 1 and 0.5: smallest V/h³ 3.77e-4 to 8.54e-3,
   torus-face deviation 0.011 to 0.042 mm. Without that default, the groove at h 2 was refused
-  (`CAD_MESH_QUALITY`, a sliver of 7.5e-17). A lattice on tori is an open item for a later stage: two
-  attempts in stage 5c left slivers at the rims (smallest angles 0.1 to 1.7 degrees) and refined points
+  (`CAD_MESH_QUALITY`, a sliver of 7.5e-17). Two
+  attempts at a torus lattice in stage 5c left slivers at the rims (smallest angles 0.1 to 1.7 degrees) and refined points
   outside the trim, and with a tolerance of 0.01 mm the version 6 sampling gives a torus face 6,144 to
   8,960 triangles. On the NIST CTC-05 part the kernel's torus parameters also differ from the imported
   surface by about 1e-3 mm, so an analytic projection of imported tori is not safe.
@@ -428,7 +452,15 @@ derivation.
   entry in the boundary description names its sampling, `"sampling"`: `"lattice"` or `"projection"`,
   and its surface kind, `"surface"`: `plane`, `cylinder`, `cone`, `sphere`, `torus` or `other`, where
   `other` is every free-form face, swept, lofted or imported (the kernel's B-spline kind is not told
-  apart).
+  apart). **(decided, C, stage 5d: `31de678cb`)** Each sample inside a free-form face (not on its
+  edges) moves along the face by 1 % of the face's shortest side, in a direction fixed by its index,
+  so two mirror-image faces no longer give four samples on one plane and one circle across their
+  shared edge: since `c8ac286e4` a loft of squares at h 0.5 was refused as a sliver, and it now meshes
+  with V/h³ 1.38e-4 (4.78e-5 at 0.01 mm); 2 % raised a helix's deviation to 0.955 of the tolerance.
+  Every one of the 492 corpus cells keeps its deviation within the tolerance. Open item: at h 2 and
+  0.01 mm that loft's smallest V/h³ is 7.47e-7, below the corpus floor, from tetrahedra that are well
+  shaped for their size (V/L³ 1.6e-3, L about 0.16 mm where the waist curves) but small against h;
+  whether the corpus floor should divide by a local size awaits a decision.
 - **Sides and angles of curved-face samples.** **(decided, C)** The worker's refinement after the lattice
   splits every curved-face side longer than the size and every side farther from the surface than the
   curve tolerance, so every side is at most h long and, with a tolerance, every deviation is at most the
@@ -442,6 +474,15 @@ derivation.
   fillets, a helix at h 1) on models that mesh today, so refusing them would be a regression. The
   smallest angle of 9.95 degrees on the drafted planar faces of a draft at h 2 is an open item.
   Since stage 5d the refusal also covers sphere faces sampled on the lattice (Spheres, above).
+  **(decided, C, stage 5d: `5a894c8a1`)** A straight edge beside a much shorter one (shorter than half
+  the spacing) is sampled at a spacing that starts at that edge's length and grows by half the
+  distance along it, so the draft's planar faces go from 9.95 to 24.34 degrees at h 2 (the open item
+  above is closed); planar lattice faces in the corpus measure at least 22.86 degrees. With the
+  shell's spheres and the tori on lattices, the smallest projected angle in the corpus is 12.0
+  degrees. Planes and tori are not refused below 15 degrees (coordinator's decision, stage 5d): a
+  tilted planar face may itself have a corner sharper than 15 degrees (a narrow trapezoid, a
+  chamfer's tip), which no mesh of it can exceed, while the rims and seams of cone and sphere
+  lattices meet at right angles.
 - **The chord and deviation rule.** **(decided; the user approved on 2026-12-11)** Track E's derivation
   (`claude/cad5c-acceptance @ 4727295`) bounds a cone face's `deviation_mm` by h²/(8ρ_min), or by the
   curve tolerance where it is smaller, and its area deficit by an interior term A·d/ρ_min plus a term
