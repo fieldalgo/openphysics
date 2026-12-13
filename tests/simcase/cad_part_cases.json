@@ -24545,7 +24545,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ3]",
    "title": "A swept torus band meshes on a torus lattice",
    "start": "c9_sweep_arc",
    "steps": [
@@ -24596,7 +24597,7 @@
      }
     }
    ],
-   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 2, 1 and 0.5 mm with the default tolerance: the band sampled on a torus lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the band's area by its chord factor 10 pi^2 (A / r, its rims meridian circles, geodesics of the torus) and the caps 4 pi each, as MF3. MF3 registers the same band on the projected sampling (plc_sampling projection): the commit that samples tori on a lattice changes that key of MF3 with it. Registered before implementation (stage 5d).",
+   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 2, 1 and 0.5 mm with the default tolerance: the band sampled on a torus lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the band's area by its chord factor 10 pi^2 (A / r, its rims meridian circles, geodesics of the torus) and the caps 4 pi each, as MF3. MF3 registers the same band on the projected sampling (plc_sampling projection): the commit that samples tori on a lattice changes that key of MF3 with it. Registered before implementation (stage 5d). Wired in stage 5d with track C's torus lattice (claude/cad5d2-mesh 8a289c3eb, which changes MF3's plc_sampling to lattice in its own commit): the band on the lattice at every step, smallest angle 27.30, 28.73 and 26.11 degrees, smallest V / h_loc^3 1.05e-2, 1.63e-2 and 7.68e-3.",
    "needs": [
     "sweep",
     "mesh",
