@@ -489,6 +489,17 @@ Status: being built (stage 6b). The planned [version 11 contract](cad_document_v
 material properties, structural conditions on faces (supports and loads), and two study kinds: static
 linear elasticity, and the same loaded by the temperature of a heat solve (thermal stress).
 
+**Materials and structural conditions.** For a version 11 model each material row also takes a
+Young's modulus (Pa), a Poisson's ratio and a thermal expansion coefficient (1/K), optional like the
+version 10 properties and applied with them as one Undo step. The conditions on selected faces offer
+the structural kinds: a fixed support, a prescribed displacement, symmetry, a pressure (Pa, positive
+into the solid) and a total force (N, spread over the faces). A prescribed displacement takes its x, y
+and z components in the model's unit; an empty component is free, and when all three are 0 Studio
+offers a fixed support instead. A face holds one structural condition beside its thermal, electric and
+mesh size conditions, with its own Remove; covered faces are refused for a structural kind as for a
+thermal one. A structural condition's value reads as its components (`x 0.25 mm, z −1 mm`), its
+pressure or its force vector.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Supports.** A group of bodies without a support on an exposed face is named and told to add a fixed
