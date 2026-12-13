@@ -171,3 +171,21 @@ test('a vertex written up to 0.001 mm off its edges is moved to where they meet;
  }
  refused(run([],importing(off([2e-3,0,0]),item)),'CAD_IMPORT','/commands/0',{reason:'invalid'});
 });
+
+test("U7's box: 0.0009 mm off is moved, 0.0011 mm off is refused, and so is a vertex whose edges do not meet",opts,()=>{
+ // tests/simcase/data/cad_step/box_vertex_off.step (case U7): its vertex #29 at (20.0005, 10, 5)
+ // written elsewhere. In this file's layout the kernel's own repair closes none of these gaps, so
+ // the boundary is the worker's 0.001 mm. Moving the z edge's line (#69) 0.0005 mm in x leaves the
+ // vertex's three lines without a common point: the worker moves nothing, and the import is
+ // refused as before.
+ const base=require('node:fs').readFileSync(require('node:path').join(__dirname,'data/cad_step/box_vertex_off.step'),'latin1');
+ const at=(x,text=base)=>text.replace("#29=CARTESIAN_POINT('',(20.0005,10.0,5.0));",`#29=CARTESIAN_POINT('',(${x},10.0,5.0));`);
+ const r=run([],importing(at('20.0009'),164));assert.ok(r.ok,r.refused);
+ near(r.bodies[0].measure.volume,1000,'0.0009 mm off',1e-12);
+ assert.equal(r.bodies[0].import.repaired.moved_vertices,1);
+ near(r.bodies[0].import.repaired.largest_gap_mm,9e-4,'the move',1e-6);
+ refused(run([],importing(at('20.0011'),164)),'CAD_IMPORT','/commands/0',{reason:'invalid'});
+ const skew=base.replace("#69=CARTESIAN_POINT('',(20.0,10.0,0.0));","#69=CARTESIAN_POINT('',(20.0005,10.0,0.0));");
+ assert.notEqual(skew,base);
+ for(const x of ['20.0005','20.0'])refused(run([],importing(at(x,skew),164)),'CAD_IMPORT','/commands/0',{reason:'invalid'});
+});
