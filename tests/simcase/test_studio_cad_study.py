@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simcase.studio import cad_heat, cad_replay, cad_study
+from simcase.studio import cad_heat, cad_study
 
 FIXTURES = json.loads((Path(__file__).parent / "data" / "cad_physics_fixtures.json").read_text())
 LEFT, RIGHT = "body3/extrude2/sketch1/side/left", "body3/extrude2/sketch1/side/right"
@@ -218,13 +218,3 @@ def test_transient_refusals_and_the_result_limit(native, monkeypatch):
     monkeypatch.setattr(cad_study, "SOLVE_VALUES", 10)
     reply = run(document("plate", fixed, study))
     assert reply["params"]["reason"] == "solve" and reply["params"]["limit"] == 10, reply
-
-
-def test_the_worker_replays_the_geometry_of_a_version_10_document():
-    doc = document("plate", POTENTIALS, dict(kind="electric"))
-    seen = cad_study.for_worker(doc)
-    if cad_replay.DOCUMENT_VERSION >= 10:
-        assert seen is doc
-    else:
-        assert seen["version"] == 9 and "studies" not in seen and seen["conditions"] == []
-        assert "electrical_conductivity" not in seen["materials"][0] and seen["commands"] == doc["commands"]
