@@ -512,8 +512,9 @@ for a thermo-structural one).
 
 **Structural results.** *Results* lists a structural run under *Study runs* with the others. It
 shows the reaction of each support (the force the support exerts on the solid, as a vector and its
-size), the applied force of each load, the force balance relative to the sizes of those forces and the
-gap between the work of the loads and the work of the stresses (the solve refuses either above 10⁻⁹),
+size), the applied force of each load, the force balance relative to the sizes of those forces (and of
+the thermal load, for a thermo-structural run) and the gap between the work of the loads and the work
+of the stresses relative to the larger work (the solve refuses either above 10⁻⁹),
 and per body the largest displacement, the largest von Mises stress, the principal stress range and,
 for a structural study, the strain energy. A thermo-structural run first says which temperature loads
 it (the steady heat, or its heat study's end time). When separated bodies touch, the run says whether

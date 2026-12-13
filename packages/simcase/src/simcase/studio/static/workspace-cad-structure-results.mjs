@@ -45,16 +45,18 @@ export function forceRows(record){
 }
 
 /**
- * The checks the record states (section 10): the force balance relative to the sum of the sizes of
- * the reactions and loads (the largest component), and the relative gap between the stress work and the
- * load work; the solve refuses either above 10⁻⁹, so a saved record shows how far below it is.
+ * The checks the record states (section 10): the largest component of the force balance relative to
+ * the force scale (the sum of the sizes of the reactions and loads, plus thermal_force_n), and the gap
+ * between the stress work and the load work relative to the work scale (the largest of their sizes and
+ * thermal_work_j); the solve refuses either above 10⁻⁹, so a saved record shows how far below it is.
  */
 export function structureChecks(record){
  const v=structureValues(record);if(!v)return null;
  const {reactions,loads}=forceRows(record);
- const total=[...reactions,...loads].reduce((s,r)=>s+(Number.isFinite(r.magnitude)?r.magnitude:0),0);
+ const thermalForce=Number.isFinite(v.thermal_force_n)?v.thermal_force_n:0,thermalWork=Number.isFinite(v.thermal_work_j)?v.thermal_work_j:0;
+ const total=[...reactions,...loads].reduce((s,r)=>s+(Number.isFinite(r.magnitude)?r.magnitude:0),0)+thermalForce;
  const balance=v.force_balance_n??[0,0,0],worst=Math.max(...balance.map(Math.abs));
- const lw=v.load_work_j,sw=v.stress_work_j,scale=Math.max(Math.abs(lw),Math.abs(sw));
+ const lw=v.load_work_j,sw=v.stress_work_j,scale=Math.max(Math.abs(lw),Math.abs(sw),thermalWork);
  return {balance_n:balance,balance_rel:total>0?worst/total:worst===0?0:Infinity,load_work_j:lw,stress_work_j:sw,
   work_rel:scale>0?Math.abs(sw-lw)/scale:0};
 }
