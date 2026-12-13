@@ -97,7 +97,7 @@ The criteria were registered on 2026-12-08, before any result:
   - the three annuli within 1 % of each other
   - J against (K_I^2 + K_II^2)/E' within 1e-2
   - the observed order of the J error between R/64 and R/128 in [0.75, 1.35]
-- **Comparison:** a center-cracked plate against the Tada–Paris–Irwin handbook form, reported only, plus a blind same-mesh comparison with scikit-fem, measured once and not run in the suite (see below).
+- **Comparison:** a center-cracked plate against the Tada–Paris–Irwin handbook form, reported only, plus a blind same-mesh comparison with stored scikit-fem values, run in the suite (see below).
 
 `tests/galerkin/test_fracture2d.py` runs the R/128 gates in every full run (marked `slow`, about 70 s on one thread). Every run checks:
 - the auxiliary fields against their constitutive law
@@ -105,7 +105,7 @@ The criteria were registered on 2026-12-08, before any result:
 - the refusals
 - that two processes give the same bytes
 
-At R/128, J, K_I and K_II are within 0.39 % of exact, the mixed phase angle within 0.002°, the spurious mode at most 1.2e-5 of the other, the three annuli within 2.5e-6 of each other, J against (K_I^2 + K_II^2)/E' within 6.3e-4 on every mesh, and the observed order of the J error 1.06 (plane strain and plane stress). The scikit-fem comparison agreed to 1.04e-12 against the registered 1e-10 when it was measured (2026-12-08); it is not run in the suite, because the meshes it compares depend on the CPU: the meshine route gives other meshes when numpy runs without its AVX-512 kernels. All the criteria above are met.
+At R/128, J, K_I and K_II are within 0.39 % of exact, the mixed phase angle within 0.002°, the spurious mode at most 1.2e-5 of the other, the three annuli within 2.5e-6 of each other, J against (K_I^2 + K_II^2)/E' within 6.3e-4 on every mesh, and the observed order of the J error 1.06 (plane strain and plane stress). `tests/galerkin/test_crosscheck_skfem_fracture2d.py` compares J, K_I and K_II with stored scikit-fem values (an independent P1 solve with its own integrals, scikit-fem not imported by the test) on the same meshes, which it rebuilds with meshine `candidate_order="canonical"` and checks by SHA-256 first; threshold 1e-10, fixed before the comparison. It agrees to 2.4e-13 (2026-12-13, the same on Linux x86_64 with numpy's AVX-512, AVX2 and baseline kernels; macOS and Windows not measured, a platform that meshes differently fails the hash check). The first comparison (2026-12-08, 1.04e-12) used meshes from meshine's former candidate order, which depended on the CPU's SIMD level, so it could not run in the suite; the stored values were regenerated on the canonical meshes after the maintainer's approval, the threshold unchanged. All the criteria above are met.
 
 The thermal path's criteria were registered on 2026-12-08, before any result, and are checked by `tests/galerkin/test_fracture2d_thermal.py`. Met:
 - the insulated crack in a uniform heat flux at h_tip = a/128: K_II within 0.33 % of the closed form (registered 3 %), the spurious K_I below 2e-6 of K_II
