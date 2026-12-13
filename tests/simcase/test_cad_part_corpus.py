@@ -74,6 +74,11 @@ def test_measures_equal_the_closed_form(name):
     oracle, written = measure(CORPUS["geometries"][name]), CORPUS["measures"][name]
     assert expr(written["volume_mm3"]) == pytest.approx(oracle["volume"], rel=1e-12)
     assert [expr(x) for x in written["bbox_mm"]] == pytest.approx(oracle["bbox"], abs=1e-12)
+    assert ("body_volumes_mm3" in written) == ("bodies" in oracle)
+    for body, volume in written.get("body_volumes_mm3", {}).items():
+        assert expr(volume) == pytest.approx(oracle["bodies"][body], rel=1e-12), body
+    if "bodies" in oracle:
+        assert set(written["body_volumes_mm3"]) == set(oracle["bodies"])
     assert ("unreferenced_area_mm2" in written) == ("unreferenced" in oracle)
     if "unreferenced" in oracle:
         assert expr(written["unreferenced_area_mm2"]) == pytest.approx(oracle["unreferenced"], rel=1e-12)
@@ -414,7 +419,15 @@ def test_the_derived_rim_term_applies_to_the_open_neck_cases_only():
     assert carrying == {"b8_hourglass_steep", "b8_hourglass_neck4", "b8_hourglass_narrow"}
     used = {c["id"] for c in CORPUS["cases"] for s in c["steps"]
             if s["op"] == "mesh" and s["expect"].get("geometry") in carrying}
-    assert used == {"T3", "T4", "T5"}
+    # MQ4 (stage 5d) repeats T4's step at h 2, tolerance 0.01 with its own K2 margin: T4's bounds, no others
+    assert used == {"T3", "T4", "T5", "MQ4"}
+    (mq4,) = [s for c in CORPUS["cases"] if c["id"] == "MQ4" for s in c["steps"] if s["op"] == "mesh"]
+    (t4,) = [s for c in CORPUS["cases"] if c["id"] == "T4" for s in c["steps"]
+             if s["op"] == "mesh" and s["h_mm"] == 2 and s.get("curve_tolerance_mm") == 0.01]
+    extra = ("min_ratio_min", "plc_sampling", "sampled_min_angle_min_deg", "sampled_deviation_max_mm")
+    assert {k: v for k, v in mq4["expect"].items() if k not in extra} == {
+        k: v for k, v in t4["expect"].items() if k not in extra}
+    assert mq4["expect"]["sampled_deviation_max_mm"] <= t4["expect"]["sampled_deviation_max_mm"]
     for name in carrying:
         p, m = CORPUS["geometries"][name]["params"], CORPUS["measures"][name]
         pre = p["prefix"]
@@ -440,7 +453,8 @@ def test_the_cap_boundary_sag_applies_to_the_open_neck_caps_only():
 
 def test_area_unbounded_and_volume_only_meshes_say_why():
     """Stage 5c: a mesh step may leave a curved face's area unchecked only for a free-form face (no derived
-    bound), naming a measured face that has no chord factor, and only where the case says so; volume_only
+    bound; stage 5d: or a torus groove, whose rims are not geodesics), naming a measured face that has no
+    chord factor, and only where the case says so; volume_only
     only where the measures fix no faces, saying so."""
     for c in CORPUS["cases"]:
         for s in c["steps"]:
@@ -450,8 +464,11 @@ def test_area_unbounded_and_volume_only_meshes_say_why():
             m = CORPUS["measures"].get(e.get("geometry"), {})
             for face in e.get("area_unbounded", []):
                 assert face in m["faces"] and face not in m.get("chord_area_per_sag_mm", {}), (c["id"], face)
-                assert CORPUS["geometries"][e["geometry"]]["shape"] in ("loft_ruled", "loft_skin_circles"), c["id"]
-                assert "No area bound on the free-form wall" in c["expect_text"], c["id"]
+                shape = CORPUS["geometries"][e["geometry"]]["shape"]
+                assert shape in ("loft_ruled", "loft_skin_circles", "loft_skin_squares", "revolve_groove"), c["id"]
+                why = ("No area bound on the torus groove" if shape == "revolve_groove"
+                       else "No area bound on the free-form wall")
+                assert why in c["expect_text"], c["id"]
             if e.get("volume_only"):
                 assert "faces" not in m and "groups" not in m, c["id"]
                 assert "face areas are not checked" in c["expect_text"].lower(), c["id"]
