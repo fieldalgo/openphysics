@@ -21,9 +21,10 @@
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
-import {isCadHeatRecord,isCadStudyRecord} from './workspace-cad-heat-record.mjs';
-// a CAD run: a steady heat record or, from version 10, a study run's record (track A's readers)
-const isCadRunRecord=r=>isCadHeatRecord(r)||isCadStudyRecord(r);
+import {isCadHeatRecord,isCadStudyRecord,isCadStructuralRecord} from './workspace-cad-heat-record.mjs';
+// a CAD run: a steady heat record or, from version 10, a study run's record, or from version 11 a
+// structural run's record (track A's readers)
+const isCadRunRecord=r=>isCadHeatRecord(r)||isCadStudyRecord(r)||isCadStructuralRecord(r);
 import {isCadDocument} from './workspace-cad-document.mjs';
 import {readCadDocument,validateCadDocument,CadDocumentError} from './workspace-cad-schema.mjs';
 
