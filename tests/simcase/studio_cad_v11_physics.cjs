@@ -208,6 +208,33 @@ test('a cad-structural-v1 record is read with exactly the fields of section 10',
  bad(x=>{x.surface.von_mises_max.value*=1.01;},'a von Mises range that is not the vertex values\' maximum');
  bad(x=>{x.surface.principal_min_min.unit='MPa';},'a range in another unit');
  bad(x=>{x.surface.temperature=x.surface.von_mises;},'a temperature on a structural surface');
+ // thermo-structural records: the heat part as version 10 records it, the load at the heat solve's
+ // end time, and the values of a uniformly heated plate (dT = 100 K, alpha 2.3e-5 1/K)
+ const dT=100,alpha=2.3e-5,E=7e10,nu=0.33,close=(a,b,tol)=>assert.ok(Math.abs(a-b)<=tol*Math.abs(b),a+' vs '+b);
+ for(const name of ['thermo_steady_clamped','thermo_steady_free','thermo_transient_free','thermo_separated_overlap'])
+  assert.ok(R.isCadStructuralRecord(records[name]),name);
+ const free=records.thermo_steady_free.values.structure;
+ assert.equal(free.load_time_s,null);
+ assert.ok(free.bodies.body3.max_von_mises_pa<=1e-6,'a freely heated plate is stress-free');
+ close(free.bodies.body3.max_displacement_mm,alpha*dT*Math.hypot(20,10,5),1e-12);
+ // the thermal work scale: the thermal stress E alpha dT / (1 - 2 nu) on the volume strain 3 alpha dT
+ close(free.thermal_work_j,1e-6*E*alpha*dT/(1-2*nu)*3*alpha*dT,1e-12);
+ assert.ok(Math.abs(free.stress_work_j-free.load_work_j)<=1e-9*free.thermal_work_j);
+ const clamped=records.thermo_steady_clamped.values.structure.bodies.body3;
+ close(clamped.min_principal_pa,-E*alpha*dT,1e-12);
+ close(clamped.max_displacement_mm,alpha*dT*(1+nu)*Math.hypot(10,5),1e-12);
+ const warm=records.thermo_transient_free;
+ assert.equal(warm.values.structure.load_time_s,2);assert.equal(warm.values.heat.times_s.at(-1),2);
+ close(records.thermo_separated_overlap.values.structure.overlaps['~body3|body7'].max_overlap_mm,2*alpha*dT*5,1e-12);
+ const thermoBad=(name,change,why)=>{const x=structuredClone(records[name]);change(x);assert.equal(R.isCadStructuralRecord(x),false,why);};
+ thermoBad('thermo_transient_free',x=>{x.values.structure.load_time_s=1;},'a load time that is not the heat solve\'s end');
+ thermoBad('thermo_steady_free',x=>{x.values.structure.load_time_s=0;},'a time on a steady load');
+ thermoBad('thermo_steady_free',x=>{delete x.values.structure.thermal_work_j;},'no thermal work scale');
+ thermoBad('thermo_steady_free',x=>{x.values.structure.thermal_work_j=0;},'a stress-free run without its thermal scale');
+ thermoBad('thermo_steady_free',x=>{x.values.structure.bodies.body3.strain_energy_j=0;},'a strain energy in a thermo-structural study');
+ thermoBad('thermo_steady_free',x=>{delete x.document.materials[0].thermal_expansion;},'a body without thermal expansion');
+ thermoBad('thermo_steady_free',x=>{delete x.values.heat.balance_w;},'a heat part without its balance');
+ thermoBad('thermo_steady_free',x=>{delete x.field.temperature_k;},'no load temperature in the field');
  // separated plates moved rigidly: the work and the reactions are at rounding level, which the
  // relative checks of section 10 refuse for now (section 14, open item); the overlap is recorded
  const S=records.structural_separated_overlap;
