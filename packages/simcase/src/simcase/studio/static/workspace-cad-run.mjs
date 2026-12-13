@@ -8,7 +8,9 @@
 import {cadRefusal} from './workspace-cad-ko.mjs';
 
 export const CAD_RUNS='/api/model3d/cad/runs';
-export const RESULT_KINDS=Object.freeze({transient_heat:'cad-transient-heat-v1',electric:'cad-electric-v1',joule:'cad-joule-v1'});
+export const RESULT_KINDS=Object.freeze({transient_heat:'cad-transient-heat-v1',electric:'cad-electric-v1',joule:'cad-joule-v1',
+ // version 11 (cad_document_v11.md section 10): both structural kinds save one record
+ structural:'cad-structural-v1',thermo_structural:'cad-structural-v1'});
 // the refusals that are notices: the user or the server ended the run, or another computation holds the slot
 export const RUN_NOTICES=Object.freeze(['CAD_RUN_CANCELLED','CAD_RUN_TIMEOUT','CAD_HEAT_BUSY']);
 
@@ -17,7 +19,8 @@ const seconds=s=>{
  const r=Math.max(0,Math.round(s));
  return r<60?{en:`${r} s`,ko:`${r}초`}:{en:`${Math.floor(r/60)} min ${r%60} s`,ko:`${Math.floor(r/60)}분 ${r%60}초`};
 };
-const PHASES={mesh:['Meshing','메시 만드는 중'],electric:['Solving the electric field','전기장 푸는 중'],heat:['Solving the heat','열 푸는 중']};
+const PHASES={mesh:['Meshing','메시 만드는 중'],electric:['Solving the electric field','전기장 푸는 중'],heat:['Solving the heat','열 푸는 중'],
+ structure:['Solving the structure','구조 푸는 중']};
 
 /**
  * The progress line of a running study run, {en, ko}, from the status answer {phase, interval,
