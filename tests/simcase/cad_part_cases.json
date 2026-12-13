@@ -20590,7 +20590,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[U7]",
    "title": "A box whose vertex lies just off its edges reads as a valid solid",
    "start": "file_vertex_off",
    "steps": [
@@ -20630,7 +20631,7 @@
      }
     }
    ],
-   "expect_text": "The box file with its vertex at (20, 10, 5) written 0.0005 mm off its three edges, inside the 0.001 mm gap of the worker's repair: listed as one closed solid, item 164; the import is accepted (healed on reading or repaired; the reply's repaired list is printed), one closed solid of six faces whose volume is within the area times the gap (700 x 0.001 = 0.7 mm3) of 1,000 mm3 and whose box is within 0.001 mm of [0, 0, 0, 20, 10, 5].",
+   "expect_text": "The box file with its vertex at (20, 10, 5) written 0.0005 mm off its three edges, inside the 0.001 mm gap of the worker's repair: listed as one closed solid, item 164; the import is accepted (healed on reading or repaired; the reply's repaired list is printed), one closed solid of six faces whose volume is within the area times the gap (700 x 0.001 = 0.7 mm3) of 1,000 mm3 and whose box is within 0.001 mm of [0, 0, 0, 20, 10, 5]. Wired in stage 5d: the worker moves a vertex up to the contract's 0.001 mm off its edges to where they meet before the kernel reads the shell (B's commit 5fa5e4a2e); the import reports moved_vertices 1 and largest_gap_mm 0.0005, the volume is 1,000 mm3 and the box [0, 0, 0, 20, 10, 5] (the largest coordinate 20.000000000000004).",
    "needs": [
     "step",
     "import"
@@ -20688,7 +20689,7 @@
      }
     }
    ],
-   "expect_text": "The same box as U7 with the vertex at (20, 10, 5) written 0.00005 mm off its three edges, a tenth of U7's offset: the import is accepted, and the reply's repaired list moves at least one vertex (section 4); one closed solid of six faces whose volume is within the area times the offset (700 x 0.00005 = 0.035 mm3) of 1,000 mm3 and whose box is within the offset (and the 1e-9 mm rounding of a box) of [0, 0, 0, 20, 10, 5]. Added beside U7, which stays registered with its open finding (the pinned kernel leaves U7's 0.0005 mm offset invalid after repair, inside the contract's 0.001 mm gap); U8 does not replace it.",
+   "expect_text": "The same box as U7 with the vertex at (20, 10, 5) written 0.00005 mm off its three edges, a tenth of U7's offset: the import is accepted, and the reply's repaired list moves at least one vertex (section 4); one closed solid of six faces whose volume is within the area times the offset (700 x 0.00005 = 0.035 mm3) of 1,000 mm3 and whose box is within the offset (and the 1e-9 mm rounding of a box) of [0, 0, 0, 20, 10, 5]. Added beside U7 while U7 stayed registered with its open finding (the pinned kernel left U7's 0.0005 mm offset invalid after repair, inside the contract's 0.001 mm gap); U8 does not replace it, and U7 is wired since stage 5d.",
    "needs": [
     "step",
     "import"
