@@ -256,6 +256,8 @@ const labels = new Map(Object.entries({
   'Provide a positive finite conductivity in W/(m K).': '열전도율은 0보다 큰 유한한 값(W/(m·K))으로 입력하세요.',
   'Provide a nonnegative finite heat source in W/m³.': '체적 발열률은 0 이상의 유한한 값(W/m³)으로 입력하세요.',
   'Reselect every unresolved temperature face before solving.': '해석하기 전에 미해결 온도 경계의 면을 모두 다시 선택하세요.',
+  // the worker's CAD_UNRESOLVED sentence from version 10 on (thermal and electric conditions alike; track B)
+  'Reselect unresolved boundary conditions before meshing or solving': '풀리지 않은 경계 조건을 메시를 만들거나 풀기 전에 다시 고르세요',
   'Assign a fixed face temperature before running.': '해석하기 전에 면에 고정 온도를 지정하세요.',
   'A 3D computation is running. Try again when it finishes.': '다른 3D 계산이 진행 중입니다. 끝난 뒤 다시 시도하세요.',
   'Steady heat exceeded its time limit.': '정상 열해석이 제한 시간을 넘었습니다.',

@@ -63,3 +63,7 @@ test('version 10 paths and ranges are worded',()=>{
  assert.deepEqual(K.ELECTRIC_KINDS,{potential:['potential','전위']},'the current electrode left version 10');assert.equal(K.CONDITION_KINDS.potential,undefined,'a version 6 model offers no electric kind');
  assert.match(R('CAD_HEAT',{reason:'balance',error_rel:2e-6,interval:4}).ko,/해가 4번째 시간 단계에서 열수지 검사를/);
 });
+
+test('the worker\'s CAD_UNRESOLVED sentence has its Korean line',()=>{
+ assert.equal(K.korean('Reselect unresolved boundary conditions before meshing or solving'),'풀리지 않은 경계 조건을 메시를 만들거나 풀기 전에 다시 고르세요');
+});
