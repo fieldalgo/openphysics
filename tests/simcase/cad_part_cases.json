@@ -15847,6 +15847,39 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "c9_loft_smooth_squares_step": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 10,
+   "files": [
+    {
+     "id": "file1",
+     "name": "loft_smooth_squares_2_1_2.step",
+     "sha256": "9efe3eeb2f7269b33f45de6aceaa407dcbaf44a99707fe3d2b45bd799ecb0ba1",
+     "bytes": 11003,
+     "path": "tests/simcase/data/cad_step/loft_smooth_squares_2_1_2.step"
+    }
+   ],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "import",
+     "id": "import2",
+     "file": "file1",
+     "body": "body3",
+     "item": 203,
+     "occurrence": [
+      0
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -16934,6 +16967,32 @@
    "params": {
     "outer": 10,
     "inner": 5
+   }
+  },
+  "c9_loft_smooth_squares_step": {
+   "fixture": "c9_loft_smooth_squares_step",
+   "shape": "loft_skin_squares",
+   "params": {
+    "half_widths": [
+     1,
+     0.5,
+     1
+    ],
+    "heights": [
+     0,
+     1,
+     2
+    ],
+    "prefix": "body3/import2",
+    "lines": [],
+    "bbox": [
+     -1,
+     -1,
+     0,
+     1,
+     1,
+     2
+    ]
    }
   }
  },
@@ -18237,6 +18296,17 @@
     10,
     10,
     10
+   ]
+  },
+  "c9_loft_smooth_squares_step": {
+   "volume_mm3": "56/15",
+   "bbox_mm": [
+    -1,
+    -1,
+    0,
+    1,
+    1,
+    2
    ]
   }
  },
@@ -24969,6 +25039,132 @@
     }
    ],
    "expect_text": "X3's part replayed for meshing at h = 2 mm with the default tolerance samples every face: the replay is not refused (no CAD_MESH_UNSUPPORTED surface) and every face whose surface is not a plane has an entry in the PLC's curved list. The step runs the worker without Studio's time limit (time_limit lifted): it checks the sampling, not the time, and meshing at h 2 is not asked (the estimate is far above the 600,000-tetrahedron limit, so CAD_MESH_LIMIT is the route's right answer there). Registered on measurements of stage 5d's base: after 70 to 79 s the replay is refused as CAD_MESH_UNSUPPORTED surface on body3/import2/face/4331, a sphere (43.15 mm2, centroid (136.8, 72.1, 28.6)). Registered before implementation (stage 5d).",
+   "needs": [
+    "import",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ5b",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "Track C's smooth loft of squares meshes above K2's floor",
+   "start": "c9_loft_smooth_squares_step",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_loft_smooth_squares_step"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares_step",
+      "plc_sampled": [
+       "body3/import2/face/131",
+       "body3/import2/face/154",
+       "body3/import2/face/180",
+       "body3/import2/face/194"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "projection",
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares_step",
+      "plc_sampled": [
+       "body3/import2/face/131",
+       "body3/import2/face/154",
+       "body3/import2/face/180",
+       "body3/import2/face/194"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "projection",
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares_step",
+      "plc_sampled": [
+       "body3/import2/face/131",
+       "body3/import2/face/154",
+       "body3/import2/face/180",
+       "body3/import2/face/194"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "projection",
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares_step",
+      "plc_sampled": [
+       "body3/import2/face/131",
+       "body3/import2/face/154",
+       "body3/import2/face/180",
+       "body3/import2/face/194"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "projection",
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares_step",
+      "plc_sampled": [
+       "body3/import2/face/131",
+       "body3/import2/face/154",
+       "body3/import2/face/180",
+       "body3/import2/face/194"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "projection",
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares_step",
+      "plc_sampled": [
+       "body3/import2/face/131",
+       "body3/import2/face/154",
+       "body3/import2/face/180",
+       "body3/import2/face/194"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "projection",
+      "volume_only": true
+     }
+    }
+   ],
+   "expect_text": "Track C's smooth loft of squares as a STEP file the pinned kernel wrote (loft_smooth_squares_2_1_2.step, imported): squares 2 x 2 at z = 0 and 2, the four sides B-spline surfaces of degree (2, 1) whose middle control row is the one point (0, 0, 1). Each side is s(u) (x(v), +-1, 0) + (0, 0, 2u) with s = 1 - 2u + 2u^2, so the section at z = 2u is the square of half-width s: V = 4 int_0^2 (1 - z + z^2/2)^2 dz = 56/15 mm3 (loft_skin_squares with half-widths 1, 1/2, 1 at z 0, 1, 2; its side area 3.1359 equals the kernel's face area, which this case does not check), the box [-1, -1, 0, 1, 1, 2]. Meshed at h = 2, 1 and 0.5 mm with curve_tolerance_mm 0.01 and with the default tolerance: the four sides on the projected sampling of free-form faces (plc_sampling projection), deviation_mm within the tolerance; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule. Face areas are not checked (volume_only), as MQ5. Registered on track C's measurement of this model on the stage 5c worker before the default tolerance: smallest V / h_loc^3 7.79e-7 at h 2, tolerance 0.01 (6.23e-6 at h 1, 2.88e-4 at h 0.5). MQ5, a loft of squares the acceptance track defined, stays as registered. Registered before implementation (stage 5d).",
    "needs": [
     "import",
     "mesh",
