@@ -1,8 +1,41 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {isCadDocument} from './workspace-cad-document.mjs';
-import {validateCadDocument,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
+import {readCadDocument,validateCadDocument,conditionCategory,CAD_DOCUMENT_VERSION,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
 import {liveBodies} from './workspace-cad-physics.mjs';
+
+/** The condition categories and material properties each run reads (cad_document_v10.md section 10);
+ * a run without a study is the steady heat of version 6. */
+const READS={steady_heat:{categories:['thermal','mesh_size'],unused:['density','specific_heat','electrical_conductivity']},
+ transient_heat:{categories:['thermal','mesh_size'],unused:['electrical_conductivity']},
+ electric:{categories:['electric','mesh_size'],unused:['density','specific_heat']},
+ joule:{categories:['thermal','electric','mesh_size'],unused:[]},
+ transient_joule:{categories:['thermal','electric','mesh_size'],unused:[]}};
+/**
+ * The part of a document that a run of `study` (an ID, or null for the steady heat route) reads, for
+ * deciding whether a saved run is current (cad_document_v10.md section 10): the document without the
+ * model `name`, every material and study `name`, `next_id`, every other study, the conditions of
+ * categories the run does not read, and the material properties it does not use. A record is current
+ * when this view of its document equals this view of the current document (and its settings equal the
+ * run settings shown). A document of an older version is read as the current version first (an
+ * upgrade adds nothing a run reads), so a run saved before an upgrade compares as it was. The input is
+ * left unchanged.
+ */
+export function cadRecordView(doc,study=null){
+ let d;
+ try{d=doc?.version<CAD_DOCUMENT_VERSION?readCadDocument(doc):structuredClone(doc);}catch{d=structuredClone(doc);}
+ delete d.name;delete d.next_id;
+ const run=study===null?null:(d.studies??[]).find(x=>x.id===study)??null;
+ const kind=study===null?'steady_heat':!run?null:run.kind==='joule'&&Object.hasOwn(run,'time')?'transient_joule':run.kind;
+ const reads=READS[kind]??{categories:['thermal','electric','mesh_size'],unused:[]};
+ for(const m of d.materials??[]){delete m.name;for(const k of reads.unused)delete m[k];}
+ if(Array.isArray(d.conditions))d.conditions=d.conditions.filter(c=>reads.categories.includes(conditionCategory(c.kind)));
+ if(Array.isArray(d.studies)){
+  d.studies=d.studies.filter(x=>x.id===study).map(({name,...x})=>x);
+  if(study===null)delete d.studies;
+ }
+ return d;
+}
 
 export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady-heat-v2'||type==='cad-steady-heat-v3';
 const positive=x=>Number.isFinite(x)&&x>0;
