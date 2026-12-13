@@ -1530,8 +1530,10 @@ pub fn build(
             // A sphere (stage 5d): on its lattice about the axis of one of its boundary circles, when
             // the face's loops enclose its area in the stereographic plane about a pole
             // (lattice::fill_sphere); its rims are sampled with the count per turn of a row of their
-            // radius, as a cone's, and a seam (a meridian) at the sphere's step. A face whose boundary
-            // has no such circle, or that reaches both poles, keeps the version 6 sampling.
+            // radius, as a cone's, and a seam (a meridian) at the sphere's step. A whole sphere cut
+            // only along a seam from pole to pole (stage 5d2) is split along a circle of latitude and
+            // each side filled about its own pole (lattice::fill_whole_sphere). A face whose boundary
+            // has no such circle, or that reaches both poles otherwise, keeps the version 6 sampling.
             if let Surf::Sphere { center, radius } = surf {
                 let Some(area) = cut.face_area(f).ok().flatten() else { continue };
                 let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();

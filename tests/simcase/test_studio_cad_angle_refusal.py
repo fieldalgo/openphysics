@@ -8,12 +8,13 @@ The worker writes each curved tag's smallest triangle angle (min_angle_deg), how
 part corpus's cone bounds assume no flatter triangle at a cone face's rims than inside it, so cad_mesh
 refuses a cone face sampled on the lattice whose smallest angle is below 15 degrees, with
 CAD_MESH_QUALITY {"reason": "angle", "face", "min_angle_deg"}, before meshing. A sphere's lattice
-keeps its rows' phases by the same rule, and its faces are held to the same angle: the only one, the
-ball cup's contact, is at 24.8 to 25.9 degrees at every size and tolerance measured.
+keeps its rows' phases by the same rule, and its faces are held to the same angle: the ball cup's
+contact is at 24.8 to 25.9 degrees at every size and tolerance measured, the spherical shell's two
+whole spheres (on the lattice from stage 5d2) at 22.1 to 25.9 at h 2, 1 and 0.5.
 
-Other curved faces only record their angle. Across the corpus, faces sampled by projection (a shell's
-sides, a fillet, a torus groove, a helix) go down to 9.9 degrees and mesh, so refusing them would
-refuse models that mesh today. Planes and cylinders on their lattices are at 20.6 degrees and above
+Other curved faces only record their angle. Across the corpus, faces sampled by projection (a fillet,
+a torus groove, a helix) go down to 12.0 degrees and mesh (the shell's spheres, 9.9 degrees by
+projection before stage 5d2, among them), so refusing them would refuse models that mesh today. Planes and cylinders on their lattices are at 20.6 degrees and above
 across the corpus at h 2 and 1 (the tilted planes of a drafted box, 9.95 degrees at h 2 before stage
 5d2 graded a line's samples beside a much shorter edge, are at 24.3 or more); they are not refused
 either.

@@ -898,7 +898,39 @@ fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f
 
 /// Whether a sphere's face can be sampled on its lattice (`fill_sphere`).
 pub fn sphere_eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(), NotLattice> {
+    if whole_sphere(rev, loops, size, area)? {
+        return Ok(());
+    }
     sphere_plane(rev, loops, size, area).map(|_| ())
+}
+
+/// Whether a sphere's face is the whole sphere cut only along one meridian seam from pole to pole
+/// (a revolved semicircle): one loop, both poles on it, every other point on one half-plane through
+/// the axis, and the face's area within 5 % of 4πR². `Ok(false)` for a face with at most one pole on
+/// its boundary; `Err(Pole)` for one with both that is not such a sphere.
+fn whole_sphere(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<bool, NotLattice> {
+    let Shape::Sphere { radius } = rev.shape else { return Err(NotLattice::Area) };
+    let tol = 1e-9 * size.max(radius);
+    let along = |p: Vec3| dot(p - rev.o, rev.a);
+    let at_pole = |p: Vec3, sgn: f64| (along(p) * sgn - radius).abs() <= tol * 1e3 && rev.angle(p, size).is_none();
+    let north = loops.iter().flatten().any(|&(_, p)| at_pole(p, 1.));
+    let south = loops.iter().flatten().any(|&(_, p)| at_pole(p, -1.));
+    if !(north && south) {
+        return Ok(false);
+    }
+    if loops.len() != 1 {
+        return Err(NotLattice::Pole);
+    }
+    let angles: Vec<f64> = loops[0].iter().filter_map(|&(_, p)| rev.angle(p, size)).collect();
+    let Some(&t0) = angles.first() else { return Err(NotLattice::Pole) };
+    if angles.iter().any(|&t| wrap(t - t0).abs() > 1e-6) {
+        return Err(NotLattice::Pole);
+    }
+    let whole = 4. * PI * radius * radius;
+    if (whole - area).abs() > 0.05 * area {
+        return Err(NotLattice::Area);
+    }
+    Ok(true)
 }
 
 /// The step on a sphere of `radius`: the size, shortened only to keep each triangle within the
@@ -931,9 +963,92 @@ pub fn fill_sphere(
     area: f64,
     add: &mut dyn FnMut(Vec3) -> u32,
 ) -> Result<Vec<[u32; 3]>, NotLattice> {
+    let step = match rev.shape {
+        Shape::Sphere { radius } => sphere_step(radius, h, tolerance),
+        _ => return Err(NotLattice::Area),
+    };
+    if whole_sphere(rev, loops, size, area)? {
+        return fill_whole_sphere(rev, loops, step, size, add);
+    }
     let (st, ploops) = sphere_plane(rev, loops, size, area)?;
+    fill_cap(&st, &ploops, step, add)
+}
+
+/// A whole sphere cut along one seam from pole to pole (`whole_sphere`): split along the circle of
+/// latitude through the seam's sample nearest the equator, sampled as a row of `cone_count` of its
+/// radius points per turn, one of them that seam sample, and each side filled as a cap about its own
+/// pole (`fill_cap`, in the stereographic plane about that pole, which sends the other pole to
+/// infinity). The circle's samples and segments are both caps' boundary, so the two meet along it.
+fn fill_whole_sphere(
+    rev: &Revolution,
+    loops: &[Vec<(u32, Vec3)>],
+    step: f64,
+    size: f64,
+    add: &mut dyn FnMut(Vec3) -> u32,
+) -> Result<Vec<[u32; 3]>, NotLattice> {
+    let Shape::Sphere { radius } = rev.shape else { return Err(NotLattice::Area) };
+    let north = Stereo { rev: *rev, radius, sign: 1. };
+    let south = Stereo { rev: *rev, radius, sign: -1. };
+    // the seam's samples (each once), by polar distance from the north pole
+    let mut seam: Vec<(u32, Vec3, f64)> = Vec::new();
+    for &(v, p) in &loops[0] {
+        if !seam.iter().any(|&(w, _, _)| w == v) {
+            seam.push((v, p, north.sigma(p)));
+        }
+    }
+    seam.sort_by(|a, b| a.2.total_cmp(&b.2));
+    let (first, last) = (seam[0], *seam.last().expect("a seam has points"));
+    if first.2 > 1e-6 * radius || (last.2 - PI * radius).abs() > 1e-6 * radius {
+        return Err(NotLattice::Pole);
+    }
+    let middle = seam[1..seam.len() - 1]
+        .iter()
+        .copied()
+        .min_by(|a, b| (a.2 - 0.5 * PI * radius).abs().total_cmp(&(b.2 - 0.5 * PI * radius).abs()))
+        .ok_or(NotLattice::Pole)?;
+    let t_seam = rev.angle(middle.1, size).ok_or(NotLattice::Pole)?;
+    let rho = radius * (middle.2 / radius).sin();
+    let count = cone_count(rho, step);
+    let dt = 2. * PI / count as f64;
+    let mut circle: Vec<(u32, Vec3)> = vec![(middle.0, middle.1)];
+    for k in 1..count {
+        let q = north.eval(middle.2, t_seam + dt * k as f64);
+        circle.push((add(q), q));
+    }
+    let mut tris = Vec::new();
+    for (st, pole, side) in [
+        (&north, first, seam.iter().filter(|x| x.2 < middle.2 && x.0 != first.0).copied().collect::<Vec<_>>()),
+        (&south, last, seam.iter().rev().filter(|x| x.2 > middle.2 && x.0 != last.0).copied().collect::<Vec<_>>()),
+    ] {
+        // the cap's loop: from its pole down the seam to the circle, round the circle (in the sense
+        // the angle seen from this pole increases) back to the seam, and up the seam to the pole
+        let ts = st.angle(middle.1, size).ok_or(NotLattice::Pole)?;
+        let mut lp: Vec<(u32, f64, f64)> = vec![(pole.0, 0., ts)];
+        lp.extend(side.iter().map(|&(v, p, _)| (v, st.sigma(p), ts)));
+        let ring: Vec<(u32, Vec3)> = if st.sign > 0. {
+            circle.clone()
+        } else {
+            std::iter::once(circle[0]).chain(circle[1..].iter().rev().copied()).collect()
+        };
+        let mut prev = ts;
+        for &(v, p) in &ring {
+            let t = st.angle(p, size).ok_or(NotLattice::Pole)?;
+            let t = prev + wrap(t - prev);
+            lp.push((v, st.sigma(p), t));
+            prev = t;
+        }
+        let close = ts + 2. * PI;
+        lp.push((middle.0, st.sigma(middle.1), close));
+        lp.extend(side.iter().rev().map(|&(v, p, _)| (v, st.sigma(p), close)));
+        tris.extend(fill_cap(st, &[lp], step, add)?);
+    }
+    Ok(tris)
+}
+
+/// The rows and triangles of a sphere's face in the stereographic plane `st`, its boundary `ploops`
+/// there (the outer loop first, as `sphere_plane` gives them).
+fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut dyn FnMut(Vec3) -> u32) -> Result<Vec<[u32; 3]>, NotLattice> {
     let radius = st.radius;
-    let step = sphere_step(radius, h, tolerance);
     let polys: Vec<Vec<(f64, f64)>> = ploops.iter().map(|l| l.iter().map(|&(_, sg, t)| st.plane(sg, t)).collect()).collect();
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();

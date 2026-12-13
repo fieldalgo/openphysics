@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """A sphere's face with at most one pole is sampled on its lattice (cad_document_v9.md section 7,
-stage 5d).
+stage 5d; a whole sphere with both poles from stage 5d2, test_studio_cad_whole_sphere.py).
 
 Sampled by projection, the ball in its cup (test_studio_cad_curved_quality.py's ball_cup) had
 contact triangles of 4.9 to 5.0 degrees near the sphere's pole at a curve tolerance of 0.01, and its
