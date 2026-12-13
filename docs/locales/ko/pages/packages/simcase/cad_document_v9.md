@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v9.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 8](cad_document_v8.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 8](cad_document_v8.md) · [버전 10](cad_document_v10.md)
 
 **상태: 계약, 구현됨.** 이 문서는 Studio CAD 5단계의 셋째 부분(5c), 곧 스윕과 로프트, 그리고 이것들과
 5b단계 열린 항목에 필요한 메시 규칙의 계약입니다. Studio와 CAD 작업기는 버전 9를 읽고 검사하고
