@@ -151,7 +151,7 @@ oracle은 simcase, Studio, worker에서 아무것도 가져오지 않습니다.
 | ID | 상태 | 입력 | 작업 | 기대 결과 |
 |---|---|---|---|---|
 | B1 | 연결됨(pytest) | O3의 문서 | `POST /api/model3d/cad/heat` | `CAD_BOUNDARY_RESELECT`. 메셔는 호출되지 않음. |
-| B2 | 연결됨 | O3의 문서 | worker 메시 재생(`--plc`) | *Reselect unresolved temperature boundaries before meshing or solving*으로 거부. |
+| B2 | 연결됨 | O3의 문서 | worker 메시 재생(`--plc`) | *Reselect unresolved boundary conditions before meshing or solving*으로 거부. |
 | B3 | 연결됨(pytest), *계약* | 사유별 미해결 조건: 분할, 병합, 삭제 | 메시, 해석, Run | 모든 온도 조건은 필수. 모든 경로가 `CAD_UNRESOLVED`로 거부되고, 메시지가 조건과 마지막 면을 밝힘. |
 | B4 | 연결됨(pytest), *계약*(서버 쪽) | O6의 프로젝트에서 분할로 조건 하나를 미해결로 만듦 | 현재 모델로 재계산 | `CAD_UNRESOLVED`로 거부. 실행은 바뀌지 않음. 실행에 저장된 자기 문서로 하는 재계산은 영향 없음. |
 
