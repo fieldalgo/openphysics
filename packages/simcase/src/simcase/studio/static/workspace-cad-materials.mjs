@@ -5,7 +5,7 @@
 // pure: what Studio shows and offers is read from the document and the worker's protocol 5 reply
 // (contacts, exposed_area_mm2). The document edits are track A's operations, passed in by the panel.
 import {cadLabel} from './workspace-cad-history.mjs';
-import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS} from './workspace-cad-ko.mjs';
 import {cadCreatesBody} from './workspace-cad-schema.mjs';
 import {cadRecordView} from './workspace-cad-heat-record.mjs';
 
@@ -92,15 +92,21 @@ export const KINDS=Object.freeze({
  convection:{fields:['coefficient','ambient_kelvin'],category:'thermal'},
  heat_flux:{fields:['flux'],category:'thermal'},
  mesh_size:{fields:['size'],category:'mesh_size'},
+ // version 10 (cad_document_v10.md section 6): the electric category
+ potential:{fields:['volts'],category:'electric'},
 });
+// a kind's words, of either table
+const kindWords=kind=>CONDITION_KINDS[kind]??ELECTRIC_KINDS[kind]??[kind,kind];
 export const categoryOf=kind=>KINDS[kind]?.category??null;
 /** A condition's kind; a version 4 condition without one is a fixed temperature. */
 export const kindOf=c=>c.kind??'fixed_temperature';
 
-/** The conditions holding a face, by category: {thermal, mesh_size} (each a condition or null). */
+/** The conditions holding a face, by category: {thermal, mesh_size} and, in version 10, electric (each a condition or null). */
 export function faceConditions(doc,ref){
- const held=(doc.conditions??[]).filter(c=>c.faces.includes(ref));
- return {thermal:held.find(c=>categoryOf(kindOf(c))==='thermal')??null,mesh_size:held.find(c=>categoryOf(kindOf(c))==='mesh_size')??null};
+ const held=(doc.conditions??[]).filter(c=>c.faces.includes(ref)),of=cat=>held.find(c=>categoryOf(kindOf(c))===cat)??null;
+ const out={thermal:of('thermal'),mesh_size:of('mesh_size')};
+ if(doc.version>=10)out.electric=of('electric');
+ return out;
 }
 
 /**
@@ -126,6 +132,7 @@ export function conditionValue(c,unit='mm'){
   case 'convection':return `${c.coefficient} W/(m²·K), ${c.ambient_kelvin} K`;
   case 'heat_flux':return `${String(c.flux).replace('-','−')} W/m²`;
   case 'mesh_size':return `${c.size} ${unit}`;
+  case 'potential':return `${String(c.volts).replace('-','−')} V`;
   default:return '';
  }
 }
@@ -199,8 +206,10 @@ export const PHYSICS_LABELS=Object.freeze({
  conductivity:id=>cadLabel(`Change conductivity of ${id}`,`${id} 열전도율 변경`),
  deleteMaterial:id=>cadLabel(`Delete material ${id}`,`재료 ${id} 삭제`),
  bodies:(n,what)=>cadLabel(`Set ${what.en} of ${n} ${n===1?'body':'bodies'}`,`바디 ${n}개의 ${what.ko} 설정`),
- condition:(kind,n,replace)=>{const [en,ko]=CONDITION_KINDS[kind];return cadLabel(`${replace?'Replace with':'Apply'} ${en} on ${n} ${n===1?'face':'faces'}`,`면 ${n}개에 ${ko} ${replace?'바꿔 적용':'적용'}`);},
- removeFaces:(category,n)=>cadLabel(`Remove ${n} ${n===1?'face':'faces'} from ${category==='thermal'?'thermal':'mesh size'} conditions`,`면 ${n}개를 ${category==='thermal'?'열':'메시 크기'} 조건에서 빼기`),
+ condition:(kind,n,replace)=>{const [en,ko]=kindWords(kind);return cadLabel(`${replace?'Replace with':'Apply'} ${en} on ${n} ${n===1?'face':'faces'}`,`면 ${n}개에 ${ko} ${replace?'바꿔 적용':'적용'}`);},
+ removeFaces:(category,n)=>{const [en,ko]={thermal:['thermal','열'],electric:['electric','전기'],mesh_size:['mesh size','메시 크기']}[category];return cadLabel(`Remove ${n} ${n===1?'face':'faces'} from ${en} conditions`,`면 ${n}개를 ${ko} 조건에서 빼기`);},
+ // version 10: one Apply on a material's properties is one entry
+ properties:id=>cadLabel(`Change properties of ${id}`,`${id} 속성 변경`),
  interface:([a,b],state)=>cadLabel(`${state==='separated'?'Separate':'Bond'} ${a} and ${b}`,`${a}·${b} ${state==='separated'?'분리':'접합'}`),
 });
 const WHAT={material:{en:'material',ko:'재료'},heat_source_density:{en:'heat source',ko:'열원'},mesh_size:{en:'mesh size',ko:'메시 크기'}};
@@ -235,6 +244,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  return root;
 }
 
+const PROPERTY_FIELDS=[['density','Density','밀도','kg/m³'],['specific_heat','Specific heat','비열','J/(kg·K)'],['electrical_conductivity','Electrical conductivity','전기 전도율','S/m']];
 function materialsSection(doc,{word,run,ops}){
  const box=el('section',{id:'cad-materials'},el('h3',{},word('Materials','재료')));
  const list=el('ul',{'aria-label':word('Materials','재료')});
@@ -242,14 +252,27 @@ function materialsSection(doc,{word,run,ops}){
   const name=el('input',{type:'text',value:m.name,'aria-label':word(`Name of ${m.id}`,`${m.id} 이름`),maxLength:80});
   const k=numberInput(m.thermal_conductivity,word(`Thermal conductivity of ${m.id} (W/(m·K))`,`${m.id} 열전도율 (W/(m·K))`));
   const save=el('button',{type:'button'},word('Apply','적용'));
+  // version 10 (cad_document_v10.md section 4): density, specific heat and electrical conductivity,
+  // optional; an empty field clears the property
+  const props=doc.version>=10?PROPERTY_FIELDS.map(([key,en,ko,unit])=>{const i=numberInput(m[key],word(`${en} of ${m.id} (${unit})`,`${m.id} ${ko} (${unit})`));i.dataset.property=key;return [key,i,unit];}):[];
   save.onclick=()=>{
-   if(name.value!==m.name)run(()=>ops.renameMaterial(doc,m.id,name.value),PHYSICS_LABELS.renameMaterial(m.id));
+   const changed=props.filter(([key,i])=>(i.value===''?undefined:i.valueAsNumber)!==m[key]);
+   if(changed.length){
+    // every property changed (and a new name or conductivity with them) is one history entry
+    run(()=>{let d=doc;
+     if(name.value!==m.name)d=ops.renameMaterial(d,m.id,name.value);
+     if(k.valueAsNumber!==m.thermal_conductivity)d=ops.setMaterialConductivity(d,m.id,k.valueAsNumber);
+     for(const [key,i] of changed)d=ops.setMaterialProperty(d,m.id,key,i.value===''?null:i.valueAsNumber);
+     return d;},PHYSICS_LABELS.properties(m.id));
+   }
+   else if(name.value!==m.name)run(()=>ops.renameMaterial(doc,m.id,name.value),PHYSICS_LABELS.renameMaterial(m.id));
    else if(k.valueAsNumber!==m.thermal_conductivity)run(()=>ops.setMaterialConductivity(doc,m.id,k.valueAsNumber),PHYSICS_LABELS.conductivity(m.id));
   };
+  const propNodes=props.flatMap(([,i,unit])=>[' ',i,' '+unit]);
   const del=el('button',{type:'button','aria-label':word(`Delete material ${m.id}`,`재료 ${m.id} 삭제`)},word('Delete','삭제'));
   del.onclick=()=>run(()=>ops.deleteMaterial(doc,m.id),PHYSICS_LABELS.deleteMaterial(m.id));
   const used=materialUsers(doc,m.id);
-  list.append(el('li',{dataset:{material:m.id}},idText(m.id),' ',name,' ',k,' W/(m·K) ',save,' ',del,
+  list.append(el('li',{dataset:{material:m.id}},idText(m.id),' ',name,' ',k,' W/(m·K)',...propNodes,' ',save,' ',del,
    used.length?el('span',{},' · '+word('used by ','사용: '),idText(used.join(', '))):''));
  }
  const add=el('form',{id:'cad-material-add',className:'cad-dimensions'});
@@ -319,7 +342,7 @@ function interfacesSection(doc,reply,{word,run,ops}){
  return box;
 }
 
-const FIELD_WORDS=unit=>({kelvin:['Temperature (K)','온도 (K)'],coefficient:['Heat transfer coefficient (W/(m²·K))','열전달 계수 (W/(m²·K))'],
+const FIELD_WORDS=unit=>({volts:['Potential (V)','전위 (V)'],kelvin:['Temperature (K)','온도 (K)'],coefficient:['Heat transfer coefficient (W/(m²·K))','열전달 계수 (W/(m²·K))'],
  ambient_kelvin:['Ambient temperature (K)','주변 온도 (K)'],flux:['Heat flux into the solid (W/m²)','입체로 들어가는 열유속 (W/m²)'],size:[`Mesh size (${unit})`,`메시 크기 (${unit})`]});
 
 /**
@@ -332,6 +355,8 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
  const form=el('form',{id:'cad-condition-form',className:'cad-dimensions'});
  const kind=el('select',{'aria-label':word('Condition kind','조건 종류')});
  for(const [k,[en,ko]] of Object.entries(CONDITION_KINDS))kind.add(new Option(word(en,ko),k));
+ // version 10: the electric kinds (a potential; ground is 0 V), offered for version 10 models only
+ if(doc.version>=10)for(const [k,[en,ko]] of Object.entries(ELECTRIC_KINDS))kind.add(new Option(word(en==='potential'?'potential (ground is 0 V)':en,ko==='전위'?'전위(접지는 0 V)':ko),k));
  const fields=el('span',{id:'cad-condition-fields'}),words=FIELD_WORDS(doc.unit);
  const inputs={};
  const drawFields=()=>{fields.replaceChildren();for(const f of KINDS[kind.value].fields){inputs[f]=numberInput('',word(...words[f]));inputs[f].required=true;inputs[f].dataset.field=f;fields.append(inputs[f],' ');}};
@@ -356,7 +381,9 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
    PHYSICS_LABELS.condition(k,chosen.length,use&&plan.others.length>0),use?left:null);
  };
  const removers=el('p',{});
- for(const [category,en,ko] of [['thermal','Remove selected faces from thermal conditions','고른 면을 열 조건에서 빼기'],['mesh_size','Remove selected faces from mesh sizes','고른 면을 메시 크기에서 빼기']]){
+ const categories=[['thermal','Remove selected faces from thermal conditions','고른 면을 열 조건에서 빼기'],['mesh_size','Remove selected faces from mesh sizes','고른 면을 메시 크기에서 빼기']];
+ if(doc.version>=10)categories.splice(1,0,['electric','Remove selected faces from electric conditions','고른 면을 전기 조건에서 빼기']);
+ for(const [category,en,ko] of categories){
   const b=el('button',{type:'button',dataset:{category}},word(en,ko));
   b.onclick=()=>{const chosen=faces();if(!chosen.length)return empty();
    run(()=>ops.removeConditionFaces(doc,chosen,category),PHYSICS_LABELS.removeFaces(category,chosen.length));};
@@ -398,7 +425,7 @@ function resultsSection(doc,{word,records,settings}){
    table(word('Faces: heat out of the solid','면: 입체 밖으로 나가는 열'),[word('Face','면'),word('Condition','조건'),word('Heat rate','열유량')],
     rows.faces.map(r=>[idText(r.face),r.condition?idText(r.condition):word('insulated','단열'),w(r.w)])),
    table(word('Conditions','조건'),[word('Condition','조건'),word('Kind','종류'),word('Value','값'),word('Heat rate','열유량')],
-    rows.conditions.map(r=>{const [en,ko]=CONDITION_KINDS[r.kind]??[r.kind,r.kind];return [idText(r.condition),word(en,ko),r.value,w(r.w)];})),
+    rows.conditions.map(r=>{const [en,ko]=kindWords(r.kind);return [idText(r.condition),word(en,ko),r.value,w(r.w)];})),
    table(word('Interfaces: heat from the first body to the second','경계면: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
     rows.interfaces.map(r=>[idText(r.bodies.join(' → ')),r.state==='separated'?word('separated','분리'):word('bonded','접합'),w(r.w),r.area_mm2===null?'—':`${Number(r.area_mm2.toPrecision(6))} mm²`,
      r.flux_w_m2===null?'—':`${Number(r.flux_w_m2.toPrecision(6))} W/m²`])),
