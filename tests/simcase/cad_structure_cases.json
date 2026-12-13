@@ -1,0 +1,3450 @@
+{
+ "format": "openphysics-cad-structure-cases",
+ "version": 1,
+ "registered": "2026-12-13",
+ "registered_against": "contract version 11 draft (claude/cad6b-contract 7df81330c), before any stage 6b code; predicted P1 values on the route's meshes of claude/cad6a-solve-2 dd76f3a9c",
+ "page": "docs/packages/simcase/cad_structure_acceptance.md",
+ "about": "Stage 6b: static linear elasticity and thermal stress on CAD models, through the materials, face selection, mesh and studies of contract version 10, as contract version 11 states. Registered before implementation.",
+ "units": "SI in parameters and results (m, Pa, N, J, K); geometry, h_mm and displacements named _mm in millimetres.",
+ "materials": {
+  "thermal_conductivity": 10.0,
+  "density": 2000.0,
+  "specific_heat": 500.0,
+  "young_modulus": 200000000000.0,
+  "poisson_ratio": 0.3,
+  "thermal_expansion": 1.2e-05
+ },
+ "criteria": {
+  "1": "Linear elasticity on a CAD model meets closed forms: exactly (1e-9) where P1 holds the solution, at P1's order elsewhere.",
+  "2": "Supports (fixed, displacement, symmetry) and loads (pressure, force) act as the contract states; reactions, loads, force balance and work agree.",
+  "3": "A heat solve's temperature (steady or transient) loads the structure: free expansion is stress-free, restrained expansion gives -E alpha dT.",
+  "4": "Where P1 is stiff (bending, a hole), results converge to independently converged quadratic values, which stand beside beam theory and Heywood's factor.",
+  "5": "A model that cannot be solved is refused with the contract's code and params.",
+  "6": "Separated bodies pass no load and the record reports their overlap.",
+  "7": "Changing an elastic property makes a result history; the rerun follows the change.",
+  "8": "An independent solver on the route's own mesh gives the same discrete solution."
+ },
+ "tolerances": {
+  "exact": "1e-9 relative (of the largest value of the quantity) where P1 holds the solution exactly: linear displacement fields, constant stress, and discrete identities.",
+  "convergence": "At three meshes halving h: the errors against the target decrease, the order log2(e2 / e3) of the last two (or of successive differences where the target is itself uncertain) at least 1.5 (P1 displacements converge at order 2), and the finest error within twice the error that the independent reference predicts on the route's meshes plus the target's own uncertainty. Fixed here before any run of the route and not loosened after one.",
+  "targets": "Closed forms where they are exact (Lame with open ends, the patch, the bars, the slab identity); otherwise the converged P2 solution of the same 3D problem from cad_structure_reference.py, extrapolated as cad_structure_values.py states, with beam theory and Heywood's factor shown beside it.",
+  "checks": "Every run's record also meets contract version 11 section 10's own relations: the force balance and the work check, the reactions summing to the total reaction, reactions_n and loads_n naming exactly the document's supports and loads."
+ },
+ "steps": {
+  "set_material": "One body's material: thermal_conductivity, density, specific_heat (version 10) and young_modulus (Pa), poisson_ratio, thermal_expansion (1/K) (version 11 section 4); a step may leave a property out.",
+  "edit_material": "Change one property of the material of a body (an editing operation, version 11 section 7).",
+  "set_condition": "A condition on faces: thermal (fixed_temperature) or structural (fixed; displacement dx, dy, dz in mm; symmetry; pressure pa; force fx, fy, fz).",
+  "set_interface": "Record a touching pair separated (bonded otherwise).",
+  "run": "Run one study at h_mm (also_studies: studies the run needs, a heat study named by heat) and check its expect items.",
+  "converge": "Run one study at each h_mm and check the convergence criteria against target.",
+  "refused": "Run and expect the refusal code with exactly the params given (the material ID is the one the case's step set).",
+  "same_mesh_reference": "Run each named case's last run and solve its record's mesh again with cad_structure_reference.py."
+ },
+ "quantities": {
+  "displacement_nodal_max_error_mm": "The largest |u_i - f_i(x)| over every node and component, f the closed form profile (components x, y, z), against the largest |u|.",
+  "face_mean_displacement_mm": "The area-weighted mean of one displacement component over the faces' boundary triangles (P1: the corner mean on each).",
+  "radial_displacement_mean_mm": "The mean over the faces' nodes of u . e_r, e_r the unit radial direction about the given axis through the origin.",
+  "radial_displacement_max_error_mm": "The largest |u . e_r - u_r(r)| over every node, r the node's distance from the axis.",
+  "principal_stress_pa": "Every tetrahedron's principal stresses (field principal_stress_pa, decreasing) against the given three values.",
+  "von_mises_pa": "Every tetrahedron's von Mises stress (field von_mises_pa) against the given value.",
+  "reactions_n": "values.reactions_n of the support condition on the given faces.",
+  "loads_n": "values.loads_n of the load condition on the given faces.",
+  "load_work_j": "values.load_work_j.",
+  "strain_energy_j": "The sum of values.bodies.*.strain_energy_j.",
+  "load_time_s": "values.load_time_s (null for a steady heat solve).",
+  "overlap_mm": "values.overlaps[tag].max_overlap_mm.",
+  "slab_identity_rel": "|mean u_z of the faces - alpha (1 + nu) / (1 - nu) Q_h / (rho c A)| relative, Q_h = values.heat.bodies.body3.stored_j at the end time less rho c T0 V_h.",
+  "record_history": "The earlier run's record is history for the current document (contract version 10 section 10).",
+  "mesh_key_equals": "The run's mesh_key equals the earlier run's."
+ },
+ "converged_values": {
+  "cantilever": {
+   "levels": [
+    2,
+    4,
+    6,
+    8
+   ],
+   "values": [
+    -0.00019932067180027666,
+    -0.0001999325063980866,
+    -0.00020005760812885105,
+    -0.0002001079955318775
+   ],
+   "limit": -0.00020019363002373963,
+   "order": 1.6084690865837667,
+   "unit": "m",
+   "about": "EL3, EL4: the loaded end's area-weighted mean y displacement"
+  },
+  "bimetal": {
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "values": [
+    -0.0007008702804083032,
+    -0.0006955652506177186,
+    -0.0006940715478517323,
+    -0.0006934134998590004,
+    -0.0006930622039203634
+   ],
+   "limit": -0.0006921437501201319,
+   "order": 1.451458031733344,
+   "unit": "m",
+   "about": "TE4: the free end's area-weighted mean z displacement"
+  }
+ },
+ "fixtures": {
+  "plate": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "beam": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        100.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        99.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 100
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "beam_half": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        100.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        99.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 100
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "quarter_tube": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        15.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        14.4,
+        8.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        9.5,
+        7.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "outer",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "inner",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-outer",
+       "kind": "vertical",
+       "line": "outer"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-inner",
+       "kind": "vertical",
+       "line": "inner"
+      },
+      {
+       "id": "thickness",
+       "kind": "length",
+       "line": "bottom",
+       "value": 5
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "outer",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "quarter_hole": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "conditions": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "o",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p",
+       "xy": [
+        4.2,
+        0.1
+       ]
+      },
+      {
+       "id": "q",
+       "xy": [
+        20.3,
+        -0.2
+       ]
+      },
+      {
+       "id": "s",
+       "xy": [
+        19.8,
+        10.3
+       ]
+      },
+      {
+       "id": "t",
+       "xy": [
+        0.2,
+        9.7
+       ]
+      },
+      {
+       "id": "u",
+       "xy": [
+        -0.1,
+        4.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "p",
+       "end": "q"
+      },
+      {
+       "id": "right",
+       "start": "q",
+       "end": "s"
+      },
+      {
+       "id": "top",
+       "start": "s",
+       "end": "t"
+      },
+      {
+       "id": "left",
+       "start": "t",
+       "end": "u"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "hole",
+       "center": "o",
+       "start": "p",
+       "end": "u"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "o"
+      },
+      {
+       "id": "r-hole",
+       "kind": "radius",
+       "curve": "hole",
+       "value": 4
+      },
+      {
+       "id": "p-y",
+       "kind": "coordinate",
+       "point": "p",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "u-x",
+       "kind": "coordinate",
+       "point": "u",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "q-x",
+       "kind": "coordinate",
+       "point": "q",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "s-y",
+       "kind": "coordinate",
+       "point": "s",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 1,
+     "flip": false
+    }
+   ]
+  },
+  "bimetal": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        60.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        59.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 60
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        60.7,
+        0.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        59.4,
+        10.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 60
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "stacked_bond": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 20
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "tilted_box": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp1",
+     "origin": [
+      0,
+      0,
+      0
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      -0.5,
+      0.8660254037844386
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "wp1",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  }
+ },
+ "cases": [
+  {
+   "id": "EL1",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "A bar in tension: extension F L / (E A), every node exact",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "displacement_nodal_max_error_mm",
+       "profile": "bar_field",
+       "params": {
+        "F": 10000.0,
+        "L": 0.02,
+        "A": 5e-05,
+        "E": 200000000000.0,
+        "nu": 0.3
+       },
+       "tol": {
+        "rel_of_max": 1e-09
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "axis": "x",
+       "formula": "bar_extension",
+       "params": {
+        "F": 10000.0,
+        "L": 0.02,
+        "A": 5e-05,
+        "E": 200000000000.0,
+        "nu": 0.3
+       },
+       "value": 0.02,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "principal_stress_pa",
+       "value": [
+        200000000.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 0.2
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "value": 200000000.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "reactions_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "value": [
+        -10000.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 1e-05
+       }
+      },
+      {
+       "quantity": "loads_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "value": [
+        10000.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 1e-05
+       }
+      },
+      {
+       "quantity": "load_work_j",
+       "value": 0.2,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "strain_energy_j",
+       "value": 0.1,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The 20 x 10 x 5 mm plate (E 2e11 Pa, nu 0.3) held normal on its planes x = 0 (side/left), y = 0 (side/bottom) and z = 0 (start) by symmetry conditions, pulled by fx = 10 kN on x = 20 mm (side/right): uniaxial stress F / A = 200 MPa, u = (F / (E A)) (x, -nu y, -nu z), which P1 holds exactly on any mesh. At h = 2 mm: every node's displacement within 1e-9 of the largest; the loaded face's mean x displacement F L / (E A) = 0.02 mm (1e-9 relative); every tetrahedron's principal stresses (200 MPa, 0, 0) and von Mises 200 MPa within 1e-9 of 200 MPa; the reaction of side/left (-10 kN, 0, 0) and the load of side/right (10 kN, 0, 0) within 1e-9 of 10 kN; the load work F delta = 200 mJ and the strain energy 100 mJ (1e-9 relative). The balance and work checks of contract version 11 section 10 hold on every run of this corpus.",
+   "needs": [
+    "structural"
+   ]
+  },
+  {
+   "id": "EL2",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "A patch test: a linear field with shear and a prescribed offset, exact inside",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "dx": 0.001,
+     "dy": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 2115.3846153846152,
+     "fy": 1153.8461538461536,
+     "fz": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ],
+     "fx": -2307.692307692307,
+     "fy": -1153.846153846154,
+     "fz": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ],
+     "fx": 2307.692307692307,
+     "fy": 1153.846153846154,
+     "fz": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "fx": 0.0,
+     "fy": 0.0,
+     "fz": -769.2307692307688
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "displacement_nodal_max_error_mm",
+       "profile": "patch_field",
+       "params": {
+        "E": 200000000000.0,
+        "nu": 0.3,
+        "d0": 1e-06,
+        "a": 0.0002,
+        "g": 0.0003,
+        "c": -0.0001
+       },
+       "tol": {
+        "rel_of_max": 1e-09
+       }
+      },
+      {
+       "quantity": "principal_stress_pa",
+       "value": [
+        54658086.73433837,
+        -811932.8881845288,
+        -3846153.846153844
+       ],
+       "tol": {
+        "abs": 0.04230769230769231
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "value": 57047680.66996663,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate with the linear field u = (d0 + a x, g x, c z), d0 = 0.001 mm, a = 2e-4, g = 3e-4, c = -1e-4 (strains a and c, engineering shear g in xy): its stress is constant, sigma_xx = lam (a + c) + 2 mu a, sigma_yy = lam (a + c), sigma_zz = lam (a + c) + 2 mu c, sigma_xy = mu g (patch_stress). The boundary holds it with each kind of condition: side/left a displacement condition dx = 0.001 mm, dy = 0 (dz free, its traction sigma_xz = 0), start a symmetry condition (dz = 0, its tangential tractions 0), and side/right, side/bottom, side/top and end force conditions equal to the stress's traction times the face area (patch_traction_force). P1 reproduces a linear field exactly: at h = 1 mm every node within 1e-9 of the largest displacement, every tetrahedron's principal stresses and von Mises within 1e-9 of the largest stress component.",
+   "needs": [
+    "structural"
+   ]
+  },
+  {
+   "id": "TE1",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "A freely heated bar expands alpha dT L without stress",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "displacement_nodal_max_error_mm",
+       "profile": "free_thermal_field",
+       "params": {
+        "alpha": 1.2e-05,
+        "dT": 100.0
+       },
+       "tol": {
+        "rel_of_max": 1e-09
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "axis": "x",
+       "value": 0.024,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "value": 0.0,
+       "tol": {
+        "abs": 0.24000000000000002
+       }
+      },
+      {
+       "quantity": "reactions_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 1.2000000000000002e-05
+       }
+      },
+      {
+       "quantity": "load_time_s",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate with alpha 1.2e-5 1/K, its side/top held at 400 K and every other face insulated, so the steady temperature is 400 K everywhere; a thermo_structural study with reference_kelvin 300 K and the three symmetry planes of EL1, no load: it expands freely, u = alpha dT (x, y, z), dT = 100 K, and carries no stress. At h = 2 mm every node within 1e-9 of the largest displacement; side/right's mean x displacement alpha dT L = 0.024 mm (1e-9 relative); von Mises at most 1e-9 E alpha dT (0.24 Pa) in every tetrahedron; the reaction of side/left within 1e-9 of E alpha dT A (12 kN); load_time_s null (a steady heat solve). The work and force checks pass through the scales of the thermal load (contract version 11 section 10).",
+   "needs": [
+    "thermo_structural"
+   ]
+  },
+  {
+   "id": "TE2",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "A bar held at both ends and heated: sigma = -E alpha dT",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "displacement_nodal_max_error_mm",
+       "profile": "clamped_thermal_field",
+       "params": {
+        "E": 200000000000.0,
+        "alpha": 1.2e-05,
+        "dT": 100.0,
+        "nu": 0.3
+       },
+       "tol": {
+        "rel_of_max": 1e-09
+       }
+      },
+      {
+       "quantity": "principal_stress_pa",
+       "value": [
+        0.0,
+        0.0,
+        -240000000.0
+       ],
+       "tol": {
+        "abs": 0.24000000000000002
+       }
+      },
+      {
+       "quantity": "reactions_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "value": [
+        -12000.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 1.2000000000000002e-05
+       }
+      },
+      {
+       "quantity": "reactions_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "value": [
+        12000.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 1.2000000000000002e-05
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "EL1's supports plus a symmetry condition on side/right (x = 20 mm held normal too), heated as TE1: the bar cannot lengthen, so sigma_xx = -E alpha dT = -240 MPa, sigma_yy = sigma_zz = 0, and it widens freely, u = (0, alpha (1 + nu) dT y, alpha (1 + nu) dT z) (clamped_thermal_field), exact in P1. At h = 2 mm: every node within 1e-9 of the largest displacement; every tetrahedron's principal stresses (0, 0, -240 MPa) within 1e-9 of 240 MPa; the reactions of side/right (-12 kN, 0, 0) and side/left (12 kN, 0, 0), E alpha dT A pushing the ends in, within 1e-9 of 12 kN.",
+   "needs": [
+    "thermo_structural"
+   ]
+  },
+  {
+   "id": "TE3",
+   "criteria": [
+    3,
+    6
+   ],
+   "status": "registered",
+   "title": "Separated blocks heated against each other overlap by 2 alpha dT t, without stress",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body7/extrude6/sketch5/side/r-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body7/extrude6/sketch5/side/r-bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/right",
+      "body7/extrude6/sketch5/side/r-right"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "overlap_mm",
+       "tag": "~body3|body7",
+       "formula": "thermal_overlap",
+       "params": {
+        "alpha": 1.2e-05,
+        "dT": 100.0,
+        "t": 0.005
+       },
+       "value": 0.012000000000000002,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "value": 0.0,
+       "tol": {
+        "abs": 0.24000000000000002
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The two stacked 20 x 10 x 5 mm plates (body3 below, body7 above, touching over 200 mm2) with an interface entry recording them separated: no load passes between them (no contact in this version). Each is held normal at its outer face in z (body3's start at z = 0, body7's end at z = 10 mm) and on its x = 0 and y = 0 faces, and both are held at 400 K on their x = 20 mm faces (the separated contact conducts nothing; each body is uniform at 400 K); reference 300 K. Each block grows alpha dT t = 0.006 mm towards the other: overlaps['~body3|body7'].max_overlap_mm 0.012 mm (1e-9 relative), no stress (von Mises at most 1e-9 E alpha dT). Built with a thermal load at track C's suggestion so that the work scale is not zero (see RF8).",
+   "needs": [
+    "thermo_structural",
+    "separated"
+   ]
+  },
+  {
+   "id": "EL3",
+   "criteria": [
+    1,
+    4
+   ],
+   "status": "registered",
+   "title": "A cantilever's tip deflection converges to its quadratic limit",
+   "start": "beam",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 0.0,
+     "fy": -100.0,
+     "fz": 0.0
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": [
+      4,
+      2,
+      1
+     ],
+     "quantity": {
+      "quantity": "face_mean_displacement_mm",
+      "faces": [
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "axis": "y"
+     },
+     "target": -0.20019363002373963,
+     "order_from": "error",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.047558,
+     "predicted": {
+      "values": [
+       -0.1594987240866257,
+       -0.18378628590066998,
+       -0.19545460379693144
+      ],
+      "errors_rel": [
+       0.203278,
+       0.081957,
+       0.023672
+      ],
+      "order": 1.792
+     }
+    }
+   ],
+   "expect_text": "A 100 x 10 x 10 mm beam (x along its length), side/left fixed, 100 N in -y spread over side/right. P1 is stiff in bending, so the target is the converged quadratic solution of the same three-dimensional problem (cad_structure_values.py: P2 on structured meshes of 10n x n x n cells, n = 2, 4, 6, 8, area-weighted mean tip displacement -0.199321, -0.199933, -0.200058, -0.200108 mm, extrapolated with the order 1.608 of the last three levels: -0.200194 mm, uncertain by half its distance from the finest level, 0.021%). Timoshenko's beam with a shear correction (5/6) gives -0.201560 mm; the limit is 0.9932 of it (the clamp holds the section's Poisson contraction, which the beam theory leaves out). Run at h = 4, 2 and 1 mm: side/right's area-weighted mean y displacement; the errors against the limit decrease, of order at least 1.5 between 2 and 1 mm, and at 1 mm within 4.76% (twice the error the independent reference predicts on the route's meshes, plus the limit's uncertainty). Predicted on the route's meshes of claude/cad6a-solve-2 dd76f3a9c: -0.159499, -0.183786, -0.195455 mm, errors 20.33%, 8.20%, 2.37%, order 1.792.",
+   "needs": [
+    "structural"
+   ]
+  },
+  {
+   "id": "EL4",
+   "criteria": [
+    1,
+    4
+   ],
+   "status": "registered",
+   "title": "A symmetry half of the cantilever converges to the whole's limit",
+   "start": "beam_half",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 0.0,
+     "fy": -50.0,
+     "fz": 0.0
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": [
+      4,
+      2,
+      1
+     ],
+     "quantity": {
+      "quantity": "face_mean_displacement_mm",
+      "faces": [
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "axis": "y"
+     },
+     "target": -0.20019363002373963,
+     "order_from": "error",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.046089,
+     "predicted": {
+      "values": [
+       -0.16777095550592344,
+       -0.18652801838284572,
+       -0.19560170748350963
+      ],
+      "errors_rel": [
+       0.161957,
+       0.068262,
+       0.022937
+      ],
+      "order": 1.573
+     }
+    }
+   ],
+   "expect_text": "EL3's beam cut at its mid-plane z = 5 mm: the 100 x 10 x 5 mm half, side/left fixed, a symmetry condition on end (z = 5 mm; it meets the fixed face, and they agree), half the load (50 N in -y). The half must behave as the whole: the same target -0.200194 mm and the same criteria as EL3 at h = 4, 2 and 1 mm, at 1 mm within 4.61%. Predicted on the route's meshes: -0.167771, -0.186528, -0.195602 mm, errors 16.20%, 6.83%, 2.29%, order 1.573.",
+   "needs": [
+    "structural"
+   ]
+  },
+  {
+   "id": "EL5",
+   "criteria": [
+    1,
+    4
+   ],
+   "status": "registered",
+   "title": "A thick cylinder under internal pressure converges to Lame",
+   "start": "quarter_tube",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ],
+     "pa": 100000000.0
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "quantity": {
+      "quantity": "radial_displacement_mean_mm",
+      "faces": [
+       "body3/revolve2/sketch1/side/inner"
+      ],
+      "axis": "y"
+     },
+     "target": 0.0145,
+     "order_from": "error",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.003012,
+     "predicted": {
+      "values": [
+       0.014158443360973678,
+       0.014412899121017808,
+       0.014478159489996166
+      ],
+      "errors_rel": [
+       0.023556,
+       0.006007,
+       0.001506
+      ],
+      "order": 1.996
+     },
+     "label": "mean"
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "quantity": {
+      "quantity": "radial_displacement_max_error_mm",
+      "axis": "y",
+      "formula": "lame_radial_displacement",
+      "params": {
+       "P": 100000000.0,
+       "a": 0.01,
+       "b": 0.015,
+       "E": 200000000000.0,
+       "nu": 0.3
+      }
+     },
+     "relative_to": 0.0145,
+     "order_from": "error",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.006233,
+     "predicted": {
+      "values": [
+       0.0005843058008397979,
+       0.00018143915792106293,
+       4.518877642217811e-05
+      ],
+      "errors_rel": [
+       0.040297,
+       0.012513,
+       0.003116
+      ],
+      "order": 2.005
+     }
+    }
+   ],
+   "expect_text": "A quarter of a tube (inner radius a = 10 mm, outer b = 15 mm, 8 mm long along y; revolve of 90 degrees), held normal on its two cut planes (start z = 0, end x = 0) and on side/bottom (y = 0), its top free (open ends: the axial stress is 0 and the axial strain constant, so Lame's plane-stress field is exact in 3D), 100 MPa on side/inner, E 2e11 Pa, nu 0.3: u_r(a) = ((1 - nu) A a + (1 + nu) B / a) / E = 0.0145000 mm (lame_radial_displacement). Run at h = 2, 1 and 0.5 mm: the mean over side/inner's nodes of the radial displacement about the y axis, and the largest error of every node's radial displacement against u_r(r); the errors (relative to u_r(a)) decrease, of order at least 1.5 between 1 and 0.5 mm, and at 0.5 mm the mean within 0.301% and the largest within 0.623% (twice the predicted). The inscribed mesh's chords are part of the error. Predicted on the route's meshes of dd76f3a9c: mean errors 2.36%, 0.60%, 0.15% (order 1.996), largest 4.03%, 1.25%, 0.31% (order 2.005).",
+   "needs": [
+    "structural"
+   ]
+  },
+  {
+   "id": "EL6",
+   "criteria": [
+    1,
+    4
+   ],
+   "status": "registered",
+   "title": "Lame at Poisson's ratio 0.49 registers P1's volumetric locking",
+   "start": "quarter_tube",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.49,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ],
+     "pa": 100000000.0
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "quantity": {
+      "quantity": "radial_displacement_mean_mm",
+      "faces": [
+       "body3/revolve2/sketch1/side/inner"
+      ],
+      "axis": "y"
+     },
+     "target": 0.01545,
+     "order_from": "error",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.020165,
+     "predicted": {
+      "values": [
+       0.01402995608385232,
+       0.014945900912430402,
+       0.015294223075198189
+      ],
+      "errors_rel": [
+       0.091912,
+       0.032628,
+       0.010083
+      ],
+      "order": 1.694
+     },
+     "label": "mean"
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "quantity": {
+      "quantity": "radial_displacement_max_error_mm",
+      "axis": "y",
+      "formula": "lame_radial_displacement",
+      "params": {
+       "P": 100000000.0,
+       "a": 0.01,
+       "b": 0.015,
+       "E": 200000000000.0,
+       "nu": 0.49
+      }
+     },
+     "relative_to": 0.01545,
+     "order_from": "error",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.044388,
+     "predicted": {
+      "values": [
+       0.0023171305909747016,
+       0.001026477227356101,
+       0.00034289915112408495
+      ],
+      "errors_rel": [
+       0.149976,
+       0.066439,
+       0.022194
+      ],
+      "order": 1.582
+     }
+    }
+   ],
+   "expect_text": "A quarter of a tube (inner radius a = 10 mm, outer b = 15 mm, 8 mm long along y; revolve of 90 degrees), held normal on its two cut planes (start z = 0, end x = 0) and on side/bottom (y = 0), its top free (open ends: the axial stress is 0 and the axial strain constant, so Lame's plane-stress field is exact in 3D), 100 MPa on side/inner, E 2e11 Pa, nu 0.49: u_r(a) = ((1 - nu) A a + (1 + nu) B / a) / E = 0.0154500 mm (lame_radial_displacement). Run at h = 2, 1 and 0.5 mm: the mean over side/inner's nodes of the radial displacement about the y axis, and the largest error of every node's radial displacement against u_r(r); the errors (relative to u_r(a)) decrease, of order at least 1.5 between 1 and 0.5 mm, and at 0.5 mm the mean within 2.016% and the largest within 4.439% (twice the predicted). The inscribed mesh's chords are part of the error. Predicted on the route's meshes of dd76f3a9c: mean errors 9.19%, 3.26%, 1.01% (order 1.694), largest 15.00%, 6.64%, 2.22% (order 1.582). At nu = 0.49 the volume barely changes and P1 tetrahedra lock: the predicted errors are about four to seven times EL5's at the same meshes; this case registers that, with its own bounds.",
+   "needs": [
+    "structural"
+   ]
+  },
+  {
+   "id": "EL7",
+   "criteria": [
+    1,
+    4
+   ],
+   "status": "registered",
+   "title": "A plate with a hole: Heywood's factor on the quadratic solution, the P1 compliance converges",
+   "start": "quarter_hole",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 1000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": [
+      1,
+      0.5,
+      0.25
+     ],
+     "quantity": {
+      "quantity": "face_mean_displacement_mm",
+      "faces": [
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "axis": "x"
+     },
+     "target": 0.012300268182236437,
+     "order_from": "differences",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.001731,
+     "predicted": {
+      "values": [
+       0.012209129865862483,
+       0.01227701836503562,
+       0.012295368622627258
+      ],
+      "errors_rel": [
+       0.007409,
+       0.00189,
+       0.000398
+      ],
+      "order": 1.887
+     }
+    }
+   ],
+   "expect_text": "A quarter of a 40 x 20 x 2 mm plate with a central hole of diameter 8 mm (d / W = 0.4), modelled as 20 x 10 x 1 mm with a quarter hole of radius 4 mm at the origin, held normal on x = 0, y = 0 and its mid-plane z = 0, pulled with 100 MPa on x = 20 mm (1 kN on 10 mm2). Heywood's finite-width factor (2 + (1 - d/W)^3) / (1 - d/W) = 3.6933 on the gross stress (heywood_gross_factor) is a plane-stress fit; the independent reference's quadratic solution on the route's meshes of dd76f3a9c gives a largest principal stress of 3.7700 and 3.7098 times 100 MPa at h = 1 and 0.5 mm, +0.45% from it. A P1 tetrahedron's constant stress at a point of an unstructured mesh does not converge monotonically (the route's meshes give 4.182, 4.079, 4.001 times 100 MPa as the largest tetrahedron value at h = 1, 0.5, 0.25 mm), so the route is held to a converging quantity the hole governs, the compliance: side/right's area-weighted mean x displacement at h = 1, 0.5 and 0.25 mm, its order from successive differences at least 1.5 and at 0.25 mm within 0.173% of the quadratic value 0.0123003 mm (h = 0.5 mm; it moved 0.093% from h = 1 mm, which the bound adds to twice the predicted error). Predicted on the route's meshes: 0.0122091, 0.0122770, 0.0122954 mm, order 1.887, finest error 0.040%.",
+   "needs": [
+    "structural"
+   ]
+  },
+  {
+   "id": "TE4",
+   "criteria": [
+    3,
+    4
+   ],
+   "status": "registered",
+   "title": "A bimetal strip bends towards its smaller expansion: the quadratic limit beside Timoshenko",
+   "start": "bimetal",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1e-05
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body7/extrude6/sketch5/side/r-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/right",
+      "body7/extrude6/sketch5/side/r-right"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "quantity": {
+      "quantity": "face_mean_displacement_mm",
+      "faces": [
+       "body3/extrude2/sketch1/side/right",
+       "body7/extrude6/sketch5/side/r-right"
+      ],
+      "axis": "z"
+     },
+     "target": -0.692143750120132,
+     "order_from": "error",
+     "order_min": 1.5,
+     "finest_error_rel_max": 0.053343,
+     "predicted": {
+      "values": [
+       -0.475493078613272,
+       -0.6215504226916143,
+       -0.6739128369857056
+      ],
+      "errors_rel": [
+       0.313014,
+       0.101992,
+       0.02634
+      ],
+      "order": 1.953
+     }
+    }
+   ],
+   "expect_text": "Two bonded 60 x 10 x 2 mm strips (body3 below with alpha 1e-5 1/K, body7 above with 2e-5; E 2e11 Pa, nu 0.3 both), clamped together at x = 0 (fixed), held at 400 K on their x = 60 mm faces with every other face insulated (uniform 400 K), reference 300 K: the strip curls down. Timoshenko's bimetal curvature (timoshenko_bimetal_curvature, equal layers) is 0.3750 1/m, an end deflection kappa L^2 / 2 = -0.675000 mm for a strip free to curl; the three-dimensional strip, clamped and 10 mm wide, converges with P2 (cad_structure_values.py: structured meshes of 15n x 2n x 2n cells, n = 1, 2, 3, 4, 5, -0.700870, -0.695565, -0.694072, -0.693413, -0.693062 mm, order 1.451) to -0.692144 mm, 1.0254 of the beam value (its width partly takes the plate's 1 / (1 - nu)), uncertain by 0.066%. Run at h = 2, 1 and 0.5 mm: the area-weighted mean z displacement of the two x = 60 mm faces; the errors against the limit decrease, of order at least 1.5 between 1 and 0.5 mm, and at 0.5 mm within 5.33%. Predicted on the route's meshes of dd76f3a9c: -0.475493, -0.621550, -0.673913 mm, errors 31.30%, 10.20%, 2.63%, order 1.953.",
+   "needs": [
+    "thermo_structural"
+   ]
+  },
+  {
+   "id": "TE5",
+   "criteria": [
+    3,
+    8
+   ],
+   "status": "registered",
+   "title": "The 6a slab's transient temperature loads a laterally held slab",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat"
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 1.25,
+        "steps": 100,
+        "save_every": 100
+       }
+      }
+     ],
+     "h_mm": 1,
+     "expect": [
+      {
+       "quantity": "slab_identity_rel",
+       "params": {
+        "alpha": 1.2e-05,
+        "nu": 0.3,
+        "rho_c": 1000000.0,
+        "A": 0.0002
+       },
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "axis": "z",
+       "value": 0.008512589399717174,
+       "tol": {
+        "rel": 0.011519
+       }
+      },
+      {
+       "quantity": "load_time_s",
+       "value": 1.25,
+       "tol": {
+        "abs": 1e-12
+       }
+      }
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat"
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 1.25,
+        "steps": 100,
+        "save_every": 100
+       }
+      }
+     ],
+     "h_mm": 0.5,
+     "expect": [
+      {
+       "quantity": "slab_identity_rel",
+       "params": {
+        "alpha": 1.2e-05,
+        "nu": 0.3,
+        "rho_c": 1000000.0,
+        "A": 0.0002
+       },
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "axis": "z",
+       "value": 0.008512589399717174,
+       "tol": {
+        "rel": 0.011519
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "TH1d's slab and heat (the plate from 300 K, start held at 400 K from t0, every other face insulated; a transient_heat study to 1.25 s in 100 steps, version 10's start) named by a thermo_structural study's heat, reference 300 K, the plate held normal on its four sides and on start, end free. Then epsilon_xx = epsilon_yy = 0 and sigma_zz = 0, so the free face moves alpha (1 + nu) / (1 - nu) Q / (rho c A) (slab_end_displacement), Q the heat taken in since 300 K. On P1 this holds exactly for the discrete Q: the integrals of epsilon_xx and epsilon_yy vanish (u_x and u_y are 0 on the faces normal to them), the virtual work of the field (0, 0, z) gives the integral of sigma_zz = 0, and the tetrahedron-mean thermal strain integrates to the consistent heat. At h = 1 and 0.5 mm: end's area-weighted mean z displacement equals alpha (1 + nu) / (1 - nu) Q_h / (rho c A) with Q_h the record's heat value stored_j at 1.25 s less rho c T0 V_h (the 6a definition), within 1e-9 relative; against the series (0.0085126 mm, Q = 76.3950 J) within 1.152% (twice the larger predicted error); load_time_s 1.25. Predicted on the route's meshes of dd76f3a9c: 0.0085616, 0.0085092 mm, errors 0.58%, 0.04% (the identity at 2e-16).",
+   "needs": [
+    "thermo_structural",
+    "transient"
+   ]
+  },
+  {
+   "id": "IV2",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "The independent elastic solver on the route's own mesh gives the same displacements",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "same_mesh_reference",
+     "runs": [
+      {
+       "as": "EL2",
+       "h_mm": 1
+      },
+      {
+       "as": "TE2",
+       "h_mm": 2
+      },
+      {
+       "as": "EL3",
+       "h_mm": 2
+      },
+      {
+       "as": "EL5",
+       "h_mm": 1
+      },
+      {
+       "as": "TE4",
+       "h_mm": 1
+      },
+      {
+       "as": "TE5",
+       "h_mm": 1
+      }
+     ],
+     "tol": {
+      "displacement_rel_of_max": 1e-09,
+      "von_mises_rel_of_max": 1e-09
+     }
+    }
+   ],
+   "expect_text": "For the named cases' runs, the record's mesh (field nodes_m, tetrahedra, regions, boundary_faces) is solved again by cad_structure_reference.py (numpy and scipy only, P1, the thermal strain from each tetrahedron's mean nodal temperature, supports on the faces' nodes, uniform tractions; it imports nothing of the solvers it checks), with the case's conditions and, for thermo_structural, the record's own temperature field: every nodal displacement within 1e-9 of the largest and every tetrahedron's von Mises within 1e-9 of the largest. The same discrete problem solved twice: this checks that the CAD route hands the solver the model's materials, faces, supports, loads and temperatures. The reference is written and checked against the closed forms before the route is wired.",
+   "needs": [
+    "structural",
+    "thermo_structural"
+   ]
+  },
+  {
+   "id": "RS1",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "Changing young_modulus makes the record history; the rerun halves the stiffness",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "before",
+     "expect": [
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "axis": "x",
+       "value": 0.02,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    },
+    {
+     "op": "edit_material",
+     "body": "body3",
+     "young_modulus": 100000000000.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "record_history",
+       "label": "before",
+       "value": true
+      },
+      {
+       "quantity": "mesh_key_equals",
+       "label": "before",
+       "value": true
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "axis": "x",
+       "value": 0.04,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "EL1 run, then its material's young_modulus set to 1e11 Pa: the first record is history for the changed document (a structural study reads the elastic properties, contract version 11 section 10), the mesh key is unchanged (the geometry is), and the rerun's extension is 0.04 mm, twice the first (1e-9 relative).",
+   "needs": [
+    "structural",
+    "history"
+   ]
+  },
+  {
+   "id": "RF1",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A body without a support is refused: CAD_STRUCTURE_ANCHOR none",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "params": {
+      "reason": "none",
+      "bodies": [
+       "body3"
+      ]
+     }
+    }
+   ],
+   "expect_text": "The plate loaded on side/right with no support: refused with CAD_STRUCTURE_ANCHOR, params {reason: none, bodies: [body3]} and no free (contract version 11 section 9, step 5).",
+   "needs": [
+    "structural",
+    "refusal"
+   ]
+  },
+  {
+   "id": "RF2",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "One symmetry plane leaves two translations and a turn free: CAD_STRUCTURE_ANCHOR rigid",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "fx": 0.0,
+     "fy": 0.0,
+     "fz": 10000.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "params": {
+      "reason": "rigid",
+      "bodies": [
+       "body3"
+      ],
+      "free": [
+       {
+        "kind": "translation",
+        "axis": "x"
+       },
+       {
+        "kind": "translation",
+        "axis": "y"
+       },
+       {
+        "kind": "rotation",
+        "axis": "z",
+        "point_mm": [
+         10.0,
+         5.0,
+         2.5
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "The plate held only by a symmetry condition on start (z = 0) and pulled in z on end: the support holds tz, rx and ry, so the elastic solve refuses it with CAD_STRUCTURE_ANCHOR, params reason rigid, bodies [body3] and free, the null space in the row echelon form of section 9: a translation along x, a translation along y and a rotation about z through the part's centroid (10, 5, 2.5) mm (point_mm within 1e-6 mm).",
+   "needs": [
+    "structural",
+    "refusal"
+   ]
+  },
+  {
+   "id": "RF3",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A symmetry condition on a curved face is refused: not_planar",
+   "start": "quarter_tube",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ]
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "code": "CAD_CONDITION_SYMMETRY",
+     "params": {
+      "face": "body3/revolve2/sketch1/side/inner",
+      "reason": "not_planar"
+     }
+    }
+   ],
+   "expect_text": "The quarter tube with a symmetry condition on its cylindrical inner face: refused with CAD_CONDITION_SYMMETRY, params {face: body3/revolve2/sketch1/side/inner, reason: not_planar} (section 9, step 6; the face is a support, so step 5 passes).",
+   "needs": [
+    "structural",
+    "refusal"
+   ]
+  },
+  {
+   "id": "RF4",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A symmetry condition on a tilted plane is refused: not_axis_aligned",
+   "start": "tilted_box",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body4",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body4/extrude3/sketch2/start"
+     ]
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "code": "CAD_CONDITION_SYMMETRY",
+     "params": {
+      "face": "body4/extrude3/sketch2/start",
+      "reason": "not_axis_aligned"
+     }
+    }
+   ],
+   "expect_text": "The 20 x 10 x 5 mm box sketched on a workplane tilted 30 degrees about x, a symmetry condition on its planar start cap (normal (0, -0.5, 0.866)): refused with CAD_CONDITION_SYMMETRY, params {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}.",
+   "needs": [
+    "structural",
+    "refusal"
+   ]
+  },
+  {
+   "id": "RF5",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A material without young_modulus is refused for a structural study",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "code": "CAD_MATERIAL_PROPERTY",
+     "params": {
+      "body": "body3",
+      "material": "<the material set on body3>",
+      "property": "young_modulus"
+     }
+    }
+   ],
+   "expect_text": "EL1 with a material that has every property but young_modulus: refused with CAD_MATERIAL_PROPERTY, params {body: body3, material: the material's ID, property: young_modulus} (section 9, step 4).",
+   "needs": [
+    "structural",
+    "refusal"
+   ]
+  },
+  {
+   "id": "RF6",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A thermo_structural study needs thermal_expansion",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "code": "CAD_MATERIAL_PROPERTY",
+     "params": {
+      "body": "body3",
+      "material": "<the material set on body3>",
+      "property": "thermal_expansion"
+     }
+    }
+   ],
+   "expect_text": "TE1 with a material without thermal_expansion: refused with CAD_MATERIAL_PROPERTY, params {body: body3, material: the material's ID, property: thermal_expansion}.",
+   "needs": [
+    "thermo_structural",
+    "refusal"
+   ]
+  },
+  {
+   "id": "RF7",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Meeting supports that disagree are refused: CAD_CONDITION_CONFLICT",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ],
+     "dx": 0.001
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "code": "CAD_CONDITION_CONFLICT",
+     "params": {
+      "faces": [
+       "body3/extrude2/sketch1/side/left",
+       "body3/extrude2/sketch1/side/bottom"
+      ]
+     }
+    }
+   ],
+   "expect_text": "side/left fixed and side/bottom with a displacement condition dx = 0.001 mm: the two faces meet along the edge x = y = 0, whose nodes they give different x displacements: refused with CAD_CONDITION_CONFLICT, params.faces [side/left, side/bottom] (section 6). Agreeing supports that meet (fixed beside symmetry) are allowed: EL4 has them.",
+   "needs": [
+    "structural",
+    "refusal"
+   ]
+  },
+  {
+   "id": "RF8",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Separated blocks moved rigidly by a prescribed displacement report their overlap",
+   "start": "stacked_bond",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "dx": 0.0,
+     "dy": 0.0,
+     "dz": -0.01
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "overlap_mm",
+       "tag": "~body3|body7",
+       "value": 0.01,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "value": 0.0,
+       "tol": {
+        "abs": 0.2
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The stacked plates separated as in TE3, body3 fixed at z = 0 and body7's top face (z = 10 mm) moved by a displacement condition (0, 0, -0.01 mm): body7 moves down rigidly, so the record has overlaps['~body3|body7'].max_overlap_mm 0.01 mm (1e-9 relative) and no stress (von Mises at most 1e-9 E 0.01 / 10).",
+   "needs": [
+    "structural",
+    "separated"
+   ],
+   "notes": "Contract version 11 section 14 (open item, 28223bf2): the exact work of this solution is zero, so the relative balance and work checks of section 10 refuse it with CAD_STRUCTURE balance for rounding alone until a rounding floor is decided (track C measured error_rel 1.0 on such a run). Registered with the normal result it should give; it is not wired before that decision, and its values do not change with it."
+  }
+ ]
+}
