@@ -463,5 +463,13 @@ C의 풀이가 착지하기 전에 사례를 등록합니다.
   바꿔도 스터디, 전위, 재료 속성은 그대로입니다. `workspace-cad-heat-record.mjs`의
   `cadRecordView(doc, study)`는 실행이 읽는 문서 부분을 줍니다(10절). 기록은 그 문서와 현재 문서의 이
   부분이 같을 때 현재입니다.
+- **기록 읽기(갈래 A).** `workspace-cad-heat-record.mjs`의 `isCadStudyRecord`는 10절의 기록 셋을 읽습니다
+  (`isCadStudyType`이 그 종류를 부름). 필드 말고도 다음을 검사합니다. 스터디가 기록의 문서에 있고 기록의
+  종류와 맞는지, 구간 목록은 `steps`개, 격자 목록은 `steps + 1`개이고 `times_s`가 고른 격자 위인지,
+  조건이 그 면의 합인지, 구간마다 균형이 맞는지(`balance_w`가 저장 열의 변화율에 밖으로 나가는 열량을
+  더하고 발생 열을 뺀 값), `power_w`가 `Σ a·v`와 줄 열 모두와 같은지, 바디의 `generated_w`가 열원 곱하기
+  부피에 줄 열을 더한 값인지를 모두 그 항의 10⁻⁹ 안에서 봅니다. 맵을 남기면 `saved_s`가 격자의 저장
+  시각인지, 장과 표면이 저장 시각마다 온도 배열 하나씩을 담는지도 봅니다. 시험은 갈래 C의 풀이가 만든
+  기록 셋을 읽습니다(`tests/simcase/cad_study_records.json`).
 - **작업기(갈래 A 몫).** `cad_replay.DOCUMENT_VERSION`은 10이고, `cad_heat.upgrade_v6`은 버전 6 문서를
   거기까지 올리며(버전 10부터 `"studies": []`), `-v3` 기록은 버전 6부터 10까지의 문서를 품습니다.
