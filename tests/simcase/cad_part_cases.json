@@ -24758,7 +24758,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ6]",
    "title": "D7's drafted sides mesh on the planar lattice without flat triangles",
    "start": "b8_box_10_draft44",
    "steps": [
@@ -24818,7 +24819,7 @@
      }
     }
    ],
-   "expect_text": "D7's box (10 x 10 x 5 mm, its four sides drafted by 44 degrees; V = 172.581 mm3) meshed at h = 2, 1 and 0.5 mm: the four tilted planar sides sampled on the planar lattice (plc_sampling lattice), every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume and every face's area at the planar tolerance (a lattice in a plane keeps its area). Registered on track C's measurement of this model: the tilted sides' smallest angles 9.95 to 14.07 degrees. Registered before implementation (stage 5d).",
+   "expect_text": "D7's box (10 x 10 x 5 mm, its four sides drafted by 44 degrees; V = 172.581 mm3) meshed at h = 2, 1 and 0.5 mm: the four tilted planar sides sampled on the planar lattice (plc_sampling lattice), every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume and every face's area at the planar tolerance (a lattice in a plane keeps its area). Registered on track C's measurement of this model: the tilted sides' smallest angles 9.95 to 14.07 degrees. Registered before implementation (stage 5d). Wired in stage 5d with track C's grading of drafted planar lattices (claude/cad5d2-mesh 8a289c3eb): the tilted sides' smallest angle 24.34, 24.75 and 23.80 degrees at h 2, 1 and 0.5 (was 9.95 at h 2), smallest V / h_loc^3 1.01e-3, 9.41e-3 and 8.75e-4.",
    "needs": [
     "draft",
     "mesh"
