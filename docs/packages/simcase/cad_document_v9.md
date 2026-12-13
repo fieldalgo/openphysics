@@ -379,6 +379,25 @@ derivation.
   tolerance, four samples on one circle, and meshes with V/h³ at least 1.3e-3. At 0.01 mm that seat
   now meshes with V/h³ down to 3.5e-9, above Studio's floor of 1e-12 but below the corpus floor of
   1e-6, from triangles of 5 degrees near the sphere's pole; that is an open item for a later stage.
+- **Spheres.** **(decided, C, stage 5d: `claude/cad5d2-mesh @ 276fd7a6a`)** A face of a revolved
+  sphere is sampled on a lattice: every edge is a circle, either a rim about the axis or a meridian
+  seam that the face uses on both sides; at most one pole lies on its boundary; and its loops, mapped
+  to angle and polar distance, enclose the face's area within 5 % (Green's theorem, R²(1 − cos σ/R) dt
+  along each loop, a segment at a pole adding nothing). The axis is that of one of its boundary
+  circles, else the direction to an edge's end. Rows lie on circles of latitude from the far edge to
+  the pole, √3/2 of the step apart along the meridian, each with cone_count of its own radius points
+  per turn (a power of two, at least four) and a phase shared by no plane of symmetry with the row
+  before (mirror_margin, as on cones); a pole on the boundary is one sample. The triangulation is the
+  constrained Delaunay one in the stereographic plane about the pole, which is conformal and keeps
+  circles circles. The step is min(h, √(4R·tol)): a sphere curves both ways, so a triangle's middle
+  lies farther from it than a chord's sag. Measured on the ball in its cup, √(8R·tol) gave deviations
+  of 0.1121 mm at the default tolerance and 0.0121 mm at 0.01, √(5R·tol) 0.0109 mm at 0.01, and
+  √(4R·tol) 0.0723 and 0.0091 mm, within both. That closes the open item above: at 0.01 mm the
+  contact face's smallest angle goes from 5.0 to 24.8 degrees and the mesh's smallest V/h³ from
+  3.45e-9 to 2.29e-4 at h 2 (2.76e-8 to 1.89e-3 at h 1). Other sphere faces keep projection: a
+  patch bounded by edges of other faces (an eighth of a sphere at a rounded corner) and a face that
+  reaches both poles (the shell's spheres; case MQ9 is registered for them). The 210 corpus PLC
+  hashes do not change, since no corpus fixture has a revolved sphere face.
 - **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc, an imported torus) keep
   the version 6 sampling, with the default curve tolerance below. Measured with it on a cylinder of
   radius 5 with a groove or a bead of radius 2 at h 2, 1 and 0.5: smallest V/h³ 3.77e-4 to 8.54e-3,
