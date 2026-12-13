@@ -1,0 +1,227 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Static linear elasticity and one-way thermo-elasticity on a mesh-level ``Mesh3D`` (metres).
+
+``solve_linear_elastic3d`` is the mesh-level wrapper of Studio's CAD structural studies
+(cad_document_v11.md section 9). It checks the supports of every connected part of the mesh before the
+solve (naming the region names of a part that can move or turn, and the motions left free), solves with
+galerkin's public ``elasticity3d`` or ``thermoelasticity3d``, and checks the force balance and the work
+of the solution (section 10) after it.
+"""
+import math
+
+import numpy as np
+
+#: the force balance and the work of a solution are refused above this ratio (cad_document_v11.md
+#: section 10; provisional until measured on the finest registered mesh)
+BALANCE_BOUND = 1e-9
+#: a singular value of a part's support constraints below this fraction of the largest is a free motion
+RIGID_TOLERANCE = 1e-9
+AXES = "xyz"
+
+
+def _parts(mesh):
+    """Each tetrahedron's connected part (tetrahedra joined through shared nodes) and the part count."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    tets = np.asarray(mesh.tets, dtype=np.int64)
+    n = len(mesh.nodes)
+    rows = np.repeat(tets[:, 0], 3)
+    cols = tets[:, 1:].ravel()
+    graph = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+    count, node_part = connected_components(graph, directed=False)
+    used = np.unique(tets)
+    relabel = -np.ones(count, dtype=np.int64)
+    relabel[np.unique(node_part[used])] = np.arange(len(np.unique(node_part[used])))
+    return relabel[node_part], len(np.unique(node_part[used]))
+
+
+def _rref(rows, tol):
+    """Reduced row echelon form of ``rows`` (k, 6) with partial pivoting by column order."""
+    a = np.array(rows, dtype=float)
+    r = 0
+    for c in range(a.shape[1]):
+        if r == len(a):
+            break
+        p = r + int(np.argmax(np.abs(a[r:, c])))
+        if abs(a[p, c]) <= tol:
+            continue
+        a[[r, p]] = a[[p, r]]
+        a[r] /= a[r, c]
+        for i in range(len(a)):
+            if i != r:
+                a[i] -= a[i, c] * a[r]
+        r += 1
+    a[np.abs(a) <= tol] = 0.0
+    return a[:r]
+
+
+def _motion(vector, centre, scale):
+    """A null-space vector (translation, scaled rotation) as section 9 names it."""
+    t, w = vector[:3], vector[3:]
+    tol = RIGID_TOLERANCE * max(np.abs(vector).max(), 1.0)
+    if not np.any(np.abs(w) > tol):
+        nz = np.flatnonzero(np.abs(t) > tol)
+        if len(nz) == 1:
+            return {"kind": "translation", "axis": AXES[int(nz[0])]}
+    else:
+        nz = np.flatnonzero(np.abs(w) > tol)
+        if len(nz) == 1 and abs(float(t[nz[0]])) <= tol:
+            # u(x) = t + (w/scale) x (x - c) = (w/scale) x (x - p) with p - c = scale (w x t) / |w|^2
+            point = centre + scale * np.cross(w, t) / float(w @ w)
+            return {"kind": "rotation", "axis": AXES[int(nz[0])], "point_mm": [float(x) * 1e3 for x in point]}
+    unit = vector / np.linalg.norm(vector)
+    rotation = unit[3:] / scale
+    norm = math.hypot(*rotation) if np.any(rotation) else 1.0
+    return {"kind": "other", "rotation": [float(x) / norm for x in rotation],
+            "translation_mm": [float(x) * 1e3 / norm for x in unit[:3]]}
+
+
+def free_motions(nodes, prescribed_dofs, members):
+    """The rigid motions that the prescribed components ``prescribed_dofs`` (``3 node + component``) leave
+    free on the nodes ``members`` of one part: section 9's row echelon basis over tx, ty, tz and the
+    rotations about x, y and z through the part's centroid. Empty when all six are held."""
+    nodes = np.asarray(nodes, dtype=float)
+    centre = nodes[members].mean(axis=0)
+    scale = max(float(np.ptp(nodes[members], axis=0).max()), np.finfo(float).tiny)
+    dofs = np.asarray(sorted(prescribed_dofs), dtype=np.int64)
+    node, axis = np.divmod(dofs, 3)
+    basis = np.eye(3)[axis]
+    r = (nodes[node] - centre) / scale
+    rows = np.hstack([basis, np.cross(r, basis)]) if len(dofs) else np.zeros((0, 6))
+    if len(rows):
+        _, s, vh = np.linalg.svd(rows, full_matrices=True)
+        rank = int(np.sum(s > RIGID_TOLERANCE * s.max())) if s.size and s.max() > 0 else 0
+    else:
+        vh, rank = np.eye(6), 0
+    if rank == 6:
+        return []
+    null = _rref(vh[rank:], 1e-12)
+    return [_motion(v, centre, scale) for v in null]
+
+
+def _check_supports(mesh, prescribed):
+    part, count = _parts(mesh)
+    dofs = np.fromiter((3 * int(n) + int(c) for n, c in prescribed), dtype=np.int64, count=len(prescribed))
+    for k in range(count):
+        members = np.flatnonzero(part == k)
+        mine = dofs[np.isin(dofs // 3, members)]
+        free = free_motions(mesh.nodes, mine, members)
+        if free:
+            regions = np.unique(np.asarray(mesh.regions)[part[np.asarray(mesh.tets)[:, 0]] == k]) \
+                if mesh.regions is not None else []
+            names = [mesh.region_names[int(i)] for i in regions] if mesh.region_names else []
+            exc = ValueError(f"the supports of part {k} ({', '.join(names) or 'unnamed'}) leave "
+                             f"{len(free)} rigid motion{'' if len(free) == 1 else 's'} free")
+            exc.bodies = names
+            exc.free = free
+            raise exc
+
+
+def _by_tet(mesh, value):
+    if isinstance(value, dict):
+        return np.array([float(value[mesh.region_names[int(r)]]) for r in mesh.regions])
+    return np.full(len(mesh.tets), float(value))
+
+
+def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
+                           temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None):
+    """Static small-strain elasticity on ``mesh`` (``mesh3d_from_mesher``, metres; P1 tetrahedra).
+
+    ``prescribed_displacement`` maps ``(node, component)`` (component 0, 1 or 2 along x, y, z) to metres;
+    Young's modulus (Pa) and Poisson's ratio are numbers or ``{region name: value}``; ``traction`` maps
+    exterior face tags to a constant Cartesian vector in Pa or to ``field(points, outward_normals)`` as
+    galerkin takes it. With ``temperature`` (K per node), the solve adds the thermal strain
+    ``linear_expansion_coefficient (T̄_e - stress_free_temperature) I`` of each tetrahedron (T̄_e the mean of
+    its four nodal temperatures, as galerkin computes it). Bonded bodies share nodes; separated faces are
+    traction-free. There is no body force.
+
+    Before the solve, each connected part of the mesh (tetrahedra joined through shared nodes) must hold
+    all six rigid motions with its prescribed components, or ``ValueError`` is raised with ``bodies`` (the
+    part's region names) and ``free`` (the motions left free, cad_document_v11.md section 9). After it,
+    the force balance (the applied plus reaction forces summed per component) and the work
+    (``Σ (f_applied + f_reaction) · u`` against ``Σ V_e σ_e : ε_e``) are checked against
+    ``BALANCE_BOUND`` of their scales; a failure raises ``ValueError`` with ``balance_error`` (the worst
+    ratio). The scales are the contract's (``work_terms``): the reactions and loads, and the works, with
+    the thermal strain's own internal forces and work added, so that a stress-free thermal expansion has a
+    scale. A solution whose exact work is zero without a thermal strain (a body moved rigidly by its
+    supports) has no scale and is refused for its rounding (an open item of the contract).
+
+    Returns ``(solution, solver_version)``: galerkin's ``Elasticity3DResult`` (displacement (N, 3) m,
+    total strain and physical stress (T, 3, 3), applied, reaction and residual forces (N, 3) N) and
+    galerkin's version.
+    """
+    from galerkin import __version__ as solver_version
+    prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
+    _check_supports(mesh, prescribed)
+    common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed,
+                  traction=traction or None)
+    if temperature is None:
+        from galerkin.elasticity3d import solve_elasticity_3d
+        solution = solve_elasticity_3d(mesh, **common)
+    else:
+        from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+        solution = solve_thermoelasticity_3d(mesh, temperature=np.asarray(temperature, dtype=float),
+                                             stress_free_temperature=float(stress_free_temperature),
+                                             linear_expansion_coefficient=linear_expansion_coefficient, **common)
+    check_solution(mesh, solution, youngs_modulus, poisson_ratio, temperature, stress_free_temperature,
+                   linear_expansion_coefficient)
+    return solution, solver_version
+
+
+def work_terms(mesh, solution, youngs_modulus, poisson_ratio, temperature=None, stress_free_temperature=None,
+               linear_expansion_coefficient=None):
+    """``(load_work, stress_work, force_sum (3,), force_scale, work_scale, thermal_force, thermal_work)`` of a
+    solution (cad_document_v11.md section 10). ``thermal_force`` is ``Σ_e Σ_a V_e |σ_th,e ∇N_a|`` and
+    ``thermal_work`` is ``Σ_e V_e |σ_th,e : ε_e|`` with ``σ_th = C ε_th`` (both 0 without a temperature). The
+    force scale is ``Σ |f_reaction| + Σ |f_applied| + thermal_force`` and the work scale is
+    ``max(|load work|, |stress work|, thermal_work)``."""
+    nodes, tets = np.asarray(mesh.nodes), np.asarray(mesh.tets)
+    p = nodes[tets]
+    edges = p[:, 1:] - p[:, :1]
+    volume = np.abs(np.linalg.det(edges)) / 6.0
+    grads = np.linalg.inv(edges)                       # columns: gradients of the barycentric coordinates 1..3
+    grads = np.concatenate([-grads.sum(axis=2, keepdims=True), grads], axis=2).transpose(0, 2, 1)  # (T, 4, 3)
+    u = np.asarray(solution.displacement, dtype=float)
+    applied, reaction = (np.asarray(solution.applied_force, dtype=float), np.asarray(solution.reaction_force, dtype=float))
+    stress, strain = np.asarray(solution.stress, dtype=float), np.asarray(solution.strain, dtype=float)
+    load_work = math.fsum(((applied + reaction) * u).ravel())
+    stress_work = math.fsum(volume * np.einsum("tij,tij->t", stress, strain))
+    force_sum = (applied + reaction).sum(axis=0)
+    thermal_force = thermal_work = 0.0
+    if temperature is not None:
+        thermal_force, thermal_work = thermal_terms(mesh, strain, volume, grads, youngs_modulus, poisson_ratio,
+                                                    temperature, stress_free_temperature, linear_expansion_coefficient)
+    force_scale = float(np.abs(applied).sum() + np.abs(reaction).sum()) + thermal_force
+    work_scale = max(abs(load_work), abs(stress_work), thermal_work)
+    return load_work, stress_work, force_sum, force_scale, work_scale, thermal_force, thermal_work
+
+
+def thermal_terms(mesh, strain, volume, grads, youngs_modulus, poisson_ratio, temperature, stress_free_temperature,
+                  linear_expansion_coefficient):
+    """``(Σ_e Σ_a V_e |σ_th,e ∇N_a|, Σ_e V_e |σ_th,e : ε_e|)``: σ_th = C α (T̄_e − T_ref) I = 3K α (T̄_e − T_ref) I,
+    3K = E / (1 − 2ν), T̄_e the mean of the tetrahedron's nodal temperatures."""
+    E, nu = _by_tet(mesh, youngs_modulus), _by_tet(mesh, poisson_ratio)
+    alpha = _by_tet(mesh, linear_expansion_coefficient)
+    mean = np.asarray(temperature, dtype=float)[np.asarray(mesh.tets)].mean(axis=1)
+    sigma = E / (1.0 - 2.0 * nu) * alpha * (mean - float(stress_free_temperature))
+    force = math.fsum(volume * np.abs(sigma) * np.linalg.norm(grads, axis=2).sum(axis=1))
+    work = math.fsum(volume * np.abs(sigma * np.trace(strain, axis1=1, axis2=2)))
+    return force, work
+
+
+def check_solution(mesh, solution, youngs_modulus, poisson_ratio, temperature=None, stress_free_temperature=None,
+                   linear_expansion_coefficient=None):
+    """Raise ``ValueError`` with ``balance_error`` when the force balance or the work of section 10 is off by
+    more than ``BALANCE_BOUND`` of its scale (``work_terms``); ``balance_error`` is the worse ratio."""
+    load_work, stress_work, force_sum, force_scale, work_scale, _, _ = work_terms(
+        mesh, solution, youngs_modulus, poisson_ratio, temperature, stress_free_temperature, linear_expansion_coefficient)
+    force_error = float(np.abs(force_sum).max()) / force_scale if force_scale > 0 else 0.0
+    work_error = abs(load_work - stress_work) / work_scale if work_scale > 0 else 0.0
+    worst = max(force_error, work_error)
+    if not math.isfinite(worst) or worst > BALANCE_BOUND:
+        which = "force balance" if force_error >= work_error else "work"
+        exc = ValueError(f"the {which} of the elastic solution is off by {worst:.3g} of its scale, "
+                         f"over {BALANCE_BOUND:g}")
+        exc.balance_error = worst if math.isfinite(worst) else None
+        raise exc

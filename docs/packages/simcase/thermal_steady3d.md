@@ -108,6 +108,21 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   conductors), `current_density` and `joule_power_density` per tetrahedron (0 in insulators), `conducting`,
   `inward_current` per name, `inward_electric_power` and `joule_power`. No conducting region, or a fixed-potential
   face off the conductors, raises `ValueError`. Studio's CAD electric and Joule routes solve with this.
+- `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
+  temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)` solves static small-strain
+  elasticity on that mesh: prescribed displacements (m) per `(node, component)`, Young's modulus (Pa) and Poisson's
+  ratio as numbers or per region, and a traction (Pa) per boundary name, constant or `field(points, normals)`. With a
+  nodal temperature (K) it adds each tetrahedron's thermal strain `α (T̄_e − T_ref) I`, T̄_e the mean of its four nodal
+  temperatures. Before the solve it checks that the prescribed components of every connected part of the mesh hold
+  the six rigid motions, and raises `ValueError` with `bodies` (the part's region names) and `free` (the motions left
+  free, translations and rotations about axes through a named point) when they do not. It solves with galerkin's
+  `elasticity3d.solve_elasticity_3d` or `thermoelasticity3d.solve_thermoelasticity_3d`, then checks the force
+  balance and the work, `Σ (f_applied + f_reaction) · u = Σ V_e σ_e : ε_e`, to 1e-9 of their scales: the reactions
+  and loads, and the works, each with the thermal strain's own internal forces and work added (so that a free
+  thermal expansion has a scale). A solution whose exact work is zero without a thermal strain, such as a body moved
+  rigidly by its supports, has no scale and is refused for its rounding. A failure raises `ValueError` with
+  `balance_error`. Returns `(solution, solver_version)`: galerkin's `Elasticity3DResult`. Studio's CAD structural
+  routes solve with this (CAD document version 11).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself
