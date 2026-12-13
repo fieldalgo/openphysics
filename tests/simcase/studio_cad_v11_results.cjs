@@ -41,6 +41,7 @@ test('reactions per support and loads, with kinds and sizes',()=>{
  assert.deepEqual(reactions.map(r=>[r.condition,r.kind,r.magnitude]),[['bc5','fixed',480],['bc6','symmetry',20]]);
  assert.deepEqual(loads.map(r=>[r.condition,r.kind,r.magnitude]),[['bc7','force',500]]);
  assert.equal(T.forceText([0,-500,0]),'(0, −500, 0) N · 500 N');
+ assert.equal(T.forceText([0,-1.958e-13,0]),'(0, −1.958e−13, 0) N · 1.958e−13 N','every minus sign, the exponent too');
 });
 
 test('the balance and work checks as the record states them',()=>{
