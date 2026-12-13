@@ -24358,7 +24358,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ1]",
    "title": "A ball seated in its cup meshes on a sphere lattice",
    "start": "c9_ball_cup",
    "steps": [
@@ -24460,7 +24461,7 @@
      }
     }
    ],
-   "expect_text": "Studio's ball cup as a corpus model: a hemisphere r = 5 (body3, V = 250 pi/3 mm3) seated in a cup, a cylinder r = 8, 8 mm high with that hemisphere taken out (body6, V = 512 pi - 250 pi/3 = 1286 pi/3), the two in contact on the sphere. Meshed at h = 2, 1 and 0.5 mm with curve_tolerance_mm 0.01 and with the default tolerance: the contact sphere, one face the two bodies share (~body3|body6 in the PLC), sampled on a sphere lattice (plc_sampling lattice), deviation_mm within the tolerance, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), near the pole too, and each body's mesh volume within the existing rule (1e-6 V + s A_curved); K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only): the contact face is shared by the two bodies and the measures give each body's volume. Registered on track C's measurements of the version 6 sphere sampling at tolerance 0.01: smallest V / h^3 3.45e-9 (h 2), 2.76e-8 (h 1) and 4.52e-6 (h 0.5), triangles of 5 degrees near the pole. Registered before implementation (stage 5d).",
+   "expect_text": "Studio's ball cup as a corpus model: a hemisphere r = 5 (body3, V = 250 pi/3 mm3) seated in a cup, a cylinder r = 8, 8 mm high with that hemisphere taken out (body6, V = 512 pi - 250 pi/3 = 1286 pi/3), the two in contact on the sphere. Meshed at h = 2, 1 and 0.5 mm with curve_tolerance_mm 0.01 and with the default tolerance: the contact sphere, one face the two bodies share (~body3|body6 in the PLC), sampled on a sphere lattice (plc_sampling lattice), deviation_mm within the tolerance, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), near the pole too, and each body's mesh volume within the existing rule (1e-6 V + s A_curved); K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only): the contact face is shared by the two bodies and the measures give each body's volume. Registered on track C's measurements of the version 6 sphere sampling at tolerance 0.01: smallest V / h^3 3.45e-9 (h 2), 2.76e-8 (h 1) and 4.52e-6 (h 0.5), triangles of 5 degrees near the pole. Registered before implementation (stage 5d). Wired in stage 5d with track C's sphere lattice (claude/cad5d2-mesh fc0478aea, with track B's worker facea9407): the contact sphere is sampled on the lattice at every step, its smallest angle 24.75 to 25.87 degrees, smallest V / h_loc^3 2.29e-4 (h 2), 1.89e-3 and 8.60e-3 at tolerance 0.01 and 8.65e-3, 4.23e-3 and 1.56e-3 with the default.",
    "needs": [
     "mesh",
     "curved",
