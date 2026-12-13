@@ -438,6 +438,11 @@ export function korean(source) {
 // returns {en, ko}; Studio shows en and gives ko to the language switch (cadText below).
 
 const list = ids => ids.join(', ');
+// The subject particle after a Korean word: 이 after a final consonant, 가 after a vowel.
+const subject = word => {
+  const c = String(word).trim().at(-1)?.charCodeAt(0) ?? 0;
+  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '이' : '가';
+};
 /** The command or workplane a JSON pointer names, as "extrude2" or "workplane wp4", or null. */
 export function cadPathSubject(doc, path) {
   // version 10: a study, and a run request's /study
@@ -998,7 +1003,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       const [pe, pk] = PROPERTIES[p.property] ?? [String(p.property ?? 'a property'), String(p.property ?? '속성')];
       const m = (doc?.materials ?? []).find(x => x.id === p.material), name = m?.name ? ` (${m.name})` : '', kname = m?.name ? `(${m.name})` : '';
       return pair(`This study needs the ${pe} of ${p.body ?? 'a body'}, and its material ${p.material ?? ''}${name} has none. Enter it under Materials.`.replace(/ {2,}/g, ' '),
-        `이 스터디에는 ${p.body ?? '바디'}의 ${pk}가 필요한데, 그 재료 ${p.material ?? ''}${kname}에 값이 없습니다. 재료에서 입력하세요.`.replace(/ {2,}/g, ' '), false);
+        `이 스터디에는 ${p.body ?? '바디'}의 ${pk}${subject(pk)} 필요한데, 그 재료 ${p.material ?? ''}${kname}에 값이 없습니다. 재료에서 입력하세요.`.replace(/ {2,}/g, ' '), false);
     }
     case 'CAD_ELECTRIC': {
       if (p.reason === 'balance') {
