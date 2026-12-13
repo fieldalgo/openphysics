@@ -87,7 +87,7 @@ class CadRuns:
             checked = cad_study.check(doc, study, h_mm, curve_tolerance_mm)
             if "refusal" in checked:
                 return checked["refusal"]
-            run = Run(RUN_ID + uuid.uuid4().hex[:12], checked["study"])
+            run = Run(RUN_ID + uuid.uuid4().hex[:12], cad_study.timed(checked))
             target = lambda: self._study(run, doc, checked)
         with self.lock:
             self.runs[run.id] = run
@@ -145,9 +145,9 @@ class CadRuns:
             return built
         if run.cancelled:
             return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
-        inputs = cad_study.solver_inputs(model, study, prepared["solid"], bonded)
+        inputs = cad_study.inputs_of(checked)
         nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-        refusal = cad_study.limit_refusal(study, nodes)
+        refusal = cad_study.limit_refusal(cad_study.timed(checked), nodes)
         if refusal:
             return refusal
         payload = json.dumps([built["volume_mesh"], cad_study.plain(inputs)]).encode()

@@ -399,7 +399,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
     # Version 10 (cad_document_v10.md section 9): a run without a study is this route, reading the
     # thermal and mesh_size conditions only; the record embeds the whole document.
     saved = doc
-    if doc.get("version") == 10:
+    if doc.get("version") in (10, 11):
         from . import cad_study
         doc = cad_study.model_for(doc, dict(kind="transient_heat"))
     refusal = _request_refusal(doc, conductivity, heat_source_density)
@@ -455,7 +455,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                         **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
                            if "curve_tolerance_mm" in built["settings"] else {}))
         versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
-        record = dict(result="cad-steady-heat-v3", run=run_id, document=saved if saved.get("version") == 10 else model,
+        record = dict(result="cad-steady-heat-v3", run=run_id, document=saved if saved.get("version") in (10, 11) else model,
                       settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface)
