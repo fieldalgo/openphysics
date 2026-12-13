@@ -49,6 +49,20 @@ def gain_bound(value, pml_fraction):
     return max(1e-10, scale)*max(1., abs(value.real))
 
 
+def attenuation_status(value, pml_fraction):
+    """The attenuation label of a candidate n (kernel frame exp(+iwt), gain side Im n > 0) with PML
+    L2 fraction ``pml_fraction``: 'numerically_unresolved' when |Im n| <= 1e-10 max(1, |Re n|);
+    'negative_within_pml_bound' (public frame) when Im n lies on the gain side beyond that floor but
+    within gain_bound, PML noise of a lossless mode whose signed value is kept, never clamped;
+    'resolved_sign' otherwise."""
+    floor = 1e-10*max(1., abs(value.real))
+    if abs(value.imag) <= floor:
+        return 'numerically_unresolved'
+    if value.imag > floor and not value.imag > gain_bound(value, pml_fraction):
+        return 'negative_within_pml_bound'
+    return 'resolved_sign'
+
+
 def transverse_gram(mesh, edges, et):
     """The Hermitian Gram matrix <a, b> of the candidates' transverse edge coefficients ``et`` (m, E)
     with the edge mass matrix of the whole computational ``mesh``: the transverse part of
@@ -209,14 +223,10 @@ def solve(mesh, eps, wavelength, boundary, num_modes, formulation, n_target, pml
         if not np.isfinite(value) or value.real<=0: reasons.append('not_finite_forward')
         if not np.isfinite(residual[i]) or residual[i]>1e-8: reasons.append('pencil_residual')
         if not np.isfinite(fraction[i]) or fraction[i]<threshold: reasons.append('low_physical_l2_fraction')
-        floor=1e-10*max(1.,abs(value.real))
         gain=value.imag>gain_bound(value,1-fraction[i])
         if gain: reasons.append('positive_imaginary_index')
         if not reasons: acceptable.append(i)
-        # gain side beyond the floor yet within the bound: PML noise of a lossless mode (public: a
-        # negative Im n within the bound); its signed value is kept, never clamped
-        status=('numerically_unresolved' if abs(value.imag)<=floor else
-                'negative_within_pml_bound' if value.imag>floor and not gain else 'resolved_sign')
+        status=attenuation_status(value,1-fraction[i])
         records.append(dict(candidate=i+1,neff_real=float(value.real),neff_imag=float(value.imag),
                             pencil_residual=float(residual[i]),physical_l2_fraction=float(fraction[i]),
                             pml_l2_fraction=float(1-fraction[i]),reasons=reasons,selected=False,

@@ -20,7 +20,7 @@ import pytest
 
 from open_boundary_fixtures import ALL, build, scaled
 from simcase import Document, run
-from simcase.physics_pml_modes import GAIN_BOUND_FACTOR, gain_bound
+from simcase.physics_pml_modes import GAIN_BOUND_FACTOR, attenuation_status, gain_bound
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +47,23 @@ def test_the_bound():
     assert gain_bound(0.5 + 0j, 0.) == 1e-10
     assert gain_bound(1.77 + 0j, 6.4e-5) == pytest.approx(1e-2 * 6.4e-5 * 1.77, rel=1e-15)
     assert gain_bound(1.77 + 0j, float("nan")) == 1.77e-10
+
+
+def test_the_attenuation_labels():
+    """The label rule on given values (kernel frame, gain side Im n > 0), independent of any mesh.
+    Bound for Re 1.49, f_pml 1.7e-2: b = 1e-2 * 1.7e-2 * 1.49 = 2.533e-4; floor 1.49e-10."""
+    f = 1.7e-2
+    b = gain_bound(1.49 + 0j, f)
+    assert b == pytest.approx(2.533e-4, rel=1e-15)
+    assert attenuation_status(1.49 + 2.67e-7j, f) == "negative_within_pml_bound"  # the x 1 case before
+    assert attenuation_status(complex(1.49, b), f) == "negative_within_pml_bound"   # at the bound
+    assert attenuation_status(complex(1.49, np.nextafter(b, 1.)), f) == "resolved_sign"  # gain-like
+    assert attenuation_status(1.49 - 1.09e-7j, f) == "resolved_sign"                # lossy side
+    assert attenuation_status(1.49 + 1.49e-10j, f) == "numerically_unresolved"      # at the floor
+    assert attenuation_status(1.49 - 1.49e-10j, f) == "numerically_unresolved"
+    assert attenuation_status(0.5 + 2e-10j, 0.) == "resolved_sign"     # no PML: floor = bound = 1e-10, no band
+    assert attenuation_status(0.5 + 1e-10j, 0.) == "numerically_unresolved"
+    assert attenuation_status(complex(1.49, float("nan")), f) == "resolved_sign"
 
 
 def _check_record(block):
