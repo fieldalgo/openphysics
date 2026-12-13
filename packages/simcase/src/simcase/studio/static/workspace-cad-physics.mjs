@@ -1,13 +1,15 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// The document side of CAD physics (docs/packages/simcase/cad_document_v6.md sections 4-7 and 9):
-// materials, body entries, interface states and the condition kinds, as editing operations. Each
+// The document side of CAD physics (docs/packages/simcase/cad_document_v6.md sections 4-7 and 9, and
+// cad_document_v10.md sections 4-7): materials and their properties, body entries, interface states,
+// the condition kinds of every category, and studies, as editing operations. Each
 // operation maps one valid version 6 document to another and leaves its input unchanged, or throws
 // a CadDocumentError with a code, a JSON pointer and, where the contract names them, params. An
 // operation that changes nothing returns its input, so it records no history entry. What an
 // operation removed or moved besides its own edit is returned with its document by
 // cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
-import {allocateIds,conditionCategory,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,CAD_CONDITION_FIELDS,cadCreatesBody} from './workspace-cad-schema.mjs';
+import {allocateIds,conditionCategory,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,CAD_CONDITION_FIELDS,cadCreatesBody,
+ CAD_MATERIAL_PROPERTIES,CAD_STUDY_KEYS} from './workspace-cad-schema.mjs';
 
 const fail=(code,path,message,params)=>{throw new CadDocumentError(code,path,message,params);};
 const unique=list=>[...new Set(list)];
@@ -92,6 +94,24 @@ function changeMaterial(doc,id,key,value){
 export const renameMaterial=(doc,id,name)=>changeMaterial(doc,id,'name',name);
 /** Change the thermal conductivity of a material, in W/(m·K). */
 export const setMaterialConductivity=(doc,id,k)=>changeMaterial(doc,id,'thermal_conductivity',k);
+/**
+ * Set or clear (`value` null) a version 10 property of a material (section 4): `density` in kg/m³,
+ * `specific_heat` in J/(kg·K) or `electrical_conductivity` in S/m. The material's keys are written in
+ * the writers' order; the value is checked by the reader. An unknown property is CAD_SCHEMA with
+ * params {key}.
+ */
+export function setMaterialProperty(doc,id,key,value){
+ if(!CAD_MATERIAL_PROPERTIES.includes(key))fail('CAD_SCHEMA','',`A material has no property ${JSON.stringify(key)}.`,{key});
+ const i=materialIndex(doc,id),m=doc.materials[i];
+ if(value===null?!Object.hasOwn(m,key):m[key]===value)return doc;
+ const out={id:m.id,name:m.name,thermal_conductivity:m.thermal_conductivity};
+ for(const k of CAD_MATERIAL_PROPERTIES){
+  const v=k===key?value:m[k];
+  if(v!==undefined&&v!==null)out[k]=v;
+ }
+ const materials=[...doc.materials];materials[i]=out;
+ return validateCadDocument({...doc,materials});
+}
 /**
  * Delete a material (section 7). A material that a body entry names is refused with
  * CAD_FEATURE_IN_USE at /materials/<i>, params {material, dependents}: the bodies, in document order.
@@ -219,12 +239,14 @@ export function replaceCondition(doc,selection,kind,values){
 }
 
 /**
- * Remove the selected faces from their condition of one category, 'thermal' or 'mesh_size'
- * (section 6); their condition of the other category is unchanged. A condition left with no faces
- * and no unresolved item is deleted; one with unresolved items stays (it still blocks meshing).
+ * Remove the selected faces from their condition of one category, 'thermal', 'electric' (version 10)
+ * or 'mesh_size' (section 6); their conditions of the other categories are unchanged. A condition left
+ * with no faces and no unresolved item is deleted; one with unresolved items stays (it still blocks
+ * meshing).
  */
 export function removeConditionFaces(doc,selection,category){
- if(category!=='thermal'&&category!=='mesh_size')fail('CAD_SCHEMA','',`A condition category is thermal or mesh_size, not ${JSON.stringify(category)}.`,{category});
+ if(!['thermal','electric','mesh_size'].includes(category))
+  fail('CAD_SCHEMA','',`A condition category is thermal, electric or mesh_size, not ${JSON.stringify(category)}.`,{category});
  const {conditions,left}=withoutFaces(doc,unique(selection),category);
  return left.length?validateCadDocument({...doc,conditions}):doc;
 }
@@ -250,10 +272,73 @@ export function resolveConditionItem(doc,id,index,chosen){
  return validateCadDocument({...doc,conditions:doc.conditions.map(x=>x===c?next:x)});
 }
 
+// ---- studies (version 10 section 5) -----------------------------------------------------------------
+/** The keys a study may hold, in the writers' order, and those of its time grid. */
+const STUDY_ORDER=['id','name','kind','initial_kelvin','time'],TIME_ORDER=['end_s','steps','save_every'];
+/** A study's fields in the writers' order; a `save_every` of 1, its default, set by an operation is not
+ * written (version 6 section 1). */
+function studyOf(fields,setEvery){
+ const out={};
+ for(const k of STUDY_ORDER)if(fields[k]!==undefined&&fields[k]!==null)out[k]=fields[k];
+ if(out.time&&typeof out.time==='object'&&!Array.isArray(out.time)){
+  const time={};
+  for(const k of TIME_ORDER)if(out.time[k]!==undefined&&out.time[k]!==null&&!(k==='save_every'&&setEvery&&out.time[k]===1))time[k]=out.time[k];
+  for(const k of Object.keys(out.time))if(!TIME_ORDER.includes(k))time[k]=out.time[k];
+  out.time=time;
+ }
+ for(const k of Object.keys(fields))if(!STUDY_ORDER.includes(k)&&fields[k]!==undefined)out[k]=fields[k];
+ return out;
+}
+function studyIndex(doc,id){
+ const i=doc.studies.findIndex(x=>x.id===id);
+ if(i<0)fail('CAD_ID_UNKNOWN','',`No study ${JSON.stringify(id)}.`,{study:id});
+ return i;
+}
+/**
+ * Add a study {name, kind, initial_kelvin?, time?} (section 5). Its ID comes from next_id (prefix
+ * study) unless `id` gives one; it goes last. The fields are checked by the reader (a field of another
+ * kind, or a Joule study with one of initial_kelvin and time, is refused there). Returns {doc, id}.
+ */
+export function addStudy(doc,{id:given,...fields}){
+ let next=reserveIds(doc,[given]),id=given;
+ if(id===undefined){const made=allocateIds(next,['study']);next=made.doc;id=made.ids[0];}
+ const study=studyOf({...fields,id},Object.hasOwn(fields.time??{},'save_every'));
+ return {doc:validateCadDocument({...next,studies:[...next.studies,study]}),id};
+}
+/**
+ * Edit a study (section 7): `changes` maps `name`, `kind`, `initial_kelvin` or `time` to a value, or
+ * `initial_kelvin` and `time` to null to clear them. Changing the kind keeps `id` and `name` and drops
+ * the fields the new kind does not take; the new kind's fields come from `changes` or the study. Any
+ * other key is CAD_SCHEMA with params {key}. The result is checked by the reader.
+ */
+export function editStudy(doc,id,changes){
+ const i=studyIndex(doc,id),old=doc.studies[i];
+ for(const key of Object.keys(changes))if(!['name','kind','initial_kelvin','time'].includes(key))
+  fail('CAD_SCHEMA','',`A study has no field ${JSON.stringify(key)}.`,{key});
+ let fields={...old,...changes,id};
+ const kind=fields.kind;
+ if(Object.hasOwn(CAD_STUDY_KEYS,kind)&&kind!==old.kind){
+  const takes=kind==='joule'?[...CAD_STUDY_KEYS.joule,'initial_kelvin','time']:CAD_STUDY_KEYS[kind];
+  fields=Object.fromEntries(Object.entries(fields).filter(([k])=>takes.includes(k)));
+ }
+ const study=studyOf(fields,Object.hasOwn(changes.time??{},'save_every'));
+ if(JSON.stringify(study)===JSON.stringify(old))return doc;
+ const studies=[...doc.studies];studies[i]=study;
+ return validateCadDocument({...doc,studies});
+}
+/** Rename a study; names need not be unique (section 5). */
+export const renameStudy=(doc,id,name)=>editStudy(doc,id,{name});
+/** Delete a study (section 7). No entry names a study, so this is never refused; its saved runs
+ * become history (section 10). */
+export function deleteStudy(doc,id){
+ studyIndex(doc,id);
+ return validateCadDocument({...doc,studies:doc.studies.filter(x=>x.id!==id)});
+}
+
 // ---- the run material ------------------------------------------------------------------------------
 /**
- * The run material of section 9: a version 1-5 document upgraded in memory to the current version (9
- * since cad_document_v9.md), with one
+ * The run material of section 9: a version 1-5 document upgraded in memory to the current version (10
+ * since cad_document_v10.md), with one
  * material {"id": "mat<n>", "name": "Material", "thermal_conductivity": k}, n the document's next_id,
  * which then increases by 1, and one body entry per body of the model, in the order of their `new`
  * features, {"body", "material": "mat<n>"} plus `heat_source_density` only when it is not 0. The heat
