@@ -230,8 +230,10 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 **값.** `structural` 스터디의 `values`는 아래 구조 부분이고, `thermo_structural`은 `{"heat", "structure"}`이며
 열 부분은 버전 10이 기록하는 대로 그 열 풀이의 값입니다(정상은 `-v3` 값, 과도는 과도 값).
 
-- `reactions_n`: 지지 조건 ID마다 노출 면의 총반력 `[x, y, z]`(N, 지지가 고체에 주는 힘). 두 지지의 면이
-  공유하는 절점은 문서 순서로 앞선 지지에 세므로, 모든 지지의 반력 합이 전체 반력과 같음;
+- `reactions_n`: 지지 조건 ID마다 노출 면의 총반력 `[x, y, z]`(N, 지지가 고체에 주는 힘). 절점의 정한 성분은
+  각각 그 절점에서 그 성분을 정하는 문서 순서상 첫 지지에 셉니다. 두 지지가 같은 성분을 정하면 앞선 지지가
+  갖고, 서로 다른 성분을 정하면(한쪽 `dx`, 다른 쪽 `dy`) 각자 자기 성분을 갖습니다. 모든 지지의 반력 합은
+  전체 반력과 같음;
 - `loads_n`: 하중 조건 ID마다 가한 총힘 `[x, y, z]`(N);
 - `force_balance_n`: 모든 반력과 하중의 합 `[x, y, z]`, 풀이기 정밀도 안에서 0(이 버전에 체적력 없음);
 - `load_time_s`(`thermo_structural`만): 그 온도가 구조에 하중을 주는 열 풀이의 시각. 과도는 `t_end`, 정상은
@@ -260,7 +262,7 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 `principal_stress_pa`(사면체마다 수 하나와 셋, 주응력은 내림차순), `thermo_structural`이면
 `temperature_k`(하중, 절점 배열 하나)를 더합니다. `surface`는 `displacement`(정점마다 m 단위 수
 셋, 표면 온도처럼 32비트 부동소수로 묶음. 변형 보기는 `positions`에 배율 × `displacement`를 더해 그림),
-`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레 사면체의 부피 가중 평균)과 그 범위
+`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레 사면체의 부피 가중 평균)과 이 정점 값의 범위
 `von_mises_min`, `von_mises_max`, `principal_min_min`, `principal_max_max`(`{"value", "unit": "Pa"}`)를
 더하고, `thermo_structural`이면 `temperature`(배열 하나: `load_time_s`의 하중)와 그 `temperature_min`,
 `temperature_max`도 더합니다.

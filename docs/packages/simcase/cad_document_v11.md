@@ -252,8 +252,10 @@ records do, `versions` with `analysis_adapter` (2 from this version).
 the `-v3` values; transient: the transient values).
 
 - `reactions_n`: per support condition ID, the total reaction force `[x, y, z]` in N on its exposed
-  faces (the force the support exerts on the solid). A node that the faces of two supports share counts
-  for the first of them in document order, so the reactions of all supports sum to the total reaction;
+  faces (the force the support exerts on the solid). Each prescribed component of a node counts for the
+  first support in document order that prescribes that component there: where two supports prescribe
+  the same component, the first one takes it; where they prescribe different components (one `dx`, the
+  other `dy`), each takes its own. The reactions of all supports sum to the total reaction;
 - `loads_n`: per load condition ID, the total applied force `[x, y, z]` in N;
 - `force_balance_n`: the sum of all reactions and loads, `[x, y, z]`, zero up to the solver's precision
   (no body forces in this version);
@@ -289,7 +291,7 @@ stresses in decreasing order), and for `thermo_structural` `temperature_k` (the 
 `surface` adds `displacement` (three numbers per vertex in m, packed as 32-bit floats like the surface
 temperature, for a deformed view drawn as `positions` plus a scale times `displacement`), `von_mises`,
 `principal_max` and `principal_min` (per vertex in Pa, the volume-weighted mean of the tetrahedra
-around the node), and their ranges `von_mises_min`, `von_mises_max`, `principal_min_min` and
+around the node), and the ranges of these vertex values `von_mises_min`, `von_mises_max`, `principal_min_min` and
 `principal_max_max` (`{"value", "unit": "Pa"}`); for `thermo_structural` also `temperature` (one array:
 the load, at `load_time_s`) and its `temperature_min` and `temperature_max`.
 
