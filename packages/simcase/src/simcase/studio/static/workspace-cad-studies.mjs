@@ -6,10 +6,12 @@
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes} from './workspace-cad-schema.mjs';
 
 export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열']});
-export const STUDY_LIMIT=16;
-export const TIME_LIMITS=Object.freeze({end_s:[1e-6,1e9],steps:[1,199],initial_kelvin:[1,2000]});
+// the reader's limits (track A): studies per document, steps of a grid, saved times
+export const STUDY_LIMIT=CAD_STUDY_LIMIT;
+export const TIME_LIMITS=Object.freeze({end_s:[1e-6,1e9],steps:[1,CAD_STEP_LIMIT],initial_kelvin:[1,2000]});
 // section 10: the temperature history the solver holds, and the record's saved temperature fields
 export const RESULT_LIMITS=Object.freeze({solve:2e7,record:5e6});
 
@@ -58,9 +60,9 @@ export function studyText(s){
  */
 export function runSize(study,nodes){
  if(!isTransientStudy(study)||!Number.isFinite(nodes)||nodes<=0)return null;
- const t=study.time,saved=savedIndices(t).length,solve=(t.steps+1)*nodes,record=saved*nodes;
+ const t=study.time,saved=cadSavedTimes(t.steps,t.save_every??1),solve=(t.steps+1)*nodes,record=saved*nodes;
  let saveEvery=null;
- for(let e=1;e<=t.steps;e++)if(savedIndices({...t,save_every:e}).length*nodes<=RESULT_LIMITS.record){saveEvery=e;break;}
+ for(let e=1;e<=t.steps;e++){const n=cadSavedTimes(t.steps,e);if(n<=CAD_SAVED_LIMIT&&n*nodes<=RESULT_LIMITS.record){saveEvery=e;break;}}
  return {solve,record,saved,saveEvery,over:solve>RESULT_LIMITS.solve?'solve':record>RESULT_LIMITS.record?'record':null};
 }
 
@@ -106,7 +108,7 @@ export function studyProblem(study,index){
  if(!range(t.steps,TIME_LIMITS.steps))return {code:'CAD_RANGE',path:at('time/steps'),params:{}};
  const every=t.save_every??1;
  if(!Number.isInteger(every))return {code:'CAD_SCHEMA',path:at('time/save_every'),params:{}};
- if(every<1||every>t.steps)return {code:'CAD_RANGE',path:at('time/save_every'),params:{}};
+ if(every<1||every>t.steps||cadSavedTimes(t.steps,every)>CAD_SAVED_LIMIT)return {code:'CAD_RANGE',path:at('time/save_every'),params:{}};
  return null;
 }
 
@@ -155,7 +157,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSe
   const kept=state.kept[s.id]??{},t=s.time??kept.time??{end_s:60,steps:60};
   const initial=el('input',{type:'number',step:'any',id:'cad-study-initial',value:String(s.initial_kelvin??kept.initial_kelvin??293.15)});
   const end=el('input',{type:'number',step:'any',id:'cad-study-end',value:String(t.end_s)});
-  const steps=el('input',{type:'number',step:'1',min:'1',max:'199',id:'cad-study-steps',value:String(t.steps)});
+  const steps=el('input',{type:'number',step:'1',min:'1',max:String(CAD_STEP_LIMIT),id:'cad-study-steps',value:String(t.steps)});
   const every=el('input',{type:'number',step:'1',min:'1',id:'cad-study-every',value:String(t.save_every??1)});
   const L=(text,input)=>el('label',{},text+' ',input);
   const timeBox=el('div',{className:'cad-study-time'},L(word('Initial temperature (K)','초기 온도 (K)'),initial),' ',L(word('End time (s)','끝 시각 (s)'),end),' ',
