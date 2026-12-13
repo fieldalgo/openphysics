@@ -24791,7 +24791,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ8]",
    "title": "A helix sweep meshes at a fine size and tolerance",
    "start": "c9_sweep_helix",
    "steps": [
@@ -24810,7 +24811,7 @@
      }
     }
    ],
-   "expect_text": "SW4's helix sweep (2 turns; V = 20 pi^2 mm3) meshed at h = 0.5 mm with curve_tolerance_mm 0.01: no CAD_MESH_UNSUPPORTED surface refusal (track C measured one there in stage 5c), the volume by the existing rule; K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only), as MF4. Registered before implementation (stage 5d).",
+   "expect_text": "SW4's helix sweep (2 turns; V = 20 pi^2 mm3) meshed at h = 0.5 mm with curve_tolerance_mm 0.01: no CAD_MESH_UNSUPPORTED surface refusal (track C measured one there in stage 5c), the volume by the existing rule; K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only), as MF4. Registered before implementation (stage 5d). Wired at once: on the stage 5d base the step meshes (51,780 tetrahedra, smallest V / h_loc^3 9.4e-4); the CAD_MESH_UNSUPPORTED surface refusal track C measured there in stage 5c does not occur.",
    "needs": [
     "sweep",
     "mesh",
