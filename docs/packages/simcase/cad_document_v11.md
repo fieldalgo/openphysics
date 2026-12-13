@@ -397,3 +397,34 @@ The version 10 codes apply. New and changed codes:
 ## 15. Implementation notes
 
 Added by the tracks as they land, in the order A, B, C, D.
+
+- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
+  (worker) apply the same checks and the same upgrade and give the same code, pointer and `params` for
+  each document error (`tests/simcase/studio_cad_schema.cjs`, also against the worker, and
+  `tests/simcase/test_studio_cad_upgrade.py`). A version 10 file is checked against the version 10
+  grammar first: a structural condition is `CAD_SCHEMA` at its `kind`, a structural study `CAD_SCHEMA`
+  at its `kind`, an elastic property an unknown key; then only the version changes.
+- **Order of checks.** The elastic properties are typed with their material after the version 10
+  properties. A structural condition is typed with its kind's keys; a `displacement` without any of
+  `dx`, `dy` and `dz` is `CAD_SCHEMA` at the condition, after its components are typed. A study's
+  `reference_kelvin` and `heat` are typed after Joule's rule. Ranges come after the features, body
+  entries and conditions: the elastic properties with the other material values; `dx`, `dy` and `dz`
+  (in mm after the unit), `pa`, `fx`, `fy` and `fz` with the condition values; a face's structural
+  condition is checked for overlap within its own category; then, per study in document order,
+  `initial_kelvin`, `reference_kelvin`, `heat` (`CAD_ID_UNKNOWN`, then `CAD_SCHEMA` for a study of
+  another kind) and the time grid.
+- **Editing (track A).** `setMaterialProperty` takes the elastic properties (written after the version
+  10 ones). `applyCondition` and `replaceCondition` write the `displacement` components given, in the
+  order `dx`, `dy`, `dz`, and replace the components of a condition they change rather than merge them;
+  `removeConditionFaces` takes the `structural` category. `addStudy` and `editStudy` take the new kinds,
+  `reference_kelvin` and `heat` (null clears `heat`); a kind change drops what the new kind does not take.
+  `deleteStudy` refuses a study that a `heat` names (`CAD_FEATURE_IN_USE` at `/studies/<i>`, `params`
+  `{study, dependents}`, the dependents in document order). A unit change scales `dx`, `dy` and `dz`.
+- **History comparison (track A).** `cadRecordView(doc, study)` keeps the structural conditions and the
+  elastic properties for a `structural` study (`thermal_expansion` aside); for a `thermo_structural`
+  study it also keeps what its heat solve reads: the steady heat's view without `heat`, or the view of
+  the named study, which is kept in `studies`. Every other run drops the elastic properties.
+- **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 11; `cad_heat.upgrade_v6` (track C's file)
+  takes a version 6 document to it, a `-v3` heat record embeds a document of version 6 to 11, and a study
+  record of version 10 accepts an embedded document of version 10 or 11. The `cad-structural-v1` reader
+  follows once track C's example records are in.
