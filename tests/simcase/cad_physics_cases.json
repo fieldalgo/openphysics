@@ -752,7 +752,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[TH2]",
    "title": "A small body cooling by convection decays as one lumped capacity",
    "start": "plate",
    "steps": [
@@ -909,7 +910,7 @@
      }
     }
    ],
-   "expect_text": "The plate (V 1,000 mm3, A 700 mm2, the TH1 material) from 400 K, every face convecting with 10 W/(m2 K) to 300 K: Biot number 10 x 0.01 / 10 = 0.01 with its largest half-dimension 10 mm, so it cools as one capacity, T = 300 + 100 exp(-t / tau), tau = rho c V / (h A) = 142.857 s. Run at h = 2 mm with steps tau/50, tau/100, tau/200 and tau/400 to 2 tau. At t = tau/2, tau and 2 tau the body's volume-mean temperature: the step order from successive differences at least 0.9; at the finest step within lumped_temperature_bound (the lumped model's own error, Bi/3 on the decay rate, plus backward Euler's exact factor, times a margin of 2); the heat balance as TH1 (stored heat equals the convected heat summed over the steps, 1e-9 relative).",
+   "expect_text": "The plate (V 1,000 mm3, A 700 mm2, the TH1 material) from 400 K, every face convecting with 10 W/(m2 K) to 300 K: Biot number 10 x 0.01 / 10 = 0.01 with its largest half-dimension 10 mm, so it cools as one capacity, T = 300 + 100 exp(-t / tau), tau = rho c V / (h A) = 142.857 s. Run at h = 2 mm with steps tau/50, tau/100, tau/200 and tau/400 to 2 tau. At t = tau/2, tau and 2 tau the body's volume-mean temperature: the step order from successive differences at least 0.9; at the finest step within lumped_temperature_bound (the lumped model's own error, Bi/3 on the decay rate, plus backward Euler's exact factor, times a margin of 2); the heat balance as TH1 (stored heat equals the convected heat summed over the steps, 1e-9 relative). Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the orders at tau/2, tau and 2 tau are 0.994, 0.996 and 0.998 (at least 0.9) and the finest errors 0.078, 0.095 and 0.070 K against bounds 0.278, 0.338 and 0.249 K; the balance within 1.5e-15 of the stored change (bound 1e-9).",
    "needs": [
     "transient",
     "heat"
