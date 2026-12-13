@@ -819,7 +819,10 @@ impl Sampler {
     /// that coincident edges of two bodies get the same samples whatever vertex each starts from.
     /// Each stretch between anchors takes as few equal steps as keep each within the size (a
     /// line: within √3/2 of the size, an even number of them, as the lattice's rows, so that a
-    /// seam's samples are the rows' ends). Other curves are left as they are.
+    /// seam's samples are the rows' ends). A line's stretch that ends where another edge shorter
+    /// than half its spacing ends is graded instead: its spacing there is that edge's length and
+    /// grows by half the distance along, so that the face's triangles there are not slivers between
+    /// the short edge and the first full step. Other curves are left as they are.
     fn resample(&mut self, l: usize) {
         let line = self.lines[l].clone();
         let (first, last) = (line[0], *line.last().expect("a polyline has points"));
@@ -859,11 +862,50 @@ impl Sampler {
                 at.push(1.);
                 at.sort_by(f64::total_cmp);
                 at.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
+                // The length of the shortest other edge that ends at `v`: a step that starts beside
+                // a much shorter edge grows from that length rather than starting at the full step.
+                let short = |v: u32| {
+                    self.lines
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, other)| j != l && (other[0] == v || *other.last().expect("a polyline has points") == v))
+                        .map(|(_, other)| other.windows(2).map(|w| len(self.p(w[1]) - self.p(w[0]))).sum::<f64>())
+                        .fold(f64::INFINITY, f64::min)
+                };
+                let (short_a, short_b) = (short(first), short(last));
                 let mut out = Vec::new();
-                for w in at.windows(2) {
+                for (i, w) in at.windows(2).enumerate() {
                     let piece = (w[1] - w[0]) * total;
                     let size = self.sizing.at(a + (b - a) * ((w[0] + w[1]) / 2.)).min(self.line_step[l]);
-                    let mut n = (piece / (size * 3f64.sqrt() / 2.)).ceil().max(1.) as usize;
+                    let spacing = size * 3f64.sqrt() / 2.;
+                    // Ends beside an edge shorter than half the spacing: the spacing there is that
+                    // edge's length and grows by GRADE of the distance along, up to the spacing.
+                    let ga = if i == 0 && short_a < spacing / 2. { short_a } else { f64::INFINITY };
+                    let gb = if i + 2 == at.len() && short_b < spacing / 2. { short_b } else { f64::INFINITY };
+                    if ga.is_finite() || gb.is_finite() {
+                        const GRADE: f64 = 0.5;
+                        const PARTS: usize = 4096;
+                        let local = |x: f64| spacing.min(ga + GRADE * x).min(gb + GRADE * (piece - x));
+                        // the number of steps at each point along: the integral of 1 / spacing
+                        let mut count = vec![0.; PARTS + 1];
+                        for k in 0..PARTS {
+                            let (x0, x1) = (piece * k as f64 / PARTS as f64, piece * (k + 1) as f64 / PARTS as f64);
+                            count[k + 1] = count[k] + (x1 - x0) * 0.5 * (1. / local(x0) + 1. / local(x1));
+                        }
+                        let n = count[PARTS].ceil().max(1.) as usize;
+                        let mut k = 0;
+                        for m in 0..n {
+                            let target = count[PARTS] * m as f64 / n as f64;
+                            while k < PARTS && count[k + 1] < target {
+                                k += 1;
+                            }
+                            let f = if count[k + 1] > count[k] { (target - count[k]) / (count[k + 1] - count[k]) } else { 0. };
+                            let x = piece * (k as f64 + f.clamp(0., 1.)) / PARTS as f64;
+                            out.push(a + (b - a) * (w[0] + x / total));
+                        }
+                        continue;
+                    }
+                    let mut n = (piece / spacing).ceil().max(1.) as usize;
                     if n > 1 && n % 2 == 1 {
                         n += 1;
                     }
