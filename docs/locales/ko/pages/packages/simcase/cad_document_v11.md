@@ -355,3 +355,30 @@ E의 사례 EL3, EL7, TE4의 등록된 모든 메시에서 갈래 C가 잰 값�
 ## 15. 구현 노트
 
 갈래들이 착지하면서 A, B, C, D 순서로 더합니다.
+
+- **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+  같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 냅니다
+  (`tests/simcase/studio_cad_schema.cjs`, 작업기 대상 포함, 그리고 `tests/simcase/test_studio_cad_upgrade.py`).
+  버전 10 파일은 먼저 버전 10 문법으로 검사합니다. 구조 조건은 그 `kind`에서, 구조 스터디는 그 `kind`에서
+  `CAD_SCHEMA`이고, 탄성 속성은 모르는 키입니다. 그다음 버전만 바뀝니다.
+- **검사 순서.** 탄성 속성은 버전 10 속성 뒤에 그 재료와 함께 형을 봅니다. 구조 조건은 그 종류의 키로 형을
+  보며, `dx`, `dy`, `dz`가 하나도 없는 `displacement`는 성분의 형을 본 뒤 조건에서 `CAD_SCHEMA`입니다.
+  스터디의 `reference_kelvin`과 `heat`는 줄 규칙 뒤에 형을 봅니다. 범위는 피처, 바디 항목, 조건 뒤에 봅니다.
+  탄성 속성은 다른 재료 값과 함께, `dx`, `dy`, `dz`(단위를 거친 mm), `pa`, `fx`, `fy`, `fz`는 조건 값과
+  함께 보고, 면의 구조 조건은 자기 범주 안에서 겹침을 봅니다. 그다음 스터디마다 문서 순서로
+  `initial_kelvin`, `reference_kelvin`, `heat`(`CAD_ID_UNKNOWN`, 다른 종류의 스터디면 `CAD_SCHEMA`), 시간
+  격자를 봅니다.
+- **편집(A 갈래).** `setMaterialProperty`는 탄성 속성을 받습니다(버전 10 속성 뒤에 씀).
+  `applyCondition`과 `replaceCondition`은 주어진 `displacement` 성분을 `dx`, `dy`, `dz` 순서로 쓰며, 바꾸는
+  조건의 성분은 합치지 않고 바꿉니다. `removeConditionFaces`는 `structural` 범주를 받습니다. `addStudy`와
+  `editStudy`는 새 종류와 `reference_kelvin`, `heat`를 받으며(null은 `heat`를 지움), 종류가 바뀌면 새 종류가
+  받지 않는 것을 버립니다. `deleteStudy`는 어떤 `heat`가 가리키는 스터디를 거부합니다(`/studies/<i>`에서
+  `CAD_FEATURE_IN_USE`, `params` `{study, dependents}`, 의존 스터디는 문서 순서). 단위를 바꾸면 `dx`, `dy`,
+  `dz`가 함께 바뀝니다.
+- **이력 비교(A 갈래).** `cadRecordView(doc, study)`는 `structural` 스터디에서 구조 조건과 탄성
+  속성(`thermal_expansion` 제외)을 남깁니다. `thermo_structural` 스터디에서는 그 열 풀이가 읽는 것도
+  남깁니다. `heat`가 없으면 정상 열의 보기, 있으면 가리킨 스터디의 보기이며, 그 스터디는 `studies`에
+  남습니다. 다른 모든 실행은 탄성 속성을 버립니다.
+- **작업기(A 갈래 몫).** `cad_replay.DOCUMENT_VERSION`은 11입니다. `cad_heat.upgrade_v6`(C 갈래의 파일)는
+  버전 6 문서를 11로 올리고, `-v3` 열 기록은 버전 6부터 11까지의 문서를, 버전 10 스터디 기록은 버전 10이나
+  11 문서를 품을 수 있습니다. `cad-structural-v1` 읽기는 C 갈래의 기록 예가 들어오면 이어집니다.
