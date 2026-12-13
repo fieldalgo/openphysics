@@ -420,11 +420,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         refusal = refusal or overlap_refusal(model)
         if refusal:
             return refusal
-    if saved.get("version") == 10:
-        from . import cad_study
-        prepared, refusal = cad_mesh.prepare(cad_study.for_worker(saved), h_mm, curve_tolerance_mm, model=model)
-    else:
-        prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model)
+    prepared, refusal = cad_mesh.prepare(saved, h_mm, curve_tolerance_mm, model=model)
     if refusal:
         return refusal
     solid = prepared["solid"]
