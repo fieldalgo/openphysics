@@ -699,11 +699,14 @@ try {
     await tab.screenshot({path: join(out, 'zr-structural-run.png')});
     await tab.close();
     const r = run ?? {cells: []}, row = id => r.cells.slice(r.cells.indexOf(id), r.cells.indexOf(id) + 3);
-    const delta = 1000 * 0.02 / (7e10 * 5e-5) * 1e3;   // mm
-    check('ZR version 11: a structural study run as a job (bar in tension: reaction −1000 N, 20 MPa, 5.714 µm)',
+    // the far corner moves by the axial stretch and the Poisson contraction across: ε = σ / E,
+    // |u| = ε · √(L² + (ν H)² + (ν D)²) with L 20, H 10, D 5 mm (5.811 µm; the stretch alone 5.714 µm)
+    const strain = 2e7 / 7e10, delta = strain * Math.hypot(20, 0.33 * 10, 0.33 * 5);   // mm
+    check('ZR version 11: a structural study run as a job (bar in tension: reaction −1000 N, 20 MPa, corner 5.811 µm, work F²L/(EA))',
       opened && [...seen].some(t => /^Solving the structure|^Meshing/.test(t)) && !!run && /Tension · current model/.test(r.summary)
       && row('bc91')[2] === '(−1000, 0, 0) N · 1000 N' && row('bc94')[2] === '(1000, 0, 0) N · 1000 N'
       && r.cells.includes(`${Number((delta * 1e3).toPrecision(4))} µm`) && r.cells.includes('20 MPa')
+      && /work of the loads 0\.005714 J/.test(r.checks)
       && r.map === 'von_mises' && r.canvas && /^Blue 20 MPa — Red 20 MPa$/.test(r.legend),
       {opened, progress: [...seen], run, expected: {delta_mm: delta}});
   }
