@@ -245,3 +245,54 @@ def test_a_version_10_document_reads_alike(tools):
     for bad, expect in cases:
         mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
         assert (worker["code"], worker["path"]) == (mine["code"], mine["path"]) == expect, expect
+
+
+def test_a_version_11_document_reads_alike(tools):
+    # cad_document_v11.md sections 1 and 3-6: elastic properties, supports and loads, and structural
+    # and thermo-structural studies (one naming its heat study), read by Studio and written back by the
+    # worker key for key; a version 10 file upgrades alike; the new refusals are alike
+    doc = contract_example(11)
+    mine = studio("read", doc)
+    worker = cad_replay.upgrade(doc)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+    with_displacement = json.loads(json.dumps(doc))
+    with_displacement["conditions"].append({"id": "bc14", "kind": "displacement", "dx": 0, "dz": -0.5,
+                                            "faces": ["body3/extrude2/sketch1/side/bottom"], "unresolved": []})
+    with_displacement["next_id"] = 15
+    assert ordered(cad_replay.upgrade(with_displacement)["document"]) == ordered(studio("read", with_displacement)) \
+        == ordered(with_displacement)
+    structural = ("fixed", "displacement", "symmetry", "pressure", "force")
+    as_v10 = dict(doc, version=10,
+                  materials=[{k: v for k, v in m.items() if k not in ("young_modulus", "poisson_ratio", "thermal_expansion")}
+                             for m in doc["materials"]],
+                  conditions=[c for c in doc["conditions"] if c["kind"] not in structural],
+                  studies=[x for x in doc["studies"] if x["kind"] not in ("structural", "thermo_structural")])
+    assert ordered(cad_replay.upgrade(as_v10)["document"]) == ordered(studio("read", as_v10)) == ordered(upgrade_v10(as_v10))
+    cases = []
+    for change, expect in (
+            (lambda d: d["materials"][0].update(poisson_ratio=0.5), ("CAD_RANGE", "/materials/0/poisson_ratio")),
+            (lambda d: d["materials"][0].update(young_modulus=0), ("CAD_RANGE", "/materials/0/young_modulus")),
+            (lambda d: d["conditions"][1].update(fy=-2e9), ("CAD_RANGE", "/conditions/1/fy")),
+            (lambda d: d["conditions"][1].pop("fz"), ("CAD_SCHEMA", "/conditions/1/fz")),
+            (lambda d: d["conditions"][4].update(kind="displacement"), ("CAD_SCHEMA", "/conditions/4")),
+            (lambda d: d["conditions"][4].update(kind="displacement", dy=2e6), ("CAD_RANGE", "/conditions/4/dy")),
+            (lambda d: d["conditions"][4].update(faces=d["conditions"][0]["faces"]), ("CAD_CONDITION_OVERLAP", "/conditions/4/faces/0")),
+            (lambda d: d["studies"][1].update(reference_kelvin=0), ("CAD_RANGE", "/studies/1/reference_kelvin")),
+            (lambda d: d["studies"][1].pop("reference_kelvin"), ("CAD_SCHEMA", "/studies/1/reference_kelvin")),
+            (lambda d: d["studies"][3].update(heat="study10"), ("CAD_SCHEMA", "/studies/3/heat")),
+            (lambda d: d["studies"][3].update(heat="study99"), ("CAD_ID_UNKNOWN", "/studies/3/heat")),
+            (lambda d: d["studies"][0].update(heat="study12"), ("CAD_SCHEMA", "/studies/0/heat"))):
+        bad = json.loads(json.dumps(doc))
+        change(bad)
+        cases.append((bad, expect))
+    cases.append((dict(as_v10, conditions=[*as_v10["conditions"], doc["conditions"][0]]), ("CAD_SCHEMA", "/conditions/2/kind")))
+    cases.append((dict(as_v10, studies=[*as_v10["studies"], doc["studies"][0]]), ("CAD_SCHEMA", "/studies/1/kind")))
+    # one elastic key: with several unknown keys in one object the readers may name different ones
+    # (Studio the first in the file, the worker the first in its map's order)
+    cases.append((dict(as_v10, materials=[dict(as_v10["materials"][0], young_modulus=6.9e10)]),
+                  ("CAD_SCHEMA", "/materials/0/young_modulus")))
+    for bad, expect in cases:
+        mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
+        assert (worker["code"], worker["path"]) == (mine["code"], mine["path"]) == expect, expect
+        assert worker.get("params") == mine.get("params"), expect

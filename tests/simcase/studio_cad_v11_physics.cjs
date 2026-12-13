@@ -1,0 +1,169 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// CAD document version 11 editing (docs/packages/simcase/cad_document_v11.md sections 3-7 and 10):
+// elastic material properties, structural conditions as a category of their own, structural and
+// thermo-structural studies, and the part of a document a structural run reads, as operations of
+// track A's workspace-cad-physics.mjs and workspace-cad-heat-record.mjs. Each operation leaves its
+// input unchanged, returns its input when it changes nothing, writes keys in the writers' order and is
+// checked by the reader.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const root='../../packages/simcase/src/simcase/studio/static/';
+let S,P,D,R;
+test.before(async()=>{
+ S=await import(root+'workspace-cad-schema.mjs');P=await import(root+'workspace-cad-physics.mjs');
+ D=await import(root+'workspace-cad-document.mjs');R=await import(root+'workspace-cad-heat-record.mjs');
+});
+const text=doc=>JSON.stringify(doc);
+const refused=(fn,code,path,params)=>assert.throws(fn,e=>{
+ assert.ok(e instanceof S.CadDocumentError,e.message);
+ assert.deepEqual({code:e.code,path:e.path,params:e.params},{code,path,params});return true;});
+/** The bracket of cad_document_v11.md section 1, as the page writes it. */
+function bracket(){
+ const page=fs.readFileSync(path.join(__dirname,'../../docs/packages/simcase/cad_document_v11.md'),'utf8');
+ return S.readCadDocument(JSON.parse(/```json\n([\s\S]*?)\n```/.exec(page)[1]));
+}
+const P3='body3/extrude2/sketch1/';
+const end=P3+'end',start=P3+'start',left=P3+'side/left',right=P3+'side/right',top=P3+'side/top',bottom=P3+'side/bottom';
+
+test('elastic properties are set and cleared after the version 10 ones, in the writers\' key order',()=>{
+ const doc=bracket(),before=text(doc);
+ const bare=S.CAD_ELASTIC_PROPERTIES.reduce((d,k)=>P.setMaterialProperty(d,'mat4',k,null),doc);
+ assert.equal(text(doc),before,'the input is unchanged');
+ assert.deepEqual(bare.materials[0],{id:'mat4',name:'Aluminium',thermal_conductivity:167,density:2700,specific_heat:896});
+ // set out of order, written in order, after the version 10 properties
+ let back=P.setMaterialProperty(bare,'mat4','thermal_expansion',2.31e-5);
+ back=P.setMaterialProperty(P.setMaterialProperty(back,'mat4','young_modulus',6.9e10),'mat4','electrical_conductivity',3.5e7);
+ assert.deepEqual(Object.keys(back.materials[0]),['id','name','thermal_conductivity','density','specific_heat',
+  'electrical_conductivity','young_modulus','thermal_expansion']);
+ assert.equal(P.setMaterialProperty(doc,'mat4','poisson_ratio',0.33),doc,'an unchanged value records nothing');
+ refused(()=>P.setMaterialProperty(doc,'mat4','poisson_ratio',0.5),'CAD_RANGE','/materials/0/poisson_ratio',undefined);
+ refused(()=>P.setMaterialProperty(doc,'mat4','young_modulus',0),'CAD_RANGE','/materials/0/young_modulus',undefined);
+ refused(()=>P.setMaterialProperty(doc,'mat4','yield_strength',2.7e8),'CAD_SCHEMA','',{key:'yield_strength'});
+ // a unit change leaves SI values alone
+ assert.deepEqual(D.changeCadUnit(doc,'m').materials,doc.materials);
+});
+
+test('structural conditions are a category of their own; a displacement writes the components given',()=>{
+ const doc=bracket(),before=text(doc);
+ assert.deepEqual(['fixed','displacement','symmetry','pressure','force'].map(S.conditionCategory),Array(5).fill('structural'));
+ // a new displacement with one component: undefined and null components are not written
+ const one=P.applyCondition(doc,[end],'displacement',{dy:-0.5,dx:undefined,dz:null});
+ assert.equal(text(doc),before,'the input is unchanged');
+ assert.deepEqual(one.conditions.at(-1),{id:'bc14',kind:'displacement',dy:-0.5,faces:[end],unresolved:[]});
+ assert.equal(one.next_id,15);
+ // the whole condition takes the new components, in the order dx, dy, dz; the old ones are not kept
+ const two=P.applyCondition(one,[end],'displacement',{dz:0,dx:1});
+ assert.deepEqual(two.conditions.at(-1),{id:'bc14',kind:'displacement',dx:1,dz:0,faces:[end],unresolved:[]});
+ assert.equal(P.applyCondition(two,[end],'displacement',{dx:1,dz:0}),two,'the same components record nothing');
+ // extending a condition keeps its ID and takes the value
+ const wider=P.applyCondition(one,[end,bottom],'displacement',{dy:-0.5});
+ assert.deepEqual(wider.conditions.at(-1),{id:'bc14',kind:'displacement',dy:-0.5,faces:[end,bottom],unresolved:[]});
+ refused(()=>P.applyCondition(doc,[end],'displacement',{}),'CAD_SCHEMA','/conditions/5',undefined);
+ refused(()=>P.applyCondition(doc,[end],'displacement',{dw:1}),'CAD_SCHEMA','',{key:'dw'});
+ refused(()=>P.applyCondition(doc,[end],'pressure',{pa:2e10}),'CAD_RANGE','/conditions/5/pa',undefined);
+ // a face held by a support of another kind: applying is refused, replacing moves it; the thermal
+ // condition on the same face is another category and stays
+ refused(()=>P.applyCondition(doc,[left],'pressure',{pa:1e5}),'CAD_CONDITION_OVERLAP','',{face:left,condition:'bc5',kind:'fixed'});
+ const replaced=P.replaceCondition(doc,[left],'pressure',{pa:1e5});
+ assert.deepEqual(P.cadOperationNotice(replaced),{left:['bc5']});
+ assert.deepEqual(replaced.conditions.map(c=>c.id),['bc6','bc7','bc8','bc9','bc14']);
+ assert.deepEqual(replaced.conditions.at(-1),{id:'bc14',kind:'pressure',pa:1e5,faces:[left],unresolved:[]});
+ // a face may carry one thermal, one electric, one structural and one mesh size condition
+ let all=P.applyCondition(doc,[left],'potential',{volts:1});
+ all=P.applyCondition(all,[left],'mesh_size',{size:1});
+ assert.deepEqual(all.conditions.filter(c=>c.faces.includes(left)).map(c=>c.kind),['fixed','fixed_temperature','potential','mesh_size']);
+ // removing names a category: the support goes, the fixed temperature stays
+ const off=P.removeConditionFaces(doc,[left],'structural');
+ assert.deepEqual(off.conditions.map(c=>c.id),['bc6','bc7','bc8','bc9']);
+ assert.deepEqual(P.removeConditionFaces(doc,[left],'thermal').conditions.map(c=>c.id),['bc5','bc6','bc8','bc9']);
+ refused(()=>P.removeConditionFaces(doc,[left],'mechanical'),'CAD_SCHEMA','',{category:'mechanical'});
+});
+
+test('a unit change scales prescribed displacements and nothing else of version 11',()=>{
+ const doc=P.applyCondition(P.applyCondition(bracket(),[end],'displacement',{dx:0.5,dz:-2}),[bottom],'pressure',{pa:3e5});
+ const cm=D.changeCadUnit(doc,'cm');
+ assert.deepEqual(cm.conditions.find(c=>c.kind==='displacement'),{id:'bc14',kind:'displacement',dx:0.05,dz:-0.2,faces:[end],unresolved:[]});
+ for(const id of ['bc6','bc15'])assert.deepEqual(cm.conditions.find(c=>c.id===id),doc.conditions.find(c=>c.id===id),id);
+ assert.deepEqual([cm.materials,cm.studies],[doc.materials,doc.studies]);
+ assert.equal(D.changeCadUnit(cm,'mm').conditions.find(c=>c.kind==='displacement').dz,-2);
+});
+
+test('structural studies are added and edited; a study a heat names cannot be deleted',()=>{
+ const doc=bracket(),before=text(doc);
+ // keys in the writers' order whatever the order given
+ const added=P.addStudy(doc,{heat:'study12',name:'Second warm-up',reference_kelvin:300,kind:'thermo_structural'});
+ assert.equal(text(doc),before,'the input is unchanged');
+ assert.equal(added.id,'study14');
+ assert.deepEqual(Object.entries(added.doc.studies.at(-1)),
+  Object.entries({id:'study14',name:'Second warm-up',kind:'thermo_structural',reference_kelvin:300,heat:'study12'}));
+ assert.deepEqual(P.addStudy(doc,{name:'Load',kind:'structural'}).doc.studies.at(-1),{id:'study14',name:'Load',kind:'structural'});
+ refused(()=>P.addStudy(doc,{name:'Hot',kind:'thermo_structural'}),'CAD_SCHEMA','/studies/4/reference_kelvin',undefined);
+ refused(()=>P.addStudy(doc,{name:'Hot',kind:'thermo_structural',reference_kelvin:300,heat:'study10'}),'CAD_SCHEMA','/studies/4/heat',undefined);
+ refused(()=>P.addStudy(doc,{name:'Hot',kind:'thermo_structural',reference_kelvin:300,heat:'study99'}),'CAD_ID_UNKNOWN','/studies/4/heat',undefined);
+ // heat is set and cleared; the steady heat of the thermal conditions is the default
+ const named=P.editStudy(doc,'study11',{heat:'study12'});
+ assert.deepEqual(named.studies[1],{id:'study11',name:'Hot wall',kind:'thermo_structural',reference_kelvin:293.15,heat:'study12'});
+ assert.deepEqual(P.editStudy(named,'study11',{heat:null}).studies[1],doc.studies[1]);
+ assert.equal(P.editStudy(doc,'study11',{reference_kelvin:293.15}),doc,'an unchanged value records nothing');
+ // a kind change keeps id and name and drops what the new kind does not take
+ assert.deepEqual(P.editStudy(doc,'study13',{kind:'structural'}).studies[3],{id:'study13',name:'Stress after warm-up',kind:'structural'});
+ assert.deepEqual(P.editStudy(doc,'study10',{kind:'thermo_structural',reference_kelvin:300}).studies[0],
+  {id:'study10',name:'Tip load',kind:'thermo_structural',reference_kelvin:300});
+ refused(()=>P.editStudy(doc,'study10',{kind:'thermo_structural'}),'CAD_SCHEMA','/studies/0/reference_kelvin',undefined);
+ refused(()=>P.editStudy(doc,'study12',{reference_kelvin:300}),'CAD_SCHEMA','/studies/2/reference_kelvin',undefined);
+ refused(()=>P.editStudy(doc,'study11',{id:'x'}),'CAD_SCHEMA','',{key:'id'});
+ // a study a heat names is in use; its dependents are listed in document order
+ refused(()=>P.deleteStudy(doc,'study12'),'CAD_FEATURE_IN_USE','/studies/2',{study:'study12',dependents:['study13']});
+ refused(()=>P.deleteStudy(named,'study12'),'CAD_FEATURE_IN_USE','/studies/2',{study:'study12',dependents:['study11','study13']});
+ // changing a study's kind away from a heat source is refused at the dependent's heat
+ refused(()=>P.editStudy(doc,'study12',{kind:'electric'}),'CAD_SCHEMA','/studies/3/heat',undefined);
+ const free=P.editStudy(doc,'study13',{heat:null});
+ assert.deepEqual(P.deleteStudy(free,'study12').studies.map(x=>x.id),['study10','study11','study13']);
+ assert.deepEqual(P.deleteStudy(doc,'study13').studies.map(x=>x.id),['study10','study11','study12']);
+});
+
+test('a saved structural run compares only what its study reads',()=>{
+ const doc=bracket(),same=(a,b,study)=>assert.equal(text(R.cadRecordView(a,study)),text(R.cadRecordView(b,study)),study);
+ const differ=(a,b,study)=>assert.notEqual(text(R.cadRecordView(a,study)),text(R.cadRecordView(b,study)),study);
+ const material=(d,k,v)=>P.setMaterialProperty(d,'mat4',k,v);
+ // structural: the structural conditions and the elastic properties without thermal expansion
+ const view=R.cadRecordView(doc,'study10');
+ assert.deepEqual(view.conditions.map(c=>c.id),['bc5','bc6','bc9']);
+ assert.deepEqual(view.materials,[{id:'mat4',thermal_conductivity:167,young_modulus:6.9e10,poisson_ratio:0.33}]);
+ assert.deepEqual(view.studies,[{id:'study10',kind:'structural'}]);
+ same(doc,P.applyCondition(doc,[top],'convection',{coefficient:40,ambient_kelvin:293.15}),'study10');
+ same(doc,material(doc,'thermal_expansion',1e-5),'study10');
+ same(doc,P.editStudy(doc,'study12',{initial_kelvin:300}),'study10');
+ differ(doc,material(doc,'young_modulus',7e10),'study10');
+ differ(doc,P.applyCondition(doc,[right],'force',{fx:0,fy:-600,fz:0}),'study10');
+ // thermo-structural without heat: also what the steady heat reads (thermal conditions), with
+ // thermal expansion; not the transient properties
+ const steady=R.cadRecordView(doc,'study11');
+ assert.deepEqual(steady.conditions.map(c=>c.id),['bc5','bc6','bc7','bc8','bc9']);
+ assert.deepEqual(steady.materials,[{id:'mat4',thermal_conductivity:167,young_modulus:6.9e10,poisson_ratio:0.33,thermal_expansion:2.31e-5}]);
+ assert.deepEqual(steady.studies,[{id:'study11',kind:'thermo_structural',reference_kelvin:293.15}]);
+ same(doc,material(doc,'density',2800),'study11');
+ differ(doc,material(doc,'thermal_expansion',1e-5),'study11');
+ differ(doc,P.applyCondition(doc,[top],'convection',{coefficient:40,ambient_kelvin:293.15}),'study11');
+ // thermo-structural with heat: the named study is read too, with what it reads
+ const warm=R.cadRecordView(doc,'study13');
+ assert.deepEqual(warm.studies.map(x=>x.id),['study12','study13']);
+ assert.deepEqual(Object.keys(warm.materials[0]),['id','thermal_conductivity','density','specific_heat',...S.CAD_ELASTIC_PROPERTIES]);
+ differ(doc,P.editStudy(doc,'study12',{time:{end_s:240,steps:60,save_every:10}}),'study13');
+ differ(doc,material(doc,'specific_heat',900),'study13');
+ same(doc,P.renameStudy(doc,'study12','Longer warm-up'),'study13');
+ same(doc,P.editStudy(doc,'study10',{name:'Other'}),'study13');
+ // the heat runs of version 10 do not read the elastic properties or the structural conditions
+ for(const study of ['study12',null]){
+  same(doc,material(doc,'young_modulus',7e10),study);
+  same(doc,P.applyCondition(doc,[right],'force',{fx:0,fy:-600,fz:0}),study);
+ }
+ // a version 10 document is read as version 11 first: a run saved before the upgrade compares as it was
+ const {version,...rest}=P.deleteStudy(P.deleteStudy(P.deleteStudy(P.deleteStudy(doc,'study13'),'study11'),'study10'),'study12');
+ const v10={...rest,version:10,materials:[{id:'mat4',name:'Aluminium',thermal_conductivity:167,density:2700,specific_heat:896}],
+  conditions:rest.conditions.filter(c=>S.conditionCategory(c.kind)!=='structural')};
+ const v11=S.readCadDocument(v10);
+ same(v10,v11,null);
+ assert.equal(v11.version,11);
+});
