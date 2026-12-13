@@ -24,8 +24,9 @@ Mesh checks: each body's mesh volume against the measures (or each solid's store
 1e-6 V + s A_curved (s the largest deviation_mm of the body's tags in the PLC, A_curved the curved area
 of the body: the stage 4 body bound), or at the planar tolerance for a body with no curved face; and
 every face's mesh area within 1e-6 A + s * its chord factor where the measures give one (s the face's
-own deviation_mm for a curved face, the body's largest for a planar one: the stage 4 face bound), and
-at the planar tolerance otherwise (sampled planar faces too: a lattice in a plane keeps its area).
+own deviation_mm for a curved face, the body's largest for a planar one: the stage 4 face bound; for the
+caps of T3, T4 and T5 the larger of that and the body's largest boundary_sag_mm, by the user's decision
+of 2026-12-13), and at the planar tolerance otherwise (sampled planar faces too: a lattice in a plane keeps its area).
 Tests need OPENPHYSICS_CAD_WORKER, the compiled meshloom kernel and Node.js; without them they are
 skipped, and a skip is not a pass.
 """
@@ -434,6 +435,12 @@ def check_mesh(run, step):
         factors = {k: expr(v) for k, v in m.get("chord_area_per_sag_mm", {}).items()}
         # T3, T4 and T5 only (the user's approval of 2026-12-11): a cone face's bound adds the derived rim term
         rims = {k: cone_bounds(*v, h, tol=tol)["boundary_mm2"] for k, v in m.get("chord_cone_rims", {}).items()}
+        # T3, T4 and T5's caps only (the user's decision of 2026-12-13, option A2): a cap's s is the larger of
+        # the body's s and the largest boundary_sag_mm of the body's curved tags, the chord sag of the sampled
+        # boundary curves the PLC reports apart from deviation_mm; the volume bound keeps s
+        capped = set(m.get("chord_cap_boundary_sag", []))
+        rim_sag = max((c["boundary_sag_mm"] for c in curved if body in cad_mesh.tag_bodies(c["tag"])),
+                      default=0.0) if capped else 0.0
         listed = {**{k: expr(v) for k, v in m["faces"].items()},
                   **{k: sum(expr(a) for a in v) for k, v in m.get("groups", {}).items()}}
         if "unreferenced_area_mm2" in m:
@@ -451,6 +458,9 @@ def check_mesh(run, step):
                 continue
             if label in factors:
                 s_f = sag[label] if surface[label] != "plane" else largest[body]
+                if label in capped:
+                    assert surface[label] == "plane", label
+                    s_f = max(s_f, rim_sag)
                 bound = 1e-6 * exact + s_f * factors[label] + rims.get(label, 0.0)
             else:
                 bound = TOL["planar_area_rel"] * exact
