@@ -24272,7 +24272,7 @@
    ],
    "status": "wired",
    "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MF3]",
-   "title": "A swept torus band meshes on the projected sampling",
+   "title": "A swept torus band meshes on the torus lattice",
    "start": "c9_sweep_arc",
    "steps": [
     {
@@ -24289,7 +24289,7 @@
       ],
       "plc_one_facet": [],
       "sampled_deviation_max_mm": 0.1,
-      "plc_sampling": "projection"
+      "plc_sampling": "lattice"
      }
     },
     {
@@ -24303,11 +24303,11 @@
       ],
       "plc_one_facet": [],
       "sampled_deviation_max_mm": 0.01,
-      "plc_sampling": "projection"
+      "plc_sampling": "lattice"
      }
     }
    ],
-   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance and with 0.01 mm: the band is a face on a torus the model made, on version 6's projected sampling with the default curve tolerance, as version 9 section 7 decides for tori (a lattice on tori is an open item for a later stage), in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). Its area within the existing chord rule, A / rho with rho = r = 2 the smallest radius of curvature (R - r = 8 on the inner side is larger): 10 pi^2; the caps 4 pi each. The path is asserted once the PLC reports each face's sampling. Each sampled wall's PLC entry reports sampling \"projection\" (the lattice is for cylinders and cones only; version 9 section 7).",
+   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 1 mm with the default tolerance and with 0.01 mm: the band is a face on a torus the model made, on the torus lattice of stage 5d2 (on version 6's projected sampling until then, as version 9 section 7 decided for tori), in the PLC's curved list with deviation_mm at most 0.1 mm and 0.01 mm. The mesh's volume within the existing rule (1e-6 V + s A_curved), K2's floor, and no refusal, in particular no CAD_MESH_QUALITY angle (the 15 degree angle check of version 9 section 7 applies to cone-lattice faces only, the range of the derivation that needs it; these faces only record min_angle_deg). Its area within the existing chord rule, A / rho with rho = r = 2 the smallest radius of curvature (R - r = 8 on the inner side is larger): 10 pi^2; the caps 4 pi each. The path is asserted once the PLC reports each face's sampling. Each sampled wall's PLC entry reports sampling \"lattice\" (stage 5d2; \"projection\" before, when the lattice was for cylinders and cones only).",
    "needs": [
     "sweep",
     "curved",
