@@ -2001,7 +2001,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[TH1b]",
    "title": "The slab's time order at backward Euler's order within the study step limit",
    "start": "plate",
    "steps": [
@@ -2195,7 +2196,7 @@
      }
     }
    ],
-   "expect_text": "TH1's slab, three studies ending at 0.5, 1.25 and 2.5 s, each run with 20, 40, 80 and 160 steps (within version 10's 199) at h = 1 mm: the insulated face's nodes and the stored heat at the end, the order from successive differences of the last three at least 0.9, and the balance at every step (1e-9 relative). Added beside TH1 (whose steps 0.05 to 0.00625 s give 0.86 at 0.5 s with an exact backward Euler); the independent reference on a structured mesh gives 0.931, 0.987 and 0.996 here (T at the face) and 1.002, 0.988, 0.996 (stored heat). Whether it replaces TH1 is the user's decision.",
+   "expect_text": "TH1's slab, three studies ending at 0.5, 1.25 and 2.5 s, each run with 20, 40, 80 and 160 steps (within version 10's 199) at h = 1 mm: the insulated face's nodes and the stored heat at the end, the order from successive differences of the last three at least 0.9, and the balance at every step (1e-9 relative). Added beside TH1 (whose steps 0.05 to 0.00625 s give 0.86 at 0.5 s with an exact backward Euler); the independent reference on a structured mesh gives 0.931, 0.987 and 0.996 here (T at the face) and 1.002, 0.988, 0.996 (stored heat). Whether it replaces TH1 is the user's decision. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the orders at 0.5, 1.25 and 2.5 s are 0.942, 0.987 and 0.997 for the insulated face and 1.001, 0.988 and 0.997 for the stored heat (at least 0.9); the balance within 2.2e-15 of the stored change at every run (bound 1e-9).",
    "needs": [
     "transient",
     "heat"
