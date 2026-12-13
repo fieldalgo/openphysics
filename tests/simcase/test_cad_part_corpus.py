@@ -15,6 +15,7 @@ import math
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from cad_part_oracle import chord, cone_bounds, evaluate, expr, measure
@@ -472,3 +473,46 @@ def test_area_unbounded_and_volume_only_meshes_say_why():
             if e.get("volume_only"):
                 assert "faces" not in m and "groups" not in m, c["id"]
                 assert "face areas are not checked" in c["expect_text"].lower(), c["id"]
+
+
+# ---- stage 5d: MF4's derived volume bound ------------------------------------------------------------
+
+def test_a_flat_triangles_mean_gap_is_three_quarters_of_its_centroid_gap():
+    """The basis of volume_sag_factor: under a quadratic surface z = x^T H x / 2 (any H, definite or not)
+    the gap of a triangle whose corners lie on it, integrated by quadrature, is 3/4 of its value at the
+    centroid times the triangle's area."""
+    rng = np.random.default_rng(5)
+    nodes, weights = np.polynomial.legendre.leggauss(12)
+    for _ in range(20):
+        v = rng.normal(size=(3, 2))
+        H = rng.normal(size=(2, 2))
+        H = H + H.T
+        q = lambda x: 0.5 * np.einsum("...i,ij,...j->...", x, H, x)
+        e1, e2 = v[1] - v[0], v[2] - v[0]
+        area = 0.5 * abs(e1[0] * e2[1] - e1[1] * e2[0])
+        total = 0.0
+        for a, wa in zip((nodes + 1) / 2, weights / 2):  # Duffy map of the unit triangle
+            for b, wb in zip((nodes + 1) / 2, weights / 2):
+                lam = np.array([1 - a, a * (1 - b), a * b])
+                x = lam @ v
+                total += wa * wb * a * 2 * area * (q(x) - lam @ q(v))
+        centroid = q(v.mean(axis=0)) - q(v).mean()
+        assert total == pytest.approx(0.75 * centroid * area, rel=1e-9, abs=1e-12)
+
+
+def test_the_derived_volume_bound_is_mf4s_only_and_its_rho_is_the_tube():
+    """volume_sag_factor 3/4 on MF4's step, whose rho_min is the profile circle's radius: the helix's other
+    principal radius, (1 - r k) / k on the inner side with k the centre helix's curvature, is larger."""
+    steps = [(c["id"], s) for c in CORPUS["cases"] for s in c["steps"]
+             if s["op"] == "mesh" and "volume_sag_factor" in s["expect"]]
+    assert [cid for cid, _ in steps] == ["MF4"]
+    ((_, step),) = steps
+    assert step["expect"]["volume_sag_factor"] == 0.75
+    (sweep,) = [c for c in CORPUS["fixtures"]["c9_sweep_helix"]["commands"] if c["op"] == "sweep"]
+    p = CORPUS["geometries"]["c9_sweep_helix"]["params"]
+    r = math.sqrt(p["area"] / math.pi)
+    c = sweep["path"]["pitch"] / (2 * math.pi)
+    k = p["centroid_radius"] / (p["centroid_radius"] ** 2 + c * c)
+    assert step["expect"]["volume_rho_min_mm"] == pytest.approx(r, rel=1e-12)
+    assert (1 - r * k) / k > r
+
