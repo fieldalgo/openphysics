@@ -151,7 +151,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
     if solver == "hx-pcg":
         from . import _amg
-        _amg.require()
+        _amg.require('solver="hx-pcg"')
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     w = real_array(angular_frequency, "angular_frequency")

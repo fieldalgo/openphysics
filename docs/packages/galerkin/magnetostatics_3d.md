@@ -65,7 +65,8 @@ names `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_energy` an
   `current_density` of shape (T, 3, k) solves k excitations at once. `solver="hx-pcg"` (linear problems
   without magnets or nonlinear materials; needs the optional `galerkin[amg]`) solves iteratively
   instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports `solver_info`; the default
-  `"direct"` is unchanged.
+  `"direct"` is unchanged. Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
+  `ImportError` that names `solver="hx-pcg"` and the extra.
 - `inductance_matrix_3d(mesh, *, current_densities, currents, relative_permeability=1.0,
   flux_walls=())` returns `(L_linkage, L_energy, result)` in H.
 - `conduction_current_density(...)` returns `(J, info)`; `curl_current_density(mesh, T)` returns J.

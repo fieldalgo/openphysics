@@ -47,7 +47,8 @@ flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tre
 `current` (n, k) A, p = n + m 포트(고체 도체 먼저)의 `admittance`와 `impedance` (p, p), `hybrid`,
 `stranded_voltage` (m, k), 연선 하중과 저항, 그 `compatibility`, 단위 전위와 행렬. 열: n개 고체 도체 1 V,
 m개 연선 코일 1 A, 그다음 벽 장(있으면). `solver="hx-pcg"`는 대신 반복으로 풀고([반복 풀이](#반복-풀이-hx-pcg) 참고)
-`solver_info`를 보고하며, 기본 `"direct"` 경로는 그대로입니다.
+`solver_info`를 보고하며, 기본 `"direct"` 경로는 그대로입니다. PyAMG가 없으면 `solver="hx-pcg"`와 extra 이름을
+알려 주는 `ImportError`인 `galerkin._amg.AMGUnavailableError`가 납니다.
 
 거부: `omega <= 0`; `sigma < 0`, 복소수 또는 매핑; 전도율 0인 사면체가 있거나 단자가 자속 벽 밖인 구동 도체;
 `sigma > 0`인 곳에서 0이 아니거나(가장 큰 값의 1e-9 초과) 메시에서 발산 0이 아닌(호환성 1e-10 초과) 연선 전류 밀도;

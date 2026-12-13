@@ -33,6 +33,7 @@ import pytest
 from scipy.constants import mu_0
 
 import galerkin._curl_iterate as curl_iterate
+from galerkin._amg import AMGUnavailableError
 from galerkin import _spd_solve
 from galerkin.eddy_current3d import Conductor, StrandedCoil, region_conductivity, solve_eddy_current_3d
 from galerkin.magnetostatics3d import curl_current_density
@@ -149,7 +150,7 @@ def test_f_unknown_solver_refused(value):
 def test_f_without_pyamg_the_error_names_the_extra(monkeypatch):
     mesh, kw = _transformer()
     monkeypatch.setitem(sys.modules, "pyamg", None)          # import pyamg raises ImportError
-    with pytest.raises(ImportError, match=r"galerkin\[amg\]"):
+    with pytest.raises(AMGUnavailableError, match=r'^solver="hx-pcg" needs PyAMG.*galerkin\[amg\]'):
         solve_eddy_current_3d(mesh, solver="hx-pcg", **kw)
 
 

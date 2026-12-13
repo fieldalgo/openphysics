@@ -3,7 +3,9 @@
 """Smoothed-aggregation AMG preconditioner from the optional PyAMG dependency (``galerkin[amg]``).
 
 Internal module, not part of galerkin's public API. ``_spd_solve`` uses ``preconditioner`` when a caller
-asks for ``preconditioner="amg"``; PyAMG is imported only then, never by the default path.
+of the steady 3D heat solve asks for ``preconditioner="amg"``, and ``_curl_iterate`` uses ``SETUP`` when a
+caller of the 3D magnetostatic or eddy-current solve asks for ``solver="hx-pcg"``; PyAMG is imported only
+then, never by a default path.
 
 Every option of the setup is passed explicitly, so a change of PyAMG's defaults cannot change the
 preconditioner, and none of them draws a random number. PyAMG's default prolongation smoothing
@@ -20,16 +22,19 @@ EXTRA = 'galerkin[amg]'
 
 
 class AMGUnavailableError(ImportError):
-    """``preconditioner="amg"`` needs PyAMG, installed with ``pip install "galerkin[amg]"``."""
+    """An option that needs PyAMG was asked for without it: ``preconditioner="amg"`` of the steady 3D heat
+    solve, or ``solver="hx-pcg"`` of the 3D magnetostatic and eddy-current solves. The message names the
+    option and ``pip install "galerkin[amg]"``."""
 
 
-def require():
-    """The ``pyamg`` module, or AMGUnavailableError naming the extra."""
+def require(option='preconditioner="amg"'):
+    """The ``pyamg`` module, or AMGUnavailableError naming ``option`` (the caller's keyword and value) and
+    the extra."""
     try:
         import pyamg
     except ImportError as exc:
         raise AMGUnavailableError(
-            f'preconditioner="amg" needs PyAMG, an optional dependency: pip install "{EXTRA}"') from exc
+            f'{option} needs PyAMG, an optional dependency: pip install "{EXTRA}"') from exc
     return pyamg
 
 
