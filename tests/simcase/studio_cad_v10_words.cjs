@@ -11,7 +11,7 @@ const doc={format:'openphysics-cad',version:10,name:'Busbar',unit:'mm',next_id:1
  materials:[{id:'mat4',name:'Copper',thermal_conductivity:390,density:8940,specific_heat:385,electrical_conductivity:5.8e7},{id:'mat11',name:'FR-4',thermal_conductivity:0.3}],
  bodies:[{body:'body3',material:'mat4'}],interfaces:[],
  conditions:[{id:'bc5',kind:'potential',volts:0,faces:['body3/extrude2/sketch1/start'],unresolved:[]},
-  {id:'bc6',kind:'current',amperes:200,faces:['body3/extrude2/sketch1/end'],unresolved:[]},
+  {id:'bc6',kind:'potential',volts:10,faces:['body3/extrude2/sketch1/end'],unresolved:[]},
   {id:'bc7',kind:'fixed_temperature',kelvin:300,faces:['body3/extrude2/sketch1/side/top'],unresolved:[]},
   {id:'bc12',kind:'fixed_temperature',kelvin:320,faces:['body3/extrude2/sketch1/side/left'],unresolved:[]}],
  studies:[{id:'study8',name:'Resistance',kind:'electric'},{id:'study9',name:'Warm-up',kind:'joule',initial_kelvin:293.15,time:{end_s:600,steps:120,save_every:10}}]};
@@ -57,10 +57,9 @@ test('version 10 paths and ranges are worded',()=>{
  range('/materials/0/electrical_conductivity',/electrical conductivity .*\(0, 10⁹\] S\/m/);
  range('/conditions/0/volts',/potential is outside its range \(condition bc5\)/);
  range('/studies/1/initial_kelvin',/initial temperature is outside its range \(study study9 \(Warm-up\)\): 1–2,000 K/);
- range('/studies/1/time/steps',/number of time steps .*1 to 199/);
- range('/studies/1/time/save_every',/saving interval/);
- assert.match(both(R('CAD_RANGE',{limit:8},'/conditions/1'),'ninth').en,/at most 8 current conditions \(condition bc6\)/);
+ range('/studies/1/time/steps',/number of time steps .*1 to 10,000/);
+ range('/studies/1/time/save_every',/saving interval .*saving at most 201 times/);
  assert.equal(R('CAD_ID_UNKNOWN',{},'/study').en,'The study of this run no longer exists in the model. Choose another study.');
- assert.deepEqual(K.ELECTRIC_KINDS.potential,['potential','전위']);assert.equal(K.CONDITION_KINDS.potential,undefined,'a version 6 model offers no electric kind');
+ assert.deepEqual(K.ELECTRIC_KINDS,{potential:['potential','전위']},'the current electrode left version 10');assert.equal(K.CONDITION_KINDS.potential,undefined,'a version 6 model offers no electric kind');
  assert.match(R('CAD_HEAT',{reason:'balance',error_rel:2e-6,interval:4}).ko,/해가 4번째 시간 단계에서 열수지 검사를/);
 });
