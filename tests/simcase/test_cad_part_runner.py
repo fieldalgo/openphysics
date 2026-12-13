@@ -170,6 +170,9 @@ def check_measures(reply, name):
     lo = np.min([bbox_of(b["measure"])[:3] for b in reply["bodies"]], axis=0)
     hi = np.max([bbox_of(b["measure"])[3:] for b in reply["bodies"]], axis=0)
     assert np.max(np.abs(np.r_[lo, hi] - [expr(x) for x in m["bbox_mm"]])) <= box, (name, lo, hi)
+    for body, want in m.get("body_volumes_mm3", {}).items():  # stage 5d: a model of several bodies
+        (got,) = [b["measure"]["volume"] for b in reply["bodies"] if b["id"] == body]
+        assert abs(got - expr(want)) <= TOL["planar_volume_rel"] * expr(want), (name, body, got)
     by = {}
     for f in table(reply):
         by.setdefault(f.get("reference"), []).append(f["area_mm2"])
@@ -407,9 +410,13 @@ def check_mesh(run, step):
     area_curved = {b: sum(f["area_mm2"] for f in faces[b] if f["surface"] != "plane") for b in bodies}
     if "geometry" in expect:
         m = CORPUS["measures"][expect["geometry"]]
-        # the stage 5 measures give one volume: a model of one body (several would need a volume each)
-        assert len(bodies) == 1, f"{expect['geometry']}: measures of one volume for {bodies}"
-        want = {bodies[0]: expr(m["volume_mm3"])}
+        if "body_volumes_mm3" in m:  # stage 5d: a volume for each body
+            want = {b: expr(v) for b, v in m["body_volumes_mm3"].items()}
+            assert sorted(want) == sorted(bodies), (expect["geometry"], sorted(want), bodies)
+        else:
+            # one volume: a model of one body (several need body_volumes_mm3)
+            assert len(bodies) == 1, f"{expect['geometry']}: measures of one volume for {bodies}"
+            want = {bodies[0]: expr(m["volume_mm3"])}
     else:
         m = None
         ref = REF.values(expect["volume_against_reference"])
@@ -481,8 +488,16 @@ def check_mesh(run, step):
         worst = max(expect["plc_sampled"], key=lambda t: tags[t]["deviation_mm"])
         assert tags[worst]["deviation_mm"] <= expect["sampled_deviation_max_mm"], (
             "deviation_mm", worst, tags[worst]["deviation_mm"], expect["sampled_deviation_max_mm"])
-    S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h, "curve_tolerance_mm": tol}, mesh["nodes_m"],
-                       mesh["tetrahedra"], mesh["regions"], mesh["bodies"])
+        if "sampled_min_angle_min_deg" in expect:  # stage 5d: each sampled face's smallest triangle angle
+            flattest = min(expect["plc_sampled"], key=lambda t: tags[t]["min_angle_deg"])
+            print(f"{run.case['id']} mesh h {h}: smallest sampled angle "
+                  f"{tags[flattest]['min_angle_deg']:.2f} ({flattest})")
+            assert tags[flattest]["min_angle_deg"] >= expect["sampled_min_angle_min_deg"], (
+                "min_angle_deg", flattest, tags[flattest]["min_angle_deg"], expect["sampled_min_angle_min_deg"])
+    ratio = S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h, "curve_tolerance_mm": tol},
+                               mesh["nodes_m"], mesh["tetrahedra"], mesh["regions"], mesh["bodies"])
+    if "min_ratio_min" in expect:  # stage 5d: a step's own floor on V / h_loc^3, above K2's
+        assert ratio >= expect["min_ratio_min"], ("min_ratio", ratio, expect["min_ratio_min"])
     return reply
 
 

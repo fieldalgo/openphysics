@@ -21,7 +21,8 @@
   "13": "Cost: thin shells and many-copy patterns mesh within 1.5 times an independent count, under K2's floor.",
   "14": "Sweeps: a profile moved along a tangent chain of lines and arcs, or along a helix, has the closed-form volume, faces and box, its wall one face group per profile curve in path order, and paths, profiles and helices that cannot be swept are refused by name.",
   "15": "Lofts: sections skinned in order give the closed-form volume and faces where the result does not depend on the pairing or the skin's degree, the walls named by the first section's curves, and sections that cannot be lofted are refused by name.",
-  "16": "Meshing the faces sweeps and lofts make: free-form faces and tori on the projected sampling (contract version 9 section 7), within the curve tolerance and without a CAD_MESH_QUALITY refusal, the mesh's volume and K2's floor by the existing rules, and face areas by the chord rule only where it has a basis."
+  "16": "Meshing the faces sweeps and lofts make: free-form faces and tori on the projected sampling (contract version 9 section 7), within the curve tolerance and without a CAD_MESH_QUALITY refusal, the mesh's volume and K2's floor by the existing rules, and face areas by the chord rule only where it has a basis.",
+  "17": "Mesh quality on the lattices (stage 5d): every corpus mesh step at or above K2's floor on every curved face, every face sampled on a lattice (cones, spheres, tori, tilted planes) with every triangle's smallest angle at least 15 degrees, and the longest helix meshing within the mesh route's time limit, with no bound loosened."
  },
  "units": "Lengths in millimetres; measures written as expressions with pi, sqrt, tan and log (natural) (cad_part_oracle.expr); heat parameters in SI units.",
  "data": {
@@ -77,7 +78,7 @@
  },
  "steps": {
   "check": "Replay the fixture; expect.geometry names a measures entry: each body's volume, each listed face's area (planar tolerances for planar faces and bodies; curved faces of built bodies: the stage 4 chord rule on the mesh, the kernel's face table within 1e-9 of the expression) and the box. volume_only: only volume and box (the face numbers of a file the case does not fix).",
-  "mesh": "As stage 4; volume_against_reference X<n>: |V_mesh - V_ref| <= 1e-5 V_ref + s A_ref with the stored OCCT volume and area and s the largest reported deviation_mm. area_unbounded lists curved faces whose area is not checked (free-form faces: no derived bound); volume_only checks the volume, the sampled faces and K2's floor, not face areas. plc_sampling names the sampling every face in plc_sampled reports in the PLC (\"lattice\" or \"projection\").",
+  "mesh": "As stage 4; volume_against_reference X<n>: |V_mesh - V_ref| <= 1e-5 V_ref + s A_ref with the stored OCCT volume and area and s the largest reported deviation_mm. area_unbounded lists curved faces whose area is not checked (free-form faces: no derived bound); volume_only checks the volume, the sampled faces and K2's floor, not face areas. plc_sampling names the sampling every face in plc_sampled reports in the PLC (\"lattice\" or \"projection\"). sampled_min_angle_min_deg holds every face in plc_sampled to that smallest triangle angle (the PLC's min_angle_deg); min_ratio_min is a step's own floor on V / h_loc^3 above K2's; a model of several bodies gives each body's volume in the measures' body_volumes_mm3.",
   "heat, set_material, set_condition, converge, balance": "As stage 4 (tests/simcase/cad_analysis_cases.json, steps). faces_where selects faces of the current model by a predicate instead of references: surface kind, area_mm2 (an expression, relative 1e-6), or the planar face whose centroid is largest (side max) or smallest (side min) along an axis; it must select exactly one face, and the runner writes the selected references into the document as a user would.",
   "step_list": "Send the fixture's first file to --step-list; expect solids (count), closed, items, occurrence, volume_mm3 (expressions, planar tolerance), bbox_mm (planar tolerance), or a refusal (code, params); reference X<n>: the listed solid's measures against the stored OCCT values.",
   "import_listed": "Add one import command for the listed solid at index solid, with its item and occurrence, making body.",
@@ -14891,6 +14892,960 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "c9_groove": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        5,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        5,
+        3
+       ]
+      },
+      {
+       "id": "g",
+       "xy": [
+        5,
+        5
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        5,
+        7
+       ]
+      },
+      {
+       "id": "e",
+       "xy": [
+        5,
+        10
+       ]
+      },
+      {
+       "id": "f",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "lower",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "upper",
+       "start": "d",
+       "end": "e"
+      },
+      {
+       "id": "top",
+       "start": "e",
+       "end": "f"
+      },
+      {
+       "id": "axis",
+       "start": "f",
+       "end": "a"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "groove",
+       "center": "g",
+       "start": "d",
+       "end": "c"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "b-y",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "c-x",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "c-y",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "g-x",
+       "kind": "coordinate",
+       "point": "g",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "g-y",
+       "kind": "coordinate",
+       "point": "g",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "d-x",
+       "kind": "coordinate",
+       "point": "d",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "e-x",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "e-y",
+       "kind": "coordinate",
+       "point": "e",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "f-x",
+       "kind": "coordinate",
+       "point": "f",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "f-y",
+       "kind": "coordinate",
+       "point": "f",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_loft_smooth_squares": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp2",
+     "origin": [
+      0,
+      0,
+      3
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "id": "wp4",
+     "origin": [
+      0,
+      0,
+      6
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "s1-a",
+       "xy": [
+        -5,
+        -5
+       ]
+      },
+      {
+       "id": "s1-b",
+       "xy": [
+        5,
+        -5
+       ]
+      },
+      {
+       "id": "s1-c",
+       "xy": [
+        5,
+        5
+       ]
+      },
+      {
+       "id": "s1-d",
+       "xy": [
+        -5,
+        5
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "s1-bottom",
+       "start": "s1-a",
+       "end": "s1-b"
+      },
+      {
+       "id": "s1-right",
+       "start": "s1-b",
+       "end": "s1-c"
+      },
+      {
+       "id": "s1-top",
+       "start": "s1-c",
+       "end": "s1-d"
+      },
+      {
+       "id": "s1-left",
+       "start": "s1-d",
+       "end": "s1-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "s1-a-x",
+       "kind": "coordinate",
+       "point": "s1-a",
+       "axis": "x",
+       "value": -5
+      },
+      {
+       "id": "s1-a-y",
+       "kind": "coordinate",
+       "point": "s1-a",
+       "axis": "y",
+       "value": -5
+      },
+      {
+       "id": "s1-b-x",
+       "kind": "coordinate",
+       "point": "s1-b",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "s1-b-y",
+       "kind": "coordinate",
+       "point": "s1-b",
+       "axis": "y",
+       "value": -5
+      },
+      {
+       "id": "s1-c-x",
+       "kind": "coordinate",
+       "point": "s1-c",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "s1-c-y",
+       "kind": "coordinate",
+       "point": "s1-c",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "s1-d-x",
+       "kind": "coordinate",
+       "point": "s1-d",
+       "axis": "x",
+       "value": -5
+      },
+      {
+       "id": "s1-d-y",
+       "kind": "coordinate",
+       "point": "s1-d",
+       "axis": "y",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch3",
+     "plane": "wp2",
+     "points": [
+      {
+       "id": "s3-a",
+       "xy": [
+        -3,
+        -3
+       ]
+      },
+      {
+       "id": "s3-b",
+       "xy": [
+        3,
+        -3
+       ]
+      },
+      {
+       "id": "s3-c",
+       "xy": [
+        3,
+        3
+       ]
+      },
+      {
+       "id": "s3-d",
+       "xy": [
+        -3,
+        3
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "s3-bottom",
+       "start": "s3-a",
+       "end": "s3-b"
+      },
+      {
+       "id": "s3-right",
+       "start": "s3-b",
+       "end": "s3-c"
+      },
+      {
+       "id": "s3-top",
+       "start": "s3-c",
+       "end": "s3-d"
+      },
+      {
+       "id": "s3-left",
+       "start": "s3-d",
+       "end": "s3-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "s3-a-x",
+       "kind": "coordinate",
+       "point": "s3-a",
+       "axis": "x",
+       "value": -3
+      },
+      {
+       "id": "s3-a-y",
+       "kind": "coordinate",
+       "point": "s3-a",
+       "axis": "y",
+       "value": -3
+      },
+      {
+       "id": "s3-b-x",
+       "kind": "coordinate",
+       "point": "s3-b",
+       "axis": "x",
+       "value": 3
+      },
+      {
+       "id": "s3-b-y",
+       "kind": "coordinate",
+       "point": "s3-b",
+       "axis": "y",
+       "value": -3
+      },
+      {
+       "id": "s3-c-x",
+       "kind": "coordinate",
+       "point": "s3-c",
+       "axis": "x",
+       "value": 3
+      },
+      {
+       "id": "s3-c-y",
+       "kind": "coordinate",
+       "point": "s3-c",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "s3-d-x",
+       "kind": "coordinate",
+       "point": "s3-d",
+       "axis": "x",
+       "value": -3
+      },
+      {
+       "id": "s3-d-y",
+       "kind": "coordinate",
+       "point": "s3-d",
+       "axis": "y",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "s5-a",
+       "xy": [
+        -5,
+        -5
+       ]
+      },
+      {
+       "id": "s5-b",
+       "xy": [
+        5,
+        -5
+       ]
+      },
+      {
+       "id": "s5-c",
+       "xy": [
+        5,
+        5
+       ]
+      },
+      {
+       "id": "s5-d",
+       "xy": [
+        -5,
+        5
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "s5-bottom",
+       "start": "s5-a",
+       "end": "s5-b"
+      },
+      {
+       "id": "s5-right",
+       "start": "s5-b",
+       "end": "s5-c"
+      },
+      {
+       "id": "s5-top",
+       "start": "s5-c",
+       "end": "s5-d"
+      },
+      {
+       "id": "s5-left",
+       "start": "s5-d",
+       "end": "s5-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "s5-a-x",
+       "kind": "coordinate",
+       "point": "s5-a",
+       "axis": "x",
+       "value": -5
+      },
+      {
+       "id": "s5-a-y",
+       "kind": "coordinate",
+       "point": "s5-a",
+       "axis": "y",
+       "value": -5
+      },
+      {
+       "id": "s5-b-x",
+       "kind": "coordinate",
+       "point": "s5-b",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "s5-b-y",
+       "kind": "coordinate",
+       "point": "s5-b",
+       "axis": "y",
+       "value": -5
+      },
+      {
+       "id": "s5-c-x",
+       "kind": "coordinate",
+       "point": "s5-c",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "s5-c-y",
+       "kind": "coordinate",
+       "point": "s5-c",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "s5-d-x",
+       "kind": "coordinate",
+       "point": "s5-d",
+       "axis": "x",
+       "value": -5
+      },
+      {
+       "id": "s5-d-y",
+       "kind": "coordinate",
+       "point": "s5-d",
+       "axis": "y",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "op": "loft",
+     "id": "loft6",
+     "body": "body7",
+     "operation": "new",
+     "sections": [
+      {
+       "sketch": "sketch1"
+      },
+      {
+       "sketch": "sketch3"
+      },
+      {
+       "sketch": "sketch5"
+      }
+     ]
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_ball_cup": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 100,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "o",
+       "xy": [
+        0,
+        0.1
+       ]
+      },
+      {
+       "id": "p",
+       "xy": [
+        5.1,
+        0
+       ]
+      },
+      {
+       "id": "q",
+       "xy": [
+        0.1,
+        5.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b1",
+       "start": "o",
+       "end": "p"
+      },
+      {
+       "id": "b2",
+       "start": "q",
+       "end": "o"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "ba",
+       "center": "o",
+       "start": "p",
+       "end": "q"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "bo",
+       "kind": "origin",
+       "point": "o"
+      },
+      {
+       "id": "bh",
+       "kind": "horizontal",
+       "line": "b1"
+      },
+      {
+       "id": "bl",
+       "kind": "length",
+       "line": "b1",
+       "value": 5
+      },
+      {
+       "id": "bv",
+       "kind": "vertical",
+       "line": "b2"
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "co",
+       "xy": [
+        0.1,
+        0
+       ]
+      },
+      {
+       "id": "cp",
+       "xy": [
+        5.1,
+        0.1
+       ]
+      },
+      {
+       "id": "cr",
+       "xy": [
+        8.2,
+        0
+       ]
+      },
+      {
+       "id": "cs",
+       "xy": [
+        7.9,
+        8.1
+       ]
+      },
+      {
+       "id": "ct",
+       "xy": [
+        0.1,
+        7.8
+       ]
+      },
+      {
+       "id": "cq",
+       "xy": [
+        0,
+        4.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "c1",
+       "start": "cp",
+       "end": "cr"
+      },
+      {
+       "id": "c2",
+       "start": "cr",
+       "end": "cs"
+      },
+      {
+       "id": "c3",
+       "start": "cs",
+       "end": "ct"
+      },
+      {
+       "id": "c4",
+       "start": "ct",
+       "end": "cq"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "ca",
+       "center": "co",
+       "start": "cp",
+       "end": "cq"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "coo",
+       "kind": "origin",
+       "point": "co"
+      },
+      {
+       "id": "cpx",
+       "kind": "coordinate",
+       "point": "cp",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "cpy",
+       "kind": "coordinate",
+       "point": "cp",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "ch",
+       "kind": "horizontal",
+       "line": "c1"
+      },
+      {
+       "id": "cl",
+       "kind": "length",
+       "line": "c1",
+       "value": 3
+      },
+      {
+       "id": "cv",
+       "kind": "vertical",
+       "line": "c2"
+      },
+      {
+       "id": "cz",
+       "kind": "length",
+       "line": "c2",
+       "value": 8
+      },
+      {
+       "id": "ct3",
+       "kind": "horizontal",
+       "line": "c3"
+      },
+      {
+       "id": "ctx",
+       "kind": "coordinate",
+       "point": "ct",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "cv4",
+       "kind": "vertical",
+       "line": "c4"
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c9_sweep_helix20": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "ZX",
+     "points": [
+      {
+       "id": "c-sketch2",
+       "xy": [
+        0,
+        5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "rim",
+       "center": "c-sketch2",
+       "r": 1
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-sketch2-x",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-sketch2-y",
+       "kind": "coordinate",
+       "point": "c-sketch2",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "rim-d",
+       "kind": "diameter",
+       "curve": "rim",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "sweep",
+     "id": "sweep3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "path": {
+      "axis": {
+       "plane": "XY",
+       "axis": "normal",
+       "flip": false
+      },
+      "pitch": 4,
+      "turns": 20,
+      "hand": "right"
+     }
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -15899,6 +16854,76 @@
      17,
      2,
      12
+    ]
+   }
+  },
+  "c9_groove": {
+   "fixture": "c9_groove",
+   "shape": "revolve_groove",
+   "params": {
+    "radius": 5,
+    "height": 10,
+    "groove_radius": 2,
+    "groove_height": 5,
+    "prefix": "body3/revolve2/sketch1"
+   }
+  },
+  "c9_loft_smooth_squares": {
+   "fixture": "c9_loft_smooth_squares",
+   "shape": "loft_skin_squares",
+   "params": {
+    "half_widths": [
+     5,
+     3,
+     5
+    ],
+    "heights": [
+     0,
+     3,
+     6
+    ],
+    "prefix": "body7/loft6/sketch1",
+    "lines": [
+     "s1-bottom",
+     "s1-right",
+     "s1-top",
+     "s1-left"
+    ],
+    "bbox": [
+     -5,
+     -5,
+     0,
+     5,
+     5,
+     6
+    ]
+   }
+  },
+  "c9_ball_cup": {
+   "fixture": "c9_ball_cup",
+   "shape": "ball_cup",
+   "params": {
+    "radius": 5,
+    "cup_radius": 8,
+    "cup_height": 8,
+    "ball": "body3",
+    "cup": "body6"
+   }
+  },
+  "c9_sweep_helix20": {
+   "fixture": "c9_sweep_helix20",
+   "shape": "sweep_helix",
+   "params": {
+    "area": 3.141592653589793,
+    "centroid_radius": 5,
+    "turns": 20,
+    "bbox": [
+     -6,
+     -6,
+     -1,
+     6,
+     6,
+     81
     ]
    }
   }
@@ -17123,6 +18148,75 @@
      0
     ]
    }
+  },
+  "c9_groove": {
+   "volume_mm3": "250*pi - 20*pi**2 + 32*pi/3",
+   "faces": {
+    "body3/revolve2/sketch1/side/bottom": "25*pi",
+    "body3/revolve2/sketch1/side/top": "25*pi",
+    "body3/revolve2/sketch1/side/lower": "30*pi",
+    "body3/revolve2/sketch1/side/upper": "30*pi",
+    "body3/revolve2/sketch1/side/groove": "20*pi**2 - 16*pi"
+   },
+   "bbox_mm": [
+    -5,
+    0,
+    -5,
+    5,
+    10,
+    5
+   ],
+   "chord_area_per_sag_mm": {
+    "body3/revolve2/sketch1/side/lower": "6*pi",
+    "body3/revolve2/sketch1/side/upper": "6*pi",
+    "body3/revolve2/sketch1/side/bottom": "10*pi",
+    "body3/revolve2/sketch1/side/top": "10*pi"
+   }
+  },
+  "c9_loft_smooth_squares": {
+   "volume_mm3": "1656/5",
+   "faces": {
+    "body7/loft6/sketch1/start": "100",
+    "body7/loft6/sketch1/end": "100",
+    "body7/loft6/sketch1/side/s1-bottom": "(2740 + 783*log(3))/64",
+    "body7/loft6/sketch1/side/s1-right": "(2740 + 783*log(3))/64",
+    "body7/loft6/sketch1/side/s1-top": "(2740 + 783*log(3))/64",
+    "body7/loft6/sketch1/side/s1-left": "(2740 + 783*log(3))/64"
+   },
+   "bbox_mm": [
+    -5,
+    -5,
+    0,
+    5,
+    5,
+    6
+   ]
+  },
+  "c9_ball_cup": {
+   "volume_mm3": "512*pi",
+   "body_volumes_mm3": {
+    "body3": "250*pi/3",
+    "body6": "1286*pi/3"
+   },
+   "bbox_mm": [
+    -8,
+    0,
+    -8,
+    8,
+    8,
+    8
+   ]
+  },
+  "c9_sweep_helix20": {
+   "volume_mm3": "200*pi**2",
+   "bbox_mm": [
+    -6,
+    -6,
+    -1,
+    6,
+    6,
+    81
+   ]
   }
  },
  "cases": [
@@ -23163,6 +24257,542 @@
     "sweep",
     "curved",
     "mesh"
+   ]
+  },
+  {
+   "id": "MQ1",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A ball seated in its cup meshes on a sphere lattice",
+   "start": "c9_ball_cup",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_ball_cup"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_ball_cup",
+      "plc_sampled": [
+       "~body3|body6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_ball_cup",
+      "plc_sampled": [
+       "~body3|body6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_ball_cup",
+      "plc_sampled": [
+       "~body3|body6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "c9_ball_cup",
+      "plc_sampled": [
+       "~body3|body6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "c9_ball_cup",
+      "plc_sampled": [
+       "~body3|body6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "c9_ball_cup",
+      "plc_sampled": [
+       "~body3|body6"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "volume_only": true
+     }
+    }
+   ],
+   "expect_text": "Studio's ball cup as a corpus model: a hemisphere r = 5 (body3, V = 250 pi/3 mm3) seated in a cup, a cylinder r = 8, 8 mm high with that hemisphere taken out (body6, V = 512 pi - 250 pi/3 = 1286 pi/3), the two in contact on the sphere. Meshed at h = 2, 1 and 0.5 mm with curve_tolerance_mm 0.01 and with the default tolerance: the contact sphere, one face the two bodies share (~body3|body6 in the PLC), sampled on a sphere lattice (plc_sampling lattice), deviation_mm within the tolerance, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), near the pole too, and each body's mesh volume within the existing rule (1e-6 V + s A_curved); K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only): the contact face is shared by the two bodies and the measures give each body's volume. Registered on track C's measurements of the version 6 sphere sampling at tolerance 0.01: smallest V / h^3 3.45e-9 (h 2), 2.76e-8 (h 1) and 4.52e-6 (h 0.5), triangles of 5 degrees near the pole. Registered before implementation (stage 5d).",
+   "needs": [
+    "mesh",
+    "curved",
+    "bodies"
+   ]
+  },
+  {
+   "id": "MQ2",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A ring groove meshes on a torus lattice",
+   "start": "c9_groove",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_groove"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "c9_groove",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/groove"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "area_unbounded": [
+       "body3/revolve2/sketch1/side/groove"
+      ]
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "c9_groove",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/groove"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "area_unbounded": [
+       "body3/revolve2/sketch1/side/groove"
+      ]
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "c9_groove",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/groove"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "area_unbounded": [
+       "body3/revolve2/sketch1/side/groove"
+      ]
+     }
+    }
+   ],
+   "expect_text": "A cylinder r = 5, 10 mm high, with a ring groove of semicircular section r = 2 about (5, 5) bulging toward the axis: the profile (0, 0) (5, 0) (5, 3), the arc through (3, 5), (5, 7) (5, 10) (0, 10), revolved. Pappus: V = 250 pi - 20 pi^2 + 32 pi/3 mm3 (the half disc 2 pi, its centroid 8/(3 pi) inside the wall); the groove, a part of a torus (major radius 5, minor 2), 20 pi^2 - 16 pi (the arc 2 pi, its centroid 4/pi inside); the walls 30 pi each, the caps 25 pi. Meshed at h = 2, 1 and 0.5 mm with the default tolerance: the groove sampled on a torus lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the walls and caps by their chord factors (A / 5, and 10 pi for each cap's rim). No area bound on the torus groove: its rims are parallels at the tube's top and bottom, not geodesics, so the chord rule's basis does not hold there and no bound is derived; it is listed in area_unbounded. Registered on track C's measurements of a groove of this kind on version 6's sampling: refused as sliver at h 2 (7.5e-17), and with the default tolerance smallest angles of 10.98 to 11.47 degrees at h 1 and 0.5. Registered before implementation (stage 5d).",
+   "needs": [
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ3",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A swept torus band meshes on a torus lattice",
+   "start": "c9_sweep_arc",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_arc"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "c9_sweep_arc",
+      "plc_sampled": [
+       "body4/sweep3/sketch2/side/rim"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "c9_sweep_arc",
+      "plc_sampled": [
+       "body4/sweep3/sketch2/side/rim"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "c9_sweep_arc",
+      "plc_sampled": [
+       "body4/sweep3/sketch2/side/rim"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15
+     }
+    }
+   ],
+   "expect_text": "SW2's torus band (a circle r = 2 swept along a quarter arc R = 10; V = 20 pi^2 mm3) meshed at h = 2, 1 and 0.5 mm with the default tolerance: the band sampled on a torus lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the band's area by its chord factor 10 pi^2 (A / r, its rims meridian circles, geodesics of the torus) and the caps 4 pi each, as MF3. MF3 registers the same band on the projected sampling (plc_sampling projection): the commit that samples tori on a lattice changes that key of MF3 with it. Registered before implementation (stage 5d).",
+   "needs": [
+    "sweep",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ4",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "T4's neck at the fine tolerance keeps a margin above K2's floor",
+   "start": "b8_hourglass_neck4",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_hourglass_neck4"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "b8_hourglass_neck4",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/lower",
+       "body3/revolve2/sketch1/side/upper"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15,
+      "min_ratio_min": 0.0001
+     }
+    }
+   ],
+   "expect_text": "T4's neck (cones 4 to 1 to 4, 2 mm high each) meshed at h = 2 mm with curve_tolerance_mm 0.01, as T4's step, with the step's own floor on the smallest V / h_loc^3 at 1e-4 (min_ratio_min), a hundred times K2's: T4 meets K2 there at 4.16e-6, four times the floor, from nearly cocircular points of the lattice's narrow rows (track C, stage 5c); 1e-4 is the success condition the coordinator set for that experiment in stage 5c (T4 at h 2, 0.01 in the 1e-4 range). Cones on the lattice, deviation_mm at most 0.01 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), the face areas and the volume by T4's rules. Registered before implementation (stage 5d).",
+   "needs": [
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ5",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A smooth loft of squares meshes above K2's floor at the fine tolerance",
+   "start": "c9_loft_smooth_squares",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_loft_smooth_squares"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares",
+      "plc_sampled": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "projection",
+      "area_unbounded": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ]
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares",
+      "plc_sampled": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "plc_sampling": "projection",
+      "area_unbounded": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ]
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares",
+      "plc_sampled": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "projection",
+      "area_unbounded": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ]
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "c9_loft_smooth_squares",
+      "plc_sampled": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "projection",
+      "area_unbounded": [
+       "body7/loft6/sketch1/side/s1-bottom",
+       "body7/loft6/sketch1/side/s1-right",
+       "body7/loft6/sketch1/side/s1-top",
+       "body7/loft6/sketch1/side/s1-left"
+      ]
+     }
+    }
+   ],
+   "expect_text": "Squares of sides 10, 6 and 10 at z = 0, 3 and 6, centred on the z axis, lofted with three sections (degree 2, as LF5's circles): the section at parameter t is the square of half-width w(t) = 5 - 8t + 8t^2 at z = 6t, each side the surface x = w, y = (2u - 1) w. V = int (2w)^2 z' dt = 1656/5 mm3; each side int 2w sqrt(w'^2 + 36) dt = (2740 + 783 ln 3)/64 (asinh(4/3) = ln 3); the caps 100 each. Meshed at h = 2 and 1 mm with curve_tolerance_mm 0.01 and with the default tolerance: the sides on the projected sampling of free-form faces (plc_sampling projection), deviation_mm within the tolerance; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the caps at the planar tolerance (straight edges). No area bound on the free-form wall: each side is singly curved, but its slanted edges are not geodesics, so the chord rule's basis does not hold and no bound is derived; the sides are listed in area_unbounded. Registered on track C's measurement of a smooth loft of squares at h 2, tolerance 0.01: smallest V / h_loc^3 7.79e-7, below the floor. Registered before implementation (stage 5d).",
+   "needs": [
+    "loft",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ6",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "D7's drafted sides mesh on the planar lattice without flat triangles",
+   "start": "b8_box_10_draft44",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "b8_box_10_draft44"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "b8_box_10_draft44",
+      "plc_sampled": [
+       "body3/extrude2/sketch1/side/bottom",
+       "body3/extrude2/sketch1/side/right",
+       "body3/extrude2/sketch1/side/top",
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "b8_box_10_draft44",
+      "plc_sampled": [
+       "body3/extrude2/sketch1/side/bottom",
+       "body3/extrude2/sketch1/side/right",
+       "body3/extrude2/sketch1/side/top",
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "expect": {
+      "geometry": "b8_box_10_draft44",
+      "plc_sampled": [
+       "body3/extrude2/sketch1/side/bottom",
+       "body3/extrude2/sketch1/side/right",
+       "body3/extrude2/sketch1/side/top",
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.1,
+      "plc_sampling": "lattice",
+      "sampled_min_angle_min_deg": 15
+     }
+    }
+   ],
+   "expect_text": "D7's box (10 x 10 x 5 mm, its four sides drafted by 44 degrees; V = 172.581 mm3) meshed at h = 2, 1 and 0.5 mm: the four tilted planar sides sampled on the planar lattice (plc_sampling lattice), every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume and every face's area at the planar tolerance (a lattice in a plane keeps its area). Registered on track C's measurement of this model: the tilted sides' smallest angles 9.95 to 14.07 degrees. Registered before implementation (stage 5d).",
+   "needs": [
+    "draft",
+    "mesh"
+   ]
+  },
+  {
+   "id": "MQ7",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A helix sweep of 20 turns meshes within the time limit",
+   "start": "c9_sweep_helix20",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_helix20",
+     "volume_only": true
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "expect": {
+      "geometry": "c9_sweep_helix20",
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "expect": {
+      "geometry": "c9_sweep_helix20",
+      "volume_only": true
+     }
+    }
+   ],
+   "expect_text": "SW4's sweep with 20 turns, the range's top (a circle r = 1 at 5 mm from the axis, pitch 4): V = 200 pi^2 mm3 (Pappus for a screw motion), the box [-6, -6, -1, 6, 6, 81]. Meshed at h = 2 and 1 mm with the default tolerance through the mesh route, within its time limit (no refusal): the volume by the existing rule; K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only): the measures do not fix the kernel's split of the wall. Registered on track C's measurements: 2 turns take 1.0 to 1.1 s at h 1, 20 turns 23 to 24 s, beyond the 20 s limit, at h 2 and 1. Registered before implementation (stage 5d).",
+   "needs": [
+    "sweep",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ8",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A helix sweep meshes at a fine size and tolerance",
+   "start": "c9_sweep_helix",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c9_sweep_helix",
+     "volume_only": true
+    },
+    {
+     "op": "mesh",
+     "h_mm": 0.5,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c9_sweep_helix",
+      "volume_only": true
+     }
+    }
+   ],
+   "expect_text": "SW4's helix sweep (2 turns; V = 20 pi^2 mm3) meshed at h = 0.5 mm with curve_tolerance_mm 0.01: no CAD_MESH_UNSUPPORTED surface refusal (track C measured one there in stage 5c), the volume by the existing rule; K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only), as MF4. Registered before implementation (stage 5d).",
+   "needs": [
+    "sweep",
+    "mesh",
+    "curved"
    ]
   }
  ],
