@@ -1,34 +1,143 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD stage 6a physics panels in Studio (cad_document_v10.md sections 4 and 6): a potential is an
-// electric condition beside a thermal and a mesh size one on the same face, its value and labels read
-// in both languages, and only a version 10 model offers it.
+// CAD document version 10 editing (docs/packages/simcase/cad_document_v10.md sections 4-7): material
+// properties, electric conditions as a category of their own, and studies, as operations of track A's
+// workspace-cad-physics.mjs. Each operation leaves its input unchanged, returns its input when it
+// changes nothing, writes keys in the writers' order and is checked by the reader.
 const test=require('node:test'),assert=require('node:assert/strict');
-const base='../../packages/simcase/src/simcase/studio/static/';
-let M;
-test.before(async()=>{M=await import(base+'workspace-cad-materials.mjs');});
+const fs=require('node:fs'),path=require('node:path');
+const root='../../packages/simcase/src/simcase/studio/static/';
+let S,P,D;
+test.before(async()=>{
+ S=await import(root+'workspace-cad-schema.mjs');P=await import(root+'workspace-cad-physics.mjs');
+ D=await import(root+'workspace-cad-document.mjs');
+});
+const text=doc=>JSON.stringify(doc);
+const refused=(fn,code,path,params)=>assert.throws(fn,e=>{
+ assert.ok(e instanceof S.CadDocumentError,e.message);
+ assert.deepEqual({code:e.code,path:e.path,params:e.params},{code,path,params});return true;});
+/** The busbar of cad_document_v10.md section 1, as the page writes it. */
+function busbar(){
+ const page=fs.readFileSync(path.join(__dirname,'../../docs/packages/simcase/cad_document_v10.md'),'utf8');
+ return S.readCadDocument(JSON.parse(/```json\n([\s\S]*?)\n```/.exec(page)[1]));
+}
+const end='body3/extrude2/sketch1/end',start='body3/extrude2/sketch1/start',top='body3/extrude2/sketch1/side/top';
+const left='body3/extrude2/sketch1/side/left';
 
-const face='body3/extrude2/sketch1/end';
-const doc=version=>({format:'openphysics-cad',version,name:'Bar',unit:'mm',next_id:20,files:[],workplanes:[],commands:[],
- materials:[{id:'mat4',name:'Copper',thermal_conductivity:390}],bodies:[],interfaces:[],
- conditions:[{id:'bc5',kind:'convection',coefficient:10,ambient_kelvin:300,faces:[face],unresolved:[]},
-  {id:'bc6',kind:'potential',volts:-12.5,faces:[face],unresolved:[]},
-  {id:'bc7',kind:'mesh_size',size:0.5,faces:[face],unresolved:[]}],studies:[]});
-
-test('a face holds one condition of each category; a potential is electric',()=>{
- const d=doc(10),held=M.faceConditions(d,face);
- assert.deepEqual([held.thermal.id,held.electric.id,held.mesh_size.id],['bc5','bc6','bc7']);
- assert.equal(M.categoryOf('potential'),'electric');
- assert.deepEqual(Object.keys(M.faceConditions({...d,version:9},face)),['thermal','mesh_size'],'before version 10 a face has no electric slot');
- assert.equal(M.conditionValue(d.conditions[1]),'−12.5 V');
- assert.deepEqual(M.applyPlan(d,null,[face],'potential'),{others:[],covered:[],unknown:[]},'a thermal condition is no other kind for a potential');
+test('material properties are set and cleared in the writers\' key order',()=>{
+ const doc=busbar(),before=text(doc);
+ const bare=['density','specific_heat','electrical_conductivity'].reduce((d,k)=>P.setMaterialProperty(d,'mat4',k,null),doc);
+ assert.equal(text(doc),before,'the input is unchanged');
+ assert.deepEqual(bare.materials[0],{id:'mat4',name:'Copper',thermal_conductivity:390});
+ // set out of order, written in order
+ const back=P.setMaterialProperty(P.setMaterialProperty(bare,'mat4','electrical_conductivity',5.8e7),'mat4','density',8940);
+ assert.deepEqual(Object.keys(back.materials[0]),['id','name','thermal_conductivity','density','electrical_conductivity']);
+ assert.equal(P.setMaterialProperty(doc,'mat4','density',8940),doc,'an unchanged value records nothing');
+ assert.equal(P.setMaterialProperty(bare,'mat4','density',null),bare,'clearing an absent property records nothing');
+ refused(()=>P.setMaterialProperty(doc,'mat4','density',0),'CAD_RANGE','/materials/0/density',undefined);
+ refused(()=>P.setMaterialProperty(doc,'mat4','colour','red'),'CAD_SCHEMA','',{key:'colour'});
+ refused(()=>P.setMaterialProperty(doc,'mat9','density',1),'CAD_ID_UNKNOWN','',{material:'mat9'});
+ // a unit change leaves SI values alone
+ assert.deepEqual(D.changeCadUnit(doc,'m').materials,doc.materials);
 });
 
-test('labels of potential edits and electric removals, in both languages',()=>{
- assert.deepEqual(M.PHYSICS_LABELS.condition('potential',2,false),{en:'Apply potential on 2 faces',ko:'면 2개에 전위 적용'});
- assert.deepEqual(M.PHYSICS_LABELS.removeFaces('electric',1),{en:'Remove 1 face from electric conditions',ko:'면 1개를 전기 조건에서 빼기'});
- assert.deepEqual(M.PHYSICS_LABELS.removeFaces('thermal',2),{en:'Remove 2 faces from thermal conditions',ko:'면 2개를 열 조건에서 빼기'},'as before');
- assert.deepEqual(M.PHYSICS_LABELS.properties('mat4'),{en:'Change properties of mat4',ko:'mat4 속성 변경'});
+test('electric conditions are a category of their own',()=>{
+ const doc=busbar();
+ // a face may carry a thermal and an electric condition: the convection face takes a potential
+ const both=P.applyCondition(doc,[top],'potential',{volts:2});
+ assert.deepEqual(both.conditions.at(-1),{id:'bc13',kind:'potential',volts:2,faces:[top],unresolved:[]});
+ assert.equal(both.next_id,14);
+ assert.equal(S.conditionCategory('potential'),'electric');
+ // a face in two electric conditions is refused as one in two thermal ones
+ refused(()=>P.applyCondition(both,[top,start],'potential',{volts:1}),'CAD_CONDITION_OVERLAP','',{face:start,condition:'bc5',kind:'potential'});
+ // the value of a whole condition is changed in place
+ const changed=P.applyCondition(doc,[end],'potential',{volts:0.02});
+ assert.deepEqual(changed.conditions[1],{id:'bc6',kind:'potential',volts:0.02,faces:[end],unresolved:[]});
+ // removing names a category: the potential goes, the convection stays
+ const off=P.removeConditionFaces(both,[top],'electric');
+ assert.deepEqual(off.conditions.map(c=>c.id),['bc5','bc6','bc7']);
+ assert.deepEqual(P.removeConditionFaces(both,[top],'thermal').conditions.find(c=>c.id==='bc7').faces,['body3/extrude2/sketch1/side/bottom']);
+ refused(()=>P.removeConditionFaces(doc,[top],'magnetic'),'CAD_SCHEMA','',{category:'magnetic'});
+ // a value field of another kind is refused
+ refused(()=>P.applyCondition(doc,[left],'potential',{amperes:5}),'CAD_SCHEMA','',{key:'amperes'});
+ refused(()=>P.applyCondition(doc,[left],'current',{amperes:5}),'CAD_SCHEMA','',{kind:'current'});
+ refused(()=>P.applyCondition(doc,[left],'potential',{volts:2e6}),'CAD_RANGE','/conditions/3/volts',undefined);
+ // a unit change leaves volts alone
+ assert.deepEqual(D.changeCadUnit(both,'in').conditions.map(c=>c.volts),both.conditions.map(c=>c.volts));
+});
+
+test('studies are added, edited and deleted with IDs from next_id and keys in the writers\' order',()=>{
+ const doc=busbar(),before=text(doc);
+ const added=P.addStudy(doc,{time:{steps:10,end_s:5},initial_kelvin:300,kind:'transient_heat',name:'Pulse'});
+ assert.equal(text(doc),before,'the input is unchanged');
+ assert.equal(added.id,'study13');assert.equal(added.doc.next_id,14);
+ assert.equal(text(added.doc.studies.at(-1)),
+  '{"id":"study13","name":"Pulse","kind":"transient_heat","initial_kelvin":300,"time":{"end_s":5,"steps":10}}');
+ // a save_every of 1 set by an operation is its default and is not written; another value is
+ assert.deepEqual(P.addStudy(doc,{name:'x',kind:'joule',initial_kelvin:300,time:{end_s:1,steps:4,save_every:1}}).doc.studies.at(-1).time,{end_s:1,steps:4});
+ assert.deepEqual(P.addStudy(doc,{name:'x',kind:'joule',initial_kelvin:300,time:{end_s:1,steps:4,save_every:2}}).doc.studies.at(-1).time,{end_s:1,steps:4,save_every:2});
+ // the reader's refusals reach the operation
+ refused(()=>P.addStudy(doc,{name:'x',kind:'joule',time:{end_s:1,steps:4}}),'CAD_SCHEMA','/studies/3');
+ refused(()=>P.addStudy(doc,{name:'x',kind:'electric',initial_kelvin:300}),'CAD_SCHEMA','/studies/3/initial_kelvin');
+ refused(()=>P.addStudy(doc,{name:'x',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:10001,save_every:100}}),'CAD_RANGE','/studies/3/time/steps');
+ refused(()=>P.addStudy(doc,{name:'x',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:800}}),'CAD_RANGE','/studies/3/time/save_every');
+ assert.ok(P.addStudy(doc,{name:'x',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:800,save_every:4}}),'800 steps saving 201 times');
+ // rename, change the grid, change the kind (the fields the new kind does not take are dropped)
+ assert.equal(P.renameStudy(doc,'study8','R').studies[0].name,'R');
+ assert.equal(P.renameStudy(doc,'study8','Resistance'),doc,'an unchanged name records nothing');
+ const longer=P.editStudy(doc,'study9',{time:{end_s:1200,steps:120,save_every:10}});
+ assert.deepEqual(longer.studies[1].time,{end_s:1200,steps:120,save_every:10});
+ const steady=P.editStudy(doc,'study9',{initial_kelvin:null,time:null});
+ assert.deepEqual(steady.studies[1],{id:'study9',name:'Warm-up',kind:'joule'});
+ const electric=P.editStudy(doc,'study10',{kind:'electric'});
+ assert.deepEqual(electric.studies[2],{id:'study10',name:'Cool-down',kind:'electric'});
+ const heat=P.editStudy(doc,'study8',{kind:'transient_heat',initial_kelvin:290,time:{end_s:10,steps:5}});
+ assert.equal(text(heat.studies[0]),'{"id":"study8","name":"Resistance","kind":"transient_heat","initial_kelvin":290,"time":{"end_s":10,"steps":5}}');
+ refused(()=>P.editStudy(doc,'study8',{kind:'transient_heat'}),'CAD_SCHEMA','/studies/0/initial_kelvin');
+ refused(()=>P.editStudy(doc,'study8',{id:'x'}),'CAD_SCHEMA','',{key:'id'});
+ refused(()=>P.editStudy(doc,'study99',{name:'x'}),'CAD_ID_UNKNOWN','',{study:'study99'});
+ // deleting is never refused; the IDs of deleted studies are not reused
+ const fewer=P.deleteStudy(doc,'study9');
+ assert.deepEqual(fewer.studies.map(x=>x.id),['study8','study10']);
+ assert.equal(P.addStudy(fewer,{name:'x',kind:'electric'}).id,'study13');
+ refused(()=>P.deleteStudy(doc,'study99'),'CAD_ID_UNKNOWN','',{study:'study99'});
+ // a unit change leaves studies alone
+ assert.deepEqual(D.changeCadUnit(doc,'cm').studies,doc.studies);
+});
+
+test('a saved run compares only what its study reads',async()=>{
+ const R=await import(root+'workspace-cad-heat-record.mjs');
+ const doc=busbar(),view=(d,s)=>JSON.stringify(R.cadRecordView(d,s));
+ // the steady heat view: no studies, no electric conditions, no heat capacity or conductivity, no names
+ const steady=R.cadRecordView(doc);
+ assert.ok(!('studies' in steady)&&!('name' in steady)&&!('next_id' in steady));
+ assert.deepEqual(steady.conditions.map(c=>c.id),['bc7']);
+ assert.deepEqual(steady.materials,[{id:'mat4',thermal_conductivity:390}]);
+ // editing studies, electric conditions or the new properties leaves a steady run current
+ const edited=P.setMaterialProperty(P.applyCondition(P.editStudy(P.addStudy(doc,{name:'x',kind:'electric'}).doc,'study9',{name:'y'}),
+  ['body3/extrude2/sketch1/side/left'],'potential',{volts:3}),'mat4','density',9000);
+ assert.equal(view(edited),view(doc));
+ // editing a Joule study leaves a transient heat run current, and the other way around for its own study
+ const joule=P.editStudy(doc,'study9',{time:{end_s:300,steps:30}});
+ assert.equal(view(joule,'study10'),view(doc,'study10'));
+ assert.notEqual(view(joule,'study9'),view(doc,'study9'));
+ // a transient heat run ignores the electric conductivity and the potentials; an electric run ignores
+ // heat capacity and the thermal conditions; a Joule run reads all of them
+ const conductive=P.setMaterialProperty(doc,'mat4','electrical_conductivity',5e7);
+ assert.equal(view(conductive,'study10'),view(doc,'study10'));
+ assert.notEqual(view(conductive,'study8'),view(doc,'study8'));
+ const cooled=P.applyCondition(doc,['body3/extrude2/sketch1/side/top','body3/extrude2/sketch1/side/bottom'],'convection',{coefficient:30,ambient_kelvin:293.15});
+ assert.equal(view(cooled,'study8'),view(doc,'study8'));
+ assert.notEqual(view(cooled,'study9'),view(doc,'study9'));
+ assert.notEqual(view(cooled,'study10'),view(doc,'study10'));
+ // a renamed study is the same run; a deleted one is not
+ assert.equal(view(P.renameStudy(doc,'study8','z'),'study8'),view(doc,'study8'));
+ assert.notEqual(view(P.deleteStudy(doc,'study8'),'study8'),view(doc,'study8'));
+ // a run saved from a version 9 document compares as its upgrade
+ const {studies,...v9}={...doc,version:9,conditions:doc.conditions.filter(c=>c.kind!=='potential'),
+  materials:doc.materials.map(({density,specific_heat,electrical_conductivity,...m})=>m)};
+ assert.equal(view(v9),view(doc));
+ assert.equal(text(doc),text(busbar()),'the input is unchanged');
 });
 
 test('the records of version 10 studies are read with exactly the fields of section 10',async()=>{
