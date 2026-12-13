@@ -157,8 +157,9 @@ condition besides its thermal, electric and mesh size conditions.
   that agree (two `fixed`, or `fixed` and `symmetry`) are allowed.
 - **Symmetry faces.** A `symmetry` face is refused for a structural solve with `CAD_CONDITION_SYMMETRY`
   and `params` `{face, reason}`: `reason` `not_planar` when the worker's face table gives a surface other
-  than `plane`, `not_axis_aligned` when the normal of its PLC facets is not along x, y or z within
-  10⁻⁹. galerkin prescribes Cartesian components only, so a support normal to a tilted plane cannot be
+  than `plane`, `not_axis_aligned` when the nodes of its exposed part do not all share one coordinate,
+  x, y or z, within 10⁻⁹ of the model's size (the axis is chosen by the area-weighted normal of its PLC
+  facets; the worker places the points of a plane face normal to an axis exactly on it). galerkin prescribes Cartesian components only, so a support normal to a tilted plane cannot be
   held exactly; such supports are left for a later version.
 - **Following faces** and **blocking** are those of version 6 section 6; a structural condition on a
   face with no exposed part is `CAD_CONDITION_INTERFACE`.
@@ -201,7 +202,8 @@ the heat solve's temperature and `T_ref` the study's `reference_kelvin`. Support
 components at the nodes of their exposed faces; loads apply their traction to the exposed faces; every
 other face, and the covered parts of separated pairs, is traction-free. Bonded contacts share
 displacement (one node); separated pairs transfer nothing, so touching separated bodies may overlap
-under load (no contact in this version).
+under load (no contact in this version). Such a run is not refused: the record reports the overlap of
+each separated pair (section 10), and Studio says so before the run and with the result.
 
 **Loads.** A `pressure` is the traction `−pa · n` (n the outward normal), exact on P1 faces. A `force`
 is the traction `F / A`, A the exposed area of the condition's faces on the mesh, so that the applied
@@ -241,9 +243,15 @@ the `-v3` values; transient: the transient values).
 - `loads_n`: per load condition ID, the total applied force `[x, y, z]` in N;
 - `force_balance_n`: the sum of all reactions and loads, `[x, y, z]`, zero up to the solver's precision
   (no body forces in this version);
+- `load_time_s` (`thermo_structural` only): the time of the heat solve whose temperature loads the
+  structure, `t_end` for a transient one, `null` for a steady one;
+- `overlaps`: per contact tag of a separated pair, `{"max_overlap_mm"}`: the largest overlap of the
+  pair's coincident nodes after the solve, `max(0, −(u_b − u_a) · n_a)` over them, n_a the outward
+  normal of body a's face; 0 when the pair parts;
 - `bodies`: per body, `volume_mm3`, `max_displacement_mm` (the largest nodal displacement magnitude),
   `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` (over its tetrahedra), and, in a
-  `structural` study only, `strain_energy_j` (`½ ∫ σ : ε dV`);
+  `structural` study only, `strain_energy_j` (`½ ∫ σ : ε dV`; it adds no independent check, since it is
+  computed from the same element stresses as `stress_work_j`, and is kept for display);
 - `load_work_j`: `Σ (f_applied + f_reaction) · u` over the nodes, without a factor ½; the applied force
   holds the loads of the conditions, not the thermal strain;
 - `stress_work_j`: `∫ σ : ε(u) dV` with σ the physical stress `C(ε − ε_th)` and ε the total strain,
@@ -255,14 +263,19 @@ the `-v3` values; transient: the transient values).
 **Fields.** `field` keeps the mesh as version 10 does and adds `displacement_m` (three numbers per
 node), `von_mises_pa` and `principal_stress_pa` (one and three numbers per tetrahedron, the principal
 stresses in decreasing order), and for `thermo_structural` `temperature_k` (the load, one nodal array).
-`surface` adds `displacement` (three numbers per vertex, for a deformed view) and `von_mises` (per
-vertex, the volume-weighted mean of the tetrahedra around the node); for `thermo_structural` also
-`temperature` and its `temperature_min` and `temperature_max`.
+`surface` adds `displacement` (three numbers per vertex in m, packed as 32-bit floats like the surface
+temperature, for a deformed view drawn as `positions` plus a scale times `displacement`), `von_mises`,
+`principal_max` and `principal_min` (per vertex in Pa, the volume-weighted mean of the tetrahedra
+around the node), and their ranges `von_mises_min`, `von_mises_max`, `principal_min_min` and
+`principal_max_max` (`{"value", "unit": "Pa"}`); for `thermo_structural` also `temperature` (one array:
+the load, at `load_time_s`) and its `temperature_min` and `temperature_max`.
 
 **Checks.** The record is refused at the solve with `CAD_STRUCTURE` `reason` `balance` and the ratio in
 `params.error_rel` when `force_balance_n` exceeds 10⁻⁹ of the sum of the magnitudes of the reactions
 and loads in any component, or when `stress_work_j` and `load_work_j` differ by more than 10⁻⁹ of their
-magnitudes. Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
+magnitudes. Track C measures these ratios on the finest registered mesh before landing; the threshold
+of 10⁻⁹ is provisional until then (the gap grows like the condition number of the stiffness times the
+rounding unit). Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
 `structural`), the record's fields, and that `reactions_n` and `loads_n` name exactly the document's
 supports and loads.
 
@@ -303,29 +316,38 @@ The version 10 codes apply. New and changed codes:
 | B — worker | `tools/studio_cad/` outside `document.rs` | No change expected; B reviews that supports and loads reach the worker's faces as thermal conditions do |
 | C — solve | `cad_study.py`, the new wrapper | The refusal order; supports, loads and symmetry on the mesh; the elastic and thermo-elastic solves; reactions, loads, energies, stress fields; the record and its checks; the jobs' new phases |
 | D — Studio | as in version 10 | Elastic properties; structural conditions on faces (with the component choice of `displacement` and the force vector); the new study kinds and `heat`; results: deformed view with a scale, von Mises and principal stress maps, reactions per support, the balance and work check shown; the new refusals in English and Korean |
-| E — acceptance | the stage 6b corpus | Cases with independent values: a bar in tension (δ = FL/(EA)), a cantilever tip deflection (Euler–Bernoulli with a shear correction, converged), a plate with a hole (Kirsch, stress concentration 3), a thick cylinder under pressure (Lamé), a free bar heated uniformly (no stress, δ = αLΔT), a clamped bar heated uniformly (σ = −EαΔT), a bimaterial strip (Timoshenko), symmetry halves equal to the whole, the refusals of section 11, and mesh convergence |
+| E — acceptance | the stage 6b corpus | Cases with independent values: a bar in tension (δ = FL/(EA)), a cantilever tip deflection (Euler–Bernoulli with a shear correction, converged), a plate with a hole (Kirsch, stress concentration 3), a thick cylinder under pressure (Lamé), a free bar heated uniformly (no stress, δ = αLΔT), a clamped bar heated uniformly (σ = −EαΔT), a bimaterial strip (Timoshenko), symmetry halves equal to the whole, a patch test, a thermo-structural slab loaded by the stage 6a slab's temperature, Lamé at ν = 0.49, the refusals of section 11, and mesh convergence |
 
-## 14. Questions for review
+## 14. Questions for review and their answers
 
-- **Q1 (E) Benchmarks and tolerances.** Are the cases of section 13 the right set, and which need a
-  quadratic-element comparison (P1 is stiff in bending)? Section 8 keeps P1; galerkin offers P2 on
-  straight-sided meshes.
+- **Q1 (E) Benchmarks and tolerances.** Answered: the set of section 13 stands. Exact for P1 (to 10⁻⁹):
+  the bar in tension and the free and the clamped heated bars, with axial-only supports
+  (`displacement` with one component) so that the field is linear, and a patch test (a boundary from a
+  linear field reproduced inside). By convergence: Lamé and Kirsch (Heywood's finite-width factor). By
+  comparison with stored quadratic values and theory: the cantilever and the bimaterial strip (P1 is
+  stiff in bending). Also a `thermo_structural` case loaded by the stage 6a slab's final temperature,
+  and Lamé at ν = 0.49 to register the volumetric locking of P1. Section 8 keeps P1.
 - **Q2 (C) Wrapper.** Answered: the signature of section 9, without a body force; the wrapper checks
   rigid motions itself to name the bodies, and checks the balance and the work.
 - **Q3 (C, E) Work check.** Answered by C's measurement (section 10): both equalities hold to better than
-  10⁻¹²; the thermo-elastic stored energy is left out. E to confirm the 10⁻⁹ threshold.
-- **Q4 (D) Displacement components.** One condition with one to three components, or one condition
-  per component? Studio shows "free" for an omitted component.
-- **Q5 (D) Results.** A deformation scale chosen by Studio (not stored), von Mises as the default map,
-  reactions per support in N.
-- **Q6 (B) Symmetry normal.** Taking the normal from the mesh's triangles is enough, or should the
-  worker report a planar face's normal in the face table?
-- **Q7 (all) `heat` at `t_end` only.** A transient heat solve loads the structure with its final
-  temperature; a chosen time, or the worst time, is left for later.
-- **Q8 (all) Separated bodies.** Without contact, touching separated bodies may overlap under load.
-  Refuse a structural run with a separated pair, or allow it and say so in the results?
-- **Q9 (E) Poisson ratio range.** [0, 0.5) leaves out auxetic materials; 0.5 itself (incompressible) is
-  refused as galerkin refuses it.
+  10⁻¹²; the thermo-elastic stored energy is left out. E notes that `2 Σ strain_energy_j` is an identity
+  with the same element stresses, and that 10⁻⁹ may be tight at the finest meshes: the threshold is
+  provisional until C's measurement there (section 10).
+- **Q4 (D) Displacement components.** Answered: one condition with one to three components (one
+  structural condition per face); Studio shows an omitted component as free and offers `fixed` when all
+  three are 0.
+- **Q5 (D) Results.** Answered: the scale is Studio's and not stored (automatic by default, shown on
+  screen); von Mises is the default map; reactions per support with their magnitude. The surface gains
+  the principal stresses and the ranges D asked for (section 10).
+- **Q6 (B) Symmetry normal.** Answered: the mesh is enough, by node coordinates (section 6); the face
+  table stays as it is.
+- **Q7 (all) `heat` at `t_end` only.** Answered: yes in this version; the record states the time
+  (`load_time_s`). A chosen or worst time is left for later.
+- **Q8 (all) Separated bodies.** Answered: allowed and reported: `overlaps` gives each separated pair's
+  largest overlap; a refusal would block common assemblies.
+- **Q9 (E) Poisson ratio range.** Answered: [0, 0.5) in this version; negative ratios stay an open item.
+- **Q10 (C) The free motion.** Can `CAD_STRUCTURE_ANCHOR` `rigid` name the motion left free (a
+  translation along or a rotation about an axis) in `params`, for Studio's words?
 
 ## 15. Implementation notes
 
