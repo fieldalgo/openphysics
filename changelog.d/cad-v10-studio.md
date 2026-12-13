@@ -6,6 +6,7 @@
 - Studio: **CAD studies** (version 10): the inspector lists, adds, renames and changes transient heat, electric conduction and Joule heating studies kept in the model, with the initial temperature and time grid of a transient one; a kind change keeps the dropped values for the session, and with a mesh the panel gives the saved values and the saving interval that fits the record's limit. [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
 - Studio: **CAD study runs as jobs** (version 10): Run study starts the selected study on the server, the line under it follows the phase, the time step reached and the time left, and Cancel run ends it at once and saves nothing; a finished run is kept with the model under its study's name. [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
 - Studio: the worker's sentence for an unresolved boundary condition before meshing or solving, now for thermal and electric conditions alike, has its Korean line. [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
+- Studio: **current and earlier CAD results by what a run reads** (version 10): a result stays current when the model gains studies, electric conditions or material properties the run does not use, or a new next free ID; a study result becomes earlier when its own study changes (shown as changed: study). [Workspace](docs/packages/simcase/workspace.md#transient-heat-electric-conduction-and-joule-heating-version-10).
 
 ## 한국어
 
@@ -13,3 +14,4 @@
 - Studio: **CAD 스터디**(버전 10): 검사기에서 모델에 담긴 과도 열, 전기 전도, 줄 발열 스터디를 보여 주고 더하고 이름과 종류를 바꾸며, 과도 스터디의 초기 온도와 시간 격자를 정합니다. 종류를 바꿀 때 빠진 값은 세션 동안 보관하고, 메시가 있으면 저장할 값의 개수와 기록 한도에 맞는 저장 간격을 알려 줍니다. [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).
 - Studio: **작업으로 실행하는 CAD 스터디**(버전 10): 스터디 실행은 고른 스터디를 서버에서 시작하고, 그 아래 줄이 단계, 지난 시간 단계, 남은 시간을 따라가며, 실행 취소는 바로 끝내고 아무것도 저장하지 않습니다. 끝난 실행은 스터디 이름과 함께 모델에 남습니다. [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).
 - Studio: 메시를 만들거나 풀기 전에 풀리지 않은 경계 조건을 알리는 작업기 문장(이제 열·전기 조건 모두)에 한국어 문장이 있습니다. [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).
+- Studio: **실행이 읽는 것으로 정하는 현재·이전 CAD 결과**(버전 10): 실행이 쓰지 않는 스터디, 전기 조건, 재료 속성이 더해지거나 다음 빈 ID만 바뀌면 결과는 현재로 남고, 스터디 결과는 자기 스터디가 바뀌면 이전 결과가 됩니다(바뀜: 스터디). [작업 공간](packages/simcase/workspace.md#과도-열-전기-전도-줄-발열버전-10).

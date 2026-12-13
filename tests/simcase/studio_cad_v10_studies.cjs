@@ -73,3 +73,24 @@ test('a kind change keeps id and name, drops the other kind\'s fields and gives 
  assert.equal(steady.set.time,undefined);assert.equal(steady.kept.time.steps,120,'a steady Joule study keeps the grid aside');
  assert.deepEqual(S.changeKind(resistance,'transient_heat').set,{kind:'transient_heat',initial_kelvin:293.15,time:{end_s:60,steps:60}},'defaults');
 });
+
+test('studies, potentials and unused properties do not make a steady result history; a study result follows its own study',async()=>{
+ const M=await import(base+'workspace-cad-materials.mjs');
+ const doc={format:'openphysics-cad',version:10,name:'Bar',unit:'mm',next_id:20,files:[],workplanes:[],commands:[],
+  materials:[{id:'mat4',name:'Copper',thermal_conductivity:390}],bodies:[],interfaces:[],
+  conditions:[{id:'bc5',kind:'fixed_temperature',kelvin:300,faces:['body3/extrude2/sketch1/start'],unresolved:[]}],studies:[]};
+ const steady={result:'cad-steady-heat-v3',document:doc,settings:{h_mm:2}};
+ const more=structuredClone(doc);
+ more.studies=[cool];more.materials[0].density=8940;more.materials[0].electrical_conductivity=5.8e7;
+ more.conditions.push({id:'bc6',kind:'potential',volts:0,faces:['body3/extrude2/sketch1/end'],unresolved:[]});
+ assert.deepEqual(M.runStatus(steady,more,{h_mm:2}),{current:true,differs:[]});
+ const run={result:'cad-transient-heat-v1',study:'study10',document:more,settings:{h_mm:2}};
+ assert.equal(M.runStatus(run,more,{h_mm:2}).current,true);
+ const other=structuredClone(more);other.studies.push(warm);other.conditions[1].volts=5;
+ assert.equal(M.runStatus(run,other,{h_mm:2}).current,true,'another study and an electric condition are not read by a transient heat study');
+ const longer=structuredClone(more);longer.studies[0].time={end_s:1200,steps:60};
+ assert.deepEqual(M.runStatus(run,longer,{h_mm:2}),{current:false,differs:['study']});
+ const capacity=structuredClone(more);capacity.materials[0].density=9000;
+ assert.deepEqual(M.runStatus(run,capacity,{h_mm:2}),{current:false,differs:['physics']});
+ assert.equal(M.runStatus(steady,capacity,{h_mm:2}).current,true,'steady heat uses no density');
+});
