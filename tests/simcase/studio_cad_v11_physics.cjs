@@ -226,6 +226,14 @@ test('a cad-structural-v1 record is read with exactly the fields of section 10',
  const warm=records.thermo_transient_free;
  assert.equal(warm.values.structure.load_time_s,2);assert.equal(warm.values.heat.times_s.at(-1),2);
  close(records.thermo_separated_overlap.values.structure.overlaps['~body3|body7'].max_overlap_mm,2*alpha*dT*5,1e-12);
+ // a Joule heat study: the record keeps its electric part as version 10's Joule record does; the
+ // plate conducts 0.1 V / (L / (sigma A)) = 25 A and makes 2.5 W
+ const J=records.thermo_joule_steady;
+ assert.ok(R.isCadStructuralRecord(J));
+ assert.deepEqual(Object.keys(J.values),['electric','heat','structure']);
+ close(J.values.electric.conditions.bc91.a,0.1/(0.02/(1e5*5e-5)),1e-12);
+ close(J.values.electric.power_w,0.1**2/(0.02/(1e5*5e-5)),1e-12);
+ assert.equal(J.values.structure.load_time_s,null);
  const thermoBad=(name,change,why)=>{const x=structuredClone(records[name]);change(x);assert.equal(R.isCadStructuralRecord(x),false,why);};
  thermoBad('thermo_transient_free',x=>{x.values.structure.load_time_s=1;},'a load time that is not the heat solve\'s end');
  thermoBad('thermo_steady_free',x=>{x.values.structure.load_time_s=0;},'a time on a steady load');
@@ -235,6 +243,8 @@ test('a cad-structural-v1 record is read with exactly the fields of section 10',
  thermoBad('thermo_steady_free',x=>{delete x.document.materials[0].thermal_expansion;},'a body without thermal expansion');
  thermoBad('thermo_steady_free',x=>{delete x.values.heat.balance_w;},'a heat part without its balance');
  thermoBad('thermo_steady_free',x=>{delete x.field.temperature_k;},'no load temperature in the field');
+ thermoBad('thermo_joule_steady',x=>{delete x.values.electric;},'a Joule heat study without its electric part');
+ thermoBad('thermo_joule_steady',x=>{x.values.electric.power_w*=1.01;},'a Joule power that is not the heat made');
  // separated plates moved rigidly: the work and the reactions are at rounding level, which the
  // relative checks of section 10 refuse for now (section 14, open item); the overlap is recorded
  const S=records.structural_separated_overlap;
