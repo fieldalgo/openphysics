@@ -104,3 +104,24 @@ def test_the_shell_meshes_above_the_k2_floor(native, h):
     mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
     p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
     assert (np.linalg.det(p[:, 1:] - p[:, :1]) / 6 / h ** 3).min() >= K2_FLOOR
+
+
+def test_both_spheres_are_on_the_lattice_at_the_fine_tolerance(worker):
+    """At h 2 with curve_tolerance_mm 0.01 (step √(4 R tol)): deviations 0.010 and 0.0091 mm,
+    smallest angles 24.6 and 24.8 degrees when measured."""
+    prepared, refusal = cad_mesh.prepare(shell(), 2.0, 0.01)
+    assert refusal is None, refusal
+    for entry in prepared["solid"]["plc"]["curved"]:
+        assert (entry["surface"], entry["sampling"]) == ("sphere", "lattice"), entry
+        assert entry["min_angle_deg"] >= MIN_ANGLE, entry
+        assert entry["deviation_mm"] <= 0.01, entry
+
+
+def test_the_shell_meshes_above_the_k2_floor_at_the_fine_tolerance(native):
+    """h 2, curve_tolerance_mm 0.01: smallest V / h³ 2.13e-4 when measured."""
+    cad_mesh._cache.clear()
+    reply = cad_mesh.generate(shell(), 2.0, 0.01, jobs=Jobs())
+    assert reply["ok"], reply
+    mesh = cad_mesh.unpack_mesh(reply["volume_mesh"])
+    p = mesh["nodes_m"][mesh["tetrahedra"]] * 1e3
+    assert (np.linalg.det(p[:, 1:] - p[:, :1]) / 6 / 2.0 ** 3).min() >= K2_FLOOR
