@@ -19,7 +19,9 @@ values `stored_j`, `conditions.<id>.a`, `interfaces.<tag>.a`, `power_w`, `outwar
 that changed no value or tolerance. Expected values are not weakened later.
 
 The corpus is [`tests/simcase/cad_physics_cases.json`](../../../tests/simcase/cad_physics_cases.json)
-with 18 cases, all **registered** until a runner is wired. Its closed forms and error bounds
+with 18 cases. A case stays **registered** until
+[`test_cad_physics_runner.py`](../../../tests/simcase/test_cad_physics_runner.py) runs it through Studio's
+study runs and it passes; it is then **wired** (0 wired, 18 registered). Its closed forms and error bounds
 are [`tests/simcase/cad_physics_oracle.py`](../../../tests/simcase/cad_physics_oracle.py);
 [`test_cad_physics_corpus.py`](../../../tests/simcase/test_cad_physics_corpus.py) recomputes every
 registered value and bound from it and checks the oracle against forms derived apart from it (the method

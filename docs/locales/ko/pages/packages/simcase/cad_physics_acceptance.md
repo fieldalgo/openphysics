@@ -14,8 +14,8 @@
 `joule` 연구, 전기 조건 `potential`, 기록 값 `stored_j`, `conditions.<id>.a`, `interfaces.<tag>.a`, `power_w`, `outward_w`)에 값이나
 허용 오차를 바꾸지 않는 별도 커밋에서 맞췄다. 기대값은 뒤에 약하게 하지 않는다.
 
-코퍼스는 [`tests/simcase/cad_physics_cases.json`](../../../../../../tests/simcase/cad_physics_cases.json)이고 사례 18개, 실행기가
-연결되기 전까지 모두 **등록**이다. 닫힌 형식과 오차 한도는 [`tests/simcase/cad_physics_oracle.py`](../../../../../../tests/simcase/cad_physics_oracle.py)이고,
+코퍼스는 [`tests/simcase/cad_physics_cases.json`](../../../../../../tests/simcase/cad_physics_cases.json)이고 사례 18개다. 사례는
+[`test_cad_physics_runner.py`](../../../../../../tests/simcase/test_cad_physics_runner.py)가 Studio의 연구 실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 0개, 등록 18개). 닫힌 형식과 오차 한도는 [`tests/simcase/cad_physics_oracle.py`](../../../../../../tests/simcase/cad_physics_oracle.py)이고,
 [`test_cad_physics_corpus.py`](../../../../../../tests/simcase/test_cad_physics_corpus.py)가 등록한 값과 한도를 모두 그것으로 다시 계산하고,
 오라클을 따로 유도한 형식(상의 방법, 그 분포의 구적, 대류 면이 있는 정확한 평판, 명시적 걸음, 줄 막대의 방정식)과 맞춰 본다.
 
