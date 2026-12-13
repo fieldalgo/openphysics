@@ -24825,7 +24825,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ7]",
    "title": "A helix sweep of 20 turns meshes within the time limit",
    "start": "c9_sweep_helix20",
    "steps": [
@@ -24851,7 +24852,7 @@
      }
     }
    ],
-   "expect_text": "SW4's sweep with 20 turns, the range's top (a circle r = 1 at 5 mm from the axis, pitch 4): V = 200 pi^2 mm3 (Pappus for a screw motion), the box [-6, -6, -1, 6, 6, 81]. Meshed at h = 2 and 1 mm with the default tolerance through the mesh route, within its time limit (no refusal): the volume by the existing rule; K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only): the measures do not fix the kernel's split of the wall. Registered on track C's measurements: 2 turns take 1.0 to 1.1 s at h 1, 20 turns 23 to 24 s, beyond the 20 s limit, at h 2 and 1. Registered before implementation (stage 5d).",
+   "expect_text": "SW4's sweep with 20 turns, the range's top (a circle r = 1 at 5 mm from the axis, pitch 4): V = 200 pi^2 mm3 (Pappus for a screw motion), the box [-6, -6, -1, 6, 6, 81]. Meshed at h = 2 and 1 mm with the default tolerance through the mesh route, within its time limit (no refusal): the volume by the existing rule; K2's floor (1e-6) on every run, which the runner checks on every mesh step. Face areas are not checked (volume_only): the measures do not fix the kernel's split of the wall. Registered on track C's measurements: 2 turns take 1.0 to 1.1 s at h 1, 20 turns 23 to 24 s, beyond the 20 s limit, at h 2 and 1. Registered before implementation (stage 5d). Wired in stage 5d with track B's helix work (claude/cad5d2-worker facea9407): the check gives the box [-6, -6, -1, 6, 6, 81] to 1e-15 (a body of helix walls and planes is boxed in closed form; the pinned kernel's box was 8.2e-6 mm off at 20 turns), and both steps mesh within the limits: h 2, 26,774 tetrahedra, V 1855.77 against 1973.92 (bound 301.7); h 1, 74,163 tetrahedra, V 1892.39 (bound 301.7).",
    "needs": [
     "sweep",
     "mesh",
