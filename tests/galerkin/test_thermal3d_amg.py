@@ -25,6 +25,7 @@ import numpy as np
 import pytest
 
 import galerkin._spd_solve as spd
+from galerkin._amg import AMGUnavailableError
 import galerkin.thermal3d as thermal3d
 from galerkin.thermal3d import solve_steady_heat_3d
 
@@ -127,7 +128,7 @@ def test_at_or_below_the_threshold_amg_changes_nothing():
 def test_e_without_pyamg_the_error_names_the_extra(monkeypatch):
     monkeypatch.setitem(sys.modules, "pyamg", None)          # import pyamg raises ImportError
     mesh, keywords, _ = problem(N + 1)
-    with pytest.raises(ImportError, match=r'galerkin\[amg\]'):
+    with pytest.raises(AMGUnavailableError, match=r'^preconditioner="amg" needs PyAMG.*galerkin\[amg\]'):
         solve_steady_heat_3d(mesh, preconditioner="amg", **keywords)
 
 

@@ -57,7 +57,8 @@ p = n + m ports (solid conductors first), `hybrid`, `stranded_voltage` (m, k), t
 and resistances, their `compatibility`, the unit potentials and the matrices. Columns: the n solid
 conductors at 1 V, the m stranded coils at 1 A, then the wall field if any. `solver="hx-pcg"` solves
 iteratively instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports `solver_info`; the
-default `"direct"` path is unchanged.
+default `"direct"` path is unchanged. Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
+`ImportError` that names `solver="hx-pcg"` and the extra.
 
 Refused: `omega <= 0`; `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
 tetrahedron or terminals off the flux walls; a stranded current density that does not vanish where

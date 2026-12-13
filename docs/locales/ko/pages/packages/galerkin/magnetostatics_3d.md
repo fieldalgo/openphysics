@@ -56,6 +56,7 @@ curl(nu curl A) = J,   B = curl A,   nu = 1 / (mu0 mu_r)
   `load`, `stiffness`, `gauge`, `compatibility` 잔차. `current_density`가 (T, 3, k)이면 k개 들뜸을 한꺼번에
   풉니다. `solver="hx-pcg"`(자석·비선형 재료 없는 선형 문제; 선택 `galerkin[amg]` 필요)는 대신 반복법으로
   풀고([반복 풀이](#반복-풀이-hx-pcg)) `solver_info`를 알려 줍니다. 기본값 `"direct"`는 바뀌지 않습니다.
+  PyAMG가 없으면 `solver="hx-pcg"`와 extra 이름을 알려 주는 `ImportError`인 `galerkin._amg.AMGUnavailableError`가 납니다.
 - `inductance_matrix_3d(mesh, *, current_densities, currents, relative_permeability=1.0,
   flux_walls=())`는 H 단위 `(L_linkage, L_energy, result)`를 돌려줍니다.
 - `conduction_current_density(...)`는 `(J, info)`를, `curl_current_density(mesh, T)`는 J를 돌려줍니다.

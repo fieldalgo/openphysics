@@ -301,7 +301,7 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
                          'or permanent_magnet)')
     if solver == "hx-pcg":
         from . import _amg
-        _amg.require()
+        _amg.require('solver="hx-pcg"')
     if magnetic_material is not None and permanent_magnet is not None:
         raise ValueError("permanent_magnet and magnetic_material cannot be combined (linear magnets only)")
     if magnetic_material is not None:

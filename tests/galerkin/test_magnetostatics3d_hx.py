@@ -23,6 +23,7 @@ import numpy as np
 import pytest
 
 import galerkin._curl_iterate as curl_iterate
+from galerkin._amg import AMGUnavailableError
 from galerkin.magnetostatics import FrohlichBH
 from galerkin.magnetostatics3d import curl_current_density, solve_magnetostatics_3d
 from magnetostatics3d_cases import BOX_WALLS, gmsh_command, toroid_field, toroid_mesh
@@ -97,7 +98,7 @@ def test_f_magnets_and_nonlinear_refused():
 def test_f_without_pyamg_the_error_names_the_extra(monkeypatch):
     monkeypatch.setitem(sys.modules, "pyamg", None)          # import pyamg raises ImportError
     mesh, J = _t1(4)
-    with pytest.raises(ImportError, match=r"galerkin\[amg\]"):
+    with pytest.raises(AMGUnavailableError, match=r'^solver="hx-pcg" needs PyAMG.*galerkin\[amg\]'):
         solve_magnetostatics_3d(mesh, current_density=J, flux_walls=BOX_WALLS, solver="hx-pcg")
 
 
