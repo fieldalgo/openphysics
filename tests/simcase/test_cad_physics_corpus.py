@@ -49,10 +49,10 @@ def test_cases_are_unique_registered_and_use_known_steps():
 
 def test_the_time_grids_hold_the_output_times_and_version_10s_limit():
     """A study's time is {end_s, steps, save_every} on the grid t_k = k end_s / steps (contract version 10
-    section 5): every output time lies on the grid of every level and, with save_every, is saved; steps
-    of a converging series double; and every level has at most 199 steps, except in TH1, TH2, TH3 and TH4,
-    whose levels beyond it are their recorded open findings."""
-    over = set()
+    section 5, step limit as amended in 906c4b4c): every output time lies on the grid of every level and is
+    saved (a multiple of save_every, or the last step); steps of a converging series double; every level
+    has 1 to 10000 steps and at most 201 saved times, 1 + floor(steps / save_every) plus the last step when
+    it is not a multiple."""
     for c in CORPUS["cases"]:
         for step in c["steps"]:
             time = step.get("study", {}).get("time")
@@ -60,18 +60,17 @@ def test_the_time_grids_hold_the_output_times_and_version_10s_limit():
                 continue
             levels = time["steps"] if isinstance(time["steps"], list) else [time["steps"]]
             every = time.get("save_every", 1)
-            for n in levels:
-                if n > 199:
-                    over.add(c["id"])
+            everies = every if isinstance(every, list) else [every] * len(levels)
+            assert len(everies) == len(levels), c["id"]
+            for n, e in zip(levels, everies):
+                assert 1 <= n <= 10000 and 1 <= e <= n, (c["id"], n, e)
+                assert 1 + n // e + (n % e != 0) <= 201, (c["id"], n, e)
                 for it in step.get("outputs", []):
                     k = it["time_s"] * n / time["end_s"]
                     assert abs(k - round(k)) < 1e-9, (c["id"], n, it["time_s"])
-                    assert round(k) % every == 0 or round(k) == n, (c["id"], n, it["time_s"])
+                    assert round(k) % e == 0 or round(k) == n, (c["id"], n, e, it["time_s"])
             if isinstance(time["steps"], list):
                 assert len(levels) >= 4 and all(b == 2 * a for a, b in zip(levels, levels[1:])), c["id"]
-    assert over == {"TH1", "TH2", "TH3", "TH4"}
-    for cid in over:
-        assert "199 steps per study" in CASES[cid]["notes"], cid
 
 
 def test_every_value_and_bound_is_the_oracles():
