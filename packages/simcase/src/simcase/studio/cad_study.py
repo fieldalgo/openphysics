@@ -1,0 +1,707 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Study runs of a CAD document (cad_document_v10.md sections 9 and 10): transient heat, steady electric
+conduction and Joule heating on the tetrahedra of every body.
+
+``check`` answers the refusals of section 9 up to step 6 from the document and the PLC alone;
+``limit_refusal`` answers ``CAD_RESULT_LIMIT`` on the mesh; ``solve`` (run in a child process) solves
+and computes the values, fields and surface; ``record`` assembles the run record. ``run`` does all of
+it synchronously (the job route of ``cad_runs`` does it in steps, with progress and cancel).
+
+The engines are reached through simcase's public API only: ``mesh3d_from_mesher``,
+``solve_electric3d``, ``solve_steady_heat3d``, ``solve_transient_heat3d`` and ``heat_rates_by_name``.
+"""
+import copy
+import json
+import math
+import os
+import subprocess
+import sys
+import uuid
+
+import numpy as np
+
+from . import cad_heat, cad_mesh, cad_replay
+
+ANALYSIS_ADAPTER_VERSION = 1
+RESULTS = {"transient_heat": "cad-transient-heat-v1", "electric": "cad-electric-v1", "joule": "cad-joule-v1"}
+THERMAL = cad_mesh.THERMAL
+ELECTRIC = ("potential", "current")
+#: section 10: the temperature history the transient solver holds, and the record's temperature fields
+SOLVE_VALUES = 20_000_000
+RECORD_VALUES = 5_000_000
+#: the synchronous run's time limit (the job route has its own, cad_runs.TIME_LIMIT_S)
+TIME_LIMIT_S = 900
+PROPERTIES = ("density", "specific_heat")
+
+
+def _refused(code, message, **params):
+    return dict(ok=False, code=code, refused=message, **({"params": params} if params else {}))
+
+
+def _conditions(doc):
+    return [c for c in doc.get("conditions", []) if isinstance(c, dict)]
+
+
+def reads(kind):
+    """The condition categories a study kind reads (section 6)."""
+    return {"transient_heat": ("thermal",), "electric": ("electric",), "joule": ("thermal", "electric")}[kind]
+
+
+def category(c):
+    kind = c.get("kind", "fixed_temperature")
+    return "mesh" if kind == "mesh_size" else "electric" if kind in ELECTRIC else "thermal"
+
+
+def transient(study):
+    return study["kind"] == "transient_heat" or (study["kind"] == "joule" and "time" in study)
+
+
+def times_of(study):
+    """The uniform grid t_k = k end_s / steps and the indices of the saved times (section 5)."""
+    end, steps = float(study["time"]["end_s"]), int(study["time"]["steps"])
+    every = int(study["time"].get("save_every", 1))
+    saved = sorted({0, steps, *range(0, steps + 1, every)})
+    return np.array([end * k / steps for k in range(steps + 1)]), saved
+
+
+def for_worker(doc):
+    """The document the worker replays: the geometry and its faces do not depend on studies, electric
+    conditions or the new material properties, so a version 10 document is replayed as its version 9
+    form while the worker reads at most version 9 (cad_replay.DOCUMENT_VERSION)."""
+    if doc.get("version", 0) < 10 or cad_replay.DOCUMENT_VERSION >= 10:
+        return doc
+    out = {k: copy.deepcopy(v) for k, v in doc.items() if k != "studies"}
+    out["version"] = 9
+    out["materials"] = [{k: v for k, v in m.items() if k not in ("density", "specific_heat", "electrical_conductivity")}
+                        for m in doc.get("materials", [])]
+    out["conditions"] = [c for c in _conditions(doc) if category(c) != "electric"]
+    return out
+
+
+def model_for(doc, study):
+    """The document as the study reads it: the conditions of the categories it does not read removed
+    (section 6), so that the version 6 checks on conditions see only its own."""
+    keep = reads(study["kind"])
+    out = dict(doc)
+    out["conditions"] = [c for c in _conditions(doc) if category(c) in keep or category(c) == "mesh"]
+    return out
+
+
+# ---- section 9, steps 1 to 6 ----------------------------------------------------------------------------
+
+def find_study(doc, study_id):
+    for s in doc.get("studies", []) if isinstance(doc, dict) else []:
+        if isinstance(s, dict) and s.get("id") == study_id:
+            return s
+    return None
+
+
+def current_refusal(doc):
+    """A `current` electrode, which stage 6a does not solve (the coordinator's decision of 2026-12-13;
+    version 10 section 9's superposition is an open item): CAD_SCHEMA at the condition."""
+    for i, c in enumerate(doc.get("conditions", [])):
+        if isinstance(c, dict) and c.get("kind") == "current":
+            return dict(ok=False, code="CAD_SCHEMA", path=f"/conditions/{i}",
+                        refused="Current electrodes are not solved in this version; use a potential.")
+    return None
+
+
+def overlap_refusal(doc):
+    """CAD_CONDITION_OVERLAP (section 6): a face in two conditions of one category (thermal, electric,
+    mesh_size); a face may carry one of each."""
+    seen = {}
+    for c in _conditions(doc):
+        for face in c.get("faces", []) if isinstance(c.get("faces"), list) else []:
+            key = (category(c), face)
+            if key in seen:
+                return _refused("CAD_CONDITION_OVERLAP", f"Face {face} is in conditions {seen[key]} and {c.get('id')}.",
+                                face=face, condition=c.get("id"), kind=c.get("kind", "fixed_temperature"))
+            seen[key] = c.get("id")
+    return None
+
+
+def electric_unresolved(doc):
+    for c in _conditions(doc):
+        if category(c) == "electric" and isinstance(c.get("unresolved"), list) and c["unresolved"]:
+            item = c["unresolved"][0]
+            face = item.get("face") if isinstance(item, dict) else None
+            return dict(ok=False, code="CAD_UNRESOLVED", condition=c.get("id"), face=face,
+                        refused=f"Condition {c.get('id')} has an unresolved face {face}; "
+                                "resolve or delete it before meshing or solving.")
+    return None
+
+
+def electric_interface_refusal(doc, solid):
+    faces = cad_mesh.faces_of_solid(solid)
+    for c in _conditions(doc):
+        if category(c) != "electric":
+            continue
+        for face in c.get("faces", []):
+            entry = faces.get(face)
+            if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) == 0:
+                return _refused("CAD_CONDITION_INTERFACE", f"Face {face} lies wholly in a contact between bodies; "
+                                "an electric condition needs an exposed face.", face=face, condition=c.get("id"))
+    return None
+
+
+def _meets(plc, bonded):
+    """meet(f, g): whether faces f and g share a PLC vertex that stays one node after the node split."""
+    vertices = {}
+    for tag, facet in zip(plc.tags, plc.facets):
+        vertices.setdefault(tag, set()).update(v for loop in facet for v in loop)
+    joined = {}
+    for tag, facet in zip(plc.tags, plc.facets):
+        if tag in bonded:
+            a, b = cad_mesh.tag_bodies(tag)
+            for v in {v for loop in facet for v in loop}:
+                groups = joined.setdefault(v, {})
+                merged = groups.get(a, {a}) | groups.get(b, {b})
+                for body in merged:
+                    groups[body] = merged
+
+    def meet(f, g):
+        bf, bg = cad_mesh.tag_bodies(f)[0], cad_mesh.tag_bodies(g)[0]
+        return any(bf == bg or bg in joined.get(v, {}).get(bf, {bf})
+                   for v in vertices.get(f, set()) & vertices.get(g, set()))
+    return meet
+
+
+def electrode_conflict(doc, plc, bonded):
+    """Section 6: two electric conditions whose exposed parts meet, whatever their values."""
+    electrodes = [c for c in _conditions(doc) if category(c) == "electric"]
+    meet = _meets(plc, bonded)
+    for i, a in enumerate(electrodes):
+        for b in electrodes[i + 1:]:
+            for f in a.get("faces", []):
+                for g in b.get("faces", []):
+                    if meet(f, g):
+                        return _refused("CAD_CONDITION_CONFLICT", f"Faces {f} and {g} meet but belong to different "
+                                        "electric conditions.", faces=[f, g])
+    return None
+
+
+def property_refusal(doc, solid):
+    """CAD_MATERIAL_PROPERTY: the first body whose material lacks density, then specific heat."""
+    materials = {m["id"]: m for m in doc.get("materials", [])}
+    entries = {e["body"]: e for e in doc.get("bodies", [])}
+    for b in solid["bodies"]:
+        material = entries[b["id"]]["material"]
+        for prop in PROPERTIES:
+            if materials[material].get(prop) is None:
+                return _refused("CAD_MATERIAL_PROPERTY", f"Body {b['id']} needs the {prop.replace('_', ' ')} of "
+                                f"material {material} for a transient solve.", body=b["id"], material=material,
+                                property=prop)
+    return None
+
+
+def conductivity_of(doc, solid):
+    """{body: sigma or None}: a body conducts when its material has an electrical conductivity."""
+    materials = {m["id"]: m for m in doc.get("materials", [])}
+    entries = {e["body"]: e for e in doc.get("bodies", []) if e.get("material")}
+    out = {}
+    for b in solid["bodies"]:
+        m = materials.get(entries[b["id"]]["material"]) if b["id"] in entries else None
+        sigma = None if m is None else m.get("electrical_conductivity")
+        out[b["id"]] = None if sigma is None else float(sigma)
+    return out
+
+
+def electric_groups(solid, bonded, sigma):
+    """The conducting bodies joined by bonded contact areas between conducting bodies."""
+    conducting = [b["id"] for b in solid["bodies"] if sigma[b["id"]] is not None]
+    group = {b: {b} for b in conducting}
+    for c in solid.get("contacts", []):
+        a, b = c["bodies"]
+        if c["tag"] in bonded and a in group and b in group:
+            merged = group[a] | group[b]
+            for x in merged:
+                group[x] = merged
+    out, seen = [], set()
+    for b in conducting:
+        if b not in seen:
+            seen |= group[b]
+            out.append([x for x in conducting if x in group[b]])
+    return out
+
+
+def electric_refusal(doc, solid, bonded):
+    """CAD_ELECTRIC (section 9, step 5): no_conductor, insulator, anchor; and a `current` electrode,
+    which this implementation does not solve yet (stage 6a: potential electrodes only)."""
+    sigma = conductivity_of(doc, solid)
+    if not any(v is not None for v in sigma.values()):
+        return _refused("CAD_ELECTRIC", "No body conducts electricity: give a material an electrical conductivity.",
+                        reason="no_conductor")
+    for c in _conditions(doc):
+        if category(c) != "electric":
+            continue
+        for face in c.get("faces", []):
+            if sigma.get(cad_mesh.tag_bodies(face)[0]) is None:
+                return _refused("CAD_ELECTRIC", f"Face {face} has an electric condition but its body does not conduct.",
+                                reason="insulator", face=face)
+    faces = cad_mesh.faces_of_solid(solid)
+    anchored = set()
+    for c in _conditions(doc):
+        if c.get("kind") == "potential":
+            for face in c.get("faces", []):
+                entry = faces.get(face)
+                if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) > 0:
+                    anchored.add(cad_mesh.tag_bodies(face)[0])
+    for group in electric_groups(solid, bonded, sigma):
+        if not anchored & set(group):
+            return _refused("CAD_ELECTRIC", "Assign a potential to a face of every group of conducting bodies.",
+                            reason="anchor", bodies=group)
+    return None
+
+
+def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
+    """Section 9 up to step 6: ``(prepared, model, study, bonded)`` or a refusal (``refusal`` key)."""
+    study = find_study(doc, study_id)
+    if study is None:
+        return dict(refusal=dict(ok=False, code="CAD_ID_UNKNOWN", path="/study",
+                                 refused=f"The document has no study {study_id}."))
+    kind = study["kind"]
+    model = model_for(doc, study)
+    refusal = current_refusal(doc) if "electric" in reads(kind) else None
+    refusal = refusal or overlap_refusal(doc)
+    if not refusal and "electric" in reads(kind):
+        refusal = electric_unresolved(doc)
+    if refusal:
+        return dict(refusal=refusal)
+    # step 1: CAD_UNRESOLVED (thermal), CAD_MESH_UNSUPPORTED and the worker's refusals, CAD_CONDITION_INTERFACE
+    thermal_view = dict(model, version=9)            # cad_heat's checks read versions 4 to 9
+    blocked = cad_heat.unresolved_refusal(thermal_view) if "thermal" in reads(kind) else None
+    if blocked:
+        return dict(refusal=blocked)
+    prepared, refusal = cad_mesh.prepare(for_worker(doc), h_mm, curve_tolerance_mm, model=model)
+    if refusal:
+        return dict(refusal=refusal)
+    solid = prepared["solid"]
+    if "electric" in reads(kind):
+        refusal = electric_interface_refusal(doc, solid)
+        if refusal:
+            return dict(refusal=refusal)
+    bonded = cad_heat.bonded_contacts(model, solid)
+    plc = cad_mesh.Plc(solid)
+    checks = []
+    if "thermal" in reads(kind):
+        checks.append(lambda: cad_heat.conflict_refusal(model, plc, set(bonded)))
+    if "electric" in reads(kind):
+        checks.append(lambda: electrode_conflict(model, plc, set(bonded)))
+    if kind in ("transient_heat", "joule"):
+        checks.append(lambda: cad_heat.material_refusal(model, solid))
+    if transient(study):
+        checks.append(lambda: property_refusal(model, solid))
+    if "electric" in reads(kind):
+        checks.append(lambda: electric_refusal(model, solid, bonded))
+    if kind == "joule" and not transient(study):
+        checks.append(lambda: cad_heat.anchor_refusal(model, solid, bonded))
+    for c in checks:
+        refusal = c()
+        if refusal:
+            return dict(refusal=refusal)
+    return dict(prepared=prepared, model=model, study=study, bonded=bonded)
+
+
+def limit_refusal(study, nodes):
+    """CAD_RESULT_LIMIT (section 10) on the solve's node count N."""
+    if not transient(study):
+        return None
+    times, saved = times_of(study)
+    if len(times) * nodes > SOLVE_VALUES:
+        return _refused("CAD_RESULT_LIMIT", f"{len(times)} times × {nodes:,} nodes is over the {SOLVE_VALUES:,} "
+                        "temperature values a transient solve holds; use fewer steps or a coarser mesh.",
+                        reason="solve", values=len(times) * nodes, limit=SOLVE_VALUES)
+    if len(saved) * nodes > RECORD_VALUES:
+        return _refused("CAD_RESULT_LIMIT", f"{len(saved)} saved times × {nodes:,} nodes is over the "
+                        f"{RECORD_VALUES:,} temperature values a record keeps; save fewer times (a larger save_every).",
+                        reason="record", values=len(saved) * nodes, limit=RECORD_VALUES)
+    return None
+
+
+def solver_inputs(model, study, solid, bonded):
+    """What the solve child takes, in SI units and PLC tags: the heat inputs of cad_heat and the study's."""
+    inputs = dict(study=dict(study), kind=study["kind"])
+    if "thermal" in reads(study["kind"]):
+        inputs["heat"] = cad_heat.solver_inputs(model, solid, bonded)
+        if transient(study):
+            materials = {m["id"]: m for m in model.get("materials", [])}
+            entries = {e["body"]: e for e in model.get("bodies", [])}
+            inputs["capacity"] = {b["id"]: float(materials[entries[b["id"]]["material"]]["density"]) *
+                                  float(materials[entries[b["id"]]["material"]]["specific_heat"]) for b in solid["bodies"]}
+    else:
+        inputs["heat"] = dict(bodies={}, fixed={}, flux={}, convection={}, references=[], conditions={},
+                              contacts=[dict(tag=c["tag"], bodies=list(c["bodies"]), area_mm2=float(c["area_mm2"]),
+                                             state="bonded" if c["tag"] in bonded else "separated")
+                                        for c in solid.get("contacts", [])], bonded=list(bonded))
+    if "electric" in reads(study["kind"]):
+        faces = cad_mesh.faces_of_solid(solid)
+        sigma = conductivity_of(model, solid)
+        inputs["electric"] = dict(
+            sigma=sigma,
+            potentials={c["id"]: dict(volts=float(c["volts"]), faces=list(c["faces"]))
+                        for c in _conditions(model) if c.get("kind") == "potential"},
+            references=[r for r, f in faces.items() if not r.startswith("?") and sigma.get(cad_mesh.tag_bodies(r)[0])
+                        is not None and f.get("exposed_area_mm2", f["area_mm2"]) > 0])
+    return inputs
+
+
+# ---- the solve (child process) ---------------------------------------------------------------------------
+
+def _gradients(xyz):
+    return cad_heat._gradients(xyz)
+
+
+def _area(nodes, tri):
+    return 0.5 * np.linalg.norm(np.cross(nodes[tri[:, 1]] - nodes[tri[:, 0]], nodes[tri[:, 2]] - nodes[tri[:, 0]]),
+                                axis=1)
+
+
+class Mesh:
+    """The split mesh of a study: nodes, cells, regions, bodies, each body's sides, the galerkin mesh."""
+
+    def __init__(self, volume_mesh, inputs):
+        from simcase import mesh3d_from_mesher
+        built = cad_mesh.unpack_mesh(volume_mesh)
+        heat = inputs["heat"]
+        split = cad_mesh.split_nodes(built, set(heat["bonded"]))
+        self.nodes, self.cells = split["nodes_m"], split["tetrahedra"]
+        self.regions, self.bodies, self.sides = split["regions"], split["bodies"], split["sides"]
+        contact_tags = {c["tag"] for c in heat["contacts"]}
+        self.contact_tags = contact_tags
+        self.exposed = {t: tri for b in self.bodies for t, tri in self.sides.get(b, {}).items() if t not in contact_tags}
+        traces = {f"{t}@{b}": tri for b in self.bodies for t, tri in self.sides.get(b, {}).items()
+                  if t in contact_tags and t not in heat["bonded"]}
+        self.galerkin = mesh3d_from_mesher(dict(nodes=self.nodes, tetrahedra=self.cells, regions=self.regions,
+                                                region_names=self.bodies, boundary_faces={**self.exposed, **traces}))
+        self.grads, self.vol = _gradients(self.nodes[self.cells])
+
+
+def _rates(mesh, b, residual, keys):
+    from simcase import heat_rates_by_name
+    return heat_rates_by_name(mesh.nodes, keys, {t: np.unique(tri) for t, tri in keys.items()}, residual) if keys else {}
+
+
+def solve_electric(mesh, inputs):
+    """The electric part: the solution and the values of section 10."""
+    from simcase import solve_electric3d
+    e, contacts = inputs["electric"], inputs["heat"]["contacts"]
+    potentials = {}
+    for c in e["potentials"].values():
+        for face in c["faces"]:
+            if face in mesh.exposed:
+                potentials[face] = c["volts"]
+    sigma = {b: e["sigma"][b] for b in mesh.bodies}
+    solution, version = solve_electric3d(mesh.galerkin, potentials, sigma)
+    V = np.where(np.isnan(solution.electric_potential), 0.0, solution.electric_potential)
+    outward, interfaces, bodies = {}, {}, {}
+    bonded = set(inputs["heat"]["bonded"])
+    for i, b in enumerate(mesh.bodies):
+        if sigma[b] is None:
+            continue
+        mine = mesh.regions == i
+        local = np.einsum("tad,tbd,t->tab", mesh.grads[mine], mesh.grads[mine], mesh.vol[mine] * sigma[b]) \
+            @ V[mesh.cells[mine]][..., None]
+        residual = np.zeros(len(mesh.nodes))
+        np.add.at(residual, mesh.cells[mine], local[..., 0])
+        keys = {t: tri for t, tri in mesh.sides.get(b, {}).items()
+                if t in potentials or (t in bonded and all(sigma.get(x) is not None for x in cad_mesh.tag_bodies(t)))}
+        into = _rates(mesh, b, residual, keys)
+        for tag in mesh.sides.get(b, {}):
+            if tag in mesh.contact_tags:
+                if tag.startswith(f"~{b}|") and tag in into:
+                    interfaces[tag] = -float(into[tag])
+                continue
+            outward[tag] = outward.get(tag, 0.0) - float(into.get(tag, 0.0))
+        body_nodes = np.unique(mesh.cells[mine])
+        bodies[b] = dict(joule_w=float((solution.joule_power_density[mine] * mesh.vol[mine]).sum()),
+                         volume_mm3=float(mesh.vol[mine].sum()) * 1e9,
+                         minimum_v=float(V[body_nodes].min()), maximum_v=float(V[body_nodes].max()))
+    conditions = {cid: dict(a=-math.fsum(outward.get(f, 0.0) for f in c["faces"]), v=c["volts"])
+                  for cid, c in e["potentials"].items()}
+    conducting = {b for b in mesh.bodies if sigma[b] is not None}
+    values = dict(outward_a={r: outward.get(r, 0.0) for r in e["references"]},
+                  conditions=conditions,
+                  interfaces={c["tag"]: dict(a=interfaces.get(c["tag"], 0.0) if c["state"] == "bonded" else 0.0,
+                                             area_mm2=c["area_mm2"], state=c["state"])
+                              for c in contacts if set(c["bodies"]) <= conducting},
+                  bodies=bodies,
+                  balance_a=math.fsum(outward.values()),
+                  power_w=math.fsum(c["a"] * c["v"] for c in conditions.values()))
+    return solution, version, values
+
+
+def _natural(mesh, b, heat, T, residual):
+    """Subtract the flux and convection loads of body b's faces at temperature T from ``residual``."""
+    for tag, tri in mesh.sides.get(b, {}).items():
+        if tag in heat["flux"]:
+            np.add.at(residual, tri, -(heat["flux"][tag] * _area(mesh.nodes, tri) / 3)[:, None])
+        elif tag in heat["convection"]:
+            h, ambient = heat["convection"][tag]
+            load = h * _area(mesh.nodes, tri)[:, None] * (ambient / 3 - (T[tri] + T[tri].sum(axis=1, keepdims=True)) / 12)
+            np.add.at(residual, tri, -load)
+
+
+def _face_rates(mesh, heat, i, b, T, residual, outward, interfaces):
+    """Body b's outward heat rates per face and its interface rates, from its element residual."""
+    keys = {t: tri for t, tri in mesh.sides.get(b, {}).items() if t in heat["fixed"] or t in heat["bonded"]}
+    into = _rates(mesh, b, residual, keys)
+    for tag, tri in mesh.sides.get(b, {}).items():
+        if tag in mesh.contact_tags:
+            if tag.startswith(f"~{b}|"):
+                interfaces[tag] = -float(into[tag]) if tag in into else 0.0
+            continue
+        if tag in into:
+            rate = -float(into[tag])
+        elif tag in heat["flux"]:
+            rate = -heat["flux"][tag] * float(_area(mesh.nodes, tri).sum())
+        elif tag in heat["convection"]:
+            h, ambient = heat["convection"][tag]
+            rate = h * float((_area(mesh.nodes, tri) * (T[tri].mean(axis=1) - ambient)).sum())
+        else:
+            rate = 0.0
+        outward[tag] = outward.get(tag, 0.0) + rate
+
+
+def _sources(mesh, inputs, joule):
+    """q per tetrahedron (W/m³): each body's heat source density plus the Joule heat."""
+    heat = inputs["heat"]
+    q = np.array([heat["bodies"][mesh.bodies[r]]["q"] for r in mesh.regions], dtype=float)
+    return q + joule if joule is not None else q
+
+
+def solve_heat(mesh, inputs, joule=None, report=None):
+    """The heat part, steady (a steady joule study) or transient, and its values (section 10)."""
+    heat, study = inputs["heat"], inputs["study"]
+    k = {b: heat["bodies"][b]["k"] for b in mesh.bodies}
+    q = _sources(mesh, inputs, joule)
+    prescribed = {}
+    for tag, kelvin in heat["fixed"].items():
+        for node in np.unique(mesh.exposed[tag]):
+            prescribed[int(node)] = kelvin
+    flux = dict(heat["flux"]) or None
+    convection = {t: tuple(v) for t, v in heat["convection"].items()} or None
+    if not transient(study):
+        from simcase import solve_steady_heat3d
+        solution, version = solve_steady_heat3d(mesh.galerkin, prescribed, k, heat_source_density=q if q.any() else None,
+                                                inward_heat_flux=flux, convection=convection)
+        T = np.asarray(solution.temperature)
+        return [T], version, _steady_values(mesh, inputs, T, q), None
+    from simcase import solve_transient_heat3d
+    times, saved = times_of(study)
+    capacity = {b: inputs["capacity"][b] for b in mesh.bodies}
+    initial = np.full(len(mesh.nodes), float(study["initial_kelvin"]))
+    for node, kelvin in prescribed.items():
+        initial[node] = kelvin
+    solution, version, level = solve_transient_heat3d(mesh.galerkin, times, initial, prescribed, k, capacity,
+                                                       heat_source_density=q if q.any() else None,
+                                                       inward_heat_flux=flux, convection=convection)
+    T = np.asarray(solution.temperature)
+    return [T[i] for i in saved], version, _transient_values(mesh, inputs, times, T, q, capacity, level), saved
+
+
+def _steady_values(mesh, inputs, T, q):
+    """A -v3 record's values (cad_heat._solve) with the source per tetrahedron."""
+    heat = inputs["heat"]
+    outward, interfaces, per_body, generated = {}, {}, {}, {}
+    for i, b in enumerate(mesh.bodies):
+        mine = mesh.regions == i
+        g, v = mesh.grads[mine], mesh.vol[mine]
+        local = np.einsum("tad,tbd,t->tab", g, g, v * heat["bodies"][b]["k"]) @ T[mesh.cells[mine]][..., None]
+        residual = np.zeros(len(mesh.nodes))
+        np.add.at(residual, mesh.cells[mine], local[..., 0] - (q[mine] * v / 4)[:, None])
+        _natural(mesh, b, heat, T, residual)
+        _face_rates(mesh, heat, i, b, T, residual, outward, interfaces)
+        generated[b] = float((q[mine] * v).sum())
+        body_nodes = np.unique(mesh.cells[mine])
+        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(v.sum()) * 1e9,
+                           minimum_k=float(T[body_nodes].min()), maximum_k=float(T[body_nodes].max()))
+    return dict(outward_w={r: outward.get(r, 0.0) for r in heat["references"]},
+                conditions_w={c: math.fsum(outward.get(f, 0.0) for f in faces) for c, faces in heat["conditions"].items()},
+                interfaces={c["tag"]: dict(w=interfaces.get(c["tag"], 0.0) if c["state"] == "bonded" else 0.0,
+                                           area_mm2=c["area_mm2"], state=c["state"]) for c in heat["contacts"]},
+                bodies=per_body, balance_w=math.fsum(outward.values()) - math.fsum(generated.values()))
+
+
+def _transient_values(mesh, inputs, times, T, q, capacity, level):
+    """Section 10's transient heat values: rates per interval from each body's backward Euler residual
+    at the interval's end, K T_k + M (T_k - T_(k-1)) / dt - F - natural loads, M the consistent capacity."""
+    heat = inputs["heat"]
+    steps = len(times) - 1
+    outward = {r: [0.0] * steps for r in heat["references"]}
+    conditions = {c: [0.0] * steps for c in heat["conditions"]}
+    inter = {c["tag"]: [0.0] * steps for c in heat["contacts"]}
+    per_body, generated = {}, {}
+    balance = [0.0] * steps
+    mass = (np.ones((4, 4)) + np.eye(4)) / 20.0
+    stored = {}
+    for i, b in enumerate(mesh.bodies):
+        mine = mesh.regions == i
+        cells, g, v = mesh.cells[mine], mesh.grads[mine], mesh.vol[mine]
+        stiffness = np.einsum("tad,tbd,t->tab", g, g, v * heat["bodies"][b]["k"])
+        cap = capacity[b] * v
+        generated[b] = float((q[mine] * v).sum())
+        stored[b] = [float((cap * T[s][cells].mean(axis=1)).sum()) for s in range(len(times))]
+        body_nodes = np.unique(cells)
+        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(v.sum()) * 1e9, stored_j=stored[b],
+                           minimum_k=[float(T[s][body_nodes].min()) for s in range(len(times))],
+                           maximum_k=[float(T[s][body_nodes].max()) for s in range(len(times))])
+    for s in range(1, len(times)):
+        dt = times[s] - times[s - 1]
+        rates, interfaces = {}, {}
+        for i, b in enumerate(mesh.bodies):
+            mine = mesh.regions == i
+            cells, g, v = mesh.cells[mine], mesh.grads[mine], mesh.vol[mine]
+            Tk, Tp = T[s][cells], T[s - 1][cells]
+            local = np.einsum("tad,tbd,t->tab", g, g, v * heat["bodies"][b]["k"]) @ Tk[..., None]
+            storage = (capacity[b] * v)[:, None, None] * mass[None] @ ((Tk - Tp) / dt)[..., None]
+            residual = np.zeros(len(mesh.nodes))
+            np.add.at(residual, cells, local[..., 0] + storage[..., 0] - (q[mine] * v / 4)[:, None])
+            _natural(mesh, b, heat, T[s], residual)
+            _face_rates(mesh, heat, i, b, T[s], residual, rates, interfaces)
+        for r in outward:
+            outward[r][s - 1] = rates.get(r, 0.0)
+        for c, faces in heat["conditions"].items():
+            conditions[c][s - 1] = math.fsum(rates.get(f, 0.0) for f in faces)
+        for tag in inter:
+            inter[tag][s - 1] = interfaces.get(tag, 0.0)
+        balance[s - 1] = (math.fsum((stored[b][s] - stored[b][s - 1]) / dt for b in mesh.bodies)
+                          + math.fsum(rates.values()) - math.fsum(generated.values()))
+    states = {c["tag"]: c for c in heat["contacts"]}
+    return dict(times_s=[float(t) for t in times], outward_w=outward, conditions_w=conditions,
+                interfaces={t: dict(w=w if states[t]["state"] == "bonded" else [0.0] * steps,
+                                    area_mm2=states[t]["area_mm2"], state=states[t]["state"]) for t, w in inter.items()},
+                bodies=per_body, balance_w=balance, level_error_k=float(np.max(level)) if len(level) else 0.0)
+
+
+def solve(volume_mesh, inputs, report=None):
+    """The child's work: ``{solver_version, values, field, surface}`` or a refusal. ``report(phase)`` is
+    called as each phase starts."""
+    report = report or (lambda phase: None)
+    mesh = Mesh(volume_mesh, inputs)
+    kind = inputs["kind"]
+    out_values, electric, joule, version = {}, None, None, None
+    if "electric" in inputs:
+        report("electric")
+        try:
+            electric, version, out_values["electric"] = solve_electric(mesh, inputs)
+        except ValueError as exc:
+            return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
+                        params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
+        joule = electric.joule_power_density
+    temperatures, saved = None, None
+    if kind != "electric":
+        report("heat")
+        try:
+            temperatures, version, out_values["heat"], saved = solve_heat(mesh, inputs, joule if kind == "joule" else None)
+        except ValueError as exc:
+            error = getattr(exc, "balance_error", None)
+            if error is None:
+                return dict(ok=False, code="CAD_HEAT", refused=str(exc))
+            params = dict(reason="balance", error_rel=error if math.isfinite(error) else None)
+            if getattr(exc, "interval", None) is not None:
+                params["interval"] = exc.interval
+            return dict(ok=False, code="CAD_HEAT", refused="The heat solve failed its heat balance check.", params=params)
+    values = out_values.get("heat") if kind == "transient_heat" else out_values.get("electric") if kind == "electric" \
+        else dict(electric=out_values["electric"], heat=out_values["heat"])
+    # a joule record's generated_w includes the body's joule_w: the Joule heat is part of its source
+    return dict(solver_version=version, values=values, **_field_and_surface(mesh, inputs, electric, temperatures, saved))
+
+
+def _field_and_surface(mesh, inputs, electric, temperatures, saved):
+    pack = cad_replay._packed
+    shown = [t for t in mesh.exposed if cad_mesh._shown(t)]
+    field = dict(nodes_m=pack(mesh.nodes, "<f8"), tetrahedra=pack(mesh.cells, "<u4"), regions=pack(mesh.regions, "<u4"),
+                 region_names=mesh.bodies, boundary_faces={t: pack(mesh.exposed[t], "<u4") for t in shown})
+    if temperatures is not None:
+        if saved is None:
+            field["temperature_k"] = pack(temperatures[0], "<f8")
+        else:
+            times, _ = times_of(inputs["study"])
+            field["temperature_k"] = [pack(t, "<f8") for t in temperatures]
+            field["saved_s"] = [float(times[i]) for i in saved]
+    if electric is not None:
+        field["potential_v"] = pack(electric.electric_potential, "<f8")
+        field["current_density_a_m2"] = pack(electric.current_density, "<f8")
+        field["conducting_regions"] = [b for b in mesh.bodies if inputs["electric"]["sigma"][b] is not None]
+    surface_tags = list(mesh.exposed)
+    tris = [mesh.exposed[t] for t in surface_tags]
+    used, local = np.unique(np.concatenate(tris), return_inverse=True)
+    surface = dict(tags=surface_tags, nodes=pack(mesh.nodes, "<f8"), surface_nodes=pack(used, "<u4"),
+                   surface_triangles=pack(local.reshape(-1, 3), "<u4"),
+                   surface_faces=pack(np.concatenate([np.full(len(t), i) for i, t in enumerate(tris)]), "<u4"),
+                   surface_regions=pack(np.concatenate([np.full(len(t), mesh.bodies.index(cad_mesh.tag_bodies(g)[0]))
+                                                        for g, t in zip(surface_tags, tris)]), "<u4"))
+    if temperatures is not None:
+        surface["temperature"] = pack(temperatures[0][used], "<f4") if saved is None else \
+            [pack(t[used], "<f4") for t in temperatures]
+        surface["temperature_range"] = [float(min(t.min() for t in temperatures)), float(max(t.max() for t in temperatures))]
+    if electric is not None:
+        surface["potential"] = pack(electric.electric_potential[used], "<f4")
+    return dict(field=field, surface=surface)
+
+
+# ---- the record ------------------------------------------------------------------------------------------
+
+def record(run_id, model, study, built, solved, solid):
+    surface = cad_heat._surface(solved["surface"], solid, built["key"])
+    s = solved["surface"]
+    for key in ("temperature", "potential"):
+        if key in s:
+            surface[key] = s[key]
+    if "temperature_range" in s:
+        surface.update(temperature_min=dict(value=s["temperature_range"][0], unit="K"),
+                       temperature_max=dict(value=s["temperature_range"][1], unit="K"))
+    settings = dict(h_mm=built["settings"]["h_mm"],
+                    **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
+                       if "curve_tolerance_mm" in built["settings"] else {}))
+    versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=ANALYSIS_ADAPTER_VERSION)
+    return dict(result=RESULTS[study["kind"]], run=run_id, document=model, study=study["id"], settings=settings,
+                mesh_key=built["key"], mesh=built["stats"], versions=versions, values=solved["values"], maps="kept",
+                field=solved["field"], surface=surface)
+
+
+def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
+    """A study run, synchronously: the checks, the mesh, the limits and the solve in a child process."""
+    if not isinstance(doc, dict):
+        return cad_replay.replay(doc)
+    checked = check(doc, study_id, h_mm, curve_tolerance_mm)
+    if "refusal" in checked:
+        return checked["refusal"]
+    prepared, study, bonded = checked["prepared"], checked["study"], checked["bonded"]
+    built = cad_mesh.mesh(dict(prepared, doc=checked["model"]), jobs=jobs)
+    if not built["ok"]:
+        return built
+    inputs = solver_inputs(checked["model"], study, prepared["solid"], bonded)
+    nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
+    refusal = limit_refusal(study, nodes)
+    if refusal:
+        return refusal
+    run_id = uuid.uuid4().hex
+    if not jobs.claim_slot(run_id):
+        return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
+    try:
+        job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=TIME_LIMIT_S,
+                             input=json.dumps([built["volume_mesh"], inputs]).encode(),
+                             env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        solved = json.loads(job.stdout)
+        if "refused" in solved:
+            return solved
+        return dict(ok=True, record=record(run_id, doc, study, built, solved, prepared["solid"]))
+    except subprocess.TimeoutExpired:
+        return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        return _refused("CAD_HEAT", f"The study worker did not finish ({type(exc).__name__}).")
+    finally:
+        jobs.release_slot(run_id)
+
+
+def _reply(volume_mesh, inputs):
+    try:
+        return solve(volume_mesh, inputs)
+    except (ArithmeticError, RuntimeError, ValueError) as exc:
+        return dict(ok=False, code="CAD_HEAT", refused=str(exc))
+
+
+if __name__ == "__main__":
+    print(json.dumps(_reply(*json.load(sys.stdin)), separators=(",", ":"), allow_nan=False))
