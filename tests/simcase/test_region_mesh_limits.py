@@ -42,7 +42,7 @@ from simcase import Document, DocumentError, MeshLimitError, check_mesh_limits, 
 from physmat.units import convert
 from simcase import geometry, registry, views
 from simcase.geometry import _domain_from_regions, _min_area, _rings, build_domain, resolve_regions
-from simcase.mesh_limits import _MeshLimits
+from simcase.mesh_limits import MESH_ORDER, _MeshLimits
 from simcase.thermal_regions import handoff_03
 
 import region_studio_fixtures as F
@@ -315,10 +315,12 @@ RUNS = {**{f'steady example, size {s}': (lambda s=s: F.steady_example(s)) for s 
 
 @pytest.mark.parametrize('case', ['steady example, size 2.0', 'transient example, size 2.0'])
 def test_c1_without_limits_meshine_gets_only_the_minimum_angle(monkeypatch, case):
+    """No limit adds a meshine option. Since meshine's default order became "stable", every
+    region run also names simcase's candidate order (MESH_ORDER, "legacy"); before, only min_angle."""
     calls = spy_generate(monkeypatch)
     run(Document.from_dict(RUNS[case]()), verbose=False)
     run(Document.from_dict(RUNS[case]()), False, max_nodes=None, max_triangles=None, max_input_vertices=None)
-    assert [set(kwargs) for kwargs in calls] == [{'min_angle'}, {'min_angle'}]
+    assert calls == [{'min_angle': 28.0, 'candidate_order': MESH_ORDER}] * 2
 
 
 # ---- C-4, C-5: loop vertices -----------------------------------------------------------------
@@ -412,7 +414,8 @@ def test_c6b_each_limit_alone(monkeypatch, tmp_path, limit):
     calls = spy_generate(monkeypatch)
     alone = run(Document.from_dict(build()), verbose=False, **{limit: exact})
     assert_same_result(alone, unlimited, tmp_path)
-    assert calls == [{'min_angle': 28.0, **({'max_points': exact} if limit == 'max_nodes' else {})}]
+    assert calls == [{'min_angle': 28.0, 'candidate_order': MESH_ORDER,
+                      **({'max_points': exact} if limit == 'max_nodes' else {})}]
     forbid_solvers(monkeypatch)
     with pytest.raises(MeshLimitError) as refused:
         run(Document.from_dict(build()), verbose=False, **{limit: exact - 1})

@@ -33,6 +33,7 @@ from fractions import Fraction
 import numpy as np
 
 from .diagnostics import DocumentError
+from .mesh_limits import MESH_ORDER
 from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.steady3d"
@@ -513,7 +514,7 @@ def _footprint(comp, h):
     try:
         plate = meshine.Domain(size=h)
         plate.add_region("plate", meshine.rectangle(x0, y0, x1, y1))
-        return meshine.generate(plate, meshine.box_sides(x0, x1, y0, y1))
+        return meshine.generate(plate, meshine.box_sides(x0, x1, y0, y1), candidate_order=MESH_ORDER)
     except MeshInputError as exc:
         where = f"geometry.components.{comp.name}"
         raise GeometryError(f"{where}: the footprint of component {comp.name} is not a valid mesh input ({exc}).",

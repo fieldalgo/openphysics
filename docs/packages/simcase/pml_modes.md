@@ -197,12 +197,9 @@ gain side within b, it is eligible.
   template's TM-like mode (Re 1.7712, Im −2.4e-9 at × ½) was rejected, and at × 1 its bound
   1.4923 mode (Im −2.67e-7) was. Both are returned now. On P1's single-search template document,
   with 2 modes the × 1 selection is unchanged, with 4 or 8 it returns the 1.4923 mode as a third
-  (`tests/simcase/test_pml_gain_bound.py`). The × 1 values were measured on the mesh of meshine's
-  former default candidate order; with the default stable order the same mode has Im +1.09e-7
-  (`resolved_sign`): at this size the mesh decides the sign of Im n_eff.
+  (`tests/simcase/test_pml_gain_bound.py`).
 - **Noise size.** The noise of a returned lossless mode is |Im n_eff| ≤ b, in either sign: the
-  template's 1.4923 mode at PML strength 3 carries Im −2.67e-7, about 0.094 dB/cm (+1.09e-7 on
-  the mesh of meshine's default stable candidate order), and a positive
+  template's 1.4923 mode at PML strength 3 carries Im −2.67e-7, about 0.094 dB/cm, and a positive
   Im of that size is reported as loss. A loss below b is not resolved.
 
 `abs(Im n)<=1e-10 max(1,|Re n|)` is labelled `numerically_unresolved`; its signed
