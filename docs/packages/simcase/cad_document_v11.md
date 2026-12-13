@@ -1,0 +1,319 @@
+# CAD document version 11: linear structures and heat to structure
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v11.md)
+
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 10](cad_document_v10.md) · [Version 6](cad_document_v6.md)
+
+**Status: planned contract (draft for review).** This page is the contract for the second part of the
+sixth stage of Studio CAD (6b): static linear elasticity on every model that version 10 can build, and
+the one-way coupling of a heat solve's temperature into it (thermal stress), with the materials, face
+selections, meshes, studies and run jobs of version 10. Studio and the CAD worker do not read or write
+version 11 yet. The tracks of section 13 implement it, and the acceptance cases are registered apart
+from them. A later change may amend this page. The amending change must edit this page, its Korean
+counterpart and the affected tests together.
+
+Version 11 extends [version 10](cad_document_v10.md). Where this page does not restate a rule, the
+version 10 section applies unchanged, and through it versions 9 to 4. Version 11 adds:
+
+- elastic material properties: `young_modulus`, `poisson_ratio` and `thermal_expansion`;
+- two study kinds: `structural` (static linear elasticity under the structural conditions) and
+  `thermo_structural` (the same, loaded by the thermal strain of a temperature field that a heat solve of
+  the same run gives: steady heat, or a named transient heat or Joule study at its end time);
+- the **structural** condition category: `fixed`, `displacement`, `symmetry`, `pressure` and `force`;
+- the refusal of models that are free to move or turn, and the result record `cad-structural-v1` with
+  displacement, von Mises and principal stress fields, reaction sums, a force balance and a work check.
+
+Large deformation, contact between bodies, plasticity, orthotropic materials, body forces (gravity),
+loads that vary over a face or in time, dynamics (modes, transients), buckling, two-way coupling
+(deformation changing the heat solve) and bolt pretension are not in this version (section 14).
+
+**Why a new version.** Version 10 readers refuse unknown keys at every level. The elastic properties,
+the study kinds and the condition kinds are new keys and values, so a version 10 file that used them
+would be refused by every version 10 reader in place, and silently changing what version 10 means is
+not allowed once it lands (stage 6a lands before 6b). A version 11 file is refused by version 10 readers
+with `CAD_VERSION_NEWER`. The upgrade from version 10 changes only the version.
+
+## 1. Document
+
+```json
+{
+  "format": "openphysics-cad",
+  "version": 11,
+  "name": "Bracket",
+  "unit": "mm",
+  "next_id": 14,
+  "files": [],
+  "workplanes": [],
+  "commands": [
+    {"op": "sketch", "id": "sketch1", "plane": "XY", "points": [], "lines": [], "arcs": [],
+     "circles": [], "constraints": []},
+    {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new",
+     "depth": 10, "flip": false}
+  ],
+  "materials": [
+    {"id": "mat4", "name": "Aluminium", "thermal_conductivity": 167, "density": 2700,
+     "specific_heat": 896, "young_modulus": 69000000000, "poisson_ratio": 0.33,
+     "thermal_expansion": 0.0000231}
+  ],
+  "bodies": [{"body": "body3", "material": "mat4"}],
+  "interfaces": [],
+  "conditions": [
+    {"id": "bc5", "kind": "fixed", "faces": ["body3/extrude2/sketch1/side/left"], "unresolved": []},
+    {"id": "bc6", "kind": "force", "fx": 0, "fy": -500, "fz": 0,
+     "faces": ["body3/extrude2/sketch1/side/right"], "unresolved": []},
+    {"id": "bc7", "kind": "fixed_temperature", "kelvin": 373.15,
+     "faces": ["body3/extrude2/sketch1/side/left"], "unresolved": []},
+    {"id": "bc8", "kind": "convection", "coefficient": 20, "ambient_kelvin": 293.15,
+     "faces": ["body3/extrude2/sketch1/side/top"], "unresolved": []},
+    {"id": "bc9", "kind": "symmetry", "faces": ["body3/extrude2/sketch1/start"], "unresolved": []}
+  ],
+  "studies": [
+    {"id": "study10", "name": "Tip load", "kind": "structural"},
+    {"id": "study11", "name": "Hot wall", "kind": "thermo_structural", "reference_kelvin": 293.15},
+    {"id": "study12", "name": "Warm-up", "kind": "transient_heat", "initial_kelvin": 293.15,
+     "time": {"end_s": 120, "steps": 60, "save_every": 10}},
+    {"id": "study13", "name": "Stress after warm-up", "kind": "thermo_structural",
+     "reference_kelvin": 293.15, "heat": "study12"}
+  ]
+}
+```
+
+The sketch is abbreviated (a 100 × 20 mm rectangle whose sides are `bottom`, `right`, `top` and `left`,
+extruded 10 mm). The left face is clamped and held at 373.15 K; a 500 N load pulls the right face down;
+the `start` cap lies on the model's plane of symmetry. `study10` solves the tip load; `study11` solves
+the steady temperature of the thermal conditions and the stress it causes together with the tip load;
+`study13` solves `study12`'s warm-up and the stress of its final temperature.
+
+The keys are written in the order shown. Readers refuse unknown keys at every level, as in version 10.
+
+## 2. Identifiers
+
+Version 10 section 2 applies.
+
+## 3. Units
+
+Version 10 section 3 applies. Physical values are in fixed SI units, except prescribed displacements,
+which are lengths in the document unit like every other length. The new fields:
+
+| Field | Unit | Range |
+|---|---|---|
+| `young_modulus` | Pa | (0, 10¹³] |
+| `poisson_ratio` | 1 | [0, 0.5) |
+| `thermal_expansion` | 1/K | [−10⁻⁴, 10⁻³] |
+| `reference_kelvin` | K | [1, 2000] |
+| `dx`, `dy`, `dz` (displacement) | document unit | at most 10⁶ mm in magnitude after conversion; 0 allowed |
+| `pa` (pressure) | Pa, positive pushing into the solid | [−10¹⁰, 10¹⁰] |
+| `fx`, `fy`, `fz` (force) | N | [−10⁹, 10⁹] |
+
+A unit change scales `dx`, `dy` and `dz` and nothing else of this page. A negative Poisson ratio, which
+galerkin accepts, is left out: no registered material needs it, and it hides input errors.
+
+## 4. Materials
+
+`materials` entries take `young_modulus`, `poisson_ratio` and `thermal_expansion` after the version 10
+properties, optional and in this order. A structural solve needs `young_modulus` and `poisson_ratio` on
+the material of every body; a `thermo_structural` solve also needs `thermal_expansion`, and its heat
+solve needs what version 10 says that kind of heat solve needs.
+
+## 5. Studies
+
+Version 11 adds two kinds:
+
+| Kind | Fields after `id`, `name`, `kind` | Solves |
+|---|---|---|
+| `structural` | — | static linear elasticity under the structural conditions |
+| `thermo_structural` | `reference_kelvin`, and optionally `heat` | a heat solve, then static linear elasticity under the structural conditions and the thermal strain `thermal_expansion × (T − reference_kelvin)` |
+
+- `reference_kelvin` is the stress-free temperature of the whole model.
+- Without `heat`, the temperature is the steady heat of the thermal conditions (the version 6 solve).
+  With `heat`, it names a `transient_heat` or `joule` study of the document, which the run solves first;
+  the load is its temperature at `t_end` (transient) or its steady temperature (steady Joule). A `heat`
+  that names no such study is `CAD_ID_UNKNOWN` at the field, or `CAD_SCHEMA` when it names a study of
+  another kind. A study named by `heat` cannot be deleted (`CAD_FEATURE_IN_USE` at `/studies/<i>`,
+  `params` `{study, dependents}`).
+- A `structural` study reads only the structural conditions; a `thermo_structural` study reads them and
+  the conditions its heat solve reads.
+
+## 6. Conditions
+
+Version 11 adds the **structural** category:
+
+| Kind | Value fields | Meaning |
+|---|---|---|
+| `fixed` | — | every displacement component 0 on the exposed part of the faces |
+| `displacement` | one to three of `dx`, `dy`, `dz` | those components prescribed (global axes); the others free |
+| `symmetry` | — | the displacement normal to the faces 0; the faces must be planar and normal to x, y or z |
+| `pressure` | `pa` | a uniform pressure on the exposed part, positive into the solid |
+| `force` | `fx`, `fy`, `fz` | a total force spread uniformly over the exposed area of the faces |
+
+A face without a structural condition is free (traction-free). Each face may carry one structural
+condition besides its thermal, electric and mesh size conditions.
+
+- **Supports and loads.** `fixed`, `displacement` and `symmetry` are **supports**; `pressure` and
+  `force` are **loads**.
+- **Meeting supports.** Two supports whose exposed parts meet (after the node split of version 6
+  section 8) and prescribe different values for one displacement component at a shared node are
+  refused for a structural solve with `CAD_CONDITION_CONFLICT` and `params.faces`. Meeting supports
+  that agree (two `fixed`, or `fixed` and `symmetry`) are allowed.
+- **Symmetry faces.** A `symmetry` face that is not planar, or whose normal is not along x, y or z
+  within 10⁻⁹, is refused for a structural solve with `CAD_CONDITION_SYMMETRY` and `params.face`.
+- **Following faces** and **blocking** are those of version 6 section 6; a structural condition on a
+  face with no exposed part is `CAD_CONDITION_INTERFACE`.
+
+## 7. Editing operations and undo
+
+Version 10 section 7 applies to the new keys alike: `setMaterialProperty` takes the three elastic
+properties; `applyCondition`, `replaceCondition` and `removeConditionFaces` take the structural
+category (a `displacement` condition writes only the components given); `addStudy` and `editStudy`
+take the new kinds and `reference_kelvin` and `heat`. A unit change scales `dx`, `dy` and `dz`.
+
+## 8. Meshing
+
+Version 10 section 8 applies: one kept mesh serves every study. Tetrahedra are linear (P1); stress is
+constant in each tetrahedron.
+
+## 9. The solves
+
+**Order of refusals.** After the document checks, a structural run checks, each naming the first
+offending item in document order:
+
+1. for `thermo_structural`, the heat solve's own checks of version 10 section 9, steps 1–6;
+2. `CAD_UNRESOLVED`, `CAD_MESH_UNSUPPORTED` and `CAD_CONDITION_INTERFACE` for the structural conditions;
+3. `CAD_CONDITION_CONFLICT` for meeting supports;
+4. `CAD_MATERIAL_MISSING`, then `CAD_MATERIAL_PROPERTY` for `young_modulus`, `poisson_ratio` and,
+   for `thermo_structural`, `thermal_expansion`;
+5. `CAD_STRUCTURE_ANCHOR` with `reason` `none` and `params.bodies` for a **structural group** (bodies
+   joined by bonded contact areas) without an exposed face of a support;
+6. `CAD_MESH_LIMIT`, meshing and `CAD_MESH_QUALITY`; then `CAD_CONDITION_SYMMETRY` (it needs the mesh's
+   triangles);
+7. the heat solve (for `thermo_structural`), then the elastic solve: `CAD_STRUCTURE_ANCHOR` with
+   `reason` `rigid` when galerkin finds a group whose supports leave a rigid motion free (one symmetry
+   plane alone, a support on one line), and `CAD_STRUCTURE` with `reason` `balance` when the checks of
+   section 10 fail.
+
+**Equation.** On every body, `div σ = 0` with `σ = C(ε(u) − α (T − T_ref) I)`, C isotropic from the
+body's `young_modulus` and `poisson_ratio`, α its `thermal_expansion` (0 in a `structural` study), T
+the heat solve's temperature and `T_ref` the study's `reference_kelvin`. Supports prescribe their
+components at the nodes of their exposed faces; loads apply their traction to the exposed faces; every
+other face, and the covered parts of separated pairs, is traction-free. Bonded contacts share
+displacement (one node); separated pairs transfer nothing, so touching separated bodies may overlap
+under load (no contact in this version).
+
+**Loads.** A `pressure` is the traction `−pa · n` (n the outward normal), exact on P1 faces. A `force`
+is the traction `F / A`, A the exposed area of the condition's faces on the mesh, so that the applied
+force sums to F exactly.
+
+**Engine connection.** As in version 10, Studio reaches the engines only through simcase's public API,
+and the document-level `solve_elasticity3d` and `solve_thermoelastic3d` (format 0.3 documents) are not
+used. Track C adds a mesh-level wrapper beside `solve_steady_heat3d`:
+
+- `solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
+  temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`: galerkin's
+  `elasticity3d.solve_elasticity_3d`, or `thermoelasticity3d.solve_thermoelasticity_3d` when a
+  temperature is given. Returns `(solution, solver_version)`; galerkin's refusal of a free rigid motion
+  becomes `CAD_STRUCTURE_ANCHOR` `rigid`.
+
+The name and signature are this draft's; track C confirms or changes them before landing and records
+them in section 15.
+
+## 10. Results
+
+**Record.** A structural run saves `{"result": "cad-structural-v1", "run", "document", "study",
+"settings", "mesh_key", "mesh", "versions", "values", "maps", "field", "surface"}`, as version 10's
+records do, `versions` with `analysis_adapter` (2 from this version).
+
+**Values.** For a `structural` study, `values` holds the structure part below; for `thermo_structural`,
+`{"heat", "structure"}` with the heat part of the heat solve exactly as version 10 records it (steady:
+the `-v3` values; transient: the transient values).
+
+- `reactions_n`: per support condition ID, the total reaction force `[x, y, z]` in N on its exposed
+  faces (the force the support exerts on the solid);
+- `loads_n`: per load condition ID, the total applied force `[x, y, z]` in N;
+- `force_balance_n`: the sum of all reactions and loads, `[x, y, z]`, zero up to the solver's precision
+  (no body forces in this version);
+- `bodies`: per body, `volume_mm3`, `max_displacement_mm` (the largest nodal displacement magnitude),
+  `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` (over its tetrahedra), and
+  `strain_energy_j` (`½ ∫ (ε − ε_th) : C : (ε − ε_th) dV`);
+- `load_work_j`: `Σ (f_applied + f_reaction) · u` over the nodes, without a factor ½;
+- `stress_work_j`: `∫ σ : ε(u) dV`; it equals `load_work_j` (the discrete equilibrium tested with the
+  solution itself), and in a `structural` study it also equals twice the sum of `strain_energy_j`
+  (Clapeyron).
+
+**Fields.** `field` keeps the mesh as version 10 does and adds `displacement_m` (three numbers per
+node), `von_mises_pa` and `principal_stress_pa` (one and three numbers per tetrahedron, the principal
+stresses in decreasing order), and for `thermo_structural` `temperature_k` (the load, one nodal array).
+`surface` adds `displacement` (three numbers per vertex, for a deformed view) and `von_mises` (per
+vertex, the volume-weighted mean of the tetrahedra around the node); for `thermo_structural` also
+`temperature` and its `temperature_min` and `temperature_max`.
+
+**Checks.** The record is refused at the solve with `CAD_STRUCTURE` `reason` `balance` and the ratio in
+`params.error_rel` when `force_balance_n` exceeds 10⁻⁹ of the sum of the magnitudes of the reactions
+and loads in any component, or when `stress_work_j` and `load_work_j` differ by more than 10⁻⁹ of their
+magnitudes. Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
+`structural`), the record's fields, and that `reactions_n` and `loads_n` name exactly the document's
+supports and loads.
+
+**Runs and history.** Runs are jobs as in version 10 section 10, with the phases `mesh`, `heat` (for
+`thermo_structural`) and `structure`; the size limits of version 10 apply to a transient heat solve
+named by `heat`. A record is current under the version 10 rule, a structural study reading the
+structural conditions, the elastic properties and, for `thermo_structural`, everything its heat solve
+reads; `cadRecordView` follows.
+
+## 11. Refusal codes
+
+The version 10 codes apply. New and changed codes:
+
+| Code | Meaning |
+|---|---|
+| `CAD_STRUCTURE_ANCHOR` | a structural group free to move or turn; `params` `{reason, bodies}`, `reason` `none` (no support) or `rigid` (supports that leave a rigid motion free) |
+| `CAD_STRUCTURE` | the elastic solve failed; with `params.reason` `balance`, `params.error_rel` the force or work ratio that failed (refused above 10⁻⁹) |
+| `CAD_CONDITION_SYMMETRY` | a symmetry face that is not planar or not normal to x, y or z; `params.face` |
+| `CAD_MATERIAL_PROPERTY` | also for `young_modulus`, `poisson_ratio` and `thermal_expansion` |
+| `CAD_CONDITION_CONFLICT` | also for meeting supports that prescribe different values for one component |
+| `CAD_FEATURE_IN_USE` | also for deleting a study that a `thermo_structural` study's `heat` names; `params` `{study, dependents}` |
+
+## 12. Compatibility
+
+- **Reading.** Readers accept versions 1–11. A version 10 file is checked against the version 10
+  grammar first, then only its version becomes 11.
+- **Saving** writes version 11. Version 10 records (`cad-steady-heat-v3` and the three study records)
+  keep their meaning; their readers accept an embedded document of version 10 or 11.
+- **Older Studio builds** read at most version 10 and refuse version 11 with `CAD_VERSION_NEWER`.
+- **Worker.** Protocol 8 and the PLC are unchanged (the face table's `surface` already tells planar
+  faces; the symmetry normal comes from the mesh's triangles).
+
+## 13. Who changes what
+
+| Track | Owns | Delivers |
+|---|---|---|
+| A — schema and editing | as in version 10 | Version 11 read, validate and save in Studio and the worker; the upgrade; sections 3–7; the record reader of section 10 and `cadRecordView` for the new kinds |
+| B — worker | `tools/studio_cad/` outside `document.rs` | No change expected; B reviews that supports and loads reach the worker's faces as thermal conditions do |
+| C — solve | `cad_study.py`, the new wrapper | The refusal order; supports, loads and symmetry on the mesh; the elastic and thermo-elastic solves; reactions, loads, energies, stress fields; the record and its checks; the jobs' new phases |
+| D — Studio | as in version 10 | Elastic properties; structural conditions on faces (with the component choice of `displacement` and the force vector); the new study kinds and `heat`; results: deformed view with a scale, von Mises and principal stress maps, reactions per support, the balance and work check shown; the new refusals in English and Korean |
+| E — acceptance | the stage 6b corpus | Cases with independent values: a bar in tension (δ = FL/(EA)), a cantilever tip deflection (Euler–Bernoulli with a shear correction, converged), a plate with a hole (Kirsch, stress concentration 3), a thick cylinder under pressure (Lamé), a free bar heated uniformly (no stress, δ = αLΔT), a clamped bar heated uniformly (σ = −EαΔT), a bimaterial strip (Timoshenko), symmetry halves equal to the whole, the refusals of section 11, and mesh convergence |
+
+## 14. Questions for review
+
+- **Q1 (E) Benchmarks and tolerances.** Are the cases of section 13 the right set, and which need a
+  quadratic-element comparison (P1 is stiff in bending)? Section 8 keeps P1; galerkin offers P2 on
+  straight-sided meshes.
+- **Q2 (C) Wrapper.** The name, the signature and the return value of `solve_linear_elastic3d`, and
+  whether galerkin's rigid-motion refusal tells which group.
+- **Q3 (C, E) Work check.** `stress_work_j = load_work_j` to 10⁻⁹, and `= 2 Σ strain_energy_j` for
+  purely mechanical studies: exact in the discrete solve?
+- **Q4 (D) Displacement components.** One condition with one to three components, or one condition
+  per component? Studio shows "free" for an omitted component.
+- **Q5 (D) Results.** A deformation scale chosen by Studio (not stored), von Mises as the default map,
+  reactions per support in N.
+- **Q6 (B) Symmetry normal.** Taking the normal from the mesh's triangles is enough, or should the
+  worker report a planar face's normal in the face table?
+- **Q7 (all) `heat` at `t_end` only.** A transient heat solve loads the structure with its final
+  temperature; a chosen time, or the worst time, is left for later.
+- **Q8 (all) Separated bodies.** Without contact, touching separated bodies may overlap under load.
+  Refuse a structural run with a separated pair, or allow it and say so in the results?
+- **Q9 (E) Poisson ratio range.** [0, 0.5) leaves out auxetic materials; 0.5 itself (incompressible) is
+  refused as galerkin refuses it.
+
+## 15. Implementation notes
+
+Added by the tracks as they land, in the order A, B, C, D.
