@@ -8,10 +8,16 @@
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes} from './workspace-cad-schema.mjs';
 
-export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열']});
+export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열'],
+ // version 11 (cad_document_v11.md section 5)
+ structural:['Structural','구조'],thermo_structural:['Thermo-structural','열-구조']});
+/** The study kinds a document of `version` takes: the last two from version 11. */
+export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>version>=11||!['structural','thermo_structural'].includes(k));
+/** The kinds a thermo-structural study's heat may name (version 11 section 5). */
+export const HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 // the reader's limits (track A): studies per document, steps of a grid, saved times
 export const STUDY_LIMIT=CAD_STUDY_LIMIT;
-export const TIME_LIMITS=Object.freeze({end_s:[1e-6,1e9],steps:[1,CAD_STEP_LIMIT],initial_kelvin:[1,2000]});
+export const TIME_LIMITS=Object.freeze({end_s:[1e-6,1e9],steps:[1,CAD_STEP_LIMIT],initial_kelvin:[1,2000],reference_kelvin:[1,2000]});
 // section 10: the temperature history the solver holds, and the record's saved temperature fields
 export const RESULT_LIMITS=Object.freeze({solve:2e7,record:5e6});
 
@@ -20,6 +26,10 @@ export const ordinal=n=>{const t=n%100,u=n%10;return n+(t>=11&&t<=13?'th':u===1?
 
 // the fields a new transient heat study starts with
 export const NEW_TRANSIENT=Object.freeze({initial_kelvin:293.15,time:Object.freeze({end_s:60,steps:60})});
+// the field a new thermo-structural study starts with: stress-free at 293.15 K, loaded by the steady heat
+export const NEW_THERMO=Object.freeze({reference_kelvin:293.15});
+/** The fields a new study of `kind` starts with. */
+export const newStudyFields=kind=>kind==='transient_heat'?NEW_TRANSIENT:kind==='thermo_structural'?NEW_THERMO:{};
 
 /** Whether a study is transient: a transient heat study, or a Joule study with a time grid. */
 export const isTransientStudy=s=>s?.kind==='transient_heat'||(s?.kind==='joule'&&!!s.time);
@@ -48,8 +58,14 @@ export function timeText(t){
 }
 
 /** A study's one line, {en, ko}: "Warm-up · Joule heating · 293.15 K → 600 s in 120 steps, saving every 10th". */
-export function studyText(s){
+export function studyText(s,studies=[]){
  const [en,ko]=STUDY_KINDS[s.kind]??[s.kind,s.kind];
+ // version 11: a thermo-structural study's stress-free temperature and the heat that loads it
+ if(s.kind==='thermo_structural'){
+  const h=s.heat?studies.find(x=>x.id===s.heat):null,hn=s.heat?(h?.name??s.heat):null;
+  return {en:`${s.name} · ${en} · stress-free at ${s.reference_kelvin} K, loaded by ${hn?`${hn} at its end`:'the steady heat'}`,
+   ko:`${s.name} · ${ko} · 무응력 ${s.reference_kelvin} K, 하중: ${hn?`${hn}의 끝 시각 온도`:'정상 열'}`};
+ }
  if(!isTransientStudy(s))return {en:`${s.name} · ${en}${s.kind==='joule'?' · steady':''}`,ko:`${s.name} · ${ko}${s.kind==='joule'?' · 정상':''}`};
  const t=s.time,every=t.save_every??1,saved=savedIndices(t).length;
  return {en:`${s.name} · ${en} · from ${s.initial_kelvin} K for ${timeText(t.end_s)} in ${t.steps} ${t.steps===1?'step':'steps'}, ${saved} saved ${saved===1?'time':'times'}${every>1?` (every ${ordinal(every)} step)`:''}`,
@@ -78,7 +94,9 @@ export function runSizeText(size,doc=null){
 }
 
 /** The fields a study of `kind` takes after id, name and kind (section 5). */
-export const kindFields=(kind,transient=true)=>kind==='transient_heat'||(kind==='joule'&&transient)?['initial_kelvin','time']:[];
+export const kindFields=(kind,transient=true)=>kind==='transient_heat'||(kind==='joule'&&transient)?['initial_kelvin','time']
+ :kind==='thermo_structural'?['reference_kelvin','heat']:[];
+const DEFAULTS={initial_kelvin:293.15,time:{end_s:60,steps:60},reference_kelvin:293.15};
 
 /**
  * The edit of a study's kind (section 7): {set, kept}. `set` changes `kind` and gives the new kind's
@@ -88,9 +106,11 @@ export const kindFields=(kind,transient=true)=>kind==='transient_heat'||(kind===
  */
 export function changeKind(study,kind,kept={},{transient=true}={}){
  const want=kindFields(kind,transient),next={...kept},set={kind};
- for(const key of ['initial_kelvin','time']){
-  if(want.includes(key))set[key]=study[key]??kept[key]??(key==='initial_kelvin'?293.15:{end_s:60,steps:60});
-  else{if(study[key]!==undefined)next[key]=study[key];set[key]=undefined;}
+ for(const key of ['initial_kelvin','time','reference_kelvin','heat']){
+  // heat is optional: without a kept one the study is loaded by the steady heat
+  if(want.includes(key)){const v=study[key]??kept[key]??DEFAULTS[key];if(v!==undefined)set[key]=v;}
+  // the version 10 fields are always cleared; the version 11 ones only when the study holds them
+  else{if(study[key]!==undefined)next[key]=study[key];if(study[key]!==undefined||key==='initial_kelvin'||key==='time')set[key]=undefined;}
  }
  for(const key of want)delete next[key];
  return {set,kept:next};
@@ -103,6 +123,7 @@ export function changeKind(study,kind,kept={},{transient=true}={}){
 export function studyProblem(study,index){
  const at=key=>`/studies/${index}/${key}`,range=(v,[lo,hi])=>Number.isFinite(v)&&v>=lo&&v<=hi;
  if(typeof study.name!=='string'||!study.name.trim()||[...study.name].length>80)return {code:'CAD_SCHEMA',path:at('name'),params:{}};
+ if(study.kind==='thermo_structural'&&!range(study.reference_kelvin,TIME_LIMITS.reference_kelvin))return {code:'CAD_RANGE',path:at('reference_kelvin'),params:{}};
  if(!isTransientStudy(study))return null;
  if(!range(study.initial_kelvin,TIME_LIMITS.initial_kelvin))return {code:'CAD_RANGE',path:at('initial_kelvin'),params:{}};
  const t=study.time;
@@ -124,7 +145,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
  * editStudy(doc, id, set), deleteStudy(doc, id); null: read-only), apply(next, label), nodes (the
  * node count of the model's mesh when one is shown, for the size preview), onSelect(id).
  */
-export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSelect=()=>{}}){
+export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],onSelect=()=>{}}){
  state.kept??={};
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const studies=doc.studies??[];
@@ -138,19 +159,19 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSe
  const list=el('ul',{id:'cad-study-list'});
  for(const [i,s] of studies.entries()){
   const pick=el('button',{type:'button','aria-pressed':String(s.id===state.selected)});
-  cadText(pick,studyText(s));pick.dataset.study=s.id;pick.translate=false;
+  cadText(pick,studyText(s,studies));pick.dataset.study=s.id;pick.translate=false;
   pick.onclick=()=>{state.selected=s.id;onSelect(s.id);host.dispatchEvent(new CustomEvent('cad-study-select',{bubbles:true,detail:s.id}));};
   list.append(el('li',{dataset:{study:s.id,index:String(i)}},pick));
  }
  if(!studies.length)list.append(el('li',{},word('No study yet. Steady heat runs without one.','스터디가 아직 없습니다. 정상 열해석은 스터디 없이 실행합니다.')));
  // add a study
  const kind=el('select',{id:'cad-study-new-kind','aria-label':word('Kind','종류')});
- for(const [k,[en,ko]] of Object.entries(STUDY_KINDS))kind.add(new Option(word(en,ko),k));
+ for(const [k,[en,ko]] of studyKinds(doc.version))kind.add(new Option(word(en,ko),k));
  const add=el('button',{type:'button',id:'cad-study-add'},word('Add study','스터디 추가'));
  add.disabled=studies.length>=STUDY_LIMIT;
  // addStudy answers {doc, id}; a transient heat study is made with the panel's default grid (60 s in 60 steps from 293.15 K)
  add.onclick=()=>{const [en,ko]=STUDY_KINDS[kind.value],k=kind.value;
-  run(()=>ops.addStudy(doc,{name:word(en,ko),kind:k,...(k==='transient_heat'?NEW_TRANSIENT:{})}).doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
+  run(()=>ops.addStudy(doc,{name:word(en,ko),kind:k,...newStudyFields(k)}).doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
  box.append(list,el('p',{},kind,' ',add));
  // the selected study's editor
  const index=studies.findIndex(s=>s.id===state.selected),s=studies[index];
@@ -158,7 +179,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSe
   const form=el('form',{id:'cad-study-form',dataset:{study:s.id}});
   const name=el('input',{type:'text',id:'cad-study-name',value:s.name});
   const kindSel=el('select',{id:'cad-study-kind'});
-  for(const [k,[en,ko]] of Object.entries(STUDY_KINDS))kindSel.add(new Option(word(en,ko),k));kindSel.value=s.kind;
+  for(const [k,[en,ko]] of studyKinds(doc.version))kindSel.add(new Option(word(en,ko),k));kindSel.value=s.kind;
   const timed=el('input',{type:'checkbox',id:'cad-study-transient'});timed.checked=isTransientStudy(s);
   const kept=state.kept[s.id]??{},t=s.time??kept.time??{end_s:60,steps:60};
   const initial=el('input',{type:'number',step:'any',id:'cad-study-initial',value:String(s.initial_kelvin??kept.initial_kelvin??293.15)});
@@ -169,22 +190,39 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSe
   const timeBox=el('div',{className:'cad-study-time'},L(word('Initial temperature (K)','초기 온도 (K)'),initial),' ',L(word('End time (s)','끝 시각 (s)'),end),' ',
    L(word('Time steps','시간 단계'),steps),' ',L(word('Save every (steps)','저장 간격(단계)'),every));
   const timedLabel=L(word('Time dependent','시간에 따라'),timed);
+  // version 11: a thermo-structural study's stress-free temperature and its heat solve
+  const reference=el('input',{type:'number',step:'any',id:'cad-study-reference',value:String(s.reference_kelvin??kept.reference_kelvin??293.15)});
+  const heat=el('select',{id:'cad-study-heat'});
+  heat.add(new Option(word('Steady heat of the thermal conditions','열 조건의 정상 열'),''));
+  for(const h of studies)if(HEAT_SOURCES.includes(h.kind)&&h.id!==s.id){const o=new Option(`${h.name} (${h.id})`,h.id);o.translate=false;heat.add(o);}
+  heat.value=s.heat??kept.heat??'';if(heat.value!==(s.heat??kept.heat??''))heat.value='';
+  const heatBox=el('div',{className:'cad-study-heat'},L(word('Stress-free temperature (K)','무응력 온도 (K)'),reference),' ',
+   L(word('Temperature from','온도 출처'),heat),' ',el('span',{},word('(a transient study at its end time)','(과도 스터디는 끝 시각의 온도)')));
+  // version 11 section 9: separated bodies that touch may overlap under load (no contact in this version)
+  const overlap=el('p',{id:'cad-study-overlap',hidden:true});
+  if(separated.length){
+   const pairs=separated.map(p=>p.join(' · ')).join(', ');
+   cadText(overlap,{en:`Touching bodies set as separated (${pairs}) pass no force: under load they may move into each other, and the result reports how far.`,
+    ko:`분리로 둔 맞닿은 바디(${pairs})는 힘을 전하지 않습니다. 하중을 받으면 서로 파고들 수 있고, 결과가 그 깊이를 알려 줍니다.`});
+  }
   const size=el('p',{id:'cad-study-size'});
   const draft=()=>{
    const k=kindSel.value,transient=k==='transient_heat'||(k==='joule'&&timed.checked);
    const d={id:s.id,name:name.value,kind:k};
    if(transient)Object.assign(d,{initial_kelvin:initial.valueAsNumber,time:{end_s:end.valueAsNumber,steps:steps.valueAsNumber,save_every:every.valueAsNumber}});
+   if(k==='thermo_structural'){d.reference_kelvin=reference.valueAsNumber;if(heat.value)d.heat=heat.value;}
    return d;
   };
   const sync=()=>{
    const k=kindSel.value;timedLabel.hidden=k!=='joule';
-   const d=draft();timeBox.hidden=!isTransientStudy(d);
+   const d=draft();timeBox.hidden=!isTransientStudy(d);heatBox.hidden=k!=='thermo_structural';
+   overlap.hidden=!separated.length||!['structural','thermo_structural'].includes(k);
    const sz=runSize(d,nodes),words=runSizeText(sz,doc);
    if(words)cadText(size,words);
    else if(sz)cadText(size,{en:`About ${sz.record.toLocaleString('en-US')} saved values on the current mesh.`,ko:`지금 메시에서 저장할 값은 약 ${sz.record.toLocaleString('ko-KR')}개입니다.`});
    else size.textContent='';
   };
-  for(const input of [name,kindSel,timed,initial,end,steps,every])input.addEventListener('input',sync);
+  for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat])input.addEventListener('input',sync);
   kindSel.addEventListener('change',sync);timed.addEventListener('change',sync);
   const go=el('button',{type:'submit'},word('Apply','적용'));
   form.onsubmit=e=>{e.preventDefault();
@@ -202,12 +240,17 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,onSe
     const time=writtenTime(d.time);
     if(JSON.stringify(time)!==JSON.stringify(s.time)){set.time=time;keys.push('time');}
    }
+   if(d.kind==='thermo_structural'){
+    if(d.reference_kelvin!==(set.reference_kelvin??s.reference_kelvin)){set.reference_kelvin=d.reference_kelvin;keys.push('stress-free temperature');}
+    // null clears heat: the steady heat then loads the study
+    if((d.heat??null)!==((Object.hasOwn(set,'heat')?set.heat:s.heat)??null)){set.heat=d.heat??null;keys.push('heat');}
+   }
    if(!keys.length)return;
    run(()=>ops.editStudy(doc,s.id,set),label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,overlap,size,el('p',{},go,' ',del));
   box.append(form);sync();
  }
  box.append(note);
