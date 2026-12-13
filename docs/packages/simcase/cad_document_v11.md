@@ -442,3 +442,18 @@ Added by the tracks as they land, in the order A, B, C, D.
   them against closed forms: the work of a bar in tension, a freely heated plate (no stress, a corner
   displacement of `α ΔT` times its distance, the thermal work scale), a plate heated between two
   clamps (`σ = −E α ΔT`) and two separated plates heating into each other (`2 α ΔT` times their width).
+- **Track C (solve, `claude/cad6b-solve`).**
+  `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None, temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`
+  returns `(solution, solver_version)` as section 9 states; it is in
+  `simcase.__all__`. Its support check builds, for each connected part of the mesh (tetrahedra joined
+  through shared nodes), the rows `[e_j, r × e_j]` of the prescribed components (r from the part's
+  centroid, scaled by its largest extent) and takes the null space by SVD at 10⁻⁹ of the largest
+  singular value; `free` is that null space in row echelon form (pivots in the order tx, ty, tz, rx, ry,
+  rz, tolerance 10⁻¹²). A pressure is the traction `−pa · n` given to galerkin as a field of the face
+  normals; a force is `F / A` with A the summed triangle area of the condition's exposed faces, and
+  `loads_n` is computed from the same tractions. A symmetry face takes its axis from the Newell normal
+  of its PLC facets. The heat part of a `thermo_structural` run uses the version 10 solve unchanged, and
+  its temperature at the last time loads the structure. Measured on a plate of 20 × 10 × 5 mm at h 2 mm,
+  the following match their closed forms to 10⁻⁹: a bar in tension, a pressure on symmetry planes, free
+  and held heated bars, and two separated blocks heated into each other (overlap `2 α ΔT · 5 mm`). A
+  block moved rigidly by its supports is refused (the open item of section 14).

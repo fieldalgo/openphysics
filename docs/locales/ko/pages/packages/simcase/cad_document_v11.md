@@ -392,3 +392,14 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
   (`tests/simcase/cad_structure_records.json`), 이를 닫힌 식과 비교합니다. 인장 막대의 일, 자유롭게 가열한
   판(응력 없음, 모서리 변위는 `α ΔT` 곱하기 그 거리, 열 일 척도), 두 고정 사이에서 가열한 판(`σ = −E α ΔT`),
   서로를 향해 팽창하는 떨어진 두 판(`2 α ΔT` 곱하기 폭).
+- **C 갈래(풀이, `claude/cad6b-solve`).**
+  `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None, temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`는 9절대로 `(solution, solver_version)`을 돌려주며
+  `simcase.__all__`에 있습니다. 지지 검사는 메시의 연결 부분(공유 절점으로 이어진 사면체)마다 지정 성분의 행
+  `[e_j, r × e_j]`를 만듭니다. r은 부분 중심에서 잰 위치를 가장 큰 크기로 나눈 값입니다. 이 행들의 영공간을
+  SVD로 구하며, 가장 큰 특이값의 10⁻⁹을 기준으로 씁니다. `free`는 그 영공간의 행 사다리꼴(피벗 순서 tx, ty,
+  tz, rx, ry, rz, 허용차 10⁻¹²)입니다. 압력은 면 법선의 함수인 표면력 `−pa · n`으로, 힘은 조건의 노출 면
+  삼각형 넓이 합 A에 대한 `F / A`로 galerkin에 넘깁니다. `loads_n`은 같은 표면력에서 계산합니다. 대칭면의
+  축은 PLC 면 조각의 Newell 법선에서 정합니다. `thermo_structural`의 열 부분은 버전 10 풀이를 그대로 쓰고,
+  마지막 시각의 온도로 구조에 하중을 겁니다. 20 × 10 × 5 mm 판, h 2 mm에서 다음 경우가 닫힌 해와 10⁻⁹ 안에서
+  맞습니다: 인장 막대, 대칭면 위 압력, 자유·구속 가열 막대, 서로 가열되어 겹치는 떨어진 두
+  블록(겹침 `2 α ΔT · 5 mm`). 지지가 강체로 옮기는 블록은 거부됩니다(14절 열린 항목).
