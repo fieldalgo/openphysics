@@ -1,0 +1,220 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""CAD study runs as jobs (cad_document_v10.md section 10, draft): ``POST /api/model3d/cad/runs``,
+``GET /api/model3d/cad/runs/<run>`` and ``POST /api/model3d/cad/runs/<run>/cancel``.
+
+Starting a run answers the refusals of section 9 up to step 6 at once (no mesh is built for a run
+that would be refused), then returns ``{run}``. A server thread meshes the model (``cad_mesh.mesh``,
+the steady route's mesh and cache), checks ``CAD_RESULT_LIMIT``, takes the one compute slot and solves
+in a child process (``python -m simcase.studio.cad_runs``), which writes one JSON line per phase and
+per part of a transient grid and its answer last. Cancel ends the child at once, releases the slot,
+saves no record and answers ``CAD_RUN_CANCELLED``; a run over ``TIME_LIMIT_S`` ends the same way with
+``CAD_RUN_TIMEOUT``. A request without ``study`` is the version 6 steady heat run (``cad_heat.run``),
+whose record is ``cad-steady-heat-v3`` as before; its solve child is cad_heat's own, so cancelling it
+discards its answer when it returns.
+"""
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+from . import cad_heat, cad_mesh, cad_study
+
+#: the server's time limit for a study run (section 10; the synchronous steady route keeps 180 s)
+TIME_LIMIT_S = 900
+#: finished runs kept for their answers
+MAX_FINISHED = 10
+RUN_ID = "cad-"
+
+
+def _refused(code, message, **params):
+    return dict(ok=False, code=code, refused=message, **({"params": params} if params else {}))
+
+
+class Run:
+    def __init__(self, run_id, study):
+        self.id = run_id
+        self.study = study
+        self.status = "running"
+        self.phase = "mesh"
+        self.interval = 0
+        self.intervals = int(study["time"]["steps"]) if study is not None and cad_study.transient(study) else 0
+        self.started = time.monotonic()
+        self.phase_started = self.started
+        self.answer = None
+        self.process = None
+        self.cancelled = False
+        self.lock = threading.Lock()
+
+    def view(self):
+        with self.lock:
+            if self.status == "running":
+                elapsed = time.monotonic() - self.started
+                estimate = None
+                if self.phase == "heat" and self.intervals and self.interval:
+                    spent = time.monotonic() - self.phase_started
+                    estimate = spent * (self.intervals - self.interval) / self.interval
+                return dict(ok=True, status="running", phase=self.phase, interval=self.interval, intervals=self.intervals,
+                            elapsed_s=elapsed, estimate_s=estimate)
+            if self.status == "done":
+                return dict(ok=True, status="done", record=self.answer["record"])
+            if self.status == "cancelled":
+                return dict(status="cancelled", **_refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept."))
+            return dict(status="refused", **{k: v for k, v in self.answer.items() if k != "status"})
+
+
+class CadRuns:
+    def __init__(self, jobs):
+        self.jobs = jobs
+        self.runs = {}
+        self.lock = threading.Lock()
+
+    def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None):
+        """Section 10: the refusals up to step 6, or ``{ok, run}`` with the run going on a thread."""
+        if not isinstance(doc, dict):
+            from . import cad_replay
+            return cad_replay.replay(doc)
+        with self.lock:
+            if any(r.status == "running" for r in self.runs.values()) or self.jobs.child_running():
+                return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
+        if study is None:
+            run = Run(RUN_ID + uuid.uuid4().hex[:12], None)
+            target = lambda: self._steady(run, doc, h_mm, curve_tolerance_mm)
+        else:
+            checked = cad_study.check(doc, study, h_mm, curve_tolerance_mm)
+            if "refusal" in checked:
+                return checked["refusal"]
+            run = Run(RUN_ID + uuid.uuid4().hex[:12], checked["study"])
+            target = lambda: self._study(run, doc, checked)
+        with self.lock:
+            self.runs[run.id] = run
+            self._trim()
+        threading.Thread(target=target, name=f"cad-run-{run.id}", daemon=True).start()
+        return dict(ok=True, run=run.id)
+
+    def _trim(self):
+        finished = [r for r in self.runs.values() if r.status != "running"]
+        for r in finished[:max(0, len(finished) - MAX_FINISHED)]:
+            del self.runs[r.id]
+
+    def status(self, run_id):
+        run = self.runs.get(run_id)
+        if run is None:
+            return _refused("CAD_ID_UNKNOWN", f"No run {run_id} is kept on the server.")
+        return run.view()
+
+    def cancel(self, run_id):
+        run = self.runs.get(run_id)
+        if run is None:
+            return _refused("CAD_ID_UNKNOWN", f"No run {run_id} is kept on the server.")
+        with run.lock:
+            if run.status == "running":
+                run.cancelled = True
+                run.status = "cancelled"
+                if run.process is not None and run.process.poll() is None:
+                    run.process.kill()
+        return run.view()
+
+    def _finish(self, run, answer):
+        with run.lock:
+            if run.status != "running":
+                return
+            run.answer = answer
+            run.status = "done" if answer.get("ok") else "refused"
+
+    def _steady(self, run, doc, h_mm, curve_tolerance_mm):
+        try:
+            answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs)
+        except Exception as exc:                          # noqa: BLE001 - the run answers, the server goes on
+            answer = _refused("CAD_HEAT", f"The steady heat run failed ({type(exc).__name__}).")
+        self._finish(run, answer)
+
+    def _study(self, run, doc, checked):
+        try:
+            self._finish(run, self._solve(run, doc, checked))
+        except Exception as exc:                          # noqa: BLE001
+            self._finish(run, _refused("CAD_HEAT", f"The study run failed ({type(exc).__name__})."))
+
+    def _solve(self, run, doc, checked):
+        prepared, study, bonded, model = checked["prepared"], checked["study"], checked["bonded"], checked["model"]
+        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=self.jobs)
+        if not built["ok"]:
+            return built
+        if run.cancelled:
+            return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
+        inputs = cad_study.solver_inputs(model, study, prepared["solid"], bonded)
+        nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
+        refusal = cad_study.limit_refusal(study, nodes)
+        if refusal:
+            return refusal
+        payload = json.dumps([built["volume_mesh"], cad_study.plain(inputs)]).encode()
+        if not self.jobs.claim_slot(run.id):
+            return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
+        try:
+            with run.lock:
+                if run.cancelled:
+                    return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
+                run.process = subprocess.Popen([sys.executable, "-m", __spec__.name], stdin=subprocess.PIPE,
+                                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                               env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+            proc = run.process
+            feeder = threading.Thread(target=self._feed, args=(proc, payload), daemon=True)
+            feeder.start()
+            timer = threading.Timer(max(0.0, TIME_LIMIT_S - (time.monotonic() - run.started)), proc.kill)
+            timer.start()
+            answer = None
+            try:
+                for line in proc.stdout:
+                    message = json.loads(line)
+                    if "phase" in message:
+                        with run.lock:
+                            if message["phase"] != run.phase:
+                                run.phase, run.phase_started = message["phase"], time.monotonic()
+                            run.interval = message.get("interval", 0)
+                    else:
+                        answer = message
+            finally:
+                timer.cancel()
+                proc.wait()
+            if run.cancelled:
+                return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
+            if answer is None:
+                if time.monotonic() - run.started >= TIME_LIMIT_S:
+                    return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
+                return _refused("CAD_HEAT", "The study worker did not finish.")
+            if "refused" in answer:
+                return answer
+            return dict(ok=True, record=cad_study.record(run.id, doc, study, built, answer, prepared["solid"]))
+        finally:
+            self.jobs.release_slot(run.id)
+
+    @staticmethod
+    def _feed(proc, payload):
+        try:
+            proc.stdin.write(payload)
+            proc.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+
+
+def _child():
+    volume_mesh, inputs = json.load(sys.stdin)
+
+    def say(message):
+        sys.stdout.write(json.dumps(message, separators=(",", ":"), allow_nan=False) + "\n")
+        sys.stdout.flush()
+
+    say(dict(phase="mesh", interval=0))
+    try:
+        answer = cad_study.solve(volume_mesh, inputs, report=lambda phase, interval=0: say(dict(phase=phase,
+                                                                                               interval=interval)))
+    except (ArithmeticError, RuntimeError, ValueError) as exc:
+        answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
+    say(answer)
+
+
+if __name__ == "__main__":
+    _child()

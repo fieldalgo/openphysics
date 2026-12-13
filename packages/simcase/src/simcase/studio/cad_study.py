@@ -33,6 +33,8 @@ RECORD_VALUES = 5_000_000
 #: the synchronous run's time limit (the job route has its own, cad_runs.TIME_LIMIT_S)
 TIME_LIMIT_S = 900
 PROPERTIES = ("density", "specific_heat")
+#: a transient solve's grid is solved in at most this many parts, with progress after each
+CHUNKS = 10
 
 
 def _refused(code, message, **params):
@@ -319,9 +321,15 @@ def limit_refusal(study, nodes):
     return None
 
 
+def plain(tree):
+    """``tree`` with the request reader's ``Decimal`` numbers as floats (the child reads plain JSON)."""
+    from decimal import Decimal
+    return json.loads(json.dumps(tree, default=lambda o: float(o) if isinstance(o, Decimal) else str(o)))
+
+
 def solver_inputs(model, study, solid, bonded):
     """What the solve child takes, in SI units and PLC tags: the heat inputs of cad_heat and the study's."""
-    inputs = dict(study=dict(study), kind=study["kind"])
+    inputs = dict(study=plain(study), kind=study["kind"])
     if "thermal" in reads(study["kind"]):
         inputs["heat"] = cad_heat.solver_inputs(model, solid, bonded)
         if transient(study):
@@ -493,10 +501,26 @@ def solve_heat(mesh, inputs, joule=None, report=None):
     initial = np.full(len(mesh.nodes), float(study["initial_kelvin"]))
     for node, kelvin in prescribed.items():
         initial[node] = kelvin
-    solution, version, level = solve_transient_heat3d(mesh.galerkin, times, initial, prescribed, k, capacity,
-                                                       heat_source_density=q if q.any() else None,
-                                                       inward_heat_flux=flux, convection=convection)
-    T = np.asarray(solution.temperature)
+    # The grid in at most CHUNKS solves, each from the end of the one before: the same backward Euler
+    # steps, with progress between them (galerkin's solve has no step callback).
+    steps = len(times) - 1
+    history, levels, version = [initial], [], None
+    for part in np.array_split(np.arange(1, steps + 1), min(steps, CHUNKS)):
+        grid = times[np.concatenate([[part[0] - 1], part])]
+        try:
+            solution, version, level = solve_transient_heat3d(mesh.galerkin, grid, history[-1], prescribed, k, capacity,
+                                                               heat_source_density=q if q.any() else None,
+                                                               inward_heat_flux=flux, convection=convection)
+        except ValueError as exc:
+            if getattr(exc, "interval", None) is not None:
+                exc.interval += int(part[0]) - 1
+            raise
+        history.extend(np.asarray(solution.temperature)[1:])
+        levels.extend(level)
+        if report:
+            report(int(part[-1]))
+    T = np.array(history)
+    level = np.array(levels)
     return [T[i] for i in saved], version, _transient_values(mesh, inputs, times, T, q, capacity, level), saved
 
 
@@ -575,9 +599,9 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level):
 
 
 def solve(volume_mesh, inputs, report=None):
-    """The child's work: ``{solver_version, values, field, surface}`` or a refusal. ``report(phase)`` is
-    called as each phase starts."""
-    report = report or (lambda phase: None)
+    """The child's work: ``{solver_version, values, field, surface}`` or a refusal. ``report(phase,
+    interval)`` is called as each phase starts (interval 0) and after each part of a transient grid."""
+    report = report or (lambda phase, interval=0: None)
     mesh = Mesh(volume_mesh, inputs)
     kind = inputs["kind"]
     out_values, electric, joule, version = {}, None, None, None
@@ -593,7 +617,8 @@ def solve(volume_mesh, inputs, report=None):
     if kind != "electric":
         report("heat")
         try:
-            temperatures, version, out_values["heat"], saved = solve_heat(mesh, inputs, joule if kind == "joule" else None)
+            temperatures, version, out_values["heat"], saved = solve_heat(
+                mesh, inputs, joule if kind == "joule" else None, report=lambda k: report("heat", k))
         except ValueError as exc:
             error = getattr(exc, "balance_error", None)
             if error is None:
