@@ -8,8 +8,9 @@
 // operation that changes nothing returns its input, so it records no history entry. What an
 // operation removed or moved besides its own edit is returned with its document by
 // cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
-import {allocateIds,conditionCategory,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,CAD_CONDITION_FIELDS,cadCreatesBody,
- CAD_MATERIAL_PROPERTIES,CAD_STUDY_KEYS} from './workspace-cad-schema.mjs';
+import {allocateIds,conditionCategory,conditionValueFields,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,
+ CAD_CONDITION_FIELDS,CAD_CONDITION_OPTIONAL,cadCreatesBody,CAD_ELASTIC_PROPERTIES,CAD_MATERIAL_PROPERTIES,CAD_STUDY_KEYS,
+ CAD_STUDY_OPTIONAL} from './workspace-cad-schema.mjs';
 
 const fail=(code,path,message,params)=>{throw new CadDocumentError(code,path,message,params);};
 const unique=list=>[...new Set(list)];
@@ -100,12 +101,15 @@ export const setMaterialConductivity=(doc,id,k)=>changeMaterial(doc,id,'thermal_
  * the writers' order; the value is checked by the reader. An unknown property is CAD_SCHEMA with
  * params {key}.
  */
+/** The optional material properties in the writers' order: version 10's, then the elastic ones of
+ * version 11 section 4. */
+const PROPERTIES=Object.freeze([...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES]);
 export function setMaterialProperty(doc,id,key,value){
- if(!CAD_MATERIAL_PROPERTIES.includes(key))fail('CAD_SCHEMA','',`A material has no property ${JSON.stringify(key)}.`,{key});
+ if(!PROPERTIES.includes(key))fail('CAD_SCHEMA','',`A material has no property ${JSON.stringify(key)}.`,{key});
  const i=materialIndex(doc,id),m=doc.materials[i];
  if(value===null?!Object.hasOwn(m,key):m[key]===value)return doc;
  const out={id:m.id,name:m.name,thermal_conductivity:m.thermal_conductivity};
- for(const k of CAD_MATERIAL_PROPERTIES){
+ for(const k of PROPERTIES){
   const v=k===key?value:m[k];
   if(v!==undefined&&v!==null)out[k]=v;
  }
@@ -167,16 +171,24 @@ export function setInterfaceState(doc,a,b,state){
 }
 
 // ---- conditions ------------------------------------------------------------------------------------
+/** A condition with the kind's value fields from `values`; an optional field (the components of a
+ * version 11 displacement) is written only when given, an undefined or null one is left out. */
 function conditionOf(kind,id,values,faces){
  if(!Object.hasOwn(CAD_CONDITION_FIELDS,kind))fail('CAD_SCHEMA','',`Unknown CAD condition ${JSON.stringify(kind)}.`,{kind});
- const out={id,kind};
- for(const key of Object.keys(values??{}))if(!CAD_CONDITION_FIELDS[kind].includes(key))
+ const optional=CAD_CONDITION_OPTIONAL[kind]??[],out={id,kind};
+ for(const key of Object.keys(values??{}))if(!CAD_CONDITION_FIELDS[kind].includes(key)&&!optional.includes(key))
   fail('CAD_SCHEMA','',`A ${kind} condition has no value ${JSON.stringify(key)}.`,{key});
  for(const key of CAD_CONDITION_FIELDS[kind])out[key]=values?.[key];
+ for(const key of optional)if(values?.[key]!==undefined&&values[key]!==null)out[key]=values[key];
  return {...out,faces,unresolved:[]};
 }
-const valuesOf=c=>Object.fromEntries(CAD_CONDITION_FIELDS[c.kind].map(k=>[k,c[k]]));
-const sameValues=(c,values)=>CAD_CONDITION_FIELDS[c.kind].every(k=>c[k]===values[k]);
+const valuesOf=c=>Object.fromEntries(conditionValueFields(c).map(k=>[k,c[k]]));
+const sameValues=(c,values)=>{
+ const a=conditionValueFields(c),b=Object.keys(values);
+ return a.length===b.length&&a.every(k=>c[k]===values[k]);
+};
+/** A condition holding new values: the fields of its kind in the writers' order before `faces`. */
+const withValues=(c,values,faces)=>({id:c.id,kind:c.kind,...values,faces,unresolved:c.unresolved});
 const overlap=(face,c)=>fail('CAD_CONDITION_OVERLAP','',
  `Face ${face} belongs to ${c.kind} condition ${c.id}. Edit the whole condition, or remove the face from it first.`,
  {face,condition:c.id,kind:c.kind});
@@ -209,7 +221,7 @@ export function applyCondition(doc,selection,kind,values){
  if(!owner.faces.every(f=>faces.includes(f)))overlap(faces.find(f=>owner.faces.includes(f)),owner);
  const value=valuesOf(draft);
  if(sameValues(owner,value)&&owner.faces.length===faces.length)return doc;
- const next={...owner,...value,faces:[...owner.faces,...faces.filter(f=>!owner.faces.includes(f))]};
+ const next=withValues(owner,value,[...owner.faces,...faces.filter(f=>!owner.faces.includes(f))]);
  return validateCadDocument({...doc,conditions:doc.conditions.map(c=>c===owner?next:c)});
 }
 
@@ -239,14 +251,15 @@ export function replaceCondition(doc,selection,kind,values){
 }
 
 /**
- * Remove the selected faces from their condition of one category, 'thermal', 'electric' (version 10)
- * or 'mesh_size' (section 6); their conditions of the other categories are unchanged. A condition left
+ * Remove the selected faces from their condition of one category, 'thermal', 'electric' (version 10),
+ * 'structural' (version 11) or 'mesh_size' (section 6); their conditions of the other categories are
+ * unchanged. A condition left
  * with no faces and no unresolved item is deleted; one with unresolved items stays (it still blocks
  * meshing).
  */
 export function removeConditionFaces(doc,selection,category){
- if(!['thermal','electric','mesh_size'].includes(category))
-  fail('CAD_SCHEMA','',`A condition category is thermal, electric or mesh_size, not ${JSON.stringify(category)}.`,{category});
+ if(!['thermal','electric','structural','mesh_size'].includes(category))
+  fail('CAD_SCHEMA','',`A condition category is thermal, electric, structural or mesh_size, not ${JSON.stringify(category)}.`,{category});
  const {conditions,left}=withoutFaces(doc,unique(selection),category);
  return left.length?validateCadDocument({...doc,conditions}):doc;
 }
@@ -274,7 +287,7 @@ export function resolveConditionItem(doc,id,index,chosen){
 
 // ---- studies (version 10 section 5) -----------------------------------------------------------------
 /** The keys a study may hold, in the writers' order, and those of its time grid. */
-const STUDY_ORDER=['id','name','kind','initial_kelvin','time'],TIME_ORDER=['end_s','steps','save_every'];
+const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat'],TIME_ORDER=['end_s','steps','save_every'];
 /** A study's fields in the writers' order; a `save_every` of 1, its default, set by an operation is not
  * written (version 6 section 1). */
 function studyOf(fields,setEvery){
@@ -295,7 +308,8 @@ function studyIndex(doc,id){
  return i;
 }
 /**
- * Add a study {name, kind, initial_kelvin?, time?} (section 5). Its ID comes from next_id (prefix
+ * Add a study {name, kind, initial_kelvin?, time?, reference_kelvin?, heat?} (section 5; the last two
+ * of version 11 section 5). Its ID comes from next_id (prefix
  * study) unless `id` gives one; it goes last. The fields are checked by the reader (a field of another
  * kind, or a Joule study with one of initial_kelvin and time, is refused there). Returns {doc, id}.
  */
@@ -306,19 +320,19 @@ export function addStudy(doc,{id:given,...fields}){
  return {doc:validateCadDocument({...next,studies:[...next.studies,study]}),id};
 }
 /**
- * Edit a study (section 7): `changes` maps `name`, `kind`, `initial_kelvin` or `time` to a value, or
- * `initial_kelvin` and `time` to null to clear them. Changing the kind keeps `id` and `name` and drops
+ * Edit a study (section 7): `changes` maps `name`, `kind`, `initial_kelvin`, `time`, `reference_kelvin`
+ * or `heat` to a value, or any of the last four to null to clear them. Changing the kind keeps `id` and `name` and drops
  * the fields the new kind does not take; the new kind's fields come from `changes` or the study. Any
  * other key is CAD_SCHEMA with params {key}. The result is checked by the reader.
  */
 export function editStudy(doc,id,changes){
  const i=studyIndex(doc,id),old=doc.studies[i];
- for(const key of Object.keys(changes))if(!['name','kind','initial_kelvin','time'].includes(key))
+ for(const key of Object.keys(changes))if(!STUDY_ORDER.includes(key)||key==='id')
   fail('CAD_SCHEMA','',`A study has no field ${JSON.stringify(key)}.`,{key});
  let fields={...old,...changes,id};
  const kind=fields.kind;
  if(Object.hasOwn(CAD_STUDY_KEYS,kind)&&kind!==old.kind){
-  const takes=kind==='joule'?[...CAD_STUDY_KEYS.joule,'initial_kelvin','time']:CAD_STUDY_KEYS[kind];
+  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[])];
   fields=Object.fromEntries(Object.entries(fields).filter(([k])=>takes.includes(k)));
  }
  const study=studyOf(fields,Object.hasOwn(changes.time??{},'save_every'));
@@ -328,24 +342,27 @@ export function editStudy(doc,id,changes){
 }
 /** Rename a study; names need not be unique (section 5). */
 export const renameStudy=(doc,id,name)=>editStudy(doc,id,{name});
-/** Delete a study (section 7). No entry names a study, so this is never refused; its saved runs
- * become history (section 10). */
+/** Delete a study (section 7); its saved runs become history (section 10). A study that the `heat` of
+ * a thermo_structural study names (version 11 section 5) is refused with CAD_FEATURE_IN_USE at
+ * /studies/<i>, params {study, dependents}: those studies, in document order. */
 export function deleteStudy(doc,id){
- studyIndex(doc,id);
+ const i=studyIndex(doc,id),dependents=doc.studies.filter(x=>x.heat===id).map(x=>x.id);
+ if(dependents.length)fail('CAD_FEATURE_IN_USE','/studies/'+i,
+  `Study ${id} is the heat solve of ${dependents.join(', ')}. Change their heat study first.`,{study:id,dependents});
  return validateCadDocument({...doc,studies:doc.studies.filter(x=>x.id!==id)});
 }
 
 // ---- the run material ------------------------------------------------------------------------------
 /**
- * The run material of section 9: a version 1-5 document upgraded in memory to the current version (10
- * since cad_document_v10.md), with one
+ * The run material of section 9: a version 1-5 document upgraded in memory to the current version (11
+ * since cad_document_v11.md), with one
  * material {"id": "mat<n>", "name": "Material", "thermal_conductivity": k}, n the document's next_id,
  * which then increases by 1, and one body entry per body of the model, in the order of their `new`
  * features, {"body", "material": "mat<n>"} plus `heat_source_density` only when it is not 0. The heat
  * route writes the same bytes (cad_heat.py); this is the reference. The input is left unchanged.
  */
 export function assignRunMaterial(doc,conductivity,heatSourceDensity=0){
- if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 to 10 document takes its materials from the document, not from the run.');
+ if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 to 11 document takes its materials from the document, not from the run.');
  const v6=readCadDocument(doc),id='mat'+v6.next_id;
  const entry=body=>heatSourceDensity===0?{body,material:id}:{body,material:id,heat_source_density:heatSourceDensity};
  return validateCadDocument({...v6,next_id:v6.next_id+1,

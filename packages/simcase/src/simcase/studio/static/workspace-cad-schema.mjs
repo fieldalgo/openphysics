@@ -5,7 +5,7 @@
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=10;
+export const CAD_DOCUMENT_VERSION=11;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -103,7 +103,7 @@ const OPS9={...OPS8,sweep:['op','id','sketch','body','operation','path'],loft:['
 /** The keys of a sweep's path: a path sketch or a helix (version 9 section 4). */
 export const CAD_SWEEP_PATH_KEYS=Object.freeze({sketch:Object.freeze(['sketch']),helix:Object.freeze(['axis','pitch','turns','hand'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -121,23 +121,45 @@ export const CAD_DIMENSION_KINDS=Object.freeze(['length','coordinate','distance'
 /** Constraint values that are lengths (bounded 1e-5 to 1e6 mm); a coordinate is a signed length. */
 export const CAD_LENGTH_KINDS=Object.freeze(['length','distance','radius','diameter']);
 const CURVES=['lines','arcs','circles'];
-/** The value fields of each condition kind (version 6 section 6, `potential` version 10 section 6);
- * versions 4 and 5 know the first. */
+/** The required value fields of each condition kind (version 6 section 6, `potential` version 10
+ * section 6, the structural kinds version 11 section 6); versions 4 and 5 know the first. */
 export const CAD_CONDITION_FIELDS=Object.freeze({fixed_temperature:Object.freeze(['kelvin']),
  convection:Object.freeze(['coefficient','ambient_kelvin']),heat_flux:Object.freeze(['flux']),mesh_size:Object.freeze(['size']),
- potential:Object.freeze(['volts'])});
+ potential:Object.freeze(['volts']),fixed:Object.freeze([]),displacement:Object.freeze([]),symmetry:Object.freeze([]),
+ pressure:Object.freeze(['pa']),force:Object.freeze(['fx','fy','fz'])});
+/** The optional value fields of a condition kind: a displacement prescribes one to three components. */
+export const CAD_CONDITION_OPTIONAL=Object.freeze({displacement:Object.freeze(['dx','dy','dz'])});
+/** The value fields a condition holds, in the writers' order. */
+export const conditionValueFields=c=>[...CAD_CONDITION_FIELDS[c.kind],...(CAD_CONDITION_OPTIONAL[c.kind]??[]).filter(k=>Object.hasOwn(c,k))];
 /** The thermal condition kinds; `mesh_size` is the other category (version 6 section 6). */
 export const CAD_THERMAL_KINDS=Object.freeze(['fixed_temperature','convection','heat_flux']);
 /** The electric condition kinds (version 10 section 6). */
 export const CAD_ELECTRIC_KINDS=Object.freeze(['potential']);
-/** The category of a condition kind: 'thermal', 'electric' or 'mesh_size'. */
-export const conditionCategory=kind=>kind==='mesh_size'?'mesh_size':CAD_ELECTRIC_KINDS.includes(kind)?'electric':'thermal';
+/** The structural condition kinds (version 11 section 6): supports, then loads. */
+export const CAD_STRUCTURAL_KINDS=Object.freeze(['fixed','displacement','symmetry','pressure','force']);
+export const CAD_SUPPORT_KINDS=Object.freeze(['fixed','displacement','symmetry']);
+/** The category of a condition kind: 'thermal', 'electric', 'structural' or 'mesh_size'. */
+export const conditionCategory=kind=>kind==='mesh_size'?'mesh_size':CAD_ELECTRIC_KINDS.includes(kind)?'electric'
+ :CAD_STRUCTURAL_KINDS.includes(kind)?'structural':'thermal';
+/** The first grammar that knows a condition kind. */
+const conditionSince=kind=>CAD_STRUCTURAL_KINDS.includes(kind)?11:CAD_ELECTRIC_KINDS.includes(kind)?10:6;
 /** The study kinds and the keys of each (version 10 section 5); a `joule` study takes `initial_kelvin`
  * and `time` together or not at all. */
 export const CAD_STUDY_KEYS=Object.freeze({transient_heat:Object.freeze(['id','name','kind','initial_kelvin','time']),
- electric:Object.freeze(['id','name','kind']),joule:Object.freeze(['id','name','kind'])});
+ electric:Object.freeze(['id','name','kind']),joule:Object.freeze(['id','name','kind']),
+ structural:Object.freeze(['id','name','kind']),thermo_structural:Object.freeze(['id','name','kind','reference_kelvin'])});
+/** The optional keys of a study kind (version 10 section 5, version 11 section 5). */
+export const CAD_STUDY_OPTIONAL=Object.freeze({joule:Object.freeze(['initial_kelvin','time']),thermo_structural:Object.freeze(['heat'])});
+/** The first grammar that knows a study kind. */
+const studySince=kind=>kind==='structural'||kind==='thermo_structural'?11:10;
+/** The study kinds a thermo-structural study's `heat` may name (version 11 section 5). */
+export const CAD_HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 /** The optional material properties of version 10 (section 4), in the order writers use. */
 export const CAD_MATERIAL_PROPERTIES=Object.freeze(['density','specific_heat','electrical_conductivity']);
+/** The elastic material properties of version 11 (section 4), after those of version 10. */
+export const CAD_ELASTIC_PROPERTIES=Object.freeze(['young_modulus','poisson_ratio','thermal_expansion']);
+/** The optional material properties of a grammar, in the writers' order. */
+const propertiesOf=grammar=>grammar>=11?[...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES]:grammar>=10?CAD_MATERIAL_PROPERTIES:[];
 /** The most studies a document holds, the most steps of a study's time grid and the most times it saves
  * (version 10 sections 3, 5). */
 export const CAD_STUDY_LIMIT=16,CAD_STEP_LIMIT=10000,CAD_SAVED_LIMIT=201;
@@ -158,8 +180,11 @@ const BOUNDS={thermal_conductivity:[0,1e5,true],heat_source_density:[0,1e12,fals
  ambient_kelvin:[1,2000,false],kelvin:[1,2000,false],flux:[-1e9,1e9,false],
  // version 10 section 3
  density:[0,1e5,true],specific_heat:[0,1e5,true],electrical_conductivity:[0,1e9,true],volts:[-1e6,1e6,false],
- initial_kelvin:[1,2000,false],end_s:[1e-6,1e9,false]};
-const inBounds=(key,v)=>{const [lo,hi,open]=BOUNDS[key];return (open?v>lo:v>=lo)&&v<=hi;};
+ initial_kelvin:[1,2000,false],end_s:[1e-6,1e9,false],
+ // version 11 section 3 (the Poisson ratio's upper bound is excluded, below)
+ young_modulus:[0,1e13,true],poisson_ratio:[0,0.5,false],thermal_expansion:[-1e-4,1e-3,false],reference_kelvin:[1,2000,false],
+ pa:[-1e10,1e10,false],fx:[-1e9,1e9,false],fy:[-1e9,1e9,false],fz:[-1e9,1e9,false]};
+const inBounds=(key,v)=>{const [lo,hi,open]=BOUNDS[key];return (open?v>lo:v>=lo)&&(key==='poisson_ratio'?v<hi:v<=hi);};
 
 /** A face reference: text of 1-300 characters (version 4 section 5). */
 function reference(value,path){if(typeof value!=='string'||!value||value.length>300)fail('CAD_SCHEMA',path);}
@@ -421,15 +446,25 @@ function upgradeV9(doc){
  return {...structuredClone(doc),version:10,studies:[]};
 }
 
-/** A document of version 1-9 as a version 10 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 10 to version 11 (version 11 section 12): `version` becomes 11. Nothing else changes. The
+ * input is left unchanged.
+ */
+function upgradeV10(doc){
+ return {...structuredClone(doc),version:11};
+}
+
+/** A document of version 1-10 as a version 11 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===9)return upgradeV9(validateCadDocument(doc,9));
- if(doc?.version===8)return upgradeV9(upgradeV8(validateCadDocument(doc,8)));
- if(doc?.version===7)return upgradeV9(upgradeV8(upgradeV7(validateCadDocument(doc,7))));
- if(doc?.version===6)return upgradeV9(upgradeV8(upgradeV7(upgradeV6(validateCadDocument(doc,6)))));
- if(doc?.version===5)return upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(validateCadDocument(doc,5))))));
- if(doc?.version===4)return upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4)))))));
- return upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc)))))));
+ const up=d=>upgradeV10(d);
+ if(doc?.version===10)return up(validateCadDocument(doc,10));
+ if(doc?.version===9)return up(upgradeV9(validateCadDocument(doc,9)));
+ if(doc?.version===8)return up(upgradeV9(upgradeV8(validateCadDocument(doc,8))));
+ if(doc?.version===7)return up(upgradeV9(upgradeV8(upgradeV7(validateCadDocument(doc,7)))));
+ if(doc?.version===6)return up(upgradeV9(upgradeV8(upgradeV7(upgradeV6(validateCadDocument(doc,6))))));
+ if(doc?.version===5)return up(upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(validateCadDocument(doc,5)))))));
+ if(doc?.version===4)return up(upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(validateCadDocument(doc,4))))))));
+ return up(upgradeV9(upgradeV8(upgradeV7(upgradeV6(upgradeV5(upgradeV4(upgradeLegacy(doc))))))));
 }
 
 function checkPlane(w,path,scale,grammar){
@@ -463,11 +498,13 @@ function checkCondition(c,q,grammar){
   if(c.kind!=='fixed_temperature')fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
  }else{
   if(!isObject(c))fail('CAD_SCHEMA',q);
-  if(!Object.hasOwn(CAD_CONDITION_FIELDS,c.kind)||(grammar<10&&CAD_ELECTRIC_KINDS.includes(c.kind)))
+  if(!Object.hasOwn(CAD_CONDITION_FIELDS,c.kind)||grammar<conditionSince(c.kind))
    fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
-  shape(c,q,['id','kind',...CAD_CONDITION_FIELDS[c.kind],'faces','unresolved']);text(c.id,q+'/id');
+  shape(c,q,['id','kind',...CAD_CONDITION_FIELDS[c.kind],'faces','unresolved'],CAD_CONDITION_OPTIONAL[c.kind]??[]);text(c.id,q+'/id');
  }
- for(const key of CAD_CONDITION_FIELDS[c.kind])number(c[key],q+'/'+key);
+ for(const key of conditionValueFields(c))number(c[key],q+'/'+key);
+ if(c.kind==='displacement'&&!conditionValueFields(c).length)
+  fail('CAD_SCHEMA',q,'A displacement condition prescribes at least one of dx, dy and dz.');
  list(c.faces,q+'/faces',128).forEach((f,j)=>{if(typeof f!=='string'||!f||f.length>300)fail('CAD_SCHEMA',`${q}/faces/${j}`);});
  if(new Set(c.faces).size!==c.faces.length)fail('CAD_SCHEMA',q+'/faces','A condition lists the same face twice.');
  list(c.unresolved,q+'/unresolved',128).forEach((u,j)=>{
@@ -478,21 +515,26 @@ function checkCondition(c,q,grammar){
  });
 }
 
-/** The CAD_RANGE messages of the version 10 material properties. */
+/** The CAD_RANGE messages of the version 10 and 11 material properties. */
 const PROPERTY_RANGES={density:'A density must be above 0 and at most 100000 kg/m³.',
  specific_heat:'A specific heat must be above 0 and at most 100000 J/(kg·K).',
- electrical_conductivity:'An electrical conductivity must be above 0 and at most 10^9 S/m.'};
+ electrical_conductivity:'An electrical conductivity must be above 0 and at most 10^9 S/m.',
+ young_modulus:"Young's modulus must be above 0 and at most 10^13 Pa.",
+ poisson_ratio:"Poisson's ratio must be at least 0 and below 0.5.",
+ thermal_expansion:'A thermal expansion coefficient must be between -10^-4 and 10^-3 1/K.'};
 
-/** Keys and types of a study (version 10 section 5): its kind first, then its keys, then their types. */
-function checkStudy(x,q){
+/** Keys and types of a study (version 10 section 5, version 11 section 5): its kind first, then its
+ * keys, then their types. */
+function checkStudy(x,q,grammar){
  if(!isObject(x))fail('CAD_SCHEMA',q);
- if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
- const timed=x.kind==='joule'?['initial_kelvin','time']:[];
- shape(x,q,CAD_STUDY_KEYS[x.kind],timed);text(x.id,q+'/id');
+ if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
+ shape(x,q,CAD_STUDY_KEYS[x.kind],CAD_STUDY_OPTIONAL[x.kind]??[]);text(x.id,q+'/id');
  if(!materialName(x.name))fail('CAD_SCHEMA',q+'/name','A study name is 1 to 80 characters, not only spaces.');
  if(x.kind==='joule'&&Object.hasOwn(x,'initial_kelvin')!==Object.hasOwn(x,'time'))
   fail('CAD_SCHEMA',q,'A Joule study has an initial temperature and a time grid together, or neither.');
  if(Object.hasOwn(x,'initial_kelvin'))number(x.initial_kelvin,q+'/initial_kelvin');
+ if(Object.hasOwn(x,'reference_kelvin'))number(x.reference_kelvin,q+'/reference_kelvin');
+ if(Object.hasOwn(x,'heat'))text(x.heat,q+'/heat');
  if(Object.hasOwn(x,'time')){
   const t=x.time,p=q+'/time';
   shape(t,p,['end_s','steps'],['save_every']);number(t.end_s,p+'/end_s');
@@ -501,8 +543,15 @@ function checkStudy(x,q){
  }
 }
 
-/** The values of a study (version 10 section 3), after the conditions. */
-function studyRanges(x,q){
+/** The values of a study (version 10 section 3, version 11 sections 3 and 5), after the conditions. */
+function studyRanges(x,q,doc){
+ if(Object.hasOwn(x,'reference_kelvin')&&!inBounds('reference_kelvin',x.reference_kelvin))
+  fail('CAD_RANGE',q+'/reference_kelvin','A reference temperature must be between 1 and 2000 K.');
+ if(Object.hasOwn(x,'heat')){
+  const source=doc.studies.find(s=>s.id===x.heat);
+  if(!source)fail('CAD_ID_UNKNOWN',q+'/heat',`The study ${JSON.stringify(x.heat)} does not exist.`);
+  if(!CAD_HEAT_SOURCES.includes(source.kind))fail('CAD_SCHEMA',q+'/heat',`A thermo-structural study takes its temperature from a transient heat or Joule study, not ${source.kind}.`);
+ }
  if(Object.hasOwn(x,'initial_kelvin')&&!inBounds('initial_kelvin',x.initial_kelvin))
   fail('CAD_RANGE',q+'/initial_kelvin','An initial temperature must be between 1 and 2000 K.');
  if(!Object.hasOwn(x,'time'))return;
@@ -518,7 +567,7 @@ function studyRanges(x,q){
 /** Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5); the
  * material properties of version 10 (section 4). */
 function checkPhysics(doc,grammar){
- const properties=grammar>=10?CAD_MATERIAL_PROPERTIES:[];
+ const properties=propertiesOf(grammar);
  list(doc.materials,'/materials',128).forEach((m,i)=>{
   const q='/materials/'+i;shape(m,q,['id','name','thermal_conductivity'],properties);text(m.id,q+'/id');
   if(!materialName(m.name))fail('CAD_SCHEMA',q+'/name','A material name is 1 to 80 characters, not only spaces.');
@@ -554,7 +603,7 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  checkCommands(doc.commands,grammar);
  if(v6)checkPhysics(doc,grammar);
  list(doc.conditions,'/conditions',130).forEach((c,i)=>checkCondition(c,'/conditions/'+i,grammar));
- if(v10)list(doc.studies,'/studies',CAD_STUDY_LIMIT).forEach((x,i)=>checkStudy(x,'/studies/'+i));
+ if(v10)list(doc.studies,'/studies',CAD_STUDY_LIMIT).forEach((x,i)=>checkStudy(x,'/studies/'+i,grammar));
  // identifiers: syntax, one namespace, no dangling reference
  const seen=new Map();
  for(const [id,path] of entityIds(doc)){
@@ -566,7 +615,7 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  const consumed=checkFeatures(doc,scale,grammar);
  if(v6)checkBodies(doc,scale,consumed);
  checkConditions(doc,scale);
- if(v10)doc.studies.forEach((x,i)=>studyRanges(x,'/studies/'+i));
+ if(v10)doc.studies.forEach((x,i)=>studyRanges(x,'/studies/'+i,doc));
  return doc;
 }
 
@@ -575,7 +624,7 @@ function checkBodies(doc,scale,consumed){
  const made=definitions(doc).bodies,materials=new Set(doc.materials.map(m=>m.id));
  doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
   fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');
-  for(const key of CAD_MATERIAL_PROPERTIES)if(Object.hasOwn(m,key)&&!inBounds(key,m[key]))
+  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)&&!inBounds(key,m[key]))
    fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);});
  // steps 1 and 2: made by a new feature, and not consumed by a boolean
  const live=(body,q,field)=>{
@@ -606,12 +655,16 @@ function checkBodies(doc,scale,consumed){
 
 /** Condition values and overlap per category (version 6 sections 3 and 6), in document order. */
 function checkConditions(doc,scale){
- const owner={thermal:new Map(),electric:new Map(),mesh_size:new Map()};
+ const owner={thermal:new Map(),electric:new Map(),structural:new Map(),mesh_size:new Map()};
  doc.conditions.forEach((c,i)=>{
   const q='/conditions/'+i;
-  for(const key of CAD_CONDITION_FIELDS[c.kind]){
+  for(const key of conditionValueFields(c)){
    if(key==='size')length(c.size,scale,q+'/size');
-   else if(!inBounds(key,c[key]))fail('CAD_RANGE',`${q}/${key}`,key==='kelvin'?'Fixed temperature must be between 1 and 2000 K':key==='ambient_kelvin'?'Ambient temperature must be between 1 and 2000 K':key==='volts'?'A potential must be between -1000000 and 1000000 V.':`The value of ${key} is outside its bounds.`);
+   else if(key==='dx'||key==='dy'||key==='dz'){
+    if(!(Math.abs(c[key]*scale)<=1e6))fail('CAD_RANGE',`${q}/${key}`,'A prescribed displacement is at most 10^6 mm in magnitude.');
+   }
+   else if(!inBounds(key,c[key]))fail('CAD_RANGE',`${q}/${key}`,key==='kelvin'?'Fixed temperature must be between 1 and 2000 K':key==='ambient_kelvin'?'Ambient temperature must be between 1 and 2000 K':key==='volts'?'A potential must be between -1000000 and 1000000 V.':key==='pa'?'A pressure must be between -10^10 and 10^10 Pa.'
+    :['fx','fy','fz'].includes(key)?'A force component must be between -10^9 and 10^9 N.':`The value of ${key} is outside its bounds.`);
   }
   const seen=owner[conditionCategory(c.kind)];
   c.faces.forEach((f,j)=>{
@@ -917,7 +970,7 @@ export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7,8,9].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8,9,10].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }
