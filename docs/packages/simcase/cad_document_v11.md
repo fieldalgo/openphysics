@@ -302,9 +302,11 @@ of the magnitudes of the reactions and loads, plus `thermal_force_n`; the work s
 `|stress_work_j|`, `|load_work_j|` and `thermal_work_j`. Without thermal strain the extra terms are 0;
 with it they keep a run whose exact solution is stress-free (a freely heated bar: reactions, loads and
 work all at rounding level) from being refused for rounding alone, as galerkin's own residual check
-scales by `|K||u| + |f|`. Track C measures these ratios on the finest registered mesh before landing; the threshold
-of 10⁻⁹ is provisional until then (the gap grows like the condition number of the stiffness times the
-rounding unit). Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
+scales by `|K||u| + |f|`. The threshold of 10⁻⁹ is set by track C's measurement on every registered mesh
+of E's cases EL3, EL7 and TE4: no force or work ratio exceeds 1.5·10⁻¹¹ (the largest, the work of EL3 at
+h 4 mm), and the finest mesh (TE4 at h 0.5 mm, 24,309 nodes and 112,414 tetrahedra) gives 2.8·10⁻¹⁷ for
+the force and 9.7·10⁻¹⁴ for the work, a margin of at least 67 (the gap grows like the condition number
+of the stiffness times the rounding unit). Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
 `structural`), the record's fields, and that `reactions_n` and `loads_n` name exactly the document's
 supports and loads.
 
@@ -360,8 +362,8 @@ The version 10 codes apply. New and changed codes:
   rigid motions itself to name the bodies, and checks the balance and the work.
 - **Q3 (C, E) Work check.** Answered by C's measurement (section 10): both equalities hold to better than
   10⁻¹²; the thermo-elastic stored energy is left out. E notes that `2 Σ strain_energy_j` is an identity
-  with the same element stresses, and that 10⁻⁹ may be tight at the finest meshes: the threshold is
-  provisional until C's measurement there (section 10).
+  with the same element stresses, and that 10⁻⁹ may be tight at the finest meshes: C's measurement on
+  every registered mesh sets it, with a margin of at least 67 (section 10).
 - **Q4 (D) Displacement components.** Answered: one condition with one to three components (one
   structural condition per face); Studio shows an omitted component as free and offers `fixed` when all
   three are 0.
@@ -380,9 +382,8 @@ The version 10 codes apply. New and changed codes:
   basis of its null space as `params.free` (section 9).
 - **C's notes on section 10.** Every touching separated pair is recorded in `overlaps`, 0 included;
   `load_time_s` is `t_end` or `null`; the thermal strain uses the tetrahedron's mean temperature
-  (section 9), so the record's stresses equal galerkin's exactly. The 10⁻⁹ threshold stays provisional
-  until C's measurement on E's finest registered mesh; C will warn in advance if that mesh is much larger
-  than 105,000 free components. The scales of the checks include the thermal load (C's proposal; the
+  (section 9), so the record's stresses equal galerkin's exactly. C's measurement on E's registered
+  meshes, the finest included, sets the 10⁻⁹ threshold (section 10). The scales of the checks include the thermal load (C's proposal; the
   record carries `thermal_force_n` and `thermal_work_j` so that readers can apply the same checks).
 - **Open: a solution whose exact work is zero.** Separated bodies moved rigidly by prescribed
   displacements (E's overlap case) have reactions, loads and work at rounding level, which the thermal
