@@ -27,7 +27,7 @@ function rectangle(id,[x,y],[w,h]){
 }
 /** Two 20 × 10 × 5 blocks side by side (body3 and body6) with fixed temperatures on their caps. */
 function twoBlocks(){
- return {format:'openphysics-cad',version:10,name:'Two blocks',unit:'mm',next_id:10,files:[],workplanes:[],
+ return {format:'openphysics-cad',version:11,name:'Two blocks',unit:'mm',next_id:10,files:[],workplanes:[],
   commands:[rectangle('sketch1',[0,0],[20,10]),{op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:5,flip:false},
    rectangle('sketch4',[20,0],[20,10]),{op:'extrude',id:'extrude5',sketch:'sketch4',body:'body6',operation:'new',depth:5,flip:false}],
   materials:[],bodies:[],interfaces:[],
@@ -185,7 +185,7 @@ test('the run material of a version 1-5 document is exactly the contract\'s',()=
  const out=P.assignRunMaterial(v4,10);
  assert.equal(text(v4),before,'the input is unchanged');
  assert.deepEqual([out.version,out.next_id,out.materials,out.bodies,out.interfaces],
-  [10,7,[{id:'mat6',name:'Material',thermal_conductivity:10}],[{body:'body3',material:'mat6'}],[]]);
+  [11,7,[{id:'mat6',name:'Material',thermal_conductivity:10}],[{body:'body3',material:'mat6'}],[]]);
  // the document is the upgraded one plus these two lists and next_id; nothing else changes
  const up=S.readCadDocument(v4);
  assert.equal(text({...out,next_id:up.next_id,materials:[],bodies:[]}),text(up));
@@ -196,7 +196,7 @@ test('the run material of a version 1-5 document is exactly the contract\'s',()=
  assert.deepEqual(P.assignRunMaterial(v5,1.5).bodies,[{body:'body3',material:'mat10'},{body:'body6',material:'mat10'}]);
  const union={...v5,commands:[...v5.commands,{op:'boolean',id:'boolean10',body:'body6',operation:'union',tools:['body3']}],next_id:11};
  assert.deepEqual(P.assignRunMaterial(union,1.5).bodies,[{body:'body6',material:'mat11'}]);
- // a version 6 to 10 document takes its materials from the document
+ // a version 6 to 11 document takes its materials from the document
  assert.throws(()=>P.assignRunMaterial(S.readCadDocument(v4),10),e=>e.code==='CAD_VERSION');
  for(const version of [7,8])assert.throws(()=>P.assignRunMaterial({...S.readCadDocument(v4),version},10),e=>e.code==='CAD_VERSION');
  const {files:none,...six}=S.readCadDocument(v4);
@@ -252,15 +252,16 @@ test('a cad-steady-heat-v3 record is read with exactly the fields of section 9',
  assert.ok(R.isCadHeatType('cad-steady-heat-v3'));assert.ok(R.isCadHeatRecord(good));
  assert.ok(R.isCadHeatRecord({...good,settings:{h_mm:2,curve_tolerance_mm:0.1}}));
  assert.ok(R.isCadHeatRecord(Rec.valuesOnlyRecord(good)),'values only: no field and no surface');
- // the embedded document may be of version 6 to 10, each checked by its own version's rules
- // (cad_document_v10.md section 12); a record keeps its document at the version it had
- assert.equal(good.document.version,10);
+ // the embedded document may be of version 6 to 11, each checked by its own version's rules
+ // (cad_document_v11.md section 12); a record keeps its document at the version it had
+ assert.equal(good.document.version,11);
+ assert.ok(R.isCadHeatRecord({...good,document:{...good.document,version:10}}),'an embedded version 10 document');
  const {studies,...v9}=good.document,{files,...v6}=v9;
  for(const version of [7,8,9])assert.ok(R.isCadHeatRecord({...good,document:{...v9,version}}),'an embedded version '+version+' document');
  assert.ok(R.isCadHeatRecord({...good,document:{...v6,version:6}}),'an embedded version 6 document');
  assert.equal(R.isCadHeatRecord({...good,document:{...v9,version:6}}),false,'version 6 has no files list');
  assert.equal(R.isCadHeatRecord({...good,document:{...good.document,version:9}}),false,'version 9 has no studies list');
- assert.equal(R.isCadHeatRecord({...good,document:{...good.document,version:11}}),false,'a newer document');
+ assert.equal(R.isCadHeatRecord({...good,document:{...good.document,version:12}}),false,'a newer document');
  assert.equal(R.isCadHeatRecord({...good,document:{...good.document,version:5}}),false,'a version 5 document is never embedded in -v3');
  const file=JSON.parse(M.writeModel3dSession(good.document,null,[good]));
  assert.deepEqual(M.readModel3dSession(file).runs,[good],'a session keeps a -v3 run');
