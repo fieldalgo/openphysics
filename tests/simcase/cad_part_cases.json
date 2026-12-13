@@ -24644,7 +24644,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ5]",
    "title": "A smooth loft of squares meshes above K2's floor at the fine tolerance",
    "start": "c9_loft_smooth_squares",
    "steps": [
@@ -24743,7 +24744,7 @@
      }
     }
    ],
-   "expect_text": "Squares of sides 10, 6 and 10 at z = 0, 3 and 6, centred on the z axis, lofted with three sections (degree 2, as LF5's circles): the section at parameter t is the square of half-width w(t) = 5 - 8t + 8t^2 at z = 6t, each side the surface x = w, y = (2u - 1) w. V = int (2w)^2 z' dt = 1656/5 mm3; each side int 2w sqrt(w'^2 + 36) dt = (2740 + 783 ln 3)/64 (asinh(4/3) = ln 3); the caps 100 each. Meshed at h = 2 and 1 mm with curve_tolerance_mm 0.01 and with the default tolerance: the sides on the projected sampling of free-form faces (plc_sampling projection), deviation_mm within the tolerance; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the caps at the planar tolerance (straight edges). No area bound on the free-form wall: each side is singly curved, but its slanted edges are not geodesics, so the chord rule's basis does not hold and no bound is derived; the sides are listed in area_unbounded. Registered on track C's measurement of a smooth loft of squares at h 2, tolerance 0.01: smallest V / h_loc^3 7.79e-7, below the floor. Registered before implementation (stage 5d).",
+   "expect_text": "Squares of sides 10, 6 and 10 at z = 0, 3 and 6, centred on the z axis, lofted with three sections (degree 2, as LF5's circles): the section at parameter t is the square of half-width w(t) = 5 - 8t + 8t^2 at z = 6t, each side the surface x = w, y = (2u - 1) w. V = int (2w)^2 z' dt = 1656/5 mm3; each side int 2w sqrt(w'^2 + 36) dt = (2740 + 783 ln 3)/64 (asinh(4/3) = ln 3); the caps 100 each. Meshed at h = 2 and 1 mm with curve_tolerance_mm 0.01 and with the default tolerance: the sides on the projected sampling of free-form faces (plc_sampling projection), deviation_mm within the tolerance; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the caps at the planar tolerance (straight edges). No area bound on the free-form wall: each side is singly curved, but its slanted edges are not geodesics, so the chord rule's basis does not hold and no bound is derived; the sides are listed in area_unbounded. Registered on track C's measurement of a smooth loft of squares at h 2, tolerance 0.01: smallest V / h_loc^3 7.79e-7, below the floor. Registered before implementation (stage 5d). Wired in stage 5d: it passes all four steps already on the stage 5d base (smallest V / h_loc^3 1.65e-6 at h 2, tolerance 0.01, the least) and with track C's and track B's commits; the mesh track's own model, which fails at h 2, tolerance 0.01, is MQ5b.",
    "needs": [
     "loft",
     "mesh",
