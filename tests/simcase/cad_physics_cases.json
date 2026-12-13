@@ -2399,7 +2399,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[TH2b]",
    "title": "The lumped capacity's time order within the study step limit",
    "start": "plate",
    "steps": [
@@ -2550,7 +2551,7 @@
      }
     }
    ],
-   "expect_text": "TH2's plate cooling by convection (tau = 142.857 s) to 2 tau with 24, 48, 96 and 192 steps (within version 10's 199) at h = 2 mm: the volume-mean temperature at tau/2, tau and 2 tau, the order from successive differences at least 0.9, at 192 steps within lumped_temperature_bound (the lumped model's exp(Bi lam t / 3) - 1 plus backward Euler's exact factor at that step, margin 2), the balance at every step. Added beside TH2, whose finer levels exceed the limit; the independent reference on a structured mesh gives orders 0.976, 0.982, 0.992 and errors 0.38 of the bounds. Whether it replaces TH2 is the user's decision.",
+   "expect_text": "TH2's plate cooling by convection (tau = 142.857 s) to 2 tau with 24, 48, 96 and 192 steps (within version 10's 199) at h = 2 mm: the volume-mean temperature at tau/2, tau and 2 tau, the order from successive differences at least 0.9, at 192 steps within lumped_temperature_bound (the lumped model's exp(Bi lam t / 3) - 1 plus backward Euler's exact factor at that step, margin 2), the balance at every step. Added beside TH2, whose finer levels exceed the limit; the independent reference on a structured mesh gives orders 0.976, 0.982, 0.992 and errors 0.38 of the bounds. Whether it replaces TH2 is the user's decision. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the orders at tau/2, tau and 2 tau are 0.976, 0.982 and 0.992 (at least 0.9) and the errors at 192 steps 0.197, 0.240 and 0.177 K against bounds 0.516, 0.627 and 0.463 K; the balance within 4.8e-15 of the stored change (bound 1e-9).",
    "needs": [
     "transient",
     "heat"
