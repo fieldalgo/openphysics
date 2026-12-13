@@ -270,6 +270,9 @@ struct Sampler {
     found: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), [f64; 2]>>,
     /// The foot on a chart of each segment's midpoint, once found: (uv, point).
     feet: std::cell::RefCell<HashMap<(usize, usize, u32, u32), Option<([f64; 2], Vec3)>>>,
+    /// Points along each free-form edge with their parameters (by line), for starts of
+    /// [`Sampler::curve_gap`].
+    along: std::cell::RefCell<HashMap<usize, Option<Vec<(f64, Vec3)>>>>,
 }
 
 /// The exact chart of a free-form face: the surface over its parameters (u, v), and its outer trim
@@ -286,6 +289,120 @@ struct Chart {
     size: f64,
     /// +1 when the chart's normal (∂S/∂u × ∂S/∂v) points out of the body, -1 when the reverse.
     sign: f64,
+    /// Points of the surface on a grid over its parameter box, found by their position: the
+    /// nearest gives the kernel's parameter search a start ([`Chart::uv`]).
+    hints: Option<Hints>,
+    /// Directions in which the rectangle closes on itself (a wall swept from a closed profile: its
+    /// first and last parameters are one seam), where a foot a little past one side is on the face
+    /// a little inside the other.
+    closed: [bool; 2],
+}
+
+/// A grid of a chart's points and their parameters, binned by position in cubes of `cell` mm.
+struct Hints {
+    cell: f64,
+    bins: HashMap<[i64; 3], Vec<([f64; 3], [f64; 2])>>,
+}
+
+impl Hints {
+    /// Points of `geom`'s surface over `rect`, about `cell` / 2 apart along each direction (the
+    /// count along a direction read from the length of its middle line), up to 2^17 of them.
+    fn new(geom: &kernel::FaceGeometry, rect: [[f64; 2]; 2], tol: f64) -> Option<Hints> {
+        let at = |u: f64, v: f64| geom.surface.eval(u, v).0;
+        let lerp = |d: usize, t: f64| rect[d][0] + (rect[d][1] - rect[d][0]) * t;
+        let length = |d: usize| {
+            let n = 4096;
+            let mid = lerp(1 - d, 0.5);
+            let mut sum = 0.;
+            let mut last = None;
+            for i in 0..=n {
+                let t = lerp(d, i as f64 / n as f64);
+                let q = if d == 0 { at(t, mid) } else { at(mid, t) };
+                if let Some(l) = last {
+                    sum += len(Vec3::new(q.x, q.y, q.z) - l);
+                }
+                last = Some(Vec3::new(q.x, q.y, q.z));
+            }
+            sum
+        };
+        let (lu, lv) = (length(0), length(1));
+        if !(lu > 0. && lv > 0.) {
+            return None;
+        }
+        let mut cell = (lu.min(lv) / 8.).max(tol * 1e3);
+        let count = |l: f64, c: f64| ((2. * l / c).ceil() as usize).clamp(2, 1 << 16);
+        while count(lu, cell) * count(lv, cell) > 1 << 17 {
+            cell *= 1.5;
+        }
+        let (nu, nv) = (count(lu, cell), count(lv, cell));
+        let mut bins: HashMap<[i64; 3], Vec<([f64; 3], [f64; 2])>> = HashMap::new();
+        for i in 0..=nu {
+            for j in 0..=nv {
+                let uv = [lerp(0, i as f64 / nu as f64), lerp(1, j as f64 / nv as f64)];
+                let q = at(uv[0], uv[1]);
+                let q = [q.x, q.y, q.z];
+                if q.iter().all(|x| x.is_finite()) {
+                    bins.entry(q.map(|x| (x / cell).floor() as i64)).or_default().push((q, uv));
+                }
+            }
+        }
+        Some(Hints { cell, bins })
+    }
+
+    /// The parameters of the grid point nearest `p` within two cells, if any.
+    fn near(&self, p: Vec3) -> Option<[f64; 2]> {
+        let c = [p.x, p.y, p.z].map(|x| (x / self.cell).floor() as i64);
+        let mut best: Option<(f64, [f64; 2])> = None;
+        for dx in -2..=2 {
+            for dy in -2..=2 {
+                for dz in -2..=2 {
+                    for (q, uv) in self.bins.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
+                        let d = (q[0] - p.x).powi(2) + (q[1] - p.y).powi(2) + (q[2] - p.z).powi(2);
+                        if best.is_none_or(|(b, _)| d < b) {
+                            best = Some((d, *uv));
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|(_, uv)| uv)
+    }
+}
+
+/// The face's trim as a rectangle of its chart's parameters, read from its boundary: one loop, no
+/// holes, whose edges' points (200 along each edge) all lie on the sides of their parameter box to
+/// within 1e-9 of its size; then the loop is that box's boundary. The kernel's own span reads
+/// some faces wrongly (a sweep along a helix of 20 turns: a box in u of [-0.53, 0.12] for a face
+/// on [0, 1]), and without a rectangle every sample point asks the kernel whether it is on the
+/// face (0.4 ms each there).
+fn sampled_rectangle(cut: &kernel::Body, face: usize, geom: &kernel::FaceGeometry, tol: f64) -> Option<[[f64; 2]; 2]> {
+    let loops = cut.topology().face_edge_loops(face)?;
+    let [outer] = loops.as_slice() else { return None };
+    let mut uvs = Vec::new();
+    for &(edge, _) in outer {
+        let curve = cut.edge_curve(edge as usize)?;
+        let [t0, t1] = curve.interval();
+        let n = 200;
+        let mut near = None;
+        for i in 0..=n {
+            let p = curve.point(t0 + (t1 - t0) * i as f64 / n as f64)?;
+            let uv = geom.parameters(p, near, tol).ok()?;
+            near = Some(uv);
+            uvs.push(uv);
+        }
+    }
+    let mut r = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
+    for uv in &uvs {
+        for d in 0..2 {
+            r[d] = [r[d][0].min(uv[d]), r[d][1].max(uv[d])];
+        }
+    }
+    let size = [r[0][1] - r[0][0], r[1][1] - r[1][0]];
+    if !(size[0] > 0. && size[1] > 0.) {
+        return None;
+    }
+    let on_side = |uv: &[f64; 2]| (0..2).any(|d| (uv[d] - r[d][0]).abs().min((uv[d] - r[d][1]).abs()) <= 1e-9 * size[d]);
+    uvs.iter().all(on_side).then_some(r)
 }
 
 impl Chart {
@@ -294,12 +411,42 @@ impl Chart {
     fn new(cut: &kernel::Body, face: usize, size: f64, inner: Vec3, outward: Vec3) -> Option<Chart> {
         let geom = kernel::face_geometry(cut, face).ok()?;
         let span = kernel::face_parameter_span(cut, face).ok()?;
-        let rect = kernel::has_rectangular_trim(cut, face, span).ok()?.then_some(span);
-        let mut chart = Chart { geom, rect, tol: (size * 1e-6).clamp(1e-6, 1e-3), size: size.max(1.), sign: 1. };
-        let uv = chart.geom.parameters(inner, None, chart.tol).ok()?;
+        let tol = (size * 1e-6).clamp(1e-6, 1e-3);
+        let rect = match kernel::has_rectangular_trim(cut, face, span).ok()? {
+            true => Some(span),
+            false => sampled_rectangle(cut, face, &geom, tol),
+        };
+        let hints = Hints::new(&geom, rect.unwrap_or(span), tol);
+        let closed = rect.map_or([false; 2], |r| {
+            std::array::from_fn(|d| {
+                (0..=4).all(|i| {
+                    let t = r[1 - d][0] + (r[1 - d][1] - r[1 - d][0]) * i as f64 / 4.;
+                    let at = |x: f64| {
+                        let q = if d == 0 { geom.surface.eval(x, t).0 } else { geom.surface.eval(t, x).0 };
+                        Vec3::new(q.x, q.y, q.z)
+                    };
+                    len(at(r[d][0]) - at(r[d][1])) <= tol
+                })
+            })
+        });
+        let mut chart = Chart { geom, rect, tol, size: size.max(1.), sign: 1., hints, closed };
+        let uv = chart.uv(inner)?;
         let n = chart.normal(uv)?;
         chart.sign = if dot(n, outward) < 0. { -1. } else { 1. };
         Some(chart)
+    }
+
+    /// The parameters of point `p` of the surface: the kernel's search, started from the nearest
+    /// point of the chart's grid (a few Gauss–Newton steps) and else from its own grid over the
+    /// whole surface, which it evaluates afresh for each point (up to 16,384 points of the surface:
+    /// on a sweep along a helix of 20 turns, nearly all of the time of sampling the face).
+    fn uv(&self, p: Vec3) -> Option<[f64; 2]> {
+        if let Some(near) = self.hints.as_ref().and_then(|h| h.near(p)) {
+            if let Ok(uv) = self.geom.parameters(p, Some(near), self.tol) {
+                return Some(uv);
+            }
+        }
+        self.geom.parameters(p, None, self.tol).ok()
     }
 
     /// The unit normal at `uv`, out of the body; `None` at a degenerate point.
@@ -342,7 +489,21 @@ impl Chart {
 
     /// Whether parameters `uv` (point `q`) lie on the trimmed face: inside the rectangle of a
     /// rectangular trim, else where the kernel gives the face a normal at `q`.
+    /// `uv` with each closed direction taken back into the rectangle by whole periods.
+    fn wrap(&self, uv: [f64; 2]) -> [f64; 2] {
+        let Some(r) = self.rect else { return uv };
+        std::array::from_fn(|d| {
+            let period = r[d][1] - r[d][0];
+            if self.closed[d] && period > 0. && !(r[d][0]..=r[d][1]).contains(&uv[d]) {
+                r[d][0] + (uv[d] - r[d][0]).rem_euclid(period)
+            } else {
+                uv[d]
+            }
+        })
+    }
+
     fn inside(&self, cut: &kernel::Body, face: usize, uv: [f64; 2], q: Vec3) -> bool {
+        let uv = self.wrap(uv);
         match self.rect {
             Some(r) => (0..2).all(|d| {
                 let e = (r[d][1] - r[d][0]) * 1e-9;
@@ -446,7 +607,7 @@ impl Sampler {
         let bits = [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
         let uv = match self.found.borrow().get(&(body, face, bits)) {
             Some(&uv) => uv,
-            None => chart.geom.parameters(p, None, chart.tol).ok()?,
+            None => chart.uv(p)?,
         };
         self.uv.borrow_mut().insert((body, face, v), uv);
         Some(uv)
@@ -485,7 +646,7 @@ impl Sampler {
         for start in std::iter::once(mean).chain(uvs.iter().copied()) {
             let Some((uv, q)) = chart.foot(m, start) else { continue };
             if len(q - m) <= reach && chart.inside(&self.cuts[body], face, uv, q) {
-                return Some((uv, q));
+                return Some((chart.wrap(uv), q));
             }
         }
         None
@@ -500,6 +661,45 @@ impl Sampler {
         Some((q, chart.normal(uv)?))
     }
 
+    /// How far point `m` lies from line `l`'s curve. A free-form edge's curve is read by
+    /// Gauss–Newton steps on its own parameter, from the nearest of 256 points along it, clamped to
+    /// the edge's interval (the kernel's closest point on the edge searches the whole edge each
+    /// time, nearly half the time of sampling an imported part); else the kernel's closest point.
+    fn curve_gap(&self, l: usize, m: Vec3) -> Option<f64> {
+        let Curve::Other { body, edge } = self.curves[l] else {
+            return Some(len(self.curves[l].project(&self.cuts, m)? - m));
+        };
+        let kernel_gap = || Some(len(self.curves[l].project(&self.cuts, m)? - m));
+        let Some(curve) = self.cuts[body].edge_curve(edge) else { return kernel_gap() };
+        let [t0, t1] = curve.interval();
+        let mut along = self.along.borrow_mut();
+        let points = along.entry(l).or_insert_with(|| {
+            (0..=256).map(|i| {
+                let t = t0 + (t1 - t0) * i as f64 / 256.;
+                curve.point(t).map(|q| (t, q))
+            }).collect()
+        });
+        let Some(points) = points.as_ref() else { return kernel_gap() };
+        let Some(&(mut t, _)) = points.iter().min_by(|a, b| len(a.1 - m).total_cmp(&len(b.1 - m))) else { return kernel_gap() };
+        let h = 1e-7 * (t1 - t0).abs().max(1e-12);
+        for _ in 0..40 {
+            let (Some(c), Some(a), Some(b)) = (curve.point(t), curve.point(t + h), curve.point(t - h)) else { return kernel_gap() };
+            let d = (a - b) * (1. / (2. * h));
+            let dd = dot(d, d);
+            if !(dd > 0.) {
+                return kernel_gap();
+            }
+            let step = dot(m - c, d) / dd;
+            let next = (t + step).clamp(t0.min(t1), t0.max(t1));
+            let moved = (next - t).abs();
+            t = next;
+            if moved <= 1e-14 * (1. + t.abs()) {
+                return Some(len(curve.point(t)? - m));
+            }
+        }
+        kernel_gap()
+    }
+
     /// How far the chord `a`–`b` lies from the geometry it samples: its curve when it is a
     /// segment of an edge, else the surface of the face it lies in.
     fn deviation(&self, a: u32, b: u32) -> Option<f64> {
@@ -508,9 +708,14 @@ impl Sampler {
         let mut d: f64 = 0.;
         if let Some(&l) = self.segs.get(&k).and_then(|v| v.first()) {
             let m = mid(pa, pb);
-            d = d.max(len(self.curves[l].project(&self.cuts, m)? - m));
+            d = d.max(self.curve_gap(l, m)?);
         }
-        for &t in self.sides.get(&k).into_iter().flatten() {
+        // A segment of an edge is measured from the edge's curve only: the faces at the edge hold
+        // it, so neither lies farther from the chord than the curve does (and the foot of its
+        // midpoint on a face's surface may lie past the face's trim, where the kernel's closest
+        // point would be asked).
+        let on_edge = self.segs.contains_key(&k);
+        for &t in self.sides.get(&k).into_iter().flatten().filter(|_| !on_edge) {
             if let Some(surf) = self.pieces[self.tri_piece[t]].surf {
                 d = d.max(match self.chart_foot(surf, a, b) {
                     Some((_, q)) => len(q - mid(pa, pb)),
@@ -1033,6 +1238,7 @@ pub fn build(
         sizing,
         lines: Vec::new(),
         curves: Vec::new(),
+        along: Default::default(),
         curved_line: Vec::new(),
         line_sampled: Vec::new(),
         line_step: Vec::new(),
