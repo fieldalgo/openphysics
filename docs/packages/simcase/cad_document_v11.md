@@ -439,5 +439,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   record's heat part reads as version 10's (with its electric part for a Joule heat study) and its
   `load_time_s` is the heat solve's end time or null; and, with maps kept, that the principal stresses of
   each tetrahedron decrease and the surface ranges are the extremes of the vertex values (to 32-bit
-  precision). The tests read track C's records (`tests/simcase/cad_structure_records.json`); the
-  thermo-structural examples join them once they carry the thermal scales.
+  precision). The tests read track C's records (`tests/simcase/cad_structure_records.json`) and check
+  them against closed forms: the work of a bar in tension, a freely heated plate (no stress, a corner
+  displacement of `α ΔT` times its distance, the thermal work scale), a plate heated between two
+  clamps (`σ = −E α ΔT`) and two separated plates heating into each other (`2 α ΔT` times their width).
