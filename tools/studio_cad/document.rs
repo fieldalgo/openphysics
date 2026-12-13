@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: u64 = 10;
+pub const VERSION: u64 = 11;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -125,6 +125,9 @@ pub struct Study {
     pub kind: String,
     pub initial_kelvin: Option<f64>,
     pub time: Option<StudyTime>,
+    /// A thermo-structural study's stress-free temperature and heat study (version 11 section 5).
+    pub reference_kelvin: Option<f64>,
+    pub heat: Option<String>,
 }
 /// The uniform time grid of a transient study (version 10 section 5); the counts are whole numbers
 /// that JSON may write with a fraction of zero.
@@ -167,6 +170,10 @@ pub struct Material {
     pub density: Option<f64>,
     pub specific_heat: Option<f64>,
     pub electrical_conductivity: Option<f64>,
+    /// Version 11 section 4.
+    pub young_modulus: Option<f64>,
+    pub poisson_ratio: Option<f64>,
+    pub thermal_expansion: Option<f64>,
 }
 /// The settings of one body (version 6 section 4).
 #[derive(Deserialize)]
@@ -230,6 +237,22 @@ pub struct Condition {
     /// A `potential` condition's value (version 10 section 6).
     #[allow(dead_code)]
     pub volts: Option<f64>,
+    /// The structural values (version 11 section 6): a displacement's components in the document
+    /// unit, a pressure in Pa, a force in N.
+    #[allow(dead_code)]
+    pub dx: Option<f64>,
+    #[allow(dead_code)]
+    pub dy: Option<f64>,
+    #[allow(dead_code)]
+    pub dz: Option<f64>,
+    #[allow(dead_code)]
+    pub pa: Option<f64>,
+    #[allow(dead_code)]
+    pub fx: Option<f64>,
+    #[allow(dead_code)]
+    pub fy: Option<f64>,
+    #[allow(dead_code)]
+    pub fz: Option<f64>,
     pub faces: Vec<String>,
     pub unresolved: Vec<Unresolved>,
 }
@@ -649,6 +672,7 @@ fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
         ("sweep", 9) => &["op", "id", "sketch", "body", "operation", "path"],
         ("loft", 9) => &["op", "id", "body", "operation", "sections"],
+        (_, 11) => return op_keys(op, 10),
         (_, 10) => return op_keys(op, 9),
         (_, 9) => return op_keys(op, 8),
         ("shell", 8) => &["op", "id", "body", "thickness", "open"],
@@ -1563,6 +1587,12 @@ fn upgrade_v9(doc: &Value) -> Value {
     out["studies"] = json!([]);
     out
 }
+/// Version 10 to version 11 (version 11 section 12): `version` becomes 11. Nothing else changes.
+fn upgrade_v10(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(11);
+    out
+}
 /// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
 fn upgrade_v7(doc: &Value) -> Value {
     let mut out = doc.clone();
@@ -1676,43 +1706,96 @@ const TOP10: [&str; 13] = [
 ];
 /// The optional material properties of version 10 (section 4), in the order writers use.
 const MATERIAL_PROPERTIES: [&str; 3] = ["density", "specific_heat", "electrical_conductivity"];
-/// The CAD_RANGE messages of those properties.
-const PROPERTY_RANGES: [(&str, &str); 3] = [
+/// The elastic material properties of version 11 (section 4), after those of version 10.
+const ELASTIC_PROPERTIES: [&str; 3] = ["young_modulus", "poisson_ratio", "thermal_expansion"];
+/// The optional material properties of a grammar, in the order writers use.
+fn properties_of(grammar: u64) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if grammar >= 10 {
+        out.extend_from_slice(&MATERIAL_PROPERTIES);
+    }
+    if grammar >= 11 {
+        out.extend_from_slice(&ELASTIC_PROPERTIES);
+    }
+    out
+}
+/// The CAD_RANGE messages of the version 10 and 11 properties.
+const PROPERTY_RANGES: [(&str, &str); 6] = [
     ("density", "A density must be above 0 and at most 100000 kg/m³."),
     ("specific_heat", "A specific heat must be above 0 and at most 100000 J/(kg·K)."),
     ("electrical_conductivity", "An electrical conductivity must be above 0 and at most 10^9 S/m."),
+    ("young_modulus", "Young's modulus must be above 0 and at most 10^13 Pa."),
+    ("poisson_ratio", "Poisson's ratio must be at least 0 and below 0.5."),
+    ("thermal_expansion", "A thermal expansion coefficient must be between -10^-4 and 10^-3 1/K."),
 ];
 /// The electric condition kinds (version 10 section 6).
 const ELECTRIC_KINDS: [&str; 1] = ["potential"];
+/// The structural condition kinds (version 11 section 6): supports, then loads.
+const STRUCTURAL_KINDS: [&str; 5] = ["fixed", "displacement", "symmetry", "pressure", "force"];
+/// The study kinds a thermo-structural study's `heat` may name (version 11 section 5).
+const HEAT_SOURCES: [&str; 2] = ["transient_heat", "joule"];
+/// The first grammar that knows a condition kind.
+fn condition_since(kind: &str) -> u64 {
+    if STRUCTURAL_KINDS.contains(&kind) {
+        11
+    } else if ELECTRIC_KINDS.contains(&kind) {
+        10
+    } else {
+        6
+    }
+}
+/// The optional value fields of a condition kind: a displacement prescribes one to three components.
+fn condition_optional(kind: &str) -> &'static [&'static str] {
+    if kind == "displacement" {
+        &["dx", "dy", "dz"]
+    } else {
+        &[]
+    }
+}
+/// The value fields a condition holds, in the writers' order.
+fn condition_values<'a>(c: &'a Value, kind: &str) -> Vec<&'static str> {
+    let mut out = condition_fields(kind).unwrap_or(&[]).to_vec();
+    out.extend(condition_optional(kind).iter().filter(|k| c.get(**k).is_some()));
+    out
+}
 /// The most studies of a document and the most steps of a study's grid (version 10 sections 3 and 5).
 const STUDY_LIMIT: usize = 16;
 const STEP_LIMIT: f64 = 10000.;
 /// The most times a study's grid saves: t_0, every `save_every`-th step and t_end (version 10 section 5).
 const SAVED_LIMIT: f64 = 201.;
-/// The keys of each study kind (version 10 section 5); a `joule` study takes `initial_kelvin` and
-/// `time` together or not at all.
-fn study_keys(kind: &str) -> Option<&'static [&'static str]> {
+/// The keys of each study kind (version 10 section 5, version 11 section 5) in `grammar`; a `joule`
+/// study takes `initial_kelvin` and `time` together or not at all.
+fn study_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match kind {
         "transient_heat" => &["id", "name", "kind", "initial_kelvin", "time"],
         "electric" | "joule" => &["id", "name", "kind"],
+        "structural" if grammar >= 11 => &["id", "name", "kind"],
+        "thermo_structural" if grammar >= 11 => &["id", "name", "kind", "reference_kelvin"],
         _ => return None,
     })
 }
+/// The optional keys of a study kind.
+fn study_optional(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "joule" => &["initial_kelvin", "time"],
+        "thermo_structural" => &["heat"],
+        _ => &[],
+    }
+}
 /// Keys and types of a study: its kind first, then its keys, then their types.
-fn check_study(x: &Value, q: &str) -> Result<()> {
+fn check_study(x: &Value, q: &str, grammar: u64) -> Result<()> {
     if !x.is_object() {
         return Err(schema(q));
     }
     let kind = x["kind"].as_str().unwrap_or("");
-    let keys = study_keys(kind).ok_or_else(|| {
+    let keys = study_keys(kind, grammar).ok_or_else(|| {
         Error::new(
             "CAD_SCHEMA",
             format!("{q}/kind"),
             format!("Unknown CAD study {:?}.", x["kind"]),
         )
     })?;
-    let timed: &[&str] = if kind == "joule" { &["initial_kelvin", "time"] } else { &[] };
-    let map = object(x, q, keys, timed)?;
+    let map = object(x, q, keys, study_optional(kind))?;
     text(&map["id"], &format!("{q}/id"))?;
     if !material_name(&map["name"]) {
         return Err(Error::new(
@@ -1730,6 +1813,12 @@ fn check_study(x: &Value, q: &str) -> Result<()> {
     }
     if let Some(v) = map.get("initial_kelvin") {
         number(v, &format!("{q}/initial_kelvin"))?;
+    }
+    if let Some(v) = map.get("reference_kelvin") {
+        number(v, &format!("{q}/reference_kelvin"))?;
+    }
+    if let Some(v) = map.get("heat") {
+        text(v, &format!("{q}/heat"))?;
     }
     if let Some(t) = map.get("time") {
         let p = format!("{q}/time");
@@ -1749,11 +1838,33 @@ fn check_study(x: &Value, q: &str) -> Result<()> {
     }
     Ok(())
 }
-/// The values of a study (version 10 section 3), after the conditions.
-fn study_ranges(x: &Value, q: &str) -> Result<()> {
+/// The values of a study (version 10 section 3, version 11 sections 3 and 5), after the conditions.
+fn study_ranges(x: &Value, q: &str, studies: &[Value]) -> Result<()> {
     if let Some(v) = x.get("initial_kelvin").and_then(Value::as_f64) {
         if !in_bounds("initial_kelvin", v) {
             return Err(range(format!("{q}/initial_kelvin"), "An initial temperature must be between 1 and 2000 K."));
+        }
+    }
+    if let Some(v) = x.get("reference_kelvin").and_then(Value::as_f64) {
+        if !in_bounds("reference_kelvin", v) {
+            return Err(range(format!("{q}/reference_kelvin"), "A reference temperature must be between 1 and 2000 K."));
+        }
+    }
+    if let Some(heat) = x.get("heat").and_then(Value::as_str) {
+        let Some(source) = studies.iter().find(|s| s["id"] == heat) else {
+            return Err(Error::new(
+                "CAD_ID_UNKNOWN",
+                format!("{q}/heat"),
+                format!("The study {heat:?} does not exist."),
+            ));
+        };
+        let kind = source["kind"].as_str().unwrap_or("");
+        if !HEAT_SOURCES.contains(&kind) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/heat"),
+                format!("A thermo-structural study takes its temperature from a transient heat or Joule study, not {kind}."),
+            ));
         }
     }
     let Some(t) = x.get("time") else { return Ok(()) };
@@ -1786,6 +1897,10 @@ fn condition_fields(kind: &str) -> Option<&'static [&'static str]> {
         "heat_flux" => &["flux"],
         "mesh_size" => &["size"],
         "potential" => &["volts"],
+        // version 11 section 6; a displacement's components are optional (condition_optional)
+        "fixed" | "displacement" | "symmetry" => &[],
+        "pressure" => &["pa"],
+        "force" => &["fx", "fy", "fz"],
         _ => return None,
     })
 }
@@ -1803,6 +1918,13 @@ fn in_bounds(key: &str, v: f64) -> bool {
         "volts" => (-1e6..=1e6).contains(&v),
         "initial_kelvin" => (1.0..=2000.0).contains(&v),
         "end_s" => (1e-6..=1e9).contains(&v),
+        // version 11 section 3
+        "young_modulus" => v > 0. && v <= 1e13,
+        "poisson_ratio" => (0.0..0.5).contains(&v),
+        "thermal_expansion" => (-1e-4..=1e-3).contains(&v),
+        "reference_kelvin" => (1.0..=2000.0).contains(&v),
+        "pa" => (-1e10..=1e10).contains(&v),
+        "fx" | "fy" | "fz" => (-1e9..=1e9).contains(&v),
         _ => false,
     }
 }
@@ -1824,7 +1946,7 @@ fn check_condition(c: &Value, q: &str, grammar: u64) -> Result<()> {
             return Err(schema(q));
         }
         let kind = c["kind"].as_str().unwrap_or("");
-        let known = grammar >= 10 || !ELECTRIC_KINDS.contains(&kind);
+        let known = grammar >= condition_since(kind);
         let fields = condition_fields(kind).filter(|_| known).ok_or_else(|| {
             Error::new(
                 "CAD_SCHEMA",
@@ -1835,12 +1957,20 @@ fn check_condition(c: &Value, q: &str, grammar: u64) -> Result<()> {
         let mut keys = vec!["id", "kind"];
         keys.extend_from_slice(fields);
         keys.extend_from_slice(&["faces", "unresolved"]);
-        object(c, q, &keys, &[])?;
+        object(c, q, &keys, condition_optional(kind))?;
         text(&c["id"], &format!("{q}/id"))?;
         kind
     };
-    for k in condition_fields(kind).unwrap() {
+    let values = condition_values(c, kind);
+    for k in &values {
         number(&c[*k], &format!("{q}/{k}"))?;
+    }
+    if kind == "displacement" && values.is_empty() {
+        return Err(Error::new(
+            "CAD_SCHEMA",
+            q,
+            "A displacement condition prescribes at least one of dx, dy and dz.",
+        ));
     }
     let faces = list(&c["faces"], &format!("{q}/faces"), 128)?;
     let mut unique = HashSet::new();
@@ -1876,7 +2006,8 @@ fn check_condition(c: &Value, q: &str, grammar: u64) -> Result<()> {
 /// Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5); the
 /// material properties of version 10 (section 4).
 fn check_physics(map: &Map<String, Value>, grammar: u64) -> Result<()> {
-    let properties: &[&str] = if grammar >= 10 { &MATERIAL_PROPERTIES } else { &[] };
+    let properties = properties_of(grammar);
+    let properties: &[&str] = &properties;
     for (i, m) in list(&map["materials"], "/materials", 128)?
         .iter()
         .enumerate()
@@ -2046,18 +2177,28 @@ fn check_conditions(map: &Map<String, Value>, scale: f64) -> Result<()> {
     let mut thermal: HashMap<&str, (&str, &str)> = HashMap::new();
     let mut sizes: HashMap<&str, (&str, &str)> = HashMap::new();
     let mut electric: HashMap<&str, (&str, &str)> = HashMap::new();
+    let mut structural: HashMap<&str, (&str, &str)> = HashMap::new();
     for (i, c) in map["conditions"].as_array().unwrap().iter().enumerate() {
         let q = format!("/conditions/{i}");
         let kind = c["kind"].as_str().unwrap();
-        for k in condition_fields(kind).unwrap() {
-            let v = c[*k].as_f64().unwrap();
-            if *k == "size" {
+        for k in condition_values(c, kind) {
+            let v = c[k].as_f64().unwrap();
+            if k == "size" {
                 length(v, scale, format!("{q}/size"))?;
+            } else if matches!(k, "dx" | "dy" | "dz") {
+                if !((v * scale).abs() <= 1e6) {
+                    return Err(range(
+                        format!("{q}/{k}"),
+                        "A prescribed displacement is at most 10^6 mm in magnitude.",
+                    ));
+                }
             } else if !in_bounds(k, v) {
-                let message = match *k {
+                let message = match k {
                     "kelvin" => "Fixed temperature must be between 1 and 2000 K".to_string(),
                     "ambient_kelvin" => "Ambient temperature must be between 1 and 2000 K".to_string(),
                     "volts" => "A potential must be between -1000000 and 1000000 V.".to_string(),
+                    "pa" => "A pressure must be between -10^10 and 10^10 Pa.".to_string(),
+                    "fx" | "fy" | "fz" => "A force component must be between -10^9 and 10^9 N.".to_string(),
                     _ => format!("The value of {k} is outside its bounds."),
                 };
                 return Err(range(format!("{q}/{k}"), &message));
@@ -2067,6 +2208,8 @@ fn check_conditions(map: &Map<String, Value>, scale: f64) -> Result<()> {
             &mut sizes
         } else if ELECTRIC_KINDS.contains(&kind) {
             &mut electric
+        } else if STRUCTURAL_KINDS.contains(&kind) {
+            &mut structural
         } else {
             &mut thermal
         };
@@ -2086,7 +2229,7 @@ fn check_conditions(map: &Map<String, Value>, scale: f64) -> Result<()> {
     }
     Ok(())
 }
-/// Check a document of `grammar` 4 to 10; the error carries a code and a JSON pointer.
+/// Check a document of `grammar` 4 to 11; the error carries a code and a JSON pointer.
 fn validate(doc: &Value, grammar: u64) -> Result<()> {
     if doc["version"].as_u64() != Some(grammar) || doc["version"].is_f64() {
         return Err(Error::new(
@@ -2145,7 +2288,7 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
     }
     if v10 {
         for (i, x) in list(&map["studies"], "/studies", STUDY_LIMIT)?.iter().enumerate() {
-            check_study(x, &format!("/studies/{i}"))?;
+            check_study(x, &format!("/studies/{i}"), grammar)?;
         }
     }
     let mut seen = HashSet::new();
@@ -2174,8 +2317,9 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
     }
     check_conditions(map, scale)?;
     if v10 {
-        for (i, x) in map["studies"].as_array().unwrap().iter().enumerate() {
-            study_ranges(x, &format!("/studies/{i}"))?;
+        let studies = map["studies"].as_array().unwrap();
+        for (i, x) in studies.iter().enumerate() {
+            study_ranges(x, &format!("/studies/{i}"), studies)?;
         }
     }
     Ok(())
@@ -2778,30 +2922,34 @@ pub fn upgrade(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))))),
+        Some(1..=3) => upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))))))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))))
+            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))))
+            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value))))))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value))))
+            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value)))))
         }
         Some(7) => {
             validate(&value, 7)?;
-            upgrade_v9(&upgrade_v8(&upgrade_v7(&value)))
+            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value))))
         }
         Some(8) => {
             validate(&value, 8)?;
-            upgrade_v9(&upgrade_v8(&value))
+            upgrade_v10(&upgrade_v9(&upgrade_v8(&value)))
         }
         Some(9) => {
             validate(&value, 9)?;
-            upgrade_v9(&value)
+            upgrade_v10(&upgrade_v9(&value))
+        }
+        Some(10) => {
+            validate(&value, 10)?;
+            upgrade_v10(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -2865,7 +3013,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Rule => rule_keys(s("kind"), 5).unwrap_or(&[]).to_vec(),
         Place::Material => {
             let mut keys = vec!["id", "name", "thermal_conductivity"];
-            keys.extend_from_slice(&MATERIAL_PROPERTIES);
+            keys.extend(properties_of(VERSION));
             keys
         }
         Place::Body => vec!["body", "material", "heat_source_density", "mesh_size"],
@@ -2873,11 +3021,12 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Condition => {
             let mut keys = vec!["id", "kind"];
             keys.extend_from_slice(condition_fields(s("kind")).unwrap_or(&[]));
+            keys.extend_from_slice(condition_optional(s("kind")));
             keys.extend_from_slice(&["faces", "unresolved"]);
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat"],
         Place::Time => vec!["end_s", "steps", "save_every"],
         Place::Other => vec![],
     }
