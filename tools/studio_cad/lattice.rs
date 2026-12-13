@@ -75,6 +75,10 @@ impl Revolution {
     pub fn cone(apex: Vec3, axis: Vec3, half_angle: f64) -> Option<Revolution> {
         Self::frame(apex, axis, Shape::Cone { sin: half_angle.sin(), cos: half_angle.cos() })
     }
+    /// The unit axis.
+    pub fn axis(&self) -> Vec3 {
+        self.a
+    }
     pub fn sphere(center: Vec3, axis: Vec3, radius: f64) -> Option<Revolution> {
         Self::frame(center, axis, Shape::Sphere { radius })
     }
@@ -782,6 +786,242 @@ pub fn seam_rows(rev: &Revolution, a: Vec3, b: Vec3, h: f64, tolerance: Option<f
     Some(out)
 }
 
+/// A sphere's face in the stereographic plane about one of its poles (cad_document_v9.md section 7,
+/// stage 5d): the projection is conformal and takes the sphere's circles to circles, so a
+/// triangulation that is Delaunay in this plane has, on the sphere, triangles whose circumcircles
+/// hold no other sample, as the cone's developed plane gives a cone. `sign` picks the pole the
+/// plane is centred on (+1 along the axis, -1 against it). A point's polar distance σ from that
+/// pole (along a meridian) maps to the plane's radius 2R·tan(σ / 2R); the pole is the origin.
+struct Stereo {
+    rev: Revolution,
+    radius: f64,
+    sign: f64,
+}
+
+impl Stereo {
+    /// The polar distance of `p` from the plane's pole, along the sphere.
+    fn sigma(&self, p: Vec3) -> f64 {
+        let w = p - self.rev.o;
+        let c = (dot(w, self.rev.a) * self.sign / self.radius).clamp(-1., 1.);
+        self.radius * c.acos()
+    }
+    /// The angle of `p` about the axis seen from the plane's pole, or `None` at a pole.
+    fn angle(&self, p: Vec3, size: f64) -> Option<f64> {
+        self.rev.angle(p, size).map(|t| t * self.sign)
+    }
+    fn plane(&self, sigma: f64, t: f64) -> (f64, f64) {
+        let r = 2. * self.radius * (sigma / (2. * self.radius)).tan();
+        (r * t.cos(), r * t.sin())
+    }
+    /// How much longer a short arc at polar distance σ is in the plane than on the sphere.
+    fn scale(&self, sigma: f64) -> f64 {
+        let c = (sigma / (2. * self.radius)).cos();
+        1. / (c * c)
+    }
+    fn eval(&self, sigma: f64, t: f64) -> Vec3 {
+        let r = &self.rev;
+        let t = t * self.sign;
+        let (rho, along) = (self.radius * (sigma / self.radius).sin(), self.radius * (sigma / self.radius).cos());
+        r.o + r.a * (along * self.sign) + (r.e1 * t.cos() + r.e2 * t.sin()) * rho
+    }
+}
+
+/// The plane of a sphere's face and its boundary there: `None` when the face reaches both poles or
+/// its loops do not enclose the face's area (within 5 %). A boundary point at a pole takes the
+/// angle of the point before it, so a seam that runs into the pole ends at the origin.
+fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(Stereo, Vec<Vec<(u32, f64, f64)>>), NotLattice> {
+    let Shape::Sphere { radius } = rev.shape else { return Err(NotLattice::Area) };
+    let tol = 1e-9 * size.max(radius);
+    let along = |p: Vec3| dot(p - rev.o, rev.a);
+    let at_pole = |p: Vec3, sgn: f64| (along(p) * sgn - radius).abs() <= tol * 1e3 && rev.angle(p, size).is_none();
+    let north = loops.iter().flatten().any(|&(_, p)| at_pole(p, 1.));
+    let south = loops.iter().flatten().any(|&(_, p)| at_pole(p, -1.));
+    if north && south {
+        return Err(NotLattice::Pole);
+    }
+    // the pole on the boundary, else the one the face is nearer to (its mean height)
+    let sign = if north {
+        1.
+    } else if south {
+        -1.
+    } else {
+        let n = loops.iter().map(|l| l.len()).sum::<usize>().max(1) as f64;
+        if loops.iter().flatten().map(|&(_, p)| along(p)).sum::<f64>() / n >= 0. { 1. } else { -1. }
+    };
+    let st = Stereo { rev: *rev, radius, sign };
+    // (vertex, polar distance, angle), the angle unwrapped along each loop, a pole taking its
+    // neighbour's angle
+    let mut out = Vec::new();
+    for lp in loops {
+        let mut pts: Vec<(u32, f64, f64)> = Vec::with_capacity(lp.len());
+        let mut prev = lp.iter().find_map(|&(_, p)| st.angle(p, size)).ok_or(NotLattice::Pole)?;
+        for &(v, p) in lp {
+            let t = match st.angle(p, size) {
+                Some(t) => prev + wrap(t - prev),
+                None => prev,
+            };
+            pts.push((v, st.sigma(p), t));
+            prev = t;
+        }
+        out.push(pts);
+    }
+    // Each loop's area by Green's theorem in (t, σ): the element R² sin(σ/R) dσ dt integrates to
+    // R² (1 - cos(σ/R)) dt along the loop (a seam, run in and back out, adds nothing); the face is
+    // the largest loop's less the others'.
+    let caps: Vec<f64> = out
+        .iter()
+        .map(|pts| {
+            let n = pts.len();
+            (0..n)
+                .map(|i| {
+                    let (_, s1, t1) = pts[i];
+                    let (_, s2, t2) = pts[(i + 1) % n];
+                    // a seam turning at the pole changes the angle there, where the element is 0
+                    if s1.min(s2) <= 1e-9 * radius {
+                        return 0.;
+                    }
+                    let dt = if i + 1 == n { wrap(t2 - t1) } else { t2 - t1 };
+                    radius * radius * (1. - (0.5 * (s1 + s2) / radius).cos()) * dt
+                })
+                .sum::<f64>()
+                .abs()
+        })
+        .collect();
+    let outer = (0..caps.len()).max_by(|&i, &j| caps[i].total_cmp(&caps[j])).unwrap_or(0);
+    let total = 2. * caps[outer] - caps.iter().sum::<f64>();
+    out.swap(0, outer);
+    if (total - area).abs() > 0.05 * area {
+        return Err(NotLattice::Area);
+    }
+    Ok((st, out))
+}
+
+/// Whether a sphere's face can be sampled on its lattice (`fill_sphere`).
+pub fn sphere_eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(), NotLattice> {
+    sphere_plane(rev, loops, size, area).map(|_| ())
+}
+
+/// The step on a sphere of `radius`: the size, shortened only to keep each triangle within the
+/// curve tolerance. A sphere curves both ways, so a triangle's middle lies farther from it than its
+/// sides' (a cylinder's or cone's chord sag l² / 8R): about ρ² / 2R for a triangle of circumradius ρ,
+/// at most about 0.63 of the step on the lattice (sides up to 1.09 steps), so 0.2 step² / R; the
+/// step is held to √(4 R tol), within the tolerance with room for rounding of the rows' phases
+/// (√(5 R tol) gave 0.0109 mm at 0.01 on the ball in its cup).
+pub fn sphere_step(radius: f64, h: f64, tolerance: Option<f64>) -> f64 {
+    match tolerance {
+        Some(tol) => h.min((4. * radius * tol).sqrt()),
+        None => h,
+    }
+}
+
+/// The triangles of a sphere's face (cad_document_v9.md section 7, stage 5d): rows on circles of
+/// latitude about the plane's pole, step √3/2 apart along the meridian, each with `cone_count` of
+/// its own radius points per turn (so a row has as many as its neighbour or twice or half as many,
+/// and the row next to the pole four or eight), each row's phase chosen as a cone's so that it
+/// shares no plane of symmetry through the axis with the row before it (`mirror_margin`): two rows
+/// that do make isosceles trapezoids, four points on one circle, which the mesher fills with a flat
+/// tetrahedron (the ball in its cup). A pole on the face's boundary is one of its samples; the
+/// triangulation is the constrained Delaunay one in the stereographic plane about that pole.
+pub fn fill_sphere(
+    rev: &Revolution,
+    loops: &[Vec<(u32, Vec3)>],
+    h: f64,
+    tolerance: Option<f64>,
+    size: f64,
+    area: f64,
+    add: &mut dyn FnMut(Vec3) -> u32,
+) -> Result<Vec<[u32; 3]>, NotLattice> {
+    let (st, ploops) = sphere_plane(rev, loops, size, area)?;
+    let radius = st.radius;
+    let step = sphere_step(radius, h, tolerance);
+    let polys: Vec<Vec<(f64, f64)>> = ploops.iter().map(|l| l.iter().map(|&(_, sg, t)| st.plane(sg, t)).collect()).collect();
+    let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
+    let mut vertex_of: Vec<u32> = Vec::new();
+    let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
+        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        if handle.index() >= vertex_of.len() {
+            vertex_of.resize(handle.index() + 1, v);
+        }
+        Ok::<_, NotLattice>(handle)
+    };
+    for (l, poly) in ploops.iter().zip(&polys) {
+        let handles: Vec<_> = l.iter().zip(poly).map(|(&(v, _, _), &(x, y))| put(&mut cdt, &mut vertex_of, x, y, v)).collect::<Result<_, _>>()?;
+        for k in 0..handles.len() {
+            let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
+            // a seam runs in and back out along the same segments: each once
+            if a == b || cdt.exists_constraint(a, b) {
+                continue;
+            }
+            if !cdt.can_add_constraint(a, b) {
+                return Err(NotLattice::Boundary);
+            }
+            cdt.add_constraint(a, b);
+        }
+    }
+    let boundary_count = cdt.num_vertices();
+    let segments: Vec<((f64, f64), (f64, f64))> = polys.iter().flat_map(|p| (0..p.len()).map(move |i| (p[i], p[(i + 1) % p.len()]))).collect();
+    // the polar range of the outer loop: rows from its far edge in to its near edge (the pole when
+    // it is on the boundary)
+    let s_lo = ploops[0].iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    let s_hi = ploops[0].iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+    let gap = step * 3f64.sqrt() / 2.;
+    let n = (((s_hi - s_lo) / gap).ceil() as usize).max(1);
+    // the far edge's samples: count and phase (a rim), as the first row's predecessor
+    let rim = |at: f64| -> Option<(u64, f64)> {
+        let band = 1e-6 * radius;
+        let mut ts: Vec<f64> = ploops.iter().flatten().filter(|p| (p.1 - at).abs() <= band).map(|p| p.2.rem_euclid(2. * PI)).collect();
+        ts.sort_by(f64::total_cmp);
+        ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+        let g = ts.windows(2).map(|w| w[1] - w[0]).fold(f64::INFINITY, f64::min);
+        if !g.is_finite() || g <= 0. {
+            return None;
+        }
+        Some(((2. * PI / g).round().max(1.) as u64, ts[0]))
+    };
+    let mut prev = rim(s_hi).unwrap_or((cone_count(radius * (s_hi / radius).sin(), step), 0.));
+    let last = if s_lo > 1e-9 * radius { rim(s_lo) } else { None };
+    for j in 1..n {
+        let sigma = s_hi - (s_hi - s_lo) * j as f64 / n as f64;
+        let rho = radius * (sigma / radius).sin();
+        if rho <= 0. {
+            continue;
+        }
+        let count = cone_count(rho, step);
+        let dt = 2. * PI / count as f64;
+        let target = match last {
+            Some((_, pl)) if j == n - 1 => pl - dt / 3.,
+            _ => prev.1 + dt / 3.,
+        };
+        let mut best = (f64::NEG_INFINITY, f64::INFINITY, target);
+        for k in 0..24 {
+            let c = target + dt * k as f64 / 24.;
+            let mut m = mirror_margin(prev.0, prev.1, count, c);
+            if j == n - 1 {
+                if let Some((nl, pl)) = last {
+                    m = m.min(mirror_margin(count, c, nl, pl));
+                }
+            }
+            let away = ((c - target) / dt).rem_euclid(1.);
+            let away = away.min(1. - away);
+            if m.min(0.3) > best.0 + 1e-12 || ((m.min(0.3) - best.0).abs() <= 1e-12 && away < best.1) {
+                best = (m.min(0.3), away, c);
+            }
+        }
+        prev = (count, best.2);
+        let near = 0.4 * step * st.scale(sigma);
+        for k in 0..count {
+            let t = best.2 + dt * k as f64;
+            let (x, y) = st.plane(sigma, t);
+            if !inside(&polys, x, y) || segments.iter().any(|&(a, b)| to_segment(x, y, a, b) < near) {
+                continue;
+            }
+            let v = add(st.eval(sigma, t));
+            put(&mut cdt, &mut vertex_of, x, y, v)?;
+        }
+    }
+    finish(&cdt, &polys, &vertex_of, boundary_count)
+}
+
 /// A plane with a frame: `e1`, `e2` across its unit normal, through `o`.
 #[derive(Clone, Copy, Debug)]
 pub struct Plane {
@@ -804,6 +1044,8 @@ impl Plane {
 pub enum Domain {
     Revolution(Revolution),
     Plane(Plane),
+    /// A sphere's face about its axis, with the face's area (for `fill_sphere`).
+    Sphere(Revolution, f64),
 }
 
 impl Domain {
@@ -819,6 +1061,7 @@ impl Domain {
         match self {
             Domain::Revolution(rev) => fill(rev, loops, h, tolerance, size, add),
             Domain::Plane(plane) => fill_plane(plane, loops, h, add),
+            Domain::Sphere(rev, area) => fill_sphere(rev, loops, h, tolerance, size, *area, add),
         }
     }
 }
