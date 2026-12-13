@@ -93,7 +93,7 @@ test('fixed temperatures resolve from extrusion history after reordering and rev
   const job=spawnSync(process.env.OPENPHYSICS_CAD_WORKER,[],{encoding:'utf8',input:JSON.stringify(d)});
   assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
  }
- assert.equal(doc.version,9);
+ assert.equal(doc.version,10);
  assert.deepEqual(readModel3dSession(JSON.parse(writeModel3dSession(doc))).document,doc);
  const edited=editCad(doc,[['width',25]],8);
  edited.commands[0].lines.reverse();
@@ -132,8 +132,8 @@ test('CAD heat histories preserve each input and refuse incompatible or incomple
  const five=setCadTemperature(setCadTemperature(rectangleDocument(),start,300),end,320);
  const eight=editCad(five,[],8);
  // a version 1 or 2 record embeds the version 5 document it was made from (cad_document_v6.md
- // section 11): the document of the current version without its empty version 6 lists
- const asSaved=({files,materials,bodies,interfaces,...doc})=>({...doc,version:5});
+ // section 11): the document of the current version without its empty version 6, 7 and 10 lists
+ const asSaved=({files,materials,bodies,interfaces,studies,...doc})=>({...doc,version:5});
  const summary=(doc,L)=>({result:'cad-steady-heat-v1',run:'run-'+L,mesh_key:'a'.repeat(64),document:asSaved(doc),
   settings:{h_mm:2,conductivity:10},mesh:{nodes:8,tetrahedra:6},maps:'not kept',
   values:{centre_k:310,centre_mm:[10,5,L/2],minimum_k:300,maximum_k:320,balance_w:0,outward_w:{[start]:40/L,[end]:-40/L}}});

@@ -190,16 +190,17 @@ function act(doc,action){
 }
 
 /**
- * The current (version 7) form of a version 5 document, written out here from section 11 of
- * cad_document_v6.md and cad_document_v7.md rather than taken from the reader: `version` 7,
- * `files` as [] after `next_id`, and `materials`, `bodies` and `interfaces` as [] after `commands`,
- * in the writer's key order; nothing else changes. Stages 4 and 5 changed the version that Studio
- * reads into; the version 5 cases compare with this exact form.
+ * The current form of a version 5 document, written out here from section 11 of cad_document_v6.md
+ * and cad_document_v7.md and section 12 of cad_document_v10.md rather than taken from the reader: the
+ * current `version`, `files` as [] after `next_id`, `materials`, `bodies` and `interfaces` as [] after
+ * `commands`, and `studies` as [] after `conditions`, in the writer's key order; nothing else changes.
+ * Stages 4, 5 and 6a changed the version that Studio reads into; the version 5 cases compare with this
+ * exact form.
  */
 function v5AsCurrent(doc){
  assert.equal(doc.version,5);
  const {format,name,unit,next_id,conditions,...rest}=structuredClone(doc);
- return {format,version:K.CAD_DOCUMENT_VERSION,name,unit,next_id,files:[],...rest,version:K.CAD_DOCUMENT_VERSION,materials:[],bodies:[],interfaces:[],conditions};
+ return {format,version:K.CAD_DOCUMENT_VERSION,name,unit,next_id,files:[],...rest,version:K.CAD_DOCUMENT_VERSION,materials:[],bodies:[],interfaces:[],conditions,studies:[]};
 }
 
 /** A case's own steps that need no starting fixture. */
