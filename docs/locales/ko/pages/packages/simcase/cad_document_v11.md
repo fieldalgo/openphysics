@@ -181,12 +181,23 @@
 6. `CAD_CONDITION_SYMMETRY`(면 표와 PLC로);
 7. `CAD_MESH_LIMIT`, 메시, `CAD_MESH_QUALITY`;
 8. 열 풀이(`thermo_structural`), 그다음 탄성 풀이: 메시의 연결된 부분의 지지가 강체 운동 여섯을 다 묶지
-   못하면(대칭면 하나뿐, 한 선 위의 지지) `reason` `rigid`와 `params.bodies`의 `CAD_STRUCTURE_ANCHOR`, 10절의
-   검사에 실패하면 `reason` `balance`의 `CAD_STRUCTURE`.
+   못하면(대칭면 하나뿐, 한 선 위의 지지) `reason` `rigid`, `params.bodies`, `params.free`의
+   `CAD_STRUCTURE_ANCHOR`, 10절의 검사에 실패하면 `reason` `balance`의 `CAD_STRUCTURE`.
+
+**자유 운동.** `params.free`는 그 부분의 지지가 자유롭게 남기는 강체 운동을, 여섯 운동(x, y, z 방향 병진과
+그 부분의 중심(mm)을 지나는 x, y, z축 회전) 위 제약의 영공간 기저로 적습니다. tx, ty, tz, rx, ry, rz 순서의
+행 사다리꼴로 줄이고 정규화합니다. 운동마다 `{"kind": "translation", "axis": "x" | "y" | "z"}`,
+`{"kind": "rotation", "axis": "x" | "y" | "z", "point_mm": [x, y, z]}`(그 점을 지나고 축에 평행한 선 둘레
+회전)이고, 둘로 쓸 수 없는 조합(기운 축 둘레 회전, 나사 운동)은 길이 1로 정규화한
+`{"kind": "other", "rotation": [ωx, ωy, ωz], "translation_mm": [x, y, z]}`입니다. 대칭면 z = 0 하나만
+있으면 `tx`, `ty`, 그리고 면 위 한 점을 지나는 z축 회전이 남고, 한 선 위의 지지는 그 선 둘레 회전을
+남깁니다. Studio는 종류와 축을 말하며 `point_mm`은 골라서 보입니다. `reason` `none` 거부에는 `free`가
+없습니다(여섯 운동이 다 자유).
 
 **방정식.** 모든 바디에서 `div σ = 0`, `σ = C(ε(u) − α (T − T_ref) I)`입니다. C는 바디의 `young_modulus`와
 `poisson_ratio`로 정한 등방성 강성, α는 `thermal_expansion`(`structural` 스터디에서는 0), T는 열 풀이의 온도,
-`T_ref`는 스터디의 `reference_kelvin`입니다. 지지는 노출 면의 절점에서 그 성분을 정하고, 하중은 노출 면에
+`T_ref`는 스터디의 `reference_kelvin`입니다. P1 메시에서 사면체의 열변형은 네 절점 온도의 평균을 써서
+`σ_e = C(ε_e − α (T̄_e − T_ref) I)`이며, galerkin이 이렇게 계산하고 기록의 응력도 이것입니다. 지지는 노출 면의 절점에서 그 성분을 정하고, 하중은 노출 면에
 견인력을 주며, 다른 모든 면과 떨어진 쌍의 가려진 부분은 견인력이 없습니다. 붙은 접촉은 변위를 공유하고(절점
 하나), 떨어진 쌍은 아무것도 전하지 않으므로, 맞닿은 떨어진 바디는 하중 아래 겹칠 수 있습니다(이 버전에 접촉
 없음). 그런 실행은 거부하지 않습니다. 기록이 떨어진 쌍마다 겹침을 알리고(10절), Studio는 실행 전과 결과에
@@ -225,8 +236,9 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 - `force_balance_n`: 모든 반력과 하중의 합 `[x, y, z]`, 풀이기 정밀도 안에서 0(이 버전에 체적력 없음);
 - `load_time_s`(`thermo_structural`만): 그 온도가 구조에 하중을 주는 열 풀이의 시각. 과도는 `t_end`, 정상은
   `null`;
-- `overlaps`: 떨어진 쌍의 접촉 태그마다 `{"max_overlap_mm"}`. 풀이 뒤 그 쌍의 겹친 절점들 위
-  `max(0, −(u_b − u_a) · n_a)`의 최대(n_a는 바디 a 면의 바깥 법선), 쌍이 떨어지면 0;
+- `overlaps`: 맞닿은 떨어진 쌍마다 그 접촉 태그(버전 10처럼 `"~a|b"`)로 `{"max_overlap_mm"}`. 풀이 뒤
+  그 쌍의 겹친 절점들(버전 6 8절의 절점 나누기가 한 점에 두는 두 절점) 위 `max(0, −(u_b − u_a) · n_a)`의
+  최대(n_a는 그 절점에서 바디 a의 바깥 법선으로, 둘레 a 삼각형 법선의 면적 가중 평균), 쌍이 떨어지면 0;
 - `bodies`: 바디마다 `volume_mm3`, `max_displacement_mm`(절점 변위 크기의 최대), `max_von_mises_pa`,
   `min_principal_pa`, `max_principal_pa`(사면체 위), 그리고 `structural` 스터디에서만 `strain_energy_j`
   (`½ ∫ σ : ε dV`. `stress_work_j`와 같은 요소 응력으로 구하므로 따로 검사가 되지는 않으며, 보이기 위해
@@ -237,7 +249,9 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
   `Σ V_e σ_e : ε_e`로 정확함. `load_work_j`와 같고(해 자신으로 시험한 이산 평형. 0이 아닌 정한 변위와
   `thermo_structural` 스터디에서도 성립하며, 이때 음수일 수 있음), `structural` 스터디에서는
   `strain_energy_j` 합의 두 배와도 같음(클라페롱). 갈래 C가 두 재료 메시에서 두 등식을 10⁻¹²보다 좋게
-  측정했음.
+  측정했음. galerkin 반복 풀이로 절점 35,721개(자유 성분 약 105,000개)의 상자에서는 일 차이가
+  3.6·10⁻¹²(탄성)과 4.3·10⁻¹¹(열탄성), 힘 평형이 7.7·10⁻¹³과 1.4·10⁻¹³이었고, 열탄성 일 차이는 메시와
+  함께 자람.
 
 **장.** `field`는 버전 10처럼 메시를 담고 `displacement_m`(절점마다 수 셋), `von_mises_pa`와
 `principal_stress_pa`(사면체마다 수 하나와 셋, 주응력은 내림차순), `thermo_structural`이면
@@ -265,7 +279,7 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 
 | 코드 | 뜻 |
 |---|---|
-| `CAD_STRUCTURE_ANCHOR` | 움직이거나 돌 수 있는 구조 묶음. `params` `{reason, bodies}`, `reason`은 `none`(지지 없음)이나 `rigid`(강체 운동을 자유롭게 남기는 지지) |
+| `CAD_STRUCTURE_ANCHOR` | 움직이거나 돌 수 있는 구조 묶음. `params` `{reason, bodies}`, `reason`은 `none`(지지 없음)이나 `rigid`(강체 운동을 자유롭게 남기는 지지, `free`와 함께, 9절) |
 | `CAD_STRUCTURE` | 탄성 풀이 실패. `params.reason` `balance`이면 `params.error_rel`이 실패한 힘이나 일 비율(10⁻⁹ 초과 시 거부) |
 | `CAD_CONDITION_SYMMETRY` | 정확히 둘 수 없는 대칭 면. `params` `{face, reason}`, `reason`은 `not_planar`나 `not_axis_aligned` |
 | `CAD_MATERIAL_PROPERTY` | `young_modulus`, `poisson_ratio`, `thermal_expansion`에도 씀 |
@@ -314,8 +328,12 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 - **Q8 (모두) 떨어진 바디.** 답함: 허용하고 알립니다. `overlaps`가 떨어진 쌍마다 가장 큰 겹침을 줍니다. 거부하면
   흔한 조립 모델이 막힙니다.
 - **Q9 (E) 푸아송 비 범위.** 답함: 이 버전은 [0, 0.5). 음의 비는 열린 항목으로 남습니다.
-- **Q10 (C) 자유로 남은 운동.** `CAD_STRUCTURE_ANCHOR` `rigid`가 Studio 문구를 위해 자유로 남은 운동(축 방향
-  병진이나 축 둘레 회전)을 `params`에 알려 줄 수 있는지.
+- **Q10 (C) 자유로 남은 운동.** 답함: 됩니다. 감싸기가 부분마다 여섯 강체 운동 위로 정한 성분의 제약
+  행렬을 galerkin 자체 검사처럼 만들고, 그 영공간 기저를 `params.free`로 줍니다(9절).
+- **10절에 대한 C의 노트.** 맞닿은 떨어진 쌍은 0을 포함해 모두 `overlaps`에 적습니다. `load_time_s`는
+  `t_end`나 `null`입니다. 열변형은 사면체 평균 온도를 쓰므로(9절) 기록의 응력이 galerkin과 정확히 같습니다.
+  10⁻⁹ 문턱은 E의 가장 고운 등록 메시에서 C가 잴 때까지 잠정이며, 그 메시가 자유 성분 105,000개보다 훨씬
+  크면 C가 미리 알립니다.
 
 ## 15. 구현 노트
 
