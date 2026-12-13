@@ -256,6 +256,8 @@ const labels = new Map(Object.entries({
   'Provide a positive finite conductivity in W/(m K).': '열전도율은 0보다 큰 유한한 값(W/(m·K))으로 입력하세요.',
   'Provide a nonnegative finite heat source in W/m³.': '체적 발열률은 0 이상의 유한한 값(W/m³)으로 입력하세요.',
   'Reselect every unresolved temperature face before solving.': '해석하기 전에 미해결 온도 경계의 면을 모두 다시 선택하세요.',
+  // the worker's CAD_UNRESOLVED sentence from version 10 on (thermal and electric conditions alike; track B)
+  'Reselect unresolved boundary conditions before meshing or solving': '풀리지 않은 경계 조건을 메시를 만들거나 풀기 전에 다시 고르세요',
   'Assign a fixed face temperature before running.': '해석하기 전에 면에 고정 온도를 지정하세요.',
   'A 3D computation is running. Try again when it finishes.': '다른 3D 계산이 진행 중입니다. 끝난 뒤 다시 시도하세요.',
   'Steady heat exceeded its time limit.': '정상 열해석이 제한 시간을 넘었습니다.',
@@ -438,6 +440,13 @@ export function korean(source) {
 const list = ids => ids.join(', ');
 /** The command or workplane a JSON pointer names, as "extrude2" or "workplane wp4", or null. */
 export function cadPathSubject(doc, path) {
+  // version 10: a study, and a run request's /study
+  const study = /^\/studies\/(\d+)/.exec(path ?? '');
+  if (study) {
+    const entry = doc?.studies?.[Number(study[1])], n = Number(study[1]) + 1;
+    return entry?.id ? {en: `study ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, ko: `스터디 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`} : {en: `study ${n}`, ko: `스터디 ${n}`};
+  }
+  if (path === '/study') return {en: 'the study of the run', ko: '실행할 스터디'};
   const v6 = /^\/(materials|bodies|interfaces|conditions)\/(\d+)/.exec(path ?? '');
   if (v6) {
     const entry = doc?.[v6[1]]?.[Number(v6[2])], n = Number(v6[2]) + 1;
@@ -531,7 +540,10 @@ export const CONDITION_KINDS = Object.freeze({
   fixed_temperature: ['fixed temperature', '고정 온도'], convection: ['convection', '대류'],
   heat_flux: ['heat flux', '열유속'], mesh_size: ['mesh size', '메시 크기'],
 });
-const kindWords = kind => CONDITION_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
+// version 10 (cad_document_v10.md section 6): the kinds of the electric category, apart from the
+// version 6 kinds so that a version 6 model offers none of them
+export const ELECTRIC_KINDS = Object.freeze({potential: ['potential', '전위']});
+const kindWords = kind => CONDITION_KINDS[kind] ?? ELECTRIC_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
 // The physical fields of version 6 section 3, by the last key of a path: words and range.
 const FIELDS = {
   thermal_conductivity: ['thermal conductivity', '열전도율', '(0, 100,000] W/(m·K)', '0 초과 100,000 이하 W/(m·K)'],
@@ -542,6 +554,24 @@ const FIELDS = {
   flux: ['heat flux', '열유속', '−10⁹ to 10⁹ W/m²', '−10⁹~10⁹ W/m²'],
   mesh_size: ['mesh size', '메시 크기', '0.00001–1,000,000 mm', '0.00001~1,000,000 mm'],
   size: ['mesh size', '메시 크기', '0.00001–1,000,000 mm', '0.00001~1,000,000 mm'],
+  // version 10 (cad_document_v10.md section 3)
+  density: ['density', '밀도', '(0, 100,000] kg/m³', '0 초과 100,000 이하 kg/m³'],
+  specific_heat: ['specific heat', '비열', '(0, 100,000] J/(kg·K)', '0 초과 100,000 이하 J/(kg·K)'],
+  electrical_conductivity: ['electrical conductivity', '전기 전도율', '(0, 10⁹] S/m', '0 초과 10⁹ 이하 S/m'],
+  volts: ['potential', '전위', '−10⁶ to 10⁶ V', '−10⁶~10⁶ V'],
+  initial_kelvin: ['initial temperature', '초기 온도', '1–2,000 K', '1~2,000 K'],
+  end_s: ['end time', '끝 시각', '10⁻⁶ to 10⁹ s', '10⁻⁶~10⁹ s'],
+  steps: ['number of time steps', '시간 단계 수', 'a whole number from 1 to 10,000', '1~10,000의 정수'],
+  save_every: ['saving interval', '저장 간격', 'a whole number from 1 to the number of steps, saving at most 201 times', '1부터 시간 단계 수까지의 정수이며 저장 시각은 201개까지'],
+};
+// version 10 (cad_document_v10.md section 4): the words of a material property
+const PROPERTIES = {density: ['density', '밀도'], specific_heat: ['specific heat', '비열'], electrical_conductivity: ['electrical conductivity', '전기 전도율']};
+const ELECTRIC_REASONS = {
+  no_conductor: () => ['no body conducts: give a material an electrical conductivity', '전기가 통하는 바디가 없습니다. 재료에 전기 전도율을 주세요'],
+  insulator: p => [`face ${p.face ?? ''} has an electric condition but its body does not conduct; give its material an electrical conductivity, or remove the condition`.replace(/ {2,}/g, ' '),
+    `면 ${p.face ?? ''}에 전기 조건이 있지만 그 바디에는 전기가 통하지 않습니다. 재료에 전기 전도율을 주거나 조건을 빼세요`.replace(/ {2,}/g, ' ')],
+  anchor: p => [`${(p.bodies ?? []).length ? list(p.bodies) : 'a group of conducting bodies'} ${(p.bodies ?? []).length === 1 ? 'has' : 'have'} no face with a fixed potential, so the potential is not determined; add a potential (0 V for ground) to one of their faces`,
+    `${(p.bodies ?? []).length ? list(p.bodies) : '전기가 통하는 바디 묶음'}에는 고정 전위가 있는 면이 없어 전위가 정해지지 않습니다. 면 하나에 전위(접지는 0 V)를 주세요`],
 };
 const V6_MESH_REASONS = {
   overlap: p => [`the volumes of ${list(p.bodies ?? [])} overlap. Join, cut or move them`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 합치거나 빼거나 옮기세요`],
@@ -964,11 +994,48 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_MATERIAL_MISSING':
       return pair(`${p.body ?? 'A body'} has no material. Choose one under Bodies before solving.`,
         `${p.body ?? '바디'}에 재료가 없습니다. 해석하기 전에 바디에서 재료를 고르세요.`, false);
+    case 'CAD_MATERIAL_PROPERTY': {
+      const [pe, pk] = PROPERTIES[p.property] ?? [String(p.property ?? 'a property'), String(p.property ?? '속성')];
+      const m = (doc?.materials ?? []).find(x => x.id === p.material), name = m?.name ? ` (${m.name})` : '', kname = m?.name ? `(${m.name})` : '';
+      return pair(`This study needs the ${pe} of ${p.body ?? 'a body'}, and its material ${p.material ?? ''}${name} has none. Enter it under Materials.`.replace(/ {2,}/g, ' '),
+        `이 스터디에는 ${p.body ?? '바디'}의 ${pk}가 필요한데, 그 재료 ${p.material ?? ''}${kname}에 값이 없습니다. 재료에서 입력하세요.`.replace(/ {2,}/g, ' '), false);
+    }
+    case 'CAD_ELECTRIC': {
+      if (p.reason === 'balance') {
+        const x = p.error_rel * 100;
+        const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;
+        return pair(`The electric solution failed its current and power balance check${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
+          `전기 해가 전류·전력 수지 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
+      }
+      const [en, ko] = (ELECTRIC_REASONS[p.reason] ?? ELECTRIC_REASONS.no_conductor)(p);
+      return pair(`This study cannot run: ${en}.`, `이 스터디를 실행할 수 없습니다: ${ko}.`, false);
+    }
+    case 'CAD_RESULT_LIMIT': {
+      const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
+      const has = Number.isFinite(p.values) && Number.isFinite(p.limit);
+      if (p.reason === 'record')
+        return pair(`The saved temperature fields would be too large${has ? ` (${n(p.values)} values, limit ${n(p.limit)})` : ''}. Save fewer times: raise "Save every", or use a larger mesh size.`,
+          `저장할 온도장이 너무 큽니다${has ? `(값 ${nk(p.values)}개, 한도 ${nk(p.limit)}개)` : ''}. 저장 간격을 늘려 저장 시각을 줄이거나 메시 크기를 키우세요.`, false);
+      return pair(`The temperature history would be too large to solve${has ? ` (${n(p.values)} values, limit ${n(p.limit)})` : ''}. Use fewer time steps or a larger mesh size.`,
+        `온도 이력이 너무 커서 풀 수 없습니다${has ? `(값 ${nk(p.values)}개, 한도 ${nk(p.limit)}개)` : ''}. 시간 단계를 줄이거나 메시 크기를 키우세요.`, false);
+    }
+    case 'CAD_RUN_CANCELLED':
+      return pair('The run was cancelled. Nothing was saved; the model is unchanged.', '실행을 취소했습니다. 아무것도 저장하지 않았고 모델은 그대로입니다.', false);
+    case 'CAD_RUN_TIMEOUT':
+      return pair('The run took longer than the server allows for a study and was stopped. Nothing was saved. Use fewer time steps or a larger mesh size.',
+        '실행이 서버가 스터디에 허용하는 시간보다 오래 걸려 멈췄습니다. 아무것도 저장하지 않았습니다. 시간 단계를 줄이거나 메시 크기를 키우세요.', false);
+    case 'CAD_HEAT_BUSY':
+      return pair('Another 3D computation is running. Try again when it finishes.', '다른 3D 계산이 실행 중입니다. 끝난 뒤에 다시 시도하세요.', false);
     case 'CAD_CONDITION_INTERFACE':
       return pair(`Face ${p.face ?? ''} is covered by a touching body, so it has no outer part for a condition. Remove it from its condition, or separate or move the bodies.`.replace('  ', ' '),
         `면 ${p.face ?? ''}은(는) 맞닿은 바디에 덮여 조건을 둘 바깥 부분이 없습니다. 조건에서 빼거나 바디를 분리하거나 옮기세요.`.replace('  ', ' '), false);
     case 'CAD_CONDITION_CONFLICT': {
       const faces = p.faces ?? [];
+      // version 10: two electric conditions whose faces meet, whatever their values
+      const electric = faces.length && faces.every(f => (doc?.conditions ?? []).some(c => ELECTRIC_KINDS[c.kind] && c.faces.includes(f)));
+      if (electric)
+        return pair(`Faces ${list(faces)} belong to two electric conditions that meet at an edge or a point; each electrode must stand apart so that it reports its own current. Put the faces in one condition, or leave a gap between them.`,
+          `면 ${list(faces)}은(는) 모서리나 점에서 만나는 두 전기 조건에 속합니다. 전극마다 자기 전류를 알 수 있도록 떨어져 있어야 합니다. 두 면을 한 조건에 넣거나 사이를 띄우세요.`, false);
       return pair(`Faces ${list(faces)} have different fixed temperatures and meet at an edge or a point. Give them the same temperature, or make one of them another kind.`,
         `면 ${list(faces)}에 서로 다른 고정 온도가 있고 모서리나 점에서 만납니다. 같은 온도를 주거나 한쪽을 다른 종류로 바꾸세요.`, false);
     }
@@ -978,8 +1045,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         // percent, in scientific notation below 0.01 %
         const x = p.error_rel * 100;
         const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;
-        return pair(`The solution failed its heat balance check${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
-          `해의 열수지 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
+        // version 10: a transient solve names the first interval that failed
+        const at = Number.isInteger(p.interval) ? [` in time step ${p.interval}`, ` ${p.interval}번째 시간 단계에서`] : ['', ''];
+        return pair(`The solution failed its heat balance check${at[0]}${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
+          `${at[1] ? `해가${at[1]}` : '해의'} 열수지 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
       }
       return null;
     case 'CAD_HEAT_ANCHOR': {
@@ -1008,6 +1077,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `값이 허용 범위를 벗어났습니다${where[1]}. 길이는 0.00001~1,000,000 mm, 회전 각도는 0 초과 360 이하, 각도 구속은 0 초과 180 미만입니다.`);
     }
     case 'CAD_ID_UNKNOWN':
+      if (path === '/study') return pair('The study of this run no longer exists in the model. Choose another study.', '이 실행의 스터디가 모델에 더 이상 없습니다. 다른 스터디를 고르세요.', false);
       return pair(`An entry refers to an ID that does not exist${where[0]}.`, `없는 ID를 참조합니다${where[1]}.`);
     case 'CAD_ID_INVALID':
       return pair(`An ID is not valid${where[0]}: 1 to 64 characters from A–Z, a–z, 0–9, _, . and -.`, `ID가 올바르지 않습니다${where[1]}. A–Z, a–z, 0–9, _, ., - 중 1~64자여야 합니다.`);
