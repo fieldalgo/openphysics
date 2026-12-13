@@ -1,0 +1,119 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""simcase.solve_linear_elastic3d on a Kuhn-subdivided bar (cad_document_v11.md sections 9 and 10).
+
+Closed forms exact for P1 tetrahedra (the exact displacement is linear): a bar held by axial supports
+(one component on each of three orthogonal faces) under an end traction stretches by sigma L / E;
+heated uniformly by dT it expands by alpha dT x without stress; held axially at both ends it carries
+sigma_xx = -E alpha dT. The rigid-motion check names the motions a support leaves free, and the work
+and balance check has a scale for a stress-free thermal expansion (its thermal terms) but none for a rigid
+motion, which it refuses (the contract's open item).
+"""
+import numpy as np
+import pytest
+
+import simcase
+from simcase import structure3d
+from test_mesh_level_transient_electric import box, mesh_of
+
+E, NU, ALPHA = 200e9, 0.3, 12e-6
+SIZE = (0.06, 0.01, 0.01)
+
+
+@pytest.fixture(scope="module")
+def bar():
+    g, t, reg, faces = box(6, 2, 2, SIZE, regions=lambda i: 0 if i < 3 else 1)
+    return g, faces, mesh_of(g, t, reg, ["a", "b"], faces)
+
+
+def on(faces, name):
+    return np.unique(faces[name])
+
+
+def axial(faces, both_ends=False):
+    held = {(int(n), 0): 0.0 for n in on(faces, "x0")}
+    if both_ends:
+        held.update({(int(n), 0): 0.0 for n in on(faces, "x1")})
+    held.update({(int(n), 1): 0.0 for n in on(faces, "y0")})
+    held.update({(int(n), 2): 0.0 for n in on(faces, "z0")})
+    return held
+
+
+def test_a_bar_in_tension_and_its_work(bar):
+    g, faces, mesh = bar
+    sigma = 1e7
+    solution, version = simcase.solve_linear_elastic3d(mesh, axial(faces), E, NU, traction={"x1": np.array([sigma, 0, 0])})
+    assert version
+    assert solution.displacement[on(faces, "x1"), 0] == pytest.approx(sigma * SIZE[0] / E, rel=1e-12)
+    assert solution.stress[:, 0, 0] == pytest.approx(sigma, rel=1e-12)
+    load, stress, total, scale, *_ = structure3d.work_terms(mesh, solution, E, NU)
+    assert load == pytest.approx(sigma * SIZE[1] * SIZE[2] * sigma * SIZE[0] / E, rel=1e-12)
+    assert stress == pytest.approx(load, rel=1e-12) and np.abs(total).max() <= 1e-12 * scale
+
+
+def test_two_materials_and_a_nonuniform_temperature_keep_the_work_identity(bar):
+    g, faces, mesh = bar
+    held = {(int(n), c): 0.0 for n in on(faces, "x0") for c in range(3)}
+    held.update({(int(n), 0): 1e-6 for n in on(faces, "x1")})
+    T = 300 + 200 * g[:, 0] / SIZE[0] + 50 * g[:, 1] / SIZE[1]
+    solution, _ = simcase.solve_linear_elastic3d(
+        mesh, held, {"a": 200e9, "b": 70e9}, {"a": 0.3, "b": 0.33}, traction={"y1": np.array([0, 1e6, 2e5])},
+        temperature=T, stress_free_temperature=293.15, linear_expansion_coefficient={"a": 12e-6, "b": 23e-6})
+    load, stress, *_ = structure3d.work_terms(mesh, solution, {"a": 200e9, "b": 70e9}, {"a": 0.3, "b": 0.33})
+    assert stress < 0 and stress == pytest.approx(load, rel=1e-11)
+
+
+def test_free_and_held_thermal_expansion(bar):
+    g, faces, mesh = bar
+    T = np.full(len(g), 400.0)
+    free, _ = simcase.solve_linear_elastic3d(mesh, axial(faces), E, NU, temperature=T, stress_free_temperature=300.0,
+                                             linear_expansion_coefficient=ALPHA)
+    assert free.displacement[:, 0] == pytest.approx(ALPHA * 100 * g[:, 0], abs=1e-12 * ALPHA * 100 * SIZE[0])
+    assert np.abs(free.stress).max() <= 1e-6 * E * ALPHA * 100
+    held, _ = simcase.solve_linear_elastic3d(mesh, axial(faces, both_ends=True), E, NU, temperature=T,
+                                             stress_free_temperature=300.0, linear_expansion_coefficient=ALPHA)
+    assert held.stress[:, 0, 0] == pytest.approx(-E * ALPHA * 100, rel=1e-12)
+
+
+def test_a_rigid_motion_has_no_work_scale_and_is_refused(bar):
+    """The exact work of a rigid motion is zero and its rounding (about 1e-18 to 5e-18 of |u| |K| |u|
+    measured) has no scale in the contract's check, so the check refuses it: an open item of
+    cad_document_v11.md (a rounding floor), asserted here as it stands."""
+    g, faces, mesh = bar
+    centre = np.array(SIZE) / 2
+    moved = {(int(n), c): float((np.array([1e-6, -2e-6, 5e-7]) + 1e-4 * np.cross([0, 0, 1.0], g[n] - centre))[c])
+             for n in on(faces, "x0") for c in range(3)}
+    with pytest.raises(ValueError) as info:
+        simcase.solve_linear_elastic3d(mesh, moved, E, NU)
+    assert info.value.balance_error is not None and info.value.balance_error > 1e-9
+
+
+@pytest.mark.parametrize("held,free", [
+    (lambda g, f: {(int(n), 2): 0.0 for n in on(f, "z0")},
+     [("translation", "x"), ("translation", "y"), ("rotation", "z")]),
+    (lambda g, f: {(n, c): 0.0 for n in range(len(g)) if g[n, 1] == 0 and g[n, 2] == 0 for c in range(3)},
+     [("rotation", "x")]),
+])
+def test_free_rigid_motions_are_named(bar, held, free):
+    g, faces, mesh = bar
+    with pytest.raises(ValueError) as info:
+        simcase.solve_linear_elastic3d(mesh, held(g, faces), E, NU)
+    assert info.value.bodies == ["a", "b"]
+    assert [(m["kind"], m["axis"]) for m in info.value.free] == free
+
+
+def test_a_rotation_names_its_axis_point(bar):
+    g, faces, mesh = bar
+    line = {(n, c): 0.0 for n in range(len(g)) if g[n, 1] == 0 and g[n, 2] == 0 for c in range(3)}
+    with pytest.raises(ValueError) as info:
+        simcase.solve_linear_elastic3d(mesh, line, E, NU)
+    (motion,) = info.value.free
+    assert motion["point_mm"][1:] == pytest.approx([0.0, 0.0], abs=1e-9)
+
+
+def test_a_failed_work_check_carries_its_ratio(bar, monkeypatch):
+    g, faces, mesh = bar
+    monkeypatch.setattr(structure3d, "BALANCE_BOUND", -1.0)
+    with pytest.raises(ValueError) as info:
+        simcase.solve_linear_elastic3d(mesh, axial(faces), E, NU, traction={"x1": np.array([1e7, 0, 0])})
+    assert info.value.balance_error is not None and info.value.balance_error >= 0
