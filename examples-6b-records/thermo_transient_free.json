@@ -1,6 +1,6 @@
 {
  "result": "cad-structural-v1",
- "run": "a7bbae43065c4140ad607b36503b9b3e",
+ "run": "83c22a482f6c4d1894273fd98bde5d51",
  "document": {
   "format": "openphysics-cad",
   "version": 11,
@@ -342,6 +342,8 @@
     7.048583938740194e-12
    ],
    "load_time_s": 2.0,
+   "thermal_force_n": 420127.2021943356,
+   "thermal_work_j": 2.91053900671559,
    "overlaps": {},
    "bodies": {
     "body3": {
