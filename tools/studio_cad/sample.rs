@@ -1586,6 +1586,56 @@ pub fn build(
             todo.push((i, f, piece));
         }
     }
+    // Free-form faces (stage 5d): each sample inside such a face (not on an edge) moves along the
+    // face by 2 % of its shortest side, on its chart, in a direction set by its index. A model
+    // symmetric about a plane samples its faces as mirror images of each other, and any two
+    // samples with their mirror images are four points on one circle in one plane; where no other
+    // point is near, the mesher fills them with a flat tetrahedron, whether it does depending on
+    // the last bits of the points (the part corpus's MQ5b, a loft of squares through one point, at
+    // h 0.5: V / h³ 4e-17, after the chart sampling changed those bits by 3e-14 mm). The move keeps
+    // each point on the surface and breaks every such symmetry.
+    {
+        let on_line: std::collections::HashSet<u32> = s.lines.iter().flatten().copied().collect();
+        let mut shortest: HashMap<u32, (f64, usize)> = HashMap::new();
+        for (t, tri) in s.tris.iter().enumerate() {
+            if !s.alive[t] || !matches!(s.pieces[s.tri_piece[t]].surf, Some(Surf::Other { .. })) {
+                continue;
+            }
+            for k in 0..3 {
+                let (a, b) = (tri[k], tri[(k + 1) % 3]);
+                let l = len(s.p(b) - s.p(a));
+                for v in [a, b] {
+                    let e = shortest.entry(v).or_insert((f64::INFINITY, t));
+                    if l < e.0 {
+                        *e = (l, t);
+                    }
+                }
+            }
+        }
+        let mut moves: Vec<(u32, Vec3)> = Vec::new();
+        let mut verts: Vec<_> = shortest.into_iter().filter(|(v, _)| !on_line.contains(v)).collect();
+        verts.sort_by_key(|&(v, _)| v);
+        for (v, (l, t)) in verts {
+            let Some(Surf::Other { body, face }) = s.pieces[s.tri_piece[t]].surf else { continue };
+            let Some(chart) = s.charts.get(&(body, face)) else { continue };
+            let Some(uv) = s.uv_of(body, face, chart, v) else { continue };
+            let Some((_, du, dv)) = chart.at(uv) else { continue };
+            let (lu, lv) = (len(du), len(dv));
+            if !(lu > 0. && lv > 0.) {
+                continue;
+            }
+            let angle = (v as f64 * 0.618_033_988_749_895).fract() * 2. * std::f64::consts::PI;
+            let d = 0.01 * l;
+            let moved = [uv[0] + d * angle.cos() / lu, uv[1] + d * angle.sin() / lv];
+            let Some((q, ..)) = chart.at(moved) else { continue };
+            if chart.inside(&s.cuts[body], face, moved, q) {
+                moves.push((v, q));
+            }
+        }
+        for (v, q) in moves {
+            s.pool.points[v as usize] = q;
+        }
+    }
     // Folds: every triangle turns about the outward normal of its surface at its centroid.
     for (t, tri) in s.tris.iter().enumerate() {
         if !s.alive[t] {
