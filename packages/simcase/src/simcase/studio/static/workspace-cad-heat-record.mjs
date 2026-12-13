@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {isCadDocument} from './workspace-cad-document.mjs';
-import {readCadDocument,validateCadDocument,conditionCategory,CAD_DOCUMENT_VERSION,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
+import {readCadDocument,validateCadDocument,conditionCategory,CAD_DOCUMENT_VERSION,CAD_SUPPORT_KINDS,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
 import {liveBodies} from './workspace-cad-physics.mjs';
 
 /** The condition categories and material properties each run reads (cad_document_v10.md section 10,
@@ -398,6 +398,150 @@ export function isCadStudyRecord(r){
   if(!finite(surf.temperature_min?.value)||!finite(surf.temperature_max?.value)||surf.temperature_min.value>surf.temperature_max.value)return false;
  }
  if(electric&&bytesOf(surf.potential)!==n*4)return false;
+ const live=new Set(bodies),named=surf.faces.flatMap(x=>Array.isArray(x?.names)?x.names:[]);
+ return new Set(named).size===named.length&&named.every(name=>faces.includes(name))
+  &&surf.faces.every((x,i)=>x?.id===i&&Array.isArray(x.names)&&x.names.length<=1&&count(x.triangle_count)
+   &&Array.isArray(x.minus)&&x.minus.length===1&&live.has(x.minus[0])&&Array.isArray(x.plus)&&!x.plus.length
+   &&(x.names.length===0||bytesOf(f.boundary_faces[x.names[0]])===x.triangle_count*12))
+  &&faces.every(k=>named.includes(k));
+}
+
+// ---- the record of version 11 structural studies (cad_document_v11.md section 10) -------------------
+/** The result type of a structural or thermo-structural study's record (version 11 section 10). */
+export const CAD_STRUCTURE_RESULT='cad-structural-v1';
+export const isCadStructureType=type=>type===CAD_STRUCTURE_RESULT;
+/** The work and force check of section 10: 10⁻⁹ of the scale. */
+const within=(gap,scale)=>Math.abs(gap)<=1e-9*scale+Number.MIN_VALUE;
+const norm=a=>Math.hypot(...a);
+/** The packed 32-bit floats of a surface array, with their extremes. */
+function extremes(text){
+ const x=unpack(text,'f4');
+ return {values:x,min:Math.min(...x),max:Math.max(...x)};
+}
+/** A surface range {value, unit: "Pa"} that is the extreme of the packed vertex values (32-bit). */
+const rangeOf=(entry,value,size)=>exactly(entry,['value','unit'])&&entry.unit==='Pa'&&finite(entry.value)
+ &&Math.abs(entry.value-value)<=1e-6*size+Number.MIN_VALUE;
+/**
+ * The structure values of a structural run (section 10). `thermo` gives {load_time_s} for a
+ * thermo_structural study. The reactions and loads name exactly the document's supports and loads, a
+ * force condition's load is its force, the force balance is their sum and is zero within 10⁻⁹ of the
+ * force scale, the stress work equals the load work within 10⁻⁹ of the work scale (both scales with the
+ * thermal terms for thermo_structural), and for a structural study the stress work is twice the strain
+ * energy.
+ */
+function structureValues(v,d,bodies,thermo){
+ const supports=d.conditions.filter(c=>CAD_SUPPORT_KINDS.includes(c.kind));
+ const loads=d.conditions.filter(c=>conditionCategory(c.kind)==='structural'&&!CAD_SUPPORT_KINDS.includes(c.kind));
+ const keys=['reactions_n','loads_n','force_balance_n',...(thermo?['load_time_s','thermal_force_n','thermal_work_j']:[]),
+  'overlaps','bodies','load_work_j','stress_work_j'];
+ if(!exactly(v,keys))return false;
+ if(!exactly(v.reactions_n,supports.map(c=>c.id))||!supports.every(c=>triple(v.reactions_n[c.id])))return false;
+ if(!exactly(v.loads_n,loads.map(c=>c.id))||!loads.every(c=>triple(v.loads_n[c.id])))return false;
+ if(!loads.every(c=>c.kind!=='force'||[c.fx,c.fy,c.fz].every((f,k)=>agrees(v.loads_n[c.id][k],f,Math.abs(f)))))return false;
+ const forces=[...Object.values(v.reactions_n),...Object.values(v.loads_n)];
+ if(!triple(v.force_balance_n)||![0,1,2].every(k=>agrees(v.force_balance_n[k],sum(forces.map(f=>f[k])),sum(forces.map(f=>Math.abs(f[k]))))))return false;
+ if(thermo&&!(v.load_time_s===thermo.load_time_s&&finite(v.thermal_force_n)&&v.thermal_force_n>=0
+  &&finite(v.thermal_work_j)&&v.thermal_work_j>=0))return false;
+ const forceScale=sum(forces.map(norm))+(thermo?v.thermal_force_n:0);
+ if(!v.force_balance_n.every(x=>within(x,forceScale)))return false;
+ // every key a separated pair of live bodies, named in their feature order
+ const live=new Set(bodies),separated=d.interfaces.filter(i=>i.state==='separated');
+ if(!isObject(v.overlaps)||!Object.entries(v.overlaps).every(([tag,x])=>{
+  const pair=/^~([A-Za-z0-9_.-]{1,64})\|([A-Za-z0-9_.-]{1,64})$/.exec(tag)?.slice(1);
+  return pair&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
+   &&separated.some(i=>i.bodies.includes(pair[0])&&i.bodies.includes(pair[1]))
+   &&exactly(x,['max_overlap_mm'])&&finite(x.max_overlap_mm)&&x.max_overlap_mm>=0;}))return false;
+ const bodyKeys=['volume_mm3','max_displacement_mm','max_von_mises_pa','min_principal_pa','max_principal_pa',...(thermo?[]:['strain_energy_j'])];
+ if(!exactly(v.bodies,bodies)||!bodies.every(b=>{
+  const x=v.bodies[b];
+  return exactly(x,bodyKeys)&&positive(x.volume_mm3)&&finite(x.max_displacement_mm)&&x.max_displacement_mm>=0
+   &&finite(x.max_von_mises_pa)&&x.max_von_mises_pa>=0&&finite(x.min_principal_pa)&&finite(x.max_principal_pa)
+   &&x.min_principal_pa<=x.max_principal_pa&&(thermo||(finite(x.strain_energy_j)&&x.strain_energy_j>=0));}))return false;
+ const lw=v.load_work_j,sw=v.stress_work_j;
+ if(!finite(lw)||!finite(sw))return false;
+ const workScale=Math.max(Math.abs(lw),Math.abs(sw),thermo?v.thermal_work_j:0);
+ if(!within(sw-lw,workScale))return false;
+ if(!thermo){const energy=2*sum(bodies.map(b=>v.bodies[b].strain_energy_j));if(!agrees(sw,energy,Math.abs(sw)+energy))return false;}
+ return true;
+}
+/**
+ * A cad-structural-v1 record (cad_document_v11.md section 10): the fields the section lists and no
+ * other at the top level, in `settings`, `values` and its parts, and each entry; exactly the versions of
+ * the mesh key, `galerkin` and `analysis_adapter` 2. Its document is a valid version 11 document without
+ * unresolved items that holds the study, `structural` or `thermo_structural`, and gives every body a
+ * material with the elastic properties the study needs. For thermo_structural, `values` holds the heat
+ * solve's values as version 10 records them (with the electric part for a Joule heat study) beside the
+ * structure part, and `load_time_s` is the heat solve's end time, or null for a steady one. With maps
+ * kept, the field holds the displacement, the von Mises and principal stresses (in decreasing order) and,
+ * for thermo_structural, the load temperature; the surface the same at its vertices, with ranges that are
+ * those of the vertex values.
+ */
+export function isCadStructuralRecord(r){
+ if(!isObject(r)||!isCadStructureType(r.result))return false;
+ if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
+ const d=r.document;
+ if(!isCadDocument(d)||d.version!==11)return false;
+ try{validateCadDocument(d,11);}catch{return false;}
+ const study=d.studies.find(x=>x.id===r.study);
+ if(!study||!['structural','thermo_structural'].includes(study.kind)||d.conditions.some(c=>c.unresolved.length))return false;
+ const thermal=study.kind==='thermo_structural';
+ const source=thermal&&Object.hasOwn(study,'heat')?d.studies.find(x=>x.id===study.heat):null;
+ const time=source?.time??null,joule=source?.kind==='joule';
+ const bodies=liveBodies(d),entry=new Map(d.bodies.map(b=>[b.body,b])),mats=new Map(d.materials.map(m=>[m.id,m]));
+ const needs=['young_modulus','poisson_ratio',...(thermal?['thermal_expansion']:[])];
+ if(!bodies.length||!bodies.every(b=>{const m=mats.get(entry.get(b)?.material);return m&&needs.every(k=>Object.hasOwn(m,k));}))return false;
+ const conducting=joule?conductingBodies(d,bodies):[];
+ if(joule&&!conducting.length)return false;
+ const s=r.settings;
+ if(!exactly(s,Object.hasOwn(s??{},'curve_tolerance_mm')?['h_mm','curve_tolerance_mm']:['h_mm'])||!positive(s.h_mm)
+    ||(Object.hasOwn(s,'curve_tolerance_mm')&&!(positive(s.curve_tolerance_mm)&&s.curve_tolerance_mm<=s.h_mm)))return false;
+ const ver=r.versions;
+ if(!exactly(ver,CAD_STUDY_VERSIONS)||ver.analysis_adapter!==2||!Number.isSafeInteger(ver.plc)||ver.plc<1
+    ||!Object.values(ver).every(x=>typeof x==='string'||Number.isSafeInteger(x)))return false;
+ const m=r.mesh;
+ if(!count(m?.nodes)||!count(m?.tetrahedra)||typeof r.mesh_key!=='string'||!/^[0-9a-f]{64}$/.test(r.mesh_key))return false;
+ const features=new Set(d.commands.map(c=>c.id));
+ const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
+ const v=r.values;
+ let sv=v,hv=null;
+ if(thermal){
+  if(!exactly(v,joule?['electric','heat','structure']:['heat','structure']))return false;
+  if(joule&&!electricValues(v.electric,d,conducting,reference))return false;
+  const watts=joule?Object.fromEntries(conducting.map(b=>[b,v.electric.bodies[b].joule_w])):{};
+  hv=v.heat;sv=v.structure;
+  if(!heatValues(hv,d,bodies,time,watts,reference))return false;
+ }
+ if(!structureValues(sv,d,bodies,thermal?{load_time_s:time?time.end_s:null}:null))return false;
+ if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
+ if(r.maps==='not kept')return true;
+ if(r.maps!=='kept')return false;
+ const f=r.field,nodes=bytesOf(f?.nodes_m)/24,tets=m.tetrahedra;
+ const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
+  'displacement_m','von_mises_pa','principal_stress_pa'];
+ if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
+    ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
+ const faces=Object.keys(f.boundary_faces);
+ if(!faces.every(reference)||(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w))))return false;
+ if(thermal&&bytesOf(f.temperature_k)!==nodes*8)return false;
+ if(bytesOf(f.displacement_m)!==nodes*24||bytesOf(f.von_mises_pa)!==tets*8||bytesOf(f.principal_stress_pa)!==tets*24)return false;
+ const vm=unpack(f.von_mises_pa,'f8'),principal=unpack(f.principal_stress_pa,'f8');
+ if(!vm.every(x=>finite(x)&&x>=0)||!principal.every(finite))return false;
+ for(let t=0;t<tets;t++)if(!(principal[3*t]>=principal[3*t+1]&&principal[3*t+1]>=principal[3*t+2]))return false;
+ if(!unpack(f.displacement_m,'f8').every(finite))return false;
+ const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
+ const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
+  'displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'];
+ if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes
+    ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
+    ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(bodies)
+    ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
+ if(thermal&&(bytesOf(surf.temperature)!==n*4||!finite(surf.temperature_min?.value)||!finite(surf.temperature_max?.value)
+    ||surf.temperature_min.value>surf.temperature_max.value))return false;
+ if(bytesOf(surf.displacement)!==n*12||['von_mises','principal_max','principal_min'].some(k=>bytesOf(surf[k])!==n*4))return false;
+ const sv_=extremes(surf.von_mises),pmax=extremes(surf.principal_max),pmin=extremes(surf.principal_min);
+ const size=Math.max(Math.abs(sv_.max),Math.abs(pmax.max),Math.abs(pmin.min),Math.abs(pmax.min),Math.abs(pmin.max));
+ if(!rangeOf(surf.von_mises_min,sv_.min,size)||!rangeOf(surf.von_mises_max,sv_.max,size)
+    ||!rangeOf(surf.principal_min_min,pmin.min,size)||!rangeOf(surf.principal_max_max,pmax.max,size))return false;
  const live=new Set(bodies),named=surf.faces.flatMap(x=>Array.isArray(x?.names)?x.names:[]);
  return new Set(named).size===named.length&&named.every(name=>faces.includes(name))
   &&surf.faces.every((x,i)=>x?.id===i&&Array.isArray(x.names)&&x.names.length<=1&&count(x.triangle_count)

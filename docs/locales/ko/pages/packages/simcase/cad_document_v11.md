@@ -230,12 +230,17 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 **값.** `structural` 스터디의 `values`는 아래 구조 부분이고, `thermo_structural`은 `{"heat", "structure"}`이며
 열 부분은 버전 10이 기록하는 대로 그 열 풀이의 값입니다(정상은 `-v3` 값, 과도는 과도 값).
 
-- `reactions_n`: 지지 조건 ID마다 노출 면의 총반력 `[x, y, z]`(N, 지지가 고체에 주는 힘). 두 지지의 면이
-  공유하는 절점은 문서 순서로 앞선 지지에 세므로, 모든 지지의 반력 합이 전체 반력과 같음;
+- `reactions_n`: 지지 조건 ID마다 노출 면의 총반력 `[x, y, z]`(N, 지지가 고체에 주는 힘). 절점의 정한 성분은
+  각각 그 절점에서 그 성분을 정하는 문서 순서상 첫 지지에 셉니다. 두 지지가 같은 성분을 정하면 앞선 지지가
+  갖고, 서로 다른 성분을 정하면(한쪽 `dx`, 다른 쪽 `dy`) 각자 자기 성분을 갖습니다. 모든 지지의 반력 합은
+  전체 반력과 같음;
 - `loads_n`: 하중 조건 ID마다 가한 총힘 `[x, y, z]`(N);
 - `force_balance_n`: 모든 반력과 하중의 합 `[x, y, z]`, 풀이기 정밀도 안에서 0(이 버전에 체적력 없음);
 - `load_time_s`(`thermo_structural`만): 그 온도가 구조에 하중을 주는 열 풀이의 시각. 과도는 `t_end`, 정상은
   `null`;
+- `thermal_force_n`과 `thermal_work_j`(`thermo_structural`만): 아래 검사를 위한 열하중의 크기.
+  `thermal_force_n`은 사면체 e와 그 절점 a 위 `Σ_e Σ_a V_e |C ε_th,e · ∇N_a|`(열변형이 만드는 절점 힘의 크기),
+  `thermal_work_j`는 `Σ_e V_e |C ε_th,e : ε_e|`(열응력이 전체 변형률에 하는 일의 크기);
 - `overlaps`: 맞닿은 떨어진 쌍마다 그 접촉 태그(버전 10처럼 `"~a|b"`)로 `{"max_overlap_mm"}`. 풀이 뒤
   그 쌍의 겹친 절점들(버전 6 8절의 절점 나누기가 한 점에 두는 두 절점) 위 `max(0, −(u_b − u_a) · n_a)`의
   최대(n_a는 그 절점에서 바디 a의 바깥 법선으로, 둘레 a 삼각형 법선의 면적 가중 평균), 쌍이 떨어지면 0;
@@ -257,14 +262,17 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 `principal_stress_pa`(사면체마다 수 하나와 셋, 주응력은 내림차순), `thermo_structural`이면
 `temperature_k`(하중, 절점 배열 하나)를 더합니다. `surface`는 `displacement`(정점마다 m 단위 수
 셋, 표면 온도처럼 32비트 부동소수로 묶음. 변형 보기는 `positions`에 배율 × `displacement`를 더해 그림),
-`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레 사면체의 부피 가중 평균)과 그 범위
+`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레 사면체의 부피 가중 평균)과 이 정점 값의 범위
 `von_mises_min`, `von_mises_max`, `principal_min_min`, `principal_max_max`(`{"value", "unit": "Pa"}`)를
 더하고, `thermo_structural`이면 `temperature`(배열 하나: `load_time_s`의 하중)와 그 `temperature_min`,
 `temperature_max`도 더합니다.
 
-**검사.** `force_balance_n`의 어느 성분이 반력과 하중 크기 합의 10⁻⁹를 넘거나, `stress_work_j`와
-`load_work_j`가 그 크기의 10⁻⁹보다 더 다르면, 풀이에서 `reason` `balance`와 `params.error_rel`의 비율로
-`CAD_STRUCTURE` 거부합니다. 갈래 C는 착지 전에 등록된 가장 고운 메시에서 이 비율을 잽니다. 그때까지 10⁻⁹
+**검사.** `force_balance_n`의 어느 성분이 힘 척도의 10⁻⁹를 넘거나, `stress_work_j`와 `load_work_j`가 일
+척도의 10⁻⁹보다 더 다르면, 풀이에서 `reason` `balance`와 `params.error_rel`의 비율로
+`CAD_STRUCTURE` 거부합니다. 힘 척도는 반력과 하중 크기의 합에 `thermal_force_n`을 더한 것이고, 일 척도는
+`|stress_work_j|`, `|load_work_j|`, `thermal_work_j` 가운데 가장 큰 것입니다. 열변형이 없으면 더한 항은 0이고,
+있으면 정확해가 무응력인 실행(자유롭게 가열한 막대: 반력, 하중, 일이 모두 반올림 수준)이 반올림만으로
+거부되지 않게 합니다. galerkin 자체 잔차 검사가 `|K||u| + |f|`로 척도를 잡는 것과 같습니다. 갈래 C는 착지 전에 등록된 가장 고운 메시에서 이 비율을 잽니다. 그때까지 10⁻⁹
 문턱은 잠정입니다(차이는 강성의 조건수 곱하기 반올림 단위만큼 자람). 읽기는 같은 관계(`structural`이면 `stress_work_j = 2 Σ strain_energy_j`도),
 기록의 필드, `reactions_n`과 `loads_n`이 문서의 지지와 하중을 정확히 가리키는지를 검사합니다.
 
@@ -333,7 +341,14 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 - **10절에 대한 C의 노트.** 맞닿은 떨어진 쌍은 0을 포함해 모두 `overlaps`에 적습니다. `load_time_s`는
   `t_end`나 `null`입니다. 열변형은 사면체 평균 온도를 쓰므로(9절) 기록의 응력이 galerkin과 정확히 같습니다.
   10⁻⁹ 문턱은 E의 가장 고운 등록 메시에서 C가 잴 때까지 잠정이며, 그 메시가 자유 성분 105,000개보다 훨씬
-  크면 C가 미리 알립니다.
+  크면 C가 미리 알립니다. 검사 척도는 열하중을 포함합니다(C의 제안. 읽기가 같은 검사를 하도록 기록이
+  `thermal_force_n`과 `thermal_work_j`를 담음).
+- **열린 항목: 정확한 일이 0인 해.** 정한 변위로 강체처럼 옮긴 떨어진 바디(E의 겹침 사례)는 반력, 하중, 일이
+  반올림 수준이며 열하중 척도가 이를 덮지 못합니다. 그래서 10절의 상대 검사가 그런 실행을 반올림만으로
+  거부합니다(실제 실행에서 하중 일 10⁻¹⁷–10⁻¹⁶ J, 응력 일 10⁻²⁹ J로 `error_rel` 1.0). C는 강체 운동의 반올림을
+  상계 `|u|ᵀ|K||u|`(일)와 `|K||u|`(힘)의 1·10⁻¹⁸–5·10⁻¹⁸로 쟀고, galerkin 잔차 검사처럼 이 상계의 10⁻¹⁵배
+  바닥을 상대 기준에 더하자고 제안합니다. 하중이 있는 실행에서 이 바닥은 일 검사를 인장에서 일의 10⁻¹¹,
+  외팔보에서 최대 10⁻⁹만큼 넓힙니다(10⁻⁹ 기준의 최대 두 배). 결정 대기 중이며, 그때까지 그런 실행은 거부됩니다.
 
 ## 15. 구현 노트
 
@@ -364,4 +379,14 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
   남습니다. 다른 모든 실행은 탄성 속성을 버립니다.
 - **작업기(A 갈래 몫).** `cad_replay.DOCUMENT_VERSION`은 11입니다. `cad_heat.upgrade_v6`(C 갈래의 파일)는
   버전 6 문서를 11로 올리고, `-v3` 열 기록은 버전 6부터 11까지의 문서를, 버전 10 스터디 기록은 버전 10이나
-  11 문서를 품을 수 있습니다. `cad-structural-v1` 읽기는 C 갈래의 기록 예가 들어오면 이어집니다.
+  11 문서를 품을 수 있습니다.
+- **기록 읽기(A 갈래).** `workspace-cad-heat-record.mjs`의 `isCadStructuralRecord`가 `cad-structural-v1`을
+  읽습니다(`isCadStructureType`이 그 종류를 가리키며 `isCadStudyRecord`는 받지 않음). 필드 말고도 다음을
+  검사합니다. 스터디가 `structural`이나 `thermo_structural`이고 모든 바디의 재료가 필요한 탄성 속성을 가지는지,
+  `reactions_n`과 `loads_n`이 지지와 하중을 정확히 가리키고 `force` 하중이 그 조건의 힘과 같으며
+  `force_balance_n`이 그 합이고 힘 척도의 10⁻⁹ 안인지, 두 일이 일 척도의 10⁻⁹ 안에서 같은지(`thermo_structural`이면
+  두 척도에 `thermal_force_n`과 `thermal_work_j`가 들어감), `structural` 스터디의 응력 일이 변형 에너지의 두
+  배인지, `overlaps`가 떨어진 쌍만 가리키는지, `thermo_structural` 기록의 열 부분이 버전 10처럼 읽히고(줄 열
+  스터디면 전기 부분과 함께) `load_time_s`가 열 풀이의 끝 시각이나 null인지, maps가 있으면 사면체마다 주응력이
+  내림차순이고 표면 범위가 정점 값의 극값(32비트 정밀도)인지. 시험은 C 갈래의 기록을 읽습니다
+  (`tests/simcase/cad_structure_records.json`). 열-구조 예는 열 척도를 담으면 더해집니다.

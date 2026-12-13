@@ -252,13 +252,19 @@ records do, `versions` with `analysis_adapter` (2 from this version).
 the `-v3` values; transient: the transient values).
 
 - `reactions_n`: per support condition ID, the total reaction force `[x, y, z]` in N on its exposed
-  faces (the force the support exerts on the solid). A node that the faces of two supports share counts
-  for the first of them in document order, so the reactions of all supports sum to the total reaction;
+  faces (the force the support exerts on the solid). Each prescribed component of a node counts for the
+  first support in document order that prescribes that component there: where two supports prescribe
+  the same component, the first one takes it; where they prescribe different components (one `dx`, the
+  other `dy`), each takes its own. The reactions of all supports sum to the total reaction;
 - `loads_n`: per load condition ID, the total applied force `[x, y, z]` in N;
 - `force_balance_n`: the sum of all reactions and loads, `[x, y, z]`, zero up to the solver's precision
   (no body forces in this version);
 - `load_time_s` (`thermo_structural` only): the time of the heat solve whose temperature loads the
   structure, `t_end` for a transient one, `null` for a steady one;
+- `thermal_force_n` and `thermal_work_j` (`thermo_structural` only): the size of the thermal load, for
+  the checks below. `thermal_force_n` is `Σ_e Σ_a V_e |C ε_th,e · ∇N_a|` over the tetrahedra e and their
+  nodes a (the magnitude of the nodal forces the thermal strain makes); `thermal_work_j` is
+  `Σ_e V_e |C ε_th,e : ε_e|` (the magnitude of the work of the thermal stress on the total strain);
 - `overlaps`: per contact tag of a separated pair (`"~a|b"`, as version 10 names the pair), every
   separated pair that touches, `{"max_overlap_mm"}`: the largest overlap of the pair's coincident nodes
   (the two nodes the node split of version 6 section 8 places at one point) after the solve,
@@ -285,14 +291,18 @@ stresses in decreasing order), and for `thermo_structural` `temperature_k` (the 
 `surface` adds `displacement` (three numbers per vertex in m, packed as 32-bit floats like the surface
 temperature, for a deformed view drawn as `positions` plus a scale times `displacement`), `von_mises`,
 `principal_max` and `principal_min` (per vertex in Pa, the volume-weighted mean of the tetrahedra
-around the node), and their ranges `von_mises_min`, `von_mises_max`, `principal_min_min` and
+around the node), and the ranges of these vertex values `von_mises_min`, `von_mises_max`, `principal_min_min` and
 `principal_max_max` (`{"value", "unit": "Pa"}`); for `thermo_structural` also `temperature` (one array:
 the load, at `load_time_s`) and its `temperature_min` and `temperature_max`.
 
 **Checks.** The record is refused at the solve with `CAD_STRUCTURE` `reason` `balance` and the ratio in
-`params.error_rel` when `force_balance_n` exceeds 10⁻⁹ of the sum of the magnitudes of the reactions
-and loads in any component, or when `stress_work_j` and `load_work_j` differ by more than 10⁻⁹ of their
-magnitudes. Track C measures these ratios on the finest registered mesh before landing; the threshold
+`params.error_rel` when a component of `force_balance_n` exceeds 10⁻⁹ of the force scale, or when
+`stress_work_j` and `load_work_j` differ by more than 10⁻⁹ of the work scale. The force scale is the sum
+of the magnitudes of the reactions and loads, plus `thermal_force_n`; the work scale is the largest of
+`|stress_work_j|`, `|load_work_j|` and `thermal_work_j`. Without thermal strain the extra terms are 0;
+with it they keep a run whose exact solution is stress-free (a freely heated bar: reactions, loads and
+work all at rounding level) from being refused for rounding alone, as galerkin's own residual check
+scales by `|K||u| + |f|`. Track C measures these ratios on the finest registered mesh before landing; the threshold
 of 10⁻⁹ is provisional until then (the gap grows like the condition number of the stiffness times the
 rounding unit). Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
 `structural`), the record's fields, and that `reactions_n` and `loads_n` name exactly the document's
@@ -372,7 +382,17 @@ The version 10 codes apply. New and changed codes:
   `load_time_s` is `t_end` or `null`; the thermal strain uses the tetrahedron's mean temperature
   (section 9), so the record's stresses equal galerkin's exactly. The 10⁻⁹ threshold stays provisional
   until C's measurement on E's finest registered mesh; C will warn in advance if that mesh is much larger
-  than 105,000 free components.
+  than 105,000 free components. The scales of the checks include the thermal load (C's proposal; the
+  record carries `thermal_force_n` and `thermal_work_j` so that readers can apply the same checks).
+- **Open: a solution whose exact work is zero.** Separated bodies moved rigidly by prescribed
+  displacements (E's overlap case) have reactions, loads and work at rounding level, which the thermal
+  scales do not cover: the relative checks of section 10 refuse such a run for rounding alone (a real
+  run gave `error_rel` 1.0, with a load work of 10⁻¹⁷ to 10⁻¹⁶ J and a stress work of 10⁻²⁹ J). C
+  measured the rounding of rigid motions at 1·10⁻¹⁸ to 5·10⁻¹⁸ of the bounds `|u|ᵀ|K||u|` (work) and
+  `|K||u|` (force), and proposes adding a floor of 10⁻¹⁵ times these bounds to the relative criteria, as
+  galerkin's residual check does. On loaded runs that floor widens the work test by 10⁻¹¹ of the work in
+  tension and by up to 10⁻⁹ in a cantilever (so up to twice the 10⁻⁹ criterion). The decision is pending;
+  until then such a run is refused.
 
 ## 15. Implementation notes
 
@@ -406,5 +426,17 @@ Added by the tracks as they land, in the order A, B, C, D.
   the named study, which is kept in `studies`. Every other run drops the elastic properties.
 - **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 11; `cad_heat.upgrade_v6` (track C's file)
   takes a version 6 document to it, a `-v3` heat record embeds a document of version 6 to 11, and a study
-  record of version 10 accepts an embedded document of version 10 or 11. The `cad-structural-v1` reader
-  follows once track C's example records are in.
+  record of version 10 accepts an embedded document of version 10 or 11.
+- **Record reader (track A).** `isCadStructuralRecord` in `workspace-cad-heat-record.mjs` reads
+  `cad-structural-v1` (`isCadStructureType` names it; `isCadStudyRecord` does not take it). Besides the
+  fields, it checks that the study is `structural` or `thermo_structural` and that every body's
+  material has the elastic properties it needs; that `reactions_n` and `loads_n` name exactly the
+  supports and loads, a `force` load equals its condition's force, `force_balance_n` is their sum and
+  within 10⁻⁹ of the force scale, the two works agree within 10⁻⁹ of the work scale (both scales with
+  `thermal_force_n` and `thermal_work_j` for `thermo_structural`), and a `structural` study's stress work
+  is twice its strain energy; that `overlaps` names separated pairs only; that a `thermo_structural`
+  record's heat part reads as version 10's (with its electric part for a Joule heat study) and its
+  `load_time_s` is the heat solve's end time or null; and, with maps kept, that the principal stresses of
+  each tetrahedron decrease and the surface ranges are the extremes of the vertex values (to 32-bit
+  precision). The tests read track C's records (`tests/simcase/cad_structure_records.json`); the
+  thermo-structural examples join them once they carry the thermal scales.
