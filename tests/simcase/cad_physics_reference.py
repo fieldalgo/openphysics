@@ -141,9 +141,17 @@ def transient(nodes, tets, k, rho_c, initial, dt, steps, fixed=None, convecting=
         conv = conv + convection(nodes, tris, h)
         conv_f = conv_f + convection_load(nodes, tris, h, ambient)
     src = np.zeros(len(nodes)) if source is None else load(nodes, tets, source)
+    known = np.array(sorted(fixed), dtype=int)
+    values = np.array([fixed[i] for i in known])
+    free = np.setdiff1d(np.arange(len(nodes)), known)
+    factor = spla.splu(lhs[free][:, free].tocsc())  # one factorization for every step
+    coupling = lhs[free][:, known]
     for _ in range(steps):
         rhs = m @ t / dt + f
-        t, reaction = solve_fixed(lhs, rhs, fixed)
+        t = np.zeros(len(nodes))
+        t[known] = values
+        t[free] = factor.solve(rhs[free] - coupling @ values)
+        reaction = lhs @ t - rhs
         history.append(t.copy())
         stored.append(float(ones @ (m @ (t - t0))))
         # heat in over the step, times dt: the stiffness's rows sum to zero, so summing the system's rows
