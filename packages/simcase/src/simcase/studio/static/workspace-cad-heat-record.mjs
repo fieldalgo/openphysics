@@ -301,6 +301,14 @@ function electricValues(v,d,conducting,reference){
   const x=v.bodies[b];
   return exactly(x,['joule_w','volume_mm3','minimum_v','maximum_v'])&&finite(x.joule_w)&&x.joule_w>=0&&positive(x.volume_mm3)
    &&finite(x.minimum_v)&&finite(x.maximum_v)&&x.minimum_v<=x.maximum_v;}))return false;
+ // each conducting body balances: its outward currents plus its contact currents (a contact's `a` runs
+ // from the tag's first body to its second) sum to zero
+ const balanced=conducting.every(b=>{
+  const terms=Object.entries(out).filter(([k])=>k.split('/')[0]===b).map(([,a])=>a);
+  for(const [tag,x] of Object.entries(v.interfaces)){const [p,q]=tag.slice(1).split('|');if(p===b)terms.push(x.a);if(q===b)terms.push(-x.a);}
+  return agrees(sum(terms),0,sum(terms.map(Math.abs)));
+ });
+ if(!balanced)return false;
  const outs=Object.values(out),power=electric.map(c=>v.conditions[c.id].a*c.volts),heat=sum(conducting.map(b=>v.bodies[b].joule_w));
  return finite(v.balance_a)&&agrees(v.balance_a,sum(outs),sum(outs.map(Math.abs)))&&finite(v.power_w)
   &&agrees(v.power_w,sum(power),sum(power.map(Math.abs)))&&agrees(v.power_w,heat,Math.abs(v.power_w)+heat);

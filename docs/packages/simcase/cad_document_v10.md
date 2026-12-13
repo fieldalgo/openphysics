@@ -524,7 +524,8 @@ Added by the tracks as they land, in the order A, B, C, D.
   study is in the record's document and of the record's kind; that every interval list has `steps`
   entries and every grid list `steps + 1`, `times_s` on the uniform grid; that conditions sum their
   faces, each interval balances (`balance_w` equals the stored heat's rate of change plus the outward
-  rates minus the generated heat), `power_w` equals both `Σ a·v` and the Joule heat, and a body's
+  rates minus the generated heat), each conducting body's outward currents and contact currents sum to
+  zero (a contact's `a` runs from the tag's first body to its second), `power_w` equals both `Σ a·v` and the Joule heat, and a body's
   `generated_w` is its source times its volume plus its Joule heat, all to 10⁻⁹ of their terms; and,
   with maps kept, that `saved_s` is the grid's saved times and the field and surface hold one
   temperature array per saved time. The tests read three records made by track C's solve
