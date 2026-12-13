@@ -1,9 +1,9 @@
 {
- "about": "Structural study records of cad_document_v11.md section 10 (cad-structural-v1), made by track C's local structural solve (claude/cad6a-record-examples 3cd2e770a, examples-6b-records/make.py) on the worker built from claude/cad6b-schema 8bcc8dc1, for the record reader's tests (workspace-cad-heat-record.mjs isCadStructuralRecord). The plate 20 x 10 x 5 mm of aluminium at h = 10 mm (28 nodes, 42 tetrahedra), E 70 GPa, nu 0.33. structural_tension: axial supports (dx 0 on the left face, dy 0 and dz 0 on two others) and a 1000 N force along x on the right face; the work is F^2 L / (E A) = 1000^2 * 0.02 / (7e10 * 5e-5) J = 0.0057142857 J (L 20 mm, A 10 x 5 mm). structural_separated_overlap: two separated plates, the lower one fixed, the upper moved down 0.001 mm by a prescribed displacement: an overlap of 0.001 mm and, as a rigid motion, work and reactions at rounding level, which the checks of section 10 refuse for now (section 14, open item). The thermo-structural examples follow once their records carry thermal_force_n and thermal_work_j.",
+ "about": "Structural study records of cad_document_v11.md section 10 (cad-structural-v1), made by track C's structural solve (claude/cad6a-record-examples 5f822e9ce, examples-6b-records/make.py; the last one from 3cd2e770a) on the worker built from claude/cad6b-schema 8bcc8dc1, for the record reader's tests (workspace-cad-heat-record.mjs isCadStructuralRecord). The plate 20 x 10 x 5 mm of aluminium at h = 10 mm (28 nodes, 42 tetrahedra), E 70 GPa, nu 0.33, alpha 2.3e-5 1/K. structural_tension: axial supports (dx 0, dy 0 and dz 0 on three faces) and a 1000 N force along x on the right face; the work is F^2 L / (E A) = 1000^2 * 0.02 / (7e10 * 5e-5) J = 0.0057142857 J. thermo_steady_free: the plate at 400 K throughout against a reference of 300 K with axial supports only: no stress, the far corner moves alpha dT times its distance of 22.91 mm. thermo_steady_clamped: the same with dx 0 on both ends: sigma_xx = -E alpha dT = -161 MPa. thermo_transient_free: the stage 6a warm-up (a transient heat study, 2 s in 4 steps) loads the free plate at its end time. thermo_separated_overlap: two separated plates heated to 400 K, held by a symmetry plane, expand into each other by 2 alpha dT * 5 mm = 0.023 mm. structural_separated_overlap (3cd2e770a): separated plates moved rigidly by a prescribed displacement, whose work and reactions are at rounding level, which the checks of section 10 refuse for now (section 14, open item).",
  "records": {
   "structural_tension": {
    "result": "cad-structural-v1",
-   "run": "c03b20bec30d437f8ce0c4d60f18003e",
+   "run": "5f2ffa6d8cf047f8b796a924cffbb6a1",
    "document": {
     "format": "openphysics-cad",
     "version": 11,
@@ -401,6 +401,2029 @@
     },
     "principal_max_max": {
      "value": 19999999.99999996,
+     "unit": "Pa"
+    }
+   }
+  },
+  "thermo_steady_clamped": {
+   "result": "cad-structural-v1",
+   "run": "ef1f150cf3c446df8e13cfb167e0d859",
+   "document": {
+    "format": "openphysics-cad",
+    "version": 11,
+    "name": "Acceptance part",
+    "unit": "mm",
+    "next_id": 4,
+    "files": [],
+    "workplanes": [],
+    "commands": [
+     {
+      "op": "sketch",
+      "id": "sketch1",
+      "plane": "XY",
+      "points": [
+       {
+        "id": "a",
+        "xy": [
+         0.4,
+         -0.2
+        ]
+       },
+       {
+        "id": "b",
+        "xy": [
+         20.7,
+         0.9
+        ]
+       },
+       {
+        "id": "c",
+        "xy": [
+         19.4,
+         10.3
+        ]
+       },
+       {
+        "id": "d",
+        "xy": [
+         -0.5,
+         9.2
+        ]
+       }
+      ],
+      "lines": [
+       {
+        "id": "bottom",
+        "start": "a",
+        "end": "b"
+       },
+       {
+        "id": "right",
+        "start": "b",
+        "end": "c"
+       },
+       {
+        "id": "top",
+        "start": "c",
+        "end": "d"
+       },
+       {
+        "id": "left",
+        "start": "d",
+        "end": "a"
+       }
+      ],
+      "arcs": [],
+      "circles": [],
+      "constraints": [
+       {
+        "id": "origin",
+        "kind": "origin",
+        "point": "a"
+       },
+       {
+        "id": "align-bottom",
+        "kind": "horizontal",
+        "line": "bottom"
+       },
+       {
+        "id": "align-right",
+        "kind": "vertical",
+        "line": "right"
+       },
+       {
+        "id": "align-top",
+        "kind": "horizontal",
+        "line": "top"
+       },
+       {
+        "id": "align-left",
+        "kind": "vertical",
+        "line": "left"
+       },
+       {
+        "id": "width",
+        "kind": "length",
+        "line": "bottom",
+        "value": 20
+       },
+       {
+        "id": "height",
+        "kind": "length",
+        "line": "right",
+        "value": 10
+       }
+      ]
+     },
+     {
+      "op": "extrude",
+      "id": "extrude2",
+      "sketch": "sketch1",
+      "body": "body3",
+      "operation": "new",
+      "depth": 5,
+      "flip": false
+     }
+    ],
+    "materials": [
+     {
+      "id": "mat90",
+      "name": "Aluminium",
+      "thermal_conductivity": 167.0,
+      "density": 2700.0,
+      "specific_heat": 896.0,
+      "young_modulus": 70000000000.0,
+      "poisson_ratio": 0.33,
+      "thermal_expansion": 2.3e-05
+     }
+    ],
+    "bodies": [
+     {
+      "body": "body3",
+      "material": "mat90"
+     }
+    ],
+    "interfaces": [],
+    "conditions": [
+     {
+      "id": "bc70",
+      "kind": "fixed_temperature",
+      "kelvin": 400,
+      "faces": [
+       "body3/extrude2/sketch1/side/left",
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc81",
+      "kind": "displacement",
+      "dx": 0,
+      "faces": [
+       "body3/extrude2/sketch1/side/left",
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc82",
+      "kind": "displacement",
+      "dy": 0,
+      "faces": [
+       "body3/extrude2/sketch1/side/bottom"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc83",
+      "kind": "displacement",
+      "dz": 0,
+      "faces": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "unresolved": []
+     }
+    ],
+    "studies": [
+     {
+      "id": "study99",
+      "name": "Study",
+      "kind": "thermo_structural",
+      "reference_kelvin": 300
+     }
+    ]
+   },
+   "study": "study99",
+   "settings": {
+    "h_mm": 10.0
+   },
+   "mesh_key": "f70049c22f1f9b1a1b9e86738194bdfe304a22e524e4668d18171acc2a8f951c",
+   "mesh": {
+    "nodes": 28,
+    "tetrahedra": 42,
+    "volume_mm3": 1000.0,
+    "cad_volume_mm3": 1000.0,
+    "min_signed_volume_mm3": 20.833333333333325,
+    "bodies": {
+     "body3": {
+      "tetrahedra": 42,
+      "volume_mm3": 1000.0,
+      "cad_volume_mm3": 1000.0
+     }
+    }
+   },
+   "versions": {
+    "cad_kernel": "021f71592a29056834e713a49926b41980b15825",
+    "cad_protocol": 8,
+    "plc": 2,
+    "adapter": 4,
+    "meshloom": "0.0.2",
+    "meshloom_kernel": "0.0.2",
+    "galerkin": "0.0.2",
+    "analysis_adapter": 2
+   },
+   "values": {
+    "heat": {
+     "outward_w": {
+      "body3/extrude2/sketch1/end": 0.0,
+      "body3/extrude2/sketch1/side/top": 0.0,
+      "body3/extrude2/sketch1/side/left": 5.568462357885551e-14,
+      "body3/extrude2/sketch1/side/bottom": 0.0,
+      "body3/extrude2/sketch1/side/right": -7.105427357601002e-14,
+      "body3/extrude2/sketch1/start": 0.0
+     },
+     "conditions_w": {
+      "bc70": -1.536964999715451e-14
+     },
+     "interfaces": {},
+     "bodies": {
+      "body3": {
+       "generated_w": 0.0,
+       "volume_mm3": 1000.000000000001,
+       "minimum_k": 400.0,
+       "maximum_k": 400.0
+      }
+     },
+     "balance_w": -1.536964999715451e-14
+    },
+    "structure": {
+     "reactions_n": {
+      "bc81": [
+       5.9117155615240335e-12,
+       0.0,
+       0.0
+      ],
+      "bc82": [
+       0.0,
+       7.503331289626658e-12,
+       0.0
+      ],
+      "bc83": [
+       0.0,
+       0.0,
+       -2.5011104298755527e-12
+      ]
+     },
+     "loads_n": {},
+     "force_balance_n": [
+      5.9117155615240335e-12,
+      7.503331289626658e-12,
+      -2.5011104298755527e-12
+     ],
+     "load_time_s": null,
+     "thermal_force_n": 444535.4517987817,
+     "thermal_work_j": 2.8970529411764745,
+     "overlaps": {},
+     "bodies": {
+      "body3": {
+       "volume_mm3": 1000.000000000001,
+       "max_displacement_mm": 0.03420065971585929,
+       "max_von_mises_pa": 161000000.00000036,
+       "min_principal_pa": -161000000.0000004,
+       "max_principal_pa": 3.7711948806859604e-07
+      }
+     },
+     "load_work_j": 0.0,
+     "stress_work_j": 1.8565434341629448e-16
+    }
+   },
+   "maps": "kept",
+   "field": {
+    "nodes_m": "uB6F61G4jj97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4XqEP3sUrkfhenQ/exSuR+F6lD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6lD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6hD97FK5H4XqEP3sUrkfhenQ/exSuR+F6hD8AAAAAAAAAgHsUrkfhenQ/exSuR+F6hD97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4Xp0P3sUrkfhenQ/exSuR+F6hD8AAAAAAAAAgAAAAAAAAAAAuB6F61G4jj97FK5H4Xp0PwAAAAAAAAAAexSuR+F6dD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0PwAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIB7FK5H4Xp0P3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAIB7FK5H4Xp0PwAAAAAAAAAAAAAAAAAAAIB7FK5H4XqEPwAAAAAAAAAAexSuR+F6lD97FK5H4XqEP3sUrkfhenQ/uB6F61G4jj8AAAAAAAAAgAAAAAAAAAAAuB6F61G4jj8AAAAAAAAAgHsUrkfhenQ/exSuR+F6dD97FK5H4XqEP3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgAAAAAAAAAAAAAAAAAAAAIB7FK5H4XqEP3sUrkfhenQ/exSuR+F6lD8AAAAAAAAAgAAAAAAAAAAAexSuR+F6lD97FK5H4Xp0PwAAAAAAAAAAexSuR+F6lD8AAAAAAAAAgHsUrkfhenQ/",
+    "tetrahedra": "AAAAAAEAAAACAAAAAwAAAAQAAAAFAAAABgAAAAcAAAAHAAAACAAAAAkAAAAKAAAACwAAAAQAAAAMAAAABwAAAA0AAAAOAAAADwAAABAAAAAAAAAAAQAAAAgAAAACAAAACwAAABEAAAAOAAAAEgAAAAMAAAACAAAAEwAAAAEAAAAHAAAACAAAAAoAAAAAAAAACQAAAAgAAAAUAAAACgAAAAcAAAAFAAAACAAAAAAAAAAHAAAABQAAAAYAAAAIAAAACQAAAAgAAAAVAAAAFAAAAAAAAAAFAAAACAAAAAEAAAALAAAAFgAAAAQAAAAHAAAABAAAABEAAAAPAAAADgAAAAsAAAARAAAADAAAAAQAAAAHAAAACAAAAAYAAAAJAAAADwAAABEAAAAXAAAAEAAAAAsAAAARAAAABAAAAA4AAAAOAAAAEQAAAA8AAAAQAAAAFgAAAAUAAAAEAAAABwAAABgAAAASAAAAFgAAAA4AAAAWAAAACwAAAAQAAAAOAAAAEgAAAAsAAAAWAAAADgAAAAkAAAAIAAAABgAAABUAAAAUAAAAAgAAABkAAAAaAAAAGQAAABUAAAAbAAAAAgAAABQAAAAIAAAAFQAAAAIAAAAUAAAAFQAAABkAAAACAAAAAAAAAAIAAAAaAAAAAwAAAAYAAAAXAAAADAAAAAkAAAAHAAAABgAAAAwAAAAJAAAABgAAAAcAAAAMAAAABAAAAAAAAAACAAAACgAAABoAAAACAAAAAAAAAAoAAAAIAAAAAgAAABQAAAAKAAAAGgAAABQAAAACAAAACgAAAAgAAAAPAAAADAAAAAYAAAAXAAAADAAAAA8AAAAGAAAABAAAABEAAAAMAAAADwAAABcAAAAMAAAAEQAAAA8AAAAEAAAA",
+    "regions": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "region_names": [
+     "body3"
+    ],
+    "boundary_faces": {
+     "body3/extrude2/sketch1/side/top": "AAAAAAEAAAADAAAAAwAAAAEAAAATAAAABwAAAAUAAAAAAAAAAAAAAAUAAAABAAAACwAAABYAAAAHAAAAFgAAAAUAAAAHAAAAGAAAABYAAAASAAAAEgAAABYAAAALAAAA",
+     "body3/extrude2/sketch1/side/left": "DQAAAA4AAAAQAAAAEQAAAA4AAAASAAAADgAAABEAAAAQAAAAGAAAABIAAAAOAAAA",
+     "body3/extrude2/sketch1/side/bottom": "DQAAABAAAAAPAAAACQAAABQAAAAVAAAADwAAABAAAAAXAAAACQAAABUAAAAGAAAAGQAAABsAAAAVAAAAFAAAABkAAAAVAAAABgAAABcAAAAJAAAADwAAABcAAAAGAAAA",
+     "body3/extrude2/sketch1/side/right": "AwAAABMAAAACAAAAAgAAABkAAAAaAAAAGQAAAAIAAAAbAAAAAgAAABoAAAADAAAA",
+     "body3/extrude2/sketch1/end": "FgAAAAQAAAAFAAAADQAAAA8AAAAOAAAAFgAAAA4AAAAEAAAAAgAAABMAAAABAAAACAAAAAYAAAAVAAAAFQAAABsAAAACAAAACAAAABUAAAACAAAABQAAAAgAAAABAAAADwAAAAYAAAAEAAAAGAAAAA4AAAAWAAAABAAAAA4AAAAPAAAABAAAAAYAAAAFAAAAAQAAAAgAAAACAAAABQAAAAYAAAAIAAAA",
+     "body3/extrude2/sketch1/start": "FwAAAAwAAAAJAAAACwAAABEAAAASAAAAEQAAAAwAAAAXAAAAFAAAABoAAAAZAAAABwAAAAAAAAAKAAAAAAAAAAMAAAAaAAAAAAAAABoAAAAKAAAACQAAAAoAAAAUAAAACwAAAAcAAAAMAAAAEQAAABcAAAAQAAAACwAAAAwAAAARAAAABwAAAAkAAAAMAAAAFAAAAAoAAAAaAAAABwAAAAoAAAAJAAAA"
+    },
+    "temperature_k": "AAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUA=",
+    "displacement_m": "ZEQnlTKx07u7oYxluAkAPwAAAAAAAAAA5PeenN0X0bu6oYxluAkAP7mhjGW4CfA+AAAAAAAAAAC8oYxluAnwPrahjGW4CfA+AAAAAAAAAAC8oYxluAkAPwAAAAAAAAAA8+SnU0nH0Du3oYxluAnwPrqhjGW4CfA+5TZz1JFlwDu4oYxluAkAP7+hjGW4CfA+6UCdS3c7xjsAAAAAAAAAALyhjGW4CfA+Kfvsu1Ddvzu5oYxluAkAPwAAAAAAAAAAKcOSqmcztLu4oYxluAnwPrmhjGW4CfA+zgQ8WFgQxDsAAAAAAAAAAAAAAAAAAAAAH5Gxz1Lku7u6oYxluAnwPgAAAAAAAAAAAAAAAAAAAAC3oYxluAkAPwAAAAAAAAAAj52xW4QIyzu4oYxluAnwPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALqhjGW4CfA+AAAAAAAAAAC5oYxluAnwPrmhjGW4CfA++yo31tUnujsAAAAAAAAAALihjGW4CfA+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC5oYxluAnwPgAAAAAAAAAAAAAAAAAAAAC6oYxluAkAPwAAAAAAAAAAAAAAAAAAAAC7oYxluAkAP7ihjGW4CfA+n7Px+NgewLsAAAAAAAAAAAAAAAAAAAAA4CwO0LjSwrsAAAAAAAAAALuhjGW4CfA+hP3N4a+ctzu2oYxluAkAP7yhjGW4CfA+1CTTjfazwTsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC5oYxluAkAP7qhjGW4CfA+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC8oYxluAnwPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALihjGW4CfA+",
+    "von_mises_pa": "+f//f1Qxo0EEAACAVDGjQQMAAIBUMaNB+///f1Qxo0H9//9/VDGjQf///39UMaNBAAAAgFQxo0H6//9/VDGjQQkAAIBUMaNBBQAAgFQxo0EMAACAVDGjQQYAAIBUMaNBBQAAgFQxo0EIAACAVDGjQf3//39UMaNB+P//f1Qxo0H6//9/VDGjQQYAAIBUMaNB/f//f1Qxo0H4//9/VDGjQf3//39UMaNBAAAAgFQxo0H+//9/VDGjQfj//39UMaNBAAAAgFQxo0EHAACAVDGjQf3//39UMaNB/f//f1Qxo0H+//9/VDGjQf///39UMaNB+P//f1Qxo0EAAACAVDGjQQMAAIBUMaNBAAAAgFQxo0H9//9/VDGjQf///39UMaNB/P//f1Qxo0H+//9/VDGjQf3//39UMaNB/f//f1Qxo0H6//9/VDGjQfv//39UMaNB",
+    "principal_stress_pa": "RCiQtjYnjj68129JydiFPvP//39UMaPBSfUuBs0DlT6yVYjOl+FvPv7//39UMaPBobyGsJdng75dQ3lPaJiMvgkAAIBUMaPBoHhuXN4ELD7kuXF5E3CFvv7//39UMaPBONx8zu6sfz7JI4MxEVNwPvr//39UMaPBvYYNgbtljj6H8uT9iDR5Pvr//39UMaPBBgAAAAAAeD4AAAAAAABYPv7//39UMaPB1ACSQAMyhz5W/tt++Zt7Pvb//39UMaPB9Our5gnRbr4BBVWGvUuJvg0AAIBUMaPBuUFrjjAGeb4iX8q453yHvgoAAIBUMaPBnTsEmHJokT6GEe+fNV56PgYAAIBUMaPB3B8cdPkWiD60Pzjo8i1yvgQAAIBUMaPBEj4TlIPidL74YPY1vo6JvgoAAIBUMaPBDOXJ+xFpYr67hg2Bu2WGvgwAAIBUMaPBDK8lVI0Afj6E1xKqRgCDvv3//39UMaPBns/x+ckjcD4/n+Pzk0dkvvj//39UMaPBi+fG5U3AaT7Ic+PyJuB+vvv//39UMaPBBAAAAAAAaD7///////9xvgYAAIBUMaPBAAAAAAAA0LoAAAAAAABYvv3//39UMaPBiRnbrRvlXT5bxnbrRnlzvvn//39UMaPBAQAAAAAAWD4AAAAAAABYPvz//39UMaPBAAAAAAAAlD78//////9zvvz//39UMaPBOtx8zu6seT6YRwZjIqZkPvz//39UMaPBAAAAAAAAij74//////9vvvj//39UMaPBF205f/eHiD7ZJY0BEfBwPvz//39UMaPBcLNu9qxQTr7LFJkw9RqGvgoAAIBUMaPBAAAAAAAAgj4AAAAAAAB4vvz//39UMaPBGJITk5/xkD6it7GzgTl4Pvj//39UMaPB+GD2Nb6OgD608JmgHBRHPvz//39UMaPBBCd8DN1OmT75sQfnRWKJPvb//39UMaPBAAAAAAAAkD4AAAAAAABQPvT//39UMaPB////////hD4AAAAAAABYPv3//39UMaPBAAAAAAAAgj4AAAAAAABYPgAAAIBUMaPB4Cu4/5tSK76iPgIgayV9vgIAAIBUMaPBAAAAAAAAgj4AAAAAAAB4vvz//39UMaPBxIYNgbtljj6J8uT9iDR5Pvr//39UMaPB4FffrHKmJjsAAAAAAACFvv7//39UMaPBS76Ucc/5fD7lBq05whhcPvz//39UMaPB/v//////cb4AAAAAAAByvv///39UMaPBBJuPcE2IWj6+5iNcE6J4vv7//39UMaPB/v//////V77///////9nvvv//39UMaPBvOYjXBOieD7wmo9wTYhavvr//39UMaPB"
+   },
+   "surface": {
+    "origin_m": [
+     0.01,
+     0.005,
+     0.0025
+    ],
+    "unit": "mm",
+    "faces": [
+     {
+      "id": 0,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/top"
+      ],
+      "first_triangle": 0,
+      "triangle_count": 8
+     },
+     {
+      "id": 1,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "first_triangle": 8,
+      "triangle_count": 4
+     },
+     {
+      "id": 2,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/bottom"
+      ],
+      "first_triangle": 12,
+      "triangle_count": 8
+     },
+     {
+      "id": 3,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "first_triangle": 20,
+      "triangle_count": 4
+     },
+     {
+      "id": 4,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/end"
+      ],
+      "first_triangle": 24,
+      "triangle_count": 14
+     },
+     {
+      "id": 5,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "first_triangle": 38,
+      "triangle_count": 14
+     }
+    ],
+    "regions": [
+     {
+      "name": "body3",
+      "void": false
+     }
+    ],
+    "counts": {
+     "faces": 6,
+     "triangles": 52,
+     "vertices": 28,
+     "edges": 78
+    },
+    "positions": "CtejOwrXozsK1yO7CtejOwrXozsK1yM7CtcjPAAAAAAK1yM7CtcjPArXozsK1yO7CtejuwAAAAAK1yM7AAAAAArXozsK1yM7AAAAAArXo7sK1yM7AAAAAArXozsK1yO7CtejOwAAAAAK1yM7AAAAAArXo7sK1yO7CtejOwAAAAAK1yO7CtejuwrXozsK1yO7CtejuwAAAAAK1yO7CtcjvArXo7sK1yM7CtcjvAAAAAAK1yM7CtejuwrXo7sK1yM7CtcjvArXo7sK1yO7CtcjvAAAAAAK1yO7CtcjvArXozsK1yO7CtcjPArXozsK1yM7CtejOwrXo7sK1yO7CtejOwrXo7sK1yM7CtejuwrXozsK1yM7CtejuwrXo7sK1yO7CtcjvArXozsK1yM7CtcjPArXo7sK1yO7CtcjPAAAAAAK1yO7CtcjPArXo7sK1yM7",
+    "indices": "AAAAAAEAAAADAAAAAwAAAAEAAAATAAAABwAAAAUAAAAAAAAAAAAAAAUAAAABAAAACwAAABYAAAAHAAAAFgAAAAUAAAAHAAAAGAAAABYAAAASAAAAEgAAABYAAAALAAAADQAAAA4AAAAQAAAAEQAAAA4AAAASAAAADgAAABEAAAAQAAAAGAAAABIAAAAOAAAADQAAABAAAAAPAAAACQAAABQAAAAVAAAADwAAABAAAAAXAAAACQAAABUAAAAGAAAAGQAAABsAAAAVAAAAFAAAABkAAAAVAAAABgAAABcAAAAJAAAADwAAABcAAAAGAAAAAwAAABMAAAACAAAAAgAAABkAAAAaAAAAGQAAAAIAAAAbAAAAAgAAABoAAAADAAAAFgAAAAQAAAAFAAAADQAAAA8AAAAOAAAAFgAAAA4AAAAEAAAAAgAAABMAAAABAAAACAAAAAYAAAAVAAAAFQAAABsAAAACAAAACAAAABUAAAACAAAABQAAAAgAAAABAAAADwAAAAYAAAAEAAAAGAAAAA4AAAAWAAAABAAAAA4AAAAPAAAABAAAAAYAAAAFAAAAAQAAAAgAAAACAAAABQAAAAYAAAAIAAAAFwAAAAwAAAAJAAAACwAAABEAAAASAAAAEQAAAAwAAAAXAAAAFAAAABoAAAAZAAAABwAAAAAAAAAKAAAAAAAAAAMAAAAaAAAAAAAAABoAAAAKAAAACQAAAAoAAAAUAAAACwAAAAcAAAAMAAAAEQAAABcAAAAQAAAACwAAAAwAAAARAAAABwAAAAkAAAAMAAAAFAAAAAoAAAAaAAAABwAAAAoAAAAJAAAA",
+    "triangle_faces": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAEAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAADAAAAAwAAAAMAAAADAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAA==",
+    "temperature": "AADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQw==",
+    "displacement": "lYmdnsNNADgAAAAA7b6InsNNADjDTYA3AAAAAMNNgDfDTYA3AAAAAMNNADgAAAAASzqGHsNNgDfDTYA3jywDHsNNADjDTYA3utsxHgAAAADDTYA3hur+HcNNADgAAAAAPZuhncNNgDfDTYA3w4IgHgAAAAAAAAAAliLfncNNgDcAAAAAAAAAAMNNADgAAAAAI0RYHsNNgDcAAAAAAAAAAAAAAADDTYA3AAAAAMNNgDfDTYA3rz7RHQAAAADDTYA3AAAAAAAAAAAAAAAAAAAAAMNNgDcAAAAAAAAAAMNNADgAAAAAAAAAAMNNADjDTYA3yPYAngAAAAAAAAAAx5UWngAAAADDTYA3f+W8HcNNADjDTYA3tJ8NHgAAAAAAAAAAAAAAAMNNADjDTYA3AAAAAAAAAAAAAAAAAAAAAMNNgDcAAAAAAAAAAAAAAADDTYA3",
+    "von_mises": "pIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTaSKGU2kihlNpIoZTQ==",
+    "principal_max": "DHUjNGJJHjQ1dkY0m5hjNLxV9DPAX2c0ylncM1oA0jO0vV0z+b2IMUYGdzE4eckzs+dBM3Zn/TPeBtQzflP0MqTvSDOWPiozfaYDNBqQOTSgVK8zePUNNFZkPTQAAJAydmfNM/eriDQAAAg0/YyHNA==",
+    "principal_min": "pIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzaSKGc2kihnNpIoZzQ==",
+    "temperature_min": {
+     "value": 400.0,
+     "unit": "K"
+    },
+    "temperature_max": {
+     "value": 400.0,
+     "unit": "K"
+    },
+    "von_mises_min": {
+     "value": 160999999.9999998,
+     "unit": "Pa"
+    },
+    "von_mises_max": {
+     "value": 161000000.00000018,
+     "unit": "Pa"
+    },
+    "principal_min_min": {
+     "value": -161000000.00000018,
+     "unit": "Pa"
+    },
+    "principal_max_max": {
+     "value": 2.545709490798186e-07,
+     "unit": "Pa"
+    }
+   }
+  },
+  "thermo_steady_free": {
+   "result": "cad-structural-v1",
+   "run": "3aa03506534e4908afc113cc2da6110b",
+   "document": {
+    "format": "openphysics-cad",
+    "version": 11,
+    "name": "Acceptance part",
+    "unit": "mm",
+    "next_id": 4,
+    "files": [],
+    "workplanes": [],
+    "commands": [
+     {
+      "op": "sketch",
+      "id": "sketch1",
+      "plane": "XY",
+      "points": [
+       {
+        "id": "a",
+        "xy": [
+         0.4,
+         -0.2
+        ]
+       },
+       {
+        "id": "b",
+        "xy": [
+         20.7,
+         0.9
+        ]
+       },
+       {
+        "id": "c",
+        "xy": [
+         19.4,
+         10.3
+        ]
+       },
+       {
+        "id": "d",
+        "xy": [
+         -0.5,
+         9.2
+        ]
+       }
+      ],
+      "lines": [
+       {
+        "id": "bottom",
+        "start": "a",
+        "end": "b"
+       },
+       {
+        "id": "right",
+        "start": "b",
+        "end": "c"
+       },
+       {
+        "id": "top",
+        "start": "c",
+        "end": "d"
+       },
+       {
+        "id": "left",
+        "start": "d",
+        "end": "a"
+       }
+      ],
+      "arcs": [],
+      "circles": [],
+      "constraints": [
+       {
+        "id": "origin",
+        "kind": "origin",
+        "point": "a"
+       },
+       {
+        "id": "align-bottom",
+        "kind": "horizontal",
+        "line": "bottom"
+       },
+       {
+        "id": "align-right",
+        "kind": "vertical",
+        "line": "right"
+       },
+       {
+        "id": "align-top",
+        "kind": "horizontal",
+        "line": "top"
+       },
+       {
+        "id": "align-left",
+        "kind": "vertical",
+        "line": "left"
+       },
+       {
+        "id": "width",
+        "kind": "length",
+        "line": "bottom",
+        "value": 20
+       },
+       {
+        "id": "height",
+        "kind": "length",
+        "line": "right",
+        "value": 10
+       }
+      ]
+     },
+     {
+      "op": "extrude",
+      "id": "extrude2",
+      "sketch": "sketch1",
+      "body": "body3",
+      "operation": "new",
+      "depth": 5,
+      "flip": false
+     }
+    ],
+    "materials": [
+     {
+      "id": "mat90",
+      "name": "Aluminium",
+      "thermal_conductivity": 167.0,
+      "density": 2700.0,
+      "specific_heat": 896.0,
+      "young_modulus": 70000000000.0,
+      "poisson_ratio": 0.33,
+      "thermal_expansion": 2.3e-05
+     }
+    ],
+    "bodies": [
+     {
+      "body": "body3",
+      "material": "mat90"
+     }
+    ],
+    "interfaces": [],
+    "conditions": [
+     {
+      "id": "bc70",
+      "kind": "fixed_temperature",
+      "kelvin": 400,
+      "faces": [
+       "body3/extrude2/sketch1/side/left",
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc81",
+      "kind": "displacement",
+      "dx": 0,
+      "faces": [
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc82",
+      "kind": "displacement",
+      "dy": 0,
+      "faces": [
+       "body3/extrude2/sketch1/side/bottom"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc83",
+      "kind": "displacement",
+      "dz": 0,
+      "faces": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "unresolved": []
+     }
+    ],
+    "studies": [
+     {
+      "id": "study99",
+      "name": "Study",
+      "kind": "thermo_structural",
+      "reference_kelvin": 300
+     }
+    ]
+   },
+   "study": "study99",
+   "settings": {
+    "h_mm": 10.0
+   },
+   "mesh_key": "f70049c22f1f9b1a1b9e86738194bdfe304a22e524e4668d18171acc2a8f951c",
+   "mesh": {
+    "nodes": 28,
+    "tetrahedra": 42,
+    "volume_mm3": 1000.0,
+    "cad_volume_mm3": 1000.0,
+    "min_signed_volume_mm3": 20.833333333333325,
+    "bodies": {
+     "body3": {
+      "tetrahedra": 42,
+      "volume_mm3": 1000.0,
+      "cad_volume_mm3": 1000.0
+     }
+    }
+   },
+   "versions": {
+    "cad_kernel": "021f71592a29056834e713a49926b41980b15825",
+    "cad_protocol": 8,
+    "plc": 2,
+    "adapter": 4,
+    "meshloom": "0.0.2",
+    "meshloom_kernel": "0.0.2",
+    "galerkin": "0.0.2",
+    "analysis_adapter": 2
+   },
+   "values": {
+    "heat": {
+     "outward_w": {
+      "body3/extrude2/sketch1/end": 0.0,
+      "body3/extrude2/sketch1/side/top": 0.0,
+      "body3/extrude2/sketch1/side/left": 5.568462357885551e-14,
+      "body3/extrude2/sketch1/side/bottom": 0.0,
+      "body3/extrude2/sketch1/side/right": -7.105427357601002e-14,
+      "body3/extrude2/sketch1/start": 0.0
+     },
+     "conditions_w": {
+      "bc70": -1.536964999715451e-14
+     },
+     "interfaces": {},
+     "bodies": {
+      "body3": {
+       "generated_w": 0.0,
+       "volume_mm3": 1000.000000000001,
+       "minimum_k": 400.0,
+       "maximum_k": 400.0
+      }
+     },
+     "balance_w": -1.536964999715451e-14
+    },
+    "structure": {
+     "reactions_n": {
+      "bc81": [
+       2.637534635141492e-11,
+       0.0,
+       0.0
+      ],
+      "bc82": [
+       0.0,
+       6.821210263296962e-12,
+       0.0
+      ],
+      "bc83": [
+       0.0,
+       0.0,
+       9.549694368615746e-12
+      ]
+     },
+     "loads_n": {},
+     "force_balance_n": [
+      2.637534635141492e-11,
+      6.821210263296962e-12,
+      9.549694368615746e-12
+     ],
+     "load_time_s": null,
+     "thermal_force_n": 444535.4517987817,
+     "thermal_work_j": 3.267352941176474,
+     "overlaps": {},
+     "bodies": {
+      "body3": {
+       "volume_mm3": 1000.000000000001,
+       "max_displacement_mm": 0.05269962049199209,
+       "max_von_mises_pa": 6.619398150865886e-07,
+       "min_principal_pa": -6.166020139468486e-07,
+       "max_principal_pa": 3.5848241509655296e-07
+      }
+     },
+     "load_work_j": 0.0,
+     "stress_work_j": -6.460303680219367e-16
+    }
+   },
+   "maps": "kept",
+   "field": {
+    "nodes_m": "uB6F61G4jj97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4XqEP3sUrkfhenQ/exSuR+F6lD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6lD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6hD97FK5H4XqEP3sUrkfhenQ/exSuR+F6hD8AAAAAAAAAgHsUrkfhenQ/exSuR+F6hD97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4Xp0P3sUrkfhenQ/exSuR+F6hD8AAAAAAAAAgAAAAAAAAAAAuB6F61G4jj97FK5H4Xp0PwAAAAAAAAAAexSuR+F6dD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0PwAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIB7FK5H4Xp0P3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAIB7FK5H4Xp0PwAAAAAAAAAAAAAAAAAAAIB7FK5H4XqEPwAAAAAAAAAAexSuR+F6lD97FK5H4XqEP3sUrkfhenQ/uB6F61G4jj8AAAAAAAAAgAAAAAAAAAAAuB6F61G4jj8AAAAAAAAAgHsUrkfhenQ/exSuR+F6dD97FK5H4XqEP3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgAAAAAAAAAAAAAAAAAAAAIB7FK5H4XqEP3sUrkfhenQ/exSuR+F6lD8AAAAAAAAAgAAAAAAAAAAAexSuR+F6lD97FK5H4Xp0PwAAAAAAAAAAexSuR+F6lD8AAAAAAAAAgHsUrkfhenQ/",
+    "tetrahedra": "AAAAAAEAAAACAAAAAwAAAAQAAAAFAAAABgAAAAcAAAAHAAAACAAAAAkAAAAKAAAACwAAAAQAAAAMAAAABwAAAA0AAAAOAAAADwAAABAAAAAAAAAAAQAAAAgAAAACAAAACwAAABEAAAAOAAAAEgAAAAMAAAACAAAAEwAAAAEAAAAHAAAACAAAAAoAAAAAAAAACQAAAAgAAAAUAAAACgAAAAcAAAAFAAAACAAAAAAAAAAHAAAABQAAAAYAAAAIAAAACQAAAAgAAAAVAAAAFAAAAAAAAAAFAAAACAAAAAEAAAALAAAAFgAAAAQAAAAHAAAABAAAABEAAAAPAAAADgAAAAsAAAARAAAADAAAAAQAAAAHAAAACAAAAAYAAAAJAAAADwAAABEAAAAXAAAAEAAAAAsAAAARAAAABAAAAA4AAAAOAAAAEQAAAA8AAAAQAAAAFgAAAAUAAAAEAAAABwAAABgAAAASAAAAFgAAAA4AAAAWAAAACwAAAAQAAAAOAAAAEgAAAAsAAAAWAAAADgAAAAkAAAAIAAAABgAAABUAAAAUAAAAAgAAABkAAAAaAAAAGQAAABUAAAAbAAAAAgAAABQAAAAIAAAAFQAAAAIAAAAUAAAAFQAAABkAAAACAAAAAAAAAAIAAAAaAAAAAwAAAAYAAAAXAAAADAAAAAkAAAAHAAAABgAAAAwAAAAJAAAABgAAAAcAAAAMAAAABAAAAAAAAAACAAAACgAAABoAAAACAAAAAAAAAAoAAAAIAAAAAgAAABQAAAAKAAAAGgAAABQAAAACAAAACgAAAAgAAAAPAAAADAAAAAYAAAAXAAAADAAAAA8AAAAGAAAABAAAABEAAAAMAAAADwAAABcAAAAMAAAAEQAAAA8AAAAEAAAA",
+    "regions": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "region_names": [
+     "body3"
+    ],
+    "boundary_faces": {
+     "body3/extrude2/sketch1/side/top": "AAAAAAEAAAADAAAAAwAAAAEAAAATAAAABwAAAAUAAAAAAAAAAAAAAAUAAAABAAAACwAAABYAAAAHAAAAFgAAAAUAAAAHAAAAGAAAABYAAAASAAAAEgAAABYAAAALAAAA",
+     "body3/extrude2/sketch1/side/left": "DQAAAA4AAAAQAAAAEQAAAA4AAAASAAAADgAAABEAAAAQAAAAGAAAABIAAAAOAAAA",
+     "body3/extrude2/sketch1/side/bottom": "DQAAABAAAAAPAAAACQAAABQAAAAVAAAADwAAABAAAAAXAAAACQAAABUAAAAGAAAAGQAAABsAAAAVAAAAFAAAABkAAAAVAAAABgAAABcAAAAJAAAADwAAABcAAAAGAAAA",
+     "body3/extrude2/sketch1/side/right": "AwAAABMAAAACAAAAAgAAABkAAAAaAAAAGQAAAAIAAAAbAAAAAgAAABoAAAADAAAA",
+     "body3/extrude2/sketch1/end": "FgAAAAQAAAAFAAAADQAAAA8AAAAOAAAAFgAAAA4AAAAEAAAAAgAAABMAAAABAAAACAAAAAYAAAAVAAAAFQAAABsAAAACAAAACAAAABUAAAACAAAABQAAAAgAAAABAAAADwAAAAYAAAAEAAAAGAAAAA4AAAAWAAAABAAAAA4AAAAPAAAABAAAAAYAAAAFAAAAAQAAAAgAAAACAAAABQAAAAYAAAAIAAAA",
+     "body3/extrude2/sketch1/start": "FwAAAAwAAAAJAAAACwAAABEAAAASAAAAEQAAAAwAAAAXAAAAFAAAABoAAAAZAAAABwAAAAAAAAAKAAAAAAAAAAMAAAAaAAAAAAAAABoAAAAKAAAACQAAAAoAAAAUAAAACwAAAAcAAAAMAAAAEQAAABcAAAAQAAAACwAAAAwAAAARAAAABwAAAAkAAAAMAAAAFAAAAAoAAAAaAAAABwAAAAoAAAAJAAAA"
+    },
+    "temperature_k": "AAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUA=",
+    "displacement_m": "DCRE+YIWAj+EhQX3Ax74PgAAAAAAAAAADiRE+YIWAj+DhQX3Ax74PnqFBfcDHug+boUF9wMeCD+FhQX3Ax7oPnGFBfcDHug+aoUF9wMeCD+EhQX3Ax74PgAAAAAAAAAAaIUF9wMe6D55hQX3Ax7oPoWFBfcDHug+aIUF9wMe+D6AhQX3Ax74PoCFBfcDHug+bIUF9wMe+D4AAAAAAAAAAICFBfcDHug+ZYUF9wMe+D6DhQX3Ax74PgAAAAAAAAAAECRE+YIWAj+ChQX3Ax7oPnuFBfcDHug+a4UF9wMe+D4AAAAAAAAAAAAAAAAAAAAADiRE+YIWAj+EhQX3Ax7oPgAAAAAAAAAAYoUF9wMe6D6ChQX3Ax74PgAAAAAAAAAAZoUF9wMe6D6AhQX3Ax7oPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIOFBfcDHug+AAAAAAAAAAB7hQX3Ax7oPoCFBfcDHug+aoUF9wMe6D4AAAAAAAAAAIGFBfcDHug+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/hQX3Ax7oPgAAAAAAAAAAAAAAAAAAAACFhQX3Ax74PgAAAAAAAAAAbIUF9wMeCD+FhQX3Ax74PnmFBfcDHug+EiRE+YIWAj8AAAAAAAAAAAAAAAAAAAAAECRE+YIWAj8AAAAAAAAAAHuFBfcDHug+ZIUF9wMe6D56hQX3Ax74PoiFBfcDHug+aIUF9wMe6D4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/hQX3Ax74PoSFBfcDHug+boUF9wMeCD8AAAAAAAAAAAAAAAAAAAAAbIUF9wMeCD+FhQX3Ax7oPgAAAAAAAAAAbIUF9wMeCD8AAAAAAAAAAICFBfcDHug+",
+    "von_mises_pa": "xKqT1kqIkD6kd2F443eZPs8zLrpz0Zw+Bqn3OlXCoT6em6wyvgmaPipHWblfE48+2RkSDAU2pj6ZDgPpx+OUPkFYPg4786A+Tcju6XPsmD4YmG2Y8gegPsQXhxKp/Jc+k9cAW1zMkT7A1B801nKcPvROlrhmJaI+qujy2q71mj5aWeX3IYeiPp3LFUpxHZc+KKvzrVxMnT5GXLIlV4qhPvl0vv+7/Jk+hcbjYJL8lz4HHJ0JlQWkPv5uF22XkKI+RxHGNuXppD6tk+fzOGedPoxr/lK2j5w+q4qp5e/InT6llk0hRImVPhG5Y1rwdJs+w5WIewjhlT5s2bE47pWVPlYlrZnt3Zs+9Nj8CH7knT5X+RvsxkuXPh35ZSAKgI0+G/UJWVGOmj5LhjuBS4yTPkBLbqTpXpY+9XlHAAI1mD7aL/WX6YqfPqlpcopTNaA+",
+    "principal_stress_pa": "5nN1NHjngD5SWph8XGZePjB/CMRDtIS+ymVfbegecD5ofrmIQ+hsvjpA11x3Ypi+n+dftkxQYr63QYEleEyGvq5H0N2iP6G+aDmPzjs4kD4jaFX3MlJ7PnKTZIzIDJe+Kcphbm6aSr6QR9VwS3yFvmzVqcygXp6+mJn2ElYYkD4VNcam/1xnPor05h0colC+Y35nJeCTkT6PsveF7FJmPv/fuEcQLaC+sOTrXvLZlD47ji4LKrt4PkqNB3m5h2i+ZvIzd/ekSD4o69LBgWyGvpir/h85v6K+yhGYN6pDkD5ISty1vOphPtvqW8MgBom+VQ3HizhJcb5VRdAWLSp5vkKsQ/5YqaK+SgMGjaBgdT7EyPA7kkdevjhlc0WDbZW+9wPLgNthgj5ObRJR9HNePqNR7QpaMIa+3JAfVYntSb4Vbfq/6WeLvg59Qx0VtqC+W5kvaY/Hhj4uxLkAWbiFvtQmd1NSfZ6+0zMHra3Nhr49XDDrVR+Tvs/mByuSsKS+RFbCx6WCjT5Zt4CqMmZ1Pp/+JvvQGJq+Q1liB+YChz6dGch3LPt+PsYa+2mZhIq+i8bgXrScZb7L204G+j53vuLbi3Uit6C+7JvwnvYIkD5LLItYFyVePlb0HoE56Ze+RvZZCS1qUL7Y/rhg3l13vsgCHiOOFZ2+ypVe9Rqkc76TgQWx8giHvvDGUk8Lgp++Md2hu6ZHgD41LkFRWZ5gvoeCcqnfAqK+X82O6dWChz4whyc7zjiFvlbfb/a6Gp++X6jlAuNFhD4elQ8tfaVqvuOOhn38YaK+DTIBD73zaT6OCcJS7pUzPv3EwQ2VhJu+gA60GSYt6D3kfKjivI+VvjbG9sliMKC+tA3DVa4OmD7XOByLLmNwPvRVMmVLW4S+WaNVJgaDjD5eU4PXMw6IPt4U93GRnYC+C6V/rIAejT4bL5v24yBsvkkSEkQVCZG+IOi7tytzaT46LABoTEaGviSjM2L2AJa+oyQsfqf6aT5a78YntTppPsytCW6OYpK+uzSudZ8ncz7paxuc5IdbPt40Hm06fJi+Bus+JTohhz4NzComa+9uPqx0CuR7bJW+ZaNV9FveeD6KkFAo4VCDvim3gxvshpS+uJZ6FH03kT4QkZmbVEZ5PknmZs3drDs+8w//ZwytgT74Ho7opUaHvhMPT/L4KpW+QbJfC8shlD4bpg3L+Q94PocpZFwecGG+wOc2hOvAeD7aUakDLNNyPgy0nU734pC+QDk//jchgD73Fb4I5554vhII4YK24pO+ifuwfCxnZb7MKO8MzR1xvvDO2pKgfqG+bPF18ISCSr4fEPBaRlGOvpuNa75i+KK+"
+   },
+   "surface": {
+    "origin_m": [
+     0.01,
+     0.005,
+     0.0025
+    ],
+    "unit": "mm",
+    "faces": [
+     {
+      "id": 0,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/top"
+      ],
+      "first_triangle": 0,
+      "triangle_count": 8
+     },
+     {
+      "id": 1,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "first_triangle": 8,
+      "triangle_count": 4
+     },
+     {
+      "id": 2,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/bottom"
+      ],
+      "first_triangle": 12,
+      "triangle_count": 8
+     },
+     {
+      "id": 3,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "first_triangle": 20,
+      "triangle_count": 4
+     },
+     {
+      "id": 4,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/end"
+      ],
+      "first_triangle": 24,
+      "triangle_count": 14
+     },
+     {
+      "id": 5,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "first_triangle": 38,
+      "triangle_count": 14
+     }
+    ],
+    "regions": [
+     {
+      "name": "body3",
+      "void": false
+     }
+    ],
+    "counts": {
+     "faces": 6,
+     "triangles": 52,
+     "vertices": 28,
+     "edges": 78
+    },
+    "positions": "CtejOwrXozsK1yO7CtejOwrXozsK1yM7CtcjPAAAAAAK1yM7CtcjPArXozsK1yO7CtejuwAAAAAK1yM7AAAAAArXozsK1yM7AAAAAArXo7sK1yM7AAAAAArXozsK1yO7CtejOwAAAAAK1yM7AAAAAArXo7sK1yO7CtejOwAAAAAK1yO7CtejuwrXozsK1yO7CtejuwAAAAAK1yO7CtcjvArXo7sK1yM7CtcjvAAAAAAK1yM7CtejuwrXo7sK1yM7CtcjvArXo7sK1yO7CtcjvAAAAAAK1yO7CtcjvArXozsK1yO7CtcjPArXozsK1yM7CtejOwrXo7sK1yO7CtejOwrXo7sK1yM7CtejuwrXozsK1yM7CtejuwrXo7sK1yO7CtcjvArXozsK1yM7CtcjPArXo7sK1yO7CtcjPAAAAAAK1yO7CtcjPArXo7sK1yM7",
+    "indices": "AAAAAAEAAAADAAAAAwAAAAEAAAATAAAABwAAAAUAAAAAAAAAAAAAAAUAAAABAAAACwAAABYAAAAHAAAAFgAAAAUAAAAHAAAAGAAAABYAAAASAAAAEgAAABYAAAALAAAADQAAAA4AAAAQAAAAEQAAAA4AAAASAAAADgAAABEAAAAQAAAAGAAAABIAAAAOAAAADQAAABAAAAAPAAAACQAAABQAAAAVAAAADwAAABAAAAAXAAAACQAAABUAAAAGAAAAGQAAABsAAAAVAAAAFAAAABkAAAAVAAAABgAAABcAAAAJAAAADwAAABcAAAAGAAAAAwAAABMAAAACAAAAAgAAABkAAAAaAAAAGQAAAAIAAAAbAAAAAgAAABoAAAADAAAAFgAAAAQAAAAFAAAADQAAAA8AAAAOAAAAFgAAAA4AAAAEAAAAAgAAABMAAAABAAAACAAAAAYAAAAVAAAAFQAAABsAAAACAAAACAAAABUAAAACAAAABQAAAAgAAAABAAAADwAAAAYAAAAEAAAAGAAAAA4AAAAWAAAABAAAAA4AAAAPAAAABAAAAAYAAAAFAAAAAQAAAAgAAAACAAAABQAAAAYAAAAIAAAAFwAAAAwAAAAJAAAACwAAABEAAAASAAAAEQAAAAwAAAAXAAAAFAAAABoAAAAZAAAABwAAAAAAAAAKAAAAAAAAAAMAAAAaAAAAAAAAABoAAAAKAAAACQAAAAoAAAAUAAAACwAAAAcAAAAMAAAAEQAAABcAAAAQAAAACwAAAAwAAAARAAAABwAAAAkAAAAMAAAAFAAAAAoAAAAaAAAABwAAAAoAAAAJAAAA",
+    "triangle_faces": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAEAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAADAAAAAwAAAAMAAAADAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAA==",
+    "temperature": "AADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQw==",
+    "displacement": "GLQQOCDwwDcAAAAAGLQQOCDwwDcg8EA3IPBAOCDwQDcg8EA3IPBAOCDwwDcAAAAAIPBANyDwQDcg8EA3IPDANyDwwDcg8EA3IPDANwAAAAAg8EA3IPDANyDwwDcAAAAAGLQQOCDwQDcg8EA3IPDANwAAAAAAAAAAGLQQOCDwQDcAAAAAIPBANyDwwDcAAAAAIPBANyDwQDcAAAAAAAAAAAAAAAAg8EA3AAAAACDwQDcg8EA3IPBANwAAAAAg8EA3AAAAAAAAAAAAAAAAAAAAACDwQDcAAAAAAAAAACDwwDcAAAAAIPBAOCDwwDcg8EA3GLQQOAAAAAAAAAAAGLQQOAAAAAAg8EA3IPBANyDwwDcg8EA3IPBANwAAAAAAAAAAAAAAACDwwDcg8EA3IPBAOAAAAAAAAAAAIPBAOCDwQDcAAAAAIPBAOAAAAAAg8EA3",
+    "von_mises": "AWi6NDLRojRfjbE08yKeNN3D9TTjm9E0X7PMNIjo4TTO38I0F6bKNDqcyDT1wRg1UuLoNPJN0DSCvgo1AtLaNOjc2DSqYQM1/mMoNT8epzQbJr40KZHJNGlsDzU8mNE0qCwgNefO5DSulcg0f0fuNA==",
+    "principal_max": "5DO7M2FaMjReKE00akAtNCkg4zMYN58yyaDZM1qZpzODUfIz5Ny/M0i4ATSEs180k/nhM3PTVLLmiskz0MAmsiOCwrL+4G0zxTg/NJPPpjS8Sj40SvxQNGus6TN34oEyNj0CNBcFTjRC/JEzc3XANA==",
+    "principal_min": "wbqhtJSFP7RAEkW0/eo8tG6u27RFk920dTintNuAzrTEaZq0lTGrtENxorQe4ei0kqzDtAb18rSQfgK1TffztDWx97SVlwG1zC8Mtcw9RLP7QW+0eTpttEG2BLUYYs+0/RYQtVfpnrRCJ8C0W9oitA==",
+    "temperature_min": {
+     "value": 400.0,
+     "unit": "K"
+    },
+    "temperature_max": {
+     "value": 400.0,
+     "unit": "K"
+    },
+    "von_mises_min": {
+     "value": 2.945522306425792e-07,
+     "unit": "Pa"
+    },
+    "von_mises_max": {
+     "value": 6.273038553542876e-07,
+     "unit": "Pa"
+    },
+    "principal_min_min": {
+     "value": -5.367763432802949e-07,
+     "unit": "Pa"
+    },
+    "principal_max_max": {
+     "value": 3.5848241509655296e-07,
+     "unit": "Pa"
+    }
+   }
+  },
+  "thermo_transient_free": {
+   "result": "cad-structural-v1",
+   "run": "83c22a482f6c4d1894273fd98bde5d51",
+   "document": {
+    "format": "openphysics-cad",
+    "version": 11,
+    "name": "Acceptance part",
+    "unit": "mm",
+    "next_id": 4,
+    "files": [],
+    "workplanes": [],
+    "commands": [
+     {
+      "op": "sketch",
+      "id": "sketch1",
+      "plane": "XY",
+      "points": [
+       {
+        "id": "a",
+        "xy": [
+         0.4,
+         -0.2
+        ]
+       },
+       {
+        "id": "b",
+        "xy": [
+         20.7,
+         0.9
+        ]
+       },
+       {
+        "id": "c",
+        "xy": [
+         19.4,
+         10.3
+        ]
+       },
+       {
+        "id": "d",
+        "xy": [
+         -0.5,
+         9.2
+        ]
+       }
+      ],
+      "lines": [
+       {
+        "id": "bottom",
+        "start": "a",
+        "end": "b"
+       },
+       {
+        "id": "right",
+        "start": "b",
+        "end": "c"
+       },
+       {
+        "id": "top",
+        "start": "c",
+        "end": "d"
+       },
+       {
+        "id": "left",
+        "start": "d",
+        "end": "a"
+       }
+      ],
+      "arcs": [],
+      "circles": [],
+      "constraints": [
+       {
+        "id": "origin",
+        "kind": "origin",
+        "point": "a"
+       },
+       {
+        "id": "align-bottom",
+        "kind": "horizontal",
+        "line": "bottom"
+       },
+       {
+        "id": "align-right",
+        "kind": "vertical",
+        "line": "right"
+       },
+       {
+        "id": "align-top",
+        "kind": "horizontal",
+        "line": "top"
+       },
+       {
+        "id": "align-left",
+        "kind": "vertical",
+        "line": "left"
+       },
+       {
+        "id": "width",
+        "kind": "length",
+        "line": "bottom",
+        "value": 20
+       },
+       {
+        "id": "height",
+        "kind": "length",
+        "line": "right",
+        "value": 10
+       }
+      ]
+     },
+     {
+      "op": "extrude",
+      "id": "extrude2",
+      "sketch": "sketch1",
+      "body": "body3",
+      "operation": "new",
+      "depth": 5,
+      "flip": false
+     }
+    ],
+    "materials": [
+     {
+      "id": "mat90",
+      "name": "Aluminium",
+      "thermal_conductivity": 167.0,
+      "density": 2700.0,
+      "specific_heat": 896.0,
+      "young_modulus": 70000000000.0,
+      "poisson_ratio": 0.33,
+      "thermal_expansion": 2.3e-05
+     }
+    ],
+    "bodies": [
+     {
+      "body": "body3",
+      "material": "mat90"
+     }
+    ],
+    "interfaces": [],
+    "conditions": [
+     {
+      "id": "bc70",
+      "kind": "fixed_temperature",
+      "kelvin": 400,
+      "faces": [
+       "body3/extrude2/sketch1/side/left",
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc81",
+      "kind": "displacement",
+      "dx": 0,
+      "faces": [
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc82",
+      "kind": "displacement",
+      "dy": 0,
+      "faces": [
+       "body3/extrude2/sketch1/side/bottom"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc83",
+      "kind": "displacement",
+      "dz": 0,
+      "faces": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "unresolved": []
+     }
+    ],
+    "studies": [
+     {
+      "id": "study98",
+      "name": "Warm-up",
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 2.0,
+       "steps": 4,
+       "save_every": 2
+      }
+     },
+     {
+      "id": "study99",
+      "name": "Study",
+      "kind": "thermo_structural",
+      "reference_kelvin": 300,
+      "heat": "study98"
+     }
+    ]
+   },
+   "study": "study99",
+   "settings": {
+    "h_mm": 10.0
+   },
+   "mesh_key": "f70049c22f1f9b1a1b9e86738194bdfe304a22e524e4668d18171acc2a8f951c",
+   "mesh": {
+    "nodes": 28,
+    "tetrahedra": 42,
+    "volume_mm3": 1000.0,
+    "cad_volume_mm3": 1000.0,
+    "min_signed_volume_mm3": 20.833333333333325,
+    "bodies": {
+     "body3": {
+      "tetrahedra": 42,
+      "volume_mm3": 1000.0,
+      "cad_volume_mm3": 1000.0
+     }
+    }
+   },
+   "versions": {
+    "cad_kernel": "021f71592a29056834e713a49926b41980b15825",
+    "cad_protocol": 8,
+    "plc": 2,
+    "adapter": 4,
+    "meshloom": "0.0.2",
+    "meshloom_kernel": "0.0.2",
+    "galerkin": "0.0.2",
+    "analysis_adapter": 2
+   },
+   "values": {
+    "heat": {
+     "times_s": [
+      0.0,
+      0.5,
+      1.0,
+      1.5,
+      2.0
+     ],
+     "outward_w": {
+      "body3/extrude2/sketch1/end": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "body3/extrude2/sketch1/side/top": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "body3/extrude2/sketch1/side/left": [
+       -88.06468300336833,
+       -44.304517273869834,
+       -23.188698629122666,
+       -12.222183614110103
+      ],
+      "body3/extrude2/sketch1/side/bottom": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "body3/extrude2/sketch1/side/right": [
+       -88.03972461175266,
+       -44.308335721826104,
+       -23.19678210961408,
+       -12.22795028568021
+      ],
+      "body3/extrude2/sketch1/start": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "conditions_w": {
+      "bc70": [
+       -176.10440761512098,
+       -88.61285299569593,
+       -46.385480738736746,
+       -24.450133899790313
+      ]
+     },
+     "interfaces": {},
+     "bodies": {
+      "body3": {
+       "generated_w": 0.0,
+       "volume_mm3": 1000.000000000001,
+       "stored_j": [
+        786.2400000000009,
+        874.2922038075615,
+        918.5986303054096,
+        941.7913706747778,
+        954.016437624673
+       ],
+       "minimum_k": [
+        300.0,
+        337.2620817180681,
+        366.07922090973545,
+        382.02693848004213,
+        390.5070838636715
+       ],
+       "maximum_k": [
+        400.0,
+        400.0,
+        400.0,
+        400.0,
+        400.0
+       ]
+      }
+     },
+     "balance_w": [
+      1.1368683772161603e-13,
+      4.263256414560601e-13,
+      -4.405364961712621e-13,
+      1.3145040611561853e-13
+     ],
+     "level_error_k": 6.4933234046554695e-15
+    },
+    "structure": {
+     "reactions_n": {
+      "bc81": [
+       2.205524651799351e-11,
+       0.0,
+       0.0
+      ],
+      "bc82": [
+       0.0,
+       1.659827830735594e-11,
+       0.0
+      ],
+      "bc83": [
+       0.0,
+       0.0,
+       7.048583938740194e-12
+      ]
+     },
+     "loads_n": {},
+     "force_balance_n": [
+      2.205524651799351e-11,
+      1.659827830735594e-11,
+      7.048583938740194e-12
+     ],
+     "load_time_s": 2.0,
+     "thermal_force_n": 420127.2021943356,
+     "thermal_work_j": 2.91053900671559,
+     "overlaps": {},
+     "bodies": {
+      "body3": {
+       "volume_mm3": 1000.000000000001,
+       "max_displacement_mm": 0.04978785839204029,
+       "max_von_mises_pa": 7857276.632624416,
+       "min_principal_pa": -6727405.591493429,
+       "max_principal_pa": 4946873.902022236
+      }
+     },
+     "load_work_j": 0.0,
+     "stress_work_j": -6.909619452633385e-16
+    }
+   },
+   "maps": "kept",
+   "field": {
+    "nodes_m": "uB6F61G4jj97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4XqEP3sUrkfhenQ/exSuR+F6lD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6lD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6hD97FK5H4XqEP3sUrkfhenQ/exSuR+F6hD8AAAAAAAAAgHsUrkfhenQ/exSuR+F6hD97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4Xp0P3sUrkfhenQ/exSuR+F6hD8AAAAAAAAAgAAAAAAAAAAAuB6F61G4jj97FK5H4Xp0PwAAAAAAAAAAexSuR+F6dD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0PwAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIB7FK5H4Xp0P3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAIB7FK5H4Xp0PwAAAAAAAAAAAAAAAAAAAIB7FK5H4XqEPwAAAAAAAAAAexSuR+F6lD97FK5H4XqEP3sUrkfhenQ/uB6F61G4jj8AAAAAAAAAgAAAAAAAAAAAuB6F61G4jj8AAAAAAAAAgHsUrkfhenQ/exSuR+F6dD97FK5H4XqEP3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgAAAAAAAAAAAAAAAAAAAAIB7FK5H4XqEP3sUrkfhenQ/exSuR+F6lD8AAAAAAAAAgAAAAAAAAAAAexSuR+F6lD97FK5H4Xp0PwAAAAAAAAAAexSuR+F6lD8AAAAAAAAAgHsUrkfhenQ/",
+    "tetrahedra": "AAAAAAEAAAACAAAAAwAAAAQAAAAFAAAABgAAAAcAAAAHAAAACAAAAAkAAAAKAAAACwAAAAQAAAAMAAAABwAAAA0AAAAOAAAADwAAABAAAAAAAAAAAQAAAAgAAAACAAAACwAAABEAAAAOAAAAEgAAAAMAAAACAAAAEwAAAAEAAAAHAAAACAAAAAoAAAAAAAAACQAAAAgAAAAUAAAACgAAAAcAAAAFAAAACAAAAAAAAAAHAAAABQAAAAYAAAAIAAAACQAAAAgAAAAVAAAAFAAAAAAAAAAFAAAACAAAAAEAAAALAAAAFgAAAAQAAAAHAAAABAAAABEAAAAPAAAADgAAAAsAAAARAAAADAAAAAQAAAAHAAAACAAAAAYAAAAJAAAADwAAABEAAAAXAAAAEAAAAAsAAAARAAAABAAAAA4AAAAOAAAAEQAAAA8AAAAQAAAAFgAAAAUAAAAEAAAABwAAABgAAAASAAAAFgAAAA4AAAAWAAAACwAAAAQAAAAOAAAAEgAAAAsAAAAWAAAADgAAAAkAAAAIAAAABgAAABUAAAAUAAAAAgAAABkAAAAaAAAAGQAAABUAAAAbAAAAAgAAABQAAAAIAAAAFQAAAAIAAAAUAAAAFQAAABkAAAACAAAAAAAAAAIAAAAaAAAAAwAAAAYAAAAXAAAADAAAAAkAAAAHAAAABgAAAAwAAAAJAAAABgAAAAcAAAAMAAAABAAAAAAAAAACAAAACgAAABoAAAACAAAAAAAAAAoAAAAIAAAAAgAAABQAAAAKAAAAGgAAABQAAAACAAAACgAAAAgAAAAPAAAADAAAAAYAAAAXAAAADAAAAA8AAAAGAAAABAAAABEAAAAMAAAADwAAABcAAAAMAAAAEQAAAA8AAAAEAAAA",
+    "regions": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "region_names": [
+     "body3"
+    ],
+    "boundary_faces": {
+     "body3/extrude2/sketch1/side/top": "AAAAAAEAAAADAAAAAwAAAAEAAAATAAAABwAAAAUAAAAAAAAAAAAAAAUAAAABAAAACwAAABYAAAAHAAAAFgAAAAUAAAAHAAAAGAAAABYAAAASAAAAEgAAABYAAAALAAAA",
+     "body3/extrude2/sketch1/side/left": "DQAAAA4AAAAQAAAAEQAAAA4AAAASAAAADgAAABEAAAAQAAAAGAAAABIAAAAOAAAA",
+     "body3/extrude2/sketch1/side/bottom": "DQAAABAAAAAPAAAACQAAABQAAAAVAAAADwAAABAAAAAXAAAACQAAABUAAAAGAAAAGQAAABsAAAAVAAAAFAAAABkAAAAVAAAABgAAABcAAAAJAAAADwAAABcAAAAGAAAA",
+     "body3/extrude2/sketch1/side/right": "AwAAABMAAAACAAAAAgAAABkAAAAaAAAAGQAAAAIAAAAbAAAAAgAAABoAAAADAAAA",
+     "body3/extrude2/sketch1/end": "FgAAAAQAAAAFAAAADQAAAA8AAAAOAAAAFgAAAA4AAAAEAAAAAgAAABMAAAABAAAACAAAAAYAAAAVAAAAFQAAABsAAAACAAAACAAAABUAAAACAAAABQAAAAgAAAABAAAADwAAAAYAAAAEAAAAGAAAAA4AAAAWAAAABAAAAA4AAAAPAAAABAAAAAYAAAAFAAAAAQAAAAgAAAACAAAABQAAAAYAAAAIAAAA",
+     "body3/extrude2/sketch1/start": "FwAAAAwAAAAJAAAACwAAABEAAAASAAAAEQAAAAwAAAAXAAAAFAAAABoAAAAZAAAABwAAAAAAAAAKAAAAAAAAAAMAAAAaAAAAAAAAABoAAAAKAAAACQAAAAoAAAAUAAAACwAAAAcAAAAMAAAAEQAAABcAAAAQAAAACwAAAAwAAAARAAAABwAAAAkAAAAMAAAAFAAAAAoAAAAaAAAABwAAAAoAAAAJAAAA"
+    },
+    "temperature_k": "Q6WQ4T6XeEDbmF9T/Jd4QAAAAAAAAHlAAAAAAAAAeUBv0foLoJR4QA/iX6pCa3hAJCeztxhseEBedAYnYml4QPOZvQFRlHhAxiz4Ax1oeECaHxwa0pV4QBefJy1+mHhAVpy8tNSUeEAAAAAAAAB5QAAAAAAAAHlA+wcchrWYeEAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QK2DQ6mOmHhAg78vBviVeECTYqDn9JV4QLlUH4FKlnhAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUA=",
+    "displacement_m": "J7RNAarMAD/cwOlEicD2PgAAAAAAAAAARSs0+sCvAD+UlLGCILH2PgZv5ZYI5+Y+sx3zGYy5Bj8Tl1G6DkjnPjTJtiWmduc+Rs2XxUOvBj8pdkRrgm73PgAAAAAAAAAAECOf8S+J5z5b3YnYzrXmPiMh4yNtleY+RAyJ9vm29j6LVv0Xfiz2Pli+6SBNKeY+hvcUxFvN9j4AAAAAAAAAAOpt98FwDeY+4880gvCz9j5nJaN7CUL2PgAAAAAAAAAAyDcZKevhAD/2wJfKHqXmPu4HAwkkgeY+xTnTjJHW9j4AAAAAAAAAAAAAAAAAAAAAE7yDP5PqAD9RNkJJ27TmPgAAAAAAAAAA6XpyWm2j5z7SIDgRNsL2PgAAAAAAAAAAYAaEs+lX5z5sc+jmjqvmPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAENaOsXks+c+AAAAAAAAAAD5jybE+zTnPqCxftulcuc+5S63XLu55z4AAAAAAAAAAEIu+ntv1+Y+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACGD8jr8S/nPgAAAAAAAAAAAAAAAAAAAABd42P58Vb3PgAAAAAAAAAAfrt1CLSPBj80nZWOWWr3PseBpgs2w+c+1CB0jC31AD8AAAAAAAAAAAAAAAAAAAAA+3ozWtXfAD8AAAAAAAAAAOwNTTVhvuY+5NH1nKP25z4yk+FwTa/2Pq+T4oFA2eY+C1Ju8tuB5z4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+93vk8kf3PkgIPiZ1lec+9+akV2zpBj8AAAAAAAAAAAAAAAAAAAAAK56Ua5jNBj9kgtJ1M0vnPgAAAAAAAAAAKU0hGEDNBj8AAAAAAAAAADkISq/uuuc+",
+    "von_mises_pa": "4DhuKBevVUEVPbt2d9FKQfNU53ugM0FBuebnmrZHVkFjoAo6RchRQdIbCm0UXk1BXF5J6HmNU0FsHdby0LBPQcvvhiJeXFNB9BXeEcHvQ0H6L8psMJVUQZp5cjE7KkRBUDDCDcb8SEEe63woH/ldQcsHl6NGI1ZBqRHtB0sDWEHjy0ARs2lLQb5ad+Wa+EBBT1xGlkQ9R0HJunVCFgtZQaEU4giw50pBgkFfZjTRWEHCj/Fiel5ZQdphSS863FFBFfWQLgtuV0E9Az92YiZRQeU5mMbSEklB0lvxn7QpTEFahakYs2VUQa36RJSNKldB3cH9CVZbT0GLw3hjt49GQU+9gCYrm0NBLY+GjrnPSEHGC09XHW1NQYbP3ugpNFRBHFHnFF+oUUGgmDqIX8NVQeZe09Y7rFNBRA/bgax6UkGy+v7rP5dQQahmrZbkg1JB",
+    "principal_stress_pa": "k7A4Y1wbR0Fcx7+24G00wdio6Fpd7UnBtdEkZuuPSEFyYmBCYA1AQf3DB3n76SXBQhp9zN2aS0HHFJtfiTpEQVQtdILyxy9Byk6RUTZpTEGLHnKq0lc9Qbsw6NKnZkXBOtEhviN1IMGW+zL1IJtRwT3/3dIXclXBmNO0JLARTkFzyt7kB3wxQVmb0t0yahvBkI0902zRKMHrxffst49QwTRSNM/Gh1nBAAAAAAAgb76hCRXbRAtCwWwQ2NrJS1LBf58Q8kCXRUFITKLF+JkuQX1ojoi9K0bBQE6sGXELSkGRHkR27jRCQaN21tHfChtBVnXHBo6PTUHl0VEO3f/swLquJ+oaXkHBKRnK6mJ4RkFQs+HbaaZBQXN8ndKGP+VAebu6ee7eUkG+0LQ8ABNLQce8z6HPYTJB9yMezWJxQ0Gik4Fz21MpQWcIK3Oi/FbBsC1hPsCmS0F8Gu+g+pxGQYT4kA+E7ULBFfNFTwq0O0F+mOZCfkM7wSRE8VouzVTBsDJm19o7QkEdamFnof0VwWU01PR8kDnBhgCZ+dohSUEUw91J+05CQZHYF7jbPidBoqzAvT27MsHw14cLYElGweqtVgvZGFLBxq6PWLxnR0GgM9WQXpw6wX5CpUOW01DBcUVv/hA9R8F2BQoY22NYwUEH22W7qVnBx9zX09X3N0E3rV6voLIuwRrvFsH3O1bBlv/p5C2yQkGiQxlRq89AwQSW2KE4tVPBtnE9yICuUkEFPaWes8whQdMflnGY6PPASGolOTytREF5LaT0jTM7wZ75HmAiXFDBgnsnj7pbREHdayoTRpEkQXbVLh7X6kLBW07oObP/PMF9eSxFCfBQwStgHi2/aFXBBA/zhtp4G8Fnry1fZWBKwee/VHCvblHBTutkOX7OSEGAVeGSmPAgwe7dppBO1UXBAsGH9XLAQkHlCwqEc4glwW5XGus2VVHBV/as26s8NcHG2tIszaxPwfoXwbzzU1fBLWeNX+6KT0FemWDhGIw3QRTq2n6h2ytB927OrNjkUUH0L6ud57BCQW3NvsRexjxBMLbItRxXUEGbvh7AuYJDQQLBFPGCPiBBrVQroX63LUEOGZxGSiMkwS7XXcJ/LUrBMbyAbPn1REE4ABIo/ZstwTrtRvIlTknBQBukzHlxIUEcmWmoWeswwW9g4jZ8yVHBtQQzBCR+QkGvgpKWJy8/wZXzyiuQiU7BwLdMcmbIT0HOJscbf1lGQeA8vvIE2DbBdqChhPU9Q0GO0XIcp5g7Qae39ufoIkTBvhx5WnzpSEGf+4daB9D2wGITRx9eIznBw1Eri0V8QkGco+cpPQlAwTjKEjs+oETB"
+   },
+   "surface": {
+    "origin_m": [
+     0.01,
+     0.005,
+     0.0025
+    ],
+    "unit": "mm",
+    "faces": [
+     {
+      "id": 0,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/top"
+      ],
+      "first_triangle": 0,
+      "triangle_count": 8
+     },
+     {
+      "id": 1,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "first_triangle": 8,
+      "triangle_count": 4
+     },
+     {
+      "id": 2,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/bottom"
+      ],
+      "first_triangle": 12,
+      "triangle_count": 8
+     },
+     {
+      "id": 3,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "first_triangle": 20,
+      "triangle_count": 4
+     },
+     {
+      "id": 4,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/end"
+      ],
+      "first_triangle": 24,
+      "triangle_count": 14
+     },
+     {
+      "id": 5,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "first_triangle": 38,
+      "triangle_count": 14
+     }
+    ],
+    "regions": [
+     {
+      "name": "body3",
+      "void": false
+     }
+    ],
+    "counts": {
+     "faces": 6,
+     "triangles": 52,
+     "vertices": 28,
+     "edges": 78
+    },
+    "positions": "CtejOwrXozsK1yO7CtejOwrXozsK1yM7CtcjPAAAAAAK1yM7CtcjPArXozsK1yO7CtejuwAAAAAK1yM7AAAAAArXozsK1yM7AAAAAArXo7sK1yM7AAAAAArXozsK1yO7CtejOwAAAAAK1yM7AAAAAArXo7sK1yO7CtejOwAAAAAK1yO7CtejuwrXozsK1yO7CtejuwAAAAAK1yO7CtcjvArXo7sK1yM7CtcjvAAAAAAK1yM7CtejuwrXo7sK1yM7CtcjvArXo7sK1yO7CtcjvAAAAAAK1yO7CtcjvArXozsK1yO7CtcjPArXozsK1yM7CtejOwrXo7sK1yO7CtejOwrXo7sK1yM7CtejuwrXozsK1yM7CtejuwrXo7sK1yO7CtcjvArXozsK1yM7CtcjPArXo7sK1yO7CtcjPAAAAAAK1yO7CtcjPArXo7sK1yM7",
+    "indices": "AAAAAAEAAAADAAAAAwAAAAEAAAATAAAABwAAAAUAAAAAAAAAAAAAAAUAAAABAAAACwAAABYAAAAHAAAAFgAAAAUAAAAHAAAAGAAAABYAAAASAAAAEgAAABYAAAALAAAADQAAAA4AAAAQAAAAEQAAAA4AAAASAAAADgAAABEAAAAQAAAAGAAAABIAAAAOAAAADQAAABAAAAAPAAAACQAAABQAAAAVAAAADwAAABAAAAAXAAAACQAAABUAAAAGAAAAGQAAABsAAAAVAAAAFAAAABkAAAAVAAAABgAAABcAAAAJAAAADwAAABcAAAAGAAAAAwAAABMAAAACAAAAAgAAABkAAAAaAAAAGQAAAAIAAAAbAAAAAgAAABoAAAADAAAAFgAAAAQAAAAFAAAADQAAAA8AAAAOAAAAFgAAAA4AAAAEAAAAAgAAABMAAAABAAAACAAAAAYAAAAVAAAAFQAAABsAAAACAAAACAAAABUAAAACAAAABQAAAAgAAAABAAAADwAAAAYAAAAEAAAAGAAAAA4AAAAWAAAABAAAAA4AAAAPAAAABAAAAAYAAAAFAAAAAQAAAAgAAAACAAAABQAAAAYAAAAIAAAAFwAAAAwAAAAJAAAACwAAABEAAAASAAAAEQAAAAwAAAAXAAAAFAAAABoAAAAZAAAABwAAAAAAAAAKAAAAAAAAAAMAAAAaAAAAAAAAABoAAAAKAAAACQAAAAoAAAAUAAAACwAAAAcAAAAMAAAAEQAAABcAAAAQAAAACwAAAAwAAAARAAAABwAAAAkAAAAMAAAAFAAAAAoAAAAaAAAABwAAAAoAAAAJAAAA",
+    "triangle_faces": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAEAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAADAAAAAwAAAAMAAAADAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAA==",
+    "temperature": "97nEQ+O/xEMAAMhDAADIQwClxEMVWsNDxmDDQxFLw0OIosRD6EDDQ5GuxEPxw8RDpqbEQwAAyEMAAMhDrMXEQwAAyEMAAMhDAADIQwAAyEN1xMRDwK/EQ6evxENUssRDAADIQwAAyEMAAMhDAADIQw==",
+    "displacement": "UGUGOEoEtjcAAAAACH4FOASJtTdFODc3Ycw1OHZAOjcxtTs3Hno1OBN0uzcAAAAAgEk8N3euNTdpqzQ30Le1N/FjsTdpSjE33mq2NwAAAACGazA3hJ+1N0wQsjcAAAAAWQ8HOPYoNTcgCTQ3jLS2NwAAAAAAAAAAmlQHONqmNTcAAAAAaxs9N7ERtjcAAAAATr86N3dcNTcAAAAAAAAAAAAAAAAmnz03AAAAAN6nOTcvlTs32809NwAAAAB8uzY3AAAAAAAAAAAAAAAAAAAAAI9/OTcAAAAAAAAAAJC3ujcAAAAAoH00OMxSuzewGT43bKkHOAAAAAAAAAAAq/4GOAAAAAAK8zU3HbU/N2x6tTcEyjY34A48NwAAAAAAAAAAAAAAAJc/ujepqzw3Y0s3OAAAAAAAAAAAw2w2OJxZOjcAAAAAAWo2OAAAAAB11z03",
+    "von_mises": "M+GcSlJfpEp2m41KHOONShnCkkr11YtKr/JHSnvxXEoR6nBKdHknSq28cUpXlaRKtupvSipCjkq4gKZKFyCMSqiOZEpUfo5KVEW2SoiGfUp81oZKZ6mLSl7ItUrnp2xK0/PKSi7ChEoJWHJKpU1hSg==",
+    "principal_max": "wYoNSt88EUoTPJ9JmjUFSWWvQEr3MzFK0YlbSlVvVkrfvUdKozBqSskWGko35ipK9h9hSh6pA8nw3qBJVByPSS/Vw8lNUXBJpeWwSQAAebMuOgRKrygdSr4xOkplvh1Kb5EVSlqpC0cXP9XI1MbbyA==",
+    "principal_min": "TgFVyvnWX8pF63LKIZGRyn2SBcqB+QbK70FBxwstBMmYyJDJ8Bk2SS398Ml+nkPK5Dcgyb+Qq8pcpZLKjsRsysvhrco26IHKBUOkyk9eksq2sS7Kd74hyrHYWcrt4dTJxamdymTMlcreOZfKfHWLyg==",
+    "temperature_min": {
+     "value": 390.5070838636715,
+     "unit": "K"
+    },
+    "temperature_max": {
+     "value": 400.0,
+     "unit": "K"
+    },
+    "von_mises_min": {
+     "value": 2743900.8994809417,
+     "unit": "Pa"
+    },
+    "von_mises_max": {
+     "value": 6650345.545993747,
+     "unit": "Pa"
+    },
+    "principal_min_min": {
+     "value": -5697765.6878195135,
+     "unit": "Pa"
+    },
+    "principal_max_max": {
+     "value": 3836968.6462786836,
+     "unit": "Pa"
+    }
+   }
+  },
+  "thermo_separated_overlap": {
+   "result": "cad-structural-v1",
+   "run": "7d27739614014312bc2c055963b95fd2",
+   "document": {
+    "format": "openphysics-cad",
+    "version": 11,
+    "name": "Acceptance part",
+    "unit": "mm",
+    "next_id": 8,
+    "files": [],
+    "workplanes": [
+     {
+      "id": "wp4",
+      "on_face": "body3/extrude2/sketch1/end",
+      "offset": 0
+     }
+    ],
+    "commands": [
+     {
+      "op": "sketch",
+      "id": "sketch1",
+      "plane": "XY",
+      "points": [
+       {
+        "id": "a",
+        "xy": [
+         0.4,
+         -0.2
+        ]
+       },
+       {
+        "id": "b",
+        "xy": [
+         20.7,
+         0.9
+        ]
+       },
+       {
+        "id": "c",
+        "xy": [
+         19.4,
+         10.3
+        ]
+       },
+       {
+        "id": "d",
+        "xy": [
+         -0.5,
+         9.2
+        ]
+       }
+      ],
+      "lines": [
+       {
+        "id": "bottom",
+        "start": "a",
+        "end": "b"
+       },
+       {
+        "id": "right",
+        "start": "b",
+        "end": "c"
+       },
+       {
+        "id": "top",
+        "start": "c",
+        "end": "d"
+       },
+       {
+        "id": "left",
+        "start": "d",
+        "end": "a"
+       }
+      ],
+      "arcs": [],
+      "circles": [],
+      "constraints": [
+       {
+        "id": "origin",
+        "kind": "origin",
+        "point": "a"
+       },
+       {
+        "id": "align-bottom",
+        "kind": "horizontal",
+        "line": "bottom"
+       },
+       {
+        "id": "align-right",
+        "kind": "vertical",
+        "line": "right"
+       },
+       {
+        "id": "align-top",
+        "kind": "horizontal",
+        "line": "top"
+       },
+       {
+        "id": "align-left",
+        "kind": "vertical",
+        "line": "left"
+       },
+       {
+        "id": "width",
+        "kind": "length",
+        "line": "bottom",
+        "value": 20
+       },
+       {
+        "id": "height",
+        "kind": "length",
+        "line": "right",
+        "value": 10
+       }
+      ]
+     },
+     {
+      "op": "extrude",
+      "id": "extrude2",
+      "sketch": "sketch1",
+      "body": "body3",
+      "operation": "new",
+      "depth": 5,
+      "flip": false
+     },
+     {
+      "op": "sketch",
+      "id": "sketch5",
+      "plane": "wp4",
+      "points": [
+       {
+        "id": "r-a",
+        "xy": [
+         0.4,
+         -0.2
+        ]
+       },
+       {
+        "id": "r-b",
+        "xy": [
+         20.7,
+         0.9
+        ]
+       },
+       {
+        "id": "r-c",
+        "xy": [
+         19.4,
+         10.3
+        ]
+       },
+       {
+        "id": "r-d",
+        "xy": [
+         -0.5,
+         9.2
+        ]
+       }
+      ],
+      "lines": [
+       {
+        "id": "r-bottom",
+        "start": "r-a",
+        "end": "r-b"
+       },
+       {
+        "id": "r-right",
+        "start": "r-b",
+        "end": "r-c"
+       },
+       {
+        "id": "r-top",
+        "start": "r-c",
+        "end": "r-d"
+       },
+       {
+        "id": "r-left",
+        "start": "r-d",
+        "end": "r-a"
+       }
+      ],
+      "arcs": [],
+      "circles": [],
+      "constraints": [
+       {
+        "id": "r-x0",
+        "kind": "coordinate",
+        "point": "r-a",
+        "axis": "x",
+        "value": 0
+       },
+       {
+        "id": "r-y0",
+        "kind": "coordinate",
+        "point": "r-a",
+        "axis": "y",
+        "value": 0
+       },
+       {
+        "id": "r-align-bottom",
+        "kind": "horizontal",
+        "line": "r-bottom"
+       },
+       {
+        "id": "r-align-right",
+        "kind": "vertical",
+        "line": "r-right"
+       },
+       {
+        "id": "r-align-top",
+        "kind": "horizontal",
+        "line": "r-top"
+       },
+       {
+        "id": "r-align-left",
+        "kind": "vertical",
+        "line": "r-left"
+       },
+       {
+        "id": "r-width",
+        "kind": "length",
+        "line": "r-bottom",
+        "value": 20
+       },
+       {
+        "id": "r-height",
+        "kind": "length",
+        "line": "r-right",
+        "value": 10
+       }
+      ]
+     },
+     {
+      "op": "extrude",
+      "id": "extrude6",
+      "sketch": "sketch5",
+      "body": "body7",
+      "operation": "new",
+      "depth": 5,
+      "flip": false
+     }
+    ],
+    "materials": [
+     {
+      "id": "mat90",
+      "name": "Aluminium",
+      "thermal_conductivity": 167.0,
+      "density": 2700.0,
+      "specific_heat": 896.0,
+      "young_modulus": 70000000000.0,
+      "poisson_ratio": 0.33,
+      "thermal_expansion": 2.3e-05
+     }
+    ],
+    "bodies": [
+     {
+      "body": "body3",
+      "material": "mat90"
+     },
+     {
+      "body": "body7",
+      "material": "mat90"
+     }
+    ],
+    "interfaces": [
+     {
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "separated"
+     }
+    ],
+    "conditions": [
+     {
+      "id": "bc70",
+      "kind": "fixed_temperature",
+      "kelvin": 400,
+      "faces": [
+       "body3/extrude2/sketch1/side/left",
+       "body7/extrude6/sketch5/side/r-left"
+      ],
+      "unresolved": []
+     },
+     {
+      "id": "bc85",
+      "kind": "symmetry",
+      "faces": [
+       "body3/extrude2/sketch1/side/left",
+       "body3/extrude2/sketch1/side/bottom",
+       "body3/extrude2/sketch1/start",
+       "body7/extrude6/sketch5/side/r-left",
+       "body7/extrude6/sketch5/side/r-bottom",
+       "body7/extrude6/sketch5/end"
+      ],
+      "unresolved": []
+     }
+    ],
+    "studies": [
+     {
+      "id": "study99",
+      "name": "Study",
+      "kind": "thermo_structural",
+      "reference_kelvin": 300
+     }
+    ]
+   },
+   "study": "study99",
+   "settings": {
+    "h_mm": 10.0
+   },
+   "mesh_key": "240b69ed5a32ba7bf1a981de1267a5ee8e6fb3b04c818d14a22d32ed9e94925e",
+   "mesh": {
+    "nodes": 42,
+    "tetrahedra": 84,
+    "volume_mm3": 2000.0,
+    "cad_volume_mm3": 2000.0,
+    "min_signed_volume_mm3": 20.833333333333325,
+    "bodies": {
+     "body3": {
+      "tetrahedra": 42,
+      "volume_mm3": 1000.0,
+      "cad_volume_mm3": 1000.0
+     },
+     "body7": {
+      "tetrahedra": 42,
+      "volume_mm3": 1000.0,
+      "cad_volume_mm3": 1000.0
+     }
+    }
+   },
+   "versions": {
+    "cad_kernel": "021f71592a29056834e713a49926b41980b15825",
+    "cad_protocol": 8,
+    "plc": 2,
+    "adapter": 4,
+    "meshloom": "0.0.2",
+    "meshloom_kernel": "0.0.2",
+    "galerkin": "0.0.2",
+    "analysis_adapter": 2
+   },
+   "values": {
+    "heat": {
+     "outward_w": {
+      "body3/extrude2/sketch1/side/top": 0.0,
+      "body3/extrude2/sketch1/side/left": 4.031497358170099e-14,
+      "body3/extrude2/sketch1/side/bottom": 0.0,
+      "body3/extrude2/sketch1/side/right": 0.0,
+      "body3/extrude2/sketch1/start": 0.0,
+      "body7/extrude6/sketch5/end": 0.0,
+      "body7/extrude6/sketch5/side/r-top": 0.0,
+      "body7/extrude6/sketch5/side/r-left": 5.684341886080802e-14,
+      "body7/extrude6/sketch5/side/r-bottom": 0.0,
+      "body7/extrude6/sketch5/side/r-right": 0.0
+     },
+     "conditions_w": {
+      "bc70": 9.715839244250901e-14
+     },
+     "interfaces": {
+      "~body3|body7": {
+       "w": 0.0,
+       "area_mm2": 200.0,
+       "state": "separated"
+      }
+     },
+     "bodies": {
+      "body3": {
+       "generated_w": 0.0,
+       "volume_mm3": 1000.000000000001,
+       "minimum_k": 400.0,
+       "maximum_k": 400.0
+      },
+      "body7": {
+       "generated_w": 0.0,
+       "volume_mm3": 1000.000000000001,
+       "minimum_k": 400.0,
+       "maximum_k": 400.0
+      }
+     },
+     "balance_w": 9.715839244250901e-14
+    },
+    "structure": {
+     "reactions_n": {
+      "bc85": [
+       2.7057467377744615e-11,
+       -6.139089236967266e-12,
+       -3.183231456205249e-12
+      ]
+     },
+     "loads_n": {},
+     "force_balance_n": [
+      2.7057467377744615e-11,
+      -6.139089236967266e-12,
+      -3.183231456205249e-12
+     ],
+     "load_time_s": null,
+     "thermal_force_n": 891579.3249934713,
+     "thermal_work_j": 6.534705882352949,
+     "overlaps": {
+      "~body3|body7": {
+       "max_overlap_mm": 0.02300000000000002
+      }
+     },
+     "bodies": {
+      "body3": {
+       "volume_mm3": 1000.000000000001,
+       "max_displacement_mm": 0.05269962049199208,
+       "max_von_mises_pa": 6.414009903847942e-07,
+       "min_principal_pa": -6.782346118165706e-07,
+       "max_principal_pa": 2.672350230870627e-07
+      },
+      "body7": {
+       "volume_mm3": 1000.000000000001,
+       "max_displacement_mm": 0.05269962049199214,
+       "max_von_mises_pa": 3.603013444663549e-07,
+       "min_principal_pa": -2.3768965612635813e-07,
+       "max_principal_pa": 3.132068836107448e-07
+      }
+     },
+     "load_work_j": 0.0,
+     "stress_work_j": -4.1072129357685806e-16
+    }
+   },
+   "maps": "kept",
+   "field": {
+    "nodes_m": "exSuR+F6dD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6dD97FK5H4XqEP3sUrkfhenQ/exSuR+F6hD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4XqEPwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0P3sUrkfheoQ/exSuR+F6dD97FK5H4Xp0P3sUrkfhenQ/AAAAAAAAAIB7FK5H4Xp0P3sUrkfheoQ/exSuR+F6dD97FK5H4XqEP3sUrkfheoQ/uB6F61G4jj97FK5H4Xp0P3sUrkfhenQ/uB6F61G4jj97FK5H4Xp0PwAAAAAAAAAAuB6F61G4jj8AAAAAAAAAgAAAAAAAAAAAexSuR+F6hD8AAAAAAAAAgAAAAAAAAAAAexSuR+F6dD97FK5H4XqEP3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIAAAAAAAAAAgHsUrkfheoQ/AAAAAAAAAIB7FK5H4Xp0P3sUrkfhenQ/exSuR+F6hD8AAAAAAAAAgHsUrkfhenQ/exSuR+F6hD97FK5H4XqEP3sUrkfhenQ/uB6F61G4jj8AAAAAAAAAgHsUrkfheoQ/exSuR+F6lD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6lD97FK5H4Xp0P3sUrkfheoQ/exSuR+F6lD8AAAAAAAAAgHsUrkfheoQ/exSuR+F6hD8AAAAAAAAAgHsUrkfheoQ/uB6F61G4jj8AAAAAAAAAgHsUrkfhenQ/uB6F61G4jj97FK5H4Xp0P3sUrkfhenQ/uB6F61G4jj97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4Xp0P3sUrkfheoQ/exSuR+F6dD8AAAAAAAAAgHsUrkfheoQ/AAAAAAAAAIB7FK5H4Xp0PwAAAAAAAAAAexSuR+F6dD97FK5H4Xp0PwAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIB7FK5H4Xp0P3sUrkfhenQ/exSuR+F6dD8AAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIAAAAAAAAAAgAAAAAAAAAAAexSuR+F6hD8AAAAAAAAAgHsUrkfhenQ/exSuR+F6hD97FK5H4XqEP3sUrkfhenQ/exSuR+F6hD97FK5H4XqEP3sUrkfheoQ/exSuR+F6dD8AAAAAAAAAgAAAAAAAAAAAuB6F61G4jj8AAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIB7FK5H4XqEP3sUrkfheoQ/exSuR+F6lD97FK5H4Xp0P3sUrkfhenQ/exSuR+F6lD97FK5H4XqEPwAAAAAAAAAAuB6F61G4jj97FK5H4XqEP3sUrkfhenQ/exSuR+F6lD97FK5H4XqEP3sUrkfhenQ/exSuR+F6lD97FK5H4Xp0PwAAAAAAAAAAexSuR+F6lD97FK5H4XqEP3sUrkfheoQ/uB6F61G4jj97FK5H4XqEP3sUrkfhenQ/exSuR+F6lD8AAAAAAAAAgAAAAAAAAAAAexSuR+F6lD8AAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIAAAAAAAAAAgHsUrkfhenQ/AAAAAAAAAIB7FK5H4XqEP3sUrkfhenQ/AAAAAAAAAIB7FK5H4XqEPwAAAAAAAAAAAAAAAAAAAIB7FK5H4XqEP3sUrkfhenQ/exSuR+F6lD97FK5H4XqEP3sUrkfhenQ/uB6F61G4jj97FK5H4XqEP3sUrkfheoQ/exSuR+F6lD8AAAAAAAAAgHsUrkfhenQ/",
+    "tetrahedra": "AAAAAAEAAAACAAAAAwAAAAQAAAAFAAAABgAAAAcAAAAIAAAACQAAAAoAAAALAAAABQAAAAwAAAAGAAAABwAAAAYAAAANAAAADgAAAA8AAAAIAAAAAgAAAAkAAAALAAAAEAAAABEAAAAIAAAAAgAAABAAAAACAAAACAAAAAsAAAASAAAAEwAAABQAAAAVAAAAFgAAABcAAAAYAAAAEgAAAAkAAAACAAAACAAAABkAAAASAAAAGAAAABoAAAAUAAAAGwAAAAUAAAANAAAABgAAABwAAAAAAAAAHQAAAAMAAAAeAAAAHwAAACAAAAAhAAAAAAAAAAEAAAARAAAAAgAAABYAAAAiAAAAGAAAABcAAAAFAAAAIwAAABYAAAAiAAAABQAAACMAAAAkAAAAFgAAAAQAAAAFAAAABwAAACQAAAAgAAAAHAAAACUAAAAhAAAABQAAAAwAAAAPAAAABgAAABAAAAAIAAAAJgAAAAsAAAAGAAAADAAAAA8AAAAnAAAAEAAAAAAAAAARAAAAAgAAAB8AAAABAAAAAAAAAAMAAAAoAAAAKQAAACoAAAArAAAAHQAAAAAAAAACAAAAAwAAABYAAAAYAAAAGgAAABIAAAAsAAAAKQAAABkAAAAoAAAAKAAAACkAAAAZAAAAKgAAAAgAAAAKAAAAJgAAAAsAAAATAAAALQAAAC4AAAAUAAAAJgAAAC8AAAAoAAAAMAAAAAUAAAAMAAAABwAAACQAAAAbAAAADQAAAA4AAAAGAAAAGwAAAAUAAAAiAAAADQAAABwAAAAfAAAAAAAAAAMAAAAIAAAAEQAAACoAAAAZAAAAGwAAAAUAAAAWAAAAIgAAABsAAAAFAAAABgAAAAQAAAAFAAAADAAAACQAAAAjAAAACAAAAAIAAAARAAAAGQAAAA4AAAANAAAAMQAAAA8AAAAfAAAAHAAAACAAAAAhAAAAHwAAAAAAAAAgAAAAHAAAAAYAAAAFAAAADQAAAA8AAAAIAAAACgAAACgAAAAmAAAABAAAAAUAAAAkAAAAFgAAABsAAAAFAAAABAAAABYAAAAHAAAADAAAAAYAAAAnAAAADwAAAAwAAAAyAAAAJwAAAB8AAAABAAAAAwAAADMAAAAfAAAAAQAAADMAAAA0AAAAHAAAAB8AAAADAAAAMwAAACIAAAAWAAAAGAAAACMAAAATAAAANQAAAC4AAAAtAAAALgAAADYAAAAUAAAALQAAABIAAAATAAAAGAAAABQAAAAIAAAAKAAAABkAAAAqAAAAEwAAAC4AAAAYAAAAFAAAABcAAAA3AAAAEwAAABUAAAASAAAAFwAAABMAAAAVAAAAGAAAABMAAAASAAAAFwAAAC8AAAAsAAAACgAAACgAAAAmAAAACgAAACgAAAAvAAAAEAAAACUAAAAdAAAACwAAAAIAAAAQAAAAHQAAAAsAAAAQAAAAAgAAAB0AAAAAAAAACQAAACgAAAAKAAAALAAAACgAAAAJAAAACgAAAAgAAAAJAAAAGQAAACgAAAAsAAAAGQAAAAkAAAAoAAAACAAAABoAAAAjAAAAFgAAACQAAAAjAAAAGgAAABYAAAAYAAAAGgAAADYAAAAjAAAAJAAAACAAAAAdAAAAEAAAACUAAAAdAAAAIAAAABAAAAAAAAAAHAAAAB0AAAAgAAAAJQAAAB0AAAAcAAAAIAAAAAAAAAAaAAAALgAAACMAAAA2AAAALgAAABoAAAAjAAAAGAAAABQAAAAuAAAAGgAAADYAAAAuAAAAFAAAABoAAAAYAAAA",
+    "regions": "AAAAAAEAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAQAAAAEAAAABAAAAAAAAAAEAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAEAAAABAAAA",
+    "region_names": [
+     "body3",
+     "body7"
+    ],
+    "boundary_faces": {
+     "body3/extrude2/sketch1/side/top": "AQAAAAIAAAADAAAAAQAAABEAAAACAAAAKQAAACoAAAArAAAAKQAAABkAAAAqAAAAEQAAACoAAAAZAAAAAgAAABEAAAAZAAAAAQAAAAMAAAAzAAAAAQAAADMAAAA0AAAA",
+     "body3/extrude2/sketch1/side/left": "HgAAAB8AAAAhAAAAHwAAABwAAAAhAAAAHwAAADQAAAAzAAAAHAAAAB8AAAAzAAAA",
+     "body3/extrude2/sketch1/side/bottom": "HgAAACEAAAAgAAAAIAAAACEAAAAlAAAAEAAAAAsAAAAmAAAACgAAACYAAAALAAAAJgAAAC8AAAAwAAAAJgAAAAoAAAAvAAAAEAAAACUAAAALAAAAIAAAACUAAAAQAAAA",
+     "body3/extrude2/sketch1/side/right": "KAAAACkAAAArAAAALAAAACkAAAAoAAAALwAAACgAAAAwAAAALwAAACwAAAAoAAAA",
+     "body3/extrude2/sketch1/start": "JQAAAB0AAAALAAAAHAAAADMAAAADAAAAHAAAAB0AAAAlAAAALwAAAAoAAAAsAAAACQAAAAIAAAAZAAAALAAAABkAAAApAAAACQAAABkAAAAsAAAACQAAAAoAAAALAAAAHQAAAAMAAAACAAAAHAAAACUAAAAhAAAAHAAAAAMAAAAdAAAAAgAAAAsAAAAdAAAACQAAACwAAAAKAAAAAgAAAAkAAAALAAAA",
+     "body7/extrude6/sketch5/side/r-top": "DAAAAAcAAAAkAAAADAAAACQAAAAjAAAABwAAAAwAAAAnAAAADAAAADIAAAAnAAAANQAAAC4AAAAtAAAALgAAADYAAAAtAAAANgAAACMAAAAkAAAALgAAACMAAAA2AAAA",
+     "body7/extrude6/sketch5/side/r-left": "BgAAAA8AAAAOAAAABgAAACcAAAAPAAAADgAAAA8AAAAxAAAADwAAACcAAAAyAAAA",
+     "body7/extrude6/sketch5/side/r-bottom": "FgAAABcAAAASAAAAFgAAACIAAAAXAAAAGwAAAA4AAAANAAAAGwAAAA0AAAAiAAAAGwAAACIAAAAWAAAADgAAADEAAAANAAAAFwAAADcAAAAVAAAAEgAAABcAAAAVAAAA",
+     "body7/extrude6/sketch5/side/r-right": "EwAAABQAAAAVAAAAEwAAAC0AAAAUAAAAEwAAADUAAAAtAAAANwAAABMAAAAVAAAA",
+     "body7/extrude6/sketch5/end": "BAAAACQAAAAHAAAAGwAAAAYAAAAOAAAABAAAAAcAAAAGAAAANgAAABQAAAAtAAAAFgAAABIAAAAaAAAAEgAAABUAAAAUAAAAEgAAABQAAAAaAAAAGgAAADYAAAAkAAAAGwAAABYAAAAEAAAABwAAACcAAAAGAAAAGwAAAAQAAAAGAAAABAAAABYAAAAkAAAAFAAAADYAAAAaAAAAGgAAACQAAAAWAAAA"
+    },
+    "temperature_k": "AAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QAAAAAAAAHlAAAAAAAAAeUAAAAAAAAB5QA==",
+    "displacement_m": "ZYUF9wMe6D6AhQX3Ax7oPoeFBfcDHug+YoUF9wMe6D6BhQX3Ax74PoaFBfcDHug+Y4UF9wMe+D6HhQX3Ax74PgAAAAAAAAAAYYUF9wMe6D6AhQX3Ax74PgAAAAAAAAAAfYUF9wMe6D5/hQX3Ax7oPgAAAAAAAAAAe4UF9wMe6D6BhQX3Ax7oPnuFBfcDHui+AAAAAAAAAAB7hQX3Ax7oPgAAAAAAAAAAeoUF9wMe6D5+hQX3Ax74PgAAAAAAAAAADCRE+YIWAj+BhQX3Ax7oPnuFBfcDHug+DSRE+YIWAj+DhQX3Ax7oPgAAAAAAAAAADyRE+YIWAj8AAAAAAAAAAAAAAAAAAAAAZoUF9wMe+D4AAAAAAAAAAAAAAAAAAAAAd4UF9wMe6D6ChQX3Ax74PnmFBfcDHui+gIUF9wMe6D4AAAAAAAAAAHiFBfcDHui+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB9hQX3Ax7oPniFBfcDHui+ZYUF9wMe+D4AAAAAAAAAAHqFBfcDHug+ZIUF9wMe+D6EhQX3Ax74PoOFBfcDHug+GyRE+YIWAj8AAAAAAAAAAAAAAAAAAAAAdoUF9wMeCD+DhQX3Ax7oPn6FBfcDHui+eIUF9wMeCD+ChQX3Ax7oPgAAAAAAAAAAeIUF9wMeCD8AAAAAAAAAAAAAAAAAAAAAfoUF9wMe+D4AAAAAAAAAAAAAAAAAAAAAGyRE+YIWAj8AAAAAAAAAAH6FBfcDHui+GSRE+YIWAj+DhQX3Ax7oPniFBfcDHui+DSRE+YIWAj+BhQX3Ax74PgAAAAAAAAAAGiRE+YIWAj+GhQX3Ax7oPgAAAAAAAAAAgYUF9wMe6D4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/hQX3Ax7oPgAAAAAAAAAAZoUF9wMe6D6EhQX3Ax7oPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIaFBfcDHug+AAAAAAAAAAB9hQX3Ax7oPoeFBfcDHug+ZoUF9wMe6D4AAAAAAAAAAIKFBfcDHug+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfIUF9wMe+D4AAAAAAAAAAHqFBfcDHui+dYUF9wMe+D6ChQX3Ax74PnyFBfcDHui+d4UF9wMe+D6ChQX3Ax74PgAAAAAAAAAAZIUF9wMe6D4AAAAAAAAAAAAAAAAAAAAADiRE+YIWAj8AAAAAAAAAAH+FBfcDHug+AAAAAAAAAAB9hQX3Ax74PgAAAAAAAAAAaoUF9wMeCD+FhQX3Ax7oPn2FBfcDHug+aYUF9wMeCD+AhQX3Ax74PgAAAAAAAAAADSRE+YIWAj+BhQX3Ax74Pn+FBfcDHug+bYUF9wMeCD9+hQX3Ax74PnyFBfcDHug+aIUF9wMeCD+GhQX3Ax7oPgAAAAAAAAAAeYUF9wMeCD99hQX3Ax74PgAAAAAAAAAAFyRE+YIWAj+DhQX3Ax74Pn+FBfcDHui+aoUF9wMeCD8AAAAAAAAAAAAAAAAAAAAAaoUF9wMeCD8AAAAAAAAAAHyFBfcDHug+AAAAAAAAAAAAAAAAAAAAAHqFBfcDHui+AAAAAAAAAAB/hQX3Ax74PnqFBfcDHui+AAAAAAAAAAB+hQX3Ax74PgAAAAAAAAAAAAAAAAAAAACBhQX3Ax74PoOFBfcDHug+doUF9wMeCD9+hQX3Ax74PoKFBfcDHui+GiRE+YIWAj+ChQX3Ax74PgAAAAAAAAAAd4UF9wMeCD8AAAAAAAAAAH+FBfcDHui+",
+    "von_mises_pa": "GWII0aJToz7CdagaoHVxPtB63aYCEJY+YUE+KvWjij5MnlKFBj2BPvcAm+PaeZ4+2qkkR6+aoD5sOpxz0WuePpW3SuHBrpI+d+9VIRvrlT7kkHSyBPGUPvI8SkGYRpQ+NmXHM1fbgz6jqrsJZROhPqb612LYPaE+V20ea1sVoj65Iz6SHVCSPpelKMPGYo8+UR7BODgijj7ZZJn0YtSIPp0sBHDMYKE+ZQygzjrzhj6tHwePx/iUPiEQr2hJ2Ic+SCm77pcioz6GeRRan3WiPnZS/aucfpE+gc1Ou9hnoj5EgSsS7i2YPn+1smd3eZE+Zwccaa7ukj416E4ipiqVPoEjPlaS24w+m3YzdWrnlj7HmXBW1uyQPphkjFNvPoM+Ysq+oKFoiD6dc4r8KBiiPqEeIaWX45c+UKq0DlG8gz6cvXVB4RV1PigNpSZPrJA+oYTHIzDklD4xLaG74b17PpEIq7bs06E+VtgU7ZBjoj7WTWyGgRyGPi+tnPUHWok+lZ23xdkziD4zQPxCfi58Pim8rnq44IU+hIA/Exblij6c+JYSLpakPq5kjuVrDqQ+YULT2BEzpD4Tz6/fN5CSPpz2aktR2ZE+MVcDmEckjz4yXTX2dU2RPttd2YvrIo0+W+Ll1u3rkz5xNPE4lfCVPt4b7xxbwZI+K76r/iqClD4uf2LZqLmePtdfqFt6T5w+8q5XPBJSnD4Hu+j6OtuiPkdYqbGXhaU+30jR4/FBmz5na62SnP6KPgfolC8CVZg+E7HZTWfPgj7Ca0TGdM+QPq94Hcv115Q+PLd2W8Yhcz7rWnAcVg+jPhnJ6VXMuqM+WJAyY/27oT4vmqT/s62hPjDCh6AEypA+HFkgtOj9kT4gZ1FIK0qPPh6txXiJ4pI+",
+    "principal_stress_pa": "WJTXqVOBgD6natxQVe51PsfVE28Ttp++UYhM/bc3gz7MyTQQ4YuCPh22V6/kV3Q+3YQ5rgV5hD5vXTBdP69QvnrE3psAX46+fQ/ulRAvlD5CtorJ+quFPhnduURqunM+KI/U1qWpgj5GXO6vWl5pPjb6mANtl0C+uarbcfLTiT7WCbKeK4xlvm7fYp5WNJa+PGVrOq7Dfz6FEKYy1b14Pr2oj7RDHJq+k11oqA8ofD57Lh5Eh+mBvmI8R2f3Cpy+LnUJj05UiD5Kor+cNxqAPuSAMnnAdoC+rFEGOLQFhz4UGyLJUVBgPnLYTqrIGYu+FDXB8aYLYL6x7M1gnAiBvufEQn3lbZm+LW4UcdoElT5xjsjjF1xyPkaz/3arQVq+MC59Xkvtiz6AcFqgL+F9PvAaC9qgRmQ+qSICvJFSdT6Fr6K5zll/vlbfPKbsuKC+E+e36eoiej6U5oYVZ5xxvi0+JAqsC6C+yu+QZ1QBeT52/M//1FtlvlA8k8xIxaC+pHLwsK3nhj5/ERCDVIFgvj9uLJBYx4K+sC6316tghz4M40YjZA1CPiqjQIE+C3m+mltAt5ojjT5rjmSQI+t4PsEDQ84Plma+Gidp83ZnYL55F+Opct13vqpXYVP05o++7DA03pOacL4vZ+Rz6pGBvoLJKVDxfqS+a1KI/HJGjj4kNd1Vgxl7PrQA2fZacWA+/sM1WgMhXj6fmm1u1QuDvizLqJ3cUZa+RAuCIn3ObT4qoeiw4994vtHIwiJz+4K+3QCMAY2QbD6UEPIV3D1fPrBuZkDTvaG+kG3hRuUkgD6QmpzKx99xPlzOCNw4hJ6+oOz8/MIIiT7pBb/DN5RRPiIEUzjOfn6+7clRF1krbz5x5EkXYbiAvkVn5kdqvaK+l1CK7mzRiT79svL+boxwvmRCXEgYh42+0eRFKCg+fr4h8ueyLm2Kvua6pwFqKZu+TLVv7W7fUL5S//sAWut6vhNBJrDpLJa+bm4YtyLwgj4jBObm8U1xPoBwi6obl4u+GjAmAZ4fjj4qForOy+1wPn/KSuTaFlW+ZJ122GmTiD6+wuuqGEtbPr0V1O3M/Iu+dCbQE2R9gT739GAdfINxvkT3at6It4S+/jc/+wNOiD5u5/SdOtdxPmmxQQ060FU+uSFa6ik0hD60QluXxvBWvk64jfi4aGW+94bjluMFej7i/1J7B95nvgBfxYq3vaC+ulVaeWmCcj5b2oCzAV5Qvrt4D4mOlJW+ipRa3lgcjD4GLy6anqR8PnQE7uaMA2Y+MvzwVsEwiT5Wnt+ddnGFPuC7T5Nskno+3lc/dYZHhj6YekMRtTVnPjjrROAQGYC+8PifBw95cz5JsviW5PZuvuPY+XQ7+ZK+fhqVAeRGiz71QCyWrzuFPgo6bk210XY+5vKDCzORgz4yOCJMNk5YPuUNdTBRR52+IC910Pt6gD7nqjlMQQ0ovmhdHIyUAqC+NFKBR32RiT7UgiKQAEx0Pkwhpyd+FR4+y9iPzBeVkD53qP+9BoeGPp95ZJ3f6GA+WoMT0IaBjz73OFp/6AZ4Pmo1slVBqmE+tn0b3EJMhT6E9kTWhsVwPqGjjxKJEmk+kBpEVxRogT4RW0/wiARSPqHqCnAKs26+2htIB+v6iD6kVMrK/c9hPqdpkB2T3GW+9yitzYUSYD4HP7O0pj1lvmJi0+0apqS+rtTZJ56YdT4uktyV6DNUPkY9SJmOT6K+o2YNrzs+QT6WuCA8rJaEvt5wnUgMFqa+4E84JAn5gD7lsGX8WbRYvg7l9r1g3om+dU3XBrU4kz5gndBQkRl3PmfjTYc6dVC+OrVfC8cUiD7fH/D/AgpIvt/PKgSIMHW+lzIqj2gEiz6iQczugYtzPqR586fHpHm+o0uZDxDvkT7TJJl/ErKFPh3jZf3c2VI+pbveQrJyjz6DSsreLTNsPlxv9Q9wD32+VMx+y7A9gz5AAZrpkuxyPvbMS0D6s4y+83HpbRNQiz5Eo+bn5yV4PgBajF6D1n6+GbOEbg04kT6LXmY1VYt8PiFntdc5hHm+zwkAXf1fij7f3PwlLYdiPipG5b/VfpW+oj4FOfCShj5Gh8lv3MRnPuN1IRcFQJS+zKOpzbmSUb7k9avSkbWKvv5Lfm/LvaC+Kom6WiV/ZL7izIOhf9WRvguAIa/9waa+uVGUppwqiD5BKjYM9xmBPqREWFkWT6C+21NYfYZsbj61bEYHHJdevkY6zcHk25m+elfE/rG1jD5FVMtkFb9yPvP9QCqhDFG+rl4OfOtrdr5wrzed/I14vgAENvIfM56+hrUFI2uUdj5pkUNfiV89vnB8EY1yvnS+OAnTIZ3DhT6R4s9uWcNrPpK2O6SQuIC+6v047jhqiT42mEMe0MBXvuKKcOoecoa+tOiq1pWXfj68RTjHUBh+Pp0qwfPUbmY+/Ee6f7Cwaj6LpN3Oq79gPuech1ThsaG+DVtOA9+ufD7/LeVFCLxUvhDA2C3X6qG+2S5gUCxoez6oG43fjh5zPpJD7BGDm52+0XD1cNKsgj7enhFaDZpdPkXDDFTeKZ2+p2RglFdrdT7OQbs+ZSpaPtnlUkvb9om+aeQNrqXFfT60qnoHGVd6vnEz4AUMr4m+5/KPrabzij7RCv56JhWBPp03WDlJKnC+m02QOM6njD4RxVypxHJfvmjTMpQle3m+"
+   },
+   "surface": {
+    "origin_m": [
+     0.01,
+     0.005,
+     0.005
+    ],
+    "unit": "mm",
+    "faces": [
+     {
+      "id": 0,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/top"
+      ],
+      "first_triangle": 0,
+      "triangle_count": 8
+     },
+     {
+      "id": 1,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "first_triangle": 8,
+      "triangle_count": 4
+     },
+     {
+      "id": 2,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/bottom"
+      ],
+      "first_triangle": 12,
+      "triangle_count": 8
+     },
+     {
+      "id": 3,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/side/right"
+      ],
+      "first_triangle": 20,
+      "triangle_count": 4
+     },
+     {
+      "id": 4,
+      "axis": null,
+      "minus": [
+       "body3"
+      ],
+      "plus": [],
+      "names": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "first_triangle": 24,
+      "triangle_count": 14
+     },
+     {
+      "id": 5,
+      "axis": null,
+      "minus": [
+       "body7"
+      ],
+      "plus": [],
+      "names": [
+       "body7/extrude6/sketch5/side/r-top"
+      ],
+      "first_triangle": 38,
+      "triangle_count": 8
+     },
+     {
+      "id": 6,
+      "axis": null,
+      "minus": [
+       "body7"
+      ],
+      "plus": [],
+      "names": [
+       "body7/extrude6/sketch5/side/r-left"
+      ],
+      "first_triangle": 46,
+      "triangle_count": 4
+     },
+     {
+      "id": 7,
+      "axis": null,
+      "minus": [
+       "body7"
+      ],
+      "plus": [],
+      "names": [
+       "body7/extrude6/sketch5/side/r-bottom"
+      ],
+      "first_triangle": 50,
+      "triangle_count": 8
+     },
+     {
+      "id": 8,
+      "axis": null,
+      "minus": [
+       "body7"
+      ],
+      "plus": [],
+      "names": [
+       "body7/extrude6/sketch5/side/r-right"
+      ],
+      "first_triangle": 58,
+      "triangle_count": 4
+     },
+     {
+      "id": 9,
+      "axis": null,
+      "minus": [
+       "body7"
+      ],
+      "plus": [],
+      "names": [
+       "body7/extrude6/sketch5/end"
+      ],
+      "first_triangle": 62,
+      "triangle_count": 14
+     }
+    ],
+    "regions": [
+     {
+      "name": "body3",
+      "void": false
+     },
+     {
+      "name": "body7",
+      "void": false
+     }
+    ],
+    "counts": {
+     "faces": 10,
+     "triangles": 76,
+     "vertices": 52,
+     "edges": 126
+    },
+    "positions": "CtejuwrXozsAAAAAAAAAAArXozsK16O7CtejuwrXozsK16O7CtejuwAAAAAK16M7CtcjvAAAAAAK16M7CtejuwrXozsK16M7CtejOwAAAAAK16O7CtejOwrXo7sK16O7AAAAAArXo7sK16O7CtejuwrXozsAAAAACtejuwrXo7sAAAAACtcjvArXo7sK16M7CtcjvAAAAAAAAAAAAAAAAArXo7sAAAAAAAAAAArXozsAAAAACtejOwrXo7sK16M7CtcjPAAAAAAAAAAACtcjPAAAAAAK16M7CtcjPArXo7sK16M7AAAAAArXo7sK16M7CtejOwrXo7sAAAAACtejOwrXozsK16O7CtejOwAAAAAK16M7CtejuwrXo7sK16M7CtcjvAAAAAAK16O7CtejuwAAAAAK16O7CtcjvArXo7sAAAAACtcjvAAAAAAAAAAACtejuwrXo7sAAAAACtcjvArXo7sK16O7AAAAAArXo7sAAAAAAAAAAArXozsAAAAAAAAAAArXozsK16M7CtejuwrXo7sK16O7CtejOwrXo7sAAAAACtcjvArXozsK16M7CtcjPAAAAAAAAAAACtcjPArXozsK16O7CtejOwrXozsAAAAACtcjPArXozsAAAAACtcjPAAAAAAK16O7CtcjPArXozsK16M7CtejOwrXozsAAAAACtcjPArXo7sK16O7CtcjPArXo7sAAAAACtcjvArXo7sAAAAACtcjvArXozsAAAAACtcjvArXozsK16O7CtcjvArXozsAAAAACtcjPArXozsAAAAACtejOwrXozsK16M7CtcjPArXo7sAAAAA",
+    "indices": "AAAAAAEAAAACAAAAAAAAAA4AAAABAAAAJQAAACYAAAAnAAAAJQAAABUAAAAmAAAADgAAACYAAAAVAAAAAQAAAA4AAAAVAAAAAAAAAAIAAAAvAAAAAAAAAC8AAAAwAAAAGgAAABsAAAAdAAAAGwAAABgAAAAdAAAAGwAAADAAAAAvAAAAGAAAABsAAAAvAAAAGgAAAB0AAAAcAAAAHAAAAB0AAAAhAAAADQAAAAgAAAAiAAAABwAAACIAAAAIAAAAIgAAACsAAAAsAAAAIgAAAAcAAAArAAAADQAAACEAAAAIAAAAHAAAACEAAAANAAAAJAAAACUAAAAnAAAAKAAAACUAAAAkAAAAKwAAACQAAAAsAAAAKwAAACgAAAAkAAAAIQAAABkAAAAIAAAAGAAAAC8AAAACAAAAGAAAABkAAAAhAAAAKwAAAAcAAAAoAAAABgAAAAEAAAAVAAAAKAAAABUAAAAlAAAABgAAABUAAAAoAAAABgAAAAcAAAAIAAAAGQAAAAIAAAABAAAAGAAAACEAAAAdAAAAGAAAAAIAAAAZAAAAAQAAAAgAAAAZAAAABgAAACgAAAAHAAAAAQAAAAYAAAAIAAAACQAAAAUAAAAgAAAACQAAACAAAAAfAAAABQAAAAkAAAAjAAAACQAAAC4AAAAjAAAAMQAAACoAAAApAAAAKgAAADIAAAApAAAAMgAAAB8AAAAgAAAAKgAAAB8AAAAyAAAABAAAAAwAAAALAAAABAAAACMAAAAMAAAACwAAAAwAAAAtAAAADAAAACMAAAAuAAAAEwAAABQAAAAPAAAAEwAAAB4AAAAUAAAAFwAAAAsAAAAKAAAAFwAAAAoAAAAeAAAAFwAAAB4AAAATAAAACwAAAC0AAAAKAAAAFAAAADMAAAASAAAADwAAABQAAAASAAAAEAAAABEAAAASAAAAEAAAACkAAAARAAAAEAAAADEAAAApAAAAMwAAABAAAAASAAAAAwAAACAAAAAFAAAAFwAAAAQAAAALAAAAAwAAAAUAAAAEAAAAMgAAABEAAAApAAAAEwAAAA8AAAAWAAAADwAAABIAAAARAAAADwAAABEAAAAWAAAAFgAAADIAAAAgAAAAFwAAABMAAAADAAAABQAAACMAAAAEAAAAFwAAAAMAAAAEAAAAAwAAABMAAAAgAAAAEQAAADIAAAAWAAAAFgAAACAAAAATAAAA",
+    "triangle_faces": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAEAAAABAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAADAAAAAwAAAAMAAAADAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAFAAAABQAAAAUAAAAFAAAABQAAAAUAAAAFAAAABQAAAAYAAAAGAAAABgAAAAYAAAAHAAAABwAAAAcAAAAHAAAABwAAAAcAAAAHAAAABwAAAAgAAAAIAAAACAAAAAgAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAA==",
+    "temperature": "AADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQwAAyEMAAMhDAADIQw==",
+    "displacement": "IPBANyDwwDcg8EA3IPDANyDwwDcAAAAAIPBANyDwwDcAAAAAIPBANyDwQDcAAAAAAAAAACDwQDcAAAAAIPBANyDwwDcAAAAAGLQQOCDwQDcAAAAAGLQQOAAAAAAAAAAAIPDANwAAAAAAAAAAIPBANyDwwDcg8EC3IPBANwAAAAAg8EC3AAAAAAAAAAAAAAAAAAAAACDwQDcg8EC3IPDANwAAAAAg8EA3IPDANyDwwDcg8EA3GLQQOAAAAAAAAAAAIPBAOCDwQDcg8EC3IPBAOCDwQDcAAAAAIPBAOAAAAAAAAAAAIPDANwAAAAAAAAAAGLQQOAAAAAAg8EC3GLQQOCDwwDcAAAAAGLQQOCDwQDcAAAAAIPBANwAAAAAAAAAAAAAAACDwQDcAAAAAIPBANyDwQDcAAAAAAAAAAAAAAAAg8EA3AAAAACDwQDcg8EA3IPBANwAAAAAg8EA3AAAAAAAAAAAAAAAAIPDANwAAAAAg8EC3IPDANyDwwDcg8EC3IPDANyDwwDcAAAAAIPBANwAAAAAAAAAAGLQQOAAAAAAg8EA3AAAAACDwwDcAAAAAIPBAOCDwQDcg8EA3IPBAOCDwwDcAAAAAGLQQOCDwwDcg8EA3IPBAOCDwwDcg8EA3IPBAOCDwQDcAAAAAIPBAOCDwwDcAAAAAGLQQOCDwwDcg8EC3IPBAOAAAAAAAAAAAIPBAOAAAAAAg8EA3AAAAAAAAAAAg8EC3AAAAACDwwDcg8EC3AAAAACDwwDcAAAAAAAAAACDwwDcg8EA3IPBAOCDwwDcg8EC3GLQQOCDwwDcAAAAAIPBAOAAAAAAg8EC3",
+    "von_mises": "jGsaNSZoCDXBBhc1cyEONM5tGjQVfDk0s3KyNBLwsTQGy+c0X3ZYNNejGzRnRgY0xDYpNMOfDDUf5P80ttqhNFtjlTRKtow0MVeeNDOFgzS6S6I0Hm+WNJ78jDSM1g80m2AQNenMFDXD7gk1ytoWNfYJETUv3As1seh4NK+JgzQ6AV40UqoINVelqTSVpUE0gGKeNLG8jzSxxJU05fSLNCmUxzRMMX80uRSJNHqB2jRUO7c0Du/dM7EoVzQgPyI1X3MgNYrKjjS/JlM0qoSvNA==",
+    "principal_max": "2eW/M9VSwjPZMZ4z5ScmNPYYPTTtmxA0KQbRM4tjNDTs3rAztCQ3NKvsPzR6UTs0BvQyNIAjmjM+PLEzaR1pNFFaaDT4pGo0hwU9NNV4RDQCEks0wsgGM6wnPDTIC0Q02L+pM0q0nDNXF9Ezn1S8M71pvDNOx4EzjJ8tNOtuKTREoCw0EgqeMnvUJDT85gQ0+gH5M8F6pjJUGAg0GEZINKXCdDJ+D3c0dUxNNOkQRDRPm0Q0IDdaNFjXRzTYiCkz8cSsM6jFmTTJExo0hu0ZNA==",
+    "principal_min": "WvMKtQ0K+LREDxC1Rf8NMrhxYzKB04CzflWTtNJeWrQQDN203UF7swE2izLMuQsz3Y5PsmspBLUSd+G0HSQGtHDH0rPRTaKz9o8htM4y0LNdaiS0IoeVtIV1AbTwqxIzkBQItcgPDrVgXQC1c70LtUQwBLVlewi1vxPas/OYArQCa56zv3gLtVNiWrTjUauzTvVktGnll7Q4zki0cvbzs4lu0bTyEiOzO5TMs1mjlLRn5l+0qo22M5nkLrPlySK1dXwStdSpg7I7Ipyz0p9ltA==",
+    "temperature_min": {
+     "value": 400.0,
+     "unit": "K"
+    },
+    "temperature_max": {
+     "value": 400.0,
+     "unit": "K"
+    },
+    "von_mises_min": {
+     "value": 1.0334598146801617e-07,
+     "unit": "Pa"
+    },
+    "von_mises_max": {
+     "value": 6.044155901529692e-07,
+     "unit": "Pa"
+    },
+    "principal_min_min": {
+     "value": -6.064349708166767e-07,
+     "unit": "Pa"
+    },
+    "principal_max_max": {
+     "value": 2.864228524055662e-07,
      "unit": "Pa"
     }
    }
