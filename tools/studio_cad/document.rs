@@ -1686,7 +1686,9 @@ const PROPERTY_RANGES: [(&str, &str); 3] = [
 const ELECTRIC_KINDS: [&str; 1] = ["potential"];
 /// The most studies of a document and the most steps of a study's grid (version 10 sections 3 and 5).
 const STUDY_LIMIT: usize = 16;
-const STEP_LIMIT: f64 = 199.;
+const STEP_LIMIT: f64 = 10000.;
+/// The most times a study's grid saves: t_0, every `save_every`-th step and t_end (version 10 section 5).
+const SAVED_LIMIT: f64 = 201.;
 /// The keys of each study kind (version 10 section 5); a `joule` study takes `initial_kelvin` and
 /// `time` together or not at all.
 fn study_keys(kind: &str) -> Option<&'static [&'static str]> {
@@ -1761,12 +1763,15 @@ fn study_ranges(x: &Value, q: &str) -> Result<()> {
     }
     let steps = t["steps"].as_f64().unwrap();
     if !(1. ..=STEP_LIMIT).contains(&steps) {
-        return Err(range(format!("{p}/steps"), "A study takes 1 to 199 time steps."));
+        return Err(range(format!("{p}/steps"), "A study takes 1 to 10000 time steps."));
     }
-    if let Some(every) = t.get("save_every").and_then(Value::as_f64) {
-        if !(1. ..=steps).contains(&every) {
-            return Err(range(format!("{p}/save_every"), "A study saves every 1 to its number of steps."));
-        }
+    let every = t.get("save_every").and_then(Value::as_f64).unwrap_or(1.);
+    if !(1. ..=steps).contains(&every) {
+        return Err(range(format!("{p}/save_every"), "A study saves every 1 to its number of steps."));
+    }
+    let saved = 1. + (steps / every).floor() + if steps % every != 0. { 1. } else { 0. };
+    if saved > SAVED_LIMIT {
+        return Err(range(format!("{p}/save_every"), "A study saves at most 201 times; save less often."));
     }
     Ok(())
 }

@@ -634,7 +634,10 @@ function refusals(){
  add('initial temperature as text',d=>study(d,{kind:'transient_heat',initial_kelvin:'300',time}),'CAD_SCHEMA','/studies/0/initial_kelvin');
  add('initial temperature below bounds',d=>study(d,{kind:'joule',initial_kelvin:0.5,time}),'CAD_RANGE','/studies/0/initial_kelvin');
  add('end time zero',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,end_s:0}}),'CAD_RANGE','/studies/0/time/end_s');
- add('two hundred steps',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,steps:200}}),'CAD_RANGE','/studies/0/time/steps');
+ add('ten thousand and one steps',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,steps:10001,save_every:100}}),'CAD_RANGE','/studies/0/time/steps');
+ add('zero steps',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,steps:0}}),'CAD_RANGE','/studies/0/time/steps');
+ add('two hundred and one steps saved every step',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{end_s:60,steps:201}}),'CAD_RANGE','/studies/0/time/save_every');
+ add('202 saved times with a remainder',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{end_s:60,steps:401,save_every:2}}),'CAD_RANGE','/studies/0/time/save_every');
  add('saving beyond the last step',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,save_every:11}}),'CAD_RANGE','/studies/0/time/save_every');
  add('a condition range before a study range',d=>{potential(d,{volts:2e6});study(d,{kind:'transient_heat',initial_kelvin:0,time});},'CAD_RANGE','/conditions/2/volts');
  return out;
@@ -786,16 +789,20 @@ test('version 10 material properties, electric conditions and studies that the c
   {id:'bc12',kind:'potential',volts:1e6,faces:[side('top')],unresolved:[]},
   {id:'bc13',kind:'mesh_size',size:1,faces:[prefix+'end'],unresolved:[]});
  doc.studies=[{id:'study14',name:'Steady',kind:'joule'},{id:'study15',name:'Short',kind:'joule',initial_kelvin:1,time:{end_s:1e-6,steps:1,save_every:1}},
-  {id:'study16',name:'Long',kind:'transient_heat',initial_kelvin:2000,time:{end_s:1e9,steps:199,save_every:199}},
+  {id:'study16',name:'Long',kind:'transient_heat',initial_kelvin:2000,time:{end_s:1e9,steps:10000,save_every:50}},
+  {id:'study18',name:'Every step',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:200}},
+  {id:'study19',name:'Remainder',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:399,save_every:2}},
   {id:'study17',name:'  Resistance  ',kind:'electric'}];
- doc.next_id=18;
+ doc.next_id=20;
  const again=JSON.stringify(doc);
  assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(again))),again);
  // studies take IDs from next_id in the one namespace
- assert.deepEqual(S.allocateIds(doc,['study']).ids,['study18']);
+ assert.deepEqual(S.allocateIds(doc,['study']).ids,['study20']);
  assert.throws(()=>S.readCadDocument({...doc,studies:[...doc.studies,{id:'mat9',name:'x',kind:'electric'}]}),
-  e=>e.code==='CAD_ID_DUPLICATE'&&e.path==='/studies/4/id');
- assert.equal(S.CAD_STUDY_LIMIT,16);assert.equal(S.CAD_STEP_LIMIT,199);
+  e=>e.code==='CAD_ID_DUPLICATE'&&e.path==='/studies/6/id');
+ assert.equal(S.CAD_STUDY_LIMIT,16);assert.equal(S.CAD_STEP_LIMIT,10000);assert.equal(S.CAD_SAVED_LIMIT,201);
+ // the saved times: t_0, every save_every-th step and t_end, once
+ assert.deepEqual([[200,1],[399,2],[400,2],[10000,50],[7,3],[1,1]].map(([n,k])=>S.cadSavedTimes(n,k)),[201,201,201,201,4,2]);
 });
 
 test('version 6 lists and condition kinds that the contract allows are kept as written',()=>{
