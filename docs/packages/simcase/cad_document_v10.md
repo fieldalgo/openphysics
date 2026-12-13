@@ -149,6 +149,8 @@ A study is a named analysis setting. `studies` lists at most 16 entries:
 - A `joule` study has both `initial_kelvin` and `time` or neither; one without the other is
   `CAD_SCHEMA` at the study. A field of another kind (`time` on an `electric` study) is `CAD_SCHEMA` at
   that field.
+- `initial_kelvin` is one temperature for the whole model; a temperature per body is not in this
+  version (Q9).
 - The steady heat of version 6 is not a study: a run that names no study is the version 6 heat route,
   unchanged (section 9).
 
@@ -173,7 +175,9 @@ Version 10 adds the **electric** category:
 | `current` | electric | `amperes` | an ideal electrode: the exposed part of the faces is one equipotential surface through which this total current enters the solid; its potential is solved |
 
 A face without an electric condition is electrically insulated, as a face without a thermal condition
-is thermally insulated; there is no `insulated` kind. Thermal conditions are constant in time in every
+is thermally insulated; there is no `insulated` kind, and ground is a `potential` of 0 V, not a kind of
+its own. One face may carry a thermal and an electric condition at once (a terminal that is also
+cooled): they are in different categories and each applies in the studies that read it. Thermal conditions are constant in time in every
 study. A study reads the categories it needs: `transient_heat` the thermal conditions, `electric` the
 electric conditions, `joule` both.
 
@@ -233,15 +237,16 @@ first offending item in document order:
    study; in an `electric` study such a body is an insulator and is not refused;
 4. `CAD_MATERIAL_PROPERTY` with `params` `{"body", "material", "property"}`: for `transient_heat` and a
    transient `joule`, a body whose material lacks `density`, then `specific_heat`;
-5. for `electric` and `joule`: `CAD_STUDY` with `reason` `no_conductor` when no body conducts;
-   `CAD_CONDITION_ELECTRIC` with `params.face` for an electric condition on a face of a body that does
-   not conduct; `CAD_ELECTRIC_ANCHOR` with `params.bodies` for an electric group (conducting bodies
-   joined by bonded contact areas) without an exposed face of a `potential` condition;
+5. for `electric` and `joule`, `CAD_ELECTRIC` with `params.reason`: `no_conductor` when no body
+   conducts; `insulator` with `params.face` for an electric condition on a face of a body that does not
+   conduct; `anchor` with `params.bodies` for an electric group (conducting bodies joined by bonded
+   contact areas) without an exposed face of a `potential` condition;
 6. `CAD_HEAT_ANCHOR` (version 6 section 9) for a steady `joule` study only: a transient solve needs no
    anchor, since heat capacity fixes the temperature level;
 7. `CAD_MESH_LIMIT`, then meshing and `CAD_MESH_QUALITY`, as version 6;
 8. `CAD_RESULT_LIMIT` (section 10), on the mesh's node count, before solving;
-9. the solve, and its checks: `CAD_ELECTRIC` or `CAD_HEAT` with `reason` `balance`.
+9. the solve, and its checks: `CAD_ELECTRIC` or `CAD_HEAT` with `reason` `balance`; for a transient
+   solve `params.interval` names the first interval that failed.
 
 Each check up to step 6 needs only the document and the PLC, so no mesh is built for a run that would
 be refused.
@@ -264,7 +269,8 @@ refused at step 5; its potential level would be undefined.
 
 **Heat equation.** On every body, `ρc ∂T/∂t − div(k grad T) = q + q_J` (transient) or
 `−div(k grad T) = q + q_J` (steady `joule`), with q the body's `heat_source_density` and q_J the Joule
-heat (0 outside conducting bodies and in `transient_heat`). The thermal conditions and interfaces are
+heat (0 outside conducting bodies and in `transient_heat`). A conducting body may have both: its
+`heat_source_density` adds to the Joule heat. The thermal conditions and interfaces are
 those of version 6 section 9. Time stepping is backward Euler on the grid of section 5, with the
 consistent P1 heat capacity.
 
@@ -366,14 +372,28 @@ there includes its `joule_w`.
 - `reason` `record` when `saved × N > 5 × 10⁶`, saved the number of saved times (the record's
   temperature fields, about 40 MB). Studio proposes a larger `save_every`.
 
-**Progress, cancelling and time.** A study run is a job: Studio starts it, reads its phase (`mesh`,
-`electric`, `heat`) and, in a transient heat phase, the last completed interval out of `steps`, and may
-cancel it. Cancelling ends the solve child at once, releases the compute slot, saves no record and
+**Runs as jobs.** A study run is a job, as the 3D runs outside CAD are (`heat3d_runs.py`):
+
+- `POST /api/model3d/cad/runs` with `{document, study, h_mm, curve_tolerance_mm}` (`study` optional)
+  starts a run after the checks of section 9 up to step 6, or answers their refusal; it returns
+  `{run}`. Without `study` it is the steady heat run, which saves a `-v3` record as before;
+- `GET /api/model3d/cad/runs/<run>` returns `{status, phase, interval, intervals, elapsed_s,
+  estimate_s}` while it runs, then `{status: "done", record}` or `{status: "refused", <refusal>}`;
+- `POST /api/model3d/cad/runs/<run>/cancel` ends it.
+
+`status` is `running`, `done`, `refused` or `cancelled`. `phase` is `mesh`, `electric` or `heat`.
+`interval` is the last completed interval of a transient heat phase out of `intervals` (= `steps`), and
+0 otherwise. `estimate_s` is the remaining time: in `mesh`, the meshing estimate of version 9 section 7;
+in a transient heat phase, `elapsed_s` of that phase times `(intervals − interval) / interval` once an
+interval is done; `null` when unknown. Studio shows the saved fields from the record, at any saved time.
+
+`POST /api/model3d/cad/heat` stays as it is, for compatibility: the synchronous steady heat route of
+version 6. Cancelling ends the solve child at once, releases the compute slot, saves no record and
 answers `CAD_RUN_CANCELLED`, which Studio shows as a notice, not an error. A run that exceeds the
-server's time limit for study runs (default 900 s; the steady route keeps its 180 s) ends the same way
-with `CAD_RUN_TIMEOUT`. One compute slot is shared with meshing and the steady route as today
-(`CAD_HEAT_BUSY`). The route names and the job API follow `heat3d_runs.py`'s start, status and cancel
-and are recorded in section 15.
+server's time limit for study runs (default 900 s; the synchronous route keeps its 180 s) ends the same
+way with `CAD_RUN_TIMEOUT`. One compute slot is shared with meshing and the steady route as today
+(`CAD_HEAT_BUSY`). Records are kept with the model as `-v3` records are; this version does not change a
+file or session format that holds them.
 
 **Readers** refuse a record of these kinds with a field that this section does not list, at the top
 level, in `settings`, in `values` and its parts, and in each entry; `versions` holds exactly the mesh
@@ -395,11 +415,8 @@ The version 9 codes apply. New and changed codes:
 | Code | Meaning |
 |---|---|
 | `CAD_MATERIAL_PROPERTY` | a solve needs a property that a body's material lacks; `params` `{body, material, property}` |
-| `CAD_STUDY` | a study that cannot run as written; `params.reason` `no_conductor` (no body conducts) |
-| `CAD_CONDITION_ELECTRIC` | an electric condition on a face of a body that does not conduct; `params.face` |
-| `CAD_ELECTRIC_ANCHOR` | an electric group without a `potential` electrode; `params.bodies` |
-| `CAD_ELECTRIC` | the electric solve failed; with `params.reason` `balance`, `params.error_rel` the residual or power ratio that failed (refused above 10⁻¹⁰) |
-| `CAD_HEAT` | also for a transient solve; `reason` `balance` gives `error_rel` as the largest interval level error over the largest absolute temperature (refused above 10⁻⁶) |
+| `CAD_ELECTRIC` | an electric or Joule study that cannot run, or whose electric solve failed; `params.reason`: `no_conductor` (no body conducts); `insulator` with `face` (an electric condition on a body that does not conduct); `anchor` with `bodies` (an electric group without a `potential` electrode); `balance` with `error_rel`, the residual or power ratio that failed (refused above 10⁻¹⁰) |
+| `CAD_HEAT` | also for a transient solve; `reason` `balance` gives `error_rel` as the largest interval level error over the largest absolute temperature (refused above 10⁻⁶) and `interval`, the first interval that failed |
 | `CAD_RESULT_LIMIT` | a transient run whose history or record would be too large; `params` `{reason, values, limit}` |
 | `CAD_RUN_CANCELLED` | the user cancelled the run; no record |
 | `CAD_RUN_TIMEOUT` | the run exceeded the server's time limit for study runs; no record |
@@ -460,6 +477,12 @@ parallel against A's branch, E registering cases before C's solves land.
   tables, and 6b may need density. The format 0.3 documents use `volumetric_heat_capacity`.
 - **Q8 Record kinds.** One record kind per study kind keeps each reader strict; a single kind with
   optional parts was the alternative.
+- **Q9 Initial temperature per body.** One `initial_kelvin` per study covers the registered cases; a
+  per-body value (an entry in `bodies`, used by transient studies) could come later without changing
+  version 10 files.
+- **Q10 Steady heat as a job.** The job route also runs steady heat, and the synchronous route stays
+  for compatibility; Studio may move its steady runs to the job route. Retiring the synchronous route
+  is left to a later change.
 
 ## 15. Implementation notes
 
