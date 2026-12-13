@@ -55,3 +55,17 @@ test('a two-electrode study gives its resistance as derived text, matching L / (
  assert.equal(R.resistance(three),null,'only for exactly two electrodes');
  assert.equal(R.resistance({...el,values:{...el.values,conditions:{bc5:{a:0,v:0},bc6:{a:0,v:1}}}}),null,'no current, no resistance');
 });
+
+test('the maps a record keeps: the temperature at each saved time and the potential, with their ranges',()=>{
+ const surface={origin_m:[0,0,0],unit:'mm',faces:[],positions:'p',indices:'i',triangle_faces:'f',temperature:['t0','t1','t2'],potential:'v',
+  temperature_min:{value:300,unit:'K'},temperature_max:{value:310,unit:'K'}};
+ const rec={...joule,maps:'kept',surface};
+ assert.deepEqual(R.recordMaps(rec).map(m=>[m.key,m.en]),[['temperature:0','Temperature at t = 0 s'],['temperature:1','Temperature at t = 2 min'],['temperature:2','Temperature at t = 3 min'],['potential','Potential']]);
+ const t1=R.mapSurface(rec,'temperature:1');
+ assert.deepEqual([t1.temperature,t1.temperature_min.value,t1.temperature_max.value,t1.potential],['t1',300,310,undefined],'one colour range over the whole run');
+ const v=R.mapSurface(rec,'potential');
+ assert.deepEqual([v.temperature,v.temperature_min,v.temperature_max],['v',{value:0,unit:'V'},{value:I*Rbar,unit:'V'}],'the conducting bodies\' potential range');
+ assert.equal(R.mapSurface(rec,'temperature:9'),null);
+ assert.deepEqual(R.recordMaps({...rec,maps:'dropped'}),[],'no maps when the record keeps none');
+ assert.deepEqual(R.recordMaps({...el,maps:'kept',surface:{potential:'v'}}).map(m=>m.key),['potential']);
+});
