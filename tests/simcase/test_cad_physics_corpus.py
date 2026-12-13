@@ -47,20 +47,31 @@ def test_cases_are_unique_registered_and_use_known_steps():
             assert it["quantity"] in CORPUS["quantities"], (c["id"], it["quantity"])
 
 
-def test_the_steps_of_a_time_series_land_on_the_output_times():
+def test_the_time_grids_hold_the_output_times_and_version_10s_limit():
+    """A study's time is {end_s, steps, save_every} on the grid t_k = k end_s / steps (contract version 10
+    section 5): every output time lies on the grid of every level and, with save_every, is saved; steps
+    of a converging series double; and every level has at most 199 steps, except in TH1, TH2, TH3 and TH4,
+    whose levels beyond it are their recorded open findings."""
+    over = set()
     for c in CORPUS["cases"]:
         for step in c["steps"]:
-            steps = step.get("time_step_s")
-            if steps is None:
+            time = step.get("study", {}).get("time")
+            if time is None:
                 continue
-            for dt in steps if isinstance(steps, list) else [steps]:
+            levels = time["steps"] if isinstance(time["steps"], list) else [time["steps"]]
+            every = time.get("save_every", 1)
+            for n in levels:
+                if n > 199:
+                    over.add(c["id"])
                 for it in step.get("outputs", []):
-                    n = it["time_s"] / dt
-                    assert abs(n - round(n)) < 1e-9 and it["time_s"] <= step["end_time_s"] + 1e-12, (c["id"], dt, it)
-                n = step["end_time_s"] / dt
-                assert abs(n - round(n)) < 1e-9, (c["id"], dt)
-            if isinstance(steps, list):  # halving steps: the successive-difference order needs four levels
-                assert len(steps) >= 4 and all(abs(a / b - 2) < 1e-12 for a, b in zip(steps, steps[1:])), c["id"]
+                    k = it["time_s"] * n / time["end_s"]
+                    assert abs(k - round(k)) < 1e-9, (c["id"], n, it["time_s"])
+                    assert round(k) % every == 0 or round(k) == n, (c["id"], n, it["time_s"])
+            if isinstance(time["steps"], list):
+                assert len(levels) >= 4 and all(b == 2 * a for a, b in zip(levels, levels[1:])), c["id"]
+    assert over == {"TH1", "TH2", "TH3", "TH4"}
+    for cid in over:
+        assert "199 steps per study" in CASES[cid]["notes"], cid
 
 
 def test_every_value_and_bound_is_the_oracles():

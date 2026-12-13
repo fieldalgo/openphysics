@@ -2,9 +2,9 @@
  "format": "openphysics-cad-physics-cases",
  "version": 1,
  "registered": "2026-12-13",
- "registered_against": "main a62456c7e (stage 5d landed); contract version 10 not yet drafted",
+ "registered_against": "main a62456c7e (stage 5d landed); names aligned with contract version 10 (claude/cad6a-contract 1a2d7f64)",
  "page": "docs/packages/simcase/cad_physics_acceptance.md",
- "about": "Stage 6a: transient conduction, electric conduction and Joule heating on CAD models, through the same materials, face selection and mesh as the stage 4 steady conduction. Registered before implementation; the step and quantity names are the acceptance track's and are aligned with contract version 10 when it is drafted, without changing a value or a tolerance.",
+ "about": "Stage 6a: transient conduction, electric conduction and Joule heating on CAD models, through the same materials, face selection and mesh as the stage 4 steady conduction. Registered before implementation; the names follow contract version 10 (claude/cad6a-contract 1a2d7f64); aligning them changed no value or tolerance.",
  "units": "SI in parameters and results (m, s, K, W, J, V, A, S/m); geometry and h_mm in millimetres.",
  "materials": {
   "thermal_conductivity": 10.0,
@@ -30,30 +30,31 @@
   "curved": "A curved body's mesh volume and area are held to the stage 4 chord bounds; results that depend on them are compared with the closed form evaluated with the mesh's own volume and area, and that against the CAD values within those bounds."
  },
  "steps": {
-  "set_material": "thermal_conductivity (W/(m K)), density (kg/m3), specific_heat (J/(kg K)) and electrical_conductivity (S/m) for one body.",
-  "set_condition": "fixed_temperature (kelvin), convection (coefficient, ambient_kelvin), electric_potential (volts); faces without a condition are insulated (thermally and electrically).",
-  "transient": "Transient conduction from initial_kelvin at h_mm with step time_step_s to end_time_s; outputs at time_s (a multiple of the step).",
-  "converge_time": "transient at each time_step_s in order on one mesh; per output the order from successive differences and the finest step's error against the formula within its bound.",
-  "electric": "Steady electric conduction at h_mm: currents through faces (positive into the body), interface currents (from the first body to the second), joule_power_w, potentials.",
-  "converge_joule": "electric then steady conduction with the Joule density as source at each h_mm.",
-  "transient_joule": "electric then transient conduction with the Joule density as source.",
-  "same_mesh_reference": "Each run solved again on the route's own mesh by the independent reference.",
-  "edit_feature": "As stage 4.",
-  "converge_space": "transient at each h_mm in order with one step; per output the order from successive differences over h and the finest level's error within its bound."
+  "set_material": "thermal_conductivity (W/(m K)), density (kg/m3), specific_heat (J/(kg K)) and electrical_conductivity (S/m) for one body (contract version 10 section 4).",
+  "set_condition": "fixed_temperature (kelvin), convection (coefficient, ambient_kelvin) and potential (volts, the electric category of version 10 section 6); a face without a condition of a category is insulated in it.",
+  "set_interface": "As stage 4.",
+  "transient": "Runs study (a version 10 study written into the document: kind transient_heat, initial_kelvin, time {end_s, steps, save_every}) at h_mm; outputs at time_s, a saved time of the grid t_k = k end_s / steps.",
+  "converge_time": "The study at each steps value in order on one mesh; per output the order from successive differences and the finest level's error against the formula within its bound.",
+  "converge_space": "The study at each h_mm in order with one time grid; per output the order from successive differences over h and the finest level's error within its bound.",
+  "electric": "Runs study kind electric at h_mm.",
+  "converge_joule": "Runs study kind joule (steady) at each h_mm.",
+  "transient_joule": "Runs study kind joule with initial_kelvin and time.",
+  "same_mesh_reference": "Each run's study solved again on the route's own mesh by the independent reference.",
+  "edit_feature": "As stage 4."
  },
  "quantities": {
-  "temperature_k_on_faces": "every node of the faces at time_s",
-  "temperature_k_in_body": "every node of the body at time_s",
-  "mean_temperature_k": "the volume mean of the P1 field (consistent quadrature) at time_s",
-  "stored_heat_j": "rho c times the integral of (T - T_initial) over the mesh at time_s",
-  "current_a": "the current into the body through the faces (times factor)",
-  "interface_current_a": "the current across the contact from the first body to the second",
-  "potential_v_on_contact": "every node of the contact",
-  "potential_nodal_max_error_v": "the largest nodal difference from the profile",
-  "joule_power_w": "the integral of sigma |grad phi|^2 over the mesh",
-  "outward_rate_w": "heat leaving through the faces",
+  "temperature_k_on_faces": "every node of the faces in field.temperature_k at time_s",
+  "temperature_k_in_body": "every node of the body in field.temperature_k at time_s",
+  "mean_temperature_k": "values.bodies.<body>.stored_j at time_s over rho c times the body's volume_mm3 (1e-9 m3/mm3)",
+  "stored_j": "values.bodies.<body>.stored_j at time_s; with since_start, minus its value at t_0 (the heat taken in)",
+  "conditions_a": "values.conditions.<id>.a of the potential condition on the faces (into the solid), times factor",
+  "interfaces_a": "values.interfaces.<tag>.a, the contact of the two bodies, from the first to the second",
+  "potential_v_on_contact": "every node of the contact in field.potential_v",
+  "potential_nodal_max_error_v": "the largest nodal difference of field.potential_v from the profile",
+  "power_w": "values.power_w (electric power into the solid; equals the sum of joule_w)",
+  "outward_w": "values.outward_w of the faces (heat leaving), summed",
   "relative_to": "a labelled step's value times factor",
-  "result_stale": "the labelled result is reported stale for the current document",
+  "record_history": "the labelled record is history for the current document (version 10 section 10)",
   "mesh_key_differs_from": "the run's mesh key differs from the labelled one's"
  },
  "fixtures": {
@@ -500,15 +501,20 @@
     },
     {
      "op": "converge_time",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 2.5,
+       "steps": [
+        50,
+        100,
+        200,
+        400
+       ]
+      }
+     },
      "h_mm": 1.0,
-     "initial_kelvin": 300,
-     "time_step_s": [
-      0.05,
-      0.025,
-      0.0125,
-      0.00625
-     ],
-     "end_time_s": 2.5,
      "outputs": [
       {
        "quantity": "temperature_k_on_faces",
@@ -548,7 +554,7 @@
        "time_s": 0.5
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "formula": "slab_stored_heat",
        "params": {
         "k": 10.0,
@@ -577,7 +583,8 @@
          "margin": 2
         }
        },
-       "time_s": 0.5
+       "time_s": 0.5,
+       "since_start": true
       },
       {
        "quantity": "temperature_k_on_faces",
@@ -617,7 +624,7 @@
        "time_s": 1.25
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "formula": "slab_stored_heat",
        "params": {
         "k": 10.0,
@@ -646,7 +653,8 @@
          "margin": 2
         }
        },
-       "time_s": 1.25
+       "time_s": 1.25,
+       "since_start": true
       },
       {
        "quantity": "temperature_k_on_faces",
@@ -686,7 +694,7 @@
        "time_s": 2.5
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "formula": "slab_stored_heat",
        "params": {
         "k": 10.0,
@@ -715,7 +723,8 @@
          "margin": 2
         }
        },
-       "time_s": 2.5
+       "time_s": 2.5,
+       "since_start": true
       }
      ],
      "order_min_finest_triple": 0.9,
@@ -764,15 +773,20 @@
     },
     {
      "op": "converge_time",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 400,
+      "time": {
+       "end_s": 285.7142857142857,
+       "steps": [
+        100,
+        200,
+        400,
+        800
+       ]
+      }
+     },
      "h_mm": 2,
-     "initial_kelvin": 400,
-     "time_step_s": [
-      2.857142857142857,
-      1.4285714285714286,
-      0.7142857142857143,
-      0.35714285714285715
-     ],
-     "end_time_s": 285.7142857142857,
      "outputs": [
       {
        "quantity": "mean_temperature_k",
@@ -917,18 +931,23 @@
     },
     {
      "op": "converge_time",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 2.0,
+       "steps": [
+        100,
+        200,
+        400,
+        800
+       ]
+      }
+     },
      "h_mm": 0.5,
-     "initial_kelvin": 300,
-     "time_step_s": [
-      0.02,
-      0.01,
-      0.005,
-      0.0025
-     ],
-     "end_time_s": 2.0,
      "outputs": [
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "formula": "semi_infinite_heat",
        "params": {
         "k": 10.0,
@@ -957,10 +976,11 @@
          "margin": 2
         }
        },
-       "time_s": 0.5
+       "time_s": 0.5,
+       "since_start": true
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "formula": "semi_infinite_heat",
        "params": {
         "k": 10.0,
@@ -989,10 +1009,11 @@
          "margin": 2
         }
        },
-       "time_s": 1.0
+       "time_s": 1.0,
+       "since_start": true
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "formula": "semi_infinite_heat",
        "params": {
         "k": 10.0,
@@ -1021,7 +1042,8 @@
          "margin": 2
         }
        },
-       "time_s": 2.0
+       "time_s": 2.0,
+       "since_start": true
       }
      ],
      "order_min_finest_triple": 0.9,
@@ -1067,11 +1089,16 @@
     },
     {
      "op": "transient",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 400,
+      "time": {
+       "end_s": 333.3333333333333,
+       "steps": 400
+      }
+     },
      "h_mm": 1,
      "curve_tolerance_mm": 0.01,
-     "initial_kelvin": 400,
-     "time_step_s": 0.8333333333333333,
-     "end_time_s": 333.3333333333333,
      "outputs": [
       {
        "quantity": "mean_temperature_k",
@@ -1176,7 +1203,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/left"
      ],
@@ -1184,7 +1211,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/right"
      ],
@@ -1192,10 +1219,13 @@
     },
     {
      "op": "electric",
+     "study": {
+      "kind": "electric"
+     },
      "h_mm": 2,
      "expect": [
       {
-       "quantity": "current_a",
+       "quantity": "conditions_a",
        "formula": "bar_current",
        "params": {
         "sigma": 100000.0,
@@ -1212,7 +1242,7 @@
        ]
       },
       {
-       "quantity": "current_a",
+       "quantity": "conditions_a",
        "formula": "bar_current",
        "params": {
         "sigma": 100000.0,
@@ -1230,7 +1260,7 @@
        "factor": -1
       },
       {
-       "quantity": "joule_power_w",
+       "quantity": "power_w",
        "formula": "joule_power",
        "params": {
         "sigma": 100000.0,
@@ -1285,7 +1315,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/left"
      ],
@@ -1293,7 +1323,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/right"
      ],
@@ -1310,6 +1340,9 @@
     },
     {
      "op": "converge_joule",
+     "study": {
+      "kind": "joule"
+     },
      "h_mm": [
       2,
       1,
@@ -1336,7 +1369,7 @@
      ],
      "each_level": [
       {
-       "quantity": "joule_power_w",
+       "quantity": "power_w",
        "formula": "joule_power",
        "params": {
         "sigma": 100000.0,
@@ -1350,7 +1383,7 @@
        }
       },
       {
-       "quantity": "outward_rate_w",
+       "quantity": "outward_w",
        "formula": "joule_power",
        "params": {
         "sigma": 100000.0,
@@ -1397,7 +1430,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/left"
      ],
@@ -1405,7 +1438,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/right"
      ],
@@ -1413,10 +1446,15 @@
     },
     {
      "op": "transient_joule",
+     "study": {
+      "kind": "joule",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 4.0,
+       "steps": 8
+      }
+     },
      "h_mm": 2,
-     "initial_kelvin": 300,
-     "time_step_s": 0.5,
-     "end_time_s": 4.0,
      "outputs": [
       {
        "quantity": "temperature_k_in_body",
@@ -1473,7 +1511,7 @@
        "time_s": 4.0
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "formula": "product",
        "params": {
         "a": 2.5000000000000004,
@@ -1483,7 +1521,8 @@
        "tol": {
         "rel": 1e-09
        },
-       "time_s": 4.0
+       "time_s": 4.0,
+       "since_start": true
       }
      ],
      "balance": {
@@ -1518,7 +1557,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/start"
      ],
@@ -1526,7 +1565,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/end"
      ],
@@ -1534,11 +1573,14 @@
     },
     {
      "op": "electric",
+     "study": {
+      "kind": "electric"
+     },
      "h_mm": 1,
      "curve_tolerance_mm": 0.01,
      "expect": [
       {
-       "quantity": "current_a",
+       "quantity": "conditions_a",
        "faces": [
         "body3/extrude2/sketch1/start"
        ],
@@ -1553,7 +1595,7 @@
        }
       },
       {
-       "quantity": "current_a",
+       "quantity": "conditions_a",
        "formula": "cylinder_current",
        "params": {
         "sigma": 100000.0,
@@ -1614,7 +1656,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/start"
      ],
@@ -1622,7 +1664,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body7/extrude6/sketch5/end"
      ],
@@ -1630,10 +1672,13 @@
     },
     {
      "op": "electric",
+     "study": {
+      "kind": "electric"
+     },
      "h_mm": 2,
      "expect": [
       {
-       "quantity": "current_a",
+       "quantity": "conditions_a",
        "formula": "series_current",
        "params": {
         "sigma1": 100000.0,
@@ -1652,7 +1697,7 @@
        ]
       },
       {
-       "quantity": "interface_current_a",
+       "quantity": "interfaces_a",
        "formula": "series_current",
        "params": {
         "sigma1": 100000.0,
@@ -1692,7 +1737,7 @@
        ]
       },
       {
-       "quantity": "joule_power_w",
+       "quantity": "power_w",
        "formula": "product",
        "params": {
         "a": 13.333333333333334,
@@ -1732,7 +1777,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/left"
      ],
@@ -1740,7 +1785,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/right"
      ],
@@ -1748,11 +1793,14 @@
     },
     {
      "op": "electric",
+     "study": {
+      "kind": "electric"
+     },
      "h_mm": 2,
      "label": "before",
      "expect": [
       {
-       "quantity": "current_a",
+       "quantity": "conditions_a",
        "formula": "bar_current",
        "params": {
         "sigma": 100000.0,
@@ -1779,10 +1827,13 @@
     },
     {
      "op": "electric",
+     "study": {
+      "kind": "electric"
+     },
      "h_mm": 2,
      "expect": [
       {
-       "quantity": "current_a",
+       "quantity": "conditions_a",
        "formula": "bar_current",
        "params": {
         "sigma": 100000.0,
@@ -1802,13 +1853,13 @@
        "quantity": "relative_to",
        "label": "before",
        "factor": 2,
-       "of": "current_a",
+       "of": "conditions_a",
        "tol": {
         "rel": 1e-09
        }
       },
       {
-       "quantity": "result_stale",
+       "quantity": "record_history",
        "label": "before",
        "value": true
       },
@@ -1819,7 +1870,7 @@
      ]
     }
    ],
-   "expect_text": "EJ1's bar, run, then its extrusion made 10 mm deep (cross-section 100 mm2) and run again: the first result is reported stale for the changed document (it no longer matches the model; contract version 10 names how), the mesh key differs, and the rerun's current is 50 A, twice the first (1e-9 relative), as R halves.",
+   "expect_text": "EJ1's bar, run, then its extrusion made 10 mm deep (cross-section 100 mm2) and run again: the first record is history for the changed document (contract version 10 section 10), the mesh key differs, and the rerun's current is 50 A, twice the first (1e-9 relative), as R halves.",
    "needs": [
     "electric",
     "edit"
@@ -1844,7 +1895,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/left"
      ],
@@ -1852,7 +1903,7 @@
     },
     {
      "op": "set_condition",
-     "kind": "electric_potential",
+     "kind": "potential",
      "faces": [
       "body3/extrude2/sketch1/side/right"
      ],
@@ -1872,23 +1923,35 @@
      "reference": "tests/simcase/cad_physics_reference.py",
      "runs": [
       {
-       "run": "transient",
        "as": "TH1",
        "h_mm": 2,
-       "time_step_s": 0.05,
-       "end_time_s": 0.5
+       "study": {
+        "kind": "transient_heat",
+        "initial_kelvin": 300,
+        "time": {
+         "end_s": 0.5,
+         "steps": 10
+        }
+       }
       },
       {
-       "run": "joule_steady",
        "as": "EJ2",
-       "h_mm": 2
+       "h_mm": 2,
+       "study": {
+        "kind": "joule"
+       }
       },
       {
-       "run": "transient_joule",
        "as": "EJ3",
        "h_mm": 2,
-       "time_step_s": 0.5,
-       "end_time_s": 2.0
+       "study": {
+        "kind": "joule",
+        "initial_kelvin": 300,
+        "time": {
+         "end_s": 2.0,
+         "steps": 4
+        }
+       }
       }
      ],
      "tol": {
@@ -1933,15 +1996,20 @@
     },
     {
      "op": "converge_time",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 0.5,
+       "steps": [
+        20,
+        40,
+        80,
+        160
+       ]
+      }
+     },
      "h_mm": 1,
-     "initial_kelvin": 300,
-     "time_step_s": [
-      0.025,
-      0.0125,
-      0.00625,
-      0.003125
-     ],
-     "end_time_s": 0.5,
      "outputs": [
       {
        "quantity": "temperature_k_on_faces",
@@ -1963,7 +2031,7 @@
        "value": 322.7688393141409
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "time_s": 0.5,
        "formula": "slab_stored_heat",
        "params": {
@@ -1975,7 +2043,8 @@
         "A": 0.0002,
         "t": 0.5
        },
-       "value": 50.40878202025486
+       "value": 50.40878202025486,
+       "since_start": true
       }
      ],
      "order_min_finest_triple": 0.9,
@@ -1985,15 +2054,20 @@
     },
     {
      "op": "converge_time",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 1.25,
+       "steps": [
+        20,
+        40,
+        80,
+        160
+       ]
+      }
+     },
      "h_mm": 1,
-     "initial_kelvin": 300,
-     "time_step_s": [
-      0.0625,
-      0.03125,
-      0.015625,
-      0.0078125
-     ],
-     "end_time_s": 1.25,
      "outputs": [
       {
        "quantity": "temperature_k_on_faces",
@@ -2015,7 +2089,7 @@
        "value": 362.9222570200476
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "time_s": 1.25,
        "formula": "slab_stored_heat",
        "params": {
@@ -2027,7 +2101,8 @@
         "A": 0.0002,
         "t": 1.25
        },
-       "value": 76.39503307438488
+       "value": 76.39503307438488,
+       "since_start": true
       }
      ],
      "order_min_finest_triple": 0.9,
@@ -2037,15 +2112,20 @@
     },
     {
      "op": "converge_time",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 2.5,
+       "steps": [
+        20,
+        40,
+        80,
+        160
+       ]
+      }
+     },
      "h_mm": 1,
-     "initial_kelvin": 300,
-     "time_step_s": [
-      0.125,
-      0.0625,
-      0.03125,
-      0.015625
-     ],
-     "end_time_s": 2.5,
      "outputs": [
       {
        "quantity": "temperature_k_on_faces",
@@ -2067,7 +2147,7 @@
        "value": 389.2022955555891
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "time_s": 2.5,
        "formula": "slab_stored_heat",
        "params": {
@@ -2079,7 +2159,8 @@
         "A": 0.0002,
         "t": 2.5
        },
-       "value": 93.12596784633337
+       "value": 93.12596784633337,
+       "since_start": true
       }
      ],
      "order_min_finest_triple": 0.9,
@@ -2121,15 +2202,20 @@
     },
     {
      "op": "converge_space",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 0.5,
+       "steps": 100,
+       "save_every": 100
+      }
+     },
      "h_mm": [
       1,
       0.5,
       0.25
      ],
-     "initial_kelvin": 300,
-     "time_step_s": 0.005,
-     "end_time_s": 0.5,
-     "save_every": 100,
      "outputs": [
       {
        "quantity": "temperature_k_on_faces",
@@ -2160,7 +2246,7 @@
        }
       },
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "time_s": 0.5,
        "formula": "slab_stored_heat",
        "params": {
@@ -2181,7 +2267,8 @@
         },
         "time_margin": 2,
         "space_margin": 4
-       }
+       },
+       "since_start": true
       }
      ],
      "order_min_successive_h": 1.5,
@@ -2223,18 +2310,23 @@
     },
     {
      "op": "converge_space",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 0.5,
+       "steps": 100,
+       "save_every": 100
+      }
+     },
      "h_mm": [
       1,
       0.5,
       0.25
      ],
-     "initial_kelvin": 300,
-     "time_step_s": 0.005,
-     "end_time_s": 0.5,
-     "save_every": 100,
      "outputs": [
       {
-       "quantity": "stored_heat_j",
+       "quantity": "stored_j",
        "time_s": 0.5,
        "formula": "semi_infinite_heat",
        "params": {
@@ -2254,7 +2346,8 @@
         },
         "time_margin": 2,
         "space_margin": 4
-       }
+       },
+       "since_start": true
       }
      ],
      "order_min_successive_h": 1.5,
