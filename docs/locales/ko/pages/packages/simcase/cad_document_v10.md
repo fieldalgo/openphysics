@@ -136,6 +136,7 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 - `joule` 스터디는 `initial_kelvin`과 `time`을 둘 다 갖거나 둘 다 갖지 않습니다. 하나만 있으면 그
   스터디에서 `CAD_SCHEMA`입니다. 다른 종류의 필드(`electric` 스터디의 `time`)는 그 필드에서
   `CAD_SCHEMA`입니다.
+- `initial_kelvin`은 모델 전체에 하나인 온도입니다. 바디별 온도는 이 버전에 없습니다(Q9).
 - 버전 6의 정상 열은 스터디가 아닙니다. 스터디를 가리키지 않는 실행은 버전 6 열 경로 그대로입니다(9절).
 
 스터디는 조건 다음에 문서 순서로 검사하고, 첫 실패를 알립니다. 스터디는 문서의 다른 것을 가리키지
@@ -158,7 +159,8 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 | `current` | 전기 | `amperes` | 이상 전극: 면의 노출된 부분이 하나의 등전위면이고 이 총전류가 그곳으로 고체에 들어갑니다. 전위는 풉니다 |
 
 전기 조건이 없는 면은, 열 조건이 없는 면이 단열인 것처럼 전기적으로 절연입니다. `insulated` 종류는
-없습니다. 열 조건은 모든 스터디에서 시간에 대해 상수입니다. 스터디는 필요한 범주만 읽습니다.
+없고, 접지는 따로 종류를 두지 않고 0 V의 `potential`입니다. 한 면에 열 조건과 전기 조건을 함께 둘 수
+있습니다(식히기도 하는 단자). 범주가 다르므로 각 조건은 그것을 읽는 스터디에서 적용됩니다. 열 조건은 모든 스터디에서 시간에 대해 상수입니다. 스터디는 필요한 범주만 읽습니다.
 `transient_heat`는 열 조건, `electric`는 전기 조건, `joule`는 둘 다입니다.
 
 - **겹침.** 한 면은 범주마다 조건 하나에만 들어갑니다. 열 하나, 전기 하나, `mesh_size` 하나입니다. 이를
@@ -211,14 +213,15 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
    스터디에서는 그런 바디가 절연체이고 거부되지 않습니다;
 4. `params` `{"body", "material", "property"}`의 `CAD_MATERIAL_PROPERTY`: `transient_heat`와 과도
    `joule`에서 재료에 `density`, 그다음 `specific_heat`가 없는 바디;
-5. `electric`와 `joule`: 도체 바디가 없으면 `reason` `no_conductor`의 `CAD_STUDY`; 도체가 아닌 바디의
-   면에 있는 전기 조건은 `params.face`의 `CAD_CONDITION_ELECTRIC`; `potential` 조건의 노출된 면이 없는
-   전기 묶음(붙은 접촉 면적으로 이어진 도체 바디)은 `params.bodies`의 `CAD_ELECTRIC_ANCHOR`;
+5. `electric`와 `joule`는 `params.reason`이 있는 `CAD_ELECTRIC`: 도체 바디가 없으면 `no_conductor`;
+   도체가 아닌 바디의 면에 있는 전기 조건은 `params.face`와 함께 `insulator`; `potential` 조건의 노출된
+   면이 없는 전기 묶음(붙은 접촉 면적으로 이어진 도체 바디)은 `params.bodies`와 함께 `anchor`;
 6. `CAD_HEAT_ANCHOR`(버전 6 9절)는 정상 `joule` 스터디에만 적용합니다. 과도 풀이는 열용량이 온도 수준을
    정하므로 고정점이 필요 없습니다;
 7. `CAD_MESH_LIMIT`, 그다음 메시와 `CAD_MESH_QUALITY`, 버전 6과 같음;
 8. 풀기 전에 메시 절점 수로 `CAD_RESULT_LIMIT`(10절);
-9. 풀이와 그 검사: `reason` `balance`의 `CAD_ELECTRIC`나 `CAD_HEAT`.
+9. 풀이와 그 검사: `reason` `balance`의 `CAD_ELECTRIC`나 `CAD_HEAT`. 과도 풀이에서는 `params.interval`이
+   처음 실패한 구간을 가리킵니다.
 
 6단계까지의 검사는 문서와 PLC만 있으면 되므로, 거부될 실행에는 메시를 만들지 않습니다.
 
@@ -237,7 +240,8 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 
 **열 방정식.** 모든 바디에서 `ρc ∂T/∂t − div(k grad T) = q + q_J`(과도) 또는
 `−div(k grad T) = q + q_J`(정상 `joule`)입니다. q는 바디의 `heat_source_density`, q_J는 줄 열(도체
-바디 밖과 `transient_heat`에서는 0)입니다. 열 조건과 경계면은 버전 6 9절의 것입니다. 시간 걸음은 5절의
+바디 밖과 `transient_heat`에서는 0)입니다. 도체 바디는 둘 다 가질 수 있으며, 그 `heat_source_density`는
+줄 열에 더해집니다. 열 조건과 경계면은 버전 6 9절의 것입니다. 시간 걸음은 5절의
 격자 위 후방 오일러이고, 일관된 P1 열용량을 씁니다.
 
 **초기 온도.** 모든 절점은 `initial_kelvin`에서 시작합니다. 단 `fixed_temperature` 조건이 있는 면의
@@ -331,13 +335,27 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 - saved를 저장 시각 수로 하여 `saved × N > 5 × 10⁶`이면 `reason` `record`(기록의 온도장, 약 40 MB).
   Studio는 더 큰 `save_every`를 제안합니다.
 
-**진행, 취소, 시간.** 스터디 실행은 작업입니다. Studio는 작업을 시작하고, 단계(`mesh`, `electric`,
-`heat`)와 과도 열 단계에서는 `steps` 중 마지막으로 끝난 구간을 읽으며, 취소할 수 있습니다. 취소하면 풀이
+**작업으로 도는 실행.** 스터디 실행은 CAD 밖의 3D 실행(`heat3d_runs.py`)처럼 작업입니다.
+
+- `POST /api/model3d/cad/runs`에 `{document, study, h_mm, curve_tolerance_mm}`(`study`는 선택)을 보내면
+  9절의 6단계까지 검사한 뒤 실행을 시작하거나 그 거부로 답하며, `{run}`을 돌려줍니다. `study`가 없으면
+  정상 열 실행이며, 전처럼 `-v3` 기록을 저장합니다;
+- `GET /api/model3d/cad/runs/<run>`은 도는 동안 `{status, phase, interval, intervals, elapsed_s,
+  estimate_s}`를, 끝나면 `{status: "done", record}`나 `{status: "refused", <거부>}`를 돌려줍니다;
+- `POST /api/model3d/cad/runs/<run>/cancel`은 실행을 끝냅니다.
+
+`status`는 `running`, `done`, `refused`, `cancelled`입니다. `phase`는 `mesh`, `electric`, `heat`입니다.
+`interval`은 과도 열 단계에서 `intervals`(= `steps`) 중 마지막으로 끝난 구간이고, 그 밖에는 0입니다.
+`estimate_s`는 남은 시간입니다. `mesh`에서는 버전 9 7절의 메시 추정, 과도 열 단계에서는 구간 하나가 끝난
+뒤 그 단계의 `elapsed_s` × `(intervals − interval) / interval`이며, 모르면 `null`입니다. Studio는 저장된
+장을 기록에서 꺼내 어느 저장 시각에서나 보입니다.
+
+`POST /api/model3d/cad/heat`은 호환을 위해 그대로 둡니다. 버전 6의 동기 정상 열 경로입니다. 취소하면 풀이
 자식 프로세스를 바로 끝내고, 계산 자리를 놓고, 기록을 저장하지 않으며, `CAD_RUN_CANCELLED`로 답합니다.
-Studio는 이를 오류가 아니라 알림으로 보입니다. 서버의 스터디 실행 시간 한도(기본 900 s, 정상 경로는 180 s
+Studio는 이를 오류가 아니라 알림으로 보입니다. 서버의 스터디 실행 시간 한도(기본 900 s, 동기 경로는 180 s
 그대로)를 넘긴 실행은 같은 방식으로 `CAD_RUN_TIMEOUT`으로 끝납니다. 계산 자리 하나를 지금처럼 메시와 정상
-경로가 함께 씁니다(`CAD_HEAT_BUSY`). 경로 이름과 작업 API는 `heat3d_runs.py`의 시작, 상태, 취소를 따르며
-15절에 적습니다.
+경로가 함께 씁니다(`CAD_HEAT_BUSY`). 기록은 `-v3` 기록처럼 모델과 함께 보관하며, 이 버전은 그것을 담는
+파일이나 세션 형식을 바꾸지 않습니다.
 
 **읽기**는 이 종류의 기록에 이 절이 나열하지 않은 필드가 최상위, `settings`, `values`와 그 부분, 각 항목에
 있으면 거부합니다. `versions`는 메시 키의 버전, `galerkin`, `analysis_adapter`만 정확히 담습니다.
@@ -356,11 +374,8 @@ Studio는 이를 오류가 아니라 알림으로 보입니다. 서버의 스터
 | 코드 | 뜻 |
 |---|---|
 | `CAD_MATERIAL_PROPERTY` | 풀이에 필요한 속성이 바디의 재료에 없음. `params` `{body, material, property}` |
-| `CAD_STUDY` | 적힌 대로 돌 수 없는 스터디. `params.reason` `no_conductor`(도체 바디 없음) |
-| `CAD_CONDITION_ELECTRIC` | 도체가 아닌 바디의 면에 있는 전기 조건. `params.face` |
-| `CAD_ELECTRIC_ANCHOR` | `potential` 전극이 없는 전기 묶음. `params.bodies` |
-| `CAD_ELECTRIC` | 전기 풀이 실패. `params.reason` `balance`이면 `params.error_rel`이 실패한 잔차나 전력 비율(10⁻¹⁰ 초과 시 거부) |
-| `CAD_HEAT` | 과도 풀이에도 씀. `reason` `balance`의 `error_rel`은 가장 큰 구간 수준 오차를 가장 큰 절대 온도로 나눈 값(10⁻⁶ 초과 시 거부) |
+| `CAD_ELECTRIC` | 돌 수 없거나 전기 풀이가 실패한 전기·줄 스터디. `params.reason`: `no_conductor`(도체 바디 없음), `face`와 함께 `insulator`(도체가 아닌 바디의 전기 조건), `bodies`와 함께 `anchor`(`potential` 전극이 없는 전기 묶음), `error_rel`과 함께 `balance`(실패한 잔차나 전력 비율, 10⁻¹⁰ 초과 시 거부) |
+| `CAD_HEAT` | 과도 풀이에도 씀. `reason` `balance`의 `error_rel`은 가장 큰 구간 수준 오차를 가장 큰 절대 온도로 나눈 값(10⁻⁶ 초과 시 거부)이고, `interval`은 처음 실패한 구간 |
 | `CAD_RESULT_LIMIT` | 이력이나 기록이 너무 커질 과도 실행. `params` `{reason, values, limit}` |
 | `CAD_RUN_CANCELLED` | 사용자가 실행을 취소함. 기록 없음 |
 | `CAD_RUN_TIMEOUT` | 실행이 서버의 스터디 실행 시간 한도를 넘김. 기록 없음 |
@@ -418,6 +433,10 @@ C의 풀이가 착지하기 전에 사례를 등록합니다.
   밀도가 필요할 수 있습니다. 형식 0.3 문서는 `volumetric_heat_capacity`를 씁니다.
 - **Q8 기록 종류.** 스터디 종류마다 기록 종류 하나를 두면 각 읽기가 엄격하게 남습니다. 선택 부분이 있는
   한 종류가 대안이었습니다.
+- **Q9 바디별 초기 온도.** 스터디당 `initial_kelvin` 하나로 등록된 사례를 다룹니다. 바디별 값(과도
+  스터디가 쓰는 `bodies` 항목)은 버전 10 파일을 바꾸지 않고 나중에 올 수 있습니다.
+- **Q10 작업으로 도는 정상 열.** 작업 경로는 정상 열도 돌리고, 동기 경로는 호환을 위해 남습니다. Studio는
+  정상 실행을 작업 경로로 옮겨도 됩니다. 동기 경로를 없애는 것은 나중 변경에 맡깁니다.
 
 ## 15. 구현 노트
 
