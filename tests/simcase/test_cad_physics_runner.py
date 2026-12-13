@@ -79,7 +79,8 @@ class Model:
     def set_condition(self, step):
         cid = f"bc9{len(self.doc['conditions']) + 1}"
         values = {k: v for k, v in step.items() if k not in ("op", "kind", "faces")}
-        self.doc["conditions"].append(dict(id=cid, kind=step["kind"], **values, faces=list(step["faces"]), unresolved=[]))
+        entry = dict(id=cid, kind=step["kind"], **values, faces=list(step["faces"]), unresolved=[])
+        self.doc["conditions"].append(entry)
 
     def set_interface(self, step):
         """Touching bodies are bonded unless an interface entry records them separated (version 6 section 7)."""
@@ -207,13 +208,16 @@ def check_item(model, rec, it, study, results):
     if q == "relative_to":
         want = results[it["label"]][it["of"]] * it["factor"]
         got = results["_last"][it["of"]]
+        print(f"{q} {it['of']}: {got:.6g} against {want:.6g}, relative {abs(got - want) / abs(want):.3e}")
         assert abs(got - want) <= it["tol"]["rel"] * abs(want), (q, got, want)
         return
     if q == "record_history":
         before = results[it["label"]]["_record"]
+        print(f"{q}: {history(before.record['document'], rec.doc)}")
         assert history(before.record["document"], rec.doc) == it["value"], q
         return
     if q == "mesh_key_differs_from":
+        print(f"{q}: {rec.record['mesh_key'] != results[it['label']]['_record'].record['mesh_key']}")
         assert rec.record["mesh_key"] != results[it["label"]]["_record"].record["mesh_key"], q
         return
     if q == "potential_nodal_max_error_v":
@@ -221,6 +225,7 @@ def check_item(model, rec, it, study, results):
         want = np.array([evaluate(it["profile"], {**it["params"], "x": xi}) for xi in x])
         on = np.isfinite(rec.potential)
         err = float(np.max(np.abs(rec.potential[on] - want[on])))
+        print(f"{q}: error {err:.4e} bound {it['tol']['abs']:.4e}")
         assert err <= it["tol"]["abs"], (q, err)
         return
     got = measure(model, rec, it, study)
@@ -252,10 +257,13 @@ def check_chord(model, rec, faces):
     s = deviation(rec)
     v_cad = ev(m["volume_mm3"])
     v_h = rec.volume_m3(body_of(model)) * 1e9
+    v_bound = 1e-6 * v_cad + s * ev(m["chord_volume_per_sag_mm2"])
+    print(f"mesh volume: error {abs(v_h - v_cad):.4e} bound {v_bound:.4e} mm3")
     assert abs(v_h - v_cad) <= 1e-6 * v_cad + s * ev(m["chord_volume_per_sag_mm2"]), (v_h, v_cad, s)
     a_cad = sum(ev(m["faces"][f]["area_mm2"]) for f in faces)
     factor = sum(ev(m["faces"][f]["chord_area_per_sag_mm"]) for f in faces)
     a_h = rec.face_area_m2(faces) * 1e6
+    print(f"mesh area: error {abs(a_h - a_cad):.4e} bound {1e-6 * a_cad + s * factor:.4e} mm2")
     assert abs(a_h - a_cad) <= 1e-6 * a_cad + s * factor, (a_h, a_cad, s)
 
 
@@ -297,6 +305,7 @@ def balance(rec, rel):
     let_in = np.concatenate([[0.0], np.cumsum(np.diff(times) * np.array(inflow))])
     change = stored - stored[0]
     scale = max(np.max(np.abs(change)), 1e-30)
+    print(f"balance: {np.max(np.abs(change - let_in)) / scale:.3e} of the stored change (bound {rel:.0e})")
     assert np.max(np.abs(change - let_in)) <= rel * scale, (np.max(np.abs(change - let_in)), scale)
 
 
@@ -416,11 +425,13 @@ def same_mesh_reference(model, step, results):
         source = None
         if potentials:
             phi, reaction, density, power = R.electric(nodes, tets, np.full(len(tets), sigma), potentials)
+            print(f"IV1 {r['as']}: potential {np.max(np.abs(rec.potential - phi)):.3e} V")
             assert np.max(np.abs(rec.potential - phi)) <= tol["potential_abs_v"], "potential"
             for c in model.doc["conditions"]:
                 if c["kind"] == "potential":
                     want = reaction[rec.face_nodes(c["faces"])].sum()
                     got = rec.electric["conditions"][c["id"]]["a"]
+                    print(f"IV1 {r['as']}: current {abs(got - want) / max(abs(want), 1e-30):.3e} relative")
                     assert abs(got - want) <= tol["current_rel"] * max(abs(want), 1e-30), (c["id"], got, want)
             source = density
         if "time" in study:
