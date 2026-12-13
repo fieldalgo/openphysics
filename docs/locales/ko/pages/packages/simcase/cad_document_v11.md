@@ -394,7 +394,7 @@ E의 사례 EL3, EL7, TE4의 등록된 모든 메시에서 갈래 C가 잰 값�
   (`tests/simcase/cad_structure_records.json`), 이를 닫힌 식과 비교합니다. 인장 막대의 일, 자유롭게 가열한
   판(응력 없음, 모서리 변위는 `α ΔT` 곱하기 그 거리, 열 일 척도), 두 고정 사이에서 가열한 판(`σ = −E α ΔT`),
   서로를 향해 팽창하는 떨어진 두 판(`2 α ΔT` 곱하기 폭).
-- **C 갈래(풀이, `claude/cad6b-solve`).**
+- **C 갈래(풀이, `claude/cad6b-solve`: 감싸기 889e808b, 구조 실행 41b10590, 끝 343f86d9).**
   `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None, temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`는 9절대로 `(solution, solver_version)`을 돌려주며
   `simcase.__all__`에 있습니다. 지지 검사는 메시의 연결 부분(공유 절점으로 이어진 사면체)마다 지정 성분의 행
   `[e_j, r × e_j]`를 만듭니다. r은 부분 중심에서 잰 위치를 가장 큰 크기로 나눈 값입니다. 이 행들의 영공간을
