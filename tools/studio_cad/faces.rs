@@ -400,7 +400,11 @@ pub fn freeform(body: &Body, face: usize) -> bool {
 /// The area and centroid of a face from its exact surface and trim, never from a tessellation
 /// (a display tessellation is off by 1e-5 relative on curved faces).
 pub fn exact_measure(body: &Body, face: usize) -> Result<(f64, [f64; 3]), Error> {
-    if let Some(closed) = full_cylinder(body, face).or_else(|| flat_face(body, face)).or_else(|| torus_band(body, face)) {
+    if let Some(closed) = full_cylinder(body, face)
+        .or_else(|| flat_face(body, face))
+        .or_else(|| torus_band(body, face))
+        .or_else(|| screw_wall(body, face))
+    {
         return Ok(closed);
     }
     let form = body
@@ -411,6 +415,334 @@ pub fn exact_measure(body: &Body, face: usize) -> Result<(f64, [f64; 3]), Error>
         .face_centroid(order, face, 1e-12)
         .map_err(|e| Error::coded("CAD_WORKER", format!("The CAD kernel cannot measure a face: {e}")))?;
     Ok((c.area, c.centroid))
+}
+
+/// A clamped B-spline curve in homogeneous coordinates (`[x w, y w, z w, w]`; w = 1 for a
+/// polynomial one) at `t`: its point and first derivative.
+fn nurbs_point(knots: &[f64], ctrl: &[[f64; 4]], t: f64) -> Option<([f64; 3], [f64; 3])> {
+    let n = ctrl.len();
+    let p = knots.len().checked_sub(n + 1)?;
+    if p == 0 || n <= p {
+        return None;
+    }
+    let k = (p..n).rev().find(|&i| knots[i] <= t).unwrap_or(p).min(n - 1);
+    // de Boor for the value, and on the derivative's control points for the slope
+    let boor = |deg: usize, pts: &[[f64; 4]], kn: &[f64], span: usize| -> [f64; 4] {
+        let mut d: Vec<[f64; 4]> = (0..=deg).map(|j| pts[j + span - deg]).collect();
+        for r in 1..=deg {
+            for j in (r..=deg).rev() {
+                let i = j + span - deg;
+                let den = kn[i + deg + 1 - r] - kn[i];
+                let a = if den > 0. { (t - kn[i]) / den } else { 0. };
+                for c in 0..4 {
+                    d[j][c] = (1. - a) * d[j - 1][c] + a * d[j][c];
+                }
+            }
+        }
+        d[deg]
+    };
+    let value = boor(p, ctrl, knots, k);
+    let dpts: Vec<[f64; 4]> = (0..n - 1)
+        .map(|i| {
+            let den = knots[i + p + 1] - knots[i + 1];
+            let f = if den > 0. { p as f64 / den } else { 0. };
+            std::array::from_fn(|c| f * (ctrl[i + 1][c] - ctrl[i][c]))
+        })
+        .collect();
+    let slope = if p == 1 { dpts[k - 1] } else { boor(p - 1, &dpts, &knots[1..knots.len() - 1], k - 1) };
+    let w = value[3];
+    if !(w.abs() > 0.) {
+        return None;
+    }
+    let point = [value[0] / w, value[1] / w, value[2] / w];
+    let deriv = std::array::from_fn(|c| (slope[c] - point[c] * slope[3]) / w);
+    Some((point, deriv))
+}
+
+/// A wall swept by a screw motion (a sweep along a helix, version 9 section 3) whose trim is its
+/// whole parameter rectangle: profile P(w) (homogeneous B-spline) for w in `w`, turned about the
+/// unit axis `k` through `o` by θ in `th` and risen `rise` θ along it.
+struct Screw {
+    knots: Vec<f64>,
+    ctrl: Vec<[f64; 4]>,
+    o: [f64; 3],
+    k: [f64; 3],
+    rise: f64,
+    w: [f64; 2],
+    th: [f64; 2],
+}
+
+fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+impl Screw {
+    /// The wall of face `face` of `record`, when it is one: its definition read, its trim the
+    /// rectangle of straight pcurves along the domain's sides, and the face's vertices on the
+    /// rectangle's corners as this reads the wall (else `None`, and the kernel measures it).
+    fn of(record: &kernel::api::record::brep::Brep, face: usize) -> Option<Screw> {
+        use kernel::api::record::brep::sweep::SweepMotion;
+        use kernel::api::record::brep::{Curve, Curve2, Loop, Surface};
+        let f = record.faces.get(face)?;
+        let Surface::Sweep { definition: d } = &f.surface else { return None };
+        let SweepMotion::Screw { origin: o, axis: k, pitch, law: None } = &d.motion else { return None };
+        let (knots, ctrl): (Vec<f64>, Vec<[f64; 4]>) = match &d.profile {
+            Curve::Spline { knots, points } => (knots.clone(), points.iter().map(|p| [p[0], p[1], p[2], 1.]).collect()),
+            Curve::RationalSpline { knots, homogeneous } => (knots.clone(), homogeneous.clone()),
+            _ => return None,
+        };
+        let [[u0, u1], [v0, v1]] = f.domain;
+        let [Loop::Edges { edges }] = f.loops.as_slice() else { return None };
+        let tol = 1e-12 * (1. + u1.abs().max(v1.abs()));
+        let side = |q: [f64; 2]| (q[0] - u0).abs() <= tol || (q[0] - u1).abs() <= tol || (q[1] - v0).abs() <= tol || (q[1] - v1).abs() <= tol;
+        for e in edges {
+            let Curve2::Spline { knots: pk, points } = &e.pcurve else { return None };
+            let [a, b] = points.as_slice() else { return None };
+            if pk.len() != 4 || !side(*a) || !side(*b) || !((a[0] - b[0]).abs() <= tol || (a[1] - b[1]).abs() <= tol) {
+                return None;
+            }
+        }
+        // the face's (u, v) to the definition's (w, t), and t to the turn angle θ
+        let (p, q) = if d.map.swapped { ([v0, v1], [u0, u1]) } else { ([u0, u1], [v0, v1]) };
+        let ws = p.map(|x| d.map.a[0] + d.map.b[0] * x);
+        let ts = q.map(|x| d.map.a[1] + d.map.b[1] * x);
+        let st = &d.stations;
+        let theta = |t: f64| -> Option<f64> {
+            let i = (0..st.len().checked_sub(1)?).find(|&i| t <= st[i + 1] + 1e-12 * (1. + t.abs())).unwrap_or(st.len() - 2);
+            let s = 2. * (t - st[i]) / (st[i + 1] - st[i]) - 1.;
+            let tau = (d.half_angles.get(i)? / 2.).tan();
+            Some((st[i] + st[i + 1]) / 2. + 2. * (tau * s).atan())
+        };
+        let wall = Screw {
+            knots,
+            ctrl,
+            o: *o,
+            k: *k,
+            rise: pitch / std::f64::consts::TAU,
+            w: [ws[0].min(ws[1]), ws[0].max(ws[1])],
+            th: [theta(ts[0].min(ts[1]))?, theta(ts[0].max(ts[1]))?],
+        };
+        let corners = [wall.at(wall.w[0], wall.th[0])?, wall.at(wall.w[0], wall.th[1])?, wall.at(wall.w[1], wall.th[0])?, wall.at(wall.w[1], wall.th[1])?];
+        let size = corners.iter().flat_map(|c| c.iter()).fold(1f64, |m, x| m.max(x.abs()));
+        for e in edges {
+            let edge = record.edges.get(e.edge as usize)?;
+            for &v in &edge.vertices {
+                let p = record.vertices.get(v as usize)?.point;
+                let near = corners.iter().map(|c| ((c[0] - p[0]).powi(2) + (c[1] - p[1]).powi(2) + (c[2] - p[2]).powi(2)).sqrt()).fold(f64::INFINITY, f64::min);
+                if near > 1e-9 * size {
+                    return None;
+                }
+            }
+        }
+        Some(wall)
+    }
+
+    /// The profile's point at w, as its offset r from `o`, split along `k` and square to it.
+    fn arm(&self, w: f64) -> Option<(f64, [f64; 3], [f64; 3], [f64; 3])> {
+        let (pt, dp) = nurbs_point(&self.knots, &self.ctrl, w)?;
+        let r = [pt[0] - self.o[0], pt[1] - self.o[1], pt[2] - self.o[2]];
+        let along = dot3(r, self.k);
+        let perp = [r[0] - along * self.k[0], r[1] - along * self.k[1], r[2] - along * self.k[2]];
+        Some((along, perp, cross3(self.k, perp), dp))
+    }
+
+    fn at(&self, w: f64, th: f64) -> Option<[f64; 3]> {
+        let (along, perp, turned, _) = self.arm(w)?;
+        Some(std::array::from_fn(|c| self.o[c] + th.cos() * perp[c] + th.sin() * turned[c] + (along + self.rise * th) * self.k[c]))
+    }
+
+    /// The knot spans of the profile within `w`, as break points.
+    fn breaks(&self) -> Vec<f64> {
+        let mut b: Vec<f64> = self.knots.iter().copied().filter(|&x| x > self.w[0] && x < self.w[1]).collect();
+        b.insert(0, self.w[0]);
+        b.push(self.w[1]);
+        b.dedup();
+        b
+    }
+
+    /// Area and centroid. At profile point P(w) the element is |P'(w) × (k × (P(w) − o) + k rise)|
+    /// dw dθ, the same at every angle θ, so A = Δθ ∫ e(w) dw, and the first moment is
+    /// ∫ e(w) [∫ R(θ) dθ (P(w) − o) + k rise ∫ θ dθ] dw with ∫ R(θ) dθ in closed form: one integral
+    /// along the profile, 24-point Gauss–Legendre on each knot span (to rounding on these smooth
+    /// spans).
+    fn measure(&self) -> Option<(f64, [f64; 3])> {
+        let n = 24;
+        let gl: Vec<(f64, f64)> = (1..=n)
+            .map(|i| {
+                let mut x = (std::f64::consts::PI * (i as f64 - 0.25) / (n as f64 + 0.5)).cos();
+                let mut dp = 0.;
+                for _ in 0..100 {
+                    let (mut p0, mut p1) = (1., x);
+                    for m in 2..=n {
+                        let p2 = ((2 * m - 1) as f64 * x * p1 - (m - 1) as f64 * p0) / m as f64;
+                        p0 = p1;
+                        p1 = p2;
+                    }
+                    dp = n as f64 * (x * p1 - p0) / (x * x - 1.);
+                    let dx = p1 / dp;
+                    x -= dx;
+                    if dx.abs() < 1e-16 {
+                        break;
+                    }
+                }
+                (x, 2. / ((1. - x * x) * dp * dp))
+            })
+            .collect();
+        let [th0, th1] = self.th;
+        let dth = th1 - th0;
+        // ∫ R(θ) dθ applied to r: (sin θ1 − sin θ0) r⊥ + (cos θ0 − cos θ1) k × r⊥ + Δθ (r·k) k
+        let (ds, dc) = (th1.sin() - th0.sin(), th0.cos() - th1.cos());
+        let (mut a, mut m) = (0., [0.; 3]);
+        for span in self.breaks().windows(2) {
+            let (lo, hi) = (span[0], span[1]);
+            for &(x, wt) in &gl {
+                let (along, perp, turned, dp) = self.arm(lo + (hi - lo) * (x + 1.) / 2.)?;
+                let vel = std::array::from_fn(|c| turned[c] + self.k[c] * self.rise);
+                let c = cross3(dp, vel);
+                let e = dot3(c, c).sqrt() * wt * (hi - lo) / 2.;
+                a += e * dth;
+                let height = along * dth + self.rise * (th1 * th1 - th0 * th0) / 2.;
+                for c in 0..3 {
+                    m[c] += e * (ds * perp[c] + dc * turned[c] + height * self.k[c]);
+                }
+            }
+        }
+        (a > 0.).then(|| (a, std::array::from_fn(|c| self.o[c] + m[c] / a)))
+    }
+
+    /// The least and greatest of world coordinate `j` on the wall. At a profile point the
+    /// coordinate is A cos θ + B sin θ + C θ + D, whose turning points in θ are in closed form; over
+    /// the profile, the best of 64 points per knot span, refined by golden sections.
+    fn extent(&self, j: usize) -> Option<[f64; 2]> {
+        let [th0, th1] = self.th;
+        let along_axis = |w: f64| -> Option<[f64; 2]> {
+            let (along, perp, turned, _) = self.arm(w)?;
+            let (a, b, c, d) = (perp[j], turned[j], self.rise * self.k[j], self.o[j] + along * self.k[j]);
+            let f = |t: f64| a * t.cos() + b * t.sin() + c * t + d;
+            let mut lo = f(th0).min(f(th1));
+            let mut hi = f(th0).max(f(th1));
+            // f'(θ) = −a sin θ + b cos θ + c = M sin(φ − θ) + c, M = |(a, b)|, φ = atan2(b, a)
+            let big = (a * a + b * b).sqrt();
+            if big > 0. && c.abs() <= big {
+                let phi = b.atan2(a);
+                let alpha = (-c / big).asin();
+                for base in [phi - alpha, phi - (std::f64::consts::PI - alpha)] {
+                    let tau = std::f64::consts::TAU;
+                    let mut t = base + ((th0 - base) / tau).ceil() * tau;
+                    while t <= th1 {
+                        let v = f(t);
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                        t += tau;
+                    }
+                }
+            }
+            Some([lo, hi])
+        };
+        let mut out = [f64::INFINITY, f64::NEG_INFINITY];
+        for side in 0..2 {
+            let value = |w: f64| along_axis(w).map(|r| if side == 0 { -r[0] } else { r[1] });
+            let mut best = (f64::NEG_INFINITY, self.w[0]);
+            let mut ws = Vec::new();
+            for span in self.breaks().windows(2) {
+                for i in 0..64 {
+                    ws.push(span[0] + (span[1] - span[0]) * i as f64 / 64.);
+                }
+            }
+            ws.push(self.w[1]);
+            let values: Vec<f64> = ws.iter().map(|&w| value(w)).collect::<Option<_>>()?;
+            for (i, &v) in values.iter().enumerate() {
+                if v > best.0 {
+                    best = (v, i as f64);
+                }
+            }
+            let i = best.1 as usize;
+            let (mut a, mut b) = (ws[i.saturating_sub(1)], ws[(i + 1).min(ws.len() - 1)]);
+            let g = (5f64.sqrt() - 1.) / 2.;
+            let (mut x1, mut x2) = (b - g * (b - a), a + g * (b - a));
+            let (mut f1, mut f2) = (value(x1)?, value(x2)?);
+            for _ in 0..200 {
+                if f1 > f2 {
+                    b = x2;
+                    x2 = x1;
+                    f2 = f1;
+                    x1 = b - g * (b - a);
+                    f1 = value(x1)?;
+                } else {
+                    a = x1;
+                    x1 = x2;
+                    f1 = f2;
+                    x2 = a + g * (b - a);
+                    f2 = value(x2)?;
+                }
+                if (b - a).abs() <= 1e-15 * (1. + a.abs()) {
+                    break;
+                }
+            }
+            let v = best.0.max(f1).max(f2);
+            if side == 0 {
+                out[0] = -v;
+            } else {
+                out[1] = v;
+            }
+        }
+        Some(out)
+    }
+}
+
+/// The area and centroid of a screw wall ([`Screw::measure`]). The kernel's own integral of a
+/// 20-turn wall takes 7.5 s and is off by 1.2e-7 relative.
+fn screw_wall(body: &Body, face: usize) -> Option<(f64, [f64; 3])> {
+    Screw::of(&*kernel::shared_brep_record(body).ok()?, face)?.measure()
+}
+
+/// The bounding box of a body whose faces are screw walls and planes, every plane's edges on a
+/// wall: the walls' extents, in closed form along the turns ([`Screw::extent`]). The kernel's box
+/// of such a body bounds the walls' nets (8.2e-6 mm wide of a 20-turn helix's).
+pub fn screw_box(body: &Body) -> Option<[[f64; 3]; 2]> {
+    use kernel::api::record::brep::{Loop, Surface};
+    let record = kernel::shared_brep_record(body).ok()?;
+    let mut walls = Vec::new();
+    let mut on_walls = HashSet::new();
+    for (i, f) in record.faces.iter().enumerate() {
+        if matches!(f.surface, Surface::Sweep { .. }) {
+            walls.push(Screw::of(&record, i)?);
+            for l in &f.loops {
+                if let Loop::Edges { edges } = l {
+                    on_walls.extend(edges.iter().map(|e| e.edge));
+                }
+            }
+        }
+    }
+    if walls.is_empty() {
+        return None;
+    }
+    for f in &record.faces {
+        match f.surface {
+            Surface::Sweep { .. } => {}
+            Surface::Plane { .. } | Surface::PlaneThrough { .. } => {
+                for l in &f.loops {
+                    let Loop::Edges { edges } = l else { return None };
+                    if !edges.iter().all(|e| on_walls.contains(&e.edge)) {
+                        return None;
+                    }
+                }
+            }
+            _ => return None,
+        }
+    }
+    let mut out = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+    for wall in &walls {
+        for j in 0..3 {
+            let [lo, hi] = wall.extent(j)?;
+            out[0][j] = out[0][j].min(lo);
+            out[1][j] = out[1][j].max(hi);
+        }
+    }
+    Some(out)
 }
 
 /// The area and centroid of a torus band in closed form (version 9 section 12): a face on a torus
