@@ -491,18 +491,21 @@ class TooLarge(ValueError):
 
 
 def _exact_area(solid, tag):
-    """The exact area in mm² of the part a PLC tag covers: a contact's area, else its face's exposed
-    part (cad_document_v6.md section 5; the whole face when nothing covers it)."""
+    """The exact area in mm² of the part a PLC tag covers: a contact's area, else its faces' exposed
+    parts (cad_document_v6.md section 5; the whole face when nothing covers it). Several faces can
+    share one reference (a sweep's side along a path of lines and arcs: one face per segment), and
+    the tag covers them all."""
     for c in solid.get("contacts", []):
         if c["tag"] == tag:
             return float(c["area_mm2"])
     body = tag_bodies(tag)[0]
     entry = next(b for b in solid["bodies"] if b["id"] == body)
-    for n, f in enumerate(entry["face_table"]):
-        # a face without a reference is ?<body>/<n>, n its position in the body's face_table
-        if f.get("reference") == tag or (tag.startswith("?") and tag == f"?{body}/{n}"):
-            return float(f.get("exposed_area_mm2", f["area_mm2"]))
-    raise ValueError(f"The PLC tag {tag} names no face of the reply.")
+    # a face without a reference is ?<body>/<n>, n its position in the body's face_table
+    areas = [float(f.get("exposed_area_mm2", f["area_mm2"])) for n, f in enumerate(entry["face_table"])
+             if f.get("reference") == tag or (tag.startswith("?") and tag == f"?{body}/{n}")]
+    if not areas:
+        raise ValueError(f"The PLC tag {tag} names no face of the reply.")
+    return sum(areas)
 
 
 def build(solid, doc, settings):
