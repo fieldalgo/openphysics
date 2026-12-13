@@ -2799,7 +2799,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[TH3d]",
    "title": "The semi-infinite solid's heat under version 10's start converges within the reference's bound",
    "start": "plate",
    "steps": [
@@ -2867,7 +2868,7 @@
      }
     }
    ],
-   "expect_text": "TH3c with the reference's inputs computed for contract version 10's start (the held face's nodes at 400 K from t_0): at h = 0.25 mm, 100 steps to 0.5 s, time part -0.0141 J and space part +0.0147 J, so the bound 2 |time part| + 4 |space part| is 0.087 J of 12.616 J; the order from successive differences over h at least 1.5 (the reference gives 1.98). Registered before any route run; whether it replaces TH3c is the user's decision.",
+   "expect_text": "TH3c with the reference's inputs computed for contract version 10's start (the held face's nodes at 400 K from t_0): at h = 0.25 mm, 100 steps to 0.5 s, time part -0.0141 J and space part +0.0147 J, so the bound 2 |time part| + 4 |space part| is 0.087 J of 12.616 J; the order from successive differences over h at least 1.5 (the reference gives 1.98). Registered before any route run; whether it replaces TH3c is the user's decision. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the stored heat's error at the finest mesh 0.00161 J against 0.0870 J (h order 2.088, at least 1.5); the balance within 9.3e-15 of the stored change (bound 1e-9).",
    "needs": [
     "transient",
     "heat"
