@@ -548,7 +548,12 @@ export const CONDITION_KINDS = Object.freeze({
 // version 10 (cad_document_v10.md section 6): the kinds of the electric category, apart from the
 // version 6 kinds so that a version 6 model offers none of them
 export const ELECTRIC_KINDS = Object.freeze({potential: ['potential', '전위']});
-const kindWords = kind => CONDITION_KINDS[kind] ?? ELECTRIC_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
+// version 11 (cad_document_v11.md section 6): the structural kinds, supports then loads
+export const STRUCTURAL_KINDS = Object.freeze({
+  fixed: ['fixed support', '고정 지지'], displacement: ['prescribed displacement', '변위 지정'], symmetry: ['symmetry', '대칭'],
+  pressure: ['pressure', '압력'], force: ['force', '힘'],
+});
+const kindWords = kind => CONDITION_KINDS[kind] ?? ELECTRIC_KINDS[kind] ?? STRUCTURAL_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
 // The physical fields of version 6 section 3, by the last key of a path: words and range.
 const FIELDS = {
   thermal_conductivity: ['thermal conductivity', '열전도율', '(0, 100,000] W/(m·K)', '0 초과 100,000 이하 W/(m·K)'],
@@ -568,9 +573,45 @@ const FIELDS = {
   end_s: ['end time', '끝 시각', '10⁻⁶ to 10⁹ s', '10⁻⁶~10⁹ s'],
   steps: ['number of time steps', '시간 단계 수', 'a whole number from 1 to 10,000', '1~10,000의 정수'],
   save_every: ['saving interval', '저장 간격', 'a whole number from 1 to the number of steps, saving at most 201 times', '1부터 시간 단계 수까지의 정수이며 저장 시각은 201개까지'],
+  // version 11 (cad_document_v11.md section 3)
+  young_modulus: ["Young's modulus", '영률', '(0, 10¹³] Pa', '0 초과 10¹³ 이하 Pa'],
+  poisson_ratio: ["Poisson's ratio", '푸아송 비', '[0, 0.5)', '0 이상 0.5 미만'],
+  thermal_expansion: ['thermal expansion coefficient', '열팽창 계수', '−10⁻⁴ to 10⁻³ 1/K', '−10⁻⁴~10⁻³ 1/K'],
+  reference_kelvin: ['stress-free temperature', '무응력 온도', '1–2,000 K', '1~2,000 K'],
+  dx: ['x displacement', 'x 변위', 'at most 1,000,000 mm in size', '크기 1,000,000 mm 이하'],
+  dy: ['y displacement', 'y 변위', 'at most 1,000,000 mm in size', '크기 1,000,000 mm 이하'],
+  dz: ['z displacement', 'z 변위', 'at most 1,000,000 mm in size', '크기 1,000,000 mm 이하'],
+  pa: ['pressure', '압력', '−10¹⁰ to 10¹⁰ Pa', '−10¹⁰~10¹⁰ Pa'],
+  fx: ['x force', 'x 방향 힘', '−10⁹ to 10⁹ N', '−10⁹~10⁹ N'],
+  fy: ['y force', 'y 방향 힘', '−10⁹ to 10⁹ N', '−10⁹~10⁹ N'],
+  fz: ['z force', 'z 방향 힘', '−10⁹ to 10⁹ N', '−10⁹~10⁹ N'],
 };
 // version 10 (cad_document_v10.md section 4): the words of a material property
-const PROPERTIES = {density: ['density', '밀도'], specific_heat: ['specific heat', '비열'], electrical_conductivity: ['electrical conductivity', '전기 전도율']};
+const PROPERTIES = {density: ['density', '밀도'], specific_heat: ['specific heat', '비열'], electrical_conductivity: ['electrical conductivity', '전기 전도율'],
+  // version 11 (cad_document_v11.md section 4)
+  young_modulus: ["Young's modulus", '영률'], poisson_ratio: ["Poisson's ratio", '푸아송 비'], thermal_expansion: ['thermal expansion coefficient', '열팽창 계수']};
+// version 11 (cad_document_v11.md section 9): a rigid motion that supports leave free, as params.free
+// gives it: a translation along an axis, a rotation about a line parallel to an axis, or another
+// combination. The rotation's point is shown in mm, to three significant digits.
+const mm = x => Number(Number(x).toPrecision(3)).toString();
+function freeMotion(m = {}) {
+  const axis = ['x', 'y', 'z'].includes(m.axis) ? m.axis : null;
+  if (m.kind === 'translation' && axis) return [`moving along ${axis}`, `${axis} 방향 이동`];
+  if (m.kind === 'rotation' && axis) {
+    const at = Array.isArray(m.point_mm) && m.point_mm.length === 3 && m.point_mm.every(Number.isFinite) ? `(${m.point_mm.map(mm).join(', ')}) mm` : null;
+    return [`turning about the ${axis} axis${at ? ` through ${at}` : ''}`, `${at ? `${at}를 지나는 ` : ''}${axis}축 둘레 회전`];
+  }
+  return ['a combined turning and moving', '회전과 이동이 섞인 움직임'];
+}
+const freeWords = free => {
+  const words = (free ?? []).map(freeMotion);
+  return [words.map(w => w[0]).join('; '), words.map(w => w[1]).join(', ')];
+};
+const SYMMETRY_REASONS = {
+  not_planar: ['it is not flat; a symmetry plane must be a planar face', '평면이 아닙니다. 대칭면은 평평한 면이어야 합니다'],
+  not_axis_aligned: ['it is not normal to the x, y or z axis; this version holds a symmetry face only on a plane normal to an axis. Use a fixed support or a prescribed displacement there, or turn the model so that the face is normal to an axis',
+    'x, y, z축 중 하나에 수직이 아닙니다. 이 버전은 축에 수직인 평면의 대칭면만 지지합니다. 그 면에는 고정 지지나 변위 지정을 쓰거나 면이 축에 수직이 되도록 모델을 돌리세요'],
+};
 const ELECTRIC_REASONS = {
   no_conductor: () => ['no body conducts: give a material an electrical conductivity', '전기가 통하는 바디가 없습니다. 재료에 전기 전도율을 주세요'],
   insulator: p => [`face ${p.face ?? ''} has an electric condition but its body does not conduct; give its material an electrical conductivity, or remove the condition`.replace(/ {2,}/g, ' '),
@@ -781,6 +822,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `${at ? at.ko : '명령'}이(가) 참조하는 항목${p.refers_to ? '(' + p.refers_to + ')' : ''}보다 앞에 오게 됩니다. 형상은 앞선 명령이 만든 것만 쓸 수 있습니다.`);
     case 'CAD_FEATURE_IN_USE': {
       const deps = p.dependents ?? [];
+      // version 11: a study that a thermo-structural study's heat names
+      if (p.study) {
+        const st = (doc?.studies ?? []).find(x => x.id === p.study), name = st?.name ? ` (${st.name})` : '', kname = st?.name ? `(${st.name})` : '';
+        return pair(`Study ${p.study}${name} is the heat solve of ${deps.length ? list(deps) : 'a thermo-structural study'}. Choose another heat study for ${deps.length === 1 ? 'it' : 'them'} first.`,
+          `스터디 ${p.study}${kname}은(는) ${deps.length ? list(deps) : '열-구조 스터디'}의 열해석입니다. 먼저 ${deps.length === 1 ? '그 스터디' : '그 스터디들'}의 열 스터디를 바꾸세요.`);
+      }
       if (p.material) {
         const m = (doc?.materials ?? []).find(x => x.id === p.material), name = m?.name ? ` (${m.name})` : '', kname = m?.name ? `(${m.name})` : '';
         return pair(`Material ${p.material}${name} is assigned to ${deps.length ? list(deps) : 'a body'}. Give ${deps.length === 1 ? 'it' : 'them'} another material first.`,
@@ -1031,6 +1078,32 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         '실행이 서버가 스터디에 허용하는 시간보다 오래 걸려 멈췄습니다. 아무것도 저장하지 않았습니다. 시간 단계를 줄이거나 메시 크기를 키우세요.', false);
     case 'CAD_HEAT_BUSY':
       return pair('Another 3D computation is running. Try again when it finishes.', '다른 3D 계산이 실행 중입니다. 끝난 뒤에 다시 시도하세요.', false);
+    // version 11 (cad_document_v11.md section 11)
+    case 'CAD_STRUCTURE_ANCHOR': {
+      const bodies = p.bodies ?? [], one = bodies.length === 1;
+      const who = bodies.length ? list(bodies) : 'A group of bodies', kwho = bodies.length ? list(bodies) : '바디 묶음';
+      if (p.reason === 'rigid') {
+        const [fe, fk] = freeWords(p.free);
+        return pair(`The supports of ${who} still leave ${one ? 'it' : 'them'} free to move${fe ? `: ${fe}` : ''}. Add a support that holds ${(p.free ?? []).length === 1 ? 'this motion' : 'these motions'}, such as a fixed face or another symmetry plane.`,
+          `${kwho}의 지지 조건이 아직 움직임을 막지 못합니다${fk ? `(${fk})` : ''}. 고정 면이나 다른 대칭면처럼 이 움직임을 막는 지지 조건을 더하세요.`, false);
+      }
+      return pair(`${who} ${one ? 'has' : 'have'} no support (a fixed support, a prescribed displacement or a symmetry face) on an exposed face, so ${one ? 'it is' : 'they are'} free to move. Add one; bodies that touch without being bonded each need their own.`,
+        `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. 하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.`, false);
+    }
+    case 'CAD_STRUCTURE': {
+      if (p.reason === 'balance') {
+        const x = p.error_rel * 100;
+        const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;
+        return pair(`The structural solution failed its force balance or work check${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
+          `구조 해가 힘 평형 또는 일 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
+      }
+      return pair(`The structural solve failed. ${RETRY[0]}`, `구조 해석이 실패했습니다. ${RETRY[1]}`, false);
+    }
+    case 'CAD_CONDITION_SYMMETRY': {
+      const [en, ko] = reason(SYMMETRY_REASONS, p.reason);
+      return pair(`Face ${p.face ?? ''} of a symmetry condition cannot be held as a symmetry plane: ${en}.`.replace(/ {2,}/g, ' '),
+        `대칭 조건의 면 ${p.face ?? ''}은(는) 대칭면으로 붙잡을 수 없습니다: ${ko}.`.replace(/ {2,}/g, ' '), false);
+    }
     case 'CAD_CONDITION_INTERFACE':
       return pair(`Face ${p.face ?? ''} is covered by a touching body, so it has no outer part for a condition. Remove it from its condition, or separate or move the bodies.`.replace('  ', ' '),
         `면 ${p.face ?? ''}은(는) 맞닿은 바디에 덮여 조건을 둘 바깥 부분이 없습니다. 조건에서 빼거나 바디를 분리하거나 옮기세요.`.replace('  ', ' '), false);
@@ -1038,6 +1111,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       const faces = p.faces ?? [];
       // version 10: two electric conditions whose faces meet, whatever their values
       const electric = faces.length && faces.every(f => (doc?.conditions ?? []).some(c => ELECTRIC_KINDS[c.kind] && c.faces.includes(f)));
+      const structural = faces.length && faces.every(f => (doc?.conditions ?? []).some(c => STRUCTURAL_KINDS[c.kind] && c.faces.includes(f)));
+      if (structural)
+        return pair(`Faces ${list(faces)} belong to supports that meet at an edge or a point and hold a displacement component at different values there. Give them the same values, or make one of them free in that component.`,
+          `면 ${list(faces)}은(는) 모서리나 점에서 만나는 지지 조건에 속하는데, 그곳에서 같은 변위 성분을 서로 다른 값으로 붙잡습니다. 같은 값을 주거나 한쪽에서 그 성분을 풀어 주세요.`, false);
       if (electric)
         return pair(`Faces ${list(faces)} belong to two electric conditions that meet at an edge or a point; each electrode must stand apart so that it reports its own current. Put the faces in one condition, or leave a gap between them.`,
           `면 ${list(faces)}은(는) 모서리나 점에서 만나는 두 전기 조건에 속합니다. 전극마다 자기 전류를 알 수 있도록 떨어져 있어야 합니다. 두 면을 한 조건에 넣거나 사이를 띄우세요.`, false);
@@ -1083,12 +1160,21 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     }
     case 'CAD_ID_UNKNOWN':
       if (path === '/study') return pair('The study of this run no longer exists in the model. Choose another study.', '이 실행의 스터디가 모델에 더 이상 없습니다. 다른 스터디를 고르세요.', false);
+      if (/^\/studies\/\d+\/heat$/.test(path ?? ''))
+        return pair(`The heat study of ${at?.en ?? 'a thermo-structural study'} does not exist. Choose a transient heat or Joule study, or the steady heat.`,
+          `${at?.ko ?? '열-구조 스터디'}의 열 스터디가 없습니다. 과도 열이나 줄 발열 스터디, 또는 정상 열을 고르세요.`);
       return pair(`An entry refers to an ID that does not exist${where[0]}.`, `없는 ID를 참조합니다${where[1]}.`);
     case 'CAD_ID_INVALID':
       return pair(`An ID is not valid${where[0]}: 1 to 64 characters from A–Z, a–z, 0–9, _, . and -.`, `ID가 올바르지 않습니다${where[1]}. A–Z, a–z, 0–9, _, ., - 중 1~64자여야 합니다.`);
     case 'CAD_ID_DUPLICATE':
       return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
     case 'CAD_SCHEMA':
+      // version 11: a heat that names a study of another kind
+      if (/^\/studies\/\d+\/heat$/.test(path ?? ''))
+        return pair(`The heat study of ${at?.en ?? 'a thermo-structural study'} must be a transient heat or Joule study.`,
+          `${at?.ko ?? '열-구조 스터디'}의 열 스터디는 과도 열이나 줄 발열 스터디여야 합니다.`);
+      if (/^\/conditions\/\d+$/.test(path ?? '') && doc?.conditions?.[Number(path.split('/')[2])]?.kind === 'displacement')
+        return pair(`A prescribed displacement needs at least one of its x, y and z components${where[0]}.`, `변위 지정에는 x, y, z 성분이 하나 이상 있어야 합니다${where[1]}.`);
       return pair(`The CAD document has an unknown, missing or wrongly typed entry${where[0]}.`, `CAD 문서에 모르는 항목, 빠진 항목 또는 형식이 틀린 항목이 있습니다${where[1]}.`);
     case 'CAD_UNIT':
       return pair('The length unit must be mm, cm, m or in.', '길이 단위는 mm, cm, m, in 중 하나여야 합니다.');
