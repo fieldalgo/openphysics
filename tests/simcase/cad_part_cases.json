@@ -24473,7 +24473,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ2]",
    "title": "A ring groove meshes on a torus lattice",
    "start": "c9_groove",
    "steps": [
@@ -24533,7 +24534,7 @@
      }
     }
    ],
-   "expect_text": "A cylinder r = 5, 10 mm high, with a ring groove of semicircular section r = 2 about (5, 5) bulging toward the axis: the profile (0, 0) (5, 0) (5, 3), the arc through (3, 5), (5, 7) (5, 10) (0, 10), revolved. Pappus: V = 250 pi - 20 pi^2 + 32 pi/3 mm3 (the half disc 2 pi, its centroid 8/(3 pi) inside the wall); the groove, a part of a torus (major radius 5, minor 2), 20 pi^2 - 16 pi (the arc 2 pi, its centroid 4/pi inside); the walls 30 pi each, the caps 25 pi. Meshed at h = 2, 1 and 0.5 mm with the default tolerance: the groove sampled on a torus lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the walls and caps by their chord factors (A / 5, and 10 pi for each cap's rim). No area bound on the torus groove: its rims are parallels at the tube's top and bottom, not geodesics, so the chord rule's basis does not hold there and no bound is derived; it is listed in area_unbounded. Registered on track C's measurements of a groove of this kind on version 6's sampling: refused as sliver at h 2 (7.5e-17), and with the default tolerance smallest angles of 10.98 to 11.47 degrees at h 1 and 0.5. Registered before implementation (stage 5d).",
+   "expect_text": "A cylinder r = 5, 10 mm high, with a ring groove of semicircular section r = 2 about (5, 5) bulging toward the axis: the profile (0, 0) (5, 0) (5, 3), the arc through (3, 5), (5, 7) (5, 10) (0, 10), revolved. Pappus: V = 250 pi - 20 pi^2 + 32 pi/3 mm3 (the half disc 2 pi, its centroid 8/(3 pi) inside the wall); the groove, a part of a torus (major radius 5, minor 2), 20 pi^2 - 16 pi (the arc 2 pi, its centroid 4/pi inside); the walls 30 pi each, the caps 25 pi. Meshed at h = 2, 1 and 0.5 mm with the default tolerance: the groove sampled on a torus lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC); K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule; the walls and caps by their chord factors (A / 5, and 10 pi for each cap's rim). No area bound on the torus groove: its rims are parallels at the tube's top and bottom, not geodesics, so the chord rule's basis does not hold there and no bound is derived; it is listed in area_unbounded. Registered on track C's measurements of a groove of this kind on version 6's sampling: refused as sliver at h 2 (7.5e-17), and with the default tolerance smallest angles of 10.98 to 11.47 degrees at h 1 and 0.5. Registered before implementation (stage 5d). Wired in stage 5d with track C's torus lattice (claude/cad5d2-mesh 8a289c3eb): the groove samples on the lattice at every step, smallest angle 26.05, 27.39 and 26.86 degrees, smallest V / h_loc^3 1.56e-3, 2.13e-2 and 1.63e-2 at h 2, 1 and 0.5.",
    "needs": [
     "mesh",
     "curved"
