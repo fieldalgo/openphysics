@@ -67,20 +67,6 @@ def times_of(study):
     return np.array([end * k / steps for k in range(steps + 1)]), saved
 
 
-def for_worker(doc):
-    """The document the worker replays: the geometry and its faces do not depend on studies, electric
-    conditions or the new material properties, so a version 10 document is replayed as its version 9
-    form while the worker reads at most version 9 (cad_replay.DOCUMENT_VERSION)."""
-    if doc.get("version", 0) < 10 or cad_replay.DOCUMENT_VERSION >= 10:
-        return doc
-    out = {k: copy.deepcopy(v) for k, v in doc.items() if k != "studies"}
-    out["version"] = 9
-    out["materials"] = [{k: v for k, v in m.items() if k not in ("density", "specific_heat", "electrical_conductivity")}
-                        for m in doc.get("materials", [])]
-    out["conditions"] = [c for c in _conditions(doc) if category(c) != "electric"]
-    return out
-
-
 def model_for(doc, study):
     """The document as the study reads it: the conditions of the categories it does not read removed
     (section 6), so that the version 6 checks on conditions see only its own."""
@@ -275,7 +261,7 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
     blocked = cad_heat.unresolved_refusal(thermal_view) if "thermal" in reads(kind) else None
     if blocked:
         return dict(refusal=blocked)
-    prepared, refusal = cad_mesh.prepare(for_worker(doc), h_mm, curve_tolerance_mm, model=model)
+    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model)
     if refusal:
         return dict(refusal=refusal)
     solid = prepared["solid"]
