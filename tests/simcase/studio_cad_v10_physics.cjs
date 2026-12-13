@@ -182,6 +182,21 @@ test('the records of version 10 studies are read with exactly the fields of sect
  bad(E,x=>{x.surface.temperature=x.surface.potential;},'a temperature map on an electric run');
  bad(J,x=>{delete x.field.current_density_a_m2;},'a Joule field without current density');
  bad(E,x=>{x.field.conducting_regions=[];},'no conducting region');
+ // an insulating body bonded to a conductor: the potential is NaN at its own nodes only, its current
+ // density 0, every exposed face listed; no current crosses to it, heat does
+ const I=records.joule_insulating_bonded;
+ assert.ok(R.isCadStudyRecord(I));
+ assert.deepEqual([I.field.conducting_regions,I.field.region_names],[['body3'],['body3','body7']]);
+ assert.deepEqual([Object.keys(I.values.electric.interfaces),Object.keys(I.values.heat.interfaces)],[[],['~body3|body7']]);
+ assert.equal(Object.keys(I.field.boundary_faces).length,10);
+ const f8=b=>{const x=Buffer.from(b,'base64');return Array.from({length:x.length/8},(_,i)=>x.readDoubleLE(8*i));};
+ const nan=f8(I.field.potential_v).filter(Number.isNaN).length;
+ assert.equal(nan,14,'the 14 nodes of the insulating body that do not touch the conductor');
+ const packed=a=>Buffer.from(new Float64Array(a).buffer).toString('base64');
+ bad(I,x=>{const v=f8(x.field.potential_v).map(p=>Number.isNaN(p)?0:p);x.field.potential_v=packed(v);},'a potential at an insulator\'s own nodes');
+ bad(I,x=>{const v=f8(x.field.potential_v);v[v.findIndex(p=>!Number.isNaN(p))]=NaN;x.field.potential_v=packed(v);},'a conducting node without a potential');
+ bad(I,x=>{const v=f8(x.field.current_density_a_m2);const t=Buffer.from(x.field.regions,'base64');let k=0;while(t.readUInt32LE(4*k)!==1)k++;
+  v[3*k]=1;x.field.current_density_a_m2=packed(v);},'current in an insulating tetrahedron');
  // the study's grid decides the saved times: 4 steps saving every 2nd give t_0, t_2 and t_4
  assert.deepEqual(T.field.saved_s,[T.values.times_s[0],T.values.times_s[2],T.values.times_s[4]]);
  assert.equal(T.field.saved_s.length,S.cadSavedTimes(4,2));
