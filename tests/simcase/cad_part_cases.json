@@ -18190,7 +18190,8 @@
     5,
     5,
     6
-   ]
+   ],
+   "chord_area_per_sag_mm": {}
   },
   "c9_ball_cup": {
    "volume_mm3": "512*pi",
