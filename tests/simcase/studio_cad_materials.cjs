@@ -109,8 +109,10 @@ test('a run is current only for the same document (names aside) and settings; ot
  assert.deepEqual(M.runStatus(record,size,{h_mm:2}),{current:false,differs:['mesh']});
  const sep={...doc,interfaces:[{bodies:['body3','body7'],state:'separated'}]};
  assert.deepEqual(M.runStatus(record,sep,{h_mm:2}),{current:false,differs:['physics']});
+ // cad_document_v10.md section 10 (amended): next_id is not part of the record view, so a new
+ // next free ID alone keeps the result current
  const ids={...doc,next_id:13};
- assert.equal(M.runStatus(record,ids,{h_mm:2}).current,false,'any other difference is never current');
+ assert.equal(M.runStatus(record,ids,{h_mm:2}).current,true,'next_id alone does not make a result history');
 });
 
 test('result rows per face, condition, interface and body, from the record alone',()=>{
