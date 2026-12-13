@@ -24,6 +24,10 @@ test('a missing material property names the body, the material and the property'
   assert.match(t.en,/needs the .+ of body3, and its material mat11 \(FR-4\) has none\. Enter it under Materials\./);
  }
  assert.match(R('CAD_MATERIAL_PROPERTY',{body:'body3',material:'mat11',property:'specific_heat'}).ko,/비열/);
+ // the subject particle follows the last syllable: 밀도가, 비열이, 전기 전도율이
+ assert.match(R('CAD_MATERIAL_PROPERTY',{body:'body3',material:'mat11',property:'density'}).ko,/밀도가 필요한데/);
+ assert.match(R('CAD_MATERIAL_PROPERTY',{body:'body3',material:'mat11',property:'specific_heat'}).ko,/비열이 필요한데/);
+ assert.match(R('CAD_MATERIAL_PROPERTY',{body:'body3',material:'mat11',property:'electrical_conductivity'}).ko,/전기 전도율이 필요한데/);
 });
 
 test('every CAD_ELECTRIC reason has words',()=>{
