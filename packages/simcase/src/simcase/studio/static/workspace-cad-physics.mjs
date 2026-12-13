@@ -260,7 +260,7 @@ export function resolveConditionItem(doc,id,index,chosen){
  * route writes the same bytes (cad_heat.py); this is the reference. The input is left unchanged.
  */
 export function assignRunMaterial(doc,conductivity,heatSourceDensity=0){
- if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 to 9 document takes its materials from the document, not from the run.');
+ if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 to 10 document takes its materials from the document, not from the run.');
  const v6=readCadDocument(doc),id='mat'+v6.next_id;
  const entry=body=>heatSourceDensity===0?{body,material:id}:{body,material:id,heat_source_density:heatSourceDensity};
  return validateCadDocument({...v6,next_id:v6.next_id+1,
