@@ -2281,7 +2281,8 @@
    "needs": [
     "transient",
     "heat"
-   ]
+   ],
+   "notes": "Its bound inputs were computed with every node at 300 K at t_0 and the held face at 400 K from the first step, which differs from contract version 10 section 9 (the held face's nodes at 400 K from t_0); with version 10's start the reference's space part grows (the t_0 layer is an O(h) error of the start). Kept as registered; TH1d is added with version 10's inputs."
   },
   {
    "id": "TH3c",
@@ -2360,7 +2361,8 @@
    "needs": [
     "transient",
     "heat"
-   ]
+   ],
+   "notes": "Its bound inputs were computed with every node at 300 K at t_0 and the held face at 400 K from the first step, which differs from contract version 10 section 9 (the held face's nodes at 400 K from t_0); with version 10's start the reference's space part grows (the t_0 layer is an O(h) error of the start). Kept as registered; TH3d is added with version 10's inputs."
   },
   {
    "id": "TH2b",
@@ -2647,6 +2649,196 @@
     "transient",
     "heat",
     "curved"
+   ]
+  },
+  {
+   "id": "TH1d",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "The slab's error under version 10's start falls at P1's order within the reference's bound",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400
+    },
+    {
+     "op": "converge_space",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 0.5,
+       "steps": 100,
+       "save_every": 100
+      }
+     },
+     "h_mm": [
+      1,
+      0.5,
+      0.25
+     ],
+     "outputs": [
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "time_s": 0.5,
+       "formula": "slab_temperature",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "x": 0.005,
+        "t": 0.5
+       },
+       "value": 322.7688393141409,
+       "tol": {
+        "abs": 0.275028,
+        "reference_components": {
+         "time": -0.040396,
+         "space": 0.048559
+        },
+        "time_margin": 2,
+        "space_margin": 4,
+        "start": "v10"
+       }
+      },
+      {
+       "quantity": "stored_j",
+       "time_s": 0.5,
+       "formula": "slab_stored_heat",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "t": 0.5
+       },
+       "value": 50.40878202025486,
+       "tol": {
+        "abs": 0.35924,
+        "reference_components": {
+         "time": -0.063496,
+         "space": 0.058062
+        },
+        "time_margin": 2,
+        "space_margin": 4,
+        "start": "v10"
+       },
+       "since_start": true
+      }
+     ],
+     "order_min_successive_h": 1.5,
+     "balance": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "TH1c with the reference's inputs computed for contract version 10's start (section 9: the held face's nodes at 400 K from t_0, every other node at 300 K), the discrete problem the route solves: at h = 0.25 mm, 100 steps to 0.5 s, the reference's time part -0.0404 K and -0.0635 J and space part +0.0486 K and +0.0581 J, so the bounds 2 |time part| + 4 |space part| are 0.275 K and 0.3592 J; the order from successive differences over h at least 1.5 (the reference gives 2.03 and 1.98). The t_0 layer next to the held face is part of the P1 field and of the stored heat (stored_j minus rho c T0 V_h). Registered before any route run; whether it replaces TH1c (whose inputs were computed with every node at 300 K at t_0) is the user's decision.",
+   "needs": [
+    "transient",
+    "heat"
+   ]
+  },
+  {
+   "id": "TH3d",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "The semi-infinite solid's heat under version 10's start converges within the reference's bound",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400
+    },
+    {
+     "op": "converge_space",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300,
+      "time": {
+       "end_s": 0.5,
+       "steps": 100,
+       "save_every": 100
+      }
+     },
+     "h_mm": [
+      1,
+      0.5,
+      0.25
+     ],
+     "outputs": [
+      {
+       "quantity": "stored_j",
+       "time_s": 0.5,
+       "formula": "semi_infinite_heat",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 5e-05,
+        "t": 0.5
+       },
+       "value": 12.6156626101008,
+       "tol": {
+        "abs": 0.086968,
+        "reference_components": {
+         "time": -0.01413,
+         "space": 0.014677
+        },
+        "time_margin": 2,
+        "space_margin": 4,
+        "start": "v10"
+       },
+       "since_start": true
+      }
+     ],
+     "order_min_successive_h": 1.5,
+     "balance": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "TH3c with the reference's inputs computed for contract version 10's start (the held face's nodes at 400 K from t_0): at h = 0.25 mm, 100 steps to 0.5 s, time part -0.0141 J and space part +0.0147 J, so the bound 2 |time part| + 4 |space part| is 0.087 J of 12.616 J; the order from successive differences over h at least 1.5 (the reference gives 1.98). Registered before any route run; whether it replaces TH3c is the user's decision.",
+   "needs": [
+    "transient",
+    "heat"
    ]
   }
  ]
