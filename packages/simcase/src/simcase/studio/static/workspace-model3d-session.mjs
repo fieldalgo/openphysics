@@ -21,7 +21,9 @@
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
-import {isCadHeatRecord} from './workspace-cad-heat-record.mjs';
+import {isCadHeatRecord,isCadStudyRecord} from './workspace-cad-heat-record.mjs';
+// a CAD run: a steady heat record or, from version 10, a study run's record (track A's readers)
+const isCadRunRecord=r=>isCadHeatRecord(r)||isCadStudyRecord(r);
 import {isCadDocument} from './workspace-cad-document.mjs';
 import {readCadDocument,validateCadDocument,CadDocumentError} from './workspace-cad-schema.mjs';
 
@@ -134,7 +136,7 @@ function restoreTexts(doc,table,used){
 export function writeModel3dSession(document,view=null,runs=[]){
  checkDocument(document);
  const cad=isCadDocument(document);
- if(cad&&runs.some(r=>!isCadHeatRecord(r)))fail('CAD sessions cannot contain incompatible solver runs.');
+ if(cad&&runs.some(r=>!isCadRunRecord(r)))fail('CAD sessions cannot contain incompatible solver runs.');
  const parts=cad?sessionParts(document,runs):{document,runs,texts:null};
  const version=parts.texts?3:sessionVersion(document,runs);
  const out={format:'openphysics-studio-session',version,application:MODEL3D_APPLICATION,document:parts.document};
@@ -221,7 +223,7 @@ export function readModel3dSession(doc){
  if(!Array.isArray(runs))fail('The model3d session has runs that are not a list.');
  if(runs.length>MAX_RUNS)fail(`The model3d session holds ${runs.length} runs; at most ${MAX_RUNS} are kept.`);
  if(doc.version===1&&documentKind(doc.document)!==null&&documentKind(doc.document)!==STEADY_KIND)fail(`A version 1 model3d session holds no ${documentKind(doc.document)} document.`);
- runs.forEach((r,i)=>{if(cad&&!isCadHeatRecord(r))fail(`Invalid CAD heat record in Run ${i+1}.`);
+ runs.forEach((r,i)=>{if(cad&&!isCadRunRecord(r))fail(`Invalid CAD heat record in Run ${i+1}.`);
   if(!cad&&!isRecord(r,doc.version))fail(`Run ${i+1} of the model3d session is not a ${recordWords(doc.version)} record.`);});
  return {application:MODEL3D_APPLICATION,version:doc.version,document,view:doc.view??null,runs};
 }
