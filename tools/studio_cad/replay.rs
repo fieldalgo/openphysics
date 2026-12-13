@@ -147,7 +147,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
             return Err(Error::new(
                 "CAD_UNRESOLVED",
                 format!("/conditions/{i}/unresolved"),
-                "Reselect unresolved temperature boundaries before meshing or solving",
+                "Reselect unresolved boundary conditions before meshing or solving",
             ));
         }
     }
