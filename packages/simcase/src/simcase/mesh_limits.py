@@ -30,7 +30,7 @@ from dataclasses import dataclass
 #: footprint plate). "legacy" keeps the meshes these kinds made before meshine's default became
 #: "stable"; their order of equal-radius candidates can still follow the CPU's SIMD level. Moving
 #: them to "stable" changes meshes that registered checks were measured on.
-MESH_ORDER = "legacy"
+MESH_ORDER = "stable"
 
 #: What a loop-vertex refusal adds, because the rule surprises: an isolated circle (meshed
 #: as an exact meshine Circle) takes its vertex count from the global mesh.size, not from
