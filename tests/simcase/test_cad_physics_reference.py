@@ -74,7 +74,7 @@ def test_an_insulated_bar_under_current_warms_uniformly():
         want = evaluate("joule_adiabatic_temperature", dict(sigma=SIGMA, L=0.02, V=0.1, rho_c=RHO_C, T0=300.0, t=t))
         assert np.max(np.abs(temps[n] - want)) < 1e-9 * want
     assert stored[-1] == pytest.approx(power * 4.0, rel=1e-9)
-    assert np.allclose(stored, let_in, rtol=1e-9, atol=1e-12)
+    assert np.allclose(stored - stored[0], let_in, rtol=1e-9, atol=1e-12)
 
 
 def test_steady_joule_heating_meets_its_parabola_and_balance():
@@ -112,7 +112,7 @@ def test_the_slab_keeps_its_balance_and_backward_eulers_order():
     for dt in (0.0125, 0.00625, 0.003125, 0.0015625):
         temps, stored, let_in, far = slab_run(10, dt, 0.5)
         values.append(temps[-1][far].mean())
-        assert np.allclose(stored, let_in, rtol=1e-9, atol=1e-9)
+        assert np.allclose(stored - stored[0], let_in, rtol=1e-9, atol=1e-9)
     order = math.log2(abs(values[1] - values[2]) / abs(values[2] - values[3]))
     assert 0.9 <= order <= 1.1
 
@@ -146,7 +146,7 @@ def test_a_convecting_box_meets_the_lumped_bound():
     mean = float(np.ones(len(nodes)) @ (m @ temps[-1])) / lp["V"]
     want = evaluate("lumped_temperature", {**lp, "t": tau})
     assert abs(mean - want) <= evaluate("lumped_temperature_bound", {**lp, "t": tau, "dt": tau / 100, "margin": 2})
-    assert np.allclose(stored, let_in, rtol=1e-9, atol=1e-9)
+    assert np.allclose(stored - stored[0], let_in, rtol=1e-9, atol=1e-9)
 
 
 def test_two_conductors_in_series_share_the_contact_potential():
@@ -163,29 +163,31 @@ def test_two_conductors_in_series_share_the_contact_potential():
     assert reaction[bottom].sum() == pytest.approx(evaluate("series_current", ser), rel=1e-9)
 
 
-def components(shape, axis, measure, want):
+def components(shape, axis, measure, want, start="v10"):
     """The reference's time part (100 steps against 1000, to 0.5 s) and space part (1000 steps against the
-    closed form) of an output at one h."""
+    closed form) of an output at one h, with the given start convention."""
     nodes, tets, _ = box(*shape)
     _, held = face(nodes, tets, axis, 0.0)
     out = []
     for n in (100, 1000):
         temps, stored, _ = R.transient(nodes, tets, K, RHO_C, np.full(len(nodes), 300.0), 0.5 / n, n,
-                                       fixed={i: 400.0 for i in held})
+                                       fixed={i: 400.0 for i in held}, start=start)
         out.append(measure(nodes, tets, temps, stored))
     return out[0] - out[1], out[1] - want
 
 
-@pytest.mark.parametrize("key", ["TH1c", "TH3c"])
-def test_the_registered_reference_components_are_the_references(key):
-    """TH1c's and TH3c's bounds: 2 |time part| + 4 |space part| of this reference at h 0.25 mm, as registered."""
+@pytest.mark.parametrize("key,start", [("TH1c", "t0"), ("TH3c", "t0"), ("TH1d", "v10"), ("TH3d", "v10")])
+def test_the_registered_reference_components_are_the_references(key, start):
+    """The bounds of TH1c, TH3c (inputs computed with every node at T0 at t_0) and TH1d, TH3d (contract
+    version 10's start, the fixed nodes at T1 from t_0): 2 |time part| + 4 |space part| of this reference
+    at h 0.25 mm, as registered."""
     import json
     from pathlib import Path
     corpus = json.loads((Path(__file__).parent / "cad_physics_cases.json").read_text(encoding="utf-8"))
     (case,) = [c for c in corpus["cases"] if c["id"] == key]
     (step,) = [s for s in case["steps"] if s["op"] == "converge_space"]
     for out in step["outputs"]:
-        if key == "TH1c":
+        if key.startswith("TH1"):
             shape, axis = (0.02, 0.01, 0.005, 4, 2, 20), 2
         else:
             shape, axis = (0.02, 0.01, 0.005, 80, 2, 1), 0
@@ -194,8 +196,8 @@ def test_the_registered_reference_components_are_the_references(key):
                 return temps[-1][np.isclose(nodes[:, 2], 0.005)].mean()
         else:
             def measure(nodes, tets, temps, stored):
-                return stored[-1]
-        time_part, space_part = components(shape, axis, measure, out["value"])
+                return stored[-1]  # rho c times the integral of (T - T0): stored heat counted from T0
+        time_part, space_part = components(shape, axis, measure, out["value"], start)
         c = out["tol"]["reference_components"]
         assert time_part == pytest.approx(c["time"], rel=2e-3, abs=2e-6)
         assert space_part == pytest.approx(c["space"], rel=2e-3, abs=2e-6)

@@ -123,16 +123,25 @@ def steady(nodes, tets, k, fixed, convecting=(), source=None):
     return solve_fixed(a, f, fixed)
 
 
-def transient(nodes, tets, k, rho_c, initial, dt, steps, fixed=None, convecting=(), source=None):
-    """Backward Euler with consistent capacity M: (M / dt + A) T_{n+1} = M / dt T_n + f, fixed values held
-    from the first step. Returns the temperatures (steps + 1, N), the stored heat 1^T M (T_n - T_0) and
-    the heat let in over each step, dt (sum of reactions at fixed nodes + convection into the body)."""
+def transient(nodes, tets, k, rho_c, initial, dt, steps, fixed=None, convecting=(), source=None, start="v10"):
+    """Backward Euler with consistent capacity M: (M / dt + A) T_{n+1} = M / dt T_n + f, the fixed nodes at
+    their values from t_0 and every other node at ``initial`` (contract version 10 section 9; start "t0"
+    puts every node at ``initial`` and the fixed values from the first step instead). Returns the
+    temperatures (steps + 1, N), the stored heat 1^T M (T_n - initial), which at t_0 already holds the
+    fixed nodes' layer (rho c (T1 - T0) times the integral of their hat functions), and the heat let in
+    up to each step (the reactions at fixed nodes, convection and source, times dt), which does not: so
+    stored - stored[0] = let_in."""
     fixed = fixed or {}
     a, f = conduction_system(nodes, tets, k, convecting, source)
     m = capacity(nodes, tets, rho_c)
-    t = np.array(initial, dtype=float)
-    t0 = t.copy()
-    history, stored, let_in = [t.copy()], [0.0], [0.0]
+    t0 = np.array(initial, dtype=float)  # the uniform initial temperature the stored heat is counted from
+    t = t0.copy()
+    if start == "v10":  # contract version 10 section 9: fixed faces hold their value from t_0
+        for i, value in fixed.items():
+            t[i] = value
+    else:  # "t0": every node at initial at t_0, the fixed values from the first step (TH1c and TH3c's inputs)
+        assert start == "t0", start
+    history, stored, let_in = [t.copy()], [float(np.ones(len(nodes)) @ (m @ (t - t0)))], [0.0]
     lhs = (m / dt + a).tocsr()
     ones = np.ones(len(nodes))
     conv = sp.csr_matrix((len(nodes),) * 2)
