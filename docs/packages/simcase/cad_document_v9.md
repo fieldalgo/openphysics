@@ -9,8 +9,8 @@ Studio CAD (5c): sweeps and lofts, and the meshing rules they and the stage 5b o
 and the CAD worker read, validate and save version 9 and upgrade versions 1–8 to it; the worker builds
 the sweeps and lofts of this page and meshes the faces they make as section 7 says. All 36 cases
 registered for stage 5c in the [stage 5 acceptance corpus](cad_part_acceptance.md#stage-5c-sweeps-and-lofts)
-are wired and run; the open items of stages 5a and 5b, U7, W3 and T3, stay registered
-([version 7](cad_document_v7.md), [version 8](cad_document_v8.md)). A later change may amend this page. The amending
+are wired and run; T3, the open item of stage 5b, runs since stage 5d (the boundary sag of section 7),
+and the open items of stage 5a, U7 and W3, stay registered ([version 7](cad_document_v7.md)). A later change may amend this page. The amending
 change must edit this page, its Korean counterpart and the affected tests together.
 
 Version 9 extends [version 8](cad_document_v8.md). Where this page does not restate a rule, the
