@@ -61,5 +61,6 @@ test('version 10 paths and ranges are worded',()=>{
  range('/studies/1/time/save_every',/saving interval/);
  assert.match(both(R('CAD_RANGE',{limit:8},'/conditions/1'),'ninth').en,/at most 8 current conditions \(condition bc6\)/);
  assert.equal(R('CAD_ID_UNKNOWN',{},'/study').en,'The study of this run no longer exists in the model. Choose another study.');
- assert.deepEqual(K.CONDITION_KINDS.potential,['potential','전위']);
+ assert.deepEqual(K.ELECTRIC_KINDS.potential,['potential','전위']);assert.equal(K.CONDITION_KINDS.potential,undefined,'a version 6 model offers no electric kind');
+ assert.match(R('CAD_HEAT',{reason:'balance',error_rel:2e-6,interval:4}).ko,/해가 4번째 시간 단계에서 열수지 검사를/);
 });
