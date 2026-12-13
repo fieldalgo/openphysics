@@ -9,6 +9,8 @@ import {refusalText} from './workspace-cad-boundaries.mjs';
 import {refusalError} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
+import {startCadRun,isStudyRecord} from './workspace-cad-run.mjs';
+import {studyText} from './workspace-cad-studies.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 const format=n=>Number(n.toPrecision(9)).toString();
@@ -21,17 +23,51 @@ function range(v){
 }
 export function createCadHeatControls(){
  let active=null,generation=0,busy=false,error='',conductivity='10',source='0',shown=null,viewer=null,loaded=null;
+ // version 10: the study run going (a job), its last state, and the notice of the last one that ended without a record
+ let job=null,jobState=null,jobNotice=null;
  function reset(record){
-  active=null;generation++;busy=false;error='';shown=null;loaded=null;
+  active=null;generation++;busy=false;error='';shown=null;loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
   source=String(record?.settings?.heat_source_density??0);
  }
  function documentChanged(doc){
   if(active!==doc){active=doc;generation++;busy=false;error='';shown=null;}
  }
+ // version 10 (cad_document_v10.md section 10): run the selected study as a job, follow it and cancel it
+ function studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState){
+  const box=document.createElement('div');box.id='cad-study-run';
+  const study=(doc.studies??[]).find(s=>s.id===studyState?.selected)??doc.studies[0];
+  const line=element('p','');line.id='cad-study-run-study';cadText(line,studyText(study));
+  const say=element('p','');say.id='cad-study-run-status';say.setAttribute('role','status');say.setAttribute('aria-live','polite');
+  if(jobState?.status==='running'||jobState?.status==='starting'){
+   if(jobState.progress)cadText(say,jobState.progress);else say.textContent=word('Starting…','시작하는 중…');
+   const cancel=element('button',word('Cancel run','실행 취소'));cancel.type='button';cancel.id='cad-study-cancel';
+   cancel.onclick=()=>{job?.cancel();};
+   box.append(line,cancel,say);return box;
+  }
+  if(jobNotice)cadText(say,jobNotice);
+  const start=element('button',word('Run study','스터디 실행'));start.type='button';start.id='cad-study-run-button';
+  start.disabled=busy||isChecking()||!!meshBlock(doc)||records.length>=MAX_RUNS;
+  start.onclick=()=>{
+   if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}
+   const ran=doc,settings=runSettings();jobNotice=null;
+   job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,onUpdate:st=>{
+    jobState=st;
+    if(st.status==='done'){
+     if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();}
+     else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
+     job=null;
+    }else if(st.status==='refused'||st.status==='notice'){jobNotice=st.words;job=null;}
+    ctx.render();
+   }});
+  };
+  if(records.length>=MAX_RUNS)say.textContent=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');
+  box.append(line,start,say);
+  return box;
+ }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
- function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()})){
+ function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null){
   const v6=doc.version>=6;
   const section=document.createElement('section');section.id='cad-heat';inspector.append(section);
   section.append(element('h3',word('Steady heat','정상 열해석')));
@@ -86,13 +122,19 @@ export function createCadHeatControls(){
    if(blocked)section.append(element('p',refusalText(blocked,word)));
    else if(!hasFixedTemperature(doc))section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
   }
+  if(canRun&&doc.version>=10&&(doc.studies??[]).length)section.append(studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState));
   const status=element('p',error);status.setAttribute('role','status');section.append(status);
   for(const [i,r] of records.entries()){
    const article=document.createElement('article');article.dataset.cadHeatResult=String(i);
    // a -v3 run may hold several bodies: its title gives no single depth
-   const v=r.values,d=isV3(r)?null:depth(r.document),title=word('Run','결과')+' '+(i+1)+(d===null?'':' · '+format(d)+' mm');
+   const v=r.values,d=isV3(r)||isStudyRecord(r)?null:depth(r.document),title=word('Run','결과')+' '+(i+1)+(d===null?'':' · '+format(d)+' mm');
    article.append(element('h4',title));
-   if(isV3(r)){
+   if(isStudyRecord(r)){
+    // version 10: a study run; its tables, slider and maps are in the Results panel
+    const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat-v1':['transient heat','과도 열'],'cad-electric-v1':['electric conduction','전기 전도'],'cad-joule-v1':['Joule heating','줄 발열']}[r.result];
+    article.dataset.study=r.study??'';
+    article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'));
+   }else if(isV3(r)){
     // the tables of a -v3 run are in the Results panel; here: its settings and whether it is current
     const st=v6?runStatus(r,doc,runSettings()):{current:false,differs:[]},[lo,hi]=range(v);
     article.dataset.current=String(st.current);
@@ -112,7 +154,8 @@ export function createCadHeatControls(){
      format(r.settings.heat_source_density)+' W/m³ · '+word('Generated heat','총 발열')+' '+format(v.generated_w)+' W'));
    }
    const map=element('button',i===shown?word('Show CAD','CAD 보기'):word('Show temperature field','온도장 보기'));
-   map.type='button';map.disabled=r.maps!=='kept';map.onclick=()=>{shown=shown===i?null:i;ctx.render();};
+   // a study record's maps open in the Results panel (time slider, potential), not here
+   map.type='button';map.disabled=r.maps!=='kept'||isStudyRecord(r);map.onclick=()=>{shown=shown===i?null:i;ctx.render();};
    const again=element('button',word('Recompute saved inputs','저장 입력으로 재계산'));
    again.type='button';again.disabled=busy;again.onclick=()=>{
     if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve(i);
@@ -120,7 +163,7 @@ export function createCadHeatControls(){
    article.append(map,again);section.append(article);
   }
   const r=shown===null?null:records[shown];
-  if(r?.surface){
+  if(r?.surface&&!isStudyRecord(r)){
    const [lo,hi]=range(r.values),d=depth(r.document);
    host.replaceChildren(element('h3',word('Temperature field','온도장')+' · '+word('Run','결과')+' '+(shown+1)+(d===null?'':' · '+format(d)+' mm')),
     element('p',word('Blue','파랑')+' '+format(lo)+' K — '+word('Red','빨강')+' '+format(hi)+' K'));
