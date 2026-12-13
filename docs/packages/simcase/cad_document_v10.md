@@ -107,8 +107,8 @@ unit change leaves them unchanged. The new fields:
 | `volts` (potential) | V | [−10⁶, 10⁶] |
 | `initial_kelvin` | K | [1, 2000] |
 | `time.end_s` | s | [10⁻⁶, 10⁹] |
-| `time.steps` | integer | 1–199 |
-| `time.save_every` | integer | 1 to `steps`, default 1 |
+| `time.steps` | integer | 1–10000 |
+| `time.save_every` | integer | 1 to `steps`, default 1; at most 201 saved times |
 
 Bounds are inclusive except where a parenthesis says otherwise. A value of the wrong type is
 `CAD_SCHEMA` at its path; a number out of range is `CAD_RANGE` at its path. An integer field takes a
@@ -143,9 +143,11 @@ A study is a named analysis setting. `studies` lists at most 16 entries:
 
 - `name` follows the material name rules (1–80 code points, not only white space; not unique).
 - `time` is `{"end_s", "steps", "save_every"}`. The solve runs on the uniform grid
-  `t_k = k · end_s / steps`, k = 0 … `steps` (at most 200 times, the transient engine's limit). The
-  result keeps the values of every interval and the fields at `t_0`, at every `save_every`-th step and
-  at `t_end` (section 10).
+  `t_k = k · end_s / steps`, k = 0 … `steps`. The result keeps the values of every interval and the
+  fields at the **saved times**: `t_0`, every `save_every`-th step and `t_end`, that is
+  `1 + ⌊steps / save_every⌋` times, one more when `save_every` does not divide `steps`. More than 201
+  saved times is `CAD_RANGE` at `time/save_every`. The number of steps is otherwise limited by the
+  size of the run (`CAD_RESULT_LIMIT`, section 10), not by the document.
 - A `joule` study has both `initial_kelvin` and `time` or neither; one without the other is
   `CAD_SCHEMA` at the study. A field of another kind (`time` on an `electric` study) is `CAD_SCHEMA` at
   that field.
@@ -280,7 +282,8 @@ use them. Track C adds thin, documented wrappers to simcase's public API beside 
   convection=None)`: galerkin's `transient_heat3d.solve_transient_heat_3d`, followed by the interval
   balance check of `thermal.transient3d` (`transient_checks.check_transient_result`: the level error of
   each interval at most 10⁻⁶ times the largest absolute temperature). Returns `(solution,
-  solver_version)`; a failed check raises `ValueError` with `balance_error`;
+  solver_version, level_error)`, the last the largest interval level error in K (`level_error_k` of
+  the record); a failed check raises `ValueError` with `balance_error`;
 - `solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity)`: galerkin's
   `electric3d.solve_steady_electric_3d`, which checks its free residual and its power balance at 10⁻¹⁰.
   Returns `(solution, solver_version)`.
@@ -345,7 +348,9 @@ there includes its `joule_w`.
 **Fields.** `field` keeps the mesh as `-v3` does and:
 
 - `temperature_k`: for a steady solve one nodal array; for a transient solve one array per saved time,
-  with `saved_s` listing those times (`t_0`, every `save_every`-th step, `t_end`);
+  with `saved_s` listing those times (`t_0`, every `save_every`-th step, `t_end`). The array at `t_0`
+  holds `initial_kelvin` at every node except those of fixed-temperature faces, which hold their fixed
+  value (section 9);
 - `potential_v` (nodal) and `current_density_a_m2` (three numbers per tetrahedron), on the conducting
   bodies' tetrahedra, listed by `conducting_regions`.
 
@@ -356,13 +361,14 @@ there includes its `joule_w`.
 `CAD_RESULT_LIMIT` and `params` `{"reason", "values", "limit"}`:
 
 - `reason` `solve` when `(steps + 1) × N > 2 × 10⁷` (the temperature history the solver holds; the
-  `thermal.transient3d` limit);
+  `thermal.transient3d` limit on values; the CAD route has no separate limit on the number of times);
 - `reason` `record` when `saved × N > 5 × 10⁶`, saved the number of saved times (the record's
   temperature fields, about 40 MB). Studio proposes a larger `save_every`.
 
 **Runs as jobs.** A study run is a job, as the 3D runs outside CAD are (`heat3d_runs.py`):
 
-- `POST /api/model3d/cad/runs` with `{document, study, h_mm, curve_tolerance_mm}` (`study` optional)
+- `POST /api/model3d/cad/runs` with `{doc, study, h_mm, curve_tolerance_mm}` (`study` optional; `doc`
+  as in the other CAD routes)
   starts a run after the checks of section 9 up to step 6, or answers their refusal; it returns
   `{run}`. Without `study` it is the steady heat run, which saves a `-v3` record as before;
 - `GET /api/model3d/cad/runs/<run>` returns `{status, phase, interval, intervals, elapsed_s,
@@ -371,8 +377,8 @@ there includes its `joule_w`.
 
 `status` is `running`, `done`, `refused` or `cancelled`. `phase` is `mesh`, `electric` or `heat`.
 `interval` is the last completed interval of a transient heat phase out of `intervals` (= `steps`), and
-0 otherwise. `estimate_s` is the remaining time: in `mesh`, the meshing estimate of version 9 section 7;
-in a transient heat phase, `elapsed_s` of that phase times `(intervals − interval) / interval` once an
+0 otherwise. `estimate_s` is the remaining time: `null` in `mesh` (the meshing estimate of version 9
+section 7 counts elements, not seconds); in a transient heat phase, `elapsed_s` of that phase times `(intervals − interval) / interval` once an
 interval is done; `null` when unknown. Studio shows the saved fields from the record, at any saved time.
 
 `POST /api/model3d/cad/heat` stays as it is, for compatibility: the synchronous steady heat route of
@@ -394,7 +400,8 @@ conditions of categories the study does not read, and the material properties it
 (`density` and `specific_heat` for steady solves, `electrical_conductivity` for `transient_heat`).
 Editing a Joule study does not make a transient heat result history. A `-v3` record of a version 10
 document is compared the same way: studies, electric conditions and the three new properties do not
-make it history. Otherwise a record is history, as in version 6 section 9.
+make it history. The mesh key is not compared: a new worker, mesher or solver version alone does not
+make a record history, as in version 6. Otherwise a record is history, as in version 6 section 9.
 
 ## 11. Refusal codes
 
@@ -406,6 +413,7 @@ The version 9 codes apply. New and changed codes:
 | `CAD_ELECTRIC` | an electric or Joule study that cannot run, or whose electric solve failed; `params.reason`: `no_conductor` (no body conducts); `insulator` with `face` (an electric condition on a body that does not conduct); `anchor` with `bodies` (an electric group without a `potential` electrode); `balance` with `error_rel`, the residual or power ratio that failed (refused above 10⁻¹⁰) |
 | `CAD_HEAT` | also for a transient solve; `reason` `balance` gives `error_rel` as the largest interval level error over the largest absolute temperature (refused above 10⁻⁶) and `interval`, the first interval that failed |
 | `CAD_RESULT_LIMIT` | a transient run whose history or record would be too large; `params` `{reason, values, limit}` |
+| `CAD_RANGE` | also for a time grid of more than 201 saved times, at `/studies/<i>/time/save_every` |
 | `CAD_RUN_CANCELLED` | the user cancelled the run; no record |
 | `CAD_RUN_TIMEOUT` | the run exceeded the server's time limit for study runs; no record |
 | `CAD_CONDITION_CONFLICT` | also for two electric conditions whose exposed parts meet, whatever their values |
