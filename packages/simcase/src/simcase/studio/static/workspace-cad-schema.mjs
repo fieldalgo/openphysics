@@ -138,8 +138,12 @@ export const CAD_STUDY_KEYS=Object.freeze({transient_heat:Object.freeze(['id','n
  electric:Object.freeze(['id','name','kind']),joule:Object.freeze(['id','name','kind'])});
 /** The optional material properties of version 10 (section 4), in the order writers use. */
 export const CAD_MATERIAL_PROPERTIES=Object.freeze(['density','specific_heat','electrical_conductivity']);
-/** The most studies a document holds and the most steps of a study's time grid (version 10 sections 3, 5). */
-export const CAD_STUDY_LIMIT=16,CAD_STEP_LIMIT=199;
+/** The most studies a document holds, the most steps of a study's time grid and the most times it saves
+ * (version 10 sections 3, 5). */
+export const CAD_STUDY_LIMIT=16,CAD_STEP_LIMIT=10000,CAD_SAVED_LIMIT=201;
+/** The saved times of a grid of `steps` steps saving every `every`-th: t_0, every every-th step and
+ * t_end (version 10 section 5). */
+export const cadSavedTimes=(steps,every=1)=>1+Math.floor(steps/every)+(steps%every?1:0);
 /** The keys of the top level of each grammar, in the order writers use. */
 const TOP4=['format','version','name','unit','next_id','workplanes','commands','conditions'];
 const TOP6=['format','version','name','unit','next_id','workplanes','commands','materials','bodies','interfaces','conditions'];
@@ -507,6 +511,8 @@ function studyRanges(x,q){
  if(!(t.steps>=1&&t.steps<=CAD_STEP_LIMIT))fail('CAD_RANGE',p+'/steps',`A study takes 1 to ${CAD_STEP_LIMIT} time steps.`);
  if(Object.hasOwn(t,'save_every')&&!(t.save_every>=1&&t.save_every<=t.steps))
   fail('CAD_RANGE',p+'/save_every','A study saves every 1 to its number of steps.');
+ if(cadSavedTimes(t.steps,t.save_every??1)>CAD_SAVED_LIMIT)
+  fail('CAD_RANGE',p+'/save_every',`A study saves at most ${CAD_SAVED_LIMIT} times; save less often.`);
 }
 
 /** Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5); the
