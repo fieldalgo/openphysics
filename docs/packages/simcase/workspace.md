@@ -483,6 +483,30 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Linear structures and heat to structure (version 11)
+
+Status: being built (stage 6b). The planned [version 11 contract](cad_document_v11.md) adds elastic
+material properties, structural conditions on faces (supports and loads), and two study kinds: static
+linear elasticity, and the same loaded by the temperature of a heat solve (thermal stress).
+
+**Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
+
+- **Supports.** A group of bodies without a support on an exposed face is named and told to add a fixed
+  support, a prescribed displacement or a symmetry face; bodies that touch without being bonded each
+  need their own. When the supports still leave a rigid motion free, Studio lists each free motion:
+  moving along an axis, turning about an axis (through the point in mm when the run gives it), or a
+  combined turning and moving.
+- **Symmetry faces.** A symmetry face that is not flat, or not normal to the x, y or z axis, is named
+  with the reason; for the second Studio suggests a fixed support or a prescribed displacement instead.
+- **Meeting supports.** Supports that meet at an edge or a point and hold one displacement component at
+  different values are named by their faces.
+- **Materials, studies and ranges.** A missing Young's modulus, Poisson's ratio or thermal expansion
+  coefficient names the body, the material and the property. Deleting a heat study that a
+  thermo-structural study uses names the studies that use it; a heat study that does not exist, or is
+  not a transient heat or Joule study, is named at the study. A prescribed displacement without any
+  component, and each new value out of its range, say what the field takes.
+- **Balance.** A structural solution that fails its force balance or work check gives the error.
+
 ### Steady heat on a CAD extrusion
 
 Assign a fixed face temperature, set **Thermal conductivity** in W/(m·K), then choose **Run steady heat**. The solver uses the named tetrahedral mesh at the size in **Volume mesh**, uniform conductivity throughout the body, a uniform **Volumetric heat source** in W/m³ (default 0) and insulated unspecified faces. Each result lists the temperature interpolated at the centre of the bounding box (when inside the body) and the heat rate in W through each fixed face. A positive rate leaves the body. **Show temperature field** displays that run's own surface and temperature scale.
