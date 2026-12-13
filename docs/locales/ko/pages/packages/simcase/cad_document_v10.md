@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v10.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 9](cad_document_v9.md) · [버전 6](cad_document_v6.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 9](cad_document_v9.md) · [버전 6](cad_document_v6.md) · [버전 11](cad_document_v11.md)
 
 **상태: 계획된 계약(검토용 초안).** 이 문서는 Studio CAD 6단계의 첫 부분(6a), 곧 버전 9가 만들 수 있는
 모든 모델의 과도 열, 정상 전기 전도, 줄 발열의 계약입니다. 재료, 면 선택, 메시는 4단계 열 경로의 것을
