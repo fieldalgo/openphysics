@@ -148,7 +148,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
              size_fn: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
              size_factor: float = 0.6, max_rounds: int = 80, max_points: int = 300_000,
              smooth: int = 2, verbose: bool = False,
-             candidate_order: str = "legacy") -> TriMesh:
+             candidate_order: str = "stable") -> TriMesh:
     """Mesh a ``Domain``.
 
     Parameters
@@ -170,8 +170,10 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     max_points : hard cap; MeshSizeLimitError (a MeshingError) when the input domain as built
                  has more points, or before an insertion would pass it
     smooth : Laplacian smoothing sweeps of interior nodes after refinement
-    candidate_order : "legacy" preserves the existing NumPy quicksort selection;
-                      "stable" retains input order for equal circumradii;
+    candidate_order : "stable" (the default) retains input order for equal circumradii, so the
+                      mesh does not depend on the CPU's SIMD level;
+                      "legacy" (the default before) orders them with NumPy's quicksort, whose
+                      order of equal radii follows the SIMD level NumPy sorts with;
                       "canonical" also normalizes the Delaunay topology and triangle order
 
     The numbers are Python or NumPy numbers, checked before the domain is built:
