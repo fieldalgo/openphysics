@@ -464,6 +464,17 @@ Stage 5c. The [version 9 contract](cad_document_v9.md) fixes sweeps along a path
 - **Drags.** With **Push/pull face**, a sweep's or loft's face is not dragged. The note names where to edit it instead: the profile and path sketches (or the helix's pitch and turns in its row), a loft's sections in order, or for a cap the one section it lies on.
 - **Planes and directions.** A wall of a sweep or a loft, and a sweep's end cap, cannot hold a workplane or give a direction; **Sketch on a face** refuses them before asking the worker. A sweep's start cap and a loft's caps can.
 
+### Transient heat, electric conduction and Joule heating (version 10)
+
+Status: being built (stage 6a). The planned version 10 contract adds material densities, specific heats and electrical conductivities, electric conditions on faces, and studies kept in the document: transient heat, steady electric conduction and Joule heating, each run as a job that Studio follows and can cancel. This section grows as each part lands.
+
+**Refusals and notices.** Studio words each new refusal from its code and parameters in English and Korean.
+
+- **Materials.** A study that needs a density, a specific heat or an electrical conductivity the body's material lacks names the body, the material and the property.
+- **Electric studies.** A model where no body conducts, an electric condition on a body that does not conduct (naming the face), and conducting bodies without a fixed potential (naming them; ground is a potential of 0 V) are refused before meshing. Two electric conditions whose faces meet are refused whatever their values, so that each electrode reports its own current.
+- **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
+- **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
+
 ### Steady heat on a CAD extrusion
 
 Assign a fixed face temperature, set **Thermal conductivity** in W/(m·K), then choose **Run steady heat**. The solver uses the named tetrahedral mesh at the size in **Volume mesh**, uniform conductivity throughout the body, a uniform **Volumetric heat source** in W/m³ (default 0) and insulated unspecified faces. Each result lists the temperature interpolated at the centre of the bounding box (when inside the body) and the heat rate in W through each fixed face. A positive rate leaves the body. **Show temperature field** displays that run's own surface and temperature scale.
