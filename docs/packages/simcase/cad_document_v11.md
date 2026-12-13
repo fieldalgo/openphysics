@@ -426,5 +426,17 @@ Added by the tracks as they land, in the order A, B, C, D.
   the named study, which is kept in `studies`. Every other run drops the elastic properties.
 - **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 11; `cad_heat.upgrade_v6` (track C's file)
   takes a version 6 document to it, a `-v3` heat record embeds a document of version 6 to 11, and a study
-  record of version 10 accepts an embedded document of version 10 or 11. The `cad-structural-v1` reader
-  follows once track C's example records are in.
+  record of version 10 accepts an embedded document of version 10 or 11.
+- **Record reader (track A).** `isCadStructuralRecord` in `workspace-cad-heat-record.mjs` reads
+  `cad-structural-v1` (`isCadStructureType` names it; `isCadStudyRecord` does not take it). Besides the
+  fields, it checks that the study is `structural` or `thermo_structural` and that every body's
+  material has the elastic properties it needs; that `reactions_n` and `loads_n` name exactly the
+  supports and loads, a `force` load equals its condition's force, `force_balance_n` is their sum and
+  within 10⁻⁹ of the force scale, the two works agree within 10⁻⁹ of the work scale (both scales with
+  `thermal_force_n` and `thermal_work_j` for `thermo_structural`), and a `structural` study's stress work
+  is twice its strain energy; that `overlaps` names separated pairs only; that a `thermo_structural`
+  record's heat part reads as version 10's (with its electric part for a Joule heat study) and its
+  `load_time_s` is the heat solve's end time or null; and, with maps kept, that the principal stresses of
+  each tetrahedron decrease and the surface ranges are the extremes of the vertex values (to 32-bit
+  precision). The tests read track C's records (`tests/simcase/cad_structure_records.json`); the
+  thermo-structural examples join them once they carry the thermal scales.

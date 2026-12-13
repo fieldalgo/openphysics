@@ -167,3 +167,51 @@ test('a saved structural run compares only what its study reads',()=>{
  same(v10,v11,null);
  assert.equal(v11.version,11);
 });
+
+test('a cad-structural-v1 record is read with exactly the fields of section 10',()=>{
+ const records=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_structure_records.json'),'utf8')).records;
+ const T=records.structural_tension;
+ assert.ok(R.isCadStructureType('cad-structural-v1'));assert.ok(!R.isCadStudyType('cad-structural-v1'));
+ assert.ok(R.isCadStructuralRecord(T));
+ assert.equal(R.isCadStudyRecord(T),false,'not a version 10 study record');
+ // the tension bar: the work is F^2 L / (E A); the axial support carries the load
+ assert.ok(Math.abs(T.values.load_work_j-1000**2*0.02/(7e10*5e-5))<=1e-12*T.values.load_work_j);
+ assert.ok(Math.abs(T.values.reactions_n.bc81[0]+1000)<=1e-9*1000);
+ // values only: no field and no surface
+ const {field,surface,...rest}=T;
+ assert.ok(R.isCadStructuralRecord({...rest,maps:'not kept'}));
+ const bad=(change,why)=>{const x=structuredClone(T);change(x);assert.equal(R.isCadStructuralRecord(x),false,why);};
+ bad(x=>{x.result='cad-structural-v2';},'another type');
+ bad(x=>{x.colour='red';},'an unknown top-level key');
+ bad(x=>{x.versions.analysis_adapter=1;},'the version 10 adapter');
+ bad(x=>{delete x.versions.galerkin;},'no solver version');
+ bad(x=>{x.document.version=10;},'a version 10 document');
+ bad(x=>{x.study='study1';},'a study the document does not hold');
+ bad(x=>{x.document.studies[0].kind='electric';},'a study of another kind');
+ bad(x=>{delete x.document.materials[0].poisson_ratio;},'a body without its Poisson ratio');
+ bad(x=>{delete x.values.reactions_n.bc83;},'a support without its reaction');
+ bad(x=>{x.values.reactions_n.bc99=[0,0,0];},'a reaction of no support');
+ bad(x=>{x.values.loads_n.bc84[0]=999;},'a force load that is not its condition\'s force');
+ bad(x=>{x.values.force_balance_n[0]+=1e-3;},'a balance that is not the sum of its terms');
+ bad(x=>{x.values.reactions_n.bc81[0]+=1e-3;x.values.force_balance_n[0]+=1e-3;},'a force balance beyond 10^-9 of the forces');
+ bad(x=>{x.values.stress_work_j*=1+1e-6;},'stress work and load work apart');
+ bad(x=>{x.values.bodies.body3.strain_energy_j*=1.01;},'a strain energy that is not half the stress work');
+ bad(x=>{delete x.values.bodies.body3.strain_energy_j;},'a structural body without its strain energy');
+ bad(x=>{x.values.load_time_s=null;},'a load time in a structural study');
+ bad(x=>{x.values.overlaps['~body3|body3']={max_overlap_mm:0};},'an overlap of no separated pair');
+ bad(x=>{x.values.bodies.body3.min_principal_pa=x.values.bodies.body3.max_principal_pa+1;},'principal stresses out of order');
+ const packed=a=>Buffer.from(new Float64Array(a).buffer).toString('base64');
+ const f8=b=>{const x=Buffer.from(b,'base64');return Array.from({length:x.length/8},(_,i)=>x.readDoubleLE(8*i));};
+ bad(x=>{const p=f8(x.field.principal_stress_pa);[p[0],p[2]]=[p[2],p[0]];x.field.principal_stress_pa=packed(p);},'a tetrahedron\'s principal stresses not decreasing');
+ bad(x=>{x.field.von_mises_pa=packed(f8(x.field.von_mises_pa).slice(1));},'a von Mises array one short');
+ bad(x=>{delete x.field.displacement_m;},'a field without displacement');
+ bad(x=>{x.surface.von_mises_max.value*=1.01;},'a von Mises range that is not the vertex values\' maximum');
+ bad(x=>{x.surface.principal_min_min.unit='MPa';},'a range in another unit');
+ bad(x=>{x.surface.temperature=x.surface.von_mises;},'a temperature on a structural surface');
+ // separated plates moved rigidly: the work and the reactions are at rounding level, which the
+ // relative checks of section 10 refuse for now (section 14, open item); the overlap is recorded
+ const S=records.structural_separated_overlap;
+ assert.deepEqual(Object.keys(S.values.overlaps),['~body3|body7']);
+ assert.ok(Math.abs(S.values.overlaps['~body3|body7'].max_overlap_mm-0.001)<=1e-12);
+ assert.equal(R.isCadStructuralRecord(S),false,'a rigid motion: work at rounding level');
+});

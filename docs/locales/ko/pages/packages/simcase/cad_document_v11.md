@@ -379,4 +379,14 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
   남습니다. 다른 모든 실행은 탄성 속성을 버립니다.
 - **작업기(A 갈래 몫).** `cad_replay.DOCUMENT_VERSION`은 11입니다. `cad_heat.upgrade_v6`(C 갈래의 파일)는
   버전 6 문서를 11로 올리고, `-v3` 열 기록은 버전 6부터 11까지의 문서를, 버전 10 스터디 기록은 버전 10이나
-  11 문서를 품을 수 있습니다. `cad-structural-v1` 읽기는 C 갈래의 기록 예가 들어오면 이어집니다.
+  11 문서를 품을 수 있습니다.
+- **기록 읽기(A 갈래).** `workspace-cad-heat-record.mjs`의 `isCadStructuralRecord`가 `cad-structural-v1`을
+  읽습니다(`isCadStructureType`이 그 종류를 가리키며 `isCadStudyRecord`는 받지 않음). 필드 말고도 다음을
+  검사합니다. 스터디가 `structural`이나 `thermo_structural`이고 모든 바디의 재료가 필요한 탄성 속성을 가지는지,
+  `reactions_n`과 `loads_n`이 지지와 하중을 정확히 가리키고 `force` 하중이 그 조건의 힘과 같으며
+  `force_balance_n`이 그 합이고 힘 척도의 10⁻⁹ 안인지, 두 일이 일 척도의 10⁻⁹ 안에서 같은지(`thermo_structural`이면
+  두 척도에 `thermal_force_n`과 `thermal_work_j`가 들어감), `structural` 스터디의 응력 일이 변형 에너지의 두
+  배인지, `overlaps`가 떨어진 쌍만 가리키는지, `thermo_structural` 기록의 열 부분이 버전 10처럼 읽히고(줄 열
+  스터디면 전기 부분과 함께) `load_time_s`가 열 풀이의 끝 시각이나 null인지, maps가 있으면 사면체마다 주응력이
+  내림차순이고 표면 범위가 정점 값의 극값(32비트 정밀도)인지. 시험은 C 갈래의 기록을 읽습니다
+  (`tests/simcase/cad_structure_records.json`). 열-구조 예는 열 척도를 담으면 더해집니다.
