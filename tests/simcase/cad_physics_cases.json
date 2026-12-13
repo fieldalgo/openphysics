@@ -2,7 +2,7 @@
  "format": "openphysics-cad-physics-cases",
  "version": 1,
  "registered": "2026-12-13",
- "registered_against": "main a62456c7e (stage 5d landed); names aligned with contract version 10 (claude/cad6a-contract 1a2d7f64)",
+ "registered_against": "main a62456c7e (stage 5d landed); names aligned with contract version 10 (claude/cad6a-contract 1a2d7f64; its step limit as amended in 906c4b4c)",
  "page": "docs/packages/simcase/cad_physics_acceptance.md",
  "about": "Stage 6a: transient conduction, electric conduction and Joule heating on CAD models, through the same materials, face selection and mesh as the stage 4 steady conduction. Registered before implementation; the names follow contract version 10 (claude/cad6a-contract 1a2d7f64); aligning them changed no value or tolerance.",
  "units": "SI in parameters and results (m, s, K, W, J, V, A, S/m); geometry and h_mm in millimetres.",
@@ -511,6 +511,12 @@
         100,
         200,
         400
+       ],
+       "save_every": [
+        1,
+        1,
+        1,
+        40
        ]
       }
      },
@@ -738,7 +744,7 @@
     "transient",
     "heat"
    ],
-   "notes": "Open findings before implementation (2026-12-13, the independent reference): at 0.5 s the registered steps 0.05 to 0.00625 s give an order of 0.86 for the insulated face with an exact backward Euler, below 0.9; the modal P1 term of the bounds misses the space error of the start's step change about 24 times (h 1 mm, 0.5 s: 0.35 K against 0.014 K); and its finest level, 400 steps to 2.5 s, exceeds version 10's 199 steps per study. Kept as registered; TH1b and TH1c are added beside it."
+   "notes": "Open findings before implementation (2026-12-13, the independent reference): at 0.5 s the registered steps 0.05 to 0.00625 s give an order of 0.86 for the insulated face with an exact backward Euler, below 0.9; and the modal P1 term of the bounds misses the space error of the start's step change about 24 times (h 1 mm, 0.5 s: 0.35 K against 0.014 K). Kept as registered; TH1b, TH1c and TH1d are added beside it. Its finest level, 400 steps, was beyond the 199 steps of the version 10 draft 1a2d7f64; the contract's step limit since 906c4b4c (1 to 10000 steps, at most 201 saved times) allows it, with save_every 40."
   },
   {
    "id": "TH2",
@@ -783,6 +789,12 @@
         200,
         400,
         800
+       ],
+       "save_every": [
+        1,
+        1,
+        100,
+        200
        ]
       }
      },
@@ -902,7 +914,7 @@
     "transient",
     "heat"
    ],
-   "notes": "Open finding before implementation (2026-12-13): its finer levels, 200, 400 and 800 steps to 2 tau, exceed contract version 10's 199 steps per study, so they cannot be requested; kept as registered."
+   "notes": "Its finer levels, 200, 400 and 800 steps, were beyond the 199 steps of the version 10 draft 1a2d7f64; the step limit since 906c4b4c allows them (save_every 100 and 200 at 400 and 800 steps). TH2b, added while the draft held, stays beside it."
   },
   {
    "id": "TH3",
@@ -941,6 +953,12 @@
         200,
         400,
         800
+       ],
+       "save_every": [
+        1,
+        1,
+        100,
+        200
        ]
       }
      },
@@ -1057,7 +1075,7 @@
     "transient",
     "heat"
    ],
-   "notes": "Open findings before implementation (2026-12-13): its finest level, 800 steps to 2 s, exceeds version 10's 199 steps per study, and its bound uses TH1's modal P1 term (see TH1). Kept as registered; TH3c is added beside it."
+   "notes": "Its bound uses TH1's modal P1 term (see TH1). Kept as registered; TH3c and TH3d are added beside it. Its finest level, 800 steps, was beyond the 199 steps of the version 10 draft 1a2d7f64; the step limit since 906c4b4c allows it, with save_every 200."
   },
   {
    "id": "TH4",
@@ -1094,7 +1112,8 @@
       "initial_kelvin": 400,
       "time": {
        "end_s": 333.3333333333333,
-       "steps": 400
+       "steps": 400,
+       "save_every": 200
       }
      },
      "h_mm": 1,
@@ -1182,7 +1201,7 @@
     "heat",
     "curved"
    ],
-   "notes": "Open finding before implementation (2026-12-13): its 400 steps to 2 tau exceed contract version 10's 199 steps per study, so it cannot be requested; kept as registered."
+   "notes": "Its 400 steps were beyond the 199 steps of the version 10 draft 1a2d7f64; the step limit since 906c4b4c allows them (save_every 200). TH4b, added while the draft held, stays beside it."
   },
   {
    "id": "EJ1",
