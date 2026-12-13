@@ -470,6 +470,8 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 
 **Studies.** For a version 10 model the inspector adds *Studies*, saved in the model. **Add study** makes a transient heat, electric conduction or Joule heating study; select one to rename it, change its kind, and for a transient study (or a Joule study ticked *Time dependent*) set the initial temperature, the end time, the number of time steps (at most 199) and how often the fields are saved. Changing the kind drops the fields the new kind does not take; the panel keeps them for the session, so changing back restores them. Each change is one **Undo** step. When the model has a mesh, the panel says how many temperature values a transient run would save and, past the record's limit, the smallest saving interval that fits. Steady heat runs without a study, as before.
 
+**Running a study.** With a study selected, **Run study** starts it as a job on the Studio server with the mesh settings shown. The line under it follows the run: meshing, solving the electric field, solving the heat with the time step reached out of the steps, and the time left once it can be estimated. **Cancel run** ends it at once and saves nothing. A finished run is kept with the model like a steady run, named by its study; a run that was refused, cancelled or stopped by the server's time limit says so in the same place.
+
 **Refusals and notices.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Materials.** A study that needs a density, a specific heat or an electrical conductivity the body's material lacks names the body, the material and the property.
