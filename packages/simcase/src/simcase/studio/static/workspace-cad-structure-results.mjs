@@ -16,7 +16,7 @@ export const structureValues=r=>!isStructuralRecord(r)?null:r.values?.structure?
 /** The heat part of a thermo-structural record's values (as version 10 records it), or null. */
 export const structureHeat=r=>isStructuralRecord(r)&&r.values?.structure?r.values.heat??null:null;
 
-const g=x=>Number.isFinite(x)?String(Number(x.toPrecision(4))).replace('-','−'):'—';
+const g=x=>Number.isFinite(x)?String(Number(x.toPrecision(4))).replaceAll('-','−'):'—';
 const norm=v=>Array.isArray(v)?Math.hypot(...v):NaN;
 /** A stress in the unit that reads best: "12.3 MPa", "−4.5 kPa", "2.1 GPa". */
 export function stressText(pa){
