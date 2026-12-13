@@ -472,6 +472,8 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 
 **Running a study.** With a study selected, **Run study** starts it as a job on the Studio server with the mesh settings shown. The line under it follows the run: meshing, solving the electric field, solving the heat with the time step reached out of the steps, and the time left once it can be estimated. **Cancel run** ends it at once and saves nothing. A finished run is kept with the model like a steady run, named by its study; a run that was refused, cancelled or stopped by the server's time limit says so in the same place.
 
+**Materials and electric conditions.** For a version 10 model each material row also takes a density (kg/m³), a specific heat (J/(kg·K)) and an electrical conductivity (S/m), all optional: an empty field clears the property, and one **Apply** of a row is one **Undo** step. A body whose material has an electrical conductivity conducts in electric and Joule studies; the others insulate. *Conditions on selected faces* offers *potential* (ground is 0 V), an electric condition that a face may hold beside its thermal condition and mesh size, and **Remove selected faces from electric conditions**. A face without an electric condition is electrically insulated.
+
 **Refusals and notices.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Materials.** A study that needs a density, a specific heat or an electrical conductivity the body's material lacks names the body, the material and the property.
