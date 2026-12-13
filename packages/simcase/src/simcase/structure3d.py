@@ -77,12 +77,13 @@ def _motion(vector, centre, scale):
             "translation_mm": [float(x) * 1e3 / norm for x in unit[:3]]}
 
 
-def free_motions(nodes, prescribed_dofs, members):
+def free_motions(nodes, prescribed_dofs, members, centre):
     """The rigid motions that the prescribed components ``prescribed_dofs`` (``3 node + component``) leave
     free on the nodes ``members`` of one part: section 9's row echelon basis over tx, ty, tz and the
-    rotations about x, y and z through the part's centroid. Empty when all six are held."""
+    rotations about x, y and z through ``centre``, the part's volume centroid (m). Empty when all six are
+    held."""
     nodes = np.asarray(nodes, dtype=float)
-    centre = nodes[members].mean(axis=0)
+    centre = np.asarray(centre, dtype=float)
     scale = max(float(np.ptp(nodes[members], axis=0).max()), np.finfo(float).tiny)
     dofs = np.asarray(sorted(prescribed_dofs), dtype=np.int64)
     node, axis = np.divmod(dofs, 3)
@@ -103,10 +104,16 @@ def free_motions(nodes, prescribed_dofs, members):
 def _check_supports(mesh, prescribed):
     part, count = _parts(mesh)
     dofs = np.fromiter((3 * int(n) + int(c) for n, c in prescribed), dtype=np.int64, count=len(prescribed))
+    tets = np.asarray(mesh.tets)
+    corners = np.asarray(mesh.nodes, dtype=float)[tets]
+    volume = np.abs(np.linalg.det(corners[:, 1:] - corners[:, :1])) / 6.0
+    of_tet = part[tets[:, 0]]
     for k in range(count):
         members = np.flatnonzero(part == k)
         mine = dofs[np.isin(dofs // 3, members)]
-        free = free_motions(mesh.nodes, mine, members)
+        inside = of_tet == k
+        centre = (volume[inside, None] * corners[inside].mean(axis=1)).sum(axis=0) / volume[inside].sum()
+        free = free_motions(mesh.nodes, mine, members, centre)
         if free:
             regions = np.unique(np.asarray(mesh.regions)[part[np.asarray(mesh.tets)[:, 0]] == k]) \
                 if mesh.regions is not None else []
