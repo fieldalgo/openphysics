@@ -384,10 +384,13 @@ derivation.
   seam that the face uses on both sides; at most one pole lies on its boundary; and its loops, mapped
   to angle and polar distance, enclose the face's area within 5 % (Green's theorem, R²(1 − cos σ/R) dt
   along each loop, a segment at a pole adding nothing). The axis is that of one of its boundary
-  circles, else the direction to an edge's end. Rows lie on circles of latitude from the far edge to
-  the pole, √3/2 of the step apart along the meridian, each with cone_count of its own radius points
-  per turn (a power of two, at least four) and a phase shared by no plane of symmetry with the row
-  before (mirror_margin, as on cones); a pole on the boundary is one sample. The triangulation is the
+  circles, else the direction to an edge's end. Rims are sampled with cone_count of their radius at
+  the sphere's step, so a neighbouring face shares them, and seams at the step. Rows lie on circles of
+  latitude from the far edge to the pole, or to the near edge where the face has no pole, √3/2 of the
+  step apart along the meridian, each with cone_count of its own radius points per turn (a power of
+  two, at least four) and a phase shared by no plane of symmetry with the row before (mirror_margin,
+  as on cones; the first row's reference is the far rim's samples, and a last row also keeps the
+  margin with the near rim); a pole on the boundary is one sample. The triangulation is the
   constrained Delaunay one in the stereographic plane about the pole, which is conformal and keeps
   circles circles. The step is min(h, √(4R·tol)): a sphere curves both ways, so a triangle's middle
   lies farther from it than a chord's sag. Measured on the ball in its cup, √(8R·tol) gave deviations
@@ -397,7 +400,11 @@ derivation.
   3.45e-9 to 2.29e-4 at h 2 (2.76e-8 to 1.89e-3 at h 1). Other sphere faces keep projection: a
   patch bounded by edges of other faces (an eighth of a sphere at a rounded corner) and a face that
   reaches both poles (the shell's spheres; case MQ9 is registered for them). The 210 corpus PLC
-  hashes do not change, since no corpus fixture has a revolved sphere face.
+  hashes do not change, since no corpus fixture has a revolved sphere face. The 15-degree refusal of
+  the next bullet covers sphere faces on the lattice as it does cones: the same row-phase rule keeps
+  their angles, and the ball cup's contact face measures 24.8 to 25.9 degrees at h 2, 1 and 0.5 with
+  the default tolerance, h 2 at 0.05 and h 2, 1 and 0.5 at 0.01, so no model meshing today is newly
+  refused.
 - **Tori.** **(decided, C)** Faces on tori (a sweep along an arc, a revolved arc, an imported torus) keep
   the version 6 sampling, with the default curve tolerance below. Measured with it on a cylinder of
   radius 5 with a groove or a bead of radius 2 at h 2, 1 and 0.5: smallest V/h³ 3.77e-4 to 8.54e-3,
@@ -434,6 +441,7 @@ derivation.
   measured smallest angles there go down to 9.89 degrees (shell sides, a torus groove at h 1 and 0.5,
   fillets, a helix at h 1) on models that mesh today, so refusing them would be a regression. The
   smallest angle of 9.95 degrees on the drafted planar faces of a draft at h 2 is an open item.
+  Since stage 5d the refusal also covers sphere faces sampled on the lattice (Spheres, above).
 - **The chord and deviation rule.** **(decided; the user approved on 2026-12-11)** Track E's derivation
   (`claude/cad5c-acceptance @ 4727295`) bounds a cone face's `deviation_mm` by h²/(8ρ_min), or by the
   curve tolerance where it is smaller, and its area deficit by an interior term A·d/ρ_min plus a term
