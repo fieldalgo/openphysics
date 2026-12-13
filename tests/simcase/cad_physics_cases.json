@@ -2208,7 +2208,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[TH1c]",
    "title": "The slab's error falls at P1's order and within the reference's bound",
    "start": "plate",
    "steps": [
@@ -2304,7 +2305,7 @@
      }
     }
    ],
-   "expect_text": "TH1's slab to t = 0.5 s with 100 steps (0.005 s) at h = 1, 0.5 and 0.25 mm: the order from successive differences over h at that step (the shared time error cancels) at least 1.5 for the insulated face and the stored heat (the reference gives 1.96 and 2.01), and at h = 0.25 mm each output's error against the series within 2 |time part| + 4 |space part| of the independent reference's error on a structured mesh at the same h and step (time part: 100 steps against 1000; space part: 1000 steps against the series): 0.186 K and 0.152 J. The margins were set before any route run: 2 on the time part, which hardly depends on the mesh, 4 on the space part for P1's element constants on an unstructured mesh. Added beside TH1, whose modal P1 estimate misses the start's step change by about 24 times; whether it replaces TH1 is the user's decision.",
+   "expect_text": "TH1's slab to t = 0.5 s with 100 steps (0.005 s) at h = 1, 0.5 and 0.25 mm: the order from successive differences over h at that step (the shared time error cancels) at least 1.5 for the insulated face and the stored heat (the reference gives 1.96 and 2.01), and at h = 0.25 mm each output's error against the series within 2 |time part| + 4 |space part| of the independent reference's error on a structured mesh at the same h and step (time part: 100 steps against 1000; space part: 1000 steps against the series): 0.186 K and 0.152 J. The margins were set before any route run: 2 on the time part, which hardly depends on the mesh, 4 on the space part for P1's element constants on an unstructured mesh. Added beside TH1, whose modal P1 estimate misses the start's step change by about 24 times; whether it replaces TH1 is the user's decision. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the insulated face's error at the finest mesh 0.0969 K against 0.1864 K (h order 2.558, at least 1.5) and the stored heat's 0.0136 J against 0.1523 J (order 2.093); the balance within 2.4e-15 of the stored change (bound 1e-9).",
    "needs": [
     "transient",
     "heat"
