@@ -96,8 +96,8 @@
 | `volts`(전위) | V | [−10⁶, 10⁶] |
 | `initial_kelvin` | K | [1, 2000] |
 | `time.end_s` | s | [10⁻⁶, 10⁹] |
-| `time.steps` | 정수 | 1–199 |
-| `time.save_every` | 정수 | 1부터 `steps`까지, 기본값 1 |
+| `time.steps` | 정수 | 1–10000 |
+| `time.save_every` | 정수 | 1부터 `steps`까지, 기본값 1, 저장 시각 201개 이하 |
 
 괄호가 달리 말하지 않으면 경계를 포함합니다. 형이 틀린 값은 그 경로에서 `CAD_SCHEMA`, 범위 밖 수는 그
 경로에서 `CAD_RANGE`입니다. 정수 필드는 소수부가 없는 JSON 수(`120`이나 `120.0`)를 받고, `120.5`는
@@ -130,8 +130,10 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 
 - `name`은 재료 이름 규칙을 따릅니다(1–80 코드 포인트, 공백만은 안 됨, 겹쳐도 됨).
 - `time`은 `{"end_s", "steps", "save_every"}`입니다. 풀이는 고른 격자 `t_k = k · end_s / steps`,
-  k = 0 … `steps`에서 돕니다(시각은 과도 엔진 한도인 200개 이하). 결과는 모든 구간의 값과, `t_0`,
-  `save_every`번째 걸음마다, `t_end`의 장을 남깁니다(10절).
+  k = 0 … `steps`에서 돕니다. 결과는 모든 구간의 값과 **저장 시각**의 장을 남깁니다. 저장 시각은 `t_0`,
+  `save_every`번째 걸음마다, `t_end`이며, 그 수는 `1 + ⌊steps / save_every⌋`이고 `save_every`가 `steps`를
+  나누지 않으면 하나 더입니다. 저장 시각이 201개를 넘으면 `time/save_every`에서 `CAD_RANGE`입니다. 걸음
+  수는 그 밖에는 문서가 아니라 실행의 크기로 제한됩니다(`CAD_RESULT_LIMIT`, 10절).
 - `joule` 스터디는 `initial_kelvin`과 `time`을 둘 다 갖거나 둘 다 갖지 않습니다. 하나만 있으면 그
   스터디에서 `CAD_SCHEMA`입니다. 다른 종류의 필드(`electric` 스터디의 `time`)는 그 필드에서
   `CAD_SCHEMA`입니다.
@@ -249,7 +251,8 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
   thermal_conductivity, volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None,
   convection=None)`: galerkin의 `transient_heat3d.solve_transient_heat_3d` 뒤에 `thermal.transient3d`의
   구간 균형 검사(`transient_checks.check_transient_result`: 각 구간의 수준 오차가 가장 큰 절대 온도의
-  10⁻⁶배 이하)를 합니다. `(solution, solver_version)`을 돌려주고, 검사에 실패하면 `balance_error`가 있는
+  10⁻⁶배 이하)를 합니다. `(solution, solver_version, level_error)`를 돌려주며, 마지막 값은 K 단위의 가장 큰
+  구간 수준 오차(기록의 `level_error_k`)입니다. 검사에 실패하면 `balance_error`가 있는
   `ValueError`를 냅니다;
 - `solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity)`: galerkin의
   `electric3d.solve_steady_electric_3d`이며, 자유 잔차와 전력 균형을 10⁻¹⁰에서 검사합니다.
@@ -309,7 +312,8 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 **장.** `field`는 `-v3`처럼 메시를 담고, 다음을 더합니다.
 
 - `temperature_k`: 정상 풀이는 절점 배열 하나, 과도 풀이는 저장 시각마다 배열 하나이며 `saved_s`가 그
-  시각들을 나열(`t_0`, `save_every`번째 걸음마다, `t_end`);
+  시각들을 나열(`t_0`, `save_every`번째 걸음마다, `t_end`). `t_0`의 배열은 고정 온도 면의 절점에서는 그
+  고정 값을, 다른 모든 절점에서는 `initial_kelvin`을 담음(9절);
 - `potential_v`(절점)와 `current_density_a_m2`(사면체마다 수 셋): 도체 바디의 사면체 위이며,
   `conducting_regions`가 그 바디들을 나열.
 
@@ -319,13 +323,15 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 **크기 한도.** 풀기 전에, N을 메시 절점 수로 하여 과도 실행을 `params` `{"reason", "values", "limit"}`의
 `CAD_RESULT_LIMIT`로 거부합니다.
 
-- `(steps + 1) × N > 2 × 10⁷`이면 `reason` `solve`(풀이기가 담는 온도 이력, `thermal.transient3d` 한도);
+- `(steps + 1) × N > 2 × 10⁷`이면 `reason` `solve`(풀이기가 담는 온도 이력, `thermal.transient3d`의 값 수
+  한도. CAD 경로에는 시각 수 한도가 따로 없음);
 - saved를 저장 시각 수로 하여 `saved × N > 5 × 10⁶`이면 `reason` `record`(기록의 온도장, 약 40 MB).
   Studio는 더 큰 `save_every`를 제안합니다.
 
 **작업으로 도는 실행.** 스터디 실행은 CAD 밖의 3D 실행(`heat3d_runs.py`)처럼 작업입니다.
 
-- `POST /api/model3d/cad/runs`에 `{document, study, h_mm, curve_tolerance_mm}`(`study`는 선택)을 보내면
+- `POST /api/model3d/cad/runs`에 `{doc, study, h_mm, curve_tolerance_mm}`(`study`는 선택, `doc`은 다른 CAD
+  경로와 같음)을 보내면
   9절의 6단계까지 검사한 뒤 실행을 시작하거나 그 거부로 답하며, `{run}`을 돌려줍니다. `study`가 없으면
   정상 열 실행이며, 전처럼 `-v3` 기록을 저장합니다;
 - `GET /api/model3d/cad/runs/<run>`은 도는 동안 `{status, phase, interval, intervals, elapsed_s,
@@ -334,7 +340,8 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 
 `status`는 `running`, `done`, `refused`, `cancelled`입니다. `phase`는 `mesh`, `electric`, `heat`입니다.
 `interval`은 과도 열 단계에서 `intervals`(= `steps`) 중 마지막으로 끝난 구간이고, 그 밖에는 0입니다.
-`estimate_s`는 남은 시간입니다. `mesh`에서는 버전 9 7절의 메시 추정, 과도 열 단계에서는 구간 하나가 끝난
+`estimate_s`는 남은 시간입니다. `mesh`에서는 `null`(버전 9 7절의 메시 추정은 초가 아니라 요소 수를 셈),
+과도 열 단계에서는 구간 하나가 끝난
 뒤 그 단계의 `elapsed_s` × `(intervals − interval) / interval`이며, 모르면 `null`입니다. Studio는 저장된
 장을 기록에서 꺼내 어느 저장 시각에서나 보입니다.
 
@@ -353,7 +360,8 @@ Studio는 이를 오류가 아니라 알림으로 보입니다. 서버의 스터
 `name`, 다른 모든 스터디, 스터디가 읽지 않는 범주의 조건, 쓰지 않는 재료 속성(정상 풀이의 `density`와
 `specific_heat`, `transient_heat`의 `electrical_conductivity`)입니다. 줄 스터디를 고쳐도 과도 열 결과는
 이력이 되지 않습니다. 버전 10 문서의 `-v3` 기록도 같은 방법으로 비교하므로, 스터디, 전기 조건, 새 속성
-셋은 그것을 이력으로 만들지 않습니다. 그 밖의 경우 기록은 버전 6 9절처럼 이력입니다.
+셋은 그것을 이력으로 만들지 않습니다. 메시 키는 비교하지 않습니다. 버전 6처럼 새 작업기, 메셔, 풀이기
+버전만으로는 기록이 이력이 되지 않습니다. 그 밖의 경우 기록은 버전 6 9절처럼 이력입니다.
 
 ## 11. 거부 코드
 
@@ -365,6 +373,7 @@ Studio는 이를 오류가 아니라 알림으로 보입니다. 서버의 스터
 | `CAD_ELECTRIC` | 돌 수 없거나 전기 풀이가 실패한 전기·줄 스터디. `params.reason`: `no_conductor`(도체 바디 없음), `face`와 함께 `insulator`(도체가 아닌 바디의 전기 조건), `bodies`와 함께 `anchor`(`potential` 전극이 없는 전기 묶음), `error_rel`과 함께 `balance`(실패한 잔차나 전력 비율, 10⁻¹⁰ 초과 시 거부) |
 | `CAD_HEAT` | 과도 풀이에도 씀. `reason` `balance`의 `error_rel`은 가장 큰 구간 수준 오차를 가장 큰 절대 온도로 나눈 값(10⁻⁶ 초과 시 거부)이고, `interval`은 처음 실패한 구간 |
 | `CAD_RESULT_LIMIT` | 이력이나 기록이 너무 커질 과도 실행. `params` `{reason, values, limit}` |
+| `CAD_RANGE` | 저장 시각이 201개를 넘는 시간 격자에도 씀. `/studies/<i>/time/save_every`에서 |
 | `CAD_RUN_CANCELLED` | 사용자가 실행을 취소함. 기록 없음 |
 | `CAD_RUN_TIMEOUT` | 실행이 서버의 스터디 실행 시간 한도를 넘김. 기록 없음 |
 | `CAD_CONDITION_CONFLICT` | 노출된 부분이 만나는 두 전기 조건에도 씀(값과 무관) |
