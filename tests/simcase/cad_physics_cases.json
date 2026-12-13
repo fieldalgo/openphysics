@@ -1565,7 +1565,8 @@
     4,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[EJ4]",
    "title": "A cylinder conductor carries the current of its mesh's cross-section",
    "start": "cylinder",
    "steps": [
@@ -1636,7 +1637,7 @@
      ]
     }
    ],
-   "expect_text": "The cylinder (r 5 mm, 10 mm long, sigma 1e5 S/m) between 0.01 V on z = 0 and 0 V on z = 10 mm: R = L / (sigma pi r^2) = 1.273e-3 ohm, I = 7.854 A. The field is uniform, E = V / L, which P1 holds exactly, so the current is sigma E V_h / L with V_h the mesh's volume: that within 1e-9 relative, and against the CAD value within the relative volume bound of stage 4 (1e-6 + s A_curved / V, s the run's largest deviation_mm): a curved body's inscribed mesh carries the current of its own cross-section. Run at h = 1 mm, curve tolerance 0.01 mm.",
+   "expect_text": "The cylinder (r 5 mm, 10 mm long, sigma 1e5 S/m) between 0.01 V on z = 0 and 0 V on z = 10 mm: R = L / (sigma pi r^2) = 1.273e-3 ohm, I = 7.854 A. The field is uniform, E = V / L, which P1 holds exactly, so the current is sigma E V_h / L with V_h the mesh's volume: that within 1e-9 relative, and against the CAD value within the relative volume bound of stage 4 (1e-6 + s A_curved / V, s the run's largest deviation_mm): a curved body's inscribed mesh carries the current of its own cross-section. Run at h = 1 mm, curve tolerance 0.01 mm. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: the current equals sigma E V_h / L to 0 A (bound 7.8e-9 A) and is 0.0154 A from the CAD value 7.854 A against the volume bound's 0.0310 A.",
    "needs": [
     "electric",
     "curved"
