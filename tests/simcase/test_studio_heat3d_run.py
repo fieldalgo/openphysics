@@ -153,10 +153,11 @@ def direct_extrude(data):
     from galerkin import from_mesher
     from galerkin.thermal3d import solve_steady_heat_3d
     from meshine import Domain, box_sides, extrude, generate, rectangle
+    from simcase.mesh_limits import MESH_ORDER
     h = float(Fraction(8, 10) / 1000)
     d = Domain(size=h)
     d.add_region("plate", rectangle(0.0, 0.0, 0.01, 0.01))
-    footprint = generate(d, box_sides(0.0, 0.01, 0.0, 0.01))
+    footprint = generate(d, box_sides(0.0, 0.01, 0.0, 0.01), candidate_order=MESH_ORDER)  # as the kind
     table = {"plate": ["lower", "core", "upper"]}
     mesh = from_mesher(extrude(footprint, [z / 1000 for z in LEVELS_MM],
                                {r: table["plate"] for r in footprint.region_names}, size=h))
