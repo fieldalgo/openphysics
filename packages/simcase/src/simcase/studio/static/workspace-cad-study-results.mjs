@@ -77,6 +77,40 @@ export function resistance(record){
 }
 
 /**
+ * The maps a record keeps (section 10, `surface`): [{key, en, ko}] for the temperature at each saved
+ * time (a transient run), the temperature (a steady Joule run) and the potential (an electric or Joule
+ * run). Empty when the record keeps no maps.
+ */
+export function recordMaps(record){
+ const s=record?.surface;if(record?.maps!=='kept'||!s)return [];
+ const out=[];
+ if(Array.isArray(s.temperature)){
+  const saved=savedTimes(record)??[];
+  s.temperature.forEach((_,i)=>out.push({key:`temperature:${i}`,en:`Temperature at t = ${timeText(saved[i]??0)}`,ko:`t = ${timeText(saved[i]??0)}의 온도`}));
+ }else if(typeof s.temperature==='string')out.push({key:'temperature',en:'Temperature',ko:'온도'});
+ if(typeof s.potential==='string')out.push({key:'potential',en:'Potential',ko:'전위'});
+ return out;
+}
+
+/**
+ * The surface the temperature viewer loads for a map key: the record's surface with that map's packed
+ * values in `temperature` and their range ({value, unit}): the record's temperature range for a
+ * temperature map (one range over the whole run), the conducting bodies' potential range in volts for
+ * the potential. Null for a key the record does not keep.
+ */
+export function mapSurface(record,key){
+ const s=record?.surface;if(!s||!recordMaps(record).some(m=>m.key===key))return null;
+ const {temperature,potential,...rest}=s;
+ if(key==='potential'){
+  const b=Object.values(electricValues(record)?.bodies??{});
+  const lo=Math.min(...b.map(x=>x.minimum_v)),hi=Math.max(...b.map(x=>x.maximum_v));
+  return {...rest,temperature:potential,temperature_min:{value:lo,unit:'V'},temperature_max:{value:hi===lo?lo+1e-12:hi,unit:'V'}};
+ }
+ const i=key.includes(':')?Number(key.split(':')[1]):null;
+ return {...rest,temperature:i===null?temperature:temperature[i],temperature_min:s.temperature_min,temperature_max:s.temperature_max};
+}
+
+/**
  * Mount the results of one study record in `host`. state keeps the grid index shown (per record run
  * ID). word(en, ko) gives the page's language.
  */
@@ -107,8 +141,10 @@ export function mountStudyResults(host,record,state,{word}){
    cadText(label,{en:`t = ${timeText(at.time)} (step ${at.index} of ${t.length-1})${isSaved?' · fields saved':''}`,ko:`t = ${timeText(at.time)} (${t.length-1}단계 중 ${at.index}단계)${isSaved?' · 장 저장됨':''}`});
    rows.replaceChildren(table(word('Bodies at this time','이 시각의 바디'),[word('Body','바디'),word('Temperature range','온도 범위'),word('Stored heat','저장 열'),word('Generated','발열')],
      at.bodies.map(b=>[b.body,`${g(b.minimum_k)}–${g(b.maximum_k)} K`,`${g(b.stored_j)} J`,`${g(b.generated_w)} W`])),
-    at.index?table(word('Conditions over the step ending here','여기서 끝나는 단계의 조건'),[word('Condition','조건'),word('Heat rate out of the solid','입체 밖으로 나가는 열'),''],
-     at.conditions.map(c=>[c.condition,`${signed(c.w)} W`,''])):el('p',{},word('The initial state: rates are given for each step after it.','초기 상태입니다. 열량은 그 뒤 단계마다 있습니다.')));
+    !at.index?el('p',{},word('The initial state: rates are given for each step after it.','초기 상태입니다. 열량은 그 뒤 단계마다 있습니다.'))
+     :!at.conditions.length?el('p',{},word('No thermal condition: every face is insulated, so the heat stays in the bodies.','열 조건이 없습니다. 모든 면이 단열이라 열이 바디 안에 남습니다.'))
+     :table(word('Conditions over the step ending here','여기서 끝나는 단계의 조건'),[word('Condition','조건'),word('Heat rate out of the solid','입체 밖으로 나가는 열'),''],
+      at.conditions.map(c=>[c.condition,`${signed(c.w)} W`,''])));
   };
   slider.oninput=()=>{state.index[key]=slider.valueAsNumber;draw(slider.valueAsNumber);};
   draw(index);
@@ -122,6 +158,29 @@ export function mountStudyResults(host,record,state,{word}){
    box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Temperature range','온도 범위'),word('Generated','발열')],
     Object.entries(h.bodies).map(([b,v])=>[b,`${g(v.minimum_k)}–${g(v.maximum_k)} K`,`${g(v.generated_w)} W`])));
   }
+ }
+ // the maps the record keeps, shown in the temperature viewer (loaded when first asked for)
+ const maps=recordMaps(record);
+ if(maps.length){
+  const key=record.run??'run';state.map??={};
+  const choose=el('select',{id:`cad-study-map-${key}`,'aria-label':word('Map','지도')});
+  choose.add(new Option(word('No map','지도 없음'),''));
+  for(const m of maps)choose.add(new Option(word(m.en,m.ko),m.key));
+  choose.value=state.map[key]??'';
+  const legend=el('p',{className:'cad-study-map-legend'}),view=el('div',{className:'cad-study-map'});
+  const show=async k=>{
+   state.map[key]=k;view.replaceChildren();legend.textContent='';
+   const surface=k?mapSurface(record,k):null;if(!surface)return;
+   const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
+   const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-study-map-canvas';
+   canvas.setAttribute('aria-label',word('Saved field of the run','실행에 저장된 장'));
+   const viewer=new TemperatureView3D(canvas,{});view.append(canvas);viewer.load(surface);
+   const lo=surface.temperature_min,hi=surface.temperature_max;
+   cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}`});
+  };
+  choose.onchange=()=>show(choose.value);
+  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose)),legend,view);
+  if(choose.value)show(choose.value);
  }
  host.append(box);
  return box;
