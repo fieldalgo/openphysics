@@ -24901,7 +24901,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ9]",
    "title": "A spherical shell meshes on a sphere lattice, poles included",
    "start": "shell",
    "steps": [
@@ -24958,7 +24959,7 @@
      }
     }
    ],
-   "expect_text": "The stage 4 spherical shell (spheres r 5 and 10 about the origin, the fixture R6 and the stage 4 corpus use; V = 3500 pi/3 mm3) meshed at h = 2, 1 and 0.5 mm with the default tolerance: both whole spheres, each with two poles, sampled on a sphere lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), the poles too; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule. Face areas are not checked (volume_only): the measures give the volume only (no area bound is derived for a doubly curved face on a lattice). Registered on track C's measurement of the shell on version 6's sampling: smallest angle 9.89 degrees. R6 and the stage 4 cases that use the same fixture expect no sampling. Registered before implementation (stage 5d).",
+   "expect_text": "The stage 4 spherical shell (spheres r 5 and 10 about the origin, the fixture R6 and the stage 4 corpus use; V = 3500 pi/3 mm3) meshed at h = 2, 1 and 0.5 mm with the default tolerance: both whole spheres, each with two poles, sampled on a sphere lattice (plc_sampling lattice), deviation_mm at most 0.1 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), the poles too; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule. Face areas are not checked (volume_only): the measures give the volume only (no area bound is derived for a doubly curved face on a lattice). Registered on track C's measurement of the shell on version 6's sampling: smallest angle 9.89 degrees. R6 and the stage 4 cases that use the same fixture expect no sampling. Registered before implementation (stage 5d). Wired in stage 5d with track C's whole-sphere lattice (claude/cad5d2-mesh 8a289c3eb): both spheres on the lattice, poles included, smallest angle 24.99, 24.99 and 22.07 degrees at h 2, 1 and 0.5 (was 9.89 on projection), smallest V / h_loc^3 1.01e-2, 8.44e-3 and 4.43e-3.",
    "needs": [
     "mesh",
     "curved"
