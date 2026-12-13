@@ -21,7 +21,7 @@ CASES = {c["id"]: c for c in CORPUS["cases"]}
 PAGES = [ROOT / "docs/packages/simcase/cad_physics_acceptance.md",
          ROOT / "docs/locales/ko/pages/packages/simcase/cad_physics_acceptance.md"]
 OPS = {"set_material", "set_condition", "set_interface", "transient", "converge_time", "electric", "converge_joule",
-       "transient_joule", "same_mesh_reference", "edit_feature"}
+       "transient_joule", "same_mesh_reference", "edit_feature", "converge_space"}
 
 
 def items(case):

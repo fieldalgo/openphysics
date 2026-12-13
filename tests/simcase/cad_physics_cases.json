@@ -38,7 +38,8 @@
   "converge_joule": "electric then steady conduction with the Joule density as source at each h_mm.",
   "transient_joule": "electric then transient conduction with the Joule density as source.",
   "same_mesh_reference": "Each run solved again on the route's own mesh by the independent reference.",
-  "edit_feature": "As stage 4."
+  "edit_feature": "As stage 4.",
+  "converge_space": "transient at each h_mm in order with one step; per output the order from successive differences over h and the finest level's error within its bound."
  },
  "quantities": {
   "temperature_k_on_faces": "every node of the faces at time_s",
@@ -727,7 +728,8 @@
    "needs": [
     "transient",
     "heat"
-   ]
+   ],
+   "notes": "Open findings before implementation (2026-12-13, the independent reference): at 0.5 s the registered steps 0.05 to 0.00625 s give an order of 0.86 for the insulated face with an exact backward Euler, below 0.9; the modal P1 term of the bounds misses the space error of the start's step change about 24 times (h 1 mm, 0.5 s: 0.35 K against 0.014 K); and its finest level, 400 steps to 2.5 s, exceeds version 10's 199 steps per study. Kept as registered; TH1b and TH1c are added beside it."
   },
   {
    "id": "TH2",
@@ -1031,7 +1033,8 @@
    "needs": [
     "transient",
     "heat"
-   ]
+   ],
+   "notes": "Open findings before implementation (2026-12-13): its finest level, 800 steps to 2 s, exceeds version 10's 199 steps per study, and its bound uses TH1's modal P1 term (see TH1). Kept as registered; TH3c is added beside it."
   },
   {
    "id": "TH4",
@@ -1899,6 +1902,369 @@
     "electric",
     "heat",
     "reference"
+   ]
+  },
+  {
+   "id": "TH1b",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "The slab's time order at backward Euler's order within the study step limit",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400
+    },
+    {
+     "op": "converge_time",
+     "h_mm": 1,
+     "initial_kelvin": 300,
+     "time_step_s": [
+      0.025,
+      0.0125,
+      0.00625,
+      0.003125
+     ],
+     "end_time_s": 0.5,
+     "outputs": [
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "time_s": 0.5,
+       "formula": "slab_temperature",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "x": 0.005,
+        "t": 0.5
+       },
+       "value": 322.7688393141409
+      },
+      {
+       "quantity": "stored_heat_j",
+       "time_s": 0.5,
+       "formula": "slab_stored_heat",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "t": 0.5
+       },
+       "value": 50.40878202025486
+      }
+     ],
+     "order_min_finest_triple": 0.9,
+     "balance": {
+      "rel": 1e-09
+     }
+    },
+    {
+     "op": "converge_time",
+     "h_mm": 1,
+     "initial_kelvin": 300,
+     "time_step_s": [
+      0.0625,
+      0.03125,
+      0.015625,
+      0.0078125
+     ],
+     "end_time_s": 1.25,
+     "outputs": [
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "time_s": 1.25,
+       "formula": "slab_temperature",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "x": 0.005,
+        "t": 1.25
+       },
+       "value": 362.9222570200476
+      },
+      {
+       "quantity": "stored_heat_j",
+       "time_s": 1.25,
+       "formula": "slab_stored_heat",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "t": 1.25
+       },
+       "value": 76.39503307438488
+      }
+     ],
+     "order_min_finest_triple": 0.9,
+     "balance": {
+      "rel": 1e-09
+     }
+    },
+    {
+     "op": "converge_time",
+     "h_mm": 1,
+     "initial_kelvin": 300,
+     "time_step_s": [
+      0.125,
+      0.0625,
+      0.03125,
+      0.015625
+     ],
+     "end_time_s": 2.5,
+     "outputs": [
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "time_s": 2.5,
+       "formula": "slab_temperature",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "x": 0.005,
+        "t": 2.5
+       },
+       "value": 389.2022955555891
+      },
+      {
+       "quantity": "stored_heat_j",
+       "time_s": 2.5,
+       "formula": "slab_stored_heat",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "t": 2.5
+       },
+       "value": 93.12596784633337
+      }
+     ],
+     "order_min_finest_triple": 0.9,
+     "balance": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "TH1's slab, three studies ending at 0.5, 1.25 and 2.5 s, each run with 20, 40, 80 and 160 steps (within version 10's 199) at h = 1 mm: the insulated face's nodes and the stored heat at the end, the order from successive differences of the last three at least 0.9, and the balance at every step (1e-9 relative). Added beside TH1 (whose steps 0.05 to 0.00625 s give 0.86 at 0.5 s with an exact backward Euler); the independent reference on a structured mesh gives 0.931, 0.987 and 0.996 here (T at the face) and 1.002, 0.988, 0.996 (stored heat). Whether it replaces TH1 is the user's decision.",
+   "needs": [
+    "transient",
+    "heat"
+   ]
+  },
+  {
+   "id": "TH1c",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "The slab's error falls at P1's order and within the reference's bound",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400
+    },
+    {
+     "op": "converge_space",
+     "h_mm": [
+      1,
+      0.5,
+      0.25
+     ],
+     "initial_kelvin": 300,
+     "time_step_s": 0.005,
+     "end_time_s": 0.5,
+     "save_every": 100,
+     "outputs": [
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "time_s": 0.5,
+       "formula": "slab_temperature",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "x": 0.005,
+        "t": 0.5
+       },
+       "value": 322.7688393141409,
+       "tol": {
+        "abs": 0.18642,
+        "reference_components": {
+         "time": -0.04007,
+         "space": -0.02657
+        },
+        "time_margin": 2,
+        "space_margin": 4
+       }
+      },
+      {
+       "quantity": "stored_heat_j",
+       "time_s": 0.5,
+       "formula": "slab_stored_heat",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "L": 0.005,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 0.0002,
+        "t": 0.5
+       },
+       "value": 50.40878202025486,
+       "tol": {
+        "abs": 0.15228,
+        "reference_components": {
+         "time": -0.06364,
+         "space": 0.00625
+        },
+        "time_margin": 2,
+        "space_margin": 4
+       }
+      }
+     ],
+     "order_min_successive_h": 1.5,
+     "balance": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "TH1's slab to t = 0.5 s with 100 steps (0.005 s) at h = 1, 0.5 and 0.25 mm: the order from successive differences over h at that step (the shared time error cancels) at least 1.5 for the insulated face and the stored heat (the reference gives 1.96 and 2.01), and at h = 0.25 mm each output's error against the series within 2 |time part| + 4 |space part| of the independent reference's error on a structured mesh at the same h and step (time part: 100 steps against 1000; space part: 1000 steps against the series): 0.186 K and 0.152 J. The margins were set before any route run: 2 on the time part, which hardly depends on the mesh, 4 on the space part for P1's element constants on an unstructured mesh. Added beside TH1, whose modal P1 estimate misses the start's step change by about 24 times; whether it replaces TH1 is the user's decision.",
+   "needs": [
+    "transient",
+    "heat"
+   ]
+  },
+  {
+   "id": "TH3c",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "The semi-infinite solid's heat converges at P1's order within the reference's bound",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400
+    },
+    {
+     "op": "converge_space",
+     "h_mm": [
+      1,
+      0.5,
+      0.25
+     ],
+     "initial_kelvin": 300,
+     "time_step_s": 0.005,
+     "end_time_s": 0.5,
+     "save_every": 100,
+     "outputs": [
+      {
+       "quantity": "stored_heat_j",
+       "time_s": 0.5,
+       "formula": "semi_infinite_heat",
+       "params": {
+        "k": 10.0,
+        "rho_c": 1000000.0,
+        "T0": 300.0,
+        "T1": 400.0,
+        "A": 5e-05,
+        "t": 0.5
+       },
+       "value": 12.6156626101008,
+       "tol": {
+        "abs": 0.034628,
+        "reference_components": {
+         "time": -0.014174,
+         "space": 0.00157
+        },
+        "time_margin": 2,
+        "space_margin": 4
+       }
+      }
+     ],
+     "order_min_successive_h": 1.5,
+     "balance": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "TH3's bar to t = 0.5 s with 100 steps at h = 1, 0.5 and 0.25 mm: the stored heat's order from successive differences over h at least 1.5 (the reference gives 2.0), and at h = 0.25 mm within 2 |time part| + 4 |space part| of the reference (as TH1c): 0.0346 J of 12.616 J. Added beside TH3 (whose 800 steps exceed version 10's 199 per study); whether it replaces TH3 is the user's decision.",
+   "needs": [
+    "transient",
+    "heat"
    ]
   }
  ]
