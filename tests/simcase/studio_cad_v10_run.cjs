@@ -32,7 +32,7 @@ test('a run starts with the study and the mesh settings, follows its progress an
  const seen=[];
  const job=J.startCadRun({post:s.post,get:s.get,doc,study,settings:{h_mm:2,curve_tolerance_mm:0.05},onUpdate:st=>seen.push(st.status==='running'?st.progress.en:st.status),...fast});
  const last=await job.done;
- assert.deepEqual(s.log[0],['POST','/api/model3d/cad/runs',{document:doc,study:'study9',h_mm:2,curve_tolerance_mm:0.05}]);
+ assert.deepEqual(s.log[0],['POST','/api/model3d/cad/runs',{doc,study:'study9',h_mm:2,curve_tolerance_mm:0.05}]);
  assert.equal(s.log[1][1],'/api/model3d/cad/runs/r1');
  assert.deepEqual(seen,['starting','Meshing · about 4 s left','Solving the heat · step 60 of 120 · about 10 s left','done']);
  assert.equal(last.record,record);
@@ -50,7 +50,7 @@ test('a refused start or run is worded from its code and params; a timeout is a 
  assert.equal(busy.status,'notice');
  const steady=server({run:'r4'},[{status:'done',record:{result:'cad-steady-heat-v3'}}]);
  await J.startCadRun({post:steady.post,get:steady.get,doc,settings:{h_mm:2},...fast}).done;
- assert.deepEqual(steady.log[0][2],{document:doc,h_mm:2},'a steady run names no study');
+ assert.deepEqual(steady.log[0][2],{doc,h_mm:2},'a steady run names no study');
 });
 
 test('cancel asks the server to end the run and ends as a notice that saves nothing',async()=>{
