@@ -537,10 +537,11 @@ const REASONS = {
 export const CONDITION_KINDS = Object.freeze({
   fixed_temperature: ['fixed temperature', '고정 온도'], convection: ['convection', '대류'],
   heat_flux: ['heat flux', '열유속'], mesh_size: ['mesh size', '메시 크기'],
-  // version 10 (cad_document_v10.md section 6): the electric category
-  potential: ['potential', '전위'], current: ['current', '전류'],
 });
-const kindWords = kind => CONDITION_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
+// version 10 (cad_document_v10.md section 6): the kinds of the electric category, apart from the
+// version 6 kinds so that a version 6 model offers none of them
+export const ELECTRIC_KINDS = Object.freeze({potential: ['potential', '전위'], current: ['current', '전류']});
+const kindWords = kind => CONDITION_KINDS[kind] ?? ELECTRIC_KINDS[kind] ?? [String(kind ?? 'condition'), String(kind ?? '조건')];
 // The physical fields of version 6 section 3, by the last key of a path: words and range.
 const FIELDS = {
   thermal_conductivity: ['thermal conductivity', '열전도율', '(0, 100,000] W/(m·K)', '0 초과 100,000 이하 W/(m·K)'],
@@ -1046,7 +1047,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         // version 10: a transient solve names the first interval that failed
         const at = Number.isInteger(p.interval) ? [` in time step ${p.interval}`, ` ${p.interval}번째 시간 단계에서`] : ['', ''];
         return pair(`The solution failed its heat balance check${at[0]}${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
-          `해가${at[1]} 열수지 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
+          `${at[1] ? `해가${at[1]}` : '해의'} 열수지 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
       }
       return null;
     case 'CAD_HEAT_ANCHOR': {
