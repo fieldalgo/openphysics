@@ -46,7 +46,7 @@
   "temperature_k_on_faces": "every node of the faces in field.temperature_k at time_s",
   "temperature_k_in_body": "every node of the body in field.temperature_k at time_s",
   "mean_temperature_k": "values.bodies.<body>.stored_j at time_s over rho c times the body's volume_mm3 (1e-9 m3/mm3)",
-  "stored_j": "values.bodies.<body>.stored_j at time_s; with since_start, minus its value at t_0 (the heat taken in)",
+  "stored_j": "values.bodies.<body>.stored_j at time_s (rho c times the integral of the P1 field, from 0 K); with since_start, minus rho c T0 V_h (T0 the study's initial_kelvin, V_h the body's volume_mm3): the P1 field's rho c integral of (T - T0), the closed forms' quantity, which holds the layer of the fixed faces' nodes at t_0 (contract version 10 section 9); not stored_j minus its value at t_0",
   "conditions_a": "values.conditions.<id>.a of the potential condition on the faces (into the solid), times factor",
   "interfaces_a": "values.interfaces.<tag>.a, the contact of the two bodies, from the first to the second",
   "potential_v_on_contact": "every node of the contact in field.potential_v",
