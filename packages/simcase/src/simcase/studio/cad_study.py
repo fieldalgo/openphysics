@@ -24,9 +24,13 @@ import numpy as np
 from . import cad_heat, cad_mesh, cad_replay
 
 ANALYSIS_ADAPTER_VERSION = 1
-RESULTS = {"transient_heat": "cad-transient-heat-v1", "electric": "cad-electric-v1", "joule": "cad-joule-v1"}
+#: cad_document_v11.md section 10: structural records carry analysis_adapter 2
+STRUCTURAL_ADAPTER_VERSION = 2
+RESULTS = {"transient_heat": "cad-transient-heat-v1", "electric": "cad-electric-v1", "joule": "cad-joule-v1",
+           "structural": "cad-structural-v1", "thermo_structural": "cad-structural-v1"}
 THERMAL = cad_mesh.THERMAL
 ELECTRIC = ("potential", "current")
+STRUCTURAL = ("fixed", "displacement", "symmetry", "pressure", "force")
 #: section 10: the temperature history the transient solver holds, and the record's temperature fields
 SOLVE_VALUES = 20_000_000
 RECORD_VALUES = 5_000_000
@@ -47,12 +51,15 @@ def _conditions(doc):
 
 def reads(kind):
     """The condition categories a study kind reads (section 6)."""
-    return {"transient_heat": ("thermal",), "electric": ("electric",), "joule": ("thermal", "electric")}[kind]
+    return {"transient_heat": ("thermal",), "electric": ("electric",), "joule": ("thermal", "electric"),
+            "steady_heat": ("thermal",), "structural": ("structural",),
+            "thermo_structural": ("thermal", "structural")}[kind]
 
 
 def category(c):
     kind = c.get("kind", "fixed_temperature")
-    return "mesh" if kind == "mesh_size" else "electric" if kind in ELECTRIC else "thermal"
+    return "mesh" if kind == "mesh_size" else "electric" if kind in ELECTRIC else \
+        "structural" if kind in STRUCTURAL else "thermal"
 
 
 def transient(study):
@@ -67,10 +74,11 @@ def times_of(study):
     return np.array([end * k / steps for k in range(steps + 1)]), saved
 
 
-def model_for(doc, study):
+def model_for(doc, study, keep=None):
     """The document as the study reads it: the conditions of the categories it does not read removed
-    (section 6), so that the version 6 checks on conditions see only its own."""
-    keep = reads(study["kind"])
+    (section 6), so that the version 6 checks on conditions see only its own. ``keep`` overrides the
+    categories (a thermo_structural study reads those of its heat solve too)."""
+    keep = reads(study["kind"]) if keep is None else keep
     out = dict(doc)
     out["conditions"] = [c for c in _conditions(doc) if category(c) in keep or category(c) == "mesh"]
     return out
@@ -243,11 +251,24 @@ def electric_refusal(doc, solid, bonded):
 
 
 def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
-    """Section 9 up to step 6: ``(prepared, model, study, bonded)`` or a refusal (``refusal`` key)."""
+    """Section 9 up to step 6: ``(prepared, model, study, bonded)`` or a refusal (``refusal`` key); a
+    structural study's answer (cad_document_v11.md section 9) also has ``heat`` and ``axes``."""
     study = find_study(doc, study_id)
     if study is None:
         return dict(refusal=dict(ok=False, code="CAD_ID_UNKNOWN", path="/study",
                                  refused=f"The document has no study {study_id}."))
+    if study["kind"] in STRUCTURAL_KINDS:
+        from . import cad_structure
+        return cad_structure.check(doc, study, h_mm, curve_tolerance_mm)
+    return check_study(doc, study, h_mm, curve_tolerance_mm)
+
+
+STRUCTURAL_KINDS = ("structural", "thermo_structural")
+
+
+def check_study(doc, study, h_mm=None, curve_tolerance_mm=None):
+    """``check`` for a heat or electric study, or ``{"kind": "steady_heat"}`` (the steady heat of the
+    thermal conditions, which a thermo_structural study without ``heat`` solves)."""
     kind = study["kind"]
     model = model_for(doc, study)
     refusal = current_refusal(doc) if "electric" in reads(kind) else None
@@ -276,13 +297,13 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
         checks.append(lambda: cad_heat.conflict_refusal(model, plc, set(bonded)))
     if "electric" in reads(kind):
         checks.append(lambda: electrode_conflict(model, plc, set(bonded)))
-    if kind in ("transient_heat", "joule"):
+    if kind in ("transient_heat", "joule", "steady_heat"):
         checks.append(lambda: cad_heat.material_refusal(model, solid))
     if transient(study):
         checks.append(lambda: property_refusal(model, solid))
     if "electric" in reads(kind):
         checks.append(lambda: electric_refusal(model, solid, bonded))
-    if kind == "joule" and not transient(study):
+    if kind == "steady_heat" or (kind == "joule" and not transient(study)):
         checks.append(lambda: cad_heat.anchor_refusal(model, solid, bonded))
     for c in checks:
         refusal = c()
@@ -291,8 +312,13 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
     return dict(prepared=prepared, model=model, study=study, bonded=bonded)
 
 
+def timed(checked):
+    """The study whose time grid a run steps through: a thermo_structural study's named heat study."""
+    return checked.get("heat") or checked["study"]
+
+
 def limit_refusal(study, nodes):
-    """CAD_RESULT_LIMIT (section 10) on the solve's node count N."""
+    """CAD_RESULT_LIMIT (section 10) on the solve's node count N; ``study`` is ``timed(checked)``."""
     if not transient(study):
         return None
     times, saved = times_of(study)
@@ -338,6 +364,16 @@ def solver_inputs(model, study, solid, bonded):
             references=[r for r, f in faces.items() if not r.startswith("?") and sigma.get(cad_mesh.tag_bodies(r)[0])
                         is not None and f.get("exposed_area_mm2", f["area_mm2"]) > 0])
     return inputs
+
+
+def inputs_of(checked):
+    """The child's inputs for an answer of ``check``."""
+    study = checked["study"]
+    if study["kind"] in STRUCTURAL_KINDS:
+        from . import cad_structure
+        return cad_structure.solver_inputs(checked["model"], study, checked["prepared"]["solid"], checked["bonded"],
+                                           checked["heat"], checked["axes"])
+    return solver_inputs(checked["model"], study, checked["prepared"]["solid"], checked["bonded"])
 
 
 # ---- the solve (child process) ---------------------------------------------------------------------------
@@ -588,6 +624,9 @@ def solve(volume_mesh, inputs, report=None):
     """The child's work: ``{solver_version, values, field, surface}`` or a refusal. ``report(phase,
     interval)`` is called as each phase starts (interval 0) and after each part of a transient grid."""
     report = report or (lambda phase, interval=0: None)
+    if inputs["kind"] in STRUCTURAL_KINDS:
+        from . import cad_structure
+        return cad_structure.solve(volume_mesh, inputs, report)
     mesh = Mesh(volume_mesh, inputs)
     kind = inputs["kind"]
     out_values, electric, joule, version = {}, None, None, None
@@ -606,17 +645,22 @@ def solve(volume_mesh, inputs, report=None):
             temperatures, version, out_values["heat"], saved = solve_heat(
                 mesh, inputs, joule if kind == "joule" else None, report=lambda k: report("heat", k))
         except ValueError as exc:
-            error = getattr(exc, "balance_error", None)
-            if error is None:
-                return dict(ok=False, code="CAD_HEAT", refused=str(exc))
-            params = dict(reason="balance", error_rel=error if math.isfinite(error) else None)
-            if getattr(exc, "interval", None) is not None:
-                params["interval"] = exc.interval
-            return dict(ok=False, code="CAD_HEAT", refused="The heat solve failed its heat balance check.", params=params)
+            return heat_refusal(exc)
     values = out_values.get("heat") if kind == "transient_heat" else out_values.get("electric") if kind == "electric" \
         else dict(electric=out_values["electric"], heat=out_values["heat"])
     # a joule record's generated_w includes the body's joule_w: the Joule heat is part of its source
     return dict(solver_version=version, values=values, **_field_and_surface(mesh, inputs, electric, temperatures, saved))
+
+
+def heat_refusal(exc):
+    """CAD_HEAT for a heat solve's ValueError: with reason balance when it carries ``balance_error``."""
+    error = getattr(exc, "balance_error", None)
+    if error is None:
+        return dict(ok=False, code="CAD_HEAT", refused=str(exc))
+    params = dict(reason="balance", error_rel=error if math.isfinite(error) else None)
+    if getattr(exc, "interval", None) is not None:
+        params["interval"] = exc.interval
+    return dict(ok=False, code="CAD_HEAT", refused="The heat solve failed its heat balance check.", params=params)
 
 
 def _field_and_surface(mesh, inputs, electric, temperatures, saved):
@@ -657,16 +701,19 @@ def _field_and_surface(mesh, inputs, electric, temperatures, saved):
 def record(run_id, model, study, built, solved, solid):
     surface = cad_heat._surface(solved["surface"], solid, built["key"])
     s = solved["surface"]
-    for key in ("temperature", "potential"):
+    for key in ("temperature", "potential", "displacement", "von_mises", "principal_max", "principal_min"):
         if key in s:
             surface[key] = s[key]
     if "temperature_range" in s:
         surface.update(temperature_min=dict(value=s["temperature_range"][0], unit="K"),
                        temperature_max=dict(value=s["temperature_range"][1], unit="K"))
+    for key, value in s.get("stress_ranges", {}).items():
+        surface[key] = dict(value=value, unit="Pa")
     settings = dict(h_mm=built["settings"]["h_mm"],
                     **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
                        if "curve_tolerance_mm" in built["settings"] else {}))
-    versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=ANALYSIS_ADAPTER_VERSION)
+    adapter = STRUCTURAL_ADAPTER_VERSION if study["kind"] in STRUCTURAL_KINDS else ANALYSIS_ADAPTER_VERSION
+    versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
     return dict(result=RESULTS[study["kind"]], run=run_id, document=model, study=study["id"], settings=settings,
                 mesh_key=built["key"], mesh=built["stats"], versions=versions, values=solved["values"], maps="kept",
                 field=solved["field"], surface=surface)
@@ -683,9 +730,9 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
     built = cad_mesh.mesh(dict(prepared, doc=checked["model"]), jobs=jobs)
     if not built["ok"]:
         return built
-    inputs = solver_inputs(checked["model"], study, prepared["solid"], bonded)
+    inputs = inputs_of(checked)
     nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-    refusal = limit_refusal(study, nodes)
+    refusal = limit_refusal(timed(checked), nodes)
     if refusal:
         return refusal
     run_id = uuid.uuid4().hex
