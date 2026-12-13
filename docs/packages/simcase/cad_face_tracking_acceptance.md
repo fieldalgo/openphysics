@@ -162,7 +162,7 @@ Registered cases name what they wait for.
 | ID | Status | Input | Operation | Expected |
 |---|---|---|---|---|
 | B1 | wired (pytest) | O3's document | `POST /api/model3d/cad/heat` | `CAD_BOUNDARY_RESELECT`; the mesher is never called. |
-| B2 | wired | O3's document | Worker mesh replay (`--plc`) | Refused with *Reselect unresolved temperature boundaries before meshing or solving*. |
+| B2 | wired | O3's document | Worker mesh replay (`--plc`) | Refused with *Reselect unresolved boundary conditions before meshing or solving*. |
 | B3 | wired (pytest), *contract* | An unresolved condition of each reason: split, merge, deleted | Mesh, solve and Run | Every temperature condition is required. Each route is refused with `CAD_UNRESOLVED`, and the message names the condition and its last face. |
 | B4 | wired (pytest), *contract* (server half) | O6's project, then a split that leaves a condition unresolved | Recompute from the current model | Refused with `CAD_UNRESOLVED`; no run is replaced. Recomputing a run from its own saved document is unaffected. |
 
