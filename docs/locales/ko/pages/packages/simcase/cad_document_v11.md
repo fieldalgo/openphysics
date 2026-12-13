@@ -236,6 +236,9 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 - `force_balance_n`: 모든 반력과 하중의 합 `[x, y, z]`, 풀이기 정밀도 안에서 0(이 버전에 체적력 없음);
 - `load_time_s`(`thermo_structural`만): 그 온도가 구조에 하중을 주는 열 풀이의 시각. 과도는 `t_end`, 정상은
   `null`;
+- `thermal_force_n`과 `thermal_work_j`(`thermo_structural`만): 아래 검사를 위한 열하중의 크기.
+  `thermal_force_n`은 사면체 e와 그 절점 a 위 `Σ_e Σ_a V_e |C ε_th,e · ∇N_a|`(열변형이 만드는 절점 힘의 크기),
+  `thermal_work_j`는 `Σ_e V_e |C ε_th,e : ε_e|`(열응력이 전체 변형률에 하는 일의 크기);
 - `overlaps`: 맞닿은 떨어진 쌍마다 그 접촉 태그(버전 10처럼 `"~a|b"`)로 `{"max_overlap_mm"}`. 풀이 뒤
   그 쌍의 겹친 절점들(버전 6 8절의 절점 나누기가 한 점에 두는 두 절점) 위 `max(0, −(u_b − u_a) · n_a)`의
   최대(n_a는 그 절점에서 바디 a의 바깥 법선으로, 둘레 a 삼각형 법선의 면적 가중 평균), 쌍이 떨어지면 0;
@@ -262,9 +265,12 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 더하고, `thermo_structural`이면 `temperature`(배열 하나: `load_time_s`의 하중)와 그 `temperature_min`,
 `temperature_max`도 더합니다.
 
-**검사.** `force_balance_n`의 어느 성분이 반력과 하중 크기 합의 10⁻⁹를 넘거나, `stress_work_j`와
-`load_work_j`가 그 크기의 10⁻⁹보다 더 다르면, 풀이에서 `reason` `balance`와 `params.error_rel`의 비율로
-`CAD_STRUCTURE` 거부합니다. 갈래 C는 착지 전에 등록된 가장 고운 메시에서 이 비율을 잽니다. 그때까지 10⁻⁹
+**검사.** `force_balance_n`의 어느 성분이 힘 척도의 10⁻⁹를 넘거나, `stress_work_j`와 `load_work_j`가 일
+척도의 10⁻⁹보다 더 다르면, 풀이에서 `reason` `balance`와 `params.error_rel`의 비율로
+`CAD_STRUCTURE` 거부합니다. 힘 척도는 반력과 하중 크기의 합에 `thermal_force_n`을 더한 것이고, 일 척도는
+`|stress_work_j|`, `|load_work_j|`, `thermal_work_j` 가운데 가장 큰 것입니다. 열변형이 없으면 더한 항은 0이고,
+있으면 정확해가 무응력인 실행(자유롭게 가열한 막대: 반력, 하중, 일이 모두 반올림 수준)이 반올림만으로
+거부되지 않게 합니다. galerkin 자체 잔차 검사가 `|K||u| + |f|`로 척도를 잡는 것과 같습니다. 갈래 C는 착지 전에 등록된 가장 고운 메시에서 이 비율을 잽니다. 그때까지 10⁻⁹
 문턱은 잠정입니다(차이는 강성의 조건수 곱하기 반올림 단위만큼 자람). 읽기는 같은 관계(`structural`이면 `stress_work_j = 2 Σ strain_energy_j`도),
 기록의 필드, `reactions_n`과 `loads_n`이 문서의 지지와 하중을 정확히 가리키는지를 검사합니다.
 
@@ -333,7 +339,8 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 - **10절에 대한 C의 노트.** 맞닿은 떨어진 쌍은 0을 포함해 모두 `overlaps`에 적습니다. `load_time_s`는
   `t_end`나 `null`입니다. 열변형은 사면체 평균 온도를 쓰므로(9절) 기록의 응력이 galerkin과 정확히 같습니다.
   10⁻⁹ 문턱은 E의 가장 고운 등록 메시에서 C가 잴 때까지 잠정이며, 그 메시가 자유 성분 105,000개보다 훨씬
-  크면 C가 미리 알립니다.
+  크면 C가 미리 알립니다. 검사 척도는 열하중을 포함합니다(C의 제안. 읽기가 같은 검사를 하도록 기록이
+  `thermal_force_n`과 `thermal_work_j`를 담음).
 
 ## 15. 구현 노트
 
