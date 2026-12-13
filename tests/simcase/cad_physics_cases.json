@@ -887,7 +887,8 @@
    "needs": [
     "transient",
     "heat"
-   ]
+   ],
+   "notes": "Open finding before implementation (2026-12-13): its finer levels, 200, 400 and 800 steps to 2 tau, exceed contract version 10's 199 steps per study, so they cannot be requested; kept as registered."
   },
   {
    "id": "TH3",
@@ -1153,7 +1154,8 @@
     "transient",
     "heat",
     "curved"
-   ]
+   ],
+   "notes": "Open finding before implementation (2026-12-13): its 400 steps to 2 tau exceed contract version 10's 199 steps per study, so it cannot be requested; kept as registered."
   },
   {
    "id": "EJ1",
