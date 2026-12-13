@@ -425,6 +425,13 @@ def check_mesh(run, step):
         want = {b: float(v) for b, v in zip([b["id"] for b in solid["bodies"]], ref["volume"])}
     for b in bodies:
         bound = 1e-6 * want[b] + largest[b] * area_curved[b] if area_curved[b] else TOL["planar_volume_rel"] * want[b]
+        if "volume_sag_factor" in expect:
+            # stage 5d (MF4): the derived bound. deviation_mm is the largest distance of a triangle's centroid
+            # from the surface, and over a triangle whose corners lie on a surface the gap's mean is 3/4 of its
+            # value at the centroid (to first order), so |dV| <= 3/4 s A_curved while s <= rho_min / 8
+            rho = expect["volume_rho_min_mm"]
+            assert largest[b] <= rho / 8, ("first order", largest[b], rho)
+            bound = 1e-6 * want[b] + expect["volume_sag_factor"] * largest[b] * area_curved[b]
         print(f"{run.case['id']} mesh h {h} {b}: {int((mesh['regions'] == bodies.index(b)).sum())} tetrahedra, "
               f"V {volume[b]!r} want {want[b]!r} (bound {bound:.3e}, s {largest[b]:.3e})")
         assert abs(volume[b] - want[b]) <= bound, (b, volume[b], want[b], bound)
