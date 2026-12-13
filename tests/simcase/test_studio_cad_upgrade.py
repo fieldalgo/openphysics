@@ -227,7 +227,8 @@ def test_a_version_10_document_reads_alike(tools):
     assert ordered(cad_replay.upgrade(as_v9)["document"]) == ordered(studio("read", as_v9)) == ordered(upgrade_v9(as_v9))
     cases = []
     for change, expect in (
-            (lambda d: d["studies"][1]["time"].update(steps=200), ("CAD_RANGE", "/studies/1/time/steps")),
+            (lambda d: d["studies"][1]["time"].update(steps=10001), ("CAD_RANGE", "/studies/1/time/steps")),
+            (lambda d: d["studies"][1]["time"].update(steps=2001), ("CAD_RANGE", "/studies/1/time/save_every")),
             (lambda d: d["studies"][1]["time"].update(steps=120.5), ("CAD_SCHEMA", "/studies/1/time/steps")),
             (lambda d: d["studies"][0].update(time={"end_s": 1, "steps": 1}), ("CAD_SCHEMA", "/studies/0/time")),
             (lambda d: d["studies"][1].pop("initial_kelvin"), ("CAD_SCHEMA", "/studies/1")),

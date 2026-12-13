@@ -79,7 +79,9 @@ test('studies are added, edited and deleted with IDs from next_id and keys in th
  // the reader's refusals reach the operation
  refused(()=>P.addStudy(doc,{name:'x',kind:'joule',time:{end_s:1,steps:4}}),'CAD_SCHEMA','/studies/3');
  refused(()=>P.addStudy(doc,{name:'x',kind:'electric',initial_kelvin:300}),'CAD_SCHEMA','/studies/3/initial_kelvin');
- refused(()=>P.addStudy(doc,{name:'x',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:200}}),'CAD_RANGE','/studies/3/time/steps');
+ refused(()=>P.addStudy(doc,{name:'x',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:10001,save_every:100}}),'CAD_RANGE','/studies/3/time/steps');
+ refused(()=>P.addStudy(doc,{name:'x',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:800}}),'CAD_RANGE','/studies/3/time/save_every');
+ assert.ok(P.addStudy(doc,{name:'x',kind:'transient_heat',initial_kelvin:300,time:{end_s:1,steps:800,save_every:4}}),'800 steps saving 201 times');
  // rename, change the grid, change the kind (the fields the new kind does not take are dropped)
  assert.equal(P.renameStudy(doc,'study8','R').studies[0].name,'R');
  assert.equal(P.renameStudy(doc,'study8','Resistance'),doc,'an unchanged name records nothing');
