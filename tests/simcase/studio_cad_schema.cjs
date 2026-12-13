@@ -247,6 +247,26 @@ test('a version 9 file is upgraded to version 10, then 11, exactly as the contra
   e=>e.code==='CAD_SCHEMA'&&e.path==='/materials/0/density');
 });
 
+test('a version 10 file is upgraded to version 11 exactly as the contract says',()=>{
+ for(const doc of Object.values(legacyFixtures())){
+  const v11=S.readCadDocument(doc),v10=asV10(v11),again=S.readCadDocument(v10);
+  // version 11: only the version changes
+  assert.equal(JSON.stringify(again),JSON.stringify(v11Of(v10)));
+  assert.equal(JSON.stringify(S.upgradeCadDocument(v10)),JSON.stringify(v11));
+  assert.equal(v10.version,10,'the input is left unchanged');
+ }
+ // a version 10 file is checked against the version 10 grammar first: what version 11 adds is refused
+ const v10=asV10(S.readCadDocument(legacyFixtures().v2));
+ for(const [kind,values] of [['fixed',{}],['displacement',{dx:0}],['symmetry',{}],['pressure',{pa:1}],['force',{fx:0,fy:0,fz:1}]])
+  assert.throws(()=>S.readCadDocument({...v10,conditions:[{id:'bc9',kind,...values,faces:[prefix+'end'],unresolved:[]}]}),
+   e=>e.code==='CAD_SCHEMA'&&e.path==='/conditions/0/kind',kind);
+ for(const study of [{id:'study9',name:'Load',kind:'structural'},{id:'study9',name:'Hot',kind:'thermo_structural',reference_kelvin:300}])
+  assert.throws(()=>S.readCadDocument({...v10,studies:[study]}),e=>e.code==='CAD_SCHEMA'&&e.path==='/studies/0/kind',study.kind);
+ for(const key of S.CAD_ELASTIC_PROPERTIES)
+  assert.throws(()=>S.readCadDocument({...v10,materials:[{id:'mat9',name:'Steel',thermal_conductivity:45,[key]:0.3}]}),
+   e=>e.code==='CAD_SCHEMA'&&e.path==='/materials/0/'+key,key);
+});
+
 test('saving writes version 11 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
@@ -653,6 +673,39 @@ function refusals(){
  add('202 saved times with a remainder',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{end_s:60,steps:401,save_every:2}}),'CAD_RANGE','/studies/0/time/save_every');
  add('saving beyond the last step',d=>study(d,{kind:'transient_heat',initial_kelvin:300,time:{...time,save_every:11}}),'CAD_RANGE','/studies/0/time/save_every');
  add('a condition range before a study range',d=>{potential(d,{volts:2e6});study(d,{kind:'transient_heat',initial_kelvin:0,time});},'CAD_RANGE','/conditions/2/volts');
+ // version 11 (sections 3-6): elastic properties, the structural category and structural studies
+ const elastic={id:'mat8',name:'Steel',thermal_conductivity:45,young_modulus:2e11,poisson_ratio:0.3,thermal_expansion:1.2e-5};
+ const structural=(d,c)=>{d.conditions.push({id:'bc9',faces:[],unresolved:[],...c});};
+ add('Young modulus as text',d=>physics(d,{materials:[{...elastic,young_modulus:'2e11'}]}),'CAD_SCHEMA','/materials/0/young_modulus');
+ add('Young modulus zero',d=>physics(d,{materials:[{...elastic,young_modulus:0}]}),'CAD_RANGE','/materials/0/young_modulus');
+ add('Young modulus above bounds',d=>physics(d,{materials:[{...elastic,young_modulus:2e13}]}),'CAD_RANGE','/materials/0/young_modulus');
+ add('Poisson ratio of one half',d=>physics(d,{materials:[{...elastic,poisson_ratio:0.5}]}),'CAD_RANGE','/materials/0/poisson_ratio');
+ add('negative Poisson ratio',d=>physics(d,{materials:[{...elastic,poisson_ratio:-0.1}]}),'CAD_RANGE','/materials/0/poisson_ratio');
+ add('thermal expansion above bounds',d=>physics(d,{materials:[{...elastic,thermal_expansion:2e-3}]}),'CAD_RANGE','/materials/0/thermal_expansion');
+ add('thermal expansion below bounds',d=>physics(d,{materials:[{...elastic,thermal_expansion:-2e-4}]}),'CAD_RANGE','/materials/0/thermal_expansion');
+ add('displacement without components',d=>structural(d,{kind:'displacement'}),'CAD_SCHEMA','/conditions/2');
+ add('displacement with an unknown component',d=>structural(d,{kind:'displacement',dx:0,dw:1}),'CAD_SCHEMA','/conditions/2/dw');
+ add('displacement component as text',d=>structural(d,{kind:'displacement',dy:'1'}),'CAD_SCHEMA','/conditions/2/dy');
+ add('fixed with a value',d=>structural(d,{kind:'fixed',kelvin:300}),'CAD_SCHEMA','/conditions/2/kelvin');
+ add('force without fz',d=>structural(d,{kind:'force',fx:0,fy:1}),'CAD_SCHEMA','/conditions/2/fz');
+ add('pressure without pa',d=>structural(d,{kind:'pressure'}),'CAD_SCHEMA','/conditions/2/pa');
+ add('a buckle condition',d=>structural(d,{kind:'buckle'}),'CAD_SCHEMA','/conditions/2/kind');
+ add('displacement beyond bounds',d=>structural(d,{kind:'displacement',dz:-1.5e6}),'CAD_RANGE','/conditions/2/dz');
+ add('pressure beyond bounds',d=>structural(d,{kind:'pressure',pa:2e10}),'CAD_RANGE','/conditions/2/pa');
+ add('force beyond bounds',d=>structural(d,{kind:'force',fx:0,fy:-2e9,fz:0}),'CAD_RANGE','/conditions/2/fy');
+ add('a face in two structural conditions',d=>{structural(d,{kind:'fixed',faces:[prefix+'end']});structural(d,{id:'bc10',kind:'pressure',pa:1,faces:[prefix+'end']});},
+  'CAD_CONDITION_OVERLAP','/conditions/3/faces/0',{face:prefix+'end',condition:'bc9',kind:'fixed'});
+ add('structural study with a reference temperature',d=>study(d,{kind:'structural',reference_kelvin:300}),'CAD_SCHEMA','/studies/0/reference_kelvin');
+ add('thermo-structural study without a reference temperature',d=>study(d,{kind:'thermo_structural'}),'CAD_SCHEMA','/studies/0/reference_kelvin');
+ add('thermo-structural study with a time grid',d=>study(d,{kind:'thermo_structural',reference_kelvin:300,time}),'CAD_SCHEMA','/studies/0/time');
+ add('reference temperature as text',d=>study(d,{kind:'thermo_structural',reference_kelvin:'300'}),'CAD_SCHEMA','/studies/0/reference_kelvin');
+ add('heat as a number',d=>study(d,{kind:'thermo_structural',reference_kelvin:300,heat:12}),'CAD_SCHEMA','/studies/0/heat');
+ add('reference temperature below bounds',d=>study(d,{kind:'thermo_structural',reference_kelvin:0.5}),'CAD_RANGE','/studies/0/reference_kelvin');
+ add('heat naming no study',d=>study(d,{kind:'thermo_structural',reference_kelvin:300,heat:'study99'}),'CAD_ID_UNKNOWN','/studies/0/heat');
+ add('heat naming an electric study',d=>{study(d,{kind:'electric'});study(d,{id:'study10',kind:'thermo_structural',reference_kelvin:300,heat:'study9'});},
+  'CAD_SCHEMA','/studies/1/heat');
+ add('heat naming a thermo-structural study',d=>{study(d,{kind:'thermo_structural',reference_kelvin:300,heat:'study9'});},'CAD_SCHEMA','/studies/0/heat');
+ add('a reference range before a heat reference',d=>{study(d,{kind:'thermo_structural',reference_kelvin:2001,heat:'study99'});},'CAD_RANGE','/studies/0/reference_kelvin');
  return out;
 }
 
@@ -817,6 +870,45 @@ test('version 10 material properties, electric conditions and studies that the c
  assert.equal(S.CAD_STUDY_LIMIT,16);assert.equal(S.CAD_STEP_LIMIT,10000);assert.equal(S.CAD_SAVED_LIMIT,201);
  // the saved times: t_0, every save_every-th step and t_end, once
  assert.deepEqual([[200,1],[399,2],[400,2],[10000,50],[7,3],[1,1]].map(([n,k])=>S.cadSavedTimes(n,k)),[201,201,201,201,4,2]);
+});
+
+test('version 11 elastic properties, structural conditions and studies that the contract allows are kept as written',()=>{
+ // the version 11 page's own example: read and saved byte for byte, keys in the writers' order
+ const example=contractExample(11),text=JSON.stringify(example);
+ assert.equal(example.version,11);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(text))),text);
+ assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(example))).document),text);
+ assert.deepEqual(Object.keys(example.materials[0]),['id','name','thermal_conductivity','density','specific_heat',...S.CAD_ELASTIC_PROPERTIES]);
+ assert.deepEqual(example.studies.map(x=>Object.keys(x)),[['id','name','kind'],['id','name','kind','reference_kelvin'],
+  ['id','name','kind','initial_kelvin','time'],['id','name','kind','reference_kelvin','heat']]);
+ assert.deepEqual(S.CAD_STRUCTURAL_KINDS,['fixed','displacement','symmetry','pressure','force']);
+ assert.deepEqual(S.CAD_SUPPORT_KINDS,['fixed','displacement','symmetry']);
+ // a face in one thermal, one electric, one structural and one mesh size condition; a displacement
+ // with one or two components, zero allowed; the bounds of every new field; a heat naming a Joule study
+ const doc=S.readCadDocument(legacyFixtures().v2);
+ doc.unit='m';
+ doc.materials=[{id:'mat9',name:'Rubber',thermal_conductivity:0.2,young_modulus:1e-3,poisson_ratio:0.4999,thermal_expansion:-1e-4},
+  {id:'mat10',name:'Stiff',thermal_conductivity:1,electrical_conductivity:1,young_modulus:1e13,poisson_ratio:0,thermal_expansion:1e-3}];
+ doc.bodies=[{body:'body1',material:'mat10'}];
+ doc.conditions.push({id:'bc11',kind:'displacement',dz:1e3,faces:[prefix+'end'],unresolved:[]},
+  {id:'bc12',kind:'potential',volts:1,faces:[prefix+'end'],unresolved:[]},
+  {id:'bc13',kind:'mesh_size',size:0.001,faces:[prefix+'end'],unresolved:[]},
+  {id:'bc14',kind:'displacement',dx:0,dy:-1e3,faces:[side('top')],unresolved:[]},
+  {id:'bc15',kind:'pressure',pa:-1e10,faces:[side('bottom')],unresolved:[]},
+  {id:'bc16',kind:'force',fx:1e9,fy:-1e9,fz:0,faces:[side('left')],unresolved:[]},
+  {id:'bc17',kind:'symmetry',faces:[side('right')],unresolved:[]},
+  {id:'bc18',kind:'fixed',faces:[],unresolved:[]});
+ doc.studies=[{id:'study19',name:'Joule',kind:'joule'},{id:'study20',name:'Hot',kind:'thermo_structural',reference_kelvin:1,heat:'study19'},
+  {id:'study21',name:'Cold',kind:'thermo_structural',reference_kelvin:2000},{id:'study22',name:'Load',kind:'structural'}];
+ doc.next_id=23;
+ const again=JSON.stringify(doc);
+ assert.equal(JSON.stringify(S.readCadDocument(JSON.parse(again))),again);
+ // a heat named before or after its study: the reference is to the document's studies, in any order
+ const later={...doc,studies:[doc.studies[1],doc.studies[0],...doc.studies.slice(2)]};
+ assert.ok(S.readCadDocument(later));
+ // 10^6 mm is the bound after the unit: 1000 m is allowed, 1000.001 m is not
+ assert.throws(()=>S.readCadDocument({...doc,conditions:doc.conditions.map(c=>c.id==='bc11'?{...c,dz:1000.001}:c)}),
+  e=>e.code==='CAD_RANGE'&&e.path==='/conditions/2/dz');
 });
 
 test('version 6 lists and condition kinds that the contract allows are kept as written',()=>{
