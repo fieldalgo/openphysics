@@ -1524,9 +1524,9 @@ pub fn build(
             let Some(surf) = s.pieces[piece].surf else { continue };
             let Some(rings) = rings(&s, topo, &lines, f) else { continue };
             // Cylinders and cones (version 8 section 7): the lattice gives every row of a cone the
-            // same number of points per turn, so neighbouring rows stay half a step apart. On a
-            // sphere or torus the rows' radii differ too, and those faces keep the version 6
-            // sampling (a later version).
+            // same number of points per turn, so neighbouring rows stay half a step apart. A torus
+            // (stage 5d2) is laid out as a cone is, its rows each with their own count, triangulated
+            // in its conformal plane (lattice::fill_torus).
             // A sphere (stage 5d): on its lattice about the axis of one of its boundary circles, when
             // the face's loops enclose its area in the stereographic plane about a pole
             // (lattice::fill_sphere); its rims are sampled with the count per turn of a row of their
@@ -1630,6 +1630,12 @@ pub fn build(
                         s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
                     )
                 }
+                // A torus (stage 5d2): its step is that of its least radius of curvature, the tube's
+                // or the inner equator's (lattice::torus_rows).
+                Surf::Torus { center, axis, major, minor } => (
+                    lattice::Revolution::torus(center, axis, major, minor),
+                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * minor.min(major - minor) * tol).sqrt())),
+                ),
                 _ => (None, s.sizing.h),
             };
             let Some(rev) = rev else { continue };
@@ -1655,6 +1661,16 @@ pub fn build(
                                     s.sizing.h.min((8. * radius / half_angle.cos().abs().max(f64::MIN_POSITIVE) * tol).sqrt())
                                 });
                                 2. * std::f64::consts::PI * radius / lattice::cone_count(radius, local) as f64 * (1. + 1e-9)
+                            }
+                            // a torus's rim (a circle about the axis): a row's count per turn of its radius;
+                            // a seam along a meridian: at the rows' spacing, so that its samples are rows
+                            (Surf::Torus { axis: ta, .. }, Curve::Circle { radius, axis: ca, .. }) if radius > 0. => {
+                                if unit(ca).zip(unit(ta)).is_some_and(|(c, a)| dot(c, a).abs() > 1. - 1e-9) {
+                                    2. * std::f64::consts::PI * radius / lattice::cone_count(radius, step) as f64 * (1. + 1e-9)
+                                } else {
+                                    let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
+                                    lattice::torus_seam_step(&rev, a, b, s.sizing.h, s.sizing.tolerance, size).unwrap_or(step)
+                                }
                             }
                             _ => step,
                         };

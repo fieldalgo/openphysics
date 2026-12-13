@@ -36,8 +36,8 @@ fn wrap(d: f64) -> f64 {
     if w > PI { w - 2. * PI } else { w }
 }
 
-// Spheres and tori are written for a later version: this one samples cylinders and cones on
-// the lattice (sample.rs).
+// Cylinders and cones (version 8), spheres (stage 5d) and tori (stage 5d2) are sampled on their
+// lattices (sample.rs).
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 enum Shape {
@@ -446,6 +446,9 @@ pub fn fill(
     size: f64,
     add: &mut dyn FnMut(Vec3) -> u32,
 ) -> Result<Vec<[u32; 3]>, NotLattice> {
+    if let Shape::Torus { .. } = rev.shape {
+        return fill_torus(rev, loops, h, tolerance, size, add);
+    }
     let mut loops = unwrap(rev, loops, size)?;
     // Equal angles and equal meridian coordinates made exactly equal (a rim, a seam).
     {
@@ -761,6 +764,178 @@ fn graded_rows(rev: &Revolution, s0: f64, s1: f64, h: f64, tolerance: Option<f64
         out.push((at, local_step(at)));
     }
     out
+}
+
+/// The rows of a torus between meridian coordinates `s0` and `s1`, both included: equally spaced,
+/// as many gaps as keep each within step √3/2, the step that of the torus's least radius of
+/// curvature (stage 5d2).
+pub fn torus_rows(rev: &Revolution, s0: f64, s1: f64, h: f64, tolerance: Option<f64>) -> (Vec<f64>, f64) {
+    let step = match tolerance {
+        Some(tol) => h.min((8. * rev.least_radius(s0, s1) * tol).sqrt()),
+        None => h,
+    };
+    let n = (((s1 - s0).abs() / (step * 3f64.sqrt() / 2.)).ceil() as usize).max(1);
+    ((0..=n).map(|j| s0 + (s1 - s0) * j as f64 / n as f64).collect(), step)
+}
+
+/// The step a seam of a torus's face along a meridian from `a` to `b` is sampled at, so that its
+/// samples are the face's rows (`torus_rows`): its length over the rows' count, a hair longer so
+/// that the caller's count rounds to it. `None` when `a`-`b` is not along a meridian of `rev`.
+pub fn torus_seam_step(rev: &Revolution, a: Vec3, b: Vec3, h: f64, tolerance: Option<f64>, size: f64) -> Option<f64> {
+    let Shape::Torus { minor, .. } = rev.shape else { return None };
+    let (ta, tb) = (rev.angle(a, size)?, rev.angle(b, size)?);
+    if wrap(ta - tb).abs() > 1e-9 {
+        return None;
+    }
+    let (sa, sb) = (rev.meridian(a), rev.meridian(b));
+    let period = 2. * PI * minor;
+    // a closed circle of the tube (from a point back to it) is a whole period
+    let mut d = if len(b - a) <= 1e-9 * size.max(minor) { period } else { (sb - sa).rem_euclid(period) };
+    if d > period / 2. && len(b - a) > 1e-9 * size.max(minor) {
+        d = period - d;
+    }
+    if !(d > 0.) {
+        return None;
+    }
+    let (rows, _) = torus_rows(rev, 0., d, h, tolerance);
+    Some(d / (rows.len() - 1) as f64 * (1. + 1e-9))
+}
+
+/// The conformal meridian coordinate of a torus (major R > minor r): u(s) = ∫ ds / ρ(s), so that
+/// (t, u) are isothermal coordinates, the metric ρ² (dt² + du²): a shape in the (t, u) plane is the
+/// same shape on the torus at the scale ρ, as the stereographic plane is for a sphere. With s = r ψ,
+/// ∫ r dψ / (R + r cos ψ) = 2 r / √(R² - r²) · atan(√((R - r) / (R + r)) tan(ψ / 2)), continued
+/// across ψ = ±π.
+fn torus_u(major: f64, minor: f64, s: f64) -> f64 {
+    let c = ((major - minor) / (major + minor)).sqrt();
+    let x = s / minor / 2.;
+    let g = (c * x.sin()).atan2(x.cos());
+    let g = g + 2. * PI * ((x - g) / (2. * PI)).round();
+    2. * minor / (major * major - minor * minor).sqrt() * g
+}
+
+/// The triangles of a face of a torus (stage 5d2): rows on circles about the axis, equally spaced
+/// along the meridian (`torus_rows`), each with `cone_count` of its own radius points per turn and a
+/// phase chosen as a cone row's (`mirror_margin` against the row or rim before it and, for the last
+/// row, the rim after it), triangulated by the constrained Delaunay triangulation in the conformal
+/// plane (t, u) (`torus_u`), where angles are the torus's: the arc-length plane of a cylinder
+/// stretches a torus's rows by their radii and gave flat triangles at its rims (stage 5c).
+fn fill_torus(
+    rev: &Revolution,
+    loops: &[Vec<(u32, Vec3)>],
+    h: f64,
+    tolerance: Option<f64>,
+    size: f64,
+    add: &mut dyn FnMut(Vec3) -> u32,
+) -> Result<Vec<[u32; 3]>, NotLattice> {
+    let Shape::Torus { major, minor } = rev.shape else { return Err(NotLattice::Area) };
+    if !(major > minor && minor > 0.) {
+        return Err(NotLattice::Area);
+    }
+    let mut loops = unwrap(rev, loops, size)?;
+    {
+        let mut ts: Vec<&mut f64> = Vec::new();
+        let mut ss: Vec<&mut f64> = Vec::new();
+        for l in loops.iter_mut() {
+            for p in l.points.iter_mut() {
+                let (_, t, s) = p;
+                ts.push(t);
+                ss.push(s);
+            }
+        }
+        snap(&mut ts, 1e-9);
+        snap(&mut ss, 1e-9 * size);
+    }
+    let t0 = loops[0].points.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    let t1 = loops[0].points.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+    let s0 = loops[0].points.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
+    let s1 = loops[0].points.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
+    let xy = |t: f64, s: f64| (t - t0, torus_u(major, minor, s));
+    let polys: Vec<Vec<(f64, f64)>> = loops.iter().map(|l| l.points.iter().map(|&(_, t, s)| xy(t, s)).collect()).collect();
+    let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
+    let mut vertex_of: Vec<u32> = Vec::new();
+    let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
+        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        if handle.index() >= vertex_of.len() {
+            vertex_of.resize(handle.index() + 1, v);
+        }
+        Ok::<_, NotLattice>(handle)
+    };
+    for (l, poly) in loops.iter().zip(&polys) {
+        let handles: Vec<_> = l.points.iter().zip(poly).map(|(&(v, _, _), &(x, y))| put(&mut cdt, &mut vertex_of, x, y, v)).collect::<Result<_, _>>()?;
+        for k in 0..handles.len() {
+            let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
+            if a == b || cdt.exists_constraint(a, b) {
+                continue;
+            }
+            if !cdt.can_add_constraint(a, b) {
+                return Err(NotLattice::Boundary);
+            }
+            cdt.add_constraint(a, b);
+        }
+    }
+    let boundary_count = cdt.num_vertices();
+    let segments: Vec<((f64, f64), (f64, f64))> = polys.iter().flat_map(|p| (0..p.len()).map(move |i| (p[i], p[(i + 1) % p.len()]))).collect();
+    let (rows, step) = torus_rows(rev, s0, s1, h, tolerance);
+    let n = rows.len() - 1;
+    // a rim's count per turn and phase, from its samples
+    let rim = |at: f64| -> Option<(u64, f64)> {
+        let band = 1e-9 * (s1 - s0).abs().max(size);
+        let mut ts: Vec<f64> = loops.iter().flat_map(|l| l.points.iter()).filter(|p| (p.2 - at).abs() <= band).map(|p| (p.1 - t0).rem_euclid(2. * PI)).collect();
+        ts.sort_by(f64::total_cmp);
+        ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+        let gap = ts.windows(2).map(|w| w[1] - w[0]).fold(f64::INFINITY, f64::min);
+        if !gap.is_finite() || gap <= 0. {
+            return None;
+        }
+        Some(((2. * PI / gap).round().max(1.) as u64, ts[0]))
+    };
+    let first = rim(s0);
+    let last = rim(s1);
+    let mut prev = first.unwrap_or((cone_count(rev.rho(s0), step), 0.));
+    for j in 1..n {
+        let s = rows[j];
+        let rho = rev.rho(s);
+        let count = cone_count(rho, step);
+        let dt = 2. * PI / count as f64;
+        let target = match last {
+            Some((_, pl)) if j == n - 1 => pl - dt / 3.,
+            _ => prev.1 + dt / 3.,
+        };
+        let mut best = (f64::NEG_INFINITY, f64::INFINITY, target);
+        for k in 0..24 {
+            let c = target + dt * k as f64 / 24.;
+            let mut m = mirror_margin(prev.0, prev.1, count, c);
+            if j == n - 1 {
+                if let Some((nl, pl)) = last {
+                    m = m.min(mirror_margin(count, c, nl, pl));
+                }
+            }
+            let away = ((c - target) / dt).rem_euclid(1.);
+            let away = away.min(1. - away);
+            if m.min(0.3) > best.0 + 1e-12 || ((m.min(0.3) - best.0).abs() <= 1e-12 && away < best.1) {
+                best = (m.min(0.3), away, c);
+            }
+        }
+        prev = (count, best.2);
+        // 0.4 of a step from the boundary, measured on the torus (the plane's scale here is 1 / ρ)
+        let near = 0.4 * step / rho;
+        let mut k: i64 = 0;
+        loop {
+            let t = t0 + best.2.rem_euclid(dt) + k as f64 * dt;
+            k += 1;
+            if t > t1 {
+                break;
+            }
+            let (x, y) = xy(t, s);
+            if !inside(&polys, x, y) || segments.iter().any(|&(a, b)| to_segment(x, y, a, b) < near) {
+                continue;
+            }
+            let v = add(rev.eval(t, s));
+            put(&mut cdt, &mut vertex_of, x, y, v)?;
+        }
+    }
+    finish(&cdt, &polys, &vertex_of, boundary_count)
 }
 
 /// Where a straight edge of a cone's face along a generator (a seam) from `a` to `b` is sampled

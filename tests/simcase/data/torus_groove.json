@@ -1,0 +1,210 @@
+{
+ "format": "openphysics-cad",
+ "version": 9,
+ "name": "Acceptance part",
+ "unit": "mm",
+ "next_id": 4,
+ "files": [],
+ "workplanes": [],
+ "commands": [
+  {
+   "op": "sketch",
+   "id": "sketch1",
+   "plane": "XY",
+   "points": [
+    {
+     "id": "a",
+     "xy": [
+      0,
+      0
+     ]
+    },
+    {
+     "id": "b",
+     "xy": [
+      5,
+      0
+     ]
+    },
+    {
+     "id": "c",
+     "xy": [
+      5,
+      3
+     ]
+    },
+    {
+     "id": "g",
+     "xy": [
+      5,
+      5
+     ]
+    },
+    {
+     "id": "d",
+     "xy": [
+      5,
+      7
+     ]
+    },
+    {
+     "id": "e",
+     "xy": [
+      5,
+      10
+     ]
+    },
+    {
+     "id": "f",
+     "xy": [
+      0,
+      10
+     ]
+    }
+   ],
+   "lines": [
+    {
+     "id": "bottom",
+     "start": "a",
+     "end": "b"
+    },
+    {
+     "id": "lower",
+     "start": "b",
+     "end": "c"
+    },
+    {
+     "id": "upper",
+     "start": "d",
+     "end": "e"
+    },
+    {
+     "id": "top",
+     "start": "e",
+     "end": "f"
+    },
+    {
+     "id": "axis",
+     "start": "f",
+     "end": "a"
+    }
+   ],
+   "arcs": [
+    {
+     "id": "groove",
+     "center": "g",
+     "start": "d",
+     "end": "c"
+    }
+   ],
+   "circles": [],
+   "constraints": [
+    {
+     "id": "a-x",
+     "kind": "coordinate",
+     "point": "a",
+     "axis": "x",
+     "value": 0
+    },
+    {
+     "id": "a-y",
+     "kind": "coordinate",
+     "point": "a",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "b-x",
+     "kind": "coordinate",
+     "point": "b",
+     "axis": "x",
+     "value": 5
+    },
+    {
+     "id": "b-y",
+     "kind": "coordinate",
+     "point": "b",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "c-x",
+     "kind": "coordinate",
+     "point": "c",
+     "axis": "x",
+     "value": 5
+    },
+    {
+     "id": "c-y",
+     "kind": "coordinate",
+     "point": "c",
+     "axis": "y",
+     "value": 3
+    },
+    {
+     "id": "g-x",
+     "kind": "coordinate",
+     "point": "g",
+     "axis": "x",
+     "value": 5
+    },
+    {
+     "id": "g-y",
+     "kind": "coordinate",
+     "point": "g",
+     "axis": "y",
+     "value": 5
+    },
+    {
+     "id": "d-x",
+     "kind": "coordinate",
+     "point": "d",
+     "axis": "x",
+     "value": 5
+    },
+    {
+     "id": "e-x",
+     "kind": "coordinate",
+     "point": "e",
+     "axis": "x",
+     "value": 5
+    },
+    {
+     "id": "e-y",
+     "kind": "coordinate",
+     "point": "e",
+     "axis": "y",
+     "value": 10
+    },
+    {
+     "id": "f-x",
+     "kind": "coordinate",
+     "point": "f",
+     "axis": "x",
+     "value": 0
+    },
+    {
+     "id": "f-y",
+     "kind": "coordinate",
+     "point": "f",
+     "axis": "y",
+     "value": 10
+    }
+   ]
+  },
+  {
+   "op": "revolve",
+   "id": "revolve2",
+   "sketch": "sketch1",
+   "body": "body3",
+   "operation": "new",
+   "axis": "y",
+   "angle": 360,
+   "flip": false
+  }
+ ],
+ "materials": [],
+ "bodies": [],
+ "interfaces": [],
+ "conditions": []
+}
