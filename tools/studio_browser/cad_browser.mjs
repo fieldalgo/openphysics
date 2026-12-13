@@ -533,6 +533,129 @@ try {
       {...result, expected: {R, P, T}});
   }
 
+  // ---- Z: version 11 panels with track A's operations, and a structural record's results ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    // track C's example record of a bar in tension, for the map on the deformed shape
+    const tension = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_tension;
+    const z = await tab.evaluate(async (tension) => {
+      const M = await import('/workspace-assets/workspace-cad-materials.mjs');
+      const S = await import('/workspace-assets/workspace-cad-studies.mjs');
+      const P = await import('/workspace-assets/workspace-cad-physics.mjs');
+      const f32 = a => { const b = new Uint8Array(new Float32Array(a).buffer); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+      const u32 = a => { const b = new Uint8Array(new Uint32Array(a).buffer); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+      const left = 'body3/extrude2/sketch1/side/left', right = 'body3/extrude2/sketch1/side/right', start = 'body3/extrude2/sketch1/start';
+      let doc = {format: 'openphysics-cad', version: 11, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [], commands: [],
+        materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50}], bodies: [], interfaces: [], conditions: [],
+        studies: [{id: 'study93', name: 'Warm-up', kind: 'transient_heat', initial_kelvin: 300, time: {end_s: 4, steps: 4}}]};
+      const host = document.createElement('div'); host.id = 'v11-check';
+      host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
+      document.body.append(host);
+      const labels = [], notes = [];
+      const selection = {faces: [left]};
+      const reply = {ok: true, bodies: [{id: 'body3', face_table: [{reference: left, area_mm2: 50}, {reference: right, area_mm2: 50}, {reference: start, area_mm2: 200}]},
+        {id: 'body5', face_table: []}], contacts: [{bodies: ['body3', 'body5'], tag: '~body3|body5', area_mm2: 50, faces: []}]};
+      const mount = (records = []) => { host.replaceChildren(); const box = document.createElement('div'); host.append(box);
+        M.mountPhysicsPanels(box, doc, reply, {word: en => en, apply: (next, label) => { doc = next; labels.push(label.en); mount(records); }, ops: P, state: {}, records,
+          settings: {h_mm: 2}, onNotice: n => notes.push(n), selection}); };
+      mount();
+      const q = s => host.querySelector(s);
+      // the elastic properties of mat90, one Apply
+      const prop = k => q(`#cad-materials li[data-material="mat90"] input[data-property="${k}"]`);
+      prop('young_modulus').value = '2e11'; prop('poisson_ratio').value = '0.3'; prop('thermal_expansion').value = '1.2e-5';
+      q('#cad-materials li[data-material="mat90"] button').click();
+      const material = {...doc.materials[0]};
+      // a displacement with x only, then all three 0 offers a fixed support
+      const kind = q('#cad-condition-form select');
+      const kinds = [...kind.options].map(o => o.value);
+      kind.value = 'displacement'; kind.dispatchEvent(new Event('change'));
+      const fields = () => [...q('#cad-condition-fields').querySelectorAll('input')].map(i => i.dataset.field);
+      const dispFields = fields();
+      q('input[data-field="dx"]').value = '0.25';
+      q('#cad-condition-form').requestSubmit();
+      const disp = doc.conditions.find(c => c.kind === 'displacement');
+      const k2 = q('#cad-condition-form select'); k2.value = 'displacement'; k2.dispatchEvent(new Event('change'));
+      for (const f of ['dx', 'dy', 'dz']) { const i = q(`input[data-field="${f}"]`); i.value = '0'; i.dispatchEvent(new Event('input')); }
+      const hint = !q('#cad-condition-fixed-hint').hidden;
+      q('#cad-condition-fixed-hint button').click();
+      const afterHint = q('#cad-condition-form select').value;
+      // Replace the displacement with a fixed support; a force on the right face
+      q('#cad-condition-form label input[type=checkbox]').checked = true;
+      q('#cad-condition-form').requestSubmit();
+      selection.faces = [right];
+      const k3 = q('#cad-condition-form select'); k3.value = 'force'; k3.dispatchEvent(new Event('change'));
+      q('input[data-field="fx"]').value = '0'; q('input[data-field="fy"]').value = '-500'; q('input[data-field="fz"]').value = '0';
+      q('#cad-condition-form').requestSubmit();
+      const conditions = doc.conditions.map(c => ({...c}));
+      // the structural remover
+      selection.faces = [right];
+      q('button[data-category="structural"]').click();
+      const removed = doc.conditions.map(c => c.kind);
+      // studies: add a thermo-structural study, load it by the warm-up, try to delete the warm-up
+      const sHost = document.createElement('div'); host.append(sHost);
+      const state = {};
+      const mountStudies = () => { sHost.replaceChildren(); S.mountStudiesPanel(sHost, doc, state, {word: en => en, ops: P,
+        apply: (next, label) => { doc = next; labels.push(label.en); mountStudies(); }, separated: [['body3', 'body5']]}); };
+      mountStudies();
+      const newKinds = [...sHost.querySelectorAll('#cad-study-new-kind option')].map(o => o.value);
+      sHost.querySelector('#cad-study-new-kind').value = 'thermo_structural'; sHost.querySelector('#cad-study-add').click();
+      const added = doc.studies.at(-1);
+      sHost.querySelector(`#cad-study-list button[data-study="${added.id}"]`).click(); mountStudies();
+      const heatOptions = [...sHost.querySelectorAll('#cad-study-heat option')].map(o => o.value);
+      sHost.querySelector('#cad-study-heat').value = 'study93';
+      sHost.querySelector('#cad-study-reference').value = '295';
+      sHost.querySelector('#cad-study-form').requestSubmit();
+      const edited = {...doc.studies.at(-1)};
+      const overlap = sHost.querySelector('#cad-study-overlap');
+      const overlapShown = !overlap.hidden ? overlap.textContent : '';
+      const line = sHost.querySelector(`#cad-study-list button[data-study="${added.id}"]`).textContent;
+      sHost.querySelector('#cad-study-list button[data-study="study93"]').click(); mountStudies();
+      sHost.querySelector('#cad-study-delete').click();
+      const inUse = sHost.querySelector('#cad-studies-note').textContent;
+      // a thermo-structural record (section 10's shape, written here, without maps) and track C's
+      // tension record in Results: tables, then a von Mises map on the deformed shape
+      const record = {result: 'cad-structural-v1', run: 'z1', document: doc, study: added.id, maps: 'not kept', settings: {h_mm: 2},
+        values: {heat: {times_s: [0, 4]}, structure: {reactions_n: {[doc.conditions[0].id]: [0, 500, 0]}, loads_n: {}, force_balance_n: [0, 0, 0],
+          overlaps: {'~body3|body5': {max_overlap_mm: 0.0042}}, load_time_s: 4,
+          bodies: {body3: {volume_mm3: 1000, max_displacement_mm: 0.01, max_von_mises_pa: 3e7, min_principal_pa: -2e7, max_principal_pa: 2e7}},
+          load_work_j: 0.25, stress_work_j: 0.25}}};
+      mount([record, tension]);
+      await new Promise(r => setTimeout(r, 1500));
+      const d = host.querySelector('#cad-results details');
+      const t = [...host.querySelectorAll('#cad-results details')].at(-1);
+      const tensionMap = {open: t.open, map: t.querySelector('select')?.value ?? '', canvas: !!t.querySelector('canvas.cad-structure-map-canvas'),
+        legend: t.querySelector('.cad-structure-legend')?.textContent ?? '', scale: t.querySelector('.cad-structure-scale')?.textContent ?? '',
+        cells: [...t.querySelectorAll('td')].map(x => x.textContent)};
+      const results = {summary: d?.querySelector('summary')?.textContent ?? '', load: d?.querySelector('.cad-structure-load')?.textContent ?? '',
+        cells: [...(d?.querySelectorAll('td') ?? [])].map(x => x.textContent), checks: d?.querySelector('.cad-structure-checks')?.textContent ?? '',
+        overlap: d?.querySelector('.cad-structure-overlap')?.textContent ?? '', maps: !!d?.querySelector('select')};
+      return {kinds, material, dispFields, disp, hint, afterHint, conditions, removed, newKinds, heatOptions, edited, overlapShown, line, inUse, results, tensionMap, labels};
+    }, tension);
+    await tab.screenshot({path: join(out, 'z-structures.png')});
+    await tab.close();
+    const c = z.conditions;
+    check('Z version 11: elastic properties, structural conditions, structural studies and results with track A operations',
+      ['fixed', 'displacement', 'symmetry', 'pressure', 'force'].every(k => z.kinds.includes(k))
+      && z.material.young_modulus === 2e11 && z.material.poisson_ratio === 0.3 && z.material.thermal_expansion === 1.2e-5
+      && z.dispFields.join() === 'dx,dy,dz' && z.disp && z.disp.dx === 0.25 && !('dy' in z.disp) && !('dz' in z.disp)
+      && z.hint && z.afterHint === 'fixed'
+      && c.length === 2 && c[0].kind === 'fixed' && c[1].kind === 'force' && c[1].fy === -500
+      && z.removed.join() === 'fixed'
+      && z.newKinds.includes('thermo_structural') && z.heatOptions.join() === ',study93'
+      && z.edited.kind === 'thermo_structural' && z.edited.reference_kelvin === 295 && z.edited.heat === 'study93'
+      && /body3 · body5/.test(z.overlapShown) && /stress-free at 295 K, loaded by Warm-up at its end/.test(z.line)
+      && /^Study study93 \(Warm-up\) is the heat solve of /.test(z.inUse)
+      && /Loaded by the temperature of its heat solve at t = 4 s/.test(z.results.load) && z.results.cells.includes('(0, 500, 0) N · 500 N')
+      && /^Force balance \(0, 0, 0\) N/.test(z.results.checks) && /body3 · body5 by up to 4\.2 µm/.test(z.results.overlap)
+      && !z.results.maps && z.tensionMap.open && z.tensionMap.map === 'von_mises' && z.tensionMap.canvas && z.tensionMap.legend === 'Blue 20 MPa — Red 20 MPa'
+      && /^displacements drawn × [\d,.]+ \(automatic/.test(z.tensionMap.scale) && z.tensionMap.cells.some(c => / N · 1000 N$/.test(c))
+      && z.labels.includes('Change properties of mat90') && z.labels.includes('Remove 1 face from structural conditions'),
+      z);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
