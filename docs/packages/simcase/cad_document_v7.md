@@ -185,13 +185,14 @@ the import replays. Repair is deterministic and part of the replay.
 vertex that lies off its edges' curves to the point those curves share, when they meet there within
 1e-7 mm and the move is at most 0.001 mm; each edge at that vertex then ends at the point, and so do
 its curves on the faces. A solid that is valid after this step is accepted without the kernel's
-repair, `repaired` listing `moved_vertices` and `largest_gap_mm` with the other keys 0 or false;
-otherwise the kernel's repair runs once on it as above, and the two reports add up. Faces keep their
+repair, `repaired` listing `moved_vertices` and `largest_gap_mm` (the largest move) with the other
+keys 0 or false; otherwise the kernel's repair runs once on it as above, and the two reports
+combine: counts add, `largest_gap_mm` is the larger of the two. Faces keep their
 order and count, so face references hold. Open item: the pinned kernel's repair reports half a
 vertex's offset as the gap it closes, so in a file laid out as the worker's own export a vertex up to
 0.002 mm off its edges is still accepted (measured on a 20 × 10 × 5 plate: offsets of 0.0011 to
-0.00199 mm accepted with `largest_gap_mm` half the offset, 0.00201 mm refused), while in other files,
-U7's among them, 0.0011 mm is refused. This build does not hold the kernel's repair to 0.001 mm.
+0.00199 mm accepted with `largest_gap_mm` half the offset, 0.00201 mm refused), while in U7's file
+0.0011 mm is refused. This build does not hold the kernel's repair to 0.001 mm.
 
 ## 5. Face references of imported and edited bodies
 
