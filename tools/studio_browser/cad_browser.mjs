@@ -43,6 +43,12 @@
 //    x = 20 side 5 degrees about XY gives the contract's 1000 - 1/2 x 5^2 x tan 5 x 10 mm3, and about a
 //    workplane on the start face (outward normal -z, so the pull is -z) 1000 + the same wedge, the
 //    workplane and the draft one "Add draft" entry that one Undo removes.
+// Y  version 10 (cad_document_v10.md sections 5, 6 and 10), needing the stage 6a server: a 20 x 10 x 5 mm
+//    bar (σ 1e5 S/m, ρ 2000 kg/m3, c 500 J/(kg K)) with 0.1 V and 0 V on its ends and no thermal condition.
+//    Its Joule study runs as a job whose progress is shown; the result gives R = L / (σ A) = 4 mΩ,
+//    P = V² / R = 2.5 W and, every face insulated, a uniform 300 K + P t / (ρ c V) = 310 K at t = 4 s; the
+//    potential map runs 0–0.1 V. An electric study added in the Studies panel (one Undo step) runs
+//    for the same resistance, and a long run cancelled at once saves nothing and says so.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -448,6 +454,83 @@ try {
       && r.draftPreview.bar === 'shown' && /^draft\d+ · draft 1 face of body3 · 5° from wp\d+$/.test(r.draftFace.tree.at(-1))
       && volume(r.undoneXY.measure) === 1000 && volume(r.undoneFace.measure) === 1000 && r.undoneFace.tree.length === 1,
       {...result, expected: {shell: 424, pattern: 1000 - 15 * Math.PI, draftXY: 1000 - wedge, draftFace: 1000 + wedge}, inner, copies});
+  }
+
+  // ---- Y: version 10 studies on the stage 6a server ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const bar = {format: 'openphysics-cad', version: 10, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Bar', thermal_conductivity: 10, density: 2000, specific_heat: 500, electrical_conductivity: 100000}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'potential', volts: 0.1, faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+        {id: 'bc92', kind: 'potential', volts: 0, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []}],
+      studies: [{id: 'study93', name: 'Warm-up', kind: 'joule', initial_kelvin: 300, time: {end_s: 4, steps: 4}},
+        {id: 'study94', name: 'Long', kind: 'transient_heat', initial_kelvin: 300, time: {end_s: 1000, steps: 10000, save_every: 100}}]};
+    await tab.setInputFiles('#session-file', {name: 'bar.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    const lastRun = () => tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details')].at(-1); if (!d) return null;
+      const s = d.querySelector('input[type=range]'); if (s) { s.value = s.max; s.dispatchEvent(new Event('input')); }
+      return {count: document.querySelectorAll('#cad-results details').length, summary: d.querySelector('summary').textContent, resistance: d.querySelector('.cad-resistance')?.textContent ?? '',
+        label: d.querySelector('.cad-study-time-label')?.textContent ?? '', cells: [...d.querySelectorAll('td')].map(x => x.textContent),
+        maps: [...d.querySelectorAll('select option')].map(o => o.value)}; });
+    const runAndWait = async (count) => {
+      const seen = new Set();
+      await tab.click('#cad-study-run-button');
+      for (let i = 0; i < 360; i++) {
+        await tab.waitForTimeout(250);
+        const s = await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? ''); if (s) seen.add(s);
+        if ((await tab.evaluate(() => document.querySelectorAll('#cad-results details').length)) >= count) break;
+      }
+      return [...seen];
+    };
+    const result = {opened};
+    // the Joule study
+    await tab.click('#cad-study-list button[data-study="study93"]').catch(() => {});
+    result.progress = await runAndWait(1);
+    result.joule = await lastRun();
+    await tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details')].at(-1); const sel = [...d.querySelectorAll('select')].at(-1); sel.value = 'potential'; sel.dispatchEvent(new Event('change')); });
+    await tab.waitForTimeout(1500);
+    result.map = await tab.evaluate(() => ({canvas: !!document.querySelector('canvas.cad-study-map-canvas'), legend: document.querySelector('.cad-study-map-legend')?.textContent ?? ''}));
+    // an electric study added in the panel
+    await tab.selectOption('#cad-study-new-kind', 'electric'); await tab.click('#cad-study-add');
+    await tab.waitForTimeout(3000);
+    result.added = await tab.evaluate(() => ({list: [...document.querySelectorAll('#cad-study-list button')].map(b => b.textContent),
+      undo: [...document.querySelectorAll('button')].map(b => b.title || '').find(t => /^Undo/.test(t)) ?? ''}));
+    const added = await tab.evaluate(() => [...document.querySelectorAll('#cad-study-list button')].at(-1)?.dataset.study);
+    await tab.click(`#cad-study-list button[data-study="${added}"]`); await tab.waitForTimeout(500);
+    await runAndWait(2);
+    result.electric = await lastRun();
+    // a long run cancelled at once
+    await tab.click('#cad-study-list button[data-study="study94"]'); await tab.waitForTimeout(500);
+    await tab.click('#cad-study-run-button');
+    await tab.waitForSelector('#cad-study-cancel', {timeout: 10000}).catch(() => {});
+    await tab.waitForTimeout(300);
+    await tab.click('#cad-study-cancel').catch(() => {});
+    await tab.waitForFunction(() => /cancelled/.test(document.querySelector('#cad-study-run-status')?.textContent ?? ''), null, {timeout: 60000}).catch(() => {});
+    result.cancelled = await tab.evaluate(() => ({status: document.querySelector('#cad-study-run-status')?.textContent ?? '', runs: document.querySelectorAll('#cad-results details').length}));
+    await tab.screenshot({path: join(out, 'y-studies.png')});
+    await tab.close();
+    const ohms = s => { const m = /: ([\d.]+) mΩ/.exec(s); return m ? Number(m[1]) / 1000 : NaN; };
+    const R = 0.02 / (1e5 * 5e-5), P = 0.1 ** 2 / R, T = 300 + P * 4 / (2000 * 500 * 1e-6);
+    const j = result.joule ?? {cells: []}, temp = j.cells.find(c => / K$/.test(c)) ?? '';
+    check('Y version 10: a Joule study run as a job (4 mΩ, 2.5 W, 310 K at 4 s), an electric study added and run, a run cancelled',
+      opened && result.progress.some(t => /^Meshing|^Solving/.test(t)) && Math.abs(ohms(j.resistance ?? '') - R) < 1e-9
+      && j.cells.includes('2.5 W') && temp === `${T}–${T} K` && /t = 4 s \(step 4 of 4\) · fields saved/.test(j.label) && j.maps.includes('potential')
+      && result.map.canvas && result.map.legend === 'Blue 0 V — Red 0.1 V'
+      && result.added.list.length === 3 && /^Undo: Add study/.test(result.added.undo)
+      && Math.abs(ohms(result.electric?.resistance ?? '') - R) < 1e-9 && result.electric.count === 2
+      && /^The run was cancelled\. Nothing was saved/.test(result.cancelled.status) && result.cancelled.runs === 2,
+      {...result, expected: {R, P, T}});
   }
 
   // ---- L: Korean from data-cad-ko ----
