@@ -1321,7 +1321,8 @@
     4,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_physics_runner.py::test_case[EJ2]",
    "title": "Steady Joule heating in the bar gives a quadratic temperature",
    "start": "plate",
    "steps": [
@@ -1424,7 +1425,7 @@
      ]
     }
    ],
-   "expect_text": "EJ1's bar with both terminal faces also held at 300 K, the other faces insulated: q = sigma (V / L)^2 = 2.5e+06 W/m3 uniformly, T = 300 + q x (L - x) / (2 k), 312.5 K at the middle. Run at h = 2, 1 and 0.5 mm: at each level the Joule power 2.5 W (1e-9 relative, the potential being exact) and the heat out through the two terminal faces equal to it (1e-9 relative); the nodal maximum error of T against the parabola decreasing, of order at least 1.5 between 1 and 0.5 mm, and at most twice P1's interpolation error q h^2 / (8 k) at 0.5 mm.",
+   "expect_text": "EJ1's bar with both terminal faces also held at 300 K, the other faces insulated: q = sigma (V / L)^2 = 2.5e+06 W/m3 uniformly, T = 300 + q x (L - x) / (2 k), 312.5 K at the middle. Run at h = 2, 1 and 0.5 mm: at each level the Joule power 2.5 W (1e-9 relative, the potential being exact) and the heat out through the two terminal faces equal to it (1e-9 relative); the nodal maximum error of T against the parabola decreasing, of order at least 1.5 between 1 and 0.5 mm, and at most twice P1's interpolation error q h^2 / (8 k) at 0.5 mm. Wired (2026-12-13) through the route of the contract version 10 solve, claude/cad6a-solve-2 dd76f3a9c, with this corpus: at h = 2, 1 and 0.5 mm the power within 5.8e-15, 5.8e-15 and 8.9e-15 W of 2.5 W and the heat out within 3.1e-15, 4.9e-15 and 3.1e-15 W (bound 2.5e-9 W); the nodal maximum errors 0.1010, 0.0357 and 0.0098 K, order 1.869 (at least 1.5), 0.0098 K at 0.5 mm against 0.0156 K.",
    "needs": [
     "electric",
     "heat"
