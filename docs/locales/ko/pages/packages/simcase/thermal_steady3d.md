@@ -95,6 +95,18 @@ result.save("out/")                               # summary.json, fields.npz, mo
   `joule_power_density`(절연체에서 0), `conducting`, 이름별 `inward_current`, `inward_electric_power`, `joule_power`.
   전도 영역이 없거나 고정 전위 면이 전도체 밖에 있으면 `ValueError`를 던집니다. Studio의 CAD 전기·줄 발열 경로가 이
   함수로 풉니다.
+- `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
+  temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`는 그 메시에서 정적 미소 변형
+  탄성을 풉니다. `(node, component)`별 지정 변위(m), 수나 영역별 값으로 주는 영률(Pa)과 푸아송 비, 경계 이름별
+  표면력(Pa, 상수 또는 `field(points, normals)`)을 받습니다. 절점 온도(K)를 주면 사면체마다 열 변형률
+  `α (T̄_e − T_ref) I`를 더하며, T̄_e는 네 절점 온도의 평균입니다. 풀기 전에 메시의 연결된 부분마다 지정 성분이 강체
+  운동 여섯을 모두 묶는지 검사하고, 묶지 못하면 `bodies`(그 부분의 영역 이름)와 `free`(자유로 남은 운동: 병진과,
+  이름 붙인 점을 지나는 축 둘레 회전)를 가진 `ValueError`를 던집니다. galerkin의 `elasticity3d.solve_elasticity_3d`나
+  `thermoelasticity3d.solve_thermoelasticity_3d`로 푼 뒤 힘 평형과 일 `Σ (f_applied + f_reaction) · u =
+  Σ V_e σ_e : ε_e`를 각 척도의 1e-9로 검사합니다. 척도는 반력과 하중, 그리고 두 일이며, 각각에 열 변형률이 만드는
+  내력과 일을 더합니다(자유 열팽창에도 척도가 있도록). 열 변형률 없이 정확한 일이 0인 해(지지가 바디를 강체로
+  옮기는 경우)는 척도가 없어 반올림 때문에 거부됩니다. 실패하면 `balance_error`를 가진 `ValueError`를 던집니다. `(solution, solver_version)`을 돌려주며 해는 galerkin의 `Elasticity3DResult`입니다.
+  Studio의 CAD 구조 경로가 이 함수로 풉니다(CAD 문서 버전 11).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는
