@@ -522,6 +522,8 @@ starts on the von Mises stress, drawn on the deformed shape; the largest and sma
 stresses share one colour range, and the displacement and, for a thermo-structural run, the load
 temperature are maps too. The deformation scale is automatic (the largest displacement drawn as 5 % of
 the model's diagonal), can be typed (1 is true scale) and is not saved with the model.
+A 3D model's session keeps its structural runs beside its study and steady heat runs, and writing
+then reading it gives back the document and every record exactly.
 
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
