@@ -425,6 +425,19 @@ derivation.
   which is looser than the registered rule because of the rim term, applies to the stage 5b open cases
   T3, T4 and T5 only, in a commit of its own that names the reason; D2, T1 and T2 keep the registered
   rule, and if the version 9 sampling makes one of them exceed it, the user is asked again.
+- **Boundary sag.** **(decided; the user approved on 2026-12-13, stage 5d)** A curved face's
+  `deviation_mm` is measured from its surface only. Each curved face's entry in the boundary
+  description also records `"boundary_sag_mm"`: the largest distance of a sampled segment on a curved
+  edge of the face from that curve, at the segment's midpoint, or 0 where the face has no curved edge.
+  It bounds how far the face's sampled boundary, and that of a planar face sharing the edge, lies from
+  the exact one, and it is at most the curve tolerance (measured on the part and analysis corpora at
+  h 2 and 1, with the default tolerance and with 0.01 mm: at most 0.998 of the tolerance, with every
+  `deviation_mm` unchanged). The cap-area bounds of the stage 5b cases T3, T4 and T5 take the larger of
+  the two values as their deviation: the r = 5 rim of T3 at h 2 has 16 points and a sag of 0.098 mm,
+  which the surface deviation of 0.056 mm missed, so its cap's error of 2.00 mm² exceeded the bound of
+  1.765 mm² and now meets 3.075 mm². This widens four cells with the default tolerance (T3 at h 2 and 1,
+  T4 and T5 at h 1) and no other bound; every other bound and Studio's `CAD_MESH_QUALITY` checks keep
+  `deviation_mm`.
 - **Time before meshing.** **(decided, C: `claude/cad5c-mesh @ 024dc41ae`; B: `claude/cad5c-pattern @ 5ee7e9cf7`)** The
   estimate before meshing also bounds the worker's sampling and replay time. It counts F, the curved
   faces times their pattern applications, not sampled points: halving the size gives 2.5 times the
