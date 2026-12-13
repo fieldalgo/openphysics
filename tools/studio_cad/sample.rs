@@ -1595,7 +1595,8 @@ pub fn build(
     // face's triangle count can be compared with its area / (0.433 size²)).
     // (tag, largest deviation, triangles, smallest angle in degrees, every piece on the lattice, the
     // surface's kind)
-    let mut curved: Vec<(String, f64, usize, f64, bool, &'static str)> = Vec::new();
+    // ... and the largest chord sag of its sides along a curved edge (boundary_sag_mm)
+    let mut curved: Vec<(String, f64, usize, f64, bool, &'static str, f64)> = Vec::new();
     for (t, tri) in s.tris.iter().enumerate() {
         if !s.alive[t] {
             continue;
@@ -1615,11 +1616,25 @@ pub fn build(
                 d = d.max(dot(x - point, normal).abs());
             }
         }
+        // A side along a curved edge of the face: its chord's sag from the exact curve at its
+        // midpoint (cad_document_v9.md section 7, decided for stage 5d). It bounds how far the
+        // face's sampled boundary, and that of a planar face sharing the edge (a cap on a cone's
+        // rim), lies from the exact one; the deviation above is measured from the surface only.
+        let mut sag: f64 = 0.;
         for (k, (x, y)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
             let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
             match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
                 Some(e) => d = d.max(e),
                 None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
+            }
+            if let Some(&l) = s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()) {
+                if s.curved_line[l] {
+                    let m = mid(x, y);
+                    match s.curves[l].project(&s.cuts, m) {
+                        Some(q) => sag = sag.max(len(q - m)),
+                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1))),
+                    }
+                }
             }
         }
         // the triangle's smallest angle (version 9 section 7: cad_mesh refuses a curved face with
@@ -1640,13 +1655,14 @@ pub fn build(
             Surf::Other { .. } => "other",
         };
         match curved.iter_mut().find(|(g, ..)| *g == piece.tag) {
-            Some((_, e, n, m, all, _)) => {
+            Some((_, e, n, m, all, _, b)) => {
                 *e = e.max(d);
+                *b = b.max(sag);
                 *n += 1;
                 *m = m.min(angle);
                 *all &= on_lattice;
             }
-            None => curved.push((piece.tag.clone(), d, 1, angle, on_lattice, kind)),
+            None => curved.push((piece.tag.clone(), d, 1, angle, on_lattice, kind, sag)),
         }
         locked.push(facets.len());
         facets.push(vec![tri.to_vec()]);
@@ -1713,8 +1729,8 @@ pub fn build(
     // and its surface's kind (plane, cylinder, cone, sphere, torus or other)
     let curved: Vec<Value> = curved
         .into_iter()
-        .map(|(tag, d, n, m, all, kind)| {
-            json!({"tag":tag,"triangles":n,"deviation_mm":d,"min_angle_deg":m,"sampling":if all {"lattice"} else {"projection"},"surface":kind})
+        .map(|(tag, d, n, m, all, kind, sag)| {
+            json!({"tag":tag,"triangles":n,"deviation_mm":d,"min_angle_deg":m,"sampling":if all {"lattice"} else {"projection"},"surface":kind,"boundary_sag_mm":sag})
         })
         .collect();
     Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved})))
