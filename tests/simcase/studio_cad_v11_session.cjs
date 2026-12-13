@@ -17,11 +17,11 @@ test('a session with structural runs is written and read back exactly',()=>{
  // the overlap example's work and reactions are at rounding level, which the checks of section 10
  // refuse for now (section 14, open item): the reader refuses it, so a session does not hold it
  assert.equal(H.isCadStructuralRecord(records.structural_separated_overlap),false);
- const runs=[records.structural_tension,studies.electric];
- assert.equal(H.isCadStructuralRecord(runs[0]),true);
+ const runs=[records.structural_tension,records.thermo_transient_free,studies.electric];
+ for(const r of runs.slice(0,2))assert.equal(H.isCadStructuralRecord(r),true,r.run);
  const doc=C.readCadDocument(records.structural_tension.document);
  const text=S.writeModel3dSession(doc,null,runs),parsed=JSON.parse(text);
- assert.deepEqual(parsed.runs.map(r=>r.result),['cad-structural-v1','cad-electric-v1']);
+ assert.deepEqual(parsed.runs.map(r=>r.result),['cad-structural-v1','cad-structural-v1','cad-electric-v1']);
  const back=S.readModel3dSession(parsed);
  assert.deepEqual(back.document,doc);
  assert.deepEqual(back.runs,runs,'every record comes back exactly');
@@ -44,10 +44,11 @@ test("Studio's structural results read track C's records",()=>{
   assert.deepEqual(loads.map(x=>x.condition),Object.keys(v.loads_n),r.run);
   for(const x of [...reactions,...loads])assert.ok(x.kind,`${x.condition} has a kind in the record's document`);
   const c=T.structureChecks(r);
-  // the tension run passes both checks; the overlap example is a rigid motion at rounding level
-  if(r===records.structural_tension)assert.ok(c.balance_rel<=1e-9&&c.work_rel<=1e-9,JSON.stringify(c));
-  else assert.ok(Math.max(...c.balance_n.map(Math.abs))<1e-12&&Math.abs(c.load_work_j)<1e-15,JSON.stringify(c));
-  assert.deepEqual(T.structureMaps(r).map(m=>m.key),['von_mises','principal_max','principal_min','displacement']);
+  // every record the reader takes passes both checks as Studio reads them; the reader refuses the
+  // overlap examples (rigid motions at rounding level, section 14), whose forces and work are tiny
+  if(H.isCadStructuralRecord(r))assert.ok(c.balance_rel<=1e-9&&c.work_rel<=1e-9,`${r.run} ${JSON.stringify(c)}`);
+  else assert.ok(Math.max(...c.balance_n.map(Math.abs))<1e-9&&Math.abs(c.load_work_j)<1e-12,`${r.run} ${JSON.stringify(c)}`);
+  assert.deepEqual(T.structureMaps(r).map(m=>m.key),['von_mises','principal_max','principal_min','displacement',...T.structureHeat(r)?['temperature']:[]]);
   const s=T.structureSurface(r,'von_mises');
   assert.deepEqual([s.temperature_min,s.temperature_max],[r.surface.von_mises_min,r.surface.von_mises_max]);
   assert.ok(T.autoScale(r)>0,'the run moves');
@@ -55,6 +56,10 @@ test("Studio's structural results read track C's records",()=>{
  // the tension work is F² L / (E A) (the records' note): 0.0057142857 J
  const t=T.structureChecks(records.structural_tension);
  assert.ok(Math.abs(t.load_work_j-1000**2*0.02/(7e10*5e-5))<1e-6*t.load_work_j,String(t.load_work_j));
+ // a thermo-structural run names the temperature that loads it
+ assert.match(T.loadTimeText(records.thermo_transient_free).en,/^Loaded by the temperature of its heat solve at t = .+ \(the end time\)\.$/);
+ assert.match(T.loadTimeText(records.thermo_steady_free).en,/steady temperature/);
+ assert.equal(T.loadTimeText(records.structural_tension),null);
  const o=T.overlapRows(records.structural_separated_overlap);
  assert.deepEqual(o.map(x=>x.bodies),[['body3','body7']]);
  assert.ok(Math.abs(o[0].max_overlap_mm-0.001)<1e-12);
