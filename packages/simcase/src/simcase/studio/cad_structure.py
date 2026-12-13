@@ -316,7 +316,7 @@ def solve(volume_mesh, inputs, report):
         joule = None
         if "electric" in inputs:
             try:
-                electric, _, _ = study_runs.solve_electric(mesh, heat_inputs)
+                electric, _, values["electric"] = study_runs.solve_electric(mesh, heat_inputs)
             except ValueError as exc:
                 return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                             params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
@@ -411,7 +411,8 @@ def solve(volume_mesh, inputs, report):
                          thermal_work_j=math.fsum(volume * np.abs(sigma_th * np.trace(strain, axis1=1, axis2=2))))
     structure.update(overlaps=_overlaps(mesh, u, inputs["heat"]["contacts"]), bodies=per_body,
                      load_work_j=load_work, stress_work_j=stress_work)
-    values = structure if inputs["kind"] == "structural" else dict(heat=values["heat"], structure=structure)
+    # a Joule heat solve keeps its electric part, as a version 10 cad-joule-v1 record does
+    values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
     out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None)
     pack = cad_replay._packed
     field, surface = out["field"], out["surface"]

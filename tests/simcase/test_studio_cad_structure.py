@@ -179,6 +179,23 @@ def test_a_separated_pair_moved_rigidly_is_refused_for_its_rounding(native):
     assert reply["code"] == "CAD_STRUCTURE" and reply["params"]["reason"] == "balance", reply
 
 
+def test_a_joule_heat_study_loads_the_structure_and_keeps_its_electric_part(native):
+    sigma, volts = 1e5, 0.1
+    joule = dict(id="study97", name="Busbar", kind="joule")
+    conditions = [dict(id="bc91", kind="potential", volts=volts, faces=[LEFT]),
+                  dict(id="bc92", kind="potential", volts=0.0, faces=[RIGHT]),
+                  dict(id="bc70", kind="fixed_temperature", kelvin=300, faces=[LEFT, RIGHT])]
+    doc = document([*conditions, *AXIAL], dict(kind="thermo_structural", reference_kelvin=300, heat="study97"),
+                   materials=[material(electrical_conductivity=sigma)], studies=[joule])
+    reply = run(doc)
+    assert reply["ok"], reply
+    values = reply["record"]["values"]
+    assert list(values) == ["electric", "heat", "structure"]
+    assert values["electric"]["power_w"] == pytest.approx(sigma * A * volts ** 2 / L, rel=1e-9)
+    assert values["heat"]["bodies"]["body3"]["generated_w"] == pytest.approx(values["electric"]["power_w"], rel=1e-9)
+    assert values["structure"]["load_time_s"] is None and values["structure"]["thermal_work_j"] > 0
+
+
 def test_two_separated_blocks_heated_overlap_by_their_free_expansion(native):
     upper = "body7/extrude6/sketch5/side/r-{}"
     bodies = [dict(body="body3", material="mat90"), dict(body="body7", material="mat90")]
