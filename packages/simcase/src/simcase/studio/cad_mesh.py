@@ -457,17 +457,21 @@ MESHER_STAGES = {"RecoveryError": "recovery", "RoundingError": "rounding", "Inva
                  "RegionError": "regions", "MeshError": "internal"}
 
 
-#: the smallest triangle angle (degrees) of a cone face sampled on the lattice (cad_document_v9.md
-#: sections 6 and 7): the cone bounds of the part corpus assume no flatter triangle at the face's rims
-#: than inside it. Other curved faces record their smallest angle in the PLC and are not refused by it.
-CONE_MIN_ANGLE_DEG = 15.0
+#: the smallest triangle angle (degrees) of a cone or sphere face sampled on its lattice
+#: (cad_document_v9.md sections 6 and 7): the cone bounds of the part corpus assume no flatter triangle
+#: at the face's rims than inside it, and a sphere's lattice keeps its rows' phases by the same rule
+#: (stage 5d). Other curved faces record their smallest angle in the PLC and are not refused by it.
+LATTICE_MIN_ANGLE_DEG = 15.0
+#: the surfaces whose lattice faces are held to LATTICE_MIN_ANGLE_DEG
+ANGLE_SURFACES = ("cone", "sphere")
 
 
-def _cone_angle(plc):
-    """The first cone face sampled on the lattice whose smallest angle is below CONE_MIN_ANGLE_DEG, as
-    (tag, angle), or None."""
+def _flat_lattice_angle(plc):
+    """The first cone or sphere face sampled on its lattice whose smallest angle is below
+    LATTICE_MIN_ANGLE_DEG, as (tag, angle), or None."""
     for c in plc.curved_entries:
-        if c.get("sampling") == "lattice" and c.get("surface") == "cone" and c.get("min_angle_deg", 180.0) < CONE_MIN_ANGLE_DEG:
+        if (c.get("sampling") == "lattice" and c.get("surface") in ANGLE_SURFACES
+                and c.get("min_angle_deg", 180.0) < LATTICE_MIN_ANGLE_DEG):
             return c["tag"], float(c["min_angle_deg"])
     return None
 
@@ -518,8 +522,9 @@ def build(solid, doc, settings):
     # meshloom meshes in the worker's millimetres: scaling the points first would round them and can
     # break the exact coplanarity of a tilted planar facet; the nodes become metres afterwards.
     h = {b: sizes.body_size(b) for b in plc.bodies} if sizes.body_cap else sizes.h
-    # version 9 sections 6 and 7: a cone face on the lattice with a triangle flatter than 15 degrees
-    flat = _cone_angle(plc)
+    # version 9 sections 6 and 7: a cone or sphere face on its lattice with a triangle flatter than 15
+    # degrees
+    flat = _flat_lattice_angle(plc)
     if flat:
         raise Quality("angle", tag_bodies(flat[0])[0], flat[0], min_angle_deg=flat[1])
     try:
