@@ -77,6 +77,24 @@ result.save("out/")                               # summary.json, fields.npz, mo
   풀고(자료가 없는 면은 단열) `(solution, solver_version)`을 돌려줍니다. Studio의 CAD 열해석 경로는 `mesh3d_from_mesher`로
   메시를 읽고 모델의 모든 바디를 이 함수로 풉니다(CAD 문서 버전 6). 열수지에서 거부된 풀이는 실패한 정규화 열수지를
   `balance_error` 속성으로 가진 `ValueError`를 던집니다([galerkin의 규칙](../galerkin/thermal3d.md)).
+- `simcase.solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
+  volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None, convection=None)`는 그 메시에서
+  시각 `time`(s)에 대해 후진 오일러로 과도 열전도를 풉니다. 초기 온도는 절점별(K)이고, 고정 절점은 고정 값에서
+  시작하므로 나머지와 다른 온도의 고정 면은 첫 시각의 계단이 됩니다. 영역별 열전도율(W/(m·K))과 체적 열용량
+  (J/(m³·K)), 그리고 `solve_steady_heat3d`의 발열·열유속·대류를 받습니다(발열은 사면체별 값도 됩니다). 이력은
+  `thermal.transient3d`처럼 검사합니다. 모든 온도가 유한하고 0 K보다 높아야 하고, 각 구간의 에너지 불균형을 모든 자유
+  절점을 1 K 올리는 열유량으로 나눈 값(구간의 수준 오차, K)이 가장 큰 절대 온도의 1e-6 이하여야 합니다.
+  `(solution, solver_version, level_error)`, 곧 galerkin의 과도 해, 그 버전, 구간별 수준 오차를 돌려줍니다. 열수지에
+  실패하면 `balance_error`(가장 큰 수준 오차를 가장 큰 온도로 나눈 값)와 `interval`(한도를 넘은 첫 구간)을 가진
+  `ValueError`를 던집니다. Studio의 CAD 과도 열·줄 발열 경로가 이 함수로 풉니다(CAD 문서 버전 10).
+- `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity)`는 그 메시에서 전기전도도
+  (S/m, 영역별 상수)가 있는 영역의 정상 전기전도를 풉니다. 전도도가 없는 영역은 절연체입니다. 경계 이름별 고정 전위(V)를
+  받고, 나머지 면은 전도 영역과 절연 영역 사이의 면까지 모두 절연입니다. 전도 사면체의 부분 메시에서 풀고(galerkin의
+  `electric3d.solve_steady_electric_3d`, 잔차와 전력 수지를 1e-10으로 검사) `(solution, solver_version)`을 돌려주며,
+  해는 메시 전체에 대한 것입니다: `electric_potential`(전도체 밖은 NaN), 사면체별 `current_density`와
+  `joule_power_density`(절연체에서 0), `conducting`, 이름별 `inward_current`, `inward_electric_power`, `joule_power`.
+  전도 영역이 없거나 고정 전위 면이 전도체 밖에 있으면 `ValueError`를 던집니다. Studio의 CAD 전기·줄 발열 경로가 이
+  함수로 풉니다.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는

@@ -87,6 +87,27 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   returns `(solution, solver_version)`. Studio's CAD heat route meshes with `mesh3d_from_mesher` and solves every
   body of a model with this (CAD document version 6). A solve refused at the heat balance raises `ValueError` with a
   `balance_error` attribute, the normalized balance that failed ([galerkin's rule](../galerkin/thermal3d.md)).
+- `simcase.solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
+  volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None, convection=None)` solves transient heat
+  on that mesh by backward Euler on the times `time` (s), from an initial temperature per node (K; a fixed node starts
+  at its fixed value, so a fixed face at another temperature than the rest is a step at the first time), with a
+  conductivity (W/(m K)) and a volumetric heat capacity (J/(m³ K)) per region and the source, flux and convection of
+  `solve_steady_heat3d` (the source may also be one value per tetrahedron). It checks the history as
+  `thermal.transient3d` does: every temperature finite and above 0 K, and each interval's energy imbalance over the
+  heat rate that raises every free node by 1 K (the interval's level error, K) at most 1e-6 of the largest absolute
+  temperature. It returns `(solution, solver_version, level_error)`: galerkin's transient solution, its version and
+  the level error of each interval. A failed balance raises `ValueError` with `balance_error` (the worst level error
+  over the largest temperature) and `interval` (the first interval over the bound). Studio's CAD transient and Joule
+  routes solve with this (CAD document version 10).
+- `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity)` solves steady electric
+  conduction on the regions of that mesh that have an electrical conductivity (S/m, constant per region; a region
+  without one is an insulator), with a fixed potential (V) per boundary name and every other face, including every
+  face between a conducting and an insulating region, insulating. It solves on the sub-mesh of the conducting
+  tetrahedra (galerkin's `electric3d.solve_steady_electric_3d`, which checks its residual and power balance at 1e-10)
+  and returns `(solution, solver_version)`, the solution on the whole mesh: `electric_potential` (NaN off the
+  conductors), `current_density` and `joule_power_density` per tetrahedron (0 in insulators), `conducting`,
+  `inward_current` per name, `inward_electric_power` and `joule_power`. No conducting region, or a fixed-potential
+  face off the conductors, raises `ValueError`. Studio's CAD electric and Joule routes solve with this.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself

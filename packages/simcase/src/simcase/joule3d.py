@@ -1334,3 +1334,99 @@ KIND = register(PhysicsKind(
     result_types=(Joule3DRunResult, TransientJoule3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for joule.steady3d",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+
+
+# ----------------------------------------------------------------------------- a mesh-level electric solve
+
+class Electric3DSolution:
+    """``solve_electric3d``'s result on the whole mesh it was given: ``electric_potential`` (V, one per
+    node, NaN on nodes of no conducting tetrahedron), ``current_density`` (A/m², (T, 3)) and
+    ``joule_power_density`` (W/m³, (T,)), both 0 in tetrahedra that do not conduct, ``conducting``
+    (bool per tetrahedron), ``inward_current`` (A per name of ``prescribed_electric_potential``, positive
+    into the solid), ``inward_electric_power`` and ``joule_power`` (W)."""
+
+    def __init__(self, electric_potential, current_density, joule_power_density, conducting, inward_current,
+                 inward_electric_power, joule_power):
+        self.electric_potential = electric_potential
+        self.current_density = current_density
+        self.joule_power_density = joule_power_density
+        self.conducting = conducting
+        self.inward_current = inward_current
+        self.inward_electric_power = inward_electric_power
+        self.joule_power = joule_power
+
+
+#: the boundary name ``solve_electric3d`` gives the faces between a conducting and an insulating region
+INSULATING = "#insulating"
+
+
+def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity):
+    """Steady electric conduction on the conducting regions of ``mesh`` (``mesh3d_from_mesher``, metres):
+    ``-div(sigma grad V) = 0`` with a constant ``electrical_conductivity`` (S/m) per region name, a region
+    without one (absent or None) an insulator that carries no current, and a fixed potential (V) per
+    boundary name of ``prescribed_electric_potential``; every other face, and every face between a
+    conducting and an insulating region, is insulating. Studio's CAD electric and Joule routes solve with
+    this.
+
+    The solve is galerkin's ``electric3d.solve_steady_electric_3d`` on the sub-mesh of the conducting
+    tetrahedra (built with ``galerkin.from_mesher``; a boundary name keeps its faces there), which checks
+    its free residual and its power balance at 1e-10 (``ValueError`` otherwise). Returns ``(solution,
+    solver_version)`` with ``solution`` an ``Electric3DSolution`` on the whole mesh. No conducting region,
+    or a fixed-potential name with a face outside the conducting tetrahedra, raises ``ValueError``."""
+    from galerkin import __version__ as solver_version, from_mesher
+    from galerkin.electric3d import solve_steady_electric_3d
+    names = list(mesh.region_names)
+    sigma = {r: electrical_conductivity.get(r) for r in names}
+    keep = np.array([sigma[names[int(r)]] is not None for r in np.asarray(mesh.regions)], dtype=bool)
+    if not keep.any():
+        raise ValueError("no region conducts: give at least one region an electrical conductivity")
+    tets = np.asarray(mesh.tets, dtype=np.int64)
+    used = np.unique(tets[keep])
+    local = np.full(mesh.num_nodes, -1, dtype=np.int64)
+    local[used] = np.arange(len(used))
+    conducting_names = [r for r in names if sigma[r] is not None]
+    region_of = np.array([conducting_names.index(names[int(r)]) if sigma[names[int(r)]] is not None else -1
+                          for r in np.asarray(mesh.regions)])
+    for name in prescribed_electric_potential:
+        if (local[np.asarray(mesh.tagged_faces[name], dtype=np.int64)] < 0).any():
+            raise ValueError(f"the fixed-potential faces {name} are not on a conducting region")
+    # the sub-mesh's exterior faces: each name keeps its faces there; a face between a conducting and an
+    # insulating region, exterior only in the sub-mesh, is named INSULATING (galerkin names every face)
+    sub_tets = local[tets[keep]]
+    xyz = np.asarray(mesh.nodes, dtype=float)[used]
+    opposite = ((1, 2, 3, 0), (0, 3, 2, 1), (0, 1, 3, 2), (0, 2, 1, 3))
+    count, wound = {}, {}
+    for t in sub_tets:
+        for a, b, c, d in opposite:
+            f = (t[a], t[b], t[c])
+            key = tuple(sorted(f))
+            count[key] = count.get(key, 0) + 1
+            p0, p1, p2 = xyz[list(f)]
+            out = np.dot(np.cross(p1 - p0, p2 - p0), xyz[t[d]] - p0) < 0
+            wound[key] = f if out else (f[0], f[2], f[1])
+    exterior = {k for k, n in count.items() if n == 1}
+    faces, named = {}, set()
+    for name, tri in mesh.tagged_faces.items():
+        tri = np.asarray(tri, dtype=np.int64)
+        mine = [local[f] for f in tri if (local[f] >= 0).all() and tuple(sorted(local[f])) in exterior]
+        if mine:
+            faces[name] = np.array(mine, dtype=np.int64)
+            named |= {tuple(sorted(f)) for f in mine}
+    rest = [wound[k] for k in sorted(exterior - named)]
+    if rest:
+        faces[INSULATING] = np.array(rest, dtype=np.int64)
+    sub = from_mesher(dict(nodes=xyz, tetrahedra=sub_tets,
+                           regions=region_of[keep], region_names=conducting_names, boundary_faces=faces))
+    solved = solve_steady_electric_3d(sub, electrical_conductivity={r: float(sigma[r]) for r in conducting_names},
+                                      prescribed_electric_potential={k: float(v) for k, v in
+                                                                     prescribed_electric_potential.items()})
+    potential = np.full(mesh.num_nodes, np.nan)
+    potential[used] = np.asarray(solved.electric_potential, dtype=float)
+    current = np.zeros((len(tets), 3))
+    current[keep] = np.asarray(solved.current_density, dtype=float)
+    joule = np.zeros(len(tets))
+    joule[keep] = np.asarray(solved.joule_power_density, dtype=float)
+    solution = Electric3DSolution(potential, current, joule, keep,
+                                  {k: float(solved.inward_current[k]) for k in prescribed_electric_potential},
+                                  float(solved.inward_electric_power), float(solved.joule_power))
+    return solution, solver_version

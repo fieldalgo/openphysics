@@ -641,3 +641,61 @@ KIND = register(PhysicsKind(
     result_types=(Transient3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for thermal.transient3d",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+
+
+# ----------------------------------------------------------------------------- a mesh-level solve
+
+def solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
+                           volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None,
+                           convection=None):
+    """Transient heat on ``mesh`` (``mesh3d_from_mesher``, metres): backward Euler on the times ``time``
+    (s, increasing), from ``initial_temperature`` (K, one value per node), with a fixed temperature in K
+    per node (``prescribed_temperature``; the initial temperature of a fixed node must equal it), a
+    conductivity (W/(m K)) and a volumetric heat capacity (J/(m³ K)) per region, an optional heat source
+    density (W/m³: a number, one per region or one per tetrahedron) and an optional inward heat flux
+    (W/m²) and convection (h in W/(m² K), ambient in K) per boundary name; faces without data are
+    insulated. Studio's CAD transient routes solve every body of a model with this.
+
+    The solve is galerkin's ``transient_heat3d.solve_transient_heat_3d``; its temperature history is
+    then checked as ``thermal.transient3d`` checks it (``transient_checks``): every value finite and above
+    0 K, and each interval's energy balance, whose imbalance over the heat rate that raises every free
+    node by 1 K (``uniform_shift_terms``) is the interval's level error in K. Returns ``(solution,
+    solver_version, level_error)``: galerkin's solution (``time``, ``temperature``, ``stored_heat`` and the
+    per-node rate histories), galerkin's version and the level error of each interval (K, shape (S - 1,)).
+    A history that is not finite or reaches 0 K raises ``ValueError``; an interval whose level error
+    exceeds ``transient_checks.BALANCE_BOUND`` (1e-6) times the largest absolute temperature raises
+    ``ValueError`` with ``balance_error`` (that ratio for the worst interval) and ``interval`` (the first
+    interval over the bound, from 0)."""
+    from galerkin import __version__ as solver_version
+    from galerkin.transient_heat3d import solve_transient_heat_3d, uniform_shift_terms
+    from .transient_checks import BALANCE_BOUND
+    solution = solve_transient_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
+                                       volumetric_heat_capacity=volumetric_heat_capacity, time=time,
+                                       initial_temperature=initial_temperature,
+                                       prescribed_temperature=prescribed_temperature,
+                                       heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
+                                       convection=convection)
+    T = np.asarray(solution.temperature, dtype=float)
+    if not np.isfinite(T).all():
+        raise ValueError("the solved temperature is not finite; use shorter intervals or check the inputs")
+    if float(T.min()) <= 0.0:
+        raise ValueError(f"the solved temperature falls to {float(T.min()):.6g} K; check the heat leaving the body")
+    capacity, convective, coupling = uniform_shift_terms(
+        mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
+        prescribed_temperature=prescribed_temperature, convection=convection)
+    storage, generated, reaction, prescribed, convected = (np.asarray(getattr(solution, k), dtype=float).sum(axis=1)
+                                                           for k in ("heat_storage_rate", "generated_heat_rate",
+                                                                     "reaction_heat_rate",
+                                                                     "outward_prescribed_heat_rate",
+                                                                     "outward_convective_heat_rate"))
+    rate = capacity / np.diff(np.asarray(solution.time, dtype=float)) + convective + coupling
+    level = np.abs(storage - generated - reaction + prescribed + convected) / np.where(rate > 0.0, rate, np.inf)
+    largest = float(np.max(np.abs(T)))
+    over = np.flatnonzero(level > BALANCE_BOUND * largest)
+    if over.size:
+        exc = ValueError(f"the energy balance of interval {int(over[0])} leaves a temperature level error of "
+                         f"{float(level[over[0]]):.6g} K, over {BALANCE_BOUND:g} of the largest temperature")
+        exc.balance_error = float(level.max()) / largest
+        exc.interval = int(over[0])
+        raise exc
+    return solution, solver_version, level
