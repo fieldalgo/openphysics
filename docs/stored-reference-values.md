@@ -34,6 +34,9 @@ under `stored_reference`; it never claims the reference tool ran now.
 Different-discretization comparisons are report-only. Existing analytical and
 same-discretization criteria remain unchanged.
 
+A same-discretization record of a non-polynomial integrand also records the registered quadrature rule in
+`inputs` or `matched`; see [Adding a case](reference-comparisons.md#adding-a-case).
+
 ## Contract v1
 
 The schema is `openphysics.reference-values/1`. Wavebit uses its own namespace
