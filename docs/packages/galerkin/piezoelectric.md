@@ -97,6 +97,7 @@ is not evidence; they are inputs.
 | (v) uncoupled limit `e = 0`: P1 displacement, stress and reactions against `galerkin.elasticity` (plane strain, isotropic `c`); P1 and P2 potential and charges against `galerkin.electrostatics` | `1e-12` | pass |
 | (vi) refusals | named errors | pass |
 | Stored values of an independent scikit-fem mixed `(u, phi)` solve on the same mesh, P1 and P2 (a `20 mm × 2 mm` strip, a driven, a grounded and a floating electrode, traction and surface charge; `tests/galerkin/test_crosscheck_skfem_piezoelectric2d.py`) | displacement, potential, electrode charges, floating potential: `max |difference| / max |stored| <= 1e-10` | P1: `8.2e-11`, `3.3e-11`, `5.2e-13`, `5.4e-12`, met. P2: potential `5.4e-11`, charges `3.1e-12`, floating `6.8e-12`, met; **displacement `1.18e-10`, not met** (reported, not asserted) |
+| Registered next comparison on a new case: stored values of an independent scikit-fem solve of a `10 mm × 1 mm` PZT-5H bimorph (layers poled `+y` and `-y`, clamped left, electrodes `+50 V` top, `-50 V` bottom, `0 V` on the middle plane), P1 and P2 (`tests/galerkin/test_crosscheck_skfem_piezoelectric_bimorph.py`) | the same four metrics plus the tip deflection instead of the floating potential, each within `max(1e-10, 10 ×` (this engine's + the independent solve's round-off floor)`)`, floors measured before the values | met: P1 `3.1e-11`, `3.5e-12`, `5.4e-12`, `3.1e-11` against `2.5e-9`, `2.7e-10`, `3.7e-10`, `2.5e-9`; P2 `1.15e-9`, `1.60e-10`, `1.95e-10`, `1.15e-9` against `1.24e-8`, `1.69e-9`, `2.08e-9`, `1.25e-8` |
 
 The closed forms (registered signs) are as follows. T1 has `E3 = -V/h`, `S3 = e33 E3/c33` and
 top charge `Q = L (eps33 + e33²/c33) V/h`. T2 has `S3 = -P/c33` and `Q_top = +L e33 P/c33`. T3
@@ -114,6 +115,14 @@ round-off floors of the two solves, measured before the values were compared, su
 free corner against `max |u| = 6.7e-6` m, is of the size of that floor. This explanation came after
 the result and does not change the verdict: the gate stays `1e-10`, the stored values are unchanged,
 and the test reports the P2 displacement without asserting it.
+
+**Stored comparison, bimorph: threshold sizes.** The bimorph's thresholds follow its round-off floors,
+which are large: the P2 displacement floor of this engine is `1.1e-9` (the coupled system mixes
+`u ~ 1e-6` m with `phi ~ 1e2` V and `c ~ 1e11` Pa with `eps ~ 1e-8` F/m). The P2 displacement and tip
+thresholds are therefore `1.24e-8` and `1.25e-8`, and the measured differences sit at about one
+floor. This comparison catches only defects larger than about `1e-8` relative in the P2 displacement
+and tip deflection (`2.5e-9` for P1); smaller defects are left to the analytical and
+manufactured-solution tests above.
 
 **Changes after results** (criteria and thresholds unchanged):
 
