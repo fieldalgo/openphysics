@@ -4671,7 +4671,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS28]",
    "title": "Two unsuitable faces: the face of the instance the constraint places is named",
    "parts": {
     "partdef1": "plate_hole"
@@ -4783,7 +4784,7 @@
      }
     }
    ],
-   "expect_text": "Two 40 x 20 x 6 mm plates with an 8 mm hole, inst1 fixed and inst2 stored at (0, 0, 6), held by a mate of the two hole walls, both cylinders, which a mate cannot take. Contract version 13 section 5 (ee1bd5dac) reads the faces in the solve's order: first the face of the instance the constraint places (inst2, inst1 being placed by its fixed), then faces[0] and faces[1]; the first that does not suit is named. So with the faces written [inst1's wall, inst2's wall] and again [inst2's wall, inst1's wall], the refusal names inst2's wall both times: CAD_ASSEMBLY_FACE {constraint: ac4, face: inst2:body3/hole7/sketch5/wall/p6, surface: cylinder}, from Studio's addCadConstraint with the worker's face tables and from the worker through the estimate route alike (CAD_ASSEMBLY_FACE comes before CAD_ASSEMBLY_CONSTRAINTS, section 11).",
+   "expect_text": "Two 40 x 20 x 6 mm plates with an 8 mm hole, inst1 fixed and inst2 stored at (0, 0, 6), held by a mate of the two hole walls, both cylinders, which a mate cannot take. Contract version 13 section 5 (ee1bd5dac) reads the faces in the solve's order: first the face of the instance the constraint places (inst2, inst1 being placed by its fixed), then faces[0] and faces[1]; the first that does not suit is named. So with the faces written [inst1's wall, inst2's wall] and again [inst2's wall, inst1's wall], the refusal names inst2's wall both times: CAD_ASSEMBLY_FACE {constraint: ac4, face: inst2:body3/hole7/sketch5/wall/p6, surface: cylinder}, from Studio's addCadConstraint with the worker's face tables and from the worker through the estimate route alike (CAD_ASSEMBLY_FACE comes before CAD_ASSEMBLY_CONSTRAINTS, section 11). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: Studio's addCadConstraint and the worker through the estimate route both name inst2's wall, for both face orders: {constraint: ac4, face: inst2:body3/hole7/sketch5/wall/p6, surface: cylinder}.",
    "needs": [
     "assembly",
     "constraints",
