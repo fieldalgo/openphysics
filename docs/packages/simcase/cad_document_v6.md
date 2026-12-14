@@ -418,12 +418,22 @@ density q; fixed temperature, convection and heat flux on the exposed parts of t
 conditions; insulated elsewhere, including the covered parts of separated pairs. Tetrahedra are
 linear (P1), as in version 4.
 
-**Heat rates.** Heat rates are computed per body from that body's element residual, by the consistent
-boundary flux (the P1 boundary field whose mass matrix gives the residual, as for version 4 fixed
-faces). `outward_w` of a face integrates it over the face's exposed triangles; the rate of a contact
-area integrates body a's over it. For flux and convection faces this equals the integral of the
-applied flux. Each body balances: the sum of its faces' `outward_w` and of its contact rates out of it
-equals its `generated_w` within the solver's precision.
+**Heat rates.** (Amended in stage 7a, version 13 section 14.) A `fixed_temperature` condition takes
+its rate from the **assembled** residual of the solve, `K T − F` over every body minus the flux and
+convection loads: at a held node this is the whole heat entering the solid there, and a bonded contact
+that reaches the node takes none of it. The rate of a condition is the sum of that residual over its
+nodes; where two conditions hold one node (fixed faces meeting at an edge), the consistent boundary
+flux (the P1 boundary field whose mass matrix gives the residual, as for version 4 fixed faces) on their
+faces splits it, and `outward_w` of a held face integrates that flux over its exposed triangles, so a
+condition's faces sum to it. Flux and convection faces give the integral of the applied flux, and
+insulated faces 0. A contact's rate comes from body b's element residual: at each node of the contact
+area, the rate into b is b's element residual there minus the part of the assembled residual that the
+conditions give to b's faces at that node (the nodal value of their consistent flux: nothing at a node
+no condition holds, the whole residual when only b's faces hold it, nothing when only the other body's
+do). Each body then balances exactly: the sum of its faces' `outward_w` and of its contact rates out of
+it equals its `generated_w` within the solver's precision, and a contact's two sides are opposite.
+Before the amendment each body's own residual gave its fixed faces too, so a fixed face that met a
+bonded contact at an edge or corner gave the contact part of its heat, an error of order h.
 
 **Result record.** A run saves `{"result": "cad-steady-heat-v3", "run", "document", "settings",
 "mesh_key", "mesh", "versions", "values", "maps", "field", "surface"}` like the version 5 record, with:
