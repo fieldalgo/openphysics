@@ -99,6 +99,7 @@ class Model:
                     "instances": [], "constraints": [], "materials": [], "bodies": [], "interfaces": [],
                     "conditions": [], "studies": []}
         self.next = 900
+        self.history = []
 
     def new_id(self, prefix):
         self.next += 1
@@ -346,6 +347,8 @@ def refused(model, step, results):
             got = {k: v for k, v in got.items() if k not in step["tol"]}
             want = {k: v for k, v in want.items() if k not in step["tol"]}
         assert got == want, (got, want)
+    if step.get("params_from_diagnostics"):
+        same_diagnostics(reply.get("params"), results["diagnostics"])
     results["refused"] = step
     if step.get("expect_no_mesh"):
         assert not [c for c in jobs.claims if c.startswith("cad-mesh-")], jobs.claims
@@ -369,6 +372,9 @@ def estimate(model, step, results):
 def same_record(model, step, results):
     a, b = results[step["a"]], results[step["b"]]
     skip = set(step["except"])
+    if step.get("except_document_keys"):
+        a, b = ({**r, "document": {k: v for k, v in r["document"].items() if k not in step["except_document_keys"]}}
+                for r in (a, b))
     from simcase.studio.cad_export import js_json
     differ = [k for k in sorted(set(a) | set(b)) if k not in skip and js_json(a.get(k)) != js_json(b.get(k))]
     print(f"same_record: apart from {sorted(skip)} differing: {differ}")
@@ -546,12 +552,334 @@ def overlap_from_server_and_studio(model, step, results):
     assert not missing, missing
 
 
+# ---- Studio's assembly operations ------------------------------------------------------------------
+
+STUDIO_CALL = """
+import * as A from '%s';
+import * as S from '%s';
+import * as D from '%s';
+import * as C from '%s';
+const MODULES = {A, S, D, C};
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+const {fn, args} = JSON.parse(text);
+const [m, name] = fn.split('.');
+const arg = a => a && typeof a === 'object' && a.$edit_dimensions ? (d => D.editDimensions(d, a.$edit_dimensions)) : a;
+let out;
+try {
+  const value = MODULES[m][name](...args.map(arg));
+  const doc = value && typeof value === 'object' && value.kind === 'assembly' ? value
+    : value && value.doc && value.doc.kind === 'assembly' ? value.doc : null;
+  out = {ok: true, value, notice: doc ? A.cadAssemblyNotice(doc) : null};
+} catch (e) {
+  if (!e.code) throw e;
+  out = {ok: false, code: e.code, path: e.path ?? null, params: e.params ?? null};
+}
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def studio(fn, *args):
+    """Call ``<module>.<function>`` of Studio's modules (A assembly, S schema, D document, C changes) on
+    JSON arguments; a refusal comes back as {ok: false, code, path, params}."""
+    mods = [static_module(f"workspace-cad-{n}.mjs") for n in ("assembly", "schema", "document", "changes")]
+    return node(STUDIO_CALL % tuple(mods), {"fn": fn, "args": list(args)})
+
+
+def replay(doc):
+    from simcase.studio import cad_replay
+    reply = cad_replay.replay(doc)
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+    return reply
+
+
+def allocating(doc, registered):
+    """The document with next_id at the registered ID's number, so that Studio's operation allocates that
+    very ID (version 4 section 2: it takes the first free <prefix><n> from next_id)."""
+    out = copy.deepcopy(doc)
+    out["next_id"] = int("".join(ch for ch in registered if ch.isdigit()))
+    return out
+
+
+def face_of(reply, ref):
+    (face,) = [f for b in reply["bodies"] for f in b["face_table"] if f["reference"] == ref]
+    return face
+
+
+def check_placement(model, want, before):
+    (entry,) = [i for i in model.doc["instances"] if i["id"] == want["instance"]]
+    got = entry.get("placement", {})
+    print(f"placement of {want['instance']}: {got}")
+    t = want["translation"]
+    if "p" in want:
+        p = face_of(before, f"{want['instance']}:body3/extrude2/sketch1/end")["placed_geometry"]["point_mm"]
+        t = [2 * p[0] if v == "2 p_x" else v for v in t]
+    got_t = got.get("translation", [0, 0, 0])
+    if want.get("exact"):
+        assert got_t == t and got.get("rotation") == want["rotation"], (got, t)
+        return
+    assert max(abs(a - b) for a, b in zip(got_t, t)) <= want["tol"]["mm"], (got_t, t)
+    if want["rotation"] is None:
+        r = got.get("rotation")
+        assert r is None or abs(r["angle"]) * np.pi / 180 <= want["tol"]["rad"], r
+
+
+def same_diagnostics(got, want, tol_mm=1e-9):
+    """Equal, the free motions' point_mm within 1e-9 mm (the solve's own tolerance in section 5)."""
+    def strip(d):
+        d = copy.deepcopy(d)
+        pts = []
+        for f in d["free"]:
+            for m in f["motions"]:
+                if "point_mm" in m:
+                    pts.append(m.pop("point_mm"))
+        return d, pts
+    (g, gp), (w, wp) = strip(got), strip(want)
+    assert g == w, (got, want)
+    assert len(gp) == len(wp) and all(abs(a - b) <= tol_mm for p, q in zip(gp, wp) for a, b in zip(p, q)), (gp, wp)
+
+
+def solve(model, step, results):
+    before = replay(model.doc)
+    r = studio("A.solveCadAssembly", model.doc, before)
+    assert r["ok"], r
+    model.doc = r["value"]
+    check_placement(model, step["expect"]["placement"], before)
+    if "diagnostics" in step["expect"]:
+        d = studio("A.cadAssemblyDiagnostics", model.doc, replay(model.doc))
+        print(f"diagnostics: {d}")
+        assert d["ok"], d
+        same_diagnostics(d["value"], step["expect"]["diagnostics"])
+
+
+def diagnostics(model, step, results):
+    d = studio("A.cadAssemblyDiagnostics", model.doc, replay(model.doc))
+    print(f"diagnostics: {d}")
+    assert d["ok"], d
+    same_diagnostics(d["value"], step["expect"])
+    results["diagnostics"] = d["value"]
+
+
+def constraint_refused(model, step, results):
+    c = step["constraint"]
+    fields = {k: v for k, v in c.items() if k != "id"}
+    r = studio("A.addCadConstraint", allocating(model.doc, c["id"]), fields, replay(model.doc))
+    print(f"addCadConstraint: {r}")
+    assert r == {"ok": False, "code": step["code"], "path": r["path"], "params": step["params"]}, r
+
+
+def estimate_with_constraint(model, step, results):
+    doc, sid = model.document(step["study"])
+    doc["constraints"].append(copy.deepcopy(step["constraint"]))
+    reply = estimate_reply(doc, sid, step["h_mm"])
+    print(f"estimate: {reply.get('code')} {json.dumps(reply.get('params'))}")
+    want = step["expect"]
+    assert reply.get("ok") is False and reply.get("code") == want["refused"], reply
+    assert reply.get("params") == want["params"], reply.get("params")
+
+
+def part_document(model, part):
+    r = studio("S.cadPartDocument", model.doc, next(p for p in model.doc["parts"] if p["id"] == part))
+    assert r["ok"], r
+    return r["value"]
+
+
+def edit_part(model, step, results):
+    part, op = step["part"], step["operation"]
+    assert op["edit"] == "dimension"
+    before_doc, before_part = model.doc, part_document(model, step["part"])
+    values = {f"{op['sketch']}/{op['constraint']}": op["value"]}
+    r = studio("A.editCadPart", model.doc, part, {"$edit_dimensions": values})
+    assert r["ok"], r
+    edited = r["value"]
+    model.doc = edited
+    after_part = part_document(model, part)
+    tables = {"before": replay(before_part), "after": replay({**after_part, "conditions": []})}
+    rec = studio("C.changeRecord", before_part, after_part, {"tables": tables})
+    assert rec["ok"], rec
+    applied = studio("A.applyCadPartChangeRecord", before_doc, edited, part, rec["value"])
+    assert applied["ok"], applied
+    model.doc = applied["value"]
+    notice = {"instances": (r["notice"] or {}).get("instances", []),
+              "unresolved": (applied["notice"] or {}).get("unresolved", [])}
+    print(f"part edit: change record {rec['value']}, notice {r['notice']} then {applied['notice']}")
+    assert notice == step["expect_notice"], notice
+
+
+def duplicate_part(model, step, results):
+    model.history.append(model.doc)
+    r = studio("A.duplicateCadPart", allocating(model.doc, step["as"]), step["part"])
+    assert r["ok"] and r["value"]["id"] == step["as"], r
+    model.doc = r["value"]["doc"]
+
+
+def replace_part(model, step, results):
+    """replaceCadInstancePart with the new part definition's resolved face references from the worker's
+    replay of that part definition (version 13 section 6)."""
+    new = part_document(model, step["part"])
+    refs = [f["reference"] for b in replay(new)["bodies"] for f in b["face_table"]
+            if f.get("reference") and not f["reference"].startswith("?")]
+    model.history.append(model.doc)
+    r = studio("A.replaceCadInstancePart", model.doc, step["instance"], step["part"], refs)
+    assert r["ok"], r
+    model.doc = r["value"]
+    items = [u for c in model.doc["conditions"] for u in c["unresolved"]]
+    notice = r["notice"] or {}
+    print(f"replace: unresolved {items}, notice {notice}")
+    assert items == step["expect"]["unresolved"], items
+    for k, v in step["expect"]["notice"].items():
+        assert notice.get(k, []) == v, (k, notice.get(k))
+
+
+def undo(model, step, results):
+    model.doc = model.history.pop()
+
+
+def delete_refused(model, step, results):
+    (kind, target), = step["target"].items()
+    fn = {"instance": "A.deleteCadInstance", "part": "A.deleteCadPart"}[kind]
+    want = [model.condition_on(d["condition_on"]) if isinstance(d, dict) else d for d in step["params"]["dependents"]]
+    r = studio(fn, model.doc, target)
+    print(f"{fn}: {r}")
+    assert r == {"ok": False, "code": step["code"], "path": r["path"],
+                 "params": {kind: target, "dependents": want}}, r
+
+
+# ---- STEP export ---------------------------------------------------------------------------------------
+
+STEP_EXPORT = """
+import {exportStepFile} from '%s';
+import {cadRefusal} from '%s';
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+const {doc, reply} = JSON.parse(text);
+const seen = {requests: [], saved: [], said: [], refusals: []};
+await exportStepFile(doc, {
+  request: async (url, body) => { seen.requests.push(url); return reply; },
+  save: (name, data) => { seen.saved.push(name); },
+  say: message => { seen.said.push(message); },
+  refusal: (r, d) => { seen.refusals.push(r); return cadRefusal(r, d); },
+});
+process.stdout.write(JSON.stringify(seen));
+"""
+
+
+def part_document_of(fixture, version=13):
+    """A fixture as a part document of the given version, without physics."""
+    return {"format": "openphysics-cad", "version": version, "name": fixture, "unit": "mm",
+            **copy.deepcopy(CORPUS["fixtures"][fixture]), "materials": [], "bodies": [], "interfaces": [],
+            "conditions": [], "studies": []}
+
+
+def step_export_refused(model, step, results):
+    """The worker's --step-export (called directly, past the server's own check), the server's route and
+    Studio's exportStepFile each refuse the assembly with the same code, path and params and give no file."""
+    from simcase.studio import cad_replay
+    doc = model.document(None)[0]
+    want = {"code": step["code"], "path": step["path"], "params": step["params"]}
+    files = sorted(os.listdir("."))
+    raw, too_large = cad_replay._encoded(doc)
+    assert not too_large
+    worker = cad_replay._run_step("--step-export", raw, 60)
+    server = client().post("/api/model3d/cad/step-export", json={"doc": doc}).json()
+    for name, reply in (("worker", worker), ("server", server)):
+        print(f"{name}: {json.dumps({k: v for k, v in reply.items() if k != 'refused'})}")
+        assert reply.get("ok") is False and "text" not in reply, reply
+        assert {k: reply.get(k) for k in want} == want, (name, reply)
+    assert sorted(os.listdir(".")) == files
+    seen = node(STEP_EXPORT % (static_module("workspace-cad-import.mjs"), static_module("workspace-cad-ko.mjs")),
+                {"doc": doc, "reply": server})
+    print(f"Studio: requests {seen['requests']}, saved {seen['saved']}, refusals {seen['refusals']}")
+    assert seen["saved"] == [] and len(seen["refusals"]) == 1 and len(seen["said"]) == 1, seen
+    assert {k: seen["refusals"][0].get(k) for k in want} == want, seen["refusals"]
+
+
+def step_export_part(model, step, results):
+    from simcase.studio import cad_replay
+    reply = cad_replay.step_export(part_document_of(step["fixture"]))
+    assert reply.get("ok") is True, {k: v for k, v in reply.items() if k != "text"}
+    listed = cad_replay.step_list("part.step", reply["text"])
+    print(f"part STEP: {reply['bytes']} bytes, {len(listed.get('solids', []))} solid(s)")
+    assert listed.get("ok") is True and len(listed["solids"]) == step["expect"]["solids"], listed
+
+
+# ---- part documents ------------------------------------------------------------------------------------
+
+def sw3_document(version):
+    """Stage 6c's SW3 bar (the plate, L = 20 mm) as a part document: held normal on side/left, side/bottom
+    and start, 10 kN along x on side/right, one structural study."""
+    doc = part_document_of("plate", version)
+    doc["materials"] = [dict(id="mat901", name="Material mat901", **M)]
+    doc["bodies"] = [{"body": "body3", "material": "mat901"}]
+    side = "body3/extrude2/sketch1/"
+    doc["conditions"] = [{"id": f"bc90{i + 2}", "kind": "symmetry", "faces": [side + f], "unresolved": []}
+                         for i, f in enumerate(("side/left", "side/bottom", "start"))]
+    doc["conditions"].append({"id": "bc905", "kind": "force", "fx": 1e4, "fy": 0.0, "fz": 0.0,
+                              "faces": [side + "side/right"], "unresolved": []})
+    doc["studies"] = [{"id": "study906", "name": "Study", "kind": "structural"}]
+    return doc
+
+
+def study_run(doc, h_mm):
+    from simcase.studio import cad_study
+    reply = cad_study.run(doc, doc["studies"][0]["id"], h_mm, None, jobs=Jobs())
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+    return reply["record"]
+
+
+def part_document_step(model, step, results):
+    assert step["steps"] == "sw3"
+    results["part_document"] = sw3_document
+
+
+def run_part_document(model, step, results):
+    doc = results["part_document"](step["version"])
+    assert doc["studies"][0]["kind"] == step["study"]["kind"]
+    results[step["label"]] = study_run(doc, step["h_mm"])
+
+
+def make_assembly(model, step, results):
+    """makeCadAssembly of the version 13 part document runs on the same mesh: nodes, tetrahedra, regions and
+    maps bit for bit, region and face names and summary names qualified by the made instance."""
+    part = results[step["expect"]["same_mesh_and_field_as"]]
+    r = studio("A.makeCadAssembly", results["part_document"](13))
+    assert r["ok"], r
+    asm = r["value"]
+    (inst,) = asm["instances"]
+    assert set(inst) == {"id", "part"}, inst
+    one = study_run(asm, step["h_mm"])
+    q = inst["id"] + ":"
+    pf, af = part["field"], one["field"]
+    same = {k: pf[k] == af[k] for k in ("nodes_m", "tetrahedra", "regions")}
+    names = af["region_names"] == [q + n for n in pf["region_names"]]
+    faces = af["boundary_faces"] == {q + t: v for t, v in pf["boundary_faces"].items()}
+    maps = part["maps"] == one["maps"]
+    def qualified(name):
+        for b in pf["region_names"]:
+            name = name.replace(f"bodies/{b}/", f"bodies/{q}{b}/")
+        return name
+    want = {qualified(n): v for n, v in summary(part).items()}
+    got = summary(one)
+    differ = sorted(set(want) ^ set(got)) + [n for n in want if n in got and want[n] != got[n]]
+    print(f"make_assembly: {inst}, field {same}, region names {names}, faces {faces}, maps {maps}, "
+          f"summary differing {differ}, record instances {one.get('instances')}")
+    assert all(same.values()) and names and faces and maps and not differ, differ
+    assert one["instances"] == [{"instance": inst["id"], "part": inst["part"]}], one["instances"]
+    results[step["label"]] = one
+
+
 EDITS = ("add_instance", "add_constraint", "set_body", "set_condition", "clear_conditions", "set_interface",
          "move_instance")
 STEPS = {"run": run_step, "refused": refused, "estimate": estimate, "same_record": same_record,
          "mesh_keys_differ": mesh_keys_differ, "contact_notice": contact_notice, "read_refused": read_refused,
          "limit_document": limit_document, "sweep": sweep, "sweep_refused": sweep_refused,
-         "overlap_from_server_and_studio": overlap_from_server_and_studio}
+         "overlap_from_server_and_studio": overlap_from_server_and_studio, "solve": solve,
+         "diagnostics": diagnostics, "constraint_refused": constraint_refused,
+         "estimate_with_constraint": estimate_with_constraint, "edit_part": edit_part,
+         "duplicate_part": duplicate_part, "replace_part": replace_part, "undo": undo,
+         "delete_refused": delete_refused, "step_export_refused": step_export_refused,
+         "step_export_part": step_export_part, "part_document": part_document_step,
+         "run_part_document": run_part_document, "make_assembly": make_assembly}
 
 
 def run_case(cid):
