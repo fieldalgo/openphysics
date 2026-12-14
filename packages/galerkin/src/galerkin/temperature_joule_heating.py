@@ -28,7 +28,8 @@ from .core.triangles import triangle_geometry
 from ._heat_kernels import scalar_boundary_system as _scalar_boundary_system
 from ._public import ResultSurface, outward_from_inward, refuse_text
 
-# Public names. Internal: solve_temperature_joule_heat_outward, the outward-form body (outside __all__).
+# Public names. Internal (outside __all__): solve_temperature_joule_heat_outward, the outward-form body,
+# and the Newton pieces galerkin.steady_joule_heat3d shares (see the end of the Newton helpers).
 __all__ = ["METHODS", "ConductivityModel", "JouleIteration", "TemperatureJouleHeatResult",
            "JouleConvergenceError", "solve_temperature_joule_heat"]
 
@@ -247,6 +248,11 @@ def _norm(a):
 def _euclidean(a):
     """The line search's merit: the Euclidean norm of a temperature defect."""
     return float(np.linalg.norm(a))
+
+
+# Internal, outside __all__: the Newton pieces galerkin.steady_joule_heat3d shares.
+COMPLEX_STEP, HALVINGS = _COMPLEX_STEP, _HALVINGS
+conductivity_difference, merit_norm = _difference, _euclidean
 
 
 class _JointNewton:
