@@ -317,6 +317,20 @@ def timed(checked):
     return checked.get("heat") or checked["study"]
 
 
+def solve_profile(checked):
+    """``(kinds, steps)`` of a checked study run for the memory model (cad_limits)."""
+    from . import cad_limits
+    study, heat = checked["study"], checked.get("heat")
+    return cad_limits.solve_kinds(study, heat), cad_limits.steps_of(study, heat)
+
+
+def memory_refusal(checked, built, nodes):
+    """CAD_RESULT_LIMIT ``memory`` from the mesh (cad_document_v12.md section 8), or None."""
+    from . import cad_limits
+    kinds, steps = solve_profile(checked)
+    return cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes, steps)
+
+
 def limit_refusal(study, nodes):
     """CAD_RESULT_LIMIT (section 10) on the solve's node count N; ``study`` is ``timed(checked)``."""
     if not transient(study):
@@ -727,12 +741,12 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
     if "refusal" in checked:
         return checked["refusal"]
     prepared, study, bonded = checked["prepared"], checked["study"], checked["bonded"]
-    built = cad_mesh.mesh(dict(prepared, doc=checked["model"]), jobs=jobs)
+    built = cad_mesh.mesh(dict(prepared, doc=checked["model"]), jobs=jobs, solve=solve_profile(checked))
     if not built["ok"]:
         return built
     inputs = inputs_of(checked)
     nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-    refusal = limit_refusal(timed(checked), nodes)
+    refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes)
     if refusal:
         return refusal
     run_id = uuid.uuid4().hex
