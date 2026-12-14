@@ -396,19 +396,20 @@ wall-clock time elsewhere).
   checks come in the order record (a `ValueError` for a record that is not a CAD record or has no field),
   `time_index`, suffix, existing file. A `thermo_structural` record writes one
   VTU (its load temperature). Encoding: VTK XML UnstructuredGrid as meshio 5 writes it with `binary=True` and
-  `compression="zlib"`: data inline, base64, a `UInt32` header, `LittleEndian`. Arrays are written from
+  `compression="zlib"`: data inline, base64, a `UInt32` header, `LittleEndian` (meshio 5 writes no `header_type` attribute, so readers take VTK's
+  default `UInt32`). Arrays are written from
   the record's 64-bit values unchanged, with the FieldData blocks `units` and `conventions` from the
   quantity registry as `simcase.export` writes them:
 
-  | Record field | VTU array | Kind | Unit |
+  | Record field | VTU array | Kind | Unit (registry string, written as is) |
   |---|---|---|---|
-  | `temperature_k` | `temperature` | point | K |
-  | `potential_v` | `electric_potential` | point (NaN at nodes of insulating bodies only) | V |
-  | `displacement_m` | `displacement` | point, 3 components | m |
-  | `current_density_a_m2` | `current_density` | cell, 3 components | A/m² |
-  | `von_mises_pa` | `von_mises_stress` | cell | Pa |
-  | `principal_stress_pa` | `principal_stress_1`, `principal_stress_2`, `principal_stress_3` | cell, one each, in decreasing order | Pa |
-  | `regions` | `regions` | cell, integer, indexes `field.region_names` | none |
+  | `temperature_k` | `temperature` | point | `K` |
+  | `potential_v` | `electric_potential` | point (NaN at nodes of insulating bodies only) | `V` |
+  | `displacement_m` | `displacement` | point, 3 components | `m` |
+  | `current_density_a_m2` | `current_density` | cell, 3 components | `A/m^2` |
+  | `von_mises_pa` | `von_mises_stress` | cell | `Pa` |
+  | `principal_stress_pa` | `principal_stress_1`, `principal_stress_2`, `principal_stress_3` | cell, one each, in decreasing order | `Pa` |
+  | `regions` | `regions` | cell, integer, indexes `field.region_names` | none (not in `units`) |
 
   The three principal stresses take the registry unit of `stress`, as the 2D export writes `stress_xx`
   from `stress`; `conventions` states that `principal_stress_1` is the largest. `regions` has no unit and
