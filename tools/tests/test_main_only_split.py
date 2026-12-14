@@ -12,7 +12,8 @@ outgrew its 30-minute limit; they are now six family jobs that run at the same t
   every "check that it ran" assertion line, as written on 2026-11-29), plus the steps added after the
   split (marked where they are pinned), and require the families to run exactly that: each test file once with the same flags, each assertion line in exactly one family,
   the skipped/failures/errors line in every family, the family's switch (FAMILY_SWITCH: 
-  OPENPHYSICS_GEOMETRY3D_FULL, OPENPHYSICS_HEAT3D_SOLVER_GATES or OPENPHYSICS_ELASTIC3D_SOLVER_GATES)
+  OPENPHYSICS_GEOMETRY3D_FULL, OPENPHYSICS_HEAT3D_SOLVER_GATES, OPENPHYSICS_ELASTIC3D_SOLVER_GATES or
+  OPENPHYSICS_ELASTIC3D_AMG_GATES)
   set to 1 on every step that runs pytest, and every file a family runs copied in that family; the modules a family copies but
   does not run are pinned (HELPERS), and pytest gets explicit files only, so a helper is never
   collected and no file runs twice; no job or step sets continue-on-error, which would turn a
@@ -46,12 +47,14 @@ FAMILIES = ["geometry3d-full-g1-boxes", "geometry3d-full-g1p-prisms-1", "geometr
             "geometry3d-full-rings-gaps", "geometry3d-full-rings-reproduction", "geometry3d-full-surface-spheres",
             "geometry3d-full-surface-hold-out", "geometry3d-full-surface-rest",
             "geometry3d-full-cavity", "geometry3d-full-estimate", "geometry3d-full-grading", "geometry3d-full-count-transient",
-            "heat3d-solver-gates", "heat3d-solver-hard", "elastic3d-solver-gates", "electrostatics3d-gates"]
+            "heat3d-solver-gates", "heat3d-solver-hard", "elastic3d-solver-gates", "elastic3d-amg-gates",
+            "electrostatics3d-gates"]
 # The switch that defines each family's main-tier tests, by job-id prefix: every pytest step of a
 # family sets it to "1". Jobs under these prefixes are families and follow the rules below.
 FAMILY_SWITCH = {"geometry3d-full-": "OPENPHYSICS_GEOMETRY3D_FULL",
                  "heat3d-solver-": "OPENPHYSICS_HEAT3D_SOLVER_GATES",
                  "elastic3d-solver-": "OPENPHYSICS_ELASTIC3D_SOLVER_GATES",
+                 "elastic3d-amg-": "OPENPHYSICS_ELASTIC3D_AMG_GATES",
                  "electrostatics3d-": "OPENPHYSICS_ELECTROSTATICS3D_GATES"}
 
 
@@ -97,6 +100,8 @@ BEFORE_FILES = {
     "test_cavity3d_mesh_route_main.py": "-q -ra -s -p no:cacheprovider -o junit_family=legacy",
     # added with 3D electrostatics (2026-12-04): EC3 and EC4(b), in electrostatics3d-gates
     "test_electrostatics3d_main.py": "-q -ra -s -p no:cacheprovider -o junit_family=legacy",
+    # added with the elastic AMG preconditioner (2026-12-14): its main tier, in elastic3d-amg-gates
+    "test_elasticity3d_amg.py": "-q -ra -s -p no:cacheprovider -k test_main_",
 }
 # Modules each family copies but does not run (the files it runs import them; before the split every
 # step shared one directory, so they were there anyway).
@@ -134,6 +139,7 @@ HELPERS = {
     "heat3d-solver-gates": set(),
     "heat3d-solver-hard": set(),
     "elastic3d-solver-gates": set(),
+    "elastic3d-amg-gates": {"elasticity3d_amg_cases.py", "test_elasticity3d_iterative_solve.py"},
     "electrostatics3d-gates": set(),
 }
 # The files the families split between them: each part runs the file with its OPENPHYSICS_GEOMETRY3D_G1P_PART
@@ -215,6 +221,8 @@ BEFORE_ASSERTIONS = [
     'assert names == ["test_the_mesh_route_converges_to_the_analytic_modes[QE-M-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE3-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE4-0.02]", "test_the_references_are_the_analytic_groups"], names',
     # added with 3D electrostatics (2026-12-04)
     'assert names == ["test_faceted_spheres_converge_to_the_closed_form[EC3]", "test_faceted_spheres_converge_to_the_closed_form[EC4]", "test_the_two_shell_reference_is_two_sphere_gaps"], names',
+    # added with the elastic AMG preconditioner (2026-12-14)
+    'assert len(names) == 3 and all(n.startswith("test_main_") for n in names), names',
 ]
 
 
