@@ -515,7 +515,10 @@ iterations it took. A structural run under a coupled Joule heat study shows the 
 first. With the thermoelastic heat, each body's thermoelastic heat per time step is listed (last,
 smallest and largest), and a structural run with a table gives the range of the thermal strain over
 the tetrahedra. These records are read in the families of version 13, so their temperatures, fields,
-exports and summaries show as before; a coupled record compares only with another coupled one.
+exports and summaries show as before; a coupled record compares only with another coupled one. A thermo-structural run
+with the thermoelastic heat keeps its structure at every saved time of its heat study: its maps get a
+*Time* slider, starting at the end time, and the stress range of the legend spans every time, so that
+the colours compare between times.
 
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
