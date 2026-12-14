@@ -164,3 +164,9 @@ test('a contact meshes only within the PLC merge distance; a wider gap or a pene
  // a replay that is not for meshing still lists the contact
  assert.equal(run([],pair(turned([20+1e-6,0,0]),both)).contacts.length,1);
 });
+
+test('--step-export refuses an assembly and writes nothing',opts,()=>{
+ const r=run(['--step-export'],pair());
+ refused(r,'CAD_EXPORT',{reason:'assembly'});assert.equal(r.path,'/kind');
+ assert.equal(r.step,undefined);
+});
