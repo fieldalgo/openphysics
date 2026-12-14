@@ -258,15 +258,45 @@ def nearest_on_line(point, direction, origin):
     return (p + np.dot(o - p, d) * d).tolist()
 
 
+def free_turn_points(rows, origin):
+    """Contract version 13 sections 5 and 15: rows on the twist [v, w] about the placed origin, the null space in
+    row echelon form with the turns first; each free turn (w, v) has its line through origin + w x v / |w|^2."""
+    a = np.asarray(rows, float)[:, [3, 4, 5, 0, 1, 2]]                 # columns w, v: turns first
+    r, pivots = a.copy(), []
+    for col in range(6):                                              # reduced row echelon form
+        k = next((i for i in range(len(pivots), len(r)) if abs(r[i, col]) > 1e-12), None)
+        if k is None:
+            continue
+        r[[len(pivots), k]] = r[[k, len(pivots)]]
+        r[len(pivots)] /= r[len(pivots), col]
+        for i in range(len(r)):
+            if i != len(pivots):
+                r[i] -= r[i, col] * r[len(pivots)]
+        pivots.append(col)
+    points = []
+    for free in (c for c in range(6) if c not in pivots):
+        x = np.zeros(6)
+        x[free] = 1
+        for i, col in enumerate(pivots):
+            x[col] = -r[i, free]
+        w, v = x[:3], x[3:]
+        if np.linalg.norm(w) > 0:
+            points.append((np.asarray(origin, float) + np.cross(w, v) / np.dot(w, w)).tolist())
+    return points
+
+
 def test_as21_and_as23_free_motions():
-    """Contract version 13 section 5 (1a7722042, 128b3a243): each free turn about its own line, point_mm the
-    point of that line nearest the instance's placed origin, translations first."""
+    """Contract version 13 sections 5 and 15 (128b3a243): each free turn about its own line, point_mm the point
+    of that line nearest the instance's placed origin, translations first."""
     (d,) = steps("AS21", "diagnostics")[:1]
     motions = d["expect"]["free"][0]["motions"]
     assert [m["kind"] for m in motions] == ["translation", "translation", "rotation"]
     pl = instances("AS21")["inst2"]
-    centroid = placed(PLATE, pl).mean(0)
-    assert motions[2]["point_mm"] == nearest_on_line(centroid, [0, 0, 1], pl["translation"]) == [10, 5, 5]
+    # a mate of planes normal to z: the distance along z (v_z) and the turns about x and y (w_x, w_y)
+    rows = [[0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0]]
+    (point,) = free_turn_points(rows, pl["translation"])
+    assert motions[2]["point_mm"] == point == [0, 0, 5]
+    assert nearest_on_line(point, [0, 0, 1], pl["translation"]) == point
     (solve,) = steps("AS23", "solve")
     t = solve["expect"]["placement"]["translation"]
     assert t == [3 - 3, 4 - 4, 6]                                         # hole (23, 14) onto (20, 10)
