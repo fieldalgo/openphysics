@@ -30,7 +30,10 @@ class TransientHeat3DResult(ResultSurface):
     of the nodal storage rates. Reaction is zero on free nodes. With ``radiation``,
     outward_radiative_heat_rate (S-1,N) W is the outward surface radiation (storage = generated +
     reaction - prescribed - convective - radiative) and newton_residuals one Newton record per
-    interval (None when every emissivity is 0); both are None without ``radiation``.
+    interval (None when every emissivity is 0); both are None without ``radiation``. With a
+    ThermalConductivityModel, thermal_conductivity is the (S,M) history of k in W/(m K) on the
+    tetrahedra and newton_residuals one Newton record per interval (thermal_conductivity is None
+    otherwise).
     """
 
     time: np.ndarray
@@ -44,12 +47,13 @@ class TransientHeat3DResult(ResultSurface):
     residual_heat_rate: np.ndarray
     contact_heat_rate: np.ndarray | None = None
     outward_radiative_heat_rate: np.ndarray | None = None
+    thermal_conductivity: np.ndarray | None = None
     newton_residuals: tuple | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "temperature": "K", "stored_heat": "J",
                               **dict.fromkeys(RATE_FIELDS, "W"), "contact_heat_rate": "W",
-                              "outward_radiative_heat_rate": "W"})
+                              "outward_radiative_heat_rate": "W", "thermal_conductivity": "W/(m K)"})
 
 
 def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity,
@@ -83,8 +87,22 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     temperature of every radiating node and every prescribed temperature must be > 0 K, and
     thermal contact is refused. Every emissivity 0 gives the solve without radiation bit for bit,
     with a zero radiative rate. See docs/packages/galerkin/thermal_radiation.md.
+
+    thermal_conductivity may also be a galerkin.thermal.ThermalConductivityModel
+    (alone or in the region table): k(T) on each tetrahedron's mean nodal
+    temperature, the capacity constant. Every interval is then solved by
+    Newton's method on the exact tangent from the previous state
+    (galerkin._heat_newton), with one reference temperature for the mesh. An
+    initial or prescribed temperature outside a model's range raises ValueError
+    before any interval; an interval whose Newton fails raises HeatNewtonError
+    naming it. Thermal contact is refused with a model; a JAX or PyTorch value
+    raises TypeError. See docs/packages/galerkin/thermal_nonlinear_conductivity.md.
+    A model is refused with radiation (ValueError).
     """
     if radiation is not None:
+        from ._conductivity_law import has_model
+        if has_model(thermal_conductivity):
+            raise ValueError("a thermal conductivity model is not supported with radiation in transient 3D heat")
         return _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
                                     prescribed_temperature, heat_source_density, inward_heat_flux, convection,
                                     thermal_contact_conductance, radiation)
