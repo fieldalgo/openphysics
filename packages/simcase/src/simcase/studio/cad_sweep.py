@@ -153,6 +153,21 @@ def current_name(result):
     return EARLIER.get(result, result)
 
 
+def _coupling(c):
+    """cad_document_v14.md section 10: ``coupling/iterations`` after the heat part, the count of a steady run and
+    the largest per-interval count of a transient one."""
+    if not c:
+        return []
+    n = c["iterations"]
+    return [("coupling/iterations", max(n) if isinstance(n, list) else n)]
+
+
+def _strain(v):
+    """Section 10: the thermal strain extremes of a ``cad-structural-v3`` structure part, after it."""
+    return [("thermal_strain_min", v["thermal_strain_min"]), ("thermal_strain_max", v["thermal_strain_max"])] \
+        if "thermal_strain_min" in v else []
+
+
 def record_summary(record):
     """The summary of a CAD run record: ``[name, value]`` pairs in section 10's order. A record of an
     earlier result name is summarized as one of the name that replaced it."""
@@ -161,12 +176,12 @@ def record_summary(record):
         parts = _heat(doc, v)
     elif result == "cad-electric-v2":
         parts = _electric(doc, v)
-    elif result == "cad-joule-v2":
-        parts = _electric(doc, v["electric"]) + _heat(doc, v["heat"])
-    elif result == "cad-structural-v2":
+    elif result in ("cad-joule-v2", "cad-joule-v3"):
+        parts = _electric(doc, v["electric"]) + _heat(doc, v["heat"]) + _coupling(v.get("coupling"))
+    elif result in ("cad-structural-v2", "cad-structural-v3"):
         if "structure" in v:
             parts = (_electric(doc, v["electric"]) if "electric" in v else []) + _heat(doc, v["heat"]) + \
-                _structure(doc, v["structure"])
+                _coupling(v.get("coupling")) + _structure(doc, v["structure"]) + _strain(v["structure"])
         else:
             parts = _structure(doc, v)
     else:
