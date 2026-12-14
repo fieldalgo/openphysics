@@ -1068,11 +1068,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       if (p.reason === 'memory')
         return pair(`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger size, or larger body and face mesh sizes.`,
           `이 모델을 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(약 ${nk(p.estimate)} MB, 한도 ${nk(p.limit)} MB)` : ''}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
-      // version 9 section 7 (counts settled in stage 6c): estimate F, the faces to sample after the
-      // patterns (faces times their pattern applications), against the limit 400; not seconds
+      // version 9 section 7 (counts settled in stage 6c): estimate F, the curved faces times their
+      // pattern applications, against the limit 400; not seconds, and not the mesh size's to change
       if (p.reason === 'time')
-        return pair(`Meshing this model would take too long${has ? `: it has about ${n(p.estimate)} faces to sample after its patterns, more than the ${n(p.limit)} a mesh may take` : ''}. Use fewer pattern copies or holes, or a larger size.`,
-          `이 모델의 메시를 만드는 데 너무 오래 걸립니다${has ? `. 패턴을 적용한 뒤 나눌 면이 약 ${nk(p.estimate)}개로, 메시가 받을 수 있는 ${nk(p.limit)}개를 넘습니다` : ''}. 패턴 복사본이나 구멍 수를 줄이거나 크기를 키우세요.`, false);
+        return pair(`Meshing this model would take too long${has ? `: it has about ${n(p.estimate)} curved faces to sample after its patterns, more than the ${n(p.limit)} a mesh may take` : ''}. Use fewer pattern copies or holes.`,
+          `이 모델의 메시를 만드는 데 너무 오래 걸립니다${has ? `. 패턴을 적용한 뒤 나눌 곡면이 약 ${nk(p.estimate)}개로, 메시가 받을 수 있는 ${nk(p.limit)}개를 넘습니다` : ''}. 패턴 복사본이나 구멍 수를 줄이세요.`, false);
       return pair(`The mesh would exceed the element limit${has ? ` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})` : ''}. Use a larger size, or larger body and face mesh sizes.`,
         `메시가 요소 한도를 넘습니다${has ? `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)` : ''}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
     }
