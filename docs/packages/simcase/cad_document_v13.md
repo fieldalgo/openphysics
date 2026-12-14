@@ -177,7 +177,10 @@ Each constraint has an `id` and a `kind`:
   `/constraints/<i>/faces` otherwise). A face whose surface does not suit the kind (a `mate` face that is
   not planar, a `concentric` face that is not a cylinder or a cone) is refused with
   `CAD_ASSEMBLY_FACE`, `params` `{constraint, face, surface}`, `surface` the worker's face-table kind
-  (`plane`, `cylinder`, `cone`, `sphere`, `torus` or `other`, version 5 section 7).
+  (`plane`, `cylinder`, `cone`, `sphere`, `torus` or `other`, version 5 section 7). The faces are read
+  as the diagnostics reach each constraint, in the solve's order (section 15): first the face of the
+  instance the constraint places, then `faces[0]` and `faces[1]`; the first face that does not suit is
+  the one named. Studio and the worker apply the same rule.
 - **Diagnostics**, as version 5 section 5 for sketches: Studio solves the constraints in document order
   and reports `degrees_of_freedom` (the sum over instances), `free`, `conflicting` and `redundant`
   (constraint IDs, each list in document order). `free` lists, for each instance that can still move
