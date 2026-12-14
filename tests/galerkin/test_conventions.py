@@ -207,11 +207,13 @@ def test_the_allowlist_is_closed_and_complete():
     # The 3D eddy-current branch adds two Hermitian products (galerkin.eddy_current3d's time-averaged loss,
     # brought by 35cc6743a, and refsol.eddy_current_3d's dipole absorption, brought by ef849a9cc), listed
     # when that branch met this check.
-    assert sites == {"galerkin": 37, "simcase": 20, "refsol": 2}, sites
-    assert len(entries) == 53
+    # Axisymmetric TM0 adds two Hermitian products (galerkin.axisymmetric_tm0's Joule loss and radiated power,
+    # brought by 5c7cd5dd), listed when that module met this check.
+    assert sites == {"galerkin": 39, "simcase": 20, "refsol": 2}, sites
+    assert len(entries) == 55
     boundary = simcase_boundary()
     listed = {(s.package, s.file, s.lineno) for s in package_sites() if not allowed_place(s, boundary)}
-    assert Counter(package for package, _, _ in listed) == {"galerkin": 35, "simcase": 17, "refsol": 2}
+    assert Counter(package for package, _, _ in listed) == {"galerkin": 37, "simcase": 17, "refsol": 2}
     conventions = [s for s in package_sites() if s.file == CONVENTIONS]
     # galerkin._conventions (L3 commit 10) and refsol._conventions (L3 commit 11c), each converting in exactly
     # to_kernel and to_public
