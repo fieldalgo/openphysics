@@ -304,6 +304,15 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   - `POST /api/model3d/cad/export/bundle`에 `{record}`.
 
   maps 없는 기록은 MSH와 VTU에서 `reason` `maps`의 `CAD_EXPORT`로 거부합니다.
+
+  `time_index`는 선택 항목입니다. 주면 그 저장 시각의 VTU 하나를 고르며, 저장 시각이 없는 기록은 `-1`만
+  받습니다. 저장 시각이 있는 기록(과도 열, 또는 시간이 있는 줄)에 주지 않으면 `fields_<k>.vtu`와
+  `fields.pvd`를 담은 ZIP 하나로 답합니다. 정수가 아니거나 범위 밖인 `time_index`는 `/time_index`에서
+  `CAD_SCHEMA`로 거부합니다(새 reason 없음).
+
+  모든 내보내기 경로의 요청 본문은 최대 256 MiB이며, 넘으면 HTTP 413으로 답합니다. 먼저 `Content-Length`로,
+  본문이 들어오는 동안에도 다시 검사합니다. 이는 문서 요청 한도(128 KiB 더하기 20 MiB)와 별개입니다. 그보다 큰
+  기록은 서버로 내보낼 수 없고, Studio가 직접 쓰는 CSV 표만 남습니다.
 - **메시(MSH).** `write_cad_msh`가 기록의 장에서 `meshine.write_msh`로 Gmsh MSH 4.1 ASCII를 씁니다. 좌표는
   미터이고 각각 double의 Python `repr`로 씁니다(같은 double로 되읽힘). `$PhysicalNames`는 먼저 차원 2의 면
   그룹을 `field.boundary_faces` 순서로 1부터 m까지 번호를 매기고 면 참조로 이름을 붙여 적고, 그다음 차원 3의
