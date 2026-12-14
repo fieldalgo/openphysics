@@ -431,22 +431,8 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
         }
     }
     if let Some(request) = request {
-        // Section 5: a mate with offset 0 whose faces are not found touching.
-        for (c, _, [(ba, fa), (bb, fb)]) in &checked {
-            if c.kind != "mate" || c.offset.unwrap_or(0.) != 0. {
-                continue;
-            }
-            let touching = meeting.contacts.iter().any(|t| {
-                (t.a == *ba && t.b == *bb && t.pieces_a.iter().any(|p| p.face == *fa) && t.pieces_b.iter().any(|p| p.face == *fb))
-                    || (t.a == *bb && t.b == *ba && t.pieces_a.iter().any(|p| p.face == *fb) && t.pieces_b.iter().any(|p| p.face == *fa))
-            });
-            if !touching {
-                return Err(Error::coded("CAD_ASSEMBLY_PLACEMENT", "The faces of a mate are not found touching.")
-                    .with_params(json!({"reason": "contact", "constraint": c.id, "faces": c.faces})));
-            }
-        }
-        // Version 6 section 8 and version 13 section 7: overlaps, then contacts that cannot be
-        // computed, then the PLC.
+        // Version 6 section 8 and version 13 sections 7 and 11: overlaps, then contacts that cannot
+        // be computed or meshed, then a mate's contact, then the PLC.
         if let Some(&(i, j)) = meeting.overlaps.first() {
             let mut params = json!({"reason": "overlap", "bodies": [ids[i], ids[j]]});
             if placed[i].instance != placed[j].instance {
@@ -474,6 +460,21 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             c.pieces_a.iter().any(|p| separation(kernels[c.a], p.face, kernels[c.b], p.other).is_some_and(|d| d > merge))
         }) {
             return Err(contact(c));
+        }
+        // Section 5, after the overlaps and contacts of section 7 (section 11): a mate with offset 0
+        // whose faces are not found touching.
+        for (c, _, [(ba, fa), (bb, fb)]) in &checked {
+            if c.kind != "mate" || c.offset.unwrap_or(0.) != 0. {
+                continue;
+            }
+            let touching = meeting.contacts.iter().any(|t| {
+                (t.a == *ba && t.b == *bb && t.pieces_a.iter().any(|p| p.face == *fa) && t.pieces_b.iter().any(|p| p.face == *fb))
+                    || (t.a == *bb && t.b == *ba && t.pieces_a.iter().any(|p| p.face == *fb) && t.pieces_b.iter().any(|p| p.face == *fa))
+            });
+            if !touching {
+                return Err(Error::coded("CAD_ASSEMBLY_PLACEMENT", "The faces of a mate are not found touching.")
+                    .with_params(json!({"reason": "contact", "constraint": c.id, "faces": c.faces})));
+            }
         }
         let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))) };
         return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
