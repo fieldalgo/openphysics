@@ -126,3 +126,22 @@ def test_a_sweep_on_a_missing_material_is_the_readers_refusal():
     doc["studies"][-1]["parameter"]["material"] = "mat404"
     out = cad_study.estimate(doc, "study98", h)
     assert (out["ok"], out["code"], out["path"]) == (False, "CAD_ID_UNKNOWN", "/studies/1/parameter/material"), out
+
+
+def test_a_refusals_estimate_is_the_routes_value(monkeypatch):
+    """Section 8: a memory refusal's estimate is the route's memory_mb for the same document and settings, and an
+    element refusal's a whole count of tetrahedra."""
+    doc, study, h = record_case("electric")
+    answer = cad_study.estimate(doc, study, h)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(answer["memory_mb"] - 1))
+    refused = cad_study.estimate(doc, study, h)
+    assert refused["params"] == {"reason": "memory", "estimate": answer["memory_mb"], "limit": answer["memory_mb"] - 1}
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(answer["memory_mb"]))
+    assert cad_study.estimate(doc, study, h)["ok"] is True
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE)
+    elements = cad_study.estimate(doc, study, h / 60)["params"]
+    assert elements["reason"] == "elements" and isinstance(elements["estimate"], int)
+    checked = cad_study.check(doc, study, h / 60)
+    plc = cad_mesh.Plc(checked["prepared"]["solid"])
+    expected = cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(checked["model"], plc, h / 60))
+    assert elements["estimate"] == math.ceil(expected) and expected > 600000

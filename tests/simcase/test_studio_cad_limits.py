@@ -6,6 +6,7 @@ on): every measured run is at or below its model, the factors used before meshin
 ratio, and the limit takes the server's setting.
 """
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,23 @@ def test_the_limit_takes_the_servers_setting(monkeypatch):
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "0")
     with pytest.raises(ValueError, match="positive"):
         cad_limits.limit_mb()
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "115.5")          # whole MB only (section 8)
+    with pytest.raises(ValueError, match="whole"):
+        cad_limits.limit_mb()
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "4096.0")
+    assert cad_limits.limit_mb() == 4096 and isinstance(cad_limits.limit_mb(), int)
+
+
+def test_a_refusals_estimate_is_rounded_up_and_keeps_its_verdict(monkeypatch):
+    """The estimate of a memory refusal is whole MB rounded up; with a whole limit the verdict is the
+    unrounded value's: a model just over the limit is refused, one at it is not."""
+    kinds, estimate = ["steady_heat"], 1000.0
+    exact = cad_limits.memory_mb(kinds, *cad_limits.before_meshing(estimate))
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(math.floor(exact)))
+    refused = cad_limits.before_meshing_refusal(estimate, kinds)
+    assert refused["params"]["estimate"] == math.ceil(exact) and isinstance(refused["params"]["estimate"], int)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(math.ceil(exact)))
+    assert cad_limits.before_meshing_refusal(estimate, kinds) is None
 
 
 # ---- the refusals on live runs (they need OPENPHYSICS_CAD_WORKER and the compiled mesher) -----------------
@@ -106,10 +124,12 @@ def test_a_run_over_the_memory_limit_on_its_mesh_is_refused_after_meshing(native
     cad_mesh._cache.clear()
     monkeypatch.setattr(cad_limits, "ESTIMATE_FACTOR", 0.01)                  # let the estimate pass
     expected_mesh = cad_limits.memory_mb(["electric"], 1017, 349)             # the plate at h 2: 1017, 349
-    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(expected_mesh - 0.5))
+    limit = math.floor(expected_mesh)                                          # whole MB just below the model
+    assert limit < expected_mesh
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(limit))
     reply = cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())
     assert reply["code"] == "CAD_RESULT_LIMIT", reply
-    assert reply["params"] == {"reason": "memory", "values": pytest.approx(expected_mesh), "limit": expected_mesh - 0.5}
+    assert reply["params"] == {"reason": "memory", "values": pytest.approx(expected_mesh), "limit": limit}
 
 
 def test_the_element_refusal_carries_its_numbers(native, monkeypatch):
