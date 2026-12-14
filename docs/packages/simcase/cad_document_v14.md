@@ -376,6 +376,16 @@ structure values stay single numbers at `load_time_s`.
 
 Readers read the earlier names as written.
 
+**Measured factorizations.** A run record's `measured` (version 12 section 10) may also hold `factors`,
+after `max_rss_mb` (and before a sweep's `points`): for each phase that factored a matrix with galerkin's
+sparse LU, `{"count", "max_nnz", "sum_nnz"}`, the number of factorizations in that phase and the largest
+and the summed entries of their factors (the nonzeros of L plus those of U). Its keys are among
+`electric`, `heat` and `structure`, and a phase that factored nothing is left out; `count` is a whole
+number of at least 1, and `max_nnz` and `sum_nnz` are whole numbers with `max_nnz` at most `sum_nnz`.
+Like the rest of `measured`, it is not part of what a record means: it may be absent (records written
+before it, or a run that factored nothing), readers accept it, and comparison and reproduction ignore it.
+It is the measurement the memory model of the direct paths is fitted on.
+
 Summaries (version 12) add `coupling/iterations` after the heat part (steady: the count; transient: the
 largest per-interval count), and in `cad-structural-v3` `thermal_strain_min` and `thermal_strain_max`
 after the structure part, both without a unit. Comparison takes a v3 record and a v2 record of the
