@@ -13,7 +13,8 @@ import {mountStructureResults,isStructuralRecord} from './workspace-cad-structur
 import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 import {mountCompare} from './workspace-cad-compare.mjs';
 import {mountExportMenu} from './workspace-cad-export.mjs';
-import {measuredText} from './workspace-cad-run.mjs';
+import {measuredText,cadResultFamily} from './workspace-cad-run.mjs';
+import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
@@ -530,7 +531,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
  // version 10 (cad_document_v10.md section 10): each study run, the newest open, current or earlier
  // version 11: a structural run is listed with them and shows its own results
  // version 12: a sweep run too, with its points
- const studies=records.filter(r=>['cad-transient-heat-v2','cad-electric-v2','cad-joule-v2','cad-structural-v2','cad-sweep-v2'].includes(cadResultName(r.result)));
+ const studies=records.filter(r=>['cad-transient-heat','cad-electric','cad-joule','cad-structural','cad-sweep'].includes(cadResultFamily(r.result)));
  if(studies.length){
   state.studyResults??={};
   box.append(el('h4',{},word('Study runs','스터디 실행')));
@@ -548,6 +549,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    if(cadResultName(r.result)==='cad-sweep-v2'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
    else mountStudyResults(d,r,state.studyResults,{word});
+   // version 14: the coupled solve's history, the thermoelastic heat and the thermal strain
+   if(doc.version>=14||/-v3$/.test(r.result??''))mountCoupledResults(d,r,{word});
    box.append(d);
   });
  }
