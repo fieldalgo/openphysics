@@ -1891,7 +1891,8 @@
     3,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[TE3]",
    "title": "Separated blocks heated against each other overlap by 2 alpha dT t, without stress",
    "start": "stacked_bond",
    "steps": [
@@ -2006,7 +2007,7 @@
      ]
     }
    ],
-   "expect_text": "The two stacked 20 x 10 x 5 mm plates (body3 below, body7 above, touching over 200 mm2) with an interface entry recording them separated: no load passes between them (no contact in this version). Each is held normal at its outer face in z (body3's start at z = 0, body7's end at z = 10 mm) and on its x = 0 and y = 0 faces, and both are held at 400 K on their x = 20 mm faces (the separated contact conducts nothing; each body is uniform at 400 K); reference 300 K. Each block grows alpha dT t = 0.006 mm towards the other: overlaps['~body3|body7'].max_overlap_mm 0.012 mm (1e-9 relative), no stress (von Mises at most 1e-9 E alpha dT). Built with a thermal load at track C's suggestion so that the work scale is not zero (see RF8).",
+   "expect_text": "The two stacked 20 x 10 x 5 mm plates (body3 below, body7 above, touching over 200 mm2) with an interface entry recording them separated: no load passes between them (no contact in this version). Each is held normal at its outer face in z (body3's start at z = 0, body7's end at z = 10 mm) and on its x = 0 and y = 0 faces, and both are held at 400 K on their x = 20 mm faces (the separated contact conducts nothing; each body is uniform at 400 K); reference 300 K. Each block grows alpha dT t = 0.006 mm towards the other: overlaps['~body3|body7'].max_overlap_mm 0.012 mm (1e-9 relative), no stress (von Mises at most 1e-9 E alpha dT). Built with a thermal load at track C's suggestion so that the work scale is not zero (see RF8). Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: the overlap within 1.3e-15 relative of 0.012 mm, von Mises at most 4.0e-6 Pa (bound 0.24 Pa).",
    "needs": [
     "thermo_structural",
     "separated"
