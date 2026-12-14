@@ -521,7 +521,7 @@ with the thermoelastic heat keeps its structure at every saved time of its heat 
 *Time* slider, starting at the end time, and the stress range of the legend spans every time, so that
 the colours compare between times.
 
-**Estimate.** Before a coupled run, the estimate's time is for a typical number of iterations (8 for a steady coupled Joule run, 5 for another steady run, 9 per time step for a transient coupled Joule run and 3 for another transient one; the route gives the count), and Studio adds the time at the study's iteration
+**Estimate.** Before a coupled run, the estimate's time is for a typical number of iterations (8 for a steady coupled Joule run, 5 for another steady run, per time step 6 for a transient thermo-elastic run and 9 for a transient coupled Joule run or a thermo-elastic run whose heat study is one; the route gives the count), and Studio adds the time at the study's iteration
 limit; a sweep with a coupled point gives that worst time for all its points.
 
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
