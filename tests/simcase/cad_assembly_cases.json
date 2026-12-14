@@ -3145,12 +3145,13 @@
      ]
     }
    ],
-   "expect_text": "Two plates stacked along z and bonded (inst2 moved by (0, 0, 5) mm; the contact z = 5, 200 mm2), sigma 1e5 S/m both; one potential condition of 1 V on both instances' side/left (x = 0) and one of 0 V on both side/right (x = 20): each electrode face shares the edge z = 5 with the contact. The potential is linear in x, exact in P1: R = 20 mm / (1e5 x 2 x 50 mm2) = 2 milliohm, so 500 A in through the 1 V condition and out through the 0 V one, power_w 500 W = the sum of the bodies' joule_w, within 1e-9 relative; no current crosses the contact (within 1e-10 of 500 A) and balance_a is 0 within 1e-9 of it. The rates of held faces come from the assembled residual and a contact's from b's residual less the conditions' share (contract version 13 section 10 and version 10 section 9 as revised in debd648bc); the record is cad-electric-v2. Track C measured the code before that revision at 481.05 and -479.64 A at h = 2 mm.",
+   "expect_text": "Two plates stacked along z and bonded (inst2 moved by (0, 0, 5) mm; the contact z = 5, 200 mm2), sigma 1e5 S/m both; one potential condition of 1 V on both instances' side/left (x = 0) and one of 0 V on both side/right (x = 20): each electrode face shares the edge z = 5 with the contact. The potential is linear in x, exact in P1: R = 20 mm / (1e5 x 2 x 50 mm2) = 2 milliohm, so 500 A in through the 1 V condition and out through the 0 V one, power_w 500 W = the sum of the bodies' joule_w, within 1e-9 relative; no current crosses the contact (within 1e-10 of 500 A) and balance_a is 0 within 1e-9 of it. The rates of held faces come from the assembled residual, each body taking its own element residual where held faces of several bodies meet, and a contact's current from a to b is a's held faces' share less a's element residual (contract version 13 section 10 and version 10 section 9 as revised in debd648bc and db60ef6dd); the record is cad-electric-v2.",
    "needs": [
     "assembly",
     "electric",
     "contact"
-   ]
+   ],
+   "notes": "Track C's measurement on worker-4 352eb82e4 (contract text of db60ef6dd): before the revision, 481.049587 and -479.641194 A with 0.984478 A across the contact at h = 2 mm (resistance +3.95 %) and 490.25 A at h = 1 mm; after it (claude/cad7a-server-5 1abad0d0a), 500 A within 1.5e-15 relative at h = 2 mm and 2.3e-15 at h = 1 mm, the contact -2.0e-15 A, balance_a 9.7e-13. Recorded before wiring; the runner measures it again."
   },
   {
    "id": "AS30",
@@ -3286,12 +3287,13 @@
      ]
     }
    ],
-   "expect_text": "AS29's two plates with k 10 W/(m K) (the part default) and 40 (inst2's own entry), 400 K held on both side/left and 300 K on both side/right, each held face sharing the edge z = 5 with the bonded contact. The temperature is linear in x, exact in P1: kA dT / L = 10 x 50 mm2 x 100 K / 20 mm = 2.5 W through inst1 and 10 W through inst2, so the 400 K condition passes -12.5 W (into the solid, version 6's sign) and the 300 K one +12.5 W within 1e-9 relative; no heat crosses the contact, and balance_w and each body's own balance are 0, within 1e-9 of 12.5 W (version 6 section 9 as revised in debd648bc); the record is cad-steady-heat-v4. The two conductivities differ so that a wrong share at the shared nodes would show.",
+   "expect_text": "AS29's two plates with k 10 W/(m K) (the part default) and 40 (inst2's own entry), 400 K held on both side/left and 300 K on both side/right, each held face sharing the edge z = 5 with the bonded contact. The temperature is linear in x, exact in P1: kA dT / L = 10 x 50 mm2 x 100 K / 20 mm = 2.5 W through inst1 and 10 W through inst2, so the 400 K condition passes -12.5 W (into the solid, version 6's sign) and the 300 K one +12.5 W within 1e-9 relative; no heat crosses the contact, and balance_w and each body's own balance are 0, within 1e-9 of 12.5 W (version 6 section 9 as revised in debd648bc and db60ef6dd: where held faces of several bodies meet, each body takes its own element residual); the record is cad-steady-heat-v4. The two conductivities differ so that a wrong share at the shared nodes would show.",
    "needs": [
     "assembly",
     "steady_heat",
     "contact"
-   ]
+   ],
+   "notes": "Track C's measurement (worker-4 352eb82e4, contract text of db60ef6dd): before the revision, -12.017971 and 11.991169 W with 0.0098448 W across the contact at h = 2 mm and -12.256479 W at h = 1 mm; after it (claude/cad7a-server-5 1abad0d0a), 12.5 W within 4e-15 relative, the faces 2.5 and 10 W, the contact 2.0e-14 W and each body's balance at most 6e-14 W. Under debd648bc's text alone the contact would have been -0.0267 W; the expected 0 rests on db60ef6dd's per-body rule. Recorded before wiring; the runner measures it again."
   },
   {
    "id": "AS7",
