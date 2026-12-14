@@ -4277,7 +4277,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS21]",
    "title": "Diagnostics: free motions, conflicting and redundant constraints, and the run's refusal",
    "parts": {
     "partdef1": "plate"
@@ -4421,7 +4422,7 @@
      }
     }
    ],
-   "expect_text": "inst1 fixed at the identity and inst2 at (0, 0, 5) held only by a mate of its start on inst1's end: cadAssemblyDiagnostics gives 3 degrees of freedom, free [{inst2, 3, motions: translation x, translation y, rotation about z, point_mm (0, 0, 5): the twist's rows are taken about the placed origin and the null space in row echelon form with the turns first, so the free turn has no translation and its line passes through inst2's placed origin (0, 0, 5), translations listed first (version 11 section 9's form, contract version 13 sections 5 and 15, 128b3a243)}], and a run is refused before meshing with CAD_ASSEMBLY_CONSTRAINTS and those params (contract version 13 section 5). Adding fixed on inst2 (kept: the mate does not imply it; it holds the 3 left), a second fixed on inst1 (redundant, section 5) and a mate with offset 2 mm between the touching faces (it cannot hold with the kept constraints: conflicting): degrees of freedom 0, conflicting [ac7] and redundant [ac6], each in document order.",
+   "expect_text": "inst1 fixed at the identity and inst2 at (0, 0, 5) held only by a mate of its start on inst1's end: cadAssemblyDiagnostics gives 3 degrees of freedom, free [{inst2, 3, motions: translation x, translation y, rotation about z, point_mm (0, 0, 5): the twist's rows are taken about the placed origin and the null space in row echelon form with the turns first, so the free turn has no translation and its line passes through inst2's placed origin (0, 0, 5), translations listed first (version 11 section 9's form, contract version 13 sections 5 and 15, 128b3a243)}], and a run is refused before meshing with CAD_ASSEMBLY_CONSTRAINTS and those params (contract version 13 section 5). Adding fixed on inst2 (kept: the mate does not imply it; it holds the 3 left), a second fixed on inst1 (redundant, section 5) and a mate with offset 2 mm between the touching faces (it cannot hold with the kept constraints: conflicting): degrees of freedom 0, conflicting [ac7] and redundant [ac6], each in document order. Wired (2026-12-14) on claude/cad7a-integ-rehearsal-2 0008aae83: cadAssemblyDiagnostics gives 3 degrees of freedom with translations x and y and the turn about z at point_mm (0, 0, 5); the run is refused with CAD_ASSEMBLY_CONSTRAINTS and the same params (point_mm within 1e-9 mm); after the three added constraints, 0 degrees of freedom, conflicting [ac7] and redundant [ac6].",
    "needs": [
     "assembly",
     "constraints"
