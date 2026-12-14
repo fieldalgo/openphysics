@@ -840,7 +840,8 @@ class Refused(ValueError):
         self.code, self.params = code, params
 
 
-CAD_RECORDS = ("cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1",
+CAD_RECORDS = ("cad-steady-heat-v4", "cad-transient-heat-v2", "cad-electric-v2", "cad-joule-v2",
+               "cad-structural-v2", "cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1",
                "cad-structural-v1")
 #: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
 _CAD_POINT = {"temperature_k": "temperature", "potential_v": "electric_potential", "displacement_m": "displacement"}

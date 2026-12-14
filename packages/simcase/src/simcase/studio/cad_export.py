@@ -18,8 +18,10 @@ from pathlib import Path
 
 from . import cad_sweep
 
-#: the record kinds a CAD run writes (section 10 and versions 6 to 11)
-RECORDS = ("cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1", "cad-structural-v1")
+#: the record kinds a CAD run writes (cad_document_v13.md section 10), and the earlier names it reads
+RECORDS = ("cad-steady-heat-v4", "cad-transient-heat-v2", "cad-electric-v2", "cad-joule-v2", "cad-structural-v2",
+           "cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1", "cad-structural-v1")
+SWEEPS = ("cad-sweep-v2", "cad-sweep-v1")
 TABLES = ("summary", "sweep", "time_series")
 #: the reproduction bundle's manifest (section 10)
 BUNDLE_FORMAT, BUNDLE_VERSION = "openphysics-cad-run", 1
@@ -100,10 +102,10 @@ def js_json(value):
 # ---- the record ------------------------------------------------------------------------------------------
 
 def _record_refusal(record, maps=True):
-    if not isinstance(record, dict) or record.get("result") not in RECORDS + ("cad-sweep-v1",) \
+    if not isinstance(record, dict) or record.get("result") not in RECORDS + SWEEPS \
             or not isinstance(record.get("document"), dict):
         return _refused("CAD_EXPORT", "This is not a CAD run record.", reason="kind")
-    if maps and (record.get("result") == "cad-sweep-v1" or record.get("maps") != "kept"
+    if maps and (record.get("result") in SWEEPS or record.get("maps") != "kept"
                  or not isinstance(record.get("field"), dict)):
         return _refused("CAD_EXPORT", "A run without saved fields has no mesh or field to export.", reason="maps")
     return None
@@ -185,7 +187,7 @@ def csv(record, table):
         return refusal
     if table not in TABLES:
         return _refused("CAD_SCHEMA", "table: summary, sweep or time_series.", path="/table")
-    sweep = record["result"] == "cad-sweep-v1"
+    sweep = record["result"] in SWEEPS
     if (table == "sweep") != sweep:
         return _refused("CAD_EXPORT", "A sweep's table is its points; a run's are its summary and time series.",
                         reason="kind")
@@ -237,7 +239,7 @@ def msh_of_document(doc, study=None, h_mm=None, curve_tolerance_mm=None, *, jobs
     # the faces a record shows: references only (contact areas `~a|b` and internal `?b/n` tags are not)
     faces = {t: pack(tri, "<u4") for b in split["bodies"] for t, tri in split["sides"].get(b, {}).items()
              if cad_mesh._shown(t)}
-    record = dict(result="cad-steady-heat-v3", document=doc, study=study, maps="kept",
+    record = dict(result="cad-steady-heat-v4", document=doc, study=study, maps="kept",
                   field=dict(nodes_m=pack(split["nodes_m"], "<f8"), tetrahedra=pack(split["tetrahedra"], "<u4"),
                              regions=pack(split["regions"], "<u4"), region_names=split["bodies"], boundary_faces=faces))
     return msh_of_record(record)
