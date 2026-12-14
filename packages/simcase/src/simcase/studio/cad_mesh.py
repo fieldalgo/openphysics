@@ -628,20 +628,32 @@ def split_nodes(mesh, bonded):
     new_cells = new_cells.reshape(count, 4)
     source = np.zeros(int(new_cells.max()) + 1, dtype=np.int64)
     source[new_cells.ravel()] = cells.ravel()
-    face_owner = {}
-    for i, f in enumerate(map(tuple, key)):
-        face_owner.setdefault(f, []).append(int(owner[i]))
+    # each tagged triangle's tetrahedra (one, or two across a contact area), in the order of the tag's rows and,
+    # for a row, of the tetrahedra (as ``key`` holds them after the stable sort)
+    ids, inverse = np.unique(np.concatenate([key] + [np.sort(t, axis=1) for t in mesh["faces"].values()]),
+                             axis=0, return_inverse=True)
+    inverse = inverse.ravel()
+    key_ids, start = inverse[:len(key)], len(key)
+    first = np.searchsorted(key_ids, np.arange(len(ids)), side="left")
+    many = np.searchsorted(key_ids, np.arange(len(ids)), side="right") - first
     nodes = mesh["nodes_m"]
     sides = {}
     for tag, tri in mesh["faces"].items():
-        for f in tri:
-            for t in face_owner[tuple(sorted(f))]:
-                copy = new_cells[t][np.argmax(cells[t] == f[:, None], axis=1)]
-                p = nodes[f]
-                apex = nodes[cells[t][~np.isin(cells[t], f)][0]]
-                if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), apex - p[0]) > 0:   # wind outward
-                    copy = copy[[0, 2, 1]]
-                sides.setdefault(mesh["bodies"][regions[t]], {}).setdefault(tag, []).append(copy)
+        tri = np.asarray(tri, dtype=np.int64).reshape(-1, 3)
+        face = inverse[start:start + len(tri)]
+        start += len(tri)
+        rows = np.repeat(np.arange(len(tri)), many[face])
+        t = owner[np.repeat(first[face], many[face]) + (np.arange(len(rows)) - np.repeat(np.cumsum(many[face]) - many[face], many[face]))]
+        f = tri[rows]
+        equal = cells[t][:, None, :] == f[:, :, None]                      # (M, 3 face nodes, 4 corners)
+        copy = np.take_along_axis(new_cells[t], equal.argmax(axis=2), axis=1)
+        apex = nodes[cells[t][np.arange(len(t)), (~equal.any(axis=1)).argmax(axis=1)]]
+        p = nodes[f]
+        inward = np.einsum("md,md->m", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), apex - p[:, 0]) > 0
+        copy[inward] = copy[inward][:, [0, 2, 1]]                         # wind outward
+        body = regions[t]
+        for b in dict.fromkeys(body.tolist()):
+            sides.setdefault(mesh["bodies"][b], {})[tag] = copy[body == b]
     sides = {b: {t: np.asarray(v, dtype=np.int64) for t, v in tags.items()} for b, tags in sides.items()}
     return dict(nodes_m=nodes[source], tetrahedra=new_cells, regions=regions, bodies=mesh["bodies"],
                 sides=sides, source=source)
