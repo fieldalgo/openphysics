@@ -18,6 +18,8 @@ import sys
 import time
 
 PHASES = ("mesh", "electric", "heat", "structure")
+#: the phases whose factorizations ``measured.factors`` counts
+FACTOR_PHASES = ("electric", "heat", "structure")
 
 
 def own_peak_mb():
@@ -41,6 +43,16 @@ class Clock:
     def __init__(self, start=None):
         self.start = time.perf_counter() if start is None else start
         self.phase, self.since, self.phases = "mesh", self.start, {}
+        self.factors = {}
+
+    def factored(self, rows, nnz):
+        """A sparse factorization of ``nnz`` stored entries made in the running phase (cad_document_v14.md
+        section 10, ``measured.factors``: per solve phase, its count, largest and total)."""
+        if self.phase not in FACTOR_PHASES:
+            return
+        entry = self.factors.setdefault(self.phase, dict(count=0, max_nnz=0, sum_nnz=0))
+        entry.update(count=entry["count"] + 1, max_nnz=max(entry["max_nnz"], int(nnz)),
+                     sum_nnz=entry["sum_nnz"] + int(nnz))
 
     def enter(self, phase):
         if phase == self.phase:
@@ -56,8 +68,8 @@ class Clock:
 
 
 def child_measured(clock):
-    """What a solve child reports beside its answer: its phases and its own peak memory."""
-    return dict(phases=clock.stop(), max_rss_mb=own_peak_mb())
+    """What a solve child reports beside its answer: its phases, its own peak memory and its factorizations."""
+    return dict(phases=clock.stop(), max_rss_mb=own_peak_mb(), factors=clock.factors)
 
 
 def measured(start, child_start, child, end=None):
@@ -69,8 +81,26 @@ def measured(start, child_start, child, end=None):
     phases = {"mesh": max(0.0, child_start - start)}
     for name, seconds in child["phases"].items():
         phases[name] = phases.get(name, 0.0) + seconds
-    return dict(elapsed_s=_seconds(end - start), phases={k: _seconds(v) for k, v in phases.items()},
-                max_rss_mb=None if child["max_rss_mb"] is None else round(float(child["max_rss_mb"]), 1))
+    out = dict(elapsed_s=_seconds(end - start), phases={k: _seconds(v) for k, v in phases.items()},
+               max_rss_mb=None if child["max_rss_mb"] is None else round(float(child["max_rss_mb"]), 1))
+    if "factors" in child:
+        out["factors"] = {k: dict(v) for k, v in child["factors"].items()}
+    return out
+
+
+def combined_factors(measures):
+    """``measured.factors`` over several runs (a sweep's points): counts and totals added, the largest kept;
+    None when no run reported factors."""
+    reported = [m["factors"] for m in measures if "factors" in m]
+    if not reported:
+        return None
+    out = {}
+    for factors in reported:
+        for phase, f in factors.items():
+            e = out.setdefault(phase, dict(count=0, max_nnz=0, sum_nnz=0))
+            e.update(count=e["count"] + f["count"], max_nnz=max(e["max_nnz"], f["max_nnz"]),
+                     sum_nnz=e["sum_nnz"] + f["sum_nnz"])
+    return {p: out[p] for p in FACTOR_PHASES if p in out}
 
 
 def _seconds(x):

@@ -327,8 +327,13 @@ def _sweep_measured(t0, points):
     for m in points:
         for name, seconds in m["phases"].items():
             phases[name] = round(phases.get(name, 0.0) + seconds, 3)
-    return dict(elapsed_s=round(time.perf_counter() - t0, 3), phases=phases, max_rss_mb=max(peaks) if peaks else None,
-                points=points)
+    out = dict(elapsed_s=round(time.perf_counter() - t0, 3), phases=phases, max_rss_mb=max(peaks) if peaks else None)
+    from . import cad_measured
+    factors = cad_measured.combined_factors(points)
+    if factors is not None:
+        out["factors"] = factors          # cad_document_v14.md section 10: after max_rss_mb, before points
+    out["points"] = points
+    return out
 
 
 def _child():
@@ -347,8 +352,10 @@ def _child():
             say(dict(phase=phase, interval=interval))
 
     say(dict(phase="mesh", interval=0))
+    from galerkin.factorizations import record_factorizations
     try:
-        answer = cad_study.solve(volume_mesh, inputs, report=report)
+        with record_factorizations(on_factor=clock.factored):
+            answer = cad_study.solve(volume_mesh, inputs, report=report)
     except (ArithmeticError, RuntimeError, ValueError) as exc:
         answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
     answer["measured"] = cad_measured.child_measured(clock)
