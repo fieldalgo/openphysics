@@ -197,8 +197,8 @@ SI 절점·연결·영역·경계 태그와 정상·과도 해석 필드가 동�
 `outward_natural_convective_heat_rate_per_depth`(W/m. 축대칭 경로에서는 `outward_radiative_heat_rate`,
 `outward_natural_convective_heat_rate`, 한 바퀴 전체의 W)를 열수지 값과 (N,) NPZ 배열로 담습니다. 열수지는 둘을 셉니다.
 키가 없는 문서는 v2 그대로입니다. Studio 열 경로는 키가 있는 평면 영역 문서를 실행하고 결과를 payload 형식
-`studio-thermal-steady-regions-v3`로 보내며, 비어 있지 않은 키의 열률 배열을 담습니다. 페이지는 그 배열을 검사하지만
-아직 그리지 않습니다([Studio의 정상 열](thermal_studio.md)). 축대칭 영역 문서는 Studio가 계속 거부합니다. 빈 객체는
+`studio-thermal-steady-regions-v3`로 보내며, 비어 있지 않은 키의 열률 배열을 담습니다. 페이지는 각 배열을 경계
+절점에 그립니다([Studio의 정상 열](thermal_studio.md)). 축대칭 영역 문서는 Studio가 계속 거부합니다. 빈 객체는
 키가 없는 것과 같습니다.
 `export_fields`는 배치를 이름을 밝혀 거부합니다: `layout '<layout>' holds radiation and natural convection heat
 rates; its VTU export is not supported yet: read them from fields.npz`.
