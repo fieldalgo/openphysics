@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Keep introductory document code and independent physical controls reproducible."""
 from pathlib import Path
+import contextlib
+import io
 import json
 import re
 import runpy
@@ -19,6 +21,7 @@ PAGES = [
     'validation/convergence.md', 'guide/troubleshooting.md',
     'modeling/materials.md', 'guide/execution-paths.md', 'results/waveguide-modes.md',
     'validation/slab-tutorial.md', 'results/thermoelastic-controls.md', 'results/run-records.md',
+    'packages/simcase/cad_coupled_studies.md',
 ]
 
 
@@ -165,3 +168,28 @@ def test_run_record_preserves_inputs_and_detects_changed_output(tmp_path, monkey
         stream.write('\n')
     with pytest.raises(ValueError, match='Changed result file: summary.json'):
         _execute_document_python('results/run-records.md')
+
+
+def test_coupled_studies_page_prints_its_outputs_and_matches_closed_forms():
+    # each Python block of the page prints exactly the text block that follows it
+    page = 'packages/simcase/cad_coupled_studies.md'
+    text = (ROOT / 'docs' / page).read_text(encoding='utf-8')
+    pairs = re.findall(r'^```python\n(.*?)^```\n\n```text\n(.*?)^```', text, re.M | re.S)
+    assert len(pairs) == 3
+    namespace = {}
+    for code, expected in pairs:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            exec(compile(code, page, 'exec'), namespace)
+        assert out.getvalue() == expected
+    # the table: linear between its points, refused outside it
+    assert namespace['conductivity'](425.0) == pytest.approx(5e4 + 3.5e5 * 175. / 350., rel=1e-15)
+    with pytest.raises(ValueError):
+        namespace['conductivity'](249.0)
+    # the thermal strain of a linear coefficient: (alpha(t_ref) + alpha(t)) / 2 times the rise
+    alpha = lambda t: 2.2e-6 + 1.2e-6 * (t - 250.) / 250.
+    assert namespace['thermal_strain'](293.15, 400.) == pytest.approx((alpha(293.15) + alpha(400.)) / 2 * 106.85, rel=1e-13)
+    assert namespace['thermal_strain'](400., 293.15) == pytest.approx(-namespace['thermal_strain'](293.15, 400.), rel=1e-15)
+    # case R8 of the contract: rho c_eps 2e6, delta 0.5, the free factor -0.9
+    rho_c_eps, uniaxial, free = namespace['factors'](1e9, .25, 1e-3, 300., 3.8e6)
+    assert (rho_c_eps, uniaxial, free) == (pytest.approx(2e6, rel=1e-12), pytest.approx(.5, rel=1e-12), pytest.approx(-.9, rel=1e-12))
