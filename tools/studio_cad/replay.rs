@@ -441,6 +441,29 @@ fn main() {
         }
         return;
     }
+    // --assembly-diagnostics: the constraint diagnostics of an assembly (version 13 section 5) from its
+    // stored placements and the face tables given with it, `{"document", "faces"}` with `faces` a
+    // protocol 9 reply or its `bodies`; nothing is replayed or written. Not part of the worker protocol:
+    // the tests compare it with Studio's cadAssemblyDiagnostics.
+    if std::env::args().nth(1).as_deref() == Some("--assembly-diagnostics") {
+        let extra = match std::env::args().nth(2) {
+            Some(arg) => Err(Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}"))),
+            None => Ok(()),
+        };
+        let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| {
+            let input: Value = serde_json::from_slice(&raw)
+                .map_err(|e| Error::new("CAD_SCHEMA", "", format!("Invalid JSON: {e}")))?;
+            let text = serde_json::to_vec(&input["document"]).unwrap_or_default();
+            let doc = document::read(&text)?;
+            let faces = document::constraints::face_geometry(&input["faces"])?;
+            document::constraints::diagnostics(&doc, &faces)
+        });
+        match reply {
+            Ok(d) => println!("{}", serde_json::json!({"ok": true, "diagnostics": d})),
+            Err(e) => println!("{}", e.reply()),
+        }
+        return;
+    }
     // --step-export: the replayed model as one STEP file (version 7 section 9); no option.
     if std::env::args().nth(1).as_deref() == Some("--step-export") {
         let extra = match std::env::args().nth(2) {
