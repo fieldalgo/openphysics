@@ -213,7 +213,7 @@ def test_refusal_cases():
     (first, second) = steps("CR4", "refused")
     assert first["params"]["iterations"] == second["params"]["iterations"] == 1
     reads = steps("CR1", "read_refused")
-    assert len({r["label"] for r in reads}) == len(reads) == 19
+    assert len({r["label"] for r in reads}) == len(reads) == 20
     assert len(steps("CR1", "read_refused")[1]["edit"]["value"]["kelvin"]) == 65
 
 
@@ -272,3 +272,40 @@ def test_cr1_table_paths_follow_the_contract_order():
             assert want == (r["code"], r["path"]), (r["label"], want)
             checked += 1
     assert checked == 11
+
+
+COUPLING_KEYS = {"joule": ["tolerance_k", "iterations", "relaxation"],
+                 "thermo_structural": ["thermoelastic", "tolerance_k", "iterations", "relaxation"]}
+COUPLING_RANGES = {"tolerance_k": (1e-12, 1.0, False), "iterations": (1, 200, False), "relaxation": (0.0, 1.0, True)}
+
+
+def first_coupling_fault(study, path):
+    """Contract version 14 section 5 (4333ccd06): the first fault of a study's coupling, (code, path)."""
+    c, keys = study["coupling"], COUPLING_KEYS.get(study["kind"])
+    if keys is None or not isinstance(c, dict) or any(k not in keys for k in c) \
+            or list(c) != [k for k in keys if k in c]:
+        return "CAD_SCHEMA", path
+    for k in c:
+        v = c[k]
+        ok = isinstance(v, bool) if k == "thermoelastic" else not isinstance(v, bool) and (
+            isinstance(v, int) or (isinstance(v, float) and v.is_integer()) if k == "iterations"
+            else isinstance(v, (int, float)) and math.isfinite(v))
+        if not ok:
+            return "CAD_SCHEMA", f"{path}/{k}"
+    for k in c:
+        if k in COUPLING_RANGES:
+            lo, hi, open_low = COUPLING_RANGES[k]
+            if not ((lo < c[k] <= hi) if open_low else (lo <= c[k] <= hi)):
+                return "CAD_RANGE", f"{path}/{k}"
+    return None
+
+
+def test_cr1_coupling_paths_follow_the_contract_order():
+    checked = 0
+    for r in steps("CR1", "read_refused"):
+        study = r["edit"].get("study")
+        if study and "coupling" in study:
+            assert r["path_exact"]
+            assert first_coupling_fault(study, "/studies/0/coupling") == (r["code"], r["path"]), r["label"]
+            checked += 1
+    assert checked == 7
