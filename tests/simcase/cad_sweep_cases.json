@@ -2568,7 +2568,8 @@
    "criteria": [
     10
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[SW6]",
    "title": "The readers refuse a sweep entry the contract does not allow",
    "start": "plate",
    "steps": [
@@ -2821,7 +2822,7 @@
      }
     }
    ],
-   "expect_text": "SW1's document with one more study, a sweep of study91, written in eleven wrong ways, each read by Studio's reader and by the server's before any run, both refusing it with the code and path of contract version 12 section 5 (<i> the sweep's index in studies): one value or seventeen, CAD_SCHEMA at /studies/<i>/values; a repeated value, a decreasing value, or a value that is a string, CAD_SCHEMA at /studies/<i>/values/<k> (k the first such value); a depth of -5 mm, CAD_RANGE at /studies/<i>/values/0; a dimension constraint, or a material, not in the document, CAD_ID_UNKNOWN at /studies/<i>/parameter/constraint or .../material; a key the extrusion does not take (radius), CAD_SCHEMA at /studies/<i>/parameter/key; a base study that is missing, CAD_ID_UNKNOWN at /studies/<i>/study, and one that is itself a sweep, CAD_SCHEMA there.",
+   "expect_text": "SW1's document with one more study, a sweep of study91, written in eleven wrong ways, each read by Studio's reader and by the server's before any run, both refusing it with the code and path of contract version 12 section 5 (<i> the sweep's index in studies): one value or seventeen, CAD_SCHEMA at /studies/<i>/values; a repeated value, a decreasing value, or a value that is a string, CAD_SCHEMA at /studies/<i>/values/<k> (k the first such value); a depth of -5 mm, CAD_RANGE at /studies/<i>/values/0; a dimension constraint, or a material, not in the document, CAD_ID_UNKNOWN at /studies/<i>/parameter/constraint or .../material; a key the extrusion does not take (radius), CAD_SCHEMA at /studies/<i>/parameter/key; a base study that is missing, CAD_ID_UNKNOWN at /studies/<i>/study, and one that is itself a sweep, CAD_SCHEMA there. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: all eleven are refused by Studio's reader and by the server's replay route with the same code and path, the sweep at /studies/1 (/studies/2 after the other sweep).",
    "needs": [
     "sweep",
     "refusal"
