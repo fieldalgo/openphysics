@@ -5,6 +5,7 @@
 //! This file is the dispatcher: it reads the document (document.rs), checks the conditions and
 //! hands each command to the sketch steps (sketch.rs) or the feature steps (features.rs), which
 //! name faces through faces.rs.
+mod assembly;
 mod blend;
 mod document;
 mod faces;
@@ -112,71 +113,18 @@ fn resolve_direction(
     Ok((point, along))
 }
 
-fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<Value, Error> {
-    // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
-    require(!doc.name.is_empty(), "Invalid CAD name")?;
-    let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
-    // Each face of a fixed temperature is assigned on its own; an unresolved item of any kind is
-    // checked below. The other kinds of version 6 are read by the mesh and the solve, not here.
-    let conditions: Vec<FixedTemperature> = doc
-        .conditions
-        .iter()
-        .filter(|c| c.kind == "fixed_temperature")
-        .flat_map(|c| {
-            c.faces.iter().map(|face| FixedTemperature {
-                face: face.clone(),
-                kelvin: c.kelvin.unwrap_or_default(),
-            })
-        })
-        .collect();
-    // The faces of the other kinds are read by the mesh and the solve; here they must resolve.
-    let others: Vec<String> = doc
-        .conditions
-        .iter()
-        .filter(|c| c.kind != "fixed_temperature")
-        .flat_map(|c| c.faces.iter().cloned())
-        .collect();
-    let pending: Vec<(usize, usize, &document::Unresolved)> = doc
-        .conditions
-        .iter()
-        .enumerate()
-        .flat_map(|(i, c)| c.unresolved.iter().enumerate().map(move |(j, u)| (i, j, u)))
-        .collect();
-    if request.is_some() {
-        if let Some((i, _, _)) = pending.first() {
-            return Err(Error::new(
-                "CAD_UNRESOLVED",
-                format!("/conditions/{i}/unresolved"),
-                "Reselect unresolved boundary conditions before meshing or solving",
-            ));
-        }
-    }
-    // A condition that names faces needs a solid; one left with unresolved items only (after its
-    // feature was deleted) does not, so the model stays editable and savable.
-    if doc.conditions.iter().any(|c| !c.faces.is_empty()) {
-        require(
-            doc.commands
-                .iter()
-                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. } | Command::Sweep { .. } | Command::Loft { .. })),
-            "A CAD boundary condition requires a solid",
-        )?;
-    }
-    let header = json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
-    let name = doc.name.clone();
-    if export && doc.commands.is_empty() {
-        return step::export(&name, &[]);
-    }
-    if doc.commands.is_empty() {
-        let mut reply = header;
-        reply["stage"] = json!("empty");
-        return Ok(reply);
-    }
+/// Replay the commands of a part document or of one part definition (version 13 section 9) into
+/// `model` and `sketches`.
+pub fn replay_commands(
+    commands: Vec<Command>,
+    workplanes: &[document::Workplane],
+    files: &[document::FileEntry],
+    scale: f64,
+    model: &mut features::Features,
+    sketches: &mut sketch::Sketches,
+) -> Result<(), Error> {
     let mut ids = HashSet::new();
-    let mut sketches = sketch::Sketches::default();
-    let mut model = features::Features::new(&doc.commands);
-    // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
-    model.time_limit = request.is_some().then_some(features::TIME_LIMIT);
-    for (index, cmd) in doc.commands.into_iter().enumerate() {
+    for (index, cmd) in commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {
                 id,
@@ -190,8 +138,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                 let plane = match planes::builtin(&plane) {
                     Some(builtin) => builtin,
                     None => {
-                        let (w, workplane) = doc
-                            .workplanes
+                        let (w, workplane) = workplanes
                             .iter()
                             .enumerate()
                             .find(|(_, w)| planes::workplane_id(w) == plane)
@@ -273,7 +220,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                 body,
                 item,
                 occurrence,
-            } => model.import(&mut ids, &doc.files, index, id, file, body, item, occurrence)?,
+            } => model.import(&mut ids, files, index, id, file, body, item, occurrence)?,
             Command::Fillet { id, body, radius, edges } => {
                 model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?
             }
@@ -292,7 +239,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                     SweepPath::Sketch { sketch } => sweeps::PathIn::Sketch(sketch),
                     SweepPath::Helix { axis, pitch, turns, hand } => {
                         let at = format!("/commands/{index}/path");
-                        let (origin, along) = resolve_direction(&doc.workplanes, &model, &axis, scale, &format!("{at}/axis"), true)?;
+                        let (origin, along) = resolve_direction(&workplanes, &model, &axis, scale, &format!("{at}/axis"), true)?;
                         sweeps::PathIn::Helix {
                             origin,
                             axis: along,
@@ -313,7 +260,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                 model.shell(&mut ids, index, id, body, length(thickness, scale)?, open)?
             }
             Command::Draft { id, body, angle, neutral, flip, faces } => {
-                let neutral = named_plane(&doc.workplanes, &model, &neutral, scale, format!("/commands/{index}/neutral"))?;
+                let neutral = named_plane(&workplanes, &model, &neutral, scale, format!("/commands/{index}/neutral"))?;
                 model.draft(&mut ids, index, id, body, angle, neutral, flip, faces)?
             }
             Command::Pattern { id, body, features, kind, direction, spacing, axis, angle, count, plane } => {
@@ -323,7 +270,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                 let places: Vec<features::Placement> = match kind {
                     PatternKind::Linear => {
                         let d = direction.as_ref().ok_or_else(missing)?;
-                        let (_, along) = resolve_direction(&doc.workplanes, &model, d, scale, &format!("{path}/direction"), false)?;
+                        let (_, along) = resolve_direction(&workplanes, &model, d, scale, &format!("{path}/direction"), false)?;
                         let spacing = length(spacing.ok_or_else(missing)?, scale)?;
                         (1..count)
                             .map(|k| features::Placement::Rigid {
@@ -336,7 +283,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                     }
                     PatternKind::Circular => {
                         let a = axis.as_ref().ok_or_else(missing)?;
-                        let (origin, along) = resolve_direction(&doc.workplanes, &model, a, scale, &format!("{path}/axis"), true)?;
+                        let (origin, along) = resolve_direction(&workplanes, &model, a, scale, &format!("{path}/axis"), true)?;
                         let angle = angle.ok_or_else(missing)?;
                         let step = if angle == 360. { 360. / count as f64 } else { angle / (count - 1) as f64 };
                         (1..count)
@@ -350,7 +297,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
                     }
                     PatternKind::Mirror => {
                         let plane = plane.as_ref().ok_or_else(missing)?;
-                        let mirror = named_plane(&doc.workplanes, &model, plane, scale, format!("{path}/plane"))?;
+                        let mirror = named_plane(&workplanes, &model, plane, scale, format!("{path}/plane"))?;
                         vec![features::Placement::Mirror { point: mirror.origin, normal: planes::normal(&mirror) }]
                     }
                 };
@@ -358,6 +305,73 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
             }
         }
     }
+    Ok(())
+}
+
+fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<Value, Error> {
+    // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
+    require(!doc.name.is_empty(), "Invalid CAD name")?;
+    let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
+    // Each face of a fixed temperature is assigned on its own; an unresolved item of any kind is
+    // checked below. The other kinds of version 6 are read by the mesh and the solve, not here.
+    let conditions: Vec<FixedTemperature> = doc
+        .conditions
+        .iter()
+        .filter(|c| c.kind == "fixed_temperature")
+        .flat_map(|c| {
+            c.faces.iter().map(|face| FixedTemperature {
+                face: face.clone(),
+                kelvin: c.kelvin.unwrap_or_default(),
+            })
+        })
+        .collect();
+    // The faces of the other kinds are read by the mesh and the solve; here they must resolve.
+    let others: Vec<String> = doc
+        .conditions
+        .iter()
+        .filter(|c| c.kind != "fixed_temperature")
+        .flat_map(|c| c.faces.iter().cloned())
+        .collect();
+    let pending: Vec<(usize, usize, &document::Unresolved)> = doc
+        .conditions
+        .iter()
+        .enumerate()
+        .flat_map(|(i, c)| c.unresolved.iter().enumerate().map(move |(j, u)| (i, j, u)))
+        .collect();
+    if request.is_some() {
+        if let Some((i, _, _)) = pending.first() {
+            return Err(Error::new(
+                "CAD_UNRESOLVED",
+                format!("/conditions/{i}/unresolved"),
+                "Reselect unresolved boundary conditions before meshing or solving",
+            ));
+        }
+    }
+    // A condition that names faces needs a solid; one left with unresolved items only (after its
+    // feature was deleted) does not, so the model stays editable and savable.
+    if doc.conditions.iter().any(|c| !c.faces.is_empty()) {
+        require(
+            doc.commands
+                .iter()
+                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. } | Command::Sweep { .. } | Command::Loft { .. })),
+            "A CAD boundary condition requires a solid",
+        )?;
+    }
+    let header = json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
+    let name = doc.name.clone();
+    if export && doc.commands.is_empty() {
+        return step::export(&name, &[]);
+    }
+    if doc.commands.is_empty() {
+        let mut reply = header;
+        reply["stage"] = json!("empty");
+        return Ok(reply);
+    }
+    let mut sketches = sketch::Sketches::default();
+    let mut model = features::Features::new(&doc.commands);
+    // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
+    model.time_limit = request.is_some().then_some(features::TIME_LIMIT);
+    replay_commands(doc.commands, &doc.workplanes, &doc.files, scale, &mut model, &mut sketches)?;
     if export {
         return step::export(&name, &model.export_bodies());
     }
@@ -465,9 +479,13 @@ fn main() {
         return;
     }
     let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
-        read_input(&mut raw)
-            .and_then(|()| document::read(&raw))
-            .and_then(|doc| replay(doc, request, false))
+        read_input(&mut raw).and_then(|()| {
+            // Version 13: an assembly document goes to protocol 9 (assembly.rs).
+            match serde_json::from_slice::<Value>(&raw) {
+                Ok(value) if value.get("kind").and_then(Value::as_str) == Some("assembly") => assembly::replay(&value, request),
+                _ => document::read(&raw).and_then(|doc| replay(doc, request, false)),
+            }
+        })
     });
     println!(
         "{}",
