@@ -9,6 +9,7 @@ import copy
 import json
 import os
 import shutil
+import numpy as np
 from pathlib import Path
 
 import pytest
@@ -206,3 +207,49 @@ def test_an_assembly_records_exports_keep_the_qualified_names(tmp_path):
         assert out[0] == "AS4-steady.vtu"
     else:
         assert (out["code"], out["params"]["reason"]) == ("CAD_EXPORT", "meshio")
+
+
+def _sides_one_face_at_a_time(mesh, split):
+    """Each body's outward boundary triangles by tag as cad_mesh.split_nodes built them before it was
+    vectorized: one tagged triangle and one of its tetrahedra at a time."""
+    cells, regions, nodes, new_cells = mesh["tetrahedra"], mesh["regions"], mesh["nodes_m"], split["tetrahedra"]
+    face_owner = {}
+    for t, cell in enumerate(cells):
+        for local in ([1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]):
+            face_owner.setdefault(tuple(sorted(cell[local].tolist())), []).append(t)
+    sides = {}
+    for tag, tri in mesh["faces"].items():
+        for f in tri:
+            for t in face_owner[tuple(sorted(f.tolist()))]:
+                copy = new_cells[t][np.argmax(cells[t] == f[:, None], axis=1)]
+                p = nodes[f]
+                apex = nodes[cells[t][~np.isin(cells[t], f)][0]]
+                if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), apex - p[0]) > 0:
+                    copy = copy[[0, 2, 1]]
+                sides.setdefault(mesh["bodies"][regions[t]], {}).setdefault(tag, []).append(copy)
+    return {b: {t: np.asarray(v, dtype=np.int64) for t, v in tags.items()} for b, tags in sides.items()}
+
+
+@pytest.mark.parametrize("count, gap", [(2, 0.0), (8, 0.0), (4, 1.0)])
+def test_the_node_split_gives_the_same_sides_as_one_face_at_a_time(count, gap):
+    """split_nodes' sides, built for all tagged triangles at once, equal the one-at-a-time construction in
+    order and value: bodies, their tags, every triangle's copies and winding, bonded and separated."""
+    from simcase.studio import cad_mesh
+    doc = assembly([dict(id=f"inst{i + 1}", part="partdef1", **({"placement": {"translation": [0, 0, (5 + gap) * i]}} if i else {}))
+                    for i in range(count)], {}, [])
+    prepared, refusal = cad_mesh.prepare(doc, 2, None)
+    assert refusal is None, refusal
+    out = cad_mesh.mesh(prepared, jobs=Jobs())
+    assert out["ok"], out
+    mesh = cad_mesh.unpack_mesh(out["volume_mesh"])
+    contacts = {t for t in mesh["faces"] if t.startswith("~")}
+    assert bool(contacts) == (gap == 0.0)
+    for bonded in (contacts, set()):
+        split = cad_mesh.split_nodes(mesh, bonded)
+        expected = _sides_one_face_at_a_time(mesh, split)
+        assert list(split["sides"]) == list(expected)
+        for body, tags in expected.items():
+            assert list(split["sides"][body]) == list(tags)
+            for tag, tri in tags.items():
+                got = split["sides"][body][tag]
+                assert got.dtype == tri.dtype and np.array_equal(got, tri), (body, tag)
