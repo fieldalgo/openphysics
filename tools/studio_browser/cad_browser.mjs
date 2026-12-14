@@ -74,7 +74,8 @@
 //    250 K to 6.1e4 at 500 K (1e5 at 300 K). At a uniform 300 K the resistance would be L / (σ A) = 4 mΩ; the
 //    current heats the bar, σ falls, so the coupled run's resistance is above 4 mΩ. A steady run converges and
 //    shows its iteration history; a transient run (4 s in 4 steps) shows its iterations per step and each
-//    body's Joule heat over the step.
+//    body's Joule heat over the step. Each run's estimate gives the typical count (8 for the steady coupled Joule
+//    run, 3 per step for the transient one) and the time at the iteration limit of 50.
 // TS version 14 coupled thermo-elasticity on the stage 7b server (cad_document_v14.md sections 9 and 10): a 20 x
 //    10 x 5 mm steel bar fixed at x = 0, its x = 20 end held at 400 K, warming from 300 K for 4 s in 4 steps; α a
 //    table from 1.1e-5 /K at 250 K to 1.3e-5 at 500 K; a thermo-structural study stress-free at 300 K with the
@@ -1104,8 +1105,13 @@ try {
     const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
     await tab.waitForTimeout(1500);
     const runs = () => tab.evaluate(() => document.querySelectorAll('#cad-results details[data-run]').length);
+    const estimates = {};
     const run = async (study, count) => {
       await tab.click(`#cad-study-list button[data-study="${study}"]`).catch(() => {}); await tab.waitForTimeout(800);
+      // the estimate before the run: the typical iteration count and the time at the limit (section 9)
+      await tab.click('#cad-study-estimate').catch(() => {});
+      await tab.waitForFunction(() => (document.querySelector('#cad-study-estimate-text')?.textContent ?? '') !== '', null, {timeout: 60000}).catch(() => {});
+      estimates[study] = await tab.evaluate(() => document.querySelector('#cad-study-estimate-text')?.textContent ?? '');
       await tab.click('#cad-study-run-button').catch(() => {});
       for (let i = 0; i < 480 && (await runs()) < count; i++) await tab.waitForTimeout(250);
       await tab.waitForTimeout(800);
@@ -1126,8 +1132,10 @@ try {
       && mohm(steady.resistance) > 4 && mohm(steady.resistance) < 5
       && /^Run 2 · Warm-up/.test(transient.summary) && /^Electro-thermal coupling: at most \d+ iterations in a time step, over 4 steps/.test(transient.coupling[0] ?? '')
       && transient.history === 4 && transient.heads.some(h => /\|Joule heat over the step$/.test(h))
-      && mohm(transient.resistance) > 4 && mohm(transient.resistance) < mohm(steady.resistance),
-      {steady, transient, expected: {uniform_300K_mohm: 0.02 / (1e5 * 5e-5) * 1e3}});
+      && mohm(transient.resistance) > 4 && mohm(transient.resistance) < mohm(steady.resistance)
+      && /The time is for a typical 8 iterations; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study93 ?? '')
+      && /The time is for a typical 3 iterations per time step; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study96 ?? ''),
+      {steady, transient, estimates, expected: {uniform_300K_mohm: 0.02 / (1e5 * 5e-5) * 1e3}});
   }
 
   // ---- TS: version 14 coupled thermo-elasticity, a real run ----
