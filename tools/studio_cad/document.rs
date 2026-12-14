@@ -6,6 +6,7 @@
 //! document error (tests/simcase/studio_cad_schema.cjs).
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 /// The constraint diagnostics of an assembly (version 13 section 5), mirroring workspace-cad-assembly.mjs.
@@ -1869,6 +1870,182 @@ const PROPERTY_RANGES: [(&str, &str); 6] = [
     ("poisson_ratio", "Poisson's ratio must be at least 0 and below 0.5."),
     ("thermal_expansion", "A thermal expansion coefficient must be between -10^-4 and 10^-3 1/K."),
 ];
+/// The properties that take a temperature table from version 14 on (version 14 section 4).
+const TABLE_PROPERTIES: [&str; 3] = ["electrical_conductivity", "young_modulus", "thermal_expansion"];
+/// The study kinds that take `coupling` from version 14 on, with its keys in the writers' order (section 5).
+fn coupling_keys(kind: &str) -> Option<&'static [&'static str]> {
+    match kind {
+        "joule" => Some(&["tolerance_k", "iterations", "relaxation"]),
+        "thermo_structural" => Some(&["thermoelastic", "tolerance_k", "iterations", "relaxation"]),
+        _ => None,
+    }
+}
+thread_local! {
+    /// The key order, as written, of the objects whose order version 14 fixes (a material's temperature
+    /// table, a study's `coupling`), by JSON pointer, for the document being read: serde_json's maps do
+    /// not keep it. Empty when no document is being read (a check of a built value).
+    static KEY_ORDERS: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
+}
+/// Whether the key order of the object at `path` is part of the grammar.
+fn ordered_path(path: &str) -> bool {
+    let p: Vec<&str> = path.split('/').collect();
+    p.len() == 4
+        && p[2].parse::<usize>().is_ok()
+        && ((p[1] == "materials" && TABLE_PROPERTIES.contains(&p[3])) || (p[1] == "studies" && p[3] == "coupling"))
+}
+/// A pass over the raw document that records the key order of the objects of `ordered_path`.
+struct Orders<'a> {
+    path: String,
+    out: &'a mut HashMap<String, Vec<String>>,
+}
+impl<'de> serde::de::DeserializeSeed<'de> for Orders<'_> {
+    type Value = ();
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> std::result::Result<(), D::Error> {
+        d.deserialize_any(self)
+    }
+}
+impl<'de> serde::de::Visitor<'de> for Orders<'_> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+    fn visit_bool<E>(self, _: bool) -> std::result::Result<(), E> {
+        Ok(())
+    }
+    fn visit_i64<E>(self, _: i64) -> std::result::Result<(), E> {
+        Ok(())
+    }
+    fn visit_u64<E>(self, _: u64) -> std::result::Result<(), E> {
+        Ok(())
+    }
+    fn visit_f64<E>(self, _: f64) -> std::result::Result<(), E> {
+        Ok(())
+    }
+    fn visit_str<E>(self, _: &str) -> std::result::Result<(), E> {
+        Ok(())
+    }
+    fn visit_unit<E>(self) -> std::result::Result<(), E> {
+        Ok(())
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<(), A::Error> {
+        let Orders { path, out } = self;
+        let mut i = 0;
+        while seq.next_element_seed(Orders { path: format!("{path}/{i}"), out: &mut *out })?.is_some() {
+            i += 1;
+        }
+        Ok(())
+    }
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> std::result::Result<(), A::Error> {
+        let Orders { path, out } = self;
+        let mut keys = Vec::new();
+        while let Some(k) = map.next_key::<String>()? {
+            map.next_value_seed(Orders { path: format!("{path}/{k}"), out: &mut *out })?;
+            keys.push(k);
+        }
+        if ordered_path(&path) {
+            out.insert(path, keys);
+        }
+        Ok(())
+    }
+}
+/// The key order of the object at `path` as written in the document being read, when known.
+fn written_order(path: &str) -> Option<Vec<String>> {
+    KEY_ORDERS.with(|k| k.borrow().get(path).cloned())
+}
+/// The shape and types of a temperature table at `path` (version 14 section 4, faults 1 and 2).
+fn check_table_shape(v: &Value, path: &str) -> Result<()> {
+    let fault = || {
+        Error::new(
+            "CAD_SCHEMA",
+            path,
+            "A temperature table is {\"kelvin\": [...], \"values\": [...]} with 2 to 64 temperatures and as many values.",
+        )
+    };
+    let map = v.as_object().ok_or_else(fault)?;
+    let in_order = written_order(path).is_none_or(|k| k == ["kelvin", "values"]);
+    let (Some(kelvin), Some(values)) = (map.get("kelvin").and_then(Value::as_array), map.get("values").and_then(Value::as_array))
+    else {
+        return Err(fault());
+    };
+    if map.len() != 2 || !in_order || !(2..=64).contains(&kelvin.len()) || values.len() != kelvin.len() {
+        return Err(fault());
+    }
+    for (k, x) in kelvin.iter().enumerate() {
+        number(x, &format!("{path}/kelvin/{k}"))?;
+    }
+    for (k, x) in values.iter().enumerate() {
+        number(x, &format!("{path}/values/{k}"))?;
+    }
+    Ok(())
+}
+/// The ranges of a temperature table of property `key` (version 14 section 4, faults 3 to 5).
+fn check_table_ranges(v: &Value, path: &str, key: &str, message: &str) -> Result<()> {
+    let kelvin: Vec<f64> = v["kelvin"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+    for (k, t) in kelvin.iter().enumerate() {
+        if !(1.0..=5000.0).contains(t) {
+            return Err(range(format!("{path}/kelvin/{k}"), "A table temperature lies between 1 and 5000 K."));
+        }
+    }
+    for k in 1..kelvin.len() {
+        if kelvin[k] <= kelvin[k - 1] {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{path}/kelvin/{k}"),
+                "The temperatures of a table increase, each different.",
+            ));
+        }
+    }
+    for (k, x) in v["values"].as_array().unwrap().iter().enumerate() {
+        if !in_bounds(key, x.as_f64().unwrap()) {
+            return Err(range(format!("{path}/values/{k}"), message));
+        }
+    }
+    Ok(())
+}
+/// A study's `coupling` at `path` (version 14 section 5): an object whose keys the kind takes, in the
+/// writers' order (CAD_SCHEMA at the coupling); then each value's type, then its range, the first key
+/// in that order.
+fn check_coupling(c: &Value, path: &str, allowed: &[&str]) -> Result<()> {
+    let map = c.as_object().ok_or_else(|| Error::new("CAD_SCHEMA", path, "A coupling is an object."))?;
+    let keys: Vec<String> = match written_order(path) {
+        Some(k) => k,
+        None => allowed.iter().filter(|k| map.contains_key(**k)).map(|k| k.to_string()).collect(),
+    };
+    let at = |k: &str| allowed.iter().position(|a| *a == k);
+    let known = keys.iter().all(|k| at(k).is_some()) && map.keys().all(|k| at(k).is_some());
+    if !known || keys.windows(2).any(|w| at(&w[1]) < at(&w[0])) {
+        return Err(Error::new(
+            "CAD_SCHEMA",
+            path,
+            format!("A coupling takes {}, in this order.", allowed.join(", ")),
+        ));
+    }
+    let safe = |x: f64| x.fract() == 0. && x.abs() <= MAX_SAFE as f64;
+    for k in &keys {
+        let v = &map[k];
+        let typed = match k.as_str() {
+            "thermoelastic" => v.is_boolean(),
+            "iterations" => v.as_f64().is_some_and(safe),
+            _ => v.as_f64().is_some(),
+        };
+        if !typed {
+            return Err(Error::new("CAD_SCHEMA", format!("{path}/{k}"), format!("The coupling's {k} has the wrong type.")));
+        }
+    }
+    for k in &keys {
+        let x = map[k].as_f64().unwrap_or(0.);
+        let (ok, words) = match k.as_str() {
+            "tolerance_k" => ((1e-12..=1.0).contains(&x), "A coupling tolerance lies between 10^-12 and 1 K."),
+            "iterations" => ((1.0..=200.0).contains(&x), "A coupling takes 1 to 200 iterations."),
+            "relaxation" => (x > 0. && x <= 1., "A relaxation lies above 0 and at most 1."),
+            _ => (true, ""),
+        };
+        if !ok {
+            return Err(range(format!("{path}/{k}"), words));
+        }
+    }
+    Ok(())
+}
 /// The electric condition kinds (version 10 section 6).
 const ELECTRIC_KINDS: [&str; 1] = ["potential"];
 /// The structural condition kinds (version 11 section 6): supports, then loads.
@@ -1938,8 +2115,16 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
             format!("Unknown CAD study {:?}.", x["kind"]),
         )
     })?;
-    let map = object(x, q, keys, study_optional(kind))?;
+    let allowed = if grammar >= 14 { coupling_keys(kind) } else { None };
+    let mut optional = study_optional(kind).to_vec();
+    if allowed.is_some() {
+        optional.push("coupling");
+    }
+    let map = object(x, q, keys, &optional)?;
     text(&map["id"], &format!("{q}/id"))?;
+    if let (Some(c), Some(allowed)) = (map.get("coupling"), allowed) {
+        check_coupling(c, &format!("{q}/coupling"), allowed)?;
+    }
     if !material_name(&map["name"]) {
         return Err(Error::new(
             "CAD_SCHEMA",
@@ -2136,6 +2321,14 @@ fn sweep_target(doc: &Map<String, Value>, x: &Value, q: &str) -> Result<(String,
             let mut known = vec!["thermal_conductivity"];
             known.extend(properties_of(VERSION));
             takes(known.contains(&key.as_str()))?;
+            // a property that holds a temperature table is not swept in version 14 (section 7)
+            if doc["materials"][i][key.as_str()].is_object() {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    p.clone(),
+                    format!("The {key} of {} is a temperature table, which a sweep does not vary.", s("material")),
+                ));
+            }
             let at = format!("/materials/{i}");
             Ok((format!("{at}/{key}"), at, key.clone()))
         }
@@ -2394,7 +2587,11 @@ fn check_physics(map: &Map<String, Value>, grammar: u64) -> Result<()> {
         number(&m["thermal_conductivity"], &format!("{q}/thermal_conductivity"))?;
         for k in properties {
             if let Some(v) = m.get(*k) {
-                number(v, &format!("{q}/{k}"))?;
+                if grammar >= 14 && TABLE_PROPERTIES.contains(k) && v.is_object() {
+                    check_table_shape(v, &format!("{q}/{k}"))?;
+                } else {
+                    number(v, &format!("{q}/{k}"))?;
+                }
             }
         }
     }
@@ -2449,10 +2646,14 @@ fn check_bodies(
             ));
         }
         for (k, message) in PROPERTY_RANGES {
-            if let Some(v) = m.get(k).and_then(Value::as_f64) {
-                if !in_bounds(k, v) {
-                    return Err(range(format!("/materials/{i}/{k}"), message));
+            match m.get(k) {
+                Some(t) if t.is_object() => check_table_ranges(t, &format!("/materials/{i}/{k}"), k, message)?,
+                Some(v) => {
+                    if !in_bounds(k, v.as_f64().unwrap()) {
+                        return Err(range(format!("/materials/{i}/{k}"), message));
+                    }
                 }
+                None => {}
             }
         }
     }
@@ -3041,10 +3242,14 @@ fn check_assembly_bodies(
             ));
         }
         for (k, message) in PROPERTY_RANGES {
-            if let Some(v) = m.get(k).and_then(Value::as_f64) {
-                if !in_bounds(k, v) {
-                    return Err(range(format!("/materials/{i}/{k}"), message));
+            match m.get(k) {
+                Some(t) if t.is_object() => check_table_ranges(t, &format!("/materials/{i}/{k}"), k, message)?,
+                Some(v) => {
+                    if !in_bounds(k, v.as_f64().unwrap()) {
+                        return Err(range(format!("/materials/{i}/{k}"), message));
+                    }
                 }
+                None => {}
             }
         }
     }
@@ -3693,6 +3898,16 @@ pub fn read(raw: &[u8]) -> Result<Document> {
 }
 /// A document of version 1-13, checked and upgraded to version 13, as JSON (version 13 section 12).
 pub fn upgrade(raw: &[u8]) -> Result<Value> {
+    // the key order of the objects whose order the grammar fixes, for the checks of this read only
+    let mut orders = HashMap::new();
+    let mut de = serde_json::Deserializer::from_slice(raw);
+    let _ = serde::de::DeserializeSeed::deserialize(Orders { path: String::new(), out: &mut orders }, &mut de);
+    KEY_ORDERS.with(|k| *k.borrow_mut() = orders);
+    let out = upgrade_value(raw);
+    KEY_ORDERS.with(|k| k.borrow_mut().clear());
+    out
+}
+fn upgrade_value(raw: &[u8]) -> Result<Value> {
     let value: Value = serde_json::from_slice(raw).map_err(|e| {
         Error::new(
             "CAD_SCHEMA",
@@ -3797,6 +4012,7 @@ enum Place {
     Placement,
     Rotation,
     Constraint,
+    Coupling,
     Other,
 }
 /// The keys of an object in the order a writer uses (version 6 section 1, and version 5 for the
@@ -3847,7 +4063,9 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "coupling"],
+        // version 14 section 5
+        Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
         Place::Parameter => vec!["kind", "part", "sketch", "constraint", "feature", "material", "condition", "body", "key"],
         Place::Time => vec!["end_s", "steps", "save_every"],
         Place::Other => vec![],
@@ -3877,6 +4095,7 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Top, "studies") => Place::Study,
         (Place::Study, "time") => Place::Time,
         (Place::Study, "parameter") => Place::Parameter,
+        (Place::Study, "coupling") => Place::Coupling,
         (Place::Top, "parts") => Place::Part,
         (Place::Part, "files") => Place::File,
         (Place::Part, "workplanes") => Place::Workplane,

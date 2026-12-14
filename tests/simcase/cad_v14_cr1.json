@@ -1,0 +1,596 @@
+{
+ "about": "Track E's case CR1 (claude/cad7b-acceptance 120256265, tests/simcase/cad_coupling_cases.json): documents that break the table and coupling grammar of contract version 14 sections 4 and 5, with the code and path both readers must give. Copied for the readers' test; E's file is the registered source.",
+ "plate": {
+  "format": "openphysics-cad",
+  "version": 5,
+  "name": "Acceptance part",
+  "unit": "mm",
+  "next_id": 4,
+  "workplanes": [],
+  "commands": [
+   {
+    "op": "sketch",
+    "id": "sketch1",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "a",
+      "xy": [
+       0.4,
+       -0.2
+      ]
+     },
+     {
+      "id": "b",
+      "xy": [
+       20.7,
+       0.9
+      ]
+     },
+     {
+      "id": "c",
+      "xy": [
+       19.4,
+       10.3
+      ]
+     },
+     {
+      "id": "d",
+      "xy": [
+       -0.5,
+       9.2
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "bottom",
+      "start": "a",
+      "end": "b"
+     },
+     {
+      "id": "right",
+      "start": "b",
+      "end": "c"
+     },
+     {
+      "id": "top",
+      "start": "c",
+      "end": "d"
+     },
+     {
+      "id": "left",
+      "start": "d",
+      "end": "a"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "origin",
+      "kind": "origin",
+      "point": "a"
+     },
+     {
+      "id": "align-bottom",
+      "kind": "horizontal",
+      "line": "bottom"
+     },
+     {
+      "id": "align-right",
+      "kind": "vertical",
+      "line": "right"
+     },
+     {
+      "id": "align-top",
+      "kind": "horizontal",
+      "line": "top"
+     },
+     {
+      "id": "align-left",
+      "kind": "vertical",
+      "line": "left"
+     },
+     {
+      "id": "width",
+      "kind": "length",
+      "line": "bottom",
+      "value": 20
+     },
+     {
+      "id": "height",
+      "kind": "length",
+      "line": "right",
+      "value": 10
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "extrude2",
+    "sketch": "sketch1",
+    "body": "body3",
+    "operation": "new",
+    "depth": 5,
+    "flip": false
+   }
+  ],
+  "conditions": []
+ },
+ "body": "body3",
+ "material": {
+  "thermal_conductivity": 10.0,
+  "density": 2000.0,
+  "specific_heat": 500.0,
+  "electrical_conductivity": {
+   "kelvin": [
+    250.0,
+    600.0
+   ],
+   "values": [
+    50000.0,
+    400000.0
+   ]
+  },
+  "young_modulus": 200000000000.0,
+  "poisson_ratio": 0.3,
+  "thermal_expansion": 1.2e-05
+ },
+ "refused": [
+  {
+   "label": "one point",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      300.0
+     ],
+     "values": [
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/electrical_conductivity"
+  },
+  {
+   "label": "65 points",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      250.0,
+      251.0,
+      252.0,
+      253.0,
+      254.0,
+      255.0,
+      256.0,
+      257.0,
+      258.0,
+      259.0,
+      260.0,
+      261.0,
+      262.0,
+      263.0,
+      264.0,
+      265.0,
+      266.0,
+      267.0,
+      268.0,
+      269.0,
+      270.0,
+      271.0,
+      272.0,
+      273.0,
+      274.0,
+      275.0,
+      276.0,
+      277.0,
+      278.0,
+      279.0,
+      280.0,
+      281.0,
+      282.0,
+      283.0,
+      284.0,
+      285.0,
+      286.0,
+      287.0,
+      288.0,
+      289.0,
+      290.0,
+      291.0,
+      292.0,
+      293.0,
+      294.0,
+      295.0,
+      296.0,
+      297.0,
+      298.0,
+      299.0,
+      300.0,
+      301.0,
+      302.0,
+      303.0,
+      304.0,
+      305.0,
+      306.0,
+      307.0,
+      308.0,
+      309.0,
+      310.0,
+      311.0,
+      312.0,
+      313.0,
+      314.0
+     ],
+     "values": [
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0,
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/electrical_conductivity"
+  },
+  {
+   "label": "values before kelvin",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "values": [
+      100000.0,
+      100000.0
+     ],
+     "kelvin": [
+      300.0,
+      400.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/electrical_conductivity"
+  },
+  {
+   "label": "more values than temperatures",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      300.0,
+      400.0
+     ],
+     "values": [
+      100000.0,
+      100000.0,
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/electrical_conductivity"
+  },
+  {
+   "label": "a temperature given as text",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      "300",
+      400.0
+     ],
+     "values": [
+      100000.0,
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/electrical_conductivity/kelvin/0"
+  },
+  {
+   "label": "a temperature of 0.5 K",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      0.5,
+      400.0
+     ],
+     "values": [
+      100000.0,
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/materials/0/electrical_conductivity/kelvin/0"
+  },
+  {
+   "label": "a range fault before an order fault",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      400.0,
+      300.0,
+      6000.0
+     ],
+     "values": [
+      100000.0,
+      100000.0,
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/materials/0/electrical_conductivity/kelvin/2"
+  },
+  {
+   "label": "a repeated temperature",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      300.0,
+      300.0
+     ],
+     "values": [
+      100000.0,
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/electrical_conductivity/kelvin/1"
+  },
+  {
+   "label": "decreasing temperatures",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      400.0,
+      300.0
+     ],
+     "values": [
+      100000.0,
+      100000.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/electrical_conductivity/kelvin/1"
+  },
+  {
+   "label": "a conductivity of 0",
+   "edit": {
+    "material_key": "electrical_conductivity",
+    "value": {
+     "kelvin": [
+      300.0,
+      400.0
+     ],
+     "values": [
+      100000.0,
+      0.0
+     ]
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/materials/0/electrical_conductivity/values/1"
+  },
+  {
+   "label": "an expansion of 2e-3",
+   "edit": {
+    "material_key": "thermal_expansion",
+    "value": {
+     "kelvin": [
+      300.0,
+      400.0
+     ],
+     "values": [
+      1e-05,
+      0.002
+     ]
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/materials/0/thermal_expansion/values/1"
+  },
+  {
+   "label": "a table of thermal_conductivity",
+   "edit": {
+    "material_key": "thermal_conductivity",
+    "value": {
+     "kelvin": [
+      300.0,
+      400.0
+     ],
+     "values": [
+      10.0,
+      12.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/materials/0/thermal_conductivity"
+  },
+  {
+   "label": "coupling on an electric study",
+   "edit": {
+    "study": {
+     "kind": "electric",
+     "coupling": {
+      "tolerance_k": 1e-06
+     }
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/studies/0/coupling"
+  },
+  {
+   "label": "coupling iterations 0",
+   "edit": {
+    "study": {
+     "kind": "joule",
+     "coupling": {
+      "iterations": 0
+     }
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/studies/0/coupling/iterations"
+  },
+  {
+   "label": "coupling iterations 201",
+   "edit": {
+    "study": {
+     "kind": "joule",
+     "coupling": {
+      "iterations": 201
+     }
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/studies/0/coupling/iterations"
+  },
+  {
+   "label": "coupling iterations 2.5",
+   "edit": {
+    "study": {
+     "kind": "joule",
+     "coupling": {
+      "iterations": 2.5
+     }
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/studies/0/coupling/iterations"
+  },
+  {
+   "label": "coupling relaxation 0",
+   "edit": {
+    "study": {
+     "kind": "joule",
+     "coupling": {
+      "relaxation": 0
+     }
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/studies/0/coupling/relaxation"
+  },
+  {
+   "label": "coupling tolerance_k 2",
+   "edit": {
+    "study": {
+     "kind": "joule",
+     "coupling": {
+      "tolerance_k": 2
+     }
+    }
+   },
+   "code": "CAD_RANGE",
+   "path": "/studies/0/coupling/tolerance_k"
+  },
+  {
+   "label": "thermoelastic on a joule study",
+   "edit": {
+    "study": {
+     "kind": "joule",
+     "coupling": {
+      "thermoelastic": true
+     }
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/studies/0/coupling"
+  },
+  {
+   "label": "a sweep of a property holding a table",
+   "edit": {
+    "study": {
+     "kind": "sweep",
+     "study": "first",
+     "parameter": {
+      "kind": "material",
+      "material": "mat0",
+      "key": "electrical_conductivity"
+     },
+     "values": [
+      100000.0,
+      200000.0
+     ]
+    }
+   },
+   "code": "CAD_SCHEMA",
+   "path": "/studies/1/parameter"
+  }
+ ]
+}

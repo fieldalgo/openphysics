@@ -173,6 +173,17 @@ export const CAD_MATERIAL_PROPERTIES=Object.freeze(['density','specific_heat','e
 /** The elastic material properties of version 11 (section 4), after those of version 10. */
 export const CAD_ELASTIC_PROPERTIES=Object.freeze(['young_modulus','poisson_ratio','thermal_expansion']);
 /** The optional material properties of a grammar, in the writers' order. */
+/** The properties that take a temperature table from version 14 on (version 14 section 4), and the table's
+ * limits. */
+export const CAD_TABLE_PROPERTIES=Object.freeze(['electrical_conductivity','young_modulus','thermal_expansion']);
+export const CAD_TABLE_LIMITS=Object.freeze({points:[2,64],kelvin:[1,5000]});
+/** The study kinds that take `coupling` from version 14 on, with its keys in the writers' order (version 14
+ * section 5), and the ranges of its values (section 3). */
+export const CAD_COUPLING_KEYS=Object.freeze({joule:Object.freeze(['tolerance_k','iterations','relaxation']),
+ thermo_structural:Object.freeze(['thermoelastic','tolerance_k','iterations','relaxation'])});
+export const CAD_COUPLING_DEFAULTS=Object.freeze({thermoelastic:false,tolerance_k:1e-6,iterations:50,relaxation:1});
+/** A material property value of grammar `grammar` that is a temperature table (version 14 section 4). */
+export const cadIsTable=(value,key,grammar=CAD_DOCUMENT_VERSION)=>grammar>=14&&CAD_TABLE_PROPERTIES.includes(key)&&isObject(value);
 const propertiesOf=grammar=>grammar>=11?[...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES]:grammar>=10?CAD_MATERIAL_PROPERTIES:[];
 /** The most studies a document holds, the most steps of a study's time grid and the most times it saves
  * (version 10 sections 3, 5). */
@@ -587,7 +598,9 @@ const PROPERTY_RANGES={density:'A density must be above 0 and at most 100000 kg/
 function checkStudy(x,q,grammar,assembly=false){
  if(!isObject(x))fail('CAD_SCHEMA',q);
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
- shape(x,q,CAD_STUDY_KEYS[x.kind],CAD_STUDY_OPTIONAL[x.kind]??[]);text(x.id,q+'/id');
+ const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind);
+ shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ if(Object.hasOwn(x,'coupling'))checkCoupling(x.coupling,q+'/coupling',CAD_COUPLING_KEYS[x.kind]);
  if(!materialName(x.name))fail('CAD_SCHEMA',q+'/name','A study name is 1 to 80 characters, not only spaces.');
  if(x.kind==='joule'&&Object.hasOwn(x,'initial_kelvin')!==Object.hasOwn(x,'time'))
   fail('CAD_SCHEMA',q,'A Joule study has an initial temperature and a time grid together, or neither.');
@@ -612,6 +625,25 @@ function checkStudy(x,q,grammar,assembly=false){
   for(const key of ['steps','save_every'])if(Object.hasOwn(t,key)&&!Number.isInteger(number(t[key],`${p}/${key}`)))
    fail('CAD_SCHEMA',`${p}/${key}`,`A study's ${key} is a whole number.`);
  }
+}
+
+/**
+ * A study's `coupling` at path C (version 14 section 5): an object whose keys the study's kind takes, in
+ * the writers' order (CAD_SCHEMA at C); then each value's type, then its range, the first key in that
+ * order (CAD_SCHEMA or CAD_RANGE at C/<key>).
+ */
+function checkCoupling(c,path,allowed){
+ if(!isObject(c))fail('CAD_SCHEMA',path,'A coupling is an object.');
+ const keys=Object.keys(c);
+ if(!keys.every(k=>allowed.includes(k))||keys.some((k,i)=>i&&allowed.indexOf(k)<allowed.indexOf(keys[i-1])))
+  fail('CAD_SCHEMA',path,`A coupling takes ${allowed.join(', ')}, in this order.`);
+ const typed={thermoelastic:v=>typeof v==='boolean',tolerance_k:v=>typeof v==='number'&&Number.isFinite(v),
+  iterations:Number.isSafeInteger,relaxation:v=>typeof v==='number'&&Number.isFinite(v)};
+ for(const k of keys)if(!typed[k](c[k]))fail('CAD_SCHEMA',`${path}/${k}`,`The coupling's ${k} has the wrong type.`);
+ const ranged={thermoelastic:()=>true,tolerance_k:v=>v>=1e-12&&v<=1,iterations:v=>v>=1&&v<=200,relaxation:v=>v>0&&v<=1};
+ const words={tolerance_k:'A coupling tolerance lies between 10^-12 and 1 K.',iterations:'A coupling takes 1 to 200 iterations.',
+  relaxation:'A relaxation lies above 0 and at most 1.'};
+ for(const k of keys)if(!ranged[k](c[k]))fail('CAD_RANGE',`${path}/${k}`,words[k]);
 }
 
 /**
@@ -652,6 +684,8 @@ function sweepTarget(doc,x,q){
   const i=doc.materials.findIndex(m=>m.id===r.material);
   if(i<0)unknown('material','material');
   takes(['thermal_conductivity',...propertiesOf(doc.version)].includes(r.key));
+  // a property that holds a temperature table is not swept in version 14 (section 7)
+  if(isObject(doc.materials[i][r.key]))fail('CAD_SCHEMA',p,`The ${r.key} of ${r.material} is a temperature table, which a sweep does not vary.`);
   return {path:`/materials/${i}/${r.key}`,at:['materials',i],key:r.key,length:false};
  }
  if(r.kind==='condition'){
@@ -752,6 +786,27 @@ function studyRanges(x,q,doc){
   fail('CAD_RANGE',p+'/save_every',`A study saves at most ${CAD_SAVED_LIMIT} times; save less often.`);
 }
 
+/**
+ * The shape and types of a temperature table at `path` (version 14 section 4, faults 1 and 2):
+ * `{"kelvin", "values"}` in this order, lists of 2 to 64 entries, as many values as temperatures, then
+ * each entry a finite number (the temperatures first, then the values).
+ */
+function checkTableShape(table,path){
+ const keys=Object.keys(table),[lo,hi]=CAD_TABLE_LIMITS.points;
+ if(keys.length!==2||keys[0]!=='kelvin'||keys[1]!=='values'||!Array.isArray(table.kelvin)||!Array.isArray(table.values)
+    ||table.kelvin.length<lo||table.kelvin.length>hi||table.values.length!==table.kelvin.length)
+  fail('CAD_SCHEMA',path,`A temperature table is {"kelvin": [...], "values": [...]} with ${lo} to ${hi} temperatures and as many values.`);
+ table.kelvin.forEach((v,k)=>number(v,`${path}/kelvin/${k}`));
+ table.values.forEach((v,k)=>number(v,`${path}/values/${k}`));
+}
+/** The ranges of a temperature table of property `key` (version 14 section 4, faults 3 to 5). */
+function checkTableRanges(table,path,key){
+ const [lo,hi]=CAD_TABLE_LIMITS.kelvin;
+ table.kelvin.forEach((v,k)=>{if(!(v>=lo&&v<=hi))fail('CAD_RANGE',`${path}/kelvin/${k}`,`A table temperature lies between ${lo} and ${hi} K.`);});
+ table.kelvin.forEach((v,k)=>{if(k&&!(v>table.kelvin[k-1]))fail('CAD_SCHEMA',`${path}/kelvin/${k}`,'The temperatures of a table increase, each different.');});
+ table.values.forEach((v,k)=>{if(!inBounds(key,v))fail('CAD_RANGE',`${path}/values/${k}`,PROPERTY_RANGES[key]);});
+}
+
 /** Keys and types of the version 6 lists: materials, body entries and interfaces (sections 4-5); the
  * material properties of version 10 (section 4). */
 function checkPhysics(doc,grammar){
@@ -760,7 +815,9 @@ function checkPhysics(doc,grammar){
   const q='/materials/'+i;shape(m,q,['id','name','thermal_conductivity'],properties);text(m.id,q+'/id');
   if(!materialName(m.name))fail('CAD_SCHEMA',q+'/name','A material name is 1 to 80 characters, not only spaces.');
   number(m.thermal_conductivity,q+'/thermal_conductivity');
-  for(const key of properties)if(Object.hasOwn(m,key))number(m[key],q+'/'+key);
+  for(const key of properties)if(Object.hasOwn(m,key)){
+   if(cadIsTable(m[key],key,grammar))checkTableShape(m[key],q+'/'+key);else number(m[key],q+'/'+key);
+  }
  });
  list(doc.bodies,'/bodies',128).forEach((b,i)=>{
   const q='/bodies/'+i;shape(b,q,['body'],BODY_FIELDS);text(b.body,q+'/body');
@@ -974,8 +1031,10 @@ function validateAssembly(doc,grammar){
 function checkAssemblyBodies(doc,scale,facts,partOf){
  doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
   fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');
-  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)&&!inBounds(key,m[key]))
-   fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);});
+  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)){
+   if(isObject(m[key]))checkTableRanges(m[key],`/materials/${i}/${key}`,key);
+   else if(!inBounds(key,m[key]))fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);
+  }});
  const materials=new Set(doc.materials.map(m=>m.id));
  const live=(text,q,field,instancesOnly)=>{
   const [owner,body]=cadQualified(text);
@@ -1012,8 +1071,10 @@ function checkBodies(doc,scale,consumed){
  const made=definitions(doc).bodies,materials=new Set(doc.materials.map(m=>m.id));
  doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
   fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');
-  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)&&!inBounds(key,m[key]))
-   fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);});
+  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)){
+   if(isObject(m[key]))checkTableRanges(m[key],`/materials/${i}/${key}`,key);
+   else if(!inBounds(key,m[key]))fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);
+  }});
  // steps 1 and 2: made by a new feature, and not consumed by a boolean
  const live=(body,q,field)=>{
   if(!made.has(body))fail('CAD_ID_UNKNOWN',q+field,`No feature makes the body ${JSON.stringify(body)}.`);
