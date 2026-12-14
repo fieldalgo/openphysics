@@ -16,8 +16,8 @@ Version 12 extends [version 11](cad_document_v11.md). Where this page does not r
 version 11 section applies unchanged, and through it versions 10 to 4. Version 12 adds:
 
 - one study kind, `sweep`: a study of the document (or the steady heat run) run once per value of one
-  **parameter**: a sketch dimension, a numeric field of a feature, a material property or a condition
-  value, with 2 to 16 values;
+  **parameter**: a sketch dimension, a numeric field of a feature, a material property, a condition
+  value or a body's heat source density, with 2 to 16 values;
 - the record `cad-sweep-v1`: per point the value, the point's mesh key and a **summary** of its
   results, or the refusal that stopped that point, without stopping the others;
 - the **summary** of every record kind, a flat list of named scalars, and the **comparison** of two
@@ -121,10 +121,12 @@ and `values`, in that order.
   | `feature` | `feature`, `key` | a numeric field of a command: `depth`, `angle`, `diameter`, `radius`, `distance`, `thickness`, `spacing`, `count`, `pitch` or `turns` where that command has it (`pitch` and `turns` of a helix path) |
   | `material` | `material`, `key` | a property of version 10 or 11 section 4, or `thermal_conductivity` |
   | `condition` | `condition`, `key` | a value field of the condition's kind (a `displacement` component only if the condition has it) |
+  | `body` | `body`, `key` | `heat_source_density` of the body's entry (version 6 section 4; an entry without it takes the value) |
 
   A name that is not in the document is `CAD_ID_UNKNOWN` at `/studies/<i>/parameter/<key>`; a key the
   target does not take is `CAD_SCHEMA` there.
-- `values` holds 2 to 16 different numbers, in the order the points run (not sorted). Each is checked by the range of
+- `values` holds 2 to 16 numbers in increasing order, each different; the points run in that order (Studio
+  sorts what is typed and says so, and refuses a repeated value). Each is checked by the range of
   the field it is written to (`CAD_RANGE` at `/studies/<i>/values/<k>`, with the field's message); a
   `count` value must be a whole number. Whether a value gives a valid model (a sketch that solves, a
   pattern within its limit, faces that resolve) is decided when the point runs, not by the reader.
@@ -132,7 +134,7 @@ and `values`, in that order.
 
 **A point** is the document with one value written to the parameter's field, every other key
 unchanged (the sweep entry included). `cadSweepPoint(doc, sweep, k)` gives point `k`; the server writes
-the same document (section 15).
+the same document, and both are tested against the same registered fixtures (section 13).
 
 ## 6. Conditions
 
@@ -142,17 +144,18 @@ Version 11 section 6 applies unchanged.
 
 Version 11 section 7 applies. `addStudy` and `editStudy` take the kind `sweep` and its keys; a kind
 change drops what the new kind does not take. An operation that would delete what a sweep names — its
-study, the feature, sketch or dimension constraint of its parameter, the material or the condition —
-is refused with `CAD_FEATURE_IN_USE` at that item's path, with `params` naming the item as version 11
-does (`{study, dependents}`, `{feature, dependents}`, `{material, dependents}`,
-`{condition, dependents}`, or `{dimension, dependents}` with `dimension` `<sketch>/<constraint>`), `dependents` the
+study, the feature, sketch or dimension constraint of its parameter, the material, the condition or the
+body entry — is refused with `CAD_FEATURE_IN_USE` at that item's path, with `params` naming the item as
+version 11 does (`{study, dependents}`, `{feature, dependents}`, `{material, dependents}`,
+`{condition, dependents}`, `{body, dependents}`, or `{dimension, dependents}` with `dimension` `<sketch>/<constraint>`), `dependents` the
 sweeps in document order. Removing the faces of a condition keeps it while a sweep names it, even with
 no faces. A unit change scales the sweep values of section 3.
 
 ## 8. Meshing and limits
 
-Each point is meshed as version 11 meshes a run: replay, PLC, meshing, with the point's own mesh key. A
-point whose geometry does not change (a `material` or `condition` parameter) has the same mesh key as
+Each point is meshed as version 11 meshes a run: replay, PLC, meshing, with the point's own mesh key,
+which the server computes before meshing. A point whose geometry does not change (a `material`,
+`condition` or `body` parameter) has the same mesh key as
 the others; the server may mesh it once and reuse the mesh, and each point still reports its mesh key.
 
 **Before meshing.** The expected tetrahedron count of version 6 section 8 is 2.5 to 4.6 times smaller
@@ -166,8 +169,11 @@ server's memory limit for one run is refused before meshing with `CAD_MESH_LIMIT
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
   meshing, `{tetrahedra, nodes, memory_mb, time_s, limits: {tetrahedra, memory_mb, time_s}}` (calibrated
-  values; for a sweep one entry per point in `points`), or the refusal the run would give before meshing.
-  Studio shows it before a run is started.
+  values; for a sweep one entry per point in `points`, and `time_s` the sum over the points), or the
+  refusal the run would give before meshing. Studio shows it before a run is started. The memory model is
+  `memory_mb = a + b × tetrahedra` per study kind, and the nodes are estimated from the tetrahedra; track
+  C fits the coefficients on the registered corpus by the peak memory of each run and states them, with
+  the commit they were measured at, in section 15.
 
 **After meshing, before solving.** The exact check uses the mesh: with its nodes and tetrahedra, the
 memory model gives the solve's peak memory, and a run above the limit is refused with
@@ -194,10 +200,15 @@ even when every point was refused.
 Studio shows it as "point k of n" with the phase.
 
 **Time and cancelling.** Each point has the time limit of a study run (default 900 s); a point that
-exceeds it is recorded with `CAD_RUN_TIMEOUT` and the next point runs. Cancelling acts on the whole sweep
-(there is no cancelling of one point): it ends the running point and saves no record
-(`CAD_RUN_CANCELLED`), as version 10 does. Whether a sweep has a limit of its own (for example 3600 s)
-is section 14, Q1.
+exceeds it is recorded with `CAD_RUN_TIMEOUT` and the next point runs. A whole sweep has no limit of its
+own beyond `points × 900 s`. Cancelling acts on the whole sweep (there is no cancelling of one point): it
+ends the running point and discards it, and records that point and every later one as
+`{"value", "status": "cancelled"}`. The record keeps the finished points and is saved; when no point had
+finished, no record is saved and the run answers `CAD_RUN_CANCELLED`, as version 10 does.
+
+**Running one point.** `POST /api/model3d/cad/runs` takes a point's document as it takes any document:
+`{doc: cadSweepPoint(doc, sweep, k), study}`, `study` the sweep's study, runs that point as an ordinary run with
+its fields.
 
 **Comparing two runs.** `compareCadRecords(a, b, {fields})` compares two records of the same study: the
 current run and an earlier one, with the same result type and the same study kind (a sweep record with a
@@ -206,9 +217,10 @@ sweep record of the same parameter):
 - the summaries (section 10): for every name in either, `{name, a, b, difference}` with `difference`
   `b − a` when both have it and `null` otherwise;
 - with `fields` true, the differences of the field arrays when both records keep their maps, have the
-  same `mesh_key` and the same numbers of nodes and tetrahedra: per array `b − a`, nodal or per
-  tetrahedron as the record holds it. The counts are checked as well because whether the mesh key
-  depends on the processor is still open (version 11 section 14).
+  same `mesh_key` and the same mesh (equal `field.nodes_m` and `field.tetrahedra`): per array `b − a`,
+  nodal or per tetrahedron as the record holds it. The mesh itself is compared because whether the mesh
+  key depends on the processor is still open (version 11 section 14). With the same mesh, the surfaces
+  have the same vertices in the same order, so Studio can take surface differences as well.
 
 Records of different kinds are refused with `CAD_COMPARE` and `params.reason` `kind`; fields of records
 with different meshes with `reason` `mesh` (Studio then shows the summary table only), and of a record
@@ -219,15 +231,22 @@ keeps no fields).
 
 **The summary** of a record is a flat list of `[name, value]` pairs, value a number, in the order below,
 that every result kind gives and that sweeps, comparisons, plots and CSV share; Studio offers these
-names, and no others, as plot axes. `cadRecordSummary(record)` gives it. Names join their parts with `/`;
-IDs are the document's; the last part carries the unit as the record's keys do (`_k`, `_w`, `_a`, `_v`,
-`_n`, `_mm`, `_pa`, `_j`, `_ohm`).
+names, and no others, as plot axes. `cadRecordSummary(record)` gives it, and `cadSummaryUnit(name)` the
+unit of a name. Names join their parts with `/`; IDs are the document's; the last part carries the unit:
+
+| Last part ends in | `_k` | `_w` | `_a` | `_v` | `_n` | `_mm` | `_pa` | `_j` | `_ohm` | `/x`, `/y`, `/z`, `/magnitude` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Unit | K | W | A | V | N | mm | Pa | J | Ω | that of the part before (`reactions_n/<support>/x` is in N) |
 
 | Record | Names, in this order |
 |---|---|
 | `cad-steady-heat-v3`, the heat part of every other kind | `maximum_k`, `minimum_k` (over all bodies); `conditions_w/<condition>` per thermal condition; `interfaces_w/<tag>` per contact pair; `bodies/<body>/minimum_k` and `/maximum_k` per body; `balance_w`. A transient solve gives the values at the last time (the last interval for rates) |
-| `cad-electric-v1`, the electric part of `cad-joule-v1` | `resistance_ohm` when the study has exactly two potentials of different volts (`ΔV` over the current through the first); `power_w`; `conditions_a/<condition>` per potential condition; `interfaces_a/<tag>`; `bodies/<body>/minimum_v` and `/maximum_v` per conducting body |
+| `cad-electric-v1`, the electric part of `cad-joule-v1` | `resistance_ohm` when the study has exactly two potential conditions with different volts; `power_w`; `conditions_a/<condition>` per potential condition; `interfaces_a/<tag>`; `bodies/<body>/minimum_v` and `/maximum_v` per conducting body |
 | `cad-structural-v1` | `max_displacement_mm`, `max_von_mises_pa` (over all bodies); `reactions_n/<support>/x`, `/y`, `/z` and `/magnitude`; `loads_n/<load>/x`, `/y`, `/z`; `overlaps_mm/<tag>`; `bodies/<body>/max_displacement_mm`, `/max_von_mises_pa`, `/min_principal_pa`, `/max_principal_pa`; `load_work_j`. For `thermo_structural` the heat part comes first, and the electric part before it for a Joule heat study |
+
+`resistance_ohm` is `(v₁ − v₂) / a₁`, with condition 1 the first of the two potentials in document order,
+v their volts and `a₁` its current `a` (version 10 section 10: the current entering the solid through
+that electrode); it is positive, since the current enters at the higher potential.
 
 **Record `cad-sweep-v1`.** `{"result", "run", "document", "study", "settings", "versions", "values"}`:
 `study` the sweep's ID, `settings` the run's (`h_mm`, `curve_tolerance_mm`), `versions` those of the
@@ -237,23 +256,27 @@ base study's records. `values` holds `{"parameter", "points"}`: `parameter` as t
 - `{"value", "status": "done", "mesh_key", "mesh": {"nodes", "tetrahedra"}, "summary"}`, `summary` the
   point record's summary as `[name, value]` pairs;
 - `{"value", "status": "refused", "code", "path", "params"}` (`path` and `params` as the refusal gives
-  them, `null` when it has none).
+  them, `null` when it has none);
+- `{"value", "status": "cancelled"}` for the point that was running when the sweep was cancelled and
+  every point after it.
 
-A sweep record keeps no field or surface. Studio runs a point again as an ordinary run of the base
-study on that point's document to see its fields; the mesh key tells whether the mesh is the same.
+A sweep record keeps no field or surface. Studio runs a point again as an ordinary run (section 9) to see
+its fields; the mesh key tells whether the mesh is the same.
 
 **Measured cost.** Every run record (of versions 6 to 12) may carry `measured`: `{"elapsed_s", "phases", "max_rss_mb"}`, `phases` the seconds of each phase the run went through (`mesh`, `electric`,
-`heat`, `structure`), `max_rss_mb` the solve child's peak resident memory (`ru_maxrss`), or `null` where
-the platform does not tell. A sweep record's `measured` adds `points`: one such entry per point.
+`heat`, `structure`), `max_rss_mb` the peak resident memory that the solve child reports for itself
+(`RUSAGE_SELF` at its end; the children's total that the server could read is not one run's), or `null`
+on platforms other than Linux. A sweep record's `measured` adds `points`: one such entry per point.
 `measured` is not part of what a record means: readers accept it or its absence, `cadRecordView` and the
-comparison ignore it, and two runs of the same document with the same settings on the same environment
-give the same record apart from `run` and `measured`; those are the fields a reproduction check leaves
-out (records carry no wall-clock time elsewhere).
+comparison ignore it, Studio only shows it, and two runs of the same document with the same settings on
+the same environment (the same installed packages, worker and processor family) give the same record
+apart from `run` and `measured`; those are the fields a reproduction check leaves out (records carry no
+wall-clock time elsewhere).
 
 **Exports.** Studio downloads each export as a file.
 
 - **Document.** As Studio saves it today (the session file or the document JSON).
-- **Tables.** Studio writes them from the record alone; the server's `csv` export gives the same bytes.
+- **Tables.** Studio writes them from the record alone; the server's CSV export gives the same bytes.
   `cadSummaryCsv(record)`: the columns `name,value`, one row per summary pair. `cadSweepCsv(record)`: the
   columns `value,status,code` and then every summary name that any point has, in first-seen order, one
   row per point. `cadTimeSeriesCsv(record)` (a transient heat part): the columns `time_s`, then
@@ -261,25 +284,40 @@ out (records carry no wall-clock time elsewhere).
   row) and `bodies/<body>/minimum_k`, `/maximum_k` and `/stored_j`, one row per time. UTF-8 without a byte
   order mark, comma separated, one header row, `\n` after every row, RFC 4180 quoting, an empty cell for
   a missing value. A number is written as ECMAScript's `Number::toString` writes it: the shortest digits
-  that read back to the same double, without a fraction for an integer below 10²¹ (`100`, `0.1`, `1e-7`,
-  `1.5e+21`); the server writes the same text.
-- **Server exports.** `POST /api/model3d/cad/export` with `{record, format, time_index}` answers the
-  file body with a `Content-Disposition` file name `<model name>-<study>.<extension>`; `format` is
-  `msh`, `vtu`, `csv` or `bundle`. `msh` and `vtu` need a record with maps (`CAD_EXPORT` `reason` `maps`
-  otherwise).
-- **Mesh (`msh`).** Gmsh MSH 4.1 ASCII as `meshine.write_msh` writes it, from the record's own field
-  (no meshing): coordinates in metres written so that they read back exactly; volume physical groups of
-  dimension 3 numbered 1 to n in the order of `field.region_names`, each named by its body ID; surface
-  physical groups of dimension 2 numbered 1 to m in the order of `field.boundary_faces`, each named by
-  the face reference; tetrahedra and boundary triangles only. Contacts are not written as groups;
-  separated pairs keep their two nodes at one point. A name that `meshine.write_msh` refuses (longer than
-  128 bytes in UTF-8, or holding a double quote, NUL or a line break) is refused with `CAD_EXPORT`
-  `reason` `name` and `params.name`. `gmshio.read_msh` reads the file back to the same nodes,
-  tetrahedra, regions and boundary faces.
-- **Results (`vtu`).** `simcase.export_cad_record(record, output, *, time_index=-1)`, through the
-  optional extra `simcase[export]` (meshio), as `simcase.export` writes VTU (binary, zlib), with the
-  FieldData blocks `units` and `conventions` from the quantity registry. Arrays are written from the
-  record's 64-bit values unchanged:
+  that read back to the same double, without a fraction for an integer below 10²¹, with the exponent
+  written without leading zeros (`100`, `0.1`, `1e-7`, `1.5e+21`); Python's `repr` differs (`1e-07`,
+  `100.0`), so the server converts. Tests compare the text; acceptance cases may compare the numbers read
+  back.
+- **Server exports.** Each answers the file body with a `Content-Disposition` file name
+  `<model name>-<study ID or steady>.<extension>`, characters other than letters, digits, `-`, `_` and `.`
+  replaced by `_`:
+  - `POST /api/model3d/cad/export/msh` with `{record}` (a record with maps) or `{doc, study, h_mm, curve_tolerance_mm}` (meshed first, as a run meshes);
+  - `POST /api/model3d/cad/export/vtu` with `{record, time_index}`;
+  - `POST /api/model3d/cad/export/csv` with `{record, table}` (`summary`, `sweep` or `time_series`);
+  - `POST /api/model3d/cad/export/bundle` with `{record}`.
+
+  A record without maps is refused for MSH and VTU with `CAD_EXPORT` `reason` `maps`.
+- **Mesh (MSH).** `write_cad_msh` writes Gmsh MSH 4.1 ASCII through `meshine.write_msh` from the
+  record's field: coordinates in metres, each written as Python's `repr` of the double (it reads back to
+  the same double); `$PhysicalNames` lists the surface groups of dimension 2 numbered 1 to m in the order
+  of `field.boundary_faces`, each named by the face reference, then the volume groups of dimension 3
+  numbered 1 to n in the order of `field.region_names`, each named by its body ID; each group has one
+  entity whose tag is the group's number; element blocks come surfaces first, then volumes, so the
+  tetrahedra come back grouped by body, in body order and within a body in the record's order. Only
+  tetrahedra and boundary triangles are written; contacts are not written as groups (their faces are
+  inside the mesh and the field lists none), and separated pairs keep their two nodes at one point. A
+  name that `meshine.write_msh` refuses (longer than 128 bytes in UTF-8, or holding a double quote, NUL
+  or a line break) is refused with `CAD_EXPORT` `reason` `name` and `params.name`. `gmshio.read_msh` reads
+  the file back to the same nodes, tetrahedra (up to that grouping), regions and boundary faces.
+- **Results (VTU).** `export_cad_record(record, output, *, time_index=-1)` and, for a transient heat or
+  Joule record, `export_cad_time_series(record, output_dir)` (one VTU per saved time and a ParaView
+  collection `.pvd` whose timesteps are the saved times in seconds; a potential is repeated in every
+  frame), both in `simcase.export` and through the optional extra `simcase[export]` (meshio); a
+  `thermo_structural` record writes one VTU (its load temperature). The server answers a time series as
+  one ZIP. Encoding: VTK XML UnstructuredGrid as meshio 5 writes it with `binary=True` and
+  `compression="zlib"`: data inline, base64, a `UInt32` header, `LittleEndian`. Arrays are written from
+  the record's 64-bit values unchanged, with the FieldData blocks `units` and `conventions` from the
+  quantity registry as `simcase.export` writes them:
 
   | Record field | VTU array | Kind | Unit |
   |---|---|---|---|
@@ -288,18 +326,17 @@ out (records carry no wall-clock time elsewhere).
   | `displacement_m` | `displacement` | point, 3 components | m |
   | `current_density_a_m2` | `current_density` | cell, 3 components | A/m² |
   | `von_mises_pa` | `von_mises_stress` | cell | Pa |
-  | `principal_stress_pa` | `principal_stress` | cell, 3 components in decreasing order | Pa |
-  | `regions` | `tetrahedron_regions` | cell, integer, indexes `field.region_names` | none |
+  | `principal_stress_pa` | `principal_stress_1`, `principal_stress_2`, `principal_stress_3` | cell, one each, in decreasing order | Pa |
+  | `regions` | `regions` | cell, integer, indexes `field.region_names` | none |
 
-  `principal_stress` is not in the registry yet; track C adds it to physmat (Pa, a vector of three
-  principal values in decreasing order) in a commit of its own. A transient record writes, with
-  `export_time_series`, one VTU per saved time and a ParaView collection (`.pvd`) whose timesteps are the
-  saved times in seconds; the server answers them as one ZIP. Without meshio the export is refused with
-  `CAD_EXPORT` `reason` `meshio`.
-- **Reproduction bundle (`bundle`).** A ZIP of `manifest.json`, `document.json` and `record.json`: the
-  manifest holds `{"format": "openphysics-cad-run", "version": 1, "result", "study", "settings", "mesh_key", "versions", "document_sha256"}`, with `versions` the record's and the worker's build.
-  Running the document with the settings on the same environment gives the record again, apart from
-  `run` and `measured`.
+  The three principal stresses take the registry unit of `stress`, as the 2D export writes `stress_xx`
+  from `stress`; `conventions` states that `principal_stress_1` is the largest. `regions` has no unit and
+  is left out of `units`. Without meshio the export is refused with `CAD_EXPORT` `reason` `meshio`.
+- **Reproduction bundle.** A ZIP of `manifest.json`, `document.json` and `record.json`. `document.json`
+  is the record's document as UTF-8 JSON without spaces, keys in the writers' order (the bytes
+  `JSON.stringify` gives); `document_sha256` is the SHA-256 of exactly those bytes. The manifest holds
+  `{"format": "openphysics-cad-run", "version": 1, "result", "study", "settings", "mesh_key", "versions", "document_sha256"}`, with `versions` the record's and the worker's build. Running the document with the
+  settings on the same environment gives the record again, apart from `run` and `measured`.
 
 Readers refuse a field that this section does not list, at every level of a `cad-sweep-v1` record.
 
@@ -313,7 +350,8 @@ The version 11 codes apply. New and changed codes:
 | `CAD_EXPORT` | an export that cannot be written; `params.reason` `meshio` (the optional extra `simcase[export]` is not installed), `maps` (a record without maps) or `name` (with `params.name`, a name the MSH writer refuses) |
 | `CAD_MESH_LIMIT` | also with `reason` `memory`, from the calibrated estimate (section 8) |
 | `CAD_RESULT_LIMIT` | also with `reason` `memory`, from the mesh (section 8) |
-| `CAD_FEATURE_IN_USE` | also for what a sweep names (section 7), with `dimension` for a dimension constraint |
+| `CAD_FEATURE_IN_USE` | also for what a sweep names (section 7), with `dimension` for a dimension constraint and `body` for a body |
+| `CAD_RUN_CANCELLED` | a cancelled sweep with no finished point (section 9) |
 
 ## 12. Compatibility and distribution
 
@@ -331,53 +369,49 @@ The version 11 codes apply. New and changed codes:
 
 | Track | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | as in version 11 | Version 12 read, validate and save in Studio and the worker; the upgrade; sections 3, 5 and 7; `cadSweepPoint`; the record readers of section 10 (sweep, `measured`); `cadRecordSummary`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`; `cadRecordView` for sweeps |
+| A — schema and editing | as in version 11 | Version 12 read, validate and save in Studio and the worker; the upgrade; sections 3, 5 and 7; `cadSweepPoint`; the record readers of section 10 (sweep, `measured`); `cadRecordSummary`, `cadSummaryUnit`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`; `cadRecordView` for sweeps. These JavaScript functions are the reference |
 | B — worker | `tools/studio_cad/` outside `document.rs` | No new worker path expected (a point is an ordinary document); the worker's notice file and the installed check of section 12; `cad_support.md` with C |
-| C — solve | `cad_study.py`, `cad_runs.py`, the export module | The sweep job (points in order, progress, per-point failure, time limit, cancel, mesh reuse); the point document in Python, equal to `cadSweepPoint`; the calibrated estimate, the memory model and the estimate route; the memory check after meshing; `measured`; the summary and CSV in Python, equal byte for byte to A's; the MSH, VTU and bundle exports and the export route; `principal_stress` in physmat (its own commit); `cad_support.md` with B |
-| D — Studio | as in version 11 | The sweep editor (parameter picker, values in the order typed, helpers for even or logarithmic spacing); the estimate before a run; the sweep's progress ("point k of n" and the phase) and per-point refusals; the results table and a plot of any summary name against the value; running one point as a run; the comparison view (field differences on one mesh, else the summary table); the export menu (downloads); the new refusals in English and Korean |
-| E — acceptance | the stage 6c corpus | Cases registered before the implementation: the resistance of a bar swept over its length (exact, `R = L/(σA)`), the heat flow through a slab swept over its thickness (`∝ 1/t`), a bar's extension swept over its length (`δ = FL/(EA)`) and over its Young's modulus, a sweep with one refused point, a VTU read back independently and compared with the record bit for bit, a MSH that reads back to the same mesh, a comparison of a model with itself (all differences 0), the limit refusals, and a rerun that gives the same record apart from `run` and `measured` |
+| C — solve | `cad_study.py`, `cad_runs.py`, the export module | The sweep job (points in order, progress, per-point failure, time limit, cancel, mesh reuse); the point document, summary and CSV in Python, equal to A's on the same registered fixtures; the calibrated estimate, the memory model and the estimate route; the memory check after meshing; `measured`; `write_cad_msh`, `export_cad_record`, `export_cad_time_series`, the bundle and the export routes; `cad_support.md` with B |
+| D — Studio | as in version 11 | The sweep editor (parameter picker; values kept increasing, repeated values refused; helpers for even or logarithmic spacing that round to 6 significant digits and refuse values that become equal); the estimate before a run; the sweep's progress ("point k of n" and the phase), per-point refusals and cancelled points; the results table and a plot of any summary name against the value, with units from `cadSummaryUnit`; running one point as a run; the comparison view (field and surface differences on one mesh, else the summary table); the export menu (downloads); the refusals' words in English and Korean |
+| E — acceptance | the stage 6c corpus | Cases registered before the implementation: the resistance of a bar swept over its length (exact, `R = L/(σA)`), the heat flow through a slab swept over its thickness (`∝ 1/t`), a bar's extension swept over its length (`δ = FL/(EA)`) and over its Young's modulus, a sweep of an electrode's volts, a sweep with one refused point, a cancelled sweep, a VTU read back independently and compared with the record bit for bit, a MSH that reads back to the same mesh, a comparison of a model with itself (all differences 0), the limit refusals, a rerun that gives the same record apart from `run` and `measured`, and the shared fixtures (record to summary, document to sweep point) that A's and C's functions both pass |
 
 ## 14. Questions for review and their answers
 
-Requests from the first review (tracks C, D and E), taken into this draft:
+Answered in the first review (tracks C, D and E; the coordinator's decisions where the tracks differed):
 
-- **Parameters (D, E).** A parameter names one numeric field by IDs, not a JSON pointer, so that it
-  survives edits that reorder commands. Dimension constraints need their sketch as well as their ID
-  (constraint IDs are only unique within a sketch), hence `{kind, sketch, constraint}`. Material
-  values, `young_modulus` among them, can be swept (E).
-- **Values (D).** Kept in the order typed and run in that order; distinct, 2 to 16, not sorted.
-- **Summary (D, E).** A fixed list of names per result kind, with whole-model values first
-  (`maximum_k`, `resistance_ohm`, `max_displacement_mm`, `max_von_mises_pa`) and reaction magnitudes;
-  Studio plots only these names.
-- **Exports (C, D, E).** Studio writes the document and the tables from the record; the server writes
-  MSH, VTU, CSV and the bundle from a record that Studio sends (a run's record may come from a saved
-  session, so the route takes the record rather than a run ID). The number format of the tables, the VTU
-  array names, kinds and units, the MSH group numbers and names, and the fields a reproduction check
-  leaves out are fixed in section 10.
-- **MSH (C, coordinator).** `meshine.write_msh` as it is, from the record's field; contacts are not
-  written; a name it refuses is `CAD_EXPORT` `reason` `name`. Whether every CAD face reference passes its
-  name check (`/` is allowed) is tested by C first.
-- **Principal stress (C).** A new registry quantity `principal_stress` in physmat, rather than three
-  scalar arrays borrowing the unit of `stress`.
-- **Limits (C).** The pre-mesh estimate is calibrated on the corpus and refuses only from it; the exact
-  memory check comes after meshing (`CAD_RESULT_LIMIT` `reason` `memory`).
-- **Comparison (C, D).** Field differences need the same mesh key and the same node and tetrahedron
-  counts; otherwise Studio shows the summary differences.
+- **Q1 A sweep's time and cancelling.** Each point has 900 s (a timeout is a refused point) and the
+  sweep has no limit of its own. Cancelling keeps the finished points, discards the running one and marks
+  it and the rest `cancelled`; with no finished point nothing is saved (section 9).
+- **Q2 Measured cost.** A separate `measured`, outside what a record means; the solve child reports its
+  own peak memory; `null` on platforms other than Linux; the same environment includes the processor
+  family (section 10).
+- **Q3 Where comparison and tables live.** In Studio's record module (track A, the reference); the
+  server's summary, sweep point and CSV (track C) equal them on fixtures that E registers.
+- **Q4 MSH.** `meshine.write_msh` from the record (or after meshing a document); names as it writes
+  them, `/` allowed; contacts not written; numbering and order stated in section 10; a refused name is
+  `CAD_EXPORT` `reason` `name`. A round trip through Gmsh itself is not tested here (no Gmsh in the test
+  environment).
+- **Q5 VTU names.** From the registry; the principal stresses as three arrays with the unit of `stress`,
+  without a physmat change; function names `export_cad_record` and `export_cad_time_series`; encoding
+  fixed in section 10.
+- **Q6 Memory.** `memory_mb = a + b × tetrahedra` per kind, fitted by C; the default limit follows the
+  measurement (section 15).
+- **Q7 Parameter kinds.** Dimensions, feature fields, material properties, condition values and a body's
+  `heat_source_density`. `mesh_size`, `reference_kelvin` and a transient study's end time are left for a
+  later version.
+- **Q8 Values.** Increasing, distinct, 2 to 16; Studio sorts and says so, and its spacing helpers round
+  to 6 significant digits.
+- **Q9 One mesh for physical parameters.** Allowed; each point still reports its mesh key, computed before
+  meshing.
+- **Q11 Summary names.** Enough for the registered cases; `resistance_ohm`'s sign is fixed (section 10).
+- **Comparison of fields.** Only on the same mesh, the node and tetrahedron arrays compared as well as
+  the mesh key; the surfaces then match vertex for vertex.
 
-Open questions:
+Open:
 
-- **Q1 (C, D) A sweep's own time limit.** Each point has 900 s and cancelling discards the whole sweep.
-  Should a whole sweep also have a limit (C suggests 3600 s), and should cancelling keep the finished
-  points (a record with the rest marked `cancelled`) instead of saving nothing?
-- **Q2 (C) Memory model and limit.** Which model of the solve's peak memory per study kind, and which
-  default limit for one run? C fits both on the corpus and states them in section 15.
-- **Q3 (D, E) Parameter kinds left out.** Body settings (`heat_source_density`, `mesh_size`) and study
-  fields (`reference_kelvin`, a transient study's end time) cannot be swept in this draft. Should any
-  come in?
-- **Q4 (B) Worker.** Is replaying each point's document enough, or does the worker need a faster path
+- **Q10 (B) Worker.** Is replaying each point's document enough, or does the worker need a faster path
   when only a dimension changes?
-- **Q5 (E) Summary names.** Enough for the registered cases?
-- **Q6 (all) Open items carried over.** The rounding floor of version 11 section 14, the mesh key's
+- **Q12 (all) Open items carried over.** The rounding floor of version 11 section 14, the mesh key's
   dependence on the processor, and the stage 6a questions stay open and are not decided here.
 
 ## 15. Implementation notes
