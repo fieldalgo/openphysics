@@ -67,7 +67,8 @@
 //    applied as one labelled edit, a cell that is not a number named), the coupling of a Joule study
 //    (fields applied, the notice that no table is in use, a value out of range worded) and of a
 //    thermo-structural study (the thermoelastic heat over the steady heat said to be inert), and the
-//    iteration history, thermoelastic heat and thermal strain of a cad-structural-v3 record.
+//    iteration history, thermoelastic heat and thermal strain of a cad-structural-v3 record, and its structure
+//    at each saved time (a time slider from t_end, the stress range over every time).
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -962,7 +963,8 @@ try {
     tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     tab.on('pageerror', e => errors.push(String(e)));
     await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
-    const tb = await tab.evaluate(async () => {
+    const tension = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_tension;
+    const tb = await tab.evaluate(async (tension) => {
       const M = await import('/workspace-assets/workspace-cad-materials.mjs');
       const S = await import('/workspace-assets/workspace-cad-studies.mjs');
       const C = await import('/workspace-assets/workspace-cad-coupled-results.mjs');
@@ -1023,9 +1025,27 @@ try {
         coupling: {iterations: [3, 2], temperature_change_k: [2e-7, 9e-8], displacement_change_rel: [4e-9, 1e-9]}}}, {word: e => e});
       r.results = {summary: out.querySelector('.cad-coupling-summary')?.textContent ?? '', tables: out.querySelectorAll('table').length,
         strain: out.querySelector('.cad-thermal-strain')?.textContent ?? ''};
+      // a coupled thermo-elastic record's structure at each saved time (track C's series of section 10): track
+      // C's bar in tension, its displacement and von Mises stress kept at 0, half and the full load
+      const SR = await import('/workspace-assets/workspace-cad-structure-results.mjs');
+      const dec = b64 => { const x = atob(b64), b = new Uint8Array(x.length); for (let k = 0; k < x.length; k++) b[k] = x.charCodeAt(k); return new Float32Array(b.buffer); };
+      const enc = a => { const b = new Uint8Array(a.buffer); let x = ''; for (const c of b) x += String.fromCharCode(c); return btoa(x); };
+      const scaled = (b64, f) => enc(dec(b64).map(v => v * f));
+      const ts = tension.surface;
+      const series = {...tension, result: 'cad-structural-v3', run: 'tb2', field: {...(tension.field ?? {}), saved_s: [0, 2, 4]},
+        surface: {...ts, displacement: [0, 0.5, 1].map(f => scaled(ts.displacement, f)), von_mises: [0, 0.5, 1].map(f => scaled(ts.von_mises, f)),
+          principal_max: undefined, principal_min: undefined, von_mises_min: undefined, von_mises_max: undefined, principal_min_min: undefined, principal_max_max: undefined,
+          stress_ranges: {von_mises_min: {value: 0, unit: 'Pa'}, von_mises_max: ts.von_mises_max}}};
+      const sbox = document.createElement('div'); document.body.append(sbox); const sstate = {};
+      SR.mountStructureResults(sbox, series, sstate, {word: e => e}); await new Promise(res => setTimeout(res, 800));
+      const slider = sbox.querySelector('#cad-structure-time-tb2'), tlabel = () => sbox.querySelector('.cad-structure-time-label')?.textContent ?? '';
+      r.series = {first: tlabel(), canvas: sbox.querySelectorAll('canvas').length, legend: sbox.querySelector('.cad-structure-legend')?.textContent ?? ''};
+      if (slider) { slider.value = '1'; slider.dispatchEvent(new Event('input')); await new Promise(res => setTimeout(res, 300)); }
+      r.series.moved = tlabel(); r.series.kept = sstate.time?.tb2 ?? null;
+      sbox.remove();
       host.remove();
       return r;
-    });
+    }, tension);
     await tab.close();
     check('TB version 14: a conductivity table edited, a coupling set and checked, the coupled results shown',
       tb.tabled && tb.table.label === 'Set the electrical conductivity table of mat4' && JSON.stringify(tb.table.table) === JSON.stringify({kelvin: [250, 300, 400, 500], values: [1200, 1000, 760, 610]})
@@ -1037,7 +1057,9 @@ try {
       && /^The relaxation of the coupling of study study9 \(Heater at 5 V\) is outside its range: above 0 and at most 1\./.test(tb.range)
       && /^The thermoelastic heat needs a transient heat study/.test(tb.inert)
       && /^Thermo-elastic coupling: at most 3 iterations in a time step, over 2 steps/.test(tb.results.summary) && tb.results.tables === 2
-      && tb.results.strain === 'Thermal strain from 0.00012 to 0.00098 over the tetrahedra.',
+      && tb.results.strain === 'Thermal strain from 0.00012 to 0.00098 over the tetrahedra.'
+      && tb.series.first === 't = 4 s (3 of 3)' && tb.series.canvas === 1 && /^Blue 0 Pa — Red 20 MPa/.test(tb.series.legend)
+      && tb.series.moved === 't = 2 s (2 of 3)' && tb.series.kept === 1,
       tb);
   }
 
