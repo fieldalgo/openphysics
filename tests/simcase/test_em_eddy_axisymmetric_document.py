@@ -12,7 +12,8 @@ docs/packages/simcase/em_axisymmetric.md, "Validation"):
   (global element size 0.1/2^L mm, cylinder size (delta/8)/2^L): finest relative error of R and of L
   <= 5e-3, |error| strictly decreasing, observed order of the last pair >= 1.5;
 - E2: the X-E1 document at 0 Hz (level 1, mu_r 100) has R = 0 and L equal to
-  galerkin.magnetostatics.inductance_matrix x N^2 on the same mesh within 1e-10;
+  galerkin.magnetostatics.inductance_matrix x N^2 on the same mesh,
+  |L_doc - N^2 L_ms| <= 1e-10 max|N^2 L_ms|;
 - E3: two coils over a plate: Z symmetric within 1e-12 max|Z| (L within 1e-12 max|L|), eigenvalues
   of R >= -1e-12 max|Z|, eigenvalues of L >= 0.
 """
@@ -97,8 +98,9 @@ def test_e2_zero_frequency_is_the_magnetostatic_inductance_on_the_same_mesh():
     mu_r = {r: (100.0 if r == "rod" else 1.0) for r in mesh.region_names}
     static = inductance_matrix(mesh, relative_permeability=mu_r, conductors={"coil": "winding"},
                                coordinate_system="axisymmetric")
-    expected = float(np.asarray(static)[0, 0]) * 1 ** 2         # one turn
-    assert abs(result.inductance[0, 0, 0] - expected) <= 1e-10 * abs(expected)
+    expected = np.asarray(static) * 1 ** 2                       # one turn: N^2 L_ms
+    # relative to the largest entry (the registered form, amended before the result)
+    assert np.max(np.abs(result.inductance[0] - expected)) <= 1e-10 * np.max(np.abs(expected))
 
 
 # -- E3: identities ------------------------------------------------------------------------------------------
