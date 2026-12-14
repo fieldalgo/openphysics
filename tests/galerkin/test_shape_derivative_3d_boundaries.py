@@ -16,7 +16,8 @@ before the implementation ran; every comparison is relative (abs=0):
   error is at most 10 eps |J| / h (the rounding of a central difference) is left out and reported; fewer
   than two orders left means not measurable, which fails. For the weighted temperature. For the total
   convective heat rate the registered orders are 1.996 and 2.301: the second misses [1.8, 2.2] (its
-  derivative is checked by C2's Richardson differences within 1e-8).
+  derivative is checked by C2's Richardson differences within 1e-8). Registered, not met: 2.301 > 2.2
+  (order of the total convective heat rate, window [1.8, 2.2]); not asserted here.
 - C3 every field of the motion solve against the ordinary solve on the moved mesh: within 1e-12.
 - C4 the adjoint against the direct method (closed-form derivatives of volumes, gradients and face areas
   along W, assembled in NumPy, the tangent system solved by SciPy's LU), and JAX against PyTorch: 1e-12.
