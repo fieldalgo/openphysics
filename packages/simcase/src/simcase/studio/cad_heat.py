@@ -481,7 +481,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface,
                       measured=cad_measured.measured(t0, child_start, child))
-        return dict(ok=True, record=record)
+        from . import cad_assembly
+        return dict(ok=True, record=cad_assembly.with_instances(record))
     except subprocess.TimeoutExpired:
         return _refused("CAD_HEAT_TIMEOUT", "Steady heat exceeded its time limit.")
     except (OSError, ValueError, subprocess.CalledProcessError):
