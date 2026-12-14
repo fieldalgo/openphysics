@@ -20,7 +20,7 @@ test('each earlier result name maps to its new one; other names stay',()=>{
  for(const t of ['cad-steady-heat-v1','cad-steady-heat-v2','cad-steady-heat-v3','cad-steady-heat-v4'])assert.ok(R.isCadHeatType(t),t);
  for(const t of ['cad-transient-heat-v1','cad-transient-heat-v2','cad-electric-v1','cad-electric-v2','cad-joule-v1','cad-joule-v2'])assert.ok(R.isCadStudyType(t),t);
  assert.ok(R.isCadStructureType('cad-structural-v1')&&R.isCadStructureType('cad-structural-v2'));
- assert.ok(!R.isCadStudyType('cad-electric-v3')&&!R.isCadStructureType('cad-structural-v3')&&!R.isCadHeatType('cad-steady-heat-v5'));
+ assert.ok(!R.isCadStudyType('cad-electric-v3')&&!R.isCadStructureType('cad-structural-v4')&&!R.isCadHeatType('cad-steady-heat-v5'));
 });
 
 test('a study record reads, summarizes and compares the same under its earlier and its new name',()=>{
