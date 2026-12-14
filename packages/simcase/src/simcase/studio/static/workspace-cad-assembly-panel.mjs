@@ -9,6 +9,8 @@
 // cadAssemblyDiagnostics); an operation without `ops` leaves its control disabled.
 import {cadAssemblyDiagnostics,cadAssemblyNotice,cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {canonicalRotation,instanceRows,placementOf,splitQualified} from './workspace-cad-instances.mjs';
+import {cadPartDocument} from './workspace-cad-schema.mjs';
+import {CAD_REPLAY} from './workspace-cad-document.mjs';
 
 export const ASSEMBLY_LABELS=Object.freeze({
  addInstance:part=>({en:`Add an instance of ${part}`,ko:`${part}의 인스턴스 추가`}),
@@ -40,6 +42,24 @@ export function partReferences(faceTables,part){
 }
 
 /**
+ * The face references of part definition `part` of `doc` for a replacement (section 6: "the reference with
+ * the same text in the new part definition when that resolves"): from the reply's placed instances of it
+ * when there are any, else from a replay of the part definition alone as a part document through
+ * request(CAD_REPLAY, {doc}) (a part with no instance yet, as after Duplicate its part). null when neither
+ * resolves (no request, or the replay refused): the replacement then offers no candidates.
+ */
+export async function partDefinitionReferences(doc,part,{faceTables=null,request=null}={}){
+ const placed=partReferences(faceTables,part);
+ if(placed)return placed;
+ const definition=(doc?.parts??[]).find(p=>p.id===part);
+ if(!definition||typeof request!=='function')return null;
+ let reply;
+ try{reply=await request(CAD_REPLAY,{doc:cadPartDocument(doc,definition)});}catch{return null;}
+ if(!reply?.ok)return null;
+ return [...new Set((reply.bodies??[]).flatMap(b=>(b.face_table??[]).map(f=>f.reference)).filter(r=>typeof r==='string'&&r&&!r.startsWith('?')))];
+}
+
+/**
  * The faces to confirm (section 6): every unresolved item of the conditions and constraints that names
  * an instance, with its reason and candidates: [{owner, kind: 'condition' | 'constraint', index, reason,
  * part, candidates}].
@@ -57,9 +77,10 @@ export function unresolvedItems(doc){
  * instance-qualified faces picked in the view), faceTables (the worker's protocol 9 face tables, for the
  * diagnostics and for every operation that solves: setCadPlacement, addCadConstraint, editCadConstraint),
  * notice (the last edit's cadOperationNotice, or null), onSelect(id) (an instance picked in the tree: the
- * caller draws again, so that the placement form and Replace act on it). Operations that make an ID answer {doc, id}.
+ * caller draws again, so that the placement form and Replace act on it), request (Studio's POST, for the
+ * replay of a part definition that Replace needs; see partDefinitionReferences). Operations that make an ID answer {doc, id}.
  */
-export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selection={faces:[]},faceTables=null,notice=null,onSelect=null}){
+export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selection={faces:[]},faceTables=null,notice=null,onSelect=null,request=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const root=el('div',{className:'cad-assembly',id:'cad-assembly'}),note=el('p',{role:'status',id:'cad-assembly-note'});
  const words=t=>cadText(note,t);
@@ -80,7 +101,7 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
   const pick=el('button',{type:'button','aria-pressed':String(r.id===state.selected),dataset:{instance:r.id}});
   cadText(pick,{en:`${r.name?`${r.name} (${r.id})`:r.id} · ${r.partName??r.part} · ${r.words.en}`,ko:`${r.name?`${r.name}(${r.id})`:r.id} · ${r.partName??r.part} · ${r.words.ko}`});
   pick.translate=false;pick.onclick=()=>{if(state.selected===r.id)return;state.selected=r.id;
-   if(onSelect)onSelect(r.id);else{root.remove();mountAssemblyPanels(host,doc,{word,apply,ops,state,selection,faceTables,notice});}};
+   if(onSelect)onSelect(r.id);else{root.remove();mountAssemblyPanels(host,doc,{word,apply,ops,state,selection,faceTables,notice,request});}};
   const del=el('button',{type:'button',dataset:{deleteInstance:r.id},'aria-label':word(`Delete instance ${r.id}`,`인스턴스 ${r.id} 삭제`)},word('Delete','삭제'));
   del.disabled=!has('deleteCadInstance');del.onclick=()=>run('deleteCadInstance',()=>ops.deleteCadInstance(doc,r.id),ASSEMBLY_LABELS.deleteInstance(r.id));
   const shared=r.shared.length?el('span',{className:'cad-instance-shared'},word(` · shares its part with ${r.shared.join(', ')}`,` · 부품을 ${r.shared.join(', ')}와(과) 공유`)):'';
@@ -118,9 +139,15 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
   for(const q of doc.parts??[])if(q.id!==inst.part){const o=new Option(`${q.name} (${q.id})`,q.id);o.translate=false;others.add(o);}
   const replace=el('button',{type:'button',id:'cad-instance-replace'},word('Replace part','부품 교체'));
   replace.disabled=!has('replaceCadInstancePart')||!others.options.length;
-  // the new part's face references from the worker's last reply, so that same-named faces are offered
-  // as candidates (section 6); none when no instance of it was in the reply
-  replace.onclick=()=>run('replaceCadInstancePart',()=>ops.replaceCadInstancePart(doc,inst.id,others.value,partReferences(faceTables,others.value)),ASSEMBLY_LABELS.replace(inst.id,others.value));
+  // the new part's face references, so that same-named faces are offered as candidates (section 6): from
+  // the worker's last reply, or from a replay of the part definition when no instance of it was in it
+  // (a part with no instance in the reply is replayed alone first)
+  replace.onclick=async()=>{const part=others.value;replace.disabled=true;
+   const refs=await partDefinitionReferences(doc,part,{faceTables,request});
+   // drawn again meanwhile (another edit, Undo): this panel's document is no longer the model's
+   if(!root.isConnected)return;
+   replace.disabled=false;
+   run('replaceCadInstancePart',()=>ops.replaceCadInstancePart(doc,inst.id,part,refs),ASSEMBLY_LABELS.replace(inst.id,part));};
   const dup=el('button',{type:'button',id:'cad-part-duplicate'},word('Duplicate its part (edit this instance apart)','부품 복제(이 인스턴스만 따로 편집)'));
   dup.disabled=!has('duplicateCadPart');dup.onclick=()=>run('duplicateCadPart',()=>ops.duplicateCadPart(doc,inst.part),ASSEMBLY_LABELS.duplicate(inst.part));
   const shared=(doc.instances??[]).filter(i=>i.part===inst.part).map(i=>i.id);
