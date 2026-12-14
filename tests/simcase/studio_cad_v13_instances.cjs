@@ -130,3 +130,21 @@ test('an assembly\'s bodies and their entries: part defaults overridden per inst
  assert.equal(M.bodyEntry(a,'inst4:body3'),null,'no entry for the heater');
  assert.deepEqual(M.bodyRows(a).map(r=>[r.body,r.material,r.heat_source_density]),[['inst3:body3','mat9',5],['inst4:body3',null,0],['inst5:body3','mat9',7]]);
 });
+
+test('an assembly edit is replayed as it is: no part-document face transfer, conditions kept',async()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const T=await import(base+'workspace-cad-tree.mjs'),D=await import(base+'workspace-cad-document.mjs');
+ const M=await import(base+'workspace-model3d.mjs'),H=await import(base+'workspace-cad-history.mjs');
+ const doc=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+ const h=new M.Model3dHistory(doc,undefined,H.OPEN_LABEL);
+ const asked=[],reply={ok:true,bodies:[]};
+ const request=async(url,body)=>{asked.push(body.doc);return reply;};
+ // the unit changes every length, so movesGeometry holds, but an assembly's references stay as they were
+ const cm=D.changeCadUnit(doc,'cm');
+ const out=await T.runCadEdit({history:h,doc,reply,request,label:{en:'cm',ko:'cm'}},cm);
+ assert.equal(out.status,'recorded');
+ assert.equal(asked.length,1,'one replay, of the edit itself');
+ assert.deepEqual(out.doc.conditions,doc.conditions);
+ assert.deepEqual(out.doc.conditions[0].unresolved,[]);
+});
+
