@@ -296,3 +296,51 @@ def test_a_version_11_document_reads_alike(tools):
         mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
         assert (worker["code"], worker["path"]) == (mine["code"], mine["path"]) == expect, expect
         assert worker.get("params") == mine.get("params"), expect
+
+
+def test_a_version_12_document_reads_alike(tools):
+    # cad_document_v12.md sections 1, 3 and 5: a sweep of the electric study over a sketch dimension,
+    # read by Studio and written back by the worker key for key; a version 11 file upgrades alike; the
+    # refusals of a sweep's study, parameter and values are alike, with the same params
+    doc = contract_example(12)
+    mine = studio("read", doc)
+    worker = cad_replay.upgrade(doc)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+    as_v11 = dict(doc, version=11, studies=[x for x in doc["studies"] if x["kind"] != "sweep"])
+    assert ordered(cad_replay.upgrade(as_v11)["document"]) == ordered(studio("read", as_v11)) == ordered(upgrade_v11(as_v11))
+    dim = {"kind": "dimension", "sketch": "sketch1", "constraint": "length"}
+    cases = []
+    for parameter, values, extra, expect in (
+            (dim, [20], {}, ("CAD_SCHEMA", "/studies/1/values")),
+            (dim, list(range(1, 18)), {}, ("CAD_SCHEMA", "/studies/1/values")),
+            (dim, [20, 10], {}, ("CAD_SCHEMA", "/studies/1/values/1")),
+            (dim, [10, 10], {}, ("CAD_SCHEMA", "/studies/1/values/1")),
+            (dim, [-1, 20], {}, ("CAD_RANGE", "/studies/1/values/0")),
+            (dim, [1, 2e6], {}, ("CAD_RANGE", "/studies/1/values/1")),
+            (dict(dim, sketch="sketch9"), [1, 2], {}, ("CAD_ID_UNKNOWN", "/studies/1/parameter/sketch")),
+            (dict(dim, constraint="origin"), [1, 2], {}, ("CAD_SCHEMA", "/studies/1/parameter/constraint")),
+            ({"kind": "mesh"}, [1, 2], {}, ("CAD_SCHEMA", "/studies/1/parameter/kind")),
+            ({"kind": "feature", "feature": "extrude2", "key": "radius"}, [1, 2], {}, ("CAD_SCHEMA", "/studies/1/parameter/key")),
+            ({"kind": "feature", "feature": "extrude2", "key": "depth"}, [0, 1], {}, ("CAD_RANGE", "/studies/1/values/0")),
+            ({"kind": "material", "material": "mat4", "key": "electrical_conductivity"}, [0, 1], {}, ("CAD_RANGE", "/studies/1/values/0")),
+            ({"kind": "material", "material": "mat9", "key": "density"}, [1, 2], {}, ("CAD_ID_UNKNOWN", "/studies/1/parameter/material")),
+            ({"kind": "condition", "condition": "bc5", "key": "volts"}, [0, 2e6], {}, ("CAD_RANGE", "/studies/1/values/1")),
+            ({"kind": "condition", "condition": "bc5", "key": "kelvin"}, [1, 2], {}, ("CAD_SCHEMA", "/studies/1/parameter/key")),
+            ({"kind": "body", "body": "body3", "key": "heat_source_density"}, [-1, 1], {}, ("CAD_RANGE", "/studies/1/values/0")),
+            ({"kind": "body", "body": "body3", "key": "mesh_size"}, [1, 2], {}, ("CAD_SCHEMA", "/studies/1/parameter/key")),
+            (dim, [1, 2], {"study": "study99"}, ("CAD_ID_UNKNOWN", "/studies/1/study"))):
+        bad = json.loads(json.dumps(doc))
+        bad["studies"][1].update(parameter=parameter, values=values, **extra)
+        cases.append((bad, expect))
+    sized = json.loads(json.dumps(doc))
+    sized["conditions"].append({"id": "bc9", "kind": "mesh_size", "size": 1,
+                                "faces": ["body3/extrude2/sketch1/end"], "unresolved": []})
+    sized["next_id"] = 10
+    sized["studies"][1].update(parameter={"kind": "condition", "condition": "bc9", "key": "size"}, values=[1, 2])
+    cases.append((sized, ("CAD_SCHEMA", "/studies/1/parameter/key")))
+    cases.append((dict(as_v11, studies=doc["studies"]), ("CAD_SCHEMA", "/studies/1/kind")))
+    for bad, expect in cases:
+        mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
+        assert (worker["code"], worker["path"]) == (mine["code"], mine["path"]) == expect, expect
+        assert worker.get("params") == mine.get("params"), expect
