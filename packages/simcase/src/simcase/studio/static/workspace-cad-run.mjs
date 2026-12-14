@@ -108,11 +108,23 @@ export const CAD_ESTIMATE='/api/model3d/cad/estimate';
 const n=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0}),nk=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:0});
 /**
  * The words of the estimate route's answer, {en, ko}: the calibrated tetrahedra, nodes, memory and time
- * of a run against the limits, or for a sweep the largest point and the time of all of them. Null for an
- * answer without numbers.
+ * of a run against the limits, or for a sweep the largest point and the time of all of them; for a coupled
+ * study (version 14) the typical and the worst iteration count and time (`transient`: the count is per
+ * time step). Null for an answer without numbers.
  */
-export function estimateText(a){
+export function estimateText(a,{transient=false}={}){
  if(!a)return null;
+ const words=estimateBase(a);if(!words)return null;
+ // version 14 (cad_document_v14.md section 9, track C's names): a coupled study's time_s is the typical
+ // time; `coupling` gives the typical and worst iteration counts and the worst time (a sweep: time_worst_s)
+ const c=a.coupling,worst=Number.isFinite(c?.time_worst_s)?c.time_worst_s:Number.isFinite(a.time_worst_s)?a.time_worst_s:null;
+ if(c&&Number.isFinite(c.iterations)&&Number.isFinite(c.iterations_worst)&&worst!==null)
+  return {en:`${words.en} The time is for a typical ${c.iterations} iterations${transient?' per time step':''}; at the limit of ${n(c.iterations_worst)} iterations, about ${n(worst)} s.`,
+   ko:`${words.ko} 시간은 보통 반복 ${c.iterations}회${transient?'(시간 단계마다)':''} 기준입니다. 한도인 반복 ${nk(c.iterations_worst)}회이면 약 ${nk(worst)}초입니다.`};
+ if(worst!==null)return {en:`${words.en} Coupled points take longer if they iterate to their limit: about ${n(worst)} s in all.`,ko:`${words.ko} 연성 점이 반복 한도까지 가면 더 걸립니다: 모두 약 ${nk(worst)}초.`};
+ return words;
+}
+function estimateBase(a){
  const lim=a.limits??{},limits=Number.isFinite(lim.tetrahedra)?{en:` (limits ${n(lim.tetrahedra)} tetrahedra, ${n(lim.memory_mb)} MB, ${n(lim.time_s)} s)`,ko:`(한도 사면체 ${nk(lim.tetrahedra)}개, ${nk(lim.memory_mb)} MB, ${nk(lim.time_s)}초)`}:{en:'',ko:''};
  if(Array.isArray(a.points)&&a.points.length){
   const max=k=>Math.max(...a.points.map(p=>p[k]).filter(Number.isFinite));
@@ -129,7 +141,8 @@ export async function estimateCadRun({post,doc,study=null,settings}){
   const a=await post(CAD_ESTIMATE,{doc,...(study?{study:study.id??study}:{}),...settings});
   // the refusal the run would give before meshing comes as an answer with a code, as the runs route answers
   if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc)??{en:a.refused??a.code,ko:a.refused??a.code}};}
-  return {answer:a,words:estimateText(a)};
+  const st=study&&typeof study==='object'?study:(doc?.studies??[]).find(x=>x.id===study);
+  return {answer:a,words:estimateText(a,{transient:st?.kind==='transient_heat'||!!st?.time||!!(doc?.studies??[]).find(x=>x.id===st?.heat)?.time})};
  }catch(e){
   const r={code:e.code??e.body?.code,params:e.params??e.body?.params??{},path:e.path??e.body?.path??null};
   return {refusal:r,words:cadRefusal(r,doc)??{en:String(e.message??e),ko:String(e.message??e)}};
