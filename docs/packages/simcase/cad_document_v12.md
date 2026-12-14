@@ -176,8 +176,9 @@ server's memory limit for one run is refused before meshing with `CAD_MESH_LIMIT
 
 The memory limit is 8192 MB by default; a server may set another with the environment variable
 `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them).
-Which runs within the element limit reach 8192 MB depends on the structural coefficients, which are
-pending (being measured again, section 15); heat and electric runs stay well below it. A transient heat run's history is bounded by version 10 section 10
+Within the element limit only structural runs can reach 8192 MB: refused before meshing above about
+481 800 expected tetrahedra (1.85 × 481 800 × 9.061 / 1000 + 115 = 8192), and after meshing above about
+891 400 tetrahedra. Heat and electric runs stay below 3 740 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
 (at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
@@ -465,17 +466,20 @@ Open:
 
 Added by the tracks as they land, in the order A, B, C, D.
 
-- **Memory model (track C).** Measured on main 6664fb8f with the kernel 400c9e5d, on an Intel processor
-  (model 173, 2.30 GHz): the plate, cylinder, stacked bond (h 2, 1 and 0.5 mm), beam (h 4, 2 and 1 mm)
-  and bimetal (h 2, 1 and 0.5 mm) models, each as steady heat, transient heat (10 steps), electric and
-  structural: 60 runs, the solve child's peak resident memory each. Meshing gave 0.789 to 1.849 times the
-  expected tetrahedra, and 0.205 to 0.343 nodes per tetrahedron. galerkin takes the structural solve by
-  conjugate gradients when there are more than 10 000 free components and the supports reach no farther
-  than 3.5, and by SuperLU otherwise. The model in MB, T the tetrahedra and N the nodes: `115 + k × T / 1000` with k 1.850 for steady heat, 2.492 for transient heat (plus `8e-6 × max(0, steps − 10) × N`
-  for the history beyond the 10 steps measured) and 3.261 for electric (Joule included). The structural
-  coefficients are pending: the first measurement was inflated by a full SVD in the support check of
-  `simcase.structure3d` (fixed in claude/cad6c-solve 14b70379), and C is measuring the structural runs
-  again. Every heat and electric run stayed at or below its model. Before meshing T is 1.85 times the expected count and N is 0.35 T,
-  and simcase decides the path from the PLC and the support faces with the same rule (3.5), which
-  depends on galerkin's rule. After meshing the real T and N are used. The default limit is 8192 MB. The
-  raw data are committed under `tests/simcase/data`.
+- **Memory model (track C).** Measured with the kernel 400c9e5d on an Intel processor (model 173,
+  2.30 GHz): the plate, cylinder and stacked bond (h 2, 1 and 0.5 mm), the beam (h 4, 2 and 1 mm) and the
+  bimetal strip (h 2, 1 and 0.5 mm), each as steady heat, transient heat (10 steps), electric and
+  structural (fixed on body3's start face), and the beam and the strip also as cantilevers fixed on their
+  x = 0 faces: 66 runs, the solve child's peak resident memory each (heat and electric on main 6664fb8f,
+  structural after the support-check fix 14b70379; `tests/simcase/data/cad_memory_calibration.json`).
+  Meshing gave 0.789 to 1.849 times the expected tetrahedra and 0.205 to 0.343 nodes per tetrahedron. In
+  MB, with T the tetrahedra and N the nodes: `115 + k × T / 1000`, k 1.851 for steady heat, 2.493 for
+  transient heat, 3.262 for electric (a Joule study takes the larger of its electric and heat parts) and
+  9.061 for structural (a thermo-structural study the larger of its heat part and the structure); a
+  transient heat solve adds `8e-6 × max(0, steps − 10) × N` for its history beyond the 10 calibrated
+  steps. Each k is the largest measured slope over the runs above 5000 tetrahedra, rounded up; all 66 runs
+  are at or below their model. The structural k covers both of galerkin's paths (conjugate gradients, and
+  the direct factorization of the two cantilevers, whose supports reach farther than 3.5); a compact model
+  on the direct path was not measured. Limits of the measurement: the direct path was seen on the two
+  cantilevers only, on one processor and on Linux. Before meshing T is 1.85 times the expected count and
+  N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB.
