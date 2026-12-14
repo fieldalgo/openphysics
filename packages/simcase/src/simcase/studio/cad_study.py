@@ -26,8 +26,8 @@ from . import cad_heat, cad_mesh, cad_replay
 ANALYSIS_ADAPTER_VERSION = 1
 #: cad_document_v11.md section 10: structural records carry analysis_adapter 2
 STRUCTURAL_ADAPTER_VERSION = 2
-RESULTS = {"transient_heat": "cad-transient-heat-v1", "electric": "cad-electric-v1", "joule": "cad-joule-v1",
-           "structural": "cad-structural-v1", "thermo_structural": "cad-structural-v1"}
+RESULTS = {"transient_heat": "cad-transient-heat-v2", "electric": "cad-electric-v2", "joule": "cad-joule-v2",
+           "structural": "cad-structural-v2", "thermo_structural": "cad-structural-v2"}
 THERMAL = cad_mesh.THERMAL
 ELECTRIC = ("potential", "current")
 STRUCTURAL = ("fixed", "displacement", "symmetry", "pressure", "force")
@@ -483,11 +483,6 @@ class Mesh:
         self.grads, self.vol = _gradients(self.nodes[self.cells])
 
 
-def _rates(mesh, b, residual, keys):
-    from simcase import heat_rates_by_name
-    return heat_rates_by_name(mesh.nodes, keys, {t: np.unique(tri) for t, tri in keys.items()}, residual) if keys else {}
-
-
 def _electrodes(mesh, electrodes, conditions):
     """The galerkin mesh and the fixed potentials of an electric solve: one electrode per ``potential``
     condition (cad_document_v10.md section 6: "Faces of one condition may meet; they form one electrode").
@@ -523,8 +518,9 @@ def solve_electric(mesh, inputs):
     sigma = {b: e["sigma"][b] for b in mesh.bodies}
     solution, version = solve_electric3d(*_electrodes(mesh, electrodes, e["potentials"]), sigma)
     V = np.where(np.isnan(solution.electric_potential), 0.0, solution.electric_potential)
-    outward, interfaces, bodies = {}, {}, {}
-    bonded = set(inputs["heat"]["bonded"])
+    outward, interfaces, bodies, residuals = {}, {}, {}, {}
+    conducting = [b for b in mesh.bodies if sigma[b] is not None]
+    bonded = {t for t in inputs["heat"]["bonded"] if all(sigma.get(x) is not None for x in cad_mesh.tag_bodies(t))}
     for i, b in enumerate(mesh.bodies):
         if sigma[b] is None:
             continue
@@ -533,22 +529,24 @@ def solve_electric(mesh, inputs):
             @ V[mesh.cells[mine]][..., None]
         residual = np.zeros(len(mesh.nodes))
         np.add.at(residual, mesh.cells[mine], local[..., 0])
-        keys = {t: tri for t, tri in mesh.sides.get(b, {}).items()
-                if t in potentials or (t in bonded and all(sigma.get(x) is not None for x in cad_mesh.tag_bodies(t)))}
-        into = _rates(mesh, b, residual, keys)
-        for tag in mesh.sides.get(b, {}):
-            if tag in mesh.contact_tags:
-                if tag.startswith(f"~{b}|") and tag in into:
-                    interfaces[tag] = -float(into[tag])
-                continue
-            outward[tag] = outward.get(tag, 0.0) - float(into.get(tag, 0.0))
+        residuals[b] = residual
         body_nodes = np.unique(mesh.cells[mine])
         bodies[b] = dict(joule_w=float((solution.joule_power_density[mine] * mesh.vol[mine]).sum()),
                          volume_mm3=float(mesh.vol[mine].sum()) * 1e9,
                          minimum_v=float(V[body_nodes].min()), maximum_v=float(V[body_nodes].max()))
+    # electrodes from the residual K V assembled over the conductors, bonded contacts from a's (section 9 as
+    # amended in version 13)
+    into, contact_out = cad_heat.held_rates(mesh.nodes, mesh.sides, conducting, residuals, set(potentials), bonded)
+    for b in conducting:
+        for tag in mesh.sides.get(b, {}):
+            if tag in mesh.contact_tags:
+                if tag.startswith(f"~{b}|") and tag in contact_out:
+                    interfaces[tag] = float(contact_out[tag])
+                continue
+            outward[tag] = outward.get(tag, 0.0) - float(into.get(tag, 0.0))
     conditions = {cid: dict(a=-math.fsum(outward.get(f, 0.0) for f in c["faces"]), v=c["volts"])
                   for cid, c in e["potentials"].items()}
-    conducting = {b for b in mesh.bodies if sigma[b] is not None}
+    conducting = set(conducting)
     values = dict(outward_a={r: outward.get(r, 0.0) for r in e["references"]},
                   conditions=conditions,
                   interfaces={c["tag"]: dict(a=interfaces.get(c["tag"], 0.0) if c["state"] == "bonded" else 0.0,
@@ -571,25 +569,27 @@ def _natural(mesh, b, heat, T, residual):
             np.add.at(residual, tri, -load)
 
 
-def _face_rates(mesh, heat, i, b, T, residual, outward, interfaces):
-    """Body b's outward heat rates per face and its interface rates, from its element residual."""
-    keys = {t: tri for t, tri in mesh.sides.get(b, {}).items() if t in heat["fixed"] or t in heat["bonded"]}
-    into = _rates(mesh, b, residual, keys)
-    for tag, tri in mesh.sides.get(b, {}).items():
-        if tag in mesh.contact_tags:
-            if tag.startswith(f"~{b}|"):
-                interfaces[tag] = -float(into[tag]) if tag in into else 0.0
-            continue
-        if tag in into:
-            rate = -float(into[tag])
-        elif tag in heat["flux"]:
-            rate = -heat["flux"][tag] * float(_area(mesh.nodes, tri).sum())
-        elif tag in heat["convection"]:
-            h, ambient = heat["convection"][tag]
-            rate = h * float((_area(mesh.nodes, tri) * (T[tri].mean(axis=1) - ambient)).sum())
-        else:
-            rate = 0.0
-        outward[tag] = outward.get(tag, 0.0) + rate
+def _face_rates(mesh, heat, T, residuals, outward, interfaces):
+    """The bodies' outward heat rates per face and their interface rates (section 9 as amended in version 13):
+    held faces from the assembled residual, a bonded contact from body a's residual less its held faces' share."""
+    into, contact_out = cad_heat.held_rates(mesh.nodes, mesh.sides, mesh.bodies, residuals, set(heat["fixed"]),
+                                             set(heat["bonded"]))
+    for b in mesh.bodies:
+        for tag, tri in mesh.sides.get(b, {}).items():
+            if tag in mesh.contact_tags:
+                if tag.startswith(f"~{b}|"):
+                    interfaces[tag] = float(contact_out[tag]) if tag in contact_out else 0.0
+                continue
+            if tag in into:
+                rate = -float(into[tag])
+            elif tag in heat["flux"]:
+                rate = -heat["flux"][tag] * float(_area(mesh.nodes, tri).sum())
+            elif tag in heat["convection"]:
+                h, ambient = heat["convection"][tag]
+                rate = h * float((_area(mesh.nodes, tri) * (T[tri].mean(axis=1) - ambient)).sum())
+            else:
+                rate = 0.0
+            outward[tag] = outward.get(tag, 0.0) + rate
 
 
 def _sources(mesh, inputs, joule):
@@ -648,7 +648,7 @@ def solve_heat(mesh, inputs, joule=None, report=None):
 def _steady_values(mesh, inputs, T, q):
     """A -v3 record's values (cad_heat._solve) with the source per tetrahedron."""
     heat = inputs["heat"]
-    outward, interfaces, per_body, generated = {}, {}, {}, {}
+    outward, interfaces, per_body, generated, residuals = {}, {}, {}, {}, {}
     for i, b in enumerate(mesh.bodies):
         mine = mesh.regions == i
         g, v = mesh.grads[mine], mesh.vol[mine]
@@ -656,11 +656,12 @@ def _steady_values(mesh, inputs, T, q):
         residual = np.zeros(len(mesh.nodes))
         np.add.at(residual, mesh.cells[mine], local[..., 0] - (q[mine] * v / 4)[:, None])
         _natural(mesh, b, heat, T, residual)
-        _face_rates(mesh, heat, i, b, T, residual, outward, interfaces)
+        residuals[b] = residual
         generated[b] = float((q[mine] * v).sum())
         body_nodes = np.unique(mesh.cells[mine])
         per_body[b] = dict(generated_w=generated[b], volume_mm3=float(v.sum()) * 1e9,
                            minimum_k=float(T[body_nodes].min()), maximum_k=float(T[body_nodes].max()))
+    _face_rates(mesh, heat, T, residuals, outward, interfaces)
     return dict(outward_w={r: outward.get(r, 0.0) for r in heat["references"]},
                 conditions_w={c: math.fsum(outward.get(f, 0.0) for f in faces) for c, faces in heat["conditions"].items()},
                 interfaces={c["tag"]: dict(w=interfaces.get(c["tag"], 0.0) if c["state"] == "bonded" else 0.0,
@@ -693,7 +694,7 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level):
                            maximum_k=[float(T[s][body_nodes].max()) for s in range(len(times))])
     for s in range(1, len(times)):
         dt = times[s] - times[s - 1]
-        rates, interfaces = {}, {}
+        rates, interfaces, residuals = {}, {}, {}
         for i, b in enumerate(mesh.bodies):
             mine = mesh.regions == i
             cells, g, v = mesh.cells[mine], mesh.grads[mine], mesh.vol[mine]
@@ -703,7 +704,8 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level):
             residual = np.zeros(len(mesh.nodes))
             np.add.at(residual, cells, local[..., 0] + storage[..., 0] - (q[mine] * v / 4)[:, None])
             _natural(mesh, b, heat, T[s], residual)
-            _face_rates(mesh, heat, i, b, T[s], residual, rates, interfaces)
+            residuals[b] = residual
+        _face_rates(mesh, heat, T[s], residuals, rates, interfaces)
         for r in outward:
             outward[r][s - 1] = rates.get(r, 0.0)
         for c, faces in heat["conditions"].items():
