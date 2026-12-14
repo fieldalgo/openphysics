@@ -212,8 +212,16 @@ class Record:
                     [arr(raw, "<f8", width)]
 
     def index(self, time_s):
-        """The saved time's position (the last when time_s is None or the run is steady)."""
-        if time_s is None or self.saved is None:
+        """The saved time's position (the last when time_s is None). A record without saved times keeps one map
+        (a steady run, or the final time of a study that keeps no per-time maps): it answers only for the
+        last time of its heat study."""
+        if time_s is None:
+            return -1
+        if self.saved is None:
+            times = (self.heat or {}).get("times_s")
+            last = times is None or abs(times[-1] - time_s) <= 1e-9 * max(1.0, time_s)
+            assert len(self.temperatures) == 1 and last, \
+                f"the record keeps no map at {time_s} s (no saved_s; heat times {times})"
             return -1
         (k,) = [i for i, s in enumerate(self.saved) if abs(s - time_s) <= 1e-9 * max(1.0, time_s)]
         return k
