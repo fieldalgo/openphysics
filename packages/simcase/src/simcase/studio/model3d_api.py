@@ -1248,6 +1248,114 @@ async def model3d_cad_estimate(request: Request):
     return await _cad_request(request, cad_study.estimate, optional=("study", "h_mm", "curve_tolerance_mm"))
 
 
+#: cad_document_v12.md section 10: an export request carries a whole record (its maps in base64), so its
+#: body may be larger than a document's (cad_replay.REQUEST_BYTES); HTTP 413 above this, as for a document
+EXPORT_REQUEST_BYTES = 256 * 1024 * 1024
+
+
+async def _export_bytes(request):
+    """The export request's bytes, or the HTTP 413 reply (Content-Length first, then while reading)."""
+    too_large = exact_json({"detail": f"A CAD export request body is at most {EXPORT_REQUEST_BYTES} bytes."}, 413)
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.strip().isascii() and declared.strip().isdigit() \
+            and int(declared) > EXPORT_REQUEST_BYTES:
+        return too_large
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > EXPORT_REQUEST_BYTES:
+            return too_large
+        raw.extend(chunk)
+    return bytes(raw)
+
+
+def _export_tree(raw, required, optional=()):
+    """``(tree, None)`` of an export body ``{required..., optional...}``, or ``(None, reply)``."""
+    def constant(name):
+        raise ValueError(f"{name} is not JSON")
+    try:
+        tree = json.loads(raw.decode("utf-8"), parse_constant=constant)
+    except (UnicodeDecodeError, ValueError):
+        return None, RequestRefused("the request body is not UTF-8 JSON").reply()
+    keys = set(tree) if isinstance(tree, dict) else None
+    if keys is None or not set(required) <= keys or keys - set(required) - set(optional):
+        words = ", ".join([*required, *(f"{k} (optional)" for k in optional)])
+        return None, RequestRefused(f"the request body is a JSON object with the keys {words}").reply()
+    return tree, None
+
+
+async def _export_body(request, required, optional=()):
+    raw = await _export_bytes(request)
+    if not isinstance(raw, bytes):
+        return None, raw
+    return _export_tree(raw, required, optional)
+
+
+def _export_reply(answer):
+    """A file answer ``(name, media type, bytes)`` with its Content-Disposition, or the refusal as JSON."""
+    from fastapi.responses import Response
+    if isinstance(answer, dict):
+        return exact_json(answer)
+    name, media, data = answer
+    return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.post("/api/model3d/cad/export/msh")
+async def model3d_cad_export_msh(request: Request):
+    """The mesh as Gmsh MSH 4.1 (cad_document_v12.md section 10): ``{record}`` (a record with maps) or
+    ``{doc, study, h_mm, curve_tolerance_mm}`` (meshed first, as a run meshes; a document request keeps
+    the CAD request limit and reader)."""
+    from . import cad_export, cad_replay
+    raw = await _export_bytes(request)
+    if not isinstance(raw, bytes):
+        return raw
+    tree, reply = _export_tree(raw, (), ("record", "doc", "study", "h_mm", "curve_tolerance_mm"))
+    if reply is not None:
+        return reply
+    if "record" in tree:
+        if set(tree) != {"record"}:
+            return RequestRefused("the request body is {record} or {doc, study, h_mm, curve_tolerance_mm}").reply()
+        return _export_reply(await run_in_threadpool(cad_export.msh_of_record, tree["record"]))
+    if len(raw) > cad_replay.REQUEST_BYTES:
+        return exact_json({"detail": f"A CAD request body is at most {cad_replay.REQUEST_BYTES} bytes."}, 413)
+    try:
+        tree, found = read_envelope(raw, optional=("study", "h_mm", "curve_tolerance_mm"))
+    except RequestRefused as exc:
+        return exc.reply()
+    if found:
+        return exact_json(_found(found))
+    return _export_reply(await run_in_threadpool(partial(cad_export.msh_of_document, jobs=jobs), **tree))
+
+
+@router.post("/api/model3d/cad/export/vtu")
+async def model3d_cad_export_vtu(request: Request):
+    """Results as VTU, or a time series as one ZIP (section 10): ``{record, time_index}``."""
+    from . import cad_export
+    tree, reply = await _export_body(request, ("record",), ("time_index",))
+    if reply is not None:
+        return reply
+    return _export_reply(await run_in_threadpool(cad_export.vtu, tree["record"], tree.get("time_index")))
+
+
+@router.post("/api/model3d/cad/export/csv")
+async def model3d_cad_export_csv(request: Request):
+    """A table as CSV (section 10): ``{record, table}`` with ``table`` summary, sweep or time_series."""
+    from . import cad_export
+    tree, reply = await _export_body(request, ("record", "table"))
+    if reply is not None:
+        return reply
+    return _export_reply(await run_in_threadpool(cad_export.csv, tree["record"], tree["table"]))
+
+
+@router.post("/api/model3d/cad/export/bundle")
+async def model3d_cad_export_bundle(request: Request):
+    """The reproduction bundle (section 10): ``{record}``."""
+    from . import cad_export
+    tree, reply = await _export_body(request, ("record",))
+    if reply is not None:
+        return reply
+    return _export_reply(await run_in_threadpool(cad_export.bundle, tree["record"]))
+
+
 @router.get("/api/model3d/cad/runs/{run_id}")
 def model3d_cad_run_status(run_id: str):
     return exact_json(cad_run_jobs().status(run_id))
