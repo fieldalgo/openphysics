@@ -147,6 +147,20 @@ says so. A study that names a coupled `joule` heat study keeps that study's own 
 electric loop; one loop then iterates the three fields (section 9). No other study kind takes `coupling`
 (`CAD_SCHEMA`).
 
+**Refusals of `coupling`.** Readers accept a field written at its default and an empty `coupling` (writers
+leave both out). A `coupling` that breaks these rules is refused with the first fault, in this order,
+with C the path `/studies/<i>/coupling`:
+
+1. `CAD_SCHEMA` at C: `coupling` on a study kind that takes none, a `coupling` that is not an object, a
+   key that the study's kind does not take (`thermoelastic` on a `joule` study included), or keys out of
+   order;
+2. `CAD_SCHEMA` at `C/<key>`: a value of the wrong type (`tolerance_k` and `relaxation` a finite number,
+   `iterations` a whole number, `thermoelastic` true or false), the first such key in the written order;
+3. `CAD_RANGE` at `C/<key>`: a value outside its range of section 3, the first such key in the written
+   order.
+
+Studio and the worker give the same code and path.
+
 ## 6. Conditions
 
 Unchanged.
