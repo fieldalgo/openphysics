@@ -90,3 +90,62 @@ def test_the_editing_replay_of_an_assembly_gives_its_display():
     names = [n for f in display["faces"] for n in f["names"]]
     assert len(display["faces"]) == 12 and all(n.split(":", 1)[0] in ("inst1", "inst2") for n in names)
     assert "inst2:body3/extrude2/sketch1/end" in names
+
+
+# ---- more of track E's cases, built as documents -----------------------------------------------------------
+
+PROPS = dict(thermal_conductivity=10.0, density=2000.0, specific_heat=500.0, electrical_conductivity=1e5,
+             young_modulus=2e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+
+
+def assembly(instances, override, conditions, studies=()):
+    """The AS fixtures' plate (part definition partdef1) in ``instances``; its body default of PROPS, inst2's
+    own material PROPS with ``override``; ``conditions`` as (kind, faces, fields)."""
+    doc = copy.deepcopy(PAIR)
+    doc["instances"] = instances
+    doc["constraints"] = [{"id": f"ac{30 + k}", "kind": "fixed", "instance": i["id"]} for k, i in enumerate(instances)]
+    doc["materials"] = [dict(id="mat10", name="part", **PROPS), dict(id="mat11", name="inst2", **dict(PROPS, **override))]
+    doc["conditions"] = [dict(id=f"bc{40 + k}", kind=kind, faces=faces, **fields, unresolved=[])
+                         for k, (kind, faces, fields) in enumerate(conditions)]
+    doc["studies"] = list(studies)
+    return doc
+
+
+def test_a_bonded_pair_turned_30_degrees_conducts_as_the_straight_one():
+    """E's AS4R: both plates turned 30 degrees about x, inst2 at R (0, 0, 5): the same 32 W and 320 K."""
+    turn = {"axis": [1, 0, 0], "angle": 30}
+    doc = assembly([{"id": "inst1", "part": "partdef1", "placement": {"rotation": turn}},
+                    {"id": "inst2", "part": "partdef1",
+                     "placement": {"translation": [0, -2.4999999999999996, 4.330127018922194], "rotation": turn}}],
+                   {"thermal_conductivity": 40.0},
+                   [("fixed_temperature", ["inst1:body3/extrude2/sketch1/start"], {"kelvin": 400.0}),
+                    ("fixed_temperature", ["inst2:body3/extrude2/sketch1/end"], {"kelvin": 300.0})])
+    record = run(doc)
+    s = dict(cad_sweep.record_summary(record))
+    assert s["conditions_w/bc40"] == pytest.approx(-32.0, rel=1e-9) and s["conditions_w/bc41"] == pytest.approx(32.0, rel=1e-9)
+    assert s[f"interfaces_w/{TAG}"] == pytest.approx(32.0, rel=1e-9)
+    assert s["bodies/inst1:body3/minimum_k"] == pytest.approx(320.0, abs=3.2e-7)
+    contact = record["values"]["interfaces"][TAG]
+    assert (contact["state"], contact["area_mm2"]) == ("bonded", pytest.approx(200.0, rel=1e-9))
+
+
+def test_a_structural_pair_of_equal_nu_over_e_is_in_uniform_tension():
+    """E's AS7: two plates end to end along x, E 2e11 / nu 0.3 and E 1e11 / nu 0.15, 10 kN: extension 0.06 mm,
+    load work 0.6 J, von Mises 200 MPa in both bodies."""
+    from simcase.studio import cad_study
+    side = "inst{}:body3/extrude2/sketch1/{}"
+    doc = assembly([{"id": "inst1", "part": "partdef1"},
+                    {"id": "inst2", "part": "partdef1", "placement": {"translation": [20, 0, 0]}}],
+                   {"young_modulus": 1e11, "poisson_ratio": 0.15},
+                   [("symmetry", [side.format(1, "side/left")], {}), ("symmetry", [side.format(1, "side/bottom")], {}),
+                    ("symmetry", [side.format(1, "start")], {}), ("symmetry", [side.format(2, "side/bottom")], {}),
+                    ("symmetry", [side.format(2, "start")], {}),
+                    ("force", [side.format(2, "side/right")], {"fx": 1e4, "fy": 0.0, "fz": 0.0})],
+                   [{"id": "study50", "name": "S", "kind": "structural"}])
+    out = cad_study.run(doc, "study50", 2, jobs=Jobs())
+    assert out["ok"], out
+    s = dict(cad_sweep.record_summary(out["record"]))
+    assert s["load_work_j"] == pytest.approx(0.6, rel=1e-9)
+    assert s["max_displacement_mm"] == pytest.approx(0.06009367687203039, rel=1e-9)
+    for body in ("inst1:body3", "inst2:body3"):
+        assert s[f"bodies/{body}/max_von_mises_pa"] == pytest.approx(2e8, rel=1e-9)
