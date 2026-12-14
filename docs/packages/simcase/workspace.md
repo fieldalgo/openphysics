@@ -483,6 +483,25 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Parameter sweeps, comparison and export (version 12)
+
+Status: being built (stage 6c). The planned [version 12 contract](cad_document_v12.md) adds sweeps (one
+study run over 2 to 16 values of one parameter of the model), the comparison of two runs, exports of the
+mesh and the results, and size limits known before a run.
+
+**Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
+
+- **Comparison.** Two runs that are not of the same kind of study cannot be compared; runs on different
+  meshes, or a run without field maps, compare by their summaries only, and Studio says why.
+- **Exports.** A result file without the optional extra `simcase[export]` on the server, a run without
+  field maps, and a face or body name that the MSH format does not allow are each named.
+- **Memory.** A run whose estimated memory, before meshing or from the mesh, exceeds the server's limit
+  for one run gives the estimate and the limit in MB.
+- **Sweeps.** Deleting what a sweep varies or runs (a dimension, a feature, a material, a condition, a
+  body's settings or a study) names the sweeps; a sweep's missing study or parameter, a sweep that would
+  run another sweep, and a value outside the range of the field it is written to are named at the sweep,
+  with the value's position.
+
 ### Linear structures and heat to structure (version 11)
 
 Status: being built (stage 6b). The planned [version 11 contract](cad_document_v11.md) adds elastic
