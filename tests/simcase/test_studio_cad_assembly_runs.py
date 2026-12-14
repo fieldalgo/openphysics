@@ -149,3 +149,20 @@ def test_a_structural_pair_of_equal_nu_over_e_is_in_uniform_tension():
     assert s["max_displacement_mm"] == pytest.approx(0.06009367687203039, rel=1e-9)
     for body in ("inst1:body3", "inst2:body3"):
         assert s[f"bodies/{body}/max_von_mises_pa"] == pytest.approx(2e8, rel=1e-9)
+
+
+def test_the_estimate_answers_the_grammar_before_the_limits_as_the_reader_does():
+    """Contract a4242d34f: the reader's CAD_ASSEMBLY_LIMIT comes right after the grammar and the server passes it
+    on; a document over the limit with a grammar error is CAD_SCHEMA. The reader's refusal equals the server's
+    own count (cad_assembly.limit_refusal) apart from the message."""
+    from simcase.studio import cad_assembly, cad_study
+    many = copy.deepcopy(PAIR)
+    many.update(instances=[{"id": f"inst{100 + k}", "part": "partdef1"} for k in range(65)], constraints=[],
+                bodies=[PAIR["bodies"][0]], conditions=[])
+    out = cad_study.estimate(copy.deepcopy(many), None, 2)
+    ours = cad_assembly.limit_refusal(many)
+    assert {k: out[k] for k in ("ok", "code", "path", "params")} == {k: ours[k] for k in ("ok", "code", "path", "params")}
+    assert out["params"] == {"reason": "instances", "count": 65, "limit": 64}
+    many["bogus"] = 1
+    bad = cad_study.estimate(many, None, 2)
+    assert (bad["code"], bad["path"]) == ("CAD_SCHEMA", "/bogus")
