@@ -1990,7 +1990,8 @@ fn sweep_target(doc: &Map<String, Value>, x: &Value, q: &str) -> Result<(String,
         "condition" => {
             let i = find("conditions", "id", &s("condition")).ok_or_else(|| unknown("condition", "condition"))?;
             let c = &doc["conditions"][i];
-            takes(condition_values(c, c["kind"].as_str().unwrap_or("")).contains(&key.as_str()))?;
+            // a mesh_size condition's size changes the mesh key, so it is not swept (version 12 section 5)
+            takes(c["kind"] != "mesh_size" && condition_values(c, c["kind"].as_str().unwrap_or("")).contains(&key.as_str()))?;
             let at = format!("/conditions/{i}");
             Ok((format!("{at}/{key}"), at, key.clone()))
         }
