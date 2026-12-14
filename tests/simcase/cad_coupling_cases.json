@@ -1234,7 +1234,8 @@
       "reference_kelvin": 300.0,
       "heat": "heat",
       "coupling": {
-       "thermoelastic": true
+       "thermoelastic": true,
+       "relaxation": 0.5
       }
      },
      "also_studies": [
@@ -1355,7 +1356,7 @@
      }
     }
    ],
-   "expect_text": "A synthetic material (k 10 W/(m K), rho c = 1900 x 2000 = 3.8e6 J/(m3 K), E 1e9 Pa, nu 0.25, alpha 1e-3 /K: beta = 2e6 Pa/K, rho c_eps = rho c - 3 T0 alpha beta = 2e6 J/(m3 K) with T0 = 300 K), the plate on three symmetry planes, every face insulated, a uniform heat_source_density of 3.8e6 W/m3; a transient heat study from 300 K to 10 s in 10 steps and a thermo_structural study over it from reference 300 K with coupling {thermoelastic: true}, h = 2 mm. R7 (contract version 14 section 15, 800e06018): tr eps = 3 alpha theta, so theta = q t / (rho c): 305 K at 5 s and 310 K at 10 s (1e-9 relative, every node), equal to the uncoupled run's temperatures (1e-9); with the term left out the body would heat as q t / rho c_eps (1.9 times as fast), with its sign wrong as q t / (rho c - 6 T0 alpha beta). Each interval's thermoelastic_w is -3 T0 alpha beta q V / (rho c) = -1.8 W, the stored heat at 10 s rho c_eps V theta = 20 J (1e-9 relative), balance_w 0 within 1e-9 of the 3.8 W source; side/right moves alpha theta L = 0.2 mm at 10 s, von Mises 0; cad-structural-v3 with one coupling entry per interval.",
+   "expect_text": "A synthetic material (k 10 W/(m K), rho c = 1900 x 2000 = 3.8e6 J/(m3 K), E 1e9 Pa, nu 0.25, alpha 1e-3 /K: beta = 2e6 Pa/K, rho c_eps = rho c - 3 T0 alpha beta = 2e6 J/(m3 K) with T0 = 300 K), the plate on three symmetry planes, every face insulated, a uniform heat_source_density of 3.8e6 W/m3; a transient heat study from 300 K to 10 s in 10 steps and a thermo_structural study over it from reference 300 K with coupling {thermoelastic: true, relaxation: 0.5}, h = 2 mm. R7 (contract version 14 section 15, 800e06018): tr eps = 3 alpha theta, so theta = q t / (rho c): 305 K at 5 s and 310 K at 10 s (1e-9 relative, every node), equal to the uncoupled run's temperatures (1e-9); with the term left out the body would heat as q t / rho c_eps (1.9 times as fast), with its sign wrong as q t / (rho c - 6 T0 alpha beta). Each interval's thermoelastic_w is -3 T0 alpha beta q V / (rho c) = -1.8 W, the stored heat at 10 s rho c_eps V theta = 20 J (1e-9 relative), balance_w 0 within 1e-9 of the 3.8 W source; side/right moves alpha theta L = 0.2 mm at 10 s, von Mises 0; cad-structural-v3 with one coupling entry per interval. The relaxation is needed: on a free body the staggered loop multiplies the change by -3 T0 alpha beta / rho c_eps = -0.9 per iterate with this material (not delta, the uniaxial factor), which 50 iterations do not bring to the tolerance; omega = 0.5 makes it 1 - 1.9 omega = 0.05. CR6 runs the same document at the default omega = 1.",
    "tags": [
     "thermoelastic",
     "transient",
@@ -3237,6 +3238,102 @@
    "tags": [
     "refusal",
     "thermoelastic"
+   ]
+  },
+  {
+   "id": "CR6",
+   "criteria": [
+    4,
+    6
+   ],
+   "status": "registered",
+   "title": "A free body's coupled loop at the default relaxation does not converge and is refused",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 1900.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    {
+     "op": "set_body",
+     "body": "body3",
+     "heat_source_density": 3800000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat",
+      "coupling": {
+       "thermoelastic": true
+      }
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 10.0,
+        "steps": 10,
+        "save_every": 1
+       }
+      }
+     ],
+     "h_mm": 2,
+     "code": "CAD_COUPLING",
+     "params": {
+      "reason": "iterations",
+      "iterations": 50,
+      "interval": 1
+     },
+     "params_above": {
+      "temperature_change_k": 1e-06
+     },
+     "params_keys": [
+      "reason",
+      "iterations",
+      "temperature_change_k",
+      "displacement_change_rel",
+      "interval"
+     ],
+     "no_record": true
+    }
+   ],
+   "expect_text": "CE7's document with coupling {thermoelastic: true} at the defaults (relaxation 1, 50 iterations, tolerance_k 1e-6): on a free body the staggered loop multiplies the change by -3 T0 alpha beta / rho c_eps = -0.9 per iterate with the synthetic material, so after 50 iterations about 0.9^50 = 0.0052 of the first interval's first change remains (about 1 K at 1 K/s), far above the tolerance: the run is refused with CAD_COUPLING {reason: iterations, iterations: 50, temperature_change_k (above 1e-6), displacement_change_rel, interval: 1} and saves no record (contract version 14 sections 9 and 11). CE7 relaxes the same loop to converge.",
+   "tags": [
+    "refusal",
+    "thermoelastic",
+    "coupled"
    ]
   }
  ]
