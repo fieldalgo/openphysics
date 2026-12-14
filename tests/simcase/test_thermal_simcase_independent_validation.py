@@ -99,11 +99,12 @@ def test_independent_existing_targets_unchanged(tmp_path,kind,fields):
     else:
         target.mkdir()
         if kind=='nonempty':(target/'foreign').write_bytes(b'preserve-child')
-    before=target.lstat()
+    before=target.lstat();link=os.readlink(target) if kind=='dangling' else None
     with pytest.raises(FileExistsError):actual(fields=fields).save(target)
     after=target.lstat();assert (before.st_dev,before.st_ino,before.st_mode)==(after.st_dev,after.st_ino,after.st_mode)
     if kind=='file':assert target.read_bytes()==b'preserve-file'
-    elif kind=='dangling':assert os.readlink(target)==str(tmp_path/'absent')
+    # the link's text as read before: Windows reads an absolute target back with a \\?\ prefix
+    elif kind=='dangling':assert os.readlink(target)==link and Path(link).name=='absent'
     elif kind=='empty':assert not any(target.iterdir())
     else:assert sorted(p.name for p in target.iterdir())==['foreign'] and (target/'foreign').read_bytes()==b'preserve-child'
 
@@ -291,12 +292,12 @@ def test_independent_cli_existing_target_unchanged(tmp_path,kind):
     else:
         target.mkdir()
         if kind=='nonempty':(target/'foreign').write_bytes(b'original')
-    before=target.lstat()
+    before=target.lstat();link=os.readlink(target) if kind=='dangling' else None
     done=subprocess.run([sys.executable,'-I','-m','simcase','run',str(model),'-o',str(target),'-q'],capture_output=True,text=True)
     assert done.returncode==1 and 'Traceback' not in done.stderr and 'results written' not in done.stdout
     after=target.lstat();assert (before.st_dev,before.st_ino,before.st_mode)==(after.st_dev,after.st_ino,after.st_mode)
     if kind=='file':assert target.read_bytes()==b'original'
-    elif kind=='dangling':assert os.readlink(target)==str(tmp_path/'missing')
+    elif kind=='dangling':assert os.readlink(target)==link and Path(link).name=='missing'
     elif kind=='empty':assert not any(target.iterdir())
     else:assert sorted(p.name for p in target.iterdir())==['foreign'] and (target/'foreign').read_bytes()==b'original'
 
@@ -315,15 +316,16 @@ def test_independent_cli_expected_runtime_exit_one(tmp_path,stage):
 @pytest.mark.parametrize('mode',['empty','foreign','replaced'])
 def test_independent_constructor_failure_does_not_leave_unmarked_target(tmp_path,monkeypatch,mode):
     import simcase.thermal as thermal
-    target=tmp_path/'constructor-failed';original=thermal.os.open
-    def failed(path,*args,**kwargs):
+    # the directory pin fails: os.open on POSIX, CreateFileW on Windows, both behind _pin_directory
+    target=tmp_path/'constructor-failed';original=thermal._pin_directory
+    def failed(path):
         if Path(path)==target:
             if mode=='foreign':(target/'foreign').write_bytes(b'preserved external file')
             elif mode=='replaced':
                 target.rename(tmp_path/'moved-owner');target.mkdir();(target/'foreign').write_bytes(b'preserved replacement')
             raise OSError('independent constructor handle injection')
-        return original(path,*args,**kwargs)
-    result=actual();monkeypatch.setattr(thermal.os,'open',failed)
+        return original(path)
+    result=actual();monkeypatch.setattr(thermal,'_pin_directory',failed)
     with pytest.raises(OSError,match='constructor handle injection'):result.save(target)
     if mode=='empty':assert not target.exists(),'empty exclusively created target must be cleaned after constructor failure'
     else:

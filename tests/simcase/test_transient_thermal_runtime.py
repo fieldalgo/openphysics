@@ -179,6 +179,7 @@ def test_existing_targets_unchanged(tmp_path, kind):
         if kind == 'nonempty':
             (out/'foreign.txt').write_bytes(b'foreign')
     before = out.lstat()
+    link = out.readlink() if kind == 'symlink' else None
     with pytest.raises(FileExistsError):
         run(document(), verbose=False).save(out)
     after = out.lstat()
@@ -188,7 +189,8 @@ def test_existing_targets_unchanged(tmp_path, kind):
     elif kind == 'nonempty':
         assert (out/'foreign.txt').read_bytes() == b'foreign'
     elif kind == 'symlink':
-        assert out.readlink() == tmp_path/'missing'
+        # the link's text as read before: Windows reads an absolute target back with a \\?\ prefix
+        assert out.readlink() == link and link.name == 'missing'
 
 
 @pytest.mark.parametrize('mutation', ['plain', 'foreign', 'replacement', 'removed_required'])
