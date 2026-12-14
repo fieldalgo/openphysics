@@ -8,9 +8,10 @@
 // The deformation scale is Studio's (section 14, Q5): automatic unless the user gives one, never stored.
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
+import {cadResultName} from './workspace-cad-heat-record.mjs';
 
-export const STRUCTURAL_RECORD='cad-structural-v1';
-export const isStructuralRecord=r=>r?.result===STRUCTURAL_RECORD;
+export const STRUCTURAL_RECORD='cad-structural-v2';
+export const isStructuralRecord=r=>cadResultName(r?.result)===STRUCTURAL_RECORD;   // cad-structural-v1 too
 /** The structure part of a record's values: the values of a structural run, `structure` of a thermo-structural one. */
 export const structureValues=r=>!isStructuralRecord(r)?null:r.values?.structure??r.values??null;
 /** The heat part of a thermo-structural record's values (as version 10 records it), or null. */
