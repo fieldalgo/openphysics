@@ -238,3 +238,18 @@ test('an assembly operation\'s notice is read with cadOperationNotice as well',(
  assert.deepEqual(P.cadOperationNotice(out),A.cadAssemblyNotice(out));
  assert.notEqual(P.cadOperationNotice(out),null);
 });
+
+test('physics operations on an assembly take IDs from its own namespace and qualified faces',()=>{
+ const doc=fixture(),before=text(doc);
+ const applied=P.applyCondition(doc,['inst5:body3/extrude2/sketch1/end'],'fixed_temperature',{kelvin:350});
+ const out=applied.doc??applied;
+ assert.equal(text(doc),before);
+ assert.deepEqual(out.conditions.at(-1),{id:'bc13',kind:'fixed_temperature',kelvin:350,faces:['inst5:body3/extrude2/sketch1/end'],unresolved:[]});
+ assert.equal(out.next_id,14);
+ const {doc:withMaterial,id}=P.addMaterial(out,{name:'Aluminium',thermal_conductivity:200});
+ assert.equal(id,'mat14');
+ const {doc:swept,id:sid}=P.addStudy(withMaterial,{name:'Heater width',kind:'sweep',
+  parameter:{kind:'dimension',part:'partdef2',sketch:'sketch1',constraint:'width'},values:[8,10]});
+ assert.equal(sid,'study15');
+ S.validateCadDocument(swept);
+});
