@@ -1049,7 +1049,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CT3]",
    "title": "A clamped bar with a linear temperature and E(T): N from int dx / E(T(x)), second order in h",
    "start": "plate",
    "steps": [
@@ -1185,7 +1186,7 @@
      ]
     }
    ],
-   "expect_text": "The plate from 300 K at side/left to 500 K at side/right (steady, a linear T(x)), nu = 0, alpha 1.2e-5 /K, E a two-point table (250 K: 2.25e11, 550 K: 0.75e11 Pa: E from 2e11 to 1e11 Pa along the bar), held axially at both ends and on side/bottom and start, reference 300 K. R5: N = -A alpha int (T - T_ref) dx / int dx / E(T(x)) with int dx / E = L ln(E2 / E1) / (E2 - E1), N = -8656.17025 N (uncoupled E = 2e11 would give -12000 N); the result holds for any shear the ends cause, since each fiber's int sigma_xx / E dx is fixed and E depends on x only. At h = 2, 1 and 0.5 mm the error of side/left's x reaction (+|N|) decreases, with an order of at least 1.5 between the two finest meshes, and is at most 1.95128 N at 0.5 mm; at every level the two end reactions sum to zero within 1e-9 of |N|, and the record is cad-structural-v3.",
+   "expect_text": "The plate from 300 K at side/left to 500 K at side/right (steady, a linear T(x)), nu = 0, alpha 1.2e-5 /K, E a two-point table (250 K: 2.25e11, 550 K: 0.75e11 Pa: E from 2e11 to 1e11 Pa along the bar), held axially at both ends and on side/bottom and start, reference 300 K. R5: N = -A alpha int (T - T_ref) dx / int dx / E(T(x)) with int dx / E = L ln(E2 / E1) / (E2 - E1), N = -8656.17025 N (uncoupled E = 2e11 would give -12000 N); the result holds for any shear the ends cause, since each fiber's int sigma_xx / E dx is fixed and E depends on x only. At h = 2, 1 and 0.5 mm the error of side/left's x reaction (+|N|) decreases, with an order of at least 1.5 between the two finest meshes, and is at most 1.95128 N at 0.5 mm; at every level the two end reactions sum to zero within 1e-9 of |N|, and the record is cad-structural-v3. Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: side/left's reaction errors 4.185, 1.277 and 0.370 N at h = 2, 1 and 0.5 mm (order 1.786; bound 1.951 N), each level cad-structural-v3.",
    "tags": [
     "thermo_structural",
     "table",
