@@ -79,7 +79,7 @@ def test_the_plate_carries_sigma_a_v_over_l(native):
     # cad_document_v12.md section 10: an optional measured comes last and is not part of what it means
     assert [k for k in record if k != "measured"] == ["result", "run", "document", "study", "settings", "mesh_key",
                                                       "mesh", "versions", "values", "maps", "field", "surface"]
-    assert record["result"] == "cad-electric-v1" and record["study"] == "study99"
+    assert record["result"] == "cad-electric-v2" and record["study"] == "study99"
     assert record["versions"]["analysis_adapter"] == 1 and "galerkin" in record["versions"]
     values, current = record["values"], SIGMA * A * V / L
     assert values["conditions"]["bc91"] == dict(a=pytest.approx(current, rel=1e-9), v=V)
@@ -97,7 +97,7 @@ def test_steady_joule_heat_leaves_the_plate_as_it_is_made(native):
     reply = run(document("plate", POTENTIALS + fixed, dict(kind="joule")))
     assert reply["ok"], reply
     values = reply["record"]["values"]
-    assert reply["record"]["result"] == "cad-joule-v1" and list(values) == ["electric", "heat"]
+    assert reply["record"]["result"] == "cad-joule-v2" and list(values) == ["electric", "heat"]
     power = values["electric"]["power_w"]
     assert values["heat"]["bodies"]["body3"]["generated_w"] == pytest.approx(power, rel=1e-9)
     assert abs(values["heat"]["balance_w"]) <= 1e-9 * power
@@ -125,7 +125,7 @@ def test_a_step_at_t0_and_the_ledger_of_a_transient_run(native):
     reply = run(document("plate", fixed, study, materials=[material(electrical_conductivity=None)]), h=1.0)
     assert reply["ok"], reply
     heat = reply["record"]["values"]
-    assert reply["record"]["result"] == "cad-transient-heat-v1"
+    assert reply["record"]["result"] == "cad-transient-heat-v2"
     stored, dt = np.array(heat["bodies"]["body3"]["stored_j"]), 0.05
     inflow = -np.array(heat["conditions_w"]["bc95"])
     assert np.all(inflow > 0) and inflow[0] > inflow[-1]
