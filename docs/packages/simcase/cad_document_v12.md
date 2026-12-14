@@ -323,9 +323,12 @@ A sweep record keeps no field or surface. Studio runs a point again as an ordina
 its fields; the mesh key tells whether the mesh is the same.
 
 **Measured cost.** Every run record (of versions 6 to 12) may carry `measured`: `{"elapsed_s", "phases", "max_rss_mb"}`, `phases` the seconds of each phase the run went through (`mesh`, `electric`,
-`heat`, `structure`), `max_rss_mb` the peak resident memory that the solve child reports for itself
-(`RUSAGE_SELF` at its end; the children's total that the server could read is not one run's), or `null`
-on platforms other than Linux. A sweep record's `measured` adds `points`: one such entry per point.
+`heat`, `structure`), `max_rss_mb` the solve child process's own peak resident memory, the `VmHWM` of
+its `/proc/self/status` read at its end, or `null` on platforms other than Linux. `RUSAGE_SELF` is not
+used: Linux carries the old address space's high-water mark across `exec`, so a child started by a large
+server reports the server's peak (a child doing nothing reported 312.8 MB under a parent holding 300 MB
+and 12.8 MB under a small one, with a `VmHWM` of 11 MB in both). The children's total that the server
+could read is not one run's either. A sweep record's `measured` adds `points`: one such entry per point.
 `measured` is not part of what a record means: readers accept it or its absence, `cadRecordView` and the
 comparison ignore it, Studio only shows it, and two runs of the same document with the same settings on
 the same environment (the same installed packages, worker and processor family) give the same record
@@ -549,7 +552,8 @@ Added by the tracks as they land, in the order A, B, C, D.
   2.30 GHz): the plate, cylinder and stacked bond (h 2, 1 and 0.5 mm), the beam (h 4, 2 and 1 mm) and the
   bimetal strip (h 2, 1 and 0.5 mm), each as steady heat, transient heat (10 steps), electric and
   structural (fixed on body3's start face), and the beam and the strip also as cantilevers fixed on their
-  x = 0 faces: 66 runs, the solve child's peak resident memory each (heat and electric on main 6664fb8f,
+  x = 0 faces: 66 runs, each run's peak resident memory read with `RUSAGE_CHILDREN` (at least the solve
+  child's own high-water mark, so the fit is an upper bound) (heat and electric on main 6664fb8f,
   structural after the support-check fix 14b70379; `tests/simcase/data/cad_memory_calibration.json`).
   Meshing gave 0.789 to 1.849 times the expected tetrahedra and 0.205 to 0.343 nodes per tetrahedron. In
   MB, with T the tetrahedra and N the nodes: `115 + k × T / 1000`, k 1.851 for steady heat, 2.493 for
