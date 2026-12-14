@@ -102,9 +102,9 @@ MATERIAL_PROPERTIES = {
 #: material properties whose model form only some physics types read (``model_types``)
 MATERIAL_MODELS = {
     "electrical_conductivity": {
-        "model_types": ["joule.temperature2d", "joule.transient3d"],
-        "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d "
-                         "and joule.transient3d have; give one constant value such as \"2 S/m\""},
+        "model_types": ["joule.temperature2d", "joule.steady3d", "joule.transient3d"],
+        "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d, "
+                         "joule.steady3d and joule.transient3d have; give one constant value such as \"2 S/m\""},
 }
 
 

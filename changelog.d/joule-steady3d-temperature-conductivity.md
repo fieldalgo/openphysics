@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`, `simcase`: **steady 3D Joule heating with a temperature-dependent electrical conductivity.** `galerkin.steady_joule_heat3d.solve_steady_temperature_joule_heat_3d` couples the 3D steady electric and heat solves by relaxed Picard iteration with the stopping test of the 2D solver, and `joule.steady3d` takes the `linear_resistivity` model of `joule.temperature2d` with `initial_temperature` and `iteration` (required with a model, refused without one). Documents with constant conductivities keep their results byte for byte. Checked against the Kohlrausch relation and the 2D kind: on the extrude route 4.1e-5 of the 50 K rise and 1.2e-4 in the current, second order; against `joule.temperature2d` 9.4e-5. On the meshloom route the first refinement converges below the registered order (1.49, 1.32 < 1.8), around a hole the error at 0.25 mm is 6.92e-3 > 5e-3, and with α = 0 Picard takes 32 iterations against the registered 2; these are recorded as registered, not met, and not asserted. [Steady 3D Joule heating](docs/packages/simcase/joule_steady3d.md#temperature-dependent-conductivity).
+
+## 한국어
+
+- `galerkin`, `simcase`: **온도 의존 전기 전도도의 정상 3D 줄 발열.** `galerkin.steady_joule_heat3d.solve_steady_temperature_joule_heat_3d`가 3D 정상 전기·열 풀이를 2D 솔버와 같은 멈춤 시험의 완화 Picard 반복으로 결합하고, `joule.steady3d`가 `joule.temperature2d`의 `linear_resistivity` 모델을 `initial_temperature`·`iteration`과 함께 받습니다(모델이 있으면 필수, 없으면 거부). 전도도가 상수인 문서의 결과는 바이트 하나 바뀌지 않습니다. Kohlrausch 관계와 2D 종류로 확인: extrude 경로에서 50 K 상승의 4.1e-5, 전류 1.2e-4, 2차; `joule.temperature2d`와 9.4e-5. meshloom 경로의 첫 세분은 등록한 차수보다 낮고(1.49, 1.32 < 1.8) 구멍 둘레의 0.25 mm 오차는 6.92e-3 > 5e-3이며, α = 0에서 Picard는 등록한 2회 대신 32회 반복합니다. 모두 등록 미달(registered, not met)로 기록하고 단언하지 않습니다. [정상 3D 줄 발열](packages/simcase/joule_steady3d.md#온도-의존-전도도).
