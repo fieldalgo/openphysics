@@ -12,6 +12,11 @@ written as ECMAScript's ``Number::toString`` writes them).
 import copy
 import math
 
+from simcase import export as _export
+
+#: a refusal with code and params, shared with the exports (simcase.export.Refused)
+Refused = _export.Refused
+
 #: section 4 (versions 6, 10 and 11): a material's properties in the writers' order, after id and name
 MATERIAL_ORDER = ("thermal_conductivity", "density", "specific_heat", "electrical_conductivity", "young_modulus",
                   "poisson_ratio", "thermal_expansion")
@@ -20,14 +25,6 @@ BODY_ORDER = ("body", "material", "heat_source_density", "mesh_size")
 THERMAL = ("fixed_temperature", "convection", "heat_flux")
 SUPPORTS = ("fixed", "displacement", "symmetry")
 LOADS = ("pressure", "force")
-
-
-class Refused(ValueError):
-    """A refusal of section 10 as the Studio functions throw it: ``code``, ``params`` and the message."""
-
-    def __init__(self, code, message, **params):
-        super().__init__(message)
-        self.code, self.params = code, params
 
 
 # ---- section 5: a sweep's point ---------------------------------------------------------------------------
