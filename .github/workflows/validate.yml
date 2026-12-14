@@ -68,10 +68,14 @@ jobs:
           test -x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
           ls -l "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
           sha256sum "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+          "$RUNNER_TEMP/cad-worker/openphysics-cad-worker" --notices | cmp - tools/studio_cad/THIRD_PARTY_NOTICES
+          cmp "$RUNNER_TEMP/cad-worker/openphysics-cad-worker.notices.txt" tools/studio_cad/THIRD_PARTY_NOTICES
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: cad-worker
-          path: ${{ runner.temp }}/cad-worker/openphysics-cad-worker
+          path: |
+            ${{ runner.temp }}/cad-worker/openphysics-cad-worker
+            ${{ runner.temp }}/cad-worker/openphysics-cad-worker.notices.txt
           if-no-files-found: error
 
   linux-py312:
