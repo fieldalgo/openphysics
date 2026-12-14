@@ -58,8 +58,9 @@ Hz, `impedance` (F, n, n) **Z = R − iωL** in Ω, `resistance` (F, n, n) R in 
 The winding wire's own resistance is not modelled.
 
 **Files** (`simcase run`, `result.save`): `summary.json` (result format
-`simcase-em-eddy-axisymmetric-result/1`), `log.txt`, `model.json`, `fields.npz` (the mesh, coils,
-frequencies and the three matrices; no field) and the layout `em-eddy-axisymmetric-z-v1`:
+`simcase-em-eddy-axisymmetric-result/1`), `log.txt`, `model.json`, `fields.npz` (the mesh, the
+frequencies and the three matrices, each described by the summary's `field_units` and `field_shapes`; the coil
+names are the summary's `coils`; no field) and the layout `em-eddy-axisymmetric-z-v1`:
 `impedance.json` (per frequency Z[i][j] as `{re, im}`, R and L) and `impedance.csv` (one row per
 frequency and coil pair: `frequency_hz, coil_out, coil_in, impedance_re_ohm, impedance_im_ohm,
 resistance_ohm, inductance_h`). Numbers are written with `repr`, so reading them back gives the same
@@ -112,7 +113,8 @@ with fields saved (the default), `magnetic_field` (F, P, M) H_φ in A/m and `ele
 (E_r, E_z) in V/m at the triangle centroids, for each driven port.
 
 **Files:** `summary.json` (result format `simcase-em-tm0-axisymmetric-result/1`), `log.txt`,
-`model.json`, `fields.npz` (mesh, ports, frequencies, every quantity above; the field arrays under the
+`model.json`, `fields.npz` (mesh, frequencies, every quantity above, described by the summary's `field_units`
+and `field_shapes`, the port names being the summary's `ports`; the field arrays under the
 layout `em-tm0-axisymmetric-centroid-v1` when saved) and the layout `em-tm0-axisymmetric-s-v1`:
 `scattering.json` and `scattering.csv` (`frequency_hz, port_out, port_in, magnitude, phase_degrees, re,
 im`; `read_scattering_json` reads the JSON back to the same floats).

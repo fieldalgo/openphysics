@@ -136,7 +136,8 @@ def test_summary_files_and_units(tmp_path):
     assert rows[0] == ",".join(kind._CSV_HEADER) and len(rows) == 1 + 2 * 4
     with np.load(out / "fields.npz") as saved:
         assert np.array_equal(saved["impedance"], result.impedance)
-        assert list(saved["coils"]) == ["low", "high"]
+        assert set(saved.files) - {"metadata_json"} <= set(summary["field_units"]) | {"triangles", "triangle_regions",
+                                                                                         "region_names"}
     with pytest.raises(FileExistsError):
         result.save(out)
 
