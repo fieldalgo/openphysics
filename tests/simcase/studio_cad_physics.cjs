@@ -250,6 +250,7 @@ test('a cad-steady-heat-v3 record is read with exactly the fields of section 9',
  const M=await import(root+'workspace-model3d-session.mjs');
  const good=v3Record();
  assert.ok(R.isCadHeatType('cad-steady-heat-v3'));assert.ok(R.isCadHeatRecord(good));
+ assert.ok(R.isCadHeatRecord({...good,result:'cad-steady-heat-v4'}),'the new name of version 13 section 10, same shape');
  assert.ok(R.isCadHeatRecord({...good,settings:{h_mm:2,curve_tolerance_mm:0.1}}));
  assert.ok(R.isCadHeatRecord(Rec.valuesOnlyRecord(good)),'values only: no field and no surface');
  // the embedded document may be of version 6 to 13, each checked by its own version's rules
