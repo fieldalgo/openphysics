@@ -561,6 +561,21 @@ Added by the tracks as they land, in the order A, B, C, D.
   F = 400 case takes 15.8 to 16.0 s on track B's machine and 12.2 s on track C's, little margin below the
   worker's 20 s timeout; on a slower machine a model with F ≤ 400 can still end in `CAD_WORKER`
   `timeout`.
+- **Correction (stage 7b, contract version 14 section 9).** The model below undercounts the direct
+  solver's fill on compact bodies: track B measured an electric run on a 10 mm cube with 354 692
+  tetrahedra at a resident peak of 2302 MB against the model's 1302 MB (1.77 times). Since stage 7b every
+  solve runs under a memory cap (version 14 section 9), refused with `CAD_RESULT_LIMIT`
+  `memory`; the thresholds below still refuse before solving. The estimate adds, as advice only, the
+  larger of the model below and a term per solver path: on a direct path (SuperLU)
+  `145 + 3.0 × T / 1000 + 14 × F / 10⁶` MB with the factor's entries predicted after meshing as
+  `F = c × n^1.65` (n the free unknowns, c 1.80 for electric, set by
+  the most compact body measured, a 10 mm cube, so that every measured run is at or below 0.95 of the
+  prediction: 1.80 from the largest measured `F / n^1.65`, 1.708, divided by 0.95; the 4:2:1 plate and
+  the 40:1 bar are below it; for a structural direct path c is not yet measured on a compact body, and
+  the estimate shows the model below alone there); on the
+  structural conjugate-gradient path `145 + 7.0 × T / 1000` MB. On the cube the direct term is 1.33 to
+  1.52 times the measured peaks (peak/term 0.66 to 0.75) and the conjugate-gradient term 1.12 to 1.18
+  times (0.85 to 0.89).
 - **Memory model (track C).** Measured with the kernel 400c9e5d on an Intel processor (model 173,
   2.30 GHz): the plate, cylinder and stacked bond (h 2, 1 and 0.5 mm), the beam (h 4, 2 and 1 mm) and the
   bimetal strip (h 2, 1 and 0.5 mm), each as steady heat, transient heat (10 steps), electric and
