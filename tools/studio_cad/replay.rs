@@ -487,7 +487,12 @@ fn main() {
         let reply = extra
             .and_then(|()| read_input(&mut raw))
             .and_then(|()| document::read(&raw))
-            .and_then(|doc| replay(doc, None, true));
+            .and_then(|doc| match doc.kind {
+                // Version 13 section 9: an assembly is not exported as STEP; nothing is written.
+                document::Kind::Assembly => Err(Error::new("CAD_EXPORT", "/kind", "An assembly cannot be exported as STEP.")
+                    .with_params(json!({"reason": "assembly"}))),
+                document::Kind::Part => replay(doc, None, true),
+            });
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;
     }
