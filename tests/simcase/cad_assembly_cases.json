@@ -29,7 +29,7 @@
   "exact": "1e-9 relative where P1 holds the solution exactly (linear fields across bonded contacts, uniform stress) and for planar volumes and areas.",
   "turns": "1e-12 for face normals of a turned instance (the rounding of the turn only); == for turns by multiples of 90 degrees about x, y or z.",
   "gaps": "1e-7 relative where a contact gap of 1e-7 mm changes a length of 5 mm by 2e-8 of it.",
-  "bands": "Contact cases use values inside the guaranteed bands of contract version 13 section 7 (gap 1e-7 and penetration 1e-9 mm touch, 1e-6 mm refused as contact, 1e-3 mm overlap); the switch points are not tested."
+  "bands": "Contact cases use values inside the bands of contract version 13 section 7 (4da6c7de0): a gap of 1e-7 mm (within max(1e-6 d, 1e-6 mm), d the larger body's bounding-box diagonal) and a penetration of 1e-9 mm touch, 1e-6 mm is a contact or a contact refusal, 1e-3 mm overlaps; the switch points are not tested."
  },
  "steps": {
   "add_instance": "An instance of a part definition with its stored placement (section 4).",
@@ -40,6 +40,7 @@
   "clear_conditions": "Remove every condition.",
   "run": "Run a study (None: the steady heat run) at h_mm and check expect against the record.",
   "refused": "Run and expect the refusal (code and params) before meshing.",
+  "contact_or_refused": "Run; expect exactly the refusal given or a mesh whose record meets meshed.",
   "estimate": "POST /api/model3d/cad/estimate and check its answer.",
   "solve": "solveCadAssembly, then compare the written placement and cadAssemblyDiagnostics.",
   "diagnostics": "cadAssemblyDiagnostics with the worker's face tables, without changing the document.",
@@ -2039,7 +2040,102 @@
        "tol": {
         "rel": 1e-09
        }
-      },
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate at the identity and a second instance turned 37 degrees about the axis (1, 2, 3) then moved by (50, 0, 0), both fixed, apart; the steady heat run at h = 2 mm. Its faces are planes tilted about no coordinate axis, sampled on their lattice (contract version 13 section 9, version 7 section 8), and still inst2's volume 1000 mm3 and boundary area 700 mm2 hold within 1e-9 relative. The number of triangles is AS19b's.",
+   "needs": [
+    "assembly",
+    "steady_heat"
+   ],
+   "notes": "Split from AS19b after contract version 13 section 9's second review (4da6c7de0): tilted planes stay lattice-sampled in 7a; the volume and area checks are unchanged."
+  },
+  {
+   "id": "AS19b",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A plate turned about a tilted axis has no more than twice the axis-aligned triangles",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       50,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        1,
+        2,
+        3
+       ],
+       "angle": 37
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
       {
        "quantity": "face_triangles_at_most",
        "instance": "inst2",
@@ -2049,13 +2145,13 @@
      ]
     }
    ],
-   "expect_text": "The plate at the identity and a second instance turned 37 degrees about the axis (1, 2, 3) then moved by (50, 0, 0), both fixed, apart; the steady heat run at h = 2 mm. A tilted plane is sampled and meshed as a plane, as an axis-aligned one is (contract version 13 section 9): each face of inst2 has at most twice the triangles of the same face of inst1 (the same sampling of the same polygon; the worker today samples a tilted plane on its lattice, about 104 triangles per face, which this bound refuses), and inst2's volume 1000 mm3 and boundary area 700 mm2 hold within 1e-9 relative.",
+   "expect_text": "AS19's model: each face of inst2 has at most twice the triangles of the same face of inst1 (the same face at the identity), the bound registered before any implementation (the same polygon, sampled at the same size).",
    "needs": [
     "assembly",
     "steady_heat",
     "tilted_planes"
    ],
-   "notes": "The factor 2 is set before any implementation: the same face meshed from the same sampling differs only in how boundary points round in the turned frame."
+   "notes": "Contract version 13 sections 9 and 15 (4da6c7de0) record tilted planes sampled on their lattice as a limit of 7a (track B measured 1 % fewer to 39 % more tetrahedra than the same plane on an axis, h from 1/20 to 1/5 of the face size). AS19b keeps its bound and stays registered until that limit is lifted; the ratio measured when the runner first runs it is recorded here."
   },
   {
    "id": "AS3",
@@ -2608,12 +2704,11 @@
      ]
     }
    ],
-   "expect_text": "AS4's stack with both instances turned 30 degrees about x, inst2 then moved by R (0, 0, 5) = (0, -2.4999999999999996, 4.330127018922194) mm (the shortest decimals of the doubles, contract version 13 section 4): the contact is a tilted plane found touching (within the bands of section 7) and meshed as a plane (section 9). The same closed form: 32 W through the start, the end and the bonded 200 mm2 interface, the interface at 320 K, within 1e-9 relative.",
+   "expect_text": "AS4's stack with both instances turned 30 degrees about x, inst2 then moved by R (0, 0, 5) = (0, -2.4999999999999996, 4.330127018922194) mm (the shortest decimals of the doubles, contract version 13 section 4): the contact is a plane turned about x, found touching (within the bands of section 7); a turn about a coordinate axis keeps each face's corners coplanar on the doubles, so each stays one planar facet (version 7 section 8; section 9 samples on the lattice only planes tilted about other axes). The same closed form: 32 W through the start, the end and the bonded 200 mm2 interface, the interface at 320 K, within 1e-9 relative.",
    "needs": [
     "assembly",
     "steady_heat",
-    "contact",
-    "tilted_planes"
+    "contact"
    ]
   },
   {
@@ -3081,7 +3176,7 @@
     4
    ],
    "status": "registered",
-   "title": "A thin penetration between turned instances is refused as a contact",
+   "title": "A thin penetration between turned instances is a contact or a contact refusal, nothing else",
    "parts": {
     "partdef1": "plate"
    },
@@ -3155,26 +3250,38 @@
      "kelvin": 300.0
     },
     {
-     "op": "refused",
+     "op": "contact_or_refused",
      "study": null,
      "h_mm": 2,
-     "code": "CAD_MESH_UNSUPPORTED",
-     "params": {
-      "reason": "contact",
-      "bodies": [
-       "inst1:body3",
-       "inst2:body3"
-      ]
+     "refused": {
+      "code": "CAD_MESH_UNSUPPORTED",
+      "params": {
+       "reason": "contact",
+       "bodies": [
+        "inst1:body3",
+        "inst2:body3"
+       ]
+      }
      },
-     "expect_no_mesh": true
+     "meshed": [
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 50.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
     }
    ],
-   "expect_text": "The plate at the identity and a second instance turned 90 degrees about z then moved by (29.999999, 0, 0) mm (x 19.999999 to 29.999999): its face reaches 1e-6 mm into inst1's side/right, inside the band 3e-8 to 1e-5 mm that contract version 13 section 7 guarantees refused. Both fixed; the steady heat run at h = 2 mm is refused before meshing with CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} (body order), and no mesh is made. The switch points between the bands are not tested.",
+   "expect_text": "The plate at the identity and a second instance turned 90 degrees about z then moved by (29.999999, 0, 0) mm (x 19.999999 to 29.999999): its face reaches 1e-6 mm into inst1's side/right, inside the band above 1e-8 and below 1e-4 mm in which contract version 13 section 7 (4da6c7de0) allows exactly two results, depending on the kernel. Both fixed; the steady heat run at h = 2 mm either is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} (body order; no other code, reason or face name), or meshes the pair as a contact: the record's interface ~inst1:body3|inst2:body3 bonded with the contact area 10 x 5 = 50 mm2 within 1e-9 relative. The case records which. The switch points between the bands are not tested.",
    "needs": [
     "assembly",
-    "contact",
-    "refusal"
-   ]
+    "contact"
+   ],
+   "notes": "Changed after contract version 13 section 7's second review (4da6c7de0, track B's measurement): the band 3e-8 to 1e-5 mm, always refused, came from a turn of 90 degrees built in radians; with the exact matrices of section 4 such a penetration may mesh as a contact. The placement is unchanged; no kernel-dependent placement is chosen to force the refusal."
   },
   {
    "id": "AS17",
