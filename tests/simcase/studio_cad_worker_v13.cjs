@@ -39,8 +39,12 @@ const fixed=(instance,id='ac90')=>({id,kind:'fixed',instance});
 const mate=(a,b,id='ac91',offset)=>({id,kind:'mate',faces:[a,b],...(offset===undefined?{}:{offset})});
 const turned=(translation,angle=90,axis=[0,0,1])=>({translation,rotation:{axis,angle}});
 // inst3 is the box turned 90 degrees about z and moved to x = 20: it fills x 10..20, y 0..10, its side
-// `top` (y = 10 in the part) on the plane x = 10 against inst2's side `right`.
-const pair=(placement=turned([20,0,0]),constraints=[fixed('inst2'),mate(F('inst2','side/right'),F('inst3','side/top'))],conditions=[])=>
+// `top` (y = 10 in the part) on the plane x = 10 against inst2's side `right`. Three mates on orthogonal
+// faces determine it (section 5): `right`/`top` touching, `end`/`start` and `top`/`left` 10 mm apart
+// (the second face 10 mm behind the first, along the first's outward normal).
+const determined=(lateral=-10)=>[fixed('inst2'),mate(F('inst2','side/right'),F('inst3','side/top')),
+ mate(F('inst2','end'),F('inst3','start'),'ac92',-10),mate(F('inst2','side/top'),F('inst3','side/left'),'ac93',lateral)];
+const pair=(placement=turned([20,0,0]),constraints=determined(),conditions=[])=>
  assembly([box()],[{id:'inst2',part:'partdef1'},{id:'inst3',part:'partdef1',placement}],constraints,conditions);
 const table=(r,body)=>r.bodies.find(b=>b.id===body).face_table;
 const row=(r,body,reference)=>table(r,body).find(f=>f.reference===reference);
@@ -86,37 +90,46 @@ test('one instance at the identity meshes the PLC of its part document, apart fr
 test('a stored placement that does not satisfy a mate is refused with its residuals',opts,()=>{
  refused(run(['--plc','--h-mm=2'],pair(turned([20.5,0,0]))),'CAD_ASSEMBLY_PLACEMENT',
   {reason:'residual',constraint:'ac91',residual_mm:0.5,residual_deg:0});
- // inst3's side `bottom` faces -x... here +y: its normal is not opposite to `right`'s
- const r=run(['--plc','--h-mm=2'],pair(undefined,[fixed('inst2'),mate(F('inst2','side/right'),F('inst3','side/left'))]));
- refused(r,'CAD_ASSEMBLY_PLACEMENT');
- assert.equal(r.params.reason,'residual');assert.equal(r.params.residual_deg,90);
+ refused(run(['--plc','--h-mm=2'],pair(turned([20,30,0]))),'CAD_ASSEMBLY_PLACEMENT',
+  {reason:'residual',constraint:'ac93',residual_mm:30,residual_deg:0});
 });
 
 test('a mate with offset 0 whose faces are not found touching is refused as contact',opts,()=>{
- // inst3's side `top` lies on the plane x = 10, facing inst2's side `right`, but at y 30..40
- refused(run(['--plc','--h-mm=2'],pair(turned([20,30,0]))),'CAD_ASSEMBLY_PLACEMENT',
+ // inst3 at y 30..40: its side `top` lies on the plane x = 10 facing inst2's `right`, every residual 0
+ refused(run(['--plc','--h-mm=2'],pair(turned([20,30,0]),determined(20))),'CAD_ASSEMBLY_PLACEMENT',
   {reason:'contact',constraint:'ac91',faces:[F('inst2','side/right'),F('inst3','side/top')]});
- // with an offset the faces need not touch
- const r=run(['--plc','--h-mm=2'],pair(turned([25,0,0]),[fixed('inst2'),mate(F('inst2','side/right'),F('inst3','side/top'),'ac91',5)]));
- assert.equal(r.ok,true,r.refused);assert.deepEqual(r.contacts,[]);
 });
 
 test('a constraint face of the wrong surface is refused with its surface kind',opts,()=>{
  refused(run(['--plc','--h-mm=2'],pair(undefined,[fixed('inst2'),{id:'ac91',kind:'concentric',faces:[F('inst2','side/right'),F('inst3','side/top')]}])),
-  'CAD_ASSEMBLY_FACE',{constraint:'ac91',face:F('inst2','side/right'),surface:'plane'});
+  // document::constraints (as Studio's solve) checks the face of the instance the constraint places first
+  'CAD_ASSEMBLY_FACE',{constraint:'ac91',face:F('inst3','side/top'),surface:'plane'});
 });
 
-test('concentric cylinders: the axis distance and angle are the residuals',opts,()=>{
- const rod=part('partdef1',[circle(2),extrude(10)]);
- const doc=(x)=>assembly([rod],[{id:'inst2',part:'partdef1'},{id:'inst3',part:'partdef1',placement:{translation:[x,0,10]}}],
-  [fixed('inst2'),{id:'ac91',kind:'concentric',faces:[F('inst2','side/rim'),F('inst3','side/rim')]}]);
+test('concentric holes: the axis distance and angle are the residuals',opts,()=>{
+ // a block with two 2 mm holes along z at (3, 5) and (7, 5); inst3 stacked on inst2, the holes in line
+ const pts=[[3,5],[7,5]];
+ const block=part('partdef1',[rect(10,10),extrude(10),{op:'sketch',id:'sketch6',plane:'wp5',points:pts.map(([x,y],i)=>({id:`q${i}`,xy:[x,y]})),
+  lines:[],arcs:[],circles:[],constraints:pts.flatMap(([x,y],i)=>[k(`q${i}x`,'coordinate',{point:`q${i}`,axis:'x',value:x}),k(`q${i}y`,'coordinate',{point:`q${i}`,axis:'y',value:y})])},
+  {op:'hole',id:'hole7',sketch:'sketch6',body:'body3',diameter:2,depth:'through'}],[{id:'wp5',on_face:'body3/extrude2/sketch1/end',offset:0}]);
+ const wall=(i,q)=>`${i}:body3/hole7/sketch6/wall/${q}`;
+ const doc=x=>assembly([block],[{id:'inst2',part:'partdef1'},{id:'inst3',part:'partdef1',placement:{translation:[x,0,10]}}],
+  [fixed('inst2'),{id:'ac91',kind:'concentric',faces:[wall('inst2','q0'),wall('inst3','q0')]},{id:'ac92',kind:'concentric',faces:[wall('inst2','q1'),wall('inst3','q1')]},
+   mate(F('inst2','end'),F('inst3','start'),'ac93')]);
  const r=run(['--plc','--h-mm=2'],doc(0));
  assert.equal(r.ok,true,r.refused);
  assert.equal(r.contacts.length,1);
- assert.ok(Math.abs(r.contacts[0].area_mm2-4*Math.PI)<1e-9,`${r.contacts[0].area_mm2}`);
- const g=row(r,'inst3:body3',F('inst3','side/rim')).placed_geometry;
- assert.deepEqual(g.axis_point_mm.slice(0,2),[0,0]);assert.deepEqual(g.axis.map(Math.abs),[0,0,1]);
+ assert.ok(Math.abs(r.contacts[0].area_mm2-(100-2*Math.PI))<1e-9,`${r.contacts[0].area_mm2}`);
+ const g=row(r,'inst3:body3',wall('inst3','q0')).placed_geometry;
+ assert.deepEqual(g.axis_point_mm.slice(0,2),[3,5]);assert.deepEqual(g.axis.map(Math.abs),[0,0,1]);
  refused(run(['--plc','--h-mm=2'],doc(0.25)),'CAD_ASSEMBLY_PLACEMENT',{reason:'residual',constraint:'ac91',residual_mm:0.25,residual_deg:0});
+});
+
+test('an assembly that its constraints do not determine is refused before the residuals (document::constraints)',opts,()=>{
+ const r=run(['--plc','--h-mm=2'],pair(turned([20.5,0,0]),[fixed('inst2'),mate(F('inst2','side/right'),F('inst3','side/top'))]));
+ refused(r,'CAD_ASSEMBLY_CONSTRAINTS');
+ assert.equal(r.params.degrees_of_freedom,3);assert.deepEqual(r.params.free.map(f=>f.instance),['inst3']);
+ assert.equal(run([],pair(turned([20.5,0,0]),[fixed('inst2')])).ok,true,'an ordinary replay is not refused');
 });
 
 test('overlapping instances are refused with both bodies and both instances',opts,()=>{
