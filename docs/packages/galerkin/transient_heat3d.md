@@ -182,6 +182,29 @@ assembles them, and each value is a sum of their entries: no difference of nearl
 and exactly 0.0 with no convection or no prescribed node. A test compares the three values bit for
 bit with the matrices one solve receives.
 
+## A heat source chosen per interval by iteration
+
+`solve_transient_heat_3d(..., interval_iteration=callback)` lets the caller choose each interval's heat
+source by iteration, as the transient Joule solver does with its Joule heat. For interval `index` (from
+0), `callback(index, start_temperature, attempt)` gets the read-only nodal temperature at the
+interval's start and `attempt(density)`, which solves the interval with that source density (W/m³: a
+scalar, a region map or one value per tetrahedron) and returns an `IntervalTrial` whose read-only
+`temperature` is the end state. The callback may attempt any number of densities and returns the one
+trial of this interval it accepts. That trial becomes the step: the rates, the stored heat and the
+free-residual check are those of its source.
+
+Every attempt reuses the solve's factorizations, one per step-size group as without the callback
+(`transient_heat_3d_factorization_plan` gives the count): the conductivity, the capacity and the
+prescribed temperatures are fixed for the whole call. `heat_source_density` must be `None`, since the
+attempts give the whole source. Radiation, a `ThermalConductivityModel` and a callable density are
+refused with `ValueError`, and so is a callback that returns anything but a trial of its own interval.
+An interval accepted from its first attempt is the interval the plain solve gives for that source,
+except that the plain solve may refine a stiff interval once in total form (when its increment form
+rounds above 10⁻¹² of the interval's heat rates); the callback keeps the increment form, so the two
+agree to that rounding. A test checks a fixed-point iteration on a source q₀(1 + γθ) in an insulated
+box against backward Euler's closed form θₙ = (θₙ₋₁ + Δt q₀/C) / (1 − γ Δt q₀/C), and that every
+attempt used the solve's single factorization.
+
 ## Finite thermal contact during a pulse
 
 Pass the same `thermal_contact_conductance` map as in [steady thermal contact](thermal3d.md#finite-thermal-contact-between-solids). Each value is a constant conductance per unit area in W/(m² K) on two matching, separately numbered faces. Initial temperatures may differ across the interface. The bodies may be externally insulated because their heat capacities determine the time evolution. A zero coefficient insulates the contact.
