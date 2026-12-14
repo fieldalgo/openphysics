@@ -10,7 +10,7 @@
 // cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
 import {allocateIds,cadSweepsNaming,conditionCategory,CAD_SWEEP_PARAMETERS,conditionValueFields,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,
  CAD_CONDITION_FIELDS,CAD_CONDITION_OPTIONAL,cadCreatesBody,CAD_ELASTIC_PROPERTIES,CAD_MATERIAL_PROPERTIES,CAD_STUDY_KEYS,
- CAD_STUDY_OPTIONAL} from './workspace-cad-schema.mjs';
+ CAD_STUDY_OPTIONAL,cadAssemblyBodies,cadPartBodies,cadPartDocument} from './workspace-cad-schema.mjs';
 
 const fail=(code,path,message,params)=>{throw new CadDocumentError(code,path,message,params);};
 /** Refuse deleting what a sweep names (version 12 section 7): CAD_FEATURE_IN_USE at `path`, params
@@ -35,18 +35,35 @@ const withNotice=(doc,notice)=>{notices.set(doc,notice);return doc;};
  * the history entry, not as a refusal.
  */
 export const cadOperationNotice=doc=>notices.get(doc)??null;
+/** Mark `doc` with the notice of the operation that returned it (for the operations of other modules,
+ * such as the assembly operations of version 13 section 8); returns `doc`. */
+export const markCadOperationNotice=(doc,notice)=>withNotice(doc,notice);
 
 // ---- bodies ----------------------------------------------------------------------------------------
 /** A command that makes a new body: an extrusion, revolve, sweep or loft with operation new, or an import (versions 5, 7 and 9). */
 const createsBody=cadCreatesBody;
-/** The bodies of the model: made by a `new` feature and not consumed by a boolean, in the order of their `new` features. */
+/**
+ * The bodies of the model: made by a `new` feature and not consumed by a boolean, in the order of their
+ * `new` features. Of an assembly (version 13 section 7): every instance's bodies, qualified
+ * (`<instance>:<body>`), in instance order and within an instance in its part definition's order.
+ */
 export function liveBodies(doc){
+ if(doc.kind==='assembly')return cadAssemblyBodies(doc);
  const consumed=new Set(doc.commands.filter(c=>c.op==='boolean').flatMap(c=>c.tools));
  return unique(doc.commands.filter(createsBody).map(c=>c.body)).filter(b=>!consumed.has(b));
 }
-/** A pair of bodies in the order of their `new` features (section 5); a body made nowhere goes last. */
+/**
+ * What a body entry may name, in the order new entries take: of a part document its bodies; of an
+ * assembly first each part definition's bodies as part-level defaults (`<part definition>:<body>`, in
+ * part order), then the instance bodies (version 13 section 7).
+ */
+function entryBodies(doc){
+ if(doc.kind!=='assembly')return liveBodies(doc);
+ return [...doc.parts.flatMap(p=>cadPartBodies(cadPartDocument(doc,p)).map(b=>`${p.id}:${b}`)),...cadAssemblyBodies(doc)];
+}
+/** A pair of bodies in body order (section 5; of an assembly, version 13 section 7); a body made nowhere goes last. */
 function ordered(doc,a,b){
- const at=body=>{const i=doc.commands.findIndex(c=>createsBody(c)&&c.body===body);return i<0?Infinity:i;};
+ const order=liveBodies(doc),at=body=>{const i=order.indexOf(body);return i<0?Infinity:i;};
  return at(b)<at(a)?[b,a]:[a,b];
 }
 const samePair=(x,a,b)=>(x.bodies[0]===a&&x.bodies[1]===b)||(x.bodies[0]===b&&x.bodies[1]===a);
@@ -64,11 +81,11 @@ export function keepBodiesConsistent(before,after,rename=null){
   bodies=bodies.map(b=>b.body===rename.from?{...b,body:rename.to}:b);
   interfaces=interfaces.map(x=>x.bodies.includes(rename.from)?{...x,bodies:x.bodies.map(to)}:x);
  }
- const live=new Set(liveBodies(after));
- const removed={bodies:bodies.filter(b=>!live.has(b.body)),interfaces:interfaces.filter(x=>!x.bodies.every(b=>live.has(b)))};
+ const live=new Set(liveBodies(after)),named=new Set(entryBodies(after));
+ const removed={bodies:bodies.filter(b=>!named.has(b.body)),interfaces:interfaces.filter(x=>!x.bodies.every(b=>live.has(b)))};
  if(!removed.bodies.length&&!removed.interfaces.length&&bodies===(after.bodies??[])&&interfaces===(after.interfaces??[]))
   return {doc:after,removed};
- return {doc:{...after,bodies:bodies.filter(b=>live.has(b.body)),interfaces:interfaces.filter(x=>x.bodies.every(b=>live.has(b)))},
+ return {doc:{...after,bodies:bodies.filter(b=>named.has(b.body)),interfaces:interfaces.filter(x=>x.bodies.every(b=>live.has(b)))},
   removed:structuredClone(removed)};
 }
 /** Mark a feature edit's result with what it removed, when it removed anything. */
@@ -154,7 +171,7 @@ export function setBodySettings(doc,selection,set){
   }
   return out;
  };
- const known=new Set(doc.bodies.map(b=>b.body)),order=liveBodies(doc);
+ const known=new Set(doc.bodies.map(b=>b.body)),order=entryBodies(doc);
  const fresh=bodies.filter(b=>!known.has(b)).sort((a,b)=>{const i=order.indexOf(a),j=order.indexOf(b);return (i<0?Infinity:i)-(j<0?Infinity:j);});
  const entries=[...doc.bodies.map(b=>bodies.includes(b.body)?apply(b):b),...fresh.map(body=>apply({body}))]
   .filter(b=>CAD_BODY_FIELDS.some(k=>Object.hasOwn(b,k)));
