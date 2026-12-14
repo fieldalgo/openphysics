@@ -5646,7 +5646,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS10]",
    "title": "Placements and instances the grammar does not allow are refused by both readers",
    "parts": {
     "partdef1": "plate"
@@ -5788,7 +5789,7 @@
      "path": "/commands"
     }
    ],
-   "expect_text": "The one-instance assembly of the plate, written in eight wrong ways and read by Studio's reader and by the server's before any run, both refusing with the code and path of contract version 13: a translation component 2e6 mm (CAD_RANGE at its path, section 4), an angle of 0 or 200 (CAD_SCHEMA at .../angle), a zero axis and a 180 degree turn whose axis's first nonzero component is negative (CAD_SCHEMA at .../axis), an instance ID of 33 characters (section 2), an unknown part definition (CAD_ID_UNKNOWN at /instances/0/part) and commands of the assembly's own (CAD_SCHEMA at /commands, section 1).",
+   "expect_text": "The one-instance assembly of the plate, written in eight wrong ways and read by Studio's reader and by the server's before any run, both refusing with the code and path of contract version 13: a translation component 2e6 mm (CAD_RANGE at its path, section 4), an angle of 0 or 200 (CAD_SCHEMA at .../angle), a zero axis and a 180 degree turn whose axis's first nonzero component is negative (CAD_SCHEMA at .../axis), an instance ID of 33 characters (section 2), an unknown part definition (CAD_ID_UNKNOWN at /instances/0/part) and commands of the assembly's own (CAD_SCHEMA at /commands, section 1). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: Studio's reader and the server's replay route give the same code and path for all eight documents.",
    "needs": [
     "assembly",
     "refusal"
