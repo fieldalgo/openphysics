@@ -91,7 +91,10 @@ def free_motions(nodes, prescribed_dofs, members, centre):
     r = (nodes[node] - centre) / scale
     rows = np.hstack([basis, np.cross(r, basis)]) if len(dofs) else np.zeros((0, 6))
     if len(rows):
-        _, s, vh = np.linalg.svd(rows, full_matrices=True)
+        # The rows' singular values and right singular vectors are those of their QR factor R (at most
+        # 6 x 6): an SVD of the rows themselves with full_matrices builds an m x m U, m the prescribed
+        # components; 11,052 of them raised a solve's peak memory by 1.8 GB.
+        _, s, vh = np.linalg.svd(np.linalg.qr(rows, mode="r"), full_matrices=True)
         rank = int(np.sum(s > RIGID_TOLERANCE * s.max())) if s.size and s.max() > 0 else 0
     else:
         vh, rank = np.eye(6), 0
