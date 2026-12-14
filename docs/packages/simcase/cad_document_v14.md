@@ -196,8 +196,9 @@ temperature at the end of the previous interval):
    study's `relaxation`;
 4. stop when both `max |T* − T_k| ≤ tolerance_k` and the largest relative change of σ over the
    conducting tetrahedra between iterations, `|σ_{k+1} − σ_k| / max(σ_{k+1}, σ_k)`, is at most 10⁻⁸;
-   the converged state is T_{k+1} with the σ and V that it gives, so the record's fields are mutually
-   consistent.
+   the converged state is that of the last iteration, T* = H(T_k) with σ(T_k) and V(σ(T_k)) (as
+   galerkin returns it), so the record's fields are mutually consistent: `power_w` is the sum of
+   `joule_w` and the heat balance holds; with ω < 1 the relaxed T_{k+1} is not recorded.
 
 A steady run iterates once over the whole problem; a transient run iterates within each interval, from
 the previous interval's temperature, as galerkin's `solve_transient_joule_heat_3d` does. When the
@@ -284,7 +285,10 @@ when E has no table), and its maps one displacement field per saved time. The me
 12 is unchanged (one more set of element values). The time model of version 12 is multiplied by the
 iteration count; the estimate route gives the time for 5 iterations (steady) or 3 per interval
 (transient) as typical and for the study's `iterations` as the worst case, until track C measures
-the typical counts (section 15). Neither refuses a run (the element and memory limits of version 12 do).
+the typical counts (section 15). The estimate of a coupled study keeps `time_s` (the typical time) and
+adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`; an estimate without a
+table has no such key, byte for byte that of version 13. A sweep's estimate gives each point the same,
+and `time_worst_s` beside the sweep's `time_s` when any point is coupled. Neither refuses a run (the element and memory limits of version 12 do).
 
 ## 10. Results
 
@@ -325,7 +329,10 @@ the loop that ran). A run whose only coupling is a table on `young_modulus` or `
 no `coupling`. With `coupling.thermoelastic` and maps kept, the field's `temperature_k`,
 `displacement_m`, `von_mises_pa` and `principal_stress_pa` are each a list with one packed array per
 saved time, followed by `saved_s`, the saved times, as in a transient heat record (version 10
-section 10); the surface holds the fields at `load_time_s`.
+section 10). The surface's `temperature`, `displacement`, `von_mises`, `principal_max` and
+`principal_min` are lists the same way, and its ranges (`temperature_min`, `temperature_max`,
+`von_mises_min`, `von_mises_max`, `principal_min_min`, `principal_max_max`) span all saved times. The
+structure values stay single numbers at `load_time_s`.
 
 Readers read the earlier names as written.
 
@@ -452,7 +459,9 @@ read; stored values by default).
 - **R5 Clamped bar, linear temperature, E(T).** Ends held axially at temperatures T₁ and T₂, sides
   insulated and free, ν = 0, α constant: the axial force is
   `N = −A α ∫₀^L (T(x) − T_ref) dx / ∫₀^L dx / E(T(x))`, a closed form for a linear E(T) (a logarithm),
-  converging at second order in h.
+  converging at second order in h when the mesh is refined in every direction (measured by track C: the
+  error falls by 3.75, 3.92 and 3.98 per halving of h); a bar refined along its axis with one cell
+  across converges at about first order, since E is taken at each tetrahedron's mean temperature.
 - **R6 Byte identity.** Every 6a to 7a case without a table, upgraded to version 14, gives its
   registered record to the bit.
 - **R7 Free body, uniform heating, coupled.** A body held only against rigid motion (three symmetry
