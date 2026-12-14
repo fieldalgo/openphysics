@@ -30,7 +30,8 @@ A version 13 **part document** is a version 12 document with version 13: the upg
 version, and a part document means what it meant before.
 
 Not in this version (section 14): sub-assemblies (an assembly as a part definition), part definitions
-kept in other files, mirrored instances, patterns of instances, motion or kinematics, two-way coupling
+kept in other files, mirrored instances, patterns of instances, sweeps of placements and constraint offsets, motion or
+kinematics, two-way coupling
 between physics, transfer of fields between meshes, meshing one instance and copying its mesh to the
 others, electromagnetics and fluids, and partial recomputation (stage 7b and later).
 
@@ -112,7 +113,10 @@ A version 13 document is one of two kinds, told apart by the optional key `kind`
   contact tags (`~inst4:body3|inst5:body3`), region names and exported group names take the qualified
   IDs unchanged, and splitting them on `/` still finds the quantity part of version 12 section 10. A `/`
   as separator (`inst4/body3/…`) would make the instance the second part of a summary name and of a face
-  reference, whose parts are read by position (version 8 section 5), so it is not used.
+  reference, whose parts are read by position (version 8 section 5), so it is not used. Internal tags
+  keep their first character: a face without a reference is `?<instance>:<body>/<n>` (version 5 section
+  10), a contact tag `~<instance>:<body>|<instance>:<body>`, a separated trace
+  `~<instance>:<body>|<instance>:<body>@<instance>:<body>` (version 6 section 13).
 - **No reuse** and **no positions**: as version 4.
 
 ## 3. Units
@@ -131,17 +135,22 @@ definition (section 8), its lengths are converted to the assembly's unit the sam
   64 instances and at most 32 part definitions; a part definition no instance uses is kept (Studio may
   offer to delete it).
 - **Placement** `{"translation"?, "rotation"?}`, default the identity. `translation` is `[x, y, z]` in
-  the document unit, each component within ±1e6 mm. `rotation` is `{"axis": [x, y, z], "angle"}`: a
+  the document unit, each component within ±1e6 mm (`CAD_RANGE` at its path otherwise). `rotation` is `{"axis": [x, y, z], "angle"}`: a
   right-handed turn by `angle` degrees about the axis through the part definition's origin, then the
   translation. The axis is nonzero (`CAD_SCHEMA` at `/instances/<i>/placement/rotation/axis`) and need
   not be unit length: readers normalize it. `angle` is in (0, 180]; a rotation of 0 is written by
   leaving `rotation` out, and a turn of more than 180° is written as the opposite axis with 360° minus
-  the angle (`CAD_SCHEMA` at `.../angle` otherwise). Writers write the axis as given and do not
+  the angle (`CAD_SCHEMA` at `.../angle` otherwise, for 0, more than 180 or a value that is not a
+  number). At exactly 180° a turn about an axis and about its opposite are the same, so the first
+  nonzero component of the axis is positive (`CAD_SCHEMA` at `.../axis` otherwise); this keeps one
+  written form per placement up to the axis's length. Writers write the axis as given and do not
   normalize it in the file. Every number of a placement, including those the solve of section 5 writes,
   is written as the shortest decimal that reads back to the same double (ECMAScript `Number::toString`),
   without rounding to fewer digits.
 - **Who applies it.** The worker places each instance's bodies with the kernel's rigid transform built
-  from the stored placement, so a run depends only on the stored numbers. Studio computes the same
+  from the stored placement (the axis normalized first), so a run depends only on the stored numbers.
+  An identity placement (no `translation` and no `rotation`) applies no transform at all, so the bodies
+  of such an instance have the coordinates of its part definition bit for bit. Studio computes the same
   transform for display and for the constraint solve (section 5); differences in the last bits between
   Studio and the worker change no stored value.
 - **No mirror.** A placement is a proper rigid motion (determinant +1). A mirrored copy of a part is a
@@ -161,20 +170,28 @@ Each constraint has an `id` and a `kind`:
 - `faces` are instance-qualified face references of two **different** instances (`CAD_SCHEMA` at
   `/constraints/<i>/faces` otherwise). A face whose surface does not suit the kind (a `mate` face that is
   not planar, a `concentric` face that is not a cylinder or a cone) is refused with
-  `CAD_ASSEMBLY_FACE`, `params` `{constraint, face, surface}`, from the worker's face table.
+  `CAD_ASSEMBLY_FACE`, `params` `{constraint, face, surface}`, `surface` the worker's face-table kind
+  (`plane`, `cylinder`, `cone`, `sphere`, `torus` or `other`, version 5 section 7).
 - **Diagnostics**, as version 5 section 5 for sketches: Studio solves the constraints in document order
   and reports `degrees_of_freedom` (the sum over instances), `free`, `conflicting` and `redundant`
-  (constraint IDs). `free` lists, for each instance that can still move (sorted by ID),
-  `{"instance", "motions"}`, `motions` its free rigid motions in the form of version 11 section 9
+  (constraint IDs, each list in document order). `free` lists, for each instance that can still move
+  (sorted by ID), `{"instance", "degrees_of_freedom", "motions"}`, `motions` its free rigid motions in the form of version 11 section 9
   (`translation`, `rotation` about an axis through `point_mm`, or `other`), with the rotations taken
   about the placed instance's centroid. A constraint is `conflicting` when it
   cannot hold together with the constraints before it that are kept, and `redundant` when those
-  constraints already imply it. Neither is kept.
+  constraints already imply it. Neither is kept. A second `fixed` on one instance is redundant.
 - **The stored placement is what is meshed.** The solve is an editing operation: it writes the
   placements it finds, and the worker never moves an instance. Before meshing the worker checks every
   kept constraint against the stored placements, within 1e-9 of the model size for distances and 1e-9
   rad for angles, and refuses a constraint that does not hold with `CAD_ASSEMBLY_PLACEMENT`, `params`
-  `{constraint, residual_mm, residual_deg}`. So a run is reproducible from the file alone.
+  `{reason: "residual", constraint, residual_mm, residual_deg}`. For a `mate`, with `p_a`, `n_a` a point
+  and the outward unit normal of face a's plane and `p_b`, `n_b` those of b, `residual_mm` is
+  `|(p_b − p_a)·n_a − offset|` and `residual_deg` the angle between `n_b` and `−n_a`; for a
+  `concentric`, `residual_mm` is the distance from b's axis point to a's axis line and `residual_deg` the
+  angle between the two axis lines (at most 90°). A `mate` with offset 0 whose faces the worker does not
+  then find touching (section 7) is refused with `CAD_ASSEMBLY_PLACEMENT` `reason` `contact`, `params`
+  `{reason, constraint, faces}`, rather than run without the contact. So a run is reproducible from the
+  file alone.
 - **A run needs a determined assembly.** Meshing, solving and the estimate route refuse an assembly with
   any degree of freedom left, or any conflicting or redundant constraint, with
   `CAD_ASSEMBLY_CONSTRAINTS`, `params` `{degrees_of_freedom, free, conflicting, redundant}`, as a
@@ -183,7 +200,10 @@ Each constraint has an `id` and a `kind`:
 - **Deterministic solve.** The solve is closed-form and in document order: each instance is placed by the
   constraints that tie it to instances already placed (a `mate` turns it by the smallest angle that
   makes the normals opposite and moves it along the normal to the offset; a `concentric` turns it by the
-  smallest angle that aligns the axes and moves it onto the axis), with no iteration and no random start.
+  smallest angle that aligns the axes, either direction of an axis line being the same, and moves it onto
+  the axis by the shortest vector), with no iteration and no random start. When a `mate` needs a turn of
+  exactly 180° (the normals point the same way), the turn is about `normalize(n × e)`, `n` the normal of
+  the moving face and `e` the coordinate axis x, y or z least aligned with it (the first on a tie).
   The same document and face tables give the same placements. The exact procedure is track A's note in
   section 15 (question Q5).
 
@@ -203,15 +223,15 @@ Each constraint has an `id` and a `kind`:
   its candidates, a lost face becomes `unresolved` with reason `deleted`, and **no other path assigns a
   condition or a constraint to a face**. Constraints gain the `unresolved` list of conditions: a
   constraint with a nonempty `unresolved` list blocks the solve and every run with `CAD_UNRESOLVED`.
-- **Replacing an instance's part definition** (`replaceInstancePart`). The kernel gives no history
+- **Replacing an instance's part definition** (`replaceCadInstancePart`). The kernel gives no history
   between two part definitions, so no face of the old one has a successor by history. Every reference
-  of the instance in conditions and constraints becomes `unresolved` with the new reason `replaced`,
-  and its candidate is the reference with the same text in the new part definition when that resolves
+  of the instance in conditions and constraints becomes `unresolved` with the new reason `replaced`
+  (the item also holds `part`, the part definition replaced), and its candidate is the reference with the same text in the new part definition when that resolves
   there (for a part definition made by copying and editing the old one), otherwise none. Studio may
   offer "use the same-named faces"; it does not apply that choice automatically, so nothing lands on a
   face of the new part without the user's confirmation. Body entries and interfaces of the instance are
   kept when the new part definition has a body with the same ID and dropped otherwise, in the same
-  history entry, listed in the notice of the change.
+  history entry, listed in the notice of the change (section 8).
 - **Deleting.** Deleting a part definition that an instance or a body entry uses, or an instance that a
   condition, constraint, body entry, interface or study names, is refused with `CAD_FEATURE_IN_USE`,
   `params` `{part, dependents}` or `{instance, dependents}`, `dependents` the direct referrers in
@@ -227,11 +247,12 @@ Each constraint has an `id` and a `kind`:
   part and changed where one instance differs; conditions are always per instance.
 - **Contacts.** Two bodies touch, of one instance or of two, under the rule of version 6 section 5:
   faces on the same surface with opposite outward normals that overlap over an area. Faces of two
-  instances lie on the same surface when they are within the kernel's linear tolerance of each other,
-  which track B states from the kernel's public documentation (expected near 1e-6 mm; question Q14); a
-  wider gap is no contact (the bodies are apart and nothing passes between them), and a deeper
-  penetration is interference (below). A `mate` with offset 0 places its faces within 1e-9 of the model
-  size, well inside that tolerance. The worker finds the touching pairs from the placed geometry; they
+  instances lie on the same surface when they are within a tolerance that is at least the placement
+  check's of section 5 (1e-9 of the model size, 1e-9 rad): the kernel's linear tolerance, which track B
+  states from the kernel's public documentation once question Q10 is answered (question Q14). A wider
+  gap is no contact (the bodies are apart and nothing passes between them), and a deeper penetration is
+  interference (below). A `mate` with offset 0 whose faces are then not found touching is refused, never
+  passed over (section 5). The worker finds the touching pairs from the placed geometry; they
   are not stored. A pair is **bonded** (the mesh shares
   nodes on the contact area, a continuous interface) unless `interfaces` lists it as **separated**
   (coincident nodes not shared, no interface), as version 6; an assembly does not change that default
@@ -244,8 +265,8 @@ Each constraint has an `id` and a `kind`:
   confirmed before a run is question Q6.
 - **Interference.** Two bodies whose intersection has a volume above 1e-9 of the smaller body's volume
   overlap and are refused before meshing with `CAD_MESH_UNSUPPORTED` `reason` `overlap`, `params.bodies`
-  the two qualified body IDs and, between instances, `params.instances` the two instance IDs, as version
-  6 section 8. Smaller intersections are kernel tolerance and
+  the two qualified body IDs in body order and, between instances, `params.instances` their instance
+  IDs, as version 6 section 8. Smaller intersections are kernel tolerance and
   count as touching or apart. Studio shows the overlap as soon as the worker's reply has it, without
   waiting for a run.
 - **Conditions.** Every condition kind of versions 4 to 12 applies to instance faces with its version 12
@@ -255,20 +276,31 @@ Each constraint has an `id` and a `kind`:
 
 Every operation is one undo step and leaves a valid document or is refused without change:
 
-- `makeCadAssembly(partDocument)`: an assembly with the part document's geometry as one part definition
-  and one instance at the identity with a `fixed` constraint, its materials, body entries, interfaces,
-  conditions and studies kept with every body and face qualified by that instance. The part document is
-  not changed.
+- `makeCadAssembly(partDocument)`: a **new** model (its own history; the part document and its undo
+  history are not changed): an assembly with the part document's geometry as one part definition and one
+  instance at the identity with a `fixed` constraint, its materials, body entries, interfaces, conditions
+  and studies kept with every body and face qualified by that instance. Its runs mesh the same PLC as
+  the part document's, with qualified names (section 10).
 - `insertCadPart(assembly, partDocument)`: a new part definition from a part document of version 1 to
   13 (read, upgraded and converted to the assembly's unit first); its physics is not taken.
-- `addInstance`, `deleteInstance`, `setPlacement`, `replaceInstancePart` (section 6), `duplicatePart`
-  (a copy of a part definition under a new ID, for editing one instance's part apart from the others).
-- `addConstraint`, `editConstraint`, `deleteConstraint`, `solveCadAssembly` (writes the placements of
-  section 5; adding or editing a constraint solves at once).
+- `addCadInstance`, `deleteCadInstance`, `setCadPlacement` (followed by the solve in the same step, so
+  the degrees of freedom the constraints hold are put back and only free motions change),
+  `replaceCadInstancePart` (section 6), `duplicateCadPart` (a copy of a part definition under a new ID,
+  for editing one instance's part apart from the others), `editCadPart(assembly, part, operation)` (an
+  operation of versions 4 to 12 applied to a part definition, followed by the change records of
+  section 6 for every instance).
+- `addCadConstraint`, `editCadConstraint`, `deleteCadConstraint`, `solveCadAssembly` (writes the
+  placements of section 5; adding or editing a constraint solves at once), and
+  `cadAssemblyDiagnostics(assembly, faceTables)` (section 5) without changing the document.
+- These live in `workspace-cad-assembly.mjs`. Their notices (`cadOperationNotice`) are objects with the
+  keys that apply: `instances` (the instances a part edit changed), `bodies` and `interfaces` (entries
+  dropped), `unresolved` (the qualified references that became unresolved) and, after the worker's next
+  reply, `contacts` `{appeared, lost}` (lists of qualified body pairs in body order) from
+  `cadContactNotice(before, after)`.
 - The editing operations of versions 4 to 12 act on a part definition (its commands) or on the
   assembly's physics, with references qualified as section 6 says. A part definition is edited in place
   inside the assembly, and the edit changes **every** instance of it (section 6); Studio says so before
-  the edit and names the instances. To change one instance alone, `duplicatePart` first.
+  the edit and names the instances. To change one instance alone, `duplicateCadPart` first.
 
 ## 9. Meshing and limits
 
@@ -277,12 +309,13 @@ Every operation is one undo step and leaves a valid document or is refused witho
   instance's bodies by its stored placement, checks the constraints (section 5) and interference
   (section 7), finds the touching pairs and their faces, and answers face tables per instance body
   with the surface geometry the constraints need (a plane's point and normal, a cylinder's or cone's
-  axis point and direction). A part document's request is unchanged from protocol 8.
+  axis point and direction), both in the part definition's coordinates and placed. A part document's
+  request is unchanged from protocol 8.
 - **PLC and mesh.** The placed bodies form one PLC of several bodies with the shared contact facets of
   version 6 section 8; meshing, the node split of separated pairs and the size checks of version 12
   section 8 are unchanged. The time bound F of version 12 counts per instance: sampling and the
   imprint of contacts work on each placed instance, so F is the sum over instances of their part
-  definition's F (16 holes in a part definition with 30 instances give 480 and are refused). Instances of
+  definition's F, pattern copies included as version 12 counts them (16 holes in a part definition with 30 instances give 480 and are refused). Instances of
   one part definition are not meshed once and copied: the mesh of the whole PLC is made at once, so that
   the contact facets are shared and the result does not depend on how instances repeat.
 - **Mesh key.** The key covers what version 6 section 8 lists. For an assembly the PLC holds the placed
@@ -290,13 +323,16 @@ Every operation is one undo step and leaves a valid document or is refused witho
   differ only in a placement never share a mesh.
 - **Limits.** 1 to 64 instances, at most 32 part definitions and at most 256 bodies over all instances
   (`CAD_ASSEMBLY_LIMIT`, `params` `{reason, count, limit}` with `reason` `instances`, `parts` or
-  `bodies`), besides the element, time and memory limits of version 12 section 8. The list limits of
-  version 12 stay: 128 body entries and 128 interfaces per document (part-level body entries keep the
-  first short; question Q16).
-- **Measurement.** The memory and time models of version 12 section 15 were measured on models of at
-  most two bodies. Track C measures assemblies of 1, 4, 16 and 64 instances during implementation and
-  states the result in section 15 before the limits above are confirmed; the memory of a structural run
-  of many bodies on the direct path is the largest unmeasured risk.
+  `bodies`, checked in that order before any replay). The bodies are counted from the document: for each
+  instance, the bodies its part definition makes (a `new` feature or an `import`) and does not consume
+  (a `boolean`), so 5 bodies in 52 instances give 260 and are refused for `bodies`. The element, time and memory
+  limits of version 12 section 8 apply as well. The list limits of version 12 stay in assemblies: 128 body entries and 128 interfaces per document (part-level body
+  entries keep the first short; question Q16).
+- **Measurement.** The memory and time models of version 12 apply with T the tetrahedra of the whole
+  assembly. They were measured on models of at most two bodies; before version 13 lands, track C
+  measures again with 1 to 64 instances (separated and bonded) and 2 to 256 bodies and states the result
+  in section 15. Coefficients only grow (every measured run at or below its model). The largest
+  unmeasured risk is the memory of a structural run of many bodies on the direct path.
 
 ## 10. Studies, runs and results
 
@@ -304,17 +340,24 @@ Every operation is one undo step and leaves a valid document or is refused witho
   qualified. Thermal, electric and structural groups are bodies joined by bonded contacts, now across
   instances.
 - A sweep's parameter of kind `dimension` or `feature` gains `part` (the part definition whose sketch or
-  feature it names), and changing it changes every instance of that part definition. Two kinds join
-  version 12's: `constraint` `{constraint, key: "offset"}` (a `mate` offset, a length) and `placement`
-  `{instance, key}` with `key` `x`, `y` or `z` (a translation component, a length) or `angle`, for an
-  instance held by `fixed` only (another instance's placement follows its constraints;
-  `CAD_SCHEMA` at `/parameter/instance` otherwise). Each point's document is solved (section 5) after the
-  value is written, so the other instances follow; a point whose assembly the solve cannot place is a
-  refused point. Lengths among these scale on a unit change.
-- **Records** keep the version 12 shapes. `field.region_names`, `bodies`, `interfaces` and `overlaps`
-  are keyed by qualified IDs; a record also holds `instances`: per instance its part definition and
-  stored placement, so a result shows where each body was. Summaries, comparison, CSV, MSH, VTU and the
-  bundle follow version 12 section 10 with the qualified names.
+  feature it names; missing, `CAD_SCHEMA` at `/parameter`; unknown, `CAD_ID_UNKNOWN` at
+  `/parameter/part`; a sketch, constraint or feature not in that part definition, `CAD_ID_UNKNOWN` at its
+  key), and changing it changes every instance of that part definition. A `body` parameter names the
+  body entry as written, `<instance>:<body>` or `<part definition>:<body>` (the latter changing every
+  instance that has no override). Sweeps of placements and constraint offsets are not in this version
+  (section 14).
+- **Records** keep the version 12 shapes and record versions. `field.region_names`, `bodies`,
+  `interfaces` and `overlaps` are keyed by qualified IDs. A record has `instances` exactly when its
+  `document.kind` is `assembly` (each record reader states this rule): a list in instance order of
+  `{"instance", "part", "placement"?}`, `placement` the instance's object exactly as stored (absent for the
+  identity), so the same document and settings give the same `instances`. Summaries, comparison, CSV,
+  MSH, VTU and the bundle follow version 12 section 10 with the qualified names; a group name that
+  `meshine.write_msh` refuses (above 128 bytes) is refused with `CAD_EXPORT` `reason` `name`, as there.
+- **Part documents and one-instance assemblies.** With the same worker build, a version 13 part document
+  gives the record of the version 12 document it was upgraded from, the same mesh key, versions and
+  field, apart from `record.document.version`. The assembly that `makeCadAssembly` makes from it (identity
+  placement, no transform) meshes the same PLC, so its mesh and field are the same apart from the
+  qualified names.
 
 ## 11. Refusal codes
 
@@ -324,13 +367,14 @@ New codes and new uses; every other code is as in version 12.
 |---|---|
 | `CAD_ASSEMBLY_CONSTRAINTS` | the assembly is not determined, or has a conflicting or redundant constraint, when a run, meshing or an estimate needs it (`degrees_of_freedom`, `free`, `conflicting`, `redundant`) |
 | `CAD_ASSEMBLY_FACE` | a constraint names a face whose surface does not suit its kind (`constraint`, `face`, `surface`) |
-| `CAD_ASSEMBLY_PLACEMENT` | a stored placement does not satisfy a kept constraint (`constraint`, `residual_mm`, `residual_deg`) |
+| `CAD_ASSEMBLY_PLACEMENT` | `reason` `residual`: a stored placement does not satisfy a kept constraint (`constraint`, `residual_mm`, `residual_deg`); `reason` `contact`: a `mate` with offset 0 whose faces are not found touching (`constraint`, `faces`) |
 | `CAD_ASSEMBLY_LIMIT` | too many instances, part definitions or bodies (`reason`, `count`, `limit`) |
 | `CAD_UNRESOLVED` | also for a constraint with unresolved faces, and with the new reason `replaced` (section 6) |
 | `CAD_MESH_UNSUPPORTED` | `reason` `overlap` also between bodies of different instances, with qualified IDs and `instances` |
 | `CAD_FEATURE_IN_USE` | also for a part definition or an instance that something names (`part` or `instance`, `dependents`) |
 
-Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`), `CAD_ASSEMBLY_LIMIT`,
+Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`, `CAD_RANGE`),
+`CAD_ASSEMBLY_LIMIT` (instances, part definitions, bodies),
 `CAD_UNRESOLVED`, `CAD_ASSEMBLY_CONSTRAINTS`, the worker's replay and `CAD_ASSEMBLY_FACE`,
 `CAD_ASSEMBLY_PLACEMENT`, then the version 12 checks before meshing.
 
@@ -348,7 +392,7 @@ Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`)
 
 | Track | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | `workspace-cad-schema.mjs`, the editing modules, `tools/studio_cad/document.rs` | The version 13 readers in Studio and the worker with the same code, pointer and parameters; the upgrade; qualified references; the per-instance change records and the reason `replaced`; the operations of section 8; part-level body defaults; the constraint solve and its diagnostics; the sweep kinds `constraint` and `placement` |
+| A — schema and editing | `workspace-cad-schema.mjs`, the editing modules, `tools/studio_cad/document.rs` | The version 13 readers in Studio and the worker with the same code, pointer and parameters; the upgrade; qualified references; the per-instance change records and the reason `replaced`; the operations of section 8; part-level body defaults; the constraint solve and its diagnostics; the `part` of sweep parameters |
 | B — worker | `tools/studio_cad/` outside `document.rs` | Protocol 9: one replay per part definition, placement by the kernel's rigid transform, the constraint check, interference and contacts between placed bodies, face tables with surface geometry per instance body; first, whether the pinned kernel gives a rigid transform of a body and contacts between transformed bodies (question Q10) |
 | C — solve | `cad_study.py`, `cad_runs.py`, the export module | Meshing of the placed bodies with the mesh key of section 9, the studies on assemblies, `instances` in records, qualified names in summaries and exports, the estimate route and the limits |
 | D — Studio | the version 13 files of track D | The instance tree, placement and constraint editing with the diagnostics, instance selection (instance and face), the notices of section 6 and section 7, the new refusals in English and Korean |
@@ -356,73 +400,73 @@ Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`)
 
 ## 14. Questions for review
 
-Questions asked before the draft, and the draft's answers (track and coordinator notes; review may
-change them):
+Decided by the coordinator in the first review:
 
-- **Rotation format (D).** Axis and angle in degrees, the angle in (0, 180], written without rounding as
-  the shortest round-trip decimal (section 4). No Euler angles (no order to agree on) and no quaternion
-  in the file; question Q2 stays open for review.
-- **Materials and conditions per part or per instance (D).** A body entry on `<part definition>:<body>`
-  is the default for every instance, and one on `<instance>:<body>` overrides it field by field;
-  conditions are per instance only (section 7).
-- **Editing a part inside the assembly (D).** Allowed; the edit changes every instance, and Studio says
-  so; `duplicatePart` separates one instance (section 8).
-- **Who solves, and the refusal of free or over-constrained assemblies (D).** Studio solves as an
-  editing operation and writes the placements; the worker only checks them. `CAD_ASSEMBLY_CONSTRAINTS`
-  carries `free` per instance in the motion form of version 11 section 9 (section 5).
-- **Reference and tag grammar (D).** `<instance>:<face reference>` and `~<instance>:<body>|…`, with `:`
-  rather than `/` so that summary names and references keep their parts in place (section 2).
-- **A version 12 single-part document (D).** It stays a part document; `makeCadAssembly` makes a
-  one-instance assembly on request (sections 8 and 12).
-- **Sweeping placements (D, coordinator).** Allowed for a `mate` offset and for the placement of a
-  `fixed` instance, each point solved (section 10).
-- **Deleting an instance in use, and interference (D).** `CAD_FEATURE_IN_USE` `{instance, dependents}`
-  (section 6); interference is refused before meshing and names both instances (section 7).
-- **Contact tolerance, default state, list limits, F, mesh reuse, mesh key, name lengths, measurement
-  (C).** Sections 7 and 9: the kernel's linear tolerance decides touching (Q14); bonded stays the default
-  (Q15); the list limits of 128 stay (Q16); F counts per instance; no mesh reuse between instances; the
-  placement enters the mesh key through the PLC; instance IDs of at most 32 characters; C measures 1 to
-  64 instances before the limits are confirmed.
+- **Sweeps of placements and offsets** are not in 7a. Kept for the next piece as written for review:
+  two parameter kinds, `constraint` `{constraint, key: "offset"}` (a `mate` offset, a length) and
+  `placement` `{instance, key}` with `key` `x`, `y`, `z` (a translation component, a length) or `angle`,
+  for an instance held by `fixed` only (`CAD_SCHEMA` at `/parameter/instance` otherwise); each point's
+  document solved (section 5) after the value is written, a point that the solve cannot place a refused
+  point, and the lengths scaled on a unit change.
+- **`instances` in records** without a new record version: present exactly when `document.kind` is
+  `assembly`, in the shape of section 10.
+- **Contact tolerance** at least the placement check's, and a `mate` with offset 0 whose faces are not
+  found touching refused with `CAD_ASSEMBLY_PLACEMENT` `contact` (sections 5 and 7); the number is
+  settled after question Q10.
+
+Answered in the text (track notes; review may change them):
+
+- **Rotation (D).** Axis and angle in degrees, the angle in (0, 180], written without rounding as the
+  shortest round-trip decimal; a zero turn is no `rotation`; at 180° the axis's first nonzero component is
+  positive (section 4). D's proposal to round to 1e-9 mm and 1e-9° is not taken: rounding would move a
+  solved placement off its constraints.
+- **Materials and conditions per part or per instance (D).** Part-level body entries as defaults,
+  instance entries override field by field; conditions per instance only (section 7).
+- **Editing a part inside the assembly (D).** Allowed through `editCadPart`, changing every instance;
+  `duplicateCadPart` separates one (section 8).
+- **Who solves (D).** Studio, as an editing operation; `setCadPlacement` solves in the same step; the
+  worker checks, with the residuals of section 5; `free` is `{instance, degrees_of_freedom, motions}`.
+- **Grammar (D).** `:` rather than `/`; internal tags keep `?` and `~` first (section 2).
+- **A version 12 part document (D, E).** It stays a part document with the same record apart from the
+  version, and `makeCadAssembly` makes a new one-instance model whose mesh is the same (sections 8, 10).
+- **Deleting, interference, notices, surfaces, replaced items (D, E).** `CAD_FEATURE_IN_USE`
+  `{part|instance, dependents}`; overlap bodies in body order with their instances; the notice keys of
+  section 8; the surface kinds of version 5; `part` on a `replaced` item (sections 5 to 8).
+- **Limits and counting (C, E).** Counted from the document in the order instances, part definitions,
+  bodies; the list limits of 128 stay; F summed over instances (section 9); measurement before landing.
+- **Ties and orders (E).** The 180° turn rule, axis lines without direction, conflicting and redundant
+  in document order, a second `fixed` redundant (section 5); sweep `part` refusals (section 10).
 
 Open (proposals in the text above; answers will replace them):
 
 - **Q1 (all) One file.** Part definitions are embedded in the assembly, so a run and its bundle depend
-  on one file. Part definitions kept in other files (linked, updated from their file) would need a
-  file identity and an update rule; proposed for a later version.
-- **Q2 (A, B, D) Rotation.** Axis and angle in degrees (section 4), as every other angle in the
-  document; the alternative is a rotation matrix or a quaternion, exact for the worker but harder to
-  edit.
-- **Q3 (all) Mirrored instances.** Proposed: not in this version (a placement has determinant +1); a
-  mirrored part is its own part definition.
+  on one file. Part definitions kept in other files would need a file identity and an update rule;
+  proposed for a later version.
+- **Q2 (A, B, D) Rotation.** Axis and angle in degrees (section 4); the alternative is a rotation matrix
+  or a quaternion, exact for the worker but harder to edit.
+- **Q3 (all) Mirrored instances.** Proposed: not in this version (a placement has determinant +1).
 - **Q4 (A, D, E) Determined assemblies.** A run needs zero degrees of freedom (section 5), with `fixed`
-  available for any instance. The alternative lets free degrees of freedom keep their stored placement.
-- **Q5 (A) The solve.** The closed-form order of section 5 and the tolerances (1e-9 of the model size,
-  1e-9 rad), and which other constraint kinds (`parallel`, `distance` between points, `angle`) are
-  wanted later.
-- **Q6 (all) Contacts after an edit.** Whether a pair that appears after an edit must be confirmed
-  (bonded or separated) before a run; the proposal lists it in the notice without blocking.
+  available for any instance; E agrees. The alternative lets free motions keep their stored placement.
+- **Q5 (A, E) The solve.** The closed-form order of section 5 and its tolerances (1e-9 of the model size
+  and 1e-9 rad; E proposes 1e-9 for planes and 1e-12 for rotated normals); a `mate` that aligns the
+  normals instead of opposing them (aligned or flipped); and other kinds (`parallel`, `distance` between
+  points, `angle`) later.
+- **Q6 (all) Contacts after an edit.** Listed in the notice without blocking (E: testable so); or
+  confirmed before a run.
 - **Q7 (A, D, E) Replacement candidates.** The reason `replaced` with the same-named reference as the
   only candidate, applied only by the user (section 6).
 - **Q8 (B, C, E) Interference.** The volume rule of version 6 (1e-9 of the smaller body) between
-  instances, and whether Studio should show the overlap volume.
-- **Q9 (B, C) Cost.** F summed over instances (section 9), and the memory and time models for many
-  bodies, measured by C at 1, 4, 16 and 64 instances.
+  instances (E: keep), and whether Studio should show the overlap volume.
+- **Q9 (B, C) Cost.** F summed over instances, and the measurement of section 9.
 - **Q10 (B) Kernel.** Whether the pinned SolidCraft gives a rigid transform of a solid and the imprint
   of version 6 section 13 between transformed solids, checked through its public API only.
-- **Q11 (all) Limits.** 64 instances, 32 part definitions, 256 bodies (section 9), to be confirmed by
-  C's measurement.
-- **Q12 (A, C) Sweeps.** `part` in dimension and feature parameters, and the `constraint` and
-  `placement` kinds (section 10).
-- **Q13 (A, D) Part defaults.** Body entries on part definitions as defaults with per-instance overrides
-  (section 7); whether conditions should also have part-level defaults (proposed: no, a condition is
-  always on an instance's face).
-- **Q14 (B, C) Contact tolerance.** The distance within which faces of two instances count as one
-  surface: the kernel's linear tolerance as B states it, expected near 1e-6 mm, against the 1e-9 of the
-  model size to which the solve places a `mate`.
-- **Q15 (all) Default contact state.** Touching pairs between instances stay bonded unless listed as
-  separated, as in version 6; the user may decide otherwise for assemblies.
-- **Q16 (B, C) List limits.** 128 body entries and 128 interfaces per document, against 256 bodies and
-  the pairs between them.
+- **Q11 (all) Limits.** 64 instances, 32 part definitions, 256 bodies, to be confirmed by C's
+  measurement.
+- **Q13 (A, D) Part defaults.** Whether conditions should also have part-level defaults (proposed: no).
+- **Q14 (B, C) Contact tolerance.** Its value, after Q10.
+- **Q15 (all) Default contact state.** Bonded unless listed as separated, as in version 6; the user may
+  decide otherwise for assemblies.
+- **Q16 (B, C) List limits.** 128 body entries and 128 interfaces per document, against 256 bodies.
 
 ## 15. Implementation notes
 
