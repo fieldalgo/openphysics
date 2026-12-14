@@ -6,7 +6,7 @@
 // (contacts, exposed_area_mm2). The document edits are track A's operations, passed in by the panel.
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
-import {cadCreatesBody} from './workspace-cad-schema.mjs';
+import {cadCreatesBody,cadAssemblyBodies} from './workspace-cad-schema.mjs';
 import {cadRecordView} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
@@ -25,13 +25,22 @@ const MAKES_BODY=cadCreatesBody;
  * [{body, feature}] (section 4; version 5 section 6).
  */
 export function modelBodies(doc){
+ // version 13: an assembly's bodies are its instances' bodies, qualified, in instance order (section 7)
+ if(doc?.kind==='assembly')return cadAssemblyBodies(doc).map(body=>({body,feature:null}));
  const consumed=new Set();
  for(const c of doc.commands??[])if(c.op==='boolean')for(const t of c.tools??[])consumed.add(t);
  return (doc.commands??[]).filter(MAKES_BODY).filter(c=>!consumed.has(c.body)).map(c=>({body:c.body,feature:c.id}));
 }
 
-/** A body's entry of `bodies`, or null. */
-export const bodyEntry=(doc,body)=>(doc.bodies??[]).find(e=>e.body===body)??null;
+/** A body's entry of `bodies`, or null. In an assembly (version 13 section 7) an instance body's entry
+ * is its part definition's entry overridden field by field by its own. */
+export function bodyEntry(doc,body){
+ const own=(doc.bodies??[]).find(e=>e.body===body)??null;
+ if(doc?.kind!=='assembly')return own;
+ const [inst,b]=[body.slice(0,body.indexOf(':')),body.slice(body.indexOf(':')+1)];
+ const part=(doc.instances??[]).find(i=>i.id===inst)?.part,dflt=part?(doc.bodies??[]).find(e=>e.body===`${part}:${b}`)??null:null;
+ return dflt||own?{...(dflt??{}),...(own??{}),body}:null;
+}
 /** A material by ID, or null. */
 export const materialOf=(doc,id)=>(doc.materials??[]).find(m=>m.id===id)??null;
 

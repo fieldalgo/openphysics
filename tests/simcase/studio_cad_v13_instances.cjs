@@ -94,3 +94,15 @@ test('the panels drive track A\'s operations: a move keeps free motions, an offs
  const turned=A.setCadPlacement(doc,'inst4',I.placementOf([5,0,5],{axis:[0,0,1],angle:270}),tables);
  assert.deepEqual(turned.instances.find(i=>i.id==='inst4').placement,{translation:[5,0,5],rotation:{axis:[0,0,-1],angle:90}},'270° about z is written as 90° about -z, a free turn about the mate normal');
 });
+
+test('an assembly\'s bodies and their entries: part defaults overridden per instance',async()=>{
+ const M=await import(base+'workspace-cad-materials.mjs');
+ const fs=require('node:fs'),path=require('node:path');
+ const doc=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+ assert.deepEqual(M.modelBodies(doc).map(b=>b.body),['inst3:body3','inst4:body3','inst5:body3']);
+ const a={...doc,bodies:[{body:'partdef1:body3',material:'mat9',heat_source_density:5},{body:'inst5:body3',heat_source_density:7}]};
+ assert.deepEqual(M.bodyEntry(a,'inst3:body3'),{body:'inst3:body3',material:'mat9',heat_source_density:5},'the part default');
+ assert.deepEqual(M.bodyEntry(a,'inst5:body3'),{body:'inst5:body3',material:'mat9',heat_source_density:7},'overridden field by field');
+ assert.equal(M.bodyEntry(a,'inst4:body3'),null,'no entry for the heater');
+ assert.deepEqual(M.bodyRows(a).map(r=>[r.body,r.material,r.heat_source_density]),[['inst3:body3','mat9',5],['inst4:body3',null,0],['inst5:body3','mat9',7]]);
+});
