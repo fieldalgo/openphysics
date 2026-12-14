@@ -3482,7 +3482,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS16]",
    "title": "A thin penetration between turned instances is refused as a contact",
    "parts": {
     "partdef1": "plate"
@@ -3571,7 +3572,7 @@
      "expect_no_mesh": true
     }
    ],
-   "expect_text": "The plate at the identity and a second instance turned 90 degrees about z then moved by (29.999999, 0, 0) mm (x 19.999999 to 29.999999): its face reaches 1e-6 mm into inst1's side/right, more than delta = max(1e-9 D, 1e-9 mm) = 2.29e-8 mm (D = 22.9 mm, the plate's diagonal) and less than 1e-4 mm, which contract version 13 section 7 (76d7f2472) refuses deterministically. Both fixed; the steady heat run at h = 2 mm is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} (body order; no other code, reason or face name), and no mesh is made.",
+   "expect_text": "The plate at the identity and a second instance turned 90 degrees about z then moved by (29.999999, 0, 0) mm (x 19.999999 to 29.999999): its face reaches 1e-6 mm into inst1's side/right, more than delta = max(1e-9 D, 1e-9 mm) = 2.29e-8 mm (D = 22.9 mm, the plate's diagonal) and less than 1e-4 mm, which contract version 13 section 7 (76d7f2472) refuses deterministically. Both fixed; the steady heat run at h = 2 mm is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} (body order; no other code, reason or face name), and no mesh is made. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: refused with CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} and no mesh made.",
    "needs": [
     "assembly",
     "contact",
