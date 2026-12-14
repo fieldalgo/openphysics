@@ -483,6 +483,27 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Temperature tables and coupled solves (version 14)
+
+**Status: in progress (stage 7b).** [Version 14](cad_document_v14.md) gives the electrical
+conductivity, Young's modulus and thermal expansion of a material as a table against temperature, and
+couples the electric, heat and structural solves through temperature. Studio's screens for it are being
+built; this section grows with them.
+
+**Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
+
+- **Tables.** A table that is not a number or `kelvin` then `values` of 2 to 64 points, a point that is
+  not a number, a temperature outside 1 to 5000 K or not above the one before it, and a value outside the
+  property's range are named by the material, the property and the point.
+- **Coupling.** A coupling on a study kind that takes none, a field the kind does not take, and a field
+  of the wrong type or outside its range (temperature tolerance 1e-12 to 1 K, iteration limit 1 to 200,
+  relaxation above 0 and at most 1) are named by the study and the field.
+- **Solves.** A temperature reached outside a table names the body, the temperature and the table's
+  range, and says the property is not extrapolated; a table in a study that solves no temperature names
+  the study; a reference temperature outside the thermal expansion table says so; a coupled solve that
+  does not converge gives its iteration count and last changes (and the time step of a transient run);
+  a heat capacity at constant strain that is not positive names the body and the value found.
+
 ### Assemblies (version 13)
 
 Status: being built (stage 7a). The planned [version 13 contract](cad_document_v13.md) adds assemblies:
