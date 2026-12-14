@@ -7,6 +7,7 @@
 - Studio: **the coupling of a Joule or thermo-structural study** (version 14): temperature tolerance, iteration limit and relaxation, and the thermoelastic heat of a thermo-structural study, written without the fields at their defaults and checked as the reader words them, with notices where a coupling has no effect (no conductivity table in use, thermoelastic heat over the steady heat). [Workspace](docs/packages/simcase/workspace.md#temperature-tables-and-coupled-solves-version-14).
 - Studio: **the results of coupled runs** (version 14): the iteration history of a coupled Joule or thermo-elastic solve (per iteration, or per time step with its count), the thermoelastic heat of each body per time step, and the range of the thermal strain; `cad-joule-v3` and `cad-structural-v3` records are study runs of their kind, read in the families of version 13. [Workspace](docs/packages/simcase/workspace.md#temperature-tables-and-coupled-solves-version-14).
 - Studio: **the structure of a coupled thermo-elastic run at each saved time** (version 14): its maps get a time slider from the end time, one automatic deformation scale and one stress range over every time. [Workspace](docs/packages/simcase/workspace.md#temperature-tables-and-coupled-solves-version-14).
+- Studio: the estimate before a coupled run gives its time for a typical iteration count and the time at the study's iteration limit (a sweep: at its coupled points' limits). [Workspace](docs/packages/simcase/workspace.md#temperature-tables-and-coupled-solves-version-14).
 
 ## 한국어
 
@@ -15,3 +16,4 @@
 - Studio: **줄 발열·열-구조 스터디의 연성**(버전 14): 온도 허용 오차, 반복 한도, 완화 계수와 열-구조 스터디의 열탄성 발열. 기본값인 항목은 쓰지 않고 리더와 같은 문구로 검사하며, 연성이 효과 없는 곳(쓰이는 전도율 표 없음, 정상 열 위의 열탄성 발열)을 알립니다. [작업 공간](packages/simcase/workspace.md#온도-표와-연성-해석버전-14).
 - Studio: **연성 실행의 결과**(버전 14): 연성 줄 발열·열탄성 해석의 반복 이력(반복마다, 또는 시간 단계마다 반복 수와 함께), 바디별 시간 단계마다의 열탄성 발열, 열변형률 범위. `cad-joule-v3`, `cad-structural-v3` 기록은 버전 13의 같은 계열로 읽어 그 종류의 스터디 실행이 됩니다. [작업 공간](packages/simcase/workspace.md#온도-표와-연성-해석버전-14).
 - Studio: **열탄성 연성 실행의 저장 시각별 구조**(버전 14): 지도에 끝 시각부터 시작하는 시각 슬라이더가 있고, 자동 변형 배율과 응력 범위는 모든 시각에 걸쳐 하나입니다. [작업 공간](packages/simcase/workspace.md#온도-표와-연성-해석버전-14).
+- Studio: 연성 실행 전 추정은 보통 반복 수의 시간과 스터디 반복 한도일 때의 시간을 알립니다(훑기는 연성 점들의 한도일 때). [작업 공간](packages/simcase/workspace.md#온도-표와-연성-해석버전-14).
