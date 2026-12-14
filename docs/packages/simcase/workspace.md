@@ -498,8 +498,8 @@ part* act on the selected instance, and before a part edit Studio names every in
 *Assembly constraints* lists `fixed`, `mate` (with its offset) and `concentric` constraints; a mate or a
 concentric constraint takes the two faces selected in the view, which must be on two different
 instances, and `fixed` the selected instance. The solve's diagnostics are shown under the list, and the
-faces to confirm after a part edit or a replacement are listed with their reason and candidates; Studio
-never chooses a face for the user.
+faces to confirm after a part edit or a replacement are listed with their reason and candidates, each resolved
+by *Use the selected face*; Studio never chooses a face for the user.
 
 **Refusals and notices.** Studio words each new refusal from its code and parameters in English and
 Korean.
