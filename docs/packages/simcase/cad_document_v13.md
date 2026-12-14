@@ -589,6 +589,15 @@ Open (proposals in the text above; answers will replace them):
 - **Q15 (all) Default contact state.** Bonded unless listed as separated, as in version 6; the user may
   decide otherwise for assemblies.
 - **Q16 (B, C) List limits.** 128 body entries and 128 interfaces per document, against 256 bodies.
+- **Q17 (C, E; draft, to be confirmed before landing) Rates of held faces.** The amendment of version 6
+  section 9 and version 10 section 9: a `potential` or `fixed_temperature` condition takes its rate from
+  the assembled residual, and a bonded contact's rate from body b's element residual less the conditions'
+  share at b's faces, so a face that meets a bonded contact at an edge no longer gives the contact part
+  of its rate. Part documents with several bodies change alike (since version 6). Body values, fields,
+  heat flux and convection rates and the structural reactions of version 11 (assigned per node from the
+  whole solve) do not change. Whether the result names (`cad-steady-heat-v3`, `cad-electric-v1`,
+  `cad-joule-v1`, `cad-transient-heat-v1`) take a new version for the changed values, and which
+  registered cases are re-registered, is for review.
 
 ## 15. Implementation notes
 
