@@ -549,8 +549,12 @@ def test_a_version_13_assembly_is_diagnosed_alike(tools):
         ("concentric", with_constraints([base[0], {"id": "ac7", "kind": "concentric", "faces": [f"inst3:{hole}", f"inst4:{pin}"]}]), axes),
         ("concentric of a plane", with_constraints([base[0], {"id": "ac7", "kind": "concentric", "faces": [f"inst3:{s}end", f"inst4:{pin}"]}]), axes),
         ("mate of a cylinder", with_constraints([base[0], mate("ac7", f"inst3:{hole}", f"inst4:{s}start")]), axes),
+        # both faces unsuited: the face of the instance the constraint places is named, whichever side
+        ("mate of two cylinders", with_constraints([base[0], mate("ac7", f"inst3:{hole}", f"inst4:{pin}")]), axes),
+        ("mate of two cylinders, moving side first", with_constraints([base[0], mate("ac7", f"inst4:{pin}", f"inst3:{hole}")]), axes),
         ("a face without a table", with_constraints([base[0], mate("ac7", f"inst3:{s}end", f"inst4:{s}side/missing")]), None),
     ]
+    named = {}
     diagnosed = set()
     for name, doc, extra in cases:
         assert "error" not in studio("read", doc), name
@@ -561,10 +565,12 @@ def test_a_version_13_assembly_is_diagnosed_alike(tools):
             assert not worker["ok"], (name, worker)
             assert (worker["code"], worker.get("params")) == (mine["error"]["code"], mine["error"]["params"]), name
             diagnosed.add(mine["error"]["code"])
+            named[name] = mine["error"]["params"]["face"]
             continue
         assert worker["ok"], (name, worker)
         same_diagnostics(mine, worker["diagnostics"], 25)
         diagnosed.add((mine["degrees_of_freedom"] == 0, bool(mine["conflicting"]), bool(mine["redundant"])))
+    assert named["mate of two cylinders"] == named["mate of two cylinders, moving side first"] == f"inst4:{pin}"
     # the cases reach every outcome: determined, free, conflicting, redundant and the face refusal
     assert {(True, False, False), (False, False, False), (False, True, False), (False, False, True),
             "CAD_ASSEMBLY_FACE"} <= diagnosed, diagnosed
