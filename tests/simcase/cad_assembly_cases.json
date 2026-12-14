@@ -2164,7 +2164,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS3]",
    "title": "A condition on one instance acts on that instance only",
    "parts": {
     "partdef1": "plate"
@@ -2394,7 +2395,7 @@
      ]
     }
    ],
-   "expect_text": "Two plates, inst2 moved by (0, 0, 10) mm so that a 5 mm gap separates them, both fixed. Steady heat: both start faces held at 300 K and a heat flux of 1e4 W/m2 into inst2's end only (k 10 W/(m K), L 5 mm, end face 200 mm2): inst2 rises linearly to 300 + qL/k = 305 K and passes 2 W (start +2 W, the heat leaving the solid there, end -2 W, version 6 section 9), within 1e-9 relative (P1 exact); inst1 stays at 300 K (within 1e-12 relative) with its start's rate 0 within 1e-9 of the 2 W. Structural: each instance held normal on side/left, side/bottom and start, 10 kN along z on inst2's end only: load_work_j = F^2 L / (E A) = 0.0125 J within 1e-9 relative and von Mises F / A = 50 MPa within 1e-9 in inst2; inst1's displacement and stress 0 within 1e-12 of inst2's (1.25e-3 mm, 50 MPa). Conditions are per instance (contract version 13 section 7).",
+   "expect_text": "Two plates, inst2 moved by (0, 0, 10) mm so that a 5 mm gap separates them, both fixed. Steady heat: both start faces held at 300 K and a heat flux of 1e4 W/m2 into inst2's end only (k 10 W/(m K), L 5 mm, end face 200 mm2): inst2 rises linearly to 300 + qL/k = 305 K and passes 2 W (start +2 W, the heat leaving the solid there, end -2 W, version 6 section 9), within 1e-9 relative (P1 exact); inst1 stays at 300 K (within 1e-12 relative) with its start's rate 0 within 1e-9 of the 2 W. Structural: each instance held normal on side/left, side/bottom and start, 10 kN along z on inst2's end only: load_work_j = F^2 L / (E A) = 0.0125 J within 1e-9 relative and von Mises F / A = 50 MPa within 1e-9 in inst2; inst1's displacement and stress 0 within 1e-12 of inst2's (1.25e-3 mm, 50 MPa). Conditions are per instance (contract version 13 section 7). Wired (2026-12-14) on claude/cad7a-integ-rehearsal 9134cc968: inst2 from 300 K to 305 K (errors 0), +2.0000000000000107 W on the held start and -2.0000000000000004 W on the flux end (errors 1.1e-14 and 4.4e-16), inst1's start 1.6e-14 W and inst1 at 300 K; load work 0.0125 J (error 5.2e-18), von Mises 5e7 Pa in inst2 (error 1.6e-7 Pa), inst1's displacement and stress 0.",
    "needs": [
     "assembly",
     "steady_heat",
