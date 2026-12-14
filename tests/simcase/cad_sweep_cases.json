@@ -4848,7 +4848,8 @@
    "criteria": [
     9
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[PK1]",
    "title": "The worker's notices list every crate it links, with its license",
    "start": "plate",
    "steps": [
@@ -4861,7 +4862,7 @@
      }
     }
    ],
-   "expect_text": "The worker built by tools/studio_cad/build.py: notices.txt beside the binary and its --notices output are the same text; every crate in the build's normal dependency graph for the target (from cargo metadata and the lock file, read by the test itself) and every standard-library crate the binary links (std, core, alloc and the rest that rustc reports) appears with its version and its license expression; and the solidcore NOTICE text is included. The installed wheel's check (contract version 12 section 12) waits for the decision to distribute the binary.",
+   "expect_text": "The worker built by tools/studio_cad/build.py: notices.txt beside the binary and its --notices output are the same text; every crate in the build's normal dependency graph for the target (from cargo metadata and the lock file, read by the test itself) and every standard-library crate the binary links (std, core, alloc and the rest that rustc reports) appears with its version and its license expression; and the solidcore NOTICE text is included. The installed wheel's check (contract version 12 section 12) waits for the decision to distribute the binary. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: on the worker built from claude/cad6c-worker-3 27970c1a2 the --notices text and notices.txt are the same bytes; all 61 crates linked for x86_64-unknown-linux-gnu appear with their versions and license expressions, as do all 19 standard-library crates on rustc's link line (rustc-std-workspace-alloc and -core included); solidcore's NOTICE is in the text. CI runs it with the pinned SolidCraft checkout.",
    "needs": [
     "notices"
    ],
