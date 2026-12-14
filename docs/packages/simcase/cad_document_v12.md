@@ -369,14 +369,14 @@ wall-clock time elsewhere).
   name that `meshine.write_msh` refuses (longer than 128 bytes in UTF-8, or holding a double quote, NUL
   or a line break) is refused with `CAD_EXPORT` `reason` `name` and `params.name`. `gmshio.read_msh` reads
   the file back to the same nodes, tetrahedra (up to that grouping), regions and boundary faces.
-- **Results (VTU).** `export_cad_record(record, output, *, time_index=None)` (`None` is the same as
-  leaving `time_index` out of the route, and an integer follows the route's range rule) and, for a
-  transient heat or
-  Joule record, `export_cad_time_series(record, output_dir)` (one VTU per saved time and a ParaView
-  collection `.pvd` whose timesteps are the saved times in seconds; a potential is repeated in every
-  frame), both in `simcase.export` and through the optional extra `simcase[export]` (meshio); a
-  `thermo_structural` record writes one VTU (its load temperature). The server answers a time series as
-  one ZIP. Encoding: VTK XML UnstructuredGrid as meshio 5 writes it with `binary=True` and
+- **Results (VTU).** `export_cad_record(record, output, *, time_index=None)` in `simcase.export`,
+  through the optional extra `simcase[export]` (meshio), always writes to `output` the same bytes as the
+  route answers: `None` is the same as leaving `time_index` out of the route, and an integer follows the
+  route's range rule. For a transient heat or Joule record with saved times and `time_index=None` it
+  writes the ZIP (`fields_<k>.vtu`, one per saved time, and the ParaView collection `fields.pvd` whose
+  timesteps are the saved times in seconds; a potential is repeated in every frame). There is no
+  function that writes a directory; unpacking the ZIP gives the same files. A `thermo_structural` record
+  writes one VTU (its load temperature). Encoding: VTK XML UnstructuredGrid as meshio 5 writes it with `binary=True` and
   `compression="zlib"`: data inline, base64, a `UInt32` header, `LittleEndian`. Arrays are written from
   the record's 64-bit values unchanged, with the FieldData blocks `units` and `conventions` from the
   quantity registry as `simcase.export` writes them:
@@ -436,7 +436,7 @@ The version 11 codes apply. New and changed codes:
 |---|---|---|
 | A — schema and editing | as in version 11 | Version 12 read, validate and save in Studio and the worker; the upgrade; sections 3, 5 and 7; `cadSweepPoint`; the record readers of section 10 (sweep, `measured`); `cadRecordSummary`, `cadSummaryUnit`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`; `cadRecordView` for sweeps. These JavaScript functions are the reference |
 | B — worker | `tools/studio_cad/` outside `document.rs` | No new worker path (a point is an ordinary document, section 14); the time refusal before meshing (F counted in the replay for meshing, sections 8 and 15); the worker's notices (`claude/cad6c-worker` a06c1cda: the generator, `THIRD_PARTY_NOTICES`, `--notices`, the docs); the installed check waits for the distribution decision; in `cad_support.md` the worker's limits (128 entries per list, 256 pattern applications, helices of 0.1 to 20 turns, lofts of 2 to 50 sections, the import repair gap of 0.001 mm and its open item, STEP size and cache) |
-| C — solve | `cad_study.py`, `cad_runs.py`, the export module | The sweep job (points in order, progress, per-point failure, time limit, cancel, mesh reuse); the point document, summary and CSV in Python, equal to A's on the same registered fixtures; the calibrated estimate, the memory model and the estimate route; the memory check after meshing; `measured`; `write_cad_msh`, `export_cad_record`, `export_cad_time_series`, the bundle and the export routes; `cad_support.md` with B |
+| C — solve | `cad_study.py`, `cad_runs.py`, the export module | The sweep job (points in order, progress, per-point failure, time limit, cancel, mesh reuse); the point document, summary and CSV in Python, equal to A's on the same registered fixtures; the calibrated estimate, the memory model and the estimate route; the memory check after meshing; `measured`; `write_cad_msh`, `export_cad_record`, the bundle and the export routes; `cad_support.md` with B |
 | D — Studio | as in version 11 | The sweep editor (parameter picker; values kept increasing, repeated values refused; helpers for even or logarithmic spacing that round to 6 significant digits and refuse values that become equal); the estimate before a run; the sweep's progress ("point k of n" and the phase), per-point refusals and cancelled points; the results table and a plot of any summary name against the value, with units from `cadSummaryUnit`; running one point as a run; the comparison view (field and surface differences on one mesh, else the summary table); the export menu (downloads); the refusals' words in English and Korean |
 | E — acceptance | the stage 6c corpus | Cases registered before the implementation: the resistance of a bar swept over its length (exact, `R = L/(σA)`), the heat flow through a slab swept over its thickness (`∝ 1/t`), a bar's extension swept over its length (`δ = FL/(EA)`) and over its Young's modulus, a sweep of an electrode's volts, a sweep with one refused point, a cancelled sweep, a VTU read back independently and compared with the record bit for bit, a MSH that reads back to the same mesh, a comparison of a model with itself (all differences 0), the limit refusals, a rerun that gives the same record apart from `run` and `measured`, and the shared fixtures (record to summary, document to sweep point) that A's and C's functions both pass |
 
@@ -457,7 +457,7 @@ Answered in the first review (tracks C, D and E; the coordinator's decisions whe
   `CAD_EXPORT` `reason` `name`. A round trip through Gmsh itself is not tested here (no Gmsh in the test
   environment).
 - **Q5 VTU names.** From the registry; the principal stresses as three arrays with the unit of `stress`,
-  without a physmat change; function names `export_cad_record` and `export_cad_time_series`; encoding
+  without a physmat change; function name `export_cad_record` (a time series as one ZIP, no directory function); encoding
   fixed in section 10.
 - **Q6 Memory.** `memory_mb = a + b × tetrahedra` per kind, fitted by C; the default limit follows the
   measurement (section 15).
