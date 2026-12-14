@@ -12,7 +12,7 @@ def solve_thermoelasticity_3d(
     mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient,
     youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
-    preconditioner="diagonal",
+    preconditioner="diagonal", thermal_strain=None,
 ):
     """Solve the 3D elastic problem with isotropic free expansion on linear or quadratic tetrahedra.
 
@@ -31,6 +31,10 @@ def solve_thermoelasticity_3d(
     independently. Each triangle uses its undeformed normal.
     preconditioner is "diagonal" (the default) or "amg", as for solve_elasticity_3d: "amg" changes
     only the preconditioner of the iteration above 10,000 free unknowns (pip install "galerkin[amg]").
+    Young's modulus and Poisson's ratio may also be (T,) arrays, one value per tetrahedron. On linear
+    tetrahedra, thermal_strain ((T,), dimensionless) gives each tetrahedron its isotropic thermal strain
+    and replaces expansion times (mean temperature - reference), for an expansion that depends on
+    temperature (the integral of an instantaneous coefficient); the temperatures are still checked.
     """
     _elasticity3d.preconditioner_option(preconditioner)
     for name, value in (
@@ -38,13 +42,14 @@ def solve_thermoelasticity_3d(
         ("linear_expansion_coefficient", linear_expansion_coefficient),
         ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
         ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
+        ("thermal_strain", thermal_strain),
     ):
         refuse_text(name, value)
     refuse_tagged_text("traction", traction)
     nodal = _solid_elasticity3d.temperature_field(mesh, temperature)
     fields, = _solid_elasticity3d.thermoelastic_snapshots(
         mesh, (nodal,), stress_free_temperature=stress_free_temperature,
-        linear_expansion_coefficient=linear_expansion_coefficient,
+        linear_expansion_coefficient=linear_expansion_coefficient, thermal_strain=thermal_strain,
         youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
