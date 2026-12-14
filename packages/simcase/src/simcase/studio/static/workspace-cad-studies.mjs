@@ -7,12 +7,15 @@
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes} from './workspace-cad-schema.mjs';
+import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
 
 export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열'],
  // version 11 (cad_document_v11.md section 5)
- structural:['Structural','구조'],thermo_structural:['Thermo-structural','열-구조']});
-/** The study kinds a document of `version` takes: the last two from version 11. */
-export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>version>=11||!['structural','thermo_structural'].includes(k));
+ structural:['Structural','구조'],thermo_structural:['Thermo-structural','열-구조'],
+ // version 12 (cad_document_v12.md section 5)
+ sweep:['Parameter sweep','매개변수 훑기']});
+/** The study kinds a document of `version` takes: structural and thermo-structural from version 11, sweep from 12. */
+export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>(version>=11||!['structural','thermo_structural'].includes(k))&&(version>=12||k!=='sweep'));
 /** The kinds a thermo-structural study's heat may name (version 11 section 5). */
 export const HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 // the reader's limits (track A): studies per document, steps of a grid, saved times
@@ -58,8 +61,10 @@ export function timeText(t){
 }
 
 /** A study's one line, {en, ko}: "Warm-up · Joule heating · 293.15 K → 600 s in 120 steps, saving every 10th". */
-export function studyText(s,studies=[]){
+export function studyText(s,studies=[],doc=null){
  const [en,ko]=STUDY_KINDS[s.kind]??[s.kind,s.kind];
+ // version 12: a sweep's study, parameter and values
+ if(s.kind==='sweep')return sweepText(s,doc??{studies});
  // version 11: a thermo-structural study's stress-free temperature and the heat that loads it
  if(s.kind==='thermo_structural'){
   const h=s.heat?studies.find(x=>x.id===s.heat):null,hn=s.heat?(h?.name??s.heat):null;
@@ -159,7 +164,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
  const list=el('ul',{id:'cad-study-list'});
  for(const [i,s] of studies.entries()){
   const pick=el('button',{type:'button','aria-pressed':String(s.id===state.selected)});
-  cadText(pick,studyText(s,studies));pick.dataset.study=s.id;pick.translate=false;
+  cadText(pick,studyText(s,studies,doc));pick.dataset.study=s.id;pick.translate=false;
   pick.onclick=()=>{state.selected=s.id;onSelect(s.id);host.dispatchEvent(new CustomEvent('cad-study-select',{bubbles:true,detail:s.id}));};
   list.append(el('li',{dataset:{study:s.id,index:String(i)}},pick));
  }
@@ -171,15 +176,30 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
  add.disabled=studies.length>=STUDY_LIMIT;
  // addStudy answers {doc, id}; a transient heat study is made with the panel's default grid (60 s in 60 steps from 293.15 K)
  add.onclick=()=>{const [en,ko]=STUDY_KINDS[kind.value],k=kind.value;
-  run(()=>ops.addStudy(doc,{name:word(en,ko),kind:k,...newStudyFields(k)}).doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
+  // version 12: a sweep starts on the first length of the model (half, once and twice its value)
+  const fields=k==='sweep'?newSweepFields(doc):newStudyFields(k);
+  if(!fields){say({en:'This model has no dimension, feature value or property above 0 to sweep yet.',ko:'이 모델에는 아직 훑을 0보다 큰 치수, 형상 값, 속성이 없습니다.'});return;}
+  run(()=>ops.addStudy(doc,{name:word(en,ko),kind:k,...fields}).doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
  box.append(list,el('p',{},kind,' ',add));
  // the selected study's editor
  const index=studies.findIndex(s=>s.id===state.selected),s=studies[index];
- if(s){
+ if(state.sweepNotice){say(state.sweepNotice);state.sweepNotice=null;}
+ // version 12: a sweep has its own editor (its kind stays: a sweep is made with Add study)
+ if(s?.kind==='sweep'){
+  const sweepBox=el('div',{});
+  mountSweepEditor(sweepBox,doc,s,{word,say,edit:(set,l,sorted)=>{
+   if(sorted)state.sweepNotice={en:'The values were put in increasing order, the order the points run in.',ko:'값을 점이 실행되는 순서인 커지는 순서로 정렬했습니다.'};
+   run(()=>ops.editStudy(doc,s.id,set),l);
+  }});
+  const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
+  del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
+  sweepBox.append(el('p',{},del));box.append(sweepBox);
+ }
+ else if(s){
   const form=el('form',{id:'cad-study-form',dataset:{study:s.id}});
   const name=el('input',{type:'text',id:'cad-study-name',value:s.name});
   const kindSel=el('select',{id:'cad-study-kind'});
-  for(const [k,[en,ko]] of studyKinds(doc.version))kindSel.add(new Option(word(en,ko),k));kindSel.value=s.kind;
+  for(const [k,[en,ko]] of studyKinds(doc.version))if(k!=='sweep')kindSel.add(new Option(word(en,ko),k));kindSel.value=s.kind;
   const timed=el('input',{type:'checkbox',id:'cad-study-transient'});timed.checked=isTransientStudy(s);
   const kept=state.kept[s.id]??{},t=s.time??kept.time??{end_s:60,steps:60};
   const initial=el('input',{type:'number',step:'any',id:'cad-study-initial',value:String(s.initial_kelvin??kept.initial_kelvin??293.15)});
@@ -254,7 +274,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
   box.append(form);sync();
  }
  box.append(note);
- if(!ops)for(const c of box.querySelectorAll('form button,form input,form select,#cad-study-add,#cad-study-new-kind'))c.disabled=true;
+ if(!ops)for(const c of box.querySelectorAll('form button,form input,form select,#cad-study-add,#cad-study-new-kind,#cad-study-delete'))c.disabled=true;
  host.append(box);
  return box;
 }
