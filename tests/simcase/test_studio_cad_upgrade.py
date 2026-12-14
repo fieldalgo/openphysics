@@ -619,6 +619,10 @@ def test_a_version_14_table_or_coupling_is_refused_alike(tools):
     mine, worker = studio("read", good), cad_replay.upgrade(good)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine) == ordered(good)
+    # and replay: the worker's typed materials take a table as well as a number
+    for doc in (cr1_document(cr1), good):
+        replayed = cad_replay.replay(doc)
+        assert replayed["ok"], replayed
     for case in cr1["refused"]:
         doc = cr1_document(cr1, case["edit"])
         mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
