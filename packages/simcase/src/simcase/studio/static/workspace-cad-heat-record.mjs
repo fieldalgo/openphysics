@@ -61,10 +61,16 @@ export function cadRecordView(doc,study=null){
 
 /** The phases a run's `measured` may time (cad_document_v12.md section 10). */
 const MEASURED_PHASES=['mesh','electric','heat','structure'];
-/** Whether `m` is a run's measured cost: {elapsed_s, phases, max_rss_mb}, and `points` (one such entry
- * per point) for a sweep. */
+/** Whether `f` is a measured `factors` (version 14 section 10): per phase that factored, {count, max_nnz,
+ * sum_nnz}, whole numbers, count at least 1 and max_nnz at most sum_nnz. */
+export const cadMeasuredFactors=f=>isObject(f)&&Object.entries(f).every(([k,x])=>['electric','heat','structure'].includes(k)
+ &&exactly(x,['count','max_nnz','sum_nnz'])&&Number.isSafeInteger(x.count)&&x.count>=1
+ &&Number.isSafeInteger(x.max_nnz)&&x.max_nnz>=0&&Number.isSafeInteger(x.sum_nnz)&&x.max_nnz<=x.sum_nnz);
+/** Whether `m` is a run's measured cost: {elapsed_s, phases, max_rss_mb}, optionally `factors` (version 14
+ * section 10), and `points` (one such entry per point) for a sweep. */
 function isMeasured(m,sweep=false){
- if(!exactly(m,sweep?['elapsed_s','phases','max_rss_mb','points']:['elapsed_s','phases','max_rss_mb']))return false;
+ const keys=['elapsed_s','phases','max_rss_mb',...(isObject(m)&&Object.hasOwn(m,'factors')?['factors']:[]),...(sweep?['points']:[])];
+ if(!exactly(m,keys)||(Object.hasOwn(m,'factors')&&!cadMeasuredFactors(m.factors)))return false;
  if(!(Number.isFinite(m.elapsed_s)&&m.elapsed_s>=0)||!(m.max_rss_mb===null||(Number.isFinite(m.max_rss_mb)&&m.max_rss_mb>=0)))return false;
  if(!isObject(m.phases)||!Object.entries(m.phases).every(([k,x])=>MEASURED_PHASES.includes(k)&&Number.isFinite(x)&&x>=0))return false;
  return !sweep||(Array.isArray(m.points)&&m.points.every(x=>isMeasured(x)));
