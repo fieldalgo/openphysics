@@ -10,20 +10,20 @@ import {validateCadDocument,readCadDocument,cadQualified,cadPartDocument,cadPart
  CadDocumentError} from './workspace-cad-schema.mjs';
 import {changeCadUnit} from './workspace-cad-document.mjs';
 import {transferConditions,CadRefusal} from './workspace-cad-selection.mjs';
+import {cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
 
 // ---- what an operation returns besides its document ------------------------------------------------
-const notices=new WeakMap();
+// kept with cadOperationNotice's, so Studio reads one notice whichever module made the document
 const withNotice=(doc,notice)=>{
  const kept=Object.fromEntries(Object.entries(notice).filter(([,v])=>Array.isArray(v)?v.length:v));
- if(Object.keys(kept).length)notices.set(doc,kept);
- return doc;
+ return Object.keys(kept).length?markCadOperationNotice(doc,kept):doc;
 };
 /**
  * What the assembly operation that returned `doc` changed besides its own edit (section 8), or null:
  * `instances` (those a part edit changed), `bodies` and `interfaces` (entries dropped), `unresolved` (the
  * qualified references that became unresolved). Studio shows it with the history entry.
  */
-export const cadAssemblyNotice=doc=>notices.get(doc)??null;
+export const cadAssemblyNotice=doc=>cadOperationNotice(doc);
 
 const isAssembly=doc=>doc?.kind==='assembly';
 function assembly(doc){
