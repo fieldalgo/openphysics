@@ -280,6 +280,11 @@ const labels = new Map(Object.entries({
   'The SolidCore worker could not return a valid reply.': 'SolidCore 작업기가 올바른 응답을 돌려주지 못했습니다.',
   'The STEP file is not valid UTF-8 text.': 'STEP 파일이 올바른 UTF-8 텍스트가 아닙니다.',
   'The STEP file holds a control character (U+0000 to U+001F) other than CR, LF and TAB.': 'STEP 파일에 CR, LF, TAB 밖의 제어 문자(U+0000–U+001F)가 들어 있습니다.',
+  // version 13: the server's STEP refusal of an assembly (cad_replay.step_export), in Studio's words and
+  // in the earlier sentence of track C's first version
+  'An assembly cannot be exported to STEP in this version. Export each part from a part document of its own; the mesh and results of the assembly export as usual.':
+    '이 버전에서는 조립체를 STEP으로 내보낼 수 없습니다. 각 부품은 자기 부품 문서에서 내보내세요. 조립체의 메시와 결과는 보통처럼 내보낼 수 있습니다.',
+  'An assembly is not exported as STEP in this version.': '이 버전에서는 조립체를 STEP으로 내보내지 않습니다.',
   'A STEP file is at most 10485760 bytes.': 'STEP 파일은 10485760바이트까지입니다.',
   'A CAD request body is at most 21102592 bytes.': 'CAD 요청 본문은 21102592바이트까지입니다.',
   'A version 7 document carries its own materials and heat sources.': '버전 7 문서는 재료와 열원을 문서 안에 담습니다.',
