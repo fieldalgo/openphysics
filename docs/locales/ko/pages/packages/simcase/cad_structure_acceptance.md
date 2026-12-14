@@ -12,7 +12,7 @@
 
 코퍼스는 2026-12-13에 6b단계 코드가 나오기 전에 등록했다. 기대값은 뒤에 약하게 하지 않는다.
 [`tests/simcase/cad_structure_cases.json`](../../../../../../tests/simcase/cad_structure_cases.json)이고 사례 22개다. 사례는 실행기가
-Studio의 연구 실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 17개, 등록 5개). 닫힌 형식은
+Studio의 연구 실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 18개, 등록 4개). 닫힌 형식은
 [`tests/simcase/cad_structure_oracle.py`](../../../../../../tests/simcase/cad_structure_oracle.py)이고,
 [`test_cad_structure_corpus.py`](../../../../../../tests/simcase/test_cad_structure_corpus.py)가 등록한 값, 목표, 한도를 모두 그것과
 2차 참조로 다시 계산하며, [`test_cad_structure_reference.py`](../../../../../../tests/simcase/test_cad_structure_reference.py)가
@@ -76,7 +76,7 @@ RF8(정확한 일이 0인, 강체로 옮긴 떨어진 몸체)은 마땅히 줄 �
 | RF1 | 연결 | 지지 없는 몸체는 거부된다: CAD_STRUCTURE_ANCHOR none | 지지 없이 side/right에 하중만 건 판: CAD_STRUCTURE_ANCHOR, params {reason: none, bodies: [body3]}, free 없음으로 거부(계약 버전 11 9절 5단계). 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_STRUCTURE_ANCHOR {reason: none, bodies: [body3]}로 거부. |
 | RF2 | 연결 | 대칭 평면 하나는 이동 둘과 회전 하나를 남긴다: CAD_STRUCTURE_ANCHOR rigid | start(z = 0)의 대칭 조건만으로 잡고 end에서 z로 당긴 판: 지지가 tz, rx, ry를 잡으므로 탄성 풀이가 CAD_STRUCTURE_ANCHOR, params reason rigid, bodies [body3], free(9절의 행 사다리꼴 영공간)로 거부한다: x 방향 이동, y 방향 이동, 부품 중심 (10, 5, 2.5) mm를 지나는 z축 회전(point_mm은 1e-6 mm 안). 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_STRUCTURE_ANCHOR reason rigid, bodies [body3], free [x 이동, y 이동, z 회전], point_mm (10, 5, 2.5) 9e-15 mm 안(한도 1e-6 mm)으로 거부. |
 | RF3 | 연결 | 곡면의 대칭 조건은 거부된다: not_planar | 4분의 1 관의 원통 안쪽 면에 대칭 조건: CAD_CONDITION_SYMMETRY, params {face: body3/revolve2/sketch1/side/inner, reason: not_planar}로 거부(9절 6단계; 그 면이 지지이므로 5단계는 통과). 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_CONDITION_SYMMETRY {face: body3/revolve2/sketch1/side/inner, reason: not_planar}로 거부. |
-| RF4 | 등록 | 기운 평면의 대칭 조건은 거부된다: not_axis_aligned | x축 둘레로 30도 기운 작업 평면에 그려 돌출한 20 × 10 × 5 mm 상자, 평면 start 덮개(법선 (0, −0.5, 0.866))에 대칭 조건: CAD_CONDITION_SYMMETRY, params {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}로 거부. |
+| RF4 | 연결 | 기운 평면의 대칭 조건은 거부된다: not_axis_aligned | x축 둘레로 30도 기운 작업 평면에 그려 돌출한 20 × 10 × 5 mm 상자, 평면 start 덮개(법선 (0, −0.5, 0.866))에 대칭 조건: CAD_CONDITION_SYMMETRY, params {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}로 거부. 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_CONDITION_SYMMETRY {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}로 거부. |
 | RF5 | 등록 | young_modulus 없는 재료는 구조 연구에서 거부된다 | young_modulus만 없는 재료로 EL1: CAD_MATERIAL_PROPERTY, params {body: body3, material: 그 재료 ID, property: young_modulus}로 거부(9절 4단계). |
 | RF6 | 등록 | thermo_structural 연구는 thermal_expansion이 필요하다 | thermal_expansion 없는 재료로 TE1: CAD_MATERIAL_PROPERTY, params {body: body3, material: 그 재료 ID, property: thermal_expansion}으로 거부. |
 | RF7 | 등록 | 만나서 어긋나는 지지는 거부된다: CAD_CONDITION_CONFLICT | side/left는 fixed, side/bottom은 변위 조건 dx = 0.001 mm: 두 면이 모서리 x = y = 0에서 만나 그 절점에 다른 x 변위를 준다: CAD_CONDITION_CONFLICT, params.faces [side/left, side/bottom]로 거부(6절). 만나되 일치하는 지지(fixed와 대칭)는 허용된다: EL4가 그렇다. |
