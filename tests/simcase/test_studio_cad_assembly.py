@@ -115,3 +115,15 @@ def test_a_study_reads_the_effective_body_entries():
     assert doc["bodies"][0]["body"] == "partdef1:body3"                        # the document is not changed
     part_doc = {"bodies": [{"body": "body3", "material": "mat1"}], "conditions": []}
     assert cad_study.model_for(part_doc, {"kind": "electric"})["bodies"] == part_doc["bodies"]
+
+
+def test_a_records_instances_come_right_after_its_document_only_for_an_assembly():
+    doc = assembly([inst("inst3"), inst("inst4", placement={"translation": [0, 0, 5]})])
+    for keys in (["result", "run", "document", "settings", "mesh_key"],
+                 ["result", "run", "document", "study", "settings", "versions", "values", "measured"]):
+        record = {k: (doc if k == "document" else k) for k in keys}
+        out = cad_assembly.with_instances(record)
+        assert list(out) == keys[:3] + ["instances"] + keys[3:]
+        assert out["instances"] == cad_assembly.record_instances(doc) and list(out)[-1] == keys[-1]
+    part_record = {"result": "r", "run": "x", "document": {"version": 13}, "settings": {}}
+    assert cad_assembly.with_instances(part_record) is part_record
