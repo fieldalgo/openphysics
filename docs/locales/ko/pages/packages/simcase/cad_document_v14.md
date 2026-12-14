@@ -133,7 +133,7 @@ Studio와 작업기는 같은 코드와 경로를 줍니다.
 **`coupling`의 거부.** 읽개는 기본값으로 적은 필드와 빈 `coupling`을 받습니다(쓰는 쪽은 둘 다 쓰지 않음). 이
 규칙을 어긴 `coupling`은 이 순서로 처음 찾은 잘못을 거부하며, C는 경로 `/studies/<i>/coupling`입니다:
 
-1. C에서 `CAD_SCHEMA`: `coupling`을 받지 않는 스터디 종류의 `coupling`, 객체가 아닌 `coupling`, 그 스터디
+1. C에서 `CAD_SCHEMA`: 그것을 받지 않는 스터디 종류의 `coupling`, 객체가 아닌 `coupling`, 그 스터디
    종류가 받지 않는 키(`joule` 스터디의 `thermoelastic` 포함), 순서가 틀린 키;
 2. `C/<key>`에서 `CAD_SCHEMA`: 틀린 형의 값(`tolerance_k`와 `relaxation`은 유한한 수, `iterations`는 정수,
    `thermoelastic`은 true나 false), 쓰는 순서로 처음 그런 키;
