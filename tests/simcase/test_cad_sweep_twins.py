@@ -33,6 +33,7 @@ def by_name(name):
 def test_the_reference_reproduces_each_summary_and_table(name):
     e, rec = by_name(name)
     assert T.record_summary(rec) == e["summary"]
+    assert e["units"] == [[n, T.summary_unit(n)] for n, _ in e["summary"]]
     assert T.summary_csv(rec) == e["summary_csv"]
     if "time_series_csv" in e:
         assert T.time_series_csv(rec) == e["time_series_csv"]
@@ -114,3 +115,11 @@ def test_point_documents_change_one_field_and_place_new_keys_in_order():
         got = json.loads(c["expect_json"])
         changed = [k for k in doc if got[k] != doc[k]]
         assert len(changed) <= 1, (c, changed)
+
+
+@pytest.mark.parametrize("name,unit", [
+    ("conditions_w/bc5", "W"), ("reactions_n/bc81/x", "N"), ("reactions_n/bc81/magnitude", "N"),
+    ("overlaps_mm/~body3|body7", "mm"), ("bodies/body3/minimum_v", "V"), ("bodies/body3/max_von_mises_pa", "Pa"),
+    ("interfaces_a/~body3|body7", "A"), ("resistance_ohm", "Ω"), ("load_work_j", "J"), ("maximum_k", "K")])
+def test_units_come_from_the_quantity_part(name, unit):
+    assert T.summary_unit(name) == unit
