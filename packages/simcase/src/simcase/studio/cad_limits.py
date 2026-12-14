@@ -1,0 +1,94 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The expected peak memory of a Studio CAD solve (cad_document_v12.md section 8 and section 15).
+
+The model is an upper envelope fitted to 66 measured runs (tests/simcase/data/cad_memory_calibration.json:
+five fixtures at three mesh sizes as steady heat, transient heat (10 steps), electric and structural, and the
+beam and the bimetal strip also as cantilevers; the peak resident memory of the solve child), in MB:
+
+    memory_mb = BASE_MB + SLOPES[kind] * tetrahedra / 1000
+                (+ HISTORY_MB * max(0, steps - CALIBRATED_STEPS) * nodes for a transient heat solve)
+
+a run of several solves (a Joule study: electric and heat; a thermo-structural study: its heat solve and the
+structure) taking the largest. The structural slope covers both of galerkin's paths for the 3D elastic
+equilibrium: conjugate gradients (more than 10 000 free components and supports reaching no farther than
+3.5 of the smallest extent) and the direct factorization otherwise, measured on the two elongated
+cantilevers; a compact model on the direct path has not been measured, and every run was measured on
+one processor (Intel model 173) under Linux. Before meshing, the tetrahedra are
+``ESTIMATE_FACTOR`` times ``cad_mesh.estimate_tetrahedra`` (the largest ratio of actual to estimate measured)
+and the nodes ``NODES_PER_TETRAHEDRON`` times them (the largest ratio measured); after meshing, the actual
+counts.
+"""
+
+#: MB, the solve child's resident memory before the mesh grows (the smallest runs measured 115 to 121 MB)
+BASE_MB = 115.0
+#: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - BASE_MB) per 1000 tetrahedra over the
+#: runs of more than 5000 tetrahedra, rounded up at the third decimal, so that every measured run is at or below
+#: its line
+SLOPES = {"steady_heat": 1.851, "transient_heat": 2.493, "electric": 3.262, "structural": 9.061}
+#: the steps of the transient calibration runs, which the transient slope includes
+CALIBRATED_STEPS = 10
+#: MB per node and step of a transient solve's temperature history (8 bytes)
+HISTORY_MB = 8e-6
+#: before meshing: actual / estimated tetrahedra, at most (measured 0.789 .. 1.849)
+ESTIMATE_FACTOR = 1.85
+#: before meshing: nodes per tetrahedron, at most (measured 0.205 .. 0.343)
+NODES_PER_TETRAHEDRON = 0.35
+#: MB, the default limit for one solve; OPENPHYSICS_CAD_MEMORY_LIMIT_MB sets another
+DEFAULT_LIMIT_MB = 8192
+LIMIT_VARIABLE = "OPENPHYSICS_CAD_MEMORY_LIMIT_MB"
+
+
+def limit_mb():
+    """The server's memory limit for one solve: ``OPENPHYSICS_CAD_MEMORY_LIMIT_MB`` (a positive number of
+    MB) when set, else ``DEFAULT_LIMIT_MB``."""
+    import os
+    text = os.environ.get(LIMIT_VARIABLE)
+    if text is None or not text.strip():
+        return float(DEFAULT_LIMIT_MB)
+    value = float(text)
+    if not value > 0:
+        raise ValueError(f"{LIMIT_VARIABLE} must be a positive number of MB, got {text!r}")
+    return value
+
+
+def solve_kinds(study, heat=None):
+    """The kinds of solve a run does (keys of ``SLOPES``): ``study`` None for the steady heat run; ``heat``
+    the study a thermo_structural study names (None: its steady heat)."""
+    if study is None:
+        return ["steady_heat"]
+    kind = study["kind"]
+    if kind == "transient_heat":
+        return ["transient_heat"]
+    if kind == "electric":
+        return ["electric"]
+    if kind == "joule":
+        return ["electric", "transient_heat" if "time" in study else "steady_heat"]
+    if kind == "structural":
+        return ["structural"]
+    if kind == "thermo_structural":
+        return [*solve_kinds(heat), "structural"]
+    raise ValueError(f"no memory model for a {kind} study")
+
+
+def steps_of(study, heat=None):
+    """The time steps of the transient heat solve a run does (0 without one)."""
+    timed = heat if study is not None and study["kind"] == "thermo_structural" else study
+    return int(timed["time"]["steps"]) if timed is not None and "time" in timed else 0
+
+
+def memory_mb(kinds, tetrahedra, nodes, steps=0):
+    """The expected peak memory in MB of a run of the solves ``kinds`` on ``tetrahedra`` and ``nodes``."""
+    peak = 0.0
+    for kind in kinds:
+        value = BASE_MB + SLOPES[kind] * tetrahedra / 1000.0
+        if kind == "transient_heat":
+            value += HISTORY_MB * max(0, int(steps) - CALIBRATED_STEPS) * nodes
+        peak = max(peak, value)
+    return peak
+
+
+def before_meshing(estimate):
+    """``(tetrahedra, nodes)`` for the memory model from the expected tetrahedron count."""
+    tetrahedra = ESTIMATE_FACTOR * float(estimate)
+    return tetrahedra, NODES_PER_TETRAHEDRON * tetrahedra
