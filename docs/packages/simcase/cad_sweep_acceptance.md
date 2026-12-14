@@ -19,7 +19,10 @@ recomputes its values from their closed forms. The summary, point and CSV twins 
 and the server's functions must both give are
 [`cad_sweep_twins.json`](../../../tests/simcase/cad_sweep_twins.json), made by
 [`cad_sweep_reference.py`](../../../tests/simcase/cad_sweep_reference.py) from the contract's text alone and
-checked by [`test_cad_sweep_twins.py`](../../../tests/simcase/test_cad_sweep_twins.py).
+checked by [`test_cad_sweep_twins.py`](../../../tests/simcase/test_cad_sweep_twins.py). The runner,
+[`test_cad_sweep_runner.py`](../../../tests/simcase/test_cad_sweep_runner.py), runs each wired case
+through the server's routes and Studio's own modules (under Node) and reads every export back with the
+independent readers of [`cad_export_readers.py`](../../../tests/simcase/cad_export_readers.py).
 
 ## Independent values
 
