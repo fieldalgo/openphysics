@@ -190,9 +190,14 @@ Within the element limit only structural runs can reach 8192 MB: refused before 
 (at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
-  meshing, `{tetrahedra, nodes, memory_mb, time_s, limits: {tetrahedra, memory_mb, time_s}}` (calibrated
-  values; for a sweep one entry per point in `points`, and `time_s` the sum over the points), or the
-  refusal the run would give before meshing. Studio shows it before a run is started. The memory model is
+  meshing, `{ok, tetrahedra, nodes, memory_mb, time_s, limits: {tetrahedra, memory_mb, time_s}}`
+  (calibrated values: tetrahedra, nodes and MB rounded up to whole numbers, `time_s` rounded up to 0.1 s;
+  `limits` 600 000 tetrahedra, the memory limit and the study time limit of 900 s), or the refusal the
+  run would give before meshing. For a sweep it answers `{ok, points, time_s, limits}`, `points` one entry
+  per point, either that shape or the point's refusal, and `time_s` the sum over the points that are not
+  refused; a sweep that is itself invalid (a refusal whose path is under `/studies/<sweep>`) is answered
+  with that one refusal, not point by point. Studio shows it before a run is started. The memory and
+  time models are stated in section 15. The memory model is
   `memory_mb = a + b × tetrahedra` per study kind, and the nodes are estimated from the tetrahedra; track
   C fits the coefficients on the registered corpus by the peak memory of each run and states them, with
   the commit they were measured at, in section 15.
@@ -504,3 +509,17 @@ Added by the tracks as they land, in the order A, B, C, D.
   on the direct path was not measured. Limits of the measurement: the direct path was seen on the two
   cantilevers only, on one processor and on Linux. Before meshing T is 1.85 times the expected count and
   N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB.
+- **Time model (track C).** The estimate route's `time_s` is the expected wall time of a run in s, with T
+  the tetrahedra: `2.2 + Σ k × T / 1000` over the run's solves, k 0.169 for steady heat, 0.370 for
+  transient heat (10 steps), 0.281 for electric and 0.282 for structural, plus `0.001 × T / 1000` for each
+  step of a transient heat solve beyond 10. Before meshing T is 1.85 times the expected count, as for
+  memory. It is an estimate only: a run is refused for time by the worker's bound F > 400 during the
+  replay for meshing (section 8) and by the 900 s study limit, not by this value. It is fitted as the
+  memory model (the largest rate, rounded up at the third decimal): the base and k from the same 66 runs
+  (the wall time of replay, meshing and solve in one fresh process; the base the largest of the runs under
+  1100 tetrahedra, 1.8 to 2.2 s; the structural k the cantilevers', larger than the other structural runs'
+  0.222); the step term from runs of 40 and 100 steps on three meshes (0.00052 to 0.00093 per 1000
+  tetrahedra and step over the 10-step run); the sum over solves checked on Joule and thermo-structural
+  runs, which took 0.56 to 0.67 of it. All 78 runs are at or below the model
+  (`tests/simcase/data/cad_time_calibration.json`, commit 2484fdec9). Not measured above 112 414
+  tetrahedra or 100 steps, or on another processor.
