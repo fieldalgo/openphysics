@@ -160,5 +160,5 @@ VTU export needs the optional extra `simcase[export]` (meshio).
 | The same document, settings and kernel on processors of different generations | The mesh can differ (seen on one transient case at h 0.5). The mesh key does not name the processor, so records from two machines may differ beyond `run` and `measured`. Open. |
 | A compact structural model on galerkin's direct path | Its memory was not measured; the structural slope comes from the iterative path and two elongated cantilevers. |
 | Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
-| A model at F = 400 on a slower processor | Its replay took 12 to 16 s against the worker's 20 s limit; a slower machine may still reach `CAD_WORKER` `timeout`. |
+| A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's 20 s limit; a slower machine may still reach `CAD_WORKER` `timeout`. |
 | Steady heat sweep points cancelled while solving | The steady heat child runs to its end (at most 180 s) and its answer is discarded. |
