@@ -141,16 +141,29 @@ def _structure(doc, v):
     return out
 
 
+#: cad_document_v13.md section 10: the result names before the rates of held faces were read from the assembled
+#: residual, each read as the name that replaced it (same shape; the values are read as written)
+EARLIER = {"cad-steady-heat-v3": "cad-steady-heat-v4", "cad-transient-heat-v1": "cad-transient-heat-v2",
+           "cad-electric-v1": "cad-electric-v2", "cad-joule-v1": "cad-joule-v2",
+           "cad-structural-v1": "cad-structural-v2", "cad-sweep-v1": "cad-sweep-v2"}
+
+
+def current_name(result):
+    """A record's result name as the current one: an earlier name of ``EARLIER`` reads as its successor."""
+    return EARLIER.get(result, result)
+
+
 def record_summary(record):
-    """The summary of a CAD run record: ``[name, value]`` pairs in section 10's order."""
-    doc, v, result = record["document"], record["values"], record["result"]
-    if result in ("cad-steady-heat-v3", "cad-transient-heat-v1"):
+    """The summary of a CAD run record: ``[name, value]`` pairs in section 10's order. A record of an
+    earlier result name is summarized as one of the name that replaced it."""
+    doc, v, result = record["document"], record["values"], current_name(record["result"])
+    if result in ("cad-steady-heat-v4", "cad-transient-heat-v2"):
         parts = _heat(doc, v)
-    elif result == "cad-electric-v1":
+    elif result == "cad-electric-v2":
         parts = _electric(doc, v)
-    elif result == "cad-joule-v1":
+    elif result == "cad-joule-v2":
         parts = _electric(doc, v["electric"]) + _heat(doc, v["heat"])
-    elif result == "cad-structural-v1":
+    elif result == "cad-structural-v2":
         if "structure" in v:
             parts = (_electric(doc, v["electric"]) if "electric" in v else []) + _heat(doc, v["heat"]) + \
                 _structure(doc, v["structure"])

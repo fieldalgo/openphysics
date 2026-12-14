@@ -86,11 +86,16 @@ Studio와 작업기는 같은 문서 문법을 읽습니다. 작업기는 SolidC
 
 | 연구 | 도입 | 기록 |
 |---|---|---|
-| 정상 열(연구 없는 실행) | v6 | `cad-steady-heat-v3` |
-| 과도 열(`time.steps` 1~10,000, 저장 시각 최대 201개) | v10 | `cad-transient-heat-v1` |
-| 전기(전위 전극)와 Joule 가열(정상 또는 과도) | v10 | `cad-electric-v1`, `cad-joule-v1` |
-| 선형 구조, 열 연구의 온도를 받는 열-구조 | v11 | `cad-structural-v1` |
-| 위 연구 하나를 값 2~16개로 바꾸는 매개변수 훑기 | v12 | `cad-sweep-v1` |
+| 정상 열(연구 없는 실행) | v6 | `cad-steady-heat-v4` |
+| 과도 열(`time.steps` 1~10,000, 저장 시각 최대 201개) | v10 | `cad-transient-heat-v2` |
+| 전기(전위 전극)와 Joule 가열(정상 또는 과도) | v10 | `cad-electric-v2`, `cad-joule-v2` |
+| 선형 구조, 열 연구의 온도를 받는 열-구조 | v11 | `cad-structural-v2` |
+| 위 연구 하나를 값 2~16개로 바꾸는 매개변수 훑기 | v12 | `cad-sweep-v2` |
+
+버전 13부터 붙잡힌 면(`fixed_temperature`, `potential`)의 열량·전류를 모든 바디에 걸쳐 조립한 잔차에서 읽으므로
+실행은 위 기록 이름을 씁니다. 예전 이름(`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`,
+`cad-joule-v1`, `cad-structural-v1`, `cad-sweep-v1`)의 기록도 쓰인 그대로 읽고 내보냅니다. 값은 붙잡힌 면이
+접합 접촉과 모서리나 꼭짓점에서 만나는 곳에서만 다릅니다.
 
 ### 메시
 

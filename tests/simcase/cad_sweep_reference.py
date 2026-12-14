@@ -145,13 +145,17 @@ def structure_part(doc, v):
 def record_summary(record):
     """cadRecordSummary: the [name, value] pairs of a record, in the contract's order."""
     doc, v, result = record["document"], record["values"], record["result"]
-    if result in ("cad-steady-heat-v3", "cad-transient-heat-v1"):
+    # cad_document_v13.md section 10: an earlier result name reads as the one that replaced it
+    result = {"cad-steady-heat-v3": "cad-steady-heat-v4", "cad-transient-heat-v1": "cad-transient-heat-v2",
+              "cad-electric-v1": "cad-electric-v2", "cad-joule-v1": "cad-joule-v2",
+              "cad-structural-v1": "cad-structural-v2"}.get(result, result)
+    if result in ("cad-steady-heat-v4", "cad-transient-heat-v2"):
         out = heat_part(doc, v)
-    elif result == "cad-electric-v1":
+    elif result == "cad-electric-v2":
         out = electric_part(doc, v)
-    elif result == "cad-joule-v1":
+    elif result == "cad-joule-v2":
         out = electric_part(doc, v["electric"]) + heat_part(doc, v["heat"])
-    elif result == "cad-structural-v1":
+    elif result == "cad-structural-v2":
         if "structure" in v:
             out = (electric_part(doc, v["electric"]) if "electric" in v else []) + heat_part(doc, v["heat"]) \
                 + structure_part(doc, v["structure"])
