@@ -347,8 +347,12 @@ function checkLegacy(doc){
 export const cadCreatesBody=c=>c?.op==='import'||['extrude','revolve','sweep','loft'].includes(c?.op)&&(c.operation===undefined||c.operation==='new');
 const createsBody=cadCreatesBody;
 
-/** Every entity ID in a document of any version, with its JSON pointer, in document order. */
+/** Every entity ID in a document of any version, with its JSON pointer, in document order. Of an
+ * assembly, the IDs of its own namespace (version 13 section 2): part definitions, instances,
+ * constraints, materials, conditions and studies; a part definition's own IDs are its own. */
 function entityIds(doc){
+ if(doc?.kind==='assembly')return ['parts','instances','constraints','materials','conditions','studies']
+  .flatMap(k=>(doc[k]??[]).map((x,i)=>[x.id,`/${k}/${i}/id`]));
  const out=[];
  (doc.files??[]).forEach((f,i)=>out.push([f.id,`/files/${i}/id`]));
  doc.commands.forEach((c,i)=>{
