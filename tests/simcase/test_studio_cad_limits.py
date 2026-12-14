@@ -1,0 +1,66 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The memory model of Studio CAD runs (cad_document_v12.md sections 8 and 15) against the runs it was
+fitted to (data/cad_memory_calibration.json, with the code, worker, kernel and processor they were measured
+on): every measured run is at or below its model, the factors used before meshing cover every measured
+ratio, and the limit takes the server's setting.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from simcase.studio import cad_limits
+
+DATA = json.loads((Path(__file__).parent / "data" / "cad_memory_calibration.json").read_text())
+RUNS = DATA["runs"]
+
+
+def test_the_calibration_covers_each_kind_and_fixture():
+    assert len(RUNS) == 66
+    assert {r["solve"] for r in RUNS} == set(cad_limits.SLOPES)
+    assert {r["fixture"] for r in RUNS} == {"plate", "cylinder", "stacked_bond", "beam", "bimetal"}
+    assert sum(r["kind"] == "cantilever" for r in RUNS) == 6
+
+
+@pytest.mark.parametrize("run", RUNS, ids=lambda r: f"{r['fixture']}-{r['h']}-{r['kind']}")
+def test_every_measured_run_is_at_or_below_its_model(run):
+    steps = 10 if run["kind"] == "transient_heat" else 0
+    model = cad_limits.memory_mb([run["solve"]], run["tetrahedra"], run["nodes"], steps)
+    assert run["peak_children_mb"] <= model + 1e-9, (run, model)
+
+
+def test_the_factors_before_meshing_cover_every_measured_mesh():
+    meshes = {(r["fixture"], r["h"]): r for r in RUNS}
+    assert max(r["tetrahedra"] / r["estimate"] for r in meshes.values()) <= cad_limits.ESTIMATE_FACTOR
+    assert max(r["nodes"] / r["tetrahedra"] for r in meshes.values()) <= cad_limits.NODES_PER_TETRAHEDRON
+    for r in meshes.values():
+        tetrahedra, nodes = cad_limits.before_meshing(r["estimate"])
+        assert tetrahedra >= r["tetrahedra"] and nodes >= r["nodes"]
+
+
+def test_the_transient_history_counts_only_the_steps_beyond_the_calibration():
+    base = cad_limits.memory_mb(["transient_heat"], 50_000, 10_000, steps=10)
+    assert cad_limits.memory_mb(["transient_heat"], 50_000, 10_000, steps=3) == base
+    assert cad_limits.memory_mb(["transient_heat"], 50_000, 10_000, steps=110) == pytest.approx(base + 8e-6 * 100 * 10_000)
+
+
+def test_a_run_of_several_solves_takes_the_largest():
+    joule = cad_limits.solve_kinds({"kind": "joule"})
+    assert joule == ["electric", "steady_heat"]
+    assert cad_limits.memory_mb(joule, 10_000, 2_000) == cad_limits.memory_mb(["electric"], 10_000, 2_000)
+    heat = {"kind": "transient_heat", "time": {"end_s": 1, "steps": 400}}
+    thermo = {"kind": "thermo_structural", "reference_kelvin": 300, "heat": "study1"}
+    assert cad_limits.solve_kinds(thermo, heat) == ["transient_heat", "structural"]
+    assert cad_limits.steps_of(thermo, heat) == 400 and cad_limits.steps_of(thermo) == 0
+    assert cad_limits.solve_kinds(None) == ["steady_heat"]
+
+
+def test_the_limit_takes_the_servers_setting(monkeypatch):
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    assert cad_limits.limit_mb() == 8192
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "2048")
+    assert cad_limits.limit_mb() == 2048
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "0")
+    with pytest.raises(ValueError, match="positive"):
+        cad_limits.limit_mb()
