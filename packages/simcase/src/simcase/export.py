@@ -822,7 +822,10 @@ CAD_RECORDS = ("cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1",
                "cad-structural-v1")
 #: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
 _CAD_POINT = {"temperature_k": "temperature", "potential_v": "electric_potential", "displacement_m": "displacement"}
-_CAD_CELL = {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress"}
+_CAD_CELL = {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress",
+             "principal_stress_pa": "principal_stress"}
+#: the cell arrays with three numbers per tetrahedron
+_CAD_CELL_VECTORS = ("current_density_a_m2", "principal_stress_pa")
 #: the static integer cell data of a CAD export: each tetrahedron's index into the record's region_names
 _CAD_REGIONS = "regions"
 
@@ -860,7 +863,7 @@ def _cad_arrays(field, count, frame=None):
         point_data[name] = _unpacked(value, "<f8", width).copy()
     for key, name in _CAD_CELL.items():
         if key in field:
-            cell_data[name] = [_unpacked(field[key], "<f8", 3 if key == "current_density_a_m2" else None).copy()]
+            cell_data[name] = [_unpacked(field[key], "<f8", 3 if key in _CAD_CELL_VECTORS else None).copy()]
     return point_data, cell_data
 
 
@@ -870,8 +873,9 @@ def export_cad_record(record, output, *, time_index=-1):
     Tetrahedra on the record's ``nodes_m`` (m) with the static integer cell data ``regions`` (each
     tetrahedron's index into the record's ``field.region_names``) and, as the record holds them, the
     point data ``temperature`` (K), ``electric_potential`` (V; NaN at nodes only an insulator holds, as
-    the record has it) and ``displacement`` (m), and the cell data ``current_density`` (A/m^2) and
-    ``von_mises_stress`` (Pa). The names are physmat's quantities, and the FieldData block holds their
+    the record has it) and ``displacement`` (m), and the cell data ``current_density`` (A/m^2),
+    ``von_mises_stress`` (Pa) and ``principal_stress`` (Pa, the three principal stresses, largest
+    first). The names are physmat's quantities, and the FieldData block holds their
     ``units`` and ``conventions`` as ``export_fields`` writes them. A transient record's temperature is
     the saved time ``time_index`` (default the last); ``export_cad_time_series`` writes every saved
     time. The nodes are those of the record's split mesh: a separated contact keeps two nodes at one
