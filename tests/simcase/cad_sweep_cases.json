@@ -1919,11 +1919,12 @@
      "of": "sweep",
      "expect": {
       "summary_csv_of_point": 1,
-      "sweep_csv": true
+      "sweep_csv": true,
+      "text_exact": true
      }
     }
    ],
-   "expect_text": "SW5's sweep: cadSweepCsv read by cad_export_readers.read_csv (UTF-8 without a byte order mark, \\n line ends, RFC 4180) has the header value, status, code and then every summary name in first-seen order; one row per point in order, each value cell reading back to the same double as the record's value; the refused rows have status refused, their code and empty summary cells; the done rows' cells read back to their summary's doubles. cadSummaryCsv of the first done point's ordinary run record has the header name, value and one row per summary entry, in order, reading back to the same doubles.",
+   "expect_text": "SW5's sweep: cadSweepCsv read by cad_export_readers.read_csv (UTF-8 without a byte order mark, \\n line ends, RFC 4180) has the header value, status, code and then every summary name in first-seen order; one row per point in order, each value cell reading back to the same double as the record's value; the refused rows have status refused, their code and empty summary cells; the done rows' cells read back to their summary's doubles. cadSummaryCsv of the first done point's ordinary run record has the header name, value and one row per summary entry, in order, reading back to the same doubles. The text itself is the contract's: every number cell is exactly the ECMAScript Number::toString of the record's double (cad_export_readers.js_number, checked against Node), a row ends with \\n after every row, and the server's CSV export gives the same bytes as cadSummaryCsv and cadSweepCsv.",
    "needs": [
     "export",
     "sweep"
