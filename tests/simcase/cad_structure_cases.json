@@ -2019,7 +2019,8 @@
     1,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[EL3]",
    "title": "A cantilever's tip deflection converges to its quadratic limit",
    "start": "beam",
    "steps": [
@@ -2086,7 +2087,7 @@
      }
     }
    ],
-   "expect_text": "A 100 x 10 x 10 mm beam (x along its length), side/left fixed, 100 N in -y spread over side/right. P1 is stiff in bending, so the target is the converged quadratic solution of the same three-dimensional problem (cad_structure_values.py: P2 on structured meshes of 10n x n x n cells, n = 2, 4, 6, 8, area-weighted mean tip displacement -0.199321, -0.199933, -0.200058, -0.200108 mm, extrapolated with the order 1.608 of the last three levels: -0.200194 mm, uncertain by half its distance from the finest level, 0.021%). Timoshenko's beam with a shear correction (5/6) gives -0.201560 mm; the limit is 0.9932 of it (the clamp holds the section's Poisson contraction, which the beam theory leaves out). Run at h = 4, 2 and 1 mm: side/right's area-weighted mean y displacement; the errors against the limit decrease, of order at least 1.5 between 2 and 1 mm, and at 1 mm within 4.76% (twice the error the independent reference predicts on the route's meshes, plus the limit's uncertainty). Predicted on the route's meshes of claude/cad6a-solve-2 dd76f3a9c: -0.159499, -0.183786, -0.195455 mm, errors 20.33%, 8.20%, 2.37%, order 1.792.",
+   "expect_text": "A 100 x 10 x 10 mm beam (x along its length), side/left fixed, 100 N in -y spread over side/right. P1 is stiff in bending, so the target is the converged quadratic solution of the same three-dimensional problem (cad_structure_values.py: P2 on structured meshes of 10n x n x n cells, n = 2, 4, 6, 8, area-weighted mean tip displacement -0.199321, -0.199933, -0.200058, -0.200108 mm, extrapolated with the order 1.608 of the last three levels: -0.200194 mm, uncertain by half its distance from the finest level, 0.021%). Timoshenko's beam with a shear correction (5/6) gives -0.201560 mm; the limit is 0.9932 of it (the clamp holds the section's Poisson contraction, which the beam theory leaves out). Run at h = 4, 2 and 1 mm: side/right's area-weighted mean y displacement; the errors against the limit decrease, of order at least 1.5 between 2 and 1 mm, and at 1 mm within 4.76% (twice the error the independent reference predicts on the route's meshes, plus the limit's uncertainty). Predicted on the route's meshes of claude/cad6a-solve-2 dd76f3a9c: -0.159499, -0.183786, -0.195455 mm, errors 20.33%, 8.20%, 2.37%, order 1.792. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: -0.159499, -0.183786, -0.195455 mm at h = 4, 2, 1 mm, errors 20.33%, 8.20%, 2.37% (bound 4.76%), order 1.792, as predicted.",
    "needs": [
     "structural"
    ]
