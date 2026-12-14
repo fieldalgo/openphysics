@@ -71,3 +71,10 @@ test('a coupled solve that does not converge, and a capacity at constant strain 
  // the version 10 missing-property words are unchanged
  assert.match(R('CAD_MATERIAL_PROPERTY',{body:'body3',material:'mat5',property:'density'}).en,/needs the density of body3/);
 });
+
+test('a table on a property that takes none is named with the properties that do',()=>{
+ const t=both(R('CAD_SCHEMA',{},'/materials/1/density'),'density');
+ assert.equal(t.en,"The density of material mat5 (Steel) must be a number: only the electrical conductivity, Young's modulus and thermal expansion take a table against temperature. The last valid model is kept.");
+ // a version 13 document keeps the general words
+ assert.doesNotMatch(K.cadRefusal({code:'CAD_SCHEMA',params:{},path:'/materials/1/density'},{...doc,version:13}).en,/take a table/);
+});
