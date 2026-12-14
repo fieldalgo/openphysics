@@ -3821,7 +3821,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[EX1]",
    "title": "The MSH export read by an independent parser is the record's mesh, bit for bit",
    "start": "plate",
    "steps": [
@@ -3885,7 +3886,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm: the mesh export (POST /api/model3d/cad/export/msh, MSH 4.1 ASCII) read by cad_export_readers.read_msh (written from the Gmsh 4.1 format description; it imports no writer or reader it checks): its nodes, in node-tag order, are the record's nodes_m bit for bit (coordinates in metres written so that they read back to the same doubles); its tetrahedra are the record's, in order; each tetrahedron's volume physical group is named by its body ID; and for every face reference the triangles of the surface physical group of that name are the record's boundary_faces entry (as sets of node triples).",
+   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm: the mesh export (POST /api/model3d/cad/export/msh, MSH 4.1 ASCII) read by cad_export_readers.read_msh (written from the Gmsh 4.1 format description; it imports no writer or reader it checks): its nodes, in node-tag order, are the record's nodes_m bit for bit (coordinates in metres written so that they read back to the same doubles); its tetrahedra are the record's, in order; each tetrahedron's volume physical group is named by its body ID; and for every face reference the triangles of the surface physical group of that name are the record's boundary_faces entry (as sets of node triples). Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: 349 nodes bit for bit, 1017 tetrahedra in order with their bodies, and the 6 face groups as the record's.",
    "needs": [
     "export"
    ]
