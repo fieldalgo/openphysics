@@ -115,10 +115,12 @@ measured; the values below are the measured ones. Every reference is computed in
 | V7 | Net exchange of the closed V6 enclosure, sum over sum of magnitudes | ≤ 1.6e-14 | 1e-6 |
 | V8 | Newton on V6 | 6 iterations; orders 1.90–1.99 | ≥ 1.8; ≤ 20 |
 | V9 | Every emissivity 0; edges that see no listed edge against `radiation=` | bit for bit, zero rate; 0 | bit for bit; 1e-12 |
+| V10 | Grey plates (emissivity 0.6, 0.8; gap g = 1 cm) open to 300 K, plate 1's net heat against a 256-point Nyström solution of the radiosity integral equation, 8–64 patches | w/g = 2, 4, 8: finest 1.0e-6, 3.6e-6, 8.4e-6, orders ≥ 1.92, Richardson ≤ 1.7e-8; **w/g = 16: orders 1.522, 1.926, 1.991, NOT MET** (finest 1.7e-5, Richardson 1.4e-7) | finest 2e-3; orders ≥ 1.8; Richardson 2e-4 |
+| V11 | Black isothermal plates against the exact three-node network | ≤ 6.3e-16 | 1e-12 |
 | X1–X3 | Fault injection: occlusion test off; reciprocity broken (L_j for L_i); reflected part dropped | row sum 0.5 and V4 0.29; reciprocity 0.36; V5 0.76 | must exceed the gates |
 
-**V5 is not met as registered.** The failing comparisons are recorded in the test, not asserted.
-After the results (post hoc):
+**V5 and V10 are not met as registered.** The failing comparisons are recorded in the test, not
+asserted. After the results (post hoc):
 
 - V5: the two-surface formula assumes a uniform radiosity on each surface. On the registered case the
   wall radiosity spreads by 4.1%, and the solve resolves it patch by patch, so the formula is not a valid
@@ -126,6 +128,10 @@ After the results (post hoc):
   concentric regular polygons with the same number of sides, where symmetry makes each surface's radiosity
   uniform: 1.2e-16 to 8.1e-16 for N = 10 and 30 and all three emissivity pairs (gate 1e-10). X3 is also
   injected there (1.06), since the registered V5 case exceeds the gate without the fault.
+- V10: the miss at w/g = 16 was already known from an earlier implementation with the same
+  discretization (1.52, 1.93, 1.99) and was written into the registration before the run. The 8
+  coarsest patches are 2g long, coarser than the kernel width g; 16–128 patches give orders 1.926, 1.991,
+  1.998 (a post-hoc test that does not replace V10).
 
 [`test_crosscheck_skfem_enclosure_radiation.py`](../../reference-comparisons.md) solves the V6 rings
 (64 edges around) with scikit-fem's P1 forms and view factors, radiosity and iteration written in the
@@ -136,6 +142,8 @@ exchanged rates to 3.6e-14 (gate 1e-9).
 
 - The radiosity is resolved per edge, not per surface: on a surface whose irradiation varies, the
   radiosity varies too, so the two-surface enclosure formula is not a valid check of non-uniform cases.
+- Patch-constant radiosity converges at second order once the edges are shorter than the distances
+  across the gap; much coarser edges are pre-asymptotic (V10 at w/g = 16).
 - The view-factor rule is exact for pairs nothing hides; partly hidden pairs take the 16-point rule
   on the pieces above. Kinks of the integrand not on those lines (for example from two vertices of one
   non-convex boundary whose joining segment is free) are integrated without a split.

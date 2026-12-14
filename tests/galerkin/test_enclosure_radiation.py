@@ -34,6 +34,16 @@ two-surface enclosure formula and the 1D radial solution of two concentric rings
 - X1-X3 fault injection: with the occlusion test off, reciprocity broken or the reflected part
   dropped, the corresponding gate fails.
 
+Added before their results (pre-result amendment, 2026-12-14), with a reference and mesh ported from an
+earlier implementation's tests:
+
+- V10 grey plates (emissivity 0.6 and 0.8) open to the surroundings, plate 1's net heat against a
+  256-point Nystrom solution of the radiosity integral equation, w/g = 2, 4, 8, 16, 8-64 patches: finest
+  error <= 2e-3, minimum observed order >= 1.8, Richardson <= 2e-4. NOT MET at w/g = 16 (orders 1.522,
+  1.926, 1.991; already known from the earlier engine and stated before the run); the other gates pass.
+  Post hoc: 16-128 patches at w/g = 16;
+- V11 black isothermal plates against the exact three-node network (plate 1, plate 2, surroundings),
+  <= 1e-12.
 """
 import math
 
@@ -622,6 +632,110 @@ def test_x3_post_hoc_on_concentric_polygons():
     gap = abs(q1-expected)/expected
     print(f"X3 post hoc: {gap:.3e}")
     assert gap > RADIOSITY
+
+
+# --- V10, V11 (pre-result amendment, 2026-12-14) -------------------------------------------------
+# The reference and the mesh are ported from an earlier, unlanded implementation's tests: two_blocks,
+# PLATES and nystrom_plate_1 unchanged but for the Mesh call and names. The plates are isothermal, so the
+# temperatures are given to the exchange directly (a solve refuses an edge between two prescribed nodes).
+
+PLATES = dict(g=0.01, T1=900.0, T2=400.0, Ta=300.0, eps1=0.6, eps2=0.8)
+
+
+def two_blocks(w, g, d, nx, ny=2):
+    """Two rectangles w x d facing each other across a gap g: faces 'face1' (y = 0), 'face2' (y = g)."""
+    m1, m2 = rectangle_mesh(w, d, nx, ny), rectangle_mesh(w, d, nx, ny)
+    n1, n2 = m1.nodes.copy(), m2.nodes.copy()
+    n1[:, 1] -= d
+    n2[:, 1] += g
+    off = len(n1)
+    edges = {"face1": np.asarray(m1.boundary_edges["top"]),
+             "face2": np.asarray(m2.boundary_edges["bottom"])+off,
+             "back1": np.asarray(m1.boundary_edges["bottom"]),
+             "back2": np.asarray(m2.boundary_edges["top"])+off}
+    return Mesh(np.vstack([n1, n2]), np.vstack([m1.triangles, m2.triangles+off]), {}, edges), off
+
+
+def nystrom_plate_1(w, points=256):
+    """Net heat leaving plate 1 per metre of depth: Gauss-Legendre Nystrom on the integral equation
+    J(x) = eps sigma T^4 + (1 - eps) [int K(x, y) J(y) dy + F_amb(x) sigma T_amb^4], K = g^2 / (2 r^3) between
+    the parallel plates (smooth up to their ends because g > 0, so the rule converges exponentially)."""
+    c = PLATES
+    x, wt = np.polynomial.legendre.leggauss(points)
+    x, wt = (x+1)/2*w, wt/2*w
+    g = c["g"]
+    r = np.sqrt((x[:, None]-x[None, :])**2+g*g)
+    kernel = g*g/(2*r**3)*wt[None, :]
+    f_amb = 1-0.5*((w-x)/np.sqrt((w-x)**2+g*g)+x/np.sqrt(x*x+g*g))
+    eye = np.eye(points)
+    A = np.block([[eye, -(1-c["eps1"])*kernel], [-(1-c["eps2"])*kernel, eye]])
+    rhs = np.concatenate([c["eps1"]*SIGMA*c["T1"]**4+(1-c["eps1"])*f_amb*SIGMA*c["Ta"]**4,
+                          c["eps2"]*SIGMA*c["T2"]**4+(1-c["eps2"])*f_amb*SIGMA*c["Ta"]**4])
+    J = np.linalg.solve(A, rhs)
+    return float(wt@(J[:points]-kernel@J[points:]-f_amb*SIGMA*c["Ta"]**4))
+
+
+def _plates(ratio, patches, eps1, eps2):
+    """Plate 1's net outward heat per metre of depth from the exchange at the PLATES temperatures."""
+    c = PLATES
+    mesh, off = two_blocks(ratio*c["g"], c["g"], 0.005, patches)
+    term = _enclosure(mesh, {"face1": (eps1, c["Ta"]), "face2": (eps2, c["Ta"])})
+    T = np.where(np.arange(len(mesh.nodes)) < off, c["T1"], c["T2"]).astype(float)
+    return float(term.outward(T)[:off].sum())
+
+
+def _v10(ratio, patches=(8, 16, 32, 64)):
+    w = ratio*PLATES["g"]
+    reference = nystrom_plate_1(w)
+    assert abs(nystrom_plate_1(w, 128)-reference) <= 1e-10*abs(reference)     # the reference's own error
+    errors = [_plates(ratio, n, PLATES["eps1"], PLATES["eps2"])-reference for n in patches]
+    relative = [abs(e)/abs(reference) for e in errors]
+    richardson = abs((4*errors[-1]-errors[-2])/3)/abs(reference)
+    return relative, richardson
+
+
+# Registered V10 result at w/g = 16 (already known from the earlier engine, 1.52 / 1.93 / 1.99, and written
+# into the registration before this run): the minimum-order gate (>= 1.8) is NOT MET, orders 1.522, 1.926,
+# 1.991. Recorded, not asserted; the finest error (1.7e-5) and Richardson (1.4e-7) gates are asserted.
+V10_ORDER_NOT_MET = {16: (1.522, 1.926, 1.991)}
+
+
+@pytest.mark.parametrize("ratio", [2, 4, 8, 16])
+def test_v10_grey_plates_against_nystrom(ratio):
+    """Grey plates (emissivity 0.6 and 0.8, open) against the Nystrom solution, 8-64 patches: finest error
+    <= 2e-3, Richardson <= 2e-4, minimum observed order >= 1.8 (NOT MET at w/g = 16, recorded above)."""
+    relative, richardson = _v10(ratio)
+    orders = _orders(relative)
+    print(f"V10 w/g={ratio}: errors {[f'{e:.3e}' for e in relative]}, orders {[f'{o:.3f}' for o in orders]}, "
+          f"Richardson {richardson:.2e}")
+    assert relative[-1] <= FINEST, relative
+    assert richardson <= 2e-4, richardson
+    if ratio in V10_ORDER_NOT_MET:
+        print(f"V10 w/g={ratio}: minimum order NOT MET as registered ({min(orders):.3f} < 1.8)")
+        return
+    assert min(orders) >= 1.8, orders
+
+
+def test_v10_post_hoc_wide_gap_finer_patches():
+    """Post hoc (after the V10 result; does not replace it): at w/g = 16 the coarsest 8 patches are 2g long,
+    coarser than the kernel width g; from 16 to 128 patches the observed orders are >= 1.8."""
+    relative, _ = _v10(16, patches=(16, 32, 64, 128))
+    orders = _orders(relative)
+    print(f"V10 post hoc w/g=16, 16-128 patches: {[f'{e:.3e}' for e in relative]}, "
+          f"orders {[f'{o:.3f}' for o in orders]}")
+    assert min(orders) >= 1.8, orders
+
+
+@pytest.mark.parametrize("ratio", [2, 4, 8, 16])
+def test_v11_black_plates_equal_the_three_node_network(ratio):
+    g = PLATES["g"]
+    w = ratio*g
+    T1, T2, Ta = PLATES["T1"], PLATES["T2"], PLATES["Ta"]
+    F12 = np.sqrt(1+(g/w)**2)-g/w
+    exact = w*(SIGMA*T1**4-F12*SIGMA*T2**4-(1-F12)*SIGMA*Ta**4)
+    gaps = [abs(_plates(ratio, nx, 1.0, 1.0)-exact)/abs(exact) for nx in (8, 16, 32, 64)]
+    print(f"V11 w/g={ratio}: {[f'{e:.2e}' for e in gaps]}")
+    assert max(gaps) <= 1e-12, gaps
 
 
 def test_more_than_2000_listed_edges_are_refused_before_any_view_factor(monkeypatch):
