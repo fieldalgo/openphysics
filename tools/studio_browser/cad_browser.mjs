@@ -62,8 +62,8 @@
 //    a tenth of its mm values, the assembly still solved to 6 degrees of freedom and nothing left to confirm.
 //    Duplicating inst4's part and replacing inst4's part by the copy, which no instance shows yet, offers
 //    each of its two mates its same-named face (the part definition replayed alone).
-// TB version 14 (cad_document_v14.md sections 4, 5 and 10) in the Studio page, with stub operations until
-//    track A's version 14 reader lands: a conductivity table edited in the materials panel (a row added,
+// TB version 14 (cad_document_v14.md sections 4, 5 and 10) in the Studio page, through track A's version 14
+//    operations on a 20 x 10 x 5 mm bar: a conductivity table edited in the materials panel (a row added,
 //    applied as one labelled edit, a cell that is not a number named), the coupling of a Joule study
 //    (fields applied, the notice that no table is in use, a value out of range worded) and of a
 //    thermo-structural study (the thermoelastic heat over the steady heat said to be inert), and the
@@ -957,7 +957,7 @@ try {
       /^An assembly cannot be exported to STEP in this version\./.test(result.step.status) && result.step.downloads === 0, result.step);
   }
 
-  // ---- TB: version 14 tables, coupling and coupled results, mounted with stub operations ----
+  // ---- TB: version 14 tables, coupling and coupled results, through track A's operations ----
   {
     const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
     tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -968,19 +968,21 @@ try {
       const M = await import('/workspace-assets/workspace-cad-materials.mjs');
       const S = await import('/workspace-assets/workspace-cad-studies.mjs');
       const C = await import('/workspace-assets/workspace-cad-coupled-results.mjs');
-      let doc = {format: 'openphysics-cad', version: 14, name: 'Heater', unit: 'mm', next_id: 20, files: [], workplanes: [], commands: [],
+      // a 20 x 10 x 5 mm bar (body3), so that track A's operations accept the document
+      const k = (id, kind, f) => ({id, kind, ...f});
+      const commands = [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}];
+      let doc = {format: 'openphysics-cad', version: 14, name: 'Heater', unit: 'mm', next_id: 20, files: [], workplanes: [], commands,
         materials: [{id: 'mat4', name: 'Doped silicon', thermal_conductivity: 150, electrical_conductivity: {kelvin: [250, 300, 400], values: [1200, 1000, 760]}},
           {id: 'mat5', name: 'Copper', thermal_conductivity: 390, electrical_conductivity: 5.8e7}],
         bodies: [{body: 'body3', material: 'mat5'}], interfaces: [], conditions: [],
         studies: [{id: 'study9', name: 'Heater at 5 V', kind: 'joule'}, {id: 'study11', name: 'Stress', kind: 'thermo_structural', reference_kelvin: 293.15}]};
-      const labels = [], refuse = (code, path) => { const e = new Error(code); e.code = code; e.path = path; e.params = {}; return e; };
-      const ops = {
-        setMaterialProperty: (d, id, key, v) => {
-          if (v && typeof v === 'object' && v.kelvin.some((k, i) => i && k <= v.kelvin[i - 1])) throw refuse('CAD_SCHEMA', `/materials/${d.materials.findIndex(m => m.id === id)}/${key}/kelvin/${v.kelvin.findIndex((k, i) => i && k <= v.kelvin[i - 1])}`);
-          return {...d, materials: d.materials.map(m => m.id === id ? {...m, [key]: v} : m)};
-        },
-        editStudy: (d, id, set) => ({...d, studies: d.studies.map(s => { if (s.id !== id) return s; const n = {...s}; for (const [k, v] of Object.entries(set)) { if (v === null || v === undefined) delete n[k]; else n[k] = v; } return n; })}),
-        renameMaterial: d => d, setMaterialConductivity: d => d, deleteMaterial: d => d, addMaterial: d => ({doc: d}), addStudy: d => ({doc: d}), deleteStudy: d => d};
+      // track A's version 14 operations (setMaterialProperty with tables, editStudy with coupling)
+      const ops = await import('/workspace-assets/workspace-cad-physics.mjs');
+      const labels = [];
       const host = document.createElement('div'); host.id = 'v14-check';
       host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
       document.body.append(host);
