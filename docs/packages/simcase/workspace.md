@@ -530,6 +530,8 @@ and, from the server, the mesh as Gmsh MSH 4.1 and the results as VTU (a ZIP of 
 for a time series) for a run that keeps its maps, and a reproduction bundle (a ZIP of the document, the
 run and a manifest). A server without the optional extra `simcase[export]`, a run without maps and a name
 the MSH format refuses are said in words.
+A run that carries its measured cost shows how long it took and its peak memory where the server could
+measure it; this is not part of what the run means, and a run is current or earlier as before.
 
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 

@@ -126,3 +126,10 @@ export async function estimateCadRun({post,doc,study=null,settings}){
  }
 }
 
+
+/** A run's measured cost (cad_document_v12.md section 10), {en, ko}: "Took 4.2 s, at most 310 MB", or null without it. */
+export function measuredText(record){
+ const m=record?.measured;if(!m||!Number.isFinite(m.elapsed_s))return null;
+ const s=Number(m.elapsed_s.toPrecision(3)),mb=Number.isFinite(m.max_rss_mb)?Math.round(m.max_rss_mb):null;
+ return {en:`Took ${s} s${mb===null?'':`, at most ${mb.toLocaleString('en-US')} MB`}`,ko:`${s}초 걸림${mb===null?'':`, 최대 ${mb.toLocaleString('ko-KR')} MB`}`};
+}
