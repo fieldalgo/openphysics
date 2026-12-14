@@ -41,14 +41,18 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
-/** A version 12 document from a version 13 part document: only the version. */
+/** A version 13 document from a version 14 one without tables or coupling: only the version. */
+function asV13(doc){
+ return {...structuredClone(doc),version:13};
+}
+/** A version 12 document from a version 13 or 14 part document: only the version. */
 function asV12(doc){
  assert.ok(doc.kind===undefined,'asV12 takes a part document only');
  return {...structuredClone(doc),version:12};
 }
-/** A version 11 document from a version 12 or 13 one without sweeps: only the version. */
+/** A version 11 document from a version 12 to 14 one without sweeps: only the version. */
 function asV11(doc){
- const out=doc.version===13?asV12(doc):structuredClone(doc);
+ const out=doc.version>=13?asV12(doc):structuredClone(doc);
  assert.ok(!out.studies.some(x=>x.kind==='sweep'),'asV11 takes version 11 content only');
  return {...out,version:11};
 }
@@ -110,7 +114,7 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
  assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
- assert.equal(v1.version,13);assert.deepEqual(v1.studies,[]);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.equal(v1.version,14);assert.deepEqual(v1.studies,[]);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
  assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
@@ -154,8 +158,9 @@ const v10Of=doc=>({...doc,version:10,studies:[]});
 const v11Of=doc=>({...doc,version:11});
 /** The version 12 form of a version 11 document (version 12 section 12): only the version. */
 const v12Of=doc=>({...doc,version:12});
-/** The version 13 form of a version 12 document (version 13 section 12): a part document, only the version. */
-const v13Of=doc=>({...doc,version:13});
+/** The current form of a version 12 document: a part document; versions 13 and 14 change only the version
+ * (section 12 of each). */
+const currentOf=doc=>({...doc,version:14});
 
 test('a version 4 file is upgraded to version 5, then 6, 7, 8, 9, 10 and 11, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
@@ -164,7 +169,7 @@ test('a version 4 file is upgraded to version 5, then 6, 7, 8, 9, 10 and 11, exa
   // version 6: the three lists [] after commands; version 7: files [] after next_id; versions 8 and
   // 9: the version only; version 10: studies [] after conditions; version 11: the version only; in the
   // writer's key order; IDs, next_id, workplanes, references and conditions unchanged
-  assert.equal(JSON.stringify(again),JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9Of(v8Of(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)}))))))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9Of(v8Of(v7Of(v6Of({...v4,version:5,commands:v5Commands(v4.commands)}))))))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v4)),JSON.stringify(v6));
   assert.equal(v4.version,4,'the input is left unchanged');
@@ -176,7 +181,7 @@ test('a version 4 file is upgraded to version 5, then 6, 7, 8, 9, 10 and 11, exa
 test('a version 5 file is upgraded to version 6, then 7, 8, 9, 10 and 11, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v6=S.readCadDocument(doc),v5=asV5(v6),again=S.readCadDocument(v5);
-  assert.equal(JSON.stringify(again),JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9Of(v8Of(v7Of(v6Of(v5))))))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9Of(v8Of(v7Of(v6Of(v5))))))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v6));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v5)),JSON.stringify(v6));
   assert.equal(v5.version,5,'the input is left unchanged');
@@ -193,7 +198,7 @@ test('a version 5 file is upgraded to version 6, then 7, 8, 9, 10 and 11, exactl
 test('a version 6 file is upgraded to version 7, then 8, 9, 10 and 11, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v11=S.readCadDocument(doc),v6=asV6(v11),again=S.readCadDocument(v6);
-  assert.equal(JSON.stringify(again),JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9Of(v8Of(v7Of(v6)))))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9Of(v8Of(v7Of(v6)))))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v11));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v6)),JSON.stringify(v11));
   assert.ok(!('files' in v6),'the input is left unchanged');
@@ -210,7 +215,7 @@ test('a version 7 file is upgraded to version 8, then 9, 10 and 11, exactly as t
   const v11=S.readCadDocument(doc),v7=asV7(v11),again=S.readCadDocument(v7);
   // versions 8 and 9: only the version changes; version 10 adds studies []; version 11 the version
   // only; in the writer's key order
-  assert.equal(JSON.stringify(again),JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9Of(v8Of(v7))))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9Of(v8Of(v7))))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v11));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v7)),JSON.stringify(v11));
   assert.equal(v7.version,7,'the input is left unchanged');
@@ -218,7 +223,7 @@ test('a version 7 file is upgraded to version 8, then 9, 10 and 11, exactly as t
  // files are kept as they are, text included
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',withFile={...asV7(S.readCadDocument(plate(1))),
   files:[{id:'file9',name:'part.step',...stepDigest(text),text}]};
- assert.equal(JSON.stringify(S.readCadDocument(withFile)),JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9Of(v8Of(withFile))))))));
+ assert.equal(JSON.stringify(S.readCadDocument(withFile)),JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9Of(v8Of(withFile))))))));
  // a version 7 file is checked against the version 7 grammar first: a command that version 8 adds is refused
  const v7=asV7(S.readCadDocument(legacyFixtures().v2));
  for(const command of [{op:'shell',id:'shell9',body:'body1',thickness:1,open:[prefix+'end']},
@@ -232,7 +237,7 @@ test('a version 8 file is upgraded to version 9, then 10 and 11, exactly as the 
   const v11=S.readCadDocument(doc),v8=asV8(v11),again=S.readCadDocument(v8);
   // version 9: only the version changes; version 10 adds studies []; version 11 the version only; in
   // the writer's key order
-  assert.equal(JSON.stringify(again),JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9Of(v8)))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9Of(v8)))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v11));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v8)),JSON.stringify(v11));
   assert.equal(v8.version,8,'the input is left unchanged');
@@ -248,7 +253,7 @@ test('a version 9 file is upgraded to version 10, then 11, exactly as the contra
  for(const doc of Object.values(legacyFixtures())){
   const v11=S.readCadDocument(doc),v9=asV9(v11),again=S.readCadDocument(v9);
   // version 10: the version, and studies [] after conditions; version 11: the version; nothing else changes
-  assert.equal(JSON.stringify(again),JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9))))));
+  assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9))))));
   assert.equal(JSON.stringify(again),JSON.stringify(v11));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v9)),JSON.stringify(v11));
   assert.equal(v9.version,9,'the input is left unchanged');assert.ok(!('studies' in v9),'the input is left unchanged');
@@ -262,11 +267,11 @@ test('a version 9 file is upgraded to version 10, then 11, exactly as the contra
   e=>e.code==='CAD_SCHEMA'&&e.path==='/materials/0/density');
 });
 
-test('a version 10 file is upgraded to version 11, then 12 and 13, exactly as the contracts say',()=>{
+test('a version 10 file is upgraded to version 11, then 12, 13 and 14, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v11=S.readCadDocument(doc),v10=asV10(v11),again=S.readCadDocument(v10);
-  // versions 11, 12 and 13: only the version changes
-  assert.equal(JSON.stringify(again),JSON.stringify(v13Of(v12Of(v11Of(v10)))));
+  // versions 11, 12, 13 and 14: only the version changes
+  assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10)))));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v10)),JSON.stringify(v11));
   assert.equal(v10.version,10,'the input is left unchanged');
  }
@@ -282,28 +287,28 @@ test('a version 10 file is upgraded to version 11, then 12 and 13, exactly as th
    e=>e.code==='CAD_SCHEMA'&&e.path==='/materials/0/'+key,key);
 });
 
-test('saving writes version 13 and reopening keeps the document byte for byte',()=>{
+test('saving writes version 14 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,13);
+  assert.equal(JSON.parse(text).document.version,14);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
-  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 13 file is the identity');
+  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 14 file is the identity');
  }
- // a session holding a version 1-3 document opens as version 13
+ // a session holding a version 1-3 document opens as version 14
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,13);
+ assert.equal(M.readModel3dSession(old).document.version,14);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
- for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12])
-  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 13 only');
+ for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12,asV13])
+  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 14 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:14,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 14/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:15,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 15/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,'10',10.5,'11',11.5,'12',12.5,'13',13.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,'10',10.5,'11',11.5,'12',12.5,'13',13.5,'14',14.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
@@ -756,7 +761,7 @@ function contractExample(version=8){
 test('version 8 shells, patterns and drafts that the contract allows are kept as written',()=>{
  // the version 8 page's own example: every key in the writer's order, read as version 11 (studies [] is
  // the only addition besides the version), and saved byte for byte
- const example=contractExample(8),text=JSON.stringify(v13Of(v12Of(v11Of(v10Of(v9Of(example))))));
+ const example=contractExample(8),text=JSON.stringify(currentOf(v12Of(v11Of(v10Of(v9Of(example))))));
  assert.equal(example.version,8);
  assert.equal(JSON.stringify(S.readCadDocument(example)),text);
  assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(JSON.parse(text)))).document),text);
@@ -796,7 +801,7 @@ test('version 8 shells, patterns and drafts that the contract allows are kept as
 test('version 9 sweeps and lofts that the contract allows are kept as written',()=>{
  // the version 9 page's own example: read as version 11 (studies [] is the only addition besides the
  // version) and saved byte for byte, keys in the writers' order
- const example=contractExample(9),text=JSON.stringify(v13Of(v12Of(v11Of(v10Of(example)))));
+ const example=contractExample(9),text=JSON.stringify(currentOf(v12Of(v11Of(v10Of(example)))));
  assert.equal(example.version,9);
  assert.equal(JSON.stringify(S.readCadDocument(example)),text);
  assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(JSON.parse(text)))).document),text);
@@ -853,7 +858,7 @@ function twoBodies(){
 test('version 10 material properties, electric conditions and studies that the contract allows are kept as written',()=>{
  // the version 10 page's own example: read as version 11 (only the version changes) and saved byte for
  // byte, keys in the writers' order
- const example=contractExample(10),text=JSON.stringify(v13Of(v12Of(v11Of(example))));
+ const example=contractExample(10),text=JSON.stringify(currentOf(v12Of(v11Of(example))));
  assert.equal(example.version,10);
  assert.equal(JSON.stringify(S.readCadDocument(example)),text);
  assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(JSON.parse(text)))).document),text);
@@ -888,9 +893,9 @@ test('version 10 material properties, electric conditions and studies that the c
 });
 
 test('version 11 elastic properties, structural conditions and studies that the contract allows are kept as written',()=>{
- // the version 11 page's own example: read as version 13 (only the version changes) and saved byte for
+ // the version 11 page's own example: read as the current version (only the version changes) and saved byte for
  // byte, keys in the writers' order
- const example=contractExample(11),text=JSON.stringify(v13Of(v12Of(example)));
+ const example=contractExample(11),text=JSON.stringify(currentOf(v12Of(example)));
  assert.equal(example.version,11);
  assert.equal(JSON.stringify(S.readCadDocument(example)),text);
  assert.equal(JSON.stringify(M.readModel3dSession(JSON.parse(M.writeModel3dSession(JSON.parse(text)))).document),text);
@@ -1053,11 +1058,11 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:14});
+ const newer=replay({...S.readCadDocument(plate(1)),version:15});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
- // a version 4 to 12 file and its version 13 upgrade replay identically
+ // a version 4 to 13 file and its version 14 upgrade replay identically
  for(const doc of Object.values(legacyFixtures())){const v11=S.readCadDocument(doc);
-  for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12])assert.deepEqual(replay(older(v11)),replay(v11),older.name);}
+  for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12,asV13])assert.deepEqual(replay(older(v11)),replay(v11),older.name);}
  // the page's example builds as written: the copies, the drafted pin and the shell's inner walls are
  // named as section 5 names them
  const example=contractExample();
