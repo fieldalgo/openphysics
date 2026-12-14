@@ -91,31 +91,13 @@ export function editDimensions(doc,values){
  return validateCadDocument(next);
 }
 
-/**
- * The same geometry in another length unit (contract section 3 of versions 4 and 5): every stored
- * length is multiplied by the exact ratio of the unit factors. These are sketch coordinates,
- * circle radii, the values of length, coordinate, distance, radius and diameter constraints,
- * extrusion depths, hole diameters and depths, workplane origins and offsets, body mesh sizes and
- * the size of mesh size conditions (version 6 section 3), fillet radii and chamfer and offset
- * distances (version 7 section 7; the sign of an offset is kept), shell thicknesses and pattern
- * spacings (version 8 section 4), helix pitches (version 9 section 4), the components of prescribed
- * displacements (version 11 section 3) and the values of a sweep whose parameter is a length (version 12
- * section 3). STEP files carry their own unit. Angles (angle constraints,
- * revolves, drafts, circular patterns), counts, directions, physical values in SI units,
- * temperatures, IDs and references do not change.
- */
-export function changeCadUnit(doc,unit){
- if(!Object.hasOwn(CAD_UNITS,unit))throw new CadDocumentError('CAD_UNIT','/unit');
- if(unit===doc.unit)return doc;
- const from=CAD_UNITS[doc.unit],to=CAD_UNITS[unit];
- // one rounding when the ratio is a power of ten or 25.4 itself, two otherwise; JSON keeps at most 17 digits
- const convert=v=>from>to?v*(from/to):v/(to/from);
- const next=structuredClone(doc);next.unit=unit;
- for(const w of next.workplanes){
+/** The stored lengths of a part document's or part definition's workplanes and commands, converted in place. */
+function convertGeometry(holder,convert){
+ for(const w of holder.workplanes){
   if(w.origin)w.origin=w.origin.map(convert);
   if(typeof w.offset==='number')w.offset=convert(w.offset);
  }
- for(const c of next.commands){
+ for(const c of holder.commands){
   if(c.op==='sketch'){
    for(const p of c.points)p.xy=p.xy.map(convert);
    for(const o of c.circles??[])o.r=convert(o.r);
@@ -128,6 +110,32 @@ export function changeCadUnit(doc,unit){
   else if(c.op==='pattern'&&typeof c.spacing==='number')c.spacing=convert(c.spacing);
   else if(c.op==='sweep'&&typeof c.path?.pitch==='number')c.path.pitch=convert(c.path.pitch);
  }
+}
+
+/**
+ * The same geometry in another length unit (contract section 3 of versions 4 and 5): every stored
+ * length is multiplied by the exact ratio of the unit factors. These are sketch coordinates,
+ * circle radii, the values of length, coordinate, distance, radius and diameter constraints,
+ * extrusion depths, hole diameters and depths, workplane origins and offsets, body mesh sizes and
+ * the size of mesh size conditions (version 6 section 3), fillet radii and chamfer and offset
+ * distances (version 7 section 7; the sign of an offset is kept), shell thicknesses and pattern
+ * spacings (version 8 section 4), helix pitches (version 9 section 4), the components of prescribed
+ * displacements (version 11 section 3) and the values of a sweep whose parameter is a length (version 12
+ * section 3). In an assembly (version 13 section 3) the same lengths of every part definition change,
+ * and so do the instances' translations and the offsets of `mate` constraints. STEP files carry their own unit. Angles (angle constraints,
+ * revolves, drafts, circular patterns), counts, directions, physical values in SI units,
+ * temperatures, IDs and references do not change.
+ */
+export function changeCadUnit(doc,unit){
+ if(!Object.hasOwn(CAD_UNITS,unit))throw new CadDocumentError('CAD_UNIT','/unit');
+ if(unit===doc.unit)return doc;
+ const from=CAD_UNITS[doc.unit],to=CAD_UNITS[unit];
+ // one rounding when the ratio is a power of ten or 25.4 itself, two otherwise; JSON keeps at most 17 digits
+ const convert=v=>from>to?v*(from/to):v/(to/from);
+ const next=structuredClone(doc);next.unit=unit;
+ for(const geometry of next.kind==='assembly'?next.parts:[next])convertGeometry(geometry,convert);
+ for(const x of next.instances??[])if(x.placement?.translation)x.placement.translation=x.placement.translation.map(convert);
+ for(const c of next.constraints??[])if(typeof c.offset==='number')c.offset=convert(c.offset);
  for(const b of next.bodies??[])if(typeof b.mesh_size==='number')b.mesh_size=convert(b.mesh_size);
  for(const c of next.conditions){
   if(c.kind==='mesh_size')c.size=convert(c.size);
