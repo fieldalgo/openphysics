@@ -461,3 +461,110 @@ def test_a_version_13_assembly_reads_alike(tools):
         mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
         assert (worker["code"], worker["path"]) == (mine["code"], mine["path"]) == expect, (expect, worker, mine)
         assert worker.get("params") == mine.get("params") == params, (expect, worker.get("params"), mine.get("params"))
+
+
+def assembly_faces(doc, extra=None):
+    """Protocol 9 reply bodies for the assembly fixture's instances: each box's six planar faces in its part
+    definition's coordinates (the plate 20 x 10, the heater 10 x 10, both 5 thick from z 0), plus `extra`
+    faces by instance."""
+    size = {"partdef1": (20, 10), "partdef2": (10, 10)}
+    def planes(w, h):
+        s = "body3/extrude2/sketch1/"
+        return [(s + "start", [0, 0, 0], [0, 0, -1]), (s + "end", [0, 0, 5], [0, 0, 1]),
+                (s + "side/left", [0, 0, 0], [-1, 0, 0]), (s + "side/right", [w, 0, 0], [1, 0, 0]),
+                (s + "side/bottom", [0, 0, 0], [0, -1, 0]), (s + "side/top", [0, h, 0], [0, 1, 0])]
+    bodies = []
+    for x in doc["instances"]:
+        faces = [dict(reference=f"{x['id']}:{r}", surface="plane", geometry=dict(point_mm=p, normal=n))
+                 for r, p, n in planes(*size.get(x["part"], (10, 10)))]
+        faces += [dict(reference=f"{x['id']}:{r}", surface=s, geometry=g) for r, s, g in (extra or {}).get(x["id"], [])]
+        bodies.append(dict(id=f"{x['id']}:body3", instance=x["id"], part=x["part"], face_table=faces))
+    return {"bodies": bodies}
+
+
+def worker_diagnostics(doc, faces):
+    """The worker's diagnostics of an assembly from its stored placements (--assembly-diagnostics)."""
+    job = subprocess.run([os.environ["OPENPHYSICS_CAD_WORKER"], "--assembly-diagnostics"],
+                         input=json.dumps({"document": doc, "faces": faces}), capture_output=True, text=True,
+                         timeout=60, check=True)
+    return json.loads(job.stdout)
+
+
+def same_diagnostics(js, rust, size):
+    """Equal counts, IDs, kinds and lists; numbers within 1e-9 of the model size (section 5)."""
+    if isinstance(js, dict):
+        assert isinstance(rust, dict) and sorted(js) == sorted(rust), (js, rust)
+        for k in js:
+            same_diagnostics(js[k], rust[k], size)
+    elif isinstance(js, list):
+        assert isinstance(rust, list) and len(js) == len(rust), (js, rust)
+        for a, b in zip(js, rust):
+            same_diagnostics(a, b, size)
+    elif isinstance(js, float) or isinstance(rust, float):
+        assert abs(js - rust) <= 1e-9 * size, (js, rust)
+    else:
+        assert js == rust, (js, rust)
+
+
+def test_a_version_13_assembly_is_diagnosed_alike(tools):
+    # cad_document_v13.md sections 5 and 11: the worker's diagnostics from the stored placements equal
+    # Studio's cadAssemblyDiagnostics on the same document and face tables, refusals included
+    s = "body3/extrude2/sketch1/"
+    def mate(cid, a, b, offset=None):
+        c = {"id": cid, "kind": "mate", "faces": [a, b]}
+        return {**c, "offset": offset} if offset is not None else c
+    def with_constraints(constraints, edit=None):
+        doc = assembly_fixture()
+        doc["constraints"] = constraints
+        if edit:
+            edit(doc)
+        return doc
+    base = assembly_fixture()["constraints"]
+    fixed2 = {"id": "ac13", "kind": "fixed", "instance": "inst3"}
+    determined = base + [mate("ac13", f"inst3:{s}side/left", f"inst4:{s}side/right", -10),
+                         mate("ac14", f"inst3:{s}side/bottom", f"inst4:{s}side/top", -10),
+                         mate("ac15", f"inst4:{s}side/left", f"inst5:{s}side/right", -20),
+                         mate("ac16", f"inst4:{s}side/bottom", f"inst5:{s}side/top", -10)]
+    def turned(angle, axis, translation):
+        def edit(doc):
+            doc["instances"][1]["placement"] = {"translation": translation, "rotation": {"axis": axis, "angle": angle}}
+        return edit
+    hole, pin = s + "side/right", s + "side/left"
+    axes = {"inst3": [(hole, "cylinder", {"axis_point_mm": [10, 5, 0], "axis": [0, 0, 1]})],
+            "inst4": [(pin, "cylinder", {"axis_point_mm": [5, 5, 0], "axis": [0, 0, -1]})]}
+    cases = [
+        ("fixture", assembly_fixture(), None),
+        ("second fixed", with_constraints(base + [fixed2]), None),
+        ("conflicting mate", with_constraints(base + [mate("ac13", f"inst3:{s}end", f"inst5:{s}start")]), None),
+        ("offset mate", with_constraints([base[0], mate("ac7", base[1]["faces"][0], base[1]["faces"][1], 2.5), base[2]]), None),
+        ("determined", with_constraints(determined), None),
+        ("determined, placed off", with_constraints(determined, turned(37, [0.3, -0.2, 1], [1.25, -3, 9])), None),
+        ("37 degrees about a slanted axis", with_constraints(base, turned(37, [0.3, -0.2, 1], [1.25, -3, 9])), None),
+        ("a half turn to mate", with_constraints(base, turned(180, [1, 0, 0], [5, 10, 5])), None),
+        ("a quarter turn", with_constraints(base, turned(90, [0, 1, 0], [5, 0, 5])), None),
+        ("no fixed instance", with_constraints(base[1:]), None),
+        ("nothing", with_constraints([]), None),
+        ("unresolved left out", with_constraints([base[0], {**base[1], "unresolved": [
+            {"face": base[1]["faces"][1], "reason": "deleted", "candidates": []}]}, base[2]]), None),
+        ("concentric", with_constraints([base[0], {"id": "ac7", "kind": "concentric", "faces": [f"inst3:{hole}", f"inst4:{pin}"]}]), axes),
+        ("concentric of a plane", with_constraints([base[0], {"id": "ac7", "kind": "concentric", "faces": [f"inst3:{s}end", f"inst4:{pin}"]}]), axes),
+        ("mate of a cylinder", with_constraints([base[0], mate("ac7", f"inst3:{hole}", f"inst4:{s}start")]), axes),
+        ("a face without a table", with_constraints([base[0], mate("ac7", f"inst3:{s}end", f"inst4:{s}side/missing")]), None),
+    ]
+    diagnosed = set()
+    for name, doc, extra in cases:
+        assert "error" not in studio("read", doc), name
+        faces = assembly_faces(doc, extra)
+        mine = studio("assembly-diagnostics", {"document": doc, "faces": faces})
+        worker = worker_diagnostics(doc, faces)
+        if "error" in mine:
+            assert not worker["ok"], (name, worker)
+            assert (worker["code"], worker.get("params")) == (mine["error"]["code"], mine["error"]["params"]), name
+            diagnosed.add(mine["error"]["code"])
+            continue
+        assert worker["ok"], (name, worker)
+        same_diagnostics(mine, worker["diagnostics"], 25)
+        diagnosed.add((mine["degrees_of_freedom"] == 0, bool(mine["conflicting"]), bool(mine["redundant"])))
+    # the cases reach every outcome: determined, free, conflicting, redundant and the face refusal
+    assert {(True, False, False), (False, False, False), (False, True, False), (False, False, True),
+            "CAD_ASSEMBLY_FACE"} <= diagnosed, diagnosed
