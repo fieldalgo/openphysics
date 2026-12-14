@@ -169,6 +169,8 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   // the instance tree, placements and constraints; the face tables of the last reply feed the solve
   mountAssemblyPanels(tree,doc,{word,apply,ops:assembly,state:assemblyState,selection,faceTables:reply??null,notice:assembly?.cadAssemblyNotice?.(doc)??null,onSelect:()=>ctx.render()});
+  // the unit of every part, placement and offset at once (track A's changeCadUnit takes an assembly)
+  if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(reply?.display){
    const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||reply.display;
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
@@ -197,6 +199,16 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
   $('solver-log').hidden=true;$('workflow').hidden=true;
+ }
+
+ // the length unit: one unit change is one edit; it replays, then becomes one history entry
+ function unitSelect(inspector,doc,drafts,apply,word){
+  const unitLabel=document.createElement('label'),unit=document.createElement('select');
+  unitLabel.textContent=word('Length unit ','길이 단위 ');unit.id='cad-unit';
+  for(const u of Object.keys(CAD_UNITS))unit.add(new Option(u,u));
+  unit.value=doc.unit;unit.disabled=drafts.size>0;
+  unit.onchange=()=>{if(drafts.size){unit.value=doc.unit;return;}apply(changeCadUnit(doc,unit.value));};
+  unitLabel.append(unit);inspector.append(unitLabel);
  }
 
  // ---- version 5: the feature tree, the sketcher and the 3D view with face picks and drags ----------
@@ -242,15 +254,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   const applyPreview=()=>{const p=shapeState.preview;shapeState.preview=null;if(p)treeApply(p.doc,p.label);};
   const preview=shapeState.preview;
   mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick,preview:doc.version>=8?showPreview:null});
-  if(reply){
-   // one unit change is one edit: it replays, then becomes one history entry
-   const unitLabel=document.createElement('label'),unit=document.createElement('select');
-   unitLabel.textContent=word('Length unit ','길이 단위 ');unit.id='cad-unit';
-   for(const u of Object.keys(CAD_UNITS))unit.add(new Option(u,u));
-   unit.value=doc.unit;unit.disabled=drafts.size>0;
-   unit.onchange=()=>{if(drafts.size){unit.value=doc.unit;return;}apply(changeCadUnit(doc,unit.value));};
-   unitLabel.append(unit);inspector.append(unitLabel);
-  }
+  if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(sketching.open)mountSketcher(host,doc,reply,sketching.open,{word,apply,state:sketching});
   else if(reply?.display){
    const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||(preview?.reply?.display??reply.display);
