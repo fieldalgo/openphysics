@@ -96,9 +96,10 @@ function encode(a){
  return btoa(s);
 }
 
-// version 14 (cad_document_v14.md section 10, track C's names): a coupled thermo-elastic record keeps one
-// packed array per saved time of its heat study (surface.displacement, surface.von_mises, ...) and its
-// ranges over all those times in surface.stress_ranges; every other record keeps one array per map.
+// version 14 (cad_document_v14.md section 10): a coupled thermo-elastic record keeps one packed array per
+// saved time of its heat study (surface temperature, displacement, von_mises, principal_max and
+// principal_min), and its range keys (von_mises_min, ...) span all those times; every other record keeps
+// one array per map.
 const packed=x=>typeof x==='string'||(Array.isArray(x)&&x.length>0&&x.every(v=>typeof v==='string'));
 const atTime=(x,i)=>Array.isArray(x)?x[i===undefined||i===null?x.length-1:Math.max(0,Math.min(i,x.length-1))]:x;
 /** The saved times of a record's structure: {count, times} (times in s, or null), or null for a record with one state. */
@@ -164,7 +165,7 @@ const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displace
 export function structureSurface(record,key,scale=autoScale(record),index=null){
  const s=record?.surface;if(!s||!structureMaps(record).some(m=>m.key===key))return null;
  // version 14: the saved time `index` (the last, t_end, by default) and the ranges over every time
- const ranges=s.stress_ranges??s;
+ const ranges=s;
  const rest=decode(s.positions,Float32Array),u=decode(atTime(s.displacement,index),Float32Array),n=rest.length/3;
  const positions=new Float32Array(rest.length);for(let k=0;k<rest.length;k++)positions[k]=rest[k]+scale*u[k];
  let values,lo,hi;
@@ -179,7 +180,7 @@ export function structureSurface(record,key,scale=autoScale(record),index=null){
  if(!(hi>lo))hi=lo+Math.max(1e-12,Math.abs(lo)*1e-12);
  const out={...s,positions:encode(positions),rest_positions:encode(rest),temperature:encode(values),
   temperature_min:{value:lo,unit:RANGE_UNITS[key]},temperature_max:{value:hi,unit:RANGE_UNITS[key]},field:key};
- for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max','stress_ranges'])delete out[k];
+ for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'])delete out[k];
  return out;
 }
 const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressText(hi.value)}`:unit==='mm'?`${lengthMm(lo.value)} — ${lengthMm(hi.value)}`:`${g(lo.value)} — ${g(hi.value)} ${unit}`;
