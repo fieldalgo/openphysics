@@ -148,7 +148,11 @@ definition (section 8), its lengths are converted to the assembly's unit the sam
   is written as the shortest decimal that reads back to the same double (ECMAScript `Number::toString`),
   without rounding to fewer digits.
 - **Who applies it.** The worker places each instance's bodies with the kernel's rigid transform built
-  from the stored placement (the axis normalized first), so a run depends only on the stored numbers.
+  from the stored placement (the axis normalized first; for an angle that is a whole multiple of 90°
+  and an axis along x, y or z the matrix entries are exactly 0, 1 or −1, so that a turn of 180° leaves
+  no rounding tail and axis-aligned faces stay aligned), so a run depends only on the stored numbers.
+  A rigid transform keeps the kernel's face and edge numbering and face history, so an instance's face
+  table is its part definition's table moved, and instances of one part definition share it.
   An identity placement (no `translation` and no `rotation`) applies no transform at all, so the bodies
   of such an instance have the coordinates of its part definition bit for bit. Studio computes the same
   transform for display and for the constraint solve (section 5); differences in the last bits between
@@ -200,7 +204,8 @@ Each constraint has an `id` and a `kind`:
 - **Deterministic solve.** The solve is closed-form and in document order: each instance is placed by the
   constraints that tie it to instances already placed (a `mate` turns it by the smallest angle that
   makes the normals opposite and moves it along the normal to the offset; a `concentric` turns it by the
-  smallest angle that aligns the axes, either direction of an axis line being the same, and moves it onto
+  smallest angle that aligns the axes, either direction of an axis line being the same (two cones may
+  open the same way or face each other), and moves it onto
   the axis by the shortest vector), with no iteration and no random start. When a `mate` needs a turn of
   exactly 180° (the normals point the same way), the turn is about `normalize(n × e)`, `n` the normal of
   the moving face and `e` the coordinate axis x, y or z least aligned with it (the first on a tie).
@@ -246,13 +251,23 @@ Each constraint has an `id` and a `kind`:
   `<instance>:<body>`, whose fields override the default one by one. A material is thus set once per
   part and changed where one instance differs; conditions are always per instance.
 - **Contacts.** Two bodies touch, of one instance or of two, under the rule of version 6 section 5:
-  faces on the same surface with opposite outward normals that overlap over an area. Faces of two
-  instances lie on the same surface when they are within a tolerance that is at least the placement
-  check's of section 5 (1e-9 of the model size, 1e-9 rad): the kernel's linear tolerance, which track B
-  states from the kernel's public documentation once question Q10 is answered (question Q14). A wider
-  gap is no contact (the bodies are apart and nothing passes between them), and a deeper penetration is
-  interference (below). A `mate` with offset 0 whose faces are then not found touching is refused, never
-  passed over (section 5). The worker finds the touching pairs from the placed geometry; they
+  faces on the same surface with opposite outward normals that overlap over an area. What the contract
+  guarantees for two placed faces, as track B measured it on the pinned kernel (SolidCraft 021f7159,
+  translations and turns of 30°, 37°, 90° and 180°, contact areas within 1e-13):
+
+  | Faces apart by | Result |
+  |---|---|
+  | a gap of at most 1e-6 mm, or a penetration of at most 1e-8 mm | touching (a contact) |
+  | a gap wider than about 1e-6 mm | apart (no contact; nothing passes between them) |
+  | a penetration between those bands (measured 3e-8 to 1e-5 mm) | refused: `CAD_MESH_UNSUPPORTED` `reason` `contact`, `params` `{reason, bodies}` the two qualified body IDs in body order |
+  | a penetration of at least 1e-4 mm | interference, refused with `reason` `overlap` (below) |
+
+  The exact switch points between 1e-8 and 3e-8 mm and between 1e-5 and 1e-4 mm depend on the kernel's
+  tolerances and are not guaranteed. A thin penetration is refused because the kernel's intersection
+  does not see its volume and the PLC of the contact piece then fails; the worker names the contact pair
+  rather than an unrelated face. Every tolerance is at least the placement check's of section 5, so a
+  `mate` with offset 0 is a contact; one whose faces are not found touching is refused, never passed over
+  (section 5). The worker finds the touching pairs from the placed geometry; they
   are not stored. A pair is **bonded** (the mesh shares
   nodes on the contact area, a continuous interface) unless `interfaces` lists it as **separated**
   (coincident nodes not shared, no interface), as version 6; an assembly does not change that default
@@ -266,8 +281,8 @@ Each constraint has an `id` and a `kind`:
 - **Interference.** Two bodies whose intersection has a volume above 1e-9 of the smaller body's volume
   overlap and are refused before meshing with `CAD_MESH_UNSUPPORTED` `reason` `overlap`, `params.bodies`
   the two qualified body IDs in body order and, between instances, `params.instances` their instance
-  IDs, as version 6 section 8. Smaller intersections are kernel tolerance and
-  count as touching or apart. Studio shows the overlap as soon as the worker's reply has it, without
+  IDs, as version 6 section 8; `params` carry no volume. Between placed instances this volume rule holds
+  only for penetrations of about 1e-4 mm and more; thinner ones follow the table above. Studio shows the overlap as soon as the worker's reply has it, without
   waiting for a run.
 - **Conditions.** Every condition kind of versions 4 to 12 applies to instance faces with its version 12
   rules (one condition per category per face, exposed parts of faces, `CAD_CONDITION_INTERFACE`).
@@ -314,10 +329,16 @@ Every operation is one undo step and leaves a valid document or is refused witho
 - **PLC and mesh.** The placed bodies form one PLC of several bodies with the shared contact facets of
   version 6 section 8; meshing, the node split of separated pairs and the size checks of version 12
   section 8 are unchanged. The time bound F of version 12 counts per instance: sampling and the
-  imprint of contacts work on each placed instance, so F is the sum over instances of their part
-  definition's F, pattern copies included as version 12 counts them (16 holes in a part definition with 30 instances give 480 and are refused). Instances of
+  imprint of contacts work on each placed instance, so the assembly's F is the sum over instances of
+  their part definition's F, each counted once in that part definition's replay (pattern copies included,
+  as version 12 counts them) and multiplied by its number of instances; the refusal keeps `params`
+  `{"reason": "time", "estimate", "limit": 400}` (16 holes in a part definition with 30 instances give 480 and are refused). Instances of
   one part definition are not meshed once and copied: the mesh of the whole PLC is made at once, so that
   the contact facets are shared and the result does not depend on how instances repeat.
+- **Tilted planes.** A plane that a rotation leaves at any angle is sampled and meshed as a plane, as an
+  axis-aligned one is. Today the worker samples a tilted plane on its lattice (about 104 triangles per
+  face; correct results, too many elements); track B corrects this in 7a, and if it cannot, the limit is
+  recorded in section 15 for the coordinator to decide.
 - **Mesh key.** The key covers what version 6 section 8 lists. For an assembly the PLC holds the placed
   coordinates, so a placement enters the key through it and nothing is added: two assemblies that
   differ only in a placement never share a mesh.
@@ -370,7 +391,7 @@ New codes and new uses; every other code is as in version 12.
 | `CAD_ASSEMBLY_PLACEMENT` | `reason` `residual`: a stored placement does not satisfy a kept constraint (`constraint`, `residual_mm`, `residual_deg`); `reason` `contact`: a `mate` with offset 0 whose faces are not found touching (`constraint`, `faces`) |
 | `CAD_ASSEMBLY_LIMIT` | too many instances, part definitions or bodies (`reason`, `count`, `limit`) |
 | `CAD_UNRESOLVED` | also for a constraint with unresolved faces, and with the new reason `replaced` (section 6) |
-| `CAD_MESH_UNSUPPORTED` | `reason` `overlap` also between bodies of different instances, with qualified IDs and `instances` |
+| `CAD_MESH_UNSUPPORTED` | `reason` `overlap` also between bodies of different instances, with qualified IDs and `instances`; `reason` `contact` also for a thin penetration between placed bodies (`bodies`, section 7) |
 | `CAD_FEATURE_IN_USE` | also for a part definition or an instance that something names (`part` or `instance`, `dependents`) |
 
 Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`, `CAD_RANGE`),
@@ -402,6 +423,13 @@ Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`,
 
 Decided by the coordinator in the first review:
 
+- **Kernel (Q10, B).** The pinned SolidCraft (021f7159) places solids by a rigid transform that keeps
+  face and edge numbering and history, and finds contacts between placed solids; the instance face
+  tables, the 90° rule and the contact bands of sections 4 and 7 follow from B's probes.
+- **Thin penetrations** are refused with `CAD_MESH_UNSUPPORTED` `contact` naming the pair (section 7),
+  and the guaranteed bands are those of the table there.
+- **Whole multiples of 90°** give exact matrix entries (section 4).
+- **Tilted planes** are meshed as planes; B corrects the worker in 7a or records the limit (section 9).
 - **Sweeps of placements and offsets** are not in 7a. Kept for the next piece as written for review:
   two parameter kinds, `constraint` `{constraint, key: "offset"}` (a `mate` offset, a length) and
   `placement` `{instance, key}` with `key` `x`, `y`, `z` (a translation component, a length) or `angle`,
@@ -456,14 +484,15 @@ Open (proposals in the text above; answers will replace them):
 - **Q7 (A, D, E) Replacement candidates.** The reason `replaced` with the same-named reference as the
   only candidate, applied only by the user (section 6).
 - **Q8 (B, C, E) Interference.** The volume rule of version 6 (1e-9 of the smaller body) between
-  instances (E: keep), and whether Studio should show the overlap volume.
+  instances (E: keep), which holds from penetrations of about 1e-4 mm (section 7), and whether Studio
+  should show the overlap volume (the refusal carries none).
 - **Q9 (B, C) Cost.** F summed over instances, and the measurement of section 9.
-- **Q10 (B) Kernel.** Whether the pinned SolidCraft gives a rigid transform of a solid and the imprint
-  of version 6 section 13 between transformed solids, checked through its public API only.
 - **Q11 (all) Limits.** 64 instances, 32 part definitions, 256 bodies, to be confirmed by C's
   measurement.
 - **Q13 (A, D) Part defaults.** Whether conditions should also have part-level defaults (proposed: no).
-- **Q14 (B, C) Contact tolerance.** Its value, after Q10.
+- **Q14 (B, C) Contact tolerance.** The bands of section 7 (a gap of at most 1e-6 mm and a penetration
+  of at most 1e-8 mm touch), measured on one kernel revision; whether a later kernel must be measured
+  again before its bands are stated.
 - **Q15 (all) Default contact state.** Bonded unless listed as separated, as in version 6; the user may
   decide otherwise for assemblies.
 - **Q16 (B, C) List limits.** 128 body entries and 128 interfaces per document, against 256 bodies.
