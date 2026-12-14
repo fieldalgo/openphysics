@@ -21,7 +21,6 @@ RLIMIT_AS = 12 GiB (peak RSS about 6.5 GB on the measuring machine), so no level
 from __future__ import annotations
 
 import multiprocessing as mpc
-import resource
 import time
 
 import numpy as np
@@ -203,6 +202,7 @@ def direct_solution(order, nodes, elem, bnd, values):
 
 def run_level(case, order, n, floor=False, quad_check=False):
     """One level: engine solve, errors, optional floor and quadrature check; returns a dict (run in a child)."""
+    import resource
     t0 = time.perf_counter()
     mesh, nodes, elem, bnd = build(order, n)
     ue, _ = exact(case, nodes)
@@ -233,6 +233,7 @@ def run_level(case, order, n, floor=False, quad_check=False):
 
 
 def _child(args, limit, conn):
+    import resource
     if limit:
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     try:

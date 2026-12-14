@@ -24,7 +24,6 @@ two items are kept separately and fail.
 from __future__ import annotations
 
 import multiprocessing as mpc
-import resource
 import time
 
 import numpy as np
@@ -140,6 +139,7 @@ def direct_mixed(order, nodes, elem, dn, values, tri, tri_mid, tvec):
 
 
 def run_mixed(case, order, n, floor=False, checks=False, scale=1.0):
+    import resource
     t0 = time.perf_counter()
     mesh, nodes, elem, dn, tri, tri_mid = build_mixed(order, n, case)
     ue, _ = exact(case, nodes)
@@ -168,6 +168,7 @@ def run_mixed(case, order, n, floor=False, checks=False, scale=1.0):
 
 
 def _child(args, limit, conn):
+    import resource
     if limit:
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     try:

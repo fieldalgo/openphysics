@@ -22,7 +22,6 @@ Requires the callable traction of solve_elasticity_3d: traction={tag: field}, fi
 from __future__ import annotations
 
 import multiprocessing as mpc
-import resource
 import time
 
 import numpy as np
@@ -198,6 +197,7 @@ def errors(case, order, nodes, elem, uh, n_rule=5):
 
 def run(case, order, n, *, checks=False, scale=1.0, averaged=False):
     """Engine solve with the callable traction (or, for injection 1, the per-triangle averages as constant tags)."""
+    import resource
     t0 = time.perf_counter()
     mesh, nodes, elem, dn, tri, tri_mid = build(order, n, case)
     face, normal = FACE[case]
