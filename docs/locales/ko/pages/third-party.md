@@ -23,6 +23,7 @@ OpenPhysics의 코드와 문서는 Apache-2.0입니다([LICENSE](../../../../LIC
 | bundled | 제3자 휠을 올린 쪽이 그 휠 안에 넣어 배포하는 네이티브 라이브러리, 정적으로 링크된 코드, 글꼴, 런타임 파일 |
 | data | 저장소에 옮겨 적거나 내려받는 수치·기록 |
 | browser-served | 자체 패키지에 수정 없이 복사해 넣어 그 wheel·sdist에 담기고, Studio가 브라우저로 보내는 제3자 파일. [브라우저로 보내는 파일](#브라우저로-보내는-파일) 참고 |
+| source-built executable | 사용자나 CI가 이 저장소의 스크립트로 고정된 제3자 소스에서 빌드하고, 그 소스를 정적으로 링크하는 프로그램. OpenPhysics 배포판에는 담지 않음. [소스에서 빌드하는 실행 파일](#소스에서-빌드하는-실행-파일) 참고 |
 
 ## 라이선스 정책
 
@@ -293,6 +294,30 @@ origin에 요청하지 않았음을 확인합니다.
 파일을 더 넣을 때: 배포된 패키지에서 가져와 출처·크기·SHA-256을 `browser_served`에 기록하고,
 그 배포판의 package data, Studio의 명시적 경로, 이 문서와 영어 원문의 행, 두 NOTICE 파일의 고지를
 추가합니다. 허용형 라이선스나 자기 파일에만 있는 MPL-2.0만 받으며, 파일은 수정하지 않습니다.
+
+## 소스에서 빌드하는 실행 파일
+
+선택 기능인 Studio CAD 작업기(`openphysics-cad-worker`)는 OpenPhysics 배포판에 들어 있지 않습니다.
+사용자나 CI의 `cad-worker` 작업이 `tools/studio_cad/build.py`로 빌드합니다. 이때 그 스크립트가 고정한
+커밋의 깨끗한 SolidCraft 체크아웃이 필요합니다([워크스페이스](packages/simcase/workspace.md#치수-스케치-cad-문서)).
+
+실행 파일은 아래 구성 요소를 정적으로 링크하고, 동적으로는 시스템의 C 런타임만 씁니다. 제3자의
+C·C++ 소스는 들어 있지 않습니다.
+
+모든 라이선스 전문을 포함한 고지는
+[`tools/studio_cad/THIRD_PARTY_NOTICES`](../../../../tools/studio_cad/THIRD_PARTY_NOTICES)에 있습니다.
+- `tools/studio_cad/build_worker_notices.py`가 고정된 SolidCraft의 Cargo 메타데이터와 툴체인의 표준
+  라이브러리에서 이 파일을 씁니다. 허용 라이선스를 고를 수 없는 구성 요소가 있으면 거부합니다.
+- `cad-worker` 작업이 다시 빌드할 때마다 이 파일을 검사합니다.
+- `build.py`는 실행 파일 옆에 사본(`<실행 파일>.notices.txt`)을 두고, `openphysics-cad-worker --notices`는
+  그 내용을 출력합니다.
+
+| 구성 요소 | 라이선스 | 쓰는 방식 |
+|---|---|---|
+| SolidCraft v0.55.0(`solidcraft-sketch`, `solidcraft-kernel`과 이들이 쓰는 SolidCraft 크레이트), [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) | MIT OR Apache-2.0 | 스케치 풀이기와 형상 커널 API. 정적으로 링크함. NOTICE와 ATTRIBUTION.md를 고지에 그대로 옮김 |
+| solidcore(SolidCraft에 포함: `solidcore`, `solidcore-*`, `cad-values`). NVIDIA USD BRep의 SMLib·SM_API 구성 요소를 Rust로 옮긴 것 | Apache-2.0 | B-rep 모델링 커널. 정적으로 링크함. USD BRep 고지(Copyright (c) 2020-2026 NVIDIA CORPORATION & AFFILIATES)를 담은 NOTICE와 ATTRIBUTION.md를 고지에 원문 그대로 옮김 |
+| SolidCraft가 의존하는 Rust 크레이트(고정 커밋의 Cargo.lock) | 대부분 MIT OR Apache-2.0. 그 밖에 MIT, Zlib, BSD-3-Clause, Unlicense OR MIT, Unicode-3.0 조건이 있으며, 각각 전문과 함께 나열함 | 정적으로 링크함. `tools/build_meshloom_notices.py`의 다섯 플랫폼에서 링크되는 모든 크레이트를 고지에 나열함 |
+| 고정된 툴체인(Rust 1.99.1)의 Rust 표준 라이브러리 | MIT OR Apache-2.0(고지에 나열한 구성 요소 포함) | 정적으로 링크함 |
 
 ## 외부 프로그램
 
