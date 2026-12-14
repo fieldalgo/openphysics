@@ -6,9 +6,13 @@
 ``phases`` holds the seconds of each phase the run went through, in the order it went through them:
 ``mesh`` is everything before the first solve phase (the checks, the worker's replay, meshing, and the
 solve child's own set-up of the mesh), then ``electric``, ``heat`` and ``structure`` as the solve child
-enters them. ``max_rss_mb`` is the peak resident memory the solve child reports for itself
-(``RUSAGE_SELF`` at its end), or None on platforms other than Linux: the children's total the server
-could read (``RUSAGE_CHILDREN``) is a maximum over every child it ever ran, not one run's.
+enters them. ``max_rss_mb`` is the peak resident memory the solve child reports for itself, or None on
+platforms other than Linux: the high-water mark of its own address space (``VmHWM`` of
+``/proc/self/status``) at its end. ``getrusage(RUSAGE_SELF).ru_maxrss`` is not that: Linux carries the
+old address space's high-water mark across ``exec`` into it, so a child started by a large server
+reports the server's peak (a child doing nothing reported 325.8 MB under a parent holding 300 MB, and
+9.1 MB as VmHWM); and the children's total the server could read (``RUSAGE_CHILDREN``) is a maximum over
+every child it ever ran, not one run's.
 """
 import sys
 import time
@@ -17,11 +21,18 @@ PHASES = ("mesh", "electric", "heat", "structure")
 
 
 def own_peak_mb():
-    """This process's peak resident memory in MB (``ru_maxrss`` is in KiB on Linux), or None elsewhere."""
+    """This process's own peak resident memory in MB (``VmHWM``, kB, of ``/proc/self/status``), or None where
+    there is no such file (platforms other than Linux)."""
     if not sys.platform.startswith("linux"):
         return None
-    import resource
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    try:
+        with open("/proc/self/status", encoding="ascii") as status:
+            for line in status:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) / 1024.0
+    except OSError:
+        return None
+    return None
 
 
 class Clock:
