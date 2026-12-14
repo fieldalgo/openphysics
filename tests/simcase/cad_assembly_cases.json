@@ -28,8 +28,8 @@
  "tolerances": {
   "exact": "1e-9 relative where P1 holds the solution exactly (linear fields across bonded contacts, uniform stress) and for planar volumes and areas.",
   "turns": "1e-12 for face normals of a turned instance (the rounding of the turn only); == for turns by multiples of 90 degrees about x, y or z.",
-  "gaps": "1e-7 relative where a contact gap of 1e-7 mm changes a length of 5 mm by 2e-8 of it.",
-  "bands": "Contact cases use values inside the bands of contract version 13 section 7 (4da6c7de0): a gap of 1e-7 mm (within max(1e-6 d, 1e-6 mm), d the larger body's bounding-box diagonal) and a penetration of 1e-9 mm touch, 1e-6 mm is a contact or a contact refusal, 1e-3 mm overlaps; the switch points are not tested."
+  "gaps": "1e-9 relative where a contact gap of 1e-9 mm changes a length of 5 mm by 2e-10 of it.",
+  "bands": "Contact cases follow contract version 13 section 7 (76d7f2472): a gap or penetration within delta = max(1e-9 D, 1e-9 mm) meshes as a contact (D the largest bounding-box diagonal of the placed bodies, 2.29e-8 mm for the plate); beyond delta a gap of at most max(1e-6 d, 1e-6 mm) and a penetration below 1e-4 mm are refused as a contact; from 1e-4 mm an overlap. The cases use 1e-9 mm (contact), 1e-7 mm gap and 1e-6 mm penetration (contact refusal) and 1e-3 mm (overlap)."
  },
  "steps": {
   "add_instance": "An instance of a part definition with its stored placement (section 4).",
@@ -40,7 +40,6 @@
   "clear_conditions": "Remove every condition.",
   "run": "Run a study (None: the steady heat run) at h_mm and check expect against the record.",
   "refused": "Run and expect the refusal (code and params) before meshing.",
-  "contact_or_refused": "Run; expect exactly the refusal given or a mesh whose record meets meshed.",
   "estimate": "POST /api/model3d/cad/estimate and check its answer.",
   "solve": "solveCadAssembly, then compare the written placement and cadAssemblyDiagnostics.",
   "diagnostics": "cadAssemblyDiagnostics with the worker's face tables, without changing the document.",
@@ -3178,7 +3177,7 @@
     4
    ],
    "status": "registered",
-   "title": "A thin penetration between turned instances is a contact or a contact refusal, nothing else",
+   "title": "A thin penetration between turned instances is refused as a contact",
    "parts": {
     "partdef1": "plate"
    },
@@ -3252,38 +3251,27 @@
      "kelvin": 300.0
     },
     {
-     "op": "contact_or_refused",
+     "op": "refused",
      "study": null,
      "h_mm": 2,
-     "refused": {
-      "code": "CAD_MESH_UNSUPPORTED",
-      "params": {
-       "reason": "contact",
-       "bodies": [
-        "inst1:body3",
-        "inst2:body3"
-       ]
-      }
+     "code": "CAD_MESH_UNSUPPORTED",
+     "params": {
+      "reason": "contact",
+      "bodies": [
+       "inst1:body3",
+       "inst2:body3"
+      ]
      },
-     "meshed": [
-      {
-       "quantity": "interface",
-       "tag": "~inst1:body3|inst2:body3",
-       "state": "bonded",
-       "area_mm2": 50.0,
-       "tol": {
-        "rel": 1e-09
-       }
-      }
-     ]
+     "expect_no_mesh": true
     }
    ],
-   "expect_text": "The plate at the identity and a second instance turned 90 degrees about z then moved by (29.999999, 0, 0) mm (x 19.999999 to 29.999999): its face reaches 1e-6 mm into inst1's side/right, inside the band above 1e-8 and below 1e-4 mm in which contract version 13 section 7 (4da6c7de0) allows exactly two results, depending on the kernel. Both fixed; the steady heat run at h = 2 mm either is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} (body order; no other code, reason or face name), or meshes the pair as a contact: the record's interface ~inst1:body3|inst2:body3 bonded with the contact area 10 x 5 = 50 mm2 within 1e-9 relative. The case records which. The switch points between the bands are not tested.",
+   "expect_text": "The plate at the identity and a second instance turned 90 degrees about z then moved by (29.999999, 0, 0) mm (x 19.999999 to 29.999999): its face reaches 1e-6 mm into inst1's side/right, more than delta = max(1e-9 D, 1e-9 mm) = 2.29e-8 mm (D = 22.9 mm, the plate's diagonal) and less than 1e-4 mm, which contract version 13 section 7 (76d7f2472) refuses deterministically. Both fixed; the steady heat run at h = 2 mm is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} (body order; no other code, reason or face name), and no mesh is made.",
    "needs": [
     "assembly",
-    "contact"
+    "contact",
+    "refusal"
    ],
-   "notes": "Changed after contract version 13 section 7's second review (4da6c7de0, track B's measurement): the band 3e-8 to 1e-5 mm, always refused, came from a turn of 90 degrees built in radians; with the exact matrices of section 4 such a penetration may mesh as a contact. The placement is unchanged; no kernel-dependent placement is chosen to force the refusal."
+   "notes": "Narrowed after contract version 13 section 7's third review (76d7f2472, track B's meshing: a contact meshes only within delta and is refused beyond it): the case accepted a contact or this refusal and now accepts only the refusal."
   },
   {
    "id": "AS17",
@@ -3400,7 +3388,260 @@
     4
    ],
    "status": "registered",
-   "title": "A gap of 1e-7 mm or a penetration of 1e-9 mm is a contact: AS4's 32 W",
+   "title": "A gap or a penetration of 1e-9 mm is a contact: AS4's 32 W",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5.000000001
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "gap",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 200.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-08
+       }
+      }
+     ]
+    },
+    {
+     "op": "move_instance",
+     "instance": "inst2",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       4.999999999
+      ]
+     }
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "penetration",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 200.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-08
+       }
+      }
+     ]
+    },
+    {
+     "op": "contact_notice",
+     "instance": "inst2",
+     "before": {
+      "translation": [
+       0,
+       0,
+       4.999999999
+      ]
+     },
+     "after": {
+      "translation": [
+       0,
+       0,
+       30.0
+      ]
+     },
+     "expect": {
+      "appeared": [],
+      "lost": [
+       [
+        "inst1:body3",
+        "inst2:body3"
+       ]
+      ]
+     }
+    }
+   ],
+   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.000000001) mm (a gap of 1e-9 mm) and then by (0, 0, 4.999999999) mm (a penetration of 1e-9 mm): both within delta = max(1e-9 D, 1e-9 mm) = 2.29e-8 mm (D = 22.9 mm, the plate's diagonal), which contract version 13 section 7 (76d7f2472) meshes as a contact, so each run has the bonded 200 mm2 interface and AS4's 32 W through it and the interface at 320 K, within 1e-9 relative (the gap changes the length by at most 2e-10 of it; five times that). Moving inst2 by (0, 0, 30) afterwards, cadContactNotice of the worker's replies before and after lists the pair as lost (section 8).",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "contact"
+   ],
+   "notes": "Changed after contract version 13 section 7's third review (76d7f2472): track B measured that a gap of 1e-7 mm does not mesh as a contact (the mesher failed before the worker's fix and the worker now refuses it), so the gap moves from 1e-7 to 1e-9 mm, inside delta, and the tolerance tightens from 1e-7 to 1e-9 relative with it; the 1e-7 mm gap is AS27's refusal. The penetration of 1e-9 mm and the expected 32 W and 320 K are unchanged."
+  },
+  {
+   "id": "AS27",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A gap of 1e-7 mm between instances is refused as a contact",
    "parts": {
     "partdef1": "plate"
    },
@@ -3471,181 +3712,26 @@
      "kelvin": 300.0
     },
     {
-     "op": "run",
+     "op": "refused",
      "study": null,
      "h_mm": 2,
-     "label": "gap",
-     "expect": [
-      {
-       "quantity": "summary",
-       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
-       "value": -32.0,
-       "tol": {
-        "rel": 1e-07
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
-       "value": 32.0,
-       "tol": {
-        "rel": 1e-07
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "interfaces_w/~inst1:body3|inst2:body3",
-       "value": 32.0,
-       "tol": {
-        "rel": 1e-07
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "bodies/inst1:body3/minimum_k",
-       "value": 320.0,
-       "tol": {
-        "abs": 3.2e-05
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "bodies/inst2:body3/maximum_k",
-       "value": 320.0,
-       "tol": {
-        "abs": 3.2e-05
-       }
-      },
-      {
-       "quantity": "interface",
-       "tag": "~inst1:body3|inst2:body3",
-       "state": "bonded",
-       "area_mm2": 200.0,
-       "tol": {
-        "rel": 1e-09
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "balance_w",
-       "value": 0.0,
-       "tol": {
-        "abs": 3.2e-06
-       }
-      }
-     ]
-    },
-    {
-     "op": "move_instance",
-     "instance": "inst2",
-     "placement": {
-      "translation": [
-       0,
-       0,
-       4.999999999
-      ]
-     }
-    },
-    {
-     "op": "run",
-     "study": null,
-     "h_mm": 2,
-     "label": "penetration",
-     "expect": [
-      {
-       "quantity": "summary",
-       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
-       "value": -32.0,
-       "tol": {
-        "rel": 1e-07
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
-       "value": 32.0,
-       "tol": {
-        "rel": 1e-07
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "interfaces_w/~inst1:body3|inst2:body3",
-       "value": 32.0,
-       "tol": {
-        "rel": 1e-07
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "bodies/inst1:body3/minimum_k",
-       "value": 320.0,
-       "tol": {
-        "abs": 3.2e-05
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "bodies/inst2:body3/maximum_k",
-       "value": 320.0,
-       "tol": {
-        "abs": 3.2e-05
-       }
-      },
-      {
-       "quantity": "interface",
-       "tag": "~inst1:body3|inst2:body3",
-       "state": "bonded",
-       "area_mm2": 200.0,
-       "tol": {
-        "rel": 1e-09
-       }
-      },
-      {
-       "quantity": "summary",
-       "name": "balance_w",
-       "value": 0.0,
-       "tol": {
-        "abs": 3.2e-06
-       }
-      }
-     ]
-    },
-    {
-     "op": "contact_notice",
-     "instance": "inst2",
-     "before": {
-      "translation": [
-       0,
-       0,
-       4.999999999
+     "code": "CAD_MESH_UNSUPPORTED",
+     "params": {
+      "reason": "contact",
+      "bodies": [
+       "inst1:body3",
+       "inst2:body3"
       ]
      },
-     "after": {
-      "translation": [
-       0,
-       0,
-       30.0
-      ]
-     },
-     "expect": {
-      "appeared": [],
-      "lost": [
-       [
-        "inst1:body3",
-        "inst2:body3"
-       ]
-      ]
-     }
+     "expect_no_mesh": true
     }
    ],
-   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.0000001) mm (a gap of 1e-7 mm) and then by (0, 0, 4.999999999) mm (a penetration of 1e-9 mm): both inside the bands contract version 13 section 7 guarantees touching, so each run has the bonded 200 mm2 interface and AS4's 32 W through it and the interface at 320 K, within 1e-7 relative (the gap changes the length by at most 2e-8 of it; five times that). Moving inst2 by (0, 0, 30) afterwards, cadContactNotice of the worker's replies before and after lists the pair as lost (section 8).",
+   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.0000001) mm: a gap of 1e-7 mm, more than delta = 2.29e-8 mm and at most max(1e-6 d, 1e-6 mm) = 2.29e-5 mm, which contract version 13 section 7 (76d7f2472) refuses deterministically: the steady heat run at h = 2 mm is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]}, and no mesh is made.",
    "needs": [
     "assembly",
-    "steady_heat",
-    "contact"
-   ],
-   "notes": "Values sit inside the guaranteed bands, not next to the switch points (1e-8 to 3e-8 and 1e-5 to 1e-4 mm)."
+    "contact",
+    "refusal"
+   ]
   },
   {
    "id": "AS11",
