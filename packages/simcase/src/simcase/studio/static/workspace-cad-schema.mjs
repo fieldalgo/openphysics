@@ -5,7 +5,7 @@
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=11;
+export const CAD_DOCUMENT_VERSION=12;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -103,7 +103,7 @@ const OPS9={...OPS8,sweep:['op','id','sketch','body','operation','path'],loft:['
 /** The keys of a sweep's path: a path sketch or a helix (version 9 section 4). */
 export const CAD_SWEEP_PATH_KEYS=Object.freeze({sketch:Object.freeze(['sketch']),helix:Object.freeze(['axis','pitch','turns','hand'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -147,11 +147,22 @@ const conditionSince=kind=>CAD_STRUCTURAL_KINDS.includes(kind)?11:CAD_ELECTRIC_K
  * and `time` together or not at all. */
 export const CAD_STUDY_KEYS=Object.freeze({transient_heat:Object.freeze(['id','name','kind','initial_kelvin','time']),
  electric:Object.freeze(['id','name','kind']),joule:Object.freeze(['id','name','kind']),
- structural:Object.freeze(['id','name','kind']),thermo_structural:Object.freeze(['id','name','kind','reference_kelvin'])});
-/** The optional keys of a study kind (version 10 section 5, version 11 section 5). */
-export const CAD_STUDY_OPTIONAL=Object.freeze({joule:Object.freeze(['initial_kelvin','time']),thermo_structural:Object.freeze(['heat'])});
+ structural:Object.freeze(['id','name','kind']),thermo_structural:Object.freeze(['id','name','kind','reference_kelvin']),
+ sweep:Object.freeze(['id','name','kind','parameter','values'])});
+/** The optional keys of a study kind (version 10 section 5, version 11 section 5, version 12 section 5). */
+export const CAD_STUDY_OPTIONAL=Object.freeze({joule:Object.freeze(['initial_kelvin','time']),thermo_structural:Object.freeze(['heat']),
+ sweep:Object.freeze(['study'])});
 /** The first grammar that knows a study kind. */
-const studySince=kind=>kind==='structural'||kind==='thermo_structural'?11:10;
+const studySince=kind=>kind==='sweep'?12:kind==='structural'||kind==='thermo_structural'?11:10;
+/** The keys of each kind of sweep parameter, after `kind` (version 12 section 5). */
+export const CAD_SWEEP_PARAMETERS=Object.freeze({dimension:Object.freeze(['sketch','constraint']),feature:Object.freeze(['feature','key']),
+ material:Object.freeze(['material','key']),condition:Object.freeze(['condition','key']),body:Object.freeze(['body','key'])});
+/** The numeric fields of a command that a sweep may name, and those that are lengths (version 12
+ * sections 3 and 5); `pitch` and `turns` are those of a helix path. */
+export const CAD_SWEEP_FEATURE_KEYS=Object.freeze(['depth','angle','diameter','radius','distance','thickness','spacing','count','pitch','turns']);
+const SWEEP_FEATURE_LENGTHS=['depth','diameter','radius','distance','thickness','spacing','pitch'];
+/** The most values of a sweep (version 12 section 5). */
+export const CAD_SWEEP_LIMIT=16;
 /** The study kinds a thermo-structural study's `heat` may name (version 11 section 5). */
 export const CAD_HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 /** The optional material properties of version 10 (section 4), in the order writers use. */
@@ -454,9 +465,18 @@ function upgradeV10(doc){
  return {...structuredClone(doc),version:11};
 }
 
-/** A document of version 1-10 as a version 11 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 11 to version 12 (version 12 section 12): `version` becomes 12. Nothing else changes. The
+ * input is left unchanged.
+ */
+function upgradeV11(doc){
+ return {...structuredClone(doc),version:12};
+}
+
+/** A document of version 1-11 as a version 12 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- const up=d=>upgradeV10(d);
+ const up=d=>upgradeV11(upgradeV10(d));
+ if(doc?.version===11)return upgradeV11(validateCadDocument(doc,11));
  if(doc?.version===10)return up(validateCadDocument(doc,10));
  if(doc?.version===9)return up(upgradeV9(validateCadDocument(doc,9)));
  if(doc?.version===8)return up(upgradeV9(upgradeV8(validateCadDocument(doc,8))));
@@ -535,12 +555,131 @@ function checkStudy(x,q,grammar){
  if(Object.hasOwn(x,'initial_kelvin'))number(x.initial_kelvin,q+'/initial_kelvin');
  if(Object.hasOwn(x,'reference_kelvin'))number(x.reference_kelvin,q+'/reference_kelvin');
  if(Object.hasOwn(x,'heat'))text(x.heat,q+'/heat');
+ if(x.kind==='sweep'){
+  if(Object.hasOwn(x,'study'))text(x.study,q+'/study');
+  const r=x.parameter,p=q+'/parameter';
+  if(!isObject(r)||!Object.hasOwn(CAD_SWEEP_PARAMETERS,r.kind))fail('CAD_SCHEMA',p+'/kind',`Unknown sweep parameter ${JSON.stringify(r?.kind)}.`);
+  shape(r,p,['kind',...CAD_SWEEP_PARAMETERS[r.kind]]);
+  for(const key of CAD_SWEEP_PARAMETERS[r.kind])text(r[key],`${p}/${key}`);
+  const v=x.values;
+  if(!Array.isArray(v)||v.length<2||v.length>CAD_SWEEP_LIMIT)fail('CAD_SCHEMA',q+'/values',`A sweep has 2 to ${CAD_SWEEP_LIMIT} values.`);
+  v.forEach((value,k)=>{number(value,`${q}/values/${k}`);
+   if(k&&!(value>v[k-1]))fail('CAD_SCHEMA',`${q}/values/${k}`,'The values of a sweep increase, each different.');});
+ }
  if(Object.hasOwn(x,'time')){
   const t=x.time,p=q+'/time';
   shape(t,p,['end_s','steps'],['save_every']);number(t.end_s,p+'/end_s');
   for(const key of ['steps','save_every'])if(Object.hasOwn(t,key)&&!Number.isInteger(number(t[key],`${p}/${key}`)))
    fail('CAD_SCHEMA',`${p}/${key}`,`A study's ${key} is a whole number.`);
  }
+}
+
+/**
+ * Where a sweep's parameter writes its value: the JSON pointer of the field and how to write it, or a
+ * refusal at the parameter (version 12 section 5). `doc` is the document the sweep is in.
+ */
+function sweepTarget(doc,x,q){
+ const r=x.parameter,p=q+'/parameter';
+ const unknown=(key,what)=>fail('CAD_ID_UNKNOWN',`${p}/${key}`,`No ${what} ${JSON.stringify(r[key])}.`);
+ const takes=ok=>{if(!ok)fail('CAD_SCHEMA',p+'/key',`The ${r.kind} cannot take a value for ${JSON.stringify(r.key)}.`);};
+ if(r.kind==='dimension'){
+  const i=doc.commands.findIndex(c=>c.op==='sketch'&&c.id===r.sketch);
+  if(i<0)unknown('sketch','sketch');
+  const j=doc.commands[i].constraints.findIndex(c=>c.id===r.constraint);
+  if(j<0)unknown('constraint','constraint');
+  if(!CAD_DIMENSION_KINDS.includes(doc.commands[i].constraints[j].kind))
+   fail('CAD_SCHEMA',p+'/constraint',`${r.constraint} is a ${doc.commands[i].constraints[j].kind} constraint, not a dimension.`);
+  return {path:`/commands/${i}/constraints/${j}/value`,at:[ 'commands',i,'constraints',j],key:'value',
+   length:CAD_LENGTH_KINDS.includes(doc.commands[i].constraints[j].kind)||doc.commands[i].constraints[j].kind==='coordinate'};
+ }
+ if(r.kind==='feature'){
+  const i=doc.commands.findIndex(c=>c.id===r.feature);
+  if(i<0)unknown('feature','feature');
+  const c=doc.commands[i],helix=(r.key==='pitch'||r.key==='turns')&&c.op==='sweep'&&isObject(c.path)&&Object.hasOwn(c.path,r.key);
+  takes(CAD_SWEEP_FEATURE_KEYS.includes(r.key)&&(helix||(r.key!=='pitch'&&r.key!=='turns'&&typeof c[r.key]==='number')));
+  return helix?{path:`/commands/${i}/path/${r.key}`,at:['commands',i,'path'],key:r.key,length:r.key==='pitch'}
+   :{path:`/commands/${i}/${r.key}`,at:['commands',i],key:r.key,length:SWEEP_FEATURE_LENGTHS.includes(r.key)};
+ }
+ if(r.kind==='material'){
+  const i=doc.materials.findIndex(m=>m.id===r.material);
+  if(i<0)unknown('material','material');
+  takes(['thermal_conductivity',...propertiesOf(doc.version)].includes(r.key));
+  return {path:`/materials/${i}/${r.key}`,at:['materials',i],key:r.key,length:false};
+ }
+ if(r.kind==='condition'){
+  const i=doc.conditions.findIndex(c=>c.id===r.condition);
+  if(i<0)unknown('condition','condition');
+  takes(conditionValueFields(doc.conditions[i]).includes(r.key));
+  return {path:`/conditions/${i}/${r.key}`,at:['conditions',i],key:r.key,length:['size','dx','dy','dz'].includes(r.key)};
+ }
+ const i=doc.bodies.findIndex(b=>b.body===r.body);
+ if(i<0)unknown('body','body entry');
+ takes(r.key==='heat_source_density');
+ return {path:`/bodies/${i}/${r.key}`,at:['bodies',i],key:r.key,length:false};
+}
+/** The writers' key order of the objects a sweep writes into: a value that was absent is inserted in it. */
+const WRITE_ORDER={materials:['id','name','thermal_conductivity',...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES],
+ bodies:['body',...BODY_FIELDS]};
+function writeValue(doc,target,value){
+ let o=doc;for(const k of target.at)o=o[k];
+ if(Object.hasOwn(o,target.key)||!WRITE_ORDER[target.at[0]]){o[target.key]=value;return;}
+ const order=WRITE_ORDER[target.at[0]],entries=Object.entries(o);entries.push([target.key,value]);
+ entries.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
+ for(const k of Object.keys(o))delete o[k];
+ for(const [k,v] of entries)o[k]=v;
+}
+/**
+ * Point `k` of sweep `sweep` (an ID) of a version 12 document (version 12 section 5): a copy with the
+ * value written to the parameter's field, every other key unchanged, the sweep entry included. A value
+ * written where the field was absent (a material property, a body's heat source density) takes its place
+ * in the writers' key order. The input is left unchanged; the point is not checked.
+ */
+export function cadSweepPoint(doc,sweep,k){
+ const x=doc.studies.find(s=>s.id===sweep&&s.kind==='sweep');
+ if(!x)fail('CAD_ID_UNKNOWN','',`No sweep ${JSON.stringify(sweep)}.`,{study:sweep});
+ if(!Number.isInteger(k)||k<0||k>=x.values.length)fail('CAD_ID_UNKNOWN','',`Sweep ${sweep} has no point ${k}.`,{study:sweep,point:k});
+ const out=structuredClone(doc);
+ writeValue(out,sweepTarget(out,x,''),x.values[k]);
+ return out;
+}
+/**
+ * The sweeps of a document that name an item (version 12 section 7), in document order: `kind` `study`
+ * (a sweep's study), `feature` (a feature parameter's command, or a dimension parameter's sketch),
+ * `dimension` (`id` "<sketch>/<constraint>"), `material`, `condition` or `body`.
+ */
+export function cadSweepsNaming(doc,kind,id){
+ return (doc.studies??[]).filter(x=>{
+  if(x.kind!=='sweep')return false;
+  const r=x.parameter;
+  if(kind==='study')return x.study===id;
+  if(kind==='feature')return (r.kind==='feature'&&r.feature===id)||(r.kind==='dimension'&&r.sketch===id);
+  if(kind==='dimension')return r.kind==='dimension'&&`${r.sketch}/${r.constraint}`===id;
+  return r.kind===kind&&r[kind]===id;
+ }).map(x=>x.id);
+}
+/** Whether a sweep's parameter field is a length that a unit change scales (version 12 section 3). */
+export function cadSweepIsLength(doc,x){return sweepTarget(doc,x,'').length;}
+/**
+ * The values of a sweep: its study, its parameter's target and each value against the range of the
+ * field it is written to (version 12 section 5). Each value is written to a copy of the document without
+ * its sweeps, which is checked; a refusal at the field itself is the value's, at /studies/<i>/values/<k>
+ * with the field's code and words; any other refusal is the point's, decided when it runs.
+ */
+function sweepRanges(x,q,doc,grammar){
+ if(Object.hasOwn(x,'study')){
+  const base=doc.studies.find(s=>s.id===x.study);
+  if(!base)fail('CAD_ID_UNKNOWN',q+'/study',`The study ${JSON.stringify(x.study)} does not exist.`);
+  if(base.kind==='sweep')fail('CAD_SCHEMA',q+'/study','A sweep runs a study that is not a sweep.');
+ }
+ const target=sweepTarget(doc,x,q);
+ const plain={...doc,studies:doc.studies.filter(s=>s.kind!=='sweep')};
+ x.values.forEach((value,k)=>{
+  if(x.parameter.kind==='feature'&&x.parameter.key==='count'&&!Number.isInteger(value))
+   fail('CAD_SCHEMA',`${q}/values/${k}`,'A count is a whole number.');
+  const copy=structuredClone(plain);writeValue(copy,target,value);
+  try{validateCadDocument(copy,grammar);}
+  catch(e){if(e instanceof CadDocumentError&&e.path===target.path)fail(e.code,`${q}/values/${k}`,e.message,e.params);}
+ });
 }
 
 /** The values of a study (version 10 section 3, version 11 sections 3 and 5), after the conditions. */
@@ -616,6 +755,7 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(v6)checkBodies(doc,scale,consumed);
  checkConditions(doc,scale);
  if(v10)doc.studies.forEach((x,i)=>studyRanges(x,'/studies/'+i,doc));
+ if(grammar>=12)doc.studies.forEach((x,i)=>{if(x.kind==='sweep')sweepRanges(x,'/studies/'+i,doc,grammar);});
  return doc;
 }
 
@@ -970,7 +1110,7 @@ export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7,8,9,10].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8,9,10,11].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }
