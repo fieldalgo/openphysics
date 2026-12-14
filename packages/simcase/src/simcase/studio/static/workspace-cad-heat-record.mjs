@@ -250,8 +250,41 @@ function isV3(r){
 
 /** The record kind of each study kind. */
 export const CAD_STUDY_RESULTS=Object.freeze({transient_heat:'cad-transient-heat-v2',electric:'cad-electric-v2',joule:'cad-joule-v2'});
-/** A study record's type, of the current names or the earlier ones (version 13 section 10). */
-export const isCadStudyType=type=>Object.values(CAD_STUDY_RESULTS).includes(cadResultName(type));
+/** The result of a coupled Joule run, whose conducting bodies take σ from a table (version 14 section 10). */
+export const CAD_COUPLED_JOULE_RESULT='cad-joule-v3';
+/** A study record's type, of the current names or the earlier ones (version 13 section 10), or the coupled
+ * Joule record of version 14. */
+export const isCadStudyType=type=>Object.values(CAD_STUDY_RESULTS).includes(cadResultName(type))||type===CAD_COUPLED_JOULE_RESULT;
+/** Whether one of `conducting` takes its σ from a temperature table (version 14 section 4). */
+function conductivityTabled(d,conducting){
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b]));
+ return conducting.some(b=>isObject(mats.get(entry.get(b)?.material)?.electrical_conductivity));
+}
+/** Whether one of `bodies` takes E or α from a temperature table (version 14 section 4). */
+function elasticTabled(d,bodies){
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b]));
+ return bodies.some(b=>{const m=mats.get(entry.get(b)?.material)??{};return isObject(m.young_modulus)||isObject(m.thermal_expansion);});
+}
+/**
+ * The iteration history of a coupled run (version 14 section 10): `iterations`, `temperature_change_k`
+ * and the changes `keys` name. A steady run lists each iteration's changes (the last within the
+ * tolerances); a transient one lists, per interval, its iteration count and its last changes, each within
+ * the tolerances. The tolerances are the study's `coupling` (10⁻⁶ K and 10⁻⁸ for σ by default); a
+ * displacement change is only checked to be finite and not negative.
+ */
+function couplingValues(c,coupling,time,keys){
+ if(!exactly(c,['iterations','temperature_change_k',...keys]))return false;
+ const limit=coupling?.iterations??50,tol={temperature_change_k:coupling?.tolerance_k??1e-6,conductivity_change_rel:1e-8};
+ const changes=['temperature_change_k',...keys],count=n=>Number.isSafeInteger(n)&&n>=1&&n<=limit;
+ const ok=(k,x)=>finite(x)&&x>=0;
+ if(!time){
+  if(!count(c.iterations))return false;
+  return changes.every(k=>list(c[k],c.iterations)&&c[k].every(x=>ok(k,x))&&(tol[k]===undefined||c[k].at(-1)<=tol[k]));
+ }
+ const n=time.steps;
+ return list(c.iterations,n)&&c.iterations.every(count)
+  &&changes.every(k=>list(c[k],n)&&c[k].every(x=>ok(k,x)&&(tol[k]===undefined||x<=tol[k])));
+}
 /** The versions of a study record: those of the mesh key, the solver and the analysis adapter. */
 export const CAD_STUDY_VERSIONS=Object.freeze(['cad_kernel','cad_protocol','plc','adapter','meshloom','meshloom_kernel','galerkin','analysis_adapter']);
 const TOP_STUDY=['result','run','document','study','settings','mesh_key','mesh','versions','values','maps'];
@@ -305,7 +338,7 @@ function contacts(v,d,among,check){
  * The heat values of a study run (section 10): transient (`time` given) or steady, the latter exactly a
  * -v3 record's values. `joule` maps a body to its Joule heat in W (empty for transient heat).
  */
-function heatValues(v,d,bodies,time,joule,reference){
+function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false){
  const entry=new Map(d.bodies.map(b=>[b.body,b])),thermal=d.conditions.filter(c=>CAD_THERMAL_KINDS.includes(c.kind));
  const made=b=>(entry.get(b).heat_source_density??0)*v.bodies[b].volume_mm3*1e-9+(joule[b]??0);
  const generated=b=>{const x=v.bodies[b].generated_w,want=made(b);return finite(x)&&x>=0&&agrees(x,want,Math.abs(want)+Math.abs(x));};
@@ -324,8 +357,10 @@ function heatValues(v,d,bodies,time,joule,reference){
   const x=v.bodies[b];
   if(!positive(x?.volume_mm3)||!generated(b))return false;
   if(!time)return exactly(x,['generated_w','volume_mm3','minimum_k','maximum_k'])&&finite(x.minimum_k)&&finite(x.maximum_k)&&x.minimum_k<=x.maximum_k;
-  return exactly(x,['generated_w','volume_mm3','stored_j','minimum_k','maximum_k'])&&list(x.stored_j,n+1)&&list(x.minimum_k,n+1)
-   &&list(x.maximum_k,n+1)&&x.minimum_k.every((lo,k)=>lo<=x.maximum_k[k]);}))return false;
+  // a coupled thermo-elastic run adds each interval's thermoelastic heat (version 14 section 10)
+  return exactly(x,['generated_w','volume_mm3','stored_j','minimum_k','maximum_k',...(thermoelastic?['thermoelastic_w']:[])])
+   &&list(x.stored_j,n+1)&&list(x.minimum_k,n+1)&&list(x.maximum_k,n+1)&&x.minimum_k.every((lo,k)=>lo<=x.maximum_k[k])
+   &&(!thermoelastic||(list(x.thermoelastic_w,n)&&x.thermoelastic_w.every(finite)));}))return false;
  const made_w=sum(bodies.map(b=>v.bodies[b].generated_w));
  if(!time){
   const outs=Object.values(out);
@@ -337,7 +372,8 @@ function heatValues(v,d,bodies,time,joule,reference){
  return intervals.every(k=>{
   const dt=t[k+1]-t[k],stored=sum(bodies.map(b=>(v.bodies[b].stored_j[k+1]-v.bodies[b].stored_j[k])/dt));
   const outs=Object.values(out).map(w=>w[k]);
-  return dt>0&&agrees(v.balance_w[k],stored+sum(outs)-made_w,Math.abs(stored)+sum(outs.map(Math.abs))+made_w);
+  const te=thermoelastic?bodies.map(b=>v.bodies[b].thermoelastic_w[k]):[];
+  return dt>0&&agrees(v.balance_w[k],stored+sum(outs)-made_w-sum(te),Math.abs(stored)+sum(outs.map(Math.abs))+made_w+sum(te.map(Math.abs)));
  });
 }
 /** The electric values of a study run (section 10), on the conducting bodies. */
@@ -386,8 +422,11 @@ export function isCadStudyRecord(r){
  if(!isCadDocument(d)||![10,11,12,13,14].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
- if(!study||CAD_STUDY_RESULTS[study.kind]!==cadResultName(r.result)||d.conditions.some(c=>c.unresolved.length))return false;
+ if(!study||d.conditions.some(c=>c.unresolved.length))return false;
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b])),conducting=conductingBodies(d,bodies);
+ // a Joule run whose conducting bodies take σ from a table is the coupled record (version 14 section 10)
+ const coupled=study.kind==='joule'&&conductivityTabled(d,conducting);
+ if((coupled?CAD_COUPLED_JOULE_RESULT:CAD_STUDY_RESULTS[study.kind])!==cadResultName(r.result))return false;
  const heat=study.kind!=='electric',electric=study.kind!=='transient_heat',time=study.time??null;
  if(!bodies.length||(heat&&!bodies.every(b=>material.get(b)?.material!==undefined))||(electric&&!conducting.length))return false;
  const s=r.settings;
@@ -404,7 +443,10 @@ export function isCadStudyRecord(r){
  let ev=null,hv=null;
  if(study.kind==='electric')ev=v;
  else if(study.kind==='transient_heat')hv=v;
- else{if(!exactly(v,['electric','heat']))return false;ev=v.electric;hv=v.heat;}
+ else{
+  if(!exactly(v,coupled?['electric','heat','coupling']:['electric','heat']))return false;ev=v.electric;hv=v.heat;
+  if(coupled&&!couplingValues(v.coupling,study.coupling,time,['conductivity_change_rel']))return false;
+ }
  if(ev&&!electricValues(ev,d,conducting,reference))return false;
  const joule=ev?Object.fromEntries(conducting.map(b=>[b,ev.bodies[b].joule_w])):{};
  if(hv&&!heatValues(hv,d,bodies,time,joule,reference))return false;
@@ -449,8 +491,12 @@ export function isCadStudyRecord(r){
 // ---- the record of version 11 structural studies (cad_document_v11.md section 10) -------------------
 /** The result type of a structural or thermo-structural study's record (version 11 section 10). */
 export const CAD_STRUCTURE_RESULT='cad-structural-v2';
-/** A structural record's type, of the current name or the earlier `cad-structural-v1` (version 13 section 10). */
-export const isCadStructureType=type=>cadResultName(type)===CAD_STRUCTURE_RESULT;
+/** The result of a thermo-structural run that uses a table, a coupled Joule heat study or the coupled
+ * thermo-elasticity (version 14 section 10). */
+export const CAD_COUPLED_STRUCTURE_RESULT='cad-structural-v3';
+/** A structural record's type, of the current name or the earlier `cad-structural-v1` (version 13 section 10),
+ * or the coupled record of version 14. */
+export const isCadStructureType=type=>cadResultName(type)===CAD_STRUCTURE_RESULT||type===CAD_COUPLED_STRUCTURE_RESULT;
 /** The work and force check of section 10: 10⁻⁹ of the scale. */
 const within=(gap,scale)=>Math.abs(gap)<=1e-9*scale+Number.MIN_VALUE;
 const norm=a=>Math.hypot(...a);
@@ -470,12 +516,13 @@ const rangeOf=(entry,value,size)=>exactly(entry,['value','unit'])&&entry.unit===
  * thermal terms for thermo_structural), and for a structural study the stress work is twice the strain
  * energy.
  */
-function structureValues(v,d,bodies,thermo){
+function structureValues(v,d,bodies,thermo,strains=false){
  const supports=d.conditions.filter(c=>CAD_SUPPORT_KINDS.includes(c.kind));
  const loads=d.conditions.filter(c=>conditionCategory(c.kind)==='structural'&&!CAD_SUPPORT_KINDS.includes(c.kind));
  const keys=['reactions_n','loads_n','force_balance_n',...(thermo?['load_time_s','thermal_force_n','thermal_work_j']:[]),
-  'overlaps','bodies','load_work_j','stress_work_j'];
+  'overlaps','bodies','load_work_j','stress_work_j',...(strains?['thermal_strain_min','thermal_strain_max']:[])];
  if(!exactly(v,keys))return false;
+ if(strains&&!(finite(v.thermal_strain_min)&&finite(v.thermal_strain_max)&&v.thermal_strain_min<=v.thermal_strain_max))return false;
  if(!exactly(v.reactions_n,supports.map(c=>c.id))||!supports.every(c=>triple(v.reactions_n[c.id])))return false;
  if(!exactly(v.loads_n,loads.map(c=>c.id))||!loads.every(c=>triple(v.loads_n[c.id])))return false;
  if(!loads.every(c=>c.kind!=='force'||[c.fx,c.fy,c.fz].every((f,k)=>agrees(v.loads_n[c.id][k],f,Math.abs(f)))))return false;
@@ -515,7 +562,10 @@ function structureValues(v,d,bodies,thermo){
  * structure part, and `load_time_s` is the heat solve's end time, or null for a steady one. With maps
  * kept, the field holds the displacement, the von Mises and principal stresses (in decreasing order) and,
  * for thermo_structural, the load temperature; the surface the same at its vertices, with ranges that are
- * those of the vertex values.
+ * those of the vertex values. Version 14 (section 10): a run with a table, over a coupled Joule heat study
+ * or with coupling.thermoelastic is cad-structural-v3, which adds the thermal strain extremes, the
+ * coupling history after the heat part when a loop ran, and, for thermo-elasticity, each interval's
+ * thermoelastic heat and the fields and surface per saved time with `saved_s`.
  */
 export function isCadStructuralRecord(r){
  r=unmeasured(r);
@@ -534,6 +584,12 @@ export function isCadStructuralRecord(r){
  if(!bodies.length||!bodies.every(b=>{const m=mats.get(entry.get(b)?.material);return m&&needs.every(k=>Object.hasOwn(m,k));}))return false;
  const conducting=joule?conductingBodies(d,bodies):[];
  if(joule&&!conducting.length)return false;
+ // version 14 section 10: a table, a coupled Joule heat study or the coupled thermo-elasticity of a
+ // transient heat study make the run the coupled record
+ const coupledJoule=joule&&conductivityTabled(d,conducting);
+ const thermoelastic=thermal&&study.coupling?.thermoelastic===true&&!!time;
+ const v3=thermal&&(coupledJoule||thermoelastic||elasticTabled(d,bodies));
+ if((v3?CAD_COUPLED_STRUCTURE_RESULT:CAD_STRUCTURE_RESULT)!==cadResultName(r.result))return false;
  const s=r.settings;
  if(!exactly(s,Object.hasOwn(s??{},'curve_tolerance_mm')?['h_mm','curve_tolerance_mm']:['h_mm'])||!positive(s.h_mm)
     ||(Object.hasOwn(s,'curve_tolerance_mm')&&!(positive(s.curve_tolerance_mm)&&s.curve_tolerance_mm<=s.h_mm)))return false;
@@ -546,30 +602,42 @@ export function isCadStructuralRecord(r){
  const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
  const v=r.values;
  let sv=v,hv=null;
+ const looped=coupledJoule||thermoelastic;
  if(thermal){
-  if(!exactly(v,joule?['electric','heat','structure']:['heat','structure']))return false;
+  if(!exactly(v,[...(joule?['electric']:[]),'heat',...(looped?['coupling']:[]),'structure']))return false;
   if(joule&&!electricValues(v.electric,d,conducting,reference))return false;
   const watts=joule?Object.fromEntries(conducting.map(b=>[b,v.electric.bodies[b].joule_w])):{};
   hv=v.heat;sv=v.structure;
-  if(!heatValues(hv,d,bodies,time,watts,reference))return false;
+  if(!heatValues(hv,d,bodies,time,watts,reference,thermoelastic))return false;
+  if(looped&&!couplingValues(v.coupling,thermoelastic?study.coupling:source.coupling,time,
+   [...(thermoelastic?['displacement_change_rel']:[]),...(coupledJoule?['conductivity_change_rel']:[])]))return false;
  }
- if(!structureValues(sv,d,bodies,thermal?{load_time_s:time?time.end_s:null}:null))return false;
+ if(!structureValues(sv,d,bodies,thermal?{load_time_s:time?time.end_s:null}:null,v3))return false;
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
  if(r.maps==='not kept')return true;
  if(r.maps!=='kept')return false;
  const f=r.field,nodes=bytesOf(f?.nodes_m)/24,tets=m.tetrahedra;
+ // a coupled thermo-elastic run keeps one temperature, displacement and stress per saved time (version 14
+ // section 10), with the saved times
+ const saved=thermoelastic?savedSteps(time.steps,time.save_every??1):null;
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
-  'displacement_m','von_mises_pa','principal_stress_pa'];
+  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[])];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
  if(!faces.every(reference)||(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w))))return false;
- if(thermal&&bytesOf(f.temperature_k)!==nodes*8)return false;
- if(bytesOf(f.displacement_m)!==nodes*24||bytesOf(f.von_mises_pa)!==tets*8||bytesOf(f.principal_stress_pa)!==tets*24)return false;
- const vm=unpack(f.von_mises_pa,'f8'),principal=unpack(f.principal_stress_pa,'f8');
- if(!vm.every(x=>finite(x)&&x>=0)||!principal.every(finite))return false;
- for(let t=0;t<tets;t++)if(!(principal[3*t]>=principal[3*t+1]&&principal[3*t+1]>=principal[3*t+2]))return false;
- if(!unpack(f.displacement_m,'f8').every(finite))return false;
+ const fields=key=>saved?(Array.isArray(f[key])&&f[key].length===saved.length?f[key]:null):[f[key]];
+ if(saved&&(!list(f.saved_s,saved.length)||!saved.every((k,i)=>f.saved_s[i]===hv.times_s[k])))return false;
+ const [temps,disp,vms,prins]=['temperature_k','displacement_m','von_mises_pa','principal_stress_pa'].map(fields);
+ if(!disp||!vms||!prins||(thermal&&!temps))return false;
+ if(thermal&&!temps.every(x=>bytesOf(x)===nodes*8))return false;
+ if(!disp.every(x=>bytesOf(x)===nodes*24)||!vms.every(x=>bytesOf(x)===tets*8)||!prins.every(x=>bytesOf(x)===tets*24))return false;
+ for(let s=0;s<disp.length;s++){
+  const vm=unpack(vms[s],'f8'),principal=unpack(prins[s],'f8');
+  if(!vm.every(x=>finite(x)&&x>=0)||!principal.every(finite))return false;
+  for(let t=0;t<tets;t++)if(!(principal[3*t]>=principal[3*t+1]&&principal[3*t+1]>=principal[3*t+2]))return false;
+  if(!unpack(disp[s],'f8').every(finite))return false;
+ }
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
   'displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'];
@@ -577,10 +645,15 @@ export function isCadStructuralRecord(r){
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
     ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(bodies)
     ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
- if(thermal&&(bytesOf(surf.temperature)!==n*4||!finite(surf.temperature_min?.value)||!finite(surf.temperature_max?.value)
+ // coupled thermo-elasticity keeps the surface fields per saved time too, their ranges over all times
+ const at=key=>saved?(Array.isArray(surf[key])&&surf[key].length===saved.length?surf[key]:null):[surf[key]];
+ const [stemp,sdisp,svm,spmax,spmin]=['temperature','displacement','von_mises','principal_max','principal_min'].map(at);
+ if(!sdisp||!svm||!spmax||!spmin||(thermal&&!stemp))return false;
+ if(thermal&&(!stemp.every(x=>bytesOf(x)===n*4)||!finite(surf.temperature_min?.value)||!finite(surf.temperature_max?.value)
     ||surf.temperature_min.value>surf.temperature_max.value))return false;
- if(bytesOf(surf.displacement)!==n*12||['von_mises','principal_max','principal_min'].some(k=>bytesOf(surf[k])!==n*4))return false;
- const sv_=extremes(surf.von_mises),pmax=extremes(surf.principal_max),pmin=extremes(surf.principal_min);
+ if(!sdisp.every(x=>bytesOf(x)===n*12)||![svm,spmax,spmin].every(l=>l.every(x=>bytesOf(x)===n*4)))return false;
+ const span=l=>{const e=l.map(extremes);return {min:Math.min(...e.map(x=>x.min)),max:Math.max(...e.map(x=>x.max))};};
+ const sv_=span(svm),pmax=span(spmax),pmin=span(spmin);
  const size=Math.max(Math.abs(sv_.max),Math.abs(pmax.max),Math.abs(pmin.min),Math.abs(pmax.min),Math.abs(pmin.max));
  if(!rangeOf(surf.von_mises_min,sv_.min,size)||!rangeOf(surf.von_mises_max,sv_.max,size)
     ||!rangeOf(surf.principal_min_min,pmin.min,size)||!rangeOf(surf.principal_max_max,pmax.max,size))return false;
