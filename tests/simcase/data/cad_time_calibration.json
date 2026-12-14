@@ -1,0 +1,178 @@
+{
+ "format": "openphysics-cad-time-calibration",
+ "version": 1,
+ "measured": {
+  "code": "claude/cad6c-solve-3 603ca9b31 plus the estimate route then uncommitted (cad_study.run unchanged by it); kernel and Python as for the memory runs",
+  "worker": "built from 52dd4e13b's tools/studio_cad",
+  "meshloom_kernel_sha256": "400c9e5d3941ac58",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz, family 6 model 173 stepping 1, 4 cores",
+  "python": "3.12.3, numpy 2.5.4, scipy 1.18.1",
+  "method": "one fresh process per run: cad_study.run of the run's study, wall time from the call to its record (the worker's replay, meshing and solve), 0.1 s resolution. transient_heat at 40 and 100 steps (end time 1 s per step); joule steady and transient (10 steps), thermo_structural with steady heat and with a 10-step transient heat study. The 66 runs of cad_memory_calibration.json give the base and the slopes; these runs give the step term and check the sum.",
+  "conditions": "material k 50, rho 7800, c 460, sigma 1e6, E 2e11, nu 0.3, alpha 1.2e-5; heat: 400 K on body3's start face; transient: from 300 K, 10 s in 10 steps; electric: 1 V on body3's start, 0 V on the top end; structural: body3's start fixed, -100 N in z on the top end; cantilever: the side/left faces fixed, -100 N in z on body3's side/right",
+  "limits": "the direct factorization was measured on the two elongated cantilevers only (a compact model on the direct path was not measured); every run was measured on one processor under Linux"
+ },
+ "runs": [
+  {
+   "fixture": "plate",
+   "h": 1.0,
+   "kind": "transient_heat",
+   "steps": 40,
+   "estimate": 6300.0,
+   "tetrahedra": 6401,
+   "nodes": 1694,
+   "seconds": 3.8,
+   "solves": [
+    "transient_heat"
+   ]
+  },
+  {
+   "fixture": "plate",
+   "h": 1.0,
+   "kind": "transient_heat",
+   "steps": 100,
+   "estimate": 6300.0,
+   "tetrahedra": 6401,
+   "nodes": 1694,
+   "seconds": 4.1,
+   "solves": [
+    "transient_heat"
+   ]
+  },
+  {
+   "fixture": "bimetal",
+   "h": 1.0,
+   "kind": "transient_heat",
+   "steps": 40,
+   "estimate": 15120.0,
+   "tetrahedra": 17850,
+   "nodes": 4334,
+   "seconds": 7.8,
+   "solves": [
+    "transient_heat"
+   ]
+  },
+  {
+   "fixture": "bimetal",
+   "h": 1.0,
+   "kind": "transient_heat",
+   "steps": 100,
+   "estimate": 15120.0,
+   "tetrahedra": 17850,
+   "nodes": 4334,
+   "seconds": 8.7,
+   "solves": [
+    "transient_heat"
+   ]
+  },
+  {
+   "fixture": "beam",
+   "h": 1.0,
+   "kind": "transient_heat",
+   "steps": 40,
+   "estimate": 63000.0,
+   "tetrahedra": 55829,
+   "nodes": 12675,
+   "seconds": 19.3,
+   "solves": [
+    "transient_heat"
+   ]
+  },
+  {
+   "fixture": "beam",
+   "h": 1.0,
+   "kind": "transient_heat",
+   "steps": 100,
+   "estimate": 63000.0,
+   "tetrahedra": 55829,
+   "nodes": 12675,
+   "seconds": 21.8,
+   "solves": [
+    "transient_heat"
+   ]
+  },
+  {
+   "fixture": "plate",
+   "h": 1.0,
+   "kind": "joule",
+   "steps": 0,
+   "estimate": 6300.0,
+   "tetrahedra": 6401,
+   "nodes": 1694,
+   "seconds": 3.7,
+   "solves": [
+    "electric",
+    "steady_heat"
+   ]
+  },
+  {
+   "fixture": "beam",
+   "h": 1.0,
+   "kind": "joule",
+   "steps": 0,
+   "estimate": 63000.0,
+   "tetrahedra": 55829,
+   "nodes": 12675,
+   "seconds": 18.0,
+   "solves": [
+    "electric",
+    "steady_heat"
+   ]
+  },
+  {
+   "fixture": "bimetal",
+   "h": 1.0,
+   "kind": "joule_transient",
+   "steps": 10,
+   "estimate": 15120.0,
+   "tetrahedra": 17850,
+   "nodes": 4334,
+   "seconds": 9.2,
+   "solves": [
+    "electric",
+    "transient_heat"
+   ]
+  },
+  {
+   "fixture": "plate",
+   "h": 1.0,
+   "kind": "thermo_structural",
+   "steps": 0,
+   "estimate": 6300.0,
+   "tetrahedra": 6401,
+   "nodes": 1694,
+   "seconds": 3.1,
+   "solves": [
+    "steady_heat",
+    "structural"
+   ]
+  },
+  {
+   "fixture": "beam",
+   "h": 1.0,
+   "kind": "thermo_structural",
+   "steps": 0,
+   "estimate": 63000.0,
+   "tetrahedra": 55829,
+   "nodes": 12675,
+   "seconds": 15.4,
+   "solves": [
+    "steady_heat",
+    "structural"
+   ]
+  },
+  {
+   "fixture": "bimetal",
+   "h": 1.0,
+   "kind": "thermo_transient",
+   "steps": 10,
+   "estimate": 15120.0,
+   "tetrahedra": 17850,
+   "nodes": 4334,
+   "seconds": 8.1,
+   "solves": [
+    "transient_heat",
+    "structural"
+   ]
+  }
+ ]
+}
