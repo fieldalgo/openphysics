@@ -63,7 +63,7 @@ def expect(cid, quantity, label=None, **match):
 
 def test_ids_steps_parts_and_fixtures():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 26
+    assert len(ids) == len(set(ids)) == 27
     for c in CORPUS["cases"]:
         assert c["status"] in ("registered", "wired")
         assert set(c["parts"].values()) <= set(CORPUS["fixtures"]), c["id"]
@@ -75,8 +75,8 @@ def test_ids_steps_parts_and_fixtures():
 
 
 def test_placed_instances_do_not_touch_where_the_case_says_apart():
-    """AS1, AS2, AS19 and AS20 place instances apart: their bounding boxes are at least 5 mm apart."""
-    for cid in ("AS1", "AS2", "AS19", "AS20"):
+    """AS1, AS2, AS19, AS19b and AS20 place instances apart: their bounding boxes are at least 5 mm apart."""
+    for cid in ("AS1", "AS2", "AS19", "AS19b", "AS20"):
         boxes = [(p.min(0), p.max(0)) for p in (placed(PLATE, pl, cid == "AS20") for pl in instances(cid).values())]
         for i in range(len(boxes)):
             for j in range(i + 1, len(boxes)):
@@ -154,17 +154,27 @@ def test_as4r_the_stack_is_turned_as_a_whole():
 
 
 def test_as18_and_the_contact_bands():
-    """Gap, penetration and overlap values sit inside contract version 13 section 7's guaranteed bands."""
+    """Gap, penetration and overlap values sit inside contract version 13 section 7's bands (4da6c7de0): a gap
+    of at most max(1e-6 d, 1e-6 mm) touches (d the larger body's bounding-box diagonal), a penetration of at
+    most 1e-8 mm touches, above 1e-8 and below 1e-4 mm is a contact or a contact refusal, from 1e-4 mm an
+    overlap."""
+    d = float(np.linalg.norm(PLATE.max(0) - PLATE.min(0)))
+    gap_limit = max(1e-6 * d, 1e-6)
+    assert math.isclose(gap_limit, 2.2912878474779198e-05, rel_tol=1e-12)
     def depth(translation_z):          # inst2's start against inst1's end at z = 5; > 0 penetrates
         return 5.0 - translation_z
     gap, pen = [depth(s["placement"]["translation"][2]) for s in steps("AS18", "add_instance")[1:]] + \
         [depth(steps("AS18", "contact_notice")[0]["before"]["translation"][2])]
-    assert -1e-6 <= gap < 0 and abs(gap + 1e-7) < 1e-12
+    assert -gap_limit <= gap < 0 and abs(gap + 1e-7) < 1e-12 and -gap < gap_limit / 100
     assert 0 < pen <= 1e-8 and abs(pen - 1e-9) < 1e-15
-    for cid, lo, hi in (("AS16", 3e-8, 1e-5), ("AS17", 1e-4, 1.0)):
+    for cid, lo, hi in (("AS16", 1e-8, 1e-4), ("AS17", 1e-4, 1.0)):
         x = steps(cid, "add_instance")[1]["placement"]["translation"][0]
         reach = 20.0 - (x - 10.0)      # inst2 turned 90 degrees spans x - 10 to x; inst1 ends at x = 20
-        assert lo <= reach <= hi, (cid, reach)
+        assert lo < reach < hi if cid == "AS16" else lo <= reach, (cid, reach)
+        assert reach / lo >= 10 and (cid == "AS17" or hi / reach >= 10), (cid, reach)   # well inside the band
+    (either,) = steps("AS16", "contact_or_refused")
+    assert either["refused"]["params"] == {"reason": "contact", "bodies": ["inst1:body3", "inst2:body3"]}
+    assert either["meshed"][0]["area_mm2"] == 10 * 5                     # inst1's side/right, y 0-10, z 0-5
     for e in expect("AS18", "summary", name="interfaces_w/~inst1:body3|inst2:body3"):
         assert e["tol"]["rel"] == 1e-7 >= 5 * 1e-7 / 5.0      # five times the length change of 2e-8
 
