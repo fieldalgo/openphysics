@@ -687,9 +687,22 @@ Two such boxes turned alike and touching face to face mesh at h = 1 mm with 13,0
 body's volume 1000 mm³ within 5e-13 relative, and 330 triangles on the shared contact. A turn about z
 alone keeps the faces exactly planar (one facet each).
 
-*Contacts after the exact 90° rule.* With the exact entries, a box turned 90° about z touching another
-was found touching, with a PLC, for penetrations of 1e-8, 3e-8, 1e-7, 1e-6 and 1e-5 mm, and
-overlapping at 1e-4 mm; two boxes turned 37° about (1, 2, 3) touched at 1e-8, 1e-7, 1e-6 and 1e-5 mm,
-were refused with `reason` `contact` at 3e-8 mm, and overlapped at 1e-4 mm. A gap is touching up to
-1e-6 of the larger body's box diagonal (at least 1e-6 mm), the rule of version 6: 1.5e-5 mm touched
-and 2e-5 mm did not on the 10 mm box (diagonal 17.3 mm).
+*Contacts, measured through the mesh.* Two faces mesh as one contact only when they lie within the
+PLC's merge distance, max(1e-9 of the largest body's box diagonal, 1e-9 mm) (`sample.rs` merges points
+that close); farther apart, the worker's contact (found up to 1e-6 of the size) gave a PLC the mesher
+refused. Two 10 mm boxes (diagonal 17.3 mm, merge distance 1.7e-8 mm), moved or turned 90° about z,
+meshed at h = 2 mm by `simcase.studio.cad_mesh.build`:
+
+| Faces apart by | Before (PLC only checked) | Mesh before | Worker now |
+|---|---|---|---|
+| gap or penetration ±1e-12 to ±1e-8 mm | contact, 100 mm² | about 2,000 tetrahedra | the same |
+| penetration 3e-8, 1e-7, 1e-6, 1e-5 mm | contact | `InvalidPLC` (facets cross) | `CAD_MESH_UNSUPPORTED` `contact` |
+| gap 3e-8, 1e-7, 3e-7, 1e-6, 1e-5 mm | contact | `RegionError` (a region leaks) | `CAD_MESH_UNSUPPORTED` `contact` |
+| penetration 1e-4 mm | overlap | — | overlap |
+
+Two boxes turned 37° about (1, 2, 3) gave the same: ±1e-8 mm and 0 meshed, 3e-8 to 1e-5 mm either way
+refused as `contact`, 1e-4 mm an overlap. The worker checks, before meshing, the separation of each
+contact's planar and cylindrical faces (the planes' distance; the axes' distance plus the radii's
+difference) against the merge distance. Part documents keep their behaviour in 7a: two bodies of one
+part document 1e-9 to 1e-6 of the size apart still end in `CAD_MESH_QUALITY` `mesher`, a candidate for
+the same refusal in the next piece.
