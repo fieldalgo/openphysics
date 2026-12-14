@@ -294,8 +294,9 @@ def cache_dir():
 
     ``OPENPHYSICS_CAD_CACHE`` names it (empty: no cache); otherwise ``$XDG_CACHE_HOME`` or
     ``~/.cache``, then ``openphysics/cad-import``. The directory is made private to this user; one
-    that cannot be made, or that another user owns or can write, is not used. A missing cache only
-    means reading again: no result depends on it."""
+    that cannot be made, or that another user owns or can write, is not used. The owner and write
+    check reads POSIX uid and mode bits only: on Windows it is not made (ACLs are not inspected). A
+    missing cache only means reading again: no result depends on it."""
     chosen = os.environ.get("OPENPHYSICS_CAD_CACHE")
     if chosen == "":
         return None
