@@ -371,7 +371,8 @@ def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity,
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
     k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
-    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
+    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True,
+                               elements=True)
     samples = list(natural_faces(mesh, exterior, prescribed, None, convection))
     robin, _outward, _ambient = boundary_system(samples, np.zeros(mesh.num_nodes, dtype=int), np.zeros(1))
     mass = _assemble_mass_3d(mesh, capacity)
@@ -559,7 +560,8 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
                                 prescribed, fixed, free, heat_source_density, inward_heat_flux, convection,
                                 thermal_contact_conductance, coupled_step, ConductivityLaw)
     k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
-    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
+    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True,
+                               elements=True)
 
     samples = list(natural_faces(mesh, exterior, prescribed, inward_heat_flux, convection))
     contact = contact_faces(mesh, thermal_contact_conductance, samples)
@@ -620,7 +622,8 @@ def _transient_model(mesh, conductivity, volumetric_heat_capacity, times, steps,
         raise ValueError("a thermal conductivity model is not supported in the coupled transient Joule solve")
     law = law_class(mesh, conductivity, cells=mesh.tets)       # a live constant: TypeError
     refuse_out_of_range(law, np.asarray(mesh.tets), prescribed, initial)
-    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
+    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True,
+                               elements=True)
     samples = list(natural_faces(mesh, exterior, prescribed, inward_heat_flux, convection))
     robin, outward, ambient = boundary_system(samples, np.zeros(mesh.num_nodes, dtype=int), initial[:1])
     mass = _assemble_mass_3d(mesh, capacity)
