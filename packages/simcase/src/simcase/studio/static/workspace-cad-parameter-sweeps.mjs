@@ -15,7 +15,8 @@ const HELIX_KEYS=['pitch','turns'];
 /** The material properties a sweep may vary: thermal conductivity, then those of versions 10 and 11. */
 export const MATERIAL_KEYS=Object.freeze(['thermal_conductivity','density','specific_heat','electrical_conductivity','young_modulus','poisson_ratio','thermal_expansion']);
 /** The value fields of each condition kind (version 6 section 6, version 10 and 11); a displacement's components where it has them. */
-const CONDITION_KEYS={fixed_temperature:['kelvin'],convection:['coefficient','ambient_kelvin'],heat_flux:['flux'],mesh_size:['size'],
+// not a mesh_size condition, whose size changes the mesh key (section 5)
+const CONDITION_KEYS={fixed_temperature:['kelvin'],convection:['coefficient','ambient_kelvin'],heat_flux:['flux'],
  potential:['volts'],pressure:['pa'],force:['fx','fy','fz'],displacement:['dx','dy','dz']};
 // the SI unit of a physical field (versions 6, 10 and 11 section 3); null for a length (the document unit)
 const UNITS={thermal_conductivity:'W/(m·K)',density:'kg/m³',specific_heat:'J/(kg·K)',electrical_conductivity:'S/m',young_modulus:'Pa',

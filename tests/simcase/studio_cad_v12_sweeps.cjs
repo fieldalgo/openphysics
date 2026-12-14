@@ -15,7 +15,8 @@ const doc={format:'openphysics-cad',version:12,name:'Busbar',unit:'mm',next_id:1
   {op:'sweep',id:'sweep9',sketch:'sketch1',body:'body10',operation:'new',path:{axis:'Z',pitch:2,turns:3,hand:'right'}}],
  materials:[{id:'mat4',name:'Copper',thermal_conductivity:390,electrical_conductivity:5.8e7}],
  bodies:[{body:'body3',material:'mat4'},{body:'body10',material:'mat4',heat_source_density:1e6}],interfaces:[],
- conditions:[{id:'bc5',kind:'potential',volts:0.01,faces:[],unresolved:[]},{id:'bc6',kind:'displacement',dx:0,faces:[],unresolved:[]}],
+ conditions:[{id:'bc5',kind:'potential',volts:0.01,faces:[],unresolved:[]},{id:'bc6',kind:'displacement',dx:0,faces:[],unresolved:[]},
+  {id:'bc11',kind:'mesh_size',size:0.5,faces:[],unresolved:[]}],
  studies:[{id:'study7',name:'Resistance',kind:'electric'},
   {id:'study8',name:'Length sweep',kind:'sweep',study:'study7',parameter:{kind:'dimension',sketch:'sketch1',constraint:'length'},values:[10,20,40,80]}]};
 
@@ -24,7 +25,7 @@ test('the parameters a sweep may vary, with their values',()=>{
  assert.deepEqual(keys.slice(0,2),[{kind:'dimension',sketch:'sketch1',constraint:'length'},{kind:'dimension',sketch:'sketch1',constraint:'tilt'}],'dimensions only, not the origin');
  assert.deepEqual(keys.filter(p=>p.kind==='feature'),[{kind:'feature',feature:'extrude2',key:'depth'},{kind:'feature',feature:'sweep9',key:'pitch'},{kind:'feature',feature:'sweep9',key:'turns'}]);
  assert.equal(keys.filter(p=>p.kind==='material').length,7,'every property, set or not');
- assert.deepEqual(keys.filter(p=>p.kind==='condition'),[{kind:'condition',condition:'bc5',key:'volts'},{kind:'condition',condition:'bc6',key:'dx'}],'a displacement offers its own components only');
+ assert.deepEqual(keys.filter(p=>p.kind==='condition'),[{kind:'condition',condition:'bc5',key:'volts'},{kind:'condition',condition:'bc6',key:'dx'}],'a displacement offers its own components only; a mesh size is not swept');
  assert.deepEqual(keys.filter(p=>p.kind==='body').map(p=>p.body),['body3','body10']);
  const v=p=>c.find(x=>W.parameterKey(x.parameter)===W.parameterKey(p)).value;
  assert.equal(v({kind:'feature',feature:'sweep9',key:'pitch'}),2);
