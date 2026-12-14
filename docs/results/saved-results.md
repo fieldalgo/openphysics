@@ -81,6 +81,28 @@ has temperature/flux but no completed-step reaction, residual or storage-rate ar
 nor the boundary layout's per-step load arrays.
 See the complete [transient export commands](../packages/simcase/overview.md#viewing-in-paraview).
 
+## Studio CAD run records
+
+A Studio CAD run record (`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`,
+`cad-joule-v1` or `cad-structural-v1`) carries its own mesh and fields, so it is exported from the
+record rather than from a `fields.npz`:
+
+```python
+from simcase import export
+export.export_cad_record(record, "run.vtu")                 # one VTU; a transient record's last saved time
+export.export_cad_time_series(record, "series", name="heat")  # transient: a VTU per saved time and a PVD
+export.write_cad_msh(record, "run.msh")                     # the mesh as Gmsh MSH 4.1 (meshine.write_msh)
+```
+
+The VTU holds tetrahedra on the record's nodes in metres, the integer cell data `regions` (each
+tetrahedron's index into the record's `field.region_names`) and, as the record holds them, the point
+data `temperature` (K), `electric_potential` (V; NaN at nodes only an insulator holds) and
+`displacement` (m) and the cell data `current_density` (A/m^2) and `von_mises_stress` (Pa), with the
+same FieldData `units` and `conventions` as the other layouts. The MSH has one volume physical group
+per body, named by its ID, and one surface physical group per exposed face the record shows, named by
+its face reference; `gmshio.read_msh` and Gmsh read it. The mesh is the record's split mesh: a
+separated contact keeps two nodes at one point. Nothing is overwritten.
+
 ## Check export support before choosing the viewer
 
 | Saved layout family | VTU / PVD |
