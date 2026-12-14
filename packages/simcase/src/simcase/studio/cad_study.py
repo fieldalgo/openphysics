@@ -366,24 +366,6 @@ def memory_refusal(checked, built, nodes):
     return cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes, steps)
 
 
-def coupled_time_refusal(checked, built):
-    """CAD_RESULT_LIMIT ``time`` (cad_document_v14.md sections 9 and 11, f72e5430e): a coupled run whose expected
-    time on its own mesh, the time model with the typical iteration count, exceeds the study time limit; checked
-    after meshing and before solving, without a path. None for a run that does not iterate or fits."""
-    from . import cad_limits
-    counts = coupled_iterations(checked)
-    if counts is None:
-        return None
-    kinds, steps = solve_profile(checked)
-    expected = _iterated(cad_limits.time_s(kinds, built["stats"]["tetrahedra"], steps), counts[0])
-    if expected <= TIME_LIMIT_S:
-        return None
-    estimate = _tenths(expected)
-    return _refused("CAD_RESULT_LIMIT", f"The coupled solve on this mesh would take about {estimate:,.1f} s at "
-                    f"{counts[0]} iterations, over the {TIME_LIMIT_S} s limit; use a larger mesh size or fewer steps.",
-                    reason="time", estimate=estimate, limit=TIME_LIMIT_S, iterations=counts[0])
-
-
 def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/estimate`` (cad_document_v12.md section 8): the calibrated estimate before
     meshing, ``{ok, tetrahedra, nodes, memory_mb, time_s, limits}``, or the refusal the run would give
@@ -1126,8 +1108,7 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
         return built
     inputs = inputs_of(checked)
     nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-    refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes) or \
-        coupled_time_refusal(checked, built)
+    refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes)
     if refusal:
         return refusal
     run_id = uuid.uuid4().hex
