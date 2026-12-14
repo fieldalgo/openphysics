@@ -48,7 +48,8 @@ export function unresolvedItems(doc){
  * Mount the assembly panels in host. options: word(en, ko), apply(next, label), ops (track A's
  * workspace-cad-assembly.mjs module; null: read-only), state ({selected}), selection ({faces}: the
  * instance-qualified faces picked in the view), faceTables (the worker's protocol 9 face tables, for the
- * diagnostics), notice (the last edit's cadOperationNotice, or null).
+ * diagnostics and for every operation that solves: setCadPlacement, addCadConstraint, editCadConstraint),
+ * notice (the last edit's cadOperationNotice, or null). Operations that make an ID answer {doc, id}.
  */
 export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selection={faces:[]},faceTables=null,notice=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
@@ -98,7 +99,7 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
    if(a&&!canonicalRotation(axis,a))return words({en:'The axis of a turn cannot be zero.',ko:'회전축은 0일 수 없습니다.'});
    // written in its one form (section 4); the operation solves after it, so held degrees of freedom come back
    const next=placementOf([tx.valueAsNumber,ty.valueAsNumber,tz.valueAsNumber],a?{axis,angle:a}:null);
-   run('setCadPlacement',()=>ops.setCadPlacement(doc,inst.id,next),ASSEMBLY_LABELS.placement(inst.id));
+   run('setCadPlacement',()=>ops.setCadPlacement(doc,inst.id,next,faceTables),ASSEMBLY_LABELS.placement(inst.id));
   };
   if(!has('setCadPlacement'))for(const c of form.querySelectorAll('input,button'))c.disabled=true;
   const others=el('select',{id:'cad-instance-replace-part','aria-label':word('Replace the part by','교체할 부품')});
@@ -127,7 +128,7 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
   if(c.kind==='mate'){
    const off=el('input',{type:'number',step:'any',value:String(c.offset??0),'aria-label':word(`Offset of ${c.id} (${doc.unit})`,`${c.id} 간격 (${doc.unit})`)});
    const set=el('button',{type:'button'},word('Set offset','간격 설정'));set.disabled=!has('editCadConstraint');
-   set.onclick=()=>run('editCadConstraint',()=>ops.editCadConstraint(doc,c.id,{offset:off.valueAsNumber}),ASSEMBLY_LABELS.editConstraint(c.id));
+   set.onclick=()=>run('editCadConstraint',()=>ops.editCadConstraint(doc,c.id,{offset:off.valueAsNumber},faceTables),ASSEMBLY_LABELS.editConstraint(c.id));
    item.append(' ',off,' ',set);
   }
   const del=el('button',{type:'button'},word('Delete','삭제'));del.disabled=!has('deleteCadConstraint');
@@ -139,10 +140,10 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
  const offset=el('input',{type:'number',step:'any',value:'0',id:'cad-constraint-offset','aria-label':word(`Offset (${doc.unit})`,`간격 (${doc.unit})`)});
  const addC=el('button',{type:'button',id:'cad-constraint-add'},word('Add constraint','구속 추가'));addC.disabled=!has('addCadConstraint');
  addC.onclick=()=>{
-  if(kind.value==='fixed'){if(!state.selected)return;run('addCadConstraint',()=>ops.addCadConstraint(doc,{kind:'fixed',instance:state.selected}),ASSEMBLY_LABELS.addConstraint('fixed'));return;}
+  if(kind.value==='fixed'){if(!state.selected)return;run('addCadConstraint',()=>ops.addCadConstraint(doc,{kind:'fixed',instance:state.selected},faceTables),ASSEMBLY_LABELS.addConstraint('fixed'));return;}
   const f=constraintFaces(selection.faces);if(f.problem)return words(f.problem);
   const c={kind:kind.value,faces:f.faces};if(kind.value==='mate'&&offset.valueAsNumber)c.offset=offset.valueAsNumber;
-  run('addCadConstraint',()=>ops.addCadConstraint(doc,c),ASSEMBLY_LABELS.addConstraint(kind.value));
+  run('addCadConstraint',()=>ops.addCadConstraint(doc,c,faceTables),ASSEMBLY_LABELS.addConstraint(kind.value));
  };
  const diag=el('p',{id:'cad-assembly-diagnostics',role:'status'});
  if(has('cadAssemblyDiagnostics')){try{const d=ops.cadAssemblyDiagnostics(doc,faceTables);cadText(diag,cadAssemblyDiagnostics(d));diag.dataset.dof=String(d?.degrees_of_freedom??'');}catch(e){refuse(e);}}
@@ -158,6 +159,15 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
    const why=u.reason==='replaced'?{en:`its instance's part was replaced (was ${u.part})`,ko:`인스턴스의 부품을 교체함(이전 ${u.part})`}:u.reason==='deleted'?{en:'its face no longer exists',ko:'면이 더 이상 없음'}:{en:'its face was split or merged',ko:'면이 나뉘거나 합쳐짐'};
    const li=el('li',{dataset:{owner:u.owner,index:String(u.index)}});const s=el('span',{});cadText(s,{en:`${u.owner}: ${why.en}`,ko:`${u.owner}: ${why.ko}`});li.append(s);
    if(u.candidates.length)li.append(el('span',{translate:false},` · ${word('candidates','후보')}: ${u.candidates.join(', ')}`));
+   // the face selected in the view resolves the item (track A's resolveItem / resolveCadConstraintItem)
+   const op=u.kind==='constraint'?'resolveCadConstraintItem':'resolveConditionItem';
+   const use=el('button',{type:'button',dataset:{resolve:`${u.owner}/${u.index}`}},word('Use the selected face','고른 면 사용'));
+   use.disabled=!has(op);
+   use.onclick=()=>{const f=[...(selection.faces??[])].filter(x=>typeof x==='string'&&!x.startsWith('?'));
+    if(f.length!==1)return words({en:'Select exactly one face in the view first.',ko:'먼저 보기에서 면을 하나만 고르세요.'});
+    run(op,()=>u.kind==='constraint'?ops.resolveCadConstraintItem(doc,u.owner,u.index,f[0]):ops.resolveConditionItem(doc,u.owner,u.index,f),
+     {en:`Resolve ${u.owner} on ${f[0]}`,ko:`${u.owner}을(를) ${f[0]}(으)로 정함`});};
+   li.append(' ',use);
    ul.append(li);
   }
   box.append(ul,el('p',{},word('Select the face in the view and resolve the item, or remove it; Studio does not choose a face for you.','보기에서 면을 골라 항목을 정하거나 빼세요. Studio가 면을 대신 고르지 않습니다.')));
