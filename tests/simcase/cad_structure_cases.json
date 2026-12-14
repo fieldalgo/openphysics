@@ -2448,7 +2448,8 @@
     1,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[EL7]",
    "title": "A plate with a hole: Heywood's factor on the quadratic solution, the P1 compliance converges",
    "start": "quarter_hole",
    "steps": [
@@ -2529,7 +2530,7 @@
      }
     }
    ],
-   "expect_text": "A quarter of a 40 x 20 x 2 mm plate with a central hole of diameter 8 mm (d / W = 0.4), modelled as 20 x 10 x 1 mm with a quarter hole of radius 4 mm at the origin, held normal on x = 0, y = 0 and its mid-plane z = 0, pulled with 100 MPa on x = 20 mm (1 kN on 10 mm2). Heywood's finite-width factor (2 + (1 - d/W)^3) / (1 - d/W) = 3.6933 on the gross stress (heywood_gross_factor) is a plane-stress fit; the independent reference's quadratic solution on the route's meshes of dd76f3a9c gives a largest principal stress of 3.7700 and 3.7098 times 100 MPa at h = 1 and 0.5 mm, +0.45% from it. A P1 tetrahedron's constant stress at a point of an unstructured mesh does not converge monotonically (the route's meshes give 4.182, 4.079, 4.001 times 100 MPa as the largest tetrahedron value at h = 1, 0.5, 0.25 mm), so the route is held to a converging quantity the hole governs, the compliance: side/right's area-weighted mean x displacement at h = 1, 0.5 and 0.25 mm, its order from successive differences at least 1.5 and at 0.25 mm within 0.173% of the quadratic value 0.0123003 mm (h = 0.5 mm; it moved 0.093% from h = 1 mm, which the bound adds to twice the predicted error). Predicted on the route's meshes: 0.0122091, 0.0122770, 0.0122954 mm, order 1.887, finest error 0.040%.",
+   "expect_text": "A quarter of a 40 x 20 x 2 mm plate with a central hole of diameter 8 mm (d / W = 0.4), modelled as 20 x 10 x 1 mm with a quarter hole of radius 4 mm at the origin, held normal on x = 0, y = 0 and its mid-plane z = 0, pulled with 100 MPa on x = 20 mm (1 kN on 10 mm2). Heywood's finite-width factor (2 + (1 - d/W)^3) / (1 - d/W) = 3.6933 on the gross stress (heywood_gross_factor) is a plane-stress fit; the independent reference's quadratic solution on the route's meshes of dd76f3a9c gives a largest principal stress of 3.7700 and 3.7098 times 100 MPa at h = 1 and 0.5 mm, +0.45% from it. A P1 tetrahedron's constant stress at a point of an unstructured mesh does not converge monotonically (the route's meshes give 4.182, 4.079, 4.001 times 100 MPa as the largest tetrahedron value at h = 1, 0.5, 0.25 mm), so the route is held to a converging quantity the hole governs, the compliance: side/right's area-weighted mean x displacement at h = 1, 0.5 and 0.25 mm, its order from successive differences at least 1.5 and at 0.25 mm within 0.173% of the quadratic value 0.0123003 mm (h = 0.5 mm; it moved 0.093% from h = 1 mm, which the bound adds to twice the predicted error). Predicted on the route's meshes: 0.0122091, 0.0122770, 0.0122954 mm, order 1.887, finest error 0.040%. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: 0.0122091, 0.0122770, 0.0122954 mm, order from successive differences 1.887, finest 0.040% from the quadratic value (bound 0.173%).",
    "needs": [
     "structural"
    ]
