@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v13.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 12](cad_document_v12.md) · [Version 6](cad_document_v6.md) · [Version 5](cad_document_v5.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 12](cad_document_v12.md) · [Version 14](cad_document_v14.md) · [Version 6](cad_document_v6.md) · [Version 5](cad_document_v5.md)
 
 **Status: planned contract (draft for review).** This page is the contract for the first part of the
 seventh stage of Studio CAD (7a): assemblies. An assembly places several **instances** of reusable
