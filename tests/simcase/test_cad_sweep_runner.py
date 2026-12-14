@@ -180,6 +180,12 @@ def run_step(model, step, results):
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
     record = reply["record"]
     results[step.get("label", "_last")] = record
+    if step.get("expect_measured"):
+        check_measured(record["measured"], "run")
+        reader = node(READER % (static_module("workspace-cad-summary.mjs"),
+                                static_module("workspace-cad-heat-record.mjs")), {"record": record})
+        print(f"measured {json.dumps(record['measured'])}; reader {reader}")
+        assert reader == {"read": True, "without": True}, reader
     if "expect_memory_below" in step:
         it = step["expect_memory_below"]
         est = estimate_reply(model, step["study"], step["h_mm"])
@@ -573,7 +579,59 @@ def time_series_rows(record, header, rows):
     print(f"time series: {header}, {len(rows)} rows, every cell the record's double")
 
 
+def table_text(record, table):
+    """The server's CSV of a table, which must be Studio's and the reference's text exactly."""
+    r = posted("csv", {"record": record, "table": table})
+    assert r.headers["content-type"] == "text/csv; charset=utf-8"
+    stem = file_stem(record) + ("" if table == "summary" or record["result"] == "cad-sweep-v1" else f"-{table}")
+    assert disposition(r) == stem + ".csv"
+    text = r.content.decode("utf-8")
+    assert text == studio_csv(record, table), f"the server and Studio write different {table} tables"
+    assert text == CSV_REFERENCE[table](record), f"the {table} table differs from the reference's"
+    assert text.endswith("\n") and "\r" not in text
+    return r.content
+
+
+def export_sweep_csv(step, results):
+    record, expect = results[step["of"]], step["expect"]
+    points = record["values"]["points"]
+    header, rows = X.read_csv(table_text(record, "sweep"))
+    names = []
+    for p in points:
+        for name, _ in p.get("summary", []):
+            if name not in names:
+                names.append(name)
+    assert header == ["value", "status", "code", *names], header
+    assert len(rows) == len(points)
+    for p, row in zip(points, rows):
+        assert row[0] == X.js_number(p["value"]) and X.number(row[0]) == p["value"]
+        assert row[1] == p["status"]
+        values = dict(p.get("summary", []))
+        if p["status"] == "refused":
+            assert row[2] == p["code"] and all(c == "" for c in row[3:]), row
+        else:
+            assert row[2] == ""
+            assert row[3:] == [X.js_number(values[n]) if n in values else "" for n in names], row
+            assert all(X.number(c) == values[n] for c, n in zip(row[3:], names) if n in values)
+    print(f"sweep table: {len(header)} columns, {len(rows)} rows, every number cell Number::toString of the "
+          f"record's double")
+    k = expect["summary_csv_of_point"]
+    doc = results[step["of"] + ".docs"][k]
+    reply = ordinary(doc, record["document"]["studies"][-1].get("study"), record["settings"]["h_mm"])
+    assert reply.get("ok"), reply
+    run = reply["record"]
+    header, rows = X.read_csv(table_text(run, "summary"))
+    summary = R.record_summary(run)
+    assert header == ["name", "value"] and [r[0] for r in rows] == [n for n, _ in summary]
+    assert [r[1] for r in rows] == [X.js_number(v) for _, v in summary]
+    assert [list(e) for e in summary] == points[k]["summary"]
+    print(f"summary table of point {k}'s ordinary run: {len(rows)} rows, the same doubles as the point's summary")
+
+
 def export_csv(model, step, results, tmp):
+    if "table" not in step:
+        assert step["expect"].get("sweep_csv") and step["expect"].get("text_exact")
+        return export_sweep_csv(step, results)
     record, table, expect = results[step["of"]], step["table"], step["expect"]
     r = posted("csv", {"record": record, "table": table})
     assert r.headers["content-type"] == "text/csv; charset=utf-8"
@@ -788,6 +846,10 @@ def parameter_of(model, parameter):
     if "material_of" in out:
         out["material"] = model.material_of(out.pop("material_of"))["id"]
         out = {k: out[k] for k in ("kind", "material", "key")}
+    if "condition_on" in out:
+        faces = sorted(out.pop("condition_on"))
+        (cid,) = [c["id"] for c in model.doc["conditions"] if sorted(c["faces"]) == faces]
+        out = {"kind": out["kind"], "condition": cid, "key": out["key"]}
     return out
 
 
@@ -974,8 +1036,164 @@ def memory_check(model, step, results):
     assert peak <= est["memory_mb"] and peak <= model_mb, (peak, est["memory_mb"], model_mb)
 
 
+SWEEP = "study90"
+
+
+def job(doc, study, h_mm, cancel=None):
+    """A run through POST /api/model3d/cad/runs, polled to its end; ``cancel(view)`` says when to cancel."""
+    import time
+    c = client()
+    started = c.post("/api/model3d/cad/runs", json=dict(doc=doc, h_mm=h_mm, **({"study": study} if study else {})))
+    started = started.json()
+    assert started.get("ok"), started
+    run, cancelled = started["run"], False
+    while True:
+        view = c.get(f"/api/model3d/cad/runs/{run}").json()
+        if view.get("status") != "running":
+            return view
+        if cancel is not None and not cancelled and cancel(view):
+            c.post(f"/api/model3d/cad/runs/{run}/cancel")
+            cancelled = True
+        time.sleep(0.02)
+
+
+def ordinary(doc, study, h_mm):
+    """An ordinary run of a document (the steady heat run without a study), as the server runs it."""
+    from simcase.studio import cad_heat, cad_study
+    if study is None:
+        return cad_heat.run(doc, h_mm, jobs=Jobs())
+    return cad_study.run(doc, study, h_mm, None, jobs=Jobs())
+
+
+def same_doubles(a, b):
+    return X.js_json(a) == X.js_json(b)
+
+
+def check_measured(m, where):
+    phases = m["phases"]
+    assert m["elapsed_s"] > 0, (where, m)
+    assert all(v >= 0 for v in phases.values()), (where, m)
+    assert sum(phases.values()) <= m["elapsed_s"] + 1e-6, (where, m)
+    assert m["max_rss_mb"] is None or m["max_rss_mb"] > 0, (where, m)
+
+
+def sweep(model, step, results):
+    doc = copy.deepcopy(model.doc)
+    doc["studies"].append(sweep_entry(model, SWEEP, step))
+    view = job(doc, SWEEP, step["h_mm"])
+    assert view.get("status") == "done", {k: view.get(k) for k in ("status", "code", "path", "params", "refused")}
+    record = view["record"]
+    points = record["values"]["points"]
+    docs = [R.sweep_point(doc, SWEEP, k) for k in range(len(step["values"]))]
+    results[step.get("label", "_sweep")] = record
+    results[step.get("label", "_sweep") + ".docs"] = docs
+    assert record["result"] == "cad-sweep-v1" and record["study"] == SWEEP
+    assert [p["value"] for p in points] == step["values"]
+    expect = step["expect"]
+    for k, (point, want) in enumerate(zip(points, expect.get("points", [{}] * len(points)), strict=True)):
+        print(f"point {k} ({point['value']}): {point['status']} "
+              + (json.dumps({n: v for n, v in point['summary']})[:300] if point["status"] == "done"
+                 else json.dumps({x: point.get(x) for x in ('code', 'path', 'params')})))
+        if not want:
+            continue
+        assert point["status"] == want["status"], (k, point)
+        if want["status"] == "refused":
+            assert point["code"] == want["code"], (k, point)
+            if "params" in want:
+                assert point["params"] == want["params"], (k, point)
+            if want.get("params_check") == "estimate_over_limit":
+                assert point["params"]["estimate"] > point["params"]["limit"], point
+            continue
+        summary = dict(point["summary"])
+        for name, it in want.get("summary", {}).items():
+            got = summary[resolve(docs[k], name)]
+            err, bound = within(got, it["value"], it["tol"])
+            print(f"  {name}: {got!r} error {err:.3e} bound {bound:.3e}")
+            assert err <= bound, (k, name, got)
+        if want.get("balanced"):
+            rates = [v for n, v in point["summary"] if n.startswith("conditions_w/")]
+            scale = max(abs(r) for r in rates)
+            print(f"  balance {summary['balance_w']:.3e}, rates {rates}")
+            assert abs(summary["balance_w"]) <= 1e-9 * scale and abs(sum(rates)) <= 1e-9 * scale, (k, rates)
+    done = [p for p in points if p["status"] == "done"]
+    if expect.get("mesh_keys") == "all_equal":
+        assert len({p["mesh_key"] for p in done}) == 1, [p["mesh_key"] for p in done]
+        assert len({(p["mesh"]["nodes"], p["mesh"]["tetrahedra"]) for p in done}) == 1
+    elif expect.get("mesh_keys") == "all_differ":
+        assert len({p["mesh_key"] for p in done}) == len(done), [p["mesh_key"] for p in done]
+    if "linear_in" in expect:
+        it = expect["linear_in"]
+        first = dict(points[0]["summary"])[resolve(docs[0], it["name"])]
+        for k, point in enumerate(points):
+            got = dict(point["summary"])[resolve(docs[k], it["name"])]
+            want = first * (point["value"] - it["offset"]) / (points[0]["value"] - it["offset"])
+            err, bound = within(got, want, it["tol"])
+            print(f"  linear {it['name']} at {point['value']}: {got!r} against {want!r}, error {err:.3e} "
+                  f"bound {bound:.3e}")
+            assert err <= bound, (k, got, want)
+    if expect.get("summary_equals_run") or expect.get("refusal_equals_run"):
+        for k, point in enumerate(points):
+            reply = ordinary(docs[k], step["study"], step["h_mm"])
+            if point["status"] == "done":
+                assert reply.get("ok"), (k, reply.get("code"))
+                rec = reply["record"]
+                assert point["summary"] == [list(e) for e in R.record_summary(rec)], k
+                assert same_doubles(point["summary"], R.record_summary(rec)), k
+                assert point["mesh_key"] == rec["mesh_key"], k
+                assert point["mesh"] == {"nodes": rec["mesh"]["nodes"], "tetrahedra": rec["mesh"]["tetrahedra"]}, k
+            else:
+                got = (point["code"], point.get("path"), point.get("params"))
+                assert got == (reply.get("code"), reply.get("path"), reply.get("params") or None), (k, got, reply)
+        print("  every point equals an ordinary run of its document")
+    if "measured_points" in expect:
+        m = record["measured"]
+        assert len(m["points"]) == expect["measured_points"] == len(points)
+        check_measured({k: v for k, v in m.items() if k != "points"}, "sweep")
+        for k, entry in enumerate(m["points"]):
+            check_measured(entry, f"point {k}")
+        print(f"  measured {json.dumps(m)}")
+        reader = node(READER % (static_module("workspace-cad-summary.mjs"),
+                                static_module("workspace-cad-heat-record.mjs")), {"record": record})
+        assert reader == {"read": True, "without": True}, reader
+
+
+READER = """
+const S = await import('%s'), H = await import('%s');
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+const {record} = JSON.parse(text);
+const read = r => r.result === 'cad-sweep-v1' ? S.isCadSweepRecord(r)
+  : r.result === 'cad-structural-v1' ? H.isCadStructuralRecord(r)
+  : H.isCadHeatRecord(r) || H.isCadStudyRecord(r);
+const {measured, ...rest} = record;
+process.stdout.write(JSON.stringify({read: read(record), without: read(rest)}));
+"""
+
+
+def sweep_cancelled(model, step, results):
+    full = results[step["of"]]
+    doc = full["document"]
+    if step["cancel"] == "after_first_point":
+        view = job(doc, full["study"], full["settings"]["h_mm"], cancel=lambda v: v.get("point", 0) >= 1)
+        assert view.get("status") == "done", view
+        points = view["record"]["values"]["points"]
+        n = next(k for k, p in enumerate(points) if p["status"] != "done")
+        assert n >= 1 and all(p["status"] == "cancelled" and set(p) == {"value", "status"} for p in points[n:]), points
+        for k in range(n):
+            assert same_doubles(points[k], full["values"]["points"][k]), k
+        assert [p["value"] for p in points] == [p["value"] for p in full["values"]["points"]]
+        print(f"cancelled after the first point: {n} done points equal the full sweep's, "
+              f"{len(points) - n} cancelled")
+    else:
+        view = job(doc, full["study"], full["settings"]["h_mm"], cancel=lambda v: True)
+        print(f"cancelled at once: {json.dumps({k: v for k, v in view.items() if k != 'refused'})}")
+        assert step["expect"] == {"refused": "CAD_RUN_CANCELLED", "record_saved": False}
+        assert view.get("code") == "CAD_RUN_CANCELLED" and "record" not in view, view
+
+
 STEPS = {"run": run_step, "compare": compare, "twins": twins, "estimate": estimate, "refused": refused,
-         "sweep_refused": sweep_refused, "same_record": same_record, "memory_check": memory_check}
+         "sweep_refused": sweep_refused, "same_record": same_record, "memory_check": memory_check,
+         "sweep": sweep, "sweep_cancelled": sweep_cancelled}
 WITH_TMP = {"with_fixture": with_fixture, "export_msh": export_msh, "export_vtu": export_vtu, "export_csv": export_csv,
             "export_bundle": export_bundle, "export_refused": export_refused,
             "export_vtu_refused": export_vtu_refused, "export_csv_refused": export_csv_refused,
