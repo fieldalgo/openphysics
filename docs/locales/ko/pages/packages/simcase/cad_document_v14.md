@@ -148,9 +148,12 @@ Studio와 작업기는 같은 코드와 경로를 줍니다.
 ## 7. 편집 연산과 되돌리기
 
 - `setMaterialProperty(doc, id, key, value)`(버전 10)는 4절의 세 속성에 표를 받습니다. 표는 읽개가 검사하고
-  수를 대신하며, 수가 표를 대신할 수도 있습니다. `materialTable(doc, id, key)`는 속성의 표를, 수이면 null을
-  줍니다.
-- `addStudy`와 `editStudy`는 `joule` 스터디의 `coupling`을 받습니다. 기본값으로 정한 필드는 지웁니다.
+  수를 대신하며, 수가 표를 대신할 수도 있습니다. `materialTable(doc, id, key)`는 속성의 표의 사본을, 수이거나
+  정하지 않은 속성이면 null을 줍니다.
+- `addStudy`와 `editStudy`는 `joule`이나 `thermo_structural` 스터디의 `coupling`을 받아 5절의 순서로 씁니다.
+  기본값으로 정한 필드는 지우고, 비게 된 coupling은 쓰지 않습니다. `editStudy`는 null로 지웁니다. 종류를 바꾸면
+  새 종류가 받는 coupling 필드는 남기고(`thermo_structural`에서 `joule`로는 `thermoelastic`만 빼고 모두), 받지 않는
+  종류에서는 coupling을 버립니다.
 - 단위를 바꿔도 표와 `coupling`은 바뀌지 않습니다.
 - 재료 속성의 훑기(버전 12)는 표를 가진 속성을 `/studies/<i>/parameter`에서 `CAD_SCHEMA`로 거부합니다(표
   점의 훑기는 이 버전에 없음).
