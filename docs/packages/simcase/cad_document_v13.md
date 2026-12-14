@@ -130,7 +130,8 @@ definition (section 8), its lengths are converted to the assembly's unit the sam
 
 ## 4. Part definitions and instances
 
-- **Instance** `{"id", "name"?, "part", "placement"?}`. `part` names a part definition
+- **Instance** `{"id", "name"?, "part", "placement"?}`, its `name` 1 to 80 characters, not only spaces,
+  as a material's. `part` names a part definition
   (`CAD_ID_UNKNOWN` at `/instances/<i>/part` otherwise). Every instance of one part definition has the
   same geometry; editing the part definition changes every instance (section 6). An assembly has 1 to
   64 instances and at most 32 part definitions; a part definition no instance uses is kept (Studio may
@@ -227,8 +228,13 @@ Each constraint has an `id` and a `kind`:
   instance, through the one path `changeRecord → applyChangeRecord`. The transfer rule of version 4
   section 6 applies unchanged: a unique successor is kept, a split or merge becomes `unresolved` with
   its candidates, a lost face becomes `unresolved` with reason `deleted`, and **no other path assigns a
-  condition or a constraint to a face**. Constraints gain the `unresolved` list of conditions: a
-  constraint with a nonempty `unresolved` list blocks the solve and every run with `CAD_UNRESOLVED`.
+  condition or a constraint to a face**. A `mate` or `concentric` constraint gains the optional
+  `unresolved` list of conditions, written only when it is not empty. Its `faces` keep their two
+  references in place, since their order matters (a `mate` measures its offset from `a` to `b`): an item
+  names the one of the two that no longer resolves, and resolving it (`resolveCadConstraintItem`)
+  replaces that reference in place. A constraint with a nonempty `unresolved` list blocks the solve and
+  every run with `CAD_UNRESOLVED`. An item's keys are written `face`, `reason`, `candidates`, then `part`
+  for the reason `replaced`.
 - **Replacing an instance's part definition** (`replaceCadInstancePart`). The kernel gives no history
   between two part definitions, so no face of the old one has a successor by history. Every reference
   of the instance in conditions and constraints becomes `unresolved` with the new reason `replaced`
@@ -378,7 +384,8 @@ Every operation is one undo step and leaves a valid document or is refused witho
   differ only in a placement never share a mesh.
 - **Limits.** 1 to 64 instances, at most 32 part definitions and at most 256 bodies over all instances
   (`CAD_ASSEMBLY_LIMIT`, `params` `{reason, count, limit}` with `reason` `instances`, `parts` or
-  `bodies`, checked in that order before any replay). An assembly without instances is
+  `bodies`, checked in that order before any replay; the pointer is `/instances` for instances and
+  bodies and `/parts` for part definitions). An assembly without instances is
   `{reason: "instances", count: 0, limit: 64}`. The readers (Studio's and the worker's) check these
   right after the grammar, so an edit that would break them is refused, and the server checks them
   again before it calls the worker, with the same result. The bodies are counted from the document: for each
@@ -398,7 +405,7 @@ Every operation is one undo step and leaves a valid document or is refused witho
   qualified. Thermal, electric and structural groups are bodies joined by bonded contacts, now across
   instances.
 - A sweep's parameter of kind `dimension` or `feature` gains `part` (the part definition whose sketch or
-  feature it names; missing, `CAD_SCHEMA` at `/parameter`; unknown, `CAD_ID_UNKNOWN` at
+  feature it names; missing, `CAD_SCHEMA` at `/parameter/part`; unknown, `CAD_ID_UNKNOWN` at
   `/parameter/part`; a sketch, constraint or feature not in that part definition, `CAD_ID_UNKNOWN` at its
   key), and changing it changes every instance of that part definition. A `body` parameter names the
   body entry as written, `<instance>:<body>` or `<part definition>:<body>` (the latter changing every
