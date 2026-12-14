@@ -200,9 +200,12 @@ converted by the user (question Q6).
 heat study, the heat equation of version 10 on every body with the elastic properties takes the
 quasi-static thermoelastic heat:
 
-`ρc ∂T/∂t − div(k grad T) = q + q_J − T₀ β tr(∂ε/∂t)`, with `β = E α / (1 − 2ν)`,
+`ρc_ε ∂T/∂t − div(k grad T) = q + q_J − T₀ β tr(∂ε/∂t)`, with `β = E α / (1 − 2ν)` and
+`ρc_ε = ρc − 3 T₀ α β`,
 
-`T₀` the study's `reference_kelvin` (the linearized theory; question Q11), `E` and `α` the body's values
+`ρc` the material's `density` times `specific_heat`, read as the handbook's capacity at constant
+pressure (stress) as in every other study, `ρc_ε` the capacity at constant strain (question Q10, the
+review's answer), `T₀` the study's `reference_kelvin` (the linearized theory; question Q11), `E` and `α` the body's values
 at the tetrahedron's mean temperature (section 4), and `ε` the total strain of the elastic solve. Inertia
 is left out (quasi-static: the structure is in equilibrium at every time). A body without the elastic
 properties, or in a part of the model that the structure does not solve, takes no such heat. On the
@@ -215,7 +218,7 @@ strain estimate, then the elastic problem of version 11 with the new temperature
 the largest relative change of σ is at most 10⁻⁸ (when σ has a table) and the largest change of a
 displacement component is at most 10⁻⁸ of the largest displacement (or 10⁻¹⁸ m, whichever is larger).
 The first iterate of an interval takes the strain of the previous interval, so the loop converges at
-the rate of the coupling number `δ = T₀ β² / (ρc (λ + 2μ))` (about 0.03 for aluminium, 0.01 for steel):
+the rate of the coupling number `δ = T₀ β² / (ρc_ε (λ + 2μ))` (about 0.03 for aluminium, 0.01 for steel):
 two or three iterations in practice. A loop that does not converge within `iterations` is refused with
 `CAD_COUPLING` `reason` `iterations` and its `interval`. The initial strain is that of the initial
 temperature, solved once at `t_0`. The structure is solved at every interval, so the record keeps the
@@ -223,9 +226,14 @@ structure at every saved time (section 10).
 
 In a steady heat solve or a `structural` study the strain does not change in time and the term is zero;
 the coupled study is then exactly the uncoupled one. The term moves heat in or out as a body expands or
-contracts: a freely expanding body heats more slowly than its uncoupled model by the factor
-`1 + 3 T₀ α β / (ρc)` (the difference between the heat capacities at constant stress and at constant
-strain), which is why `specific_heat` is read here as the capacity at constant strain (question Q10).
+contracts: a freely expanding body (`tr ε = 3 α θ`) heats exactly as in the uncoupled run, with `ρc`,
+and a body held against expansion heats faster, with `ρc_ε`.
+
+**Capacity at constant strain.** `ρc_ε` must be positive. A tetrahedron whose `ρc − 3 T₀ α β` is not
+positive, with E and α at its mean temperature, is refused with `CAD_MATERIAL_PROPERTY` `reason`
+`capacity` (section 11): before meshing for materials without tables (checked per body), during the
+iteration for tables (the first iterate that breaks it). For metals `3 T₀ α β` is a few per cent of `ρc`
+(about 4 % for aluminium at 293 K); only a synthetic material reaches the bound.
 
 **Not coupled in this version.** Two other feedbacks were weighed. Solving the heat on the deformed
 geometry changes lengths and areas by the strain, about `α ΔT`, 10⁻³ for 100 K in steel: of the order of
@@ -283,7 +291,7 @@ extremes of `ε_th,e` over the tetrahedra). With `coupling.thermoelastic`:
 - the heat part's `bodies.<body>.thermoelastic_w`: a list with one entry per interval, the rate of the
   thermoelastic heat `−∫ T₀ β tr(ε̇) dV` over the body, which enters `balance_w` (the stored heat's
   rate of change plus the outward rates minus the generated heat minus the thermoelastic heat), still
-  zero to the solver's precision;
+  zero to the solver's precision; in such a run `stored_j` uses `ρc_ε`, the capacity of the equation;
 - the structure values of version 11 at `load_time_s` (`t_end`), and, with maps kept, one displacement
   and one stress field per saved time of the heat study, beside its temperatures.
 
@@ -298,6 +306,7 @@ both use a table (a record with a table and one without are of different kinds, 
 | Code | Meaning |
 |---|---|
 | `CAD_MATERIAL_RANGE` | `reason` `range`: a temperature outside a property's table (`material`, `property`, `body`, `kelvin`, `range` [first, last]), the hottest or coldest offending tetrahedron's mean, or `reference_kelvin` outside the `thermal_expansion` table; `reason` `no_temperature`: a table in a study that solves no temperature (`material`, `property`, `study`) |
+| `CAD_MATERIAL_PROPERTY` | also `reason` `capacity`: a coupled thermo-elastic run where `ρc − 3 T₀ α β` is not positive (`body`, `material`, `property` `specific_heat`, `capacity_j_m3_k` the value found, and `kelvin` when E or α has a table) |
 | `CAD_COUPLING` | `reason` `iterations`: the coupled solve did not converge (`iterations`, `temperature_change_k`, and `conductivity_change_rel` when σ has a table, `displacement_change_rel` when thermo-elasticity is coupled, and `interval` for a transient run, the first that failed) |
 | `CAD_SCHEMA`, `CAD_RANGE` | also for tables and `coupling` (sections 3 to 5) |
 
@@ -342,52 +351,47 @@ iteration is not continued with a clipped value.
   frictionless contact piece for the structure alone.
 - **Q3 (user; answered 2026-12-14: as proposed) Outside the table.** Refuse (`CAD_MATERIAL_RANGE`). The alternatives are holding
   the end value or extrapolating the end segment, which hide a table that does not cover the run.
-Questions Q4 to Q12 carry track A's draft answers (2026-12-14) for review; review may change them.
+Questions Q4 to Q12 carry track A's answers, accepted in review on 2026-12-14 (Q10 with the change
+from the first draft noted there).
 
 - **Q4 Tables without a temperature.** Proposed: an `electric` or `structural` study refuses a table.
-  The alternative is a study field giving a uniform temperature to evaluate it at. *Draft answer:*
+  The alternative is a study field giving a uniform temperature to evaluate it at. *Answer (accepted):*
   refuse, as proposed. A uniform temperature field would be a second way to set a temperature beside the
   heat studies, and a user who wants one runs a `joule` or `thermo_structural` study over a heat study
   with that temperature fixed.
 - **Q5 Start of the steady iteration.** Proposed: a uniform temperature, the mean of the study's fixed
   temperatures, or 293.15 K without one. The start changes the iteration count, not the converged
-  state, when the iteration converges. *Draft answer:* as proposed; the start is recorded nowhere but
+  state, when the iteration converges. *Answer (accepted):* as proposed; the start is recorded nowhere but
   follows from the document, so a run stays reproducible.
 - **Q6 Instantaneous or mean α.** Proposed: the table holds the instantaneous coefficient, integrated
-  from `reference_kelvin` (section 9). *Draft answer:* as proposed. The instantaneous coefficient does
+  from `reference_kelvin` (section 9). *Answer (accepted):* as proposed. The instantaneous coefficient does
   not depend on a reference temperature, so one table serves studies with different `reference_kelvin`;
   a mean coefficient would be tied to the reference it was measured from. Studio's table editor names
   the coefficient "instantaneous".
 - **Q7 Where the steady loop lives.** In simcase's wrapper (proposed, quicker) or in galerkin next to
-  the transient one (shared with other front ends). *Draft answer:* simcase's wrapper for 7b, with the
+  the transient one (shared with other front ends). *Answer (accepted):* simcase's wrapper for 7b, with the
   convergence test written as galerkin's so that it can move to galerkin unchanged when another front
   end needs it.
 - **Q8 Convergence measure.** Proposed: galerkin's, the largest undamped temperature update and the
   largest relative change of σ. A residual-based test (the electric and heat residuals of the coupled
-  system) is stricter but needs a second assembly per iteration. *Draft answer:* galerkin's measure, as
+  system) is stricter but needs a second assembly per iteration. *Answer (accepted):* galerkin's measure, as
   proposed; the record also keeps the final balances (`balance_w`, `power_w` against the Joule heat),
   which show a converged state independently of the measure.
 - **Q9 Newton.** Not proposed for 7b; Picard with relaxation converges for the usual metals and
-  semiconductors. A strongly negative σ(T) (a thermistor near runaway) may need it. *Draft answer:* not
+  semiconductors. A strongly negative σ(T) (a thermistor near runaway) may need it. *Answer (accepted):* not
   in 7b; the `CAD_COUPLING` refusal's words suggest a `relaxation` below 1 when the changes oscillate.
-- **Q10 Heat capacity in the coupled model.** Proposed: `specific_heat` is the capacity at constant
-  strain in a coupled thermo-elastic run, so a freely expanding body heats with the larger capacity at
-  constant stress by itself (section 9). Handbooks give the capacity at constant pressure; for metals the
-  difference is a few per cent (about 4 % for aluminium). The alternative reads `specific_heat` as the
-  capacity at constant stress and subtracts `3 T₀ α β / ρ` in the coupled run. *Draft answer:* the
-  alternative. `specific_heat` keeps one meaning in every study, the handbook's capacity at constant
-  pressure (stress), and the coupled run uses `ρc − 3 T₀ α β` as the capacity at constant strain. Then a
-  freely expanding body heats exactly as in the uncoupled run, and a held body heats faster. If this is
-  accepted, section 9's sentence on the capacity changes, R7 becomes `θ = q t / (ρc)` equal to the
-  uncoupled run, R9 becomes `θ = q t / (ρc − 3 T₀ α β)` for a held body under uniform heating, and R8
-  uses `ρc − 3 T₀ α β` for ρc; a material whose `ρc − 3 T₀ α β` is not positive is refused with
-  `CAD_MATERIAL_PROPERTY`.
+- **Q10 (answered 2026-12-14 in review) Heat capacity in the coupled model.** `specific_heat` keeps one
+  meaning in every study, the handbook's capacity at constant pressure (stress), and the coupled run
+  uses `ρc_ε = ρc − 3 T₀ α β` (equal to `ρc − 9 K α² T₀`, K the bulk modulus) as the capacity at
+  constant strain (section 9), refused with `CAD_MATERIAL_PROPERTY` `capacity` when not positive. A
+  freely expanding body then heats exactly as in the uncoupled run. The first draft had read
+  `specific_heat` as the capacity at constant strain.
 - **Q11 Linearized temperature.** Proposed: `T₀` in the thermoelastic heat is `reference_kelvin` (the
   linear theory); using the current absolute temperature is the nonlinear form and differs by `ΔT / T₀`.
-  *Draft answer:* `reference_kelvin`, as proposed: the linear theory keeps the loop's convergence factor
+  *Answer (accepted):* `reference_kelvin`, as proposed: the linear theory keeps the loop's convergence factor
   δ fixed and matches the references R7 to R9.
 - **Q12 One loop for three fields.** Proposed: a coupled `joule` heat study under a coupled
-  thermo-elastic study iterates electric, heat and structure in one loop per interval. *Draft answer:*
+  thermo-elastic study iterates electric, heat and structure in one loop per interval. *Answer (accepted):*
   one loop, as proposed: nested loops would solve the electric problem to convergence for every
   structural iterate for no gain, since the temperature is the only field the three share.
 
@@ -420,18 +424,26 @@ read; stored values by default).
   registered record to the bit.
 - **R7 Free body, uniform heating, coupled.** A body held only against rigid motion (three symmetry
   planes), every face insulated, a uniform `heat_source_density` q, constant properties: the strain is
-  `α θ` in every direction and `θ(t) = q t / (ρc + 3 T₀ α β)`, exact in space and, being linear in time,
-  in backward Euler. Without the coupling it is `q t / (ρc)`: the ratio checks the term itself.
+  `α θ` in every direction and `θ(t) = q t / (ρc)`, equal to the uncoupled run, exact in space and,
+  being linear in time, in backward Euler. With the term left out (or of the wrong sign) the coupled
+  run would heat as `q t / ρc_ε` (or `q t / (ρc − 6 T₀ α β)`): the case checks the term against the
+  capacity.
 - **R8 Bar in uniaxial strain, one end held.** A bar along x, its sides on symmetry planes (no lateral
   displacement), `u_x = 0` at x = 0, the end x = L free; thermally, x = 0 held at T₁ from t = 0, the rest
   insulated, starting at `T_ref`. The axial stress is zero, `ε_xx = β θ / (λ + 2μ)`, and the heat
-  equation becomes `ρc (1 + δ) ∂θ/∂t = k ∂²θ/∂x²`: the uncoupled series solution with the diffusivity
-  `k / (ρc (1 + δ))`,
-  `θ = (T₁ − T_ref) [1 − Σ (4/((2n+1)π)) sin((2n+1)πx/(2L)) exp(−k ((2n+1)π/(2L))² t / (ρc(1+δ)))]`.
-  The run converges at second order in h and first order in Δt; with a large δ (a synthetic material,
-  δ = 0.5) the coupling is checked well above the discretization error.
-- **R9 Clamped body.** Every displacement held: `tr ε = 0`, so the coupled temperature equals the
-  uncoupled one to the solver's precision.
+  equation becomes `C ∂θ/∂t = k ∂²θ/∂x²` with `C = ρc_ε (1 + δ) = ρc − 3 T₀ α β + T₀ β² / (λ + 2μ)`:
+  the uncoupled series solution with the diffusivity `k / C`,
+  `θ = (T₁ − T_ref) [1 − Σ (4/((2n+1)π)) sin((2n+1)πx/(2L)) exp(−k ((2n+1)π/(2L))² t / C)]`.
+  The run converges at second order in h and first order in Δt. With a synthetic material the coupling
+  is checked well above the discretization error: `ν = 0.25`, `E = 10⁹ Pa`, `α = 10⁻³ /K`,
+  `T₀ = 300 K` and `ρc = 3.8 × 10⁶ J/(m³·K)` give `β = 2 × 10⁶ Pa/K`, `λ + 2μ = 1.2 × 10⁹ Pa`,
+  `ρc_ε = 2 × 10⁶ J/(m³·K)` (positive) and `δ = 0.5`, so `C = 3 × 10⁶` against `ρc = 3.8 × 10⁶`
+  uncoupled.
+- **R9 Held body, uniform heating.** Every displacement held, every face insulated, a uniform
+  `heat_source_density` q: `tr ε = 0`, the term is zero and the capacity is `ρc_ε`, so
+  `θ(t) = q t / (ρc − 3 T₀ α β)`, exact in space and time; with the synthetic material of R8 it heats 1.9
+  times as fast as uncoupled. A material with `ρc − 3 T₀ α β ≤ 0` is refused with
+  `CAD_MATERIAL_PROPERTY` `capacity` before meshing.
 - **R10 Steady and static.** `coupling.thermoelastic` over a steady heat solve gives the uncoupled record
   to the bit, under its unchanged name.
 - **External tools.** Proposed: none needed for R1 to R5 and R7 to R10. For a 3D check of the coupled solve, values
