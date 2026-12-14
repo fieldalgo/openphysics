@@ -11,7 +11,8 @@ import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
-export const isStructuralRecord=r=>cadResultName(r?.result)===STRUCTURAL_RECORD;   // cad-structural-v1 too
+// cad-structural-v1 and, version 14, cad-structural-v3 too
+export const isStructuralRecord=r=>typeof r?.result==='string'&&cadResultName(r.result).replace(/-v\d+$/,'')==='cad-structural';
 /** The structure part of a record's values: the values of a structural run, `structure` of a thermo-structural one. */
 export const structureValues=r=>!isStructuralRecord(r)?null:r.values?.structure??r.values??null;
 /** The heat part of a thermo-structural record's values (as version 10 records it), or null. */
