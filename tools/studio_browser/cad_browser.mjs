@@ -58,7 +58,8 @@
 //    back 6. Replacing inst4's part by the plate leaves its two mates to confirm, each offered its
 //    same-named face; the faces picked in the list resolve them (6 again). A fixed temperature on an
 //    instance face is one condition on that qualified face. File > Export > STEP file is refused in
-//    words before any request (no download).
+//    words before any request (no download). Changing the length unit to cm writes inst5's placement in cm,
+//    a tenth of its mm values, the assembly still solved to 6 degrees of freedom.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -900,6 +901,9 @@ try {
     await tab.click('#cad-condition-form button:not([type=button])').catch(() => {}); await settle();
     result.condition = await tab.evaluate(() => ({conditions: [...document.querySelectorAll('[data-condition] legend')].map(l => l.textContent),
       note: [...document.querySelectorAll('#cad-conditions [role=status]')].map(x => x.textContent).join(' ')}));
+    // the length unit of the whole assembly: placements scale with the parts
+    await tab.selectOption('#cad-unit', 'cm').catch(() => {}); await settle();
+    result.unit = await state();
     await tab.screenshot({path: join(out, 'as-assembly.png')});
     // STEP export of an assembly: refused in words, no request, no download
     await tab.evaluate(() => document.querySelector('#menu-export-step').click()); await tab.waitForTimeout(800);
@@ -922,6 +926,11 @@ try {
       result);
     check('AS3 version 13: a fixed temperature on an instance face',
       result.condition.conditions.some(t => /350 K/.test(t)), result.condition);
+    const at = row => (/at \(([^)]*)\) (\w+)/.exec(row ?? '') ?? []).slice(1);
+    const [mmAt, mmUnit] = at(result.resolved.rows[2]), [cmAt, cmUnit] = at(result.unit.rows[2]);
+    check('AS5 version 13: the length unit of the assembly scales its placements',
+      mmUnit === 'mm' && cmUnit === 'cm' && mmAt && cmAt && mmAt.split(', ').every((v, i) => Math.abs(Number(v) / 10 - Number(cmAt.split(', ')[i])) < 1e-12)
+      && result.unit.dof === '6' && result.unit.faces.length === 18, {mm: result.resolved.rows[2], cm: result.unit.rows[2], dof: result.unit.dof});
     check('AS4 version 13: STEP export of an assembly refused in words, nothing downloaded',
       /^An assembly cannot be exported to STEP in this version\./.test(result.step.status) && result.step.downloads === 0, result.step);
   }
