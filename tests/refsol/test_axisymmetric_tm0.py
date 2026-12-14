@@ -195,6 +195,21 @@ def test_t3_low_frequency_shunt_capacitance():
                                                                                                          rel=1e-14)
 
 
+def test_t3_port_planes_of_the_preregistered_geometry():
+    # G's T3: ports at z = -2 and +2 mm, f = 10, 50, 100 GHz; shifting the planes only rotates phases
+    for f in (10e9, 50e9, 100e9):
+        at = tm.coax_step(position=STEP, frequency=f, terms=200).scattering_parameter
+        pp = tm.coax_step(position=STEP, frequency=f, terms=200, length=(2 * MM, 2 * MM)).scattering_parameter
+        k = 2 * np.pi * f / C0
+        np.testing.assert_allclose(np.abs(pp), np.abs(at), rtol=1e-14)
+        assert pp[1, 0] == pytest.approx(at[1, 0] * np.exp(4j * k * MM), rel=1e-13)
+        assert pp[0, 0] == pytest.approx(at[0, 0] * np.exp(4j * k * MM), rel=1e-13)
+        np.testing.assert_allclose(pp.conj().T @ pp, np.eye(2), atol=1e-12)
+        # 2 mm is many gaps: the slowest evanescent mode is down by exp(-2 mm * kc1) there
+        kc1 = tm.tm0_cutoff_wavenumbers(position=(STEP[0], STEP[1]), terms=1)[0]
+        assert np.exp(-np.sqrt(kc1 ** 2 - k ** 2) * 2 * MM) < 1e-4
+
+
 def test_t3_rejects_frequencies_above_the_first_cutoff():
     kc = tm.tm0_cutoff_wavenumbers(position=(STEP[0], STEP[2]), terms=1)[0]
     with pytest.raises(ValueError):
@@ -348,6 +363,7 @@ def test_text_is_refused(call):
     lambda: tm.coax_step(position=(0.2 * MM, 0.5 * MM, 0.5 * MM), frequency=1e9, terms=5),
     lambda: tm.coax_step(position=STEP, frequency=1e9, terms=0),
     lambda: tm.coax_step(position=STEP, frequency=1e9, terms=5, relative_permittivity=4 + 0.1j),
+    lambda: tm.coax_step(position=STEP, frequency=1e9, terms=5, length=(-1e-3, 0.0)),
     lambda: tm.radial_line(position=(R1, RR), thickness=D, frequency=1e9, kind="open"),
     lambda: tm.radial_line(position=(R1, RR), thickness=D, frequency=_f(np.pi / D * 1.01)),
     lambda: tm.tm_multipole_fields(np.array([[0.0, 0.0]]), l=1, frequency=1e9),
