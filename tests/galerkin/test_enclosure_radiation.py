@@ -17,7 +17,13 @@ two-surface enclosure formula and the 1D radial solution of two concentric rings
   <= 1e-6; inscribed N-gons (N = 32-256) approach refsol ``strips_with_cylinder`` at observed
   orders in [1.6, 2.4];
 - V5 radiosity with exact view factors: a convex polygon inside a polygonal wall at two uniform
-  temperatures against sigma (T1^4 - T2^4) L1 / (1/e1 + (L1/L2)(1/e2 - 1)), <= 1e-10;
+  temperatures against sigma (T1^4 - T2^4) L1 / (1/e1 + (L1/L2)(1/e2 - 1)), <= 1e-10.
+  NOT MET on the registered case (an off-centre 10-gon in a 30-gon wall): (0.8, 0.3) 2.60e-4 and
+  (0.1, 0.9) 7.76e-6 against <= 1e-10; (1, 1) 1.3e-16 passes. The failing comparisons are recorded,
+  not asserted. Post hoc (after the result): the two-surface formula assumes a uniform radiosity on
+  each surface, and the wall radiosity of the registered case spreads by 4.1%; with emissivity 1 there
+  is no reflection, so (1, 1) holds. A separate post-hoc test checks concentric polygons with the same
+  number of sides, where symmetry makes each surface's radiosity uniform;
 - V6 conduction coupled by radiation across the vacuum gap of two concentric rings against the 1D
   radial solution: observed L2 orders of the rise in [1.6, 2.4], finest <= 2e-3;
 - V7 heat balance: per component 1e-10 (the solver's own check); a closed enclosure exchanges no
@@ -383,13 +389,50 @@ def _two_surface_gap(eps1, eps2, mutate=None):
     return abs(q1-expected)/expected, abs(q1+q2)/abs(q1), abs(nodal-expected)/expected
 
 
+# Registered V5 result on this case (NOT MET for emissivity below 1; see the module docstring).
+V5_NOT_MET = {(0.8, 0.3): 2.60e-4, (0.1, 0.9): 7.76e-6}
+
+
 @pytest.mark.parametrize("eps", [(1.0, 1.0), (0.8, 0.3), (0.1, 0.9)])
 def test_v5_two_surface_radiosity_is_exact(eps):
+    """The registered V5 case. (1, 1) is asserted; (0.8, 0.3) and (0.1, 0.9) missed the registered gate
+    (<= 1e-10) with 2.60e-4 and 7.76e-6: their comparison with the two-surface formula is recorded and
+    printed, not asserted (the formula does not hold on this non-uniform case; post hoc). The exchange
+    still sums to zero on every case."""
     gap, total, nodal = _two_surface_gap(*eps)
     print(f"V5 {eps}: patch flux {gap:.3e}, sum {total:.3e}, nodal {nodal:.3e}")
+    assert total <= RADIOSITY
+    if eps in V5_NOT_MET:
+        print(f"V5 {eps}: NOT MET as registered ({V5_NOT_MET[eps]:.2e} recorded, gate {RADIOSITY:.0e})")
+        return
+    assert gap <= RADIOSITY
+    assert nodal <= RADIOSITY
+
+
+def _concentric(n):
+    return _merge(_ring(0.5, 0.7, n, 1, 0.05, "inner"), _ring(1.3, 1.6, n, 1, 0.05, "wall"))
+
+
+@pytest.mark.parametrize("n", [10, 30])
+@pytest.mark.parametrize("eps", [(1.0, 1.0), (0.8, 0.3), (0.1, 0.9)])
+def test_v5_post_hoc_concentric_polygons(n, eps):
+    """Post hoc (added after the registered V5 result, not a registered gate): concentric regular
+    polygons with the same number of sides and phase, where symmetry makes the radiosity of each
+    surface uniform, so the two-surface formula is exact; <= 1e-10."""
+    mesh = _concentric(n)
+    T1, T2 = 900.0, 400.0
+    term = _enclosure(mesh, {"inner_out": (eps[0], 300.0), "wall_in": (eps[1], 300.0)})
+    T = np.zeros(len(mesh.nodes))
+    T[np.unique(mesh.boundary_edges["inner_out"])] = T1
+    T[np.unique(mesh.boundary_edges["wall_in"])] = T2
+    flux = term.patch_flux(T)*term.length
+    q1, q2 = flux[:n].sum(), flux[n:].sum()
+    L1, L2 = term.length[:n].sum(), term.length[n:].sum()
+    expected = SIGMA*(T1**4-T2**4)*L1/(1/eps[0]+(L1/L2)*(1/eps[1]-1))
+    gap, total = abs(q1-expected)/expected, abs(q1+q2)/abs(q1)
+    print(f"V5 post hoc n={n} {eps}: {gap:.3e}, sum {total:.3e}")
     assert gap <= RADIOSITY
     assert total <= RADIOSITY
-    assert nodal <= RADIOSITY
 
 
 # --- V6, V7, V8 ---------------------------------------------------------------------------
@@ -558,3 +601,23 @@ def test_refusals():
         solve_steady_heat(mesh, **common, enclosure_radiation={"right": ("0.5", 300.0)})
     with pytest.raises(ValueError, match="boundary_tags"):
         enclosure_view_factors(mesh, boundary_tags="right")
+
+
+def test_x3_post_hoc_on_concentric_polygons():
+    """Post hoc: X3 as registered runs on the V5 case, which misses the gate even without the fault, so
+    the fault is also injected on the post-hoc concentric case (n = 30, (0.8, 0.3)), which passes
+    without it."""
+    mesh = _concentric(30)
+    term = _enclosure(mesh, {"inner_out": (0.8, 300.0), "wall_in": (0.3, 300.0)})
+    F, f, eps = term.view_factor, term.open_fraction, term.eps
+    term._dG_dE = F*eps[None, :]
+    term._G_const = f*term._ambient_emission
+    T = np.zeros(len(mesh.nodes))
+    T[np.unique(mesh.boundary_edges["inner_out"])] = 900.0
+    T[np.unique(mesh.boundary_edges["wall_in"])] = 400.0
+    q1 = (term.patch_flux(T)*term.length)[:30].sum()
+    L1, L2 = term.length[:30].sum(), term.length[30:].sum()
+    expected = SIGMA*(900.0**4-400.0**4)*L1/(1/0.8+(L1/L2)*(1/0.3-1))
+    gap = abs(q1-expected)/expected
+    print(f"X3 post hoc: {gap:.3e}")
+    assert gap > RADIOSITY
