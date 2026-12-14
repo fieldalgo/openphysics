@@ -2184,7 +2184,8 @@
     1,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[EL5]",
    "title": "A thick cylinder under internal pressure converges to Lame",
    "start": "quarter_tube",
    "steps": [
@@ -2304,7 +2305,7 @@
      }
     }
    ],
-   "expect_text": "A quarter of a tube (inner radius a = 10 mm, outer b = 15 mm, 8 mm long along y; revolve of 90 degrees), held normal on its two cut planes (start z = 0, end x = 0) and on side/bottom (y = 0), its top free (open ends: the axial stress is 0 and the axial strain constant, so Lame's plane-stress field is exact in 3D), 100 MPa on side/inner, E 2e11 Pa, nu 0.3: u_r(a) = ((1 - nu) A a + (1 + nu) B / a) / E = 0.0145000 mm (lame_radial_displacement). Run at h = 2, 1 and 0.5 mm: the mean over side/inner's nodes of the radial displacement about the y axis, and the largest error of every node's radial displacement against u_r(r); the errors (relative to u_r(a)) decrease, of order at least 1.5 between 1 and 0.5 mm, and at 0.5 mm the mean within 0.301% and the largest within 0.623% (twice the predicted). The inscribed mesh's chords are part of the error. Predicted on the route's meshes of dd76f3a9c: mean errors 2.36%, 0.60%, 0.15% (order 1.996), largest 4.03%, 1.25%, 0.31% (order 2.005).",
+   "expect_text": "A quarter of a tube (inner radius a = 10 mm, outer b = 15 mm, 8 mm long along y; revolve of 90 degrees), held normal on its two cut planes (start z = 0, end x = 0) and on side/bottom (y = 0), its top free (open ends: the axial stress is 0 and the axial strain constant, so Lame's plane-stress field is exact in 3D), 100 MPa on side/inner, E 2e11 Pa, nu 0.3: u_r(a) = ((1 - nu) A a + (1 + nu) B / a) / E = 0.0145000 mm (lame_radial_displacement). Run at h = 2, 1 and 0.5 mm: the mean over side/inner's nodes of the radial displacement about the y axis, and the largest error of every node's radial displacement against u_r(r); the errors (relative to u_r(a)) decrease, of order at least 1.5 between 1 and 0.5 mm, and at 0.5 mm the mean within 0.301% and the largest within 0.623% (twice the predicted). The inscribed mesh's chords are part of the error. Predicted on the route's meshes of dd76f3a9c: mean errors 2.36%, 0.60%, 0.15% (order 1.996), largest 4.03%, 1.25%, 0.31% (order 2.005). Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: mean errors 2.356%, 0.601%, 0.151% (bound 0.301%), order 1.996; largest errors 4.03%, 1.25%, 0.312% (bound 0.623%), order 2.005.",
    "needs": [
     "structural"
    ]
