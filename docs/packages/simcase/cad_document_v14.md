@@ -169,8 +169,13 @@ Unchanged.
 
 - `setMaterialProperty(doc, id, key, value)` (version 10) takes a table for the three properties of
   section 4: the table is checked by the reader and replaces the number, or a number replaces the
-  table. `materialTable(doc, id, key)` gives the table of a property, or null for a number.
-- `addStudy` and `editStudy` take `coupling` on a `joule` study; a field set to its default is removed.
+  table. `materialTable(doc, id, key)` gives a copy of the table of a property, or null for a number or
+  an unset property.
+- `addStudy` and `editStudy` take `coupling` on a `joule` or `thermo_structural` study, written in the
+  order of section 5; a field set to its default is removed, and a coupling left empty is not written.
+  `editStudy` clears it with null. Changing the kind keeps the coupling fields the new kind takes (from
+  `thermo_structural` to `joule`, all but `thermoelastic`) and drops the coupling of a kind that takes
+  none.
 - A unit change leaves tables and `coupling` unchanged.
 - A sweep (version 12) of a material property refuses a property that holds a table with `CAD_SCHEMA`
   at `/studies/<i>/parameter` (sweeps of table points are not in this version).
