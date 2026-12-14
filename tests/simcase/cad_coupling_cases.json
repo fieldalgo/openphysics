@@ -3003,7 +3003,8 @@
     4,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CR4]",
    "title": "A coupled solve that does not converge within its iterations is refused",
    "start": "plate",
    "steps": [
@@ -3175,7 +3176,7 @@
      "no_record": true
     }
    ],
-   "expect_text": "CJ2's bar with coupling {iterations: 1}: the first iterate from 300 K moves the temperature by about the uncoupled 12.5 K, far above the tolerance, so the run is refused with CAD_COUPLING {reason: iterations, iterations: 1, temperature_change_k (above 1 K), conductivity_change_rel} and saves no record. CE8's column with coupling {thermoelastic: true, iterations: 1} at h = 1 mm: the first interval's first iterate takes the initial strain (zero), so its displacement change is the whole displacement: refused with {reason: iterations, iterations: 1, temperature_change_k, displacement_change_rel, interval: 1} (contract version 14 sections 9 and 11).",
+   "expect_text": "CJ2's bar with coupling {iterations: 1}: the first iterate from 300 K moves the temperature by about the uncoupled 12.5 K, far above the tolerance, so the run is refused with CAD_COUPLING {reason: iterations, iterations: 1, temperature_change_k (above 1 K), conductivity_change_rel} and saves no record. CE8's column with coupling {thermoelastic: true, iterations: 1} at h = 1 mm: the first interval's first iterate takes the initial strain (zero), so its displacement change is the whole displacement: refused with {reason: iterations, iterations: 1, temperature_change_k, displacement_change_rel, interval: 1} (contract version 14 sections 9 and 11). Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: the Joule run is refused with temperature_change_k 12.53 and conductivity_change_rel 0.125, the thermo-elastic run with temperature_change_k 3.47 and displacement_change_rel 0.190 at interval 1, neither saving a record.",
    "tags": [
     "refusal",
     "coupled"
