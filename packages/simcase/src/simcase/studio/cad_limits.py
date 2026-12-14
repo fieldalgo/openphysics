@@ -92,3 +92,28 @@ def before_meshing(estimate):
     """``(tetrahedra, nodes)`` for the memory model from the expected tetrahedron count."""
     tetrahedra = ESTIMATE_FACTOR * float(estimate)
     return tetrahedra, NODES_PER_TETRAHEDRON * tetrahedra
+
+
+def _refused(code, message, **params):
+    return dict(ok=False, code=code, refused=message, params=params)
+
+
+def before_meshing_refusal(estimate, kinds, steps=0):
+    """CAD_MESH_LIMIT ``memory`` (section 8): the calibrated estimate of the solve's memory over the limit,
+    from the expected tetrahedra; ``params`` ``{reason, estimate, limit}`` in MB. None when it fits."""
+    tetrahedra, nodes = before_meshing(estimate)
+    expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
+    if expected <= limit:
+        return None
+    return _refused("CAD_MESH_LIMIT", f"The solve would need about {expected:,.0f} MB, over the {limit:,.0f} MB limit; "
+                    "use a larger mesh size.", reason="memory", estimate=expected, limit=limit)
+
+
+def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0):
+    """CAD_RESULT_LIMIT ``memory`` (section 8): the model's memory from the mesh over the limit;
+    ``params`` ``{reason, values, limit}`` in MB. None when it fits."""
+    expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
+    if expected <= limit:
+        return None
+    return _refused("CAD_RESULT_LIMIT", f"The solve on this mesh would need about {expected:,.0f} MB, over the "
+                    f"{limit:,.0f} MB limit; use a larger mesh size.", reason="memory", values=expected, limit=limit)
