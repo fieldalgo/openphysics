@@ -249,11 +249,13 @@ keeps no fields).
 **The summary** of a record is a flat list of `[name, value]` pairs, value a number, in the order below,
 that every result kind gives and that sweeps, comparisons, plots and CSV share; Studio offers these
 names, and no others, as plot axes. `cadRecordSummary(record)` gives it, and `cadSummaryUnit(name)` the
-unit of a name. Names join their parts with `/`; IDs are the document's; the last part carries the unit:
+unit of a name. Names join their parts with `/`; IDs are the document's. The unit is that of the name's
+**quantity part**: the third part of `bodies/<body>/<quantity>`, the first part otherwise
+(`conditions_w/<condition>` is in W, `reactions_n/<support>/x` in N):
 
-| Last part ends in | `_k` | `_w` | `_a` | `_v` | `_n` | `_mm` | `_pa` | `_j` | `_ohm` | `/x`, `/y`, `/z`, `/magnitude` |
+| Quantity part ends in | `_k` | `_w` | `_a` | `_v` | `_n` | `_mm` | `_pa` | `_j` | `_ohm` | `/x`, `/y`, `/z`, `/magnitude` |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Unit | K | W | A | V | N | mm | Pa | J | Ω | that of the part before (`reactions_n/<support>/x` is in N) |
+| Unit | K | W | A | V | N | mm | Pa | J | Ω | the quantity part's |
 
 | Record | Names, in this order |
 |---|---|
