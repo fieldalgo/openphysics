@@ -4498,7 +4498,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[EX8]",
    "title": "The export routes refuse a time index, a table or a body the contract does not allow",
    "start": "plate",
    "steps": [
@@ -4669,7 +4670,7 @@
     "export",
     "refusal"
    ],
-   "expect_text": "TH1d's slab as a transient study (0.5 s in 20 steps, saved every 10: 3 saved times) and as the steady heat run, h = 2 mm (contract version 12 section 10, 6afd0495c). The VTU route refuses with CAD_SCHEMA and path /time_index at the top level (no params) the transient record's time_index 3 (out of range), -1 (no negative index), 1.5, \"0\" and true, and the steady record's 0 (only -1, or none); the steady record's -1 answers one VTU. The CSV route refuses table fields with CAD_SCHEMA at /table. simcase.export.export_cad_record refuses the same time indices (and 1.0) by raising simcase.export.Refused with CAD_SCHEMA and params {path: /time_index}, writing nothing; it raises ValueError for an output whose suffix does not fit (.vtu for a series) and FileExistsError for an existing output, and checks time_index before the suffix (a wrong index with output wrong.txt raises Refused). A request body of 256 MiB + 1 byte to an export route is answered with HTTP 413, both when Content-Length announces it and when the body streams in without one."
+   "expect_text": "TH1d's slab as a transient study (0.5 s in 20 steps, saved every 10: 3 saved times) and as the steady heat run, h = 2 mm (contract version 12 section 10, 6afd0495c). The VTU route refuses with CAD_SCHEMA and path /time_index at the top level (no params) the transient record's time_index 3 (out of range), -1 (no negative index), 1.5, \"0\" and true, and the steady record's 0 (only -1, or none); the steady record's -1 answers one VTU. The CSV route refuses table fields with CAD_SCHEMA at /table. simcase.export.export_cad_record refuses the same time indices (and 1.0) by raising simcase.export.Refused with CAD_SCHEMA and params {path: /time_index}, writing nothing; it raises ValueError for an output whose suffix does not fit (.vtu for a series) and FileExistsError for an existing output, and checks time_index before the suffix (a wrong index with output wrong.txt raises Refused). A request body of 256 MiB + 1 byte to an export route is answered with HTTP 413, both when Content-Length announces it and when the body streams in without one. Wired (2026-12-14) on claude/cad6c-integ 87e512e7b: the VTU route refuses the six time indices with CAD_SCHEMA at /time_index at the top level without params, and the steady record's -1 gives one VTU of its 349 points; the CSV route refuses table fields with CAD_SCHEMA at /table at the top level; export_cad_record raises Refused with params {path: /time_index} for 3, -1, 1.0, \"0\" and true and writes nothing, ValueError for fields.vtu without time_index, FileExistsError for an existing output, and Refused first for time_index 3 with wrong.txt; 268435457 bytes get HTTP 413 both announced and streamed."
   },
   {
    "id": "LM3",
