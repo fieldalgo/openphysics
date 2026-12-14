@@ -163,3 +163,28 @@ def test_the_estimate_of_a_coupled_study(native):
     sweep = cad_study.estimate(doc, "study98", 2.0)
     assert list(sweep) == ["ok", "points", "time_s", "time_worst_s", "limits"], sweep
     assert sweep["time_worst_s"] == pytest.approx(sum(p["coupling"]["time_worst_s"] for p in sweep["points"]), abs=0.2)
+
+
+def test_measured_factors_count_each_factorization_by_phase(native):
+    """cad_document_v14.md section 10, measured.factors: a transient coupled joule run factors the electric
+    system once per iterate and the heat system once for the run (one step size, reused by every iterate);
+    nnz is SuperLU's own count. A sweep's measured adds its points' counts and keeps the largest."""
+    from simcase.studio import cad_measured
+    pots = [dict(c, volts=0.02 if c["volts"] else 0.0) for c in POTENTIALS]
+    doc = document("plate", pots, dict(kind="joule", initial_kelvin=300.0, time=dict(end_s=1000.0, steps=10),
+                                       coupling=dict(tolerance_k=1e-9)),
+                   materials=[material(electrical_conductivity=CJ1_TABLE)])
+    reply = run(dict(doc, version=14))
+    assert reply["ok"], reply
+    record = reply["record"]
+    measured = record["measured"]
+    assert list(measured) == ["elapsed_s", "phases", "max_rss_mb", "factors"]
+    factors = measured["factors"]
+    assert list(factors) == ["electric", "heat"]
+    assert factors["electric"]["count"] == sum(record["values"]["coupling"]["iterations"])
+    assert factors["heat"]["count"] == 1 and factors["heat"]["max_nnz"] == factors["heat"]["sum_nnz"] > 0
+    assert 0 < factors["electric"]["max_nnz"] <= factors["electric"]["sum_nnz"]
+    combined = cad_measured.combined_factors([measured, measured, dict(elapsed_s=0.0, phases={}, max_rss_mb=None)])
+    assert combined["electric"] == dict(count=2 * factors["electric"]["count"], max_nnz=factors["electric"]["max_nnz"],
+                                        sum_nnz=2 * factors["electric"]["sum_nnz"])
+    assert cad_measured.combined_factors([dict(elapsed_s=0.0, phases={}, max_rss_mb=None)]) is None
