@@ -19,7 +19,7 @@ SI 값이고 `terms`, `l`, `kind`는 구조 이름입니다. `str`은 `TypeError
 |---|---|---|
 | `coax_cascade` | T1 동축 선로, T2 직렬 구간(반지름 `position = (a, b)`, 구간마다 `length`와 매질) | `CoaxCascade`: `scattering_parameter`(2 x 2), 구간별 `characteristic_impedance`·`propagation_constant`, `reference_impedance` |
 | `tm0_cutoff_wavenumbers` | 동축 TM0n 차단 | `J0(x a) Y0(x b) - Y0(x a) J0(x b)`의 근(rad/m) |
-| `coax_step` | T3 a 고정, 바깥 반지름 `b1 -> b2` 계단, 계단 면 PEC | `CoaxStep`: 각 쪽 Z0 기준 TEM `scattering_parameter`, `terms`개 TM0n 모드 정합 |
+| `coax_step` | T3 a 고정, 바깥 반지름 `b1 -> b2` 계단, 계단 면 PEC | `CoaxStep`: 각 쪽 Z0 기준 TEM `scattering_parameter`, `terms`개 TM0n 모드 정합; 선택 포트 면 `length = (L1, L2)` |
 | `coax_step_capacitance` | T3 정적 극한 | 별도 라플라스 모드 정합의 분로 커패시턴스(F) |
 | `radial_line` | T4 간격 `thickness` d 판, `position = (r1, R)`, `kind` "matched" 또는 "short" | `RadialLine`: `input_impedance`, `wave_impedance`(포트 모드 임피던스), S11 |
 | `radial_outgoing_fields` | T4 바깥으로 나가는 반경 파 | `E_z = H0^(1)(kr)`, `H_phi = -(i/eta) H1^(1)(kr)` |
