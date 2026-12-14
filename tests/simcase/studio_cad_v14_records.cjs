@@ -26,6 +26,8 @@ function coupledJoule(){
  r.document.materials[0].electrical_conductivity=table(1e5);
  r.result='cad-joule-v3';
  r.values=insertAfter(r.values,'heat','coupling',{iterations:[3,2],temperature_change_k:[1e-7,5e-7],conductivity_change_rel:[1e-9,2e-9]});
+ // each conducting body's Joule heat per interval, here the same in both (version 14 section 10)
+ for(const [b,e] of Object.entries(r.values.electric.bodies))r.values.heat.bodies[b].joule_w=[e.joule_w,e.joule_w];
  return r;
 }
 /** cad-structural-v3 from the transient thermo-structural fixture (four intervals, saved every second). */
@@ -83,6 +85,28 @@ test('a Joule run with a conductivity table reads only as cad-joule-v3, with its
  assert.equal(R.isCadStudyRecord(tight),false,'3 iterations above a limit of 2 and 5e-7 K above 1e-7 K');
  const loose=structuredClone(r);loose.document.studies[0].coupling={tolerance_k:1e-6,iterations:3};
  assert.ok(R.isCadStudyRecord(loose));
+});
+
+test('a transient coupled Joule run balances each interval with that interval\'s Joule heat',()=>{
+ const r=coupledJoule(),[b]=Object.keys(r.values.electric.bodies),x=r.values.heat.bodies[b];
+ assert.ok(R.isCadStudyRecord(r));
+ // a smaller Joule heat in interval 0, matched by the balance of interval 0
+ const changed=structuredClone(r),y=changed.values.heat.bodies[b];
+ y.joule_w[0]=x.joule_w[0]-0.5;changed.values.heat.balance_w[0]+=0.5;
+ assert.ok(R.isCadStudyRecord(changed));
+ const bad=(change,why)=>{const z=structuredClone(r);change(z.values.heat.bodies[b],z);assert.equal(R.isCadStudyRecord(z),false,why);};
+ bad(h=>{h.joule_w[0]-=0.5;},'the balance takes the interval\'s Joule heat');
+ bad(h=>{delete h.joule_w;},'each conducting body has joule_w');
+ bad(h=>{h.joule_w=[h.joule_w[0]];},'one entry per interval');
+ bad((h,z)=>{h.joule_w[1]+=1;z.values.heat.balance_w[1]-=1;},'the last is the electric part\'s');
+ bad(h=>{h.joule_w[0]=-1;},'not negative');
+ const keys=structuredClone(r),h=keys.values.heat.bodies[b],w=h.joule_w;delete h.joule_w;
+ keys.values.heat.bodies[b]={joule_w:w,...h};
+ assert.ok(R.isCadStudyRecord(keys),'the reader checks keys, not their order');
+ // an uncoupled transient Joule record has no such list
+ const plain=current('cad_study_records.json','joule');
+ plain.values.heat.bodies[b].joule_w=[1,1];
+ assert.equal(R.isCadStudyRecord({...plain,result:'cad-joule-v2'}),false);
 });
 
 test('the summary of a steady history counts its iterations',()=>{
