@@ -412,7 +412,8 @@ def step_export(doc):
     if isinstance(doc, dict) and doc.get("kind") == "assembly":
         # cad_document_v13.md section 14: an assembly is not exported as STEP in this version; the same refusal
         # as the worker's --step-export and Studio, before any worker starts
-        return dict(ok=False, code="CAD_EXPORT", refused="An assembly is not exported as STEP in this version.",
+        # Studio's words (workspace-cad-ko.mjs), one literal so that studio_model3d_korean.cjs checks it whole
+        return dict(ok=False, code="CAD_EXPORT", refused="An assembly cannot be exported to STEP in this version. Export each part from a part document of its own; the mesh and results of the assembly export as usual.",  # noqa: E501
                     path="/kind", params=dict(reason="assembly"))
     raw, too_large = _encoded(doc)
     if too_large:
