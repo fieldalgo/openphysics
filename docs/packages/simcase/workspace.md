@@ -500,6 +500,14 @@ increasing in 1 to 5000 K, values in the property's range). A property that hold
 in its field, and *Apply* on the material's other properties leaves the table as it is. A temperature
 outside the table is refused when solving, not extrapolated.
 
+**Coupling.** A Joule or thermo-structural study of a version 14 model has *Coupling*: the temperature
+tolerance (K), the iteration limit and the relaxation of the coupled solve, and for a thermo-structural
+study *Thermoelastic heat*, which feeds the structure's strain back into a transient heat solve. An empty
+field takes its default (1e-6 K, 50 iterations, relaxation 1), a field at its default is not written,
+and Apply records the change with the study's other edits. Studio says where a coupling has no effect: a
+Joule study whose materials in use have no conductivity table solves as without it (the coupling is
+kept for a table added later), and the thermoelastic heat over the steady heat is zero.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Tables.** A table that is not a number or `kelvin` then `values` of 2 to 64 points, a point that is
