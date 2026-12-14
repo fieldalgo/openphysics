@@ -2840,7 +2840,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[CN1]",
    "title": "A cancelled sweep keeps its finished points",
    "start": "plate",
    "steps": [
@@ -2914,7 +2915,7 @@
      }
     }
    ],
-   "expect_text": "SW1's bar swept over 10, 20, 40 and 80 mm at h = 0.5 mm, run once to the end, then twice more as jobs that are cancelled (contract version 12 section 9). Cancelled once the first point has finished: a record is saved whose points are some finished points from the first, each equal (status, value, mesh key, mesh counts and summary, bit for bit) to the same point of the full sweep, and then at least one point {value, status: cancelled}, every later point cancelled too. Cancelled before any point finishes: no record is saved and the run answers CAD_RUN_CANCELLED.",
+   "expect_text": "SW1's bar swept over 10, 20, 40 and 80 mm at h = 0.5 mm, run once to the end, then twice more as jobs that are cancelled (contract version 12 section 9). Cancelled once the first point has finished: a record is saved whose points are some finished points from the first, each equal (status, value, mesh key, mesh counts and summary, bit for bit) to the same point of the full sweep, and then at least one point {value, status: cancelled}, every later point cancelled too. Cancelled before any point finishes: no record is saved and the run answers CAD_RUN_CANCELLED. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: the full sweep at h = 0.5 mm finishes four points; cancelled after the first point, the record keeps that point, equal to the full sweep's bit for bit, and the other three as {value, status: cancelled}; cancelled at once, the run answers CAD_RUN_CANCELLED with no record.",
    "needs": [
     "sweep",
     "cancel"
