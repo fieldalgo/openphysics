@@ -823,6 +823,12 @@ CAD_RECORDS = ("cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1",
 #: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
 _CAD_POINT = {"temperature_k": "temperature", "potential_v": "electric_potential", "displacement_m": "displacement"}
 _CAD_CELL = {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress"}
+#: the record's principal stresses (three per tetrahedron, largest first) become three scalar cell arrays
+#: with the registry unit of ``stress``, as the 2D export writes ``stress_xx`` (cad_document_v12.md
+#: section 10)
+_CAD_PRINCIPAL = ("principal_stress_1", "principal_stress_2", "principal_stress_3")
+_CAD_PRINCIPAL_ORDER = ("principal_stress_1 >= principal_stress_2 >= principal_stress_3: the eigenvalues of "
+                        "the Cauchy stress, largest first")
 #: the static integer cell data of a CAD export: each tetrahedron's index into the record's region_names
 _CAD_REGIONS = "regions"
 
@@ -861,7 +867,25 @@ def _cad_arrays(field, count, frame=None):
     for key, name in _CAD_CELL.items():
         if key in field:
             cell_data[name] = [_unpacked(field[key], "<f8", 3 if key == "current_density_a_m2" else None).copy()]
+    if "principal_stress_pa" in field:
+        principal = _unpacked(field["principal_stress_pa"], "<f8", 3)
+        for k, name in enumerate(_CAD_PRINCIPAL):
+            cell_data[name] = [principal[:, k].copy()]
     return point_data, cell_data
+
+
+def _cad_metadata(names):
+    """``units`` and ``conventions`` of a CAD export: the registry's, the principal stresses taking the
+    unit of ``stress`` and an ``order`` convention."""
+    registry = [n for n in names if n != _CAD_REGIONS and n not in _CAD_PRINCIPAL]
+    principal = [n for n in names if n in _CAD_PRINCIPAL]
+    units, conventions = _unit_metadata(registry + (["stress"] if principal else []))
+    if principal:
+        stress = units.pop("stress")
+        conventions["sign"].pop("stress", None)
+        units.update({n: stress for n in principal})
+        conventions["order"] = {"principal_stress": _CAD_PRINCIPAL_ORDER}
+    return units, conventions
 
 
 def export_cad_record(record, output, *, time_index=-1):
@@ -870,8 +894,9 @@ def export_cad_record(record, output, *, time_index=-1):
     Tetrahedra on the record's ``nodes_m`` (m) with the static integer cell data ``regions`` (each
     tetrahedron's index into the record's ``field.region_names``) and, as the record holds them, the
     point data ``temperature`` (K), ``electric_potential`` (V; NaN at nodes only an insulator holds, as
-    the record has it) and ``displacement`` (m), and the cell data ``current_density`` (A/m^2) and
-    ``von_mises_stress`` (Pa). The names are physmat's quantities, and the FieldData block holds their
+    the record has it) and ``displacement`` (m), and the cell data ``current_density`` (A/m^2),
+    ``von_mises_stress`` (Pa) and ``principal_stress_1``, ``_2`` and ``_3`` (Pa, the principal stresses
+    in decreasing order; their unit is the registry's ``stress`` and ``conventions`` states the order). The names are physmat's quantities, and the FieldData block holds their
     ``units`` and ``conventions`` as ``export_fields`` writes them. A transient record's temperature is
     the saved time ``time_index`` (default the last); ``export_cad_time_series`` writes every saved
     time. The nodes are those of the record's split mesh: a separated contact keeps two nodes at one
@@ -892,7 +917,7 @@ def export_cad_record(record, output, *, time_index=-1):
     meshio = _meshio()
     mesh = meshio.Mesh(nodes, [("tetra", tets)], point_data=point_data, cell_data=cell_data)
     meshio.vtu.write(output, mesh, binary=True, compression="zlib")
-    inject_field_data(output, *_unit_metadata([n for n in (*point_data, *cell_data) if n != _CAD_REGIONS]))
+    inject_field_data(output, *_cad_metadata([*point_data, *cell_data]))
     return output
 
 
@@ -916,10 +941,7 @@ def export_cad_time_series(record, output_dir, *, name="fields"):
             cell_data[_CAD_REGIONS] = [regions]
             yield time, point_data, cell_data
 
-    def metadata(names):
-        return _unit_metadata([n for n in names if n != _CAD_REGIONS])
-
-    return _write_collection(output_dir, name, nodes, [("tetra", tets)], len(times), frames(), metadata)
+    return _write_collection(output_dir, name, nodes, [("tetra", tets)], len(times), frames(), _cad_metadata)
 
 
 def write_cad_msh(record, path):
