@@ -31,6 +31,9 @@ def build(source, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([*args, "-o", output], cwd=source, check=True,
                    env={**os.environ, "SOLIDCRAFT_REVISION": REVISION})
+    # The executable's third-party notices beside it (also inside it: --notices).
+    notices = Path(__file__).with_name("THIRD_PARTY_NOTICES")
+    output.with_name(output.name + ".notices.txt").write_bytes(notices.read_bytes())
 
 
 if __name__ == "__main__":

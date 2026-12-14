@@ -400,8 +400,23 @@ fn read_input(raw: &mut Vec<u8>) -> Result<(), Error> {
             }
         })
 }
+/// The third-party notices of this executable (tools/studio_cad/THIRD_PARTY_NOTICES, written by
+/// tools/studio_cad/build_worker_notices.py), carried inside it so that a copy of the executable alone can
+/// still give them.
+const NOTICES: &str = include_str!("THIRD_PARTY_NOTICES");
+
 fn main() {
     let mut raw = Vec::new();
+    // --notices: the third-party notices as plain text; no input and no option. Not part of the
+    // worker protocol: Studio never asks for them.
+    if std::env::args().nth(1).as_deref() == Some("--notices") {
+        if let Some(arg) = std::env::args().nth(2) {
+            println!("{}", Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}")).reply());
+            return;
+        }
+        print!("{NOTICES}");
+        return;
+    }
     // --upgrade: the checked version 6 form of a version 1-6 document, keys in the writer's order
     // (cad_document_v6.md section 13); the heat route embeds it in a record.
     if std::env::args().nth(1).as_deref() == Some("--upgrade") {
