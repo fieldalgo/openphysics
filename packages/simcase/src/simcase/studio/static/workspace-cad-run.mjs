@@ -10,7 +10,9 @@ import {cadRefusal} from './workspace-cad-ko.mjs';
 export const CAD_RUNS='/api/model3d/cad/runs';
 export const RESULT_KINDS=Object.freeze({transient_heat:'cad-transient-heat-v1',electric:'cad-electric-v1',joule:'cad-joule-v1',
  // version 11 (cad_document_v11.md section 10): both structural kinds save one record
- structural:'cad-structural-v1',thermo_structural:'cad-structural-v1'});
+ structural:'cad-structural-v1',thermo_structural:'cad-structural-v1',
+ // version 12 (cad_document_v12.md section 10)
+ sweep:'cad-sweep-v1'});
 // the refusals that are notices: the user or the server ended the run, or another computation holds the slot
 export const RUN_NOTICES=Object.freeze(['CAD_RUN_CANCELLED','CAD_RUN_TIMEOUT','CAD_HEAT_BUSY']);
 
@@ -29,6 +31,10 @@ const PHASES={mesh:['Meshing','메시 만드는 중'],electric:['Solving the ele
 export function progressText(st){
  const [en,ko]=PHASES[st?.phase]??['Starting','시작하는 중'];
  const out={en,ko};
+ // version 12: a sweep's running point, before its phase (cad_document_v12.md section 9)
+ if(Number.isInteger(st?.points)&&st.points>0){
+  const k=(st.point??0)+1;out.en=`Point ${k} of ${st.points} · ${out.en}`;out.ko=`${st.points}개 점 중 ${k}번째 · ${out.ko}`;
+ }
  if(st?.phase==='heat'&&Number.isInteger(st.intervals)&&st.intervals>0){
   out.en+=` · step ${st.interval??0} of ${st.intervals}`;out.ko+=` · ${st.intervals}단계 중 ${st.interval??0}단계`;
  }
@@ -86,3 +92,37 @@ export function startCadRun({post,get,doc,study=null,settings,onUpdate=()=>{},ev
   },
  };
 }
+
+// ---- the estimate before a run (cad_document_v12.md section 8) ---------------------------------------------
+export const CAD_ESTIMATE='/api/model3d/cad/estimate';
+const n=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0}),nk=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:0});
+/**
+ * The words of the estimate route's answer, {en, ko}: the calibrated tetrahedra, nodes, memory and time
+ * of a run against the limits, or for a sweep the largest point and the time of all of them. Null for an
+ * answer without numbers.
+ */
+export function estimateText(a){
+ if(!a)return null;
+ const lim=a.limits??{},limits=Number.isFinite(lim.tetrahedra)?{en:` (limits ${n(lim.tetrahedra)} tetrahedra, ${n(lim.memory_mb)} MB, ${n(lim.time_s)} s)`,ko:`(한도 사면체 ${nk(lim.tetrahedra)}개, ${nk(lim.memory_mb)} MB, ${nk(lim.time_s)}초)`}:{en:'',ko:''};
+ if(Array.isArray(a.points)&&a.points.length){
+  const max=k=>Math.max(...a.points.map(p=>p[k]).filter(Number.isFinite));
+  return {en:`${a.points.length} points: at most about ${n(max('tetrahedra'))} tetrahedra and ${n(max('memory_mb'))} MB a point, about ${n(a.time_s)} s in all${limits.en}.`,
+   ko:`점 ${a.points.length}개: 점마다 많아야 사면체 약 ${nk(max('tetrahedra'))}개, ${nk(max('memory_mb'))} MB, 모두 약 ${nk(a.time_s)}초${limits.ko}.`};
+ }
+ if(!Number.isFinite(a.tetrahedra))return null;
+ return {en:`About ${n(a.tetrahedra)} tetrahedra, ${n(a.nodes)} nodes, ${n(a.memory_mb)} MB and ${n(a.time_s)} s${limits.en}.`,
+  ko:`사면체 약 ${nk(a.tetrahedra)}개, 절점 ${nk(a.nodes)}개, ${nk(a.memory_mb)} MB, ${nk(a.time_s)}초${limits.ko}.`};
+}
+/** Ask the estimate route for a run of `doc` (study or null) at the settings: {words} or {refusal, words}. */
+export async function estimateCadRun({post,doc,study=null,settings}){
+ try{
+  const a=await post(CAD_ESTIMATE,{doc,...(study?{study:study.id??study}:{}),...settings});
+  // the refusal the run would give before meshing comes as an answer with a code, as the runs route answers
+  if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc)??{en:a.refused??a.code,ko:a.refused??a.code}};}
+  return {answer:a,words:estimateText(a)};
+ }catch(e){
+  const r={code:e.code??e.body?.code,params:e.params??e.body?.params??{},path:e.path??e.body?.path??null};
+  return {refusal:r,words:cadRefusal(r,doc)??{en:String(e.message??e),ko:String(e.message??e)}};
+ }
+}
+
