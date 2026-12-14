@@ -466,3 +466,8 @@ def solve_step_p1(mesh, solid, *, prescribed_displacement, temperature, creep_st
         k = sparse.csr_matrix((k_el.ravel(), (rows, cols)), shape=(n_dof, n_dof))
         u[free] -= spsolve(k[free][:, free].tocsc(), residual)
     raise CreepConvergenceError("global Newton: maximum iterations exceeded", history, displacement=u.reshape(-1, 3))
+
+
+# Package-private names _anand shares (no module imports another's underscore names).
+EPS, ONE, P_DEV = _EPS, _ONE, _P_DEV
+array, scalar, solve_equivalent_stress = _array, _scalar, _solve_equivalent_stress
