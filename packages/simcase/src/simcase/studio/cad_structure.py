@@ -7,6 +7,12 @@ elasticity, and the same loaded by the thermal strain of a heat solve of the run
 the study child of ``cad_study``) solves the heat part, if any, and the elastic part, and computes the
 values, fields and surface of the record ``cad-structural-v2``. The elastic solve is simcase's public
 ``solve_linear_elastic3d``.
+
+Version 14 (cad_document_v14.md sections 4, 9 and 10): ``young_modulus`` and ``thermal_expansion`` may be
+temperature tables, evaluated per tetrahedron (the strain the exact integral of alpha from the reference
+temperature); ``coupling.thermoelastic`` over a transient heat study runs the staggered loop of
+``simcase.solve_transient_thermoelastic3d_coupled``. Either, or a coupled joule heat study, gives
+``cad-structural-v3``; a document without a table gives the version 13 record.
 """
 import math
 
@@ -141,6 +147,59 @@ def property_refusal(doc, solid, thermal):
     return None
 
 
+def thermoelastic(study, heat):
+    """``coupling.thermoelastic`` takes effect: over a transient heat study (section 5); over a steady heat
+    solve the run is the uncoupled one."""
+    return study["kind"] == "thermo_structural" and bool(study.get("coupling", {}).get("thermoelastic")) \
+        and heat is not None and study_runs.transient(heat)
+
+
+def _material_of(doc, body):
+    entries = {e["body"]: e for e in doc.get("bodies", [])}
+    materials = {m["id"]: m for m in doc.get("materials", [])}
+    material = entries[body]["material"]
+    return material, materials[material]
+
+
+def reference_refusal(doc, solid, study):
+    """CAD_MATERIAL_RANGE ``range`` (section 9): ``reference_kelvin`` outside a body's thermal_expansion table,
+    before meshing; the first body in the model's order."""
+    if study["kind"] != "thermo_structural" or "reference_kelvin" not in study:
+        return None
+    t = float(study["reference_kelvin"])
+    for b in solid["bodies"]:
+        material, m = _material_of(doc, b["id"])
+        table = m.get("thermal_expansion")
+        if study_runs.is_table(table) and not table["kelvin"][0] <= t <= table["kelvin"][-1]:
+            span = [float(table["kelvin"][0]), float(table["kelvin"][-1])]
+            return _refused("CAD_MATERIAL_RANGE", f"The reference temperature {t:g} K lies outside the thermal "
+                            f"expansion table of material {material} ({span[0]:g} to {span[1]:g} K).",
+                            reason="range", material=material, property="thermal_expansion", body=b["id"],
+                            kelvin=t, range=span)
+    return None
+
+
+def capacity_refusal(doc, solid, study, heat):
+    """CAD_MATERIAL_PROPERTY ``capacity`` (section 9): with coupled thermo-elasticity, a body whose material has
+    no E or alpha table and whose rho c - 3 T0 alpha beta is not positive, before meshing."""
+    if not thermoelastic(study, heat):
+        return None
+    t0 = float(study["reference_kelvin"])
+    for b in solid["bodies"]:
+        material, m = _material_of(doc, b["id"])
+        if any(study_runs.is_table(m.get(p)) for p in ("young_modulus", "thermal_expansion")):
+            continue
+        alpha = float(m["thermal_expansion"])
+        beta = float(m["young_modulus"]) * alpha / (1.0 - 2.0 * float(m["poisson_ratio"]))
+        capacity = float(m["density"]) * float(m["specific_heat"]) - 3.0 * t0 * alpha * beta
+        if not capacity > 0:
+            return _refused("CAD_MATERIAL_PROPERTY", f"Body {b['id']}: the heat capacity at constant strain of "
+                            f"material {material}, rho c - 3 T0 alpha beta, is {capacity:g} J/(m3 K); it must be "
+                            "positive for a coupled thermo-elastic run.", reason="capacity", body=b["id"],
+                            material=material, property="specific_heat", capacity_j_m3_k=capacity)
+    return None
+
+
 def anchor_refusal(doc, solid, bonded):
     """CAD_STRUCTURE_ANCHOR reason none (section 9, step 5): a structural group without an exposed face of
     a support."""
@@ -211,6 +270,9 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None):
               lambda: support_conflict(model, plc, set(bonded), unit_m, held),
               lambda: cad_heat.material_refusal(model, solid),
               lambda: property_refusal(model, solid, thermal),
+              lambda: study_runs.table_refusal(model, solid, study, ("young_modulus",)) if not thermal else None,
+              lambda: reference_refusal(model, solid, study),
+              lambda: capacity_refusal(model, solid, study, heat),
               lambda: anchor_refusal(model, solid, bonded),
               lambda: symmetry_refusal(model, solid, axes)):
         refusal = c()
@@ -236,8 +298,9 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
     props = {}
     for b in solid["bodies"]:
         m = materials[entries[b["id"]]["material"]]
-        props[b["id"]] = dict(E=float(m["young_modulus"]), nu=float(m["poisson_ratio"]),
-                              alpha=float(m["thermal_expansion"]) if study["kind"] == "thermo_structural" else 0.0)
+        number = study_runs._number_or_table
+        props[b["id"]] = dict(E=number(m["young_modulus"]), nu=float(m["poisson_ratio"]),
+                              alpha=number(m["thermal_expansion"]) if study["kind"] == "thermo_structural" else 0.0)
     axis_of = {f: a for f, a in axes.items()}
     supports, loads = [], []
     for c in _structural(model):
@@ -251,6 +314,7 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
             loads.append(dict(id=c["id"], kind="force", force=[float(c[k]) for k in ("fx", "fy", "fz")],
                               faces=list(c["faces"])))
     inputs["structure"] = dict(bodies=props, supports=supports, loads=loads,
+                               materials={b["id"]: entries[b["id"]]["material"] for b in solid["bodies"]},
                                reference_kelvin=float(study["reference_kelvin"]) if "reference_kelvin" in study else None)
     return inputs
 
@@ -303,80 +367,117 @@ def _vertex_means(mesh, per_tet, used):
     return (sums / weights.reshape((-1,) + (1,) * (per_tet.ndim - 1)))[used]
 
 
-def solve(volume_mesh, inputs, report):
-    """``{solver_version, values, field, surface}`` of a structural study, or a refusal."""
-    from simcase import solve_linear_elastic3d
-    mesh = study_runs.Mesh(volume_mesh, inputs)
-    s = inputs["structure"]
-    values, temperature, load_time, version = {}, None, None, None
-    if inputs["kind"] == "thermo_structural":
-        report("heat")
-        hv = inputs["heat_study"]
-        heat_inputs = dict(inputs, study=hv, kind=hv["kind"])
-        joule = None
-        if "electric" in inputs:
-            try:
-                electric, _, values["electric"] = study_runs.solve_electric(mesh, heat_inputs)
-            except ValueError as exc:
-                return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
-                            params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
-            joule = electric.joule_power_density
+class _Elastic:
+    """The elastic problem of a mesh: supports, loads, and the element values of section 9, ``E_e`` and the
+    thermal strain, from numbers or temperature tables at each tetrahedron's mean temperature."""
+
+    def __init__(self, mesh, s):
+        self.mesh, self.s = mesh, s
+        bodies = mesh.bodies
+        self.tref = s["reference_kelvin"]
+        self.E = study_runs.laws_of({b: s["bodies"][b]["E"] for b in bodies})
+        self.alpha = study_runs.laws_of({b: s["bodies"][b]["alpha"] for b in bodies})
+        self.nu = {b: s["bodies"][b]["nu"] for b in bodies}
+        self.tabled = any(study_runs.is_table(s["bodies"][b][k]) for b in bodies for k in ("E", "alpha"))
+        self.prescribed, self.owner = {}, {}
+        for sup in s["supports"]:
+            for face, components in sup["faces"].items():
+                if face not in mesh.exposed:
+                    continue
+                for node in np.unique(mesh.exposed[face]):
+                    for comp, value in components.items():
+                        key = (int(node), int(comp))
+                        if key not in self.prescribed:
+                            self.prescribed[key], self.owner[key] = float(value), sup["id"]
+        self.traction, self.loads_n = {}, {}
+        for load in s["loads"]:
+            tags = [f for f in load["faces"] if f in mesh.exposed]
+            weighted = {f: _outward_normals(mesh.nodes, mesh.exposed[f]) for f in tags}
+            if load["kind"] == "pressure":
+                pa = load["pa"]
+                for f in tags:
+                    self.traction[f] = (lambda p: lambda points, normals: -p * normals)(pa)
+                total = -pa * sum((weighted[f].sum(axis=0) for f in tags), np.zeros(3))
+            else:
+                area = math.fsum(float(np.linalg.norm(weighted[f], axis=1).sum()) for f in tags)
+                vector = np.array(load["force"]) / area
+                for f in tags:
+                    self.traction[f] = vector
+                total = vector * area
+            self.loads_n[load["id"]] = [float(x) for x in total]
+
+    def _element(self, laws, T, prop):
+        from simcase import TableRangeError
+        from simcase.coupled3d import element_values
         try:
-            temps, version, values["heat"], saved = study_runs.solve_heat(mesh, heat_inputs, joule,
-                                                                          report=lambda k: report("heat", k))
-        except ValueError as exc:
-            return study_runs.heat_refusal(exc)
-        temperature = np.asarray(temps[-1], dtype=float)
-        if study_runs.transient(hv):
-            load_time = float(study_runs.times_of(hv)[0][-1])
-    report("structure")
-    prescribed, owner = {}, {}
-    for sup in s["supports"]:
-        for face, components in sup["faces"].items():
-            if face not in mesh.exposed:
-                continue
-            for node in np.unique(mesh.exposed[face]):
-                for comp, value in components.items():
-                    key = (int(node), int(comp))
-                    if key not in prescribed:
-                        prescribed[key], owner[key] = float(value), sup["id"]
-    traction, loads_n = {}, {}
-    for load in s["loads"]:
-        tags = [f for f in load["faces"] if f in mesh.exposed]
-        weighted = {f: _outward_normals(mesh.nodes, mesh.exposed[f]) for f in tags}
-        if load["kind"] == "pressure":
-            pa = load["pa"]
-            for f in tags:
-                traction[f] = (lambda p: lambda points, normals: -p * normals)(pa)
-            total = -pa * sum((weighted[f].sum(axis=0) for f in tags), np.zeros(3))
-        else:
-            area = math.fsum(float(np.linalg.norm(weighted[f], axis=1).sum()) for f in tags)
-            vector = np.array(load["force"]) / area
-            for f in tags:
-                traction[f] = vector
-            total = vector * area
-        loads_n[load["id"]] = [float(x) for x in total]
+            return element_values(self.mesh.galerkin, laws, T)
+        except TableRangeError as exc:
+            exc.property = prop
+            raise
+
+    def values(self, T):
+        """``(E_e, nu_e, alpha_e, strain_e)`` per tetrahedron at the mean temperatures of ``T`` (alpha_e the
+        instantaneous coefficient, strain_e the integral of section 9); ``TableRangeError`` with ``property``."""
+        from simcase import TableRangeError, TemperatureTable
+        m = self.mesh
+        mean = T[m.cells].mean(axis=1)
+        young = self._element(self.E, T, "young_modulus")
+        alpha = self._element(self.alpha, T, "thermal_expansion")
+        poisson = np.array([self.nu[m.bodies[r]] for r in m.regions], dtype=float)
+        strain = np.empty(len(m.cells))
+        for i, b in enumerate(m.bodies):
+            mine = m.regions == i
+            law = self.alpha[b]
+            try:
+                strain[mine] = law.integral(self.tref, mean[mine], region=b) if isinstance(law, TemperatureTable) \
+                    else law * (mean[mine] - self.tref)
+            except TableRangeError as exc:
+                exc.property = "thermal_expansion"
+                raise
+        return young, poisson, alpha, strain
+
+    def solve(self, T):
+        """``(solution, version, element values or None)`` at the nodal temperatures ``T`` (None: no thermal
+        strain). Without a table the solve is version 11's, with E, nu and alpha per body."""
+        from simcase import solve_linear_elastic3d
+        m, s = self.mesh, self.s
+        if T is None:
+            E = {b: s["bodies"][b]["E"] for b in m.bodies}
+            solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, E, self.nu, traction=self.traction)
+            return solution, version, None
+        if not self.tabled:
+            solution, version = solve_linear_elastic3d(
+                m.galerkin, self.prescribed, {b: s["bodies"][b]["E"] for b in m.bodies}, self.nu,
+                traction=self.traction, temperature=T, stress_free_temperature=self.tref,
+                linear_expansion_coefficient={b: s["bodies"][b]["alpha"] for b in m.bodies})
+            return solution, version, None
+        young, poisson, alpha, strain = self.values(T)
+        solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, young, self.nu, traction=self.traction,
+                                                   temperature=T, stress_free_temperature=self.tref,
+                                                   linear_expansion_coefficient=0.0, thermal_strain=strain)
+        return solution, version, (young, poisson, alpha, strain)
+
+
+def _elastic_refusal(exc):
+    if getattr(exc, "bodies", None) is not None:
+        return dict(ok=False, code="CAD_STRUCTURE_ANCHOR", refused="Supports leave a part free to move or turn.",
+                    params=dict(reason="rigid", bodies=exc.bodies, free=exc.free))
+    if hasattr(exc, "balance_error"):
+        return dict(ok=False, code="CAD_STRUCTURE", refused="The elastic solve failed its balance check.",
+                    params=dict(reason="balance", error_rel=exc.balance_error))
+    return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic solve failed: {exc}")
+
+
+def _structure_values(mesh, inputs, el, solution, temperature, element, load_time):
+    """Section 10's structure values of one elastic solution, and its displacement, von Mises stress and
+    principal stresses per tetrahedron."""
+    s = inputs["structure"]
     bodies = mesh.bodies
-    E = {b: s["bodies"][b]["E"] for b in bodies}
-    nu = {b: s["bodies"][b]["nu"] for b in bodies}
-    thermal = dict(temperature=temperature, stress_free_temperature=s["reference_kelvin"],
-                   linear_expansion_coefficient={b: s["bodies"][b]["alpha"] for b in bodies}) \
-        if temperature is not None else {}
-    try:
-        solution, version = solve_linear_elastic3d(mesh.galerkin, prescribed, E, nu, traction=traction, **thermal)
-    except ValueError as exc:
-        if getattr(exc, "bodies", None) is not None:
-            return dict(ok=False, code="CAD_STRUCTURE_ANCHOR", refused="Supports leave a part free to move or turn.",
-                        params=dict(reason="rigid", bodies=exc.bodies, free=exc.free))
-        if hasattr(exc, "balance_error"):
-            return dict(ok=False, code="CAD_STRUCTURE", refused="The elastic solve failed its balance check.",
-                        params=dict(reason="balance", error_rel=exc.balance_error))
-        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic solve failed: {exc}")
     u = np.asarray(solution.displacement, dtype=float)
     stress, strain = np.asarray(solution.stress, dtype=float), np.asarray(solution.strain, dtype=float)
     reaction = np.asarray(solution.reaction_force, dtype=float)
     reactions = {sup["id"]: np.zeros(3) for sup in s["supports"]}
-    for (node, comp), sid in owner.items():
+    for (node, comp), sid in el.owner.items():
         reactions[sid][comp] += reaction[node, comp]
     applied = np.asarray(solution.applied_force, dtype=float)
     load_work = math.fsum(((applied + reaction) * u).ravel())
@@ -395,15 +496,19 @@ def solve(volume_mesh, inputs, report):
         if inputs["kind"] == "structural":
             entry["strain_energy_j"] = math.fsum(energy[mine])
         per_body[b] = entry
-    structure = dict(reactions_n={k: [float(x) for x in v] for k, v in reactions.items()}, loads_n=loads_n,
-                     force_balance_n=[math.fsum([*(r[i] for r in reactions.values()), *(l[i] for l in loads_n.values())])
+    structure = dict(reactions_n={k: [float(x) for x in v] for k, v in reactions.items()}, loads_n=el.loads_n,
+                     force_balance_n=[math.fsum([*(r[i] for r in reactions.values()), *(l[i] for l in el.loads_n.values())])
                                       for i in range(3)])
     if inputs["kind"] == "thermo_structural":
         # section 10: the thermal strain's internal forces and work, which the scales of the checks add
-        alpha = np.array([s["bodies"][bodies[r]]["alpha"] for r in mesh.regions])
-        young = np.array([s["bodies"][bodies[r]]["E"] for r in mesh.regions])
-        poisson = np.array([s["bodies"][bodies[r]]["nu"] for r in mesh.regions])
-        sigma_th = young / (1.0 - 2.0 * poisson) * alpha * (temperature[mesh.cells].mean(axis=1) - s["reference_kelvin"])
+        if element is None:
+            alpha = np.array([s["bodies"][bodies[r]]["alpha"] for r in mesh.regions])
+            young = np.array([s["bodies"][bodies[r]]["E"] for r in mesh.regions])
+            poisson = np.array([s["bodies"][bodies[r]]["nu"] for r in mesh.regions])
+            sigma_th = young / (1.0 - 2.0 * poisson) * alpha * (temperature[mesh.cells].mean(axis=1) - s["reference_kelvin"])
+        else:
+            young, poisson, _, thermal = element
+            sigma_th = young / (1.0 - 2.0 * poisson) * thermal
         volume = np.abs(mesh.vol)
         structure.update(load_time_s=load_time,
                          thermal_force_n=math.fsum(volume * np.abs(sigma_th) *
@@ -411,18 +516,221 @@ def solve(volume_mesh, inputs, report):
                          thermal_work_j=math.fsum(volume * np.abs(sigma_th * np.trace(strain, axis1=1, axis2=2))))
     structure.update(overlaps=_overlaps(mesh, u, inputs["heat"]["contacts"]), bodies=per_body,
                      load_work_j=load_work, stress_work_j=stress_work)
+    return structure, u, vm, principal
+
+
+def _thermal_strain(el, temperature, element):
+    """The extremes of the thermal strain over the tetrahedra (section 10, ``cad-structural-v3``)."""
+    if element is None:
+        alpha = np.array([el.s["bodies"][el.mesh.bodies[r]]["alpha"] for r in el.mesh.regions])
+        thermal = alpha * (temperature[el.mesh.cells].mean(axis=1) - el.tref)
+    else:
+        thermal = element[3]
+    return dict(thermal_strain_min=float(thermal.min()), thermal_strain_max=float(thermal.max()))
+
+
+def _maps(mesh, inputs, out, structures):
+    """The structure's maps: one displacement and stress field (and surface) per entry of ``structures``
+    ((u, vm, principal) each); a single entry is version 11's single map."""
+    pack = cad_replay._packed
+    field, surface = out["field"], out["surface"]
+    used = np.unique(np.concatenate([mesh.exposed[t] for t in mesh.exposed]))
+    on = [(_vertex_means(mesh, vm, used), _vertex_means(mesh, p, used)) for _, vm, p in structures]
+    one = len(structures) == 1 and "saved_s" not in field
+    pick = (lambda xs: xs[0]) if one else list
+    field.update(displacement_m=pick([pack(u, "<f8") for u, _, _ in structures]),
+                 von_mises_pa=pick([pack(vm, "<f8") for _, vm, _ in structures]),
+                 principal_stress_pa=pick([pack(p, "<f8") for _, _, p in structures]))
+    if "saved_s" in field:
+        field["saved_s"] = field.pop("saved_s")          # after the structure's fields, as in a transient heat record
+    surface.update(displacement=pick([pack(u[used], "<f4") for u, _, _ in structures]),
+                   von_mises=pick([pack(vm, "<f4") for vm, _ in on]),
+                   principal_max=pick([pack(p[:, 0], "<f4") for _, p in on]),
+                   principal_min=pick([pack(p[:, 2], "<f4") for _, p in on]),
+                   stress_ranges=dict(von_mises_min=float(min(vm.min() for vm, _ in on)),
+                                      von_mises_max=float(max(vm.max() for vm, _ in on)),
+                                      principal_min_min=float(min(p[:, 2].min() for _, p in on)),
+                                      principal_max_max=float(max(p[:, 0].max() for _, p in on))))
+
+
+def _range(exc, inputs, prop=None):
+    return study_runs.range_refusal(exc, inputs["structure"]["materials"], prop or getattr(exc, "property"))
+
+
+def solve(volume_mesh, inputs, report):
+    """``{solver_version, values, field, surface}`` of a structural study, or a refusal."""
+    from simcase import TableRangeError
+    mesh = study_runs.Mesh(volume_mesh, inputs)
+    s = inputs["structure"]
+    el = _Elastic(mesh, s)
+    values, temperature, load_time, version, coupled = {}, None, None, None, False
+    electric = None
+    if inputs["kind"] == "thermo_structural":
+        report("heat")
+        hv = inputs["heat_study"]
+        heat_inputs = dict(inputs, study=hv, kind=hv["kind"])
+        if thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None):
+            return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report)
+        if study_runs.coupled_joule(heat_inputs):
+            run = study_runs.solve_transient_coupled_joule if study_runs.transient(hv) else study_runs.solve_coupled_joule
+            got = run(mesh, heat_inputs, report, keep=True)
+            if "refused" in got:
+                return got
+            values, version, coupled = got["values"], got["version"], True
+            temps = got["temperatures"]
+        else:
+            joule = None
+            if "electric" in inputs:
+                try:
+                    electric, _, values["electric"] = study_runs.solve_electric(mesh, heat_inputs)
+                except ValueError as exc:
+                    return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
+                                params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
+                joule = electric.joule_power_density
+            try:
+                temps, version, values["heat"], saved = study_runs.solve_heat(mesh, heat_inputs, joule,
+                                                                              report=lambda k: report("heat", k))
+            except ValueError as exc:
+                return study_runs.heat_refusal(exc)
+        temperature = np.asarray(temps[-1], dtype=float)
+        if study_runs.transient(hv):
+            load_time = float(study_runs.times_of(hv)[0][-1])
+    report("structure")
+    try:
+        solution, version, element = el.solve(temperature)
+    except TableRangeError as exc:
+        return _range(exc, inputs)
+    except ValueError as exc:
+        return _elastic_refusal(exc)
+    structure, u, vm, principal = _structure_values(mesh, inputs, el, solution, temperature, element, load_time)
+    v3 = coupled or el.tabled
+    if v3:
+        structure.update(_thermal_strain(el, temperature, element))
     # a Joule heat solve keeps its electric part, as a version 10 cad-joule-v1 record does
     values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
     out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None)
-    pack = cad_replay._packed
-    field, surface = out["field"], out["surface"]
-    field.update(displacement_m=pack(u, "<f8"), von_mises_pa=pack(vm, "<f8"), principal_stress_pa=pack(principal, "<f8"))
-    used = np.unique(np.concatenate([mesh.exposed[t] for t in mesh.exposed]))
-    on_vm = _vertex_means(mesh, vm, used)
-    on_p = _vertex_means(mesh, principal, used)
-    surface.update(displacement=pack(u[used], "<f4"), von_mises=pack(on_vm, "<f4"),
-                   principal_max=pack(on_p[:, 0], "<f4"), principal_min=pack(on_p[:, 2], "<f4"),
-                   stress_ranges=dict(von_mises_min=float(on_vm.min()), von_mises_max=float(on_vm.max()),
-                                      principal_min_min=float(on_p[:, 2].min()),
-                                      principal_max_max=float(on_p[:, 0].max())))
-    return dict(solver_version=version, values=values, field=field, surface=surface)
+    _maps(mesh, inputs, out, [(u, vm, principal)])
+    result = dict(solver_version=version, values=values, field=out["field"], surface=out["surface"])
+    if v3:
+        result["result"] = "cad-structural-v3"
+    return result
+
+
+def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
+    """Coupled thermo-elasticity over a transient heat study (section 9): per interval the staggered loop of
+    ``simcase.solve_transient_thermoelastic3d_coupled``, with the electric solve first under a coupled
+    joule heat study; the record ``cad-structural-v3`` with the structure at every saved time."""
+    from simcase import (CapacityError, CouplingError, TableRangeError, solve_transient_heat3d,
+                         solve_transient_thermoelastic3d_coupled)
+    hv = heat_inputs["study"]
+    s = inputs["structure"]
+    t0 = float(s["reference_kelvin"])
+    base = study_runs._sources(mesh, heat_inputs, None)
+    problem, _ = study_runs._heat_problem(mesh, heat_inputs, base)
+    values, ev, joule_fixed, electric_step, last = {}, None, None, None, {}
+    if "electric" in inputs:
+        if study_runs.coupled_joule(heat_inputs):
+            from simcase.coupled3d import _electric, element_values
+            e = heat_inputs["electric"]
+            laws = study_runs.laws_of(e["sigma"])
+            _, electrodes = study_runs._electrode_faces(mesh, e)
+            galerkin, potentials = study_runs._electrodes(mesh, electrodes, e["potentials"])
+
+            def electric_step(T):
+                sigma = element_values(galerkin, laws, T)
+                solved, version = _electric(galerkin, potentials, laws, sigma)
+                last.update(electric=solved, sigma=sigma, version=version)
+                return (np.asarray(solved.joule_power_density, dtype=float), sigma,
+                        lambda T_star: element_values(galerkin, laws, T_star))
+        else:
+            try:
+                solved, version, ev = study_runs.solve_electric(mesh, heat_inputs)
+            except ValueError as exc:
+                return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
+                            params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
+            last.update(electric=solved)
+            joule_fixed = np.asarray(solved.joule_power_density, dtype=float)
+    q = base if joule_fixed is None else base + joule_fixed
+    times, saved = study_runs.times_of(hv)
+    initial = np.full(len(mesh.nodes), float(hv["initial_kelvin"]))
+    for node, kelvin in problem["prescribed"].items():
+        initial[node] = kelvin
+    rho_c = np.array([inputs["capacity"][mesh.bodies[r]] for r in mesh.regions], dtype=float)
+    step = {}
+
+    def heat_step(previous, a, b, source, capacity):
+        solved, version, level = solve_transient_heat3d(
+            mesh.galerkin, [a, b], previous, problem["prescribed"], problem["thermal_conductivity"], capacity,
+            heat_source_density=source if source.any() else None, inward_heat_flux=problem["inward_heat_flux"],
+            convection=problem["convection"])
+        step.update(version=version, level=level)
+        return np.asarray(solved.temperature, dtype=float)[-1]
+
+    elastic_version = {}
+
+    def elastic(T):
+        solution, version, element = el.solve(T)
+        elastic_version["v"] = version
+        return solution, np.trace(np.asarray(solution.strain, dtype=float), axis1=1, axis2=2)
+
+    def moduli(T):
+        young, poisson, alpha, _ = el.values(T)
+        return alpha, young * alpha / (1.0 - 2.0 * poisson)
+
+    levels = []
+
+    def interval_done(k):
+        levels.extend(np.atleast_1d(step["level"]))
+        report("heat", k)
+
+    c = study_runs.coupling_of(inputs["study"])
+    try:
+        T, structures, thermo, capacities, joules, history = solve_transient_thermoelastic3d_coupled(
+            mesh.galerkin, times, initial, heat_step=heat_step, elastic=elastic, moduli=moduli, rho_c=rho_c,
+            reference_kelvin=t0, base_source=q, electric=electric_step, tolerance_k=c["tolerance_k"],
+            iterations=c["iterations"], relaxation=c["relaxation"], report=interval_done)
+    except TableRangeError as exc:
+        prop = getattr(exc, "property", None) or "electrical_conductivity"
+        materials = s["materials"]
+        return study_runs.range_refusal(exc, materials, prop)
+    except CapacityError as exc:
+        body = mesh.bodies[int(mesh.regions[exc.element])]
+        params = dict(reason="capacity", body=body, material=s["materials"][body], property="specific_heat",
+                      capacity_j_m3_k=float(exc.capacity_j_m3_k))
+        if any(study_runs.is_table(s["bodies"][body][k]) for k in ("E", "alpha")):
+            params["kelvin"] = float(exc.kelvin)
+        return dict(ok=False, code="CAD_MATERIAL_PROPERTY", params=params,
+                    refused=f"Body {body}: the heat capacity at constant strain is not positive "
+                            f"({float(exc.capacity_j_m3_k):g} J/(m3 K)).")
+    except CouplingError as exc:
+        exc.with_conductivity = electric_step is not None
+        return study_runs.coupling_refusal(exc)
+    except ValueError as exc:
+        if getattr(exc, "bodies", None) is not None or hasattr(exc, "balance_error") and not hasattr(exc, "interval"):
+            return _elastic_refusal(exc)
+        return study_runs.heat_refusal(exc)
+    capacity = {b: inputs["capacity"][b] for b in mesh.bodies}
+    if electric_step is not None:
+        _, _, ev = study_runs.solve_electric(mesh, heat_inputs, element_sigma=last["sigma"],
+                                             solved=(last["electric"], last["version"]))
+    hv_values = study_runs._transient_values(mesh, heat_inputs, times, T, q, capacity, np.array(levels),
+                                             joule=joules, thermo=thermo, element_capacity=capacities)
+    if ev is not None:
+        values["electric"] = ev
+    values["heat"] = hv_values
+    values["coupling"] = history
+    end = len(times) - 1
+    report("structure")
+    element = el.values(T[end]) if el.tabled else None
+    structure, _, _, _ = _structure_values(mesh, inputs, el, structures[end], T[end], element, float(times[end]))
+    structure.update(_thermal_strain(el, T[end], element))
+    values["structure"] = structure
+    maps = []
+    for i in saved:
+        e = el.values(T[i]) if el.tabled else None
+        _, u, vm, principal = _structure_values(mesh, inputs, el, structures[i], T[i], e, float(times[i]))
+        maps.append((u, vm, principal))
+    out = study_runs._field_and_surface(mesh, heat_inputs, None, [T[i] for i in saved], saved)
+    _maps(mesh, inputs, out, maps)
+    return dict(result="cad-structural-v3", solver_version=step["version"], values=values, field=out["field"],
+                surface=out["surface"])
