@@ -4871,7 +4871,8 @@
     2,
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[TW1]",
    "title": "Studio's record functions give the twin fixtures bit for bit",
    "start": "plate",
    "steps": [
@@ -4884,7 +4885,7 @@
    "needs": [
     "twins"
    ],
-   "expect_text": "Every input of tests/simcase/cad_sweep_twins.json given to Studio's record module (track A's JavaScript, the reference): cadRecordSummary, cadSummaryUnit, cadSummaryCsv, cadTimeSeriesCsv, cadSweepCsv and cadSweepPoint: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles) and cadSummaryUnit gives each name's unit as the fixture lists it, their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34; units by d7f494aa) alone and covers every record kind and part order."
+   "expect_text": "Every input of tests/simcase/cad_sweep_twins.json given to Studio's record module (track A's JavaScript, the reference): cadRecordSummary, cadSummaryUnit, cadSummaryCsv, cadTimeSeriesCsv, cadSweepCsv and cadSweepPoint: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles) and cadSummaryUnit gives each name's unit as the fixture lists it, their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34; units by d7f494aa) alone and covers every record kind and part order. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: all 58 outputs (13 summaries, units and summary tables, 3 time-series tables, 15 point documents, 1 sweep table) equal the fixture's."
   },
   {
    "id": "TW2",
