@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 
-from . import cad_heat, cad_mesh, cad_study
+from . import cad_heat, cad_measured, cad_mesh, cad_study
 
 #: the server's time limit for a study run (section 10; the synchronous steady route keeps 180 s)
 TIME_LIMIT_S = 900
@@ -35,8 +35,9 @@ def _refused(code, message, **params):
 
 
 class Run:
-    def __init__(self, run_id, study):
+    def __init__(self, run_id, study, t0=None):
         self.id = run_id
+        self.t0 = time.perf_counter() if t0 is None else t0     # measured: from the request
         self.study = study
         self.status = "running"
         self.phase = "mesh"
@@ -74,6 +75,7 @@ class CadRuns:
 
     def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None):
         """Section 10: the refusals up to step 6, or ``{ok, run}`` with the run going on a thread."""
+        t0 = time.perf_counter()
         if not isinstance(doc, dict):
             from . import cad_replay
             return cad_replay.replay(doc)
@@ -81,13 +83,13 @@ class CadRuns:
             if any(r.status == "running" for r in self.runs.values()) or self.jobs.child_running():
                 return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         if study is None:
-            run = Run(RUN_ID + uuid.uuid4().hex[:12], None)
+            run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
             target = lambda: self._steady(run, doc, h_mm, curve_tolerance_mm)
         else:
             checked = cad_study.check(doc, study, h_mm, curve_tolerance_mm)
             if "refusal" in checked:
                 return checked["refusal"]
-            run = Run(RUN_ID + uuid.uuid4().hex[:12], cad_study.timed(checked))
+            run = Run(RUN_ID + uuid.uuid4().hex[:12], cad_study.timed(checked), t0)
             target = lambda: self._study(run, doc, checked)
         with self.lock:
             self.runs[run.id] = run
@@ -127,7 +129,7 @@ class CadRuns:
 
     def _steady(self, run, doc, h_mm, curve_tolerance_mm):
         try:
-            answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs)
+            answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=run.t0)
         except Exception as exc:                          # noqa: BLE001 - the run answers, the server goes on
             answer = _refused("CAD_HEAT", f"The steady heat run failed ({type(exc).__name__}).")
         self._finish(run, answer)
@@ -158,6 +160,7 @@ class CadRuns:
             with run.lock:
                 if run.cancelled:
                     return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
+                child_start = time.perf_counter()
                 run.process = subprocess.Popen([sys.executable, "-m", __spec__.name], stdin=subprocess.PIPE,
                                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
@@ -186,9 +189,12 @@ class CadRuns:
                 if time.monotonic() - run.started >= TIME_LIMIT_S:
                     return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
                 return _refused("CAD_HEAT", "The study worker did not finish.")
+            child = answer.pop("measured", None)
             if "refused" in answer:
                 return answer
-            return dict(ok=True, record=cad_study.record(run.id, doc, study, built, answer, prepared["solid"]))
+            record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"])
+            record["measured"] = cad_measured.measured(run.t0, child_start, child)
+            return dict(ok=True, record=record)
         finally:
             self.jobs.release_slot(run.id)
 
@@ -202,18 +208,23 @@ class CadRuns:
 
 
 def _child():
+    clock = cad_measured.Clock()
     volume_mesh, inputs = json.load(sys.stdin)
 
     def say(message):
         sys.stdout.write(json.dumps(message, separators=(",", ":"), allow_nan=False) + "\n")
         sys.stdout.flush()
 
+    def report(phase, interval=0):
+        clock.enter(phase)
+        say(dict(phase=phase, interval=interval))
+
     say(dict(phase="mesh", interval=0))
     try:
-        answer = cad_study.solve(volume_mesh, inputs, report=lambda phase, interval=0: say(dict(phase=phase,
-                                                                                               interval=interval)))
+        answer = cad_study.solve(volume_mesh, inputs, report=report)
     except (ArithmeticError, RuntimeError, ValueError) as exc:
         answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
+    answer["measured"] = cad_measured.child_measured(clock)
     say(answer)
 
 
