@@ -63,7 +63,7 @@ def expect(cid, quantity, label=None, **match):
 
 def test_ids_steps_parts_and_fixtures():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 30
+    assert len(ids) == len(set(ids)) == 32
     for c in CORPUS["cases"]:
         assert c["status"] in ("registered", "wired")
         assert set(c["parts"].values()) <= set(CORPUS["fixtures"]), c["id"]
@@ -190,6 +190,26 @@ def test_as6_resistances_add():
     assert math.isclose(er["value"], r, rel_tol=1e-15) and math.isclose(r, 0.005, rel_tol=1e-15)
     (vi,) = expect("AS6", "summary", name="bodies/inst1:body3/minimum_v")
     assert math.isclose(vi["value"], 0.1 - (0.1 / r) * length / (sig1 * area), rel_tol=1e-12)
+
+
+def test_as29_and_as30_held_faces_sharing_an_edge_with_the_contact():
+    """Parallel conduction along x through two stacked bonded plates; the contact carries nothing."""
+    area, length = 10e-3 * 5e-3, 20e-3                                   # each plate's side face, its length
+    sigma = M["electrical_conductivity"]
+    r = length / (sigma * 2 * area)
+    (er,) = expect("AS29", "summary", name="resistance_ohm")
+    (ea,) = expect("AS29", "summary", name="conditions_a@inst1:body3/extrude2/sketch1/side/left")
+    (ep,) = expect("AS29", "summary", name="power_w")
+    assert math.isclose(er["value"], r, rel_tol=1e-15) and ea["value"] == 1.0 / r == 500.0
+    assert math.isclose(ep["value"], 1.0 ** 2 / r, rel_tol=1e-15)
+    k2 = [s for s in steps("AS30", "set_body") if s["body"] == "inst2:body3"][0]["thermal_conductivity"]
+    q = (M["thermal_conductivity"] + k2) * area * 100.0 / length
+    (ew,) = expect("AS30", "summary", name="conditions_w@inst1:body3/extrude2/sketch1/side/left")
+    assert math.isclose(ew["value"], -q, rel_tol=1e-15) and math.isclose(q, 12.5, rel_tol=1e-15)
+    for cid in ("AS29", "AS30"):                                         # each held face shares the edge z = 5
+        assert instances(cid)["inst2"] == {"translation": [0, 0, 5]}
+        for c in steps(cid, "set_condition"):
+            assert {f.split(":")[0] for f in c["faces"]} == {"inst1", "inst2"}
 
 
 def test_as7_series_tension_with_equal_nu_over_e():
