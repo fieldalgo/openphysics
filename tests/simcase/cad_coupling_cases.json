@@ -1499,7 +1499,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CE8]",
    "title": "A column in uniaxial strain, one end held at T1: the series with C = rho c_eps (1 + delta)",
    "start": "column",
    "steps": [
@@ -1688,7 +1689,7 @@
      }
     }
    ],
-   "expect_text": "A 2 x 2 x 5 mm column of CE7's material along z (k 10 W/(m K); beta 2e6 Pa/K, lambda + 2 mu = 1.2e9 Pa, rho c_eps = 2e6 J/(m3 K), delta = 0.5, C = rho c - 3 T0 alpha beta + T0 beta^2 / (lambda + 2 mu) = 3e6 J/(m3 K)), its four sides and start on symmetry planes, end free; start held at 310 K from 300 K, the rest insulated; transient heat to 1.5 s in 100 steps with the thermo_structural study over it from reference 300 K and coupling {thermoelastic: true}, at h = 1, 0.5 and 0.25 mm. R8: the uncoupled slab series with the capacity C (stage 6a's slab_temperature): the end at 1.5 s is 302.276884 K within 0.028955 K (stage 6a's bound: backward Euler's factor and P1's eigenvalue shift on each mode, c = 2, margin 2), and the end moves beta / (lambda + 2 mu) int theta dz = 0.0420073184 mm within 1.180e-04 mm; the order from successive differences over h is at least 1.5. The capacities that would be wrong give 301.503112 K (rho c, uncoupled) and 303.931962 K (rho c_eps alone), both far outside the bound. Each level: cad-structural-v3, balance_w zero within 1e-9 of the largest rate.",
+   "expect_text": "A 2 x 2 x 5 mm column of CE7's material along z (k 10 W/(m K); beta 2e6 Pa/K, lambda + 2 mu = 1.2e9 Pa, rho c_eps = 2e6 J/(m3 K), delta = 0.5, C = rho c - 3 T0 alpha beta + T0 beta^2 / (lambda + 2 mu) = 3e6 J/(m3 K)), its four sides and start on symmetry planes, end free; start held at 310 K from 300 K, the rest insulated; transient heat to 1.5 s in 100 steps with the thermo_structural study over it from reference 300 K and coupling {thermoelastic: true}, at h = 1, 0.5 and 0.25 mm. R8: the uncoupled slab series with the capacity C (stage 6a's slab_temperature): the end at 1.5 s is 302.276884 K within 0.028955 K (stage 6a's bound: backward Euler's factor and P1's eigenvalue shift on each mode, c = 2, margin 2), and the end moves beta / (lambda + 2 mu) int theta dz = 0.0420073184 mm within 1.180e-04 mm; the order from successive differences over h is at least 1.5. The capacities that would be wrong give 301.503112 K (rho c, uncoupled) and 303.931962 K (rho c_eps alone), both far outside the bound. Each level: cad-structural-v3, balance_w zero within 1e-9 of the largest rate. Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: the end's temperature at 1.5 s within 6.62e-3 K at h = 0.25 mm (bound 2.8955e-2 K; h order 3.774), the end's displacement within 9.66e-6 mm (bound 1.18e-4 mm; h order 2.933), each level cad-structural-v3 with the balance within 3.0e-14 W; the capacities rho c and rho c_eps would give errors of 301.5 and 303.9 times the bound.",
    "tags": [
     "thermoelastic",
     "transient",
