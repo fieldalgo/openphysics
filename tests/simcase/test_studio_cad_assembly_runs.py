@@ -166,3 +166,30 @@ def test_the_estimate_answers_the_grammar_before_the_limits_as_the_reader_does()
     many["bogus"] = 1
     bad = cad_study.estimate(many, None, 2)
     assert (bad["code"], bad["path"]) == ("CAD_SCHEMA", "/bogus")
+
+
+def test_an_assembly_records_exports_keep_the_qualified_names(tmp_path):
+    """MSH and VTU of an assembly record (section 10): volume groups per instance body and face groups per
+    qualified reference, as gmshio reads them back; a name over the MSH writer's 128 bytes is CAD_EXPORT name."""
+    from gmshio import read_msh
+    from simcase.studio import cad_export
+    record = run(PAIR)
+    name, _, data = cad_export.msh_of_record(record)
+    assert name == "AS4-steady.msh"
+    (tmp_path / "a.msh").write_bytes(data)
+    mesh = read_msh(tmp_path / "a.msh")
+    groups = set(mesh.physical_names.values())
+    assert {"inst1:body3", "inst2:body3"} <= groups and "inst2:body3/extrude2/sketch1/end" in groups
+    assert not any(g.startswith(("~", "?")) for g in groups)                 # contacts and internal tags are not groups
+    long = copy.deepcopy(record)
+    faces = long["field"]["boundary_faces"]
+    tag = next(iter(faces))
+    faces["inst1:" + "x" * 130] = faces.pop(tag)
+    out = cad_export.msh_of_record(long)
+    assert (out["code"], out["params"]["reason"]) == ("CAD_EXPORT", "name")
+    import importlib.util
+    out = cad_export.vtu(record)
+    if importlib.util.find_spec("meshio"):                                    # simcase[export] installed
+        assert out[0] == "AS4-steady.vtu"
+    else:
+        assert (out["code"], out["params"]["reason"]) == ("CAD_EXPORT", "meshio")
