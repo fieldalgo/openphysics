@@ -229,6 +229,12 @@ pub fn onto_surface(body: &kernel::Body, f: usize, p: Vec3) -> Option<Vec3> {
 /// kernel always. The fast points are for classification and face lookups only; a point that is
 /// written out (a region seed) uses the kernel's, so that the PLC's bytes do not change.
 pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3>>, String> {
+    Ok(face_points_normals(body, fast)?.into_iter().map(|p| p.map(|(q, _)| q)).collect())
+}
+
+/// [`face_points_by`]'s points, each with the face's normal there when the search found one
+/// (`face_normal_at` at that point, as asked again later: the same call on the same point).
+pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
     face_samples(body)?
         .into_iter()
         .enumerate()
@@ -247,17 +253,17 @@ pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3
                 if first.is_none() {
                     first = Some(q);
                 }
-                if matches!(body.face_normal_at(f, q), Ok(Some(_))) {
-                    return Ok(Some(q));
+                if let Ok(Some(n)) = body.face_normal_at(f, q) {
+                    return Ok(Some((q, Some(n))));
                 }
             }
             // last, a corner of the face's mesh (on its boundary) where the face has a normal
             for q in corners {
-                if matches!(body.face_normal_at(f, q), Ok(Some(_))) {
-                    return Ok(Some(q));
+                if let Ok(Some(n)) = body.face_normal_at(f, q) {
+                    return Ok(Some((q, Some(n))));
                 }
             }
-            Ok(first)
+            Ok(first.map(|q| (q, None)))
         })
         .collect()
 }
