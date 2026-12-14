@@ -63,7 +63,7 @@ def expect(cid, quantity, label=None, **match):
 
 def test_ids_steps_parts_and_fixtures():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 27
+    assert len(ids) == len(set(ids)) == 28
     for c in CORPUS["cases"]:
         assert c["status"] in ("registered", "wired")
         assert set(c["parts"].values()) <= set(CORPUS["fixtures"]), c["id"]
@@ -306,6 +306,13 @@ def test_grammar_refusals_name_the_contract_paths():
 def test_texts_quote_the_computed_numbers(cid, numbers):
     for n in numbers:
         assert n in CASES[cid]["expect_text"], (cid, n)
+
+
+def test_as26_refuses_step_export_alike_everywhere():
+    (refused,) = steps("AS26", "step_export_refused")
+    assert len(refused["via"]) == 3 and refused["path"] == "/kind"
+    assert (refused["code"], refused["params"]) == ("CAD_EXPORT", {"reason": "assembly"})
+    assert steps("AS26", "step_export_part")[0]["fixture"] in CORPUS["fixtures"]
 
 
 def test_page_lists_every_case():
