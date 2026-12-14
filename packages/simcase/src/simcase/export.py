@@ -690,19 +690,20 @@ def _collection_target(output_dir, name):
     return output_dir
 
 
-def _write_collection(output_dir, name, points, cells, count, frames, metadata=None):
+def _write_collection(output_dir, name, points, cells, count, frames, metadata=None, width=None):
     """Write ``<name>_<k>.vtu`` per frame and the collection ``<name>.pvd``.
 
     ``frames`` yields ``count`` tuples ``(timestep, point_data, cell_data)`` in
     order; each timestep is written with ``repr`` so it round-trips exactly. With
     ``metadata`` (a function of the frame's array names giving ``units`` and
-    ``conventions``), each VTU gets its FieldData unit block.
+    ``conventions``), each VTU gets its FieldData unit block. ``width`` pads the
+    frame number with zeros (default: at least 5 digits; 0 for none).
     Files are listed by relative POSIX name. On failure every file this call
     wrote, and the directory if it created it, are removed. Returns the ``.pvd``
     path.
     """
     meshio = _meshio()
-    width = max(5, len(str(count - 1)))
+    width = max(5, len(str(count - 1))) if width is None else width
     created_dir = not output_dir.exists()
     output_dir.mkdir(parents=True, exist_ok=True)
     written = []
@@ -818,6 +819,15 @@ def export_sweep(fields_npz, output_dir, *, name="fields"):
 # ---- Studio CAD run records (cad_document_v10.md and v11 section 10) -------------------------------------
 
 #: the CAD run records whose fields these functions export
+class Refused(ValueError):
+    """A refusal of a CAD export (cad_document_v12.md sections 10 and 11): ``code``, ``params`` and the
+    message, as the Studio functions and the server's routes give it."""
+
+    def __init__(self, code, message, **params):
+        super().__init__(message)
+        self.code, self.params = code, params
+
+
 CAD_RECORDS = ("cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1",
                "cad-structural-v1")
 #: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
@@ -888,8 +898,9 @@ def _cad_metadata(names):
     return units, conventions
 
 
-def export_cad_record(record, output, *, time_index=-1):
-    """Write the fields of a Studio CAD run record (``CAD_RECORDS``) to the VTU file ``output``.
+def export_cad_record(record, output, *, time_index=None):
+    """Write the fields of a Studio CAD run record (``CAD_RECORDS``) to ``output``: the bytes the server's
+    ``POST /api/model3d/cad/export/vtu`` answers (cad_document_v12.md section 10).
 
     Tetrahedra on the record's ``nodes_m`` (m) with the static integer cell data ``regions`` (each
     tetrahedron's index into the record's ``field.region_names``) and, as the record holds them, the
@@ -897,21 +908,42 @@ def export_cad_record(record, output, *, time_index=-1):
     the record has it) and ``displacement`` (m), and the cell data ``current_density`` (A/m^2),
     ``von_mises_stress`` (Pa) and ``principal_stress_1``, ``_2`` and ``_3`` (Pa, the principal stresses
     in decreasing order; their unit is the registry's ``stress`` and ``conventions`` states the order). The names are physmat's quantities, and the FieldData block holds their
-    ``units`` and ``conventions`` as ``export_fields`` writes them. A transient record's temperature is
-    the saved time ``time_index`` (default the last); ``export_cad_time_series`` writes every saved
-    time. The nodes are those of the record's split mesh: a separated contact keeps two nodes at one
-    point. Refuses to overwrite an existing file; needs meshio (``simcase[export]``). Returns the
-    output path.
+    ``units`` and ``conventions`` as ``export_fields`` writes them.
+
+    ``time_index``: for a record with saved times (``field.saved_s``), an integer from 0 to their number
+    minus 1 writes the one VTU of that time, and None writes one ZIP of ``fields_<k>.vtu`` (k from 0, no
+    padding) and ``fields.pvd`` (timesteps the saved times in s); for a record without saved times, -1
+    or None writes its VTU. Any other value raises ``Refused`` ``CAD_SCHEMA`` (``path`` ``/time_index``).
+    ``output`` ends in ``.zip`` for the ZIP and ``.vtu`` otherwise. The nodes are those of the record's
+    split mesh: a separated contact keeps two nodes at one point. Refuses to overwrite an existing file;
+    needs meshio (``simcase[export]``). Returns the output path.
     """
     output = Path(output)
-    if output.suffix.lower() != ".vtu":
-        raise ValueError("output must end in .vtu")
+    field, nodes, tets, regions = _cad_field(record)
+    saved = isinstance(field.get("temperature_k"), list)
+    count = len(field["temperature_k"]) if saved else 0
+    valid = range(count) if saved else (-1,)
+    if time_index is not None and (isinstance(time_index, bool) or not isinstance(time_index, int)
+                                   or time_index not in valid):
+        raise Refused("CAD_SCHEMA", f"time_index: {'an integer from 0 to ' + str(count - 1) if saved else '-1'} "
+                      f"for this record, got {time_index!r}", path="/time_index")
+    series = saved and time_index is None
+    suffix = ".zip" if series else ".vtu"
+    if output.suffix.lower() != suffix:
+        raise ValueError(f"output must end in {suffix}")
     if output.exists():
         raise FileExistsError(f"{output} already exists; choose a new file name")
-    field, nodes, tets, regions = _cad_field(record)
-    frame = None
-    if isinstance(field.get("temperature_k"), list):
-        frame = range(len(field["temperature_k"]))[time_index]       # IndexError for an invalid index
+    if series:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            pvd = _cad_series(record, Path(tmp) / "series", "fields", width=0)
+            names = [*sorted((p.name for p in pvd.parent.glob("fields_*.vtu")), key=lambda n: int(n[7:-4])),
+                     pvd.name]
+            data = _stable_zip([(n, (pvd.parent / n).read_bytes()) for n in names])
+        with open(output, "xb") as stream:
+            stream.write(data)
+        return output
+    frame = time_index if saved else None
     point_data, cell_data = _cad_arrays(field, len(tets), frame)
     cell_data[_CAD_REGIONS] = [regions]
     meshio = _meshio()
@@ -919,6 +951,20 @@ def export_cad_record(record, output, *, time_index=-1):
     meshio.vtu.write(output, mesh, binary=True, compression="zlib")
     inject_field_data(output, *_cad_metadata([*point_data, *cell_data]))
     return output
+
+
+def _stable_zip(entries):
+    """A ZIP of ``(name, bytes)`` in order, deflated, with a fixed time, so the same entries give the same bytes."""
+    import io
+    import zipfile
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in entries:
+            info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, data)
+    return buffer.getvalue()
 
 
 def export_cad_time_series(record, output_dir, *, name="fields"):
@@ -929,6 +975,10 @@ def export_cad_time_series(record, output_dir, *, name="fields"):
     which must be new or empty. On failure, the files written so far are removed. Returns the
     ``.pvd`` path.
     """
+    return _cad_series(record, output_dir, name)
+
+
+def _cad_series(record, output_dir, name, width=None):
     output_dir = _collection_target(output_dir, name)
     field, nodes, tets, regions = _cad_field(record)
     if not isinstance(field.get("temperature_k"), list) or "saved_s" not in field:
@@ -941,7 +991,7 @@ def export_cad_time_series(record, output_dir, *, name="fields"):
             cell_data[_CAD_REGIONS] = [regions]
             yield time, point_data, cell_data
 
-    return _write_collection(output_dir, name, nodes, [("tetra", tets)], len(times), frames(), _cad_metadata)
+    return _write_collection(output_dir, name, nodes, [("tetra", tets)], len(times), frames(), _cad_metadata, width)
 
 
 def write_cad_msh(record, path):
