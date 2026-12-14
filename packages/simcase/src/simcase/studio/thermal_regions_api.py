@@ -41,6 +41,9 @@ from .bodies import reply_text
 STEADY_PAIR = ("thermal.steady2d-regions-result-v2", "thermal2d-p1-node-cell-regions-v2")
 TRANSIENT_PAIR = ("thermal.transient2d-regions-result-v2", "thermal2d-transient-p1-node-cell-regions-v2")
 STEADY_PAYLOAD = "studio-thermal-steady-regions-v2"
+#: a planar region result whose document gives radiation or natural_convection (its own payload format)
+STEADY_PAIR_V3 = ("thermal.steady2d-regions-result-v3", "thermal2d-p1-node-cell-regions-v3")
+STEADY_PAYLOAD_V3 = "studio-thermal-steady-regions-v3"
 TRANSIENT_MANIFEST = "studio-thermal-transient-regions-v2"   # frames and histories: the rectangle's v2 IDs
 REGION_KEYS = ("material", "triangles", "area")
 MESH_KEYS = {"nodes", "triangles"}
@@ -234,8 +237,6 @@ def _accept(raw, kind, limits, rlimits, nt, tags, for_run, exact=None):
             raise common.ThermalAPIError("invalid_document", "Studio shows Cartesian region results only; an "
                                          "axisymmetric component has no Studio payload yet (run it with simcase)",
                                          400 if for_run else 200)
-        if kind == common.KIND:
-            common.refuse_nonlinear(raw, for_run)
         count = check_mesh_limits(doc, max_input_vertices=rlimits.max_input_vertices)
         _summary_floor(doc, limits)
         common.check_document_lists(doc, *result_limit(kind, limits))
@@ -424,14 +425,15 @@ def _length(summary, doc):
 
 
 def capture_steady(result, identity, limits, rlimits, spec):
-    """Read each public array once and encode the steady region payload (14 arrays)."""
+    """Read each public array once and encode the steady region payload (14 arrays; a v3 result adds one per
+    nonempty radiation or natural_convection key)."""
     plan_ = spec.plan
     _require(isinstance(result, ThermalRunResult), "expected public ThermalRunResult")
     summary = common.json_value(result.summary())
     _require(isinstance(summary, dict), "thermal summary must be an object")
     common.check_summary(summary, limits)
     pair = (result.result_format, result.field_layout)
-    _require(pair == STEADY_PAIR and summary.get("physics_type") == common.KIND,
+    _require(pair in (STEADY_PAIR, STEADY_PAIR_V3) and summary.get("physics_type") == common.KIND,
              "unsupported public thermal region result/layout pair")
     _require(pair == (summary.get("result_format"), summary.get("field_layout")),
              "public and summary result/layout pair disagree")
@@ -439,9 +441,11 @@ def capture_steady(result, identity, limits, rlimits, spec):
     _require(doc.canonical_json() == spec.run_doc.canonical_json(),
              "public result document does not match accepted snapshot")
     keys = common.BASE_FIELDS+common.BOUNDARY_FIELDS
+    if pair == STEADY_PAIR_V3:
+        keys += common.nonlinear_keys(result)
     arrays = {}
     for key in keys:
-        value = getattr(result, common.PROPERTIES[key])  # one property read
+        value = getattr(result, common.PROPERTIES.get(key, key))  # one property read
         _require(isinstance(value, np.ndarray), key+": expected a numeric ndarray")
         _require(value.dtype.kind in "iuf", key+": expected real nonboolean dtype")
         if key == "node_coordinates":
@@ -503,7 +507,7 @@ def capture_steady(result, identity, limits, rlimits, spec):
     unit, length_in_m = _length(summary, doc)
     check_regions(summary, names, arrays["triangle_regions"], nodes, triangles, doc, rlimits, common.KIND)
     payload = {
-        "payload_format": STEADY_PAYLOAD, **identity,
+        "payload_format": STEADY_PAYLOAD_V3 if pair == STEADY_PAIR_V3 else STEADY_PAYLOAD, **identity,
         "result_format": pair[0], "field_layout": pair[1],
         "length_unit": unit, "display_length_in_m": length_in_m,
         "summary": summary, "arrays": {key: arrays[key].tolist() for key in fields},
