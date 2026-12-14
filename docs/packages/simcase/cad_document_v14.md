@@ -309,7 +309,19 @@ typical count should depend on the material or its table is open (a question for
 adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`. A study iterates, and so has the
 key, when it uses a table or has `coupling.thermoelastic` over a transient heat study (even without a
 table); the estimate of any other study has no such key, byte for byte that of version 13. A sweep's estimate gives each point the same,
-and `time_worst_s` beside the sweep's `time_s` when any point is coupled. Neither refuses a run (the element and memory limits of version 12 do).
+and `time_worst_s` beside the sweep's `time_s` when any point is coupled.
+
+**Time refusal of a coupled run.** The estimate route refuses nothing by time (it reports `time_s` and
+`time_worst_s` beside `limits.time_s`). A coupled run, one whose estimate has `coupling`, is checked
+once its mesh is known: after meshing and before solving, the time model of version 12 with the mesh's
+own tetrahedra and nodes and the typical count above gives the expected time. When it exceeds the study
+time limit (900 s), the run is refused with `CAD_RESULT_LIMIT` `reason` `time`, `params`
+`{"reason", "estimate", "limit", "iterations"}` (`estimate` that time in s rounded up to 0.1 s, `limit`
+the limit in s, `iterations` the typical count used, per interval for a transient run), without a path,
+and no record is saved; in a sweep the point is refused and the next point runs, as for other point
+refusals. The worst-case time is not refused. A run that is admitted and then takes longer is still
+stopped by `CAD_RUN_TIMEOUT` as in version 12. A run without `coupling` in its estimate is not checked
+this way, as in version 13.
 
 ## 10. Results
 
@@ -383,6 +395,7 @@ same study as the same kind only when both use a table (a record with a table an
 |---|---|
 | `CAD_MATERIAL_RANGE` | `reason` `range`: a temperature outside a property's table (`material`, `property`, `body`, `kelvin`, `range` [first, last]), the hottest or coldest offending tetrahedron's mean, or `reference_kelvin` outside the `thermal_expansion` table; `reason` `no_temperature`: a table in a study that solves no temperature (`material`, `property`, `study`) |
 | `CAD_MATERIAL_PROPERTY` | also `reason` `capacity`: a coupled thermo-elastic run where `ρc − 3 T₀ α β` is not positive (`body`, `material`, `property` `specific_heat`, `capacity_j_m3_k` the value found, and `kelvin` when E or α has a table) |
+| `CAD_RESULT_LIMIT` | also `reason` `time`: a coupled run whose expected time with its mesh exceeds the study time limit, checked after meshing and before solving (`estimate`, `limit`, `iterations`; section 9) |
 | `CAD_COUPLING` | `reason` `iterations`: the coupled solve did not converge (`iterations`, `temperature_change_k`, and `conductivity_change_rel` when σ has a table, `displacement_change_rel` when thermo-elasticity is coupled, and `interval` for a transient run, the first that failed) |
 | `CAD_SCHEMA`, `CAD_RANGE` | also for tables and `coupling` (sections 3 to 5) |
 
