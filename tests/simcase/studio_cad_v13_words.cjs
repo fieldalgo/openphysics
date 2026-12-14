@@ -65,3 +65,15 @@ test('paths of instances, constraints and part definitions; the notice of an edi
  assert.match(n.ko,/새 접촉\(접합\): inst3:body3 · inst4:body3/);
  assert.equal(K.cadAssemblyNotice({}),null);assert.equal(K.cadAssemblyNotice(null),null);
 });
+
+test('no STEP export of an assembly: refused before any request, in both languages',async()=>{
+ const t=both(R('CAD_EXPORT',{reason:'assembly'},'/kind'),'assembly');
+ assert.match(t.en,/^An assembly cannot be exported to STEP in this version\. Export each part from a part document of its own/);
+ const I=await import(base+'workspace-cad-import.mjs');
+ const said=[],asked=[];
+ await I.exportStepFile(doc,{request:async(...a)=>{asked.push(a);return {ok:true,text:''};},save:()=>said.push('saved'),say:w=>said.push(w),refusal:r=>K.cadRefusal(r,doc)});
+ assert.deepEqual(asked,[],'no request is sent');
+ assert.equal(said.length,1);assert.match(said[0].en,/^An assembly cannot be exported to STEP/);
+ // the export of version 7 keeps its words
+ assert.match(R('CAD_EXPORT',{reason:'empty'}).en,/no body to export to STEP/);
+});
