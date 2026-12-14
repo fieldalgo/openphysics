@@ -479,9 +479,19 @@ def same_record(model, step, results):
 
 
 def same_temperatures(model, step, results):
+    """The two runs' temperature maps at every time both records keep, the final time always among them. An
+    uncoupled thermo_structural record keeps only its final map (no saved_s; version 13's record, contract
+    version 14 section 10), a coupled one a map per saved time."""
     a, b = results[step["a"]], results[step["b"]]
-    assert a.saved == b.saved
-    worst = max(float(np.max(np.abs(x - y) / np.abs(y))) for x, y in zip(a.temperatures, b.temperatures))
+    def maps(rec):
+        if rec.saved is None:
+            return {round(rec.heat["times_s"][-1], 9): rec.temperatures[-1]}
+        return {round(t, 9): m for t, m in zip(rec.saved, rec.temperatures)}
+    ma, mb = maps(a), maps(b)
+    common = sorted(set(ma) & set(mb))
+    assert common and common[-1] == max(ma) == max(mb), (sorted(ma), sorted(mb))
+    worst = max(float(np.max(np.abs(ma[t] - mb[t]) / np.abs(mb[t]))) for t in common)
+    print(f"same_temperatures at {common} s:", end=" ")
     print(f"same_temperatures: largest relative difference {worst:.3e}")
     assert worst <= step["tol"]["rel"], worst
 
