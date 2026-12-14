@@ -301,9 +301,11 @@ when E has no table), and its maps one displacement field per saved time. The me
 12 is unchanged (one more set of element values). The time model of version 12 is multiplied by the
 iteration count; the estimate route gives as typical the time for 8 iterations for a steady coupled
 `joule` study, as track B measured on case CJ2 (8 iterations at h 0.46, 0.41, 0.31 and 0.285 mm, 5.4,
-7.7, 21.0 and 28.1 s per iteration, 7.5 to 7.8 times the uncoupled run), and otherwise 5 iterations
-(steady) or 3 per interval (transient) until track B measures those runs (section 15); the worst case
-is the time for the study's `iterations`. The estimate of a coupled study keeps `time_s` (the typical time) and
+7.7, 21.0 and 28.1 s per iteration, 7.5 to 7.8 times the uncoupled run), 9 per interval for a
+transient coupled `joule` study, as track B measured on case CJ1 (9 iterations per interval at h 0.46
+and 0.41 mm), and otherwise 5 iterations (steady) or 3 per interval (transient) until track B
+measures those runs (section 15); the worst case is the time for the study's `iterations`. Whether the
+typical count should depend on the material or its table is open (a question for the user). The estimate of a coupled study keeps `time_s` (the typical time) and
 adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`. A study iterates, and so has the
 key, when it uses a table or has `coupling.thermoelastic` over a transient heat study (even without a
 table); the estimate of any other study has no such key, byte for byte that of version 13. A sweep's estimate gives each point the same,
