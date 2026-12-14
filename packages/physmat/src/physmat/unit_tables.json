@@ -2913,7 +2913,6 @@
   "prescribed_velocity": "velocity",
   "pressure": "pressure",
   "pressure_gradient": "pressure_gradient",
-  "principal_stress": "principal_stress",
   "propagation_loss": "propagation_loss",
   "quality_factor": "quality_factor",
   "radiative_heat_rate": "radiative_heat_rate",

@@ -355,7 +355,6 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `outward_normal_velocity` (complex) | m/s | `mm/s m/s` |
 | `specific_acoustic_impedance` (complex) | Pa s/m | `Pa s/m` |
 | `pml_absorption_rate`(s = 1 + iσ/ω의 σ_max) | 1/s | `1/s` |
-| `principal_stress`(결과; 코시 응력의 세 고윳값, 큰 것부터) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 

@@ -2503,18 +2503,6 @@
    "qualifiers": {"statistic": ["maximum"]},
    "description": {"en": "Von Mises equivalent stress.", "ko": "폰 미제스 등가 응력."}
   },
-  "principal_stress": {
-   "dimension": {"M": 1, "L": -1, "T": -2},
-   "unit": "Pa",
-   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
-   "kind": "ordinary",
-   "rank": ["vector"],
-   "domain": null,
-   "band": null,
-   "places": ["result"],
-   "qualifiers": {},
-   "description": {"en": "Principal stresses: the three eigenvalues of the Cauchy stress, largest first.", "ko": "주응력: 코시 응력의 세 고윳값, 큰 것부터."}
-  },
   "strain": {
    "dimension": {},
    "unit": "1",

@@ -407,7 +407,6 @@ Selected menus:
 | `outward_normal_velocity` (complex) | m/s | `mm/s m/s` |
 | `specific_acoustic_impedance` (complex) | Pa s/m | `Pa s/m` |
 | `pml_absorption_rate` (σ_max of s = 1 + iσ/ω) | 1/s | `1/s` |
-| `principal_stress` (result; the three eigenvalues of the Cauchy stress, largest first) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 
