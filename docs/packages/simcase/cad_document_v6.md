@@ -421,17 +421,21 @@ linear (P1), as in version 4.
 **Heat rates.** (Amended in stage 7a; version 13 sections 10 and 14.) A `fixed_temperature` condition takes
 its rate from the **assembled** residual of the solve, `K T − F` over every body minus the flux and
 convection loads: at a held node this is the whole heat entering the solid there, and a bonded contact
-that reaches the node takes none of it. The rate of a condition is the sum of that residual over its
-nodes; where two conditions hold one node (fixed faces meeting at an edge), the consistent boundary
-flux (the P1 boundary field whose mass matrix gives the residual, as for version 4 fixed faces) on their
-faces splits it, and `outward_w` of a held face integrates that flux over its exposed triangles, so a
-condition's faces sum to it. Flux and convection faces give the integral of the applied flux, and
-insulated faces 0. A contact's rate comes from body b's element residual: at each node of the contact
-area, the rate into b is b's element residual there minus the part of the assembled residual that the
-conditions give to b's faces at that node (the nodal value of their consistent flux: nothing at a node
-no condition holds, the whole residual when only b's faces hold it, nothing when only the other body's
-do). Each body then balances exactly: the sum of its faces' `outward_w` and of its contact rates out of
-it equals its `generated_w` within the solver's precision, and a contact's two sides are opposite.
+that reaches the node takes none of it. Each held node's residual goes to the **held faces** that reach
+it: when the held faces of one body reach the node, that body takes the whole residual; when held faces
+of several bodies reach it, each such body takes its own element residual there. Within a body, the
+consistent boundary flux of its share (the P1 boundary field whose mass matrix gives it, as for version
+4 fixed faces) splits it between its held faces, and `outward_w` of a held face integrates that flux
+over its exposed triangles. The rate of a condition is the sum of its faces', so a condition's faces
+sum to it and all conditions together to the assembled residual over the held nodes. Flux and convection
+faces give the integral of the applied flux, and insulated faces 0. A contact's rate from body a to
+body b is read from a's side: at each node of the contact area, the rate out of a is the held faces'
+share of a there less a's element residual (a's share: the whole residual, a's own residual or nothing,
+as above), so a node that held faces reach gives the contact nothing, and a free node gives it −r_a, as
+before the amendment. The same rate read from b's side differs only by the solver's residual at free
+nodes. Each body then balances exactly: the sum of its faces' `outward_w` and of its contact rates out of
+it equals its `generated_w` within the solver's precision, and a contact's two sides are opposite. Where
+no held face reaches a contact area, every rate is the same as before the amendment, to the bit.
 Before the amendment each body's own residual gave its fixed faces too, so a fixed face that met a
 bonded contact at an edge or corner gave the contact part of its heat, an error of order h.
 

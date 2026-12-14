@@ -300,11 +300,12 @@ landing if a review asks, and records the final names in section 15.
 condition, interface and body follow version 6 section 9 as amended there, at the end of each interval
 for a transient solve (the rates galerkin samples there, with the capacity term in the residual).
 Currents follow the same rule with the electric residual `K V`, assembled over every conducting body: a
-`potential` condition's current is the sum of the assembled residual over its nodes (electrodes are
-disjoint, so no node is split between two conditions), `outward_a` of a face of it integrates the
-consistent flux of that residual over the face's exposed part, so its faces sum to it, other faces give
-0, and a bonded contact's current into body b is b's element residual minus the conditions' share at
-b's faces, node by node. Each conducting body balances exactly, `power_w = Σ a·v` equals the Joule
+held node's residual goes to the held faces that reach it (the whole residual to one body, or each
+body's own element residual where electrode faces of several bodies meet), `outward_a` of an electrode
+face integrates the consistent flux of its body's share, a `potential` condition's current is the sum of
+its faces' (electrodes are disjoint, so no node is split between two conditions), other faces give 0,
+and a bonded contact's current from a to b is, node by node, a's held faces' share less a's element
+residual. Each conducting body balances exactly, `power_w = Σ a·v` equals the Joule
 heat, and `balance_a` is zero, all to the solver's precision. The Joule heat density `q_J`, each body's
 `joule_w`, `generated_w`, potentials and temperatures come from the fields and do not change. Before the
 amendment an electrode that met a bonded contact at an edge gave the contact part of its current: on
