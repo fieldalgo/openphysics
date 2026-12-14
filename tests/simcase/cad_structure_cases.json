@@ -2808,7 +2808,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[IV2]",
    "title": "The independent elastic solver on the route's own mesh gives the same displacements",
    "start": "plate",
    "steps": [
@@ -2846,7 +2847,7 @@
      }
     }
    ],
-   "expect_text": "For the named cases' runs, the record's mesh (field nodes_m, tetrahedra, regions, boundary_faces) is solved again by cad_structure_reference.py (numpy and scipy only, P1, the thermal strain from each tetrahedron's mean nodal temperature, supports on the faces' nodes, uniform tractions; it imports nothing of the solvers it checks), with the case's conditions and, for thermo_structural, the record's own temperature field: every nodal displacement within 1e-9 of the largest and every tetrahedron's von Mises within 1e-9 of the largest. The same discrete problem solved twice: this checks that the CAD route hands the solver the model's materials, faces, supports, loads and temperatures. The reference is written and checked against the closed forms before the route is wired.",
+   "expect_text": "For the named cases' runs, the record's mesh (field nodes_m, tetrahedra, regions, boundary_faces) is solved again by cad_structure_reference.py (numpy and scipy only, P1, the thermal strain from each tetrahedron's mean nodal temperature, supports on the faces' nodes, uniform tractions; it imports nothing of the solvers it checks), with the case's conditions and, for thermo_structural, the record's own temperature field: every nodal displacement within 1e-9 of the largest and every tetrahedron's von Mises within 1e-9 of the largest. The same discrete problem solved twice: this checks that the CAD route hands the solver the model's materials, faces, supports, loads and temperatures. The reference is written and checked against the closed forms before the route is wired. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: displacements within 4.3e-14 (EL2), 2.4e-15 (TE2), 3.4e-12 (EL3), 2.2e-14 (EL5), 8.1e-12 (TE4), 3.2e-15 (TE5) of the largest and von Mises within 3.2e-14, 7.6e-15, 4.1e-12, 1.6e-14, 2.1e-12, 6.0e-15 (bound 1e-9).",
    "needs": [
     "structural",
     "thermo_structural"
