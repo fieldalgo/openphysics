@@ -672,7 +672,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CJ3]",
    "title": "A joule study with coupling but no table gives the version 13 record",
    "start": "plate",
    "steps": [
@@ -746,7 +747,7 @@
      "expect_result": "cad-joule-v2"
     }
    ],
-   "expect_text": "Stage 6a's EJ2 bar (sigma 1e5 S/m, a number) as a version 13 document and as a version 14 document whose joule study carries coupling {tolerance_k 1e-9, iterations 7}: coupling has no effect without a table (contract version 14 section 5), so the two records are equal apart from run, measured and document, under the unchanged name cad-joule-v2, mesh key, values, maps and field to the bit.",
+   "expect_text": "Stage 6a's EJ2 bar (sigma 1e5 S/m, a number) as a version 13 document and as a version 14 document whose joule study carries coupling {tolerance_k 1e-9, iterations 7}: coupling has no effect without a table (contract version 14 section 5), so the two records are equal apart from run, measured and document, under the unchanged name cad-joule-v2, mesh key, values, maps and field to the bit. Wired (2026-12-14) on claude/cad7b-integ-rehearsal 9c7b2c438: the two records are equal apart from run, measured and document, both cad-joule-v2.",
    "tags": [
     "joule",
     "identity"
