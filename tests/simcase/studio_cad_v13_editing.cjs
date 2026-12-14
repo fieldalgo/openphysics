@@ -197,3 +197,44 @@ test('concentric axes: two translations and two turns held; a face of the wrong 
  refused(()=>A.addCadConstraint(free,{kind:'concentric',faces:['inst3:body3/extrude2/sketch1/end','inst4:'+pin]},tables),
   'CAD_ASSEMBLY_FACE',{constraint:'ac13',face:'inst3:body3/extrude2/sketch1/end',surface:'plane'});
 });
+
+test('body settings of an assembly: instance bodies override part-level defaults; new entries in that order',()=>{
+ const doc=fixture(),before=text(doc);
+ assert.deepEqual(P.liveBodies(doc),['inst3:body3','inst4:body3','inst5:body3']);
+ const a=P.setBodySettings(doc,['inst5:body3','partdef2:body3'],{mesh_size:0.5});
+ assert.equal(text(doc),before);
+ assert.deepEqual(a.bodies,[...doc.bodies,{body:'partdef2:body3',mesh_size:0.5},{body:'inst5:body3',mesh_size:0.5}],
+  'part-level defaults first, then instance bodies');
+ // an entry of an instance body is changed in place; clearing its last field removes it
+ const b=P.setBodySettings(doc,['inst4:body3'],{heat_source_density:null});
+ assert.deepEqual(b.bodies,[doc.bodies[0]]);
+ const c=P.setBodySettings(doc,['partdef1:body3'],{material:null});
+ assert.deepEqual(c.bodies,[doc.bodies[1]]);
+ refused(()=>P.setBodySettings(doc,['inst9:body3'],{mesh_size:1}),'CAD_ID_UNKNOWN');
+ // an interface pair is written in body order (instance order)
+ const d=P.setInterfaceState(doc,'inst4:body3','inst3:body3','separated');
+ assert.deepEqual(d.interfaces.at(-1),{bodies:['inst3:body3','inst4:body3'],state:'separated'});
+});
+
+test('changing the unit of an assembly scales every part definition, translation, offset and length',()=>{
+ return import(root+'workspace-cad-document.mjs').then(M=>{
+  const doc=fixture();doc.constraints[2].offset=2;
+  const cm=M.changeCadUnit(doc,'cm');
+  assert.equal(cm.unit,'cm');
+  assert.deepEqual(cm.parts.map(p=>p.commands[0].points.map(q=>q.xy)),doc.parts.map(p=>p.commands[0].points.map(q=>q.xy.map(v=>v/10))));
+  assert.deepEqual(cm.parts.map(p=>p.commands[1].depth),[0.5,0.5]);
+  assert.deepEqual(cm.instances.map(x=>x.placement?.translation??null),[null,[0.5,0,0.5],[0,0,1]]);
+  assert.equal(cm.constraints[2].offset,0.2);
+  assert.deepEqual(cm.studies[0].values,[1.5,2,2.5],'a sweep of a part dimension is a length');
+  assert.deepEqual(cm.bodies,doc.bodies,'no body entry holds a length');
+  S.validateCadDocument(cm);
+  assert.equal(M.changeCadUnit(doc,'mm'),doc);
+ });
+});
+
+test('an assembly operation\'s notice is read with cadOperationNotice as well',()=>{
+ const doc=fixture(),{doc:withPart}=A.insertCadPart(doc,plateDocument());
+ const out=A.replaceCadInstancePart(withPart,'inst3',withPart.parts.at(-1).id);
+ assert.deepEqual(P.cadOperationNotice(out),A.cadAssemblyNotice(out));
+ assert.notEqual(P.cadOperationNotice(out),null);
+});
