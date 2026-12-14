@@ -115,7 +115,7 @@ def test_a_run_over_the_memory_limit_is_refused_before_meshing(native, monkeypat
     reply = cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())
     assert reply["code"] == "CAD_MESH_LIMIT", reply
     params = reply["params"]
-    assert params["reason"] == "memory" and params["limit"] == 100 and params["estimate"] > 115
+    assert params["reason"] == "memory" and params["limit"] == 100 and params["estimate"] > 145
     assert not cad_mesh._cache                                                # nothing was meshed
 
 
