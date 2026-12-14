@@ -1,0 +1,112 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Comparing two runs of one study (cad_document_v12.md section 9): which saved runs compare with a run,
+// the table of their summaries (track A's compareCadRecords, names and units), and, when both keep their
+// maps on the same mesh, the map of a surface field's difference b − a (with the same mesh the surfaces
+// have the same vertices in the same order). Records of other kinds, other meshes or without maps are
+// refused with CAD_COMPARE, worded from its code; the summary table still shows for the last two.
+import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {compareCadRecords,cadSummaryUnit} from './workspace-cad-summary.mjs';
+
+const studyKind=r=>(r?.document?.studies??[]).find(s=>s.id===r.study)?.kind??null;
+/** The saved runs that compare with `r`: the same result type and study kind, not a sweep, `r` itself left out. */
+export const comparableRuns=(records,r)=>records.filter(x=>x!==r&&x.result===r.result&&studyKind(x)===studyKind(r)&&x.result!=='cad-sweep-v1');
+
+/**
+ * The comparison of runs a (earlier) and b (this run): {rows, fields, refusal}. rows: {name, a, b,
+ * difference, unit}; fields: true when the field maps compare; refusal: the CAD_COMPARE of the field
+ * comparison ({code, params}) when they do not, null otherwise. A kind refusal leaves no rows.
+ */
+export function compareRuns(a,b){
+ let summary;
+ try{summary=compareCadRecords(a,b).summary;}catch(e){return {rows:[],fields:false,refusal:{code:e.code,params:e.params??{}}};}
+ const rows=summary.map(s=>({...s,unit:cadSummaryUnit(s.name)}));
+ try{compareCadRecords(a,b,{fields:true});return {rows,fields:true,refusal:null};}
+ catch(e){return {rows,fields:false,refusal:{code:e.code,params:e.params??{}}};}
+}
+
+function decode(b64){
+ const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);
+ return new Float32Array(bytes.buffer);
+}
+function encode(a){
+ const bytes=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';
+ for(let k=0;k<bytes.length;k+=0x8000)s+=String.fromCharCode(...bytes.subarray(k,k+0x8000));
+ return btoa(s);
+}
+// the surface arrays that compare, with their units: a transient temperature at its last saved time
+const SURFACE_FIELDS=[['temperature','K',{en:'Temperature',ko:'온도'}],['potential','V',{en:'Potential',ko:'전위'}],['von_mises','Pa',{en:'Von Mises stress',ko:'폰 미제스 응력'}]];
+const surfaceArray=(r,key)=>{const v=r?.surface?.[key];return Array.isArray(v)?v.at(-1):typeof v==='string'?v:null;};
+/** The surface fields both runs keep: [{key, unit, en, ko}]. */
+export const differenceMaps=(a,b)=>SURFACE_FIELDS.filter(([k])=>surfaceArray(a,k)&&surfaceArray(b,k)).map(([key,unit,w])=>({key,unit,...w}));
+
+/**
+ * The surface of b with the difference b − a of one surface field in `temperature` and a range symmetric
+ * about 0 (blue a lower value in b, red a higher one). Null when either run lacks the field or the arrays
+ * differ in length.
+ */
+export function differenceSurface(a,b,key){
+ const x=surfaceArray(a,key),y=surfaceArray(b,key);if(!x||!y)return null;
+ const u=decode(x),v=decode(y);if(u.length!==v.length)return null;
+ const d=new Float32Array(v.length);let m=0;
+ for(let i=0;i<v.length;i++){d[i]=v[i]-u[i];if(Math.abs(d[i])>m)m=Math.abs(d[i]);}
+ if(!(m>0))m=1e-12;
+ const unit=SURFACE_FIELDS.find(f=>f[0]===key)[1];
+ const {temperature,potential,von_mises,principal_max,principal_min,displacement,...rest}=b.surface;
+ return {...rest,temperature:encode(d),temperature_min:{value:-m,unit},temperature_max:{value:m,unit},field:`${key}_difference`};
+}
+
+const g=x=>Number.isFinite(x)?String(Number(x.toPrecision(6))).replaceAll('-','−'):'—';
+
+/**
+ * Mount the comparison of run `r` with an earlier run of the same study in `host`. state keeps the run
+ * compared with and the map shown, per run ID. records: every saved run, numbered as Results numbers them.
+ */
+export function mountCompare(host,records,r,state,{word}){
+ const others=comparableRuns(records,r);if(!others.length)return null;
+ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+ const key=r.run??'run';state.with??={};state.map??={};
+ const box=el('div',{className:'cad-compare',dataset:{run:key}});
+ const pick=el('select',{'aria-label':word('Compare with','비교할 실행')});
+ pick.add(new Option(word('Compare with…','비교할 실행…'),''));
+ for(const x of others)pick.add(new Option(word(`Run ${records.indexOf(x)+1}`,`결과 ${records.indexOf(x)+1}`),x.run??''));
+ pick.value=state.with[key]??'';
+ const out=el('div',{});
+ const draw=async()=>{
+  out.replaceChildren();state.with[key]=pick.value;
+  const a=others.find(x=>(x.run??'')===pick.value);if(!a)return;
+  const c=compareRuns(a,r),n=records.indexOf(a)+1;
+  if(c.refusal){const p=el('p',{className:'cad-compare-refusal',dataset:{code:c.refusal.code,reason:c.refusal.params?.reason??''}});cadText(p,cadRefusal(c.refusal,r.document));out.append(p);}
+  if(c.rows.length){
+   const t=el('table',{},el('caption',{},word(`This run against run ${n} (difference: this − run ${n})`,`이 실행과 결과 ${n} (차이: 이것 − 결과 ${n})`)));
+   t.append(el('tr',{},...[word('Value','값'),word(`Run ${n}`,`결과 ${n}`),word('This run','이 실행'),word('Difference','차이')].map(h=>el('th',{},h))));
+   for(const s of c.rows){const u=s.unit?` ${s.unit}`:'';t.append(el('tr',{},...[s.name,s.a===null?'—':g(s.a)+u,s.b===null?'—':g(s.b)+u,s.difference===null?'—':g(s.difference)+u].map(v=>el('td',{translate:false},v))));}
+   out.append(t);
+  }
+  if(!c.fields)return;
+  const maps=differenceMaps(a,r);if(!maps.length)return;
+  const sel=el('select',{'aria-label':word('Difference map','차이 지도')});
+  sel.add(new Option(word('No difference map','차이 지도 없음'),''));
+  for(const m of maps)sel.add(new Option(word(`${m.en}: this − run ${n}`,`${m.ko}: 이것 − 결과 ${n}`),m.key));
+  sel.value=state.map[key]??'';
+  const legend=el('p',{className:'cad-compare-legend'}),view=el('div',{className:'cad-compare-map'});
+  const show=async()=>{
+   state.map[key]=sel.value;view.replaceChildren();legend.textContent='';
+   const surface=sel.value?differenceSurface(a,r,sel.value):null;if(!surface)return;
+   const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
+   const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-compare-canvas';
+   canvas.setAttribute('aria-label',word('Difference of the two runs','두 실행의 차이'));
+   const viewer=new TemperatureView3D(canvas,{});view.append(canvas);viewer.load(surface);
+   const lo=surface.temperature_min,hi=surface.temperature_max;
+   cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} (lower here) — Red ${g(hi.value)} ${hi.unit} (higher here)`,ko:`파랑 ${g(lo.value)} ${lo.unit}(여기가 낮음) — 빨강 ${g(hi.value)} ${hi.unit}(여기가 높음)`});
+  };
+  sel.onchange=show;
+  out.append(el('p',{},sel),legend,view);
+  if(sel.value)await show();
+ };
+ pick.onchange=draw;
+ box.append(el('p',{},pick),out);
+ if(pick.value)draw();
+ host.append(box);
+ return box;
+}
