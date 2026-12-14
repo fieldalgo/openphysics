@@ -94,7 +94,11 @@ export function mountCoupledResults(host,record,{word}){
       if(history.has.displacement)cells.push(g(r.displacement_change_rel));
       t.append(el('tr',{},...cells.map(c=>el('td',{translate:false},c))));
     }
-    box.append(el('details',{},el('summary',{},word('Iterations','반복')),t));
+    // a disclosure button, not a nested <details>: every <details> of the results is one run
+    t.hidden=true;
+    const show=el('button',{type:'button',className:'cad-coupling-toggle','aria-expanded':'false',dataset:{loop}},word('Show the iterations','반복 보기'));
+    show.onclick=()=>{t.hidden=!t.hidden;show.setAttribute('aria-expanded',String(!t.hidden));show.textContent=t.hidden?word('Show the iterations','반복 보기'):word('Hide the iterations','반복 숨기기');};
+    box.append(el('p',{},show),t);
   }
   if(te.length){
     const t=el('table',{className:'cad-thermoelastic'},el('caption',{},word('Thermoelastic heat by body (W, per time step)','바디별 열탄성 발열 (W, 시간 단계마다)')));
