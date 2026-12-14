@@ -75,6 +75,13 @@
 //    current heats the bar, σ falls, so the coupled run's resistance is above 4 mΩ. A steady run converges and
 //    shows its iteration history; a transient run (4 s in 4 steps) shows its iterations per step and each
 //    body's Joule heat over the step.
+// TS version 14 coupled thermo-elasticity on the stage 7b server (cad_document_v14.md sections 9 and 10): a 20 x
+//    10 x 5 mm steel bar fixed at x = 0, its x = 20 end held at 400 K, warming from 300 K for 4 s in 4 steps; α a
+//    table from 1.1e-5 /K at 250 K to 1.3e-5 at 500 K; a thermo-structural study stress-free at 300 K with the
+//    thermoelastic heat. The run converges per step; its structure keeps all 5 saved times (a time slider from
+//    t = 4 s, a map on the deformed shape); the expanding body takes heat (thermoelastic heat below 0); the
+//    thermal strain lies above 0 and below the integral of α from 300 to 400 K, (1.14e-5 + 1.22e-5) / 2 x 100 =
+//    1.18e-3, the strain of a tetrahedron at 400 K.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -1121,6 +1128,57 @@ try {
       && transient.history === 4 && transient.heads.some(h => /\|Joule heat over the step$/.test(h))
       && mohm(transient.resistance) > 4 && mohm(transient.resistance) < mohm(steady.resistance),
       {steady, transient, expected: {uniform_300K_mohm: 0.02 / (1e5 * 5e-5) * 1e3}});
+  }
+
+  // ---- TS: version 14 coupled thermo-elasticity, a real run ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const bar = {format: 'openphysics-cad', version: 14, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50, density: 7800, specific_heat: 500, young_modulus: 2e11, poisson_ratio: 0.3,
+        thermal_expansion: {kelvin: [250, 500], values: [1.1e-5, 1.3e-5]}}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+        {id: 'bc92', kind: 'fixed_temperature', kelvin: 400, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []}],
+      studies: [{id: 'study93', name: 'Warm-up', kind: 'transient_heat', initial_kelvin: 300, time: {end_s: 4, steps: 4}},
+        {id: 'study94', name: 'Quench', kind: 'thermo_structural', reference_kelvin: 300, heat: 'study93', coupling: {thermoelastic: true}}]};
+    await tab.setInputFiles('#session-file', {name: 'ts14.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    await tab.waitForTimeout(1500);
+    await tab.click('#cad-study-list button[data-study="study94"]').catch(() => {}); await tab.waitForTimeout(800);
+    await tab.click('#cad-study-run-button').catch(() => {});
+    for (let i = 0; i < 720; i++) { await tab.waitForTimeout(250); if ((await tab.evaluate(() => document.querySelectorAll('#cad-results details[data-run]').length)) >= 1) break; }
+    await tab.waitForTimeout(2500);
+    const ts = await tab.evaluate(async () => {
+      const d = [...document.querySelectorAll('#cad-results details[data-run]')].at(-1); if (!d) return null;
+      const r = {summary: d.querySelector('summary').textContent, coupling: [...d.querySelectorAll('.cad-coupling-summary')].map(p => p.textContent),
+        te: [...d.querySelectorAll('.cad-thermoelastic tr[data-body]')].map(tr => [...tr.cells].map(c => c.textContent)),
+        strain: d.querySelector('.cad-thermal-strain')?.textContent ?? '', time: d.querySelector('.cad-structure-time-label')?.textContent ?? '',
+        legend: d.querySelector('.cad-structure-legend')?.textContent ?? '', canvas: d.querySelectorAll('canvas').length};
+      const s = d.querySelector('input[id^=cad-structure-time]');
+      if (s) { s.value = '0'; s.dispatchEvent(new Event('input')); await new Promise(x => setTimeout(x, 500)); }
+      r.moved = d.querySelector('.cad-structure-time-label')?.textContent ?? '';
+      return r;
+    });
+    await tab.screenshot({path: join(out, 'ts-thermoelastic.png')});
+    await tab.close();
+    const strain = /from ([\d.e-]+) to ([\d.e-]+) over/.exec(ts?.strain ?? '') ?? [];
+    check('TS version 14: coupled thermo-elasticity, its structure at each saved time, heat taken by expansion, strain within the integral of α',
+      opened && ts && /^Run 1 · Quench/.test(ts.summary)
+      && /^Thermo-elastic coupling: at most \d+ iterations in a time step, over 4 steps \(last: temperature change .* K, displacement change .*\)\.$/.test(ts.coupling[0] ?? '')
+      && ts.te.length === 1 && ts.te[0][0] === 'body3' && Number(ts.te[0][1]) < 0
+      && Number(strain[1]) > 0 && Number(strain[2]) > Number(strain[1]) && Number(strain[2]) < 1.18e-3
+      && ts.time === 't = 4 s (5 of 5)' && ts.moved === 't = 0 s (1 of 5)' && ts.canvas === 1 && /^Blue .* — Red .* MPa$/.test(ts.legend),
+      {...ts, expected: {strain_max_below: (1.14e-5 + 1.22e-5) / 2 * 100}});
   }
 
   // ---- L: Korean from data-cad-ko ----
