@@ -3014,7 +3014,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS29]",
    "title": "Electrodes sharing an edge with a bonded contact: 500 A, and none across the contact",
    "parts": {
     "partdef1": "plate"
@@ -3153,7 +3154,7 @@
      ]
     }
    ],
-   "expect_text": "Two plates stacked along z and bonded (inst2 moved by (0, 0, 5) mm; the contact z = 5, 200 mm2), sigma 1e5 S/m both; one potential condition of 1 V on both instances' side/left (x = 0) and one of 0 V on both side/right (x = 20): each electrode face shares the edge z = 5 with the contact. The potential is linear in x, exact in P1: R = 20 mm / (1e5 x 2 x 50 mm2) = 2 milliohm, so 500 A in through the 1 V condition and out through the 0 V one, power_w 500 W = the sum of the bodies' joule_w, within 1e-9 relative; no current crosses the contact (within 1e-10 of 500 A) and balance_a is 0 within 1e-9 of it. The rates of held faces come from the assembled residual, each body taking its own element residual where held faces of several bodies meet, and a contact's current from a to b is a's held faces' share less a's element residual (contract version 13 section 10 and version 10 section 9 as revised in debd648bc and db60ef6dd); the record is cad-electric-v2.",
+   "expect_text": "Two plates stacked along z and bonded (inst2 moved by (0, 0, 5) mm; the contact z = 5, 200 mm2), sigma 1e5 S/m both; one potential condition of 1 V on both instances' side/left (x = 0) and one of 0 V on both side/right (x = 20): each electrode face shares the edge z = 5 with the contact. The potential is linear in x, exact in P1: R = 20 mm / (1e5 x 2 x 50 mm2) = 2 milliohm, so 500 A in through the 1 V condition and out through the 0 V one, power_w 500 W = the sum of the bodies' joule_w, within 1e-9 relative; no current crosses the contact (within 1e-10 of 500 A) and balance_a is 0 within 1e-9 of it. The rates of held faces come from the assembled residual, each body taking its own element residual where held faces of several bodies meet, and a contact's current from a to b is a's held faces' share less a's element residual (contract version 13 section 10 and version 10 section 9 as revised in debd648bc and db60ef6dd); the record is cad-electric-v2. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: resistance 0.002 ohm (error 1.3e-18), +500 A and -500 A on the held faces (errors 3.4e-13 and 6.8e-13), power 500 W equal to the summed Joule heat, the interface -2.0e-15 A, balance 9.7e-13 A.",
    "needs": [
     "assembly",
     "electric",
