@@ -343,7 +343,11 @@ wall-clock time elsewhere).
   - `POST /api/model3d/cad/export/csv` with `{record, table}` (`summary`, `sweep` or `time_series`);
   - `POST /api/model3d/cad/export/bundle` with `{record}`.
 
-  A record without maps is refused for MSH and VTU with `CAD_EXPORT` `reason` `maps`.
+  A record without maps is refused for MSH and VTU with `CAD_EXPORT` `reason` `maps`. A refused export
+  request is answered as the other CAD routes answer: `{"ok": false, "code", "refused", "path"}`,
+  `refused` the English message and `path` at the top level for a field of the request (`CAD_SCHEMA` at
+  `/time_index`, or at `/table` for a `table` other than `summary`, `sweep` or `time_series`); the other
+  values (`reason`, `name` and the like) are in `params`, which is left out when empty.
 
   `time_index` is optional. For a record with saved times (transient heat, or Joule with times) it is an
   integer from 0 to the number of saved times minus 1, with no negative index (`-1` is refused), and
@@ -383,7 +387,8 @@ wall-clock time elsewhere).
   existing `output` raises `FileExistsError`. A `time_index` outside the route's rule (including a
   `bool`, a non-integer such as `1.0` or `"0"`, and a negative index on a record with saved times) raises
   `simcase.export.Refused` (a `ValueError` with `code` and `params`) with `CAD_SCHEMA` and `params`
-  `{"path": "/time_index"}`, and nothing is written; the route answers the same refusal as JSON. The
+  `{"path": "/time_index"}`, and nothing is written; the route answers it with `path` at the top level, as
+  above. The
   checks come in the order record (a `ValueError` for a record that is not a CAD record or has no field),
   `time_index`, suffix, existing file. A `thermo_structural` record writes one
   VTU (its load temperature). Encoding: VTK XML UnstructuredGrid as meshio 5 writes it with `binary=True` and

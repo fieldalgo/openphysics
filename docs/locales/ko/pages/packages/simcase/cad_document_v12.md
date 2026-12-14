@@ -303,7 +303,10 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   - `POST /api/model3d/cad/export/csv`에 `{record, table}`(`summary`, `sweep`, `time_series`);
   - `POST /api/model3d/cad/export/bundle`에 `{record}`.
 
-  maps 없는 기록은 MSH와 VTU에서 `reason` `maps`의 `CAD_EXPORT`로 거부합니다.
+  maps 없는 기록은 MSH와 VTU에서 `reason` `maps`의 `CAD_EXPORT`로 거부합니다. 거부된 내보내기 요청은 다른 CAD
+  경로처럼 `{"ok": false, "code", "refused", "path"}`로 답합니다. `refused`는 영어 메시지이고, 요청의 필드에
+  대한 `path`는 최상위에 둡니다(`/time_index`의 `CAD_SCHEMA`, 또는 `summary`, `sweep`, `time_series`가 아닌
+  `table`에 대한 `/table`의 `CAD_SCHEMA`). 그 밖의 값(`reason`, `name` 등)은 `params`에 있고, 비면 생략합니다.
 
   `time_index`는 선택 항목입니다. 저장 시각이 있는 기록(과도 열, 또는 시간이 있는 줄)에서는 0부터 (저장
   시각 수 − 1)까지의 정수이며 음수 색인은 없고(`-1`도 거부), 그 저장 시각의 VTU 하나를 고릅니다. 주지 않으면
@@ -336,8 +339,8 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   무관), 아니면 `ValueError`입니다(`write_cad_msh`의 `.msh`와 같이 인자 오류이고 거부가 아님). 이미 있는
   `output`은 `FileExistsError`입니다. 라우트 규칙 밖의 `time_index`(`bool`, `1.0`이나 `"0"` 같은 정수 아닌 값,
   저장 시각이 있는 기록의 음수 색인 포함)는 `CAD_SCHEMA`와 `params` `{"path": "/time_index"}`의
-  `simcase.export.Refused`(`code`와 `params`가 있는 `ValueError`)를 내며 아무것도 쓰지 않고, 라우트는 같은 거부를
-  JSON으로 답합니다. 검사 순서는 기록(CAD 기록이 아니거나 장이 없으면 `ValueError`), `time_index`, 접미사,
+  `simcase.export.Refused`(`code`와 `params`가 있는 `ValueError`)를 내며 아무것도 쓰지 않고, 라우트는 위와 같이
+  `path`를 최상위에 두어 답합니다. 검사 순서는 기록(CAD 기록이 아니거나 장이 없으면 `ValueError`), `time_index`, 접미사,
   이미 있는 파일입니다.
   `thermo_structural` 기록은 VTU 하나(그 하중 온도)를 씁니다. 인코딩: meshio 5가 `binary=True`와 `compression="zlib"`으로 쓰는 VTK XML
   UnstructuredGrid이며, 자료는 본문 안에 base64로, `UInt32` 머리, `LittleEndian`입니다. 배열은 기록의 64비트
