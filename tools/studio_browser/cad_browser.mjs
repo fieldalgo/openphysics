@@ -1134,7 +1134,7 @@ try {
       && transient.history === 4 && transient.heads.some(h => /\|Joule heat over the step$/.test(h))
       && mohm(transient.resistance) > 4 && mohm(transient.resistance) < mohm(steady.resistance)
       && /The time is for a typical 8 iterations; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study93 ?? '')
-      && /The time is for a typical 3 iterations per time step; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study96 ?? ''),
+      && /The time is for a typical 9 iterations per time step; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study96 ?? ''),
       {steady, transient, estimates, expected: {uniform_300K_mohm: 0.02 / (1e5 * 5e-5) * 1e3}});
   }
 
