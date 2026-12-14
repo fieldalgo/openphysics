@@ -57,3 +57,16 @@ test('instance rows, placement words and qualified references',()=>{
  assert.equal(I.qualify('inst4','body3/extrude2/sketch1/end'),'inst4:body3/extrude2/sketch1/end');
  assert.equal(I.qualify('inst4','?body3/7'),'?inst4:body3/7');
 });
+
+test('the panel picks a constraint\'s two faces from the selection and lists the faces to confirm',async()=>{
+ const A=await import(base+'workspace-cad-assembly-panel.mjs');
+ assert.deepEqual(A.constraintFaces(['inst3:body3/extrude2/sketch1/end','inst4:body3/extrude2/sketch1/start']),{faces:['inst3:body3/extrude2/sketch1/end','inst4:body3/extrude2/sketch1/start']});
+ assert.match(A.constraintFaces(['inst3:a','inst3:b']).problem.en,/^Both faces are on inst3/);
+ assert.match(A.constraintFaces(['inst3:a']).problem.en,/^Select exactly two faces/);
+ assert.match(A.constraintFaces(['a','inst4:b']).problem.en,/each names its instance/);
+ const doc={conditions:[{id:'bc9',unresolved:[{reason:'replaced',part:'partdef1',candidates:['inst4:body3/extrude2/sketch1/end']}]}],
+  constraints:[{id:'ac7',unresolved:[{reason:'deleted',candidates:[]}]},{id:'ac8',unresolved:[]}]};
+ assert.deepEqual(A.unresolvedItems(doc),[{owner:'bc9',kind:'condition',index:0,reason:'replaced',part:'partdef1',candidates:['inst4:body3/extrude2/sketch1/end']},
+  {owner:'ac7',kind:'constraint',index:0,reason:'deleted',part:null,candidates:[]}]);
+ assert.deepEqual(A.ASSEMBLY_LABELS.addConstraint('mate'),{en:'Add mate constraint',ko:'맞댐 구속 추가'});
+});
