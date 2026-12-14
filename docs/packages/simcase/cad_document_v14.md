@@ -300,8 +300,9 @@ iteration count; the estimate route gives as typical the time for 8 iterations f
 7.7, 21.0 and 28.1 s per iteration, 7.5 to 7.8 times the uncoupled run), and otherwise 5 iterations
 (steady) or 3 per interval (transient) until track B measures those runs (section 15); the worst case
 is the time for the study's `iterations`. The estimate of a coupled study keeps `time_s` (the typical time) and
-adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`; an estimate without a
-table has no such key, byte for byte that of version 13. A sweep's estimate gives each point the same,
+adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`. A study iterates, and so has the
+key, when it uses a table or has `coupling.thermoelastic` over a transient heat study (even without a
+table); the estimate of any other study has no such key, byte for byte that of version 13. A sweep's estimate gives each point the same,
 and `time_worst_s` beside the sweep's `time_s` when any point is coupled. Neither refuses a run (the element and memory limits of version 12 do).
 
 ## 10. Results
@@ -343,7 +344,11 @@ extremes of `ε_th,e` over the tetrahedra). With `coupling.thermoelastic`:
 - the heat part's `bodies.<body>.thermoelastic_w`: a list with one entry per interval, the rate of the
   thermoelastic heat `−∫ T₀ β tr(ε̇) dV` over the body, which enters `balance_w` (the stored heat's
   rate of change plus the outward rates minus the generated heat minus the thermoelastic heat), still
-  zero to the solver's precision; in such a run `stored_j` uses `ρc_ε`, the capacity of the equation;
+  zero to the solver's precision; in such a run `stored_j` uses `ρc_ε`, the capacity of the equation.
+  When `ρc_ε` changes from interval to interval (E or α with a table), `stored_j` accumulates each
+  interval's stored heat: `stored_j[0] = ∫ ρc_ε,1 T(t₀) dV` with the first interval's capacity and
+  `stored_j[s] = stored_j[s−1] + ∫ ρc_ε,s (T(t_s) − T(t_{s−1})) dV` with interval s's, so that its
+  differences are the stored heat of the heat solve and `balance_w` stays exact;
 - the structure values of version 11 at `load_time_s` (`t_end`), and, with maps kept, one displacement
   and one stress field per saved time of the heat study, beside its temperatures.
 
