@@ -76,4 +76,7 @@ test('no STEP export of an assembly: refused before any request, in both languag
  assert.equal(said.length,1);assert.match(said[0].en,/^An assembly cannot be exported to STEP/);
  // the export of version 7 keeps its words
  assert.match(R('CAD_EXPORT',{reason:'empty'}).en,/no body to export to STEP/);
+ // the server's sentence of the same refusal (cad_replay.step_export) reads in Korean as Studio's own
+ assert.equal(K.korean(t.en),t.ko);
+ assert.equal(K.korean('An assembly is not exported as STEP in this version.'),'이 버전에서는 조립체를 STEP으로 내보내지 않습니다.');
 });
