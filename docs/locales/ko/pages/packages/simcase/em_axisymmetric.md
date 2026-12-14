@@ -55,7 +55,7 @@ L(H)이고, 항목 (i, j)는 코일 j에 1 A를 흘릴 때 코일 i의 전압입
 저항은 모델에 없습니다.
 
 **파일**(`simcase run`, `result.save`): `summary.json`(결과 형식 `simcase-em-eddy-axisymmetric-result/1`),
-`log.txt`, `model.json`, `fields.npz`(메시, 코일, 주파수, 세 행렬. 장은 없음)와 배치 `em-eddy-axisymmetric-z-v1`의
+`log.txt`, `model.json`, `fields.npz`(메시, 주파수, 세 행렬. 각각 요약의 `field_units`와 `field_shapes`가 설명하고, 코일 이름은 요약의 `coils`. 장은 없음)와 배치 `em-eddy-axisymmetric-z-v1`의
 `impedance.json`(주파수마다 Z[i][j]를 `{re, im}`로, R과 L)과 `impedance.csv`(주파수와 코일 쌍마다 한 행:
 `frequency_hz, coil_out, coil_in, impedance_re_ohm, impedance_im_ohm, resistance_ohm, inductance_h`).
 숫자는 `repr`로 적어 다시 읽으면 같은 부동소수점 값이 됩니다(`read_impedance_json`).
@@ -106,7 +106,7 @@ W, 장을 저장하면(기본값) 구동 포트마다 삼각형 중심의 `magne
 `electric_field`(F, P, M, 2) (E_r, E_z)(V/m).
 
 **파일:** `summary.json`(결과 형식 `simcase-em-tm0-axisymmetric-result/1`), `log.txt`, `model.json`,
-`fields.npz`(메시, 포트, 주파수, 위의 모든 양. 저장할 때 장 배열은 배치 `em-tm0-axisymmetric-centroid-v1`)와
+`fields.npz`(메시, 주파수, 위의 모든 양. 요약의 `field_units`와 `field_shapes`가 설명하고, 포트 이름은 요약의 `ports`. 저장할 때 장 배열은 배치 `em-tm0-axisymmetric-centroid-v1`)와
 배치 `em-tm0-axisymmetric-s-v1`의 `scattering.json`과 `scattering.csv`(`frequency_hz, port_out, port_in,
 magnitude, phase_degrees, re, im`. `read_scattering_json`은 JSON을 같은 부동소수점 값으로 다시 읽습니다).
 
