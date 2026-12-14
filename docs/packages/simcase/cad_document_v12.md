@@ -187,7 +187,10 @@ tetrahedra. The limits are whole numbers, so comparing the value before or after
 same verdict.
 
 The memory limit is 8192 MB by default; a server may set another with the environment variable
-`OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them).
+`OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them). The
+variable takes a positive whole number of MB (`4096` or `4096.0`); any other value (such as `115.5`, `0`
+or a negative number) raises a `ValueError` when the server reads it, because the rounding rule above
+needs a whole-number limit.
 Within the element limit only structural runs can reach 8192 MB: refused before meshing above about
 481 800 expected tetrahedra (1.85 × 481 800 × 9.061 / 1000 + 115 = 8192), and after meshing above about
 891 400 tetrahedra. Heat and electric runs stay below 3 740 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
