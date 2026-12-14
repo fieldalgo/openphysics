@@ -609,7 +609,8 @@ function sweepTarget(doc,x,q){
  if(r.kind==='condition'){
   const i=doc.conditions.findIndex(c=>c.id===r.condition);
   if(i<0)unknown('condition','condition');
-  takes(conditionValueFields(doc.conditions[i]).includes(r.key));
+  // a mesh_size condition's size changes the mesh key, so it is not swept (version 12 section 5)
+  takes(doc.conditions[i].kind!=='mesh_size'&&conditionValueFields(doc.conditions[i]).includes(r.key));
   return {path:`/conditions/${i}/${r.key}`,at:['conditions',i],key:r.key,length:['size','dx','dy','dz'].includes(r.key)};
  }
  const i=doc.bodies.findIndex(b=>b.body===r.body);
