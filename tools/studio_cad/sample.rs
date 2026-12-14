@@ -192,9 +192,18 @@ impl Curve {
                 let w = p - center;
                 Some(center + unit(w - axis * dot(w, axis))? * radius)
             }
+            // The kernel's closest point on the edge, read without the snapshot and rollback a
+            // members query takes of the whole body each call (on X3, 208 faces, most of the
+            // sampling's time); the points are the same.
             Curve::Other { body, edge } => {
-                let c = cuts[body].closest_to_point(&[], &[edge], [p.x, p.y, p.z]).ok()??;
-                Some(Vec3::new(c.to[0], c.to[1], c.to[2]))
+                let point = |c: [f64; 3]| Vec3::new(c[0], c[1], c[2]);
+                match cuts[body].ops_body() {
+                    Some(form) => {
+                        let (ops, order) = &*form;
+                        Some(point(ops.edge_closest_point(order, edge, [p.x, p.y, p.z]).ok()??.point))
+                    }
+                    None => Some(point(cuts[body].closest_to_point(&[], &[edge], [p.x, p.y, p.z]).ok()??.to)),
+                }
             }
         }
     }
