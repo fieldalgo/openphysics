@@ -192,3 +192,23 @@ test('an overlap is refused before a mate whose faces are not found touching (se
  doc.instances[2].placement.translation=[0,50,0];
  refused(run(['--plc','--h-mm=2'],doc),'CAD_ASSEMBLY_PLACEMENT',{reason:'contact',constraint:'ac91',faces:[F('inst2','side/right'),F('inst3','side/top')]});
 });
+
+test('256 bodies apart (4 per part definition, 64 instances) build their PLC: 256 regions, no cavity',opts,()=>{
+ // four 20 x 10 x 5 mm plates 1 mm apart in y, 64 instances 1 mm apart in z: no contact anywhere
+ const plates=[0,1,2,3].flatMap(b=>{
+  const s=`sketch${3*b+1}`,e=`extrude${3*b+2}`,body=`body${3*b+3}`;
+  // a rectangle's IDs are unique in the part definition: each plate's are prefixed
+  const q=`r${b}`,sk=JSON.parse(JSON.stringify(rect(20,10)).replace(/"(id|start|end|point|line)":"([a-z0-9]+)"/g,(m,key,v)=>`"${key}":"${q}${v}"`));
+  sk.id=s;
+  for(const p of sk.points)p.xy[1]+=11*b;
+  sk.constraints.find(c=>c.id===`${q}ay`).value=11*b;
+  return [sk,{op:'extrude',id:e,sketch:s,body,operation:'new',depth:5,flip:false}];
+ });
+  const doc=assembly([part('partdef1',plates)],Array.from({length:64},(_,i)=>({id:`inst${i+100}`,part:'partdef1',...(i?{placement:{translation:[0,0,6*i]}}:{})})),
+  Array.from({length:64},(_,i)=>fixed(`inst${i+100}`,`ac${i+300}`)));
+ const t0=Date.now(),r=run(['--plc','--h-mm=2'],doc),seconds=(Date.now()-t0)/1000;
+ assert.equal(r.ok,true,r.refused);
+ assert.equal(r.bodies.length,256);assert.deepEqual(r.contacts,[]);
+ assert.equal(r.plc.regions.length,256);assert.deepEqual(r.plc.holes,[]);
+ console.log(`256 bodies apart: --plc in ${seconds.toFixed(1)} s`);
+});
