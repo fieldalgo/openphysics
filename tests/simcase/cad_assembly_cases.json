@@ -3943,7 +3943,7 @@
           "point_mm": [
            10,
            5,
-           7.5
+           5
           ]
          }
         ]
@@ -4022,7 +4022,7 @@
      }
     }
    ],
-   "expect_text": "inst1 fixed at the identity and inst2 at (0, 0, 5) held only by a mate of its start on inst1's end: cadAssemblyDiagnostics gives 3 degrees of freedom, free [{inst2, 3, motions: translation x, translation y, rotation about z through inst2's centroid (10, 5, 7.5) mm}] (version 11 section 9's form, row echelon in the order tx, ty, tz, rx, ry, rz), and a run is refused before meshing with CAD_ASSEMBLY_CONSTRAINTS and those params (contract version 13 section 5). Adding fixed on inst2 (kept: the mate does not imply it; it holds the 3 left), a second fixed on inst1 (redundant, section 5) and a mate with offset 2 mm between the touching faces (it cannot hold with the kept constraints: conflicting): degrees of freedom 0, conflicting [ac7] and redundant [ac6], each in document order.",
+   "expect_text": "inst1 fixed at the identity and inst2 at (0, 0, 5) held only by a mate of its start on inst1's end: cadAssemblyDiagnostics gives 3 degrees of freedom, free [{inst2, 3, motions: translation x, translation y, rotation about z on the line through inst2's centroid, point_mm (10, 5, 5) the point of that line nearest inst2's placed origin (0, 0, 5), translations first (version 11 section 9's form, contract version 13 section 5 as revised in 1a7722042 and 128b3a243)}], and a run is refused before meshing with CAD_ASSEMBLY_CONSTRAINTS and those params (contract version 13 section 5). Adding fixed on inst2 (kept: the mate does not imply it; it holds the 3 left), a second fixed on inst1 (redundant, section 5) and a mate with offset 2 mm between the touching faces (it cannot hold with the kept constraints: conflicting): degrees of freedom 0, conflicting [ac7] and redundant [ac6], each in document order.",
    "needs": [
     "assembly",
     "constraints"
@@ -4074,10 +4074,11 @@
       "placement": {
        "instance": "inst2",
        "translation": [
-        0,
+        "2 p_x",
         0,
         10
        ],
+       "p": "the point_mm of inst2's end in the worker's face table",
        "rotation": {
         "axis": [
          0,
@@ -4091,7 +4092,7 @@
      }
     }
    ],
-   "expect_text": "inst1 fixed at the identity; inst2, also at the identity, mated by its end (outward normal +z) to inst1's end (+z): the normals point the same way, so the mate needs exactly 180 degrees, about normalize(n x e) with n = (0, 0, 1) and e the axis least aligned with it, x (x and y tie; the first): (0, 1, 0) (contract version 13 section 5). Turned so, inst2 spans x -20 to 0 and z -5 to 0, and moving it along the normal until its end touches z = 5 gives the translation (0, 0, 10). solveCadAssembly writes exactly {translation: [0, 0, 10], rotation: {axis: [0, 1, 0], angle: 180}} (a 90 degree multiple about y: exact, section 4).",
+   "expect_text": "inst1 fixed at the identity; inst2, also at the identity, mated by its end (outward normal +z) to inst1's end (+z): the normals point the same way, so the mate needs exactly 180 degrees, about normalize(n x e) with n = (0, 0, 1) and e the axis least aligned with it, x (x and y tie; the first): (0, 1, 0) (contract version 13 section 5). The turn is made about the moving face's placed point p, its point in the worker's face table (section 15, 128b3a243): x becomes 2 p_x - x and z becomes 2 p_z - z, and moving inst2 along the normal until its end touches z = 5 makes the whole translation z exactly 10. solveCadAssembly writes exactly {translation: [2 p_x, 0, 10], rotation: {axis: [0, 1, 0], angle: 180}} (a 90 degree multiple about y: exact, section 4; for p_x = 10, the face's centre, [20, 0, 10]).",
    "needs": [
     "assembly",
     "constraints"
@@ -4177,7 +4178,7 @@
            "point_mm": [
             20,
             10,
-            9
+            6
            ]
           }
          ]
@@ -4214,7 +4215,7 @@
           "point_mm": [
            20,
            10,
-           9
+           6
           ]
          }
         ]
@@ -4259,7 +4260,7 @@
      }
     }
    ],
-   "expect_text": "Two 40 x 20 x 6 mm plates with a through hole of 8 mm at (20, 10): inst1 fixed; inst2 stored at (3, 4, 6) and held concentric by the two hole walls. The solve moves inst2 onto the axis by the shortest vector (contract version 13 section 5): translation (0, 0, 6) within 1e-9 mm and no turn; 2 degrees of freedom remain, the slide along z and the turn about z through inst2's centroid (20, 10, 9) mm. Mating inst2's start to inst1's end removes the slide: 1 degree of freedom, the turn about the hole axis. A mate naming a hole wall is refused when added (addCadConstraint with the worker's face tables, section 8) with CAD_ASSEMBLY_FACE {constraint, face: that wall, surface: cylinder}, and a concentric naming a planar face with surface plane (the worker's face-table kinds), the document unchanged.",
+   "expect_text": "Two 40 x 20 x 6 mm plates with a through hole of 8 mm at (20, 10): inst1 fixed; inst2 stored at (3, 4, 6) and held concentric by the two hole walls. The solve moves inst2 onto the axis by the shortest vector (contract version 13 section 5): translation (0, 0, 6) within 1e-9 mm and no turn; 2 degrees of freedom remain, the slide along z and the turn about the hole axis, point_mm (20, 10, 6) the axis point nearest inst2's placed origin (0, 0, 6). Mating inst2's start to inst1's end removes the slide: 1 degree of freedom, the turn about the hole axis. A mate naming a hole wall is refused when added (addCadConstraint with the worker's face tables, section 8) with CAD_ASSEMBLY_FACE {constraint, face: that wall, surface: cylinder}, and a concentric naming a planar face with surface plane (the worker's face-table kinds), the document unchanged.",
    "needs": [
     "assembly",
     "constraints"
@@ -4515,7 +4516,7 @@
      "expect": {
       "unresolved": [
        {
-        "reference": "inst2:body3/extrude2/sketch1/end",
+        "face": "inst2:body3/extrude2/sketch1/end",
         "reason": "replaced",
         "part": "partdef1",
         "candidates": [
@@ -4545,7 +4546,7 @@
      "expect": {
       "unresolved": [
        {
-        "reference": "inst2:body3/extrude2/sketch1/end",
+        "face": "inst2:body3/extrude2/sketch1/end",
         "reason": "replaced",
         "part": "partdef1",
         "candidates": []
@@ -5087,7 +5088,7 @@
      ],
      "expect": {
       "code": "CAD_SCHEMA",
-      "path": "/studies/<i>/parameter"
+      "path": "/studies/<i>/parameter/part"
      }
     },
     {
@@ -5109,7 +5110,7 @@
      }
     }
    ],
-   "expect_text": "AS4's stack swept over the part definition's width, 20 and 40 mm (a dimension parameter with part, contract version 13 section 10): every instance changes, so the interface passes 32 and 64 W within 1e-9 relative, the two points have different mesh keys and each equals an ordinary run of its document. The same parameter without part is refused with CAD_SCHEMA at /studies/<i>/parameter and with an unknown part with CAD_ID_UNKNOWN at /studies/<i>/parameter/part, by Studio's reader and the server's alike.",
+   "expect_text": "AS4's stack swept over the part definition's width, 20 and 40 mm (a dimension parameter with part, contract version 13 section 10): every instance changes, so the interface passes 32 and 64 W within 1e-9 relative, the two points have different mesh keys and each equals an ordinary run of its document. The same parameter without part is refused with CAD_SCHEMA at /studies/<i>/parameter/part and with an unknown part with CAD_ID_UNKNOWN at /studies/<i>/parameter/part, by Studio's reader and the server's alike.",
    "needs": [
     "assembly",
     "sweep",
@@ -5287,6 +5288,7 @@
      "part": "partdef1",
      "expect": {
       "code": "CAD_ASSEMBLY_LIMIT",
+      "path": "/instances",
       "params": {
        "reason": "instances",
        "count": 0,
@@ -5300,6 +5302,7 @@
      "part": "partdef1",
      "expect": {
       "code": "CAD_ASSEMBLY_LIMIT",
+      "path": "/instances",
       "params": {
        "reason": "instances",
        "count": 65,
@@ -5314,6 +5317,7 @@
      "extra_parts": 32,
      "expect": {
       "code": "CAD_ASSEMBLY_LIMIT",
+      "path": "/parts",
       "params": {
        "reason": "parts",
        "count": 33,
@@ -5327,6 +5331,7 @@
      "part": "partdef2",
      "expect": {
       "code": "CAD_ASSEMBLY_LIMIT",
+      "path": "/instances",
       "params": {
        "reason": "bodies",
        "count": 260,
