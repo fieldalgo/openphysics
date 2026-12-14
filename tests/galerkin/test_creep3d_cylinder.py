@@ -18,7 +18,8 @@ Registered, not met (measured, not asserted; the criteria are unchanged):
   an earlier study gave 6.1e-5, 1.5e-5, 3.8e-6 at 100/200/400 elements), out of reach at 400 elements.
 - The 1D reference at 200 against 400 elements: 2.5e-5 (Garofalo) and 7.1e-5 (Anand) > 1e-6.
 
-Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
+The registered checks of the 1D reference itself (against Timoshenko, and 200 against 400 elements) are
+registered, not met (numbers above, not asserted). Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
 observed order >= 0.9 and relative L2 error <= 2e-2 at nr = 32; the elastic 1D solve against
 Timoshenko's closed form <= 1e-8; the 1D solution with 200 and 400 elements within 1e-6.
 """
