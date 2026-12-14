@@ -489,6 +489,16 @@ Status: being built (stage 6c). The planned [version 12 contract](cad_document_v
 study run over 2 to 16 values of one parameter of the model), the comparison of two runs, exports of the
 mesh and the results, and size limits known before a run.
 
+**Sweeps.** For a version 12 model *Add study* also offers *Parameter sweep*. A new sweep runs the first
+study of the model (or the steady heat) over the first length of the model at half, once and twice its
+value. Select it to choose the study it runs, the parameter (any dimension of a sketch, numeric feature
+field, material property, condition value except a mesh size, or a body's heat source, each shown with
+its current value and unit) and the values: typed, separated by commas, or written by *Even spacing* or
+*Logarithmic spacing* from a first and a last value and a count, rounded to six significant digits.
+Studio sorts typed values into increasing order and says so, and refuses a repeated value or fewer than 2
+or more than 16 values before any edit; the list shows each sweep as its name, study, parameter and
+values.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Comparison.** Two runs that are not of the same kind of study cannot be compared; runs on different
