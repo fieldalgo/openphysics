@@ -417,6 +417,14 @@ Every operation is one undo step and leaves a valid document or is refused witho
   measures again with 1 to 64 instances (separated and bonded) and 2 to 256 bodies and states the result
   in section 15. Coefficients only grow (every measured run at or below its model). The largest
   unmeasured risk is the memory of a structural run of many bodies on the direct path.
+- **Limit of the time model.** Track C's measurement for 7a (Intel model 173, machine factor 1.20
+  corrected against a run of version 12's corpus on the same machine): every run of 1 to 64 bodies
+  within the calibrated range (at most 112,414 tetrahedra) is within the time model, and every run of 1
+  to 256 bodies within the memory model. With 256 bodies (about 250,000 tetrahedra, outside the
+  calibrated range) steady heat and structural runs of instances apart took up to 1.19 times the time model, mostly in
+  volume meshing (about 52 s). So the time model can underestimate large meshes outside its calibrated
+  range. It is an estimate only and refuses nothing (`CAD_MESH_LIMIT` `time` is the bound on F of
+  version 12 section 8); its coefficients are unchanged.
 
 ## 10. Studies, runs and results
 
