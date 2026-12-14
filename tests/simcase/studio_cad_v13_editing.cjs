@@ -10,13 +10,14 @@ let S,A,P;
 test.before(async()=>{
  S=await import(root+'workspace-cad-schema.mjs');A=await import(root+'workspace-cad-assembly.mjs');P=await import(root+'workspace-cad-physics.mjs');
 });
-const fixture=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+// the version 13 fixture, read as Studio reads it: upgraded to the current version (14)
+const fixture=()=>S.readCadDocument(JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8')));
 const text=doc=>JSON.stringify(doc);
 const refused=(fn,code,params)=>assert.throws(fn,e=>{assert.equal(e.code,code);if(params)assert.deepEqual(e.params,params);return true;});
 /** A part document of the plate of the fixture, with physics, a condition and a sweep. */
 function plateDocument(){
  const a=fixture(),p=a.parts[0];
- return {format:'openphysics-cad',version:13,name:'Plate',unit:'mm',next_id:12,files:[],workplanes:[],commands:p.commands,
+ return {format:'openphysics-cad',version:S.CAD_DOCUMENT_VERSION,name:'Plate',unit:'mm',next_id:12,files:[],workplanes:[],commands:p.commands,
   materials:[{id:'mat4',name:'Copper',thermal_conductivity:390}],bodies:[{body:'body3',material:'mat4',heat_source_density:5}],interfaces:[],
   conditions:[{id:'bc5',kind:'fixed_temperature',kelvin:300,faces:['body3/extrude2/sketch1/start'],
    unresolved:[{face:'body3/extrude2/sketch1/side/left',reason:'split',candidates:['body3/extrude2/sketch1/end']}]}],
