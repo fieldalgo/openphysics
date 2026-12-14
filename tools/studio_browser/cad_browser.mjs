@@ -59,7 +59,7 @@
 //    same-named face; the faces picked in the list resolve them (6 again). A fixed temperature on an
 //    instance face is one condition on that qualified face. File > Export > STEP file is refused in
 //    words before any request (no download). Changing the length unit to cm writes inst5's placement in cm,
-//    a tenth of its mm values, the assembly still solved to 6 degrees of freedom.
+//    a tenth of its mm values, the assembly still solved to 6 degrees of freedom and nothing left to confirm.
 //    Duplicating inst4's part and replacing inst4's part by the copy, which no instance shows yet, offers
 //    each of its two mates its same-named face (the part definition replayed alone).
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
@@ -940,7 +940,8 @@ try {
     const [mmAt, mmUnit] = at(result.resolved.rows[2]), [cmAt, cmUnit] = at(result.unit.rows[2]);
     check('AS5 version 13: the length unit of the assembly scales its placements',
       mmUnit === 'mm' && cmUnit === 'cm' && mmAt && cmAt && mmAt.split(', ').every((v, i) => Math.abs(Number(v) / 10 - Number(cmAt.split(', ')[i])) < 1e-12)
-      && result.unit.dof === '6' && result.unit.faces.length === 18, {mm: result.resolved.rows[2], cm: result.unit.rows[2], dof: result.unit.dof});
+      && result.unit.dof === '6' && result.unit.faces.length === 18 && result.unit.unresolved.length === 0,
+      {mm: result.resolved.rows[2], cm: result.unit.rows[2], dof: result.unit.dof, unresolved: result.unit.unresolved});
     check('AS6 version 13: a part with no instance yet offers its same-named faces on replacement',
       !!result.copy.part && /^inst4 · /.test(result.copy.rows[1] ?? '') && result.copy.unresolved.length === 2
       && result.copy.unresolved.every(u => / · candidates: inst4:body3\/extrude2\/sketch1\/(start|end)/.test(u)),
