@@ -1,0 +1,106 @@
+name: CAD on macOS and Windows
+
+# The Studio CAD worker and a small part of the CAD acceptance corpora on macOS (arm64) and Windows.
+# validate.yml builds the worker and runs the CAD cases on Ubuntu only; this workflow builds the worker
+# with tools/studio_cad/build.py from the pinned SolidCraft commit on each of the two systems and runs one
+# case of each kind there: a steady heat run and a save and reopen (stage 4), a steady Joule heat run
+# (stage 6a), an elastic and a thermoelastic run (stage 6b), and a STEP round trip and a document save
+# (stage 5a), plus the worker's own Node checks. It runs on manual dispatch and on main pushes that
+# change the worker, the Studio server or the CAD cases. It is not a pull request check and is not in
+# the required tests gate; it has no concurrency group, so the main validation queue is unchanged.
+#
+# A skipped or missing case fails the job: every case below must pass.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cad-platforms.yml"
+      - "tools/studio_cad/**"
+      - "packages/simcase/src/simcase/studio/**"
+      - "packages/meshloom/**"
+      - "tests/simcase/*cad*"
+
+permissions:
+  contents: read
+
+jobs:
+  cad-platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    # Not yet measured on either runner. On Linux the worker build takes 5-6.5 min (Apple M4,
+    # 2026-12-08) and the cases below 29 s (2026-12-14). The limit only stops hung jobs.
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.10"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24.19.0"
+      # meshloom's compiled kernel (packages/meshloom/rust-toolchain.toml) and the worker's toolchain
+      # (tools/studio_cad/build.py).
+      - name: Install the Rust toolchains
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+          rustup toolchain install 1.99.1 --profile minimal --component rust-src --no-self-update
+      # build.py checks the Git blob hash of Cargo.lock, so the checkout must not convert line endings
+      # (Git for Windows converts them by default).
+      - name: Fetch the pinned SolidCraft commit
+        run: |
+          revision=$(python -c "import ast, sys; tree = ast.parse(open(sys.argv[1]).read()); print(next(n.value.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'REVISION'))" tools/studio_cad/build.py)
+          git init --quiet "$RUNNER_TEMP/solidcraft"
+          git -C "$RUNNER_TEMP/solidcraft" config core.autocrlf false
+          git -C "$RUNNER_TEMP/solidcraft" remote add origin https://github.com/tangency-labs/solidcraft.git
+          git -C "$RUNNER_TEMP/solidcraft" fetch --quiet --depth 1 origin "$revision"
+          git -C "$RUNNER_TEMP/solidcraft" checkout --quiet FETCH_HEAD
+      - name: Build the worker
+        run: |
+          worker="$RUNNER_TEMP/cad-worker/openphysics-cad-worker${{ runner.os == 'Windows' && '.exe' || '' }}"
+          python tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$worker"
+          test -f "$worker"
+          ls -l "$worker"
+          echo "OPENPHYSICS_CAD_WORKER=$worker" >> "$GITHUB_ENV"
+      - name: Install the packages
+        run: |
+          python -m pip install -r tools/requirements-py312-windows-thermal.txt -r tools/requirements-py312-studio.txt \
+            httpx==0.28.1 httpcore==1.0.9 certifi==2026.10.18
+          python -m pip install --no-deps --no-build-isolation \
+            -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine -e packages/meshloom \
+            -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+          python -m pip check
+          python -c "import meshloom; assert meshloom.kernel_available(), 'meshloom kernel not built'"
+      - name: Run the CAD cases
+        run: |
+          python -X utf8 -m pytest -q -rs -p no:cacheprovider --junitxml="$RUNNER_TEMP/cad-platforms.xml" \
+            "tests/simcase/test_cad_analysis_runner.py::test_case[H2]" \
+            "tests/simcase/test_cad_analysis_runner.py::test_case[B4]" \
+            "tests/simcase/test_cad_physics_runner.py::test_case[EJ2]" \
+            "tests/simcase/test_cad_structure_runner.py::test_case[EL1]" \
+            "tests/simcase/test_cad_structure_runner.py::test_case[TE2]" \
+            "tests/simcase/test_cad_part_runner.py::test_case[R2]" \
+            "tests/simcase/test_cad_part_runner.py::test_case[V2]"
+          python - "$RUNNER_TEMP/cad-platforms.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot()
+          suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          assert counts == {"tests": 7, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          PY
+      - name: Run the worker's Node checks
+        run: node --test tests/simcase/studio_cad_worker_v8.cjs

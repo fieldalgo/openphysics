@@ -972,6 +972,19 @@ notices, slow 연구.
 상태**입니다. 그 두 플랫폼에서 검증된 것은 `platform-install.yml`의 설치 수용뿐입니다. slow 연구,
 사전 검사 묶음, 배포물 빌드, Studio Node 검사는 이 워크플로에서 돌지 않습니다.
 
+### macOS·Windows의 CAD
+
+`CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는
+`macos-15`(arm64)와 `windows-2022`에서 고정된 SolidCraft 커밋으로
+`tools/studio_cad/build.py`를 실행해 선택 기능인 Studio CAD 작업기를 빌드하고, 그 OS에서 CAD
+수용 사례 일곱 개를 돌립니다. 정상 열 실행과 저장 후 다시 열기(4단계 `H2`·`B4`), 정상 줄 열
+실행(6a단계 `EJ2`), 탄성·열탄성 실행(6b단계 `EL1`·`TE2`), STEP 왕복과 문서 저장(5a단계
+`R2`·`V2`), 그리고 `studio_cad_worker_v8.cjs`입니다. 사례가 건너뛰어지거나 없으면 작업이
+실패합니다. 수동 실행과, 작업기·Studio 서버·meshloom·CAD 사례를 바꾸는 `main` 푸시에서
+돕니다. 카나리처럼 필수 `tests` 검사에 들어가지 **않고** 동시성 그룹도 없어 main 검증
+대기열은 그대로입니다. `validate.yml`은 여전히 Ubuntu에서만 작업기를 빌드하고 CAD 사례를
+돌립니다.
+
 ## 결과 읽기
 
 각 job은 실패해도 artifact를 올립니다.
