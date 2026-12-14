@@ -53,7 +53,7 @@ def test_an_electric_run_answers_its_record(client):
     assert reply["ok"] and reply["run"].startswith("cad-"), reply
     final, _ = wait(client, reply["run"])
     assert final["status"] == "done", final
-    assert final["record"]["result"] == "cad-electric-v1"
+    assert final["record"]["result"] == "cad-electric-v2"
     assert final["record"]["values"]["conditions"]["bc91"]["a"] == pytest.approx(25.0, rel=1e-9)
 
 
@@ -72,7 +72,7 @@ def test_a_run_without_a_study_is_the_steady_heat_run(client):
     fixed = [dict(id="bc95", kind="fixed_temperature", kelvin=400, faces=[START])]
     reply = client.post(URL, json={"doc": document("plate", fixed, dict(kind="electric")), "h_mm": 2}).json()
     final, _ = wait(client, reply["run"])
-    assert final["status"] == "done" and final["record"]["result"] == "cad-steady-heat-v3", final
+    assert final["status"] == "done" and final["record"]["result"] == "cad-steady-heat-v4", final
     assert final["record"]["document"]["version"] == 10 and final["record"]["document"]["studies"]
 
 

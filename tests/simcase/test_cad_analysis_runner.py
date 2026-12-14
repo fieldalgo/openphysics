@@ -15,7 +15,7 @@ What each check reads (the corpus's ``steps`` say what it means):
   the planar tolerances. Contacts come from the worker's reply; whether a contact's nodes are shared
   is read from the mesh after the node split of contract section 8 (the bonded contacts of the
   document joined, the others apart).
-- Heat values: the cad-steady-heat-v3 record (values and field). A face's temperatures are those
+- Heat values: the cad-steady-heat-v4 record (values and field). A face's temperatures are those
   of every node of its boundary triangles in the record's field; a contact's are those of the field
   nodes at the positions of the contact's mesh nodes.
 - Balance (N3 and every ``balance`` item): |sum of the outward face rates - generated heat| <= the

@@ -84,7 +84,7 @@ def test_a_bar_in_tension_stretches_by_f_l_over_e_a(native):
                          dict(kind="structural")))
     assert reply["ok"], reply
     record = reply["record"]
-    assert record["result"] == "cad-structural-v1" and record["versions"]["analysis_adapter"] == 2
+    assert record["result"] == "cad-structural-v2" and record["versions"]["analysis_adapter"] == 2
     values = record["values"]
     assert list(values) == ["reactions_n", "loads_n", "force_balance_n", "overlaps", "bodies", "load_work_j",
                             "stress_work_j"]
@@ -250,7 +250,7 @@ def test_the_steady_heat_route_reads_a_version_11_document(native):
     doc = heated(dict(kind="structural"), AXIAL)
     reply = cad_heat.run(doc, 2.0, jobs=Jobs())
     assert reply["ok"], reply
-    assert reply["record"]["result"] == "cad-steady-heat-v3" and reply["record"]["document"] == doc
+    assert reply["record"]["result"] == "cad-steady-heat-v4" and reply["record"]["document"] == doc
 
 
 def test_a_thermo_structural_job_reports_its_heat_and_structure_phases(native):
@@ -276,5 +276,5 @@ def test_a_thermo_structural_job_reports_its_heat_and_structure_phases(native):
     assert state["status"] == "done", state
     running = [s for s in seen if s["status"] == "running"]
     assert all(s["intervals"] == 40 and s["phase"] in ("mesh", "heat", "structure") for s in running)
-    assert state["record"]["result"] == "cad-structural-v1"
+    assert state["record"]["result"] == "cad-structural-v2"
     assert state["record"]["values"]["structure"]["load_time_s"] == 2.0
