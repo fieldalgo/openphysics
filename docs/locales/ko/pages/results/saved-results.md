@@ -78,6 +78,27 @@ PVD 모음을 만듭니다. 보간하거나 다시 해석하지 않습니다. Pa
 아닙니다. 초기 frame에는 온도·열유속이 있지만 완료 단계의 reaction·residual·storage rate는
 없습니다. 전체 명령은 [과도 내보내기 안내](../packages/simcase/overview.md)를 따릅니다.
 
+## Studio CAD 실행 기록
+
+Studio CAD 실행 기록(`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`,
+`cad-joule-v1`, `cad-structural-v1`)은 메시와 장을 직접 담고 있으므로, `fields.npz`가 아니라 기록에서
+내보냅니다.
+
+```python
+from simcase import export
+export.export_cad_record(record, "run.vtu")                 # VTU 하나; 과도 기록은 마지막 저장 시각
+export.export_cad_time_series(record, "series", name="heat")  # 과도: 저장 시각마다 VTU와 PVD
+export.write_cad_msh(record, "run.msh")                     # 메시를 Gmsh MSH 4.1로(meshine.write_msh)
+```
+
+VTU에는 기록 절점(미터) 위의 사면체, 정수 cell data `regions`(각 사면체의 기록 `field.region_names`
+번호)가 들어갑니다. 기록에 있는 대로 point data `temperature`(K), `electric_potential`(V; 절연체에만
+속한 절점은 NaN), `displacement`(m)와 cell data `current_density`(A/m^2), `von_mises_stress`(Pa)도
+들어가며, 다른 layout과 같은 FieldData `units`·`conventions`가 붙습니다. MSH는 바디마다 그 ID를 이름으로
+하는 볼륨 physical group, 기록이 보이는 노출 면마다 면 참조를 이름으로 하는 면 physical group을 가지며,
+`gmshio.read_msh`와 Gmsh가 읽습니다. 메시는 기록의 분리 메시 그대로라 떨어진 접촉은 같은 점에 절점 둘을
+둡니다. 기존 파일은 덮어쓰지 않습니다.
+
 ## 뷰어 선택 전 지원 범위 확인
 
 | 저장 layout 계열 | VTU / PVD |
