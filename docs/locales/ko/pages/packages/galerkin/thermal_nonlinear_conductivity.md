@@ -3,7 +3,7 @@
 [English](../../../../../packages/galerkin/thermal_nonlinear_conductivity.md) | **한국어**
 
 `galerkin.thermal.solve_steady_heat`는 온도 의존 열전도도 k(T), −∇·(k(T)∇T) = Q를 [정상 풀이](thermal_flux_robin.md)의
-모든 경계 조건과 [표면 복사](thermal_radiation.md)와 [자연 대류](thermal_radiation.md#자연-대류-ht-정상-2d)까지 함께, 평면과 축대칭 좌표에서 받습니다.
+모든 경계 조건과 [표면 복사](thermal_radiation.md)와 [자연 대류](thermal_radiation.md#자연-대류-ht-정상-2d), [면 사이 복사 교환](enclosure_radiation.md)(평면)까지 함께, 평면과 축대칭 좌표에서 받습니다.
 `galerkin.thermal3d.solve_steady_heat_3d`는 사면체에서, `galerkin.transient_heat.solve_transient_heat`는 2D 과도 열에서
 받고, `galerkin.transient_heat3d.solve_transient_heat_3d`는 3D 과도 열에서 받습니다([정상 3D](#정상-3d),
 [과도 2D](#과도-2d), [과도 3D](#과도-3d)).
