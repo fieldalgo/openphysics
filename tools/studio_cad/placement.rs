@@ -345,6 +345,13 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
         let p = &placed[b];
         replayed[p.part].geometry[p.body][face].map(|g| g.moved(p.motion.as_ref()))
     };
+    // Section 5: a run needs a determined assembly (document::constraints, track A: the diagnostics
+    // Studio gives, from the stored placements and the part definitions' face geometry), then each
+    // constraint's faces suit its kind and the stored placements satisfy it.
+    if request.is_some() {
+        let geometry = document::constraints::face_geometry(&json!({"bodies": out}))?;
+        document::constraints::check_determined(&doc, &geometry)?;
+    }
     // Section 5: each constraint's faces suit its kind, then the stored placements satisfy it.
     let checked: Vec<(&AssemblyConstraint, usize, [(usize, usize); 2])> = if request.is_some() {
         let mut list = Vec::new();
