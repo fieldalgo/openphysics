@@ -680,15 +680,26 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
     levels = []
 
     def interval_done(k):
-        levels.extend(np.atleast_1d(step["level"]))
+        if "level" in step:                    # the per-iterate path; heat_run gives the levels at its end
+            levels.extend(np.atleast_1d(step.pop("level")))
         report("heat", k)
+
+    def heat_run(grid, initial_temperature, capacity, interval_iteration):
+        # no table of E or alpha: the capacity is fixed, so one heat solve's factorization serves every iterate
+        from simcase.thermal_transient3d import _iterated_heat3d
+        _, version, level = _iterated_heat3d(
+            mesh.galerkin, grid, initial_temperature, problem["prescribed"], problem["thermal_conductivity"], capacity,
+            interval_iteration, inward_heat_flux=problem["inward_heat_flux"], convection=problem["convection"])
+        step.update(version=version)
+        levels.extend(np.atleast_1d(level))
 
     c = study_runs.coupling_of(inputs["study"])
     try:
         T, structures, thermo, capacities, joules, history = solve_transient_thermoelastic3d_coupled(
             mesh.galerkin, times, initial, heat_step=heat_step, elastic=elastic, moduli=moduli, rho_c=rho_c,
             reference_kelvin=t0, base_source=q, electric=electric_step, tolerance_k=c["tolerance_k"],
-            iterations=c["iterations"], relaxation=c["relaxation"], report=interval_done)
+            iterations=c["iterations"], relaxation=c["relaxation"], report=interval_done,
+            heat_run=None if el.tabled else heat_run)
     except TableRangeError as exc:
         prop = getattr(exc, "property", None) or "electrical_conductivity"
         materials = s["materials"]
