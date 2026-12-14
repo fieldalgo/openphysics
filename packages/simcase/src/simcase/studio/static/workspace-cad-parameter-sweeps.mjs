@@ -150,3 +150,75 @@ export function sweepCounts(record){
 }
 /** Whether the points share one mesh (a material, condition or body sweep meshes once). */
 export const sameMesh=record=>new Set(sweepRows(record).filter(r=>r.status==='done').map(r=>r.mesh_key)).size<=1;
+
+// ---- the sweep editor -----------------------------------------------------------------------------------
+
+/**
+ * The fields a new sweep starts with in `doc` (section 5): the first study of another kind (else the
+ * steady heat), the first dimension or feature length above 0 (else any parameter above 0), and the
+ * values half, once and twice its current value (a count or turns: it and one more). Null when the model
+ * has no parameter with a value above 0.
+ */
+export function newSweepFields(doc){
+ const choices=parameterChoices(doc).filter(c=>c.value>0);
+ const pick=choices.find(c=>['dimension','feature'].includes(c.parameter.kind)&&!['count','turns'].includes(c.parameter.key))??choices[0];
+ if(!pick)return null;
+ const base=(doc.studies??[]).find(s=>s.kind!=='sweep'),v=pick.value,whole=['count','turns'].includes(pick.parameter.key);
+ return {...(base?{study:base.id}:{}),parameter:pick.parameter,values:whole?[v,v+1]:[six(v/2),v,six(v*2)]};
+}
+
+/**
+ * Mount the editor of sweep `s` in host: the study it runs (or the steady heat), the parameter (every
+ * choice of parameterChoices, with its current value and unit), the values (typed, or written by the
+ * even and logarithmic helpers) and Apply, which edits the sweep through `edit(set, label)` (track A's
+ * editStudy); `say(words)` shows a problem before any edit. Delete is the panel's.
+ */
+export function mountSweepEditor(host,doc,s,{word,edit,say}){
+ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+ const L=(text,input)=>el('label',{},text+' ',input);
+ const form=el('form',{id:'cad-sweep-form',dataset:{study:s.id}});
+ const name=el('input',{type:'text',id:'cad-sweep-name',value:s.name});
+ const base=el('select',{id:'cad-sweep-study'});
+ base.add(new Option(word('Steady heat (no study)','정상 열(스터디 없음)'),''));
+ for(const x of doc.studies??[])if(x.kind!=='sweep'){const o=new Option(`${x.name} (${x.id})`,x.id);o.translate=false;base.add(o);}
+ base.value=s.study??'';
+ const param=el('select',{id:'cad-sweep-parameter'});
+ const choices=parameterChoices(doc);
+ for(const c of choices){
+  const u=parameterUnit(c.parameter,doc.unit,doc),t=parameterText(doc,c.parameter);
+  const o=new Option(`${word(t.en,t.ko)} = ${c.value===null?word('not set','값 없음'):`${c.value}${u?` ${u}`:''}`}`,parameterKey(c.parameter));o.translate=false;param.add(o);
+ }
+ param.value=parameterKey(s.parameter);
+ const unit=el('span',{id:'cad-sweep-unit'});
+ const values=el('input',{type:'text',id:'cad-sweep-values',value:valuesText(s.values),'aria-label':word('Values, separated by commas','값, 쉼표로 구분')});
+ const from=el('input',{type:'number',step:'any',id:'cad-sweep-from',value:String(s.values[0]),'aria-label':word('From','처음')});
+ const to=el('input',{type:'number',step:'any',id:'cad-sweep-to',value:String(s.values.at(-1)),'aria-label':word('To','끝')});
+ const n=el('input',{type:'number',step:'1',min:String(SWEEP_MIN),max:String(SWEEP_MAX),id:'cad-sweep-count',value:String(s.values.length),'aria-label':word('Number of values','값 개수')});
+ const even=el('button',{type:'button',id:'cad-sweep-even'},word('Even spacing','등간격'));
+ const log=el('button',{type:'button',id:'cad-sweep-log'},word('Logarithmic spacing','로그 간격'));
+ const note=el('p',{id:'cad-sweep-note',role:'status'});
+ const sayHere=t=>{note.textContent=word(t.en,t.ko);note.dataset.en=t.en;};
+ const showUnit=()=>{let p=null;try{p=JSON.parse(param.value);}catch{}const u=p?parameterUnit(p,doc.unit,doc):'';unit.textContent=u?` ${u}`:'';};
+ param.onchange=showUnit;showUnit();
+ const fill=make=>{const v=make(from.valueAsNumber,to.valueAsNumber,n.valueAsNumber);
+  if(!v){sayHere(make===logValues?{en:'Logarithmic spacing needs a first and a last value above 0, and 2 to 16 values.',ko:'로그 간격에는 0보다 큰 처음·끝 값과 값 2~16개가 필요합니다.'}
+   :{en:'Give a first and a last value, and 2 to 16 values.',ko:'처음·끝 값과 값 2~16개를 주세요.'});return;}
+  values.value=valuesText(v);note.textContent='';};
+ even.onclick=()=>fill(evenValues);log.onclick=()=>fill(logValues);
+ form.onsubmit=e=>{e.preventDefault();
+  const read=readValues(values.value);
+  if(read.problem){sayHere(read.problem);say?.(read.problem);return;}
+  const parameter=JSON.parse(param.value),set={},keys=[];
+  if(name.value!==s.name){set.name=name.value;keys.push('name');}
+  if((base.value||null)!==(s.study??null)){set.study=base.value||null;keys.push('study');}
+  if(parameterKey(parameter)!==parameterKey(s.parameter)){set.parameter=parameter;keys.push('parameter');}
+  if(valuesText(read.values)!==valuesText(s.values)){set.values=read.values;keys.push('values');}
+  if(read.sorted)sayHere({en:'The values were put in increasing order, the order the points run in.',ko:'값을 점이 실행되는 순서인 커지는 순서로 정렬했습니다.'});
+  if(!keys.length)return;
+  edit(set,{en:`Edit sweep ${s.name}`,ko:`훑기 ${s.name} 변경`},read.sorted);
+ };
+ form.append(L(word('Name','이름'),name),' ',L(word('Runs','실행할 스터디'),base),el('br'),L(word('Parameter','매개변수'),param),el('br'),
+  L(word('Values','값'),values),unit,el('br'),from,' – ',to,' · ',n,' ',even,' ',log,' ',el('button',{type:'submit'},word('Apply','적용')),note);
+ host.append(form);
+ return form;
+}

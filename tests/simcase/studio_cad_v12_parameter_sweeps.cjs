@@ -81,3 +81,33 @@ test('a sweep record: rows, names in first-seen order, series with gaps, counts'
  assert.deepEqual(W.sweepCounts(record),{done:2,refused:1,cancelled:1});
  assert.equal(W.sameMesh(record),false);
 });
+
+test('a new sweep starts on the first length, and the kind is offered from version 12',async()=>{
+ const S=await import(base+'workspace-cad-studies.mjs');
+ assert.deepEqual(W.newSweepFields(doc),{study:'study7',parameter:{kind:'dimension',sketch:'sketch1',constraint:'length'},values:[10,20,40]});
+ const bare={...doc,studies:[],commands:doc.commands.slice(0,1).map(c=>({...c,constraints:[]})),materials:[],bodies:[],conditions:[]};
+ assert.equal(W.newSweepFields(bare),null,'nothing to sweep');
+ const count={...bare,commands:[{op:'pattern',id:'pattern4',count:3}]};
+ assert.deepEqual(W.newSweepFields(count).values,[3,4],'a count takes it and one more');
+ assert.ok(S.studyKinds(12).some(([k])=>k==='sweep'));
+ assert.ok(!S.studyKinds(11).some(([k])=>k==='sweep'));
+ assert.deepEqual(S.studyText(doc.studies[1],doc.studies,doc),W.sweepText(doc.studies[1],doc));
+});
+
+test('a new sweep is a document track A reads',async()=>{
+ const P=await import(base+'workspace-cad-physics.mjs'),C=await import(base+'workspace-cad-schema.mjs');
+ const k=(id,kind,f)=>({id,kind,...f});
+ const real={format:'openphysics-cad',version:12,name:'Bar',unit:'mm',next_id:20,files:[],workplanes:[],
+  commands:[{op:'sketch',id:'sketch1',plane:'XY',points:[{id:'a',xy:[0,0]},{id:'b',xy:[20,0]},{id:'c',xy:[20,10]},{id:'d',xy:[0,10]}],
+   lines:[{id:'bottom',start:'a',end:'b'},{id:'right',start:'b',end:'c'},{id:'top',start:'c',end:'d'},{id:'left',start:'d',end:'a'}],arcs:[],circles:[],
+   constraints:[k('origin','origin',{point:'a'}),k('h1','horizontal',{line:'bottom'}),k('v1','vertical',{line:'right'}),k('h2','horizontal',{line:'top'}),
+    k('v2','vertical',{line:'left'}),k('width','length',{line:'bottom',value:20}),k('height','length',{line:'right',value:10})]},
+   {op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:5,flip:false}],
+  materials:[{id:'mat4',name:'Copper',thermal_conductivity:390}],bodies:[{body:'body3',material:'mat4'}],interfaces:[],conditions:[],studies:[]};
+ const made=P.addStudy(real,{name:'Width sweep',kind:'sweep',...W.newSweepFields(real)});
+ const s=made.doc.studies.at(-1);
+ assert.deepEqual(s,{id:made.id,name:'Width sweep',kind:'sweep',parameter:{kind:'dimension',sketch:'sketch1',constraint:'width'},values:[10,20,40]});
+ assert.equal(C.cadSweepPoint(made.doc,made.id,2).commands[0].constraints.find(c=>c.id==='width').value,40);
+ const edited=P.editStudy(made.doc,made.id,{values:W.readValues('30 10 20').values,study:null});
+ assert.deepEqual(edited.studies.at(-1).values,[10,20,30]);
+});
