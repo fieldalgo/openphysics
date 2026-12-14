@@ -10,6 +10,8 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
+from .factorizations import note as _note
+
 from ._heat_kernels import source_load_3d as _source_load_3d
 from ._public import refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
@@ -699,7 +701,7 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if not np.all(np.isfinite(matrix.data)):
             raise ValueError("time interval produces a nonfinite heat matrix")
         try:
-            lu = splu(matrix) if matrix.shape[0] else None
+            lu = _note(splu(matrix)) if matrix.shape[0] else None
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
         if contact is None or lu is None:
