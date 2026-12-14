@@ -202,7 +202,9 @@ writes a new record kind:
 Both add `coupling` to the values, after the heat part: the iteration count and the temperature change
 of each iteration (steady) or of the last iteration of each time step (transient), with the change of
 σ when the conductivity has a table and the relative displacement change when the thermoelastic heat is
-coupled. `cad-structural-v3` adds the smallest and largest thermal strain over the tetrahedra; with the
+coupled. In a transient run with a conductivity table, σ and so the Joule heat change at every time
+step: each conducting body keeps its Joule heat per time step, and each step's heat balance uses that
+step's value. `cad-structural-v3` adds the smallest and largest thermal strain over the tetrahedra; with the
 thermoelastic heat, each body's thermoelastic heat per time step enters the heat balance, and the
 temperature, displacement and stress fields are kept at every saved time of the heat study. A summary
 adds `coupling/iterations` and the thermal strain extremes. A coupled record compares only with another
