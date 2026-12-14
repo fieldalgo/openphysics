@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Anand viscoplasticity at a material point (galerkin._anand) against closed forms and independent solves.
 
-Criteria A1-A10 were registered with the parent session before the code. Constants are synthetic
+Criteria A1-A10 were registered before the code. Constants are synthetic
 (orders of magnitude of a tin solder, not material data). The references do not call the 2x2 return:
 closed forms are written out, the transient and cyclic references are Radau solves of a separate
 uniaxial ODE, and the discrete resistance reference is a 50-digit mpmath root per step.
