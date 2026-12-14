@@ -119,19 +119,12 @@ def db_per_cm(n):
     return 4 * np.pi * n.imag / WAVELENGTH * DB / 100
 
 
-def richardson(h, values):
-    """L0 of L = L0 + C h**p through three points (p by bisection on the ratio of differences)."""
-    (h1, h2, h3), (l1, l2, l3) = h, values
-    ratio = (l1 - l2) / (l2 - l3)
-    lo, hi = 1e-3, 20.
-    f = lambda p: (h1 ** p - h2 ** p) / (h2 ** p - h3 ** p) - ratio      # noqa: E731
-    assert f(lo) * f(hi) < 0, "the three values are not monotone in h"
-    for _ in range(200):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if f(lo) * f(mid) > 0 else (lo, mid)
-    p = (lo + hi) / 2
-    c = (l2 - l3) / (h2 ** p - h3 ** p)
-    return l3 - c * h3 ** p
+def fixed_order_limit(h, values, p):
+    """L0 of the least-squares fit L = L0 + C h**p with the order p fixed, over any number of levels."""
+    h, values = np.asarray(h, float), np.asarray(values, float)
+    design = np.column_stack([np.ones_like(h), h ** p])
+    (l0, _), *_ = np.linalg.lstsq(design, values, rcond=None)
+    return float(l0)
 
 
 def physical_modes(candidates):
