@@ -342,29 +342,54 @@ iteration is not continued with a clipped value.
   frictionless contact piece for the structure alone.
 - **Q3 (user; answered 2026-12-14: as proposed) Outside the table.** Refuse (`CAD_MATERIAL_RANGE`). The alternatives are holding
   the end value or extrapolating the end segment, which hide a table that does not cover the run.
+Questions Q4 to Q12 carry track A's draft answers (2026-12-14) for review; review may change them.
+
 - **Q4 Tables without a temperature.** Proposed: an `electric` or `structural` study refuses a table.
-  The alternative is a study field giving a uniform temperature to evaluate it at.
+  The alternative is a study field giving a uniform temperature to evaluate it at. *Draft answer:*
+  refuse, as proposed. A uniform temperature field would be a second way to set a temperature beside the
+  heat studies, and a user who wants one runs a `joule` or `thermo_structural` study over a heat study
+  with that temperature fixed.
 - **Q5 Start of the steady iteration.** Proposed: a uniform temperature, the mean of the study's fixed
   temperatures, or 293.15 K without one. The start changes the iteration count, not the converged
-  state, when the iteration converges.
+  state, when the iteration converges. *Draft answer:* as proposed; the start is recorded nowhere but
+  follows from the document, so a run stays reproducible.
 - **Q6 Instantaneous or mean α.** Proposed: the table holds the instantaneous coefficient, integrated
-  from `reference_kelvin` (section 9).
+  from `reference_kelvin` (section 9). *Draft answer:* as proposed. The instantaneous coefficient does
+  not depend on a reference temperature, so one table serves studies with different `reference_kelvin`;
+  a mean coefficient would be tied to the reference it was measured from. Studio's table editor names
+  the coefficient "instantaneous".
 - **Q7 Where the steady loop lives.** In simcase's wrapper (proposed, quicker) or in galerkin next to
-  the transient one (shared with other front ends).
+  the transient one (shared with other front ends). *Draft answer:* simcase's wrapper for 7b, with the
+  convergence test written as galerkin's so that it can move to galerkin unchanged when another front
+  end needs it.
 - **Q8 Convergence measure.** Proposed: galerkin's, the largest undamped temperature update and the
   largest relative change of σ. A residual-based test (the electric and heat residuals of the coupled
-  system) is stricter but needs a second assembly per iteration.
+  system) is stricter but needs a second assembly per iteration. *Draft answer:* galerkin's measure, as
+  proposed; the record also keeps the final balances (`balance_w`, `power_w` against the Joule heat),
+  which show a converged state independently of the measure.
+- **Q9 Newton.** Not proposed for 7b; Picard with relaxation converges for the usual metals and
+  semiconductors. A strongly negative σ(T) (a thermistor near runaway) may need it. *Draft answer:* not
+  in 7b; the `CAD_COUPLING` refusal's words suggest a `relaxation` below 1 when the changes oscillate.
 - **Q10 Heat capacity in the coupled model.** Proposed: `specific_heat` is the capacity at constant
   strain in a coupled thermo-elastic run, so a freely expanding body heats with the larger capacity at
   constant stress by itself (section 9). Handbooks give the capacity at constant pressure; for metals the
   difference is a few per cent (about 4 % for aluminium). The alternative reads `specific_heat` as the
-  capacity at constant stress and subtracts `3 T₀ α β / ρ` in the coupled run.
+  capacity at constant stress and subtracts `3 T₀ α β / ρ` in the coupled run. *Draft answer:* the
+  alternative. `specific_heat` keeps one meaning in every study, the handbook's capacity at constant
+  pressure (stress), and the coupled run uses `ρc − 3 T₀ α β` as the capacity at constant strain. Then a
+  freely expanding body heats exactly as in the uncoupled run, and a held body heats faster. If this is
+  accepted, section 9's sentence on the capacity changes, R7 becomes `θ = q t / (ρc)` equal to the
+  uncoupled run, R9 becomes `θ = q t / (ρc − 3 T₀ α β)` for a held body under uniform heating, and R8
+  uses `ρc − 3 T₀ α β` for ρc; a material whose `ρc − 3 T₀ α β` is not positive is refused with
+  `CAD_MATERIAL_PROPERTY`.
 - **Q11 Linearized temperature.** Proposed: `T₀` in the thermoelastic heat is `reference_kelvin` (the
   linear theory); using the current absolute temperature is the nonlinear form and differs by `ΔT / T₀`.
+  *Draft answer:* `reference_kelvin`, as proposed: the linear theory keeps the loop's convergence factor
+  δ fixed and matches the references R7 to R9.
 - **Q12 One loop for three fields.** Proposed: a coupled `joule` heat study under a coupled
-  thermo-elastic study iterates electric, heat and structure in one loop per interval.
-- **Q9 Newton.** Not proposed for 7b; Picard with relaxation converges for the usual metals and
-  semiconductors. A strongly negative σ(T) (a thermistor near runaway) may need it.
+  thermo-elastic study iterates electric, heat and structure in one loop per interval. *Draft answer:*
+  one loop, as proposed: nested loops would solve the electric problem to convergence for every
+  structural iterate for no gain, since the temperature is the only field the three share.
 
 ## 15. Independent references and implementation notes
 
