@@ -5941,7 +5941,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS26]",
    "title": "An assembly is not exported as STEP: refused alike by the worker, the server and Studio",
    "parts": {
     "partdef1": "plate"
@@ -6003,7 +6004,7 @@
      }
     }
    ],
-   "expect_text": "Two instances of the plate apart, both fixed: the worker's --step-export, the server's STEP export route and Studio's STEP export each refuse the assembly with CAD_EXPORT, path /kind, params {reason: assembly}, and write no file, empty or partial (contract version 13 sections 11 and 12, 737e58c0c). The plate as a version 13 part document still exports as version 7 section 9 says: one solid.",
+   "expect_text": "Two instances of the plate apart, both fixed: the worker's --step-export, the server's STEP export route and Studio's STEP export each refuse the assembly with CAD_EXPORT, path /kind, params {reason: assembly}, and write no file, empty or partial (contract version 13 sections 11 and 12, 737e58c0c). The plate as a version 13 part document still exports as version 7 section 9 says: one solid. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: the worker's --step-export, the server's route and Studio's exportStepFile each refuse with CAD_EXPORT, /kind, {reason: assembly}, with no text and nothing saved (on this branch Studio still sends the request and shows the server's refusal); the plate as a version 13 part document exports 9799 bytes, which --step-list reads as one solid.",
    "needs": [
     "assembly",
     "export",
