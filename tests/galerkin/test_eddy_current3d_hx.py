@@ -10,8 +10,14 @@
   were recorded on Linux x86_64, CPython 3.12, one thread, and met there; they follow the CPU's numpy/BLAS
   kernels and differed on a CI runner (Validate packages run 48696628821), so since 2026-12-10 the suite
   checks instead, on any platform, that the default eddy-current solve never runs the hx-pcg code, equals
-  solver="direct" bit for bit and imports no PyAMG, and that the magnetostatic hx-pcg runs keep their
-  iterations and corrections.
+  solver="direct" bit for bit and imports no PyAMG, and that the magnetostatic hx-pcg runs stay on the
+  hx-pcg path with one correction. Their iteration counts are upper bounds since 2026-12-14 (pre-registered,
+  then approved): the recorded counts 48 and 67 also follow the BLAS kernel and thread count (the last bit
+  of a dot product moves the stopping test by one iteration when it ends close to its target; H2 s = 1
+  took 68 with OpenBLAS's Sandybridge or Nehalem kernel, or Haswell with four threads, across 57 measured
+  configurations), so each bound is ceil(1.1 x the measured maximum): H1 n = 14 <= 53, H2 s = 1 <= 75.
+  A weakened smoother (+10 to +75 iterations, or a fallback) fails them; the agreement with the direct
+  solve is judged in test_magnetostatics3d_hx_series.py and test_magnetostatics3d_hx_floor.py.
 - (f) refusals and fallback: an unknown solver value, "hx-pcg" without PyAMG (an ImportError naming
   galerkin[amg]), and an iteration cap of 1 that ends in the direct fallback with the default result,
   byte for byte, in every column.
@@ -45,7 +51,8 @@ needs_gmsh = pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh n
 # The registered digests of (e), no longer compared (recording machine): S1_B 0b3dafe8...2538,
 # S1_Z b72b0532...666d, W_B c2c03a50...3cb3, W_Z a8db380d...ef9e; magnetostatic hx-pcg B H1_n14 b703f74d...659e,
 # H2_s1 0506931b...7314.
-MAGNETOSTATIC_HX = {"H1_n14": [48, 1], "H2_s1": [67, 1]}            # iterations, corrections
+# Recorded [iterations, corrections] H1_n14 [48, 1], H2_s1 [67, 1]; measured maxima 48 and 68 (docstring).
+MAGNETOSTATIC_HX_MAX_ITERATIONS = {"H1_n14": 53, "H2_s1": 75}       # ceil(1.1 x measured maximum)
 REFUSE_HX = '''
 import galerkin._curl_iterate as _ci, galerkin.eddy_current3d as _ec
 def _refuse(*args, **kwargs):
@@ -116,10 +123,14 @@ def test_e_magnetostatic_hx_path_unchanged():
             r = solve_magnetostatics_3d(mesh, current_density=curl_current_density(mesh, field), flux_walls=walls,
                                         solver="hx-pcg")
             i = r.solver_info
-            out[key] = [i["iterations"], i["corrections"]]
+            out[key] = [i["path"], i["iterations"], i["corrections"]]
         print(json.dumps(out))
     """)
-    assert got == MAGNETOSTATIC_HX
+    assert set(got) == set(MAGNETOSTATIC_HX_MAX_ITERATIONS)
+    for key, (path, iterations, corrections) in got.items():
+        assert path == "hx-pcg", (key, got[key])
+        assert corrections == 1, (key, got[key])
+        assert iterations <= MAGNETOSTATIC_HX_MAX_ITERATIONS[key], (key, got[key])
 
 
 def _transformer():
