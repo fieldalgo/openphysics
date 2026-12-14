@@ -6,7 +6,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from . import _solid_elasticity3d
+from . import _elasticity3d, _solid_elasticity3d
 from ._elasticity3d_live import live_leaves as _live_leaves
 from ._elasticity3d_live import solve_elasticity_3d_live as _solve_live
 from .mesh3d import Mesh3D
@@ -125,7 +125,8 @@ class Elasticity3DResult(ResultSurface):
 
 def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                         body_force_density=None, traction=None, bonded_interfaces=None,
-                        interface_normal_stiffness=None, interface_tangential_stiffness=None):
+                        interface_normal_stiffness=None, interface_tangential_stiffness=None,
+                        preconditioner="diagonal"):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -149,17 +150,29 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     values and the prescribed displacement values may be JAX or PyTorch values: the NumPy solve gives
     the numbers and every check, and one more solve in that library carries the derivatives
     (docs/packages/galerkin/differentiation.md). Elsewhere live values are refused (TypeError).
+
+    preconditioner: "diagonal" (the default) or "amg". Above 10,000 free unknowns, without a spring
+    interface and on a body that does not reach far from its supports, the solve is conjugate gradients
+    accepted by a correction, else the direct solve; "amg" preconditions those iterations with one
+    smoothed-aggregation V-cycle from PyAMG with the six rigid-body modes as near-null space, instead
+    of the diagonal (an optional dependency: pip install "galerkin[amg]"; AMGUnavailableError, an
+    ImportError, without it). Which systems are iterated, the acceptance rule and the direct fallback
+    are the same. At or below 10,000 free unknowns, and on the other paths, it changes nothing. See
+    docs/packages/galerkin/elasticity3d.md.
     """
+    _elasticity3d.preconditioner_option(preconditioner)
     if (isinstance(mesh, Mesh3D) and bonded_interfaces is None and interface_normal_stiffness is None
             and interface_tangential_stiffness is None
             and any(_live_leaves(value) for value in (youngs_modulus, poisson_ratio, prescribed_displacement,
                                                        body_force_density, traction))):
-        return _solve_live(mesh, solve=solve_elasticity_3d, youngs_modulus=youngs_modulus,
+        # the live entry's NumPy solve keeps the caller's preconditioner
+        solve = lambda mesh, **inputs: solve_elasticity_3d(mesh, preconditioner=preconditioner, **inputs)
+        return _solve_live(mesh, solve=solve, youngs_modulus=youngs_modulus,
                            poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
                            body_force_density=body_force_density, traction=traction)
     system = _solid_elasticity3d.equilibrium(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
-        interface_tangential_stiffness=interface_tangential_stiffness)
+        interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner)
     return Elasticity3DResult(**system.fields())
