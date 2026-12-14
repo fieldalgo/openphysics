@@ -602,3 +602,12 @@ def upgrade_v12(doc):
     out = copy.deepcopy(doc)
     out["version"] = 13
     return out
+
+
+def upgrade_v13(doc):
+    """cad_document_v14.md section 12: version 13 -> 14, a part document or an assembly keeps its kind; nothing
+    else changes."""
+    import copy
+    out = copy.deepcopy(doc)
+    out["version"] = 14
+    return out
