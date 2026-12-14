@@ -242,9 +242,12 @@ Picard 반복으로 풉니다(정상: 고른 온도, 곧 스터디의 `fixed_tem
 
 - `solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat_inputs, tolerance_k, iterations, relaxation)`:
   galerkin의 `solve_steady_electric_3d`와 정상 열 풀이 위의 정상
-  Picard로, 수렴한 장과 이력을 돌려줍니다. 과도 스터디에서는 재료마다 `ConductivityModel`을 준 galerkin의
-  `solve_transient_joule_heat_3d`입니다. galerkin에는 지금 정상 3D 연성 풀이기가 없으므로 정상 반복은 simcase의
-  것입니다(검토가 galerkin 쪽을 원하면 그쪽; 질문 Q7).
+  Picard로, 수렴한 장과 이력을 돌려주며, `solve_transient_joule3d_coupled`가 그 과도 형태로 구간마다 반복
+  하나를 돕니다. 두 반복 모두 simcase의 것입니다(질문 Q7). galerkin의 `solve_transient_joule_heat_3d`는 모든 절점을
+  `ConductivityModel`에 견주어 검사하고 검사에 상대 항을 더하지만, 이 계약은 사면체 평균에서 계산하고 거부하며
+  절대 허용치를 쓰기 때문입니다. 감싸개 안에서 simcase는 galerkin의 공개 함수로 실행이나 구간마다 한 번 조립하고
+  분해해 반복 사이에 다시 쓸 수 있습니다. 단, 결과가 한 번에 푸는 풀이의 결과와 10⁻¹² 안에서 같아야 하고, 기록의
+  균형은 각 구간의 수렴 상태에서 검사합니다.
 - `solve_linear_elastic3d(..., youngs_modulus, ..., thermal_strain)`: 사면체마다의 `E`와 열 변형률입니다.
   galerkin의 `thermoelasticity3d.solve_thermoelasticity_3d`는 상수나 영역마다의 표와 α 하나를 받으므로, 요소마다의
   `youngs_modulus`와 요소마다의 열 변형률이 필요합니다(galerkin 변경, C 갈래).
