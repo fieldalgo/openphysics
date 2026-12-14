@@ -369,7 +369,9 @@ wall-clock time elsewhere).
   name that `meshine.write_msh` refuses (longer than 128 bytes in UTF-8, or holding a double quote, NUL
   or a line break) is refused with `CAD_EXPORT` `reason` `name` and `params.name`. `gmshio.read_msh` reads
   the file back to the same nodes, tetrahedra (up to that grouping), regions and boundary faces.
-- **Results (VTU).** `export_cad_record(record, output, *, time_index=-1)` and, for a transient heat or
+- **Results (VTU).** `export_cad_record(record, output, *, time_index=None)` (`None` is the same as
+  leaving `time_index` out of the route, and an integer follows the route's range rule) and, for a
+  transient heat or
   Joule record, `export_cad_time_series(record, output_dir)` (one VTU per saved time and a ParaView
   collection `.pvd` whose timesteps are the saved times in seconds; a potential is repeated in every
   frame), both in `simcase.export` and through the optional extra `simcase[export]` (meshio); a

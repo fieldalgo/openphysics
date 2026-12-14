@@ -325,7 +325,8 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   `meshine.write_msh`가 거부하는 이름(UTF-8로 128바이트 초과, 또는 큰따옴표·NUL·줄바꿈 포함)은 `reason` `name`과
   `params.name`의 `CAD_EXPORT`로 거부합니다. `gmshio.read_msh`로 다시 읽으면 같은 절점, 사면체(그 묶음을
   빼고), 영역, 경계 면이 나옵니다.
-- **결과(VTU).** `export_cad_record(record, output, *, time_index=-1)`와, 과도 열이나 줄 기록에는
+- **결과(VTU).** `export_cad_record(record, output, *, time_index=None)`(`None`은 라우트에서
+  `time_index`를 생략한 것과 같고, 정수는 라우트와 같은 범위 규칙)와, 과도 열이나 줄 기록에는
   `export_cad_time_series(record, output_dir)`(저장 시각마다 VTU 하나와, timestep이 저장 시각(초)인 ParaView
   모음 `.pvd`. 전위는 모든 프레임에 되풀이)이며, 둘 다 `simcase.export`에 있고 선택 extra
   `simcase[export]`(meshio)로 씁니다. `thermo_structural` 기록은 VTU 하나(그 하중 온도)를 씁니다. 서버는 시계열을
