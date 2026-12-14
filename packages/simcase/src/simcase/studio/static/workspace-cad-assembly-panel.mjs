@@ -56,18 +56,20 @@ export function unresolvedItems(doc){
  * workspace-cad-assembly.mjs module; null: read-only), state ({selected}), selection ({faces}: the
  * instance-qualified faces picked in the view), faceTables (the worker's protocol 9 face tables, for the
  * diagnostics and for every operation that solves: setCadPlacement, addCadConstraint, editCadConstraint),
- * notice (the last edit's cadOperationNotice, or null). Operations that make an ID answer {doc, id}.
+ * notice (the last edit's cadOperationNotice, or null), onSelect(id) (an instance picked in the tree: the
+ * caller draws again, so that the placement form and Replace act on it). Operations that make an ID answer {doc, id}.
  */
-export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selection={faces:[]},faceTables=null,notice=null}){
+export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selection={faces:[]},faceTables=null,notice=null,onSelect=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const root=el('div',{className:'cad-assembly',id:'cad-assembly'}),note=el('p',{role:'status',id:'cad-assembly-note'});
  const words=t=>cadText(note,t);
  if(notice){const n=cadAssemblyNotice(notice);if(n)words(n);}
  const refuse=e=>{const t=cadRefusal({code:e.code,params:e.params,path:e.path},doc);if(t)words(t);else note.textContent=String(e.message??e);note.dataset.code=e.code??'';};
  const has=name=>typeof ops?.[name]==='function';
- const run=(name,make,label)=>{if(!has(name))return;let next;try{next=make();}catch(e){refuse(e);return;}
+ // same(): said when the operation leaves the document as it was (a move the constraints undo)
+ const run=(name,make,label,same=null)=>{if(!has(name))return;let next;try{next=make();}catch(e){refuse(e);return;}
   if(next&&typeof next==='object'&&'doc' in next&&!('format' in next))next=next.doc;   // an operation that answers {doc, id}
-  if(next===doc)return;apply(next,label);};
+  if(next===doc||JSON.stringify(next)===JSON.stringify(doc)){same?.();return;}apply(next,label);};
  const rows=instanceRows(doc);
  if(!rows.some(r=>r.id===state.selected))state.selected=rows[0]?.id??null;
 
@@ -77,7 +79,8 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
  for(const r of rows){
   const pick=el('button',{type:'button','aria-pressed':String(r.id===state.selected),dataset:{instance:r.id}});
   cadText(pick,{en:`${r.name?`${r.name} (${r.id})`:r.id} · ${r.partName??r.part} · ${r.words.en}`,ko:`${r.name?`${r.name}(${r.id})`:r.id} · ${r.partName??r.part} · ${r.words.ko}`});
-  pick.translate=false;pick.onclick=()=>{state.selected=r.id;host.dispatchEvent(new CustomEvent('cad-instance-select',{bubbles:true,detail:r.id}));};
+  pick.translate=false;pick.onclick=()=>{if(state.selected===r.id)return;state.selected=r.id;
+   if(onSelect)onSelect(r.id);else{root.remove();mountAssemblyPanels(host,doc,{word,apply,ops,state,selection,faceTables,notice});}};
   const del=el('button',{type:'button',dataset:{deleteInstance:r.id},'aria-label':word(`Delete instance ${r.id}`,`인스턴스 ${r.id} 삭제`)},word('Delete','삭제'));
   del.disabled=!has('deleteCadInstance');del.onclick=()=>run('deleteCadInstance',()=>ops.deleteCadInstance(doc,r.id),ASSEMBLY_LABELS.deleteInstance(r.id));
   const shared=r.shared.length?el('span',{className:'cad-instance-shared'},word(` · shares its part with ${r.shared.join(', ')}`,` · 부품을 ${r.shared.join(', ')}와(과) 공유`)):'';
@@ -106,7 +109,9 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
    if(a&&!canonicalRotation(axis,a))return words({en:'The axis of a turn cannot be zero.',ko:'회전축은 0일 수 없습니다.'});
    // written in its one form (section 4); the operation solves after it, so held degrees of freedom come back
    const next=placementOf([tx.valueAsNumber,ty.valueAsNumber,tz.valueAsNumber],a?{axis,angle:a}:null);
-   run('setCadPlacement',()=>ops.setCadPlacement(doc,inst.id,next,faceTables),ASSEMBLY_LABELS.placement(inst.id));
+   run('setCadPlacement',()=>ops.setCadPlacement(doc,inst.id,next,faceTables),ASSEMBLY_LABELS.placement(inst.id),
+    ()=>words({en:`Nothing moved: the constraints hold ${inst.id} where it is. Its free motions are listed under the constraints.`,
+     ko:`움직인 것이 없습니다. 구속이 ${inst.id}을(를) 지금 자리에 붙잡고 있습니다. 자유로운 움직임은 구속 아래에 있습니다.`}));
   };
   if(!has('setCadPlacement'))for(const c of form.querySelectorAll('input,button'))c.disabled=true;
   const others=el('select',{id:'cad-instance-replace-part','aria-label':word('Replace the part by','교체할 부품')});
