@@ -192,8 +192,8 @@ variable takes a positive whole number of MB (`4096` or `4096.0`); any other val
 or a negative number) raises a `ValueError` when the server reads it, because the rounding rule above
 needs a whole-number limit.
 Within the element limit only structural runs can reach 8192 MB: refused before meshing above about
-480 000 expected tetrahedra (1.85 × 480 000 × 9.061 / 1000 + 145 = 8192), and after meshing above about
-888 000 tetrahedra. Heat and electric runs stay below 3 770 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
+480 000 expected tetrahedra (1.85 × 480 050 × 9.061 / 1000 + 145 = 8192), and after meshing above about
+888 100 tetrahedra. Heat and electric runs stay below 3 770 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
 (at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
@@ -569,7 +569,9 @@ Added by the tracks as they land, in the order A, B, C, D.
   child's own high-water mark, so the fit is an upper bound) (heat and electric on main 6664fb8f,
   structural after the support-check fix 14b70379; `tests/simcase/data/cad_memory_calibration.json`).
   Meshing gave 0.789 to 1.849 times the expected tetrahedra and 0.205 to 0.343 nodes per tetrahedron. In
-  MB, with T the tetrahedra and N the nodes: `145 + k × T / 1000`, k 1.851 for steady heat, 2.493 for
+  MB, with T the tetrahedra and N the nodes: `145 + k × T / 1000` (the base the server uses,
+  `cad_limits.BASE_MB`; the slopes were fitted above a base of 115 MB, so the model is 30 MB above that
+  fit), k 1.851 for steady heat, 2.493 for
   transient heat, 3.262 for electric (a Joule study takes the larger of its electric and heat parts) and
   9.061 for structural (a thermo-structural study the larger of its heat part and the structure); a
   transient heat solve adds `8e-6 × max(0, steps − 10) × N` for its history beyond the 10 calibrated
