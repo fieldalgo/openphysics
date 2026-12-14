@@ -54,3 +54,27 @@ test('the version 14 names are study runs of their kind, read in the families of
  assert.equal(S.isStructuralRecord({result:'cad-structural-v3'}),true);assert.equal(S.isStructuralRecord({result:'cad-joule-v3'}),false);
  assert.equal(V.heatValues(steady),steady.values.heat);assert.equal(V.electricValues(steady),steady.values.electric);
 });
+
+test('a coupled thermo-elastic record keeps its structure per saved time: the maps, the slider\'s times, one scale',async()=>{
+ const S=await import(base+'workspace-cad-structure-results.mjs');
+ const f32=a=>Buffer.from(new Float32Array(a).buffer).toString('base64');
+ const positions=f32([0,0,0, 0.01,0,0, 0,0.01,0]);
+ const disp=[f32([0,0,0, 0,0,0, 0,0,0]),f32([1e-6,0,0, 2e-6,0,0, 0,0,0]),f32([2e-6,0,0, 4e-6,0,0, 0,0,0])];
+ const vm=[f32([0,0,0]),f32([1e6,2e6,3e6]),f32([2e6,4e6,6e6])];
+ const rec={result:'cad-structural-v3',run:'s1',maps:'kept',field:{saved_s:[0,2,4]},values:{},
+  surface:{positions,indices:'',displacement:disp,von_mises:vm,stress_ranges:{von_mises_min:{value:0,unit:'Pa'},von_mises_max:{value:6e6,unit:'Pa'}}}};
+ assert.deepEqual(S.structureTimes(rec),{count:3,times:[0,2,4]});
+ assert.deepEqual(S.structureMaps(rec).map(m=>m.key),['von_mises','displacement']);
+ // one automatic scale over every saved time: the largest displacement of all is 4e-6 m, the diagonal 0.01·√2
+ assert.equal(S.surfaceSize(rec).umax,new Float32Array([4e-6])[0]);
+ const read=b64=>{const b=Buffer.from(b64,'base64');return Array.from(new Float32Array(b.buffer,b.byteOffset,b.length/4));};
+ const mid=S.structureSurface(rec,'von_mises',0,1);
+ assert.deepEqual(read(mid.temperature),Array.from(new Float32Array([1e6,2e6,3e6])));
+ assert.deepEqual([mid.temperature_min.value,mid.temperature_max.value],[0,6e6],'the range over every saved time');
+ assert.deepEqual(read(S.structureSurface(rec,'von_mises',0).temperature),Array.from(new Float32Array([2e6,4e6,6e6])),'the last saved time by default');
+ const d=S.structureSurface(rec,'displacement',1,2);
+ assert.ok(Math.abs(read(d.positions)[3]-(0.01+4e-6))<1e-9,'displaced at that time');
+ assert.equal(d.stress_ranges,undefined);
+ // a version 13 record keeps one state: no times
+ assert.equal(S.structureTimes({surface:{displacement:disp[1],von_mises:vm[1]}}),null);
+});
