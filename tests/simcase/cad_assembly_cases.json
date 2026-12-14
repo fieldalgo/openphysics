@@ -62,6 +62,7 @@
   "limit_document": "An assembly of n fixed instances placed apart (and extra unused part definitions), sent to the estimate route.",
   "overlap_from_server_and_studio": "The worker's reply shown by Studio names the same overlap.",
   "step_export_refused": "Export the assembly as STEP by each way named; each refuses with the code, path and params and writes no file.",
+  "estimate_with_constraint": "Add the constraint to the document without Studio's check and send it to the estimate route; expect the worker's refusal.",
   "step_export_part": "Export the named fixture as a version 13 part document's STEP and check it."
  },
  "parts": "Each case's parts map part definition IDs to the fixtures below (geometry of a version 12 document).",
@@ -4352,6 +4353,130 @@
    "needs": [
     "assembly",
     "constraints"
+   ]
+  },
+  {
+   "id": "AS28",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Two unsuitable faces: the face of the instance the constraint places is named",
+   "parts": {
+    "partdef1": "plate_hole"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       6
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "constraint_refused",
+     "label": "a",
+     "constraint": {
+      "id": "ac4",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/hole7/sketch5/wall/p6",
+       "inst2:body3/hole7/sketch5/wall/p6"
+      ]
+     },
+     "code": "CAD_ASSEMBLY_FACE",
+     "params": {
+      "constraint": "ac4",
+      "face": "inst2:body3/hole7/sketch5/wall/p6",
+      "surface": "cylinder"
+     }
+    },
+    {
+     "op": "estimate_with_constraint",
+     "label": "a",
+     "constraint": {
+      "id": "ac4",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/hole7/sketch5/wall/p6",
+       "inst2:body3/hole7/sketch5/wall/p6"
+      ]
+     },
+     "study": null,
+     "h_mm": 2,
+     "expect": {
+      "refused": "CAD_ASSEMBLY_FACE",
+      "params": {
+       "constraint": "ac4",
+       "face": "inst2:body3/hole7/sketch5/wall/p6",
+       "surface": "cylinder"
+      }
+     }
+    },
+    {
+     "op": "constraint_refused",
+     "label": "b",
+     "constraint": {
+      "id": "ac4",
+      "kind": "mate",
+      "faces": [
+       "inst2:body3/hole7/sketch5/wall/p6",
+       "inst1:body3/hole7/sketch5/wall/p6"
+      ]
+     },
+     "code": "CAD_ASSEMBLY_FACE",
+     "params": {
+      "constraint": "ac4",
+      "face": "inst2:body3/hole7/sketch5/wall/p6",
+      "surface": "cylinder"
+     }
+    },
+    {
+     "op": "estimate_with_constraint",
+     "label": "b",
+     "constraint": {
+      "id": "ac4",
+      "kind": "mate",
+      "faces": [
+       "inst2:body3/hole7/sketch5/wall/p6",
+       "inst1:body3/hole7/sketch5/wall/p6"
+      ]
+     },
+     "study": null,
+     "h_mm": 2,
+     "expect": {
+      "refused": "CAD_ASSEMBLY_FACE",
+      "params": {
+       "constraint": "ac4",
+       "face": "inst2:body3/hole7/sketch5/wall/p6",
+       "surface": "cylinder"
+      }
+     }
+    }
+   ],
+   "expect_text": "Two 40 x 20 x 6 mm plates with an 8 mm hole, inst1 fixed and inst2 stored at (0, 0, 6), held by a mate of the two hole walls, both cylinders, which a mate cannot take. Contract version 13 section 5 (ee1bd5dac) reads the faces in the solve's order: first the face of the instance the constraint places (inst2, inst1 being placed by its fixed), then faces[0] and faces[1]; the first that does not suit is named. So with the faces written [inst1's wall, inst2's wall] and again [inst2's wall, inst1's wall], the refusal names inst2's wall both times: CAD_ASSEMBLY_FACE {constraint: ac4, face: inst2:body3/hole7/sketch5/wall/p6, surface: cylinder}, from Studio's addCadConstraint with the worker's face tables and from the worker through the estimate route alike (CAD_ASSEMBLY_FACE comes before CAD_ASSEMBLY_CONSTRAINTS, section 11).",
+   "needs": [
+    "assembly",
+    "constraints",
+    "refusal"
    ]
   },
   {
