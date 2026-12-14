@@ -385,8 +385,13 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
             if not point["ok"] and (point.get("path") == own or str(point.get("path", "")).startswith(own + "/")):
                 return point                     # the sweep itself is refused, not one of its points
             points.append(point)
-        return dict(ok=True, points=points, time_s=_tenths(sum(p["time_s"] for p in points if p["ok"])),
-                    limits=_limits())
+        out = dict(ok=True, points=points, time_s=_tenths(sum(p["time_s"] for p in points if p["ok"])))
+        if any(p["ok"] and "coupling" in p for p in points):
+            # section 9: beside the sweep's time_s, the sum of each point's worst case (its time_s when it solves once)
+            out["time_worst_s"] = _tenths(sum(p["coupling"]["time_worst_s"] if "coupling" in p else p["time_s"]
+                                              for p in points if p["ok"]))
+        out["limits"] = _limits()
+        return out
     return _estimate_one(doc, study, h_mm, curve_tolerance_mm)
 
 
@@ -418,9 +423,55 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     if refusal:
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
-    return dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
-                memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)),
-                time_s=_tenths(cad_limits.time_s(kinds, tetrahedra, steps)), limits=_limits())
+    once = cad_limits.time_s(kinds, tetrahedra, steps)
+    out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
+               memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)))
+    counts = coupled_iterations(checked) if study_id is not None else None
+    if counts is None:
+        out["time_s"] = _tenths(once)
+    else:
+        typical, worst = counts
+        out["time_s"] = _tenths(_iterated(once, typical))
+        out["coupling"] = dict(iterations=typical, iterations_worst=worst, time_worst_s=_tenths(_iterated(once, worst)))
+    out["limits"] = _limits()
+    return out
+
+
+#: cad_document_v14.md section 9: the typical Picard iterations of a coupled run until they are measured, a steady
+#: run's in all and a transient run's per interval
+TYPICAL_ITERATIONS = dict(steady=5, transient=3)
+
+
+def _iterated(once, iterations):
+    """Section 9: the time model with its solve part (everything above the base) done ``iterations`` times."""
+    from . import cad_limits
+    return cad_limits.TIME_BASE_S + iterations * (once - cad_limits.TIME_BASE_S)
+
+
+def coupled_iterations(checked):
+    """``(typical, worst)`` iterations of a checked study that iterates (section 9): a joule study with a
+    conductivity table, or a thermo_structural study over such a joule study or with ``coupling.thermoelastic``
+    over a transient heat study; None for a study that solves once (a table of E or alpha only included)."""
+    from . import cad_structure
+    study = checked["study"]
+    if study["kind"] not in ("joule", "thermo_structural"):
+        return None
+    inputs = inputs_of(checked)
+    if study["kind"] == "joule":
+        if not coupled_joule(inputs):
+            return None
+        settings, heat = study, study
+    else:
+        heat = checked.get("heat")
+        if cad_structure.thermoelastic(study, heat):
+            settings = study
+        elif heat is not None and heat["kind"] == "joule" and \
+                coupled_joule(dict(inputs, study=inputs["heat_study"], kind="joule")):
+            settings = heat
+        else:
+            return None
+    typical = TYPICAL_ITERATIONS["transient" if transient(heat) else "steady"]
+    return typical, coupling_of(settings)["iterations"]
 
 
 def limit_refusal(study, nodes):
