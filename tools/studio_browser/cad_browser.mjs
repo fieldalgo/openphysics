@@ -568,8 +568,8 @@ try {
       const f32 = a => { const b = new Uint8Array(new Float32Array(a).buffer); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
       const u32 = a => { const b = new Uint8Array(new Uint32Array(a).buffer); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
       const left = 'body3/extrude2/sketch1/side/left', right = 'body3/extrude2/sketch1/side/right', start = 'body3/extrude2/sketch1/start';
-      // the model as Studio holds it: the current document version (an older part model is read as 13)
-      let doc = {format: 'openphysics-cad', version: 13, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [], commands: [],
+      // the model as Studio holds it: the current document version (an older part model is read as 14)
+      let doc = {format: 'openphysics-cad', version: 14, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [], commands: [],
         materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50}], bodies: [], interfaces: [], conditions: [],
         studies: [{id: 'study93', name: 'Warm-up', kind: 'transient_heat', initial_kelvin: 300, time: {end_s: 4, steps: 4}}]};
       const host = document.createElement('div'); host.id = 'v11-check';
