@@ -29,6 +29,7 @@ records and plans do not establish a current pass; resource observations are not
 - [CAD part modelling and STEP acceptance (pre-registration)](../packages/simcase/cad_part_acceptance.md)
 - [CAD transient heat and Joule heating acceptance (pre-registration)](../packages/simcase/cad_physics_acceptance.md)
 - [CAD linear structures and thermal stress acceptance (pre-registration)](../packages/simcase/cad_structure_acceptance.md)
+- [CAD coupled physics acceptance (pre-registration)](../packages/simcase/cad_coupling_acceptance.md)
 - [CAD parameter sweeps, comparison and export acceptance (pre-registration)](../packages/simcase/cad_sweep_acceptance.md)
 - [CAD assembly acceptance (pre-registration)](../packages/simcase/cad_assembly_acceptance.md)
 - [Independent steady boundary headless acceptance](../packages/simcase/steady_boundary_independent_validation.md)
