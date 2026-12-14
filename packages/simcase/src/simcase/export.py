@@ -970,12 +970,13 @@ def _stable_zip(entries):
 def export_cad_time_series(record, output_dir, *, name="fields"):
     """Write every saved time of a transient CAD record (``field.saved_s``) for ParaView.
 
-    ``<name>_<k>.vtu`` per saved time ``k`` as ``export_cad_record`` writes it, and the collection
-    ``<name>.pvd`` whose timestep is the saved time in seconds (``repr``, exact), into ``output_dir``,
-    which must be new or empty. On failure, the files written so far are removed. Returns the
-    ``.pvd`` path.
+    ``<name>_<k>.vtu`` per saved time ``k`` (from 0, without padding) as ``export_cad_record`` writes it,
+    and the collection ``<name>.pvd`` whose timestep is the saved time in seconds (``repr``, exact), into
+    ``output_dir``, which must be new or empty: with ``name`` ``fields``, the files of the ZIP that
+    ``export_cad_record`` writes without a ``time_index``, byte for byte. On failure, the files written so
+    far are removed. Returns the ``.pvd`` path.
     """
-    return _cad_series(record, output_dir, name)
+    return _cad_series(record, output_dir, name, width=0)
 
 
 def _cad_series(record, output_dir, name, width=None):
