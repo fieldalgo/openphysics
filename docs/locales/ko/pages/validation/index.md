@@ -29,6 +29,7 @@
 - [CAD 부품 모델링과 STEP 수용 기준(사전 등록)](../packages/simcase/cad_part_acceptance.md)
 - [CAD 과도 열과 줄 발열 수용 기준(사전 등록)](../packages/simcase/cad_physics_acceptance.md)
 - [CAD 선형 구조와 열응력 수용 기준(사전 등록)](../packages/simcase/cad_structure_acceptance.md)
+- [CAD 연성 물리 수용 기준(사전 등록)](../packages/simcase/cad_coupling_acceptance.md)
 - [CAD 매개변수 훑기, 비교, 내보내기 수용 기준(사전 등록)](../packages/simcase/cad_sweep_acceptance.md)
 - [CAD 조립체 수용 기준(사전 등록)](../packages/simcase/cad_assembly_acceptance.md)
 - [정상 열전도 경계 headless 독립 수용](../packages/simcase/steady_boundary_independent_validation.md)
