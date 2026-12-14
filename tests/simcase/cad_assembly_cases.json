@@ -4947,7 +4947,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS9]",
    "title": "Replacing an instance's part leaves its references unresolved, never reassigned",
    "parts": {
     "partdef1": "plate",
@@ -5089,7 +5090,7 @@
      }
     }
    ],
-   "expect_text": "AS4's stack with the pair separated. (a) duplicateCadPart makes partdef10, a copy of the plate, and replaceCadInstancePart gives it to inst2 (contract version 13 section 6): the condition on inst2's end becomes unresolved with reason replaced, part partdef1 and the one candidate inst2:body3/extrude2/sketch1/end (the same text resolves in the copy), and is not applied: the run is refused with CAD_UNRESOLVED; inst2's body entry and the interface are kept (the copy has body3). (b) After undo, replacing inst2's part by the plate with other IDs (sketch7, extrude8, body9): the same unresolved item without candidates, and inst2's body entry and the interface dropped, listed in the notice (section 8).",
+   "expect_text": "AS4's stack with the pair separated. (a) duplicateCadPart makes partdef10, a copy of the plate, and replaceCadInstancePart gives it to inst2 (contract version 13 section 6): the condition on inst2's end becomes unresolved with reason replaced, part partdef1 and the one candidate inst2:body3/extrude2/sketch1/end (the same text resolves in the copy), and is not applied: the run is refused with CAD_UNRESOLVED; inst2's body entry and the interface are kept (the copy has body3). (b) After undo, replacing inst2's part by the plate with other IDs (sketch7, extrude8, body9): the same unresolved item without candidates, and inst2's body entry and the interface dropped, listed in the notice (section 8). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: (a) the item {inst2's end, replaced, part partdef1, candidates [inst2's end]} and the run refused with CAD_UNRESOLVED, the body entry and interface kept; (b) after undo the same item without candidates, and the notice lists inst2:body3 and the pair (inst1:body3, inst2:body3) as dropped.",
    "needs": [
     "assembly",
     "editing"
