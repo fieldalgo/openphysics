@@ -30,7 +30,7 @@ def corner(length_mm, young=E):
 
 
 def test_ids_steps_and_fixtures():
-    assert len(CASES) == len(CORPUS["cases"]) == 22
+    assert len(CASES) == len(CORPUS["cases"]) == 25
     for c in CORPUS["cases"]:
         assert c["status"] in ("registered", "wired") and c["start"] in CORPUS["fixtures"]
         assert all(str(k) in CORPUS["criteria"] for k in c["criteria"])
