@@ -387,3 +387,13 @@ def test_page_lists_every_case():
     page = (HERE.parents[1] / CORPUS["page"]).read_text(encoding="utf-8")
     for c in CORPUS["cases"]:
         assert f"| {c['id']} |" in page, c["id"]
+
+
+def test_as24_part_dependents_follow_the_document():
+    """Contract version 13 section 6: a part definition's dependents are the instances and body entries that use
+    it, instances by their IDs and body entries by their body text, in document order."""
+    (part,) = [s for s in steps("AS24", "delete_refused") if "part" in s["target"]]
+    pid = part["target"]["part"]
+    users = [s["instance"] for s in steps("AS24", "add_instance") if s["part"] == pid]
+    entries = [s["body"] for s in steps("AS24", "set_body") if s["body"].split(":")[0] == pid]
+    assert part["params"]["dependents"] == users + entries == ["inst1", "inst2", "partdef1:body3"]
