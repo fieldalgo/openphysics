@@ -523,9 +523,19 @@ def test_region_examples_run_and_save(name, tmp_path):
     with np.load(path / 'fields.npz', allow_pickle=False) as z:
         assert set(summary['field_shapes']) <= set(z.files)
         assert z['triangle_regions'].shape == (summary['mesh']['triangles'],)
+        load = z['applied_force_per_depth'] + (z['thermal_equivalent_force_per_depth']
+                                               if 'thermal_equivalent_force_per_depth' in z.files else 0.0)
     balance = summary['balance']
-    assert max(abs(v) for v in balance['force_imbalance_per_depth']['values']) <= 1e-6 * max(
-        1.0, *map(abs, balance['reaction_force_per_depth']['values']))
+    # The imbalance is the residual of the linear solve, so its floor scales with the load, not the
+    # reaction. Changed after the result: the gate was 1e-6 max(1, |reaction|) alone. The
+    # thermoelastic example has no net reaction (about 1e-7 N/m) but thermal-equivalent loads of
+    # sum |f| = 1.7e7 N/m. Its round-off floor eps sum_j |K_ij u_j|, summed over the free rows as a
+    # random walk, is about 2.5e-6 N/m, above 1e-6. Measured imbalances: 7.6e-7, 9.6e-7 and 9.9e-7 N/m
+    # on three meshes of the same density, and 1.12e-6 on a CI runner. The load term gives 1.7e-5 there.
+    # It leaves the elastic example's gate at 3.0e-2.
+    reference = 1e-6 * max(1.0, *map(abs, balance['reaction_force_per_depth']['values']))
+    for k, imbalance in enumerate(balance['force_imbalance_per_depth']['values']):
+        assert abs(imbalance) <= max(reference, 1e-12 * float(np.abs(load[:, k]).sum())), (k, imbalance)
 
 
 # -- length units: only the shape numbers follow length_unit; every other value carries its unit --
