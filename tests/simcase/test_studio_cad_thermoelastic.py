@@ -220,3 +220,18 @@ def test_the_structural_refusals_of_tables_and_coupling(native, monkeypatch):
     p = reply["params"]
     assert list(p) == ["reason", "iterations", "temperature_change_k", "displacement_change_rel", "interval"]
     assert p["iterations"] == 1 and p["interval"] == 1
+
+
+def test_the_estimate_of_a_thermo_structural_study(native):
+    """Section 9: coupled thermo-elasticity iterates, 3 times per interval as typical and the study's cap as the
+    worst; tables of E or alpha alone solve once and the estimate has no ``coupling``."""
+    from simcase.studio import cad_study
+    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", coupling=dict(thermoelastic=True))
+    out = cad_study.estimate(v14([symmetry(81, LEFT, BOTTOM, START)], study, SYNTHETIC, source=3.8e6, also=[HEAT]),
+                             "study99", 2.0)
+    assert out["coupling"]["iterations"] == 3 and out["coupling"]["iterations_worst"] == 50, out
+    conditions = [dict(id="bc80", kind="fixed_temperature", kelvin=400.0, faces=[LEFT]), symmetry(81, LEFT, BOTTOM, START)]
+    tables = cad_study.estimate(v14(conditions, dict(kind="thermo_structural", reference_kelvin=300.0),
+                                    dict(electrical_conductivity=1e5, young_modulus=2e11, poisson_ratio=0.3,
+                                         thermal_expansion=ALPHA)), "study99", 2.0)
+    assert list(tables) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"], tables
