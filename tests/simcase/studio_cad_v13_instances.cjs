@@ -70,3 +70,27 @@ test('the panel picks a constraint\'s two faces from the selection and lists the
   {owner:'ac7',kind:'constraint',index:0,reason:'deleted',part:null,candidates:[]}]);
  assert.deepEqual(A.ASSEMBLY_LABELS.addConstraint('mate'),{en:'Add mate constraint',ko:'맞댐 구속 추가'});
 });
+
+test('a replacement is offered the new part\'s face names from the reply, unqualified',async()=>{
+ const A=await import(base+'workspace-cad-assembly-panel.mjs');
+ const reply={bodies:[{id:'inst3:body3',instance:'inst3',part:'partdef1',face_table:[{reference:'inst3:body3/extrude2/sketch1/start'},{reference:'?inst3:body3/7'}]},
+  {id:'inst5:body3',instance:'inst5',part:'partdef1',face_table:[{reference:'inst5:body3/extrude2/sketch1/start'},{reference:'inst5:body3/extrude2/sketch1/end'}]},
+  {id:'inst4:body3',instance:'inst4',part:'partdef2',face_table:[{reference:'inst4:body3/x'}]}]};
+ assert.deepEqual(A.partReferences(reply,'partdef1'),['body3/extrude2/sketch1/start','body3/extrude2/sketch1/end'],'unique, unnamed faces left out');
+ assert.deepEqual(A.partReferences(reply.bodies,'partdef2'),['body3/x']);
+ assert.equal(A.partReferences(reply,'partdef9'),null,'no instance of it in the reply');
+ assert.equal(A.partReferences(null,'partdef1'),null);
+});
+
+test('the panels drive track A\'s operations: a move keeps free motions, an offset moves along the normal',async()=>{
+ const A=await import(base+'workspace-cad-assembly.mjs'),I=await import(base+'workspace-cad-instances.mjs');
+ const fs=require('node:fs'),path=require('node:path');
+ const doc=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+ const faces=[['body3/extrude2/sketch1/start',{point_mm:[0,0,0],normal:[0,0,-1]}],['body3/extrude2/sketch1/end',{point_mm:[0,0,5],normal:[0,0,1]}]];
+ const tables={bodies:doc.instances.map(x=>({id:`${x.id}:body3`,instance:x.id,part:x.part,face_table:faces.map(([r,g])=>({reference:`${x.id}:${r}`,surface:'plane',geometry:g}))}))};
+ // what the placement form hands over (placementOf) and what the operation writes back
+ const moved=A.setCadPlacement(doc,'inst4',I.placementOf([7,3,20],null),tables);
+ assert.deepEqual(moved.instances.find(i=>i.id==='inst4').placement,{translation:[7,3,5]});
+ const turned=A.setCadPlacement(doc,'inst4',I.placementOf([5,0,5],{axis:[0,0,1],angle:270}),tables);
+ assert.deepEqual(turned.instances.find(i=>i.id==='inst4').placement,{translation:[5,0,5],rotation:{axis:[0,0,-1],angle:90}},'270° about z is written as 90° about -z, a free turn about the mate normal');
+});
