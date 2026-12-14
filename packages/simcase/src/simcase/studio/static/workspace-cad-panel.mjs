@@ -20,12 +20,13 @@ import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
+import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
 
 /** The panel of a CAD document. ops: the feature tree's document operations (track A's
  * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
  * operations on materials, body settings, interfaces and conditions (track A's
  * workspace-cad-physics.mjs); without them the physics panels are read-only. */
-export function createCadPanel({ops=null,physics=null}={}){
+export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
  // version 5: the sketch shown in the sketcher (with its tool state) and a pending pick of a face to sketch on
@@ -43,11 +44,15 @@ export function createCadPanel({ops=null,physics=null}={}){
  const shapeState={};
  // version 9: the sweep and loft editor's state (its previews share shapeState.preview)
  const sweepState={};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(studyState))delete studyState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ // version 13: the assembly panels' state (the selected instance)
+ const assemblyState={};
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(studyState))delete studyState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];for(const k of Object.keys(assemblyState))delete assemblyState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
   // version 5 document in the version 4 shape class keeps the version 4 panel
+  // version 13 (cad_document_v13.md): an assembly has no feature list of its own; its panels take over
+  if(doc.kind==='assembly')return renderAssembly(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal);
   if(doc.version>=5&&ops)return render5(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal);
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
   stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
@@ -154,6 +159,44 @@ export function createCadPanel({ops=null,physics=null}={}){
   $('breadcrumb').textContent=doc.name;
   $('solver-log').hidden=true;$('workflow').hidden=true;
   if(ctx.ui.page==='Applications'){ctx.applications(host);}
+ }
+
+ // ---- version 13: an assembly: its instances and constraints, the placed bodies, per-instance physics --
+ function renderAssembly(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal){
+  const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
+  stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
+  const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
+  tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
+  // the instance tree, placements and constraints; the face tables of the last reply feed the solve
+  mountAssemblyPanels(tree,doc,{word,apply,ops:assembly,state:assemblyState,selection,faceTables:reply??null,notice:assembly?.cadAssemblyNotice?.(doc)??null});
+  if(reply?.display){
+   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||reply.display;
+   if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
+   else viewer??=new View3D(document.createElement('canvas'),controls);
+   const target=surface?meshViewer:viewer,canvas=target.canvas;
+   canvas.id='cad-canvas';canvas.tabIndex=0;canvas.dataset.surface=surface?'mesh':'cad';canvas.dataset.kind='assembly';
+   canvas.setAttribute('aria-label',surface?word('Tetrahedral mesh surface','사면체 메시 경계면'):word('CAD assembly','CAD 조립체'));host.append(canvas);
+   if(target!==activeViewer||target.view!==display){
+    if(activeViewer&&target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
+    target.load(display,{keep:!!activeViewer});activeViewer=target;
+   }else target.render();
+   // a pick names the instance and the face (section 6): the display's face names are qualified
+   editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
+  }
+  if(reply){
+   const shownNotice=physicsNotice&&JSON.stringify(physicsNotice.doc)===JSON.stringify(doc)?physicsNotice.notice:null;
+   mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),
+    notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection,
+    runPoint:(pointDoc,study)=>{if(heat.runPoint(ctx,pointDoc,study,records,mesh.settings()))ctx.render();},running:heat.running});
+   const separated=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies);
+   mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,onSelect:()=>ctx.render()});
+  }
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState);
+  if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
+  const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
+  const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
+  if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
+  $('solver-log').hidden=true;$('workflow').hidden=true;
  }
 
  // ---- version 5: the feature tree, the sketcher and the 3D view with face picks and drags ----------
