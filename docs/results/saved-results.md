@@ -85,14 +85,14 @@ See the complete [transient export commands](../packages/simcase/overview.md#vie
 
 A Studio CAD run record (`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`,
 `cad-joule-v1` or `cad-structural-v1`) carries its own mesh and fields, so it is exported from the
-record rather than from a `fields.npz`:
+record rather than from a `fields.npz`.
 
-```python
-from simcase import export
-export.export_cad_record(record, "run.vtu")                 # one VTU; a transient record's last saved time
-export.export_cad_time_series(record, "series", name="heat")  # transient: a VTU per saved time and a PVD
-export.write_cad_msh(record, "run.msh")                     # the mesh as Gmsh MSH 4.1 (meshine.write_msh)
-```
+`simcase.export` writes, from a record loaded as a dict (`record`):
+
+- `export_cad_record(record, "run.vtu")`: one VTU; for a transient record, its last saved time;
+- `export_cad_time_series(record, "series", name="heat")`: for a transient record, a VTU per saved time
+  and a PVD;
+- `write_cad_msh(record, "run.msh")`: the mesh as Gmsh MSH 4.1 (`meshine.write_msh`).
 
 The VTU holds tetrahedra on the record's nodes in metres, the integer cell data `regions` (each
 tetrahedron's index into the record's `field.region_names`) and, as the record holds them, the point
