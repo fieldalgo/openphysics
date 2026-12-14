@@ -1,0 +1,808 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The runner of the CAD stage 6c corpus (cad_sweep_cases.json): each wired case, one ``test_case[<ID>]``,
+run through the server's routes and Studio's own modules as contract version 12 states, and judged against
+the corpus's closed forms, its twin fixtures (cad_sweep_twins.json), the independent summary and table
+reference (cad_sweep_reference.py) and the independent file readers (cad_export_readers.py) only.
+
+A case's document is its fixture upgraded to version 6 by Studio's reader of steady heat (cad_heat), then
+given the version 12 keys the corpus's steps set: materials, bodies, conditions and studies. A summary name
+written ``name@faces`` in the corpus stands for the name with the ID of the condition on those faces.
+
+Tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, and a skip is
+not a pass. Steps that call Studio's modules need Node. Registered cases are not run.
+"""
+import base64
+import copy
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+import cad_export_readers as X  # noqa: E402
+import cad_sweep_reference as R  # noqa: E402
+
+CORPUS = json.loads((HERE / "cad_sweep_cases.json").read_text(encoding="utf-8"))
+CASES = {c["id"]: c for c in CORPUS["cases"]}
+WIRED = sorted(cid for cid, c in CASES.items() if c["status"] == "wired")
+STUDY = "study99"
+KEYS = ("thermal_conductivity", "density", "specific_heat", "electrical_conductivity", "young_modulus",
+        "poisson_ratio", "thermal_expansion")
+
+
+class Jobs:
+    """The run's job slots; ``claims`` lists every owner, so a mesh made shows as a ``cad-mesh-`` claim."""
+
+    def __init__(self):
+        self.claims = []
+
+    def claim_slot(self, owner):
+        self.claims.append(owner)
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+@pytest.fixture
+def native():
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+def client():
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    return TestClient(app)
+
+
+def static_module(name):
+    from simcase import studio
+    return (Path(studio.__file__).parent / "static" / name).as_uri()
+
+
+def node(script, payload):
+    """Run an ES module script with Studio's modules on stdin's JSON; its stdout as JSON."""
+    exe = shutil.which("node")
+    if exe is None:
+        pytest.skip("Node is needed to call Studio's modules")
+    out = subprocess.run([exe, "--input-type=module", "-e", script], input=json.dumps(payload),
+                         capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+# ---- the document ------------------------------------------------------------------------------
+
+class Model:
+    """The case's version 12 document, built step by step."""
+
+    def __init__(self, start):
+        from simcase.studio import cad_heat
+        doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(CORPUS["fixtures"][start]))
+        assert refusal is None, refusal
+        self.doc = dict(doc, version=12, materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
+
+    def set_material(self, step):
+        mid = f"mat9{len(self.doc['materials']) + 1}"
+        self.doc["materials"].append(dict(id=mid, name=f"Material {mid}", **{k: step[k] for k in KEYS if k in step}))
+        self.doc["bodies"] = [b for b in self.doc["bodies"] if b["body"] != step["body"]]
+        self.doc["bodies"].append(dict(body=step["body"], material=mid))
+
+    def material_of(self, body):
+        (mid,) = [b["material"] for b in self.doc["bodies"] if b["body"] == body]
+        (mat,) = [m for m in self.doc["materials"] if m["id"] == mid]
+        return mat
+
+    def edit_material(self, step):
+        self.material_of(step["body"]).update({k: v for k, v in step.items() if k not in ("op", "body")})
+
+    def edit_dimension(self, step):
+        (sketch,) = [c for c in self.doc["commands"] if c.get("id") == step["sketch"]]
+        (constraint,) = [c for c in sketch["constraints"] if c["id"] == step["constraint"]]
+        constraint["value"] = step["value"]
+
+    def set_condition(self, step):
+        cid = f"bc9{len(self.doc['conditions']) + 1}"
+        values = {k: v for k, v in step.items() if k not in ("op", "kind", "faces")}
+        self.doc["conditions"].append(dict(id=cid, kind=step["kind"], **values, faces=list(step["faces"]),
+                                           unresolved=[]))
+
+    def add_study(self, step):
+        study = copy.deepcopy(step["study"])
+        self.doc["studies"].append(dict(id=study.pop("id"), name="Study", **study))
+
+    def document(self, study):
+        """The document with the run's study: an added study's ID, a new study, or None (steady heat)."""
+        doc = copy.deepcopy(self.doc)
+        if isinstance(study, dict):
+            doc["studies"].append(dict(id=STUDY, name="Study", **copy.deepcopy(study)))
+            return doc, STUDY
+        return doc, study
+
+    def reply(self, study, h_mm, jobs=None):
+        from simcase.studio import cad_heat, cad_study
+        doc, sid = self.document(study)
+        jobs = jobs or Jobs()
+        if sid is None:
+            return cad_heat.run(doc, h_mm, jobs=jobs), doc
+        return cad_study.run(doc, sid, h_mm, None, jobs=jobs), doc
+
+    def run(self, study, h_mm):
+        reply, _ = self.reply(study, h_mm)
+        assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+        return reply["record"]
+
+
+def resolve(doc, name):
+    """``name@faces[/rest]`` as the record's summary name (the condition on those faces by its ID)."""
+    if "@" not in name:
+        return name
+    head, tail = name.split("@", 1)
+    found = []
+    for c in doc["conditions"]:
+        for face in c["faces"]:
+            if tail == face or tail.startswith(face + "/"):
+                found.append((len(face), c["id"], tail[len(face):]))
+    assert found, name
+    _, cid, rest = max(found)
+    return f"{head}/{cid}{rest}"
+
+
+def packed(text, dtype="<f8", width=None):
+    out = np.frombuffer(base64.b64decode(text), dtype=dtype)
+    return out if width is None else out.reshape(-1, width)
+
+
+def within(got, want, tol, scale=None):
+    err = float(np.max(np.abs(np.asarray(got, float) - np.asarray(want, float))))
+    if "abs" in tol:
+        return err, tol["abs"]
+    if "rel_of_max" in tol:
+        return err, tol["rel_of_max"] * scale
+    return err, tol["rel"] * float(np.max(np.abs(np.asarray(want, float))))
+
+
+# ---- steps -------------------------------------------------------------------------------------------
+
+def run_step(model, step, results):
+    jobs = Jobs()
+    reply, _ = model.reply(step["study"], step["h_mm"], jobs)
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+    record = reply["record"]
+    results[step.get("label", "_last")] = record
+    if "expect_memory_below" in step:
+        it = step["expect_memory_below"]
+        est = estimate_reply(model, step["study"], step["h_mm"])
+        assert est["limits"]["memory_mb"] == it["limit"], est["limits"]
+        print(f"estimate {est['memory_mb']} MB, below {it['fraction_of_limit']} of {it['limit']} MB; the run ran")
+        assert est["memory_mb"] < it["fraction_of_limit"] * it["limit"], est
+    if step.get("expect_meshed"):
+        meshed = [c for c in jobs.claims if c.startswith("cad-mesh-")]
+        print(f"meshed: {record['mesh']['tetrahedra'] if 'tetrahedra' in record['mesh'] else record['mesh']}")
+        assert meshed or record.get("mesh"), jobs.claims
+
+
+class Environment:
+    """The server's environment variables for one step, restored afterwards."""
+
+    def __init__(self, values):
+        self.values, self.saved = values or {}, {}
+
+    def __enter__(self):
+        for k, v in self.values.items():
+            self.saved[k] = os.environ.get(k)
+            os.environ[k] = v
+
+    def __exit__(self, *exc):
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def estimate_reply(model, study, h_mm):
+    doc, sid = model.document(study)
+    body = dict(doc=doc, h_mm=h_mm, **({"study": sid} if sid is not None else {}))
+    r = client().post("/api/model3d/cad/estimate", json=body)
+    assert r.status_code == 200, r.text[:300]
+    return r.json()
+
+
+def estimate(model, step, results):
+    reply, want = estimate_reply(model, step["study"], step["h_mm"]), step["expect"]
+    print(f"estimate: {json.dumps(reply)}")
+    if "label" in step:
+        results[step["label"]] = reply
+    if "refused" in want:
+        got = (reply.get("ok"), reply.get("code"), reply.get("params"))
+        assert got == (False, want["refused"], want["params"]), reply
+        return
+    assert reply.get("ok") is True, reply
+    if want.get("not_refused"):
+        return
+    import math
+    expected = want["expected_tetrahedra"]
+    assert expected["value"] == 6.3 * expected["volume_mm3"] / step["h_mm"] ** 3
+    calibrated = want["calibration"] * expected["value"]
+    assert want["tetrahedra"] == math.ceil(calibrated) and want["nodes"] == math.ceil(0.35 * calibrated)
+    assert want["memory_mb"] == math.ceil(115 + 1.851 * calibrated / 1000)
+    got = {k: reply[k] for k in ("tetrahedra", "nodes", "memory_mb")}
+    assert got == {k: want[k] for k in got}, got
+
+
+def substitute(value, results):
+    """``"<label.key>"`` as that step's answer's value."""
+    if isinstance(value, dict):
+        return {k: substitute(v, results) for k, v in value.items()}
+    if isinstance(value, str) and value.startswith("<") and value.endswith(">") and "." in value:
+        label, key = value[1:-1].split(".", 1)
+        return results[label][key]
+    return value
+
+
+def refused(model, step, results):
+    jobs = Jobs()
+    with Environment(step.get("env")):
+        reply, _ = model.reply(step["study"], step["h_mm"], jobs)
+    want = substitute(step["params"], results)
+    print(f"refused: {reply.get('code')} {json.dumps(reply.get('params'))}; claims {jobs.claims}")
+    assert (reply.get("ok"), reply.get("code"), reply.get("params")) == (False, step["code"], want), reply
+    if step.get("expect_no_mesh"):
+        assert not [c for c in jobs.claims if c.startswith("cad-mesh-")], jobs.claims
+
+
+def with_fixture(model, step, results, tmp):
+    run_steps(Model(step["fixture"]), step["steps"], results, tmp)
+
+
+COMPARE = """
+import {compareCadRecords} from '%s';
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+const {a, b, fields} = JSON.parse(text);
+const b64 = x => Buffer.from(x.buffer, x.byteOffset, x.byteLength).toString('base64');
+let out;
+try {
+  const r = compareCadRecords(a, b, {fields});
+  out = {summary: r.summary, fields: r.fields === undefined ? null
+    : Object.fromEntries(Object.entries(r.fields).map(([k, v]) => [k, Array.isArray(v) ? v.map(b64) : b64(v)]))};
+} catch (e) {
+  out = {refused: {code: e.code, path: e.path, params: e.params}};
+}
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def tampered(record, how):
+    out = copy.deepcopy(record)
+    if how == "drop_last_node":
+        out["field"]["nodes_m"] = base64.b64encode(packed(out["field"]["nodes_m"])[:-3].tobytes()).decode()
+    elif how == "drop_maps":                 # as Studio keeps a run without maps
+        out["maps"] = "not kept"
+        out.pop("field", None)
+        out.pop("surface", None)
+    else:
+        raise KeyError(how)
+    return out
+
+
+def compare(model, step, results):
+    a, b = results[step["a"]], results[step["b"]]
+    if "tamper_b" in step:
+        b = tampered(b, step["tamper_b"])
+    got = node(COMPARE % static_module("workspace-cad-summary.mjs"), dict(a=a, b=b, fields=step["fields"]))
+    want = step["expect"]
+    if "refused" in want:
+        print(f"compare refused: {got.get('refused')}")
+        refusal = got.get("refused") or {}
+        assert (refusal.get("code"), refusal.get("params")) == (want["refused"], {"reason": want["reason"]}), got
+        return
+    assert "refused" not in got, got
+    summary = {e["name"]: e for e in got["summary"]}
+    assert [e["name"] for e in got["summary"]] == [n for n, _ in R.record_summary(a)] + \
+        [n for n, _ in R.record_summary(b) if n not in dict(R.record_summary(a))]
+    for e in got["summary"]:
+        x, y = dict(R.record_summary(a)).get(e["name"]), dict(R.record_summary(b)).get(e["name"])
+        assert e["a"] == x and e["b"] == y, e
+        assert e["difference"] == (None if x is None or y is None else R._zero(y - x)), e
+    if want.get("summary_zero"):
+        bad = [e for e in got["summary"] if e["a"] is None or e["b"] is None or e["difference"] != 0.0]
+        print(f"summary differences: {len(got['summary'])} entries, {len(bad)} not exactly 0")
+        assert not bad, bad
+    if want.get("summary_present"):
+        assert got["summary"] and all(e["difference"] is not None for e in got["summary"]), got["summary"]
+    for name, it in want.get("summary", {}).items():
+        e = summary[resolve(a["document"], name)]
+        err, bound = within(e["difference"], it["value"], it["tol"])
+        print(f"difference {name}: {e['difference']!r} error {err:.3e} bound {bound:.3e}")
+        assert err <= bound, (name, e)
+    if not step["fields"]:
+        assert got["fields"] is None
+        return
+    fields = got["fields"]
+    present = [k for k in ("temperature_k", "potential_v", "current_density_a_m2", "displacement_m", "von_mises_pa",
+                           "principal_stress_pa") if k in a["field"] and k in b["field"]]
+    assert sorted(fields) == sorted(present), (sorted(fields), present)
+    for k in present:
+        if isinstance(fields[k], list):
+            continue
+        assert np.array_equal(packed(fields[k]), packed(b["field"][k]) - packed(a["field"][k])), k
+    if want.get("fields_zero"):
+        worst = {k: float(np.max(np.abs(packed(v)))) for k, v in fields.items() if not isinstance(v, list)}
+        print(f"field differences: largest {worst}")
+        assert fields and all(v == 0.0 for v in worst.values()), worst
+    for name, tol in want.get("fields", {}).items():
+        assert name == "displacement_equals_a", name
+        d, ua = packed(fields["displacement_m"]), packed(a["field"]["displacement_m"])
+        err, bound = within(d, ua, tol, float(np.max(np.abs(ua))))
+        print(f"displacement difference against a: error {err:.3e} bound {bound:.3e}")
+        assert err <= bound
+
+
+def record_mesh(record):
+    f = record["field"]
+    return {"nodes": packed(f["nodes_m"], "<f8", 3), "tetrahedra": packed(f["tetrahedra"], "<u4", 4).astype(np.int64),
+            "regions": [f["region_names"][g] for g in packed(f["regions"], "<u4")],
+            "faces": {t: packed(v, "<u4", 3).astype(np.int64) for t, v in f["boundary_faces"].items()}}
+
+
+def triangles(tris):
+    return sorted(tuple(sorted(t)) for t in tris.tolist())
+
+
+def same_mesh(got, want, where):
+    assert got["nodes"].dtype == want["nodes"].dtype and got["nodes"].shape == want["nodes"].shape, where
+    assert got["nodes"].tobytes() == want["nodes"].tobytes(), f"{where}: nodes differ"
+    assert np.array_equal(got["tetrahedra"], want["tetrahedra"]), f"{where}: tetrahedra differ"
+    assert got["regions"] == want["regions"], f"{where}: regions differ"
+    assert sorted(got["faces"]) == sorted(want["faces"]), (where, sorted(got["faces"]), sorted(want["faces"]))
+    for tag in want["faces"]:
+        assert triangles(got["faces"][tag]) == triangles(want["faces"][tag]), f"{where}: {tag}"
+    print(f"{where}: {len(want['nodes'])} nodes, {len(want['tetrahedra'])} tetrahedra, "
+          f"{len(want['faces'])} face groups the same as the record's")
+
+
+def gmshio_mesh(path):
+    import gmshio
+    m = gmshio.read_msh(path)
+    tag_index = {int(t): k for k, t in enumerate(m.point_tags)}
+    order = np.argsort(m.point_tags)
+    remap = np.array([tag_index[int(t)] for t in np.sort(m.point_tags)])
+    assert np.array_equal(remap, order)
+    position = np.empty(len(order), dtype=np.int64)
+    position[order] = np.arange(len(order))
+
+    def named(dim, block):
+        tags = m.entity_physical.get((dim, block.entity_tag), ())
+        (name,) = [m.physical_names[(dim, t)] for t in tags if (dim, t) in m.physical_names]
+        return name
+    tets, regions, faces = [], [], {}
+    for block in m.blocks:
+        if block.type == "tetra":
+            tets.append(position[block.cells])
+            regions += [named(3, block)] * len(block)
+        elif block.type == "triangle":
+            faces.setdefault(named(2, block), []).append(position[block.cells])
+    return {"nodes": np.ascontiguousarray(m.points[order], dtype="<f8"), "tetrahedra": np.vstack(tets),
+            "regions": regions, "faces": {k: np.vstack(v) for k, v in faces.items()}}
+
+
+def export_msh(model, step, results, tmp):
+    record = results[step["of"]]
+    assert record["settings"]["h_mm"] == step["h_mm"]
+    r = client().post("/api/model3d/cad/export/msh", json={"record": record})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("text/plain")
+    want = record_mesh(record)
+    hand = X.msh_mesh(X.read_msh(r.content.decode("utf-8")))
+    expect = step["expect"]
+    assert expect["same_mesh"] == "bitwise"
+    if expect["reader"] == "hand":
+        same_mesh(hand, want, "MSH by the hand reader")
+        return
+    path = tmp / "mesh.msh"
+    path.write_bytes(r.content)
+    by_gmshio = gmshio_mesh(path)
+    same_mesh(by_gmshio, want, "MSH by gmshio.read_msh")
+    if expect.get("same_as_hand_reader"):
+        same_mesh(by_gmshio, hand, "gmshio against the hand reader")
+
+
+def posted(route, body):
+    r = client().post(f"/api/model3d/cad/export/{route}", json=body)
+    assert r.status_code == 200, (r.status_code, r.text[:500])
+    return r
+
+
+def disposition(r):
+    value = r.headers["content-disposition"]
+    assert value.startswith('attachment; filename="') and value.endswith('"'), value
+    return value[len('attachment; filename="'):-1]
+
+
+def file_stem(record):
+    """<model name>-<study ID>, characters other than letters, digits, -, _ and . written as _."""
+    import re
+    return re.sub(r"[^A-Za-z0-9._-]", "_", f"{record['document']['name']}-{record.get('study') or 'steady'}")
+
+
+def unzip(data):
+    import io
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return [(i.filename, z.read(i)) for i in z.infolist()]
+
+
+def vtu_encoding(text, want):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(text)
+    # VTK XML reads an absent header_type as UInt32 (meshio writes none); read_vtu decodes it so
+    got = {"type": root.get("type"), "byte_order": root.get("byte_order"),
+           "header_type": root.get("header_type", "UInt32"), "compressor": root.get("compressor")}
+    assert got == {k: want[k] for k in got}, got
+    formats = {el.get("format") for el in root.find("UnstructuredGrid/Piece").iter("DataArray")}
+    assert formats == {want["format"]}, formats
+
+
+def field_value(record, source, k=None):
+    """A record's array named as the corpus names it: ``key``, ``key[:,c]`` (one column) or ``key[k]`` (the
+    k-th saved time)."""
+    import re
+    f = record["field"]
+    key, column, at = re.fullmatch(r"(\w+)(?:\[:,(\d)\])?(\[k\])?", source).groups()
+    if key in ("regions", "tetrahedra"):
+        return packed(f[key], "<u4", 4 if key == "tetrahedra" else None)
+    value = f[key][k] if at else f[key]
+    if not at and isinstance(value, list):
+        value = value[-1]
+    out = packed(value, "<f8", 3 if key in ("nodes_m", "displacement_m", "current_density_a_m2",
+                                             "principal_stress_pa") else None)
+    return out[:, int(column)] if column is not None else out
+
+
+def vtu_value(parsed, target):
+    if target == "points":
+        return parsed["points"]
+    if target == "connectivity":
+        return parsed["connectivity"]
+    where, name = target.split(":")
+    return parsed[f"{where}_data"][name]
+
+
+def bitwise(got, want, what):
+    got, want = np.asarray(got), np.asarray(want)
+    assert got.shape == want.shape, (what, got.shape, want.shape)
+    if want.dtype.kind == "f":
+        assert got.dtype == want.dtype and got.tobytes() == want.tobytes(), what
+    else:
+        assert np.array_equal(got.astype(np.int64), want.astype(np.int64)), what
+
+
+def vtu_units(parsed):
+    return json.loads(bytes(int(b) for b in parsed["field_data"]["units"]).decode("utf-8"))
+
+
+def check_vtu(text, record, expect, k=None):
+    vtu_encoding(text, expect["encoding"])
+    parsed = X.read_vtu(text)
+    if "types" in expect:
+        assert set(parsed["types"].tolist()) == {expect["types"]}
+    for target, source in {**expect.get("bitwise", {}), **expect.get("bitwise_per_time", {})}.items():
+        bitwise(vtu_value(parsed, target), field_value(record, source, k), target)
+    units = vtu_units(parsed)
+    for name, unit in expect.get("units", {}).items():
+        assert units.get(name) == unit, (name, units)
+    for name in expect.get("units_exclude", ()):
+        assert name not in units, (name, units)
+    return parsed
+
+
+def export_vtu(model, step, results, tmp):
+    record, expect = results[step["of"]], step["expect"]
+    if "time_index" in step:
+        return export_vtu_one(model, step, results, tmp)
+    if not step.get("series"):
+        r = posted("vtu", {"record": record})
+        assert disposition(r) == file_stem(record) + ".vtu"
+        parsed = check_vtu(r.content.decode("utf-8"), record, expect)
+        print(f"VTU: {len(parsed['points'])} points, {len(parsed['types'])} cells, arrays "
+              f"{sorted(parsed['point_data'])} {sorted(parsed['cell_data'])} as the record's")
+        return
+    from simcase import export
+    r = posted("vtu", {"record": record})
+    assert r.headers["content-type"] == "application/zip"
+    assert disposition(r) == file_stem(record) + ".zip"
+    members = unzip(r.content)
+    saved = record["field"]["saved_s"]
+    names = [f"fields_{k}.vtu" for k in range(len(saved))] + ["fields.pvd"]
+    assert [n for n, _ in members] == names, [n for n, _ in members]
+    data = dict(members)
+    pvd = X.read_pvd(data["fields.pvd"].decode("utf-8"))
+    assert pvd == [(float(t), f"fields_{k}.vtu") for k, t in enumerate(saved)], pvd
+    if expect["zip"].get("equals_time_series_dir"):
+        export.export_cad_time_series(record, tmp / "series")
+        assert sorted(p.name for p in (tmp / "series").iterdir()) == sorted(names)
+        for n in names:
+            assert (tmp / "series" / n).read_bytes() == data[n], n
+    for k in range(len(saved)):
+        check_vtu(data[f"fields_{k}.vtu"].decode("utf-8"), record, expect, k)
+        one = posted("vtu", {"record": record, "time_index": k})
+        assert disposition(one) == file_stem(record) + ".vtu"
+        assert one.content == data[f"fields_{k}.vtu"], k
+    print(f"VTU series: {names}, times {saved}, each time's file the ZIP's member byte for byte")
+
+
+CSV = """
+import * as S from '%s';
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+const {record, table} = JSON.parse(text);
+process.stdout.write(JSON.stringify({text: S[table](record)}));
+"""
+CSV_FUNCTIONS = {"summary": "cadSummaryCsv", "sweep": "cadSweepCsv", "time_series": "cadTimeSeriesCsv"}
+CSV_REFERENCE = {"summary": R.summary_csv, "sweep": R.sweep_csv, "time_series": R.time_series_csv}
+
+
+def studio_csv(record, table):
+    return node(CSV % static_module("workspace-cad-summary.mjs"),
+                dict(record=record, table=CSV_FUNCTIONS[table]))["text"]
+
+
+def time_series_rows(record, header, rows):
+    h = record["values"].get("heat", record["values"])
+    conditions = [c["id"] for c in record["document"]["conditions"] if c["id"] in h["conditions_w"]]
+    bodies = list(h["bodies"])
+    assert header == ["time_s", *[f"conditions_w/{c}" for c in conditions],
+                      *[f"bodies/{b}/{q}" for b in bodies for q in ("minimum_k", "maximum_k", "stored_j")]], header
+    assert len(rows) == len(h["times_s"]), (len(rows), len(h["times_s"]))
+    for k, row in enumerate(rows):
+        want = [h["times_s"][k], *[h["conditions_w"][c][k - 1] if k else None for c in conditions],
+                *[h["bodies"][b][q][k] for b in bodies for q in ("minimum_k", "maximum_k", "stored_j")]]
+        assert row == ["" if w is None else X.js_number(w) for w in want], k
+    print(f"time series: {header}, {len(rows)} rows, every cell the record's double")
+
+
+def export_csv(model, step, results, tmp):
+    record, table, expect = results[step["of"]], step["table"], step["expect"]
+    r = posted("csv", {"record": record, "table": table})
+    assert r.headers["content-type"] == "text/csv; charset=utf-8"
+    stem = file_stem(record) + ("" if table == "summary" or record["result"] == "cad-sweep-v1" else f"-{table}")
+    assert disposition(r) == stem + ".csv"
+    text = r.content.decode("utf-8")
+    assert expect.get("text_exact")
+    assert text == studio_csv(record, table), "the server and Studio write different tables"
+    assert text == CSV_REFERENCE[table](record), "the table differs from the reference's"
+    header, rows = X.read_csv(r.content)
+    if table == "time_series":
+        time_series_rows(record, header, rows)
+
+
+def export_bundle(model, step, results, tmp):
+    import hashlib
+    record, expect = results[step["of"]], step["expect"]
+    r = posted("bundle", {"record": record})
+    assert r.headers["content-type"] == "application/zip"
+    assert disposition(r) == file_stem(record) + ".zip"
+    members = unzip(r.content)
+    assert [n for n, _ in members] == expect["members"], [n for n, _ in members]
+    data = dict(members)
+    assert expect["document_bytes"] == "json_stringify"
+    assert data["document.json"] == X.js_json(record["document"]).encode("utf-8")
+    manifest = json.loads(data["manifest.json"])
+    digest = hashlib.sha256(data["document.json"]).hexdigest()
+    assert manifest == {"format": "openphysics-cad-run", "version": 1, "result": record["result"],
+                        "study": record.get("study"), "settings": record["settings"], "mesh_key": record["mesh_key"],
+                        "versions": record["versions"], "document_sha256": digest}
+    assert json.loads(data["record.json"]) == record
+    assert data["record.json"] == X.js_json(record).encode("utf-8")
+    from simcase.studio import cad_study
+    again = cad_study.run(json.loads(data["document.json"]), manifest["study"], manifest["settings"]["h_mm"],
+                          manifest["settings"].get("curve_tolerance_mm"), jobs=Jobs())
+    assert again.get("ok"), again
+    skip = set(expect["rerun_equals"])
+    first = {k: v for k, v in record.items() if k not in skip}
+    second = {k: v for k, v in again["record"].items() if k not in skip}
+    assert sorted(first) == sorted(second), (sorted(first), sorted(second))
+    differ = [k for k in first if X.js_json(first[k]) != X.js_json(second[k])]
+    print(f"bundle: {[n for n, _ in members]}, sha256 {manifest['document_sha256'][:12]}..., rerun differs only in "
+          f"{sorted(k for k in record if k in skip)}; other keys differing: {differ}")
+    assert not differ, differ
+
+
+def refusal_of(r):
+    body = r.json()
+    return {"ok": body.get("ok"), "code": body.get("code"), "params": body.get("params")}
+
+
+def export_refused(model, step, results, tmp):
+    record = tampered(results[step["of"]], step["tamper"])
+    for route in step["formats"]:
+        r = client().post(f"/api/model3d/cad/export/{route}", json={"record": record})
+        got = refusal_of(r)
+        print(f"{route}: {r.status_code} {got}")
+        assert got == {"ok": False, "code": step["expect"]["code"], "params": step["expect"]["params"]}, got
+
+
+TWINS_STUDIO = """
+const S = await import('%s'), P = await import('%s');
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+const {records, points, sweeps} = JSON.parse(text);
+const out = {summaries: records.map(([r, series]) => {
+  const summary = S.cadRecordSummary(r);
+  return {summary, units: summary.map(([n]) => [n, S.cadSummaryUnit(n)]), summary_csv: S.cadSummaryCsv(r),
+          time_series_csv: series ? S.cadTimeSeriesCsv(r) : null};
+}), points: points.cases.map(c => JSON.stringify(P.cadSweepPoint(points.document, c.sweep, c.k))),
+  sweep_csv: sweeps.map(r => S.cadSweepCsv(r))};
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def twin_record(entry):
+    if "record" in entry:
+        return entry["record"]
+    return json.loads((HERE / entry["file"]).read_text(encoding="utf-8"))["records"][entry["key"]]
+
+
+def twins_of_server(tw):
+    from simcase.studio import cad_sweep
+    summaries = []
+    for e in tw["summaries"]:
+        r = twin_record(e)
+        summaries.append({"summary": [list(p) for p in cad_sweep.record_summary(r)],
+                          "summary_csv": cad_sweep.summary_csv(r),
+                          "time_series_csv": cad_sweep.time_series_csv(r) if "time_series_csv" in e else None})
+    doc = tw["points"]["document"]
+    points = []
+    for c in tw["points"]["cases"]:
+        (sweep,) = [st for st in doc["studies"] if st["id"] == c["sweep"]]
+        points.append(X.js_json(cad_sweep.sweep_point(doc, sweep, c["k"])))
+    return {"summaries": summaries, "points": points, "sweep_csv": [cad_sweep.sweep_csv(c["record"])
+                                                                  for c in tw["sweep_csv"]]}
+
+
+def twins(model, step, results):
+    tw = json.loads((HERE / step["fixture"]).read_text(encoding="utf-8"))
+    if step["impl"] == "studio":
+        script = TWINS_STUDIO % (static_module("workspace-cad-summary.mjs"), static_module("workspace-cad-schema.mjs"))
+        got = node(script,
+                   {"records": [[twin_record(e), "time_series_csv" in e] for e in tw["summaries"]],
+                    "points": tw["points"], "sweeps": [c["record"] for c in tw["sweep_csv"]]})
+        keys = ("summary", "units", "summary_csv", "time_series_csv")
+    else:
+        got = twins_of_server(tw)
+        keys = ("summary", "summary_csv", "time_series_csv")
+    checked = 0
+    for e, g in zip(tw["summaries"], got["summaries"], strict=True):
+        for k in keys:
+            if k in e:
+                assert g[k] == e[k], (e["name"], k)
+                if k == "summary":   # the same doubles, not only equal values (-0 against 0)
+                    assert [X.js_json(v) for _, v in g[k]] == [X.js_json(v) for _, v in e[k]], e["name"]
+                checked += 1
+    for c, text in zip(tw["points"]["cases"], got["points"], strict=True):
+        assert text == c["expect_json"], (c["sweep"], c["k"])
+        checked += 1
+    for c, text in zip(tw["sweep_csv"], got["sweep_csv"], strict=True):
+        assert text == c["expect"]
+        checked += 1
+    print(f"twins ({step['impl']}): {len(tw['summaries'])} records, {len(tw['points']['cases'])} points, "
+          f"{len(tw['sweep_csv'])} sweep table; {checked} outputs equal the fixture's")
+
+
+def route_refusal(route, body, expect):
+    r = client().post(f"/api/model3d/cad/export/{route}", json=body)
+    reply = r.json()
+    print(f"{route} {json.dumps({k: v for k, v in body.items() if k != 'record'})}: {r.status_code} "
+          f"{ {k: v for k, v in reply.items() if k != 'refused'} }")
+    assert reply.get("ok") is False and reply.get("code") == expect["code"], reply
+    assert reply.get("path") == expect["path"], reply
+    if expect.get("params_absent"):
+        assert "params" not in reply, reply
+
+
+def export_vtu_refused(model, step, results, tmp):
+    route_refusal("vtu", {"record": results[step["of"]], "time_index": step["time_index"]}, step["expect"])
+
+
+def export_csv_refused(model, step, results, tmp):
+    route_refusal("csv", {"record": results[step["of"]], "table": step["table"]}, step["expect"])
+
+
+def export_vtu_one(model, step, results, tmp):
+    record = results[step["of"]]
+    assert step["expect"] == {"single_vtu": True}
+    r = posted("vtu", {"record": record, "time_index": step["time_index"]})
+    assert r.headers["content-type"] == "application/octet-stream"
+    assert disposition(r) == file_stem(record) + ".vtu"
+    parsed = X.read_vtu(r.content.decode("utf-8"))
+    bitwise(parsed["points"], field_value(record, "nodes_m"), "points")
+    bitwise(parsed["point_data"]["temperature"], field_value(record, "temperature_k"), "temperature")
+    print(f"VTU at time_index {step['time_index']}: one file of {len(parsed['points'])} points")
+
+
+def raised(call, kind):
+    from simcase import export
+    want = export.Refused if kind == "simcase.export.Refused" else {"ValueError": ValueError,
+                                                                     "FileExistsError": FileExistsError}[kind]
+    with pytest.raises(want) as info:
+        call()
+    assert type(info.value) is want, type(info.value)
+    return info.value
+
+
+def export_library(model, step, results, tmp):
+    from simcase import export
+    record, expect = results[step["of"]], step["expect"]
+    it = expect["time_index_refused"]
+    for value in it["values"]:
+        out = tmp / f"refused_{len(list(tmp.iterdir()))}"
+        out.mkdir()
+        exc = raised(lambda: export.export_cad_record(record, out / "fields.vtu", time_index=value), it["raises"])
+        assert (exc.code, exc.params) == (it["code"], it["params"]), (value, exc.code, exc.params)
+        assert it["writes_nothing"] and not list(out.iterdir()), value
+        print(f"export_cad_record time_index {value!r}: Refused {exc.code} {exc.params}")
+    it = expect["suffix"]
+    raised(lambda: export.export_cad_record(record, tmp / it["output"], time_index=it["time_index"]), it["raises"])
+    existing = tmp / "existing.zip"
+    existing.write_bytes(b"kept")
+    raised(lambda: export.export_cad_record(record, existing), expect["exists"]["raises"])
+    assert existing.read_bytes() == b"kept"
+    it = expect["order"]
+    raised(lambda: export.export_cad_record(record, tmp / it["output"], time_index=it["time_index"]), it["raises"])
+    print("export_cad_record: suffix ValueError, existing file FileExistsError, time_index checked before the suffix")
+
+
+def export_oversize(model, step, results, tmp):
+    size, expect = step["bytes"], step["expect"]
+    body = b" " * size
+    c = client()
+    for how in expect["by"]:
+        if how == "content_length":
+            r = c.post(step["route"], content=body, headers={"content-type": "application/json"})
+            assert r.request.headers["content-length"] == str(size)
+        else:
+            def chunks():
+                for at in range(0, size, 1 << 24):
+                    yield body[at:at + (1 << 24)]
+            r = c.post(step["route"], content=chunks(), headers={"content-type": "application/json"})
+            assert "content-length" not in r.request.headers
+        print(f"{size} bytes by {how}: HTTP {r.status_code}")
+        assert r.status_code == expect["status"], (how, r.status_code, r.text[:200])
+
+
+STEPS = {"run": run_step, "compare": compare, "twins": twins, "estimate": estimate, "refused": refused}
+WITH_TMP = {"with_fixture": with_fixture, "export_msh": export_msh, "export_vtu": export_vtu, "export_csv": export_csv,
+            "export_bundle": export_bundle, "export_refused": export_refused,
+            "export_vtu_refused": export_vtu_refused, "export_csv_refused": export_csv_refused,
+            "export_library": export_library, "export_oversize": export_oversize}
+EDITS = ("set_material", "edit_material", "edit_dimension", "set_condition", "add_study")
+
+
+def run_steps(model, steps, results, tmp):
+    for step in steps:
+        if step["op"] in EDITS:
+            getattr(model, step["op"])(step)
+        elif step["op"] in WITH_TMP:
+            WITH_TMP[step["op"]](model, step, results, tmp)
+        else:
+            STEPS[step["op"]](model, step, results)
+
+
+def run_case(cid, tmp):
+    case = CASES[cid]
+    run_steps(Model(case["start"]), case["steps"], {}, tmp)
+
+
+@pytest.mark.parametrize("cid", WIRED or [pytest.param(None, marks=pytest.mark.skip(reason="no case wired yet"))])
+def test_case(native, cid, tmp_path):
+    run_case(cid, tmp_path)
