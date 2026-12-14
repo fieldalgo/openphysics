@@ -845,6 +845,6 @@ def _reply(volume_mesh, inputs, clock=None):
 
 
 if __name__ == "__main__":
-    from simcase.studio import cad_measured as _measured
+    from . import cad_measured as _measured
     _clock = _measured.Clock()
     print(json.dumps(_reply(*json.load(sys.stdin), clock=_clock), separators=(",", ":"), allow_nan=False))
