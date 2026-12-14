@@ -135,6 +135,24 @@ impl Geometry {
     }
 }
 
+/// How far apart two faces of a contact lie: the distance between two planes, or for two cylinders
+/// their axes' distance plus the difference of their radii; `None` for other surfaces.
+fn separation(a: &kernel::Body, fa: usize, b: &kernel::Body, fb: usize) -> Option<f64> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    match (kernel::face_surface_kind(a, fa), kernel::face_surface_kind(b, fb)) {
+        (K::Analytic(S::Plane { normal, point: pa }), K::Analytic(S::Plane { point: pb, .. })) => {
+            let n = normal.vec();
+            Some((dot(pb - pa, n) / norm(n)).abs())
+        }
+        (K::Analytic(S::Cylinder { origin: oa, axis, radius: ra }), K::Analytic(S::Cylinder { origin: ob, radius: rb, .. })) => {
+            let u = axis.vec() / norm(axis.vec());
+            let r = ob - oa;
+            Some(norm(r - u * dot(r, u)) + (ra - rb).abs())
+        }
+        _ => None,
+    }
+}
+
 /// The geometry of each face of a part definition's body, in its own coordinates. A plane's
 /// normal is turned outward by the face's normal at one of its interior points.
 fn geometry(body: &kernel::Body) -> Result<Vec<Option<Geometry>>, Error> {
@@ -437,6 +455,17 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face)) || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face))
         };
         if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
+            return Err(contact(c));
+        }
+        // Section 7: a contact meshes only where its two faces lie within the PLC's merge distance
+        // (1e-9 of the largest body's size, at least 1e-9 mm: sample.rs's point pool), the placement
+        // check's tolerance; a gap or a penetration beyond it would give facets that cross or a
+        // region that leaks, so it is refused here as the contact it is.
+        let merge = kernels.iter().map(|b| b.size()).fold(0., f64::max) * 1e-9;
+        let merge = merge.max(1e-9);
+        if let Some(c) = meeting.contacts.iter().find(|c| {
+            c.pieces_a.iter().any(|p| separation(kernels[c.a], p.face, kernels[c.b], p.other).is_some_and(|d| d > merge))
+        }) {
             return Err(contact(c));
         }
         let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))) };
