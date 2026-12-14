@@ -47,7 +47,11 @@ export function progressText(st){
 }
 
 /** Whether a record is a study run's record of the kind the study makes. */
-export const isStudyRecord=(r,study=null)=>!!r&&Object.values(RESULT_KINDS).includes(cadResultName(r.result))&&(!study||cadResultName(r.result)===RESULT_KINDS[study.kind]);
+// a result's family, its name without the version: version 14's cad-joule-v3 and cad-structural-v3 extend
+// the v2 records of the same family (cad_document_v14.md section 10)
+export const cadResultFamily=name=>typeof name==='string'?cadResultName(name).replace(/-v\d+$/,''):null;
+const familyOf=name=>name.replace(/-v\d+$/,'');
+export const isStudyRecord=(r,study=null)=>!!r&&Object.values(RESULT_KINDS).map(familyOf).includes(cadResultFamily(r.result))&&(!study||cadResultFamily(r.result)===familyOf(RESULT_KINDS[study.kind]));
 
 /**
  * Start and follow one run. post(route, body) and get(route) answer JSON (the view's ctx.request and

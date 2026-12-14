@@ -152,8 +152,8 @@ export function createCadHeatControls(){
    article.append(element('h4',title));
    if(isStudyRecord(r)){
     // version 10: a study run; its tables, slider and maps are in the Results panel
-    const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat-v2':['transient heat','과도 열'],'cad-electric-v2':['electric conduction','전기 전도'],'cad-joule-v2':['Joule heating','줄 발열'],
-     'cad-structural-v2':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep-v2':['parameter sweep','매개변수 훑기']}[cadResultName(r.result)];
+    const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat':['transient heat','과도 열'],'cad-electric':['electric conduction','전기 전도'],'cad-joule':['Joule heating','줄 발열'],
+     'cad-structural':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep':['parameter sweep','매개변수 훑기']}[cadResultName(r.result).replace(/-v\d+$/,'')];
     article.dataset.study=r.study??'';
     article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'));
    }else if(isV3(r)){
