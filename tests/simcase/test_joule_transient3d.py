@@ -135,14 +135,15 @@ def test_refusals_name_the_path(change, path, code):
     assert (err.code, err.path) == (code, path), str(err)
 
 
-def test_the_steady_kind_still_refuses_a_conductivity_model():
+def test_the_steady_kind_takes_a_conductivity_model_with_its_iteration():
+    """joule.steady3d takes the model since 2026-12-07 (tests/simcase/test_joule_steady3d_temperature.py); without
+    its iteration block it asks for one."""
     data = bar(8)
     data["physics"]["joule"] = {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
                                 "prescribed_temperature": {"z0": "300 K"}}
     del data["study"]
     err = _refused(data)
-    assert err.path == "materials.rod.electrical_conductivity"
-    assert _named(err) == 'materials.rod.electrical_conductivity: a conductivity model needs an evaluation temperature, which only joule.temperature2d and joule.transient3d have; give one constant value such as "2 S/m"'
+    assert (err.code, err.path) == ("E-KEY-MISSING", "physics.joule.iteration")
 
 
 # ----------------------------------------------------------------------------- saved results
