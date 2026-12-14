@@ -1,0 +1,82 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Exports of a CAD run (cad_document_v12.md section 10), downloaded as files: the summary and, for a
+// transient heat part, the time series as CSV, written in the browser from the record (track A's
+// cadSummaryCsv, cadTimeSeriesCsv; the server's CSV gives the same bytes), and the mesh (Gmsh MSH 4.1),
+// the results (VTU, a ZIP for a time series) and the reproduction bundle (ZIP), which the server writes
+// (track C's routes). A refusal (CAD_EXPORT meshio, maps or name) is worded from its code.
+import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {cadSummaryCsv,cadTimeSeriesCsv} from './workspace-cad-summary.mjs';
+import {exportName,downloadText} from './workspace-cad-sweep-results.mjs';
+
+export const CAD_EXPORT='/api/model3d/cad/export';
+// a record's heat part is transient when its values carry the grid (version 10 section 10)
+const heatPart=r=>r?.result==='cad-transient-heat-v1'?r.values:r?.result==='cad-joule-v1'?r.values?.heat:r?.result==='cad-structural-v1'?r.values?.heat??null:null;
+export const hasTimeSeries=r=>Array.isArray(heatPart(r)?.times_s);
+
+/**
+ * The exports a record offers, in menu order: [{key, en, ko, where: 'browser' | 'server'}]. The tables
+ * always; the mesh and results only for a record that keeps its maps; the bundle always.
+ */
+export function exportChoices(record){
+ const maps=record?.maps==='kept',out=[{key:'summary',en:'Summary (CSV)',ko:'요약 (CSV)',where:'browser'}];
+ if(hasTimeSeries(record))out.push({key:'time_series',en:'Time series (CSV)',ko:'시간 변화 (CSV)',where:'browser'});
+ if(maps)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
+  {key:'vtu',en:hasTimeSeries(record)?'Results (VTU per saved time, ZIP)':'Results (VTU)',ko:hasTimeSeries(record)?'결과 (저장 시각마다 VTU, ZIP)':'결과 (VTU)',where:'server'});
+ out.push({key:'bundle',en:'Reproduction bundle (ZIP)',ko:'재현 꾸러미 (ZIP)',where:'server'});
+ return out;
+}
+
+/** The file name in a Content-Disposition header, or null. */
+export function dispositionName(header){
+ const m=/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(header??'');
+ return m?decodeURIComponent(m[1]??m[2]):null;
+}
+
+/** The request of a server export: [route, body]. */
+export function exportRequest(key,record){
+ if(key==='vtu')return [`${CAD_EXPORT}/vtu`,{record,time_index:-1}];
+ return [`${CAD_EXPORT}/${key}`,{record}];
+}
+
+/**
+ * Write one export: {name, blob} for a file, or {refusal, words} when the server refuses. fetchImpl is
+ * the page's fetch (tests pass their own).
+ */
+export async function exportRecord(key,record,{fetchImpl=globalThis.fetch}={}){
+ if(key==='summary')return {name:exportName(record,'csv'),text:cadSummaryCsv(record)};
+ // the name the server's CSV export gives (section 10): one rule for every table
+ if(key==='time_series')return {name:exportName(record,'csv'),text:cadTimeSeriesCsv(record)};
+ const [route,body]=exportRequest(key,record);
+ const res=await fetchImpl(route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+ if(!res.ok){
+  let a={};try{a=await res.json();}catch{}
+  const r={code:a.code??null,params:a.params??{},path:a.path??null};
+  return {refusal:r,words:cadRefusal(r,record.document)??{en:a.refused??`The export failed (${res.status}).`,ko:a.refused??`내보내기가 실패했습니다(${res.status}).`}};
+ }
+ const ext={msh:'msh',vtu:hasTimeSeries(record)?'zip':'vtu',bundle:'zip'}[key];
+ return {name:dispositionName(res.headers.get('content-disposition'))??exportName(record,ext),blob:await res.blob()};
+}
+
+/** Mount the export menu of one record in host. */
+export function mountExportMenu(host,record,{word}){
+ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+ const pick=el('select',{'aria-label':word('Export','내보내기'),className:'cad-export-choice'});
+ for(const c of exportChoices(record))pick.add(new Option(word(c.en,c.ko),c.key));
+ const go=el('button',{type:'button',className:'cad-export-go'},word('Download','내려받기'));
+ const note=el('span',{className:'cad-export-note',role:'status'});
+ go.onclick=async()=>{
+  go.disabled=true;note.textContent=word('Writing…','쓰는 중…');
+  try{
+   const r=await exportRecord(pick.value,record);
+   if(r.refusal){cadText(note,r.words);note.dataset.code=r.refusal.code??'';return;}
+   if(r.text!==undefined)downloadText(r.text,r.name);
+   else{const url=URL.createObjectURL(r.blob),a=document.createElement('a');a.href=url;a.download=r.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+   note.textContent=word(`Saved ${r.name}`,`${r.name} 저장함`);note.dataset.file=r.name;
+  }catch(e){note.textContent=String(e.message??e);}
+  finally{go.disabled=false;}
+ };
+ const box=el('p',{className:'cad-export'},el('label',{},word('Export ','내보내기 '),pick),' ',go,' ',note);
+ host.append(box);
+ return box;
+}
