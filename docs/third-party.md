@@ -24,6 +24,7 @@ of each validation environment (see [Automated check](#automated-check)).
 | bundled | Native library, statically linked code, font or runtime file that a third-party wheel's publisher ships inside that wheel. |
 | data | Numbers or records reproduced in or fetched by the repository. |
 | browser-served | Third-party file copied unmodified into a first-party package, shipped in its wheel and sdist and sent by Studio to the browser. See [browser-served files](#browser-served-files). |
+| source-built executable | Program that a user or CI builds from a pinned third-party source by a script of this repository, statically linking that source; not shipped in any OpenPhysics distribution. See [source-built executable](#source-built-executable). |
 
 ## License policy
 
@@ -331,6 +332,27 @@ size and SHA-256 under `browser_served`, add it to the package data of its
 distribution, an explicit Studio route, a row here and in the Korean page, and
 its notice in both NOTICE files. Only permissive licenses, or MPL-2.0 alone in
 its own file, are accepted, and the files stay unmodified.
+
+## Source-built executable
+
+The optional Studio CAD worker (`openphysics-cad-worker`) is not shipped in any OpenPhysics
+distribution. A user, or the `cad-worker` CI job, builds it with `tools/studio_cad/build.py` from a
+clean SolidCraft checkout at the commit that script pins
+([workspace](packages/simcase/workspace.md#dimensioned-cad-documents)). The executable statically
+links the components below and dynamically only the system's C runtime; it contains no C or C++
+source of a third party. Its notices, every license text included, are in
+[`tools/studio_cad/THIRD_PARTY_NOTICES`](../tools/studio_cad/THIRD_PARTY_NOTICES), which
+`tools/studio_cad/build_worker_notices.py` writes from the pinned SolidCraft's Cargo metadata and the
+toolchain's standard library, refusing any component without a permissive choice; the `cad-worker`
+job checks it on every rebuild. `build.py` puts a copy beside the executable
+(`<executable>.notices.txt`), and `openphysics-cad-worker --notices` prints it.
+
+| Component | License | How it is used |
+|---|---|---|
+| SolidCraft v0.55.0 (`solidcraft-sketch`, `solidcraft-kernel` and the SolidCraft crates they use), [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) | MIT OR Apache-2.0 | Sketch solver and geometry kernel API; statically linked. Its NOTICE and ATTRIBUTION.md are reproduced in the notices |
+| solidcore (vendored in SolidCraft: `solidcore`, `solidcore-*`, `cad-values`), a Rust port of the SMLib and SM_API components of NVIDIA's USD BRep | Apache-2.0 | B-rep modelling kernel; statically linked. Its NOTICE, which carries USD BRep's notice (Copyright (c) 2020-2026 NVIDIA CORPORATION & AFFILIATES), and its ATTRIBUTION.md are reproduced verbatim in the notices |
+| The Rust crates SolidCraft depends on (Cargo.lock at the pinned commit) | MIT OR Apache-2.0 for most; also MIT, Zlib, BSD-3-Clause, Unlicense OR MIT and Unicode-3.0 terms, each listed with its texts | Statically linked; the notices list every crate on the five platforms of `tools/build_meshloom_notices.py` |
+| The Rust standard library of the pinned toolchain (Rust 1.99.1) | MIT OR Apache-2.0 (with the components the notices list) | Statically linked |
 
 ## External programs
 
