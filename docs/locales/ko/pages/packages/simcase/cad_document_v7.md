@@ -401,7 +401,9 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   시간 한도는 20 s + 텍스트 MiB당 3 s입니다. `step-export`는 작업기가 준 `sha256`과 `bytes`가 그 `text`와 맞는지
   확인합니다. 가져오기 캐시는 `OPENPHYSICS_CAD_CACHE`가 있으면 그 디렉터리(빈 값이면 캐시 없음), 없으면
   `$XDG_CACHE_HOME/openphysics/cad-import`나 `~/.cache/openphysics/cad-import`입니다. 서버는 그 디렉터리를 모드
-  700으로 만들고, 다른 사용자가 소유하거나 다른 사람이 쓸 수 있는 디렉터리는 쓰지 않습니다. 서버는 그 경로(절대
+  700으로 만들고, 다른 사용자가 소유하거나 다른 사람이 쓸 수 있는 디렉터리는 쓰지 않습니다. 이 확인은 POSIX
+  소유자와 모드 비트만 읽으므로 Windows에서는 하지 않습니다(ACL은 보지 않습니다). 그래서 Windows에서는 누가
+  소유하거나 쓸 수 있든 그 디렉터리를 씁니다. 서버는 그 경로(절대
   경로)를 모든 작업기 요청에 환경 변수 `OPENPHYSICS_CAD_STEP_CACHE`로 주고, 캐시가 없으면 작업기 환경에서 그
   변수를 지웁니다. 그래서 작업기는 서버가 고르지 않은 디렉터리를 쓰지 않습니다.
 - **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는

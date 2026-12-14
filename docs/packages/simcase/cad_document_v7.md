@@ -448,7 +448,9 @@ implementing tracks.
   20 s + 3 s per MiB of the text. `step-export` checks that the worker's `sha256` and `bytes` describe
   its `text`. The import cache is `OPENPHYSICS_CAD_CACHE` when set (empty: no cache), else
   `$XDG_CACHE_HOME/openphysics/cad-import` or `~/.cache/openphysics/cad-import`; the server makes it
-  with mode 700 and does not use a directory that another user owns or that others can write. The
+  with mode 700 and does not use a directory that another user owns or that others can write. That
+  check reads the POSIX owner and mode bits only: on Windows it is not made (ACLs are not inspected),
+  so there the directory is used whoever owns it or can write it. The
   server gives it to every worker request in the environment variable `OPENPHYSICS_CAD_STEP_CACHE`
   (an absolute path), and removes that variable from the worker's environment when there is no cache,
   so the worker uses no directory the server did not choose.

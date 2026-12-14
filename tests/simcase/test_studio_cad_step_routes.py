@@ -80,10 +80,16 @@ def test_step_list_sends_the_text_and_adds_its_digest(worker, tmp_path):
 
 
 def test_the_cache_directory_is_private_and_optional(worker, tmp_path, monkeypatch):
+    """The owner and write check reads POSIX uid and mode bits; on Windows it is not made (documented in
+    cad_document_v7.md section 10), so there a directory others can write is used."""
+    posix = hasattr(os, "getuid")
     worker.answer(ok(**LISTED))
     TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT})
     assert worker.cache() == str(tmp_path / "cache")
-    assert stat.S_IMODE(os.stat(tmp_path / "cache").st_mode) & 0o077 == 0
+    if posix:
+        assert stat.S_IMODE(os.stat(tmp_path / "cache").st_mode) & 0o077 == 0
+    else:
+        assert (tmp_path / "cache").is_dir()
     monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", "")
     monkeypatch.setenv("OPENPHYSICS_CAD_STEP_CACHE", str(tmp_path))       # not the server's choice: removed
     TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT})
@@ -93,7 +99,10 @@ def test_the_cache_directory_is_private_and_optional(worker, tmp_path, monkeypat
     shared.chmod(0o777)
     monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(shared))
     TestClient(app).post(LIST, json={"name": "a.step", "text": TEXT})
-    assert worker.cache() is None                                          # others can write it: not used
+    if posix:
+        assert worker.cache() is None                                      # others can write it: not used
+    else:
+        assert worker.cache() == str(shared)                               # unchecked on Windows: used
 
 
 @pytest.mark.parametrize("body", [{"name": "a.step"}, {"text": TEXT}, {"name": "a.step", "text": TEXT, "x": 1},
