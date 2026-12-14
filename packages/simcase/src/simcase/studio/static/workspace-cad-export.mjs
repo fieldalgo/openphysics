@@ -58,25 +58,32 @@ export async function exportRecord(key,record,{fetchImpl=globalThis.fetch}={}){
  return {name:dispositionName(res.headers.get('content-disposition'))??exportName(record,ext),blob:await res.blob()};
 }
 
-/** Mount the export menu of one record in host. */
+/**
+ * Mount the export menu of one record in host: one download button per choice (buttons, not a select,
+ * so that a run's map choice stays the only select of its own), and a status line for the file saved or
+ * the refusal.
+ */
 export function mountExportMenu(host,record,{word}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
- const pick=el('select',{'aria-label':word('Export','내보내기'),className:'cad-export-choice'});
- for(const c of exportChoices(record))pick.add(new Option(word(c.en,c.ko),c.key));
- const go=el('button',{type:'button',className:'cad-export-go'},word('Download','내려받기'));
  const note=el('span',{className:'cad-export-note',role:'status'});
- go.onclick=async()=>{
-  go.disabled=true;note.textContent=word('Writing…','쓰는 중…');
-  try{
-   const r=await exportRecord(pick.value,record);
-   if(r.refusal){cadText(note,r.words);note.dataset.code=r.refusal.code??'';return;}
-   if(r.text!==undefined)downloadText(r.text,r.name);
-   else{const url=URL.createObjectURL(r.blob),a=document.createElement('a');a.href=url;a.download=r.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-   note.textContent=word(`Saved ${r.name}`,`${r.name} 저장함`);note.dataset.file=r.name;
-  }catch(e){note.textContent=String(e.message??e);}
-  finally{go.disabled=false;}
- };
- const box=el('p',{className:'cad-export'},el('label',{},word('Export ','내보내기 '),pick),' ',go,' ',note);
+ const buttons=exportChoices(record).map(c=>{
+  const b=el('button',{type:'button',className:'cad-export-go',dataset:{export:c.key}},word(c.en,c.ko));
+  b.onclick=async()=>{
+   for(const x of buttons)x.disabled=true;note.textContent=word('Writing…','쓰는 중…');delete note.dataset.code;
+   try{
+    const r=await exportRecord(c.key,record);
+    if(r.refusal){cadText(note,r.words);note.dataset.code=r.refusal.code??'';return;}
+    if(r.text!==undefined)downloadText(r.text,r.name);
+    else{const url=URL.createObjectURL(r.blob),a=document.createElement('a');a.href=url;a.download=r.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    note.textContent=word(`Saved ${r.name}`,`${r.name} 저장함`);note.dataset.file=r.name;
+   }catch(e){note.textContent=String(e.message??e);}
+   finally{for(const x of buttons)x.disabled=false;}
+  };
+  return b;
+ });
+ const box=el('p',{className:'cad-export'},word('Export: ','내보내기: '));
+ buttons.forEach((b,i)=>box.append(...(i?[' ',b]:[b])));
+ box.append(' ',note);
  host.append(box);
  return box;
 }
