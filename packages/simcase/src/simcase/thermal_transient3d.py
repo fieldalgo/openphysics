@@ -667,14 +667,38 @@ def solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperatu
     ``ValueError`` with ``balance_error`` (that ratio for the worst interval) and ``interval`` (the first
     interval over the bound, from 0)."""
     from galerkin import __version__ as solver_version
-    from galerkin.transient_heat3d import solve_transient_heat_3d, uniform_shift_terms
-    from .transient_checks import BALANCE_BOUND
+    from galerkin.transient_heat3d import solve_transient_heat_3d
     solution = solve_transient_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
                                        volumetric_heat_capacity=volumetric_heat_capacity, time=time,
                                        initial_temperature=initial_temperature,
                                        prescribed_temperature=prescribed_temperature,
                                        heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
                                        convection=convection)
+    return solution, solver_version, _checked(mesh, solution, thermal_conductivity, volumetric_heat_capacity,
+                                              prescribed_temperature, convection)
+
+
+def _iterated_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
+                     volumetric_heat_capacity, interval_iteration, inward_heat_flux=None, convection=None):
+    """``solve_transient_heat3d`` with galerkin's ``interval_iteration`` (the coupled loops of coupled3d): each
+    interval's source chosen by the callback's attempts against the solve's own factorizations, one per step size.
+    The checks of ``solve_transient_heat3d`` (finite, above 0 K, each interval's level error) run once, on the
+    accepted intervals. Returns ``(solution, solver_version, level_error)``."""
+    from galerkin import __version__ as solver_version
+    from galerkin.transient_heat3d import solve_transient_heat_3d
+    solution = solve_transient_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
+                                       volumetric_heat_capacity=volumetric_heat_capacity, time=time,
+                                       initial_temperature=initial_temperature,
+                                       prescribed_temperature=prescribed_temperature, inward_heat_flux=inward_heat_flux,
+                                       convection=convection, interval_iteration=interval_iteration)
+    return solution, solver_version, _checked(mesh, solution, thermal_conductivity, volumetric_heat_capacity,
+                                              prescribed_temperature, convection)
+
+
+def _checked(mesh, solution, thermal_conductivity, volumetric_heat_capacity, prescribed_temperature, convection):
+    """The checks of ``solve_transient_heat3d`` on a solution; the level error of each interval."""
+    from galerkin.transient_heat3d import uniform_shift_terms
+    from .transient_checks import BALANCE_BOUND
     T = np.asarray(solution.temperature, dtype=float)
     if not np.isfinite(T).all():
         raise ValueError("the solved temperature is not finite; use shorter intervals or check the inputs")
@@ -698,4 +722,4 @@ def solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperatu
         exc.balance_error = float(level.max()) / largest
         exc.interval = int(over[0])
         raise exc
-    return solution, solver_version, level
+    return level

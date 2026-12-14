@@ -235,8 +235,11 @@ def test_a_clamped_bar_with_a_linear_temperature_converges_to_r5():
 SYNTHETIC = dict(E=1e9, nu=0.25, alpha=1e-3, t0=300.0, rho_c=3.8e6)     # R8's: beta 2e6, rho c_eps 2e6, delta 0.5
 
 
-def _thermoelastic(mesh, held, q, times, **options):
-    """The coupled loop on ``mesh`` with SYNTHETIC, a uniform source ``q`` and every face insulated."""
+def _thermoelastic(mesh, held, q, times, per_iterate=False, **options):
+    """The coupled loop on ``mesh`` with SYNTHETIC, a uniform source ``q`` and every face insulated: through one
+    heat solve's factorization (``heat_run``, the capacity being fixed) or, with ``per_iterate``, a heat solve per
+    iterate."""
+    from simcase.thermal_transient3d import _iterated_heat3d
     from simcase import solve_linear_elastic3d, solve_transient_heat3d, solve_transient_thermoelastic3d_coupled
     m = SYNTHETIC
     tets = np.asarray(mesh.tets)
@@ -253,10 +256,14 @@ def _thermoelastic(mesh, held, q, times, **options):
                                              linear_expansion_coefficient=0.0, thermal_strain=strain)
         return solution, np.trace(np.asarray(solution.strain), axis1=1, axis2=2)
 
+    def heat_run(grid, initial, capacity, interval_iteration):
+        _iterated_heat3d(mesh, grid, initial, {}, {"bar": 10.0}, capacity, interval_iteration)
+
     moduli = lambda T: (np.full(len(tets), m["alpha"]), np.full(len(tets), beta))
     return solve_transient_thermoelastic3d_coupled(
         mesh, times, np.full(mesh.num_nodes, m["t0"]), heat_step=heat_step, elastic=elastic, moduli=moduli,
-        rho_c=np.full(len(tets), m["rho_c"]), reference_kelvin=m["t0"], base_source=np.full(len(tets), q), **options)
+        rho_c=np.full(len(tets), m["rho_c"]), reference_kelvin=m["t0"], base_source=np.full(len(tets), q),
+        heat_run=None if per_iterate else heat_run, **options)
 
 
 def test_a_free_body_heated_uniformly_heats_as_uncoupled_r7():
@@ -285,11 +292,13 @@ def test_a_held_body_heats_with_the_capacity_at_constant_strain_r9():
     mesh = bar(3)
     held = dict.fromkeys(np.ndindex(mesh.num_nodes, 3), 0.0)
     times = np.linspace(0.0, 10.0, 6)
-    T, _, sources, _, _, history = _thermoelastic(mesh, held, 3.8e6, times, tolerance_k=1e-10)
-    for s, t in enumerate(times):
-        np.testing.assert_allclose(T[s], 300.0 + 1.9 * t, rtol=0, atol=1e-8)
-    np.testing.assert_allclose(sources, 0.0, atol=1e-6)
-    assert history["iterations"] == [2] * 5          # the first iterate starts from the previous T; nothing moves
+    for per_iterate in (False, True):                 # through one heat solve's factorization, and a solve per iterate
+        T, _, sources, _, _, history = _thermoelastic(mesh, held, 3.8e6, times, per_iterate=per_iterate,
+                                                      tolerance_k=1e-10)
+        for s, t in enumerate(times):
+            np.testing.assert_allclose(T[s], 300.0 + 1.9 * t, rtol=0, atol=1e-8)
+        np.testing.assert_allclose(sources, 0.0, atol=1e-6)
+        assert history["iterations"] == [2] * 5      # the first iterate starts from the previous T; nothing moves
 
 
 def test_a_capacity_at_constant_strain_that_is_not_positive_is_refused():
