@@ -296,7 +296,7 @@ or time, so one electric solve serves every interval; galerkin's coupled
 this version. The names above are the contract's; C may change them in the API reference before
 landing if a review asks, and records the final names in section 15.
 
-**Heat and current rates.** (Amended in stage 7a, version 13 section 14.) Heat rates per face,
+**Heat and current rates.** (Amended in stage 7a; version 13 sections 10 and 14.) Heat rates per face,
 condition, interface and body follow version 6 section 9 as amended there, at the end of each interval
 for a transient solve (the rates galerkin samples there, with the capacity term in the residual).
 Currents follow the same rule with the electric residual `K V`, assembled over every conducting body: a
