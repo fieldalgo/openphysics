@@ -49,7 +49,9 @@ export function transientRowsAt(record,i){
  const h=heatValues(record),t=recordTimes(record);if(!h||!t)return null;
  const k=Math.min(Math.max(0,Math.trunc(i)),t.length-1);
  return {time:t[k],index:k,
-  bodies:Object.entries(h.bodies??{}).map(([body,v])=>({body,minimum_k:v.minimum_k?.[k],maximum_k:v.maximum_k?.[k],stored_j:v.stored_j?.[k],generated_w:v.generated_w})),
+  // version 14: a coupled transient run's Joule and thermoelastic heat per interval (the step ending at t_k)
+  bodies:Object.entries(h.bodies??{}).map(([body,v])=>({body,minimum_k:v.minimum_k?.[k],maximum_k:v.maximum_k?.[k],stored_j:v.stored_j?.[k],generated_w:v.generated_w,
+   ...Array.isArray(v.joule_w)?{joule_w:k?v.joule_w[k-1]??null:null}:{},...Array.isArray(v.thermoelastic_w)?{thermoelastic_w:k?v.thermoelastic_w[k-1]??null:null}:{}})),
   conditions:k===0?[]:Object.entries(h.conditions_w??{}).map(([id,w])=>({condition:id,w:w[k-1]})),
   balance_w:k===0?null:h.balance_w?.[k-1]??null};
 }
@@ -141,8 +143,11 @@ export function mountStudyResults(host,record,state,{word}){
   const draw=i=>{
    const at=transientRowsAt(record,i),isSaved=saved.some(s=>Math.abs(s-at.time)<=1e-12*Math.max(1,Math.abs(at.time)));
    cadText(label,{en:`t = ${timeText(at.time)} (step ${at.index} of ${t.length-1})${isSaved?' · fields saved':''}`,ko:`t = ${timeText(at.time)} (${t.length-1}단계 중 ${at.index}단계)${isSaved?' · 장 저장됨':''}`});
-   rows.replaceChildren(table(word('Bodies at this time','이 시각의 바디'),[word('Body','바디'),word('Temperature range','온도 범위'),word('Stored heat','저장 열'),word('Generated','발열')],
-     at.bodies.map(b=>[b.body,`${g(b.minimum_k)}–${g(b.maximum_k)} K`,`${g(b.stored_j)} J`,`${g(b.generated_w)} W`])),
+   const joule=at.bodies.some(b=>b.joule_w!==undefined),te=at.bodies.some(b=>b.thermoelastic_w!==undefined);
+   const per=x=>x===undefined?'':x===null?'—':`${g(x)} W`;
+   rows.replaceChildren(table(word('Bodies at this time','이 시각의 바디'),[word('Body','바디'),word('Temperature range','온도 범위'),word('Stored heat','저장 열'),word('Generated','발열'),
+     ...joule?[word('Joule heat over the step','이 단계의 줄 발열')]:[],...te?[word('Thermoelastic heat over the step','이 단계의 열탄성 발열')]:[]],
+     at.bodies.map(b=>[b.body,`${g(b.minimum_k)}–${g(b.maximum_k)} K`,`${g(b.stored_j)} J`,`${g(b.generated_w)} W`,...joule?[per(b.joule_w)]:[],...te?[per(b.thermoelastic_w)]:[]])),
     !at.index?el('p',{},word('The initial state: rates are given for each step after it.','초기 상태입니다. 열량은 그 뒤 단계마다 있습니다.'))
      :!at.conditions.length?el('p',{},word('No thermal condition: every face is insulated, so the heat stays in the bodies.','열 조건이 없습니다. 모든 면이 단열이라 열이 바디 안에 남습니다.'))
      :table(word('Conditions over the step ending here','여기서 끝나는 단계의 조건'),[word('Condition','조건'),word('Heat rate out of the solid','입체 밖으로 나가는 열'),''],
