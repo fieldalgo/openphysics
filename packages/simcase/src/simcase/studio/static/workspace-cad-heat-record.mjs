@@ -187,7 +187,7 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
 function isV3(r){
  if(!exactly(r,r.maps==='not kept'?TOP_V3:[...TOP_V3,'field','surface']))return false;
  const d=r.document;
- if(!isCadDocument(d)||![6,7,8,9,10,11,12,13].includes(d.version))return false;
+ if(!isCadDocument(d)||![6,7,8,9,10,11,12,13,14].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b]));
  if(!bodies.length||d.conditions.some(c=>c.unresolved.length)||!bodies.every(b=>material.get(b)?.material!==undefined))return false;
@@ -383,7 +383,7 @@ export function isCadStudyRecord(r){
  if(!isObject(r)||!isCadStudyType(r.result))return false;
  if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||![10,11,12,13].includes(d.version))return false;
+ if(!isCadDocument(d)||![10,11,12,13,14].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||CAD_STUDY_RESULTS[study.kind]!==cadResultName(r.result)||d.conditions.some(c=>c.unresolved.length))return false;
@@ -522,7 +522,7 @@ export function isCadStructuralRecord(r){
  if(!isObject(r)||!isCadStructureType(r.result))return false;
  if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||![11,12,13].includes(d.version))return false;
+ if(!isCadDocument(d)||![11,12,13,14].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||!['structural','thermo_structural'].includes(study.kind)||d.conditions.some(c=>c.unresolved.length))return false;
