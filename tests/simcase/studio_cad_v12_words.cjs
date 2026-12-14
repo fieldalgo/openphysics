@@ -57,3 +57,10 @@ test('a sweep\'s study, parameter and values',()=>{
  assert.equal(range.en,'Value 2 (20000000000) of study study9 (Conductivity) is outside the range of the electrical conductivity: (0, 10⁹] S/m. The last valid model is kept.');
  assert.match(R('CAD_RANGE',{},'/studies/1/values/0').en,/^Value 1 \(10\) of study study8 \(Length sweep\) is outside the range of the field it is written to\./);
 });
+
+test('a sweep\'s values as the reader checks them',()=>{
+ assert.match(both(R('CAD_SCHEMA',{},'/studies/1/values'),'list').en,/^Study study8 \(Length sweep\) needs a list of 2 to 16 values\./);
+ assert.match(both(R('CAD_SCHEMA',{},'/studies/1/values/2'),'value').en,/^Value 3 of study study8 \(Length sweep\) must be a number greater than the value before it/);
+ const counted={...doc,studies:[...doc.studies,{id:'study10',name:'Copies',kind:'sweep',study:'study7',parameter:{kind:'feature',feature:'pattern3',key:'count'},values:[2,3.5]}]};
+ assert.match(K.cadRefusal({code:'CAD_SCHEMA',params:{},path:'/studies/3/values/1'},counted).en,/must be a number and a whole number greater/);
+});
