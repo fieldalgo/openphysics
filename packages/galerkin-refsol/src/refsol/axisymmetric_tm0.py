@@ -234,15 +234,18 @@ def _counts(a, b1, b2, terms):
     return int(terms), int(np.ceil(terms * (b2 - a) / (b1 - a)))
 
 
-def coax_step(*, position, frequency, terms, relative_permittivity=1.0, relative_permeability=1.0):
+def coax_step(*, position, frequency, terms, length=None, relative_permittivity=1.0, relative_permeability=1.0):
     """S (2 x 2) of the TEM modes at a step of the outer radius, by TM0n mode matching.
 
     position: (a, b1, b2), the inner radius and the outer radii of port 1 and port 2 (b1 != b2, both
     > a); the step face between b1 and b2 is PEC. terms: TM0n modes kept on the narrower side; the
     wider side keeps ceil(terms (b_wide - a)/(b_narrow - a)) (the edge-condition ratio). Lossless
     real material; both lines must be below their first TM0n cutoff. Power waves on each side's Z0.
+    length: None for reference planes at the step, or (L1, L2), the distances (m) from the step to
+    the port-1 and port-2 planes: S11 e^{2ikL1}, S22 e^{2ikL2}, S21 = S12 e^{ik(L1+L2)} (evanescent
+    modes ignored there, so the planes should be a few gaps away from the step).
     """
-    refuse_text(position=position, frequency=frequency, relative_permittivity=relative_permittivity,
+    refuse_text(position=position, frequency=frequency, length=length, relative_permittivity=relative_permittivity,
                 relative_permeability=relative_permeability)
     a, b1, b2 = _radii(position, 3)
     if not (b1 > a and b2 > a and b1 != b2):
@@ -285,6 +288,13 @@ def coax_step(*, position, frequency, terms, relative_permittivity=1.0, relative
     cuts = (kc1, kc2)
     if flip:
         s, z0, cuts = s[::-1, ::-1], z0[::-1], cuts[::-1]
+    if length is not None:
+        l1, l2 = pair(length, "length")
+        l1, l2 = _real(l1, "length[0]", positive=False), _real(l2, "length[1]", positive=False)
+        if l1 < 0 or l2 < 0:
+            raise ValueError("length must be two distances >= 0")
+        ph = np.exp(1j * k * np.array([l1, l2]))
+        s = s * np.outer(ph, ph)
     return CoaxStep(s, z0, cuts)
 
 
