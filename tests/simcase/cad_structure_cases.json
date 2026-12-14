@@ -3023,7 +3023,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[RF2]",
    "title": "One symmetry plane leaves two translations and a turn free: CAD_STRUCTURE_ANCHOR rigid",
    "start": "plate",
    "steps": [
@@ -3088,7 +3089,7 @@
      }
     }
    ],
-   "expect_text": "The plate held only by a symmetry condition on start (z = 0) and pulled in z on end: the support holds tz, rx and ry, so the elastic solve refuses it with CAD_STRUCTURE_ANCHOR, params reason rigid, bodies [body3] and free, the null space in the row echelon form of section 9: a translation along x, a translation along y and a rotation about z through the part's centroid (10, 5, 2.5) mm (point_mm within 1e-6 mm).",
+   "expect_text": "The plate held only by a symmetry condition on start (z = 0) and pulled in z on end: the support holds tz, rx and ry, so the elastic solve refuses it with CAD_STRUCTURE_ANCHOR, params reason rigid, bodies [body3] and free, the null space in the row echelon form of section 9: a translation along x, a translation along y and a rotation about z through the part's centroid (10, 5, 2.5) mm (point_mm within 1e-6 mm). Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: refused with CAD_STRUCTURE_ANCHOR reason rigid, bodies [body3], free [translation x, translation y, rotation z] with point_mm (10, 5, 2.5) within 9e-15 mm (bound 1e-6 mm).",
    "needs": [
     "structural",
     "refusal"

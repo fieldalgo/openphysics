@@ -12,7 +12,7 @@
 
 코퍼스는 2026-12-13에 6b단계 코드가 나오기 전에 등록했다. 기대값은 뒤에 약하게 하지 않는다.
 [`tests/simcase/cad_structure_cases.json`](../../../../../../tests/simcase/cad_structure_cases.json)이고 사례 22개다. 사례는 실행기가
-Studio의 연구 실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 15개, 등록 7개). 닫힌 형식은
+Studio의 연구 실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 16개, 등록 6개). 닫힌 형식은
 [`tests/simcase/cad_structure_oracle.py`](../../../../../../tests/simcase/cad_structure_oracle.py)이고,
 [`test_cad_structure_corpus.py`](../../../../../../tests/simcase/test_cad_structure_corpus.py)가 등록한 값, 목표, 한도를 모두 그것과
 2차 참조로 다시 계산하며, [`test_cad_structure_reference.py`](../../../../../../tests/simcase/test_cad_structure_reference.py)가
@@ -74,7 +74,7 @@ RF8(정확한 일이 0인, 강체로 옮긴 떨어진 몸체)은 마땅히 줄 �
 | IV2 | 연결 | 경로 자신의 메시에서 독립 탄성 해석기가 같은 변위를 준다 | 이름 붙은 사례의 실행마다 기록의 메시(field nodes_m, tetrahedra, regions, boundary_faces)를 cad_structure_reference.py(numpy와 scipy만, P1, 사면체 절점 온도 평균의 열 변형, 면 절점의 지지, 균일 견인력; 검사하는 해석기를 하나도 가져오지 않음)가 사례의 조건과, thermo_structural이면 기록 자신의 온도장으로 다시 푼다: 모든 절점 변위는 가장 큰 값의 1e-9 안, 모든 사면체 von Mises는 가장 큰 값의 1e-9 안. 같은 이산 문제를 두 번 푼다: CAD 경로가 모델의 재료, 면, 지지, 하중, 온도를 해석기에 넘기는지 확인한다. 참조는 경로 연결 전에 쓰고 닫힌 형식으로 확인한다. 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): 변위는 가장 큰 값의 4.3e-14(EL2), 2.4e-15(TE2), 3.4e-12(EL3), 2.2e-14(EL5), 8.1e-12(TE4), 3.2e-15(TE5) 안, von Mises는 3.2e-14, 7.6e-15, 4.1e-12, 1.6e-14, 2.1e-12, 6.0e-15 안(한도 1e-9). |
 | RS1 | 연결 | young_modulus를 바꾸면 기록이 history가 되고 다시 풀면 강성이 반 | EL1을 돌린 뒤 재료의 young_modulus를 1e11 Pa로: 바뀐 문서에 대해 첫 기록은 history(구조 연구는 탄성 성질을 읽는다, 계약 버전 11 10절), 메시 키는 그대로(형상이 그대로), 다시 푼 늘음은 첫 값의 두 배 0.04 mm(1e-9 상대). 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): 첫 늘음은 0.02 mm와 1.2e-15 상대 안; 바꾼 뒤 첫 기록은 history, 메시 키는 그대로; 다시 푼 늘음은 0.04 mm와 1.2e-15 상대 안. |
 | RF1 | 연결 | 지지 없는 몸체는 거부된다: CAD_STRUCTURE_ANCHOR none | 지지 없이 side/right에 하중만 건 판: CAD_STRUCTURE_ANCHOR, params {reason: none, bodies: [body3]}, free 없음으로 거부(계약 버전 11 9절 5단계). 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_STRUCTURE_ANCHOR {reason: none, bodies: [body3]}로 거부. |
-| RF2 | 등록 | 대칭 평면 하나는 이동 둘과 회전 하나를 남긴다: CAD_STRUCTURE_ANCHOR rigid | start(z = 0)의 대칭 조건만으로 잡고 end에서 z로 당긴 판: 지지가 tz, rx, ry를 잡으므로 탄성 풀이가 CAD_STRUCTURE_ANCHOR, params reason rigid, bodies [body3], free(9절의 행 사다리꼴 영공간)로 거부한다: x 방향 이동, y 방향 이동, 부품 중심 (10, 5, 2.5) mm를 지나는 z축 회전(point_mm은 1e-6 mm 안). |
+| RF2 | 연결 | 대칭 평면 하나는 이동 둘과 회전 하나를 남긴다: CAD_STRUCTURE_ANCHOR rigid | start(z = 0)의 대칭 조건만으로 잡고 end에서 z로 당긴 판: 지지가 tz, rx, ry를 잡으므로 탄성 풀이가 CAD_STRUCTURE_ANCHOR, params reason rigid, bodies [body3], free(9절의 행 사다리꼴 영공간)로 거부한다: x 방향 이동, y 방향 이동, 부품 중심 (10, 5, 2.5) mm를 지나는 z축 회전(point_mm은 1e-6 mm 안). 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_STRUCTURE_ANCHOR reason rigid, bodies [body3], free [x 이동, y 이동, z 회전], point_mm (10, 5, 2.5) 9e-15 mm 안(한도 1e-6 mm)으로 거부. |
 | RF3 | 등록 | 곡면의 대칭 조건은 거부된다: not_planar | 4분의 1 관의 원통 안쪽 면에 대칭 조건: CAD_CONDITION_SYMMETRY, params {face: body3/revolve2/sketch1/side/inner, reason: not_planar}로 거부(9절 6단계; 그 면이 지지이므로 5단계는 통과). |
 | RF4 | 등록 | 기운 평면의 대칭 조건은 거부된다: not_axis_aligned | x축 둘레로 30도 기운 작업 평면에 그려 돌출한 20 × 10 × 5 mm 상자, 평면 start 덮개(법선 (0, −0.5, 0.866))에 대칭 조건: CAD_CONDITION_SYMMETRY, params {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}로 거부. |
 | RF5 | 등록 | young_modulus 없는 재료는 구조 연구에서 거부된다 | young_modulus만 없는 재료로 EL1: CAD_MATERIAL_PROPERTY, params {body: body3, material: 그 재료 ID, property: young_modulus}로 거부(9절 4단계). |
