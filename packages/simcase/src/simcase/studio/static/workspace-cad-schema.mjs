@@ -157,6 +157,9 @@ const studySince=kind=>kind==='sweep'?12:kind==='structural'||kind==='thermo_str
 /** The keys of each kind of sweep parameter, after `kind` (version 12 section 5). */
 export const CAD_SWEEP_PARAMETERS=Object.freeze({dimension:Object.freeze(['sketch','constraint']),feature:Object.freeze(['feature','key']),
  material:Object.freeze(['material','key']),condition:Object.freeze(['condition','key']),body:Object.freeze(['body','key'])});
+/** The keys of a sweep parameter after `kind`: in an assembly a dimension or feature parameter also
+ * names its part definition, first (version 13 section 10). */
+const sweepKeys=(kind,assembly)=>assembly&&(kind==='dimension'||kind==='feature')?['part',...CAD_SWEEP_PARAMETERS[kind]]:CAD_SWEEP_PARAMETERS[kind];
 /** The numeric fields of a command that a sweep may name, and those that are lengths (version 12
  * sections 3 and 5); `pitch` and `turns` are those of a helix path. */
 export const CAD_SWEEP_FEATURE_KEYS=Object.freeze(['depth','angle','diameter','radius','distance','thickness','spacing','count','pitch','turns']);
@@ -521,7 +524,7 @@ export const referenceFeature=ref=>ref.split('/')[1]??'';
 const materialName=name=>typeof name==='string'&&[...name].length>=1&&[...name].length<=80&&!/^\p{White_Space}*$/u.test(name);
 
 /** Keys and types of a condition of `grammar`; its value fields by kind (version 6 section 6). */
-function checkCondition(c,q,grammar){
+function checkCondition(c,q,grammar,assembly=false){
  if(grammar<6){
   shape(c,q,['id','kind','kelvin','faces','unresolved']);text(c.id,q+'/id');
   if(c.kind!=='fixed_temperature')fail('CAD_SCHEMA',q+'/kind',`Unknown CAD condition ${JSON.stringify(c.kind)}.`);
@@ -537,11 +540,22 @@ function checkCondition(c,q,grammar){
  list(c.faces,q+'/faces',128).forEach((f,j)=>{if(typeof f!=='string'||!f||f.length>300)fail('CAD_SCHEMA',`${q}/faces/${j}`);});
  if(new Set(c.faces).size!==c.faces.length)fail('CAD_SCHEMA',q+'/faces','A condition lists the same face twice.');
  list(c.unresolved,q+'/unresolved',128).forEach((u,j)=>{
-  const p=`${q}/unresolved/${j}`;shape(u,p,['face','reason','candidates']);
-  if(typeof u.face!=='string'||!u.face||u.face.length>300)fail('CAD_SCHEMA',p+'/face');
-  if(!REASONS.includes(u.reason))fail('CAD_SCHEMA',p+'/reason');
-  list(u.candidates,p+'/candidates',128).forEach((x,k)=>{if(typeof x!=='string'||!x||x.length>300)fail('CAD_SCHEMA',`${p}/candidates/${k}`);});
+  checkUnresolvedItem(u,`${q}/unresolved/${j}`,assembly);
  });
+}
+
+/**
+ * An unresolved item {face, reason, candidates} (version 4 section 6); in an assembly also the reason
+ * `replaced`, whose item holds `part`, the part definition replaced (version 13 section 6).
+ */
+function checkUnresolvedItem(u,p,assembly){
+ shape(u,p,['face','reason','candidates'],assembly?['part']:[]);
+ if(typeof u.face!=='string'||!u.face||u.face.length>300)fail('CAD_SCHEMA',p+'/face');
+ if(!(assembly?[...REASONS,'replaced']:REASONS).includes(u.reason))fail('CAD_SCHEMA',p+'/reason');
+ if(assembly&&Object.hasOwn(u,'part')!==(u.reason==='replaced'))
+  fail('CAD_SCHEMA',p+'/part','An item replaced with its instance\'s part definition names that part definition, and only that item.');
+ if(Object.hasOwn(u,'part'))text(u.part,p+'/part');
+ list(u.candidates,p+'/candidates',128).forEach((x,k)=>{if(typeof x!=='string'||!x||x.length>300)fail('CAD_SCHEMA',`${p}/candidates/${k}`);});
 }
 
 /** The CAD_RANGE messages of the version 10 and 11 material properties. */
@@ -554,7 +568,7 @@ const PROPERTY_RANGES={density:'A density must be above 0 and at most 100000 kg/
 
 /** Keys and types of a study (version 10 section 5, version 11 section 5): its kind first, then its
  * keys, then their types. */
-function checkStudy(x,q,grammar){
+function checkStudy(x,q,grammar,assembly=false){
  if(!isObject(x))fail('CAD_SCHEMA',q);
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
  shape(x,q,CAD_STUDY_KEYS[x.kind],CAD_STUDY_OPTIONAL[x.kind]??[]);text(x.id,q+'/id');
@@ -568,8 +582,9 @@ function checkStudy(x,q,grammar){
   if(Object.hasOwn(x,'study'))text(x.study,q+'/study');
   const r=x.parameter,p=q+'/parameter';
   if(!isObject(r)||!Object.hasOwn(CAD_SWEEP_PARAMETERS,r.kind))fail('CAD_SCHEMA',p+'/kind',`Unknown sweep parameter ${JSON.stringify(r?.kind)}.`);
-  shape(r,p,['kind',...CAD_SWEEP_PARAMETERS[r.kind]]);
-  for(const key of CAD_SWEEP_PARAMETERS[r.kind])text(r[key],`${p}/${key}`);
+  const keys=sweepKeys(r.kind,assembly);
+  shape(r,p,['kind',...keys]);
+  for(const key of keys)text(r[key],`${p}/${key}`);
   const v=x.values;
   if(!Array.isArray(v)||v.length<2||v.length>CAD_SWEEP_LIMIT)fail('CAD_SCHEMA',q+'/values',`A sweep has 2 to ${CAD_SWEEP_LIMIT} values.`);
   v.forEach((value,k)=>{number(value,`${q}/values/${k}`);
@@ -591,23 +606,31 @@ function sweepTarget(doc,x,q){
  const r=x.parameter,p=q+'/parameter';
  const unknown=(key,what)=>fail('CAD_ID_UNKNOWN',`${p}/${key}`,`No ${what} ${JSON.stringify(r[key])}.`);
  const takes=ok=>{if(!ok)fail('CAD_SCHEMA',p+'/key',`The ${r.kind} cannot take a value for ${JSON.stringify(r.key)}.`);};
- if(r.kind==='dimension'){
-  const i=doc.commands.findIndex(c=>c.op==='sketch'&&c.id===r.sketch);
-  if(i<0)unknown('sketch','sketch');
-  const j=doc.commands[i].constraints.findIndex(c=>c.id===r.constraint);
-  if(j<0)unknown('constraint','constraint');
-  if(!CAD_DIMENSION_KINDS.includes(doc.commands[i].constraints[j].kind))
-   fail('CAD_SCHEMA',p+'/constraint',`${r.constraint} is a ${doc.commands[i].constraints[j].kind} constraint, not a dimension.`);
-  return {path:`/commands/${i}/constraints/${j}/value`,at:[ 'commands',i,'constraints',j],key:'value',
-   length:CAD_LENGTH_KINDS.includes(doc.commands[i].constraints[j].kind)||doc.commands[i].constraints[j].kind==='coordinate'};
- }
- if(r.kind==='feature'){
-  const i=doc.commands.findIndex(c=>c.id===r.feature);
+ if(r.kind==='dimension'||r.kind==='feature'){
+  // in an assembly the commands are those of the named part definition (version 13 section 10)
+  let holder=doc,base='',at=[];
+  if(doc.kind==='assembly'){
+   const k=doc.parts.findIndex(d=>d.id===r.part);
+   if(k<0)unknown('part','part definition');
+   holder=doc.parts[k];base=`/parts/${k}`;at=['parts',k];
+  }
+  const commands=holder.commands;
+  if(r.kind==='dimension'){
+   const i=commands.findIndex(c=>c.op==='sketch'&&c.id===r.sketch);
+   if(i<0)unknown('sketch','sketch');
+   const j=commands[i].constraints.findIndex(c=>c.id===r.constraint);
+   if(j<0)unknown('constraint','constraint');
+   if(!CAD_DIMENSION_KINDS.includes(commands[i].constraints[j].kind))
+    fail('CAD_SCHEMA',p+'/constraint',`${r.constraint} is a ${commands[i].constraints[j].kind} constraint, not a dimension.`);
+   return {path:`${base}/commands/${i}/constraints/${j}/value`,at:[...at,'commands',i,'constraints',j],key:'value',
+    length:CAD_LENGTH_KINDS.includes(commands[i].constraints[j].kind)||commands[i].constraints[j].kind==='coordinate'};
+  }
+  const i=commands.findIndex(c=>c.id===r.feature);
   if(i<0)unknown('feature','feature');
-  const c=doc.commands[i],helix=(r.key==='pitch'||r.key==='turns')&&c.op==='sweep'&&isObject(c.path)&&Object.hasOwn(c.path,r.key);
+  const c=commands[i],helix=(r.key==='pitch'||r.key==='turns')&&c.op==='sweep'&&isObject(c.path)&&Object.hasOwn(c.path,r.key);
   takes(CAD_SWEEP_FEATURE_KEYS.includes(r.key)&&(helix||(r.key!=='pitch'&&r.key!=='turns'&&typeof c[r.key]==='number')));
-  return helix?{path:`/commands/${i}/path/${r.key}`,at:['commands',i,'path'],key:r.key,length:r.key==='pitch'}
-   :{path:`/commands/${i}/${r.key}`,at:['commands',i],key:r.key,length:SWEEP_FEATURE_LENGTHS.includes(r.key)};
+  return helix?{path:`${base}/commands/${i}/path/${r.key}`,at:[...at,'commands',i,'path'],key:r.key,length:r.key==='pitch'}
+   :{path:`${base}/commands/${i}/${r.key}`,at:[...at,'commands',i],key:r.key,length:SWEEP_FEATURE_LENGTHS.includes(r.key)};
  }
  if(r.kind==='material'){
   const i=doc.materials.findIndex(m=>m.id===r.material);
@@ -741,8 +764,11 @@ function checkPhysics(doc,grammar){
 export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(doc.version!==grammar)fail('CAD_VERSION','/version');
+ // version 13 section 1: `kind` tells a part document (absent or "part") from an assembly
+ if(grammar>=13&&doc.kind==='assembly')return validateAssembly(doc,grammar);
+ if(grammar>=13&&Object.hasOwn(doc,'kind')&&doc.kind!=='part')fail('CAD_SCHEMA','/kind',`Unknown CAD document kind ${JSON.stringify(doc.kind)}.`);
  const v6=grammar>=6,v7=grammar>=7,v10=grammar>=10;
- shape(doc,'',v10?TOP10:v7?TOP7:v6?TOP6:TOP4);
+ shape(doc,'',v10?TOP10:v7?TOP7:v6?TOP6:TOP4,grammar>=13?['kind']:[]);
  if(typeof doc.name!=='string'||!doc.name||doc.name.length>256)fail('CAD_SCHEMA','/name');
  if(!Object.hasOwn(CAD_UNITS,doc.unit))fail('CAD_UNIT','/unit');
  if(!Number.isSafeInteger(doc.next_id)||doc.next_id<1)fail('CAD_SCHEMA','/next_id');
@@ -767,6 +793,202 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(v10)doc.studies.forEach((x,i)=>studyRanges(x,'/studies/'+i,doc));
  if(grammar>=12)doc.studies.forEach((x,i)=>{if(x.kind==='sweep')sweepRanges(x,'/studies/'+i,doc,grammar);});
  return doc;
+}
+
+// ---- assemblies (version 13) ------------------------------------------------------------------------
+/** The keys of an assembly document, in the writers' order (version 13 section 1). */
+const TOP_ASSEMBLY=['format','version','kind','name','unit','next_id','parts','instances','constraints','materials','bodies','interfaces','conditions','studies'];
+/** The keys of a part definition (version 13 section 1). */
+const PART_KEYS=['id','name','next_id','files','workplanes','commands'];
+/** The limits of an assembly (version 13 section 9): instances (at least 1), part definitions and bodies. */
+export const CAD_ASSEMBLY_LIMITS=Object.freeze({instances:64,parts:32,bodies:256});
+/** The longest instance ID (version 13 section 2). */
+export const CAD_INSTANCE_ID_LIMIT=32;
+/** The keys of each kind of assembly constraint, and the optional ones (version 13 section 5). */
+export const CAD_CONSTRAINT_KEYS=Object.freeze({fixed:Object.freeze(['id','kind','instance']),mate:Object.freeze(['id','kind','faces']),concentric:Object.freeze(['id','kind','faces'])});
+const CONSTRAINT_OPTIONAL={mate:['offset','unresolved'],concentric:['unresolved']};
+const ANY=Number.MAX_SAFE_INTEGER;
+
+/**
+ * An instance-qualified ID or reference split at its first `:` (version 13 section 2): [owner, rest],
+ * owner the instance (or, in a body entry, the part definition) ID; [null, text] without a `:`.
+ */
+export function cadQualified(text){
+ const k=typeof text==='string'?text.indexOf(':'):-1;
+ return k>0?[text.slice(0,k),text.slice(k+1)]:[null,text];
+}
+/**
+ * The part document of a part definition (version 13 section 1): the version 12 shape with the
+ * assembly's version and unit and empty physics, as the worker replays it.
+ */
+export function cadPartDocument(assembly,part){
+ return {format:'openphysics-cad',version:assembly.version,name:part.name,unit:assembly.unit,next_id:part.next_id,
+  files:part.files,workplanes:part.workplanes,commands:part.commands,materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
+}
+/** The bodies a part document makes and does not consume, in the order of their new features; and
+ * which are made and which consumed. The document is checked first. */
+function bodyFacts(doc,grammar){
+ const made=definitions(doc).bodies,consumed=checkFeatures(doc,CAD_UNITS[doc.unit],grammar);
+ return {made,consumed,live:[...made.keys()].filter(b=>!consumed.has(b))};
+}
+/** The bodies of a valid part document (made by a new feature or an import, not consumed by a boolean),
+ * in the order of their new features. */
+export function cadPartBodies(doc){return bodyFacts(doc,doc.version).live;}
+/** The bodies of a valid assembly, qualified (`<instance>:<body>`), in instance order and within an
+ * instance in its part definition's body order (version 13 section 7). */
+export function cadAssemblyBodies(doc){
+ const parts=new Map(doc.parts.map(p=>[p.id,p]));
+ return doc.instances.flatMap(x=>cadPartBodies(cadPartDocument(doc,parts.get(x.part))).map(b=>`${x.id}:${b}`));
+}
+
+/** A placement (version 13 section 4): the translation's range, the rotation's axis and angle. */
+function checkPlacement(pl,q,scale){
+ shape(pl,q,[],['translation','rotation']);
+ if(Object.hasOwn(pl,'translation')){
+  vector(pl.translation,q+'/translation',3);
+  pl.translation.forEach((v,k)=>{if(!(Math.abs(v*scale)<=1e6))fail('CAD_RANGE',`${q}/translation/${k}`,'A translation component is at most 10^6 mm in magnitude.');});
+ }
+ if(Object.hasOwn(pl,'rotation')){
+  const r=pl.rotation,p=q+'/rotation';
+  shape(r,p,['axis','angle']);vector(r.axis,p+'/axis',3);
+  if(r.axis.every(v=>v===0))fail('CAD_SCHEMA',p+'/axis','A rotation axis is not zero.');
+  if(typeof r.angle!=='number'||!(r.angle>0&&r.angle<=180))fail('CAD_SCHEMA',p+'/angle','A rotation angle is above 0 and at most 180 degrees.');
+  if(r.angle===180&&!(r.axis.find(v=>v!==0)>0))fail('CAD_SCHEMA',p+'/axis','At 180 degrees the first nonzero component of the axis is positive.');
+ }
+}
+/** Keys and types of an assembly constraint (version 13 section 5). */
+function checkConstraint(c,q){
+ if(!isObject(c))fail('CAD_SCHEMA',q);
+ if(!Object.hasOwn(CAD_CONSTRAINT_KEYS,c.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown assembly constraint ${JSON.stringify(c.kind)}.`);
+ shape(c,q,CAD_CONSTRAINT_KEYS[c.kind],CONSTRAINT_OPTIONAL[c.kind]??[]);text(c.id,q+'/id');
+ if(c.kind==='fixed'){text(c.instance,q+'/instance');return;}
+ pair(c.faces,q+'/faces');
+ c.faces.forEach((f,k)=>{if(!f||f.length>300)fail('CAD_SCHEMA',`${q}/faces/${k}`);});
+ if(Object.hasOwn(c,'offset'))number(c.offset,q+'/offset');
+ if(Object.hasOwn(c,'unresolved'))list(c.unresolved,q+'/unresolved',2).forEach((u,j)=>{
+  const p=`${q}/unresolved/${j}`;checkUnresolvedItem(u,p,true);
+  // a constraint keeps its two faces in place; an item names the one that no longer resolves
+  if(!c.faces.includes(u.face))fail('CAD_SCHEMA',p+'/face','An unresolved item of a constraint names one of its faces.');
+ });
+}
+
+/**
+ * Check an assembly document of version 13 (sections 1 to 11): the grammar, each part definition as a
+ * part document (its refusal at its path under /parts/<i>), the ID namespace, the references, the ranges
+ * and, last, the limits of section 9.
+ */
+function validateAssembly(doc,grammar){
+ shape(doc,'',TOP_ASSEMBLY);
+ if(typeof doc.name!=='string'||!doc.name||doc.name.length>256)fail('CAD_SCHEMA','/name');
+ if(!Object.hasOwn(CAD_UNITS,doc.unit))fail('CAD_UNIT','/unit');
+ if(!Number.isSafeInteger(doc.next_id)||doc.next_id<1)fail('CAD_SCHEMA','/next_id');
+ const scale=CAD_UNITS[doc.unit];
+ checkDocumentSize(doc);
+ const facts=new Map();
+ list(doc.parts,'/parts',ANY).forEach((part,i)=>{
+  const q='/parts/'+i;shape(part,q,PART_KEYS);text(part.id,q+'/id');
+  const syn=cadPartDocument(doc,part);
+  try{validateCadDocument(syn,grammar);}
+  catch(e){if(e instanceof CadDocumentError)fail(e.code,q+e.path,e.message,e.params);throw e;}
+  if(!facts.has(part.id))facts.set(part.id,bodyFacts(syn,grammar));
+ });
+ list(doc.instances,'/instances',ANY).forEach((x,i)=>{
+  const q='/instances/'+i;shape(x,q,['id','part'],['name','placement']);text(x.id,q+'/id');
+  if(x.id.length>CAD_INSTANCE_ID_LIMIT)fail('CAD_SCHEMA',q+'/id',`An instance ID is 1 to ${CAD_INSTANCE_ID_LIMIT} characters.`);
+  if(Object.hasOwn(x,'name')&&!materialName(x.name))fail('CAD_SCHEMA',q+'/name','An instance name is 1 to 80 characters, not only spaces.');
+  text(x.part,q+'/part');
+  if(Object.hasOwn(x,'placement'))checkPlacement(x.placement,q+'/placement',scale);
+ });
+ list(doc.constraints,'/constraints',ANY).forEach((c,i)=>checkConstraint(c,'/constraints/'+i));
+ checkPhysics(doc,grammar);
+ list(doc.conditions,'/conditions',130).forEach((c,i)=>checkCondition(c,'/conditions/'+i,grammar,true));
+ list(doc.studies,'/studies',CAD_STUDY_LIMIT).forEach((x,i)=>checkStudy(x,'/studies/'+i,grammar,true));
+ // identifiers: the assembly's own namespace (section 2)
+ const seen=new Map();
+ const ids=[...doc.parts.map((x,i)=>[x.id,`/parts/${i}/id`]),...doc.instances.map((x,i)=>[x.id,`/instances/${i}/id`]),
+  ...doc.constraints.map((x,i)=>[x.id,`/constraints/${i}/id`]),...doc.materials.map((x,i)=>[x.id,`/materials/${i}/id`]),
+  ...doc.conditions.map((x,i)=>[x.id,`/conditions/${i}/id`]),...doc.studies.map((x,i)=>[x.id,`/studies/${i}/id`])];
+ for(const [id,path] of ids){
+  if(!ID.test(id))fail('CAD_ID_INVALID',path);
+  if(seen.has(id))fail('CAD_ID_DUPLICATE',path,`The CAD ID ${JSON.stringify(id)} is used twice.`);
+  seen.set(id,path);
+ }
+ // references (sections 4 to 7)
+ const partOf=new Map();
+ doc.instances.forEach((x,i)=>{
+  if(!facts.has(x.part))fail('CAD_ID_UNKNOWN',`/instances/${i}/part`,`No part definition ${JSON.stringify(x.part)}.`);
+  partOf.set(x.id,x.part);
+ });
+ const instanceOf=(ref,path)=>{
+  const [owner]=cadQualified(ref);
+  if(!partOf.has(owner))fail('CAD_ID_UNKNOWN',path,`${JSON.stringify(ref)} names no instance.`);
+  return owner;
+ };
+ doc.constraints.forEach((c,i)=>{
+  const q='/constraints/'+i;
+  if(c.kind==='fixed'){if(!partOf.has(c.instance))fail('CAD_ID_UNKNOWN',q+'/instance',`No instance ${JSON.stringify(c.instance)}.`);return;}
+  const owners=c.faces.map((f,k)=>instanceOf(f,`${q}/faces/${k}`));
+  if(owners[0]===owners[1])fail('CAD_SCHEMA',q+'/faces','A constraint ties faces of two different instances.');
+  (c.unresolved??[]).forEach((u,j)=>u.candidates.forEach((x,k)=>instanceOf(x,`${q}/unresolved/${j}/candidates/${k}`)));
+  if(Object.hasOwn(c,'offset')&&!(Math.abs(c.offset*scale)<=1e6))fail('CAD_RANGE',q+'/offset','A mate offset is at most 10^6 mm in magnitude.');
+ });
+ checkAssemblyBodies(doc,scale,facts,partOf);
+ doc.conditions.forEach((c,i)=>{
+  const q='/conditions/'+i;
+  c.faces.forEach((f,j)=>instanceOf(f,`${q}/faces/${j}`));
+  c.unresolved.forEach((u,j)=>{instanceOf(u.face,`${q}/unresolved/${j}/face`);u.candidates.forEach((x,k)=>instanceOf(x,`${q}/unresolved/${j}/candidates/${k}`));});
+ });
+ checkConditions(doc,scale);
+ doc.studies.forEach((x,i)=>studyRanges(x,'/studies/'+i,doc));
+ doc.studies.forEach((x,i)=>{if(x.kind==='sweep')sweepRanges(x,'/studies/'+i,doc,grammar);});
+ // limits, after the grammar (section 9)
+ const n=doc.instances.length,L=CAD_ASSEMBLY_LIMITS;
+ if(n<1||n>L.instances)fail('CAD_ASSEMBLY_LIMIT','/instances',`An assembly has 1 to ${L.instances} instances.`,{reason:'instances',count:n,limit:L.instances});
+ if(doc.parts.length>L.parts)fail('CAD_ASSEMBLY_LIMIT','/parts',`An assembly has at most ${L.parts} part definitions.`,{reason:'parts',count:doc.parts.length,limit:L.parts});
+ const bodies=doc.instances.reduce((sum,x)=>sum+facts.get(x.part).live.length,0);
+ if(bodies>L.bodies)fail('CAD_ASSEMBLY_LIMIT','/instances',`An assembly has at most ${L.bodies} bodies over all instances.`,{reason:'bodies',count:bodies,limit:L.bodies});
+ return doc;
+}
+
+/**
+ * The body entries and interfaces of an assembly (version 13 section 7): a body entry names
+ * `<instance>:<body>` or `<part definition>:<body>`, told apart by the list that holds the ID; an
+ * interface names two instance bodies. The checks of version 6 section 4 follow, in their order.
+ */
+function checkAssemblyBodies(doc,scale,facts,partOf){
+ doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
+  fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');
+  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)&&!inBounds(key,m[key]))
+   fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);});
+ const materials=new Set(doc.materials.map(m=>m.id));
+ const live=(text,q,field,instancesOnly)=>{
+  const [owner,body]=cadQualified(text);
+  const part=partOf.get(owner)??(!instancesOnly&&facts.has(owner)?owner:undefined);
+  if(part===undefined)fail('CAD_ID_UNKNOWN',q+field,`${JSON.stringify(text)} names no instance${instancesOnly?'':' or part definition'}.`);
+  const f=facts.get(part);
+  if(!f.made.has(body))fail('CAD_ID_UNKNOWN',q+field,`No feature of ${part} makes the body ${JSON.stringify(body)}.`);
+  if(f.consumed.has(body))fail('CAD_FEATURE_ORDER',q,`The body ${text} was consumed by ${f.consumed.get(body)}.`,{body:text,consumed_by:f.consumed.get(body)});
+ };
+ const entries=new Set();
+ doc.bodies.forEach((b,i)=>{
+  const q='/bodies/'+i;
+  live(b.body,q,'/body',false);
+  if(entries.has(b.body))fail('CAD_SCHEMA',q,`The body ${b.body} has two entries.`);
+  if(!BODY_FIELDS.some(k=>Object.hasOwn(b,k)))fail('CAD_SCHEMA',q,'A body entry sets a material, a heat source density or a mesh size.');
+  entries.add(b.body);
+  if(Object.hasOwn(b,'material')&&!materials.has(b.material))fail('CAD_ID_UNKNOWN',q+'/material',`The material ${JSON.stringify(b.material)} does not exist.`);
+  if(Object.hasOwn(b,'heat_source_density')&&!inBounds('heat_source_density',b.heat_source_density))
+   fail('CAD_RANGE',q+'/heat_source_density','A heat source density must be between 0 and 10^12 W/m³.');
+  if(Object.hasOwn(b,'mesh_size'))length(b.mesh_size,scale,q+'/mesh_size');
+ });
+ const pairs=new Set();
+ doc.interfaces.forEach((x,i)=>{
+  const q='/interfaces/'+i;
+  x.bodies.forEach((body,k)=>live(body,q,`/bodies/${k}`,true));
+  const key=[...x.bodies].sort().join('|');
+  if(x.bodies[0]===x.bodies[1]||pairs.has(key))fail('CAD_SCHEMA',q,'An interface names two different bodies, and a pair once.');
+  pairs.add(key);
+ });
 }
 
 /** The body references of the version 6 lists (sections 4-5), in document order. */
