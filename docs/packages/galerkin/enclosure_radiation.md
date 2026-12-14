@@ -158,5 +158,5 @@ I2 was written before its first run; I1's bound was set after a first run of the
 - The view-factor rule is exact for pairs nothing hides; partly hidden pairs take the 16-point rule
   on the pieces above. Kinks of the integrand not on those lines (for example from two vertices of one
   non-convex boundary whose joining segment is free) are integrated without a split.
-- Planar 2D steady heat only: no axisymmetric view factors, no transient solve, no 3D faces. No
+- Planar 2D steady heat only: no axisymmetric view factors, no transient solve; 3D faces are [their own page](enclosure_radiation_3d.md). No
   participating medium, no spectral or directional properties, no specular reflection.

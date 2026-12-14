@@ -12,14 +12,15 @@ unit normal n to a polygon in front of it is (1/2 pi) sum_k gamma_k n . u_k over
 gamma_k the angle the edge subtends at x and u_k the unit normal of the plane through x and the edge. The
 outer integral over the clipped source takes Radon's seven-point rule on an adaptive subdivision: a
 sub-triangle is split in four while its diameter exceeds ``SPLIT_RATIO`` of its distance to the target, at
-most ``MAX_DEPTH`` times (pairs that touch). Occlusion is ray-based: the candidate blockers of a pair are the
-exterior triangles whose bounding spheres meet the capsule around the segment joining the two clipped
-polygons' centroids (radius: the larger of their bounding radii), not the pair's own two. When a pair has
-candidates, the clipped target is split into ``TARGET_PIECES`` sub-triangles; a ray from every outer
-quadrature point to every sub-triangle centroid is tested against the candidates (hits strictly between
-the ends), and the point factor is the sum of the exact factors of the visible sub-triangles. Where every
-ray is clear this equals the unoccluded factor (additivity). The two directions of a pair are computed
-independently; the solve uses the symmetrized (A F + (A F)^T)/2.
+most ``MAX_DEPTH`` times (pairs that touch). Occlusion is ray-based: the candidate blockers of a pair are
+the exterior triangles whose bounding spheres meet the capsule around the segment joining the two clipped
+polygons' centroids (radius: the larger of their bounding radii), not the pair's own two, and whose plane and
+edge planes do not leave both polygons on one side (exact tests). With candidates, each polygon is split into
+``PIECES`` sub-triangles per triangle of its fan and a ray joins every pair of piece centroids (hits strictly
+inside a candidate, strictly between the ends). If every ray is clear the pair keeps the unoccluded factor;
+otherwise A_i F_ij is the sum over the source pieces (Radon's rule) and the visible target pieces of the exact
+point-to-piece factors. The two directions of a pair are computed independently; the solve uses the
+symmetrized (A F + (A F)^T)/2.
 
 Radiosity, irradiation, the nodal rates and their exact tangent are ``EnclosureRadiation``'s (facets of
 three nodes, Radon's rule, exact for the quartic of a linear face temperature).
@@ -121,7 +122,7 @@ def _point_triangle_distance(x, tri):
         den = d00*d11-d01*d01
         v = (d11*d20-d01*d21)/den
         w = (d00*d21-d01*d20)/den
-    inside = (nn > 0) & (v >= 0) & (w >= 0) & (v+w <= 1)
+        inside = (nn > 0) & (v >= 0) & (w >= 0) & (v+w <= 1)          # NaN (a degenerate triangle): False
     plane = np.abs(t)*np.sqrt(nn)
     best = np.full(len(x), np.inf)
     for p, q in ((a, b), (b, c), (c, a)):
@@ -207,9 +208,10 @@ def _blocked(origins, ends, entry_pair, blockers, tol):
         with np.errstate(divide="ignore", invalid="ignore"):
             t = do[:, :, None]/(do[:, :, None]-de[:, None, :])                          # (K,Ns,Nt)
         inside = cross
-        for v in range(3):
-            g = go[:, :, None, v]*(1-t)+ge[:, None, :, v]*t
-            inside = inside & (g > 0)
+        with np.errstate(invalid="ignore"):                    # t is NaN only where ``cross`` is False
+            for v in range(3):
+                g = go[:, :, None, v]*(1-t)+ge[:, None, :, v]*t
+                inside = inside & (g > 0)
         first = np.flatnonzero(np.r_[True, m[1:] != m[:-1]])
         hit[m[first]] |= np.logical_or.reduceat(inside, first, axis=0)
     return hit
