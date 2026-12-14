@@ -2090,8 +2090,9 @@ pub fn build(
     }
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
     // the chords of the exact surface, so a point just inside the exact body may lie outside them.
+    let owned = owned_facets(&tags, ids);
     for (i, body) in bodies.iter().enumerate() {
-        let sd = seed(body, &facets, &tags, ids[i], &s.pool.points, s.sizing.h).ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
+        let sd = seed(body, &owned[i], &facets, &s.pool.points, s.sizing.h).ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
         regions.push(json!({"body":ids[i],"seed_mm":[sd.x, sd.y, sd.z]}));
     }
     // One point in each cavity: a bounded space outside every body, closed by one body's inner
@@ -2102,7 +2103,7 @@ pub fn build(
             face_of[piece] = (i, f);
         }
     }
-    let holes: Vec<Value> = cavities(&s, bodies, ids, &facets, &tags, &facet_piece, &face_of, &body_points, size)
+    let holes: Vec<Value> = cavities(&s, bodies, &owned, &facets, &tags, &facet_piece, &face_of, &body_points, size)
         .into_iter()
         .map(|q| json!({"seed_mm":[q.x, q.y, q.z]}))
         .collect();
@@ -2171,18 +2172,36 @@ fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Optio
     out
 }
 
-/// How many times the facets of body `id` wind about `q` (1 inside, 0 outside): every facet
-/// fanned from its first vertex, a contact facet counted against its second body.
-fn winding(facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3], q: Vec3) -> f64 {
-    let mut w = 0.;
-    for (f, t) in facets.iter().zip(tags) {
+/// Each body's facets, in facet order, with the sign each is counted with: a contact facet
+/// (`~a|b`) counts for its first body and, turned, for its second. One pass over the facets.
+fn owned_facets(tags: &[String], ids: &[&str]) -> Vec<Vec<(usize, f64)>> {
+    let index: HashMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+    let mut out = vec![Vec::new(); ids.len()];
+    for (f, t) in tags.iter().enumerate() {
         let owners: Vec<&str> = match t.strip_prefix('~') {
             Some(pair) => pair.split('|').collect(),
             None => vec![t.trim_start_matches('?').split('/').next().unwrap_or("")],
         };
-        let Some(k) = owners.iter().position(|o| *o == id) else { continue };
-        let sign = if k == 0 { 1. } else { -1. };
-        for ring in f {
+        // a body named twice counts once, by its first place, as a search by position finds it
+        let mut seen: Vec<usize> = Vec::new();
+        for (k, o) in owners.iter().enumerate() {
+            if let Some(&i) = index.get(o) {
+                if !seen.contains(&i) {
+                    seen.push(i);
+                    out[i].push((f, if k == 0 { 1. } else { -1. }));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// How many times a body's facets (`owned_facets`) wind about `q` (1 inside, 0 outside): every
+/// facet fanned from its first vertex.
+fn wound(list: &[(usize, f64)], facets: &[Vec<Vec<u32>>], points: &[Vec3], q: Vec3) -> f64 {
+    let mut w = 0.;
+    for &(f, sign) in list {
+        for ring in &facets[f] {
             let a = points[ring[0] as usize] - q;
             for pair in ring[1..].windows(2) {
                 w += sign * solid_angle(a, points[pair[0] as usize] - q, points[pair[1] as usize] - q);
@@ -2203,7 +2222,7 @@ fn winding(facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3],
 fn cavities(
     s: &Sampler,
     bodies: &[&kernel::Body],
-    ids: &[&str],
+    owned_lists: &[Vec<(usize, f64)>],
     facets: &[Vec<Vec<u32>>],
     tags: &[String],
     facet_piece: &[usize],
@@ -2273,43 +2292,23 @@ fn cavities(
         .iter()
         .map(|b| b.exact_bounds().ok().map(|q| widen(q.min, q.max, 1e-6 * b.size().max(1.))))
         .collect();
-    let owned: Vec<(Vec<(usize, f64)>, Option<(Vec3, Vec3)>)> = ids
+    let owned: Vec<(&[(usize, f64)], Option<(Vec3, Vec3)>)> = owned_lists
         .iter()
-        .map(|id| {
-            let mut list = Vec::new();
+        .map(|list| {
             let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
             let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-            for (f, t) in facets.iter().zip(tags).enumerate().map(|(k, (f, t))| ((k, f), t)) {
-                let owners: Vec<&str> = match t.strip_prefix('~') {
-                    Some(pair) => pair.split('|').collect(),
-                    None => vec![t.trim_start_matches('?').split('/').next().unwrap_or("")],
-                };
-                let Some(k) = owners.iter().position(|o| o == id) else { continue };
-                list.push((f.0, if k == 0 { 1. } else { -1. }));
-                for &v in f.1.iter().flatten() {
+            for &(f, _) in list {
+                for &v in facets[f].iter().flatten() {
                     let p = points[v as usize];
                     lo = Vec3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
                     hi = Vec3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
                 }
             }
-            let bx = (lo.x <= hi.x).then(|| widen(lo, hi, 1e-6 * size.max(1.)));
-            (list, bx)
+            (list.as_slice(), (lo.x <= hi.x).then(|| widen(lo, hi, 1e-6 * size.max(1.))))
         })
         .collect();
     let outside_box = |bx: &Option<(Vec3, Vec3)>, q: Vec3| {
         bx.is_some_and(|(lo, hi)| q.x < lo.x || q.y < lo.y || q.z < lo.z || q.x > hi.x || q.y > hi.y || q.z > hi.z)
-    };
-    let wound = |list: &[(usize, f64)], q: Vec3| {
-        let mut w = 0.;
-        for &(f, sign) in list {
-            for ring in &facets[f] {
-                let a = points[ring[0] as usize] - q;
-                for pair in ring[1..].windows(2) {
-                    w += sign * solid_angle(a, points[pair[0] as usize] - q, points[pair[1] as usize] - q);
-                }
-            }
-        }
-        w / (4. * std::f64::consts::PI)
     };
     let mut out = Vec::new();
     for set in &surfaces {
@@ -2324,7 +2323,7 @@ fn cavities(
                 let Some(n) = s.cuts[i].face_normal_at(f, p).ok().flatten() else { continue };
                 let q = p + n * (step * size);
                 if !bodies.iter().zip(&body_boxes).all(|(b, bx)| outside_box(bx, q) || matches!(b.classify_point(q), Ok(kernel::PointClass::Outside)))
-                    || owned.iter().any(|(list, bx)| !outside_box(bx, q) && wound(list, q).abs() > 0.25)
+                    || owned.iter().any(|(list, bx)| !outside_box(bx, q) && wound(list, facets, points, q).abs() > 0.25)
                 {
                     continue;
                 }
@@ -2346,7 +2345,7 @@ fn cavities(
 /// A point strictly inside `body` and inside its facets: from the interior point of one of its
 /// faces, a step against the face's outward normal (the largest that works first), checked by the
 /// kernel's exact classification and by the winding number of the body's facets.
-fn seed(body: &kernel::Body, facets: &[Vec<Vec<u32>>], tags: &[String], id: &str, points: &[Vec3], h: f64) -> Option<Vec3> {
+fn seed(body: &kernel::Body, owned: &[(usize, f64)], facets: &[Vec<Vec<u32>>], points: &[Vec3], h: f64) -> Option<Vec3> {
     // Each face's point is moved onto the face only when it is tried (by the kernel, as
     // `face_points` does, so the seed is the same): the first face usually gives the seed, and a
     // closest-point query per face of a body of many faces grows as the square of their count.
@@ -2362,15 +2361,8 @@ fn seed(body: &kernel::Body, facets: &[Vec<Vec<u32>>], tags: &[String], id: &str
     let (lo, hi) = {
         let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
         let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-        for (f, t) in facets.iter().zip(tags) {
-            let owners: Vec<&str> = match t.strip_prefix('~') {
-                Some(pair) => pair.split('|').collect(),
-                None => vec![t.trim_start_matches('?').split('/').next().unwrap_or("")],
-            };
-            if !owners.contains(&id) {
-                continue;
-            }
-            for &v in f.iter().flatten() {
+        for &(f, _) in owned {
+            for &v in facets[f].iter().flatten() {
                 let p = points[v as usize];
                 lo = Vec3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
                 hi = Vec3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
@@ -2396,7 +2388,7 @@ fn seed(body: &kernel::Body, facets: &[Vec<Vec<u32>>], tags: &[String], id: &str
             let Some(Some(p)) = moved[f] else { continue };
             let Some(n) = body.face_normal_at(f, p).ok().flatten() else { continue };
             let q = p - n * (step * size);
-            if matches!(body.classify_point(q), Ok(kernel::PointClass::Inside)) && (winding(facets, tags, id, points, q) - 1.).abs() < 0.25 {
+            if matches!(body.classify_point(q), Ok(kernel::PointClass::Inside)) && (wound(owned, facets, points, q) - 1.).abs() < 0.25 {
                 return Some(q);
             }
         }
