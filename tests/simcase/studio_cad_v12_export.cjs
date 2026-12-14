@@ -45,3 +45,10 @@ test('server exports: route, body, file name, refusal',async()=>{
  assert.match(r.words.en,/simcase\[export\] \(meshio\)/);
  assert.equal(X.dispositionName("attachment; filename*=UTF-8''Bar%20x.vtu"),'Bar x.vtu');
 });
+
+test('a run\'s measured cost is shown in words, and its absence is fine',async()=>{
+ const R=await import(base+'workspace-cad-run.mjs');
+ assert.deepEqual(R.measuredText({measured:{elapsed_s:4.2345,phases:{mesh:1},max_rss_mb:310.4}}),{en:'Took 4.23 s, at most 310 MB',ko:'4.23초 걸림, 최대 310 MB'});
+ assert.deepEqual(R.measuredText({measured:{elapsed_s:12,phases:{},max_rss_mb:null}}),{en:'Took 12 s',ko:'12초 걸림'});
+ assert.equal(R.measuredText({}),null);
+});

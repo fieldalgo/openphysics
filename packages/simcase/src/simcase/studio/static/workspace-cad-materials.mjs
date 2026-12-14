@@ -13,6 +13,7 @@ import {mountStructureResults,isStructuralRecord} from './workspace-cad-structur
 import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 import {mountCompare} from './workspace-cad-compare.mjs';
 import {mountExportMenu} from './workspace-cad-export.mjs';
+import {measuredText} from './workspace-cad-run.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -507,6 +508,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    const head=el('summary',{},word(`Run ${n}`,`결과 ${n}`),' · ',idText(study?.name??r.study??''),' · ',
     st.current?word('current model','현재 모델'):word(`earlier model (changed: ${what})`,`이전 모델 (바뀐 것: ${what})`));
    const d=el('details',{dataset:{run:r.run??'',current:String(st.current)}},head);d.open=k===studies.length-1;
+   // version 12: the measured cost, shown only (it is not part of what the run means)
+   const cost=measuredText(r);if(cost){const p=el('p',{className:'cad-run-measured'});cadText(p,cost);d.append(p);}
    if(r.result==='cad-sweep-v1'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
    else mountStudyResults(d,r,state.studyResults,{word});
