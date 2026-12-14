@@ -152,7 +152,7 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 | `networkx`, `jinja2`, `fsspec` | torch | BSD-3-Clause |
 | `markupsafe` | jinja2 | BSD-3-Clause |
 | `sympy`, `mpmath` | torch | see [Test](#test) |
-| `pyamg` | `galerkin[amg]` (`>=5.4.1,<6`) | MIT | AMG preconditioner of the steady 3D heat iteration (`preconditioner="amg"`) and the smoothed-aggregation cycles of the 3D magnetostatic and eddy-current iterations (`solver="hx-pcg"`). Wheels for Linux x86_64, macOS and Windows x86_64 only; no license file in the wheels (text below) |
+| `pyamg` | `galerkin[amg]` (`>=5.4.1,<6`) | MIT | AMG preconditioner of the steady 3D heat iteration and of the static 3D elastic iteration (`preconditioner="amg"`) and the smoothed-aggregation cycles of the 3D magnetostatic and eddy-current iterations (`solver="hx-pcg"`). Wheels for Linux x86_64, macOS and Windows x86_64 only; no license file in the wheels (text below) |
 
 `pydantic-core` statically links Rust crates under MIT, Apache-2.0,
 Unlicense OR MIT and Unicode-3.0 (icu_normalizer); its wheel carries only its

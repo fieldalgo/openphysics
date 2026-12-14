@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Static equilibrium of straight-sided ten-node tetrahedra with optional interfaces."""
 from ._elastic_interface3d import interface_geometry
-from ._elasticity3d import ElasticEquilibrium, refuse_mechanical_text
+from ._elasticity3d import ElasticEquilibrium, preconditioner_option, refuse_mechanical_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from ._solid_section_field3d import SectionSpace
 
@@ -12,8 +12,9 @@ class QuadraticEquilibrium(ElasticEquilibrium):
 
     def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                  body_force_density=None, traction=None, bonded_interfaces=None,
-                 interface_normal_stiffness=None, interface_tangential_stiffness=None):
+                 interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal"):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+        self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                   body_force_density=body_force_density, traction=traction)

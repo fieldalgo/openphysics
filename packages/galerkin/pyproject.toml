@@ -47,7 +47,8 @@ figures = ["matplotlib>=3.8"]
 # precision needs jax.config.update("jax_enable_x64", True) before arrays are made.
 jax = ["jax>=0.12.0.1", "jaxlib>=0.12.0.1"]
 torch = ["torch>=2.14.1"]
-# Optional PyAMG for the steady 3D heat iteration (solve_steady_heat_3d(preconditioner="amg")) and the
+# Optional PyAMG for the steady 3D heat iteration (solve_steady_heat_3d(preconditioner="amg")), the static
+# 3D elastic iteration (solve_elasticity_3d and solve_thermoelasticity_3d with preconditioner="amg") and the
 # auxiliary-space iterations of solve_magnetostatics_3d and solve_eddy_current_3d (solver="hx-pcg").
 # PyAMG (MIT) has wheels for Linux x86_64, macOS and Windows x86_64 only; elsewhere keep the default.
 amg = ["pyamg>=5.4.1,<6"]
