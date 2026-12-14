@@ -443,6 +443,7 @@ New codes and new uses; every other code is as in version 12.
 | `CAD_UNRESOLVED` | also for a constraint with unresolved faces, and with the new reason `replaced` (section 6) |
 | `CAD_MESH_UNSUPPORTED` | `reason` `overlap` also between bodies of different instances, with qualified IDs and `instances`; `reason` `contact` also for a thin penetration between placed bodies (`bodies`, section 7) |
 | `CAD_FEATURE_IN_USE` | also for a part definition or an instance that something names (`part` or `instance`, `dependents`) |
+| `CAD_EXPORT` | also `reason` `assembly`, at `/kind`: an assembly is not exported as STEP in this version (section 12) |
 
 Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`, `CAD_RANGE`),
 `CAD_ASSEMBLY_LIMIT` (instances, part definitions, bodies),
@@ -457,6 +458,10 @@ Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`,
   `makeCadAssembly`, which writes a new document.
 - **Older Studio builds** read at most version 12 and refuse version 13 with `CAD_VERSION_NEWER`.
 - **Worker.** Protocol 9 for assemblies (section 9); part documents keep protocol 8 requests.
+- **STEP export.** An assembly is not exported as STEP in this version: the worker's `--step-export`,
+  the server's STEP export route and Studio's STEP export refuse it with `CAD_EXPORT`, path `/kind`,
+  `params` `{"reason": "assembly"}`, rather than write an empty or partial file (section 14). Part
+  documents export as version 7 section 9 says.
 - **Distribution.** Unchanged from version 12: the worker is built from source and not shipped.
 
 ## 13. Who changes what
@@ -496,6 +501,8 @@ Decided by the coordinator in the first review:
   for an instance held by `fixed` only (`CAD_SCHEMA` at `/parameter/instance` otherwise); each point's
   document solved (section 5) after the value is written, a point that the solve cannot place a refused
   point, and the lengths scaled on a unit change.
+- **STEP export of assemblies** is not in 7a: refused with `CAD_EXPORT` `assembly` alike in Studio, the
+  worker and the server (section 12); kept for the next piece.
 - **`instances` in records** without a new record version: present exactly when `document.kind` is
   `assembly`, in the shape of section 10.
 - **Contact tolerance** at least the placement check's, and a `mate` with offset 0 whose faces are not
