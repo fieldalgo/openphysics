@@ -1240,6 +1240,14 @@ async def model3d_cad_runs(request: Request):
     return await _cad_request(request, cad_run_jobs().start, optional=("study", "h_mm", "curve_tolerance_mm"))
 
 
+@router.post("/api/model3d/cad/estimate")
+async def model3d_cad_estimate(request: Request):
+    """The calibrated estimate before meshing (cad_document_v12.md section 8): ``{doc, study, h_mm,
+    curve_tolerance_mm}`` as for a run, answered with the estimate or the run's refusal before meshing."""
+    from . import cad_study
+    return await _cad_request(request, cad_study.estimate, optional=("study", "h_mm", "curve_tolerance_mm"))
+
+
 @router.get("/api/model3d/cad/runs/{run_id}")
 def model3d_cad_run_status(run_id: str):
     return exact_json(cad_run_jobs().status(run_id))
