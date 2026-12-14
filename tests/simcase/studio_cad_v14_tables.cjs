@@ -41,3 +41,38 @@ test('the plot of a table: temperature across, value up, a flat table at mid-hei
  assert.equal(T.tablePlot({kelvin:[250],values:[3]}),null);
  assert.equal(T.tablePlot(5),null);
 });
+
+test('a study\'s coupling as written: the kind\'s keys in order, defaults and empty fields left out',async()=>{
+ const S=await import(base+'workspace-cad-studies.mjs');
+ assert.deepEqual(S.couplingOf('joule',{thermoelastic:true,tolerance_k:1e-8,iterations:50,relaxation:0.5}),{tolerance_k:1e-8,relaxation:0.5},'thermoelastic is not a Joule key; 50 is the default');
+ assert.deepEqual(Object.keys(S.couplingOf('thermo_structural',{relaxation:0.7,iterations:20,thermoelastic:true})),['thermoelastic','iterations','relaxation']);
+ assert.equal(S.couplingOf('thermo_structural',{thermoelastic:false,tolerance_k:undefined,iterations:NaN,relaxation:1}),null,'all at default: not written');
+ assert.equal(S.couplingOf('electric',{iterations:10}),null,'a kind that takes no coupling');
+});
+
+test('Studio checks a coupling as the reader words it, the first field in the written order',async()=>{
+ const S=await import(base+'workspace-cad-studies.mjs');
+ assert.equal(S.couplingProblem(null,0),null);
+ assert.equal(S.couplingProblem({tolerance_k:1e-6,iterations:200,relaxation:1},2),null);
+ assert.deepEqual(S.couplingProblem({tolerance_k:2},2),{code:'CAD_RANGE',path:'/studies/2/coupling/tolerance_k',params:{}});
+ assert.deepEqual(S.couplingProblem({iterations:2.5},0),{code:'CAD_SCHEMA',path:'/studies/0/coupling/iterations',params:{}});
+ assert.deepEqual(S.couplingProblem({iterations:0},0),{code:'CAD_RANGE',path:'/studies/0/coupling/iterations',params:{}});
+ assert.deepEqual(S.couplingProblem({relaxation:0},1),{code:'CAD_RANGE',path:'/studies/1/coupling/relaxation',params:{}});
+ assert.equal(S.couplingProblem({tolerance_k:1e-12,relaxation:1e-9},1),null);
+});
+
+test('where a coupling has no effect: no conductivity table in use, thermoelastic heat over a steady heat',async()=>{
+ const S=await import(base+'workspace-cad-studies.mjs');
+ const table={kelvin:[250,500],values:[1000,600]};
+ const doc={version:14,materials:[{id:'mat1',electrical_conductivity:1000},{id:'mat2',electrical_conductivity:table}],bodies:[{body:'body3',material:'mat1'}],
+  studies:[{id:'s1',kind:'joule',coupling:{iterations:20}},{id:'s2',kind:'transient_heat',initial_kelvin:300,time:{end_s:4,steps:4}},
+   {id:'s3',kind:'thermo_structural',reference_kelvin:293.15,coupling:{thermoelastic:true}},{id:'s4',kind:'thermo_structural',reference_kelvin:293.15,heat:'s2',coupling:{thermoelastic:true}}]};
+ const [joule,,steady,transient]=doc.studies;
+ assert.match(S.couplingNotices(doc,joule)[0].en,/^No material in use has a conductivity table, so this coupling has no effect/);
+ const used={...doc,bodies:[{body:'body3',material:'mat2'}]};
+ assert.deepEqual(S.couplingNotices(used,joule),[],'the table is in use');
+ assert.match(S.couplingNotices(doc,steady)[0].en,/^The thermoelastic heat needs a transient heat study/);
+ assert.deepEqual(S.couplingNotices(doc,transient),[]);
+ assert.deepEqual(S.couplingNotices({...doc,version:13},steady),[],'version 13 has no coupling');
+ for(const n of [...S.couplingNotices(doc,joule),...S.couplingNotices(doc,steady)])assert.match(n.ko,/[가-힣]/);
+});

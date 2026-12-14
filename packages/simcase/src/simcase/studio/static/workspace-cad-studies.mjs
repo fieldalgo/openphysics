@@ -141,6 +141,57 @@ export function studyProblem(study,index){
  return null;
 }
 
+// version 14 (cad_document_v14.md sections 3 and 5): the coupling of a Joule or thermo-structural study,
+// its fields in the written order with their defaults and ranges
+export const COUPLING_KINDS=Object.freeze({joule:['tolerance_k','iterations','relaxation'],thermo_structural:['thermoelastic','tolerance_k','iterations','relaxation']});
+export const COUPLING_DEFAULTS=Object.freeze({thermoelastic:false,tolerance_k:1e-6,iterations:50,relaxation:1});
+const COUPLING_RANGES={tolerance_k:v=>v>=1e-12&&v<=1,iterations:v=>v>=1&&v<=200,relaxation:v=>v>0&&v<=1};
+
+/**
+ * The coupling a study of `kind` writes from the panel's fields {thermoelastic, tolerance_k, iterations,
+ * relaxation} (a number field left empty is undefined): the keys the kind takes, in the written order,
+ * a field at its default left out; null when nothing is left (section 5: an empty coupling is not written).
+ */
+export function couplingOf(kind,fields={}){
+ const keys=COUPLING_KINDS[kind];if(!keys)return null;
+ const out={};
+ for(const k of keys){const v=fields[k];if(v===undefined||v===null||(typeof v==='number'&&Number.isNaN(v)))continue;if(v===COUPLING_DEFAULTS[k])continue;out[k]=v;}
+ return Object.keys(out).length?out:null;
+}
+
+/** Studio's check of a coupling before the edit, as the reader words it (section 5): a refusal or null. */
+export function couplingProblem(coupling,index){
+ if(!coupling)return null;
+ const at=key=>`/studies/${index}/coupling/${key}`;
+ for(const [k,v] of Object.entries(coupling)){
+  if(k==='thermoelastic'){if(typeof v!=='boolean')return {code:'CAD_SCHEMA',path:at(k),params:{}};continue;}
+  if(!Number.isFinite(v)||(k==='iterations'&&!Number.isInteger(v)))return {code:'CAD_SCHEMA',path:at(k),params:{}};
+  if(!COUPLING_RANGES[k](v))return {code:'CAD_RANGE',path:at(k),params:{}};
+ }
+ return null;
+}
+
+const tableOf=v=>!!v&&typeof v==='object'&&Array.isArray(v.kelvin);
+/**
+ * The notices of a study's coupling (section 5): where it has no effect, {en, ko} each. A Joule study whose
+ * materials in use have no conductivity table solves as in version 13, its coupling kept for a table added
+ * later; a thermoelastic coupling over a steady heat solve is inert (the strain does not change in time).
+ */
+export function couplingNotices(doc,study){
+ const out=[];
+ if(!study||doc?.version<14)return out;
+ const used=new Set((doc.bodies??[]).map(b=>b.material).filter(Boolean));
+ const conductivityTable=(doc.materials??[]).some(m=>(used.size===0||used.has(m.id))&&tableOf(m.electrical_conductivity));
+ const heat=(doc.studies??[]).find(x=>x.id===study.heat);
+ if(study.kind==='joule'&&study.coupling&&!conductivityTable)
+  out.push({en:'No material in use has a conductivity table, so this coupling has no effect: the run solves as without it. It is kept for a table added later.',
+   ko:'쓰이는 재료에 전도율 표가 없어 이 연성은 효과가 없습니다. 실행은 연성 없이 풉니다. 나중에 표를 더하면 쓰이도록 남겨 둡니다.'});
+ if(study.kind==='thermo_structural'&&study.coupling?.thermoelastic&&!isTransientStudy(heat))
+  out.push({en:'The thermoelastic heat needs a transient heat study: over the steady heat the strain does not change in time, so the term is zero and the run is the uncoupled one.',
+   ko:'열탄성 발열에는 과도 열 스터디가 필요합니다. 정상 열에서는 변형률이 시간에 따라 바뀌지 않아 이 항은 0이고, 실행은 연성하지 않은 것과 같습니다.'});
+ return out;
+}
+
 /** A study's `time` as written: save_every only when it differs from its default of 1 (section 1). */
 export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&save_every!==1?{end_s,steps,save_every}:{end_s,steps};
 
@@ -225,28 +276,46 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    cadText(overlap,{en:`Touching bodies set as separated (${pairs}) pass no force: under load they may move into each other, and the result reports how far.`,
     ko:`분리로 둔 맞닿은 바디(${pairs})는 힘을 전하지 않습니다. 하중을 받으면 서로 파고들 수 있고, 결과가 그 깊이를 알려 줍니다.`});
   }
+  // version 14: the coupling of a Joule or thermo-structural study (an empty field is its default)
+  const c=s.coupling??kept.coupling??{};
+  const cnum=(key,step,label)=>el('input',{type:'number',step,id:`cad-coupling-${key.replace('_k','')}`,value:c[key]===undefined?'':String(c[key]),
+   placeholder:key==='tolerance_k'?'1e-6':String(COUPLING_DEFAULTS[key]),'aria-label':label});
+  const tolerance=cnum('tolerance_k','any',word('Temperature tolerance (K)','온도 허용 오차 (K)')),iterations=cnum('iterations','1',word('Iteration limit','반복 한도'));
+  const relaxation=cnum('relaxation','any',word('Relaxation','완화 계수'));
+  const thermoelastic=el('input',{type:'checkbox',id:'cad-coupling-thermoelastic',checked:!!c.thermoelastic});
+  const thermoLabel=L(word('Thermoelastic heat (structure back to heat)','열탄성 발열(구조에서 열로)'),thermoelastic);
+  const couplingNote=el('div',{id:'cad-coupling-notes'});
+  const couplingBox=el('fieldset',{className:'cad-study-coupling',id:'cad-study-coupling'},el('legend',{},word('Coupling','연성')),thermoLabel,' ',
+   L(word('Temperature tolerance (K)','온도 허용 오차 (K)'),tolerance),' ',L(word('Iteration limit','반복 한도'),iterations),' ',L(word('Relaxation','완화 계수'),relaxation),
+   el('p',{className:'cad-coupling-help'},word('Empty fields take their defaults: 1e-6 K, 50 iterations, relaxation 1.','빈 칸은 기본값을 씁니다: 1e-6 K, 반복 50회, 완화 계수 1.')),couplingNote);
+  const couplingFields=()=>({thermoelastic:thermoelastic.checked,tolerance_k:tolerance.value===''?undefined:tolerance.valueAsNumber,
+   iterations:iterations.value===''?undefined:iterations.valueAsNumber,relaxation:relaxation.value===''?undefined:relaxation.valueAsNumber});
   const size=el('p',{id:'cad-study-size'});
   const draft=()=>{
    const k=kindSel.value,transient=k==='transient_heat'||(k==='joule'&&timed.checked);
    const d={id:s.id,name:name.value,kind:k};
    if(transient)Object.assign(d,{initial_kelvin:initial.valueAsNumber,time:{end_s:end.valueAsNumber,steps:steps.valueAsNumber,save_every:every.valueAsNumber}});
    if(k==='thermo_structural'){d.reference_kelvin=reference.valueAsNumber;if(heat.value)d.heat=heat.value;}
+   if(doc.version>=14){const cp=couplingOf(k,couplingFields());if(cp)d.coupling=cp;}
    return d;
   };
   const sync=()=>{
    const k=kindSel.value;timedLabel.hidden=k!=='joule';
    const d=draft();timeBox.hidden=!isTransientStudy(d);heatBox.hidden=k!=='thermo_structural';
    overlap.hidden=!separated.length||!['structural','thermo_structural'].includes(k);
+   couplingBox.hidden=doc.version<14||!COUPLING_KINDS[k];thermoLabel.hidden=k!=='thermo_structural';
+   couplingNote.replaceChildren();for(const t of couplingNotices(doc,d)){const p=el('p',{});cadText(p,t);couplingNote.append(p);}
    const sz=runSize(d,nodes),words=runSizeText(sz,doc);
    if(words)cadText(size,words);
    else if(sz)cadText(size,{en:`About ${sz.record.toLocaleString('en-US')} saved values on the current mesh.`,ko:`지금 메시에서 저장할 값은 약 ${sz.record.toLocaleString('ko-KR')}개입니다.`});
    else size.textContent='';
   };
-  for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat])input.addEventListener('input',sync);
+  for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat,tolerance,iterations,relaxation])input.addEventListener('input',sync);
+  thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);
   kindSel.addEventListener('change',sync);timed.addEventListener('change',sync);
   const go=el('button',{type:'submit'},word('Apply','적용'));
   form.onsubmit=e=>{e.preventDefault();
-   const d=draft(),problem=studyProblem(d,index);
+   const d=draft(),problem=studyProblem(d,index)??couplingProblem(d.coupling,index);
    if(problem){say(cadRefusal(problem,doc));return;}
    const keys=[];
    let set={};
@@ -265,12 +334,14 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
     // null clears heat: the steady heat then loads the study
     if((d.heat??null)!==((Object.hasOwn(set,'heat')?set.heat:s.heat)??null)){set.heat=d.heat??null;keys.push('heat');}
    }
+   // version 14: the coupling as written; null clears it (a kind that takes none, or every field at its default)
+   if(doc.version>=14&&JSON.stringify(d.coupling??null)!==JSON.stringify(s.coupling??null)){set.coupling=d.coupling??null;keys.push('coupling');}
    if(!keys.length)return;
    run(()=>ops.editStudy(doc,s.id,set),label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,overlap,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,couplingBox,overlap,size,el('p',{},go,' ',del));
   box.append(form);sync();
  }
  box.append(note);
