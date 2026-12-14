@@ -109,7 +109,7 @@ def test_plate_analytic_field_and_named_rates(native, depth, h):
     result = run(plate(depth), size=h)
     assert result["ok"], result
     record = result["record"]
-    assert record["result"] == "cad-steady-heat-v3"
+    assert record["result"] == "cad-steady-heat-v4"
     v = record["values"]
     # v6 section 9: every exposed face with a reference is listed, the insulated sides with 0 W, and
     # the centre probe of the v1 and v2 records is not a v3 value (the field below gives it)
@@ -194,7 +194,7 @@ def test_uniform_generation_refines_quadratic_slab(native):
         assert response["ok"], response
         record = response["record"]
         # v6 section 9: a v3 record; the source is in the upgraded document's body entry
-        assert record["result"] == "cad-steady-heat-v3" and record["settings"] == {"h_mm": h}
+        assert record["result"] == "cad-steady-heat-v4" and record["settings"] == {"h_mm": h}
         assert record["document"]["bodies"][0]["heat_source_density"] == 8e6
         v = record["values"]
         assert v["bodies"]["plate"]["generated_w"] == pytest.approx(8, abs=1e-9)
