@@ -477,7 +477,13 @@ derivation.
   **(decided, C, stage 5d: `5a894c8a1`)** A straight edge beside a much shorter one (shorter than half
   the spacing) is sampled at a spacing that starts at that edge's length and grows by half the
   distance along it, so the draft's planar faces go from 9.95 to 24.34 degrees at h 2 (the open item
-  above is closed); planar lattice faces in the corpus measure at least 22.86 degrees. With the
+  above is closed); planar lattice faces in the corpus measure at least 22.86 degrees.
+  **(B, stage 7b: `76623ed41`)** An edge of a lattice face that is not sampled again (a curve other than
+  a line or a circle) is graded beside a much shorter edge in the same way: its segments are bisected
+  until each is at most twice that edge's length plus half the distance along. On X3 (NIST CTC-05) a
+  0.205 mm edge beside a 9.7 mm cylinder–torus edge had left four cylinder corners at 1.08 to 2.5
+  degrees and failed meshing at h 10 to 14; they are now 11.06 to 12.21 degrees, and X3 meshes at h 8
+  to 20. With the
   shell's spheres and the tori on lattices, the smallest projected angle in the corpus is 12.0
   degrees. Planes and tori are not refused below 15 degrees (coordinator's decision, stage 5d): a
   tilted planar face may itself have a corner sharper than 15 degrees (a narrow trapezoid, a
