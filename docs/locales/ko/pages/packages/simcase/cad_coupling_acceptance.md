@@ -27,6 +27,12 @@
 - **R5와 R8: h 2차.** 선형 온도와 E(T)의 고정 막대는 닫힌 형식 힘 `N = −Aα∫(T − T_ref)dx / ∫dx/E`를 갖는다. 일축 변형 기둥은 연성 열용량
   `C = ρc − 3T₀αβ + T₀β²/(λ + 2μ)`로 6a의 평판 급수를 따른다. 한도는 6a처럼 어떤 실행 전에 정한 오라클 함수다.
 - **동일성.** 표가 없으면(또는 정상 열 위에서는) 버전 14는 버전 13 기록을 비트까지 준다.
+- **CA1과 C3F의 3D 기준.** 계약 버전 14의 Picard 반복을 scikit-fem 12.0.2(BSD-3-Clause)로 자체 정렬 메시에서 독립적으로
+  써서 [기준 기록](../../../../../../tests/simcase/reference_values/skfem/cad_coupling_series_assembly.json)
+  ([C3F](../../../../../../tests/simcase/reference_values/skfem/cad_coupling_three_fields.json))으로 저장했다(생성기
+  [`studies/cad_coupling_reference_values.py`](../../../../../../studies/cad_coupling_reference_values.py));
+  [`test_reference_cad_coupling.py`](../../../../../../tests/simcase/test_reference_cad_coupling.py)가 R1과 맞춰 보고
+  실행과 기록의 비교를 맡는다.
 
 **기준.**
 
