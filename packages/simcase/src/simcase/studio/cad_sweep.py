@@ -22,6 +22,14 @@ SUPPORTS = ("fixed", "displacement", "symmetry")
 LOADS = ("pressure", "force")
 
 
+class Refused(ValueError):
+    """A refusal of section 10 as the Studio functions throw it: ``code``, ``params`` and the message."""
+
+    def __init__(self, code, message, **params):
+        super().__init__(message)
+        self.code, self.params = code, params
+
+
 # ---- section 5: a sweep's point ---------------------------------------------------------------------------
 
 def _ordered(entry, key, value, order, head):
@@ -229,11 +237,12 @@ def sweep_csv(record):
 def time_series_csv(record):
     """``cadTimeSeriesCsv`` of a transient heat part: ``time_s``, each thermal condition's rate over the
     interval ending at the row's time (empty in the first row), and each body's ``minimum_k``,
-    ``maximum_k`` and ``stored_j``."""
+    ``maximum_k`` and ``stored_j``. A record without one: ``Refused`` ``CAD_EXPORT`` ``maps``, as
+    ``cadTimeSeriesCsv`` throws."""
     v = record["values"]
     heat = v["heat"] if "heat" in v else v
     if "times_s" not in heat:
-        raise ValueError("the record has no transient heat part")
+        raise Refused("CAD_EXPORT", "This run has no time series.", reason="maps")
     doc = record["document"]
     conditions = _ids(doc, THERMAL, heat["conditions_w"])
     header = ["time_s", *[f"conditions_w/{c}" for c in conditions]]
