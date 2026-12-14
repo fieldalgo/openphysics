@@ -4431,7 +4431,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS22]",
    "title": "A mate needing a 180 degree turn turns about normalize(n x e): an exact placement",
    "parts": {
     "partdef1": "plate"
@@ -4490,7 +4491,7 @@
      }
     }
    ],
-   "expect_text": "inst1 fixed at the identity; inst2, also at the identity, mated by its end (outward normal +z) to inst1's end (+z): the normals point the same way, so the mate needs exactly 180 degrees, about normalize(n x e) with n = (0, 0, 1) and e the axis least aligned with it, x (x and y tie; the first): (0, 1, 0) (contract version 13 section 5). The turn is made about the moving face's placed point p, its point in the worker's face table (section 15, 128b3a243): x becomes 2 p_x - x and z becomes 2 p_z - z, and moving inst2 along the normal until its end touches z = 5 makes the whole translation z exactly 10. solveCadAssembly writes exactly {translation: [2 p_x, 0, 10], rotation: {axis: [0, 1, 0], angle: 180}} (a 90 degree multiple about y: exact, section 4; for p_x = 10, the face's centre, [20, 0, 10]).",
+   "expect_text": "inst1 fixed at the identity; inst2, also at the identity, mated by its end (outward normal +z) to inst1's end (+z): the normals point the same way, so the mate needs exactly 180 degrees, about normalize(n x e) with n = (0, 0, 1) and e the axis least aligned with it, x (x and y tie; the first): (0, 1, 0) (contract version 13 section 5). The turn is made about the moving face's placed point p, its point in the worker's face table (section 15, 128b3a243): x becomes 2 p_x - x and z becomes 2 p_z - z, and moving inst2 along the normal until its end touches z = 5 makes the whole translation z exactly 10. solveCadAssembly writes exactly {translation: [2 p_x, 0, 10], rotation: {axis: [0, 1, 0], angle: 180}} (a 90 degree multiple about y: exact, section 4; for p_x = 10, the face's centre, [20, 0, 10]). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: p = (0, 0, 5), the placed point of inst2's end in the worker's face table, so solveCadAssembly writes exactly {translation: [0, 0, 10], rotation: {axis: [0, 1, 0], angle: 180}}.",
    "needs": [
     "assembly",
     "constraints"
