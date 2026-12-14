@@ -93,7 +93,7 @@ export.write_cad_msh(record, "run.msh")                     # 메시를 Gmsh MSH
 
 VTU에는 기록 절점(미터) 위의 사면체, 정수 cell data `regions`(각 사면체의 기록 `field.region_names`
 번호)가 들어갑니다. 기록에 있는 대로 point data `temperature`(K), `electric_potential`(V; 절연체에만
-속한 절점은 NaN), `displacement`(m)와 cell data `current_density`(A/m^2), `von_mises_stress`(Pa), `principal_stress`(Pa, 사면체마다 셋, 큰 것부터)도
+속한 절점은 NaN), `displacement`(m)와 cell data `current_density`(A/m^2), `von_mises_stress`(Pa), `principal_stress_1`, `_2`, `_3`(Pa, 주응력을 큰 것부터)도
 들어가며, 다른 layout과 같은 FieldData `units`·`conventions`가 붙습니다. MSH는 바디마다 그 ID를 이름으로
 하는 볼륨 physical group, 기록이 보이는 노출 면마다 면 참조를 이름으로 하는 면 physical group을 가지며,
 `gmshio.read_msh`와 Gmsh가 읽습니다. 메시는 기록의 분리 메시 그대로라 떨어진 접촉은 같은 점에 절점 둘을
