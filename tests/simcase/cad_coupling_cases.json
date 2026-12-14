@@ -897,7 +897,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CT2]",
    "title": "A clamped bar with E(T) and alpha(T) tables: stress -E(T) times the integral of alpha",
    "start": "plate",
    "steps": [
@@ -1036,7 +1037,7 @@
      ]
     }
    ],
-   "expect_text": "CT1's uniform 400 K and alpha table, nu = 0, E a two-point table (250 K: 2.1e11, 500 K: 1.6e11 Pa, so E(400 K) = 1.8e11 Pa), held axially on side/left and side/right and on side/bottom and start: R4, sigma_xx = -E(T) int alpha = -246000000 Pa, exact on P1. Principal stresses (0, 0, -2.46e+08) within 1e-9 of |sigma|, von Mises 2.46e+08 Pa (1e-9 relative), reactions +-12300 N along x on side/left and side/right (1e-9), the thermal strain extremes as CT1's, cad-structural-v3.",
+   "expect_text": "CT1's uniform 400 K and alpha table, nu = 0, E a two-point table (250 K: 2.1e11, 500 K: 1.6e11 Pa, so E(400 K) = 1.8e11 Pa), held axially on side/left and side/right and on side/bottom and start: R4, sigma_xx = -E(T) int alpha = -246000000 Pa, exact on P1. Principal stresses (0, 0, -2.46e+08) within 1e-9 of |sigma|, von Mises 2.46e+08 Pa (1e-9 relative), reactions +-12300 N along x on side/left and side/right (1e-9), the thermal strain extremes as CT1's, cad-structural-v3. Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: the principal stresses within 2.2e-6 Pa, von Mises within 2.2e-6 Pa, the reactions within 5.5e-12 and 0 N, the thermal strain extremes exact, cad-structural-v3.",
    "tags": [
     "thermo_structural",
     "table",
