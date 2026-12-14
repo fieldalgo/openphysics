@@ -3076,7 +3076,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[LM4]",
    "title": "On shapes outside the calibration, the measured peak memory stays within the model",
    "start": "plate",
    "steps": [
@@ -3325,7 +3326,7 @@
      }
     }
    ],
-   "expect_text": "Four shapes that track C did not use to fit the memory model (section 15): the quarter plate with a hole at h = 0.25 mm, the quarter tube at 0.5 mm, the half beam at 1 mm and the tilted box at 0.5 mm, each as a steady heat run (two faces held at 400 and 300 K) and as a structural study (one face fixed, 100 N on another). For each run the record's measured.max_rss_mb (the solve child's own peak, Linux) is at most the estimate route's memory_mb before meshing, and at most the model of section 15 with the run's own meshed tetrahedra (steady heat 115 + 1.851 T/1000, structural 115 + 9.061 T/1000 on either of galerkin's paths).",
+   "expect_text": "Four shapes that track C did not use to fit the memory model (section 15): the quarter plate with a hole at h = 0.25 mm, the quarter tube at 0.5 mm, the half beam at 1 mm and the tilted box at 0.5 mm, each as a steady heat run (two faces held at 400 and 300 K) and as a structural study (one face fixed, 100 N on another). For each run the record's measured.max_rss_mb (the solve child's own peak, Linux) is at most the estimate route's memory_mb before meshing, and at most the model of section 15 with the run's own meshed tetrahedra (steady heat 115 + 1.851 T/1000, structural 115 + 9.061 T/1000 on either of galerkin's paths). Wired (2026-12-14) on claude/cad6c-integ 976e639b3: with measured.max_rss_mb the solve child's own peak (the exceedance in the notes was the test process's peak that Linux passes on to a child's ru_maxrss, fixed in 8bb85725d), all eight runs are within both bounds, twice on an Intel processor of model 173: steady heat 211, 160-161, 156 and 172 MB against estimates 374, 251, 223 and 288 and models 247, 178, 171 and 191; structural 705-707, 329, 306 and 372-373 MB against 1382, 779, 644 and 960 and 761, 422, 389 and 486.",
    "needs": [
     "limit",
     "measured"
