@@ -48,7 +48,7 @@ jobs:
           key: cad-worker-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/**') }}
       - name: Install the Rust toolchain the worker build pins
         if: steps.cache.outputs.cache-hit != 'true'
-        run: rustup toolchain install 1.99.1 --profile minimal --no-self-update
+        run: rustup toolchain install 1.99.1 --profile minimal --component rust-src --no-self-update
       - name: Fetch the pinned SolidCraft commit
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -60,6 +60,9 @@ jobs:
       - name: Build the worker
         if: steps.cache.outputs.cache-hit != 'true'
         run: python3 tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+      - name: Check the worker's third-party notices against the pinned SolidCraft
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python3 tools/studio_cad/build_worker_notices.py "$RUNNER_TEMP/solidcraft" --check
       - name: Record the worker's size and SHA-256
         run: |
           test -x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
