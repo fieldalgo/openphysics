@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 
-from . import cad_heat, cad_measured, cad_mesh, cad_study
+from . import cad_heat, cad_measured, cad_mesh, cad_study, cad_sweep
 
 #: the server's time limit for a study run (section 10; the synchronous steady route keeps 180 s)
 TIME_LIMIT_S = 900
@@ -49,6 +49,7 @@ class Run:
         self.process = None
         self.cancelled = False
         self.lock = threading.Lock()
+        self.point = self.points = None                         # a sweep (cad_document_v12.md section 9)
 
     def view(self):
         with self.lock:
@@ -58,8 +59,11 @@ class Run:
                 if self.phase == "heat" and self.intervals and self.interval:
                     spent = time.monotonic() - self.phase_started
                     estimate = spent * (self.intervals - self.interval) / self.interval
-                return dict(ok=True, status="running", phase=self.phase, interval=self.interval, intervals=self.intervals,
-                            elapsed_s=elapsed, estimate_s=estimate)
+                out = dict(ok=True, status="running", phase=self.phase, interval=self.interval, intervals=self.intervals,
+                           elapsed_s=elapsed, estimate_s=estimate)
+                if self.points is not None:
+                    out.update(point=self.point, points=self.points)
+                return out
             if self.status == "done":
                 return dict(ok=True, status="done", record=self.answer["record"])
             if self.status == "cancelled":
@@ -82,6 +86,9 @@ class CadRuns:
         with self.lock:
             if any(r.status == "running" for r in self.runs.values()) or self.jobs.child_running():
                 return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
+        entry = cad_study.find_study(doc, study) if study is not None else None
+        if entry is not None and entry.get("kind") == "sweep":
+            return self._start_sweep(doc, entry, h_mm, curve_tolerance_mm, t0)
         if study is None:
             run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
             target = lambda: self._steady(run, doc, h_mm, curve_tolerance_mm)
@@ -115,7 +122,8 @@ class CadRuns:
         with run.lock:
             if run.status == "running":
                 run.cancelled = True
-                run.status = "cancelled"
+                if run.points is None:                     # a sweep ends on its thread, keeping finished points
+                    run.status = "cancelled"
                 if run.process is not None and run.process.poll() is None:
                     run.process.kill()
         return run.view()
@@ -140,7 +148,7 @@ class CadRuns:
         except Exception as exc:                          # noqa: BLE001
             self._finish(run, _refused("CAD_HEAT", f"The study run failed ({type(exc).__name__})."))
 
-    def _solve(self, run, doc, checked):
+    def _solve(self, run, doc, checked, t0=None):
         prepared, study, bonded, model = checked["prepared"], checked["study"], checked["bonded"], checked["model"]
         built = cad_mesh.mesh(dict(prepared, doc=model), jobs=self.jobs, solve=cad_study.solve_profile(checked))
         if not built["ok"]:
@@ -193,10 +201,96 @@ class CadRuns:
             if "refused" in answer:
                 return answer
             record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"])
-            record["measured"] = cad_measured.measured(run.t0, child_start, child)
+            record["measured"] = cad_measured.measured(run.t0 if t0 is None else t0, child_start, child)
             return dict(ok=True, record=record)
         finally:
             self.jobs.release_slot(run.id)
+
+    # ---- sweeps (cad_document_v12.md sections 9 and 10) ------------------------------------------------
+
+    def _start_sweep(self, doc, sweep, h_mm, curve_tolerance_mm, t0):
+        """A sweep's checks before its first point: the document (the worker's reader), the settings and
+        each point's document; then ``{ok, run}`` with the points running in order on a thread."""
+        from . import cad_replay
+        read = cad_replay.replay(doc)
+        if not read.get("ok"):
+            return read
+        _, refusal = cad_mesh.run_settings(h_mm, curve_tolerance_mm)
+        if refusal:
+            return refusal
+        try:
+            docs = [cad_sweep.sweep_point(doc, sweep, k) for k in range(len(sweep["values"]))]
+        except (StopIteration, KeyError, TypeError, ValueError) as exc:
+            return _refused("CAD_SCHEMA", f"The sweep's parameter does not name a value of the document ({exc}).")
+        run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
+        run.point, run.points = 0, len(docs)
+        with self.lock:
+            self.runs[run.id] = run
+            self._trim()
+        threading.Thread(target=self._sweep, args=(run, doc, sweep, docs, h_mm, curve_tolerance_mm),
+                         name=f"cad-run-{run.id}", daemon=True).start()
+        return dict(ok=True, run=run.id)
+
+    def _sweep(self, run, doc, sweep, docs, h_mm, curve_tolerance_mm):
+        try:
+            answer = self._points(run, doc, sweep, docs, h_mm, curve_tolerance_mm)
+        except Exception as exc:                          # noqa: BLE001
+            answer = _refused("CAD_HEAT", f"The sweep failed ({type(exc).__name__}).")
+        with run.lock:
+            if answer.get("code") == "CAD_RUN_CANCELLED":
+                run.status = "cancelled"
+            else:
+                run.answer, run.status = answer, "done" if answer.get("ok") else "refused"
+
+    def _points(self, run, doc, sweep, docs, h_mm, curve_tolerance_mm):
+        """Each point in the order of ``values``: its checks, meshing (the mesh cache reuses a mesh of the same
+        key), the size checks, the solve with its own time limit and its summary; a refused point is recorded
+        and the next runs. Cancelling discards the running point and marks it and the rest cancelled."""
+        base, points, measures, versions = sweep.get("study"), [], [], None
+        for k, point_doc in enumerate(docs):
+            if run.cancelled:
+                break
+            start = time.perf_counter()
+            with run.lock:
+                run.point, run.phase, run.interval, run.intervals = k, "mesh", 0, 0
+                run.started = run.phase_started = time.monotonic()       # each point has its own time limit
+            if base is None:
+                answer = cad_heat.run(point_doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=start)
+            else:
+                checked = cad_study.check(point_doc, base, h_mm, curve_tolerance_mm)
+                if "refusal" in checked:
+                    answer = checked["refusal"]
+                else:
+                    timed = cad_study.timed(checked)
+                    with run.lock:
+                        run.intervals = int(timed["time"]["steps"]) if cad_study.transient(timed) else 0
+                    answer = self._solve(run, point_doc, checked, t0=start)
+            if run.cancelled:
+                break
+            value = sweep["values"][k]
+            if answer.get("ok"):
+                record = answer["record"]
+                versions = versions or record["versions"]
+                points.append(dict(value=value, status="done", mesh_key=record["mesh_key"],
+                                   mesh=dict(nodes=record["mesh"]["nodes"], tetrahedra=record["mesh"]["tetrahedra"]),
+                                   summary=[[name, x] for name, x in cad_sweep.record_summary(record)]))
+                measures.append(record["measured"])
+            else:
+                points.append(dict(value=value, status="refused", code=answer.get("code") or "CAD_HEAT",
+                                   path=answer.get("path"), params=answer.get("params") or None))
+                measures.append(cad_measured.measured(start, time.perf_counter(), None))
+        if not points:
+            return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
+        for k in range(len(points), len(docs)):
+            points.append(dict(value=sweep["values"][k], status="cancelled"))
+            measures.append(dict(elapsed_s=0.0, phases={}, max_rss_mb=None))
+        settings = dict(h_mm=float(h_mm), **({} if curve_tolerance_mm is None
+                                              else {"curve_tolerance_mm": float(curve_tolerance_mm)}))
+        record = dict(result="cad-sweep-v1", run=run.id, document=doc, study=sweep["id"], settings=settings,
+                      versions=versions or _versions(doc, base),
+                      values=dict(parameter=sweep["parameter"], points=points),
+                      measured=_sweep_measured(run.t0, measures))
+        return dict(ok=True, record=record)
 
     @staticmethod
     def _feed(proc, payload):
@@ -205,6 +299,35 @@ class CadRuns:
             proc.stdin.close()
         except (BrokenPipeError, OSError):
             pass
+
+
+def _versions(doc, base):
+    """The versions of the base study's records when no point finished: the worker's, the PLC's, the
+    adapter's, meshloom's and galerkin's as this server runs them (cad_document_v12.md section 10)."""
+    import importlib.metadata
+    import meshloom
+    from . import cad_replay
+    out = dict(cad_kernel=cad_replay.REVISION, cad_protocol=cad_replay.PROTOCOL, plc=2,
+               adapter=cad_mesh.ADAPTER_VERSION, meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version(),
+               galerkin=importlib.metadata.version("galerkin"))
+    if base is None:
+        out["heat_adapter"] = cad_heat.HEAT_ADAPTER_VERSION
+    else:
+        kind = cad_study.find_study(doc, base)["kind"]
+        out["analysis_adapter"] = cad_study.STRUCTURAL_ADAPTER_VERSION if kind in cad_study.STRUCTURAL_KINDS \
+            else cad_study.ANALYSIS_ADAPTER_VERSION
+    return out
+
+
+def _sweep_measured(t0, points):
+    """A sweep's measured: its elapsed time, the seconds of each phase over its points, the largest peak
+    memory a point reported, and one entry per point."""
+    phases, peaks = {}, [m["max_rss_mb"] for m in points if m["max_rss_mb"] is not None]
+    for m in points:
+        for name, seconds in m["phases"].items():
+            phases[name] = round(phases.get(name, 0.0) + seconds, 3)
+    return dict(elapsed_s=round(time.perf_counter() - t0, 3), phases=phases, max_rss_mb=max(peaks) if peaks else None,
+                points=points)
 
 
 def _child():
