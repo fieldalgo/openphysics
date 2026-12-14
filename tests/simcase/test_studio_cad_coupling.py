@@ -133,3 +133,32 @@ def test_a_temperature_outside_the_table_is_refused(native):
     assert {k: p[k] for k in ("reason", "material", "property", "body", "range")} == dict(
         reason="range", material="mat90", property="electrical_conductivity", body="body3", range=[250.0, 400.0])
     assert p["kelvin"] > 400.0
+
+
+def test_the_estimate_of_a_coupled_study(native):
+    """Section 9: a coupled study's time_s is the time model with its solve part done 5 times (steady) or 3 times
+    per interval (transient), and ``coupling`` gives the study's cap and the time at it; a study without a table
+    keeps the version 13 keys; a sweep adds time_worst_s, the sum of the points' worst times."""
+    from simcase.studio import cad_limits, cad_study
+
+    def iterated(plain, n):
+        return cad_limits.TIME_BASE_S + n * (plain - cad_limits.TIME_BASE_S)
+
+    plain = cad_study.estimate(coupled(dict(kind="joule"), sigma=1e5), "study99", 2.0)
+    assert list(plain) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"], plain
+    steady = cad_study.estimate(coupled(dict(kind="joule", coupling=dict(iterations=20))), "study99", 2.0)
+    assert list(steady) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "coupling", "limits"], steady
+    assert steady["coupling"]["iterations"] == 5 and steady["coupling"]["iterations_worst"] == 20
+    assert steady["time_s"] == pytest.approx(iterated(plain["time_s"], 5), abs=0.5)
+    assert steady["coupling"]["time_worst_s"] == pytest.approx(iterated(plain["time_s"], 20), abs=2.0)
+    assert steady["coupling"]["time_worst_s"] > steady["time_s"] > plain["time_s"]
+    transient = cad_study.estimate(coupled(dict(kind="joule", initial_kelvin=300.0, time=dict(end_s=10.0, steps=10))),
+                                   "study99", 2.0)
+    assert transient["coupling"] == dict(iterations=3, iterations_worst=50, time_worst_s=transient["coupling"]["time_worst_s"])
+    doc = coupled(dict(kind="joule"))
+    doc["studies"].append({"id": "study98", "name": "S", "kind": "sweep", "study": "study99",
+                           "parameter": {"kind": "material", "material": "mat90", "key": "thermal_conductivity"},
+                           "values": [10.0, 20.0]})
+    sweep = cad_study.estimate(doc, "study98", 2.0)
+    assert list(sweep) == ["ok", "points", "time_s", "time_worst_s", "limits"], sweep
+    assert sweep["time_worst_s"] == pytest.approx(sum(p["coupling"]["time_worst_s"] for p in sweep["points"]), abs=0.2)
