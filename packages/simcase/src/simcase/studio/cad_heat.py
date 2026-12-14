@@ -23,7 +23,9 @@ ABSENT = object()
 #: document versions that carry their own materials, sources and conditions (cad_document_v6.md
 #: section 9; versions 7 to 13 keep them, section 11 of cad_document_v7.md, section 9 of versions 8 and 9,
 #: section 12 of versions 10 to 13)
-OWN_PHYSICS = (6, 7, 8, 9, 10, 11, 12, 13)
+OWN_PHYSICS = tuple(range(6, cad_replay.DOCUMENT_VERSION + 1))
+#: versions with studies (cad_document_v10.md on): a run without a study reads the thermal conditions only
+STUDY_VERSIONS = tuple(range(10, cad_replay.DOCUMENT_VERSION + 1))
 
 
 def _refused(code, message, **params):
@@ -400,7 +402,7 @@ def check(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve
     # Version 10 (cad_document_v10.md section 9): a run without a study is this route, reading the
     # thermal and mesh_size conditions only; the record embeds the whole document.
     saved = doc
-    if doc.get("version") in (10, 11, 12, 13):
+    if doc.get("version") in STUDY_VERSIONS:
         from . import cad_study
         doc = cad_study.model_for(doc, dict(kind="transient_heat"))
     refusal = _request_refusal(doc, conductivity, heat_source_density)
@@ -476,7 +478,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                         **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
                            if "curve_tolerance_mm" in built["settings"] else {}))
         versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
-        record = dict(result="cad-steady-heat-v3", run=run_id, document=doc if doc.get("version") in (10, 11, 12, 13) else model,
+        record = dict(result="cad-steady-heat-v3", run=run_id, document=doc if doc.get("version") in STUDY_VERSIONS else model,
                       settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface,
