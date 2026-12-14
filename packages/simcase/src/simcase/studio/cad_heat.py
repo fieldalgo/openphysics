@@ -437,8 +437,12 @@ def check(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve
     return dict(prepared=prepared, model=model, bonded=bonded)
 
 
-def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs):
-    """The heat route (cad_document_v6.md section 9)."""
+def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs, t0=None):
+    """The heat route (cad_document_v6.md section 9); the record carries ``measured`` (cad_measured), from
+    ``t0`` (``time.perf_counter``, default now)."""
+    import time
+    from . import cad_measured
+    t0 = time.perf_counter() if t0 is None else t0
     checked = check(doc, h_mm, conductivity, heat_source_density, curve_tolerance_mm)
     if "refusal" in checked:
         return checked["refusal"]
@@ -455,10 +459,12 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
     if not jobs.claim_slot(run_id):
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
+        child_start = time.perf_counter()
         job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=180,
                              input=json.dumps([built["volume_mesh"], solver_inputs(model, solid, bonded)]).encode(),
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         solved = json.loads(job.stdout)
+        child = solved.pop("measured", None)
         if "refused" in solved:
             return solved
         values = solved["values"]
@@ -473,7 +479,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         record = dict(result="cad-steady-heat-v3", run=run_id, document=doc if doc.get("version") in (10, 11, 12) else model,
                       settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
-                      maps="kept", field=solved["field"], surface=surface)
+                      maps="kept", field=solved["field"], surface=surface,
+                      measured=cad_measured.measured(t0, child_start, child))
         return dict(ok=True, record=record)
     except subprocess.TimeoutExpired:
         return _refused("CAD_HEAT_TIMEOUT", "Steady heat exceeded its time limit.")
@@ -483,9 +490,19 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         jobs.release_slot(run_id)
 
 
-def _reply(volume_mesh, inputs):
+def _reply(volume_mesh, inputs, clock=None):
     """The solve subprocess's reply: the solved values, or a refusal (CAD_HEAT; a failed heat balance
-    has reason balance and the ratio that failed, cad_document_v6.md section 10)."""
+    has reason balance and the ratio that failed, cad_document_v6.md section 10), with the child's
+    ``measured`` (its whole solve is the phase ``heat``)."""
+    from . import cad_measured
+    clock = clock or cad_measured.Clock()
+    clock.enter("heat")
+    answer = _answer(volume_mesh, inputs)
+    answer["measured"] = cad_measured.child_measured(clock)
+    return answer
+
+
+def _answer(volume_mesh, inputs):
     try:
         return _solve(volume_mesh, inputs)
     except ValueError as exc:
@@ -499,4 +516,6 @@ def _reply(volume_mesh, inputs):
 
 
 if __name__ == "__main__":
-    print(json.dumps(_reply(*json.load(sys.stdin)), separators=(",", ":"), allow_nan=False))
+    from simcase.studio import cad_measured as _measured
+    _clock = _measured.Clock()
+    print(json.dumps(_reply(*json.load(sys.stdin), clock=_clock), separators=(",", ":"), allow_nan=False))
