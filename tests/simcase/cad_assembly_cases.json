@@ -4502,7 +4502,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS23]",
    "title": "Concentric holes leave the turn about and the slide along their axis; refused faces",
    "parts": {
     "partdef1": "plate_hole"
@@ -4659,7 +4660,7 @@
      }
     }
    ],
-   "expect_text": "Two 40 x 20 x 6 mm plates with a through hole of 8 mm at (20, 10): inst1 fixed; inst2 stored at (3, 4, 6) and held concentric by the two hole walls. The solve moves inst2 onto the axis by the shortest vector (contract version 13 section 5): translation (0, 0, 6) within 1e-9 mm and no turn; 2 degrees of freedom remain, the slide along z and the turn about the hole axis, point_mm (20, 10, 6) the axis point nearest inst2's placed origin (0, 0, 6). Mating inst2's start to inst1's end removes the slide: 1 degree of freedom, the turn about the hole axis. A mate naming a hole wall is refused when added (addCadConstraint with the worker's face tables, section 8) with CAD_ASSEMBLY_FACE {constraint, face: that wall, surface: cylinder}, and a concentric naming a planar face with surface plane (the worker's face-table kinds), the document unchanged.",
+   "expect_text": "Two 40 x 20 x 6 mm plates with a through hole of 8 mm at (20, 10): inst1 fixed; inst2 stored at (3, 4, 6) and held concentric by the two hole walls. The solve moves inst2 onto the axis by the shortest vector (contract version 13 section 5): translation (0, 0, 6) within 1e-9 mm and no turn; 2 degrees of freedom remain, the slide along z and the turn about the hole axis, point_mm (20, 10, 6) the axis point nearest inst2's placed origin (0, 0, 6). Mating inst2's start to inst1's end removes the slide: 1 degree of freedom, the turn about the hole axis. A mate naming a hole wall is refused when added (addCadConstraint with the worker's face tables, section 8) with CAD_ASSEMBLY_FACE {constraint, face: that wall, surface: cylinder}, and a concentric naming a planar face with surface plane (the worker's face-table kinds), the document unchanged. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: inst2 placed at exactly (0, 0, 6) with no turn; 2 degrees of freedom (slide z, turn z at point_mm (20, 10, 6)), then 1 (the turn); addCadConstraint refuses the mate on the wall {ac6, inst1's wall, cylinder} and the concentric on the end {ac6, inst1's end, plane}.",
    "needs": [
     "assembly",
     "constraints"
