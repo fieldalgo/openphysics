@@ -92,7 +92,11 @@ parameters change.
   feature owns a neighbouring cell.
 - **Selections and `boundary_tags`** resolve as the contract's
   [selector rules](geometry_document.md#selector-rules-frozen) say. A named
-  selection that selects nothing is refused unless it is `optional`.
+  selection that selects nothing is refused unless it is `optional`. So is a
+  `mesh.controls` selector that selects nothing (for example `"pin.boundary"` on a rect,
+  whose parts are `.left`, `.right`, `.bottom` and `.top`): the region kinds refuse it at
+  validation with `E-SELECTION-UNKNOWN` at `mesh.controls[i].select`, unless it names an
+  `optional` selection. Before, such a control was accepted and graded nothing.
 
 ### What it refuses
 

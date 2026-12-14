@@ -1644,6 +1644,11 @@ def region_sizes(cx: Complex3D, comp: Component, opts: dict) -> tuple[dict, dict
         if kind != "region":
             raise GeometryError(f"{ctl['path']}.element_size: a size on a boundary selection is not taken yet",
                                 path=f"{ctl['path']}.element_size")
+        if not chosen and not (isinstance(ctl["select"], str)
+                               and comp.selections.get(ctl["select"], {}).get("optional", False)):
+            raise GeometryError(f"{ctl['path']}: select {written(ctl['select'])} selects no region of component "
+                                f"{comp.name!r}; an element_size needs a region to size", path=ctl["path"],
+                                code="E-CONTRACT")
         for ci in chosen:
             size_of[ci] = ctl["size"]
     region_h: dict = {}
