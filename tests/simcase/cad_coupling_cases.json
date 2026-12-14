@@ -104,7 +104,7 @@
   "same_record": "Two records equal as JSON apart from the listed keys (the documents differ by design).",
   "same_temperatures": "Two runs' temperature maps equal within the tolerance at every saved time.",
   "version_identity": "Each named case's runs with its documents at version 13 and upgraded to version 14.",
-  "read_refused": "The edited document read by Studio's validateCadDocument and the server's replay route.",
+  "read_refused": "The edited document read by Studio's validateCadDocument and the server's replay route: both give the code, and the path itself (path_exact) or a path under it.",
   "refused": "Run and expect the code and params (params_above: a value strictly above; params_keys: exactly these keys); no_record: no record is saved; expect_no_mesh: refused before meshing.",
   "assembly": "A version 14 assembly of the part fixtures (contract version 13).",
   "start": "Start again from the named fixture.",
@@ -2206,8 +2206,8 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
+     "path": "/materials/0/electrical_conductivity",
+     "path_exact": true
     },
     {
      "op": "read_refused",
@@ -2352,48 +2352,8 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
-    },
-    {
-     "op": "read_refused",
-     "label": "a repeated temperature",
-     "edit": {
-      "material_key": "electrical_conductivity",
-      "value": {
-       "kelvin": [
-        300.0,
-        300.0
-       ],
-       "values": [
-        100000.0,
-        100000.0
-       ]
-      }
-     },
-     "code": "CAD_SCHEMA",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
-    },
-    {
-     "op": "read_refused",
-     "label": "decreasing temperatures",
-     "edit": {
-      "material_key": "electrical_conductivity",
-      "value": {
-       "kelvin": [
-        400.0,
-        300.0
-       ],
-       "values": [
-        100000.0,
-        100000.0
-       ]
-      }
-     },
-     "code": "CAD_SCHEMA",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
+     "path": "/materials/0/electrical_conductivity",
+     "path_exact": true
     },
     {
      "op": "read_refused",
@@ -2412,8 +2372,8 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
+     "path": "/materials/0/electrical_conductivity",
+     "path_exact": true
     },
     {
      "op": "read_refused",
@@ -2433,28 +2393,28 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
+     "path": "/materials/0/electrical_conductivity",
+     "path_exact": true
     },
     {
      "op": "read_refused",
-     "label": "a conductivity of 0",
+     "label": "a temperature given as text",
      "edit": {
       "material_key": "electrical_conductivity",
       "value": {
        "kelvin": [
-        300.0,
+        "300",
         400.0
        ],
        "values": [
         100000.0,
-        0.0
+        100000.0
        ]
       }
      },
-     "code": "CAD_RANGE",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
+     "code": "CAD_SCHEMA",
+     "path": "/materials/0/electrical_conductivity/kelvin/0",
+     "path_exact": true
     },
     {
      "op": "read_refused",
@@ -2473,8 +2433,90 @@
       }
      },
      "code": "CAD_RANGE",
-     "path_prefix": "/materials/0/electrical_conductivity",
-     "path_exact": false
+     "path": "/materials/0/electrical_conductivity/kelvin/0",
+     "path_exact": true
+    },
+    {
+     "op": "read_refused",
+     "label": "a range fault before an order fault",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        400.0,
+        300.0,
+        6000.0
+       ],
+       "values": [
+        100000.0,
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_RANGE",
+     "path": "/materials/0/electrical_conductivity/kelvin/2",
+     "path_exact": true
+    },
+    {
+     "op": "read_refused",
+     "label": "a repeated temperature",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        300.0,
+        300.0
+       ],
+       "values": [
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/materials/0/electrical_conductivity/kelvin/1",
+     "path_exact": true
+    },
+    {
+     "op": "read_refused",
+     "label": "decreasing temperatures",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        400.0,
+        300.0
+       ],
+       "values": [
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/materials/0/electrical_conductivity/kelvin/1",
+     "path_exact": true
+    },
+    {
+     "op": "read_refused",
+     "label": "a conductivity of 0",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        300.0,
+        400.0
+       ],
+       "values": [
+        100000.0,
+        0.0
+       ]
+      }
+     },
+     "code": "CAD_RANGE",
+     "path": "/materials/0/electrical_conductivity/values/1",
+     "path_exact": true
     },
     {
      "op": "read_refused",
@@ -2493,8 +2535,8 @@
       }
      },
      "code": "CAD_RANGE",
-     "path_prefix": "/materials/0/thermal_expansion",
-     "path_exact": false
+     "path": "/materials/0/thermal_expansion/values/1",
+     "path_exact": true
     },
     {
      "op": "read_refused",
@@ -2513,7 +2555,7 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/materials/0/thermal_conductivity",
+     "path": "/materials/0/thermal_conductivity",
      "path_exact": true
     },
     {
@@ -2528,7 +2570,7 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/studies/0",
+     "path": "/studies/0",
      "path_exact": false
     },
     {
@@ -2543,7 +2585,7 @@
       }
      },
      "code": "CAD_RANGE",
-     "path_prefix": "/studies/0/coupling",
+     "path": "/studies/0/coupling",
      "path_exact": false
     },
     {
@@ -2558,7 +2600,7 @@
       }
      },
      "code": "CAD_RANGE",
-     "path_prefix": "/studies/0/coupling",
+     "path": "/studies/0/coupling",
      "path_exact": false
     },
     {
@@ -2573,7 +2615,7 @@
       }
      },
      "code": "CAD_RANGE",
-     "path_prefix": "/studies/0/coupling",
+     "path": "/studies/0/coupling",
      "path_exact": false
     },
     {
@@ -2588,7 +2630,7 @@
       }
      },
      "code": "CAD_RANGE",
-     "path_prefix": "/studies/0/coupling",
+     "path": "/studies/0/coupling",
      "path_exact": false
     },
     {
@@ -2603,7 +2645,7 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/studies/0/coupling",
+     "path": "/studies/0/coupling",
      "path_exact": false
     },
     {
@@ -2625,16 +2667,16 @@
       }
      },
      "code": "CAD_SCHEMA",
-     "path_prefix": "/studies/1/parameter",
+     "path": "/studies/1/parameter",
      "path_exact": true
     }
    ],
-   "expect_text": "CJ1's document (its material first, mat0) edited one way at a time and read by Studio's validateCadDocument and the server's replay route, which give the same code and path (contract version 14 sections 3 to 5 and 7): one point: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; 65 points: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; a repeated temperature: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; decreasing temperatures: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; values before kelvin: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; more values than temperatures: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; a conductivity of 0: CAD_RANGE at a path under /materials/0/electrical_conductivity; a temperature of 0.5 K: CAD_RANGE at a path under /materials/0/electrical_conductivity; an expansion of 2e-3: CAD_RANGE at a path under /materials/0/thermal_expansion; a table of thermal_conductivity: CAD_SCHEMA at /materials/0/thermal_conductivity; coupling on an electric study: CAD_SCHEMA at a path under /studies/0; coupling iterations 0: CAD_RANGE at a path under /studies/0/coupling; coupling iterations 201: CAD_RANGE at a path under /studies/0/coupling; coupling relaxation 0: CAD_RANGE at a path under /studies/0/coupling; coupling tolerance_k 2: CAD_RANGE at a path under /studies/0/coupling; thermoelastic on a joule study: CAD_SCHEMA at a path under /studies/0/coupling; a sweep of a property holding a table: CAD_SCHEMA at /studies/1/parameter. A table's path is the property's or one of its entries'.",
+   "expect_text": "CJ1's document (its material first, mat0) edited one way at a time and read by Studio's validateCadDocument and the server's replay route, which give the same code and path (contract version 14 sections 3 to 5 and 7; table paths as section 4 fixes them in d986a15a8, the first fault in its order): one point: CAD_SCHEMA at /materials/0/electrical_conductivity; 65 points: CAD_SCHEMA at /materials/0/electrical_conductivity; values before kelvin: CAD_SCHEMA at /materials/0/electrical_conductivity; more values than temperatures: CAD_SCHEMA at /materials/0/electrical_conductivity; a temperature given as text: CAD_SCHEMA at /materials/0/electrical_conductivity/kelvin/0; a temperature of 0.5 K: CAD_RANGE at /materials/0/electrical_conductivity/kelvin/0; a range fault before an order fault: CAD_RANGE at /materials/0/electrical_conductivity/kelvin/2; a repeated temperature: CAD_SCHEMA at /materials/0/electrical_conductivity/kelvin/1; decreasing temperatures: CAD_SCHEMA at /materials/0/electrical_conductivity/kelvin/1; a conductivity of 0: CAD_RANGE at /materials/0/electrical_conductivity/values/1; an expansion of 2e-3: CAD_RANGE at /materials/0/thermal_expansion/values/1; a table of thermal_conductivity: CAD_SCHEMA at /materials/0/thermal_conductivity; coupling on an electric study: CAD_SCHEMA at a path under /studies/0; coupling iterations 0: CAD_RANGE at a path under /studies/0/coupling; coupling iterations 201: CAD_RANGE at a path under /studies/0/coupling; coupling relaxation 0: CAD_RANGE at a path under /studies/0/coupling; coupling tolerance_k 2: CAD_RANGE at a path under /studies/0/coupling; thermoelastic on a joule study: CAD_SCHEMA at a path under /studies/0/coupling; a sweep of a property holding a table: CAD_SCHEMA at /studies/1/parameter.",
    "tags": [
     "refusal",
     "grammar"
    ],
-   "notes": "Contract version 14 section 4 says a table that breaks the rules is refused 'at the entry's path, as for numbers' without fixing whether that is the property or the offending list entry, so the case holds the code and a path under the property (both readers alike) and an exact path where the contract gives one."
+   "notes": "Contract version 14 section 4 fixes table paths since d986a15a8; the coupling fields' paths are not fixed there, so those documents hold the code and a path under the study (both readers alike)."
   },
   {
    "id": "CR2",
