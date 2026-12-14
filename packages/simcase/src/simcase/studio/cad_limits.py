@@ -20,6 +20,8 @@ and the nodes ``NODES_PER_TETRAHEDRON`` times them (the largest ratio measured);
 counts.
 """
 
+import math
+
 #: MB, the solve child's resident memory before the mesh grows (the smallest runs measured 115 to 121 MB)
 BASE_MB = 115.0
 #: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - BASE_MB) per 1000 tetrahedra over the
@@ -40,16 +42,17 @@ LIMIT_VARIABLE = "OPENPHYSICS_CAD_MEMORY_LIMIT_MB"
 
 
 def limit_mb():
-    """The server's memory limit for one solve: ``OPENPHYSICS_CAD_MEMORY_LIMIT_MB`` (a positive number of
-    MB) when set, else ``DEFAULT_LIMIT_MB``."""
+    """The server's memory limit for one solve: ``OPENPHYSICS_CAD_MEMORY_LIMIT_MB`` (a positive whole number of
+    MB) when set, else ``DEFAULT_LIMIT_MB``. Whole, so that a refusal's estimate rounded up to whole MB gives the
+    same verdict as the unrounded value (cad_document_v12.md section 8)."""
     import os
     text = os.environ.get(LIMIT_VARIABLE)
     if text is None or not text.strip():
-        return float(DEFAULT_LIMIT_MB)
+        return DEFAULT_LIMIT_MB
     value = float(text)
-    if not value > 0:
-        raise ValueError(f"{LIMIT_VARIABLE} must be a positive number of MB, got {text!r}")
-    return value
+    if not (value > 0 and value.is_integer()):
+        raise ValueError(f"{LIMIT_VARIABLE} must be a positive whole number of MB, got {text!r}")
+    return int(value)
 
 
 def solve_kinds(study, heat=None):
@@ -105,8 +108,10 @@ def before_meshing_refusal(estimate, kinds, steps=0):
     expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
     if expected <= limit:
         return None
-    return _refused("CAD_MESH_LIMIT", f"The solve would need about {expected:,.0f} MB, over the {limit:,.0f} MB limit; "
-                    "use a larger mesh size.", reason="memory", estimate=expected, limit=limit)
+    # the estimate route's memory_mb: rounded up to whole MB; with a whole limit, ceil(x) > limit exactly when x > limit
+    whole = math.ceil(expected)
+    return _refused("CAD_MESH_LIMIT", f"The solve would need about {whole:,} MB, over the {limit:,} MB limit; "
+                    "use a larger mesh size.", reason="memory", estimate=whole, limit=limit)
 
 
 def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0):
