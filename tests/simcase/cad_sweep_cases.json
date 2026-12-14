@@ -4,7 +4,7 @@
  "registered": "2026-12-14",
  "registered_against": "contract version 12 draft (claude/cad6c-contract a9b6071d3), before any stage 6c code; refusals seen on the route of claude/cad6b-batch b96a8a37d",
  "page": "docs/packages/simcase/cad_sweep_acceptance.md",
- "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the VTU export (EX3), the sweep reader's refusals (SW6), the summary, point and CSV twins (TW) and the memory estimate (LM1, LM4) follow once the contract fixes their names and models.",
+ "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the sweep reader's refusals (SW6), the summary, point and CSV twins (TW) and the memory estimate (LM1, LM4) follow once the contract fixes their names and models.",
  "units": "SI in parameters and results; geometry, h_mm and names ending in _mm in millimetres.",
  "materials": {
   "thermal_conductivity": 10.0,
@@ -46,7 +46,8 @@
   "notices": "Check the built worker's notices against the build's own dependency graph.",
   "sweep_cancelled": "Run the sweep of the labelled step again as a job and cancel it at the moment given; check expect.",
   "export_bundle": "Export the reproduction bundle of a run and check it.",
-  "export_refused": "Send a (tampered) record to export routes and expect the refusal."
+  "export_refused": "Send a (tampered) record to export routes and expect the refusal.",
+  "export_vtu": "Export the VTU of a run (series: the .pvd and one VTU per saved time) and read it back."
  },
  "parameters": {
   "material_of": "the material set on that body",
@@ -1947,6 +1948,228 @@
    "needs": [
     "export"
    ]
+  },
+  {
+   "id": "EX3",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "VTU exports read back by an independent reader are the record's fields, bit for bit",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "structural"
+    },
+    {
+     "op": "export_vtu",
+     "of": "structural",
+     "expect": {
+      "encoding": {
+       "type": "UnstructuredGrid",
+       "byte_order": "LittleEndian",
+       "header_type": "UInt32",
+       "compressor": "vtkZLibDataCompressor",
+       "format": "binary"
+      },
+      "bitwise": {
+       "points": "nodes_m",
+       "connectivity": "tetrahedra",
+       "point:displacement": "displacement_m",
+       "cell:von_mises_stress": "von_mises_pa",
+       "cell:principal_stress_1": "principal_stress_pa[:,0]",
+       "cell:principal_stress_2": "principal_stress_pa[:,1]",
+       "cell:principal_stress_3": "principal_stress_pa[:,2]",
+       "cell:regions": "regions"
+      },
+      "types": 10,
+      "units": {
+       "displacement": "m",
+       "von_mises_stress": "Pa",
+       "principal_stress_1": "Pa",
+       "principal_stress_2": "Pa",
+       "principal_stress_3": "Pa"
+      },
+      "units_exclude": [
+       "regions"
+      ]
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "electric"
+     },
+     "h_mm": 2,
+     "label": "electric"
+    },
+    {
+     "op": "export_vtu",
+     "of": "electric",
+     "expect": {
+      "encoding": {
+       "type": "UnstructuredGrid",
+       "byte_order": "LittleEndian",
+       "header_type": "UInt32",
+       "compressor": "vtkZLibDataCompressor",
+       "format": "binary"
+      },
+      "bitwise": {
+       "points": "nodes_m",
+       "connectivity": "tetrahedra",
+       "point:electric_potential": "potential_v",
+       "cell:current_density": "current_density_a_m2",
+       "cell:regions": "regions"
+      },
+      "types": 10,
+      "units": {
+       "electric_potential": "V",
+       "current_density": "A/m²"
+      }
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300.0,
+      "time": {
+       "end_s": 0.5,
+       "steps": 20,
+       "save_every": 10
+      }
+     },
+     "h_mm": 2,
+     "label": "transient"
+    },
+    {
+     "op": "export_vtu",
+     "of": "transient",
+     "series": true,
+     "expect": {
+      "encoding": {
+       "type": "UnstructuredGrid",
+       "byte_order": "LittleEndian",
+       "header_type": "UInt32",
+       "compressor": "vtkZLibDataCompressor",
+       "format": "binary"
+      },
+      "pvd_times": "saved_s",
+      "bitwise_per_time": {
+       "point:temperature": "temperature_k[i]"
+      },
+      "units": {
+       "temperature": "K"
+      }
+     }
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "label": "thermo"
+    },
+    {
+     "op": "export_vtu",
+     "of": "thermo",
+     "expect": {
+      "encoding": {
+       "type": "UnstructuredGrid",
+       "byte_order": "LittleEndian",
+       "header_type": "UInt32",
+       "compressor": "vtkZLibDataCompressor",
+       "format": "binary"
+      },
+      "bitwise": {
+       "point:temperature": "temperature_k",
+       "point:displacement": "displacement_m",
+       "cell:von_mises_stress": "von_mises_pa"
+      },
+      "units": {
+       "temperature": "K",
+       "displacement": "m"
+      }
+     }
+    }
+   ],
+   "needs": [
+    "export"
+   ],
+   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm, exported as VTU and read by cad_export_readers.read_vtu (VTK XML formats; it imports neither meshio nor simcase.export). The encoding is contract version 12 section 10's: UnstructuredGrid, inline binary base64, zlib, UInt32 header, LittleEndian. Structural record: Points are field.nodes_m and the connectivity field.tetrahedra (every cell type 10), the point array displacement is displacement_m, the cell arrays von_mises_stress, principal_stress_1, principal_stress_2 and principal_stress_3 are von_mises_pa and the three columns of principal_stress_pa, and regions is field.regions, each bit for bit; the FieldData units give m and Pa for them and leave regions out. Electric record of the same document (0.1 V on side/left, 0 V on side/right): electric_potential (point, V) and current_density (cell, 3 components, A/m2) bit for bit. Transient heat (start at 400 K from 300 K, 0.5 s in 20 steps, saved every 10): export_cad_time_series gives a .pvd whose timesteps are the record's saved_s and one VTU per saved time whose temperature (point, K) is that time's temperature_k bit for bit. Thermo-structural (reference 300 K, the steady heat of the held start face): one VTU with the load temperature, the displacement and the von Mises stress bit for bit."
   },
   {
    "id": "EX4",
