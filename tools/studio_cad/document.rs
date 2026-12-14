@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
 /// The constraint diagnostics of an assembly (version 13 section 5), mirroring workspace-cad-assembly.mjs.
-#[path = "assembly.rs"]
-pub mod assembly;
+#[path = "assembly_constraints.rs"]
+pub mod constraints;
 
 pub const VERSION: u64 = 13;
 const MAX_SAFE: u64 = (1 << 53) - 1;
