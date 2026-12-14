@@ -1766,7 +1766,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[TE2]",
    "title": "A bar held at both ends and heated: sigma = -E alpha dT",
    "start": "plate",
    "steps": [
@@ -1879,7 +1880,7 @@
      ]
     }
    ],
-   "expect_text": "EL1's supports plus a symmetry condition on side/right (x = 20 mm held normal too), heated as TE1: the bar cannot lengthen, so sigma_xx = -E alpha dT = -240 MPa, sigma_yy = sigma_zz = 0, and it widens freely, u = (0, alpha (1 + nu) dT y, alpha (1 + nu) dT z) (clamped_thermal_field), exact in P1. At h = 2 mm: every node within 1e-9 of the largest displacement; every tetrahedron's principal stresses (0, 0, -240 MPa) within 1e-9 of 240 MPa; the reactions of side/right (-12 kN, 0, 0) and side/left (12 kN, 0, 0), E alpha dT A pushing the ends in, within 1e-9 of 12 kN.",
+   "expect_text": "EL1's supports plus a symmetry condition on side/right (x = 20 mm held normal too), heated as TE1: the bar cannot lengthen, so sigma_xx = -E alpha dT = -240 MPa, sigma_yy = sigma_zz = 0, and it widens freely, u = (0, alpha (1 + nu) dT y, alpha (1 + nu) dT z) (clamped_thermal_field), exact in P1. At h = 2 mm: every node within 1e-9 of the largest displacement; every tetrahedron's principal stresses (0, 0, -240 MPa) within 1e-9 of 240 MPa; the reactions of side/right (-12 kN, 0, 0) and side/left (12 kN, 0, 0), E alpha dT A pushing the ends in, within 1e-9 of 12 kN. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: every node within 2.4e-15 of the largest displacement, principal stresses within 3.0e-6 Pa of (0, 0, -240 MPa) (bound 0.24 Pa), the reactions within 1.8e-12 and 5.5e-12 N of -12 and 12 kN (bound 1.2e-5 N).",
    "needs": [
     "thermo_structural"
    ]
