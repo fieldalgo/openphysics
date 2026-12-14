@@ -1328,13 +1328,20 @@ pub fn build(
             }
         }
         let tol = (size * 1e-6).max(1e-6);
-        let points = super::face_points_by(&cut, true)?;
+        let found = super::face_points_normals(&cut, true)?;
+        let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
+        // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
+        // each point; one call per point made the body's kernel form again each time).
+        let originals = faces_at(body, &points, tol);
         let mut pieces = Vec::new();
         for (f, p) in points.iter().enumerate() {
             let Some(p) = *p else { return Err(format!("face {f} of {} has no interior point", ids[i]).into()) };
-            let original = body.face_at(p, tol).ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
+            let original = originals[f].ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
             let surf = Surf::of(&cut, i, f);
-            let outward = cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?;
+            let outward = match found[f].and_then(|(_, n)| n) {
+                Some(n) => n,
+                None => cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?,
+            };
             // The sense of an analytic surface against the outward normal. A face of another kind has
             // the outward normal as its own (Surf::project): it is not projected here, where the cut
             // bodies are not given yet (indexing them panicked the worker on every free-form face).
@@ -2137,6 +2144,32 @@ fn solid_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
     let det = dot(a, cross(b, c));
     let div = la * lb * lc + dot(a, b) * lc + dot(a, c) * lb + dot(b, c) * la;
     2. * det.atan2(div)
+}
+
+/// The face of `body` nearest each point within `tol`, as [`kernel::Body::face_at`] answers one
+/// point (the least exact distance, the first face on a tie), from one query of the kernel's
+/// distances for all the points; each point alone when the body has no such form.
+fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
+    let one = |p: Option<Vec3>| p.and_then(|p| body.face_at(p, tol));
+    let at: Vec<(usize, Vec3)> = points.iter().enumerate().filter_map(|(k, p)| p.filter(|p| p.is_finite()).map(|p| (k, p))).collect();
+    let batch = body.ops_body().and_then(|form| {
+        let (ops, order) = &*form;
+        ops.face_distances_within(order, &at.iter().map(|(_, p)| [p.x, p.y, p.z]).collect::<Vec<_>>(), tol).ok()
+    });
+    let Some(dists) = batch else { return points.iter().map(|p| one(*p)).collect() };
+    let mut out = vec![None; points.len()];
+    for (j, &(k, _)) in at.iter().enumerate() {
+        out[k] = dists
+            .iter()
+            .enumerate()
+            .filter_map(|(f, row)| {
+                let d = row.get(j).copied().flatten()?;
+                (d <= tol).then_some((d, f))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, f)| f);
+    }
+    out
 }
 
 /// Each body's facets, in facet order, with the sign each is counted with: a contact facet
