@@ -428,8 +428,11 @@ pub fn diagnostics(doc: &Document, geometry: &HashMap<String, Face>) -> Result<V
             let ga = face_of(geometry, c, &c.faces[0])?;
             let gb = face_of(geometry, c, &c.faces[1])?;
             let previous = tr[id];
-            let next = place(c, ga, gb, &tr[a], &tr[b], moving);
-            tr.insert(id, next);
+            // a constraint that already holds leaves its instance where it is (as Studio's solve)
+            if !holds(c, &tr)? {
+                let next = place(c, ga, gb, &tr[a], &tr[b], moving);
+                tr.insert(id, next);
+            }
             let mut all_hold = true;
             for x in &kept[id] {
                 if !holds(x, &tr)? {

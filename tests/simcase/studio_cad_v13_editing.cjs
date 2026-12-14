@@ -253,3 +253,54 @@ test('physics operations on an assembly take IDs from its own namespace and qual
  assert.equal(sid,'study15');
  S.validateCadDocument(swept);
 });
+
+/** Rodrigues' rotation matrix of `deg` degrees about `axis` (independent of the module's). */
+function turn(axis,deg){
+ const n=Math.hypot(...axis),[x,y,z]=axis.map(v=>v/n),a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),C=1-c;
+ return [[c+x*x*C,x*y*C-z*s,x*z*C+y*s],[y*x*C+z*s,c+y*y*C,y*z*C-x*s],[z*x*C-y*s,z*y*C+x*s,c+z*z*C]];
+}
+
+test('a placement within 1e-9 rad of no turn is written without rotation; near a half turn the axis comes from R + Rᵀ',()=>{
+ const P=A.cadPlacementOfMotion;
+ // a rounding tail of a solve (E's AS11): no rotation, not a half turn about an arbitrary axis
+ assert.deepEqual(P([[1,1.2e-17,-1.39e-17],[-1.2e-17,1,1.2e-17],[1.39e-17,-1.2e-17,1]],[0,0,5]),{translation:[0,0,5]});
+ assert.deepEqual(P(turn([1,2,3],1e-8),[0,0,0]),{},'1.7e-10 rad: none');
+ const small=P(turn([1,2,3],1e-6),[0,0,0]).rotation;
+ assert.ok(Math.abs(small.angle-1e-6)<1e-12&&small.axis.every((v,i)=>Math.abs(v-[1,2,3][i]/Math.hypot(1,2,3))<1e-6));
+ // half turns: exact about an axis, and about a slanted axis whose first component is made positive
+ assert.deepEqual(P([[1,0,0],[0,-1,0],[0,0,-1]],[0,0,0]),{rotation:{axis:[1,0,0],angle:180}});
+ const half=P(turn([-1,2,3],180),[0,0,0]).rotation;
+ assert.equal(half.angle,180);
+ assert.ok(half.axis.every((v,i)=>Math.abs(v-[1,-2,-3][i]/Math.hypot(1,2,3))<1e-12),JSON.stringify(half.axis));
+ // close to a half turn, on both sides of the skew part's threshold, the turn and axis are kept
+ for(const deg of [179.9999,179.99999999]){
+  const r=P(turn([1,2,3],deg),[0,0,0]).rotation;
+  assert.ok(Math.abs(r.angle-deg)<1e-7,`${deg}: ${r.angle}`);
+  assert.ok(r.axis.every((v,i)=>Math.abs(v-[1,2,3][i]/Math.hypot(1,2,3))<1e-6),`${deg}: ${JSON.stringify(r.axis)}`);
+ }
+ assert.equal(P(turn([1,2,3],180-1e-8),[0,0,0]).rotation.angle,180,'within 1e-9 rad of a half turn');
+ const mid=P(turn([0.3,-0.2,1],37),[1.25,-3,9]);
+ assert.ok(Math.abs(mid.rotation.angle-37)<1e-12);
+ assert.deepEqual(mid.translation,[1.25,-3,9]);
+});
+
+test('three orthogonal mates turn a 37° instance back to no rotation (AS11): written without rotation and determined',()=>{
+ const doc=fixture(),s='body3/extrude2/sketch1/';
+ doc.instances[1].placement={translation:[1,2,3],rotation:{axis:[1,2,3],angle:37}};
+ doc.constraints=[doc.constraints[0],doc.constraints[1],
+  {id:'ac13',kind:'mate',faces:[`inst3:${s}side/left`,`inst4:${s}side/right`],offset:-10},
+  {id:'ac14',kind:'mate',faces:[`inst3:${s}side/bottom`,`inst4:${s}side/top`],offset:-10}];
+ doc.next_id=15;
+ const sides=(w,h)=>[[s+'side/left','plane',{point_mm:[0,0,0],normal:[-1,0,0]}],[s+'side/right','plane',{point_mm:[w,0,0],normal:[1,0,0]}],
+  [s+'side/bottom','plane',{point_mm:[0,0,0],normal:[0,-1,0]}],[s+'side/top','plane',{point_mm:[0,h,0],normal:[0,1,0]}]];
+ const tables=faceTables(doc,{inst3:sides(20,10),inst4:sides(10,10),inst5:sides(20,10)});
+ const solved=A.solveCadAssembly(doc,tables);
+ const placed=solved.instances[1].placement;
+ assert.deepEqual(Object.keys(placed),['translation'],'no rotation is written');
+ assert.ok(placed.translation.every((v,i)=>Math.abs(v-[0,0,5][i])<=1e-12),JSON.stringify(placed));
+ const d=A.cadAssemblyDiagnostics(solved,tables);
+ assert.deepEqual([d.conflicting,d.redundant],[[],[]]);
+ assert.equal(d.free.find(f=>f.instance==='inst4'),undefined,'inst4 is determined');
+ // solving again changes nothing
+ assert.deepEqual(A.solveCadAssembly(solved,tables).instances,solved.instances);
+});

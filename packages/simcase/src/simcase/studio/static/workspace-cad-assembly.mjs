@@ -316,22 +316,32 @@ function transformOf(x){
 function placementOf({R,t}){
  const out={};
  if(t.some(v=>v!==0))out.translation=t.map(v=>v===0?0:v);
- const tr=R[0][0]+R[1][1]+R[2][2];
+ // angle from both the skew part (2 sin θ · axis) and the trace (1 + 2 cos θ), stable at 0 and at 180°
  const w=[R[2][1]-R[1][2],R[0][2]-R[2][0],R[1][0]-R[0][1]];
- if(norm(w)===0&&tr>=3)return out;
- let angle=Math.atan2(norm(w),tr-1)/DEG,axis;
- if(norm(w)>1e-12*Math.max(1,Math.abs(tr)))axis=unit(w);
- else{ // a half turn: the axis from the symmetric part
-  const d=[R[0][0],R[1][1],R[2][2]].map(v=>Math.sqrt(Math.max(0,(v+1)/2)));
-  const k=d.indexOf(Math.max(...d));
-  axis=[0,1,2].map(j=>j===k?d[k]:(R[k][j]+R[j][k])/(4*d[k]));
-  angle=180;
+ const c=(R[0][0]+R[1][1]+R[2][2]-1)/2,s=norm(w)/2,theta=Math.atan2(s,c);
+ // within 1e-9 rad of the identity: no rotation is written (section 15)
+ if(!(theta>1e-9))return out;
+ let axis;
+ // the skew part gives the axis except near a half turn, where it vanishes with sin θ
+ if(c>=0||s>1e-6)axis=unit(w);
+ else{
+  // near a half turn the skew part vanishes: R + Rᵀ = 2 cos θ I + 2 (1 − cos θ) n nᵀ, so n is a column of
+  // (R + Rᵀ − 2 cos θ I) / (2 (1 − cos θ)), taken at its largest diagonal entry; its sign follows the skew part
+  const M=[0,1,2].map(i=>[0,1,2].map(j=>((R[i][j]+R[j][i])/2-(i===j?c:0))/(1-c)));
+  const k=[0,1,2].reduce((m,j)=>M[j][j]>M[m][m]?j:m,0);
+  axis=unit([0,1,2].map(j=>M[j][k]/Math.sqrt(M[k][k])));
+  if(dot(axis,w)<0)axis=scale(axis,-1);
  }
- if(angle>=180){angle=180;if(!(axis.find(v=>v!==0)>0))axis=scale(axis,-1);}
- if(!(angle>0))return out;
+ let angle=theta/DEG;
+ // within 1e-9 rad of a half turn: 180°, the axis's first nonzero component positive (section 4)
+ if(Math.PI-theta<=1e-9){angle=180;if(!(axis.find(v=>v!==0)>0))axis=scale(axis,-1);}
  out.rotation={axis:axis.map(v=>v===0?0:v),angle};
  return out;
 }
+/** The placement written for a rigid motion {R (3×3 rows), t (mm)}: the identity's fields left out, a turn
+ * within 1e-9 rad of none written as none and one within 1e-9 rad of a half turn as 180° (sections 4 and 15).
+ * Exported for the tests. */
+export const cadPlacementOfMotion=(R,t)=>placementOf({R,t});
 /** The smallest rotation taking unit `a` to unit `b`; at exactly 180° about normalize(a × e), e the
  * coordinate axis least aligned with a (the first on a tie). */
 function turnBetween(a,b){
@@ -460,7 +470,7 @@ function freeMotions(list,o){
  * passes repeating until no constraint is left that ties a placed instance to one not placed (an island
  * without a placed instance takes its first instance as placed where it stands). A constraint whose rows
  * add no rank is redundant when it holds and conflicting when not; a move that breaks a kept constraint
- * of the moved instance is conflicting and is not made. Returns {transforms, diagnostics}.
+ * of the moved instance is conflicting and is not made; a constraint that already holds moves nothing. Returns {transforms, diagnostics}.
  */
 function solve(doc,faceTables){
  const geometry=faceGeometry(faceTables);
@@ -503,7 +513,8 @@ function solve(doc,faceTables){
    if(!grows){(holds(c,ids)?redundant:conflicting).push(c.id);continue;}
    const ga=faceOf(geometry,c,c.faces[0]),gb=faceOf(geometry,c,c.faces[1]);
    const previous=T.get(id);
-   T.set(id,place(c,ga,gb,T.get(a),T.get(b),moving));
+   // a constraint that already holds leaves its instance where it is, so a solved document solves to itself
+   if(!holds(c,ids))T.set(id,place(c,ga,gb,T.get(a),T.get(b),moving));
    if(!kept.get(id).every(([x])=>holds(x,ownersOf(x)))){T.set(id,previous);conflicting.push(c.id);continue;}
    keep(c,id);placedIds.add(a);placedIds.add(b);
   }
