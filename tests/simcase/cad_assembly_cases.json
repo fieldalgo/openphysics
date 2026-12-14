@@ -3002,6 +3002,298 @@
    ]
   },
   {
+   "id": "AS29",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Electrodes sharing an edge with a bonded contact: 500 A, and none across the contact",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left",
+      "inst2:body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 1.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/right",
+      "inst2:body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "electric"
+     },
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "record_result",
+       "value": "cad-electric-v2"
+      },
+      {
+       "quantity": "summary",
+       "name": "resistance_ohm",
+       "value": 0.002,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_a@inst1:body3/extrude2/sketch1/side/left",
+       "value": 500.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_a@inst1:body3/extrude2/sketch1/side/right",
+       "value": -500.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "power_w",
+       "value": 500.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "power_is_sum_of_joule",
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_a/~inst1:body3|inst2:body3",
+       "value": 0.0,
+       "tol": {
+        "abs": 5e-08
+       }
+      },
+      {
+       "quantity": "record_value",
+       "path": [
+        "balance_a"
+       ],
+       "value": 0.0,
+       "tol": {
+        "abs": 5e-07
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Two plates stacked along z and bonded (inst2 moved by (0, 0, 5) mm; the contact z = 5, 200 mm2), sigma 1e5 S/m both; one potential condition of 1 V on both instances' side/left (x = 0) and one of 0 V on both side/right (x = 20): each electrode face shares the edge z = 5 with the contact. The potential is linear in x, exact in P1: R = 20 mm / (1e5 x 2 x 50 mm2) = 2 milliohm, so 500 A in through the 1 V condition and out through the 0 V one, power_w 500 W = the sum of the bodies' joule_w, within 1e-9 relative; no current crosses the contact (within 1e-10 of 500 A) and balance_a is 0 within 1e-9 of it. The rates of held faces come from the assembled residual and a contact's from b's residual less the conditions' share (contract version 13 section 10 and version 10 section 9 as revised in debd648bc); the record is cad-electric-v2. Track C measured the code before that revision at 481.05 and -479.64 A at h = 2 mm.",
+   "needs": [
+    "assembly",
+    "electric",
+    "contact"
+   ]
+  },
+  {
+   "id": "AS30",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Held temperatures sharing an edge with a bonded contact: 12.5 W, and none across it",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left",
+      "inst2:body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/right",
+      "inst2:body3/extrude2/sketch1/side/right"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "record_result",
+       "value": "cad-steady-heat-v4"
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/side/left",
+       "value": -12.5,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/side/right",
+       "value": 12.5,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 0.0,
+       "tol": {
+        "abs": 1.25e-08
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 1.25e-08
+       }
+      },
+      {
+       "quantity": "body_balance_w",
+       "bodies": [
+        "inst1:body3",
+        "inst2:body3"
+       ],
+       "value": 0.0,
+       "tol": {
+        "abs": 1.25e-08
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "AS29's two plates with k 10 W/(m K) (the part default) and 40 (inst2's own entry), 400 K held on both side/left and 300 K on both side/right, each held face sharing the edge z = 5 with the bonded contact. The temperature is linear in x, exact in P1: kA dT / L = 10 x 50 mm2 x 100 K / 20 mm = 2.5 W through inst1 and 10 W through inst2, so the 400 K condition passes -12.5 W (into the solid, version 6's sign) and the 300 K one +12.5 W within 1e-9 relative; no heat crosses the contact, and balance_w and each body's own balance are 0, within 1e-9 of 12.5 W (version 6 section 9 as revised in debd648bc); the record is cad-steady-heat-v4. The two conductivities differ so that a wrong share at the shared nodes would show.",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "contact"
+   ]
+  },
+  {
    "id": "AS7",
    "criteria": [
     3
