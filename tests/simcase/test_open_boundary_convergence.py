@@ -16,24 +16,44 @@ TE-like 0.80 % and TM-like 0.04 % from the extrapolated 28.349 and 988.70 dB/cm.
 The draft values this check was planned from (x 0.7 and x 0.5: 28.72 and 28.55 dB/cm) were
 reproduced neither by this recipe nor by one that also scales refinement_distance (28.978, 28.806).
 
-The x 0.35 level is about 322,000 triangles and needs about 8.6 GB. It runs alone in its CI part:
-the parts run their tests one after another.
+Changed again after the result (2026-12-14): the gates are now fixed-order fits over five levels.
+The three-point extrapolation fitted its order to mesh noise. Meshes of the same density (the
+mesher's three candidate orders) differ in the TE-like loss by a standard deviation of 0.049, 0.015
+and 0.006 dB/cm at x 0.7, 0.5 and 0.35. The change of the differences, which fixes p, is 0.12 dB/cm
+on one of them and 0.004 on another. So p came out 1.65 on one mesh, 0.22 on the second, and not
+at all on the third (its differences grew: 0.182, 0.213). x 0.35 was 0.80 % from the extrapolation
+on the first and 10.25 % on the second.
+A smooth limit plus that noise passes the three-point gates in 58 to 89 % of draws for an order
+between 1 and 1.65.
+Now the levels are x 0.7, 0.6, 0.5, 0.42 and 0.35. For p = 1 and p = 2, x 0.35 must be within 2 %
+of the least-squares limit, for both modes. The TE-like loss must also fall toward the slower
+limit: L0(p = 1) < L(0.35) < L(0.7). The 2 % threshold is unchanged.
+Measured TE-like gaps over the three meshes: +1.40 to +1.68 % (p = 1) and +0.33 to +0.48 % (p = 2).
+TM-like gaps: +0.42 to +0.57 % (p = 1) and +0.18 to +0.26 % (p = 2).
+The margin under p = 1 is thin (1.68 % against 2 %), and no independent reference for this loss
+exists here. Read the check as a measured statement about the shipped refinement, not as a
+strong verification.
+
+The x 0.35 level is about 322,000 triangles and peaks at about 9 GB. It runs alone in its CI part:
+the parts run their tests one after another. The five levels take about 35 minutes on one core.
 """
 from __future__ import annotations
 
 import pytest
 
-from open_boundary_fixtures import build, richardson, scaled, solve
+from open_boundary_fixtures import build, fixed_order_limit, scaled, solve
 
 
 @pytest.mark.slow
 def test_v6_strip_over_substrate_mesh_convergence():
     text = build("strip_substrate", 2, single=True)
-    h = (0.7, 0.5, 0.35)
-    runs = [solve(scaled(text, factor))[1] for factor in h]   # x 0.35: 321,772 triangles, under the default limit
+    h = (0.7, 0.6, 0.5, 0.42, 0.35)
+    runs = [solve(scaled(text, factor))[1] for factor in h]   # x 0.35: about 322,000 triangles, under the default limit
     for m in range(2):
-        values = [loss[m] for loss in runs]
-        print(f"V6 mode {m}: {values} dB/cm")
-        assert abs(values[0] - values[1]) > abs(values[1] - values[2]), values
-        extrapolated = richardson(h, values)
-        assert abs(values[2] / extrapolated - 1) <= 0.02, (values, extrapolated)
+        values = [float(loss[m]) for loss in runs]
+        limits = {p: fixed_order_limit(h, values, p) for p in (1, 2)}
+        print(f"V6 mode {m}: {values} dB/cm, limits {limits}")
+        for p, limit in limits.items():
+            assert abs(values[-1] / limit - 1) <= 0.02, (m, p, values, limit)
+        if m == 0:
+            assert limits[1] < values[-1] < values[0], (values, limits)
