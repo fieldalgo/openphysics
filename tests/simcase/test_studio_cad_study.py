@@ -76,8 +76,9 @@ def test_the_plate_carries_sigma_a_v_over_l(native):
     reply = run(document("plate", POTENTIALS, dict(kind="electric")))
     assert reply["ok"], reply
     record = reply["record"]
-    assert list(record) == ["result", "run", "document", "study", "settings", "mesh_key", "mesh", "versions", "values",
-                            "maps", "field", "surface"]
+    # cad_document_v12.md section 10: an optional measured comes last and is not part of what it means
+    assert [k for k in record if k != "measured"] == ["result", "run", "document", "study", "settings", "mesh_key",
+                                                      "mesh", "versions", "values", "maps", "field", "surface"]
     assert record["result"] == "cad-electric-v1" and record["study"] == "study99"
     assert record["versions"]["analysis_adapter"] == 1 and "galerkin" in record["versions"]
     values, current = record["values"], SIGMA * A * V / L
