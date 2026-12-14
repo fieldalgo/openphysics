@@ -4,7 +4,7 @@
  "registered": "2026-12-14",
  "registered_against": "contract version 12 draft (claude/cad6c-contract a9b6071d3), before any stage 6c code; refusals seen on the route of claude/cad6b-batch b96a8a37d",
  "page": "docs/packages/simcase/cad_sweep_acceptance.md",
- "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the VTU export (EX3), the reproduction bundle (EX5), the sweep reader's refusals (SW6) and the memory estimate (LM1, LM4) follow once the contract fixes their names and models.",
+ "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the VTU export (EX3), the sweep reader's refusals (SW6), the summary, point and CSV twins (TW) and the memory estimate (LM1, LM4) follow once the contract fixes their names and models.",
  "units": "SI in parameters and results; geometry, h_mm and names ending in _mm in millimetres.",
  "materials": {
   "thermal_conductivity": 10.0,
@@ -43,7 +43,10 @@
   "export_msh": "Export the mesh of a run and read it back.",
   "export_csv": "Export the CSV tables of a record and read them back.",
   "same_record": "Two records equal as JSON apart from the listed keys.",
-  "notices": "Check the built worker's notices against the build's own dependency graph."
+  "notices": "Check the built worker's notices against the build's own dependency graph.",
+  "sweep_cancelled": "Run the sweep of the labelled step again as a job and cancel it at the moment given; check expect.",
+  "export_bundle": "Export the reproduction bundle of a run and check it.",
+  "export_refused": "Send a (tampered) record to export routes and expect the refusal."
  },
  "parameters": {
   "material_of": "the material set on that body",
@@ -1278,6 +1281,91 @@
    ]
   },
   {
+   "id": "CN1",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A cancelled sweep keeps its finished points",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "electric"
+     }
+    },
+    {
+     "op": "sweep",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      20.0,
+      40.0,
+      80.0
+     ],
+     "h_mm": 0.5,
+     "label": "full",
+     "expect": {}
+    },
+    {
+     "op": "sweep_cancelled",
+     "of": "full",
+     "cancel": "after_first_point",
+     "expect": {
+      "prefix_done": true
+     }
+    },
+    {
+     "op": "sweep_cancelled",
+     "of": "full",
+     "cancel": "before_first_point",
+     "expect": {
+      "refused": "CAD_RUN_CANCELLED",
+      "record_saved": false
+     }
+    }
+   ],
+   "expect_text": "SW1's bar swept over 10, 20, 40 and 80 mm at h = 0.5 mm, run once to the end, then twice more as jobs that are cancelled (contract version 12 section 9). Cancelled once the first point has finished: a record is saved whose points are some finished points from the first, each equal (status, value, mesh key, mesh counts and summary, bit for bit) to the same point of the full sweep, and then at least one point {value, status: cancelled}, every later point cancelled too. Cancelled before any point finishes: no record is saved and the run answers CAD_RUN_CANCELLED.",
+   "needs": [
+    "sweep",
+    "cancel"
+   ]
+  },
+  {
    "id": "LM2",
    "criteria": [
     4,
@@ -1928,6 +2016,228 @@
    "needs": [
     "export",
     "sweep"
+   ]
+  },
+  {
+   "id": "EX6",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "The transient time-series CSV reads back to the record's heat values",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "transient_heat",
+      "initial_kelvin": 300.0,
+      "time": {
+       "end_s": 0.5,
+       "steps": 20,
+       "save_every": 10
+      }
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "export_csv",
+     "of": "a",
+     "table": "time_series",
+     "expect": {
+      "text_exact": true
+     }
+    }
+   ],
+   "expect_text": "TH1d's slab to 0.5 s in 20 steps (saved every 10), h = 2 mm: cadTimeSeriesCsv and the server's CSV export (table time_series) give the same bytes; read by cad_export_readers.read_csv the header is time_s, conditions_w/<the start condition>, bodies/body3/minimum_k, bodies/body3/maximum_k, bodies/body3/stored_j; one row per time of the record's times_s (21 rows, every step, not only the saved ones), the time and each body value the record's double written by Number::toString, and the condition's cell empty in the first row and otherwise the rate over the interval ending at that row's time.",
+   "needs": [
+    "export",
+    "transient"
+   ]
+  },
+  {
+   "id": "EX5",
+   "criteria": [
+    7,
+    8
+   ],
+   "status": "registered",
+   "title": "The reproduction bundle holds the document's exact bytes and reruns to the same record",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "export_bundle",
+     "of": "a",
+     "expect": {
+      "members": [
+       "manifest.json",
+       "document.json",
+       "record.json"
+      ],
+      "document_bytes": "json_stringify",
+      "sha256": true,
+      "rerun_equals": [
+       "run",
+       "measured"
+      ]
+     }
+    }
+   ],
+   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm: the bundle (POST /api/model3d/cad/export/bundle) is a ZIP of exactly manifest.json, document.json and record.json. document.json is, byte for byte, the record's document as JSON.stringify writes it (cad_export_readers.js_json, checked against Node); the manifest is {format: openphysics-cad-run, version: 1, result, study, settings, mesh_key, versions, document_sha256} with document_sha256 the SHA-256 of document.json's bytes, result, study, settings and mesh_key the record's, and versions holding the record's versions; record.json reads back to the record. Running document.json with the manifest's settings in the same environment gives a record equal to record.json apart from run and measured.",
+   "needs": [
+    "export",
+    "rerun"
+   ]
+  },
+  {
+   "id": "EX7",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "A record without maps cannot be exported as MSH or VTU",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "export_refused",
+     "of": "a",
+     "tamper": "drop_maps",
+     "formats": [
+      "msh",
+      "vtu"
+     ],
+     "expect": {
+      "code": "CAD_EXPORT",
+      "params": {
+       "reason": "maps"
+      }
+     }
+    }
+   ],
+   "expect_text": "SW3's bar's record with its maps removed (a record a reader accepts without them) sent to the MSH and VTU export routes: both refuse it with CAD_EXPORT and params {reason: maps}.",
+   "needs": [
+    "export",
+    "refusal"
    ]
   },
   {
