@@ -3,7 +3,9 @@
 """Unit checks of galerkin.buckling3d: the quadrature rule, the prestress, the refusals and the result form.
 
 The registered acceptance cases (Euler columns, plates, the restrained bar, the stored scikit-fem
-values) are tested separately from these unit checks; the cases here use other geometry and material.
+values) are in ``test_buckling3d_columns.py``, ``test_buckling3d_plates.py``,
+``test_buckling3d_thermal.py``, ``test_buckling3d_skfem_values.py`` and ``test_buckling3d_refusals.py``;
+the cases here use other geometry and material.
 """
 import math
 
