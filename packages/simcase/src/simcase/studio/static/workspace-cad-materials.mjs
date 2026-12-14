@@ -11,6 +11,7 @@ import {cadRecordView} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
 import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
+import {mountCompare} from './workspace-cad-compare.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -506,6 +507,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    if(r.result==='cad-sweep-v1'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
    else mountStudyResults(d,r,state.studyResults,{word});
+   // version 12 (cad_document_v12.md section 9): this run against an earlier run of the same study
+   if(doc.version>=12&&r.result!=='cad-sweep-v1'){state.compare??={};mountCompare(d,records,r,state.compare,{word});}
    box.append(d);
   });
  }
