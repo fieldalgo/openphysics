@@ -7,7 +7,7 @@
 // The editing functions are pure: each returns a new document (one history entry) or throws a
 // CadRefusal, and never changes its input. New IDs come from next_id (allocateIds). Nothing implicit
 // is stored: a snap writes its constraint in the same document, a grid snap only sets coordinates.
-import {allocateIds} from './workspace-cad-schema.mjs';
+import {allocateIds,cadSweepsNaming} from './workspace-cad-schema.mjs';
 import {CadRefusal} from './workspace-cad-selection.mjs';
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadDiagnostics,cadText} from './workspace-cad-ko.mjs';
@@ -54,6 +54,13 @@ function editSketch(doc,id,prefixes,edit){
  const next=clone(named),sketch=next.commands.find(c=>c.op==='sketch'&&c.id===id);
  for(const list of ['arcs','circles'])sketch[list]??=[];
  edit(sketch,ids);
+ // a dimension that a sweep names stays (version 12 section 7)
+ const before=findSketch(doc,id);
+ for(const r of before.constraints)if(!sketch.constraints.some(k=>k.id===r.id)){
+  const dependents=cadSweepsNaming(doc,'dimension',`${id}/${r.id}`);
+  if(dependents.length)throw new CadRefusal('CAD_FEATURE_IN_USE',`${id}/${r.id} is swept by ${dependents.join(', ')}. Change the sweep first.`,
+   {dimension:`${id}/${r.id}`,dependents});
+ }
  return next;
 }
 

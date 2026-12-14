@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: u64 = 11;
+pub const VERSION: u64 = 12;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -128,6 +128,10 @@ pub struct Study {
     /// A thermo-structural study's stress-free temperature and heat study (version 11 section 5).
     pub reference_kelvin: Option<f64>,
     pub heat: Option<String>,
+    /// A sweep's study, parameter and values (version 12 section 5).
+    pub study: Option<String>,
+    pub parameter: Option<Value>,
+    pub values: Option<Vec<f64>>,
 }
 /// The uniform time grid of a transient study (version 10 section 5); the counts are whole numbers
 /// that JSON may write with a fraction of zero.
@@ -672,6 +676,7 @@ fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
         ("sweep", 9) => &["op", "id", "sketch", "body", "operation", "path"],
         ("loft", 9) => &["op", "id", "body", "operation", "sections"],
+        (_, 12) => return op_keys(op, 11),
         (_, 11) => return op_keys(op, 10),
         (_, 10) => return op_keys(op, 9),
         (_, 9) => return op_keys(op, 8),
@@ -1593,6 +1598,12 @@ fn upgrade_v10(doc: &Value) -> Value {
     out["version"] = json!(11);
     out
 }
+/// Version 11 to version 12 (version 12 section 12): `version` becomes 12. Nothing else changes.
+fn upgrade_v11(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(12);
+    out
+}
 /// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
 fn upgrade_v7(doc: &Value) -> Value {
     let mut out = doc.clone();
@@ -1771,6 +1782,7 @@ fn study_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
         "electric" | "joule" => &["id", "name", "kind"],
         "structural" if grammar >= 11 => &["id", "name", "kind"],
         "thermo_structural" if grammar >= 11 => &["id", "name", "kind", "reference_kelvin"],
+        "sweep" if grammar >= 12 => &["id", "name", "kind", "parameter", "values"],
         _ => return None,
     })
 }
@@ -1779,6 +1791,7 @@ fn study_optional(kind: &str) -> &'static [&'static str] {
     match kind {
         "joule" => &["initial_kelvin", "time"],
         "thermo_structural" => &["heat"],
+        "sweep" => &["study"],
         _ => &[],
     }
 }
@@ -1820,6 +1833,9 @@ fn check_study(x: &Value, q: &str, grammar: u64) -> Result<()> {
     if let Some(v) = map.get("heat") {
         text(v, &format!("{q}/heat"))?;
     }
+    if kind == "sweep" {
+        check_sweep(map, q)?;
+    }
     if let Some(t) = map.get("time") {
         let p = format!("{q}/time");
         let t = object(t, &p, &["end_s", "steps"], &["save_every"])?;
@@ -1833,6 +1849,191 @@ fn check_study(x: &Value, q: &str, grammar: u64) -> Result<()> {
                         format!("A study's {k} is a whole number."),
                     ));
                 }
+            }
+        }
+    }
+    Ok(())
+}
+/// The keys of each kind of sweep parameter, after `kind` (version 12 section 5).
+fn sweep_parameter_keys(kind: &str) -> Option<&'static [&'static str]> {
+    Some(match kind {
+        "dimension" => &["sketch", "constraint"],
+        "feature" => &["feature", "key"],
+        "material" => &["material", "key"],
+        "condition" => &["condition", "key"],
+        "body" => &["body", "key"],
+        _ => return None,
+    })
+}
+/// The numeric fields of a command that a sweep may name (version 12 section 5).
+const SWEEP_FEATURE_KEYS: [&str; 10] = [
+    "depth", "angle", "diameter", "radius", "distance", "thickness", "spacing", "count", "pitch", "turns",
+];
+/// The most values of a sweep (version 12 section 5).
+const SWEEP_LIMIT: usize = 16;
+/// Keys and types of a sweep: its study, its parameter (kind first) and its increasing values.
+fn check_sweep(map: &Map<String, Value>, q: &str) -> Result<()> {
+    if let Some(v) = map.get("study") {
+        text(v, &format!("{q}/study"))?;
+    }
+    let p = format!("{q}/parameter");
+    let r = &map["parameter"];
+    let keys = r
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(sweep_parameter_keys)
+        .filter(|_| r.is_object())
+        .ok_or_else(|| {
+            Error::new(
+                "CAD_SCHEMA",
+                format!("{p}/kind"),
+                format!("Unknown sweep parameter {:?}.", r.get("kind").unwrap_or(&Value::Null)),
+            )
+        })?;
+    let mut all = vec!["kind"];
+    all.extend_from_slice(keys);
+    let r = object(r, &p, &all, &[])?;
+    for k in keys {
+        text(&r[*k], &format!("{p}/{k}"))?;
+    }
+    let values = match map["values"].as_array() {
+        Some(v) if (2..=SWEEP_LIMIT).contains(&v.len()) => v,
+        _ => {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/values"),
+                format!("A sweep has 2 to {SWEEP_LIMIT} values."),
+            ))
+        }
+    };
+    let mut last = f64::NEG_INFINITY;
+    for (k, v) in values.iter().enumerate() {
+        let v = number(v, &format!("{q}/values/{k}"))?;
+        if k > 0 && !(v > last) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/values/{k}"),
+                "The values of a sweep increase, each different.",
+            ));
+        }
+        last = v;
+    }
+    Ok(())
+}
+/// Where a sweep's parameter writes its value: the JSON pointer of the field, the pointer of the object
+/// that holds it and the key; or a refusal at the parameter (version 12 section 5).
+fn sweep_target(doc: &Map<String, Value>, x: &Value, q: &str) -> Result<(String, String, String)> {
+    let r = &x["parameter"];
+    let p = format!("{q}/parameter");
+    let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
+    let unknown = |k: &str, what: &str| {
+        Error::new("CAD_ID_UNKNOWN", format!("{p}/{k}"), format!("No {what} {:?}.", s(k)))
+    };
+    let kind = s("kind");
+    let key = s("key");
+    let takes = |ok: bool| -> Result<()> {
+        if ok {
+            Ok(())
+        } else {
+            Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{p}/key"),
+                format!("The {kind} cannot take a value for {key:?}."),
+            ))
+        }
+    };
+    let find = |list: &str, field: &str, id: &str| {
+        doc[list].as_array().unwrap().iter().position(|e| e[field] == id)
+    };
+    match kind.as_str() {
+        "dimension" => {
+            let commands = doc["commands"].as_array().unwrap();
+            let i = commands
+                .iter()
+                .position(|c| c["op"] == "sketch" && c["id"] == s("sketch").as_str())
+                .ok_or_else(|| unknown("sketch", "sketch"))?;
+            let rules = commands[i]["constraints"].as_array().unwrap();
+            let j = rules
+                .iter()
+                .position(|c| c["id"] == s("constraint").as_str())
+                .ok_or_else(|| unknown("constraint", "constraint"))?;
+            let rk = rules[j]["kind"].as_str().unwrap_or("");
+            if !(LENGTH_KINDS.contains(&rk) || rk == "coordinate" || rk == "angle") {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    format!("{p}/constraint"),
+                    format!("{} is a {rk} constraint, not a dimension.", s("constraint")),
+                ));
+            }
+            let at = format!("/commands/{i}/constraints/{j}");
+            Ok((format!("{at}/value"), at, "value".into()))
+        }
+        "feature" => {
+            let i = find("commands", "id", &s("feature")).ok_or_else(|| unknown("feature", "feature"))?;
+            let c = &doc["commands"][i];
+            let helix = (key == "pitch" || key == "turns") && c["op"] == "sweep" && c["path"].get(&key).is_some();
+            takes(
+                SWEEP_FEATURE_KEYS.contains(&key.as_str())
+                    && (helix || (key != "pitch" && key != "turns" && c[&key].is_number())),
+            )?;
+            let at = if helix { format!("/commands/{i}/path") } else { format!("/commands/{i}") };
+            Ok((format!("{at}/{key}"), at, key.clone()))
+        }
+        "material" => {
+            let i = find("materials", "id", &s("material")).ok_or_else(|| unknown("material", "material"))?;
+            let mut known = vec!["thermal_conductivity"];
+            known.extend(properties_of(VERSION));
+            takes(known.contains(&key.as_str()))?;
+            let at = format!("/materials/{i}");
+            Ok((format!("{at}/{key}"), at, key.clone()))
+        }
+        "condition" => {
+            let i = find("conditions", "id", &s("condition")).ok_or_else(|| unknown("condition", "condition"))?;
+            let c = &doc["conditions"][i];
+            // a mesh_size condition's size changes the mesh key, so it is not swept (version 12 section 5)
+            takes(c["kind"] != "mesh_size" && condition_values(c, c["kind"].as_str().unwrap_or("")).contains(&key.as_str()))?;
+            let at = format!("/conditions/{i}");
+            Ok((format!("{at}/{key}"), at, key.clone()))
+        }
+        _ => {
+            let i = find("bodies", "body", &s("body")).ok_or_else(|| unknown("body", "body entry"))?;
+            takes(key == "heat_source_density")?;
+            let at = format!("/bodies/{i}");
+            Ok((format!("{at}/{key}"), at, key.clone()))
+        }
+    }
+}
+/// The values of a sweep (version 12 section 5): its study, its parameter's target, and each value
+/// against the range of the field it is written to, by checking a copy of the document without its
+/// sweeps with the value written there; a refusal at that field is the value's, at
+/// /studies/<i>/values/<k> with the field's code and words.
+fn sweep_ranges(doc: &Value, x: &Value, q: &str, grammar: u64) -> Result<()> {
+    let map = doc.as_object().unwrap();
+    let studies = map["studies"].as_array().unwrap();
+    if let Some(id) = x.get("study").and_then(Value::as_str) {
+        let base = studies.iter().find(|s| s["id"] == id).ok_or_else(|| {
+            Error::new("CAD_ID_UNKNOWN", format!("{q}/study"), format!("The study {id:?} does not exist."))
+        })?;
+        if base["kind"] == "sweep" {
+            return Err(Error::new("CAD_SCHEMA", format!("{q}/study"), "A sweep runs a study that is not a sweep."));
+        }
+    }
+    let (path, at, key) = sweep_target(map, x, q)?;
+    let mut plain = doc.clone();
+    plain["studies"] = Value::Array(studies.iter().filter(|s| s["kind"] != "sweep").cloned().collect());
+    let count = x["parameter"]["kind"] == "feature" && x["parameter"]["key"] == "count";
+    for (k, value) in x["values"].as_array().unwrap().iter().enumerate() {
+        if count && value.as_f64().unwrap().fract() != 0. {
+            return Err(Error::new("CAD_SCHEMA", format!("{q}/values/{k}"), "A count is a whole number."));
+        }
+        let mut copy = plain.clone();
+        copy.pointer_mut(&at).unwrap().as_object_mut().unwrap().insert(key.clone(), value.clone());
+        if let Err(e) = validate(&copy, grammar) {
+            if e.path.as_deref() == Some(path.as_str()) {
+                return Err(Error {
+                    path: Some(format!("{q}/values/{k}")),
+                    ..e
+                });
             }
         }
     }
@@ -2229,7 +2430,7 @@ fn check_conditions(map: &Map<String, Value>, scale: f64) -> Result<()> {
     }
     Ok(())
 }
-/// Check a document of `grammar` 4 to 11; the error carries a code and a JSON pointer.
+/// Check a document of `grammar` 4 to 12; the error carries a code and a JSON pointer.
 fn validate(doc: &Value, grammar: u64) -> Result<()> {
     if doc["version"].as_u64() != Some(grammar) || doc["version"].is_f64() {
         return Err(Error::new(
@@ -2320,6 +2521,13 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
         let studies = map["studies"].as_array().unwrap();
         for (i, x) in studies.iter().enumerate() {
             study_ranges(x, &format!("/studies/{i}"), studies)?;
+        }
+        if grammar >= 12 {
+            for (i, x) in studies.iter().enumerate() {
+                if x["kind"] == "sweep" {
+                    sweep_ranges(doc, x, &format!("/studies/{i}"), grammar)?;
+                }
+            }
         }
     }
     Ok(())
@@ -2922,34 +3130,38 @@ pub fn upgrade(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))))))),
+        Some(1..=3) => upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))))))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))))))
+            upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value))))))
+            upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))))))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value)))))
+            upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value))))))
         }
         Some(7) => {
             validate(&value, 7)?;
-            upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value))))
+            upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value)))))
         }
         Some(8) => {
             validate(&value, 8)?;
-            upgrade_v10(&upgrade_v9(&upgrade_v8(&value)))
+            upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value))))
         }
         Some(9) => {
             validate(&value, 9)?;
-            upgrade_v10(&upgrade_v9(&value))
+            upgrade_v11(&upgrade_v10(&upgrade_v9(&value)))
         }
         Some(10) => {
             validate(&value, 10)?;
-            upgrade_v10(&value)
+            upgrade_v11(&upgrade_v10(&value))
+        }
+        Some(11) => {
+            validate(&value, 11)?;
+            upgrade_v11(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -2987,6 +3199,7 @@ enum Place {
     Unresolved,
     Study,
     Time,
+    Parameter,
     Other,
 }
 /// The keys of an object in the order a writer uses (version 6 section 1, and version 5 for the
@@ -3026,7 +3239,8 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values"],
+        Place::Parameter => vec!["kind", "sketch", "constraint", "feature", "material", "condition", "body", "key"],
         Place::Time => vec!["end_s", "steps", "save_every"],
         Place::Other => vec![],
     }
@@ -3054,6 +3268,7 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Condition, "unresolved") => Place::Unresolved,
         (Place::Top, "studies") => Place::Study,
         (Place::Study, "time") => Place::Time,
+        (Place::Study, "parameter") => Place::Parameter,
         _ => Place::Other,
     }
 }

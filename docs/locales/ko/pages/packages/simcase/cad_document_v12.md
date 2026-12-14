@@ -113,20 +113,24 @@
   | `dimension` | `sketch`, `constraint` | 치수 구속의 `value`(버전 5 5절: `length`, `coordinate`, `distance`, `radius`, `diameter`, `angle`) |
   | `feature` | `feature`, `key` | 명령의 수치 필드: 그 명령에 있는 `depth`, `angle`, `diameter`, `radius`, `distance`, `thickness`, `spacing`, `count`, `pitch`, `turns`(`pitch`와 `turns`는 나선 경로의 것) |
   | `material` | `material`, `key` | 버전 10이나 11 4절의 속성, 또는 `thermal_conductivity` |
-  | `condition` | `condition`, `key` | 조건 종류의 값 필드(`displacement` 성분은 그 조건에 있을 때만) |
+  | `condition` | `condition`, `key` | 조건 종류의 값 필드(`displacement` 성분은 그 조건에 있을 때만). 크기가 메시 키를 바꾸는 `mesh_size` 조건은 아님 |
   | `body` | `body`, `key` | 바디 항목의 `heat_source_density`(버전 6 4절. 그 값이 없는 항목은 값을 받음) |
 
   문서에 없는 이름은 `/studies/<i>/parameter/<key>`에서 `CAD_ID_UNKNOWN`이고, 대상이 받지 않는 키는 그곳에서
   `CAD_SCHEMA`입니다.
 - `values`는 서로 다른 수 2개에서 16개를 오름차순으로 담고, 점은 그 순서로 돕니다(Studio는 입력을 정렬하고
-  알리며, 같은 값은 거부함). 각 값은 그 값을 쓸 필드의 범위로 검사하며
-  (`/studies/<i>/values/<k>`에서 그 필드의 문구로 `CAD_RANGE`), `count` 값은 정수여야 합니다. 값이 올바른
+  알리며, 같은 값은 거부함). 배열이 아니거나 값이 2개보다 적거나 16개보다 많으면 `/studies/<i>/values`에서
+  `CAD_SCHEMA`이고, 수가 아니거나 앞 값보다 크지 않은 값(같은 값 포함)은 `/studies/<i>/values/<k>`에서
+  `CAD_SCHEMA`입니다. 각 값은 그 값을 쓸 필드의 범위로 검사하며(`/studies/<i>/values/<k>`에서 그 필드의
+  문구로 `CAD_RANGE`, 또는 필드 자신의 코드), `count` 값은 정수여야 합니다(그곳에서 `CAD_SCHEMA`). 값이 올바른
   모델을 주는지(풀리는 스케치, 한도 안의 패턴, 확정되는 면)는 읽기가 아니라 그 점을 돌릴 때 정합니다.
 - 훑기도 문서의 스터디 16개에 셉니다.
 
 **점**은 매개변수의 필드에 값 하나를 쓰고 다른 모든 키는 그대로 둔(훑기 항목 포함) 문서입니다.
-`cadSweepPoint(doc, sweep, k)`가 점 `k`를 줍니다. 서버도 같은 문서를 쓰며, 둘은 같은 등록 고정 자료로
-시험합니다(13절).
+필드가 없던 곳에 쓰는 값(재료 속성, 바디 항목의 `heat_source_density`)은 작성기 키 순서의 제자리에
+들어갑니다(재료 속성은 버전 11 4절의 순서, 바디 항목은 `body`, `material`, `heat_source_density`,
+`mesh_size`). `cadSweepPoint(doc, sweep, k)`가 점 `k`를 줍니다. 서버도 같은 문서를 쓰며, 둘은 같은 등록
+고정 자료로 시험합니다(13절).
 
 ## 6. 조건
 
@@ -148,13 +152,20 @@
 키입니다. 형상이 바뀌지 않는 점(`material`, `condition`, `body` 매개변수)은 다른 점과 메시 키가 같습니다. 서버는 한 번 메시해 메시를 다시
 써도 되며, 그때도 점마다 메시 키를 알립니다.
 
-**메시 전.** 버전 6 8절의 예상 사면체 수는 등록된 사례에서 메시가 실제로 주는 수보다 2.5배에서 4.6배
-작습니다. 버전 12는 그 추정을 `CAD_MESH_LIMIT`(`reason` `elements`나 `time`, 버전 6과 9)에 그대로 두고
+**메시 전.** 버전 6 8절의 예상 사면체 수는 메시가 실제로 주는 수가 아닙니다. 등록 모음에서 메시는 그
+0.79배에서 1.85배를 주었습니다(15절). 버전 12는 그 추정을 `CAD_MESH_LIMIT`(`reason` `elements`나 `time`, 버전 6과 9)에 그대로 두고
 **보정 추정**을 더합니다. 예상 사면체 수에 갈래 C가 등록 모음에서 맞춘 배율(메시 수와 예상 수 비의 최댓값,
 15절에 적음)을 곱한 값, 그로부터의 절점 수, 그리고 C가 같은 방식으로 맞춘 스터디 종류별 모형에서 얻은 풀이의
 예상 최대 메모리입니다. 보정 메모리가 실행 하나의 서버 메모리 한도를 넘는 실행은 메시 전에 `reason`
-`memory`의 `CAD_MESH_LIMIT`으로 거부하며, `params`는 MB 단위의 `{"reason", "estimate", "limit"}`입니다. 추정
-경로:
+`memory`의 `CAD_MESH_LIMIT`으로 거부하며, `params`는 MB 단위의 `{"reason", "estimate", "limit"}`입니다. 메시
+전 검사는 `elements`(요소 한도 사면체 600 000에 대한 추정), `time`, `memory` 순서입니다.
+
+메모리 한도는 기본 8192 MB이고, 서버는 환경 변수 `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`로 다른 값을 둘 수
+있습니다(기본값과 그 측정은 15절 그대로). 요소 한도 안에서 8192 MB에 닿을 수 있는 것은 구조
+실행뿐입니다. 메시 전에는 예상 사면체 약 481 800개(1.85 × 481 800 × 9.061 / 1000 + 115 = 8192), 메시 뒤에는
+사면체 약 891 400개를 넘으면 거부합니다. 열과 전기 실행은 요소 한도에서 3 740 MB 아래입니다. 과도 열
+실행의 이력은 버전 10 10절이 묶으므로(값 2·10⁷개 이하, 약 160 MB) 실제로는 메모리로 거부되지 않습니다.
+추정 경로:
 
 - `POST /api/model3d/cad/estimate`에 `{doc, study, h_mm, curve_tolerance_mm}`을 보내면 메시 전에
   `{tetrahedra, nodes, memory_mb, time_s, limits: {tetrahedra, memory_mb, time_s}}`(보정 값. 훑기에는
@@ -164,8 +175,9 @@
   함께 15절에 적습니다.
 
 **메시 뒤, 풀이 전.** 정확한 검사는 메시로 합니다. 그 절점과 사면체 수로 메모리 모형이 풀이의 최대 메모리를
-주고, 한도를 넘는 실행은 `reason` `memory`의 `CAD_RESULT_LIMIT`으로 거부합니다. `params`는 `{"reason", "values", "limit"}`(`values`는 모형의 MB)이며, 버전 10 10절이 과도 실행의 이력을 거부하는(`reason` `solve`나
-`record`) 자리입니다.
+주고, 한도를 넘는 실행은 `reason` `memory`의 `CAD_RESULT_LIMIT`으로 거부합니다. `params`는 `{"reason", "values", "limit"}`(`values`는 모형의 MB, `limit`은 MB 한도)이며, 버전 10 10절이 과도
+실행의 이력을 거부하는(`reason` `solve`나 `record`) 자리입니다. 코드가 단계를 알려 줍니다. 메시 전은
+`CAD_MESH_LIMIT`, 메시 뒤는 `CAD_RESULT_LIMIT`입니다.
 
 **지원 범위.** 문서 하나 `cad_support.md`(EN과 KO)에 버전 4부터 12까지가 만들고 푸는 것을 적습니다. 피처와
 그 한도, 조건과 스터디 종류, 기본값을 포함한 크기·메모리·시간 한도, 그리고 안 된다고 알려진 것(예를 들어
@@ -211,11 +223,12 @@ Studio는 요약 표만 보임), maps 없는 기록의 장은 `reason` `maps`로
 **요약**은 기록의 `[name, value]` 쌍(value는 수)의 평평한 목록이며 아래 순서입니다. 모든 결과 종류가 주고,
 훑기, 비교, 그래프, CSV가 함께 씁니다. Studio는 이 이름만 그래프 축으로 내놓습니다.
 `cadRecordSummary(record)`가 요약을, `cadSummaryUnit(name)`이 이름의 단위를 줍니다. 이름은 부분을 `/`로 잇고,
-ID는 문서의 것이며, 마지막 부분이 단위를 답니다.
+ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입니다. `bodies/<body>/<quantity>`이면 셋째
+부분, 아니면 첫째 부분입니다(`conditions_w/<condition>`은 W, `reactions_n/<support>/x`는 N).
 
-| 마지막 부분의 끝 | `_k` | `_w` | `_a` | `_v` | `_n` | `_mm` | `_pa` | `_j` | `_ohm` | `/x`, `/y`, `/z`, `/magnitude` |
+| 물리량 부분의 끝 | `_k` | `_w` | `_a` | `_v` | `_n` | `_mm` | `_pa` | `_j` | `_ohm` | `/x`, `/y`, `/z`, `/magnitude` |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 단위 | K | W | A | V | N | mm | Pa | J | Ω | 앞 부분의 것(`reactions_n/<support>/x`는 N) |
+| 단위 | K | W | A | V | N | mm | Pa | J | Ω | 물리량 부분의 것 |
 
 | 기록 | 이름, 이 순서로 |
 |---|---|
@@ -226,6 +239,19 @@ ID는 문서의 것이며, 마지막 부분이 단위를 답니다.
 `resistance_ohm`은 `(v₁ − v₂) / a₁`입니다. 조건 1은 두 전위 가운데 문서 순서로 앞선 것, v는 그 volts, `a₁`은
 그 전류 `a`(버전 10 10절: 그 전극을 지나 고체로 들어가는 전류)입니다. 전류는 높은 전위에서 들어가므로
 양수입니다.
+
+**Studio와 서버에서 요약이 같도록 하는 규칙:**
+
+- 순서: 조건은 문서 `conditions`의 순서(그 부분이 다루는 종류), 바디와 접촉 태그는 기록 키의 순서(바디는
+  기록이 쓰는 대로 `new` 피처의 순서). `cad-joule-v1` 기록은 전기 부분 다음 열 부분, `thermo_structural`
+  기록은 (줄 열 스터디면) 전기 부분, 열 부분, 구조 순서입니다. `load_time_s`는 요약 이름이 아닙니다.
+- 과도 부분은 목록마다 마지막 항목을 줍니다. 온도는 마지막 시각, 율은 마지막 구간(`conditions_w`, 그리고
+  접촉마다 `w` 목록에서 `interfaces_w`).
+- 전기 부분에는 전도 바디만 나옵니다. 절연 바디에는 `minimum_v`와 `maximum_v`가 없습니다.
+- 모델 전체 값은 바디 값들의 가장 큰(또는 가장 작은) 것이며 다른 계산은 없습니다. `magnitude`는 배정밀도에서
+  그 순서로 계산한 `sqrt(x*x + y*y + z*z)`입니다(`Math.sqrt`, `math.sqrt`. 마지막 비트가 다를 수 있는
+  `hypot`은 아님).
+- 요약에는 NaN이나 무한대가 없습니다(전위의 NaN은 장에만). `-0`은 `0`으로 씁니다.
 
 **기록 `cad-sweep-v1`.** `{"result", "run", "document", "study", "settings", "versions", "values"}`입니다.
 `study`는 훑기의 ID, `settings`는 실행의 것(`h_mm`, `curve_tolerance_mm`), `versions`는 바탕 스터디 기록의
@@ -329,16 +355,17 @@ ID는 문서의 것이며, 마지막 부분이 단위를 답니다.
   (`cad-structural-v1`은 11부터 12)와 선택 항목 `measured`를 받습니다.
 - **이전 Studio 빌드**는 버전 11까지 읽고 버전 12를 `CAD_VERSION_NEWER`로 거부합니다.
 - **작업기.** 프로토콜 8과 PLC는 바뀌지 않습니다. 점은 보통 문서입니다.
-- **배포.** 작업기 바이너리는 번들된 Rust crate마다 이름, 버전, 라이선스를 적은 고지 파일과 함께 배포하며,
-  고지 파일은 빌드의 lock 파일에서 만듭니다. 설치된 휠과 바이너리는 지금 `tools/check_licenses.py`가 휠을
-  검사하듯 검토된 목록과 대조합니다.
+- **배포.** 작업기는 배포하지 않습니다. `tools/studio_cad/build.py`가 소스에서 만들며, 실행 파일 곁에
+  제3자 고지(`<output>.notices.txt`, 또는 `openphysics-cad-worker --notices`)를 씁니다. 고지는
+  `tools/studio_cad/build_worker_notices.py`가 고정된 SolidCraft의 Cargo 메타데이터에서 모든 라이선스 글과 함께
+  만들고, CI에서 검사합니다. 작업기를 배포하는 것과 그 설치본 점검은 먼저 결정이 필요합니다(14절).
 
 ## 13. 갈래별 몫
 
 | 갈래 | 맡는 곳 | 내놓는 것 |
 |---|---|---|
 | A — 스키마와 편집 | 버전 11과 같음 | Studio와 작업기의 버전 12 읽기, 검사, 저장; 올리기; 3, 5, 7절; `cadSweepPoint`; 10절의 기록 읽기(훑기, `measured`); `cadRecordSummary`, `cadSummaryUnit`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`; 훑기의 `cadRecordView`. 이 JavaScript 함수들이 기준입니다 |
-| B — 작업기 | `document.rs` 밖의 `tools/studio_cad/` | 새 작업기 경로는 없을 것으로 봄(점은 보통 문서); 12절의 작업기 고지 파일과 설치본 점검; C와 함께 `cad_support.md` |
+| B — 작업기 | `document.rs` 밖의 `tools/studio_cad/` | 새 작업기 경로 없음(점은 보통 문서, 14절); 작업기 고지(`claude/cad6c-worker` a06c1cda: 생성기, `THIRD_PARTY_NOTICES`, `--notices`, 문서); 설치본 점검은 배포 결정을 기다림; `cad_support.md`의 작업기 한도(목록마다 항목 128, 패턴 적용 256, 0.1에서 20바퀴의 나선, 단면 2에서 50의 로프트, 가져오기 repair gap 0.001 mm와 그 열린 항목, STEP 크기와 캐시) |
 | C — 풀이 | `cad_study.py`, `cad_runs.py`, 내보내기 모듈 | 훑기 작업(순서대로 점, 진행, 점별 실패, 시간 한도, 취소, 메시 재사용); 같은 등록 고정 자료에서 A의 것과 같은 Python의 점 문서, 요약, CSV; 보정 추정, 메모리 모형, 추정 경로; 메시 뒤 메모리 검사; `measured`; `write_cad_msh`, `export_cad_record`, `export_cad_time_series`, 꾸러미, 내보내기 경로; B와 함께 `cad_support.md` |
 | D — Studio | 버전 11과 같음 | 훑기 편집기(매개변수 고르기; 오름차순으로 두고 같은 값은 거부; 유효숫자 6자리로 반올림하고 같아진 값은 거부하는 고른 간격과 로그 간격 도우미); 실행 전 추정; 훑기 진행("점 k / n"과 단계), 점별 거부와 취소된 점; 결과 표와, `cadSummaryUnit`의 단위로 값에 대한 아무 요약 이름의 그래프; 한 점을 실행으로 돌리기; 비교 화면(한 메시면 장과 표면 차, 아니면 요약 표); 내보내기 메뉴(내려받기); 거부 문구의 영어와 한국어 |
 | E — 인수 | 6c단계 모음 | 구현 전에 등록하는 사례: 길이를 훑은 막대의 저항(정확, `R = L/(σA)`), 두께를 훑은 판의 열류(`∝ 1/t`), 길이와 Young 률을 훑은 막대의 늘음(`δ = FL/(EA)`), 전극 volts 훑기, 점 하나가 거부되는 훑기, 취소된 훑기, 독립적으로 되읽어 기록과 비트까지 비교하는 VTU, 같은 메시로 되읽히는 MSH, 모델을 자기 자신과 비교(모든 차 0), 한도 거부, `run`과 `measured` 말고는 같은 기록을 주는 재실행, 그리고 A와 C의 함수가 함께 통과하는 공유 고정 자료(기록에서 요약, 문서에서 훑기 점) |
@@ -369,12 +396,46 @@ ID는 문서의 것이며, 마지막 부분이 단위를 답니다.
 - **장 비교.** 같은 메시에서만이며, 메시 키와 함께 절점과 사면체 배열도 비교합니다. 그러면 표면도 정점마다
   맞습니다.
 
+- **Q10 작업기.** 따로 경로가 없습니다. 작업기는 상태 없이 문서마다 처음부터 다시 만들고(데워진 뒤 시작 약
+  3 ms, 문서 읽기 수 ms), 시간은 커널 빌드(판 0.3 s, NIST 가져오기 3.5 s, 20바퀴 나선 약 1 s)이며, 고정된
+  커널에는 증분 경로가 없고, 점을 병렬로 재생해도 안전합니다(슬롯 정책은 C의 몫).
+- **훑기 값의 거부(E).** 5절대로: 목록은 `/values`에서, 순서가 어긋난 값은 `/values/<k>`에서 `CAD_SCHEMA`;
+  필드 범위는 `/values/<k>`에서; 없는 대상은 `/parameter` 아래 그 키에서 `CAD_ID_UNKNOWN`.
+- **메모리(C, E).** 모형, 계수, 측정은 15절의 C 노트에, 검사 순서·설정·한도에 닿는 경로는 8절에 있습니다.
+
 열린 것:
 
-- **Q10 (B) 작업기.** 점마다 문서를 재생하면 충분한지, 치수만 바뀔 때 작업기에 더 빠른 경로가 필요한지?
+- **Q13 (모두) 작업기 배포.** 작업기 바이너리를 배포할지와 그 설치본을 어떻게 점검할지는 관리자가 정합니다(제3자
+  바이너리의 법률 검토 면제는 meshloom에만 해당).
 - **Q12 (모두) 넘겨받은 열린 항목.** 버전 11 14절의 반올림 바닥, 메시 키의 프로세서 의존, 6a단계 질문은
   열린 채로 두고 여기서 정하지 않습니다.
 
 ## 15. 구현 노트
 
 갈래들이 착지하면서 A, B, C, D 순서로 더합니다.
+
+- **읽기와 편집(A 갈래).** `workspace-cad-schema.mjs`의 `readCadDocument`와 작업기의
+  `tools/studio_cad/document.rs`는 버전 1에서 12까지 읽습니다. `sweep`은 새 스터디 종류이므로 11에서의
+  올림은 버전만 바꿉니다. 훑기의 값은 훑기를 뺀 문서 사본에 `cadSweepPoint`로 값을 하나씩 써 넣어 검증하며,
+  훑는 필드에서 난 오류는 그 필드의 코드로 `/values/<k>`에 알립니다. 두 읽개는
+  `test_a_version_12_document_reads_alike`의 20 경우에서 같은 결과나 거부를 냅니다. 훑기가 가리키는 대상의
+  삭제는 `CAD_FEATURE_IN_USE`로 거부합니다: 피처, 스케치 치수, 재료, 조건, 바디 설정 항목, 기준 스터디이며,
+  훑는 조건의 마지막 면을 지워도 조건은 남습니다. 단위를 바꾸면 길이 값을 환산합니다(`cadSweepIsLength`).
+  `measured`가 있는 기록은 그 블록을 떼어 놓고 읽습니다.
+- **요약, 비교, 표(A 갈래).** `workspace-cad-summary.mjs`는 `cadRecordSummary`, `cadSummaryUnit`,
+  `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`, `isCadSweepRecord`를 내보내며,
+  `tests/simcase/studio_cad_v12_summary.cjs`에서 만든 기록으로 시험합니다. C의 훑기 기록과 E가 등록하는
+  Python 쌍둥이에 대한 시험은 그것들이 들어오면 잇습니다.
+- **메모리 모형(C 갈래).** 커널 400c9e5d, Intel 프로세서(model 173, 2.30 GHz)에서 쟀습니다. 판, 원통,
+  쌓은 접합(h 2, 1, 0.5 mm), 보(h 4, 2, 1 mm), 바이메탈 띠(h 2, 1, 0.5 mm) 각각을 정상 열, 과도 열(10걸음),
+  전기, 구조(body3의 start 면 고정)로, 그리고 보와 띠는 x = 0 면을 고정한 외팔보로도: 66 실행이며 실행마다
+  풀이 자식의 최대 상주 메모리입니다(열과 전기는 main 6664fb8f, 구조는 지지 검사 수정 14b70379 뒤;
+  `tests/simcase/data/cad_memory_calibration.json`). 메시는 예상 사면체의 0.789배에서 1.849배를, 사면체당
+  절점은 0.205에서 0.343을 주었습니다. T를 사면체, N을 절점으로 한 MB 단위: `115 + k × T / 1000`이며 k는 정상
+  열 1.851, 과도 열 2.493, 전기 3.262(줄 스터디는 전기 부분과 열 부분 가운데 큰 쪽), 구조 9.061(열-구조
+  스터디는 열 부분과 구조 가운데 큰 쪽)입니다. 과도 열 풀이는 보정한 10걸음을 넘는 이력에
+  `8e-6 × max(0, steps − 10) × N`을 더합니다. 각 k는 사면체 5000개를 넘는 실행에서 잰 기울기의 최댓값을
+  올림한 것이고, 66 실행 모두 모형 이하입니다. 구조 k는 galerkin의 두 경로(공액 기울기, 그리고 지지가 3.5보다
+  멀리 닿는 두 외팔보의 직접 분해)를 덮습니다. 직접 경로의 더 촘촘한 모형은 재지 않았습니다. 측정의 한계:
+  직접 경로는 두 외팔보에서만, 한 프로세서와 Linux에서만 보았습니다. 메시 전에는 T가 예상 수의 1.85배, N이
+  0.35 T이고, 메시 뒤에는 실제 T와 N을 씁니다. 기본 한도는 8192 MB입니다.
