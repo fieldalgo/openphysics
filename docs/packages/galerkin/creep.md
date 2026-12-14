@@ -190,8 +190,8 @@ it only reads `element_geometry` and `applied_load`.
   point runs through the same path.
 
 Criteria B1–B7 were registered before the code, with meshes, step counts and the
-slow mark fixed in advance. `tests/galerkin/test_creep3d.py` and
-`tests/galerkin/test_creep3d_cylinder.py` (slow) check them. Criteria marked "registered, not met" are
+slow mark fixed in advance. `tests/galerkin/test_creep3d.py` checks them;
+`tests/galerkin/creep3d_cylinder_cases.py` holds the B2 cylinder runs, which assert nothing. Criteria marked "registered, not met" are
 measured and reported, not asserted, and stay as registered:
 
 | Check | Reference | Threshold | Result |
@@ -199,7 +199,7 @@ measured and reported, not asserted, and stay as registered:
 | B1 bar under uniaxial stress, 12 tetrahedra, both laws | material-point history; Garofalo closed form under constant traction | ≤ 1e-10 | met |
 | B2 (a) elastic 1D reference | Timoshenko, generalized plane strain | ≤ 1e-8 | **registered, not met**: 3.3e-6 > 1e-8 (diagnosis after the result: the P2 reference error is O(h²), so 1e-8 was out of reach at 400 elements) |
 | B2 1D reference, 200 vs 400 elements | — | ≤ 1e-6 | **registered, not met**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) > 1e-6 |
-| B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling | 1D axisymmetric reference on the same time grid | order ≥ 0.9, ≤ 2e-2 at nr = 32 | pending (run in progress at this commit) |
+| B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling | 1D axisymmetric reference on the same time grid | order ≥ 0.9, ≤ 2e-2 at nr = 32 | **registered, not met**: 0.239, 0.155, 0.0908 (orders 0.62, 0.77) Garofalo; 0.596, 0.420, 0.275 (orders 0.51, 0.61) Anand |
 | B3 (a) assembled tangent, 96 tetrahedra | central differences of the internal force | ≤ 1e-8 | met (both laws) |
 | B3 (b, c) global Newton | last observed order; e_{k+1}/e_k² | ≥ 1.8; ≤ 1e3 | Garofalo met; **Anand registered, not met**: last order 1.783 < 1.8 |
 | B4 step halving, bar and block | self-convergence of displacements | order 1 ± 0.05 | met (both laws) |
@@ -210,6 +210,12 @@ measured and reported, not asserted, and stay as registered:
 The B2 reference is a separate 1D code with P2 radial elements and Newton on
 (u_r, ε_zz). Its independence is limited, because it calls the same material-point
 update. That update's integration is checked independently by the point tests.
+
+Diagnosis after the B2(b) result, which does not replace the criterion: without
+creep, the 3D elastic solution on the same meshes differs from Timoshenko's by
+6.0e-2 / 3.6e-2 (σ_zz) and 1.02e-1 / 5.5e-2 (hoop) at nr = 8 / 16, orders 0.75 and
+0.88. So the P1 discretization on these meshes, not the creep coupling, sets the
+slow pre-asymptotic rate.
 
 The criteria not met keep their registered thresholds; they are measured and reported, not asserted.
 

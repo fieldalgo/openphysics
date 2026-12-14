@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D creep on linear tetrahedra (galerkin._creep3d): criteria B1 and B3-B7 registered before the code.
 
-B2 (the thermally cycled cylinder) is in test_creep3d_cylinder.py. Constants are synthetic (Garofalo:
+B2 (the thermally cycled cylinder; registered, not met) is in creep3d_cylinder_cases.py. Constants are synthetic (Garofalo:
 NIST Clech Eq. 38 creep constants; Anand: the synthetic set of test_creep_anand.py); elastic constants
 are illustrative round numbers.
 
