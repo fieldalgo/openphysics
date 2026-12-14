@@ -3541,7 +3541,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[CP2]",
    "title": "Two runs that differ only in stiffness compare by the closed form, on one mesh",
    "start": "plate",
    "steps": [
@@ -3654,7 +3655,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar at L = 20 mm run with E 2e11 Pa (a), then with E 1e11 Pa (b): the mesh key is the same, so the fields compare. Every displacement doubles, so the summary differences b - a are the corner displacement 0.020279 mm and the load work 0.2 J (1e-9 relative), the loads 0 exactly, the reactions and von Mises 0 within 1e-9 of 10 kN and of 200 MPa; the displacement field's difference equals record a's displacement within 1e-12 of its largest value.",
+   "expect_text": "SW3's bar at L = 20 mm run with E 2e11 Pa (a), then with E 1e11 Pa (b): the mesh key is the same, so the fields compare. Every displacement doubles, so the summary differences b - a are the corner displacement 0.020279 mm and the load work 0.2 J (1e-9 relative), the loads 0 exactly, the reactions and von Mises 0 within 1e-9 of 10 kN and of 200 MPa; the displacement field's difference equals record a's displacement within 1e-12 of its largest value. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: the corner displacement difference 0.020279299790673284 mm (error 3.8e-17 mm, bound 2.0e-11) and the load work difference 0.20000000000000023 J (error 2.2e-16, bound 2.0e-10); the load, reaction and von Mises differences exactly 0; the displacement field's difference equals record a's displacement exactly (bound 2.0e-17 m).",
    "needs": [
     "compare",
     "structural"
