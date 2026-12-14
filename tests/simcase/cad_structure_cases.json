@@ -2098,7 +2098,8 @@
     1,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[EL4]",
    "title": "A symmetry half of the cantilever converges to the whole's limit",
    "start": "beam_half",
    "steps": [
@@ -2172,7 +2173,7 @@
      }
     }
    ],
-   "expect_text": "EL3's beam cut at its mid-plane z = 5 mm: the 100 x 10 x 5 mm half, side/left fixed, a symmetry condition on end (z = 5 mm; it meets the fixed face, and they agree), half the load (50 N in -y). The half must behave as the whole: the same target -0.200194 mm and the same criteria as EL3 at h = 4, 2 and 1 mm, at 1 mm within 4.61%. Predicted on the route's meshes: -0.167771, -0.186528, -0.195602 mm, errors 16.20%, 6.83%, 2.29%, order 1.573.",
+   "expect_text": "EL3's beam cut at its mid-plane z = 5 mm: the 100 x 10 x 5 mm half, side/left fixed, a symmetry condition on end (z = 5 mm; it meets the fixed face, and they agree), half the load (50 N in -y). The half must behave as the whole: the same target -0.200194 mm and the same criteria as EL3 at h = 4, 2 and 1 mm, at 1 mm within 4.61%. Predicted on the route's meshes: -0.167771, -0.186528, -0.195602 mm, errors 16.20%, 6.83%, 2.29%, order 1.573. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: -0.167771, -0.186528, -0.195602 mm, errors 16.20%, 6.83%, 2.29% (bound 4.61%), order 1.573, as predicted.",
    "needs": [
     "structural"
    ]
