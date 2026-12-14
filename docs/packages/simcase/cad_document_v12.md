@@ -172,7 +172,15 @@ meshed to expected count, stated in section 15), the nodes from it, and the expe
 solve from a model of the study kind that C fits the same way. A run whose calibrated memory exceeds the
 server's memory limit for one run is refused before meshing with `CAD_MESH_LIMIT` `reason` `memory`,
 `params` `{"reason", "estimate", "limit"}` in MB. The checks before meshing come in the order
-`elements` (the estimate against the element limit, 600 000 tetrahedra), `time`, `memory`.
+`time`, `elements`, `memory`. `time` is version 9 section 7's bound on F (`estimate` F, `limit` 400): the
+worker counts F while it replays the document for `--plc`, just before it applies each hole, pattern and
+mirror, and refuses as soon as F exceeds 400, before that Boolean operation; so it comes before
+`elements` (the estimate against the element limit, 600 000 tetrahedra), which needs the replayed PLC.
+This refusal implements version 9's decision; it was missing before stage 6c. Version 12 sets its
+`params` as counts, not in seconds as version 9 section 6 said: `estimate` is F (the curved faces times
+their applications, as the worker counted them in the replay) and `limit` is 400. A time in seconds
+differs between machines, version 9's own time model gives 19.2 s at F = 400 (1.6 + 0.02·F + 6e-5·F²),
+under the worker's 20 s, and no implementation sent seconds.
 
 The memory limit is 8192 MB by default; a server may set another with the environment variable
 `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them).
