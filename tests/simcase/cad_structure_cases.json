@@ -2633,7 +2633,8 @@
     3,
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[TE5]",
    "title": "The 6a slab's transient temperature loads a laterally held slab",
    "start": "plate",
    "steps": [
@@ -2796,7 +2797,7 @@
      ]
     }
    ],
-   "expect_text": "TH1d's slab and heat (the plate from 300 K, start held at 400 K from t0, every other face insulated; a transient_heat study to 1.25 s in 100 steps, version 10's start) named by a thermo_structural study's heat, reference 300 K, the plate held normal on its four sides and on start, end free. Then epsilon_xx = epsilon_yy = 0 and sigma_zz = 0, so the free face moves alpha (1 + nu) / (1 - nu) Q / (rho c A) (slab_end_displacement), Q the heat taken in since 300 K. On P1 this holds exactly for the discrete Q: the integrals of epsilon_xx and epsilon_yy vanish (u_x and u_y are 0 on the faces normal to them), the virtual work of the field (0, 0, z) gives the integral of sigma_zz = 0, and the tetrahedron-mean thermal strain integrates to the consistent heat. At h = 1 and 0.5 mm: end's area-weighted mean z displacement equals alpha (1 + nu) / (1 - nu) Q_h / (rho c A) with Q_h the record's heat value stored_j at 1.25 s less rho c T0 V_h (the 6a definition), within 1e-9 relative; against the series (0.0085126 mm, Q = 76.3950 J) within 1.152% (twice the larger predicted error); load_time_s 1.25. Predicted on the route's meshes of dd76f3a9c: 0.0085616, 0.0085092 mm, errors 0.58%, 0.04% (the identity at 2e-16).",
+   "expect_text": "TH1d's slab and heat (the plate from 300 K, start held at 400 K from t0, every other face insulated; a transient_heat study to 1.25 s in 100 steps, version 10's start) named by a thermo_structural study's heat, reference 300 K, the plate held normal on its four sides and on start, end free. Then epsilon_xx = epsilon_yy = 0 and sigma_zz = 0, so the free face moves alpha (1 + nu) / (1 - nu) Q / (rho c A) (slab_end_displacement), Q the heat taken in since 300 K. On P1 this holds exactly for the discrete Q: the integrals of epsilon_xx and epsilon_yy vanish (u_x and u_y are 0 on the faces normal to them), the virtual work of the field (0, 0, z) gives the integral of sigma_zz = 0, and the tetrahedron-mean thermal strain integrates to the consistent heat. At h = 1 and 0.5 mm: end's area-weighted mean z displacement equals alpha (1 + nu) / (1 - nu) Q_h / (rho c A) with Q_h the record's heat value stored_j at 1.25 s less rho c T0 V_h (the 6a definition), within 1e-9 relative; against the series (0.0085126 mm, Q = 76.3950 J) within 1.152% (twice the larger predicted error); load_time_s 1.25. Predicted on the route's meshes of dd76f3a9c: 0.0085616, 0.0085092 mm, errors 0.58%, 0.04% (the identity at 2e-16). Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: the identity within 2.0e-16 and 1.4e-15 relative at h = 1 and 0.5 mm (bound 1e-9); against the series 0.576% and 0.040% (bound 1.152%); load_time_s 1.25.",
    "needs": [
     "thermo_structural",
     "transient"
