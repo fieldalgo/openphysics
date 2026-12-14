@@ -10,8 +10,8 @@
 결과 내보내기, 크기 한도와 측정 비용, 재실행, 작업기의 고지를, 계약 버전 12 초안(`claude/cad6c-contract` `a9b6071d3`)대로.
 
 코퍼스는 2026-12-14에 6c단계 코드가 나오기 전에 등록했다. 기대값은 뒤에 약하게 하지 않는다.
-[`tests/simcase/cad_sweep_cases.json`](../../../../../../tests/simcase/cad_sweep_cases.json)이고 사례 28개다. 사례는 실행기가 Studio의
-실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 0개, 등록 28개).
+[`tests/simcase/cad_sweep_cases.json`](../../../../../../tests/simcase/cad_sweep_cases.json)이고 사례 29개다. 사례는 실행기가 Studio의
+실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 0개, 등록 29개).
 [`test_cad_sweep_corpus.py`](../../../../../../tests/simcase/test_cad_sweep_corpus.py)가 값을 닫힌 형식으로 다시 계산한다. Studio와 서버 함수가 함께 내야 하는 요약·점·CSV 쌍둥이는
 [`cad_sweep_twins.json`](../../../../../../tests/simcase/cad_sweep_twins.json)이고,
 [`cad_sweep_reference.py`](../../../../../../tests/simcase/cad_sweep_reference.py)가 계약 글만으로 만들며
@@ -70,6 +70,7 @@
 | EX6 | 등록 | 과도 시계열 CSV는 기록의 열 값으로 읽힌다 | TH1d의 평판을 0.5 s까지 20 걸음(10마다 저장), h = 2 mm: cadTimeSeriesCsv와 서버 CSV 내보내기(table time_series)는 같은 바이트; cad_export_readers.read_csv로 읽으면 머리글은 time_s, conditions_w/<start 조건>, bodies/body3/minimum_k, bodies/body3/maximum_k, bodies/body3/stored_j; 기록 times_s의 시각마다 한 행(21행, 저장 시각만이 아니라 모든 걸음), 시각과 몸체 값은 기록 double을 Number::toString으로 쓴 것, 조건 칸은 첫 행에서 비고 그 밖에는 그 행의 시각에서 끝나는 구간의 열률. |
 | EX5 | 등록 | 재현 꾸러미는 문서의 정확한 바이트를 담고 같은 기록으로 다시 돌아간다 | SW3의 막대(L = 20 mm), h = 2 mm: 꾸러미(POST /api/model3d/cad/export/bundle)는 정확히 manifest.json, document.json, record.json의 ZIP. document.json은 기록의 문서를 JSON.stringify가 쓰는 바이트 그대로(cad_export_readers.js_json, Node로 확인); manifest는 {format: openphysics-cad-run, version: 1, result, study, settings, mesh_key, versions, document_sha256}, document_sha256은 document.json 바이트의 SHA-256, result·study·settings·mesh_key는 기록의 것, versions는 기록의 versions를 담음; record.json은 기록으로 읽힌다. document.json을 manifest의 설정으로 같은 환경에서 돌리면 run과 measured를 빼고 record.json과 같은 기록. |
 | EX7 | 등록 | 지도 없는 기록은 MSH나 VTU로 내보낼 수 없다 | SW3 막대의 기록에서 지도를 뺀 것(판독기가 지도 없이 받아들이는 기록)을 MSH와 VTU 내보내기 경로에 보내면 둘 다 CAD_EXPORT, params {reason: maps}로 거부한다. |
+| EX8 | 등록 | 내보내기 경로는 계약이 허용하지 않는 시각 색인, 표, 본문을 거부한다 | TH1d 평판을 과도 연구(0.5 s 20 걸음, 10마다 저장: 저장 시각 3개)와 정상 열 실행으로, h = 2 mm(계약 버전 12 10절, 6afd0495c). VTU 경로는 과도 기록의 time_index 3(범위 밖), −1(음수 색인 없음), 1.5, "0", true와 정상 기록의 0(−1이나 없음만)을 최상위 path /time_index의 CAD_SCHEMA로(params 없음) 거부하고, 정상 기록의 −1은 VTU 하나로 답한다. CSV 경로는 table fields를 /table의 CAD_SCHEMA로 거부한다. simcase.export.export_cad_record는 같은 색인(그리고 1.0)을 CAD_SCHEMA, params {path: /time_index}인 simcase.export.Refused로 거부하며 아무것도 쓰지 않고, 맞지 않는 접미사(계열에 .vtu)에는 ValueError, 이미 있는 출력에는 FileExistsError를 내며, 접미사보다 time_index를 먼저 본다(틀린 색인과 출력 wrong.txt면 Refused). 내보내기 경로에 256 MiB + 1 바이트 본문을 보내면 Content-Length가 알릴 때와 그 없이 흘려 보낼 때 모두 HTTP 413으로 답한다. |
 | LM3 | 등록 | 모든 기록은 측정 비용을 뜻 밖에 담는다 | SW3의 막대를 한 번 돌리고 두 길이로 훑음: 각 기록의 measured는 elapsed_s > 0, 모든 단계 초 ≥ 0이고 그 합은 elapsed_s(+1e-6 s) 이하, max_rss_mb는 null 또는 > 0; 훑기의 measured는 점마다 그런 항목 하나. measured를 뺀 실행 기록도 기록 판독기를 통과한다. |
 | RP1 | 등록 | 같은 환경의 재실행은 같은 기록을 준다 | SW3의 막대를 한 기계 한 프로세스에서 두 번 돌림: 두 기록은 run과 measured를 빼면 JSON으로 같다(계약 버전 12 10절), 장 배열도 바이트까지. 한 환경(한 처리기)으로 등록: 메시의 처리기 의존은 열린 항목(6b TE4). |
 | PK1 | 등록 | 작업기 고지는 링크하는 모든 크레이트와 라이선스를 나열한다 | tools/studio_cad/build.py가 만든 작업기: 바이너리 옆 notices.txt와 --notices 출력은 같은 글; 대상 플랫폼 빌드의 normal 의존 그래프의 모든 크레이트(시험이 cargo metadata와 lock 파일에서 직접 읽음)와 바이너리가 링크하는 모든 표준 라이브러리 크레이트(std, core, alloc 등 rustc가 알리는 것)가 버전과 라이선스 식과 함께 나오고, solidcore NOTICE 글이 들어 있다. 설치된 휠 점검(계약 버전 12 12절)은 바이너리 배포 결정을 기다린다. *메모:* 설치된 휠 점검 PK2는 바이너리 배포(사용자 결정) 뒤로 남긴다. |
