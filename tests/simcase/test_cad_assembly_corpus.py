@@ -63,7 +63,7 @@ def expect(cid, quantity, label=None, **match):
 
 def test_ids_steps_parts_and_fixtures():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 29
+    assert len(ids) == len(set(ids)) == 30
     for c in CORPUS["cases"]:
         assert c["status"] in ("registered", "wired")
         assert set(c["parts"].values()) <= set(CORPUS["fixtures"]), c["id"]
@@ -309,6 +309,21 @@ def test_grammar_refusals_name_the_contract_paths():
 def test_texts_quote_the_computed_numbers(cid, numbers):
     for n in numbers:
         assert n in CASES[cid]["expect_text"], (cid, n)
+
+
+def test_as28_names_the_face_of_the_placed_instance_in_both_orders():
+    """Section 5 (ee1bd5dac): the face of the instance the constraint places first, then faces[0], faces[1]."""
+    placed_first = {s["constraint"]["instance"] for s in steps("AS28", "add_constraint")
+                    if s["constraint"]["kind"] == "fixed"}
+    refused = steps("AS28", "constraint_refused") + steps("AS28", "estimate_with_constraint")
+    orders = {tuple(s["constraint"]["faces"]) for s in refused}
+    assert len(orders) == 2 and {o[0].split(":")[0] for o in orders} == {"inst1", "inst2"}
+    for s in refused:
+        faces = s["constraint"]["faces"]
+        moving = [f for f in faces if f.split(":")[0] not in placed_first]
+        want = (moving + [faces[0], faces[1]])[0]                         # every face here is a cylinder
+        params = s.get("params") or s["expect"]["params"]
+        assert params["face"] == want == "inst2:body3/hole7/sketch5/wall/p6", s
 
 
 def test_as26_refuses_step_export_alike_everywhere():
