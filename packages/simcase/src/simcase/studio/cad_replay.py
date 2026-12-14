@@ -16,6 +16,13 @@ from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 8  # cad_document_v9.md section 8
+#: the reply protocol of an assembly document (cad_document_v13.md section 9); a part document's stays PROTOCOL
+ASSEMBLY_PROTOCOL = 9
+
+
+def reply_protocol(doc):
+    """The protocol a worker reply to ``doc`` carries: ``ASSEMBLY_PROTOCOL`` for an assembly, else ``PROTOCOL``."""
+    return ASSEMBLY_PROTOCOL if isinstance(doc, dict) and doc.get("kind") == "assembly" else PROTOCOL
 #: cad_document_v7.md section 10: a document without its files' text, as JSON, is at most this
 MAX_BYTES = 128 * 1024
 #: section 3: the files' text of a document together (checked by the document readers, not here)
@@ -158,7 +165,15 @@ def check_document(doc):
 def _check_sources(result):
     """Protocol 3 to 6: each reference is derived from the one source its face carries, over the faces
     of every body; a source on several faces is unresolved or names one face group (version 7
-    section 5), whose faces all carry that one source and the same reference."""
+    section 5), whose faces all carry that one source and the same reference. In an assembly reply
+    (protocol 9) the sources are those of each instance's part definition, so every instance's faces are
+    checked apart, against its part definition's unresolved sources (cad_document_v13.md section 9)."""
+    if result.get("kind") == "assembly":
+        unresolved = {p["id"]: p["unresolved_sources"] for p in result["parts"]}
+        for instance in dict.fromkeys(b["instance"] for b in result["bodies"]):
+            bodies = [b for b in result["bodies"] if b["instance"] == instance]
+            _check_sources(dict(bodies=bodies, unresolved_sources=unresolved[bodies[0]["part"]]))
+        return
     table, unresolved = faces_of(result), result["unresolved_sources"]
     if not (isinstance(unresolved, list) and all(isinstance(s, str) for s in unresolved)):
         raise ValueError("Invalid unresolved CAD sources")
@@ -261,7 +276,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
-        if result["protocol"] != PROTOCOL or result["kernel_commit"] != REVISION:
+        if result["protocol"] != reply_protocol(doc) or result["kernel_commit"] != REVISION:
             return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
         if result.get("stage") not in ("empty", "sketch"):
             _check_sources(result)
