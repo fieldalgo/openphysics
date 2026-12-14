@@ -3949,7 +3949,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS27]",
    "title": "A gap of 1e-7 mm between instances is refused as a contact",
    "parts": {
     "partdef1": "plate"
@@ -4035,7 +4036,7 @@
      "expect_no_mesh": true
     }
    ],
-   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.0000001) mm: a gap of 1e-7 mm, more than delta = 2.29e-8 mm and at most max(1e-6 d, 1e-6 mm) = 2.29e-5 mm, which contract version 13 section 7 (76d7f2472) refuses deterministically: the steady heat run at h = 2 mm is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]}, and no mesh is made.",
+   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.0000001) mm: a gap of 1e-7 mm, more than delta = 2.29e-8 mm and at most max(1e-6 d, 1e-6 mm) = 2.29e-5 mm, which contract version 13 section 7 (76d7f2472) refuses deterministically: the steady heat run at h = 2 mm is refused before meshing with exactly CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]}, and no mesh is made. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: refused with CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} and no mesh made.",
    "needs": [
     "assembly",
     "contact",
