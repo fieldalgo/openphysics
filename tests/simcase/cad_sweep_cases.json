@@ -4328,7 +4328,8 @@
     7,
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[EX5]",
    "title": "The reproduction bundle holds the document's exact bytes and reruns to the same record",
    "start": "plate",
    "steps": [
@@ -4400,7 +4401,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm: the bundle (POST /api/model3d/cad/export/bundle) is a ZIP of exactly manifest.json, document.json and record.json. document.json is, byte for byte, the record's document as JSON.stringify writes it (cad_export_readers.js_json, checked against Node); the manifest is {format: openphysics-cad-run, version: 1, result, study, settings, mesh_key, versions, document_sha256} with document_sha256 the SHA-256 of document.json's bytes, result, study, settings and mesh_key the record's, and versions holding the record's versions; record.json reads back to the record. Running document.json with the manifest's settings in the same environment gives a record equal to record.json apart from run and measured.",
+   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm: the bundle (POST /api/model3d/cad/export/bundle) is a ZIP of exactly manifest.json, document.json and record.json. document.json is, byte for byte, the record's document as JSON.stringify writes it (cad_export_readers.js_json, checked against Node); the manifest is {format: openphysics-cad-run, version: 1, result, study, settings, mesh_key, versions, document_sha256} with document_sha256 the SHA-256 of document.json's bytes, result, study, settings and mesh_key the record's, and versions holding the record's versions; record.json reads back to the record. Running document.json with the manifest's settings in the same environment gives a record equal to record.json apart from run and measured. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: the three members in order, document.json the JSON.stringify bytes with its SHA-256 in the manifest, record.json the record; the rerun equals it apart from run (the records of this base carry no measured yet).",
    "needs": [
     "export",
     "rerun"
