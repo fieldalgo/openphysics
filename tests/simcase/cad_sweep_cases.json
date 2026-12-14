@@ -1923,7 +1923,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[SW3]",
    "title": "A bar's extension swept over its length: delta = F L / (E A)",
    "start": "plate",
    "steps": [
@@ -2103,7 +2104,7 @@
      }
     }
    ],
-   "expect_text": "Stage 6b's EL1 (the plate, E 2e11 Pa, nu 0.3, held normal on x = 0, y = 0, z = 0, 10 kN along x on side/right) as a structural study swept over width L = 10, 20, 40 mm at h = 2 mm. Exact in P1: the largest nodal displacement is the far corner's, |(F/(EA)) (L, -nu W, -nu H)| with W = 10 and H = 5 mm (0.010548, 0.020279 and 0.040140 mm), load_work_j = F delta = F^2 L / (E A) (0.1, 0.2, 0.4 J), von Mises F / A = 200 MPa, each within 1e-9 relative; the reaction of side/left -10 kN and the load of side/right 10 kN in x within 1e-9 of 10 kN; each summary equals an ordinary run's bit for bit.",
+   "expect_text": "Stage 6b's EL1 (the plate, E 2e11 Pa, nu 0.3, held normal on x = 0, y = 0, z = 0, 10 kN along x on side/right) as a structural study swept over width L = 10, 20, 40 mm at h = 2 mm. Exact in P1: the largest nodal displacement is the far corner's, |(F/(EA)) (L, -nu W, -nu H)| with W = 10 and H = 5 mm (0.010548, 0.020279 and 0.040140 mm), load_work_j = F delta = F^2 L / (E A) (0.1, 0.2, 0.4 J), von Mises F / A = 200 MPa, each within 1e-9 relative; the reaction of side/left -10 kN and the load of side/right 10 kN in x within 1e-9 of 10 kN; each summary equals an ordinary run's bit for bit. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: the corner displacement within 3.5e-15 relative, the load work within 1.8e-15 relative, the reaction within 1.1e-11 N and the load exactly, von Mises within 5.1e-6 Pa of 200 MPa; three mesh keys; each point an ordinary run's bit for bit.",
    "needs": [
     "sweep",
     "structural"
