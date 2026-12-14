@@ -138,7 +138,7 @@ def test_a_temperature_outside_the_table_is_refused(native):
 
 def test_the_estimate_of_a_coupled_study(native):
     """Section 9: a coupled study's time_s is the time model with its solve part done 8 times (a steady joule
-    study, measured) or 3 times per interval (transient), and ``coupling`` gives the study's cap and the time at it; a study without a table
+    study, measured) or 9 times per interval (a transient joule study, measured; 3 for other transient runs), and ``coupling`` gives the study's cap and the time at it; a study without a table
     keeps the version 13 keys; a sweep adds time_worst_s, the sum of the points' worst times."""
     from simcase.studio import cad_limits, cad_study
 
@@ -155,7 +155,7 @@ def test_the_estimate_of_a_coupled_study(native):
     assert steady["coupling"]["time_worst_s"] > steady["time_s"] > plain["time_s"]
     transient = cad_study.estimate(coupled(dict(kind="joule", initial_kelvin=300.0, time=dict(end_s=10.0, steps=10))),
                                    "study99", 2.0)
-    assert transient["coupling"] == dict(iterations=3, iterations_worst=50, time_worst_s=transient["coupling"]["time_worst_s"])
+    assert transient["coupling"] == dict(iterations=9, iterations_worst=50, time_worst_s=transient["coupling"]["time_worst_s"])
     doc = coupled(dict(kind="joule"))
     doc["studies"].append({"id": "study98", "name": "S", "kind": "sweep", "study": "study99",
                            "parameter": {"kind": "material", "material": "mat90", "key": "thermal_conductivity"},
