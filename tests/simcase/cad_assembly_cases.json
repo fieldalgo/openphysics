@@ -3695,7 +3695,8 @@
     3,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS18]",
    "title": "A gap or a penetration of 1e-9 mm is a contact: AS4's 32 W",
    "parts": {
     "partdef1": "plate"
@@ -3935,7 +3936,7 @@
      }
     }
    ],
-   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.000000001) mm (a gap of 1e-9 mm) and then by (0, 0, 4.999999999) mm (a penetration of 1e-9 mm): both within delta = max(1e-9 D, 1e-9 mm) = 2.29e-8 mm (D = 22.9 mm, the plate's diagonal), which contract version 13 section 7 (76d7f2472) meshes as a contact, so each run has the bonded 200 mm2 interface and AS4's 32 W through it and the interface at 320 K, within 1e-9 relative (the gap changes the length by at most 2e-10 of it; five times that). Moving inst2 by (0, 0, 30) afterwards, cadContactNotice of the worker's replies before and after lists the pair as lost (section 8).",
+   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.000000001) mm (a gap of 1e-9 mm) and then by (0, 0, 4.999999999) mm (a penetration of 1e-9 mm): both within delta = max(1e-9 D, 1e-9 mm) = 2.29e-8 mm (D = 22.9 mm, the plate's diagonal), which contract version 13 section 7 (76d7f2472) meshes as a contact, so each run has the bonded 200 mm2 interface and AS4's 32 W through it and the interface at 320 K, within 1e-9 relative (the gap changes the length by at most 2e-10 of it; five times that). Moving inst2 by (0, 0, 30) afterwards, cadContactNotice of the worker's replies before and after lists the pair as lost (section 8). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: a gap of 1e-9 mm gives 31.99999999872 W through the interface and a penetration of 1e-9 mm 32.00000000128 W (errors 1.3e-9, bound 3.2e-8), both bonded; the contact notice after moving inst2 away lists the pair as lost.",
    "needs": [
     "assembly",
     "steady_heat",
