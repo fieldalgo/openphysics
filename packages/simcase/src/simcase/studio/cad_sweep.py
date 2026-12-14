@@ -36,19 +36,30 @@ def _ordered(entry, key, value, order, head):
     return {k: out[k] for k in first + [k for k in out if k not in first]}
 
 
+def _commands(doc, parameter):
+    """The commands a dimension or feature parameter names: the document's, or in an assembly those of the
+    part definition ``parameter["part"]`` (cad_document_v13.md section 10)."""
+    if doc.get("kind") == "assembly":
+        return next(d for d in doc["parts"] if d["id"] == parameter["part"])["commands"]
+    return doc["commands"]
+
+
 def sweep_point(doc, sweep, k):
     """The document of point ``k`` of ``sweep`` (a study entry of kind ``sweep``): ``doc`` with
-    ``sweep["values"][k]`` written to the parameter's field and every other key unchanged."""
+    ``sweep["values"][k]`` written to the parameter's field and every other key unchanged. In an assembly a
+    dimension or feature parameter names its part definition (``part``) and changes every instance of it;
+    a ``body`` parameter names the body entry as written, ``<instance>:<body>`` or
+    ``<part definition>:<body>`` (version 13 section 10)."""
     value = sweep["values"][k]
     p = sweep["parameter"]
     out = copy.deepcopy(doc)
     if p.get("key") == "count":
         value = int(value)
     if p["kind"] == "dimension":
-        sketch = next(c for c in out["commands"] if c.get("op") == "sketch" and c["id"] == p["sketch"])
+        sketch = next(c for c in _commands(out, p) if c.get("op") == "sketch" and c["id"] == p["sketch"])
         next(c for c in sketch["constraints"] if c["id"] == p["constraint"])["value"] = value
     elif p["kind"] == "feature":
-        command = next(c for c in out["commands"] if c.get("id") == p["feature"])
+        command = next(c for c in _commands(out, p) if c.get("id") == p["feature"])
         if p["key"] in ("pitch", "turns") and isinstance(command.get("path"), dict) and p["key"] in command["path"]:
             command["path"][p["key"]] = value
         else:
