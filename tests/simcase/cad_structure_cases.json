@@ -2316,7 +2316,8 @@
     1,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[EL6]",
    "title": "Lame at Poisson's ratio 0.49 registers P1's volumetric locking",
    "start": "quarter_tube",
    "steps": [
@@ -2436,7 +2437,7 @@
      }
     }
    ],
-   "expect_text": "A quarter of a tube (inner radius a = 10 mm, outer b = 15 mm, 8 mm long along y; revolve of 90 degrees), held normal on its two cut planes (start z = 0, end x = 0) and on side/bottom (y = 0), its top free (open ends: the axial stress is 0 and the axial strain constant, so Lame's plane-stress field is exact in 3D), 100 MPa on side/inner, E 2e11 Pa, nu 0.49: u_r(a) = ((1 - nu) A a + (1 + nu) B / a) / E = 0.0154500 mm (lame_radial_displacement). Run at h = 2, 1 and 0.5 mm: the mean over side/inner's nodes of the radial displacement about the y axis, and the largest error of every node's radial displacement against u_r(r); the errors (relative to u_r(a)) decrease, of order at least 1.5 between 1 and 0.5 mm, and at 0.5 mm the mean within 2.016% and the largest within 4.439% (twice the predicted). The inscribed mesh's chords are part of the error. Predicted on the route's meshes of dd76f3a9c: mean errors 9.19%, 3.26%, 1.01% (order 1.694), largest 15.00%, 6.64%, 2.22% (order 1.582). At nu = 0.49 the volume barely changes and P1 tetrahedra lock: the predicted errors are about four to seven times EL5's at the same meshes; this case registers that, with its own bounds.",
+   "expect_text": "A quarter of a tube (inner radius a = 10 mm, outer b = 15 mm, 8 mm long along y; revolve of 90 degrees), held normal on its two cut planes (start z = 0, end x = 0) and on side/bottom (y = 0), its top free (open ends: the axial stress is 0 and the axial strain constant, so Lame's plane-stress field is exact in 3D), 100 MPa on side/inner, E 2e11 Pa, nu 0.49: u_r(a) = ((1 - nu) A a + (1 + nu) B / a) / E = 0.0154500 mm (lame_radial_displacement). Run at h = 2, 1 and 0.5 mm: the mean over side/inner's nodes of the radial displacement about the y axis, and the largest error of every node's radial displacement against u_r(r); the errors (relative to u_r(a)) decrease, of order at least 1.5 between 1 and 0.5 mm, and at 0.5 mm the mean within 2.016% and the largest within 4.439% (twice the predicted). The inscribed mesh's chords are part of the error. Predicted on the route's meshes of dd76f3a9c: mean errors 9.19%, 3.26%, 1.01% (order 1.694), largest 15.00%, 6.64%, 2.22% (order 1.582). At nu = 0.49 the volume barely changes and P1 tetrahedra lock: the predicted errors are about four to seven times EL5's at the same meshes; this case registers that, with its own bounds. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: mean errors 9.19%, 3.26%, 1.008% (bound 2.016%), order 1.694; largest errors 15.0%, 6.64%, 2.219% (bound 4.439%), order 1.582.",
    "needs": [
     "structural"
    ]
