@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples" / "simcase"
 JSON_BODY = {"content-type": "application/json"}
 HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mechanics.elasticity2d",
-            "mechanics.thermoelastic2d"}
+            "mechanics.thermoelastic2d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric"}
 
 
 @pytest.fixture
@@ -199,3 +199,10 @@ def test_every_js_builder_output_validates_in_python(tmp_path):
             assert [(d.code, d.path) for d in errors] == [("E-KEY-MISSING", "physics")], label
             continue
         assert doc is not None and errors == [], (label, errors)
+
+
+@pytest.mark.parametrize("name", ["coil_cylinder_impedance.json", "tm0_coax_slab.json"])
+def test_the_axisymmetric_em_examples_are_refused_by_studio_by_name(client, name):
+    reply = _post(client, "/api/validate", (EXAMPLES / name).read_bytes(), False).json()
+    assert reply["ok"] is False and "is headless Python/CLI only" in reply["error"], reply
+    assert reply["diagnostics"][0]["path"].endswith(".type")
