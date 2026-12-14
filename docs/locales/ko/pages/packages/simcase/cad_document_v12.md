@@ -223,11 +223,12 @@ Studio는 요약 표만 보임), maps 없는 기록의 장은 `reason` `maps`로
 **요약**은 기록의 `[name, value]` 쌍(value는 수)의 평평한 목록이며 아래 순서입니다. 모든 결과 종류가 주고,
 훑기, 비교, 그래프, CSV가 함께 씁니다. Studio는 이 이름만 그래프 축으로 내놓습니다.
 `cadRecordSummary(record)`가 요약을, `cadSummaryUnit(name)`이 이름의 단위를 줍니다. 이름은 부분을 `/`로 잇고,
-ID는 문서의 것이며, 마지막 부분이 단위를 답니다.
+ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입니다. `bodies/<body>/<quantity>`이면 셋째
+부분, 아니면 첫째 부분입니다(`conditions_w/<condition>`은 W, `reactions_n/<support>/x`는 N).
 
-| 마지막 부분의 끝 | `_k` | `_w` | `_a` | `_v` | `_n` | `_mm` | `_pa` | `_j` | `_ohm` | `/x`, `/y`, `/z`, `/magnitude` |
+| 물리량 부분의 끝 | `_k` | `_w` | `_a` | `_v` | `_n` | `_mm` | `_pa` | `_j` | `_ohm` | `/x`, `/y`, `/z`, `/magnitude` |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 단위 | K | W | A | V | N | mm | Pa | J | Ω | 앞 부분의 것(`reactions_n/<support>/x`는 N) |
+| 단위 | K | W | A | V | N | mm | Pa | J | Ω | 물리량 부분의 것 |
 
 | 기록 | 이름, 이 순서로 |
 |---|---|
