@@ -10,7 +10,9 @@ given the version 12 keys the corpus's steps set: materials, bodies, conditions 
 written ``name@faces`` in the corpus stands for the name with the ID of the condition on those faces.
 
 Tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, and a skip is
-not a pass. Steps that call Studio's modules need Node. Registered cases are not run.
+not a pass. Steps that call Studio's modules need Node; the notices step also needs the pinned SolidCraft
+checkout the worker was built from (OPENPHYSICS_SOLIDCRAFT_SOURCE) and the toolchain's rust-src component.
+Registered cases are not run.
 """
 import base64
 import copy
@@ -780,11 +782,170 @@ def export_oversize(model, step, results, tmp):
         assert r.status_code == expect["status"], (how, r.status_code, r.text[:200])
 
 
-STEPS = {"run": run_step, "compare": compare, "twins": twins, "estimate": estimate, "refused": refused}
+def parameter_of(model, parameter):
+    """The sweep's parameter as the document names it (``material_of`` a body as that body's material)."""
+    out = copy.deepcopy(parameter)
+    if "material_of" in out:
+        out["material"] = model.material_of(out.pop("material_of"))["id"]
+        out = {k: out[k] for k in ("kind", "material", "key")}
+    return out
+
+
+def sweep_entry(model, sid, step):
+    entry = dict(id=sid, name="Sweep", kind="sweep")
+    if step["study"] is not None:
+        entry["study"] = step["study"]
+    return dict(entry, parameter=parameter_of(model, step["parameter"]), values=copy.deepcopy(step["values"]))
+
+
+VALIDATE = """
+import {validateCadDocument} from '%s';
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+let out;
+try { validateCadDocument(JSON.parse(text).doc); out = {ok: true}; }
+catch (e) { out = {ok: false, code: e.code, path: e.path}; }
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def sweep_refused(model, step, results):
+    """The document with the sweep added, read by Studio's reader and by the server's (the replay route)."""
+    doc = copy.deepcopy(model.doc)
+    step = dict(step)
+    if step["study"] == "<another sweep>":
+        doc["studies"].append(sweep_entry(model, "study97", dict(step, study=doc["studies"][0]["id"])))
+        step["study"] = "study97"
+    doc["studies"].append(sweep_entry(model, "study90", step))
+    index = len(doc["studies"]) - 1
+    want = {"ok": False, "code": step["expect"]["code"], "path": step["expect"]["path"].replace("<i>", str(index))}
+    studio = node(VALIDATE % static_module("workspace-cad-schema.mjs"), {"doc": doc})
+    reply = client().post("/api/model3d/cad/replay", json={"doc": doc}).json()
+    server = {k: reply.get(k) for k in ("ok", "code", "path")}
+    print(f"{step['label']}: Studio {studio}, server {server}")
+    assert studio == want, (step["label"], studio, want)
+    assert server == want, (step["label"], server, want)
+
+
+RULE = "-" * 78
+
+
+def notice_entries(text):
+    """{(name, version or None): license expression} of the notices' sections, each a rule line, its
+    heading (``name version (crate)``, ``... (crates: name version, ...)`` or ``name[-version] (Rust
+    standard library)``) and its ``License:`` line."""
+    import re
+    out, lines = {}, text.splitlines()
+    for k in range(len(lines) - 2):
+        if lines[k] != RULE or not lines[k + 2].startswith("License: "):
+            continue
+        head, lic = lines[k + 1], lines[k + 2][len("License: "):]
+        if m := re.fullmatch(r"(\S+) (\S+) \(crate\)", head):
+            out[(m[1], m[2])] = lic
+        elif m := re.fullmatch(r".* \(crates: (.*)\)", head):
+            for item in m[1].split(", "):
+                name, version = item.split(" ")
+                out[(name, version)] = lic
+        elif m := re.fullmatch(r"(.+?)(?:-(\d\S*))? \(Rust standard library\)", head):
+            out[(m[1], m[2])] = lic
+        else:
+            raise AssertionError(f"a notice heading of no known form: {head!r}")
+    return out
+
+
+def linked_crates(source, toolchain, host):
+    """The crates the worker links for the host: the normal dependencies of the crates build.py builds, as
+    cargo resolves them from the lock file (proc-macros and what only they use run at build time and are
+    not linked)."""
+    import re
+    roots = ("solidcraft-sketch", "solidcraft-kernel")
+    args = ["cargo", toolchain, "tree", "--locked", "--offline", "-e", "normal", "--target", host,
+            "--prefix", "depth", "--no-dedupe", "--format", "{p}|{l}"]
+    for r in roots:
+        args += ["-p", r]
+    text = subprocess.run(args, cwd=source, capture_output=True, text=True, check=True).stdout
+    out, skip_below = {}, None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        depth, rest = re.fullmatch(r"(\d+)(.*)", line).groups()
+        depth = int(depth)
+        if skip_below is not None and depth > skip_below:
+            continue
+        skip_below = None
+        spec, lic = rest.split("|")
+        name, version = re.match(r"(\S+) v(\S+)", spec).groups()
+        if "(proc-macro)" in spec:
+            skip_below = depth
+            continue
+        out[(name, version)] = lic
+    return out
+
+
+def std_crates(toolchain, tmp):
+    """The standard-library crates rustc links into a binary for the host, with their versions from the
+    toolchain's own library lock file (the rust-src component)."""
+    import tomllib
+    main = tmp / "m.rs"
+    main.write_text("fn main() {}\n")
+    line = subprocess.run(["rustc", toolchain, "--edition=2024", "--print", "link-args", str(main), "-o",
+                           str(tmp / "m")], capture_output=True, text=True, check=True).stdout
+    import re
+    names = sorted({m.replace("_", "-") for m in re.findall(r"lib([a-z0-9_]+)-[0-9a-f]+\.rlib", line)})
+    sysroot = subprocess.run(["rustc", toolchain, "--print", "sysroot"], capture_output=True, text=True,
+                             check=True).stdout.strip()
+    lock_path = Path(sysroot) / "lib/rustlib/src/rust/library/Cargo.lock"
+    if not lock_path.is_file():
+        pytest.skip("The toolchain's rust-src component is needed for the standard library's versions")
+    packages = tomllib.loads(lock_path.read_text())["package"]
+    by_name = {}
+    for pkg in packages:
+        by_name.setdefault(pkg["name"], []).append(pkg)
+    out = []
+    for name in names:
+        found = by_name.get(name) or by_name.get(name.replace("-", "_"))
+        assert found, name
+        (pkg,) = found if len(found) == 1 else [p for p in found if "source" in p][:1] or found[:1]
+        out.append((pkg["name"], pkg["version"] if "source" in pkg else None))
+    return out
+
+
+def notices(model, step, results, tmp):
+    import re
+    expect = step["expect"]
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    source = os.environ.get("OPENPHYSICS_SOLIDCRAFT_SOURCE")
+    if not source:
+        pytest.skip("OPENPHYSICS_SOLIDCRAFT_SOURCE (the pinned SolidCraft checkout) is needed for its graph")
+    printed = subprocess.run([worker, "--notices"], capture_output=True, check=True).stdout
+    beside = Path(worker + ".notices.txt").read_bytes()
+    assert expect["file_matches_flag"] and printed == beside, "notices.txt and --notices differ"
+    text = printed.decode("utf-8")
+    build = (HERE.parents[1] / "tools/studio_cad/build.py").read_text(encoding="utf-8")
+    toolchain = re.search(r'pin = "(\+[0-9.]+)"', build)[1]
+    host = re.search(r"host: (\S+)", subprocess.run(["rustc", toolchain, "-vV"], capture_output=True, text=True,
+                                                    check=True).stdout)[1]
+    listed = notice_entries(text)
+    assert expect["crates_from"] == "cargo_metadata_and_std"
+    crates = linked_crates(source, toolchain, host)
+    missing = {k: v for k, v in crates.items() if listed.get(k) != v}
+    print(f"crates: {len(crates)} linked for {host}, {len(missing)} missing or with another license: {missing}")
+    std = std_crates(toolchain, tmp)
+    absent = [k for k in std if k not in listed]
+    print(f"standard library: {len(std)} linked ({', '.join(n + ('-' + v if v else '') for n, v in std)}); "
+          f"absent: {absent}")
+    if expect["solidcore_notice"]:
+        notice = (Path(source) / "solidcore" / "NOTICE").read_text(encoding="utf-8")
+        assert notice.strip() in text, "solidcore's NOTICE is not in the notices"
+    assert not missing and not absent, (missing, absent)
+
+
+STEPS = {"run": run_step, "compare": compare, "twins": twins, "estimate": estimate, "refused": refused,
+         "sweep_refused": sweep_refused}
 WITH_TMP = {"with_fixture": with_fixture, "export_msh": export_msh, "export_vtu": export_vtu, "export_csv": export_csv,
             "export_bundle": export_bundle, "export_refused": export_refused,
             "export_vtu_refused": export_vtu_refused, "export_csv_refused": export_csv_refused,
-            "export_library": export_library, "export_oversize": export_oversize}
+            "export_library": export_library, "export_oversize": export_oversize, "notices": notices}
 EDITS = ("set_material", "edit_material", "edit_dimension", "set_condition", "add_study")
 
 
