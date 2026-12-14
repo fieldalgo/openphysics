@@ -191,6 +191,7 @@ python -m pytest -q -ra                    # full source suite
 node --test tests/simcase/*.cjs            # Studio JavaScript checks
 python tools/check_distributions.py        # build, inspect and install all packages
 python tools/run_installed_tests.py        # every Python test in tests/ against installed wheels
+python tools/preflight_tests.py origin/main..HEAD   # quick checks of the test files a range adds
 python tools/check_licenses.py             # installed licenses vs. the reviewed inventory
 python tools/check_markdown_links.py       # relative links and #anchors in all Markdown files
 python tools/check_release_version.py      # one version across the nine distributions
@@ -206,6 +207,20 @@ CI test partition, so they also need `OPENPHYSICS_PANEL_STUDIES=1` and run in th
 dispatch-only job `panel-studies` of validate.yml (input `panel_studies=true`), while
 the regular suite checks their
 recorded values at the resolution their other tests solve (`tests/_support/panel_studies.py`).
+
+Before pushing a branch that adds or renames test files, `tools/preflight_tests.py BASE..HEAD`
+checks in about a minute what the installed and source parts would otherwise find after a full
+run. For each `test_*.py` the range adds, copies or renames it checks that its basename is unique
+among the tracked test files, that the default run (no `OPENPHYSICS_*` variable) collects at least
+one test from it, that no `skipif` depends on an environment variable (an opt-in row is defined
+only when its variable is set, since the installed run fails on any skip), and that it reads
+package files through the imported package (`importlib.resources.files(pkg)`,
+`Path(pkg.__file__)`), not through `packages/<name>/src`. It then collects `tests` and
+`tools/tests` (no collection error) and runs `tests/galerkin/test_layers.py` and
+`tests/galerkin/test_conventions.py`; `--no-run` keeps only the file checks. A range that does
+not end at the clean `HEAD` is checked in a temporary worktree of its last commit. It replaces
+neither the installed run nor CI: on the head of PR #714 it found the five problems that run's CI
+reported, and on the replacement head (PR #715) none.
 
 Output directories of the CI scripts must be new or empty, so results from an
 earlier run cannot mix in. `check_distributions.py` writes to `.validation/dist/`

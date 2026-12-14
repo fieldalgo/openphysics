@@ -168,6 +168,7 @@ python -m pytest -q -ra                    # 전체 소스 시험
 node --test tests/simcase/*.cjs            # Studio JavaScript 검사
 python tools/check_distributions.py        # 모든 패키지 빌드·검사·설치
 python tools/run_installed_tests.py        # 설치된 wheel로 tests/의 Python 시험 전체 실행
+python tools/preflight_tests.py origin/main..HEAD   # 범위가 더한 시험 파일의 빠른 검사
 python tools/check_licenses.py             # 설치된 라이선스를 검토 목록과 대조
 python tools/check_markdown_links.py       # 모든 Markdown 파일의 상대 링크와 #앵커
 python tools/check_release_version.py      # 배포판 아홉 개의 버전이 하나인지
@@ -181,6 +182,18 @@ python tools/changelog.py --check          # changelog.d/의 변경 기록 조�
 장(harmonic·linear) 패널 수렴 연구는 예외입니다. 하나가 CI 시험 분할 하나보다 길어서
 `OPENPHYSICS_PANEL_STUDIES=1`도 필요하고 validate.yml의 수동 실행 전용 작업 `panel-studies`(`panel_studies=true`)에서
 돌며, 일반 시험은 다른 시험이 푸는 해상도의 기록값을 확인합니다(`tests/_support/panel_studies.py`).
+
+시험 파일을 더하거나 이름을 바꾼 가지를 push하기 전에 `tools/preflight_tests.py BASE..HEAD`로,
+설치 시험과 소스 시험 분할이 전체 실행 뒤에야 찾을 문제를 1분 남짓에 확인합니다. 범위가 더하거나
+복사하거나 이름을 바꾼 `test_*.py`마다, basename이 추적되는 시험 파일 사이에서 유일한지, 기본
+실행(`OPENPHYSICS_*` 변수 없음)에서 시험이 하나 이상 수집되는지, 환경 변수에 기대는 `skipif`가
+없는지(설치 시험은 건너뜀 하나에도 실패하므로 옵트인 행은 변수가 있을 때만 정의합니다), 패키지
+파일을 `packages/<이름>/src`가 아니라 가져온 패키지(`importlib.resources.files(pkg)`,
+`Path(pkg.__file__)`)로 읽는지 봅니다. 그다음 `tests`와 `tools/tests`를 수집하고(수집 오류 0)
+`tests/galerkin/test_layers.py`와 `tests/galerkin/test_conventions.py`를 돌립니다. `--no-run`이면
+파일 검사만 합니다. 깨끗한 `HEAD`에서 끝나지 않는 범위는 마지막 커밋의 임시 worktree에서 검사합니다.
+설치 시험이나 CI를 대신하지 않습니다. PR #714의 머리에서는 그 CI가 보고한 다섯 문제를 찾았고,
+대체한 머리(PR #715)에서는 하나도 찾지 않았습니다.
 
 CI 스크립트의 출력 디렉터리는 새것이거나 비어 있어야 하므로, 이전 실행의 결과가
 섞이지 않습니다. `--output`으로 다른 디렉터리를 주지 않으면 `check_distributions.py`는
