@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The 2D Taylor–Hood Stokes system behind galerkin.stokes: element integrals, the saddle-point
-assembly and solve, the input checks and the boundary flow and wall-shear summaries.
+"""The 2D Taylor–Hood Stokes system behind galerkin.stokes and galerkin.navier_stokes: element
+integrals, the saddle-point assembly and solve, the input checks and the boundary flow and wall-shear
+summaries.
 
 Package-private: galerkin.stokes and the solvers that build on the same system import these names so
 that none reads another module's private helpers. Moved unchanged from galerkin.stokes.

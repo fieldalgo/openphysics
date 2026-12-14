@@ -28,6 +28,7 @@ references and fixed thresholds.
 | 2D linear magnetostatics, planar `A_z` (per metre of depth) and axisymmetric `A_phi` (full revolution): `B`, `H`, energy and the inductance matrix checked by the energy and flux-linkage routes; flux walls, magnetic walls and region `mu_r`; nonlinear B-H curves by Newton with the incremental inductance | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [Contract and validation](magnetostatics.md) | — |
 | 2D steady Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: velocity, pressure, flow rates, wall shear and viscous dissipation; prescribed velocity, traction (stress-free, pressure outlet) and region viscosity | `galerkin.stokes.solve_stokes` | [Contract and validation](stokes.md) | — |
 | 3D steady Stokes flow on Taylor–Hood (P2–P1) tetrahedra: velocity, pressure, flow rates, wall shear and viscous dissipation; per-component prescribed velocity (slip walls), traction and region viscosity | `galerkin.stokes3d.solve_stokes_3d` | [Contract and validation](stokes3d.md) | — |
+| 2D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: Picard then Newton with the exact Jacobian, the Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes.solve_navier_stokes` | [Contract and validation](navier_stokes.md) | — |
 | 2D planar time-harmonic eddy currents (magnetoquasistatic `A_z`, per metre of depth): the series impedance matrix `Z' = R' - i omega L'` of long conductors at each frequency (skin and proximity effects), conductor current density, loss and energy; flux walls or a return conductor | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [Contract and validation](eddy_current.md) | — |
 | 3D linear magnetostatics on lowest-order Nédélec tetrahedra (internal module until its public SI surface lands): tree–cotree gauge, flux and magnetic walls, region `mu_r`, divergence-free sources from DC conduction (terminals or a loop cut) or `curl(Pi T)`, and the inductance matrix in H by the linkage and energy routes | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [Contract and validation](magnetostatics_3d.md) | — |
 | 3D time-harmonic eddy currents (A*–V) on lowest-order Nédélec tetrahedra (internal module, `exp(+j omega t)`): voltage-driven solid conductors or an applied wall field, the impedance matrix `Z = R + j omega L`, loss and B; the gauge tree runs through air only | `galerkin.eddy_current3d.solve_eddy_current_3d` | [Contract and validation](eddy_current_3d.md) | — |
@@ -135,7 +136,8 @@ src/galerkin/
   _magnetostatics_common.py # Permeability, conductor and flux-wall inputs and the P1/P2 space shared with eddy_current (package-private)
   _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve, read by the 2D and 3D solves (package-private)
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
-  _stokes_common.py # The Taylor–Hood system, input checks and boundary flow and shear summaries behind stokes (package-private)
+  _stokes_common.py # The Taylor–Hood system, input checks and boundary flow and shear summaries behind stokes and navier_stokes (package-private)
+  navier_stokes.py  # 2D steady Navier–Stokes flow (Taylor–Hood, Picard then Newton)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
   eddy_current3d.py # 3D eddy currents (A*-V) on Nedelec tetrahedra and the impedance matrix (internal)
@@ -361,6 +363,8 @@ project.
 [2D magnetostatics: planar A_z and axisymmetric A_phi, inductance and validation](magnetostatics.md).
 
 [2D Stokes flow: Taylor–Hood, stability, validation](stokes.md).
+
+[2D steady Navier–Stokes flow: solver, continuation, validation](navier_stokes.md).
 
 [2D eddy currents: series impedance per metre, skin effect and validation](eddy_current.md).
 

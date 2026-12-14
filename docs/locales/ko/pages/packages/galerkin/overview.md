@@ -25,6 +25,7 @@
 | 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r`; Newton으로 푸는 비선형 B-H 곡선과 증분 인덕턴스 | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 Stokes 유동: 속도, 압력, 유량, 벽 전단, 점성 소산; 성분별 속도 고정(slip 벽), traction, 영역 점도 | `galerkin.stokes3d.solve_stokes_3d` | [계약과 검증](stokes3d.md) | — |
+| Taylor–Hood(P2–P1) 삼각형 위 2D 정상 비압축성 Navier–Stokes 유동, 깊이 1 m당: Picard 뒤 정확 Jacobian Newton, Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes.solve_navier_stokes` | [계약과 검증](navier_stokes.md) | — |
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
 | 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
@@ -126,7 +127,8 @@ src/galerkin/
   _magnetostatics_common.py # Permeability, conductor and flux-wall inputs and the P1/P2 space shared with eddy_current (package-private)
   _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve, read by the 2D and 3D solves (package-private)
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
-  _stokes_common.py # The Taylor–Hood system, input checks and boundary flow and shear summaries behind stokes (package-private)
+  _stokes_common.py # The Taylor–Hood system, input checks and boundary flow and shear summaries behind stokes and navier_stokes (package-private)
+  navier_stokes.py  # 2D steady Navier–Stokes flow (Taylor–Hood, Picard then Newton)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
   eddy_current3d.py # 3D eddy currents (A*-V) on Nedelec tetrahedra and the impedance matrix (internal)
@@ -326,6 +328,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 정자기: 평면 A_z와 축대칭 A_phi, 인덕턴스와 검증](magnetostatics.md).
 
 [2D Stokes 유동: Taylor–Hood, 안정성, 검증](stokes.md).
+
+[2D 정상 Navier–Stokes 유동: 풀이, 이어 풀기, 검증](navier_stokes.md).
 
 [2D 와전류: 단위 길이당 직렬 임피던스, 표피 효과와 검증](eddy_current.md).
 
