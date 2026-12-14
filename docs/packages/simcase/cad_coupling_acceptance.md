@@ -36,6 +36,13 @@ implementation of version 14, and checks the oracle against independent computat
   with the coupled capacity `C = ρc − 3 T₀ α β + T₀ β² / (λ + 2μ)`. Their bounds are oracle functions fixed
   before any run, as stage 6a's are.
 - **Identity.** Without a table (or over a steady heat solve) version 14 gives version 13's records to the bit.
+- **3D references for CA1 and C3F.** Contract version 14's Picard loop written independently in
+  scikit-fem 12.0.2 (BSD-3-Clause) on its own structured mesh, stored as
+  [reference records](../../../tests/simcase/reference_values/skfem/cad_coupling_series_assembly.json)
+  ([C3F](../../../tests/simcase/reference_values/skfem/cad_coupling_three_fields.json)) by
+  [`studies/cad_coupling_reference_values.py`](../../../studies/cad_coupling_reference_values.py);
+  [`test_reference_cad_coupling.py`](../../../tests/simcase/test_reference_cad_coupling.py) checks them against R1
+  and owns the comparison of a run with them.
 
 **Criteria.**
 
