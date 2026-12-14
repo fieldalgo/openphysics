@@ -271,3 +271,67 @@ def read_csv(data):
 def number(cell):
     """A numeric cell: the double it reads back to (an empty cell is None)."""
     return None if cell == "" else float(cell)
+
+
+# ---- ECMAScript number and JSON text (contract version 12 section 10) ------------------------------
+
+def js_number(x):
+    """A double as ECMAScript's Number::toString writes it: the shortest digits that read back to the same
+    double (Python's repr finds the same digits), placed by ECMA-262's rules: no fraction for an integer
+    below 1e21, an exponent written as e+N or e-N without leading zeros, -0 written as 0."""
+    x = float(x)
+    if x != x:
+        return "NaN"
+    if x in (float("inf"), float("-inf")):
+        return "Infinity" if x > 0 else "-Infinity"
+    if x == 0:
+        return "0"
+    sign = "-" if x < 0 else ""
+    mantissa, _, exp = repr(abs(x)).partition("e")
+    whole, _, frac = mantissa.partition(".")
+    digits = (whole + frac).lstrip("0")
+    point = len(whole) + (int(exp) if exp else 0)  # decimal point position from the left of whole+frac
+    point -= len(whole + frac) - len((whole + frac).lstrip("0"))
+    digits = digits.rstrip("0")
+    k, n = len(digits), point
+    if k <= n <= 21:
+        return sign + digits + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + digits[:n] + "." + digits[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * (-n) + digits
+    e = n - 1
+    exp_text = ("+" if e >= 0 else "-") + str(abs(e))
+    return sign + digits[0] + ("." + digits[1:] if k > 1 else "") + "e" + exp_text
+
+
+def js_json(value):
+    """JSON.stringify's bytes for a JSON value read by Python's json module: no spaces, keys in their
+    order, numbers by js_number (an int read from JSON is written as its digits), strings as JSON.stringify
+    escapes them (quote, backslash and control characters; other characters as they are)."""
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, int):
+        return js_number(float(value)) if abs(value) >= 2 ** 53 else str(value)
+    if isinstance(value, float):
+        return "null" if value != value or value in (float("inf"), float("-inf")) else js_number(value)
+    if isinstance(value, str):
+        out = ['"']
+        short = {'"': '\\"', "\\": "\\\\", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
+        for ch in value:
+            if ch in short:
+                out.append(short[ch])
+            elif ord(ch) < 0x20 or 0xD800 <= ord(ch) <= 0xDFFF:
+                out.append(f"\\u{ord(ch):04x}")
+            else:
+                out.append(ch)
+        return "".join(out) + '"'
+    if isinstance(value, list):
+        return "[" + ",".join(js_json(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ",".join(js_json(str(k)) + ":" + js_json(v) for k, v in value.items()) + "}"
+    raise TypeError(type(value))
