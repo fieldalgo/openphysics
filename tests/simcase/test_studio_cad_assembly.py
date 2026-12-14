@@ -39,7 +39,8 @@ def test_the_limits_are_counted_in_order_instances_parts_bodies():
     assert cad_assembly.limit_refusal(assembly([]))["params"] == {"reason": "instances", "count": 0, "limit": 64}
     parts = [part(f"partdef{k}", [NEW]) for k in range(33)]
     out = cad_assembly.limit_refusal(assembly([inst("inst1", "partdef0")], parts))
-    assert (out["code"], out["params"]) == ("CAD_ASSEMBLY_LIMIT", {"reason": "parts", "count": 33, "limit": 32})
+    assert (out["code"], out["path"], out["params"]) == \
+        ("CAD_ASSEMBLY_LIMIT", "/parts", {"reason": "parts", "count": 33, "limit": 32})
     # 5 bodies in 52 instances give 260 (section 9's example)
     five = part("partdef1", [dict(NEW, id=f"extrude{k}", body=f"body{k}") for k in range(5)])
     out = cad_assembly.limit_refusal(assembly([inst(f"inst{k}") for k in range(52)], [five]))
