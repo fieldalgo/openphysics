@@ -36,9 +36,13 @@ def worker(tmp_path, monkeypatch):
         "(here / 'cache.json').write_text(json.dumps(os.environ.get('OPENPHYSICS_CAD_STEP_CACHE')))\n"
         "(here / 'input.bin').write_bytes(sys.stdin.buffer.read())\n"
         "sys.stdout.write((here / 'reply.json').read_text())\n")
-    launcher = tmp_path / "worker"
-    launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {script} \"$@\"\n")
-    launcher.chmod(0o755)
+    if os.name == "nt":  # a .bat runs through CreateProcess; %~dp0 is its own folder
+        launcher = tmp_path / "worker.bat"
+        launcher.write_bytes(f'@"{sys.executable}" "%~dp0{script.name}" %*\r\n'.encode("mbcs"))
+    else:
+        launcher = tmp_path / "worker"
+        launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {script} \"$@\"\n")
+        launcher.chmod(0o755)
     monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", str(launcher))
     monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(tmp_path / "cache"))
 
