@@ -120,21 +120,27 @@ and `values`, in that order.
   | `dimension` | `sketch`, `constraint` | the `value` of a dimension constraint (version 5 section 5: `length`, `coordinate`, `distance`, `radius`, `diameter` or `angle`) |
   | `feature` | `feature`, `key` | a numeric field of a command: `depth`, `angle`, `diameter`, `radius`, `distance`, `thickness`, `spacing`, `count`, `pitch` or `turns` where that command has it (`pitch` and `turns` of a helix path) |
   | `material` | `material`, `key` | a property of version 10 or 11 section 4, or `thermal_conductivity` |
-  | `condition` | `condition`, `key` | a value field of the condition's kind (a `displacement` component only if the condition has it) |
+  | `condition` | `condition`, `key` | a value field of the condition's kind (a `displacement` component only if the condition has it); not a `mesh_size` condition, whose size changes the mesh key |
   | `body` | `body`, `key` | `heat_source_density` of the body's entry (version 6 section 4; an entry without it takes the value) |
 
   A name that is not in the document is `CAD_ID_UNKNOWN` at `/studies/<i>/parameter/<key>`; a key the
   target does not take is `CAD_SCHEMA` there.
 - `values` holds 2 to 16 numbers in increasing order, each different; the points run in that order (Studio
-  sorts what is typed and says so, and refuses a repeated value). Each is checked by the range of
-  the field it is written to (`CAD_RANGE` at `/studies/<i>/values/<k>`, with the field's message); a
-  `count` value must be a whole number. Whether a value gives a valid model (a sketch that solves, a
+  sorts what is typed and says so, and refuses a repeated value). A list that is not an array or holds
+  fewer than 2 or more than 16 values is `CAD_SCHEMA` at `/studies/<i>/values`; a value that is not a
+  number, or not greater than the one before it (a repeat included), is `CAD_SCHEMA` at
+  `/studies/<i>/values/<k>`. Each is checked by the range of the field it is written to (`CAD_RANGE`, or
+  the field's own code, at `/studies/<i>/values/<k>`, with the field's message); a `count` value must be
+  a whole number (`CAD_SCHEMA` there). Whether a value gives a valid model (a sketch that solves, a
   pattern within its limit, faces that resolve) is decided when the point runs, not by the reader.
 - A sweep counts toward the 16 studies of a document.
 
 **A point** is the document with one value written to the parameter's field, every other key
-unchanged (the sweep entry included). `cadSweepPoint(doc, sweep, k)` gives point `k`; the server writes
-the same document, and both are tested against the same registered fixtures (section 13).
+unchanged (the sweep entry included). A value written where the field was absent (a material property, a
+body entry's `heat_source_density`) takes its place in the writers' key order (a material's properties as
+version 11 section 4 orders them; a body entry `body`, `material`, `heat_source_density`, `mesh_size`).
+`cadSweepPoint(doc, sweep, k)` gives point `k`; the server writes the same document, and both are tested
+against the same registered fixtures (section 13).
 
 ## 6. Conditions
 
@@ -158,14 +164,23 @@ which the server computes before meshing. A point whose geometry does not change
 `condition` or `body` parameter) has the same mesh key as
 the others; the server may mesh it once and reuse the mesh, and each point still reports its mesh key.
 
-**Before meshing.** The expected tetrahedron count of version 6 section 8 is 2.5 to 4.6 times smaller
-than the count meshing gives on the registered cases. Version 12 keeps that estimate for
+**Before meshing.** The expected tetrahedron count of version 6 section 8 is not the count meshing
+gives: on the registered corpus meshing gave 0.79 to 1.85 times it (section 15). Version 12 keeps that estimate for
 `CAD_MESH_LIMIT` (`reason` `elements` or `time`, versions 6 and 9) and adds a **calibrated estimate**: the
 expected tetrahedra times a factor that track C fits on the registered corpus (the largest ratio of
 meshed to expected count, stated in section 15), the nodes from it, and the expected peak memory of the
 solve from a model of the study kind that C fits the same way. A run whose calibrated memory exceeds the
 server's memory limit for one run is refused before meshing with `CAD_MESH_LIMIT` `reason` `memory`,
-`params` `{"reason", "estimate", "limit"}` in MB. The estimate route
+`params` `{"reason", "estimate", "limit"}` in MB. The checks before meshing come in the order
+`elements` (the estimate against the element limit, 600 000 tetrahedra), `time`, `memory`.
+
+The memory limit is 8192 MB by default; a server may set another with the environment variable
+`OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them).
+Within the element limit, the runs that reach 8192 MB are structural: on galerkin's iterative path from
+about 960 000 meshed tetrahedra (about 518 000 expected), and on its direct path from about 56 000 nodes,
+the direct path being taken when a run has at most 10 000 free components or its supports reach farther
+than 3.5 (C's notes in section 15). A transient heat run's history is bounded by version 10 section 10
+(at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
   meshing, `{tetrahedra, nodes, memory_mb, time_s, limits: {tetrahedra, memory_mb, time_s}}` (calibrated
@@ -178,7 +193,9 @@ server's memory limit for one run is refused before meshing with `CAD_MESH_LIMIT
 **After meshing, before solving.** The exact check uses the mesh: with its nodes and tetrahedra, the
 memory model gives the solve's peak memory, and a run above the limit is refused with
 `CAD_RESULT_LIMIT` `reason` `memory`, `params` `{"reason", "values", "limit"}` (`values` the model's
-megabytes), where version 10 section 10 refuses a transient run's history (`reason` `solve` or `record`).
+megabytes, `limit` the limit in MB), where version 10 section 10 refuses a transient run's history
+(`reason` `solve` or `record`). The code tells the stage: `CAD_MESH_LIMIT` before meshing,
+`CAD_RESULT_LIMIT` after.
 
 **Supported range.** One page, `cad_support.md` (EN and KO), lists what versions 4 to 12 build and solve:
 the features and their limits, the condition and study kinds, the size, memory and time limits with
@@ -247,6 +264,22 @@ unit of a name. Names join their parts with `/`; IDs are the document's; the las
 `resistance_ohm` is `(v₁ − v₂) / a₁`, with condition 1 the first of the two potentials in document order,
 v their volts and `a₁` its current `a` (version 10 section 10: the current entering the solid through
 that electrode); it is positive, since the current enters at the higher potential.
+
+**Rules that make the summary the same in Studio and on the server:**
+
+- Order: conditions in the order of the document's `conditions` (of the kinds the part names); bodies and
+  contact tags in the order of the record's keys (the bodies in the order of their `new` features, as the
+  record writes them). A `cad-joule-v1` record gives its electric part, then its heat part; a
+  `thermo_structural` record its electric part (for a Joule heat study), then its heat part, then the
+  structure. `load_time_s` is not a summary name.
+- A transient part gives the last entry of each list: the last time for temperatures, the last interval
+  for rates (`conditions_w`, and `interfaces_w` from each contact's `w` list).
+- Only conducting bodies appear in an electric part; an insulating body has no `minimum_v` or
+  `maximum_v`.
+- A whole-model value is the largest (or smallest) of the bodies' values, with no other arithmetic. A
+  `magnitude` is `sqrt(x*x + y*y + z*z)` evaluated in that order in double precision (`Math.sqrt`,
+  `math.sqrt`; not `hypot`, whose last bit may differ).
+- A summary holds no NaN or infinity (a potential's NaN lives in the field only). `-0` is written `0`.
 
 **Record `cad-sweep-v1`.** `{"result", "run", "document", "study", "settings", "versions", "values"}`:
 `study` the sweep's ID, `settings` the run's (`h_mm`, `curve_tolerance_mm`), `versions` those of the
@@ -361,16 +394,19 @@ The version 11 codes apply. New and changed codes:
   embedded document of version 10 to 12 (11 to 12 for `cad-structural-v1`) and the optional `measured`.
 - **Older Studio builds** read at most version 11 and refuse version 12 with `CAD_VERSION_NEWER`.
 - **Worker.** Protocol 8 and the PLC are unchanged: a point is an ordinary document.
-- **Distribution.** The worker binary is shipped with a notice file listing each bundled Rust crate,
-  its version and license, generated from the build's lock file; the installed wheel and binary are
-  checked against the reviewed inventory as `tools/check_licenses.py` checks wheels today.
+- **Distribution.** The worker is not distributed: it is built from source by
+  `tools/studio_cad/build.py`, which writes its third-party notices beside the executable
+  (`<output>.notices.txt`; also `openphysics-cad-worker --notices`), generated by
+  `tools/studio_cad/build_worker_notices.py` from the pinned SolidCraft's Cargo metadata with every
+  license text, and checked in CI. Shipping the worker, and an installed check of it, need a decision
+  first (section 14).
 
 ## 13. Who changes what
 
 | Track | Owns | Delivers |
 |---|---|---|
 | A — schema and editing | as in version 11 | Version 12 read, validate and save in Studio and the worker; the upgrade; sections 3, 5 and 7; `cadSweepPoint`; the record readers of section 10 (sweep, `measured`); `cadRecordSummary`, `cadSummaryUnit`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`; `cadRecordView` for sweeps. These JavaScript functions are the reference |
-| B — worker | `tools/studio_cad/` outside `document.rs` | No new worker path expected (a point is an ordinary document); the worker's notice file and the installed check of section 12; `cad_support.md` with C |
+| B — worker | `tools/studio_cad/` outside `document.rs` | No new worker path (a point is an ordinary document, section 14); the worker's notices (`claude/cad6c-worker` a06c1cda: the generator, `THIRD_PARTY_NOTICES`, `--notices`, the docs); the installed check waits for the distribution decision; in `cad_support.md` the worker's limits (128 entries per list, 256 pattern applications, helices of 0.1 to 20 turns, lofts of 2 to 50 sections, the import repair gap of 0.001 mm and its open item, STEP size and cache) |
 | C — solve | `cad_study.py`, `cad_runs.py`, the export module | The sweep job (points in order, progress, per-point failure, time limit, cancel, mesh reuse); the point document, summary and CSV in Python, equal to A's on the same registered fixtures; the calibrated estimate, the memory model and the estimate route; the memory check after meshing; `measured`; `write_cad_msh`, `export_cad_record`, `export_cad_time_series`, the bundle and the export routes; `cad_support.md` with B |
 | D — Studio | as in version 11 | The sweep editor (parameter picker; values kept increasing, repeated values refused; helpers for even or logarithmic spacing that round to 6 significant digits and refuse values that become equal); the estimate before a run; the sweep's progress ("point k of n" and the phase), per-point refusals and cancelled points; the results table and a plot of any summary name against the value, with units from `cadSummaryUnit`; running one point as a run; the comparison view (field and surface differences on one mesh, else the summary table); the export menu (downloads); the refusals' words in English and Korean |
 | E — acceptance | the stage 6c corpus | Cases registered before the implementation: the resistance of a bar swept over its length (exact, `R = L/(σA)`), the heat flow through a slab swept over its thickness (`∝ 1/t`), a bar's extension swept over its length (`δ = FL/(EA)`) and over its Young's modulus, a sweep of an electrode's volts, a sweep with one refused point, a cancelled sweep, a VTU read back independently and compared with the record bit for bit, a MSH that reads back to the same mesh, a comparison of a model with itself (all differences 0), the limit refusals, a rerun that gives the same record apart from `run` and `measured`, and the shared fixtures (record to summary, document to sweep point) that A's and C's functions both pass |
@@ -407,13 +443,38 @@ Answered in the first review (tracks C, D and E; the coordinator's decisions whe
 - **Comparison of fields.** Only on the same mesh, the node and tetrahedron arrays compared as well as
   the mesh key; the surfaces then match vertex for vertex.
 
+- **Q10 Worker.** No path of its own: the worker rebuilds each document from scratch without state
+  (about 3 ms to start once warm, reading a document in milliseconds), the time is the kernel's build
+  (0.3 s for a plate, 3.5 s for the NIST import, about 1 s for a 20-turn helix), the pinned kernel has no
+  incremental path, and replaying points in parallel is safe (the slot policy is C's).
+- **Refusals of a sweep's values (E).** As section 5 states: `CAD_SCHEMA` at `/values` for the list,
+  at `/values/<k>` for a value out of order; the field's range at `/values/<k>`; an unknown target
+  `CAD_ID_UNKNOWN` at its key under `/parameter`.
+- **Memory (C, E).** The model, its coefficients and the measurement are C's notes in section 15; the
+  check order, the setting and the paths that reach the limit are in section 8.
+
 Open:
 
-- **Q10 (B) Worker.** Is replaying each point's document enough, or does the worker need a faster path
-  when only a dimension changes?
+- **Q13 (all) Distributing the worker.** Whether the worker binary is shipped, and how its installed
+  copy is checked, is a decision for the maintainers (the legal review exemption for third-party
+  binaries covers meshloom only).
 - **Q12 (all) Open items carried over.** The rounding floor of version 11 section 14, the mesh key's
   dependence on the processor, and the stage 6a questions stay open and are not decided here.
 
 ## 15. Implementation notes
 
 Added by the tracks as they land, in the order A, B, C, D.
+
+- **Memory model (track C).** Measured on main 6664fb8f with the kernel 400c9e5d, on an Intel processor
+  (model 173, 2.30 GHz): the plate, cylinder, stacked bond (h 2, 1 and 0.5 mm), beam (h 4, 2 and 1 mm)
+  and bimetal (h 2, 1 and 0.5 mm) models, each as steady heat, transient heat (10 steps), electric and
+  structural: 60 runs, the solve child's peak resident memory each. Meshing gave 0.789 to 1.849 times the
+  expected tetrahedra, and 0.205 to 0.343 nodes per tetrahedron. galerkin takes the structural solve by
+  conjugate gradients when there are more than 10 000 free components and the supports reach no farther
+  than 3.5, and by SuperLU otherwise. The model in MB, T the tetrahedra and N the nodes: `115 + k × T / 1000` with k 1.850 for steady heat, 2.492 for transient heat (plus `8e-6 × (steps + 1) × N` for the
+  history), 3.261 for electric (Joule included) and 8.421 for an iterative structural solve; a direct
+  structural solve takes `max(115 + 8.421 × T / 1000, 115 + 1.159e-4 × (3N)^1.5)`. Every one of the 60
+  runs stayed at or below its model. Before meshing T is 1.85 times the expected count and N is 0.35 T,
+  and simcase decides the path from the PLC and the support faces with the same rule (3.5), which
+  depends on galerkin's rule. After meshing the real T and N are used. The default limit is 8192 MB. The
+  raw data are committed under `tests/simcase/data`.
