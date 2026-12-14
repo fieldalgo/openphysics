@@ -56,9 +56,26 @@ class Stopwatch:
         self.seconds[label] = self.seconds.get(label, 0.0) + time.perf_counter() - start
 
 
+def _make_symfem_cache_dir():
+    """Create symfem's cache folder before symfem is imported.
+
+    symfem 2025.12.0 creates ``appdirs.user_cache_dir()`` and then ``user_cache_dir("symfem")``
+    with a non-recursive ``os.mkdir`` when it is imported, so the import fails where a parent is
+    missing: on a fresh Windows runner, ``AppData\\Local\\symfem\\symfem\\Cache`` has no
+    ``symfem\\symfem`` yet. Without appdirs symfem is not installed either: nothing to do.
+    """
+    try:
+        from appdirs import user_cache_dir
+    except ImportError:
+        return
+    os.makedirs(user_cache_dir("symfem"), exist_ok=True)
+
+
 def require_tool(name):
     """Import a reference tool; skip locally, fail in CI, when it is missing."""
     module = TOOLS[name]["module"]
+    if module == "symfem":
+        _make_symfem_cache_dir()
     if os.environ.get("OPENPHYSICS_REQUIRE_CROSSCHECK") == "1":
         return __import__(module)
     return pytest.importorskip(module, reason=f"install the crosscheck extra for {name}")
