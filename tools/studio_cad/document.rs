@@ -96,15 +96,34 @@ pub struct Document {
     pub format: String,
     #[allow(dead_code)]
     pub version: u64,
+    /// A part document or an assembly (version 13 section 1); absent is a part document.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub kind: Kind,
     pub name: String,
     pub unit: String,
     #[allow(dead_code)]
     pub next_id: u64,
+    /// A part document's files, workplanes and commands; an assembly has none (its part definitions do).
+    #[serde(default)]
     #[allow(dead_code)]
     pub files: Vec<FileEntry>,
+    #[serde(default)]
     #[allow(dead_code)]
     pub workplanes: Vec<Workplane>,
+    #[serde(default)]
     pub commands: Vec<Command>,
+    /// An assembly's part definitions, instances and constraints (version 13 sections 1, 4 and 5);
+    /// empty for a part document.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub parts: Vec<PartDef>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub instances: Vec<Instance>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub constraints: Vec<AssemblyConstraint>,
     #[allow(dead_code)]
     pub materials: Vec<Material>,
     #[allow(dead_code)]
@@ -114,6 +133,94 @@ pub struct Document {
     pub conditions: Vec<Condition>,
     #[allow(dead_code)]
     pub studies: Vec<Study>,
+}
+/// The kind of a version 13 document (section 1).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    #[default]
+    Part,
+    Assembly,
+}
+/// A part definition of an assembly: the geometry of a version 12 document (version 13 section 1).
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct PartDef {
+    pub id: String,
+    pub name: String,
+    pub next_id: u64,
+    pub files: Vec<FileEntry>,
+    pub workplanes: Vec<Workplane>,
+    pub commands: Vec<Command>,
+}
+#[allow(dead_code)]
+impl PartDef {
+    /// The part document of this part definition (version 13 section 1): the version 12 shape with the
+    /// assembly's name for the document, the assembly's unit, version 13 and empty physics, as the worker
+    /// replays it.
+    pub fn document(&self, name: &str, unit: &str) -> Document {
+        Document {
+            format: "openphysics-cad".into(),
+            version: VERSION,
+            kind: Kind::Part,
+            name: name.into(),
+            unit: unit.into(),
+            next_id: self.next_id,
+            files: self.files.clone(),
+            workplanes: self.workplanes.clone(),
+            commands: self.commands.clone(),
+            parts: vec![],
+            instances: vec![],
+            constraints: vec![],
+            materials: vec![],
+            bodies: vec![],
+            interfaces: vec![],
+            conditions: vec![],
+            studies: vec![],
+        }
+    }
+}
+/// An instance of a part definition (version 13 section 4).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Instance {
+    pub id: String,
+    pub name: Option<String>,
+    pub part: String,
+    pub placement: Option<Placement>,
+}
+/// A placement as written (version 13 section 4): not normalized; absent fields are the identity.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Placement {
+    pub translation: Option<[f64; 3]>,
+    pub rotation: Option<Rotation>,
+}
+/// A right-handed turn by `angle` degrees about `axis` through the part definition's origin, as written.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Rotation {
+    pub axis: [f64; 3],
+    pub angle: f64,
+}
+/// An assembly constraint (version 13 section 5): `fixed` names an instance, `mate` and `concentric`
+/// two instance-qualified faces; `unresolved` names a face of the two that no longer resolves.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct AssemblyConstraint {
+    pub id: String,
+    pub kind: String,
+    pub instance: Option<String>,
+    #[serde(default)]
+    pub faces: Vec<String>,
+    pub offset: Option<f64>,
+    #[serde(default)]
+    pub unresolved: Vec<Unresolved>,
 }
 /// A study: named analysis settings (version 10 section 5).
 #[derive(Deserialize)]
@@ -144,7 +251,7 @@ pub struct StudyTime {
     pub save_every: Option<f64>,
 }
 /// A STEP file kept in the document (version 7 section 3).
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
 pub struct FileEntry {
@@ -198,14 +305,14 @@ pub struct Interface {
     pub state: String,
 }
 /// An explicit plane, or a plane on a planar face moved by `offset` along its outward normal.
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(untagged)]
 #[allow(dead_code)]
 pub enum Workplane {
     OnFace(FacePlane),
     Explicit(ExplicitPlane),
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
 pub struct ExplicitPlane {
@@ -214,7 +321,7 @@ pub struct ExplicitPlane {
     pub x_axis: [f64; 3],
     pub normal: [f64; 3],
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
 pub struct FacePlane {
@@ -260,7 +367,7 @@ pub struct Condition {
     pub faces: Vec<String>,
     pub unresolved: Vec<Unresolved>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Unresolved {
     /// Read so that the document schema accepts it (deny_unknown_fields); the worker checks the
@@ -270,8 +377,11 @@ pub struct Unresolved {
     #[allow(dead_code)]
     pub reason: String,
     pub candidates: Vec<String>,
+    /// For the reason `replaced`, the part definition the instance had (version 13 section 6).
+    #[allow(dead_code)]
+    pub part: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 #[allow(dead_code)]
 pub enum Command {
@@ -491,13 +601,13 @@ pub enum HoleDepth {
     Length(f64),
     Through(String),
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Point {
     pub id: String,
     pub xy: [f64; 2],
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Line {
     pub id: String,
@@ -506,7 +616,7 @@ pub struct Line {
     #[serde(default)]
     pub construction: bool,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
 pub struct Arc {
@@ -517,7 +627,7 @@ pub struct Arc {
     #[serde(default)]
     pub construction: bool,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
 pub struct Circle {
@@ -527,7 +637,7 @@ pub struct Circle {
     #[serde(default)]
     pub construction: bool,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 #[allow(dead_code)]
 pub enum Rule {
@@ -1804,7 +1914,7 @@ fn study_optional(kind: &str) -> &'static [&'static str] {
     }
 }
 /// Keys and types of a study: its kind first, then its keys, then their types.
-fn check_study(x: &Value, q: &str, grammar: u64) -> Result<()> {
+fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     if !x.is_object() {
         return Err(schema(q));
     }
@@ -1842,7 +1952,7 @@ fn check_study(x: &Value, q: &str, grammar: u64) -> Result<()> {
         text(v, &format!("{q}/heat"))?;
     }
     if kind == "sweep" {
-        check_sweep(map, q)?;
+        check_sweep(map, q, assembly)?;
     }
     if let Some(t) = map.get("time") {
         let p = format!("{q}/time");
@@ -1880,7 +1990,7 @@ const SWEEP_FEATURE_KEYS: [&str; 10] = [
 /// The most values of a sweep (version 12 section 5).
 const SWEEP_LIMIT: usize = 16;
 /// Keys and types of a sweep: its study, its parameter (kind first) and its increasing values.
-fn check_sweep(map: &Map<String, Value>, q: &str) -> Result<()> {
+fn check_sweep(map: &Map<String, Value>, q: &str, assembly: bool) -> Result<()> {
     if let Some(v) = map.get("study") {
         text(v, &format!("{q}/study"))?;
     }
@@ -1898,10 +2008,15 @@ fn check_sweep(map: &Map<String, Value>, q: &str) -> Result<()> {
                 format!("Unknown sweep parameter {:?}.", r.get("kind").unwrap_or(&Value::Null)),
             )
         })?;
+    // in an assembly a dimension or feature parameter also names its part definition (version 13 section 10)
+    let mut keys: Vec<&str> = keys.to_vec();
+    if assembly && matches!(r["kind"].as_str(), Some("dimension" | "feature")) {
+        keys.insert(0, "part");
+    }
     let mut all = vec!["kind"];
-    all.extend_from_slice(keys);
+    all.extend_from_slice(&keys);
     let r = object(r, &p, &all, &[])?;
-    for k in keys {
+    for k in &keys {
         text(&r[*k], &format!("{p}/{k}"))?;
     }
     let values = match map["values"].as_array() {
@@ -1953,9 +2068,21 @@ fn sweep_target(doc: &Map<String, Value>, x: &Value, q: &str) -> Result<(String,
     let find = |list: &str, field: &str, id: &str| {
         doc[list].as_array().unwrap().iter().position(|e| e[field] == id)
     };
+    // in an assembly the commands are those of the named part definition (version 13 section 10)
+    let (holder, base) = if doc.get("kind").is_some_and(|k| k == "assembly") && matches!(kind.as_str(), "dimension" | "feature") {
+        let k = doc["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|d| d["id"] == s("part").as_str())
+            .ok_or_else(|| unknown("part", "part definition"))?;
+        (doc["parts"][k].as_object().unwrap(), format!("/parts/{k}"))
+    } else {
+        (doc, String::new())
+    };
     match kind.as_str() {
         "dimension" => {
-            let commands = doc["commands"].as_array().unwrap();
+            let commands = holder["commands"].as_array().unwrap();
             let i = commands
                 .iter()
                 .position(|c| c["op"] == "sketch" && c["id"] == s("sketch").as_str())
@@ -1973,18 +2100,23 @@ fn sweep_target(doc: &Map<String, Value>, x: &Value, q: &str) -> Result<(String,
                     format!("{} is a {rk} constraint, not a dimension.", s("constraint")),
                 ));
             }
-            let at = format!("/commands/{i}/constraints/{j}");
+            let at = format!("{base}/commands/{i}/constraints/{j}");
             Ok((format!("{at}/value"), at, "value".into()))
         }
         "feature" => {
-            let i = find("commands", "id", &s("feature")).ok_or_else(|| unknown("feature", "feature"))?;
-            let c = &doc["commands"][i];
+            let i = holder["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|e| e["id"] == s("feature").as_str())
+                .ok_or_else(|| unknown("feature", "feature"))?;
+            let c = &holder["commands"][i];
             let helix = (key == "pitch" || key == "turns") && c["op"] == "sweep" && c["path"].get(&key).is_some();
             takes(
                 SWEEP_FEATURE_KEYS.contains(&key.as_str())
                     && (helix || (key != "pitch" && key != "turns" && c[&key].is_number())),
             )?;
-            let at = if helix { format!("/commands/{i}/path") } else { format!("/commands/{i}") };
+            let at = if helix { format!("{base}/commands/{i}/path") } else { format!("{base}/commands/{i}") };
             Ok((format!("{at}/{key}"), at, key.clone()))
         }
         "material" => {
@@ -2142,7 +2274,7 @@ fn material_name(v: &Value) -> bool {
     matches!(v.as_str(), Some(n) if (1..=80).contains(&n.chars().count()) && !n.chars().all(char::is_whitespace))
 }
 /// Keys and types of a condition of `grammar`; its value fields by kind.
-fn check_condition(c: &Value, q: &str, grammar: u64) -> Result<()> {
+fn check_condition(c: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     let kind = if grammar < 6 {
         let map = object(c, q, &["id", "kind", "kelvin", "faces", "unresolved"], &[])?;
         text(&map["id"], &format!("{q}/id"))?;
@@ -2197,18 +2329,34 @@ fn check_condition(c: &Value, q: &str, grammar: u64) -> Result<()> {
         .iter()
         .enumerate()
     {
-        let p = format!("{q}/unresolved/{j}");
-        let u = object(u, &p, &["face", "reason", "candidates"], &[])?;
-        reference(&u["face"], &format!("{p}/face"))?;
-        if !REASONS.contains(&u["reason"].as_str().unwrap_or("")) {
-            return Err(schema(&format!("{p}/reason")));
-        }
-        for (k, x) in list(&u["candidates"], &format!("{p}/candidates"), 128)?
-            .iter()
-            .enumerate()
-        {
-            reference(x, &format!("{p}/candidates/{k}"))?;
-        }
+        check_unresolved_item(u, &format!("{q}/unresolved/{j}"), assembly)?;
+    }
+    Ok(())
+}
+/// An unresolved item {face, reason, candidates} (version 4 section 6); in an assembly also the reason
+/// `replaced`, whose item holds `part`, the part definition replaced (version 13 section 6).
+fn check_unresolved_item(u: &Value, p: &str, assembly: bool) -> Result<()> {
+    let u = object(u, p, &["face", "reason", "candidates"], if assembly { &["part"] } else { &[] })?;
+    reference(&u["face"], &format!("{p}/face"))?;
+    let reason = u["reason"].as_str().unwrap_or("");
+    if !(REASONS.contains(&reason) || (assembly && reason == "replaced")) {
+        return Err(schema(&format!("{p}/reason")));
+    }
+    if assembly && u.contains_key("part") != (reason == "replaced") {
+        return Err(Error::new(
+            "CAD_SCHEMA",
+            format!("{p}/part"),
+            "An item replaced with its instance's part definition names that part definition, and only that item.",
+        ));
+    }
+    if let Some(v) = u.get("part") {
+        text(v, &format!("{p}/part"))?;
+    }
+    for (k, x) in list(&u["candidates"], &format!("{p}/candidates"), 128)?
+        .iter()
+        .enumerate()
+    {
+        reference(x, &format!("{p}/candidates/{k}"))?;
     }
     Ok(())
 }
@@ -2447,6 +2595,17 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
             "Unsupported CAD document version",
         ));
     }
+    // version 13 section 1: `kind` tells a part document (absent or "part") from an assembly
+    if grammar >= 13 && doc["kind"] == "assembly" {
+        return validate_assembly(doc, grammar);
+    }
+    if grammar >= 13 && doc.get("kind").is_some_and(|k| k != "part") {
+        return Err(Error::new(
+            "CAD_SCHEMA",
+            "/kind",
+            format!("Unknown CAD document kind {}.", doc["kind"]),
+        ));
+    }
     let (v6, v7, v10) = (grammar >= 6, grammar >= 7, grammar >= 10);
     let top: &[&str] = if v10 {
         &TOP10
@@ -2457,7 +2616,7 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
     } else {
         &TOP4
     };
-    let map = object(doc, "", top, &[])?;
+    let map = object(doc, "", top, if grammar >= 13 { &["kind"] } else { &[] })?;
     if !matches!(map["name"].as_str(), Some(n) if !n.is_empty() && n.encode_utf16().count() <= 256) {
         return Err(schema("/name"));
     }
@@ -2493,11 +2652,11 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
         .iter()
         .enumerate()
     {
-        check_condition(c, &format!("/conditions/{i}"), grammar)?;
+        check_condition(c, &format!("/conditions/{i}"), grammar, false)?;
     }
     if v10 {
         for (i, x) in list(&map["studies"], "/studies", STUDY_LIMIT)?.iter().enumerate() {
-            check_study(x, &format!("/studies/{i}"), grammar)?;
+            check_study(x, &format!("/studies/{i}"), grammar, false)?;
         }
     }
     let mut seen = HashSet::new();
@@ -2536,6 +2695,411 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
                     sweep_ranges(doc, x, &format!("/studies/{i}"), grammar)?;
                 }
             }
+        }
+    }
+    Ok(())
+}
+// ---- assemblies (version 13) ---------------------------------------------------------------------------
+/// The keys of an assembly document (version 13 section 1).
+const TOP_ASSEMBLY: [&str; 14] = [
+    "format", "version", "kind", "name", "unit", "next_id", "parts", "instances", "constraints", "materials",
+    "bodies", "interfaces", "conditions", "studies",
+];
+/// The keys of a part definition (version 13 section 1).
+const PART_KEYS: [&str; 6] = ["id", "name", "next_id", "files", "workplanes", "commands"];
+/// The limits of an assembly (version 13 section 9): instances (at least 1), part definitions, bodies.
+const INSTANCE_LIMIT: usize = 64;
+const PART_LIMIT: usize = 32;
+const ASSEMBLY_BODY_LIMIT: usize = 256;
+/// The longest instance ID (version 13 section 2).
+const INSTANCE_ID_LIMIT: usize = 32;
+/// An instance-qualified ID or reference split at its first `:` (version 13 section 2).
+pub fn qualified(text: &str) -> (Option<&str>, &str) {
+    match text.find(':') {
+        Some(k) if k > 0 => (Some(&text[..k]), &text[k + 1..]),
+        _ => (None, text),
+    }
+}
+/// The part document of a part definition as JSON (version 13 section 1): the version 12 shape with the
+/// assembly's version and unit and empty physics.
+fn part_document(assembly: &Map<String, Value>, part: &Value) -> Value {
+    json!({
+        "format": "openphysics-cad", "version": assembly["version"], "name": part["name"], "unit": assembly["unit"],
+        "next_id": part["next_id"], "files": part["files"], "workplanes": part["workplanes"],
+        "commands": part["commands"], "materials": [], "bodies": [], "interfaces": [], "conditions": [],
+        "studies": [],
+    })
+}
+/// The bodies a checked part document makes and those consumed, and the live ones in the order of their
+/// new features.
+struct BodyFacts {
+    made: HashSet<String>,
+    consumed: HashMap<String, String>,
+    live: Vec<String>,
+}
+fn body_facts(doc: &Value, grammar: u64) -> Result<BodyFacts> {
+    let map = doc.as_object().unwrap();
+    let scale = map["unit"].as_str().and_then(unit_scale).unwrap();
+    let consumed = check_features(map, scale, grammar)?;
+    let defs = definitions(map["commands"].as_array().unwrap());
+    let mut order: Vec<(&str, usize)> = defs.bodies.iter().map(|(b, i)| (*b, *i)).collect();
+    order.sort_by_key(|x| x.1);
+    let live = order.iter().filter(|(b, _)| !consumed.contains_key(*b)).map(|(b, _)| b.to_string()).collect();
+    Ok(BodyFacts { made: defs.bodies.keys().map(|b| b.to_string()).collect(), consumed, live })
+}
+/// A placement (version 13 section 4): the translation's range, the rotation's axis and angle.
+fn check_placement(pl: &Value, q: &str, scale: f64) -> Result<()> {
+    let pl = object(pl, q, &[], &["translation", "rotation"])?;
+    if let Some(t) = pl.get("translation") {
+        let p = format!("{q}/translation");
+        for (k, v) in vector(t, &p, 3)?.iter().enumerate() {
+            if !((v * scale).abs() <= 1e6) {
+                return Err(range(format!("{p}/{k}"), "A translation component is at most 10^6 mm in magnitude."));
+            }
+        }
+    }
+    if let Some(r) = pl.get("rotation") {
+        let p = format!("{q}/rotation");
+        let r = object(r, &p, &["axis", "angle"], &[])?;
+        let axis = vector(&r["axis"], &format!("{p}/axis"), 3)?;
+        if axis.iter().all(|v| *v == 0.) {
+            return Err(Error::new("CAD_SCHEMA", format!("{p}/axis"), "A rotation axis is not zero."));
+        }
+        let angle = r["angle"].as_f64().filter(|a| *a > 0. && *a <= 180.).ok_or_else(|| {
+            Error::new("CAD_SCHEMA", format!("{p}/angle"), "A rotation angle is above 0 and at most 180 degrees.")
+        })?;
+        if angle == 180. && !(axis.iter().find(|v| **v != 0.).copied().unwrap_or(0.) > 0.) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{p}/axis"),
+                "At 180 degrees the first nonzero component of the axis is positive.",
+            ));
+        }
+    }
+    Ok(())
+}
+/// Keys and types of an assembly constraint (version 13 section 5).
+fn check_constraint(c: &Value, q: &str) -> Result<()> {
+    if !c.is_object() {
+        return Err(schema(q));
+    }
+    let (keys, optional): (&[&str], &[&str]) = match c["kind"].as_str() {
+        Some("fixed") => (&["id", "kind", "instance"], &[]),
+        Some("mate") => (&["id", "kind", "faces"], &["offset", "unresolved"]),
+        Some("concentric") => (&["id", "kind", "faces"], &["unresolved"]),
+        _ => {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/kind"),
+                format!("Unknown assembly constraint {}.", c["kind"]),
+            ))
+        }
+    };
+    let map = object(c, q, keys, optional)?;
+    text(&map["id"], &format!("{q}/id"))?;
+    if c["kind"] == "fixed" {
+        text(&map["instance"], &format!("{q}/instance"))?;
+        return Ok(());
+    }
+    pair(&map["faces"], &format!("{q}/faces"))?;
+    let faces = map["faces"].as_array().unwrap();
+    for (k, f) in faces.iter().enumerate() {
+        reference(f, &format!("{q}/faces/{k}"))?;
+    }
+    if let Some(v) = map.get("offset") {
+        number(v, &format!("{q}/offset"))?;
+    }
+    if let Some(list_) = map.get("unresolved") {
+        for (j, u) in list(list_, &format!("{q}/unresolved"), 2)?.iter().enumerate() {
+            let p = format!("{q}/unresolved/{j}");
+            check_unresolved_item(u, &p, true)?;
+            // a constraint keeps its two faces in place; an item names the one that no longer resolves
+            if !faces.contains(&u["face"]) {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    format!("{p}/face"),
+                    "An unresolved item of a constraint names one of its faces.",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+/// Check an assembly document of version 13 (sections 1 to 11): the grammar, each part definition as a
+/// part document (its refusal at its path under /parts/<i>), the ID namespace, the references, the
+/// ranges and, last, the limits of section 9 — as Studio's reader does, step for step.
+fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
+    let map = object(doc, "", &TOP_ASSEMBLY, &[])?;
+    if !matches!(map["name"].as_str(), Some(n) if !n.is_empty() && n.encode_utf16().count() <= 256) {
+        return Err(schema("/name"));
+    }
+    let scale = map["unit"].as_str().and_then(unit_scale).ok_or_else(|| {
+        Error::new("CAD_UNIT", "/unit", "The CAD length unit must be mm, cm, m or in.")
+    })?;
+    let next = map["next_id"].as_f64().unwrap_or(0.);
+    if !(next >= 1. && next <= MAX_SAFE as f64 && next.fract() == 0.) {
+        return Err(schema("/next_id"));
+    }
+    check_document_size(doc)?;
+    let mut facts: HashMap<String, BodyFacts> = HashMap::new();
+    for (i, part) in list(&map["parts"], "/parts", usize::MAX)?.iter().enumerate() {
+        let q = format!("/parts/{i}");
+        let part_map = object(part, &q, &PART_KEYS, &[])?;
+        let id = text(&part_map["id"], &format!("{q}/id"))?.to_string();
+        let syn = part_document(map, part);
+        validate(&syn, grammar).map_err(|e| Error {
+            path: Some(format!("{q}{}", e.path.clone().unwrap_or_default())),
+            ..e
+        })?;
+        if !facts.contains_key(&id) {
+            facts.insert(id, body_facts(&syn, grammar)?);
+        }
+    }
+    for (i, x) in list(&map["instances"], "/instances", usize::MAX)?.iter().enumerate() {
+        let q = format!("/instances/{i}");
+        let x = object(x, &q, &["id", "part"], &["name", "placement"])?;
+        let id = text(&x["id"], &format!("{q}/id"))?;
+        if id.encode_utf16().count() > INSTANCE_ID_LIMIT {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                format!("{q}/id"),
+                format!("An instance ID is 1 to {INSTANCE_ID_LIMIT} characters."),
+            ));
+        }
+        if let Some(n) = x.get("name") {
+            if !material_name(n) {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    format!("{q}/name"),
+                    "An instance name is 1 to 80 characters, not only spaces.",
+                ));
+            }
+        }
+        text(&x["part"], &format!("{q}/part"))?;
+        if let Some(pl) = x.get("placement") {
+            check_placement(pl, &format!("{q}/placement"), scale)?;
+        }
+    }
+    for (i, c) in list(&map["constraints"], "/constraints", usize::MAX)?.iter().enumerate() {
+        check_constraint(c, &format!("/constraints/{i}"))?;
+    }
+    check_physics(map, grammar)?;
+    for (i, c) in list(&map["conditions"], "/conditions", 130)?.iter().enumerate() {
+        check_condition(c, &format!("/conditions/{i}"), grammar, true)?;
+    }
+    for (i, x) in list(&map["studies"], "/studies", STUDY_LIMIT)?.iter().enumerate() {
+        check_study(x, &format!("/studies/{i}"), grammar, true)?;
+    }
+    // identifiers: the assembly's own namespace (section 2)
+    let mut seen = HashSet::new();
+    for list_ in ["parts", "instances", "constraints", "materials", "conditions", "studies"] {
+        for (i, x) in map[list_].as_array().unwrap().iter().enumerate() {
+            let id = x["id"].as_str().unwrap();
+            let path = format!("/{list_}/{i}/id");
+            if !id_ok(id) {
+                return Err(Error::new(
+                    "CAD_ID_INVALID",
+                    path,
+                    "A CAD ID must be 1 to 64 characters from A-Z, a-z, 0-9, _, . and -.",
+                ));
+            }
+            if !seen.insert(id.to_string()) {
+                return Err(Error::new("CAD_ID_DUPLICATE", path, format!("The CAD ID {id:?} is used twice.")));
+            }
+        }
+    }
+    // references (sections 4 to 7)
+    let mut part_of: HashMap<&str, &str> = HashMap::new();
+    for (i, x) in map["instances"].as_array().unwrap().iter().enumerate() {
+        let part = x["part"].as_str().unwrap();
+        if !facts.contains_key(part) {
+            return Err(Error::new(
+                "CAD_ID_UNKNOWN",
+                format!("/instances/{i}/part"),
+                format!("No part definition {part:?}."),
+            ));
+        }
+        part_of.insert(x["id"].as_str().unwrap(), part);
+    }
+    let instance_of = |r: &str, path: String| -> Result<()> {
+        match qualified(r).0 {
+            Some(owner) if part_of.contains_key(owner) => Ok(()),
+            _ => Err(Error::new("CAD_ID_UNKNOWN", path, format!("{r:?} names no instance."))),
+        }
+    };
+    for (i, c) in map["constraints"].as_array().unwrap().iter().enumerate() {
+        let q = format!("/constraints/{i}");
+        if c["kind"] == "fixed" {
+            let id = c["instance"].as_str().unwrap();
+            if !part_of.contains_key(id) {
+                return Err(Error::new("CAD_ID_UNKNOWN", format!("{q}/instance"), format!("No instance {id:?}.")));
+            }
+            continue;
+        }
+        let faces: Vec<&str> = c["faces"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+        for (k, f) in faces.iter().enumerate() {
+            instance_of(f, format!("{q}/faces/{k}"))?;
+        }
+        if qualified(faces[0]).0 == qualified(faces[1]).0 {
+            return Err(Error::new("CAD_SCHEMA", format!("{q}/faces"), "A constraint ties faces of two different instances."));
+        }
+        for (j, u) in c.get("unresolved").and_then(Value::as_array).into_iter().flatten().enumerate() {
+            for (k, x) in u["candidates"].as_array().unwrap().iter().enumerate() {
+                instance_of(x.as_str().unwrap(), format!("{q}/unresolved/{j}/candidates/{k}"))?;
+            }
+        }
+        if let Some(v) = c.get("offset").and_then(Value::as_f64) {
+            if !((v * scale).abs() <= 1e6) {
+                return Err(range(format!("{q}/offset"), "A mate offset is at most 10^6 mm in magnitude."));
+            }
+        }
+    }
+    check_assembly_bodies(map, scale, &facts, &part_of)?;
+    for (i, c) in map["conditions"].as_array().unwrap().iter().enumerate() {
+        let q = format!("/conditions/{i}");
+        for (j, f) in c["faces"].as_array().unwrap().iter().enumerate() {
+            instance_of(f.as_str().unwrap(), format!("{q}/faces/{j}"))?;
+        }
+        for (j, u) in c["unresolved"].as_array().unwrap().iter().enumerate() {
+            instance_of(u["face"].as_str().unwrap(), format!("{q}/unresolved/{j}/face"))?;
+            for (k, x) in u["candidates"].as_array().unwrap().iter().enumerate() {
+                instance_of(x.as_str().unwrap(), format!("{q}/unresolved/{j}/candidates/{k}"))?;
+            }
+        }
+    }
+    check_conditions(map, scale)?;
+    let studies = map["studies"].as_array().unwrap();
+    for (i, x) in studies.iter().enumerate() {
+        study_ranges(x, &format!("/studies/{i}"), studies)?;
+    }
+    for (i, x) in studies.iter().enumerate() {
+        if x["kind"] == "sweep" {
+            sweep_ranges(doc, x, &format!("/studies/{i}"), grammar)?;
+        }
+    }
+    // limits, after the grammar (section 9)
+    let n = part_of.len().max(map["instances"].as_array().unwrap().len());
+    if n < 1 || n > INSTANCE_LIMIT {
+        return Err(Error::new(
+            "CAD_ASSEMBLY_LIMIT",
+            "/instances",
+            format!("An assembly has 1 to {INSTANCE_LIMIT} instances."),
+        )
+        .with_params(json!({"reason": "instances", "count": n, "limit": INSTANCE_LIMIT})));
+    }
+    let parts = map["parts"].as_array().unwrap().len();
+    if parts > PART_LIMIT {
+        return Err(Error::new(
+            "CAD_ASSEMBLY_LIMIT",
+            "/parts",
+            format!("An assembly has at most {PART_LIMIT} part definitions."),
+        )
+        .with_params(json!({"reason": "parts", "count": parts, "limit": PART_LIMIT})));
+    }
+    let bodies: usize = map["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| facts[x["part"].as_str().unwrap()].live.len())
+        .sum();
+    if bodies > ASSEMBLY_BODY_LIMIT {
+        return Err(Error::new(
+            "CAD_ASSEMBLY_LIMIT",
+            "/instances",
+            format!("An assembly has at most {ASSEMBLY_BODY_LIMIT} bodies over all instances."),
+        )
+        .with_params(json!({"reason": "bodies", "count": bodies, "limit": ASSEMBLY_BODY_LIMIT})));
+    }
+    Ok(())
+}
+/// The body entries and interfaces of an assembly (version 13 section 7): a body entry names
+/// `<instance>:<body>` or `<part definition>:<body>`, told apart by the list that holds the ID; an
+/// interface names two instance bodies. The checks of version 6 section 4 follow, in their order.
+fn check_assembly_bodies(
+    map: &Map<String, Value>,
+    scale: f64,
+    facts: &HashMap<String, BodyFacts>,
+    part_of: &HashMap<&str, &str>,
+) -> Result<()> {
+    for (i, m) in map["materials"].as_array().unwrap().iter().enumerate() {
+        if !in_bounds("thermal_conductivity", m["thermal_conductivity"].as_f64().unwrap()) {
+            return Err(range(
+                format!("/materials/{i}/thermal_conductivity"),
+                "Thermal conductivity must be above 0 and at most 100000 W/(m·K).",
+            ));
+        }
+        for (k, message) in PROPERTY_RANGES {
+            if let Some(v) = m.get(k).and_then(Value::as_f64) {
+                if !in_bounds(k, v) {
+                    return Err(range(format!("/materials/{i}/{k}"), message));
+                }
+            }
+        }
+    }
+    let materials: HashSet<&str> = map["materials"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
+    let live = |text: &str, q: &str, field: &str, instances_only: bool| -> Result<()> {
+        let (owner, body) = qualified(text);
+        let part = owner.and_then(|o| {
+            part_of.get(o).copied().or_else(|| (!instances_only && facts.contains_key(o)).then_some(o))
+        });
+        let Some(part) = part else {
+            return Err(Error::new(
+                "CAD_ID_UNKNOWN",
+                format!("{q}{field}"),
+                format!("{text:?} names no instance{}.", if instances_only { "" } else { " or part definition" }),
+            ));
+        };
+        let f = &facts[part];
+        if !f.made.contains(body) {
+            return Err(Error::new(
+                "CAD_ID_UNKNOWN",
+                format!("{q}{field}"),
+                format!("No feature of {part} makes the body {body:?}."),
+            ));
+        }
+        if let Some(by) = f.consumed.get(body) {
+            return Err(Error::new("CAD_FEATURE_ORDER", q, format!("The body {text} was consumed by {by}."))
+                .with_params(json!({"body": text, "consumed_by": by})));
+        }
+        Ok(())
+    };
+    let mut entries = HashSet::new();
+    for (i, b) in map["bodies"].as_array().unwrap().iter().enumerate() {
+        let q = format!("/bodies/{i}");
+        let body = b["body"].as_str().unwrap();
+        live(body, &q, "/body", false)?;
+        if entries.contains(body) {
+            return Err(Error::new("CAD_SCHEMA", q, format!("The body {body} has two entries.")));
+        }
+        if !BODY_FIELDS.iter().any(|k| b.get(*k).is_some()) {
+            return Err(Error::new("CAD_SCHEMA", q, "A body entry sets a material, a heat source density or a mesh size."));
+        }
+        entries.insert(body);
+        if let Some(m) = b.get("material").and_then(Value::as_str) {
+            if !materials.contains(m) {
+                return Err(Error::new("CAD_ID_UNKNOWN", format!("{q}/material"), format!("The material {m:?} does not exist.")));
+            }
+        }
+        if let Some(v) = b.get("heat_source_density").and_then(Value::as_f64) {
+            if !in_bounds("heat_source_density", v) {
+                return Err(range(format!("{q}/heat_source_density"), "A heat source density must be between 0 and 10^12 W/m³."));
+            }
+        }
+        if let Some(v) = b.get("mesh_size").and_then(Value::as_f64) {
+            length(v, scale, format!("{q}/mesh_size"))?;
+        }
+    }
+    let mut pairs = HashSet::new();
+    for (i, x) in map["interfaces"].as_array().unwrap().iter().enumerate() {
+        let q = format!("/interfaces/{i}");
+        let names: Vec<&str> = x["bodies"].as_array().unwrap().iter().map(|b| b.as_str().unwrap()).collect();
+        for (k, body) in names.iter().enumerate() {
+            live(body, &q, &format!("/bodies/{k}"), true)?;
+        }
+        let mut key = names.clone();
+        key.sort_unstable();
+        if names[0] == names[1] || !pairs.insert(key.join("|")) {
+            return Err(Error::new("CAD_SCHEMA", q, "An interface names two different bodies, and a pair once."));
         }
     }
     Ok(())
@@ -3212,6 +3776,11 @@ enum Place {
     Study,
     Time,
     Parameter,
+    Part,
+    Instance,
+    Placement,
+    Rotation,
+    Constraint,
     Other,
 }
 /// The keys of an object in the order a writer uses (version 6 section 1, and version 5 for the
@@ -3219,7 +3788,18 @@ enum Place {
 fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
     let s = |k: &str| map.get(k).and_then(Value::as_str).unwrap_or("");
     match place {
-        Place::Top => TOP10.to_vec(),
+        Place::Top if s("kind") == "assembly" => TOP_ASSEMBLY.to_vec(),
+        Place::Top => {
+            // version 13 section 1: a part document's optional kind follows the version
+            let mut keys = TOP10.to_vec();
+            keys.insert(2, "kind");
+            keys
+        }
+        Place::Part => PART_KEYS.to_vec(),
+        Place::Instance => vec!["id", "name", "part", "placement"],
+        Place::Placement => vec!["translation", "rotation"],
+        Place::Rotation => vec!["axis", "angle"],
+        Place::Constraint => vec!["id", "kind", "instance", "faces", "offset", "unresolved"],
         Place::File => vec!["id", "name", "sha256", "bytes", "text"],
         Place::Edge => vec!["id", "faces"],
         Place::Workplane if map.contains_key("on_face") => vec!["id", "on_face", "offset"],
@@ -3250,9 +3830,9 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys.extend_from_slice(&["faces", "unresolved"]);
             keys
         }
-        Place::Unresolved => vec!["face", "reason", "candidates"],
+        Place::Unresolved => vec!["face", "reason", "candidates", "part"],
         Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values"],
-        Place::Parameter => vec!["kind", "sketch", "constraint", "feature", "material", "condition", "body", "key"],
+        Place::Parameter => vec!["kind", "part", "sketch", "constraint", "feature", "material", "condition", "body", "key"],
         Place::Time => vec!["end_s", "steps", "save_every"],
         Place::Other => vec![],
     }
@@ -3281,6 +3861,15 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Top, "studies") => Place::Study,
         (Place::Study, "time") => Place::Time,
         (Place::Study, "parameter") => Place::Parameter,
+        (Place::Top, "parts") => Place::Part,
+        (Place::Part, "files") => Place::File,
+        (Place::Part, "workplanes") => Place::Workplane,
+        (Place::Part, "commands") => Place::Command,
+        (Place::Top, "instances") => Place::Instance,
+        (Place::Instance, "placement") => Place::Placement,
+        (Place::Placement, "rotation") => Place::Rotation,
+        (Place::Top, "constraints") => Place::Constraint,
+        (Place::Constraint, "unresolved") => Place::Unresolved,
         _ => Place::Other,
     }
 }

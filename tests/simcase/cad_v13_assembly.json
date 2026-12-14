@@ -1,0 +1,349 @@
+{
+ "format": "openphysics-cad",
+ "version": 13,
+ "kind": "assembly",
+ "name": "Heater block",
+ "unit": "mm",
+ "next_id": 13,
+ "parts": [
+  {
+   "id": "partdef1",
+   "name": "Plate",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        20,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "h1",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "v1",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "h2",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "v2",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ]
+  },
+  {
+   "id": "partdef2",
+   "name": "Heater",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        10,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "h1",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "v1",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "h2",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "v2",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "id": "inst3",
+   "part": "partdef1"
+  },
+  {
+   "id": "inst4",
+   "part": "partdef2",
+   "placement": {
+    "translation": [
+     5,
+     0,
+     5
+    ]
+   }
+  },
+  {
+   "id": "inst5",
+   "part": "partdef1",
+   "placement": {
+    "translation": [
+     0,
+     0,
+     10
+    ]
+   }
+  }
+ ],
+ "constraints": [
+  {
+   "id": "ac6",
+   "kind": "fixed",
+   "instance": "inst3"
+  },
+  {
+   "id": "ac7",
+   "kind": "mate",
+   "faces": [
+    "inst3:body3/extrude2/sketch1/end",
+    "inst4:body3/extrude2/sketch1/start"
+   ]
+  },
+  {
+   "id": "ac8",
+   "kind": "mate",
+   "faces": [
+    "inst4:body3/extrude2/sketch1/end",
+    "inst5:body3/extrude2/sketch1/start"
+   ],
+   "offset": 0
+  }
+ ],
+ "materials": [
+  {
+   "id": "mat9",
+   "name": "Copper",
+   "thermal_conductivity": 390
+  }
+ ],
+ "bodies": [
+  {
+   "body": "partdef1:body3",
+   "material": "mat9"
+  },
+  {
+   "body": "inst4:body3",
+   "heat_source_density": 2000000
+  }
+ ],
+ "interfaces": [
+  {
+   "bodies": [
+    "inst4:body3",
+    "inst5:body3"
+   ],
+   "state": "separated"
+  }
+ ],
+ "conditions": [
+  {
+   "id": "bc10",
+   "kind": "fixed_temperature",
+   "kelvin": 300,
+   "faces": [
+    "inst3:body3/extrude2/sketch1/start"
+   ],
+   "unresolved": []
+  }
+ ],
+ "studies": [
+  {
+   "id": "study11",
+   "name": "Plate width",
+   "kind": "sweep",
+   "parameter": {
+    "kind": "dimension",
+    "part": "partdef1",
+    "sketch": "sketch1",
+    "constraint": "width"
+   },
+   "values": [
+    15,
+    20,
+    25
+   ]
+  }
+ ]
+}

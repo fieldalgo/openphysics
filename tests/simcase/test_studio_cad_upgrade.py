@@ -344,3 +344,120 @@ def test_a_version_12_document_reads_alike(tools):
         mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
         assert (worker["code"], worker["path"]) == (mine["code"], mine["path"]) == expect, expect
         assert worker.get("params") == mine.get("params"), expect
+
+
+def assembly_fixture():
+    """A version 13 assembly: two part definitions, three instances, constraints, part-level and instance
+    body entries, an interface, a condition and a sweep of a part dimension (cad_document_v13.md)."""
+    return json.loads((HERE / "cad_v13_assembly.json").read_text(encoding="utf-8"))
+
+
+def test_a_version_13_assembly_reads_alike(tools):
+    # cad_document_v13.md sections 1 to 11: an assembly is read by Studio and written back by the worker
+    # key for key; each refusal of its grammar, references, ranges and limits has the same code, pointer
+    # and params in both readers
+    doc = assembly_fixture()
+    mine = studio("read", doc)
+    worker = cad_replay.upgrade(doc)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+    # a part document may write its kind as "part"; it means the same
+    v12 = contract_example(12)
+    part = {"format": v12["format"], "version": 13, "kind": "part", **{k: v for k, v in v12.items() if k not in ("format", "version")}}
+    assert ordered(cad_replay.upgrade(part)["document"]) == ordered(studio("read", part)) == ordered(part)
+    for angle, axis in ((180, [0, 0, 1]), (90, [1, 1, 0]), (1e-9, [0, -1, 0])):
+        turned = assembly_fixture()
+        turned["instances"][1]["placement"]["rotation"] = {"axis": axis, "angle": angle}
+        assert cad_replay.upgrade(turned)["ok"] and studio("read", turned) == turned, (angle, axis)
+
+    def case(edit, code, path, params=None):
+        bad = assembly_fixture()
+        edit(bad)
+        return bad, (code, path), params
+
+    def box_part(pid, bodies):
+        # `bodies` boxes, each its own sketch and new extrusion, every ID of a sketch given a suffix
+        part = json.loads(json.dumps(doc["parts"][0]))
+        part["id"] = pid
+        sketch, extrude = part["commands"]
+        part["commands"] = []
+        for k in range(bodies):
+            n = lambda x: f"{x}_{k}"
+            copy = dict(sketch, id=n(sketch["id"]),
+                        points=[dict(x, id=n(x["id"])) for x in sketch["points"]],
+                        lines=[dict(x, id=n(x["id"]), start=n(x["start"]), end=n(x["end"])) for x in sketch["lines"]],
+                        constraints=[dict(x, id=n(x["id"]), **{f: n(x[f]) for f in ("point", "line") if f in x})
+                                     for x in sketch["constraints"]])
+            part["commands"] += [copy, dict(extrude, id=f"extrude{10 + k}", sketch=copy["id"], body=f"body{20 + k}")]
+        part["next_id"] = 40
+        return part
+
+    def many_instances(d, n, part="partdef1"):
+        d["instances"] = [{"id": f"i{k}", "part": part} for k in range(n)]
+        d["constraints"], d["interfaces"], d["conditions"], d["bodies"] = [], [], [], [d["bodies"][0]]
+
+    def many_parts(d, n):
+        d["parts"] += [dict(json.loads(json.dumps(d["parts"][1])), id=f"pd{k}") for k in range(n - len(d["parts"]))]
+
+    def unresolved(c, item):
+        c["unresolved"] = [item]
+
+    cases = [
+        case(lambda d: d.update(commands=[]), "CAD_SCHEMA", "/commands"),
+        case(lambda d: d.update(files=[]), "CAD_SCHEMA", "/files"),
+        case(lambda d: d.update(kind="group"), "CAD_SCHEMA", "/kind"),
+        case(lambda d: d.pop("constraints"), "CAD_SCHEMA", "/constraints"),
+        case(lambda d: d["parts"][0].update(colour="red"), "CAD_SCHEMA", "/parts/0/colour"),
+        case(lambda d: d["parts"][1]["commands"][1].update(depth=-1), "CAD_RANGE", "/parts/1/commands/1/depth"),
+        case(lambda d: d["parts"][1]["commands"][1].update(sketch="sketch9"), "CAD_ID_UNKNOWN", "/parts/1/commands/1/sketch"),
+        case(lambda d: d["instances"][2].update(id="i" * 33), "CAD_SCHEMA", "/instances/2/id"),
+        case(lambda d: d["instances"][2].update(name=" "), "CAD_SCHEMA", "/instances/2/name"),
+        case(lambda d: d["instances"][1].update(part="partdef9"), "CAD_ID_UNKNOWN", "/instances/1/part"),
+        case(lambda d: d["instances"][1]["placement"].update(scale=2), "CAD_SCHEMA", "/instances/1/placement/scale"),
+        case(lambda d: d["instances"][1]["placement"].update(translation=[2e6, 0, 0]), "CAD_RANGE", "/instances/1/placement/translation/0"),
+        case(lambda d: d["instances"][1]["placement"].update(translation=[0, 0]), "CAD_SCHEMA", "/instances/1/placement/translation"),
+        case(lambda d: d["instances"][1]["placement"].update(rotation={"axis": [0, 0, 0], "angle": 90}), "CAD_SCHEMA", "/instances/1/placement/rotation/axis"),
+        case(lambda d: d["instances"][1]["placement"].update(rotation={"axis": [0, 0, 1], "angle": 0}), "CAD_SCHEMA", "/instances/1/placement/rotation/angle"),
+        case(lambda d: d["instances"][1]["placement"].update(rotation={"axis": [0, 0, 1], "angle": 200}), "CAD_SCHEMA", "/instances/1/placement/rotation/angle"),
+        case(lambda d: d["instances"][1]["placement"].update(rotation={"axis": [0, 0, 1], "angle": "90"}), "CAD_SCHEMA", "/instances/1/placement/rotation/angle"),
+        case(lambda d: d["instances"][1]["placement"].update(rotation={"axis": [0, -1, 1], "angle": 180}), "CAD_SCHEMA", "/instances/1/placement/rotation/axis"),
+        case(lambda d: d["constraints"][1].update(kind="glue"), "CAD_SCHEMA", "/constraints/1/kind"),
+        case(lambda d: d["constraints"][0].update(instance="inst9"), "CAD_ID_UNKNOWN", "/constraints/0/instance"),
+        case(lambda d: d["constraints"][0].update(offset=1), "CAD_SCHEMA", "/constraints/0/offset"),
+        case(lambda d: d["constraints"][1]["faces"].__setitem__(1, "inst3:body3/extrude2/sketch1/start"), "CAD_SCHEMA", "/constraints/1/faces"),
+        case(lambda d: d["constraints"][1]["faces"].__setitem__(1, "inst9:body3/extrude2/sketch1/start"), "CAD_ID_UNKNOWN", "/constraints/1/faces/1"),
+        case(lambda d: d["constraints"][1]["faces"].__setitem__(0, "body3/extrude2/sketch1/end"), "CAD_ID_UNKNOWN", "/constraints/1/faces/0"),
+        case(lambda d: d["constraints"][1]["faces"].pop(), "CAD_SCHEMA", "/constraints/1/faces"),
+        case(lambda d: d["constraints"][2].update(offset=2e6), "CAD_RANGE", "/constraints/2/offset"),
+        case(lambda d: unresolved(d["constraints"][1], {"face": "inst5:body3/extrude2/sketch1/end", "reason": "deleted", "candidates": []}),
+             "CAD_SCHEMA", "/constraints/1/unresolved/0/face"),
+        case(lambda d: unresolved(d["constraints"][1], {"face": "inst4:body3/extrude2/sketch1/start", "reason": "replaced", "candidates": []}),
+             "CAD_SCHEMA", "/constraints/1/unresolved/0/part"),
+        case(lambda d: unresolved(d["constraints"][1], {"face": "inst4:body3/extrude2/sketch1/start", "reason": "deleted", "candidates": [], "part": "partdef2"}),
+             "CAD_SCHEMA", "/constraints/1/unresolved/0/part"),
+        case(lambda d: unresolved(d["constraints"][1], {"face": "inst4:body3/extrude2/sketch1/start", "reason": "split", "candidates": ["inst8:body3/x"]}),
+             "CAD_ID_UNKNOWN", "/constraints/1/unresolved/0/candidates/0"),
+        case(lambda d: d["bodies"][1].update(body="inst9:body3"), "CAD_ID_UNKNOWN", "/bodies/1/body"),
+        case(lambda d: d["bodies"][0].update(body="partdef1:body7"), "CAD_ID_UNKNOWN", "/bodies/0/body"),
+        case(lambda d: d["bodies"].append({"body": "inst4:body3", "material": "mat9"}), "CAD_SCHEMA", "/bodies/2"),
+        case(lambda d: d["interfaces"][0]["bodies"].__setitem__(0, "partdef2:body3"), "CAD_ID_UNKNOWN", "/interfaces/0/bodies/0"),
+        case(lambda d: d["conditions"][0]["faces"].__setitem__(0, "inst9:body3/extrude2/sketch1/start"), "CAD_ID_UNKNOWN", "/conditions/0/faces/0"),
+        case(lambda d: d["conditions"][0]["unresolved"].append({"face": "inst3:body3/extrude2/sketch1/end", "reason": "replaced", "candidates": []}),
+             "CAD_SCHEMA", "/conditions/0/unresolved/0/part"),
+        case(lambda d: d["instances"][0].update(id="partdef1"), "CAD_ID_DUPLICATE", "/instances/0/id"),
+        case(lambda d: d["studies"][0]["parameter"].pop("part"), "CAD_SCHEMA", "/studies/0/parameter/part"),
+        case(lambda d: d["studies"][0]["parameter"].update(part="partdef9"), "CAD_ID_UNKNOWN", "/studies/0/parameter/part"),
+        case(lambda d: d["studies"][0]["parameter"].update(part="partdef2", constraint="length"), "CAD_ID_UNKNOWN", "/studies/0/parameter/constraint"),
+        case(lambda d: d["studies"][0].update(values=[-1, 20]), "CAD_RANGE", "/studies/0/values/0"),
+        case(lambda d: d["studies"][0].update(parameter={"kind": "body", "body": "inst4:body3", "key": "heat_source_density"}, values=[-1, 1]),
+             "CAD_RANGE", "/studies/0/values/0"),
+        case(lambda d: many_instances(d, 0), "CAD_ASSEMBLY_LIMIT", "/instances", {"reason": "instances", "count": 0, "limit": 64}),
+        case(lambda d: many_instances(d, 65), "CAD_ASSEMBLY_LIMIT", "/instances", {"reason": "instances", "count": 65, "limit": 64}),
+        case(lambda d: many_parts(d, 33), "CAD_ASSEMBLY_LIMIT", "/parts", {"reason": "parts", "count": 33, "limit": 32}),
+        case(lambda d: (d["parts"].append(box_part("partdef12", 5)), many_instances(d, 52, "partdef12")),
+             "CAD_ASSEMBLY_LIMIT", "/instances", {"reason": "bodies", "count": 260, "limit": 256}),
+    ]
+    for bad, expect, params in cases:
+        mine, worker = studio("read", bad)["error"], cad_replay.upgrade(bad)
+        assert (worker["code"], worker["path"]) == (mine["code"], mine["path"]) == expect, (expect, worker, mine)
+        assert worker.get("params") == mine.get("params") == params, (expect, worker.get("params"), mine.get("params"))
