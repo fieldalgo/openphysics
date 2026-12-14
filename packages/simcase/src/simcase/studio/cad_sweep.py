@@ -1,0 +1,231 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Sweep points, record summaries and tables of Studio CAD runs (cad_document_v12.md sections 5 and 10).
+
+The server's twins of track A's Studio functions, which are the reference: ``sweep_point`` of
+``cadSweepPoint``, ``record_summary`` of ``cadRecordSummary``, and ``summary_csv``, ``sweep_csv`` and
+``time_series_csv`` of ``cadSummaryCsv``, ``cadSweepCsv`` and ``cadTimeSeriesCsv``. Both are tested on the
+same registered fixtures; the rules that make them agree are those of section 10 (the order of names, the
+last entry of a transient list, ``magnitude`` as ``sqrt(x*x + y*y + z*z)``, ``-0`` written ``0``, and numbers
+written as ECMAScript's ``Number::toString`` writes them).
+"""
+import copy
+import math
+
+#: section 4 (versions 6, 10 and 11): a material's properties in the writers' order, after id and name
+MATERIAL_ORDER = ("thermal_conductivity", "density", "specific_heat", "electrical_conductivity", "young_modulus",
+                  "poisson_ratio", "thermal_expansion")
+#: version 6 section 4: a body entry's keys in the writers' order
+BODY_ORDER = ("body", "material", "heat_source_density", "mesh_size")
+THERMAL = ("fixed_temperature", "convection", "heat_flux")
+SUPPORTS = ("fixed", "displacement", "symmetry")
+LOADS = ("pressure", "force")
+
+
+# ---- section 5: a sweep's point ---------------------------------------------------------------------------
+
+def _ordered(entry, key, value, order, head):
+    """``entry`` with ``key`` set to ``value``, keys in ``head`` then ``order`` then any others."""
+    out = dict(entry, **{key: value})
+    first = [k for k in head if k in out] + [k for k in order if k in out and k not in head]
+    return {k: out[k] for k in first + [k for k in out if k not in first]}
+
+
+def sweep_point(doc, sweep, k):
+    """The document of point ``k`` of ``sweep`` (a study entry of kind ``sweep``): ``doc`` with
+    ``sweep["values"][k]`` written to the parameter's field and every other key unchanged."""
+    value = sweep["values"][k]
+    p = sweep["parameter"]
+    out = copy.deepcopy(doc)
+    if p.get("key") == "count":
+        value = int(value)
+    if p["kind"] == "dimension":
+        sketch = next(c for c in out["commands"] if c.get("op") == "sketch" and c["id"] == p["sketch"])
+        next(c for c in sketch["constraints"] if c["id"] == p["constraint"])["value"] = value
+    elif p["kind"] == "feature":
+        command = next(c for c in out["commands"] if c.get("id") == p["feature"])
+        if p["key"] in ("pitch", "turns") and isinstance(command.get("path"), dict) and p["key"] in command["path"]:
+            command["path"][p["key"]] = value
+        else:
+            command[p["key"]] = value
+    elif p["kind"] == "material":
+        out["materials"] = [_ordered(m, p["key"], value, MATERIAL_ORDER, ("id", "name")) if m["id"] == p["material"]
+                            else m for m in out["materials"]]
+    elif p["kind"] == "condition":
+        next(c for c in out["conditions"] if c["id"] == p["condition"])[p["key"]] = value
+    elif p["kind"] == "body":
+        out["bodies"] = [_ordered(b, p["key"], value, BODY_ORDER, ()) if b["body"] == p["body"] else b
+                         for b in out["bodies"]]
+    else:
+        raise ValueError(f"unknown sweep parameter kind {p['kind']!r}")
+    return out
+
+
+# ---- section 10: a record's summary -----------------------------------------------------------------------
+
+def _last(value):
+    return value[-1] if isinstance(value, list) else value
+
+
+def _number(value):
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError(f"a summary holds no NaN or infinity, got {value!r}")
+    return 0.0 if value == 0 else value                    # -0 is written 0
+
+
+def _ids(doc, kinds, present):
+    """Condition IDs of ``kinds`` in the document's order, those ``present`` holds."""
+    return [c["id"] for c in doc.get("conditions", []) if c.get("kind", "fixed_temperature") in kinds
+            and c["id"] in present]
+
+
+def _heat(doc, v):
+    bodies = v["bodies"]
+    out = [("maximum_k", max(_last(b["maximum_k"]) for b in bodies.values())),
+           ("minimum_k", min(_last(b["minimum_k"]) for b in bodies.values()))]
+    out += [(f"conditions_w/{c}", _last(v["conditions_w"][c])) for c in _ids(doc, THERMAL, v["conditions_w"])]
+    out += [(f"interfaces_w/{t}", _last(e["w"])) for t, e in v["interfaces"].items()]
+    for b, e in bodies.items():
+        out += [(f"bodies/{b}/minimum_k", _last(e["minimum_k"])), (f"bodies/{b}/maximum_k", _last(e["maximum_k"]))]
+    out.append(("balance_w", _last(v["balance_w"])))
+    return out
+
+
+def _electric(doc, v):
+    out = []
+    potentials = [c for c in doc.get("conditions", []) if c.get("kind") == "potential"]
+    if len(potentials) == 2 and float(potentials[0]["volts"]) != float(potentials[1]["volts"]):
+        first, second = potentials
+        out.append(("resistance_ohm", (float(first["volts"]) - float(second["volts"])) / v["conditions"][first["id"]]["a"]))
+    out.append(("power_w", v["power_w"]))
+    out += [(f"conditions_a/{c}", v["conditions"][c]["a"]) for c in _ids(doc, ("potential",), v["conditions"])]
+    out += [(f"interfaces_a/{t}", e["a"]) for t, e in v["interfaces"].items()]
+    for b, e in v["bodies"].items():
+        out += [(f"bodies/{b}/minimum_v", e["minimum_v"]), (f"bodies/{b}/maximum_v", e["maximum_v"])]
+    return out
+
+
+def _structure(doc, v):
+    bodies = v["bodies"]
+    out = [("max_displacement_mm", max(b["max_displacement_mm"] for b in bodies.values())),
+           ("max_von_mises_pa", max(b["max_von_mises_pa"] for b in bodies.values()))]
+    for s in _ids(doc, SUPPORTS, v["reactions_n"]):
+        x, y, z = (float(c) for c in v["reactions_n"][s])
+        out += [(f"reactions_n/{s}/x", x), (f"reactions_n/{s}/y", y), (f"reactions_n/{s}/z", z),
+                (f"reactions_n/{s}/magnitude", math.sqrt(x * x + y * y + z * z))]
+    for load in _ids(doc, LOADS, v["loads_n"]):
+        x, y, z = v["loads_n"][load]
+        out += [(f"loads_n/{load}/x", x), (f"loads_n/{load}/y", y), (f"loads_n/{load}/z", z)]
+    out += [(f"overlaps_mm/{t}", e["max_overlap_mm"]) for t, e in v["overlaps"].items()]
+    for b, e in bodies.items():
+        out += [(f"bodies/{b}/{k}", e[k]) for k in ("max_displacement_mm", "max_von_mises_pa", "min_principal_pa",
+                                                    "max_principal_pa")]
+    out.append(("load_work_j", v["load_work_j"]))
+    return out
+
+
+def record_summary(record):
+    """The summary of a CAD run record: ``[name, value]`` pairs in section 10's order."""
+    doc, v, result = record["document"], record["values"], record["result"]
+    if result in ("cad-steady-heat-v3", "cad-transient-heat-v1"):
+        parts = _heat(doc, v)
+    elif result == "cad-electric-v1":
+        parts = _electric(doc, v)
+    elif result == "cad-joule-v1":
+        parts = _electric(doc, v["electric"]) + _heat(doc, v["heat"])
+    elif result == "cad-structural-v1":
+        if "structure" in v:
+            parts = (_electric(doc, v["electric"]) if "electric" in v else []) + _heat(doc, v["heat"]) + \
+                _structure(doc, v["structure"])
+        else:
+            parts = _structure(doc, v)
+    else:
+        raise ValueError(f"no summary for a {result!r} record")
+    return [[name, _number(value)] for name, value in parts]
+
+
+# ---- section 10: tables -----------------------------------------------------------------------------------
+
+def js_number(value):
+    """``value`` as ECMAScript's ``Number::toString`` writes it (the shortest round-trip digits)."""
+    value = float(value)
+    if value == 0:
+        return "0"
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "Infinity" if value > 0 else "-Infinity"
+    sign = "-" if value < 0 else ""
+    mantissa, _, exponent = repr(abs(value)).partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    digits = (whole + fraction).lstrip("0")
+    # value = 0.<digits> x 10^n with digits the shortest round-trip digits (repr gives them)
+    n = len(whole.lstrip("0")) if whole.strip("0") else -(len(fraction) - len(fraction.lstrip("0")))
+    n += int(exponent or 0)
+    digits = digits.rstrip("0") or "0"
+    k = len(digits)
+    if k <= n <= 21:
+        return sign + digits + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + digits[:n] + "." + digits[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * (-n) + digits
+    e = n - 1
+    body = digits[0] + ("." + digits[1:] if k > 1 else "")
+    return sign + body + "e" + ("+" if e > 0 else "-") + str(abs(e))
+
+
+def _cell(value):
+    if value is None:
+        return ""
+    text = js_number(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+    if any(c in text for c in ',"\r\n'):
+        return '"' + text.replace('"', '""') + '"'
+    return text
+
+
+def _csv(rows):
+    return "".join(",".join(_cell(c) for c in row) + "\n" for row in rows)
+
+
+def summary_csv(record):
+    """``cadSummaryCsv``: the columns ``name,value``, one row per summary pair."""
+    return _csv([["name", "value"], *record_summary(record)])
+
+
+def sweep_csv(record):
+    """``cadSweepCsv``: ``value,status,code`` and every summary name of any point, first-seen order."""
+    points = record["values"]["points"]
+    names = []
+    for p in points:
+        for name, _ in p.get("summary", []):
+            if name not in names:
+                names.append(name)
+    rows = [["value", "status", "code", *names]]
+    for p in points:
+        values = dict(p.get("summary", []))
+        rows.append([p["value"], p["status"], p.get("code"), *[values.get(n) for n in names]])
+    return _csv(rows)
+
+
+def time_series_csv(record):
+    """``cadTimeSeriesCsv`` of a transient heat part: ``time_s``, each thermal condition's rate over the
+    interval ending at the row's time (empty in the first row), and each body's ``minimum_k``,
+    ``maximum_k`` and ``stored_j``."""
+    v = record["values"]
+    heat = v["heat"] if "heat" in v else v
+    if "times_s" not in heat:
+        raise ValueError("the record has no transient heat part")
+    doc = record["document"]
+    conditions = _ids(doc, THERMAL, heat["conditions_w"])
+    header = ["time_s", *[f"conditions_w/{c}" for c in conditions]]
+    for b in heat["bodies"]:
+        header += [f"bodies/{b}/minimum_k", f"bodies/{b}/maximum_k", f"bodies/{b}/stored_j"]
+    rows = [header]
+    for i, t in enumerate(heat["times_s"]):
+        row = [t, *[heat["conditions_w"][c][i - 1] if i else None for c in conditions]]
+        for e in heat["bodies"].values():
+            row += [e["minimum_k"][i], e["maximum_k"][i], e["stored_j"][i]]
+        rows.append(row)
+    return _csv(rows)
