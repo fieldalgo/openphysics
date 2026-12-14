@@ -10,10 +10,10 @@
 결과 내보내기, 크기 한도와 측정 비용, 재실행, 작업기의 고지를, 계약 버전 12 초안(`claude/cad6c-contract` `a9b6071d3`)대로.
 
 코퍼스는 2026-12-14에 6c단계 코드가 나오기 전에 등록했다. 기대값은 뒤에 약하게 하지 않는다.
-[`tests/simcase/cad_sweep_cases.json`](../../../../../../tests/simcase/cad_sweep_cases.json)이고 사례 17개다. 사례는 실행기가 Studio의
-실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 0개, 등록 17개).
+[`tests/simcase/cad_sweep_cases.json`](../../../../../../tests/simcase/cad_sweep_cases.json)이고 사례 21개다. 사례는 실행기가 Studio의
+실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 0개, 등록 21개).
 [`test_cad_sweep_corpus.py`](../../../../../../tests/simcase/test_cad_sweep_corpus.py)가 값을 닫힌 형식으로 다시 계산한다. VTU 내보내기(EX3),
-재현 꾸러미(EX5), 훑기 판독기의 거부(SW6), 메모리 추정(LM1, LM4)은 계약이 배열 이름, 인코딩, 해시, 거부 코드, 메모리 모형을 정한 뒤 등록한다.
+훑기 판독기의 거부(SW6), 요약·점·CSV 쌍둥이(TW), 메모리 추정(LM1, LM4)은 계약이 배열 이름, 거부 코드, 요약 순서, 메모리 모형을 정한 뒤 등록한다.
 
 ## 독립 값
 
@@ -51,6 +51,7 @@
 | SW8 | 등록 | 조건 훑기: 전류는 건 전위에 비례, 메시 키 하나 | SW1의 막대(L = 20 mm)를 side/left 전위 조건의 volts 0.05, 0.1, 0.2 V로 훑음: 메시 키 하나; 모든 점에서 resistance_ohm 4 mΩ, 전류 12.5, 25, 50 A, 전력 0.625, 2.5, 10 W, 1e-9 상대 안; 요약은 보통 실행과 같음. |
 | SW7 | 등록 | 유지 온도로 훑은 과도 연구는 그에 정확히 비례한다 | TH1d의 평판(판을 300 K에서, start를 t0부터 고정, 나머지 단열)을 0.5 s까지 20 걸음 과도 연구로, start 면 유지 온도 350, 400, 500 K로 h = 2 mm에서 훑음. 문제가 T1 − T0에 선형이라 각 점의 start 통과 마지막 구간 열률(과도 요약의 conditions_w)은 첫 점의 (T1 − 300)/50배와 1e-9 상대 안; 메시 키 하나; 모든 점 완료; 요약은 보통 실행과 비트 같음(훑기 점은 보통 과도 실행). |
 | SW5 | 등록 | 거부된 점이 있어도 훑기는 계속된다: 각 거부는 보통 실행이 주는 그대로 기록 | 지름 8 mm 관통 구멍이 있는 40 × 20 × 6 mm 판, side/left 400 K, side/right 300 K: 정상 열 실행을 구멍 중심 x 좌표(sketch5의 p6-x) 2, 20, 30, 60 mm로 h = 2 mm에서 훑음. x = 2 mm에서는 구멍이 side/left를 둘로 잘라 조건의 면이 한 면으로 풀리지 않고, 60 mm에서는 구멍이 판을 벗어난다. claude/cad6b-batch b96a8a37d 경로에서 이 문서들의 보통 실행은 CAD_REF_UNRESOLVED(path·params 없음)와 /commands/3의 CAD_HOLE {reason: apart}로 거부된다. 훑기는 두 점을 보통 실행이 주는 코드·path·params로 거부 기록하고, 첫 거부 뒤에도 다음 점을 돌린다: 20, 30 mm 완료, 각 요약은 보통 실행과 비트 같고 balance_w는 조건 열률의 1e-9 안, 두 조건 열률은 1e-9 안에서 반대. |
+| CN1 | 등록 | 취소된 훑기는 끝난 점을 보존한다 | SW1의 막대를 10, 20, 40, 80 mm로 h = 0.5 mm에서 끝까지 한 번 훑고, 다시 두 번 작업으로 돌려 취소한다(계약 버전 12 9절). 첫 점이 끝난 뒤 취소: 기록이 저장되고 그 점들은 처음부터 끝난 점 몇 개(상태, 값, 메시 키, 메시 수, 요약이 전체 훑기의 같은 점과 비트 같음), 그다음 적어도 하나의 {value, status: cancelled}, 그 뒤 점도 모두 cancelled. 어떤 점도 끝나기 전 취소: 기록이 저장되지 않고 실행은 CAD_RUN_CANCELLED로 답한다. |
 | LM2 | 등록 | 요소 한도를 넘는 훑기 점은 홀로 거부된다 | SW2의 평판(5 mm)을 width 20, 4000 mm로 h = 0.5 mm에서 훑음: 첫 점은 메시되고(6b 경로에서 사면체 약 43,000) 둘째 점은 그 약 200배로 추정되어 요소 한도를 넘으므로 메시 전에 CAD_MESH_LIMIT(params의 추정이 한도를 넘음)로 거부, 그 문서의 보통 실행과 같은 거부; 첫 점은 완료, 보통 실행과 같음. |
 | CP1 | 등록 | 자기 자신과 비교한 모델: 모든 차가 정확히 0 | SW3의 막대(L = 20 mm)를 같은 문서·설정으로 두 번 돌린 뒤 compareCadRecords(a, b, fields: true): 모든 요약 항목에 두 값이 있고 차는 정확히 0.0, 모든 장 배열 차(절점 변위, 사면체 von Mises와 주응력)는 어디서나 정확히 0.0. |
 | CP2 | 등록 | 강성만 다른 두 실행은 한 메시에서 닫힌 형식대로 비교된다 | SW3의 막대(L = 20 mm)를 E 2e11 Pa(a)로, 다시 E 1e11 Pa(b)로 돌림: 메시 키가 같아 장이 비교된다. 모든 변위가 두 배라 요약 차 b − a는 모서리 변위 0.020279 mm와 하중 일 0.2 J(1e-9 상대), 하중 정확히 0, 반력과 von Mises는 10 kN과 200 MPa의 1e-9 안에서 0; 변위 장의 차는 기록 a의 변위와 그 최댓값의 1e-12 안에서 같다. |
@@ -58,6 +59,9 @@
 | EX1 | 등록 | 독립 파서로 읽은 MSH 내보내기는 기록의 메시와 비트 같다 | SW3의 막대(L = 20 mm), h = 2 mm: 메시 내보내기(POST /api/model3d/cad/export/msh, MSH 4.1 ASCII)를 cad_export_readers.read_msh(Gmsh 4.1 형식 설명으로 작성; 검사하는 작성기나 판독기를 가져오지 않음)로 읽음: 절점은 태그 순서로 기록의 nodes_m과 비트 같고(미터 좌표를 같은 double로 읽히게 씀), 사면체는 기록의 것과 순서까지 같고, 각 사면체의 부피 물리 그룹은 몸체 ID로 이름 붙고, 면 참조마다 그 이름의 면 물리 그룹 삼각형이 기록의 boundary_faces 항목과 같다(절점 세 짝의 집합). |
 | EX2 | 등록 | MSH 내보내기는 gmshio로 같은 메시로 읽힌다 | EX1의 내보내기를 계약 버전 12 10절대로 gmshio.read_msh로 다시 읽음: 기록과 같은 절점(비트), 사면체, 영역, 경계 면, 그리고 EX1 손 판독기와 같음. |
 | EX4 | 등록 | 요약·훑기 CSV는 기록의 숫자로 읽힌다 | SW5의 훑기: cadSweepCsv를 cad_export_readers.read_csv(BOM 없는 UTF-8, \n 줄 끝, RFC 4180)로 읽으면 머리글은 value, status, code와 처음 나온 순서의 모든 요약 이름; 점마다 순서대로 한 행, value 칸은 기록 값과 같은 double; 거부된 행은 status refused, 그 코드, 빈 요약 칸; 완료된 행의 칸은 그 요약의 double로 읽힌다. 첫 완료 점의 보통 실행 기록에 대한 cadSummaryCsv는 머리글 name, value와 요약 항목마다 한 행, 순서대로, 같은 double. 글 자체도 계약대로다: 모든 숫자 칸은 기록 double의 ECMAScript Number::toString과 정확히 같고(cad_export_readers.js_number, Node로 확인), 모든 행 뒤에 \n, 서버 CSV 내보내기는 cadSummaryCsv·cadSweepCsv와 같은 바이트를 준다. |
+| EX6 | 등록 | 과도 시계열 CSV는 기록의 열 값으로 읽힌다 | TH1d의 평판을 0.5 s까지 20 걸음(10마다 저장), h = 2 mm: cadTimeSeriesCsv와 서버 CSV 내보내기(table time_series)는 같은 바이트; cad_export_readers.read_csv로 읽으면 머리글은 time_s, conditions_w/<start 조건>, bodies/body3/minimum_k, bodies/body3/maximum_k, bodies/body3/stored_j; 기록 times_s의 시각마다 한 행(21행, 저장 시각만이 아니라 모든 걸음), 시각과 몸체 값은 기록 double을 Number::toString으로 쓴 것, 조건 칸은 첫 행에서 비고 그 밖에는 그 행의 시각에서 끝나는 구간의 열률. |
+| EX5 | 등록 | 재현 꾸러미는 문서의 정확한 바이트를 담고 같은 기록으로 다시 돌아간다 | SW3의 막대(L = 20 mm), h = 2 mm: 꾸러미(POST /api/model3d/cad/export/bundle)는 정확히 manifest.json, document.json, record.json의 ZIP. document.json은 기록의 문서를 JSON.stringify가 쓰는 바이트 그대로(cad_export_readers.js_json, Node로 확인); manifest는 {format: openphysics-cad-run, version: 1, result, study, settings, mesh_key, versions, document_sha256}, document_sha256은 document.json 바이트의 SHA-256, result·study·settings·mesh_key는 기록의 것, versions는 기록의 versions를 담음; record.json은 기록으로 읽힌다. document.json을 manifest의 설정으로 같은 환경에서 돌리면 run과 measured를 빼고 record.json과 같은 기록. |
+| EX7 | 등록 | 지도 없는 기록은 MSH나 VTU로 내보낼 수 없다 | SW3 막대의 기록에서 지도를 뺀 것(판독기가 지도 없이 받아들이는 기록)을 MSH와 VTU 내보내기 경로에 보내면 둘 다 CAD_EXPORT, params {reason: maps}로 거부한다. |
 | LM3 | 등록 | 모든 기록은 측정 비용을 뜻 밖에 담는다 | SW3의 막대를 한 번 돌리고 두 길이로 훑음: 각 기록의 measured는 elapsed_s > 0, 모든 단계 초 ≥ 0이고 그 합은 elapsed_s(+1e-6 s) 이하, max_rss_mb는 null 또는 > 0; 훑기의 measured는 점마다 그런 항목 하나. measured를 뺀 실행 기록도 기록 판독기를 통과한다. |
 | RP1 | 등록 | 같은 환경의 재실행은 같은 기록을 준다 | SW3의 막대를 한 기계 한 프로세스에서 두 번 돌림: 두 기록은 run과 measured를 빼면 JSON으로 같다(계약 버전 12 10절), 장 배열도 바이트까지. 한 환경(한 처리기)으로 등록: 메시의 처리기 의존은 열린 항목(6b TE4). |
 | PK1 | 등록 | 작업기 고지는 링크하는 모든 크레이트와 라이선스를 나열한다 | tools/studio_cad/build.py가 만든 작업기: 바이너리 옆 notices.txt와 --notices 출력은 같은 글; 대상 플랫폼 빌드의 normal 의존 그래프의 모든 크레이트(시험이 cargo metadata와 lock 파일에서 직접 읽음)와 바이너리가 링크하는 모든 표준 라이브러리 크레이트(std, core, alloc 등 rustc가 알리는 것)가 버전과 라이선스 식과 함께 나오고, solidcore NOTICE 글이 들어 있다. 설치된 휠 점검(계약 버전 12 12절)은 바이너리 배포 결정을 기다린다. *메모:* 설치된 휠 점검 PK2는 바이너리 배포(사용자 결정) 뒤로 남긴다. |

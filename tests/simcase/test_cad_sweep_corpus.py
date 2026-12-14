@@ -30,7 +30,7 @@ def corner(length_mm, young=E):
 
 
 def test_ids_steps_and_fixtures():
-    assert len(CASES) == len(CORPUS["cases"]) == 17
+    assert len(CASES) == len(CORPUS["cases"]) == 21
     for c in CORPUS["cases"]:
         assert c["status"] in ("registered", "wired") and c["start"] in CORPUS["fixtures"]
         assert all(str(k) in CORPUS["criteria"] for k in c["criteria"])
@@ -108,4 +108,4 @@ def test_page_lists_every_case():
     ko = (HERE.parents[1] / "docs/locales/ko/pages" / CORPUS["page"].removeprefix("docs/")).read_text(encoding="utf-8")
     for c in CORPUS["cases"]:
         assert f"| {c['id']} |" in page and f"| {c['id']} |" in ko
-    assert re.search(r"\b17 cases\b", page)
+    assert re.search(rf"\b{len(CASES)} cases\b", page)
