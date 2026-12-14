@@ -166,6 +166,12 @@ def test_one_validate_evaluates_the_component_once(client, monkeypatch, copies):
     comp = next(iter(tree["geometry"]["components"]))
     feats = tree["geometry"]["components"][comp]["features"]
     feats += [dict(feats[0], name=f"q{i}") for i in range(copies)]
+    if copies:
+        # the copies cover the first rect, so its name selects nothing and a mesh control on it is
+        # refused (E-SELECTION-UNKNOWN); grade at the last copy, which owns that area
+        for control in tree["mesh"]["controls"]:
+            if control["select"] == feats[0]["name"]:
+                control["select"] = f"q{copies - 1}"
     reply = client.post("/api/multiphysics/validate", json={"doc": tree})
     assert reply.status_code == 200 and reply.json()["ok"] is True
     # the component once: a covered rect inside the domain owns w h by itself
