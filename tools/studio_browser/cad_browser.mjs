@@ -712,6 +712,109 @@ try {
       {opened, progress: [...seen], run, expected: {delta_mm: delta}});
   }
 
+  // ---- W: a version 12 sweep run as a job, its results, one point run, exports, comparison, cancel ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    // a bar 10 × 5 mm in section, σ = 10⁵ S/m, 0.1 V across its length L: R = L / (σ A), exact for P1 on
+    // this linear field; L = 10, 20, 40 mm give 2, 4 and 8 mΩ; L = 100 000 mm exceeds the element limit
+    const bar = {format: 'openphysics-cad', version: 12, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Bar', thermal_conductivity: 10, electrical_conductivity: 100000}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'potential', volts: 0.1, faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+        {id: 'bc92', kind: 'potential', volts: 0, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []}],
+      studies: [{id: 'study93', name: 'Resistance', kind: 'electric'},
+        {id: 'study94', name: 'Length', kind: 'sweep', study: 'study93', parameter: {kind: 'dimension', sketch: 'sketch1', constraint: 'width'}, values: [10, 20, 40, 100000]}]};
+    await tab.setInputFiles('#session-file', {name: 'sweep.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    const result = {opened};
+    const count = sel => tab.evaluate(s => document.querySelectorAll(s).length, sel);
+    const runAndWait = async (selector, n) => {
+      const seen = new Set();
+      await tab.click('#cad-study-run-button');
+      for (let i = 0; i < 480; i++) {
+        await tab.waitForTimeout(250);
+        const st = await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? ''); if (st) seen.add(st);
+        if ((await count(selector)) >= n) break;
+      }
+      await tab.waitForTimeout(800);
+      return [...seen];
+    };
+    const download = async click => { const [d] = await Promise.all([tab.waitForEvent('download', {timeout: 60000}), click()]);
+      const path = await d.path(); return {name: d.suggestedFilename(), text: (await readFile(path)).toString('utf8')}; };
+    // the sweep: estimate, run, results
+    await tab.click('#cad-study-list button[data-study="study94"]'); await tab.waitForTimeout(500);
+    await tab.click('#cad-study-estimate').catch(() => {});
+    await tab.waitForFunction(() => (document.querySelector('#cad-study-estimate-text')?.textContent ?? '') !== '', null, {timeout: 30000}).catch(() => {});
+    result.estimate = await tab.evaluate(() => document.querySelector('#cad-study-estimate-text')?.textContent ?? '');
+    result.progress = await runAndWait('#cad-results .cad-sweep-results', 1);
+    result.sweep = await tab.evaluate(() => { const d = document.querySelector('#cad-results .cad-sweep-results');
+      return d ? {head: d.querySelector('.cad-sweep-head').textContent, cells: [...d.querySelectorAll('td')].map(x => x.textContent),
+        statuses: [...d.querySelectorAll('tr[data-status]')].map(x => x.dataset.status), polylines: d.querySelectorAll('svg polyline').length,
+        dots: d.querySelectorAll('svg circle').length, name: d.querySelector('select')?.value ?? ''} : null; });
+    result.csv = await download(() => tab.click('#cad-results .cad-sweep-results .cad-sweep-csv'));
+    // one point run as an ordinary run of the electric study (L = 20 mm)
+    const runs = await count('#cad-results details');
+    await tab.click('#cad-results .cad-sweep-results button[data-point="1"]');
+    for (let i = 0; i < 240 && (await count('#cad-results details')) <= runs; i++) await tab.waitForTimeout(250);
+    await tab.waitForTimeout(800);
+    result.point = await tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details')].at(-1);
+      return {summary: d.querySelector('summary').textContent, resistance: d.querySelector('.cad-resistance')?.textContent ?? '',
+        measured: d.querySelector('.cad-run-measured')?.textContent ?? '', exports: [...d.querySelectorAll('.cad-export-go')].map(b => b.dataset.export)}; });
+    const last = s => `#cad-results details:last-of-type ${s}`;
+    result.summaryCsv = await download(() => tab.click(last('.cad-export-go[data-export="summary"]')));
+    result.msh = await download(() => tab.click(last('.cad-export-go[data-export="msh"]')));
+    result.vtu = await download(() => tab.click(last('.cad-export-go[data-export="vtu"]')));
+    result.msh.text = result.msh.text.slice(0, 40); result.vtu.text = result.vtu.text.slice(0, 200);
+    // the electric study on the model itself (L = 20 mm): the same mesh as the point, so its fields compare
+    await tab.click('#cad-study-list button[data-study="study93"]'); await tab.waitForTimeout(500);
+    const before = await count('#cad-results details');
+    await runAndWait('#cad-results details', before + 1);
+    result.compare = await tab.evaluate(async () => { const d = [...document.querySelectorAll('#cad-results details')].at(-1);
+      const sel = d.querySelector('.cad-compare select'); if (!sel) return null;
+      sel.value = sel.options[1]?.value ?? ''; sel.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 300));
+      const rows = [...d.querySelectorAll('.cad-compare table tr')].slice(1).map(tr => [...tr.children].map(c => c.textContent));
+      return {rows: rows.length, differences: rows.map(r => r[3]), refusal: d.querySelector('.cad-compare-refusal')?.textContent ?? null,
+        map: !!d.querySelector('.cad-compare select:nth-of-type(1)') && d.querySelectorAll('.cad-compare select').length};
+    });
+    // the sweep again, cancelled at once: either no point finished (a notice) or the finished points are kept
+    await tab.click('#cad-study-list button[data-study="study94"]'); await tab.waitForTimeout(500);
+    const sweeps = await count('#cad-results .cad-sweep-results');
+    await tab.click('#cad-study-run-button');
+    await tab.waitForSelector('#cad-study-cancel', {timeout: 10000}).catch(() => {});
+    await tab.click('#cad-study-cancel').catch(() => {});
+    for (let i = 0; i < 240; i++) { await tab.waitForTimeout(250); if (!(await count('#cad-study-cancel'))) break; }
+    await tab.waitForTimeout(800);
+    result.cancelled = await tab.evaluate(n => { const all = document.querySelectorAll('#cad-results .cad-sweep-results'), d = all.length > n ? all[all.length - 1] : null;
+      return {status: document.querySelector('#cad-study-run-status')?.textContent ?? '', kept: !!d, statuses: d ? [...d.querySelectorAll('tr[data-status]')].map(x => x.dataset.status) : []}; }, sweeps);
+    await tab.screenshot({path: join(out, 'w-sweep.png')});
+    await tab.close();
+    const R = L => L * 1e-3 / (1e5 * 5e-5), mohm = s => { const m = /: ([\d.]+) mΩ/.exec(s); return m ? Number(m[1]) / 1000 : NaN; };
+    const sw = result.sweep ?? {cells: [], statuses: []}, csvLines = result.csv.text.split('\n');
+    const cancelOk = /cancelled/i.test(result.cancelled.status) || (result.cancelled.kept && result.cancelled.statuses.includes('cancelled'));
+    check('W version 12: a sweep run as a job (R = L/(σA): 2, 4, 8 mΩ, one point refused), a point run, exports, comparison, cancel',
+      opened && result.estimate !== '' && result.progress.some(t => /^Point \d of 4 · /.test(t))
+      && /over 4 values: 3 done, 1 refused\./.test(sw.head) && sw.statuses.join() === 'done,done,done,refused' && sw.name === 'resistance_ohm'
+      && ['0.002 Ω', '0.004 Ω', '0.008 Ω'].every(v => sw.cells.includes(v)) && sw.polylines === 1 && sw.dots === 3
+      && result.csv.name === 'Bar-study94.csv' && csvLines[0].startsWith('value,status,code,resistance_ohm') && csvLines[4].startsWith('100000,refused,CAD_MESH_LIMIT')
+      && /Run \d+ · Resistance/.test(result.point.summary) && Math.abs(mohm(result.point.resistance) - R(20)) < 1e-9 && /^Took /.test(result.point.measured)
+      && ['summary', 'msh', 'vtu', 'bundle'].every(x => result.point.exports.includes(x))
+      && result.summaryCsv.name === 'Bar-study93.csv' && result.summaryCsv.text.startsWith('name,value\nresistance_ohm,')
+      && result.msh.text.startsWith('$MeshFormat') && result.vtu.name.endsWith('.vtu') && result.vtu.text.includes('<VTKFile')
+      && result.compare && result.compare.rows > 0 && result.compare.differences.every(d => d === '0' || /^0 /.test(d) || d === '—') && result.compare.refusal === null
+      && cancelOk,
+      {...result, expected: {R10: R(10), R20: R(20), R40: R(40)}});
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
