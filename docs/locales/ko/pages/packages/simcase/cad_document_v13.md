@@ -369,6 +369,7 @@
 | `CAD_UNRESOLVED` | 풀리지 않은 면이 있는 구속에도, 그리고 새 이유 `replaced`로도(6절) |
 | `CAD_MESH_UNSUPPORTED` | `reason` `overlap`을 서로 다른 인스턴스의 바디 사이에도, 한정한 ID와 `instances`로; `reason` `contact`를 놓인 바디 사이의 얇은 파고듦에도(`bodies`, 7절) |
 | `CAD_FEATURE_IN_USE` | 무언가가 부르는 부품 정의나 인스턴스에도(`part`나 `instance`, `dependents`) |
+| `CAD_EXPORT` | `/kind`에서 `reason` `assembly`에도: 이 버전에서 조립체는 STEP으로 내보내지 않음(12절) |
 
 검사 순서: 문서 문법(`CAD_SCHEMA`, `CAD_ID_UNKNOWN`, `CAD_RANGE`), `CAD_ASSEMBLY_LIMIT`(인스턴스, 부품 정의,
 바디), `CAD_UNRESOLVED`, `CAD_ASSEMBLY_CONSTRAINTS`, 작업기의 재생과 `CAD_ASSEMBLY_FACE`,
@@ -382,6 +383,9 @@
   됩니다.
 - **옛 Studio**는 많아야 버전 12를 읽고 버전 13을 `CAD_VERSION_NEWER`로 거부합니다.
 - **작업기.** 조립체에는 프로토콜 9(9절), 부품 문서는 프로토콜 8 요청 그대로입니다.
+- **STEP 내보내기.** 이 버전에서 조립체는 STEP으로 내보내지 않습니다. 작업기의 `--step-export`, 서버의 STEP
+  내보내기 경로, Studio의 STEP 내보내기는 빈 파일이나 일부만 담은 파일을 쓰지 않고 `CAD_EXPORT`, 경로 `/kind`,
+  `params` `{"reason": "assembly"}`로 거부합니다(14절). 부품 문서는 버전 7 9절대로 내보냅니다.
 - **배포.** 버전 12와 같습니다. 작업기는 소스에서 만들고 배포하지 않습니다.
 
 ## 13. 갈래별 몫
@@ -416,6 +420,8 @@
   `{instance, key}`(`key`는 `x`, `y`, `z`(평행이동 성분, 길이)나 `angle`, 아니면 `/parameter/instance`에서
   `CAD_SCHEMA`). 점마다 값을 쓴 뒤 문서를 풀고(5절), 풀이가 놓지 못하는 점은 거부된 점이며, 길이는 단위를
   바꾸면 환산합니다.
+- **조립체의 STEP 내보내기**는 7a에 넣지 않습니다. Studio, 작업기, 서버가 똑같이 `CAD_EXPORT` `assembly`로
+  거부하며(12절), 다음 조각을 위해 둡니다.
 - **기록의 `instances`**는 새 기록 버전 없이, `document.kind`가 `assembly`일 때만 10절의 꼴로 있습니다.
 - **접촉 허용 오차**는 배치 확인의 것 이상이고, 간격 0의 `mate`인데 그 면이 맞닿지 않으면
   `CAD_ASSEMBLY_PLACEMENT` `contact`로 거부합니다(5절과 7절). 그 수는 질문 Q10 뒤에 정합니다.
