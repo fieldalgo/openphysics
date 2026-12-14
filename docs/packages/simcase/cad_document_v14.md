@@ -379,7 +379,9 @@ Readers read the earlier names as written.
 **Measured factorizations.** A run record's `measured` (version 12 section 10) may also hold `factors`,
 after `max_rss_mb` (and before a sweep's `points`): for each phase that factored a matrix with galerkin's
 sparse LU, `{"count", "max_nnz", "sum_nnz"}`, the number of factorizations in that phase and the largest
-and the summed entries of their factors (the nonzeros of L plus those of U). Its keys are among
+and the summed entries of their factors (SuperLU's own count of the factor's stored entries, the `nnz`
+of scipy's `SuperLU` object, which includes the supernodal layout's padding and is read without
+copying the factor; not the nonzeros of L plus those of U, which would need a copy). Its keys are among
 `electric`, `heat` and `structure`, and a phase that factored nothing is left out; `count` is a whole
 number of at least 1, and `max_nnz` and `sum_nnz` are whole numbers with `max_nnz` at most `sum_nnz`.
 Like the rest of `measured`, it is not part of what a record means: it may be absent (records written
