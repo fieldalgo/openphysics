@@ -712,15 +712,22 @@ def _steady_values(mesh, inputs, T, q):
                 bodies=per_body, balance_w=math.fsum(outward.values()) - math.fsum(generated.values()))
 
 
-def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None):
+def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None, thermo=None, element_capacity=None):
     """Section 10's transient heat values: rates per interval from each body's backward Euler residual
     at the interval's end, K T_k + M (T_k - T_(k-1)) / dt - F - natural loads, M the consistent capacity.
 
     ``joule`` (S - 1, T), the Joule heat density of each interval of a coupled run (cad_document_v14.md
     section 10), is added to ``q`` interval by interval; a conducting body then gives ``joule_w`` per interval,
-    and its ``generated_w`` is the source with the last interval's Joule heat."""
+    and its ``generated_w`` is the source with the last interval's Joule heat.
+
+    With coupled thermo-elasticity (section 10), ``thermo`` (S - 1, T) is each interval's thermoelastic heat
+    density, given per body as ``thermoelastic_w`` and taken out of ``balance_w``, and ``element_capacity``
+    (S - 1, T) the capacity at constant strain of each interval: the stored heat of time s uses that of the
+    interval ending at s (the first interval's at t_0), and the stored heat's rate of an interval uses the
+    interval's own, as its heat solve did."""
     heat = inputs["heat"]
     sources = [q] * (len(times) - 1) if joule is None else [q + j for j in joule]
+    solved_sources = sources if thermo is None else [a + b for a, b in zip(sources, thermo)]
     conducting = set() if joule is None else {b for b, v in inputs["electric"]["sigma"].items() if v is not None}
     steps = len(times) - 1
     outward = {r: [0.0] * steps for r in heat["references"]}
@@ -736,13 +743,19 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None):
         stiffness = np.einsum("tad,tbd,t->tab", g, g, v * heat["bodies"][b]["k"])
         cap = capacity[b] * v
         generated[b] = [float((qs[mine] * v).sum()) for qs in sources]
-        stored[b] = [float((cap * T[s][cells].mean(axis=1)).sum()) for s in range(len(times))]
+        if element_capacity is None:
+            stored[b] = [float((cap * T[s][cells].mean(axis=1)).sum()) for s in range(len(times))]
+        else:
+            stored[b] = [float((element_capacity[max(s - 1, 0)][mine] * v * T[s][cells].mean(axis=1)).sum())
+                         for s in range(len(times))]
         body_nodes = np.unique(cells)
         per_body[b] = dict(generated_w=generated[b][-1], volume_mm3=float(v.sum()) * 1e9, stored_j=stored[b],
                            minimum_k=[float(T[s][body_nodes].min()) for s in range(len(times))],
                            maximum_k=[float(T[s][body_nodes].max()) for s in range(len(times))])
         if b in conducting:
             per_body[b]["joule_w"] = [float((j[mine] * v).sum()) for j in joule]
+        if thermo is not None:
+            per_body[b]["thermoelastic_w"] = [float((t[mine] * v).sum()) for t in thermo]
     for s in range(1, len(times)):
         dt = times[s] - times[s - 1]
         rates, interfaces, residuals = {}, {}, {}
@@ -751,9 +764,10 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None):
             cells, g, v = mesh.cells[mine], mesh.grads[mine], mesh.vol[mine]
             Tk, Tp = T[s][cells], T[s - 1][cells]
             local = np.einsum("tad,tbd,t->tab", g, g, v * heat["bodies"][b]["k"]) @ Tk[..., None]
-            storage = (capacity[b] * v)[:, None, None] * mass[None] @ ((Tk - Tp) / dt)[..., None]
+            cap = capacity[b] * v if element_capacity is None else element_capacity[s - 1][mine] * v
+            storage = cap[:, None, None] * mass[None] @ ((Tk - Tp) / dt)[..., None]
             residual = np.zeros(len(mesh.nodes))
-            np.add.at(residual, cells, local[..., 0] + storage[..., 0] - (sources[s - 1][mine] * v / 4)[:, None])
+            np.add.at(residual, cells, local[..., 0] + storage[..., 0] - (solved_sources[s - 1][mine] * v / 4)[:, None])
             _natural(mesh, b, heat, T[s], residual)
             residuals[b] = residual
         _face_rates(mesh, heat, T[s], residuals, rates, interfaces)
@@ -763,8 +777,14 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None):
             conditions[c][s - 1] = math.fsum(rates.get(f, 0.0) for f in faces)
         for tag in inter:
             inter[tag][s - 1] = interfaces.get(tag, 0.0)
-        balance[s - 1] = (math.fsum((stored[b][s] - stored[b][s - 1]) / dt for b in mesh.bodies)
-                          + math.fsum(rates.values()) - math.fsum(g[s - 1] for g in generated.values()))
+        if element_capacity is None:
+            stored_rate = math.fsum((stored[b][s] - stored[b][s - 1]) / dt for b in mesh.bodies)
+        else:
+            stored_rate = math.fsum((element_capacity[s - 1] * mesh.vol *
+                                     (T[s][mesh.cells].mean(axis=1) - T[s - 1][mesh.cells].mean(axis=1))).ravel()) / dt
+        thermo_w = 0.0 if thermo is None else math.fsum(per_body[b]["thermoelastic_w"][s - 1] for b in mesh.bodies)
+        balance[s - 1] = (stored_rate + math.fsum(rates.values()) - math.fsum(g[s - 1] for g in generated.values())
+                          - thermo_w)
     states = {c["tag"]: c for c in heat["contacts"]}
     return dict(times_s=[float(t) for t in times], outward_w=outward, conditions_w=conditions,
                 interfaces={t: dict(w=w if states[t]["state"] == "bonded" else [0.0] * steps,
@@ -833,7 +853,7 @@ def _heat_problem(mesh, inputs, base):
     return problem, start
 
 
-def solve_coupled_joule(mesh, inputs, report):
+def solve_coupled_joule(mesh, inputs, report, keep=False):
     """A steady joule study with a conductivity table (cad_document_v14.md section 9): the Picard loop, then
     the values of the converged state, the electric solve at sigma(T_k) and the T* it gives."""
     from simcase import CouplingError, TableRangeError, solve_joule3d_coupled
@@ -866,11 +886,13 @@ def solve_coupled_joule(mesh, inputs, report):
     values = dict(electric=ev, heat=hv, coupling=dict(iterations=history["iterations"],
                                                       temperature_change_k=history["temperature_change_k"],
                                                       conductivity_change_rel=history["conductivity_change_rel"]))
+    if keep:
+        return dict(values=values, temperatures=[T], saved=None, electric=electric, version=versions["heat"])
     return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
                 **_field_and_surface(mesh, inputs, electric, [T], None))
 
 
-def solve_transient_coupled_joule(mesh, inputs, report):
+def solve_transient_coupled_joule(mesh, inputs, report, keep=False):
     """A transient joule study with a conductivity table (cad_document_v14.md section 9): one Picard loop per
     interval; the electric part is the last interval's, the heat part gives the Joule heat per interval
     (section 10)."""
@@ -906,6 +928,9 @@ def solve_transient_coupled_joule(mesh, inputs, report):
     capacity = {b: inputs["capacity"][b] for b in mesh.bodies}
     hv = _transient_values(mesh, inputs, times, T, base, capacity, levels, joule=joule)
     values = dict(electric=ev, heat=hv, coupling=history)
+    if keep:
+        return dict(values=values, temperatures=[T[i] for i in saved], saved=saved, electric=electric,
+                    version=versions["heat"])
     return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
                 **_field_and_surface(mesh, inputs, electric, [T[i] for i in saved], saved))
 
