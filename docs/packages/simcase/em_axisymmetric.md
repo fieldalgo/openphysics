@@ -169,7 +169,33 @@ Measured values: see the section below.
 
 ### Measured
 
-Not yet recorded.
+Measured on 2026-12-14 (Linux x86_64, Python 3.12, the pinned environment), every criterion below met except as stated. Errors are
+relative (E1, T4) or absolute in S (T1, T2), listed coarsest to finest; the order is that of the last pair.
+
+| Check | Measured |
+|---|---|
+| D1 identity | bit for bit for every compared array (two eddy documents, three TM0 documents: lossy coax with a slab, radial line, open flange) |
+| D2 unchanged | `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the example-output comparison is being measured |
+| E1 δ/a = 1 | R 9.0e-4, 2.1e-4, 5.1e-5 (order 2.02); L −2.1e-3, −5.1e-4, −1.2e-4 (2.03); 520 to 8,418 triangles |
+| E1 δ/a = 0.3 | R 1.3e-3, 3.4e-4, 8.4e-5 (1.99); L −2.6e-3, −6.3e-4, −1.5e-4 (2.03); 1,450 to 22,892 triangles |
+| E2 | R = 0 exactly; L equal to N² × the magnetostatic inductance (difference 0.0) |
+| E3 | Z asymmetry ≤ 1.5e-16 max abs(Z), L asymmetry ≤ 1.7e-16; smallest eigenvalue of R ≥ 0, of L 4.0e-6 H or more |
+| T1 air, 30 GHz | S21 1.3e-3, 3.1e-4, 8.5e-5 (1.88); S11 5.6e-7 at the finest; Z0 and k exact to 2.2e-16 |
+| T1 εr 4 + 0.08i, 15 GHz | S21 1.3e-3, 2.9e-4, 8.0e-5 (1.88); S11 3.5e-6 |
+| T1 μr 2 | S21 1.3e-3, 3.1e-4, 8.5e-5 (1.88); S11 5.6e-7 |
+| T2 slab | S11 8.7e-4, 2.0e-4, 5.6e-5; S21 1.6e-3, 4.2e-4, 1.1e-4 (1.98) |
+| T4 shorted | 2.3e-4, 7.5e-5, 1.8e-5 (2.04) |
+| T4 matched | 8.3e-5, 2.3e-5, 5.7e-6 (1.99); rim Z0 within 3.4e-16 |
+| T6 open flange | power balance 5.7e-15, 2.0e-14, 4.5e-13; largest S11 change between levels 0.093, 0.040 (decreasing) |
+
+The engine's own reference-tool record: a scikit-fem P1 comparison of the eddy-current forms
+(`tests/galerkin/test_crosscheck_skfem_eddy_current_axisymmetric.py`, X-E5, 1.4e-12). No independent-tool record
+of the TM0 solver has landed; its page lists values for a separate comparison.
+
+**Solve time.** The TM0 solve on these unstructured meshes is dominated by the sparse LU of the solver's
+gauge-reduced system and grows about as n^2.1 with the triangle count n: the T1 line takes 0.9 s at 0.05 mm
+(4,658 triangles) and 16 s at 0.025 mm (19,014) on one idle Linux machine. The document's own meshing stays
+below 1 s. Choose `element_size` with this in mind.
 
 ## Limits
 
