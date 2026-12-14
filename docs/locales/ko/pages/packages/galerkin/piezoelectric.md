@@ -26,7 +26,7 @@ from galerkin.piezoelectric import solve_piezoelectric
 | `elasticity_tensor` | `c^E`, Voigt `(6, 6)`, Pa. 상수 또는 정확한 영역 표. `(S1, S3, S5)`에서 대칭·양정치여야 합니다. |
 | `piezoelectric_stress_coefficient` | `e`, Voigt `(3, 6)`, C/m². 상수 또는 영역 표. |
 | `relative_permittivity` | `eps^S / eps0`, `(3, 3)` 또는 등방 스칼라. 상수 또는 영역 표. `(1, 3)`에서 대칭·양정치여야 합니다. `eps0`은 `galerkin.electrostatics`와 같은 `scipy.constants.epsilon_0`입니다. |
-| `electrodes` | `{이름: (where, volts)}`. `where`는 경계 태그, 태그 목록, 또는 노드 id입니다(`element_order=2`이면 두 노드 사이 메시 변의 중점도 들어갑니다). `volts`는 실수(전위 지정)이거나 `None`입니다. `None`은 부유 전극으로, 모든 자유도가 미지 전위 하나를 공유하고 총전하가 0입니다(개방 회로). 전극끼리는 노드를 공유할 수 없습니다. |
+| `electrodes` | `{이름: (where, volts)}`. `where`는 경계 태그, 태그 목록, 또는 노드 id입니다(`element_order=2`이면 두 노드 사이 메시 변의 중점도 들어갑니다). `volts`는 실수 스칼라(전위 지정, 원소 하나짜리라도 배열이면 `ValueError`)이거나 `None`입니다. `None`은 부유 전극으로, 모든 자유도가 미지 전위 하나를 공유하고 총전하가 0입니다(개방 회로). 전극끼리는 노드를 공유할 수 없습니다. |
 | `prescribed_displacement` | `{태그: (u_x, u_y)}`, m. 한 성분을 `None`으로 두면 그 성분은 자유입니다(롤러). 콜백 `(x, y) -> (..., 2)`도 받습니다. 두 태그에 걸친 점은 첫 값을 쓰고, 상대 `1e-12`보다 크게 다른 값은 거부합니다. 지지가 강체 모드 세 개를 모두 없애야 합니다. |
 | `prescribed_electric_potential` | `{태그: V 또는 콜백 (x, y) -> (...)}`. 균일하지 않아도 되는 전위입니다(전하는 보고하지 않음). 전극과 노드를 공유할 수 없습니다. |
 | `traction` | `{태그: (2,) Pa 또는 콜백 (x, y) -> (..., 2)}`, `sigma n`(`n`은 바깥 방향). |

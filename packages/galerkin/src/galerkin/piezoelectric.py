@@ -359,7 +359,11 @@ class _Piezo:
             if volts is not None:
                 if isinstance(volts, bool):
                     raise ValueError(f"electrodes[{name!r}]: volts must be a real number or None")
-                volts = float(_real_array(volts, f"electrodes[{name!r}] volts"))
+                volts = _real_array(volts, f"electrodes[{name!r}] volts")
+                if volts.shape != ():
+                    raise ValueError(f"electrodes[{name!r}]: volts must be a real number or None, got shape "
+                                     f"{volts.shape}")
+                volts = float(volts)
             for dof in dofs.tolist():
                 if dof in owner:
                     other = "prescribed_electric_potential" if owner[dof] is None else f"electrode {owner[dof]!r}"
