@@ -6,7 +6,7 @@
 // the same bytes.
 import {validateCadDocument,conditionCategory,CadDocumentError,CAD_SUPPORT_KINDS,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
 import {isCadDocument} from './workspace-cad-document.mjs';
-import {CAD_STUDY_VERSIONS,CAD_HEAT_V3_VERSIONS,cadResultName} from './workspace-cad-heat-record.mjs';
+import {CAD_STUDY_VERSIONS,CAD_HEAT_V3_VERSIONS,cadResultName,cadMeasuredFactors} from './workspace-cad-heat-record.mjs';
 
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const exactly=(o,keys)=>isObject(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
@@ -185,8 +185,8 @@ export function cadTimeSeriesCsv(record){
 
 // ---- the sweep record -----------------------------------------------------------------------------
 const POINT_KEYS={done:['value','status','mesh_key','mesh','summary'],refused:['value','status','code','path','params'],cancelled:['value','status']};
-const isMeasured=(m,points)=>exactly(m,points?['elapsed_s','phases','max_rss_mb','points']:['elapsed_s','phases','max_rss_mb'])
- &&Number.isFinite(m.elapsed_s)&&m.elapsed_s>=0&&(m.max_rss_mb===null||(Number.isFinite(m.max_rss_mb)&&m.max_rss_mb>=0))
+const isMeasured=(m,points)=>exactly(m,['elapsed_s','phases','max_rss_mb',...(isObject(m)&&Object.hasOwn(m,'factors')?['factors']:[]),...(points?['points']:[])])
+ &&(!Object.hasOwn(m,'factors')||cadMeasuredFactors(m.factors))&&Number.isFinite(m.elapsed_s)&&m.elapsed_s>=0&&(m.max_rss_mb===null||(Number.isFinite(m.max_rss_mb)&&m.max_rss_mb>=0))
  &&isObject(m.phases)&&Object.entries(m.phases).every(([k,x])=>['mesh','electric','heat','structure'].includes(k)&&Number.isFinite(x)&&x>=0)
  &&(!points||(Array.isArray(m.points)&&m.points.every(x=>isMeasured(x,false))));
 /**
