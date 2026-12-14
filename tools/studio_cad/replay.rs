@@ -455,8 +455,8 @@ fn main() {
                 .map_err(|e| Error::new("CAD_SCHEMA", "", format!("Invalid JSON: {e}")))?;
             let text = serde_json::to_vec(&input["document"]).unwrap_or_default();
             let doc = document::read(&text)?;
-            let faces = document::assembly::face_geometry(&input["faces"])?;
-            document::assembly::diagnostics(&doc, &faces)
+            let faces = document::constraints::face_geometry(&input["faces"])?;
+            document::constraints::diagnostics(&doc, &faces)
         });
         match reply {
             Ok(d) => println!("{}", serde_json::json!({"ok": true, "diagnostics": d})),
