@@ -27,12 +27,20 @@ import numpy as np
 from scipy.constants import Stefan_Boltzmann as SIGMA
 from scipy.sparse import coo_array, csr_array
 
-__all__ = ["GAUSS_ORDER", "PIECE_FRACTION", "EnclosureRadiation", "enclosure_radiation", "exterior_edges",
+__all__ = ["GAUSS_ORDER", "MAX_PATCHES", "PIECE_FRACTION", "EnclosureRadiation", "enclosure_radiation", "exterior_edges",
            "view_factor_lengths"]
 
 GAUSS_ORDER = 16          # points per piece of a partly hidden source segment (registered)
 PIECE_FRACTION = 1.0/8    # longest piece, as a fraction of the clipped source segment (registered)
 _REL = 1e-12              # relative geometric tolerance (of the mesh size)
+MAX_PATCHES = 2000        # listed edges at most: O(P^2 B) view factors, a dense P x P Newton block
+
+
+def check_size(count):
+    """ValueError when more than MAX_PATCHES edges are listed (before any view-factor work)."""
+    if count > MAX_PATCHES:
+        raise ValueError(f"enclosure radiation takes at most {MAX_PATCHES} listed edges; {count} were given "
+                         "(the view factors cost O(P^2 B) and the Newton tangent has a dense P x P block)")
 
 
 def exterior_edges(nodes, triangles):
@@ -426,6 +434,7 @@ def enclosure_radiation(mesh, p, t, prescribed, mapping, measure):
     if not edges_all:
         return None
     edges = np.concatenate(edges_all).astype(int)
+    check_size(len(edges))
     blockers = exterior_edges(p, t)
     oriented = {tuple(sorted(e)): e for e in map(tuple, blockers)}
     patches = np.array([oriented[tuple(sorted(e))] for e in map(tuple, edges)])

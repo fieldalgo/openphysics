@@ -202,6 +202,12 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     RadiationNewtonError) if it does not converge. NumPy values only; refused with
     motion and, in axisymmetric coordinates, with a nonzero h0 on the symmetry axis.
     Every h0 0 gives the solve without it, bit for bit.
+    enclosure_radiation maps tags to constant (emissivity, ambient_temperature) pairs: the
+    edges exchange grey diffuse radiation with each other (view factors with occlusion by
+    every exterior edge, patch-constant radiosity) and with their ambient through what they
+    do not see of each other. Planar only, NumPy values only, refused with motion; at most
+    2000 listed edges. Solved with radiation's Newton method; every emissivity 0 gives the
+    solve without it, bit for bit. See docs/packages/galerkin/enclosure_radiation.md.
     coordinate_system="axisymmetric" interprets coordinates as (r,z), r>=0,
     and uses the full 2*pi*r volume and surface measure: the result is then an
     AxisymmetricSteadyHeatResult with nodal heat rates in W over the revolution,
@@ -472,9 +478,10 @@ class EnclosureViewFactors:
 def enclosure_view_factors(mesh, *, boundary_tags):
     """The ``EnclosureViewFactors`` of the exterior edges of ``boundary_tags`` (a sequence of edge tags).
 
-    Every exterior edge of the mesh is opaque. See docs/packages/galerkin/enclosure_radiation.md.
+    Every exterior edge of the mesh is opaque; at most 2000 edges (ValueError otherwise). See
+    docs/packages/galerkin/enclosure_radiation.md.
     """
-    from ._enclosure_radiation import exterior_edges, view_factor_lengths
+    from ._enclosure_radiation import check_size, exterior_edges, view_factor_lengths
     from .core.boundary import scalar_boundary_geometry
     if isinstance(boundary_tags, (str, bytes, Mapping)) or not hasattr(boundary_tags, "__iter__"):
         raise ValueError("boundary_tags must be a sequence of boundary edge tags")
@@ -486,6 +493,7 @@ def enclosure_view_factors(mesh, *, boundary_tags):
                                         convection_name="boundary_tags")
     edges = np.concatenate([g[2] for g in geometry]).astype(int)
     surfaces = tuple(g[1] for g in geometry for _ in range(len(g[2])))
+    check_size(len(edges))
     blockers = exterior_edges(p, t)
     oriented = {tuple(sorted(e)): e for e in map(tuple, blockers)}
     patches = np.array([oriented[tuple(sorted(e))] for e in map(tuple, edges)])

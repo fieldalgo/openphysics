@@ -736,3 +736,16 @@ def test_v11_black_plates_equal_the_three_node_network(ratio):
     gaps = [abs(_plates(ratio, nx, 1.0, 1.0)-exact)/abs(exact) for nx in (8, 16, 32, 64)]
     print(f"V11 w/g={ratio}: {[f'{e:.2e}' for e in gaps]}")
     assert max(gaps) <= 1e-12, gaps
+
+
+def test_more_than_2000_listed_edges_are_refused_before_any_view_factor(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("view factors computed before the size check")
+    monkeypatch.setattr(enclosure_module, "view_factor_lengths", forbidden)
+    mesh = rectangle_mesh(1.0, 0.01, 2001, 1)
+    prescribed = {int(i): 600.0 for i in np.unique(mesh.boundary_edges["top"])}
+    with pytest.raises(ValueError, match="at most 2000 listed edges; 2001 were given"):
+        solve_steady_heat(mesh, thermal_conductivity=2.0, prescribed_temperature=prescribed,
+                          enclosure_radiation={"bottom": (0.5, 300.0)})
+    with pytest.raises(ValueError, match="at most 2000 listed edges; 2001 were given"):
+        enclosure_view_factors(mesh, boundary_tags=["bottom"])
