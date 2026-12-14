@@ -430,7 +430,7 @@ Every operation is one undo step and leaves a valid document or is refused witho
   body entry as written, `<instance>:<body>` or `<part definition>:<body>` (the latter changing every
   instance that has no override). Sweeps of placements and constraint offsets are not in this version
   (section 14).
-- **Records** keep the version 12 shapes and record versions. `field.region_names`, `bodies`,
+- **Records** keep the version 12 shapes, with the result names of the next item. `field.region_names`, `bodies`,
   `interfaces` and `overlaps` are keyed by qualified IDs. A record has `instances` exactly when its
   `document.kind` is `assembly` (each record reader states this rule, the sweep record's included),
   written right after `document` (`result, run, document, instances, settings, …` for steady heat,
@@ -440,6 +440,17 @@ Every operation is one undo step and leaves a valid document or is refused witho
   identity), so the same document and settings give the same `instances`. Summaries, comparison, CSV,
   MSH, VTU and the bundle follow version 12 section 10 with the qualified names; a group name that
   `meshine.write_msh` refuses (above 128 bytes) is refused with `CAD_EXPORT` `reason` `name`, as there.
+- **Result versions.** The rates of held faces are read from the assembled residual (version 6
+  section 9 and version 10 section 9 as amended in 7a), so the records that hold such rates take a new
+  result name: `cad-steady-heat-v4`, `cad-transient-heat-v2`, `cad-electric-v2`, `cad-joule-v2`,
+  `cad-structural-v2` (its heat part) and `cad-sweep-v2` (its points' summaries come from those rates),
+  each in the shape of the name it replaces. A run writes the new names, for part documents and
+  assemblies alike. Readers still read the earlier names (`cad-steady-heat-v3`, `cad-transient-heat-v1`,
+  `cad-electric-v1`, `cad-joule-v1`, `cad-structural-v1`, `cad-sweep-v1`) as written, without
+  recomputing them, and Studio summarizes and compares a record of an earlier name as one of the new
+  name. The values differ only where a `fixed_temperature` face or a `potential` electrode shares a node
+  (an edge or a corner) with a bonded contact area between two bodies, of one part document or of two
+  instances; elsewhere the same solve gives the same numbers under both names.
 - **Part documents and one-instance assemblies.** With the same worker build, a version 13 part document
   gives the record of the version 12 document it was upgraded from, the same mesh key, versions and
   field, apart from `record.document.version`. The assembly that `makeCadAssembly` makes from it (identity
@@ -529,8 +540,16 @@ Decided by the coordinator in the first review:
   point, and the lengths scaled on a unit change.
 - **STEP export of assemblies** is not in 7a: refused with `CAD_EXPORT` `assembly` alike in Studio, the
   worker and the server (section 12); kept for the next piece.
-- **`instances` in records** without a new record version: present exactly when `document.kind` is
-  `assembly`, in the shape of section 10.
+- **`instances` in records** without a record version of their own: present exactly when
+  `document.kind` is `assembly`, in the shape of section 10.
+- **Rates of held faces (C; the user's decision, 2026-12-14).** Applied: a `potential` or
+  `fixed_temperature` condition takes its rate from the assembled residual, and a bonded contact's rate
+  from body b's element residual less the conditions' share at b's faces (version 6 section 9 and
+  version 10 section 9 as amended), so a face that meets a bonded contact at an edge no longer gives the
+  contact part of its rate; part documents with several bodies change alike. Body values, fields, heat
+  flux and convection rates and the structural reactions of version 11 (assigned per node from the whole
+  solve) do not change. The records take new result names (section 10). No registered case checks a
+  changed rate; a case with track C's geometry is added by E.
 - **Contact tolerance** at least the placement check's, and a `mate` with offset 0 whose faces are not
   found touching refused with `CAD_ASSEMBLY_PLACEMENT` `contact` (sections 5 and 7); the number is
   settled after question Q10.
@@ -589,15 +608,6 @@ Open (proposals in the text above; answers will replace them):
 - **Q15 (all) Default contact state.** Bonded unless listed as separated, as in version 6; the user may
   decide otherwise for assemblies.
 - **Q16 (B, C) List limits.** 128 body entries and 128 interfaces per document, against 256 bodies.
-- **Q17 (C, E; draft, to be confirmed before landing) Rates of held faces.** The amendment of version 6
-  section 9 and version 10 section 9: a `potential` or `fixed_temperature` condition takes its rate from
-  the assembled residual, and a bonded contact's rate from body b's element residual less the conditions'
-  share at b's faces, so a face that meets a bonded contact at an edge no longer gives the contact part
-  of its rate. Part documents with several bodies change alike (since version 6). Body values, fields,
-  heat flux and convection rates and the structural reactions of version 11 (assigned per node from the
-  whole solve) do not change. Whether the result names (`cad-steady-heat-v3`, `cad-electric-v1`,
-  `cad-joule-v1`, `cad-transient-heat-v1`) take a new version for the changed values, and which
-  registered cases are re-registered, is for review.
 
 ## 15. Implementation notes
 
