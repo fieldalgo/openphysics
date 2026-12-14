@@ -127,6 +127,11 @@ After the results (post hoc):
   uniform: 1.2e-16 to 8.1e-16 for N = 10 and 30 and all three emissivity pairs (gate 1e-10). X3 is also
   injected there (1.06), since the registered V5 case exceeds the gate without the fault.
 
+[`test_crosscheck_skfem_enclosure_radiation.py`](../../reference-comparisons.md) solves the V6 rings
+(64 edges around) with scikit-fem's P1 forms and view factors, radiosity and iteration written in the
+test (clipped crossed strings, taut strings around the inner polygon): temperatures agree to 1.7e-14 and
+exchanged rates to 3.6e-14 (gate 1e-9).
+
 ## Limits
 
 - The radiosity is resolved per edge, not per surface: on a surface whose irradiation varies, the
