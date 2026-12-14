@@ -17,9 +17,12 @@ Registered, not met (measured, not asserted; the criteria are unchanged):
 - B2(a), the elastic 1D reference against Timoshenko: 3.3e-6 > 1e-8 (the P2 reference error is O(h^2);
   an earlier study gave 6.1e-5, 1.5e-5, 3.8e-6 at 100/200/400 elements), out of reach at 400 elements.
 - The 1D reference at 200 against 400 elements: 2.5e-5 (Garofalo) and 7.1e-5 (Anand) > 1e-6.
+- B2(b), the 3D mesh convergence (order >= 0.9, <= 2e-2 at nr = 32): errors 0.239, 0.155, 0.0908
+  (orders 0.62, 0.77 < 0.9; 0.0908 > 2e-2) with Garofalo and 0.596, 0.420, 0.275 (orders 0.51, 0.61)
+  with Anand.
 
-The registered checks of the 1D reference itself (against Timoshenko, and 200 against 400 elements) are
-registered, not met (numbers above, not asserted). Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
+None of the B2 criteria is met as registered (registered, not met; numbers above, not asserted), and this module
+holds the mesh, the 3D runs and the 1D reference they share. Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
 observed order >= 0.9 and relative L2 error <= 2e-2 at nr = 32; the elastic 1D solve against
 Timoshenko's closed form <= 1e-8; the 1D solution with 200 and 400 elements within 1e-6.
 """
