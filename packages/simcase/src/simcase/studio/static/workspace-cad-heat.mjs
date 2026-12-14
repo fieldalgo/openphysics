@@ -9,7 +9,7 @@ import {refusalText} from './workspace-cad-boundaries.mjs';
 import {refusalError} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
-import {startCadRun,isStudyRecord} from './workspace-cad-run.mjs';
+import {startCadRun,isStudyRecord,estimateCadRun} from './workspace-cad-run.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -25,6 +25,8 @@ export function createCadHeatControls(){
  let active=null,generation=0,busy=false,error='',conductivity='10',source='0',shown=null,viewer=null,loaded=null;
  // version 10: the study run going (a job), its last state, and the notice of the last one that ended without a record
  let job=null,jobState=null,jobNotice=null;
+ // version 12: the last estimate asked for, by the run it is for (document, study and settings)
+ let estimate=null;
  function reset(record){
   active=null;generation++;busy=false;error='';shown=null;loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
@@ -63,6 +65,17 @@ export function createCadHeatControls(){
   };
   if(records.length>=MAX_RUNS)say.textContent=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');
   box.append(line,start,say);
+  // version 12 (cad_document_v12.md section 8): the calibrated size, memory and time before a run
+  if(doc.version>=12){
+   const key=JSON.stringify([study?.id??null,runSettings()]),same=estimate&&estimate.doc===doc&&estimate.key===key;
+   const ask=element('button',word('Estimate size','크기 추정'));ask.type='button';ask.id='cad-study-estimate';ask.disabled=busy||isChecking();
+   const out=element('p','');out.id='cad-study-estimate-text';out.setAttribute('role','status');
+   if(same&&estimate.words){cadText(out,estimate.words);out.dataset.refused=String(!!estimate.refusal);}
+   ask.onclick=async()=>{ask.disabled=true;const settings=runSettings(),ran=doc;
+    const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
+    estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
+   box.append(ask,out);
+  }
   return box;
  }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
@@ -132,7 +145,7 @@ export function createCadHeatControls(){
    if(isStudyRecord(r)){
     // version 10: a study run; its tables, slider and maps are in the Results panel
     const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat-v1':['transient heat','과도 열'],'cad-electric-v1':['electric conduction','전기 전도'],'cad-joule-v1':['Joule heating','줄 발열'],
-     'cad-structural-v1':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조']}[r.result];
+     'cad-structural-v1':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep-v1':['parameter sweep','매개변수 훑기']}[r.result];
     article.dataset.study=r.study??'';
     article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'));
    }else if(isV3(r)){

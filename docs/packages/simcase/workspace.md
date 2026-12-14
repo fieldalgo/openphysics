@@ -499,6 +499,13 @@ Studio sorts typed values into increasing order and says so, and refuses a repea
 or more than 16 values before any edit; the list shows each sweep as its name, study, parameter and
 values.
 
+**Running a sweep.** *Run study* runs a sweep as a job like any study; the line under it reads *Point k of
+n* before the running point's phase, and *Cancel run* ends the sweep, keeping the points that finished.
+For a version 12 model *Estimate size* asks the server, before any meshing, for the expected
+tetrahedra, nodes, memory and time of the selected study at the mesh settings shown, against the
+server's limits (for a sweep, the largest point and the time of all of them), or for the refusal the run
+would give before meshing.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Comparison.** Two runs that are not of the same kind of study cannot be compared; runs on different
