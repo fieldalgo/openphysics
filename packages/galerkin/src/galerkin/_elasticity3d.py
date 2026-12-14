@@ -76,6 +76,39 @@ def _factor(operator):
         raise ValueError("singular supported elastic system") from exc
 
 
+def preconditioner_option(value):
+    """``value`` if it is ``"diagonal"`` or ``"amg"`` (PyAMG present for ``"amg"``), else ValueError, or
+    AMGUnavailableError for ``"amg"`` without PyAMG."""
+    if not (isinstance(value, str) and value in ("diagonal", "amg")):
+        raise ValueError('preconditioner must be "diagonal" or "amg"')
+    if value == "amg":
+        from . import _amg
+        _amg.require()
+    return value
+
+
+def _amg_builder(mesh, reduced, held, groups):
+    """``build(matrix_exponent)`` for ``RepeatedSolve``: the elastic AMG hierarchy (``_amg.elastic_preconditioner``)
+    of the reduced operator scaled by 2^-matrix_exponent, with a point of each node group (its first node)."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if groups is None:
+        coordinates = nodes
+    else:
+        _, first = np.unique(groups, return_index=True)
+        coordinates = nodes[first]
+    if 3 * len(coordinates) != reduced.shape[0]:
+        raise ValueError("the elastic operator does not have three unknowns per node group")
+    is_held = np.zeros(reduced.shape[0], dtype=bool)
+    is_held[held] = True
+
+    def build(matrix_exponent):
+        from . import _amg
+        scaled = reduced.tocsr(copy=True)
+        scaled.data = np.ldexp(scaled.data, -matrix_exponent)
+        return _amg.elastic_preconditioner(scaled, is_held, coordinates)
+    return build
+
+
 def constrained_dofs(mesh, prescribed, bonds=None, *, allow_rigid_modes=False):
     if not isinstance(prescribed, Mapping):
         raise ValueError("prescribed_displacement must map (node, component) to metres")
@@ -502,8 +535,9 @@ class ElasticEquilibrium:
 
     def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                  body_force_density=None, traction=None, bonded_interfaces=None,
-                 interface_normal_stiffness=None, interface_tangential_stiffness=None):
+                 interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal"):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+        self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.gradients, self.volumes = element_geometry(mesh)
         young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
@@ -587,12 +621,19 @@ class ElasticEquilibrium:
         # accepted by a correction of at most _CORRECTION_LIMIT of the largest unknown; this
         # factorization is then built only when that is not accepted. A body that reaches further
         # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
+        # preconditioner="amg" changes only the preconditioner of that iteration (_amg.elastic_preconditioner,
+        # built once per operator); which systems are iterated, and everything that decides, is the same.
         if (self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE
                 and support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
-                                                   correction_limit=_CORRECTION_LIMIT)
+            if getattr(self, "preconditioner", "diagonal") == "amg":
+                build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
+                self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
+                                                       correction_limit=_CORRECTION_LIMIT, preconditioner=build)
+            else:
+                self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
+                                                       correction_limit=_CORRECTION_LIMIT)
         else:
             self.factor = _factor(operator) if self.free.size else None
 

@@ -131,7 +131,7 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 | `networkx`, `jinja2`, `fsspec` | torch | BSD-3-Clause |
 | `markupsafe` | jinja2 | BSD-3-Clause |
 | `sympy`, `mpmath` | torch | [시험](#시험) 참고 |
-| `pyamg` | `galerkin[amg]`(`>=5.4.1,<6`) | MIT | 정상 3D 열 반복의 AMG 전처리(`preconditioner="amg"`), 그리고 3D 정자기·와전류 반복의 평활 집합 V-cycle(`solver="hx-pcg"`). 휠은 Linux x86_64, macOS, Windows x86_64만 있음. 휠에 라이선스 파일이 없음(아래 원문) |
+| `pyamg` | `galerkin[amg]`(`>=5.4.1,<6`) | MIT | 정상 3D 열 반복과 정적 3D 탄성 반복의 AMG 전처리(`preconditioner="amg"`), 그리고 3D 정자기·와전류 반복의 평활 집합 V-cycle(`solver="hx-pcg"`). 휠은 Linux x86_64, macOS, Windows x86_64만 있음. 휠에 라이선스 파일이 없음(아래 원문) |
 
 `pydantic-core`는 MIT, Apache-2.0, Unlicense OR MIT, Unicode-3.0(icu_normalizer) 조건의 Rust
 crate를 정적으로 링크하며, 휠에는 자기 MIT 라이선스만 들어 있습니다. `pyyaml`은 libyaml(MIT)을
