@@ -208,6 +208,10 @@ encoded cap으로 Python/solver peak memory를 제한했다고 볼 수 없습니
 `mesh.subdivision_count`가 있는 영역 문서는 거절합니다(`invalid_document`, 경로
 `mesh.subdivision_count`). `geometry.shapes` 키가 남은 직사각형 문서도 그 키 때문에 영역
 문서가 되므로 같은 이유로 거절합니다.
+비어 있지 않은 `radiation`이나 `natural_convection`이 있는 직사각형·영역 문서는 읽은 뒤 job 전에 거절합니다(그 키에서
+`invalid_document`, validate는 200·`ok: false`, run은 400): `Studio does not yet show radiation or natural
+convection in steady heat results; run this document with simcase`. 그 결과 배치에는 아직 Studio payload가 없습니다
+([복사와 자연대류](thermal_steady_boundary2d.md#복사와-자연대류)).
 
 ### Wire 형식
 
