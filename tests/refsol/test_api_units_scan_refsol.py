@@ -427,10 +427,19 @@ _ELASTICITY3D = [
                                                position=(0.0, 0.0, 0.0))),
     ("elasticity3d", "boussinesq_point_load", dict(_E3, points=[[0.1, 0.0, 0.1]], force=1.0)),
 ]
+_DUCT = dict(length=(0.004, 0.0025), pressure_gradient=120.0, dynamic_viscosity=2e-3)
+_STOKES3D = [
+    ("stokes3d", "rectangular_duct", dict(_DUCT, points=[[0.0, 0.0]])),
+    ("stokes3d", "rectangular_duct_wall_shear", dict(_DUCT, points=[[0.0, 0.00125]])),
+    ("stokes3d", "elliptic_pipe", dict(_DUCT, points=[[0.0, 0.0]])),
+    ("stokes3d", "elliptic_pipe_wall_shear", dict(_DUCT, points=[[0.002, 0.0]])),
+    ("stokes3d", "beltrami_flow", dict(points=[[0.0, 0.0, 0.0]], length=0.02, characteristic_velocity=0.3,
+                                       dynamic_viscosity=1.5e-3, mass_density=998.0)),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
-                + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D}
+                + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D}
 
 
 @pytest.fixture(scope="module")
