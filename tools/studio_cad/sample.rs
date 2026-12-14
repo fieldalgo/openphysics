@@ -2262,6 +2262,55 @@ fn cavities(
         }
         w / (4. * std::f64::consts::PI)
     };
+    // A point outside a body's exact box (widened by 1e-6 of its size) is outside the body, and a
+    // point outside the box of a body's facets has winding number 0 about them (a closed surface
+    // winds 0 about a point it does not enclose, far below the 0.25 decided on): neither is asked.
+    // Each body's facets are listed once with their signs, in facet order, so a winding number
+    // that is computed is the sum `winding` gives, term for term. With many bodies apart, asking
+    // every body about every try took the most time of the PLC (version 13: 256 bodies, 22 s).
+    let widen = |lo: Vec3, hi: Vec3, m: f64| (Vec3::new(lo.x - m, lo.y - m, lo.z - m), Vec3::new(hi.x + m, hi.y + m, hi.z + m));
+    let body_boxes: Vec<Option<(Vec3, Vec3)>> = bodies
+        .iter()
+        .map(|b| b.exact_bounds().ok().map(|q| widen(q.min, q.max, 1e-6 * b.size().max(1.))))
+        .collect();
+    let owned: Vec<(Vec<(usize, f64)>, Option<(Vec3, Vec3)>)> = ids
+        .iter()
+        .map(|id| {
+            let mut list = Vec::new();
+            let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+            let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+            for (f, t) in facets.iter().zip(tags).enumerate().map(|(k, (f, t))| ((k, f), t)) {
+                let owners: Vec<&str> = match t.strip_prefix('~') {
+                    Some(pair) => pair.split('|').collect(),
+                    None => vec![t.trim_start_matches('?').split('/').next().unwrap_or("")],
+                };
+                let Some(k) = owners.iter().position(|o| o == id) else { continue };
+                list.push((f.0, if k == 0 { 1. } else { -1. }));
+                for &v in f.1.iter().flatten() {
+                    let p = points[v as usize];
+                    lo = Vec3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+                    hi = Vec3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+                }
+            }
+            let bx = (lo.x <= hi.x).then(|| widen(lo, hi, 1e-6 * size.max(1.)));
+            (list, bx)
+        })
+        .collect();
+    let outside_box = |bx: &Option<(Vec3, Vec3)>, q: Vec3| {
+        bx.is_some_and(|(lo, hi)| q.x < lo.x || q.y < lo.y || q.z < lo.z || q.x > hi.x || q.y > hi.y || q.z > hi.z)
+    };
+    let wound = |list: &[(usize, f64)], q: Vec3| {
+        let mut w = 0.;
+        for &(f, sign) in list {
+            for ring in &facets[f] {
+                let a = points[ring[0] as usize] - q;
+                for pair in ring[1..].windows(2) {
+                    w += sign * solid_angle(a, points[pair[0] as usize] - q, points[pair[1] as usize] - q);
+                }
+            }
+        }
+        w / (4. * std::f64::consts::PI)
+    };
     let mut out = Vec::new();
     for set in &surfaces {
         let mut pieces: Vec<usize> = set.iter().map(|&f| facet_piece[f]).collect();
@@ -2274,8 +2323,8 @@ fn cavities(
                 let Some(p) = body_points[i][f] else { continue };
                 let Some(n) = s.cuts[i].face_normal_at(f, p).ok().flatten() else { continue };
                 let q = p + n * (step * size);
-                if !bodies.iter().all(|b| matches!(b.classify_point(q), Ok(kernel::PointClass::Outside)))
-                    || ids.iter().any(|id| winding(facets, tags, id, points, q).abs() > 0.25)
+                if !bodies.iter().zip(&body_boxes).all(|(b, bx)| outside_box(bx, q) || matches!(b.classify_point(q), Ok(kernel::PointClass::Outside)))
+                    || owned.iter().any(|(list, bx)| !outside_box(bx, q) && wound(list, q).abs() > 0.25)
                 {
                     continue;
                 }
