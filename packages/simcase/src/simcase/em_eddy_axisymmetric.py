@@ -226,9 +226,19 @@ class EddyAxisymmetricRunResult:
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                 "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
                 "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
-                "region_names": np.array(self.mesh.region_names, dtype=str),
-                "coils": np.array(self.coils, dtype=str), "frequency": self.frequency,
+                "region_names": np.array(self.mesh.region_names, dtype=str), "frequency": self.frequency,
                 "impedance": self.impedance, "resistance": self.resistance, "inductance": self.inductance}
+
+    def field_specs(self) -> dict:
+        """The ``field_*`` maps of the saved arrays (``results_common.field_maps``); the coil names, in matrix
+        order, are ``coils`` of the summary."""
+        n, f = len(self.coils), len(self.frequency)
+        out = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes",
+                                    "shape": [len(self.mesh.nodes), 2], "components": ["r", "z"]},
+               "frequency": {"quantity": "frequency", "location": "frequencies", "shape": [f]}}
+        for key in ("impedance", "resistance", "inductance"):
+            out[key] = {"quantity": key, "location": "frequency_coil_coil", "shape": [f, n, n]}
+        return out
 
     def summary(self) -> dict:
         doc = self.doc
@@ -253,7 +263,7 @@ class EddyAxisymmetricRunResult:
                "resistance": matrices(self.resistance, "resistance"),
                "inductance": matrices(self.inductance, "inductance"),
                "matrix_layout": "[frequency][i][j]: the voltage of coil i of coils for 1 A in coil j",
-               "winding_resistance": "not modelled"}
+               "winding_resistance": "not modelled", **results_common.field_maps(self.field_specs())}
         results_common.dumps_summary(out)
         return out
 

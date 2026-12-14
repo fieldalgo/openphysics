@@ -226,8 +226,7 @@ class TM0AxisymmetricRunResult:
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
                "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
-               "region_names": np.array(self.mesh.region_names, dtype=str),
-               "ports": np.array(self.ports, dtype=str), "frequency": self.frequency}
+               "region_names": np.array(self.mesh.region_names, dtype=str), "frequency": self.frequency}
         for key in ("scattering_parameter", "input_impedance", "characteristic_impedance", "propagation_constant",
                     "incident_power", "radiated_power", "joule_power"):
             out[key] = getattr(self, key)
@@ -235,6 +234,25 @@ class TM0AxisymmetricRunResult:
             out["field_layout"] = np.array(FIELD_LAYOUT)
             out["magnetic_field"] = self.magnetic_field
             out["electric_field"] = self.electric_field
+        return out
+
+    def field_specs(self) -> dict:
+        """The ``field_*`` maps of the saved arrays (``results_common.field_maps``); the port names, in
+        matrix order, are ``ports`` of the summary."""
+        f, p = len(self.frequency), len(self.ports)
+        out = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes",
+                                    "shape": [len(self.mesh.nodes), 2], "components": ["r", "z"]},
+               "frequency": {"quantity": "frequency", "location": "frequencies", "shape": [f]},
+               "scattering_parameter": {"quantity": "scattering_parameter", "location": "frequency_port_port",
+                                        "shape": [f, p, p]}}
+        for key in ("input_impedance", "characteristic_impedance", "propagation_constant", "incident_power",
+                    "radiated_power", "joule_power"):
+            out[key] = {"quantity": key, "location": "frequency_port", "shape": [f, p]}
+        if self.fields_saved:
+            out["magnetic_field"] = {"quantity": "magnetic_field", "location": "triangle_centroid",
+                                     "shape": list(self.magnetic_field.shape)}
+            out["electric_field"] = {"quantity": "electric_field", "location": "triangle_centroid",
+                                     "shape": list(self.electric_field.shape), "components": ["r", "z"]}
         return out
 
     def summary(self) -> dict:
@@ -276,12 +294,8 @@ class TM0AxisymmetricRunResult:
                "joule_power": real_matrix(self.joule_power, "joule_power"),
                "port_layout": "[frequency][j]: port j of ports (driven at port j for the powers)",
                "fields_saved": self.fields_saved}
+        out.update(results_common.field_maps(self.field_specs()))
         if self.fields_saved:
-            out.update(results_common.field_maps({
-                "magnetic_field": {"quantity": "magnetic_field", "location": "triangle_centroid",
-                                   "shape": list(self.magnetic_field.shape)},
-                "electric_field": {"quantity": "electric_field", "location": "triangle_centroid",
-                                   "shape": list(self.electric_field.shape), "components": ["r", "z"]}}))
             out["field_layout"] = FIELD_LAYOUT
         results_common.dumps_summary(out)
         return out
