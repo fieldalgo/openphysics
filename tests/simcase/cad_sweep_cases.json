@@ -4,7 +4,7 @@
  "registered": "2026-12-14",
  "registered_against": "contract version 12 draft (claude/cad6c-contract a9b6071d3, revised in 032d449d and 278fce34), before any stage 6c code; refusals seen on the route of claude/cad6b-batch b96a8a37d",
  "page": "docs/packages/simcase/cad_sweep_acceptance.md",
- "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the summary, point and CSV twins (TW) follow in a fixture file of their own.",
+ "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the twins Studio and the server must both give are in cad_sweep_twins.json.",
  "units": "SI in parameters and results; geometry, h_mm and names ending in _mm in millimetres.",
  "materials": {
   "thermal_conductivity": 10.0,
@@ -52,7 +52,8 @@
   "sweep_refused": "Add a sweep with the given study, parameter and values; Studio's reader and the server's both refuse the document with the code and path given (<i> the sweep's index).",
   "estimate": "POST /api/model3d/cad/estimate for the document and check its answer.",
   "refused": "Run a study (with the environment variables given for the server) and expect the refusal.",
-  "memory_check": "Build the named fixture with the given conditions and study, take the estimate, run it, and compare the record's measured.max_rss_mb with the estimate and with the model of section 15 for the run's own mesh."
+  "memory_check": "Build the named fixture with the given conditions and study, take the estimate, run it, and compare the record's measured.max_rss_mb with the estimate and with the model of section 15 for the run's own mesh.",
+  "twins": "Give every input of the twin fixture file to the named implementation and compare its outputs with the fixture."
  },
  "parameters": {
   "material_of": "the material set on that body",
@@ -3819,6 +3820,48 @@
     "notices"
    ],
    "notes": "PK2, the installed wheel's check, is left until the binary is distributed (a decision for the user)."
+  },
+  {
+   "id": "TW1",
+   "criteria": [
+    2,
+    7
+   ],
+   "status": "registered",
+   "title": "Studio's record functions give the twin fixtures bit for bit",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "twins",
+     "impl": "studio",
+     "fixture": "cad_sweep_twins.json"
+    }
+   ],
+   "needs": [
+    "twins"
+   ],
+   "expect_text": "Every input of tests/simcase/cad_sweep_twins.json given to Studio's record module (track A's JavaScript, the reference): cadRecordSummary, cadSummaryCsv, cadTimeSeriesCsv, cadSweepCsv and cadSweepPoint: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles), their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34) alone and covers every record kind and part order."
+  },
+  {
+   "id": "TW2",
+   "criteria": [
+    2,
+    7
+   ],
+   "status": "registered",
+   "title": "The server's summary, tables and point documents give the twin fixtures bit for bit",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "twins",
+     "impl": "server",
+     "fixture": "cad_sweep_twins.json"
+    }
+   ],
+   "needs": [
+    "twins"
+   ],
+   "expect_text": "Every input of tests/simcase/cad_sweep_twins.json given to the server's Python (track C): the summary, the CSV tables and the point document a sweep runs: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles), their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34) alone and covers every record kind and part order."
   }
  ]
 }
