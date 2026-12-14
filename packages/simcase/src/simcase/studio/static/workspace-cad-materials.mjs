@@ -290,7 +290,7 @@ function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{}}
  for(const m of doc.materials??[]){
   const name=el('input',{type:'text',value:m.name,'aria-label':word(`Name of ${m.id}`,`${m.id} 이름`),maxLength:80});
   const k=numberInput(m.thermal_conductivity,word(`Thermal conductivity of ${m.id} (W/(m·K))`,`${m.id} 열전도율 (W/(m·K))`));
-  const save=el('button',{type:'button'},word('Apply','적용'));
+  const save=el('button',{type:'button',dataset:{action:'apply-material'}},word('Apply','적용'));
   // version 10 (cad_document_v10.md section 4): density, specific heat and electrical conductivity,
   // optional; an empty field clears the property
   const shown=[...doc.version>=10?PROPERTY_FIELDS:[],...doc.version>=11?ELASTIC_FIELDS:[]];

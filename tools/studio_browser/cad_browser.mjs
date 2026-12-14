@@ -587,7 +587,8 @@ try {
       // the elastic properties of mat90, one Apply
       const prop = k => q(`#cad-materials li[data-material="mat90"] input[data-property="${k}"]`);
       prop('young_modulus').value = '2e11'; prop('poisson_ratio').value = '0.3'; prop('thermal_expansion').value = '1.2e-5';
-      q('#cad-materials li[data-material="mat90"] button').click();
+      // Apply by its action: a version 14 model puts each table property's "Table…" before it
+      q('#cad-materials li[data-material="mat90"] button[data-action="apply-material"]').click();
       const material = {...doc.materials[0]};
       // a displacement with x only, then all three 0 offers a fixed support
       const kind = q('#cad-condition-form select');
