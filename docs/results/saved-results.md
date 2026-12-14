@@ -85,14 +85,21 @@ See the complete [transient export commands](../packages/simcase/overview.md#vie
 
 A Studio CAD run record (`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`,
 `cad-joule-v1` or `cad-structural-v1`) carries its own mesh and fields, so it is exported from the
-record rather than from a `fields.npz`.
+record rather than from a `fields.npz`:
 
-`simcase.export` writes, from a record loaded as a dict (`record`):
+```python
+from simcase import export
+export.export_cad_record(record, "run.vtu")                 # one VTU (a record without saved times)
+export.export_cad_record(record, "run.vtu", time_index=2)   # a transient record: the VTU of saved time 2
+export.export_cad_record(record, "series.zip")              # a transient record: every saved time, one ZIP
+export.export_cad_time_series(record, "series", name="heat")  # transient: heat_<k>.vtu per saved time and heat.pvd
+export.write_cad_msh(record, "run.msh")                     # the mesh as Gmsh MSH 4.1 (meshine.write_msh)
+```
 
-- `export_cad_record(record, "run.vtu")`: one VTU; for a transient record, its last saved time;
-- `export_cad_time_series(record, "series", name="heat")`: for a transient record, a VTU per saved time
-  and a PVD;
-- `write_cad_msh(record, "run.msh")`: the mesh as Gmsh MSH 4.1 (`meshine.write_msh`).
+These write the bytes Studio's server exports answer. A transient record takes `time_index` 0 to its
+number of saved times minus 1 and, without one, writes the ZIP of `fields_<k>.vtu` and `fields.pvd`
+(the files `export_cad_time_series` writes with `name="fields"`); a record without saved times takes
+only -1. Another index raises `export.Refused` with `code` `CAD_SCHEMA`.
 
 The VTU holds tetrahedra on the record's nodes in metres, the integer cell data `regions` (each
 tetrahedron's index into the record's `field.region_names`) and, as the record holds them, the point
