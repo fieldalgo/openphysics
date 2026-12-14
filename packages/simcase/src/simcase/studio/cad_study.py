@@ -791,7 +791,11 @@ def record(run_id, model, study, built, solved, solid):
 
 
 def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
-    """A study run, synchronously: the checks, the mesh, the limits and the solve in a child process."""
+    """A study run, synchronously: the checks, the mesh, the limits and the solve in a child process; the
+    record carries ``measured`` (cad_measured)."""
+    from . import cad_measured
+    import time
+    t0 = time.perf_counter()
     if not isinstance(doc, dict):
         return cad_replay.replay(doc)
     checked = check(doc, study_id, h_mm, curve_tolerance_mm)
@@ -810,13 +814,17 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
     if not jobs.claim_slot(run_id):
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
+        child_start = time.perf_counter()
         job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=TIME_LIMIT_S,
                              input=json.dumps([built["volume_mesh"], inputs]).encode(),
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         solved = json.loads(job.stdout)
+        child = solved.pop("measured", None)
         if "refused" in solved:
             return solved
-        return dict(ok=True, record=record(run_id, doc, study, built, solved, prepared["solid"]))
+        out = record(run_id, doc, study, built, solved, prepared["solid"])
+        out["measured"] = cad_measured.measured(t0, child_start, child)
+        return dict(ok=True, record=out)
     except subprocess.TimeoutExpired:
         return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
@@ -825,12 +833,18 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
         jobs.release_slot(run_id)
 
 
-def _reply(volume_mesh, inputs):
+def _reply(volume_mesh, inputs, clock=None):
+    from . import cad_measured
+    clock = clock or cad_measured.Clock()
     try:
-        return solve(volume_mesh, inputs)
+        answer = solve(volume_mesh, inputs, report=lambda phase, interval=0: clock.enter(phase))
     except (ArithmeticError, RuntimeError, ValueError) as exc:
-        return dict(ok=False, code="CAD_HEAT", refused=str(exc))
+        answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
+    answer["measured"] = cad_measured.child_measured(clock)
+    return answer
 
 
 if __name__ == "__main__":
-    print(json.dumps(_reply(*json.load(sys.stdin)), separators=(",", ":"), allow_nan=False))
+    from simcase.studio import cad_measured as _measured
+    _clock = _measured.Clock()
+    print(json.dumps(_reply(*json.load(sys.stdin), clock=_clock), separators=(",", ":"), allow_nan=False))
