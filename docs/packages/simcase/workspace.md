@@ -499,8 +499,8 @@ mesh and the results, and size limits known before a run.
   for one run gives the estimate and the limit in MB.
 - **Sweeps.** Deleting what a sweep varies or runs (a dimension, a feature, a material, a condition, a
   body's settings or a study) names the sweeps; a sweep's missing study or parameter, a sweep that would
-  run another sweep, and a value outside the range of the field it is written to are named at the sweep,
-  with the value's position.
+  run another sweep, a value list that is not 2 to 16 distinct increasing numbers, and a value outside
+  the range of the field it is written to are named at the sweep, with the value's position.
 
 ### Linear structures and heat to structure (version 11)
 
