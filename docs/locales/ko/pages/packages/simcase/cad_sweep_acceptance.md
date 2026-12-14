@@ -18,7 +18,10 @@
 [`test_cad_sweep_twins.py`](../../../../../../tests/simcase/test_cad_sweep_twins.py)가 확인한다. 실행기
 [`test_cad_sweep_runner.py`](../../../../../../tests/simcase/test_cad_sweep_runner.py)는 연결된 사례를 서버 경로와
 Studio 자체 모듈(Node에서)로 돌리고, 모든 내보내기를
-[`cad_export_readers.py`](../../../../../../tests/simcase/cad_export_readers.py)의 독립 판독기로 다시 읽는다.
+[`cad_export_readers.py`](../../../../../../tests/simcase/cad_export_readers.py)의 독립 판독기로 다시 읽는다. 소스 트리로
+만든 작업기의 고지를 고정 SolidCraft 체크아웃과 대조하는 PK1은 소스 트리의 다른 점검과 함께
+[`test_cad_worker_linked_notices.py`](../../../../../../tools/tests/test_cad_worker_linked_notices.py)에서 돈다. 설치본
+실행은 `tests/`만 복사하고 건너뜀이 하나라도 있으면 실패하기 때문이다.
 
 ## 독립 값
 
