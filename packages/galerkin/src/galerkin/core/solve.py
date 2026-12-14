@@ -32,6 +32,8 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from ..factorizations import note as _note
+
 from .backend import Backend, backend_of, lift, live_namespace, scatter_add
 from .sparse import CooMatrix
 import scipy.sparse.linalg as spla
@@ -40,7 +42,7 @@ import scipy.sparse.linalg as spla
 def _factor(rows, cols, values, shape):
     matrix = sp.coo_array((np.asarray(values), (rows, cols)), shape=shape).tocsc()
     try:
-        return splu(matrix)
+        return _note(splu(matrix))
     except RuntimeError as exc:
         raise ValueError(f"singular sparse matrix: {exc}") from exc
 
@@ -412,7 +414,7 @@ def _as_sparse_array(K):
 def _superlu_factor(A, dtype):
     """SuperLU's factor of ``A`` in ``dtype``; ValueError for an exactly singular ``A``."""
     try:
-        return splu(A.astype(dtype).tocsc())
+        return _note(splu(A.astype(dtype).tocsc()))
     except RuntimeError as exc:
         raise ValueError(f"singular sparse matrix: {exc}") from exc
 
