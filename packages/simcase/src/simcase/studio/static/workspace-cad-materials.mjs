@@ -14,6 +14,7 @@ import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 import {mountCompare} from './workspace-cad-compare.mjs';
 import {mountExportMenu} from './workspace-cad-export.mjs';
 import {measuredText} from './workspace-cad-run.mjs';
+import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -230,6 +231,7 @@ export function resultRows(record){
 // Each edit is one history entry through the panel's apply(next, label) (Studio's runCadEdit path);
 // a refused operation changes nothing and is worded from its code, params and path.
 
+const TABLE_WORDS={electrical_conductivity:['electrical conductivity','전기 전도율'],young_modulus:["Young's modulus",'영률'],thermal_expansion:['thermal expansion','열팽창 계수']};
 export const PHYSICS_LABELS=Object.freeze({
  addMaterial:name=>cadLabel(`Add material ${name}`,`재료 ${name} 추가`),
  renameMaterial:id=>cadLabel(`Rename material ${id}`,`재료 ${id} 이름 변경`),
@@ -240,6 +242,9 @@ export const PHYSICS_LABELS=Object.freeze({
  removeFaces:(category,n)=>{const [en,ko]={thermal:['thermal','열'],electric:['electric','전기'],structural:['structural','구조'],mesh_size:['mesh size','메시 크기']}[category];return cadLabel(`Remove ${n} ${n===1?'face':'faces'} from ${en} conditions`,`면 ${n}개를 ${ko} 조건에서 빼기`);},
  // version 10: one Apply on a material's properties is one entry
  properties:id=>cadLabel(`Change properties of ${id}`,`${id} 속성 변경`),
+ // version 14: a property's temperature table, set or replaced by a number
+ table:(id,key)=>{const [en,ko]=TABLE_WORDS[key]??[key,key];return cadLabel(`Set the ${en} table of ${id}`,`${id}의 ${ko} 표 설정`);},
+ untable:(id,key)=>{const [en,ko]=TABLE_WORDS[key]??[key,key];return cadLabel(`Use a number for the ${en} of ${id}`,`${id}의 ${ko}에 수 사용`);},
  interface:([a,b],state)=>cadLabel(`${state==='separated'?'Separate':'Bond'} ${a} and ${b}`,`${a}·${b} ${state==='separated'?'분리':'접합'}`),
 });
 const WHAT={material:{en:'material',ko:'재료'},heat_source_density:{en:'heat source',ko:'열원'},mesh_size:{en:'mesh size',ko:'메시 크기'}};
@@ -267,7 +272,8 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
   if(next===doc)return; // A's operations return their input when nothing changes: no history entry
   onNotice(typeof after==='function'?after(next):after,next);apply(next,label);
  };
- root.append(materialsSection(doc,{word,run,ops}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
+ state.tables??=new Set();
+ root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t)}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
   conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,running}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
@@ -277,7 +283,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
 const PROPERTY_FIELDS=[['density','Density','밀도','kg/m³'],['specific_heat','Specific heat','비열','J/(kg·K)'],['electrical_conductivity','Electrical conductivity','전기 전도율','S/m']];
 // version 11 (cad_document_v11.md section 4): the elastic properties, after those of version 10
 const ELASTIC_FIELDS=[['young_modulus',"Young's modulus",'영률','Pa'],['poisson_ratio',"Poisson's ratio",'푸아송 비',''],['thermal_expansion','Thermal expansion coefficient','열팽창 계수','1/K']];
-function materialsSection(doc,{word,run,ops}){
+function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{}}){
  const box=el('section',{id:'cad-materials'},el('h3',{},word('Materials','재료')));
  const list=el('ul',{'aria-label':word('Materials','재료')});
  for(const m of doc.materials??[]){
@@ -287,9 +293,13 @@ function materialsSection(doc,{word,run,ops}){
   // version 10 (cad_document_v10.md section 4): density, specific heat and electrical conductivity,
   // optional; an empty field clears the property
   const shown=[...doc.version>=10?PROPERTY_FIELDS:[],...doc.version>=11?ELASTIC_FIELDS:[]];
-  const props=shown.map(([key,en,ko,unit])=>{const u=unit?` (${unit})`:'';const i=numberInput(m[key],word(`${en} of ${m.id}${u}`,`${m.id} ${ko}${u}`));i.dataset.property=key;return [key,i,unit];});
+  // version 14 (cad_document_v14.md section 4): a property held as a temperature table shows no number;
+  // its field is disabled and left out of Apply, and the table is edited in its own editor
+  const props=shown.map(([key,en,ko,unit])=>{const u=unit?` (${unit})`:'';const tabled=isTable(m[key]);
+   const i=numberInput(tabled?null:m[key],word(`${en} of ${m.id}${u}`,`${m.id} ${ko}${u}`));i.dataset.property=key;
+   if(tabled){i.disabled=true;i.placeholder=word('table','표');i.dataset.table='true';}return [key,i,unit];});
   save.onclick=()=>{
-   const changed=props.filter(([key,i])=>(i.value===''?undefined:i.valueAsNumber)!==m[key]);
+   const changed=props.filter(([key,i])=>i.dataset.table!=='true'&&(i.value===''?undefined:i.valueAsNumber)!==m[key]);
    if(changed.length){
     // every property changed (and a new name or conductivity with them) is one history entry
     run(()=>{let d=doc;
@@ -301,12 +311,25 @@ function materialsSection(doc,{word,run,ops}){
    else if(name.value!==m.name)run(()=>ops.renameMaterial(doc,m.id,name.value),PHYSICS_LABELS.renameMaterial(m.id));
    else if(k.valueAsNumber!==m.thermal_conductivity)run(()=>ops.setMaterialConductivity(doc,m.id,k.valueAsNumber),PHYSICS_LABELS.conductivity(m.id));
   };
-  const propNodes=props.flatMap(([,i,unit])=>unit?[' ',i,' '+unit]:[' ',i]);
+  const editors=el('div',{className:'cad-table-editors'});
+  const tableButton=key=>{
+   if(doc.version<14||!(key in TABLE_UNITS))return [];
+   const open=state.tables.has(`${m.id}/${key}`),b=el('button',{type:'button','aria-expanded':String(open),dataset:{tableFor:key},
+    'aria-label':word(`Temperature table of the ${TABLE_WORDS[key][0]} of ${m.id}`,`${m.id} ${TABLE_WORDS[key][1]} 온도 표`)},isTable(m[key])?word('Edit table','표 편집'):word('Table…','표…'));
+   b.onclick=()=>{const k=`${m.id}/${key}`;if(state.tables.has(k))state.tables.delete(k);else state.tables.add(k);
+    editors.replaceChildren();drawEditors();b.setAttribute('aria-expanded',String(state.tables.has(k)));};
+   return [' ',b];
+  };
+  const drawEditors=()=>{for(const key of Object.keys(TABLE_UNITS))if(state.tables.has(`${m.id}/${key}`)&&shown.some(([k])=>k===key))
+   mountTableEditor(editors,{material:m.id,key,value:m[key],word,say,disabled:!ops?.setMaterialProperty,
+    apply:value=>run(()=>ops.setMaterialProperty(doc,m.id,key,value),isTable(value)?PHYSICS_LABELS.table(m.id,key):PHYSICS_LABELS.untable(m.id,key))});};
+  if(doc.version>=14)drawEditors();
+  const propNodes=props.flatMap(([key,i,unit])=>[...(unit?[' ',i,' '+unit]:[' ',i]),...tableButton(key)]);
   const del=el('button',{type:'button','aria-label':word(`Delete material ${m.id}`,`재료 ${m.id} 삭제`)},word('Delete','삭제'));
   del.onclick=()=>run(()=>ops.deleteMaterial(doc,m.id),PHYSICS_LABELS.deleteMaterial(m.id));
   const used=materialUsers(doc,m.id);
   list.append(el('li',{dataset:{material:m.id}},idText(m.id),' ',name,' ',k,' W/(m·K)',...propNodes,' ',save,' ',del,
-   used.length?el('span',{},' · '+word('used by ','사용: '),idText(used.join(', '))):''));
+   used.length?el('span',{},' · '+word('used by ','사용: '),idText(used.join(', '))):'',editors));
  }
  const add=el('form',{id:'cad-material-add',className:'cad-dimensions'});
  const name=el('input',{type:'text',required:true,maxLength:80,'aria-label':word('New material name','새 재료 이름'),placeholder:word('New material name','새 재료 이름')});
