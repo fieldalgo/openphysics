@@ -331,6 +331,63 @@ def memory_refusal(checked, built, nodes):
     return cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes, steps)
 
 
+def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
+    """``POST /api/model3d/cad/estimate`` (cad_document_v12.md section 8): the calibrated estimate before
+    meshing, ``{ok, tetrahedra, nodes, memory_mb, time_s, limits}``, or the refusal the run would give
+    before meshing. A sweep gives one entry per point in ``points`` (an estimate or that point's
+    refusal) and ``time_s`` the sum over the points that are not refused."""
+    from . import cad_sweep
+    entry = find_study(doc, study) if study is not None and isinstance(doc, dict) else None
+    if entry is not None and entry["kind"] == "sweep":
+        try:
+            docs = [cad_sweep.sweep_point(doc, entry, k) for k in range(len(entry["values"]))]
+        except (StopIteration, KeyError, TypeError, ValueError, AttributeError):
+            return cad_replay.replay(doc)        # the worker's reader names what is wrong with the sweep
+        own = f"/studies/{doc['studies'].index(entry)}"
+        points = []
+        for d in docs:
+            point = _estimate_one(d, entry.get("study"), h_mm, curve_tolerance_mm)
+            if not point["ok"] and (point.get("path") == own or str(point.get("path", "")).startswith(own + "/")):
+                return point                     # the sweep itself is refused, not one of its points
+            points.append(point)
+        return dict(ok=True, points=points, time_s=_tenths(sum(p["time_s"] for p in points if p["ok"])),
+                    limits=_limits())
+    return _estimate_one(doc, study, h_mm, curve_tolerance_mm)
+
+
+def _tenths(x):
+    return math.ceil(x * 10 - 1e-9) / 10
+
+
+def _limits():
+    from . import cad_limits
+    return dict(tetrahedra=cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT, memory_mb=cad_limits.limit_mb(),
+                time_s=TIME_LIMIT_S)
+
+
+def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
+    from . import cad_limits
+    if not isinstance(doc, dict):            # the worker's reader names what is wrong with it
+        return cad_replay.replay(doc)
+    if study_id is None:                     # the steady heat run: the heat route's checks
+        checked = cad_heat.check(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm)
+        kinds, steps = cad_limits.solve_kinds(None), 0
+    else:
+        checked = check(doc, study_id, h_mm, curve_tolerance_mm)
+        if "refusal" not in checked:
+            kinds, steps = solve_profile(checked)
+    if "refusal" in checked:
+        return checked["refusal"]
+    expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]),
+                                                       (kinds, steps))
+    if refusal:
+        return refusal
+    tetrahedra, nodes = cad_limits.before_meshing(expected)
+    return dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
+                memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)),
+                time_s=_tenths(cad_limits.time_s(kinds, tetrahedra, steps)), limits=_limits())
+
+
 def limit_refusal(study, nodes):
     """CAD_RESULT_LIMIT (section 10) on the solve's node count N; ``study`` is ``timed(checked)``."""
     if not transient(study):
