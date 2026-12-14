@@ -240,9 +240,15 @@ path `mesh.subdivision_count`), and so is a rectangle document with a stray
 A rectangle or planar region document with a nonempty `radiation` or `natural_convection` runs, with
 the v3 pair and payload of its family
 ([radiation and natural convection](thermal_steady_boundary2d.md#radiation-and-natural-convection)).
-The page checks the two rate arrays as it checks every array but does not draw them yet: the views and
-the hover show the fields they show for a v2 result. The result table lists the two totals, as it lists
-every outward rate of the summary.
+The page checks the two rate arrays as it checks every array. For each rate the result holds, the field
+menu adds *Outward radiative heat rate (W/m, boundary nodes)* or *Outward natural convective heat rate
+(W/m, boundary nodes)*. A rate is each node's share of the boundary heat rate, so the view marks the
+boundary nodes (the nodes of edges that belong to one triangle) with a dot coloured by the node's value
+and leaves the body unfilled, over the grey mesh: it is never interpolated into the body. The colour bar
+spans the boundary nodes' values (an all-zero rate is a constant field), and the hover shows the value of
+the nearest boundary node within 8 px with its index, or that none is that near. The result table lists
+the two totals, as it lists every outward rate of the summary. A result without the rates keeps the
+four fields and its drawing.
 
 ### Wire format
 
