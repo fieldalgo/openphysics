@@ -43,7 +43,11 @@ export const RESULT_FORMAT='multiphysics-run-v1';
 // The replies of a one-physics ("0.3") model run in the multiphysics view, by type: the layouts
 // Studio reads for the two types it runs there.
 export const SINGLE_RESULT_FORMATS=Object.freeze({'em.modes2d':['em-modes2d-p1-node-centroid-v2'],
- 'thermal.steady2d':['thermal.steady2d-result-v3','thermal.steady2d-result-v4','thermal.steady2d-regions-result-v2']});
+ 'thermal.steady2d':['thermal.steady2d-result-v3','thermal.steady2d-result-v4','thermal.steady2d-result-v5',
+  'thermal.steady2d-regions-result-v2','thermal.steady2d-regions-result-v3']});
+// The steady heat formats of a document with a nonempty radiation or natural_convection, and only of one.
+export const NONLINEAR_HEAT_FORMATS=Object.freeze(['thermal.steady2d-result-v5','thermal.steady2d-regions-result-v3']);
+const nonlinearHeat=p=>['radiation','natural_convection'].some(k=>isObject(p?.[k])&&Object.keys(p[k]).length>0);
 export const VIEW_PAGES=Object.freeze(['Model','Connections','Results']);
 export const INDEX_MAPS=Object.freeze(['index','change']);
 export const MAPS_NOT_KEPT='Maps not kept in this file: n_eff, the coupling check and the iteration history are.';
@@ -491,6 +495,9 @@ export function readMultiphysicsSession(doc,{recovered=false}={}){
   // a document of another envelope is refused by the server's reader, named in the run (§3.3)
   const known=multi||raw.document.openphysics==='0.3',accepted=multi?[RESULT_FORMAT]:types.length===1?SINGLE_RESULT_FORMATS[types[0]]||[]:[];
   if(known&&!accepted.includes(raw.result.result))fail(`${r} was saved as result “${typeof raw.result.result==='string'?raw.result.result:'unnamed'}”, which this Studio does not read.`);
+  // a steady heat result with the radiation and natural convection rates belongs to a document with those keys
+  if(!multi&&types[0]==='thermal.steady2d'){const p=Object.values(raw.document.physics)[0];
+   if(NONLINEAR_HEAT_FORMATS.includes(raw.result.result)!==nonlinearHeat(p))fail(`${r}'s result “${raw.result.result}” does not match its model: ${nonlinearHeat(p)?'the model gives radiation or natural convection':'the model gives no radiation or natural convection'}.`);}
   // a record of an unexpected shape is refused by name, not with the engine's TypeError
   // compact maps are decoded first (their strings checked), then checked as maps of nested numbers
   let result=raw.result;
