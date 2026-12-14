@@ -3896,7 +3896,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[EX2]",
    "title": "The MSH export reads back through gmshio to the same mesh",
    "start": "plate",
    "steps": [
@@ -3961,7 +3962,7 @@
      }
     }
    ],
-   "expect_text": "EX1's export read back by gmshio.read_msh, as contract version 12 section 10 states: the same nodes (bit for bit), tetrahedra, regions and boundary faces as the record, and the same as EX1's hand reader gives.",
+   "expect_text": "EX1's export read back by gmshio.read_msh, as contract version 12 section 10 states: the same nodes (bit for bit), tetrahedra, regions and boundary faces as the record, and the same as EX1's hand reader gives. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: gmshio.read_msh gives the record's 349 nodes bit for bit, its 1017 tetrahedra, regions and 6 face groups, and the same as the hand reader.",
    "needs": [
     "export"
    ]
