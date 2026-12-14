@@ -125,7 +125,8 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 __all__ = ["export_fields", "export_time_series", "export_sweep", "SUPPORTED_LAYOUTS", "RETIRED_LAYOUTS",
-           "inject_field_data", "read_field_data"]
+           "inject_field_data", "read_field_data", "CAD_RECORDS", "export_cad_record", "export_cad_time_series",
+           "write_cad_msh"]
 
 #: layout identifiers of results saved before the units and naming batch, each mapped to the
 #: identifier that replaced it; such a fields.npz is refused by name. Each kind's commit of
@@ -812,3 +813,133 @@ def export_sweep(fields_npz, output_dir, *, name="fields"):
             yield timesteps[index], point_data, cell_data
 
     return _write_collection(output_dir, name, points, cells, count, frames(), _modes_metadata)
+
+
+# ---- Studio CAD run records (cad_document_v10.md and v11 section 10) -------------------------------------
+
+#: the CAD run records whose fields these functions export
+CAD_RECORDS = ("cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1",
+               "cad-structural-v1")
+#: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
+_CAD_POINT = {"temperature_k": "temperature", "potential_v": "electric_potential", "displacement_m": "displacement"}
+_CAD_CELL = {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress"}
+#: the static integer cell data of a CAD export: each tetrahedron's index into the record's region_names
+_CAD_REGIONS = "regions"
+
+
+def _unpacked(text, dtype, width=None):
+    import base64
+    out = np.frombuffer(base64.b64decode(text), dtype=dtype)
+    return out if width is None else out.reshape(-1, width)
+
+
+def _cad_field(record):
+    """``(field, nodes (N, 3) m, tetrahedra (T, 4), regions (T,))`` of a CAD run record, or ``ValueError``."""
+    if not isinstance(record, dict) or record.get("result") not in CAD_RECORDS:
+        found = record.get("result") if isinstance(record, dict) else type(record).__name__
+        raise ValueError(f"expected a CAD run record ({', '.join(CAD_RECORDS)}), got {found!r}")
+    field = record.get("field")
+    if not isinstance(field, dict):
+        raise ValueError(f"the {record['result']} record has no field to export")
+    nodes = _unpacked(field["nodes_m"], "<f8", 3)
+    tets = _unpacked(field["tetrahedra"], "<u4", 4).astype(np.int64)
+    regions = _unpacked(field["regions"], "<u4").astype(np.int64)
+    return field, nodes, tets, regions
+
+
+def _cad_arrays(field, count, frame=None):
+    """Point and cell data of a CAD field; ``frame`` picks one saved time of a transient temperature."""
+    point_data, cell_data = {}, {}
+    for key, name in _CAD_POINT.items():
+        if key not in field:
+            continue
+        value = field[key]
+        if isinstance(value, list):
+            value = value[-1 if frame is None else frame]
+        width = 3 if key == "displacement_m" else None
+        point_data[name] = _unpacked(value, "<f8", width).copy()
+    for key, name in _CAD_CELL.items():
+        if key in field:
+            cell_data[name] = [_unpacked(field[key], "<f8", 3 if key == "current_density_a_m2" else None).copy()]
+    return point_data, cell_data
+
+
+def export_cad_record(record, output, *, time_index=-1):
+    """Write the fields of a Studio CAD run record (``CAD_RECORDS``) to the VTU file ``output``.
+
+    Tetrahedra on the record's ``nodes_m`` (m) with the static integer cell data ``regions`` (each
+    tetrahedron's index into the record's ``field.region_names``) and, as the record holds them, the
+    point data ``temperature`` (K), ``electric_potential`` (V; NaN at nodes only an insulator holds, as
+    the record has it) and ``displacement`` (m), and the cell data ``current_density`` (A/m^2) and
+    ``von_mises_stress`` (Pa). The names are physmat's quantities, and the FieldData block holds their
+    ``units`` and ``conventions`` as ``export_fields`` writes them. A transient record's temperature is
+    the saved time ``time_index`` (default the last); ``export_cad_time_series`` writes every saved
+    time. The nodes are those of the record's split mesh: a separated contact keeps two nodes at one
+    point. Refuses to overwrite an existing file; needs meshio (``simcase[export]``). Returns the
+    output path.
+    """
+    output = Path(output)
+    if output.suffix.lower() != ".vtu":
+        raise ValueError("output must end in .vtu")
+    if output.exists():
+        raise FileExistsError(f"{output} already exists; choose a new file name")
+    field, nodes, tets, regions = _cad_field(record)
+    frame = None
+    if isinstance(field.get("temperature_k"), list):
+        frame = range(len(field["temperature_k"]))[time_index]       # IndexError for an invalid index
+    point_data, cell_data = _cad_arrays(field, len(tets), frame)
+    cell_data[_CAD_REGIONS] = [regions]
+    meshio = _meshio()
+    mesh = meshio.Mesh(nodes, [("tetra", tets)], point_data=point_data, cell_data=cell_data)
+    meshio.vtu.write(output, mesh, binary=True, compression="zlib")
+    inject_field_data(output, *_unit_metadata([n for n in (*point_data, *cell_data) if n != _CAD_REGIONS]))
+    return output
+
+
+def export_cad_time_series(record, output_dir, *, name="fields"):
+    """Write every saved time of a transient CAD record (``field.saved_s``) for ParaView.
+
+    ``<name>_<k>.vtu`` per saved time ``k`` as ``export_cad_record`` writes it, and the collection
+    ``<name>.pvd`` whose timestep is the saved time in seconds (``repr``, exact), into ``output_dir``,
+    which must be new or empty. On failure, the files written so far are removed. Returns the
+    ``.pvd`` path.
+    """
+    output_dir = _collection_target(output_dir, name)
+    field, nodes, tets, regions = _cad_field(record)
+    if not isinstance(field.get("temperature_k"), list) or "saved_s" not in field:
+        raise ValueError(f"the {record['result']} record has no saved times; use export_cad_record")
+    times = [float(t) for t in field["saved_s"]]
+
+    def frames():
+        for index, time in enumerate(times):
+            point_data, cell_data = _cad_arrays(field, len(tets), index)
+            cell_data[_CAD_REGIONS] = [regions]
+            yield time, point_data, cell_data
+
+    def metadata(names):
+        return _unit_metadata([n for n in names if n != _CAD_REGIONS])
+
+    return _write_collection(output_dir, name, nodes, [("tetra", tets)], len(times), frames(), metadata)
+
+
+def write_cad_msh(record, path):
+    """Write the mesh of a Studio CAD run record as Gmsh MSH 4.1 ASCII with ``meshine.write_msh``.
+
+    Nodes in metres; each body is a volume physical group named by its ID (``field.region_names``);
+    each exposed face the record shows (``field.boundary_faces``) is a surface physical group named by
+    its face reference. The split mesh is written as the record holds it, so a separated contact keeps
+    two nodes at one point; the faces between bonded bodies are not written (the record keeps them in
+    no field). A name ``write_msh`` cannot keep raises its ``ValueError`` and nothing is written.
+    Refuses to overwrite an existing file. Returns the path.
+    """
+    from meshine import TetMesh, write_msh
+    path = Path(path)
+    if path.suffix.lower() != ".msh":
+        raise ValueError("path must end in .msh")
+    if path.exists():
+        raise FileExistsError(f"{path} already exists; choose a new file name")
+    field, nodes, tets, regions = _cad_field(record)
+    faces = {tag: _unpacked(tri, "<u4", 3).astype(np.int64) for tag, tri in field["boundary_faces"].items()}
+    mesh = TetMesh(nodes=nodes, tetrahedra=tets, regions=regions, region_names=list(field["region_names"]),
+                   boundary_faces=faces)
+    return write_msh(mesh, path)
