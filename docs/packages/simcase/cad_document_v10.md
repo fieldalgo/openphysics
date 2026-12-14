@@ -296,11 +296,20 @@ or time, so one electric solve serves every interval; galerkin's coupled
 this version. The names above are the contract's; C may change them in the API reference before
 landing if a review asks, and records the final names in section 15.
 
-**Heat and current rates.** Heat rates per face, condition, interface and body are computed per body
-from its element residual by the consistent boundary flux, as version 6 section 9 says, at the end of
-each interval for a transient solve (the rates galerkin samples there). Currents are computed the same
-way from the electric residual of each conducting body: `outward_a` of a face integrates the current
-leaving the body through its exposed part.
+**Heat and current rates.** (Amended in stage 7a, version 13 section 14.) Heat rates per face,
+condition, interface and body follow version 6 section 9 as amended there, at the end of each interval
+for a transient solve (the rates galerkin samples there, with the capacity term in the residual).
+Currents follow the same rule with the electric residual `K V`, assembled over every conducting body: a
+`potential` condition's current is the sum of the assembled residual over its nodes (electrodes are
+disjoint, so no node is split between two conditions), `outward_a` of a face of it integrates the
+consistent flux of that residual over the face's exposed part, so its faces sum to it, other faces give
+0, and a bonded contact's current into body b is b's element residual minus the conditions' share at
+b's faces, node by node. Each conducting body balances exactly, `power_w = Σ a·v` equals the Joule
+heat, and `balance_a` is zero, all to the solver's precision. The Joule heat density `q_J`, each body's
+`joule_w`, `generated_w`, potentials and temperatures come from the fields and do not change. Before the
+amendment an electrode that met a bonded contact at an edge gave the contact part of its current: on
+two bonded plates whose closed form is 500 A, the condition currents were off by 3.95 % at h = 2 mm and
+2.0 % at h = 1 mm, converging at order h (track C).
 
 ## 10. Results
 
