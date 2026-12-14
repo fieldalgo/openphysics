@@ -231,3 +231,75 @@ def test_a_clamped_bar_with_a_linear_temperature_converges_to_r5():
         assert a / b > 3.5, errors                                                # measured 3.75 and 3.92
     assert errors[-1] < 5e-5
 
+
+SYNTHETIC = dict(E=1e9, nu=0.25, alpha=1e-3, t0=300.0, rho_c=3.8e6)     # R8's: beta 2e6, rho c_eps 2e6, delta 0.5
+
+
+def _thermoelastic(mesh, held, q, times, **options):
+    """The coupled loop on ``mesh`` with SYNTHETIC, a uniform source ``q`` and every face insulated."""
+    from simcase import solve_linear_elastic3d, solve_transient_heat3d, solve_transient_thermoelastic3d_coupled
+    m = SYNTHETIC
+    tets = np.asarray(mesh.tets)
+    beta = m["E"] * m["alpha"] / (1 - 2 * m["nu"])
+
+    def heat_step(previous, a, b, source, capacity):
+        solved, _, _ = solve_transient_heat3d(mesh, [a, b], previous, {}, {"bar": 10.0}, capacity,
+                                              heat_source_density=source)
+        return np.asarray(solved.temperature)[-1]
+
+    def elastic(T):
+        strain = m["alpha"] * (T[tets].mean(axis=1) - m["t0"])
+        solution, _ = solve_linear_elastic3d(mesh, held, m["E"], m["nu"], temperature=T, stress_free_temperature=m["t0"],
+                                             linear_expansion_coefficient=0.0, thermal_strain=strain)
+        return solution, np.trace(np.asarray(solution.strain), axis1=1, axis2=2)
+
+    moduli = lambda T: (np.full(len(tets), m["alpha"]), np.full(len(tets), beta))
+    return solve_transient_thermoelastic3d_coupled(
+        mesh, times, np.full(mesh.num_nodes, m["t0"]), heat_step=heat_step, elastic=elastic, moduli=moduli,
+        rho_c=np.full(len(tets), m["rho_c"]), reference_kelvin=m["t0"], base_source=np.full(len(tets), q), **options)
+
+
+def test_a_free_body_heated_uniformly_heats_as_uncoupled_r7():
+    """R7: held only by symmetry planes, insulated, q uniform: tr eps = 3 alpha theta, so the thermoelastic heat
+    -T0 beta 3 alpha dtheta/dt and the capacity rho c - 3 T0 alpha beta give theta = q t / (rho c) exactly."""
+    mesh = bar(3)
+    times = np.linspace(0.0, 10.0, 6)
+    # the iteration contracts by -3 T0 alpha beta / rho c_eps = -0.9 per iterate; relaxation 1 / 1.9 removes it
+    T, structures, sources, capacities, _, history = _thermoelastic(mesh, _planes(mesh), 3.8e6, times, tolerance_k=1e-10,
+                                                                     relaxation=1 / 1.9)
+    for s, t in enumerate(times):
+        np.testing.assert_allclose(T[s], 300.0 + 3.8e6 * t / 3.8e6, rtol=0, atol=1e-8)
+    np.testing.assert_allclose(capacities, 2e6, rtol=1e-12)
+    np.testing.assert_allclose(sources, -1.8e6, rtol=1e-6)      # -T0 beta 3 alpha (1 K/s): the term heats 1.8e6 W/m3 less
+    assert max(history["iterations"]) <= 4 and max(history["temperature_change_k"]) <= 1e-10
+    # without relaxation the same loop needs about log(1e-10) / log(0.9) = 220 iterations, refused at 50
+    from simcase import CouplingError
+    with pytest.raises(CouplingError) as refused:
+        _thermoelastic(mesh, _planes(mesh), 3.8e6, times[:2], tolerance_k=1e-10)
+    assert refused.value.interval == 1 and 1e-4 < refused.value.temperature_change_k < 1e-1
+
+
+def test_a_held_body_heats_with_the_capacity_at_constant_strain_r9():
+    """R9: every displacement held: tr eps = 0, no thermoelastic heat, theta = q t / (rho c - 3 T0 alpha beta),
+    1.9 times as fast as uncoupled."""
+    mesh = bar(3)
+    held = dict.fromkeys(np.ndindex(mesh.num_nodes, 3), 0.0)
+    times = np.linspace(0.0, 10.0, 6)
+    T, _, sources, _, _, history = _thermoelastic(mesh, held, 3.8e6, times, tolerance_k=1e-10)
+    for s, t in enumerate(times):
+        np.testing.assert_allclose(T[s], 300.0 + 1.9 * t, rtol=0, atol=1e-8)
+    np.testing.assert_allclose(sources, 0.0, atol=1e-6)
+    assert history["iterations"] == [2] * 5          # the first iterate starts from the previous T; nothing moves
+
+
+def test_a_capacity_at_constant_strain_that_is_not_positive_is_refused():
+    from simcase import CapacityError
+    mesh = bar(2)
+    with pytest.raises(CapacityError) as refused:
+        old = SYNTHETIC["rho_c"]
+        SYNTHETIC["rho_c"] = 1.5e6                                       # 1.5e6 - 1.8e6 < 0
+        try:
+            _thermoelastic(mesh, _planes(mesh), 3.8e6, [0.0, 1.0])
+        finally:
+            SYNTHETIC["rho_c"] = old
+    assert refused.value.capacity_j_m3_k == pytest.approx(-0.3e6) and refused.value.kelvin == pytest.approx(300.0)
