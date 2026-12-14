@@ -25,6 +25,7 @@
     {"module": "galerkin.stokes", "class": "AxisymmetricStokesResult", "reason": "returned by solve_stokes (axisymmetric)"},
     {"module": "galerkin.navier_stokes", "class": "NavierStokesResult", "reason": "returned by solve_navier_stokes"},
     {"module": "galerkin.navier_stokes", "class": "AxisymmetricNavierStokesResult", "reason": "returned by solve_navier_stokes (axisymmetric)"},
+    {"module": "galerkin.piezoelectric", "class": "PiezoelectricResult", "reason": "returned by solve_piezoelectric"},
     {"module": "galerkin.axisymmetric_inductance", "class": "AxisymmetricInductanceResult", "reason": "returned by solve_axisymmetric_inductance"},
     {"module": "galerkin.magnetostatics", "class": "MagnetostaticsIteration", "reason": "the Newton records of a planar nonlinear solve (MagnetostaticsResult.history)"},
     {"module": "galerkin.magnetostatics", "class": "AxisymmetricMagnetostaticsIteration", "reason": "the Newton records of an axisymmetric nonlinear solve"},

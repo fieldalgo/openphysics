@@ -18,6 +18,7 @@
       "galerkin.stokes",
       "galerkin.stokes3d",
       "galerkin.navier_stokes",
+      "galerkin.piezoelectric",
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",

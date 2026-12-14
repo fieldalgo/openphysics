@@ -532,6 +532,24 @@ def _navier_stokes():
     return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
 
 
+def _piezoelectric():
+    import numpy as np
+    from galerkin.mesh import Mesh
+    from galerkin.piezoelectric import solve_piezoelectric
+    nodes = np.array([[0.0, 0.0], [1e-3, 0.0], [1e-3, 1e-3], [0.0, 1e-3]])
+    edges = {"bottom": np.array([[0, 1]]), "top": np.array([[2, 3]])}
+    mesh = Mesh(nodes, np.array([[0, 1, 2], [0, 2, 3]]), {}, edges, np.zeros(2, dtype=int), ["piezo"])
+    c = np.diag([139e9, 139e9, 115e9, 25.6e9, 25.6e9, 30.6e9])
+    e = np.zeros((3, 6))
+    e[2, 2] = 15.1
+    return solve_piezoelectric, dict(mesh=mesh, elasticity_tensor=c, piezoelectric_stress_coefficient=e,
+                                     relative_permittivity=600.0, electrodes={"ground": ("bottom", 0.0)},
+                                     prescribed_displacement={"bottom": (0.0, 0.0)},
+                                     prescribed_electric_potential={"top": 1.0}, traction={"top": (0.0, 1.0)},
+                                     surface_charge_density=None, body_force_density=(0.0, 0.0),
+                                     free_charge_density=0.0)
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -754,6 +772,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D Navier–Stokes (2026-12-07)
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
+
+
+                # 2D piezoelectricity (2026-12-07)
+                "galerkin.piezoelectric:solve_piezoelectric": _piezoelectric,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
                 "galerkin.magnetostatics:magnetic_force": _magnetic_force,
                 "galerkin.magnetostatics:MagnetostaticsResult.magnetic_force": _magnetic_force_method,
