@@ -8,11 +8,17 @@
 // operation that changes nothing returns its input, so it records no history entry. What an
 // operation removed or moved besides its own edit is returned with its document by
 // cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
-import {allocateIds,conditionCategory,conditionValueFields,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,
+import {allocateIds,cadSweepsNaming,conditionCategory,CAD_SWEEP_PARAMETERS,conditionValueFields,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,
  CAD_CONDITION_FIELDS,CAD_CONDITION_OPTIONAL,cadCreatesBody,CAD_ELASTIC_PROPERTIES,CAD_MATERIAL_PROPERTIES,CAD_STUDY_KEYS,
  CAD_STUDY_OPTIONAL} from './workspace-cad-schema.mjs';
 
 const fail=(code,path,message,params)=>{throw new CadDocumentError(code,path,message,params);};
+/** Refuse deleting what a sweep names (version 12 section 7): CAD_FEATURE_IN_USE at `path`, params
+ * {<kind>: id, dependents}, the sweeps in document order. */
+function inUse(doc,kind,id,path){
+ const dependents=cadSweepsNaming(doc,kind,id);
+ if(dependents.length)fail('CAD_FEATURE_IN_USE',path,`${id} is swept by ${dependents.join(', ')}. Change the sweep first.`,{[kind]:id,dependents});
+}
 const unique=list=>[...new Set(list)];
 /** The optional fields of a body entry in the order writers use (section 4). */
 export const CAD_BODY_FIELDS=Object.freeze(['material','heat_source_density','mesh_size']);
@@ -124,6 +130,7 @@ export function deleteMaterial(doc,id){
  const i=materialIndex(doc,id),dependents=doc.bodies.filter(b=>b.material===id).map(b=>b.body);
  if(dependents.length)fail('CAD_FEATURE_IN_USE','/materials/'+i,
   `Material ${id} is assigned to ${dependents.join(', ')}. Assign another material first.`,{material:id,dependents});
+ inUse(doc,'material',id,'/materials/'+i);
  return validateCadDocument({...doc,materials:doc.materials.filter(m=>m.id!==id)});
 }
 
@@ -152,6 +159,7 @@ export function setBodySettings(doc,selection,set){
  const entries=[...doc.bodies.map(b=>bodies.includes(b.body)?apply(b):b),...fresh.map(body=>apply({body}))]
   .filter(b=>CAD_BODY_FIELDS.some(k=>Object.hasOwn(b,k)));
  if(JSON.stringify(entries)===JSON.stringify(doc.bodies))return doc;
+ doc.bodies.forEach((b,i)=>{if(!entries.some(e=>e.body===b.body))inUse(doc,'body',b.body,'/bodies/'+i);});
  return validateCadDocument({...doc,bodies:entries});
 }
 
@@ -226,14 +234,15 @@ export function applyCondition(doc,selection,kind,values){
 }
 
 /** The document with the faces removed from the conditions of `category` that hold them; a condition
- * left with no faces and no unresolved item is deleted. Returns {conditions, left}. */
+ * left with no faces and no unresolved item is deleted unless a sweep names it (version 12 section 7).
+ * Returns {conditions, left}. */
 function withoutFaces(doc,faces,category,keep=()=>false){
  const drop=new Set(faces),left=[];
  const conditions=doc.conditions.flatMap(c=>{
   if(conditionCategory(c.kind)!==category||keep(c)||!c.faces.some(f=>drop.has(f)))return [c];
   left.push(c.id);
   const rest=c.faces.filter(f=>!drop.has(f));
-  return rest.length||c.unresolved.length?[{...c,faces:rest}]:[];
+  return rest.length||c.unresolved.length||cadSweepsNaming(doc,'condition',c.id).length?[{...c,faces:rest}]:[];
  });
  return {conditions,left};
 }
@@ -287,12 +296,18 @@ export function resolveConditionItem(doc,id,index,chosen){
 
 // ---- studies (version 10 section 5) -----------------------------------------------------------------
 /** The keys a study may hold, in the writers' order, and those of its time grid. */
-const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat'],TIME_ORDER=['end_s','steps','save_every'];
+const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat','study','parameter','values'],TIME_ORDER=['end_s','steps','save_every'];
 /** A study's fields in the writers' order; a `save_every` of 1, its default, set by an operation is not
  * written (version 6 section 1). */
 function studyOf(fields,setEvery){
  const out={};
  for(const k of STUDY_ORDER)if(fields[k]!==undefined&&fields[k]!==null)out[k]=fields[k];
+ // a sweep's parameter: `kind`, then the keys of its kind (version 12 section 5)
+ const r=out.parameter;
+ if(r&&typeof r==='object'&&!Array.isArray(r)&&Object.hasOwn(CAD_SWEEP_PARAMETERS,r.kind)){
+  const order=['kind',...CAD_SWEEP_PARAMETERS[r.kind]];
+  out.parameter=Object.fromEntries([...order.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]),...Object.entries(r).filter(([k])=>!order.includes(k))]);
+ }
  if(out.time&&typeof out.time==='object'&&!Array.isArray(out.time)){
   const time={};
   for(const k of TIME_ORDER)if(out.time[k]!==undefined&&out.time[k]!==null&&!(k==='save_every'&&setEvery&&out.time[k]===1))time[k]=out.time[k];
@@ -343,10 +358,11 @@ export function editStudy(doc,id,changes){
 /** Rename a study; names need not be unique (section 5). */
 export const renameStudy=(doc,id,name)=>editStudy(doc,id,{name});
 /** Delete a study (section 7); its saved runs become history (section 10). A study that the `heat` of
- * a thermo_structural study names (version 11 section 5) is refused with CAD_FEATURE_IN_USE at
- * /studies/<i>, params {study, dependents}: those studies, in document order. */
+ * a thermo_structural study (version 11 section 5) or a sweep's `study` (version 12 section 7) names is
+ * refused with CAD_FEATURE_IN_USE at /studies/<i>, params {study, dependents}: those studies, in
+ * document order. */
 export function deleteStudy(doc,id){
- const i=studyIndex(doc,id),dependents=doc.studies.filter(x=>x.heat===id).map(x=>x.id);
+ const i=studyIndex(doc,id),dependents=doc.studies.filter(x=>x.heat===id||(x.kind==='sweep'&&x.study===id)).map(x=>x.id);
  if(dependents.length)fail('CAD_FEATURE_IN_USE','/studies/'+i,
   `Study ${id} is the heat solve of ${dependents.join(', ')}. Change their heat study first.`,{study:id,dependents});
  return validateCadDocument({...doc,studies:doc.studies.filter(x=>x.id!==id)});
@@ -354,15 +370,15 @@ export function deleteStudy(doc,id){
 
 // ---- the run material ------------------------------------------------------------------------------
 /**
- * The run material of section 9: a version 1-5 document upgraded in memory to the current version (11
- * since cad_document_v11.md), with one
+ * The run material of section 9: a version 1-5 document upgraded in memory to the current version (12
+ * since cad_document_v12.md), with one
  * material {"id": "mat<n>", "name": "Material", "thermal_conductivity": k}, n the document's next_id,
  * which then increases by 1, and one body entry per body of the model, in the order of their `new`
  * features, {"body", "material": "mat<n>"} plus `heat_source_density` only when it is not 0. The heat
  * route writes the same bytes (cad_heat.py); this is the reference. The input is left unchanged.
  */
 export function assignRunMaterial(doc,conductivity,heatSourceDensity=0){
- if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 to 11 document takes its materials from the document, not from the run.');
+ if(doc?.version>=6)fail('CAD_VERSION','/version','A version 6 to 12 document takes its materials from the document, not from the run.');
  const v6=readCadDocument(doc),id='mat'+v6.next_id;
  const entry=body=>heatSourceDensity===0?{body,material:id}:{body,material:id,heat_source_density:heatSourceDensity};
  return validateCadDocument({...v6,next_id:v6.next_id+1,

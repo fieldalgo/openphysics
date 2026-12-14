@@ -19,6 +19,13 @@ const readsKind=run=>!run?null:run.kind==='joule'&&Object.hasOwn(run,'time')?'tr
  * conditions, the elastic properties and what its heat solve reads (the study `heat` names, or the
  * steady heat of version 6). */
 function runReads(d,run){
+ // a sweep reads what its study (or the steady heat run) reads, and itself (cad_document_v12.md section 10)
+ if(run?.kind==='sweep'){
+  const base=Object.hasOwn(run,'study')?(d.studies??[]).find(x=>x.id===run.study)??null:null;
+  if(Object.hasOwn(run,'study')&&!base)return {reads:null,studies:[run.id]};
+  const inner=base?runReads(d,base):{reads:READS.steady_heat,studies:[]};
+  return {reads:inner.reads,studies:[run.id,...inner.studies]};
+ }
  if(run?.kind!=='thermo_structural')return {reads:READS[readsKind(run)]??null,studies:run?[run.id]:[]};
  const heat=Object.hasOwn(run,'heat')?(d.studies??[]).find(x=>x.id===run.heat)??null:null;
  const base=READS[Object.hasOwn(run,'heat')?readsKind(heat):'steady_heat'];
@@ -52,6 +59,26 @@ export function cadRecordView(doc,study=null){
  return d;
 }
 
+/** The phases a run's `measured` may time (cad_document_v12.md section 10). */
+const MEASURED_PHASES=['mesh','electric','heat','structure'];
+/** Whether `m` is a run's measured cost: {elapsed_s, phases, max_rss_mb}, and `points` (one such entry
+ * per point) for a sweep. */
+function isMeasured(m,sweep=false){
+ if(!exactly(m,sweep?['elapsed_s','phases','max_rss_mb','points']:['elapsed_s','phases','max_rss_mb']))return false;
+ if(!(Number.isFinite(m.elapsed_s)&&m.elapsed_s>=0)||!(m.max_rss_mb===null||(Number.isFinite(m.max_rss_mb)&&m.max_rss_mb>=0)))return false;
+ if(!isObject(m.phases)||!Object.entries(m.phases).every(([k,x])=>MEASURED_PHASES.includes(k)&&Number.isFinite(x)&&x>=0))return false;
+ return !sweep||(Array.isArray(m.points)&&m.points.every(x=>isMeasured(x)));
+}
+/**
+ * A run record without its optional `measured` (cad_document_v12.md section 10), which is not part of what
+ * the record means: the record itself when it has none, null when it has one that is malformed.
+ */
+function unmeasured(r,sweep=false){
+ if(!isObject(r)||!Object.hasOwn(r,'measured'))return r;
+ if(!isMeasured(r.measured,sweep))return null;
+ const {measured,...rest}=r;
+ return rest;
+}
 export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady-heat-v2'||type==='cad-steady-heat-v3';
 const positive=x=>Number.isFinite(x)&&x>0;
 const count=x=>Number.isSafeInteger(x)&&x>0;
@@ -83,7 +110,7 @@ function embeddedFaces(d){
 }
 export function isCadHeatRecord(r){
  if(!isCadHeatType(r?.result)||typeof r.run!=='string'||!r.run||!/^[a-f0-9]{64}$/.test(r.mesh_key))return false;
- if(r.result==='cad-steady-heat-v3')return isV3(r);
+ if(r.result==='cad-steady-heat-v3'){const bare=unmeasured(r);return bare!==null&&isV3(bare);}
  const d=r.document,s=r.settings,m=r.mesh,v=r.values;
  if(r.result==='cad-steady-heat-v2'){
   if(!positive(s?.heat_source_density)||!Number.isFinite(v?.generated_w)||v.generated_w<0)return false;
@@ -141,7 +168,7 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
 /**
  * A cad-steady-heat-v3 record (section 9): the fields the section lists and no other at the top
  * level, in `settings`, in `values` and in each entry of `values`, with exactly the versions of the
- * mesh key, `galerkin` and `heat_adapter` 3. Its document, of version 6 to 11 and checked by that
+ * mesh key, `galerkin` and `heat_adapter` 3. Its document, of version 6 to 12 and checked by that
  * version's rules (cad_document_v7.md section 11), is valid, has no unresolved item
  * and gives every body a material; the values name the document's faces, thermal conditions, contact
  * pairs and bodies, and the sums the section defines agree with their terms.
@@ -149,7 +176,7 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
 function isV3(r){
  if(!exactly(r,r.maps==='not kept'?TOP_V3:[...TOP_V3,'field','surface']))return false;
  const d=r.document;
- if(!isCadDocument(d)||![6,7,8,9,10,11].includes(d.version))return false;
+ if(!isCadDocument(d)||![6,7,8,9,10,11,12].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b]));
  if(!bodies.length||d.conditions.some(c=>c.unresolved.length)||!bodies.every(b=>material.get(b)?.material!==undefined))return false;
@@ -332,7 +359,7 @@ function electricValues(v,d,conducting,reference){
  * A record of a version 10 study (cad_document_v10.md section 10): `cad-transient-heat-v1`,
  * `cad-electric-v1` or `cad-joule-v1`. The fields the section lists and no other at the top level, in
  * `settings`, `values` and its parts, and each entry; exactly the versions of the mesh key, `galerkin`
- * and `analysis_adapter` 1. Its document is a valid version 10 or 11 document without unresolved items that
+ * and `analysis_adapter` 1. Its document is a valid version 10 to 12 document without unresolved items that
  * holds the study, of the record's kind; the values name the document's faces, conditions, contact
  * pairs and bodies, their lists have one entry per interval or per grid time, and the sums and balances
  * the section defines agree with their terms. With maps kept, the field holds one temperature array per
@@ -340,10 +367,11 @@ function electricValues(v,d,conducting,reference){
  * current density (0 in insulating tetrahedra), and the surface the same at its vertices.
  */
 export function isCadStudyRecord(r){
+ r=unmeasured(r);
  if(!isObject(r)||!isCadStudyType(r.result))return false;
  if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||![10,11].includes(d.version))return false;
+ if(!isCadDocument(d)||![10,11,12].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||CAD_STUDY_RESULTS[study.kind]!==r.result||d.conditions.some(c=>c.unresolved.length))return false;
@@ -477,11 +505,12 @@ function structureValues(v,d,bodies,thermo){
  * those of the vertex values.
  */
 export function isCadStructuralRecord(r){
+ r=unmeasured(r);
  if(!isObject(r)||!isCadStructureType(r.result))return false;
  if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||d.version!==11)return false;
- try{validateCadDocument(d,11);}catch{return false;}
+ if(!isCadDocument(d)||![11,12].includes(d.version))return false;
+ try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||!['structural','thermo_structural'].includes(study.kind)||d.conditions.some(c=>c.unresolved.length))return false;
  const thermal=study.kind==='thermo_structural';

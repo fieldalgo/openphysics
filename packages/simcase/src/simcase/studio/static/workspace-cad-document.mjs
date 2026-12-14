@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-import {allocateIds,conditionItems,withConditionItems,validateCadDocument,CAD_DIMENSION_KINDS,CAD_DOCUMENT_VERSION,CAD_LENGTH_KINDS,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
+import {allocateIds,cadSweepIsLength,conditionItems,withConditionItems,validateCadDocument,CAD_DIMENSION_KINDS,CAD_DOCUMENT_VERSION,CAD_LENGTH_KINDS,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
 import {changeRecord} from './workspace-cad-changes.mjs';
 import {applyChangeRecord,CadRefusal} from './workspace-cad-selection.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
@@ -98,8 +98,9 @@ export function editDimensions(doc,values){
  * extrusion depths, hole diameters and depths, workplane origins and offsets, body mesh sizes and
  * the size of mesh size conditions (version 6 section 3), fillet radii and chamfer and offset
  * distances (version 7 section 7; the sign of an offset is kept), shell thicknesses and pattern
- * spacings (version 8 section 4), helix pitches (version 9 section 4) and the components of prescribed
- * displacements (version 11 section 3). STEP files carry their own unit. Angles (angle constraints,
+ * spacings (version 8 section 4), helix pitches (version 9 section 4), the components of prescribed
+ * displacements (version 11 section 3) and the values of a sweep whose parameter is a length (version 12
+ * section 3). STEP files carry their own unit. Angles (angle constraints,
  * revolves, drafts, circular patterns), counts, directions, physical values in SI units,
  * temperatures, IDs and references do not change.
  */
@@ -132,6 +133,9 @@ export function changeCadUnit(doc,unit){
   if(c.kind==='mesh_size')c.size=convert(c.size);
   else if(c.kind==='displacement')for(const k of ['dx','dy','dz'])if(typeof c[k]==='number')c[k]=convert(c[k]);
  }
+ // the values of a sweep whose parameter is a length (version 12 section 3), judged on the document
+ // before the change
+ (next.studies??[]).forEach((x,i)=>{if(x.kind==='sweep'&&cadSweepIsLength(doc,doc.studies[i]))x.values=x.values.map(convert);});
  return next;
 }
 
