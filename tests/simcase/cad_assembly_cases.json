@@ -3310,7 +3310,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS7]",
    "title": "Two bonded blocks with nu / E equal: uniaxial tension in series, exact",
    "parts": {
     "partdef1": "plate"
@@ -3469,7 +3470,7 @@
      ]
     }
    ],
-   "expect_text": "Two plates end to end along x as in AS6, E 2e11 Pa and nu 0.3 by the part default, E 1e11 Pa and nu 0.15 by inst2's own entry: nu / E is the same (1.5e-12 per Pa), so both contract sideways alike and the stress is a uniform 200 MPa tension (P1 exact). Held normal on inst1's side/left and on both instances' side/bottom and start, 10 kN along x on inst2's side/right, a structural study at h = 2 mm: the extension F L / (E1 A) + F L / (E2 A) = 0.02 + 0.04 = 0.06 mm, load_work_j = F x 0.06 mm = 0.6 J (contract version 11 section 10: without a factor 1/2) and the strain energy 0.3 J, the far corner's displacement |(0.06, -0.003, -0.0015)| = 0.06009367687203039 mm, each within 1e-9 relative; von Mises 200 MPa in both bodies and the reaction -10 kN in x within 1e-9 of them.",
+   "expect_text": "Two plates end to end along x as in AS6, E 2e11 Pa and nu 0.3 by the part default, E 1e11 Pa and nu 0.15 by inst2's own entry: nu / E is the same (1.5e-12 per Pa), so both contract sideways alike and the stress is a uniform 200 MPa tension (P1 exact). Held normal on inst1's side/left and on both instances' side/bottom and start, 10 kN along x on inst2's side/right, a structural study at h = 2 mm: the extension F L / (E1 A) + F L / (E2 A) = 0.02 + 0.04 = 0.06 mm, load_work_j = F x 0.06 mm = 0.6 J (contract version 11 section 10: without a factor 1/2) and the strain energy 0.3 J, the far corner's displacement |(0.06, -0.003, -0.0015)| = 0.06009367687203039 mm, each within 1e-9 relative; von Mises 200 MPa in both bodies and the reaction -10 kN in x within 1e-9 of them. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: load work 0.6000000000000019 J and strain energy 0.300000000000002 J (errors 1.8e-15 and 1.9e-15), the largest displacement 0.060093676872030447 mm (error 5.6e-17), von Mises 2e8 Pa in both bodies (errors 3.6e-6 and 5.4e-6 Pa), the reaction -1e4 N (error 3.3e-11).",
    "needs": [
     "assembly",
     "structural",
