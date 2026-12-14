@@ -1383,7 +1383,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CE9]",
    "title": "A held body heated uniformly heats with the capacity at constant strain, q t / (rho c - 3 T0 alpha beta)",
    "start": "plate",
    "steps": [
@@ -1485,7 +1486,7 @@
      ]
     }
    ],
-   "expect_text": "CE7's material and heating with every face fixed: tr eps = 0, the term is zero and the capacity rho c_eps = 2e6 J/(m3 K), so theta = q t / (rho c - 3 T0 alpha beta) = 1.9 K/s: 319 K at 10 s (1e-9 relative, every node), 1.9 times as fast as uncoupled (R9). thermoelastic_w 0 in each interval (1e-9 of the source), stored heat rho c_eps V theta = q V t = 38 J, each normal stress -beta theta = -3.8e+07 Pa (principal stresses within 1e-9), cad-structural-v3.",
+   "expect_text": "CE7's material and heating with every face fixed: tr eps = 0, the term is zero and the capacity rho c_eps = 2e6 J/(m3 K), so theta = q t / (rho c - 3 T0 alpha beta) = 1.9 K/s: 319 K at 10 s (1e-9 relative, every node), 1.9 times as fast as uncoupled (R9). thermoelastic_w 0 in each interval (1e-9 of the source), stored heat rho c_eps V theta = q V t = 38 J, each normal stress -beta theta = -3.8e+07 Pa (principal stresses within 1e-9), cad-structural-v3. Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: every node within 2.3e-13 K at 10 s, thermoelastic_w within 3.5e-31 W in each interval, the stored heat within 4.5e-13 J, the principal stresses within 5.3e-7 Pa, cad-structural-v3.",
    "tags": [
     "thermoelastic",
     "transient",
