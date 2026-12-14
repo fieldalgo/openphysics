@@ -5800,7 +5800,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS15]",
    "title": "Instance, part and body limits counted from the document before any replay",
    "parts": {
     "partdef1": "plate",
@@ -5873,7 +5874,7 @@
      }
     }
    ],
-   "expect_text": "Assemblies counted from the document, in the order instances, part definitions, bodies, before any replay (contract version 13 section 9), each instance fixed and apart: an assembly without instances is refused with CAD_ASSEMBLY_LIMIT {reason: instances, count: 0, limit: 64}; 65 instances of the plate with CAD_ASSEMBLY_LIMIT {reason: instances, count: 65, limit: 64}; one instance and 33 part definitions with {parts, 33, 32}; 52 instances of a part of five bodies (five new extrusions) with {bodies, 260, 256}; and 51 of them (255 bodies) are not refused for the limit. Each by the estimate route; the readers (Studio's and the worker's) refuse the same documents alike.",
+   "expect_text": "Assemblies counted from the document, in the order instances, part definitions, bodies, before any replay (contract version 13 section 9), each instance fixed and apart: an assembly without instances is refused with CAD_ASSEMBLY_LIMIT {reason: instances, count: 0, limit: 64}; 65 instances of the plate with CAD_ASSEMBLY_LIMIT {reason: instances, count: 65, limit: 64}; one instance and 33 part definitions with {parts, 33, 32}; 52 instances of a part of five bodies (five new extrusions) with {bodies, 260, 256}; and 51 of them (255 bodies) are not refused for the limit. Each by the estimate route; the readers (Studio's and the worker's) refuse the same documents alike. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: CAD_ASSEMBLY_LIMIT for 0 and 65 instances {instances, limit 64} at /instances, 33 part definitions {parts, limit 32} at /parts and 260 bodies {bodies, limit 256} at /instances; 255 bodies pass the limits (refused next for their missing material).",
    "needs": [
     "assembly",
     "limit"
