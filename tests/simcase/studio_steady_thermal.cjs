@@ -676,3 +676,90 @@ test('the capabilities with the v3 pairs are taken; an unknown pair or a one-pai
   const old=regionBlock();for(const k of ['result_formats','field_layouts','payload_formats'])old[k]=old[k].slice(0,1);
   assert.equal(T.regionCapability(old),null);
 });
+
+// ---- the radiation and natural convection rates drawn on boundary nodes (2c) ----
+// Each rate is a node's share of the boundary heat rate, so the view marks the boundary nodes only (edges
+// of one triangle) and never fills the body. A 3x3-node mesh: node 4 is the only interior node.
+function gridPayload(keys=[RADIATIVE,NATURAL]){
+  const p=payload();
+  const nodes=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)nodes.push([i/2,j/2]);
+  const tris=[];for(let j=0;j<2;j++)for(let i=0;i<2;i++){const a=j*3+i,b=a+1,c=a+4,d=a+3;tris.push([a,b,c],[a,c,d]);}
+  const N=nodes.length,M=tris.length;
+  p.arrays.node_coordinates=nodes;p.arrays.triangles=tris;
+  for(const k of Object.keys(p.arrays))if(!['node_coordinates','triangles','prescribed_node_ids','prescribed_temperature','heat_flux'].includes(k))
+    p.arrays[k]=Array.from({length:N},(_,i)=>k==='temperature'?300+i:0);
+  p.arrays.heat_flux=Array.from({length:M},()=>[1,0]);
+  p.summary.mesh={nodes:N,triangles:M};
+  for(const k of Object.keys(p.arrays))p.summary.field_shapes[k]=k==='triangles'?[M,3]:k==='heat_flux'?[M,2]:k==='node_coordinates'?[N,2]:
+    ['prescribed_node_ids','prescribed_temperature'].includes(k)?[0]:[N];
+  const q=withRates(p,[]);
+  q.payload_format='studio-thermal-steady-v3';
+  q.result_format=q.summary.result_format='thermal.steady2d-result-v5';
+  q.field_layout=q.summary.field_layout=T.PAIRS['thermal.steady2d-result-v5'];
+  // node i carries 1.25*(i-3); node 4 (interior) carries a value that must never be drawn or ranged
+  const values={[RADIATIVE]:Array.from({length:N},(_,i)=>i===4?1e9:1.25*(i-3)),[NATURAL]:Array.from({length:N},(_,i)=>i===4?-1e9:-0.5*i)};
+  for(const k of keys){q.arrays[k]=values[k];q.summary.field_units[k]='W/m';q.summary.field_locations[k]='nodes';q.summary.field_shapes[k]=[N];}
+  return q;
+}
+function markerCanvas(W=200,H=200){
+  const calls=[];let fill='';
+  const ctx=new Proxy({createImageData:(w,h)=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)}),
+    putImageData:image=>calls.push(['pixels',image]),arc:(x,y,r)=>calls.push(['arc',x,y,r,fill]),
+    fillText:(...v)=>calls.push(['text',...v]),fillRect:()=>{}},
+    {get:(o,k)=>o[k]||(()=>{}),set:(o,k,v)=>{o[k]=v;if(k==='fillStyle')fill=v;return true;}});
+  return {width:W,height:H,calls,getContext:()=>ctx,getBoundingClientRect:()=>({width:W,height:H,left:0,top:0})};
+}
+test('2c boundary nodes are the nodes of single-triangle edges',()=>{
+  const p=gridPayload();
+  assert.deepEqual(T.boundaryNodes(p.arrays.triangles),[0,1,2,3,5,6,7,8]);
+});
+for(const key of [RADIATIVE,NATURAL])
+test('2c C1/C2 '+key+': every boundary node is marked with its own value, the range is the boundary nodes\', the unit W/m',()=>{
+  const p=T.validatePayload(gridPayload(),OWNER),m=T.viewModel(p,key);
+  const boundary=[0,1,2,3,5,6,7,8],own=boundary.map(n=>p.arrays[key][n]);
+  assert.deepEqual(m.markers,boundary);assert.equal(m.unit,'W/m');assert.equal(m.field,key);
+  assert.equal(m.min,Math.min(...own));assert.equal(m.max,Math.max(...own));
+  const cv=markerCanvas();assert.equal(T.draw(cv,m),true);
+  const arcs=cv.calls.filter(c=>c[0]==='arc');
+  assert.equal(arcs.length,boundary.length);
+  const Tr=T.transform(m,200,200);
+  arcs.forEach((c,i)=>{const n=boundary[i];
+    assert.equal(c[1],Tr.X(m.nodes[n][0]));assert.equal(c[2],Tr.Y(m.nodes[n][1]));
+    assert.equal(c[4],'rgb('+T.color(p.arrays[key][n],m.min,m.max).join(',')+')');});
+  // the body is not filled: the image data put on the canvas is all transparent
+  const image=cv.calls.find(c=>c[0]==='pixels');assert.ok(!image||image[1].data.every(v=>v===0));
+  const text=cv.calls.filter(c=>c[0]==='text').map(c=>c[1]).join(' | ');
+  assert.ok(text.includes('['+'W/m'+']')&&!text.includes('W/m²')&&!text.includes('K'),text);
+  assert.ok(text.includes('Boundary nodes only')&&!text.includes('arrows'),text);
+  // hover: the nearest boundary node within 8 px, its exact value
+  for(const n of boundary){
+    const px=Tr.X(m.nodes[n][0])+3,py=Tr.Y(m.nodes[n][1])-3;
+    assert.equal(T.nearestMarker(m,Tr,px,py),n);assert.equal(m.values[n],p.arrays[key][n]);}
+  assert.equal(T.nearestMarker(m,Tr,Tr.X(.5),Tr.Y(.5)),null,'the interior node is not a marker');
+});
+test('2c C3 a result without the rate arrays offers no rate field and refuses one by name',()=>{
+  const p=T.validatePayload(payload(),OWNER);
+  assert.deepEqual(T.rateFields(p),[]);
+  assert.throws(()=>T.viewModel(p,RADIATIVE),/this result has no outward_radiative_heat_rate_per_depth/);
+  const one=T.validatePayload(gridPayload([NATURAL]),OWNER);
+  assert.deepEqual(T.rateFields(one).map(([k])=>k),[NATURAL]);
+  assert.deepEqual(T.rateFields(T.validatePayload(gridPayload(),OWNER)),Object.entries(T.RATE_FIELDS));
+});
+test('2c C3 an all-zero rate draws as a constant field, without dividing by zero',()=>{
+  const q=gridPayload([RADIATIVE]);q.arrays[RADIATIVE]=q.arrays[RADIATIVE].map(()=>0);
+  const p=T.validatePayload(q,OWNER),m=T.viewModel(p,RADIATIVE);
+  assert.equal(m.min,0);assert.equal(m.max,0);
+  const cv=markerCanvas();T.draw(cv,m);
+  const arcs=cv.calls.filter(c=>c[0]==='arc');assert.equal(arcs.length,8);
+  for(const c of arcs)assert.match(c[4],/^rgb\(\d+,\d+,\d+\)$/);
+  assert.ok(cv.calls.some(c=>c[0]==='text'&&c[1]==='constant field'));
+});
+test('2c C4 temperature and flux of a result with the rates draw as before: no marker, the body filled',()=>{
+  const p=T.validatePayload(gridPayload(),OWNER);
+  for(const field of ['temperature','qx','qy','magnitude']){
+    const m=T.viewModel(p,field);assert.equal(m.markers,undefined);
+    const cv=markerCanvas();T.draw(cv,m);
+    assert.equal(cv.calls.filter(c=>c[0]==='arc').length,0);
+    assert.ok(cv.calls.find(c=>c[0]==='pixels')[1].data.some(v=>v!==0));
+  }
+});
