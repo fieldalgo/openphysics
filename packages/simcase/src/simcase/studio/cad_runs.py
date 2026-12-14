@@ -10,8 +10,8 @@ in a child process (``python -m simcase.studio.cad_runs``), which writes one JSO
 per part of a transient grid and its answer last. Cancel ends the child at once, releases the slot,
 saves no record and answers ``CAD_RUN_CANCELLED``; a run over ``TIME_LIMIT_S`` ends the same way with
 ``CAD_RUN_TIMEOUT``. A request without ``study`` is the version 6 steady heat run (``cad_heat.run``),
-whose record is ``cad-steady-heat-v3`` as before; its solve child is cad_heat's own, so cancelling it
-discards its answer when it returns.
+whose record is ``cad-steady-heat-v4`` (``-v3`` before version 13's rates of held faces); its solve child
+is cad_heat's own, so cancelling it discards its answer when it returns.
 """
 import json
 import os
@@ -286,7 +286,7 @@ class CadRuns:
             measures.append(dict(elapsed_s=0.0, phases={}, max_rss_mb=None))
         settings = dict(h_mm=float(h_mm), **({} if curve_tolerance_mm is None
                                               else {"curve_tolerance_mm": float(curve_tolerance_mm)}))
-        record = dict(result="cad-sweep-v1", run=run.id, document=doc, study=sweep["id"], settings=settings,
+        record = dict(result="cad-sweep-v2", run=run.id, document=doc, study=sweep["id"], settings=settings,
                       versions=versions or _versions(doc, base),
                       values=dict(parameter=sweep["parameter"], points=points),
                       measured=_sweep_measured(run.t0, measures))

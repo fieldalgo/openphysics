@@ -89,11 +89,17 @@ same refusals before a run is started.
 
 | Study | Since | Record |
 |---|---|---|
-| Steady heat (a run without a study) | v6 | `cad-steady-heat-v3` |
-| Transient heat (`time.steps` 1 to 10,000, at most 201 saved times) | v10 | `cad-transient-heat-v1` |
-| Electric (potential electrodes) and Joule heating (steady or transient) | v10 | `cad-electric-v1`, `cad-joule-v1` |
-| Linear structural, and thermo-structural on a heat study's temperature | v11 | `cad-structural-v1` |
-| Parameter sweep of one of the above over 2 to 16 values | v12 | `cad-sweep-v1` |
+| Steady heat (a run without a study) | v6 | `cad-steady-heat-v4` |
+| Transient heat (`time.steps` 1 to 10,000, at most 201 saved times) | v10 | `cad-transient-heat-v2` |
+| Electric (potential electrodes) and Joule heating (steady or transient) | v10 | `cad-electric-v2`, `cad-joule-v2` |
+| Linear structural, and thermo-structural on a heat study's temperature | v11 | `cad-structural-v2` |
+| Parameter sweep of one of the above over 2 to 16 values | v12 | `cad-sweep-v2` |
+
+Since version 13 the rates of held faces (`fixed_temperature` and `potential`) are read from the residual
+assembled over all bodies, so runs write the record names above. Records of the earlier names
+(`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`, `cad-joule-v1`, `cad-structural-v1`,
+`cad-sweep-v1`) are still read and exported as written; their values differ only where a held face meets a
+bonded contact at an edge or a corner.
 
 ### Meshing
 
