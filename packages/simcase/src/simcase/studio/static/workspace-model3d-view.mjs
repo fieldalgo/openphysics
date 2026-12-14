@@ -15,6 +15,7 @@ import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
 import * as cadFeatures from './workspace-cad-features.mjs';
 import * as cadPhysics from './workspace-cad-physics.mjs';
+import * as cadAssembly from './workspace-cad-assembly.mjs';
 import {treeOperations,runCadEdit} from './workspace-cad-tree.mjs';
 import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {mountSketch,newSketch} from './workspace-sketch-plane.mjs';
@@ -63,7 +64,8 @@ export function createModel3dView(ctx){
  const drafts=new Map();          // field key → {raw, problem}
  const treeView=treeState();
  let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
- const cadPanel=createCadPanel({ops:treeOperations(cadFeatures),physics:cadPhysics}),cadDrafts=new Map();
+ // version 13: the assembly operations of track A (workspace-cad-assembly.mjs)
+ const cadPanel=createCadPanel({ops:treeOperations(cadFeatures),physics:cadPhysics,assembly:cadAssembly}),cadDrafts=new Map();
  let cadResult=null,cadMessage='',cadCode=null,cadRefused=null;      // cadRefused: {code, params, path, doc} of the last refusal (doc: the refused edit's document)
  // A CAD edit (edit: its label, or null for the label read from the change) is recorded only after its
  // replay succeeds, as one history entry; a check replays the current document. Either answer is
