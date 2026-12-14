@@ -512,7 +512,8 @@ kept for a table added later), and the thermoelastic heat over the steady heat i
 *Results*: a steady run's iterations with the temperature change and the conductivity or displacement
 change of each, a transient run's count and last changes per time step, and a line saying how many
 iterations it took. A structural run under a coupled Joule heat study shows the electric loop's history
-first. With the thermoelastic heat, each body's thermoelastic heat per time step is listed (last,
+first. A transient coupled run's *Bodies at this time* gains each body's Joule heat (and
+thermoelastic heat) over the step ending at the time shown. With the thermoelastic heat, each body's thermoelastic heat per time step is listed (last,
 smallest and largest), and a structural run with a table gives the range of the thermal strain over
 the tetrahedra. These records are read in the families of version 13, so their temperatures, fields,
 exports and summaries show as before; a coupled record compares only with another coupled one. A thermo-structural run
