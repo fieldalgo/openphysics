@@ -3119,6 +3119,7 @@
   "transferred_power": "transferred_power",
   "transferred_power_per_depth": "transferred_power_per_depth",
   "triangle_angle": "triangle_angle",
+  "turn_count": "turn_count",
   "unnormalized_electric_field": "unnormalized_electric_field",
   "unnormalized_electric_field_line_integral": "unnormalized_electric_field_line_integral",
   "unnormalized_electric_field_z": "unnormalized_electric_field",

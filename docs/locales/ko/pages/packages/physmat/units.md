@@ -359,6 +359,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `creep_stress_scale` (Garofalo α) | 1/Pa | `1/Pa 1/MPa` |
 | `creep_stress_exponent` (Garofalo n) | 1 | `1` |
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
+| `turn_count`(다발 코일의 감은 수, 0보다 큰 개수) | 1 | 맨 정수 |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 

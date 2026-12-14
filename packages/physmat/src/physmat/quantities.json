@@ -4018,6 +4018,17 @@
    "places": ["document", "api", "result"],
    "description": {"en": "Number of modes.", "ko": "모드 개수."}
   },
+  "turn_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["document"],
+   "description": {"en": "Number of turns of a stranded coil winding.", "ko": "다발 코일 권선의 감은 수."}
+  },
   "search_mode_count": {
    "dimension": {},
    "unit": "1",
