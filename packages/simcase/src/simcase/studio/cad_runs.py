@@ -290,7 +290,8 @@ class CadRuns:
                       versions=versions or _versions(doc, base),
                       values=dict(parameter=sweep["parameter"], points=points),
                       measured=_sweep_measured(run.t0, measures))
-        return dict(ok=True, record=record)
+        from . import cad_assembly
+        return dict(ok=True, record=cad_assembly.with_instances(record))
 
     @staticmethod
     def _feed(proc, payload):
