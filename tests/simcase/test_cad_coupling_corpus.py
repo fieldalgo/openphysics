@@ -320,6 +320,7 @@ def test_ce7_relaxes_the_free_body_loop_and_cr6_does_not():
     (run,) = [s for s in steps("CE7", "run") if s.get("label") == "coupled"]
     omega = run["study"]["coupling"]["relaxation"]
     assert omega == 0.5 and abs(1 - omega + omega * factor) <= 0.05 + 1e-12
+    assert run["study"]["coupling"]["tolerance_k"] == 1e-9
     (refusal,) = steps("CR6", "refused")
     assert "relaxation" not in refusal["study"]["coupling"] and refusal["params"]["iterations"] == 50
     assert {k: v for k, v in run["study"].items() if k != "coupling"} == \
