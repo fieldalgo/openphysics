@@ -93,6 +93,7 @@ from galerkin.piezoelectric import solve_piezoelectric
 | (iv) 클라페이롱 `int (sigma:S + D.E) = F.u + Q.phi + sum V_k Q_k + 반력 . 지정값`(네 설정, P1·P2)과 상호성 `(B의 하중 . u_A) = V Q_B` | `1e-10` | 통과 |
 | (v) 비결합 극한 `e = 0`: P1 변위·응력·반력을 `galerkin.elasticity`(평면 변형률, 등방 `c`)와, P1·P2 전위·전하를 `galerkin.electrostatics`와 비교 | `1e-12` | 통과 |
 | (vi) 거부 | 지정한 오류 | 통과 |
+| 같은 메시에서 독립 scikit-fem 혼합 `(u, phi)` 풀이의 저장값, P1과 P2(`20 mm × 2 mm` 띠, 구동·접지·떠 있는 전극, traction과 표면 전하; `tests/galerkin/test_crosscheck_skfem_piezoelectric2d.py`) | 변위, 전위, 전극 전하, 떠 있는 전위: `max |차이| / max |저장값| <= 1e-10` | P1: `8.2e-11`, `3.3e-11`, `5.2e-13`, `5.4e-12`, 충족. P2: 전위 `5.4e-11`, 전하 `3.1e-12`, 떠 있는 전위 `6.8e-12`, 충족; **변위 `1.18e-10`, 미충족**(보고만, 단언 안 함) |
 
 닫힌 꼴(등록한 부호)은 다음과 같습니다.
 
@@ -110,6 +111,11 @@ from galerkin.piezoelectric import solve_piezoelectric
 1. 정확값이 0인 양은 자기 자신 대신 밝혀 둔 자연 척도와 비교하며, 문턱은 여전히 `1e-12`입니다. 대상은 단락의
    전기장, T4의 `sigma_xx`·`sigma_yy`, `sigma_xy`입니다. 척도는 응력이 `c33 |S3|`, 전기장이 `e33 |S3| / eps33`입니다.
 2. (v)의 P2 전위는 메시 노드에서만 비교합니다. `galerkin.electrostatics`가 P2 중점 값을 내놓지 않기 때문입니다.
+
+**저장값 비교, P2 변위 미충족.** 등록 문턱은 고정값 `1e-10`이었습니다. 값을 비교하기 전에 잰 두 풀이의 반올림 바닥은
+P2 변위에서 합이 약 `7.6e-11`이라 문턱 여유가 1.3배였습니다. 가장 큰 차이는 자유 모서리의 `7.9e-16` m로 `max |u| = 6.7e-6` m에
+비해 그 바닥 크기입니다. 이 설명은 결과 뒤에 나온 것이라 판정을 바꾸지 않습니다. 문턱은 `1e-10`으로 두고 저장값도 그대로이며,
+시험은 P2 변위를 단언하지 않고 보고합니다.
 
 ## 한계
 

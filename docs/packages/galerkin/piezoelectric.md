@@ -96,6 +96,7 @@ is not evidence; they are inputs.
 | (iv) Clapeyron `int (sigma:S + D.E) = F.u + Q.phi + sum V_k Q_k + reactions . prescribed values`, four setups, P1 and P2; reciprocity `(load_B . u_A) = V Q_B` | `1e-10` | pass |
 | (v) uncoupled limit `e = 0`: P1 displacement, stress and reactions against `galerkin.elasticity` (plane strain, isotropic `c`); P1 and P2 potential and charges against `galerkin.electrostatics` | `1e-12` | pass |
 | (vi) refusals | named errors | pass |
+| Stored values of an independent scikit-fem mixed `(u, phi)` solve on the same mesh, P1 and P2 (a `20 mm × 2 mm` strip, a driven, a grounded and a floating electrode, traction and surface charge; `tests/galerkin/test_crosscheck_skfem_piezoelectric2d.py`) | displacement, potential, electrode charges, floating potential: `max |difference| / max |stored| <= 1e-10` | P1: `8.2e-11`, `3.3e-11`, `5.2e-13`, `5.4e-12`, met. P2: potential `5.4e-11`, charges `3.1e-12`, floating `6.8e-12`, met; **displacement `1.18e-10`, not met** (reported, not asserted) |
 
 The closed forms (registered signs) are as follows. T1 has `E3 = -V/h`, `S3 = e33 E3/c33` and
 top charge `Q = L (eps33 + e33²/c33) V/h`. T2 has `S3 = -P/c33` and `Q_top = +L e33 P/c33`. T3
@@ -106,6 +107,13 @@ The threshold constant `C = max(3, 1/(1 - k²_max)) = 39.61`. `k²_max = 0.975` 
 plane-strain e-form coupling `e²/(c^E eps^S)`, dominated by the shear term `e15²/(c55 eps11)`.
 The coupled system is indefinite, so Céa's lemma does not apply as such. `C` is therefore an
 upper-bound estimate, not a prediction; the orders are the operative criterion.
+
+**Stored comparison, P2 displacement not met.** The registered gate was a fixed `1e-10`. The
+round-off floors of the two solves, measured before the values were compared, sum to about
+`7.6e-11` for the P2 displacement, so the gate left a margin of 1.3 times. The largest difference, `7.9e-16` m at the
+free corner against `max |u| = 6.7e-6` m, is of the size of that floor. This explanation came after
+the result and does not change the verdict: the gate stays `1e-10`, the stored values are unchanged,
+and the test reports the P2 displacement without asserting it.
 
 **Changes after results** (criteria and thresholds unchanged):
 
