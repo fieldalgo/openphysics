@@ -172,13 +172,14 @@ print("both /2      ", changed(finer_both))
 
 ```text
 as supplied   2.44406
-window x2     2.44377
+window x2     2.44390
 core mesh /2  2.44459
 outside /2    2.44614
 both /2       2.44634
 ```
 
-이 strip에서 창은 충분히 큽니다(3e-4). 하지만 제공 메시는 n_eff가 적어도 2e-3 낮고
+이 strip에서 창은 충분히 큽니다. 창을 두 배로 해도 n_eff는 약 2e-4 움직이며, 이는 같은 밀도의
+두 메시 사이 차이와 같은 크기입니다. 하지만 제공 메시는 n_eff가 적어도 2e-3 낮고
 (둘 다 세분화해도 n_eff가 아직 오름), 그 오차 대부분은 코어 바깥에 있습니다. 형상의
 `element_size`는 그 형상 안의 요소 크기를, `mesh.element_size`와 `mesh.grading`은 형상 주변의
 요소 크기를 정하는데, 모서리 근처에서는 장이 여전히 빠르게 변합니다. 필요한
