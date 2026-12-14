@@ -213,7 +213,7 @@ def test_refusal_cases():
     (first, second) = steps("CR4", "refused")
     assert first["params"]["iterations"] == second["params"]["iterations"] == 1
     reads = steps("CR1", "read_refused")
-    assert len({r["label"] for r in reads}) == len(reads) == 17
+    assert len({r["label"] for r in reads}) == len(reads) == 19
     assert len(steps("CR1", "read_refused")[1]["edit"]["value"]["kelvin"]) == 65
 
 
@@ -236,3 +236,39 @@ def test_page_lists_every_case():
         text = (HERE.parents[1] / page).read_text(encoding="utf-8")
         for cid in CASES:
             assert f"| {cid} |" in text, (page, cid)
+
+
+def first_table_fault(table, path, lo, hi):
+    """Contract version 14 section 4 (d986a15a8): the first fault of a table in its order, (code, path)."""
+    if not isinstance(table, dict) or list(table) != ["kelvin", "values"]:
+        return "CAD_SCHEMA", path
+    ks, vs = table["kelvin"], table["values"]
+    if not isinstance(ks, list) or not isinstance(vs, list) or not 2 <= len(ks) <= 64 or len(vs) != len(ks):
+        return "CAD_SCHEMA", path
+    for name, entries in (("kelvin", ks), ("values", vs)):
+        for k, x in enumerate(entries):
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+                return "CAD_SCHEMA", f"{path}/{name}/{k}"
+    for k, x in enumerate(ks):
+        if not 1 <= x <= 5000:
+            return "CAD_RANGE", f"{path}/kelvin/{k}"
+    for k in range(1, len(ks)):
+        if not ks[k] > ks[k - 1]:
+            return "CAD_SCHEMA", f"{path}/kelvin/{k}"
+    for k, x in enumerate(vs):
+        if not (lo < x <= hi if lo == 0 else lo <= x <= hi):
+            return "CAD_RANGE", f"{path}/values/{k}"
+    return None
+
+
+def test_cr1_table_paths_follow_the_contract_order():
+    ranges = {"electrical_conductivity": (0, 1e9), "thermal_expansion": (-1e-4, 1e-3)}
+    checked = 0
+    for r in steps("CR1", "read_refused"):
+        key = r["edit"].get("material_key")
+        if key in ranges:
+            assert r["path_exact"]
+            want = first_table_fault(r["edit"]["value"], f"/materials/0/{key}", *ranges[key])
+            assert want == (r["code"], r["path"]), (r["label"], want)
+            checked += 1
+    assert checked == 11
