@@ -2875,7 +2875,8 @@
     1,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CR3]",
    "title": "A table in a study that solves no temperature is refused before meshing",
    "start": "plate",
    "steps": [
@@ -2989,7 +2990,7 @@
      "expect_no_mesh": true
     }
    ],
-   "expect_text": "A material with a sigma table and an E table: an electric study is refused with CAD_MATERIAL_RANGE {reason: no_temperature, material, property: electrical_conductivity, study}, and a structural study (stage 6b's EL1 loads) with {reason: no_temperature, material, property: young_modulus, study}, both before meshing (contract version 14 sections 4 and 9, question Q4).",
+   "expect_text": "A material with a sigma table and an E table: an electric study is refused with CAD_MATERIAL_RANGE {reason: no_temperature, material, property: electrical_conductivity, study}, and a structural study (stage 6b's EL1 loads) with {reason: no_temperature, material, property: young_modulus, study}, both before meshing (contract version 14 sections 4 and 9, question Q4). Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: both refusals as registered, for electrical_conductivity and young_modulus.",
    "tags": [
     "refusal",
     "table"
