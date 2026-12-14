@@ -790,9 +790,10 @@ def record(run_id, model, study, built, solved, solid):
                        if "curve_tolerance_mm" in built["settings"] else {}))
     adapter = STRUCTURAL_ADAPTER_VERSION if study["kind"] in STRUCTURAL_KINDS else ANALYSIS_ADAPTER_VERSION
     versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
-    return dict(result=RESULTS[study["kind"]], run=run_id, document=model, study=study["id"], settings=settings,
+    from . import cad_assembly
+    return cad_assembly.with_instances(dict(result=RESULTS[study["kind"]], run=run_id, document=model, study=study["id"], settings=settings,
                 mesh_key=built["key"], mesh=built["stats"], versions=versions, values=solved["values"], maps="kept",
-                field=solved["field"], surface=surface)
+                field=solved["field"], surface=surface))
 
 
 def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
