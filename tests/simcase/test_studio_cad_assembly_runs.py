@@ -77,3 +77,16 @@ def test_an_assembly_is_not_exported_as_step():
     out = cad_replay.step_export(copy.deepcopy(PAIR))
     assert out == {"ok": False, "code": "CAD_EXPORT", "refused": out["refused"], "path": "/kind",
                    "params": {"reason": "assembly"}}
+
+
+def test_the_editing_replay_of_an_assembly_gives_its_display():
+    """The editing replay (no --plc) of an assembly: protocol 9 accepted, sources checked per instance, the
+    display's regions and faces named with their instances, as Studio shows them."""
+    from simcase.studio import cad_replay
+    out = cad_replay.replay(copy.deepcopy(PAIR))
+    assert out["ok"] and out["protocol"] == 9 and out["kind"] == "assembly", out
+    display = out["display"]
+    assert [r["name"] for r in display["regions"]] == ["inst1:body3", "inst2:body3"]
+    names = [n for f in display["faces"] for n in f["names"]]
+    assert len(display["faces"]) == 12 and all(n.split(":", 1)[0] in ("inst1", "inst2") for n in names)
+    assert "inst2:body3/extrude2/sketch1/end" in names
