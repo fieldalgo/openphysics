@@ -1037,8 +1037,8 @@ try {
       const ts = tension.surface;
       const series = {...tension, result: 'cad-structural-v3', run: 'tb2', field: {...(tension.field ?? {}), saved_s: [0, 2, 4]},
         surface: {...ts, displacement: [0, 0.5, 1].map(f => scaled(ts.displacement, f)), von_mises: [0, 0.5, 1].map(f => scaled(ts.von_mises, f)),
-          principal_max: undefined, principal_min: undefined, von_mises_min: undefined, von_mises_max: undefined, principal_min_min: undefined, principal_max_max: undefined,
-          stress_ranges: {von_mises_min: {value: 0, unit: 'Pa'}, von_mises_max: ts.von_mises_max}}};
+          principal_max: [0, 0.5, 1].map(f => scaled(ts.principal_max, f)), principal_min: [0, 0.5, 1].map(f => scaled(ts.principal_min, f)),
+          von_mises_min: {value: 0, unit: 'Pa'}}};
       const sbox = document.createElement('div'); document.body.append(sbox); const sstate = {};
       SR.mountStructureResults(sbox, series, sstate, {word: e => e}); await new Promise(res => setTimeout(res, 800));
       const slider = sbox.querySelector('#cad-structure-time-tb2'), tlabel = () => sbox.querySelector('.cad-structure-time-label')?.textContent ?? '';
