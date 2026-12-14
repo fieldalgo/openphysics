@@ -17,7 +17,7 @@ from simcase.studio import cad_runs, cad_sweep
 
 HERE = Path(__file__).parent
 RECORDS = json.loads((HERE / "cad_study_records.json").read_text())["records"]
-STATIC = HERE.parents[1] / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
+STATIC = Path(cad_runs.__file__).parent / "static"    # the installed package's, as run_installed_tests.py needs
 
 
 @pytest.fixture(autouse=True)
