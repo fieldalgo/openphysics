@@ -37,7 +37,7 @@ export function downloadText(text,name,type='text/csv'){
 }
 
 /**
- * Mount the results of one cad-sweep-v1 record in `host`. state keeps the summary name shown per run.
+ * Mount the results of one cad-sweep-v2 (or cad-sweep-v1) record in `host`. state keeps the summary name shown per run.
  * options: word, runPoint(pointDoc, study) (null: running a point is not offered), running() (a run is going).
  */
 export function mountSweepResults(host,record,state,{word,runPoint=null,running=()=>false}){

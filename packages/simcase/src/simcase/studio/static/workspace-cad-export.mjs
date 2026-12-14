@@ -8,10 +8,11 @@
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {cadSummaryCsv,cadTimeSeriesCsv} from './workspace-cad-summary.mjs';
 import {exportName,downloadText} from './workspace-cad-sweep-results.mjs';
+import {cadResultName} from './workspace-cad-heat-record.mjs';
 
 export const CAD_EXPORT='/api/model3d/cad/export';
 // a record's heat part is transient when its values carry the grid (version 10 section 10)
-const heatPart=r=>r?.result==='cad-transient-heat-v1'?r.values:r?.result==='cad-joule-v1'?r.values?.heat:r?.result==='cad-structural-v1'?r.values?.heat??null:null;
+const heatPart=r=>{const n=cadResultName(r?.result);return n==='cad-transient-heat-v2'?r.values:n==='cad-joule-v2'?r.values?.heat:n==='cad-structural-v2'?r.values?.heat??null:null;};
 export const hasTimeSeries=r=>Array.isArray(heatPart(r)?.times_s);
 
 /**

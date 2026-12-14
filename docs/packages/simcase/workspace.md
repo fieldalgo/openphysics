@@ -503,6 +503,11 @@ instances, and `fixed` the selected instance. The solve's diagnostics are shown 
 faces to confirm after a part edit or a replacement are listed with their reason and candidates, each resolved
 by *Use the selected face*; Studio never chooses a face for the user.
 
+**Result names.** Runs save the result names of version 13 (`cad-steady-heat-v4`, `cad-transient-heat-v2`,
+`cad-electric-v2`, `cad-joule-v2`, `cad-structural-v2`, `cad-sweep-v2`). Runs saved under the earlier
+names have the same shape and open, show and export as before, and a run of an earlier name compares
+with a new run of the same study kind.
+
 **Refusals and notices.** Studio words each new refusal from its code and parameters in English and
 Korean.
 
