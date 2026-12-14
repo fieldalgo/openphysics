@@ -21,6 +21,7 @@ with no test run. These tests pin the fix:
 import copy
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -37,6 +38,23 @@ PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "installed-tests", 
 # The caller of .github/workflows/main-only.yml, whose own gate fails it unless every main-only job
 # succeeded (tools/tests/test_main_only_split.py).
 MAIN_ONLY_JOBS = ["main-only"]
+
+
+def _bash():
+    """The bash of a GitHub ``shell: bash`` step. On Windows that is Git's: a bare "bash" makes
+    CreateProcess search System32 first, where bash.exe is the WSL launcher (on a runner without a
+    WSL distribution it prints that none is installed and exits 1)."""
+    if os.name != "nt":
+        return "bash"
+    system = os.path.normcase(os.path.abspath(os.environ.get("SystemRoot", r"C:\Windows")))
+    for folder in filter(None, os.environ.get("PATH", "").split(os.pathsep)):
+        found = shutil.which("bash", path=folder)
+        if found and not os.path.normcase(os.path.abspath(found)).startswith(system + os.sep):
+            return found
+    return "bash"  # none on PATH: the run fails and its output says why
+
+
+BASH = _bash()
 
 
 def load(path=VALIDATE):
@@ -91,7 +109,7 @@ def run_gate(workflow, names):
         if "if" in step and not evaluate(str(step["if"]), names):
             continue
         env = {**os.environ, **{key: render(value, names) for key, value in step.get("env", {}).items()}}
-        result = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
+        result = subprocess.run([BASH, "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
         output += result.stdout + result.stderr
         if result.returncode:
             return result.returncode, output

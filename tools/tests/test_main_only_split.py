@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from test_validate_gate import context, evaluate, needs as gate_needs, render, run_gate
+from test_validate_gate import BASH, context, evaluate, needs as gate_needs, render, run_gate
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -409,7 +409,7 @@ def run_inner_gate(main_only, results):
     step = main_only["jobs"]["gate"]["steps"][-1]
     names = {f"needs.{job}.result": result for job, result in results.items()}
     env = {**os.environ, **{k: render(v, names) for k, v in step["env"].items()}}
-    return subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True).returncode
+    return subprocess.run([BASH, "-e", "-c", step["run"]], env=env, capture_output=True, text=True).returncode
 
 
 def outer_gate_passes(main_only, validate, results):
