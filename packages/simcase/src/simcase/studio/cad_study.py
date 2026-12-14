@@ -196,16 +196,44 @@ def property_refusal(doc, solid):
     return None
 
 
+def _number_or_table(value):
+    """A material property as the solve child takes it: a float, or a temperature table
+    ``{"kelvin": [...], "values": [...]}`` of floats (cad_document_v14.md section 4)."""
+    if isinstance(value, dict):
+        return dict(kelvin=[float(k) for k in value["kelvin"]], values=[float(v) for v in value["values"]])
+    return float(value)
+
+
+def is_table(value):
+    return isinstance(value, dict)
+
+
 def conductivity_of(doc, solid):
-    """{body: sigma or None}: a body conducts when its material has an electrical conductivity."""
+    """{body: sigma or None}: a body conducts when its material has an electrical conductivity, a number or
+    (version 14) a temperature table."""
     materials = {m["id"]: m for m in doc.get("materials", [])}
     entries = {e["body"]: e for e in doc.get("bodies", []) if e.get("material")}
     out = {}
     for b in solid["bodies"]:
         m = materials.get(entries[b["id"]]["material"]) if b["id"] in entries else None
         sigma = None if m is None else m.get("electrical_conductivity")
-        out[b["id"]] = None if sigma is None else float(sigma)
+        out[b["id"]] = None if sigma is None else _number_or_table(sigma)
     return out
+
+
+def table_refusal(doc, solid, study, properties):
+    """CAD_MATERIAL_RANGE ``no_temperature`` (cad_document_v14.md section 4): the first body, in the model's
+    order, whose material gives one of ``properties`` as a table in a study that solves no temperature."""
+    materials = {m["id"]: m for m in doc.get("materials", [])}
+    entries = {e["body"]: e for e in doc.get("bodies", []) if e.get("material")}
+    for b in solid["bodies"]:
+        material = entries[b["id"]]["material"] if b["id"] in entries else None
+        for prop in properties:
+            if material is not None and is_table(materials[material].get(prop)):
+                return _refused("CAD_MATERIAL_RANGE", f"Material {material} gives {prop.replace('_', ' ')} as a "
+                                f"table of temperatures, but study {study['id']} solves no temperature to read it at.",
+                                reason="no_temperature", material=material, property=prop, study=study["id"])
+    return None
 
 
 def electric_groups(solid, bonded, sigma):
@@ -308,6 +336,8 @@ def check_study(doc, study, h_mm=None, curve_tolerance_mm=None):
         checks.append(lambda: property_refusal(model, solid))
     if "electric" in reads(kind):
         checks.append(lambda: electric_refusal(model, solid, bonded))
+    if kind == "electric":
+        checks.append(lambda: table_refusal(model, solid, study, ("electrical_conductivity",)))
     if kind == "steady_heat" or (kind == "joule" and not transient(study)):
         checks.append(lambda: cad_heat.anchor_refusal(model, solid, bonded))
     for c in checks:
@@ -433,8 +463,9 @@ def solver_inputs(model, study, solid, bonded):
     if "electric" in reads(study["kind"]):
         faces = cad_mesh.faces_of_solid(solid)
         sigma = conductivity_of(model, solid)
+        entries = {e["body"]: e for e in model.get("bodies", []) if e.get("material")}
         inputs["electric"] = dict(
-            sigma=sigma,
+            sigma=sigma, materials={b: entries[b]["material"] for b in sigma if b in entries},
             potentials={c["id"]: dict(volts=float(c["volts"]), faces=list(c["faces"]))
                         for c in _conditions(model) if c.get("kind") == "potential"},
             references=[r for r, f in faces.items() if not r.startswith("?") and sigma.get(cad_mesh.tag_bodies(r)[0])
@@ -505,18 +536,29 @@ def _electrodes(mesh, electrodes, conditions):
     return galerkin, potentials
 
 
-def solve_electric(mesh, inputs):
-    """The electric part: the solution and the values of section 10."""
-    from simcase import solve_electric3d
-    e, contacts = inputs["electric"], inputs["heat"]["contacts"]
+def _electrode_faces(mesh, e):
+    """(face -> volts of every exposed face of a potential condition, condition -> its exposed faces)."""
     potentials, electrodes = {}, {}
     for cid, c in e["potentials"].items():
         faces = [face for face in c["faces"] if face in mesh.exposed]
         potentials.update((face, c["volts"]) for face in faces)
         if faces:
             electrodes[cid] = faces
+    return potentials, electrodes
+
+
+def solve_electric(mesh, inputs, element_sigma=None, solved=None):
+    """The electric part: the solution and the values of section 10. With ``element_sigma`` (a conductivity
+    per tetrahedron, from a temperature table) and ``solved`` (``(solution, version)`` of a coupled loop that
+    already solved with it), the values are those of that solution (cad_document_v14.md section 9)."""
+    from simcase import solve_electric3d
+    e, contacts = inputs["electric"], inputs["heat"]["contacts"]
+    potentials, electrodes = _electrode_faces(mesh, e)
     sigma = {b: e["sigma"][b] for b in mesh.bodies}
-    solution, version = solve_electric3d(*_electrodes(mesh, electrodes, e["potentials"]), sigma)
+    if solved is None:
+        solution, version = solve_electric3d(*_electrodes(mesh, electrodes, e["potentials"]), sigma)
+    else:
+        solution, version = solved
     V = np.where(np.isnan(solution.electric_potential), 0.0, solution.electric_potential)
     outward, interfaces, bodies, residuals = {}, {}, {}, {}
     conducting = [b for b in mesh.bodies if sigma[b] is not None]
@@ -525,7 +567,8 @@ def solve_electric(mesh, inputs):
         if sigma[b] is None:
             continue
         mine = mesh.regions == i
-        local = np.einsum("tad,tbd,t->tab", mesh.grads[mine], mesh.grads[mine], mesh.vol[mine] * sigma[b]) \
+        conductivity = element_sigma[mine] if element_sigma is not None else sigma[b]
+        local = np.einsum("tad,tbd,t->tab", mesh.grads[mine], mesh.grads[mine], mesh.vol[mine] * conductivity) \
             @ V[mesh.cells[mine]][..., None]
         residual = np.zeros(len(mesh.nodes))
         np.add.at(residual, mesh.cells[mine], local[..., 0])
@@ -669,10 +712,16 @@ def _steady_values(mesh, inputs, T, q):
                 bodies=per_body, balance_w=math.fsum(outward.values()) - math.fsum(generated.values()))
 
 
-def _transient_values(mesh, inputs, times, T, q, capacity, level):
+def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None):
     """Section 10's transient heat values: rates per interval from each body's backward Euler residual
-    at the interval's end, K T_k + M (T_k - T_(k-1)) / dt - F - natural loads, M the consistent capacity."""
+    at the interval's end, K T_k + M (T_k - T_(k-1)) / dt - F - natural loads, M the consistent capacity.
+
+    ``joule`` (S - 1, T), the Joule heat density of each interval of a coupled run (cad_document_v14.md
+    section 10), is added to ``q`` interval by interval; a conducting body then gives ``joule_w`` per interval,
+    and its ``generated_w`` is the source with the last interval's Joule heat."""
     heat = inputs["heat"]
+    sources = [q] * (len(times) - 1) if joule is None else [q + j for j in joule]
+    conducting = set() if joule is None else {b for b, v in inputs["electric"]["sigma"].items() if v is not None}
     steps = len(times) - 1
     outward = {r: [0.0] * steps for r in heat["references"]}
     conditions = {c: [0.0] * steps for c in heat["conditions"]}
@@ -686,12 +735,14 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level):
         cells, g, v = mesh.cells[mine], mesh.grads[mine], mesh.vol[mine]
         stiffness = np.einsum("tad,tbd,t->tab", g, g, v * heat["bodies"][b]["k"])
         cap = capacity[b] * v
-        generated[b] = float((q[mine] * v).sum())
+        generated[b] = [float((qs[mine] * v).sum()) for qs in sources]
         stored[b] = [float((cap * T[s][cells].mean(axis=1)).sum()) for s in range(len(times))]
         body_nodes = np.unique(cells)
-        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(v.sum()) * 1e9, stored_j=stored[b],
+        per_body[b] = dict(generated_w=generated[b][-1], volume_mm3=float(v.sum()) * 1e9, stored_j=stored[b],
                            minimum_k=[float(T[s][body_nodes].min()) for s in range(len(times))],
                            maximum_k=[float(T[s][body_nodes].max()) for s in range(len(times))])
+        if b in conducting:
+            per_body[b]["joule_w"] = [float((j[mine] * v).sum()) for j in joule]
     for s in range(1, len(times)):
         dt = times[s] - times[s - 1]
         rates, interfaces, residuals = {}, {}, {}
@@ -702,7 +753,7 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level):
             local = np.einsum("tad,tbd,t->tab", g, g, v * heat["bodies"][b]["k"]) @ Tk[..., None]
             storage = (capacity[b] * v)[:, None, None] * mass[None] @ ((Tk - Tp) / dt)[..., None]
             residual = np.zeros(len(mesh.nodes))
-            np.add.at(residual, cells, local[..., 0] + storage[..., 0] - (q[mine] * v / 4)[:, None])
+            np.add.at(residual, cells, local[..., 0] + storage[..., 0] - (sources[s - 1][mine] * v / 4)[:, None])
             _natural(mesh, b, heat, T[s], residual)
             residuals[b] = residual
         _face_rates(mesh, heat, T[s], residuals, rates, interfaces)
@@ -713,12 +764,150 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level):
         for tag in inter:
             inter[tag][s - 1] = interfaces.get(tag, 0.0)
         balance[s - 1] = (math.fsum((stored[b][s] - stored[b][s - 1]) / dt for b in mesh.bodies)
-                          + math.fsum(rates.values()) - math.fsum(generated.values()))
+                          + math.fsum(rates.values()) - math.fsum(g[s - 1] for g in generated.values()))
     states = {c["tag"]: c for c in heat["contacts"]}
     return dict(times_s=[float(t) for t in times], outward_w=outward, conditions_w=conditions,
                 interfaces={t: dict(w=w if states[t]["state"] == "bonded" else [0.0] * steps,
                                     area_mm2=states[t]["area_mm2"], state=states[t]["state"]) for t, w in inter.items()},
                 bodies=per_body, balance_w=balance, level_error_k=float(np.max(level)) if len(level) else 0.0)
+
+
+#: cad_document_v14.md section 5: the coupling defaults (galerkin's)
+COUPLING_DEFAULTS = dict(tolerance_k=1e-6, iterations=50, relaxation=1.0)
+#: section 9, question Q5: the steady loop's start without a fixed temperature
+START_KELVIN = 293.15
+
+
+def coupling_of(study):
+    """The study's coupling settings with the defaults filled in."""
+    return {k: float(study.get("coupling", {}).get(k, v)) if k != "iterations"
+            else int(study.get("coupling", {}).get(k, v)) for k, v in COUPLING_DEFAULTS.items()}
+
+
+def coupled_joule(inputs):
+    """A joule study solves electric and heat together when a conducting body's sigma is a table."""
+    return inputs["kind"] in ("joule", "thermo_structural") and "electric" in inputs \
+        and any(is_table(v) for v in inputs["electric"]["sigma"].values())
+
+
+def laws_of(by_body):
+    """{body: float, ``TemperatureTable`` or None} of the inputs' numbers and tables."""
+    from simcase import TemperatureTable
+    return {b: (TemperatureTable(v["kelvin"], v["values"]) if is_table(v) else v) for b, v in by_body.items()}
+
+
+def range_refusal(exc, materials, prop):
+    """CAD_MATERIAL_RANGE ``range`` for a ``TableRangeError`` of a body's table (section 11)."""
+    body = exc.region
+    return dict(ok=False, code="CAD_MATERIAL_RANGE",
+                refused=f"Body {body} reaches {exc.kelvin:g} K, outside the {prop.replace('_', ' ')} table of material "
+                        f"{materials.get(body)} ({exc.range[0]:g} to {exc.range[1]:g} K); tables are not extrapolated.",
+                params=dict(reason="range", material=materials.get(body), property=prop, body=body,
+                            kelvin=exc.kelvin, range=list(exc.range)))
+
+
+def coupling_refusal(exc):
+    """CAD_COUPLING ``iterations`` for a ``CouplingError`` (section 11)."""
+    params = dict(reason="iterations", iterations=exc.iterations, temperature_change_k=exc.temperature_change_k)
+    if getattr(exc, "conductivity_change_rel", None) is not None and getattr(exc, "with_conductivity", True):
+        params["conductivity_change_rel"] = exc.conductivity_change_rel
+    if getattr(exc, "displacement_change_rel", None) is not None:
+        params["displacement_change_rel"] = exc.displacement_change_rel
+    if exc.interval is not None:
+        params["interval"] = exc.interval
+    at = f" in interval {exc.interval}" if exc.interval is not None else ""
+    return dict(ok=False, code="CAD_COUPLING", params=params,
+                refused=f"The coupled solve did not converge in {exc.iterations} iterations{at}. If the changes "
+                        "alternate, a relaxation below 1 can help; otherwise allow more iterations.")
+
+
+def _heat_problem(mesh, inputs, base):
+    """The steady heat inputs of ``simcase.solve_joule3d_coupled`` and the loop's start (Q5)."""
+    heat = inputs["heat"]
+    prescribed = {int(n): kelvin for tag, kelvin in heat["fixed"].items() for n in np.unique(mesh.exposed[tag])}
+    fixed = [heat["fixed"][faces[0]] for faces in heat["conditions"].values() if faces and faces[0] in heat["fixed"]]
+    start = float(np.mean(fixed)) if fixed else START_KELVIN
+    problem = dict(prescribed=prescribed, thermal_conductivity={b: heat["bodies"][b]["k"] for b in mesh.bodies},
+                   heat_source_density=base, inward_heat_flux=dict(heat["flux"]) or None,
+                   convection={t: tuple(v) for t, v in heat["convection"].items()} or None)
+    return problem, start
+
+
+def solve_coupled_joule(mesh, inputs, report):
+    """A steady joule study with a conductivity table (cad_document_v14.md section 9): the Picard loop, then
+    the values of the converged state, the electric solve at sigma(T_k) and the T* it gives."""
+    from simcase import CouplingError, TableRangeError, solve_joule3d_coupled
+    e = inputs["electric"]
+    laws = laws_of(e["sigma"])
+    _, electrodes = _electrode_faces(mesh, e)
+    galerkin, potentials = _electrodes(mesh, electrodes, e["potentials"])
+    base = _sources(mesh, inputs, None)
+    problem, start = _heat_problem(mesh, inputs, base)
+    c = coupling_of(inputs["study"])
+    report("electric")
+    try:
+        electric, solved, history, versions, sigma = solve_joule3d_coupled(
+            galerkin, potentials, laws, problem, initial_temperature=start, tolerance_k=c["tolerance_k"],
+            iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin)
+    except TableRangeError as exc:
+        return range_refusal(exc, e["materials"], "electrical_conductivity")
+    except CouplingError as exc:
+        return coupling_refusal(exc)
+    except ValueError as exc:
+        if getattr(exc, "balance_error", None) is not None:
+            return heat_refusal(exc)
+        return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
+                    params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
+    electric_version = versions["electric"]
+    _, _, ev = solve_electric(mesh, inputs, element_sigma=sigma, solved=(electric, electric_version))
+    T = np.asarray(solved.temperature)
+    q = base + np.asarray(electric.joule_power_density, dtype=float)
+    hv = _steady_values(mesh, inputs, T, q)
+    values = dict(electric=ev, heat=hv, coupling=dict(iterations=history["iterations"],
+                                                      temperature_change_k=history["temperature_change_k"],
+                                                      conductivity_change_rel=history["conductivity_change_rel"]))
+    return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
+                **_field_and_surface(mesh, inputs, electric, [T], None))
+
+
+def solve_transient_coupled_joule(mesh, inputs, report):
+    """A transient joule study with a conductivity table (cad_document_v14.md section 9): one Picard loop per
+    interval; the electric part is the last interval's, the heat part gives the Joule heat per interval
+    (section 10)."""
+    from simcase import CouplingError, TableRangeError, solve_transient_joule3d_coupled
+    e, study = inputs["electric"], inputs["study"]
+    laws = laws_of(e["sigma"])
+    _, electrodes = _electrode_faces(mesh, e)
+    galerkin, potentials = _electrodes(mesh, electrodes, e["potentials"])
+    base = _sources(mesh, inputs, None)
+    problem, _ = _heat_problem(mesh, inputs, base)
+    problem["volumetric_heat_capacity"] = {b: inputs["capacity"][b] for b in mesh.bodies}
+    times, saved = times_of(study)
+    initial = np.full(len(mesh.nodes), float(study["initial_kelvin"]))
+    for node, kelvin in problem["prescribed"].items():
+        initial[node] = kelvin
+    c = coupling_of(study)
+    report("electric")
+    try:
+        T, joule, electric, history, levels, versions, sigma = solve_transient_joule3d_coupled(
+            galerkin, times, initial, potentials, laws, problem, tolerance_k=c["tolerance_k"],
+            iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin,
+            report=lambda k: report("heat", k))
+    except TableRangeError as exc:
+        return range_refusal(exc, e["materials"], "electrical_conductivity")
+    except CouplingError as exc:
+        return coupling_refusal(exc)
+    except ValueError as exc:
+        if getattr(exc, "balance_error", None) is not None or getattr(exc, "interval", None) is not None:
+            return heat_refusal(exc)
+        return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
+                    params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
+    _, _, ev = solve_electric(mesh, inputs, element_sigma=sigma, solved=(electric, versions["electric"]))
+    capacity = {b: inputs["capacity"][b] for b in mesh.bodies}
+    hv = _transient_values(mesh, inputs, times, T, base, capacity, levels, joule=joule)
+    values = dict(electric=ev, heat=hv, coupling=history)
+    return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
+                **_field_and_surface(mesh, inputs, electric, [T[i] for i in saved], saved))
 
 
 def solve(volume_mesh, inputs, report=None):
@@ -730,6 +919,10 @@ def solve(volume_mesh, inputs, report=None):
         return cad_structure.solve(volume_mesh, inputs, report)
     mesh = Mesh(volume_mesh, inputs)
     kind = inputs["kind"]
+    if kind == "joule" and coupled_joule(inputs):
+        if transient(inputs["study"]):
+            return solve_transient_coupled_joule(mesh, inputs, report)
+        return solve_coupled_joule(mesh, inputs, report)
     out_values, electric, joule, version = {}, None, None, None
     if "electric" in inputs:
         report("electric")
@@ -816,7 +1009,7 @@ def record(run_id, model, study, built, solved, solid):
     adapter = STRUCTURAL_ADAPTER_VERSION if study["kind"] in STRUCTURAL_KINDS else ANALYSIS_ADAPTER_VERSION
     versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
     from . import cad_assembly
-    return cad_assembly.with_instances(dict(result=RESULTS[study["kind"]], run=run_id, document=model, study=study["id"], settings=settings,
+    return cad_assembly.with_instances(dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"], settings=settings,
                 mesh_key=built["key"], mesh=built["stats"], versions=versions, values=solved["values"], maps="kept",
                 field=solved["field"], surface=surface))
 
