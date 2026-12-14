@@ -30,6 +30,7 @@ factors.edges, factors.surfaces   # 각 변의 절점 쌍과 태그
 | ambient_temperature | 절대 K, `> 0`: 그 변의 시야 중 나열한 변이 차지하지 않은 몫이 보는 주변 |
 | 변 | `radiation`의 변처럼 검사: 바깥 변, 소유 삼각형 하나, `enclosure_radiation` 안 중복 없음, 고정 절점 두 개 사이 변 아님. 한 변이 `radiation`, `convection`, `natural_convection`, 유속도 함께 가질 수 있음 |
 | 좌표 | 평면만(`coordinate_system="axisymmetric"` 거부), NumPy 값만, `motion=`과 함께면 거부 |
+| 열전도도 | 상수, 영역 표, 또는 [`ThermalConductivityModel`](thermal_nonlinear_conductivity.md) k(T): k(T) 접선과 교환 접선을 더해 한 Newton 풀이로 풂(아래 I1, I2) |
 
 메시의 모든 바깥 변은 나열 여부와 관계없이 불투명합니다. 고체가 한 면을 다른 면에서 가립니다. 변은 바깥 법선
 쪽(고체 밖)으로 방출합니다. 반투명 매질, 분광·방향 특성, 거울 반사는 모델에 없습니다.
@@ -118,6 +119,15 @@ P개, 바깥 변 2P개, 모든 벽 쌍이 안쪽 고리에 일부 가려짐)으�
 [`test_crosscheck_skfem_enclosure_radiation.py`](../../reference-comparisons.md)는 V6 고리(둘레 64개 변)를
 scikit-fem P1 형식으로 풀고, 시야 인자·radiosity·반복은 시험에서 따로 씁니다(자른 교차 줄, 안쪽 다각형 둘레 팽팽한
 줄): 온도 1.7e-14, 교환 열률 3.6e-14 안에서 일치합니다(관문 1e-9).
+
+`tests/galerkin/test_enclosure_radiation_conductivity_model.py`는 함체 복사와 온도 의존 열전도도를 함께 검사합니다.
+
+| 관문 | 사례와 기준 | 측정 | 관문 값 |
+| --- | --- | --- | --- |
+| I1(사후) | 상수 `ThermalConductivityModel` 대 상수 k 풀이, 둘레 32변의 V6 고리 | 2.1e-16 | 1e-12 |
+| I2 | k = 3 exp(1e-3 (T - 300 K)) W/(m K)인 V6 고리 대 Kirchhoff 변환의 1D 반경 해(고리마다 log r에 선형, 틈을 건너는 회색 두 원기둥 교환); 온도 상승의 L2, 닫힌 교환, Newton | 1.07e-2, 2.70e-3, 6.77e-4, 1.69e-4; 차수 1.991, 1.998, 1.999; 교환 ≤ 1.6e-14; 6회, 차수 1.99–2.00 | V6–V8 관문 그대로 |
+
+I2는 첫 실행 전에 썼고, I1의 한계는 두 기능을 처음 함께 돌린 뒤 정했습니다.
 
 ## 한계
 
