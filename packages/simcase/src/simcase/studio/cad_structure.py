@@ -702,7 +702,8 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
             mesh.galerkin, times, initial, heat_step=heat_step, elastic=elastic, moduli=moduli, rho_c=rho_c,
             reference_kelvin=t0, base_source=q, electric=electric_step, tolerance_k=c["tolerance_k"],
             iterations=c["iterations"], relaxation=c["relaxation"], report=interval_done,
-            heat_run=None if el.tabled else heat_run, phase=lambda name: report(name, timing_only=True))
+            heat_run=None if el.tabled else heat_run, phase=lambda name: report(name, timing_only=True),
+            keep=set(saved) | {len(times) - 1})
     except TableRangeError as exc:
         prop = getattr(exc, "property", None) or "electrical_conductivity"
         materials = s["materials"]
