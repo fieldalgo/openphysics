@@ -270,9 +270,11 @@ h_ref입니다. 온도는 galerkin의 Newton 반복으로 비선형 수지를 �
 냅니다. 경계 배치에 더해 입력(`radiation`, `natural_convection`, 기본값 채움), 열수지 값
 `outward_radiative_heat_rate_per_depth`와 `outward_natural_convective_heat_rate_per_depth`(W/m, 몸체 밖이 양수),
 같은 이름의 (N,) NPZ 배열을 담습니다. 두 열률은 `outward_heat_rate_per_depth`, 불균형, 정규화 결손에 모두
-들어갑니다. 키가 없는 문서는 v3나 v4 그대로입니다. `export_fields`와 Studio의 열 경로는 아직 v5 배치를 받지
-않습니다. export는 지원하지 않는 배치로 거부하고, Studio는 문서를 푼 뒤 `invalid_result`(`unsupported public
-thermal result/layout pair`)를 알립니다.
+들어갑니다. 키가 없는 문서는 v3나 v4 그대로입니다. Studio 열 경로는 이런 문서를 job 전에 이름을 밝혀 거부합니다(`physics.<name>.radiation`이나
+`.natural_convection`에서 `invalid_document`, validate는 200·`ok: false`, run은 400): `Studio does not yet show
+radiation or natural convection in steady heat results; run this document with simcase`. 빈 객체는 받습니다.
+`export_fields`는 배치를 이름을 밝혀 거부합니다: `layout '<layout>' holds radiation and natural convection heat
+rates; its VTU export is not supported yet: read them from fields.npz`.
 
 ### 문서 경로의 검증
 
