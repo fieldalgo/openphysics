@@ -799,8 +799,10 @@ def unpack_mesh(volume_mesh):
                 volumes_mm3=volume_mesh["volumes_mm3"])
 
 
-def mesh(prepared, *, jobs):
-    """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8)."""
+def mesh(prepared, *, jobs, solve=None):
+    """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8). With ``solve``
+    ``(kinds, steps)`` of the run (``cad_limits.solve_kinds``), CAD_MESH_LIMIT ``memory`` follows the
+    element check (cad_document_v12.md section 8)."""
     solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
     try:
         plc = Plc(solid)
@@ -808,7 +810,13 @@ def mesh(prepared, *, jobs):
     except ValueError as exc:
         return _refused("CAD_MESH", str(exc))
     if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
-        return _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.")
+        return _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.",
+                        reason="elements", estimate=estimate, limit=DEFAULT_ELEMENT_COUNT_LIMIT)
+    if solve is not None:
+        from . import cad_limits
+        refusal = cad_limits.before_meshing_refusal(estimate, *solve)
+        if refusal:
+            return refusal
     key, versions = mesh_key(prepared)
     metadata = dict(key=key, versions=versions, settings=settings, estimate=estimate)
     owner = "cad-mesh-" + key
