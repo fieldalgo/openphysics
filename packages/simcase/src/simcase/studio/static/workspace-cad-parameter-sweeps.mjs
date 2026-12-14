@@ -3,7 +3,7 @@
 // Parameter sweeps of a version 12 CAD document (cad_document_v12.md sections 5, 9 and 10), Studio's
 // pure part: the parameters a sweep may vary and their current values and units, the values a user
 // types or asks for (sorted, distinct, 2 to 16; even and logarithmic spacing rounded to six significant
-// digits), a sweep's one line, and the rows and series of a cad-sweep-v1 record. The document edits and
+// digits), a sweep's one line, and the rows and series of a cad-sweep-v2 record (or of the earlier name cad-sweep-v1). The document edits and
 // the point documents are track A's (addStudy, editStudy, cadSweepPoint).
 
 export const SWEEP_MIN=2,SWEEP_MAX=16;
@@ -129,7 +129,7 @@ export function sweepText(s,doc){
 
 // ---- a sweep record (section 10) ------------------------------------------------------------------------
 
-/** The rows of a cad-sweep-v1 record: [{index, value, status, code, path, params, mesh_key, nodes, tetrahedra, summary: Map}]. */
+/** The rows of a cad-sweep-v2 (or cad-sweep-v1) record: [{index, value, status, code, path, params, mesh_key, nodes, tetrahedra, summary: Map}]. */
 export function sweepRows(record){
  return (record?.values?.points??[]).map((p,index)=>({index,value:p.value,status:p.status,code:p.code??null,path:p.path??null,params:p.params??null,
   mesh_key:p.mesh_key??null,nodes:p.mesh?.nodes??null,tetrahedra:p.mesh?.tetrahedra??null,summary:new Map(p.summary??[])}));
