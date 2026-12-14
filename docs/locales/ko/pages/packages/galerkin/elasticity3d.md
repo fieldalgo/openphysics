@@ -199,6 +199,16 @@ AMG로 전처리하고 여전히 분해하지 않습니다(`test_elasticity3d_di
 `direct_fallback=False`일 때만 반복으로 풀며, 검증하지 않았습니다.
 simcase의 정적 3D 종류는 [분해 한도](../simcase/mechanics_thermoelastic3d.md#한계) 위에서 `False`를 넘깁니다.
 
+### 분해 크기 측정
+
+`galerkin.factorizations.record_factorizations(on_factor=None)`은 풀이의 메모리를 재기 위한 컨텍스트 관리자입니다.
+그 안에서는 이 풀이가 만드는 SuperLU 분해(직접 분해, 또는 반복 풀이의 직접 대체 분해), 3차원 과도 열 적분기의
+분해(스텝 크기 묶음마다 하나), 3차원 전기 풀이와 정상 열 직접 풀이가 쓰는 공용 디리클레 풀이의 분해가 모두
+`{"rows", "nnz"}`로 기록됩니다. `rows`는 분해한 블록의 크기이고, `nnz`는 SuperLU가 직접 센 분해의 저장 항목 수
+(scipy SuperLU 객체의 `nnz`)입니다. 관리자는 기록 목록을 내주고, 기록마다 `on_factor(rows, nnz)`를 부릅니다.
+이 수를 읽어도 아무것도 복사하지 않으며, 관리자 밖의 풀이는 그대로입니다. `spsolve`로 푸는 정상 열 계(자유
+미지수 10,000개 이하)와 모든 반복 풀이는 기록하지 않습니다.
+
 ## 한계
 
 - 가장 작은 정규 부동소수점 수(2.2250738585072014e-308 m³, 변 5.7e-103 m인 정사면체)보다 작은 사면체
