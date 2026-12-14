@@ -173,3 +173,16 @@ def test_a_record_with_saved_times_and_no_index_writes_the_series_as_one_zip(tmp
         assert [(d.get("timestep"), d.get("file")) for d in sets] == \
             [(repr(float(t)), f"fields_{k}.vtu") for k, t in enumerate(times)]
     assert export.export_cad_record(record, tmp_path / "again.zip").read_bytes() == out.read_bytes()
+
+
+def test_the_zip_holds_the_files_of_export_cad_time_series(tmp_path):
+    """Unzipped, the series ZIP is export_cad_time_series's directory with name fields, byte for byte."""
+    import io
+    import zipfile
+    record = RECORDS["transient_heat"]
+    pvd = export.export_cad_time_series(record, tmp_path / "series")
+    files = {p.name: p.read_bytes() for p in pvd.parent.iterdir()}
+    assert sorted(files) == sorted([f"fields_{k}.vtu" for k in range(len(record["field"]["saved_s"]))] + ["fields.pvd"])
+    out = export.export_cad_record(record, tmp_path / "series.zip")
+    with zipfile.ZipFile(io.BytesIO(out.read_bytes())) as z:
+        assert {n: z.read(n) for n in z.namelist()} == files
