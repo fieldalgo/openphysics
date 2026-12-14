@@ -3456,7 +3456,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[CP1]",
    "title": "A model compared with itself: every difference is exactly 0",
    "start": "plate",
    "steps": [
@@ -3529,7 +3530,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar at L = 20 mm run twice with the same document and settings, then compareCadRecords(a, b, fields: true): every summary entry has both values and difference exactly 0.0, and every field array difference (displacement per node, von Mises and principal stresses per tetrahedron) is exactly 0.0 everywhere.",
+   "expect_text": "SW3's bar at L = 20 mm run twice with the same document and settings, then compareCadRecords(a, b, fields: true): every summary entry has both values and difference exactly 0.0, and every field array difference (displacement per node, von Mises and principal stresses per tetrahedron) is exactly 0.0 everywhere. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: all 22 summary entries have both values and a difference of exactly 0; the displacement, von Mises and principal stress differences are exactly 0 everywhere.",
    "needs": [
     "compare",
     "structural"
