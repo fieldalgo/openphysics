@@ -639,9 +639,14 @@ Added by the tracks as they land, in the order A, B, C, D.
   is conflicting. Holding means within 1e-9 of the model size (the largest absolute coordinate of the
   translations and face points, at least 1 mm) and 1e-9 rad. An instance's degrees of freedom are 6
   minus the rank of its rows; its free motions are the null space in row echelon form with the turns
-  first, so that each free turn is one motion about its own line. The placements written are the
-  shortest round-trip decimals of the rotation's axis (the matrix's skew part, normalized) and angle, and
-  of the translation; the identity's fields are left out.
+  first, so that each free turn is one motion about its own line. A constraint that already holds within
+  these tolerances moves nothing, so a solved document solves to itself. The placements written are the
+  shortest round-trip decimals of the rotation's axis and angle and of the translation; the identity's
+  fields are left out. The angle is `atan2(|w| / 2, (tr R − 1) / 2)`, w the matrix's skew part: a turn
+  within 1e-9 rad of none is not written, and one within 1e-9 rad of a half turn is written as 180°.
+  The axis is w normalized, except past 90° where w is too small to give it (its norm at most 2·10⁻⁶);
+  there it is the column of `(R + Rᵀ − 2 cos θ I) / (2 (1 − cos θ))` at its largest diagonal entry, with
+  the sign of w.
 
 - **Kernel probes (track B, recorded by A).** On SolidCraft 021f7159 a rigid transform keeps face and
   edge numbering and history, and placed solids touch over areas within 1e-13 after translations and
