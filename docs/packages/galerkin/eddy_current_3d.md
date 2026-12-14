@@ -171,8 +171,13 @@ for byte; (f) refusals and the fallback; and injection checks of the kernel proj
 (e) was judged on bytes recorded on Linux x86_64, CPython 3.12 with one thread. Those bytes follow the
 CPU's numpy and BLAS kernels (they differed on a CI runner), so since 2026-12-10 the test suite checks
 instead, on any platform, that the default eddy-current solve never runs the hx-pcg code, equals
-`solver="direct"` bit for bit and imports no PyAMG, and that the magnetostatic hx-pcg runs keep their
-iteration and correction counts.
+`solver="direct"` bit for bit and imports no PyAMG, and that the magnetostatic hx-pcg runs stay on the
+hx-pcg path with one correction. Since 2026-12-14 their iteration counts are upper bounds, pre-registered
+and then approved: the recorded 48 (H1 n = 14) and 67 (H2 s = 1) also follow the BLAS kernel and thread
+count, since the last bit of a dot product can move the stopping test by one iteration when it ends close to
+its target (H2 took 68 with OpenBLAS's Sandybridge or Nehalem kernel, or Haswell with four threads, in 57
+measured configurations; NumPy's SIMD level moved nothing). Each bound is ceil(1.1 x the measured maximum),
+53 and 75; a weakened smoother (+10 to +75 iterations, or a fallback) fails them.
 
 | Case | Free edges | delta / size | dB | dZ | Loss | Iterations per column | hx-pcg time, memory | direct time, memory |
 |---|---|---|---|---|---|---|---|---|
