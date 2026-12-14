@@ -8,17 +8,20 @@ const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
 let S;
 test.before(async()=>{S=await import(root+'workspace-cad-schema.mjs');});
-const fixture=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+const raw=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+// the version 13 fixture as Studio reads it: upgraded to the current version, nothing else changed
+const fixture=()=>S.readCadDocument(raw());
 const text=doc=>JSON.stringify(doc);
 
 test('an assembly is read as written, and a part document may write its kind',()=>{
  const doc=fixture();
+ assert.equal(text(doc),text({...raw(),version:14}),'version 13 upgrades to 14 by its version only');
  assert.equal(text(S.readCadDocument(doc)),text(doc));
- assert.equal(S.CAD_DOCUMENT_VERSION,13);
+ assert.equal(S.CAD_DOCUMENT_VERSION,14);
  const part=S.cadPartDocument(doc,doc.parts[0]);
  assert.deepEqual(Object.keys(part),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
  assert.equal(part.unit,doc.unit);
- const kinded={format:part.format,version:13,kind:'part',...Object.fromEntries(Object.entries(part).filter(([k])=>!['format','version'].includes(k)))};
+ const kinded={format:part.format,version:14,kind:'part',...Object.fromEntries(Object.entries(part).filter(([k])=>!['format','version'].includes(k)))};
  assert.equal(text(S.readCadDocument(kinded)),text(kinded));
 });
 
