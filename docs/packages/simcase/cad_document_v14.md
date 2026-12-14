@@ -246,9 +246,16 @@ strain estimate, then the elastic problem of version 11 with the new temperature
 `joule` heat study, the electric problem first with the new σ), until `max |T* − T_k| ≤ tolerance_k`,
 the largest relative change of σ is at most 10⁻⁸ (when σ has a table) and the largest change of a
 displacement component is at most 10⁻⁸ of the largest displacement (or 10⁻¹⁸ m, whichever is larger).
-The first iterate of an interval takes the strain of the previous interval, so the loop converges at
-the rate of the coupling number `δ = T₀ β² / (ρc_ε (λ + 2μ))` (about 0.03 for aluminium, 0.01 for steel):
-two or three iterations in practice. A loop that does not converge within `iterations` is refused with
+The first iterate of an interval takes the strain of the previous interval. Each iterate multiplies the
+error by a factor that depends on how the body is restrained: `δ = T₀ β² / (ρc_ε (λ + 2μ))`, the coupling
+number, under uniaxial strain (R8), and `−3 T₀ α β / ρc_ε` under free expansion, where `tr ε = 3 α θ`;
+other restraints lie between. For metals both are about 0.01 to 0.04 in size (two or three iterations);
+for the synthetic material of R8 the free factor is −0.9, and the unrelaxed loop of a free body does not
+converge within the default `iterations`. A strongly coupled material therefore takes a `relaxation`
+near `1 / (1 + 3 T₀ α β / ρc_ε)`. The relaxation applies to the temperature at which the structure is
+solved, `T_k + ω (T* − T_k)`, so that it damps the thermoelastic heat too; the record keeps T*, the
+sources that gave it and the structure of the last relaxed iterate, which is that of T* when ω = 1. A
+loop that does not converge within `iterations` is refused with
 `CAD_COUPLING` `reason` `iterations` and its `interval`. The initial strain is that of the initial
 temperature, solved once at `t_0`. The structure is solved at every interval, so the record keeps the
 structure at every saved time (section 10).
