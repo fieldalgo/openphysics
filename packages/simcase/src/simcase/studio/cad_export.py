@@ -25,8 +25,20 @@ TABLES = ("summary", "sweep", "time_series")
 BUNDLE_FORMAT, BUNDLE_VERSION = "openphysics-cad-run", 1
 
 
-def _refused(code, message, **params):
-    return dict(ok=False, code=code, refused=message, params=params)
+def _refused(code, message, path=None, **params):
+    """A refusal as the CAD routes answer it: ``path`` at the top (``CAD_SCHEMA``), the other values in
+    ``params``, which is left out when empty."""
+    out = dict(ok=False, code=code, refused=message)
+    if path is not None:
+        out["path"] = path
+    if params:
+        out["params"] = params
+    return out
+
+
+def _from(exc):
+    """The refusal of a ``simcase.export.Refused`` (a ``path`` in its params goes to the top)."""
+    return _refused(exc.code, str(exc), **exc.params)
 
 
 def file_name(doc, study, extension):
@@ -146,7 +158,7 @@ def vtu(record, time_index=None):
         try:
             path = export.export_cad_record(record, Path(tmp) / f"fields.{extension}", time_index=time_index)
         except export.Refused as exc:
-            return dict(ok=False, code=exc.code, refused=str(exc), **exc.params)
+            return _from(exc)
         media = "application/zip" if zipped else "application/octet-stream"
         return _name_of(record, extension), media, path.read_bytes()
 
@@ -181,7 +193,7 @@ def csv(record, table):
         text = {"summary": cad_sweep.summary_csv, "sweep": cad_sweep.sweep_csv,
                 "time_series": cad_sweep.time_series_csv}[table](record)
     except cad_sweep.Refused as exc:
-        return dict(ok=False, code=exc.code, refused=str(exc), params=exc.params)
+        return _from(exc)
     stem = _name_of(record, "csv")
     if table != "summary" and not sweep:
         stem = stem[:-4] + "-" + table + ".csv"
