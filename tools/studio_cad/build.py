@@ -24,7 +24,10 @@ def build(source, output):
          "--message-format=json-render-diagnostics"], cwd=source, text=True)
     libs = {row["target"]["name"]: Path(file) for row in map(json.loads, log.splitlines())
             if row["reason"] == "compiler-artifact" for file in row["filenames"] if file.endswith(".rlib")}
-    args = ["rustc", pin, "--edition=2024", Path(__file__).with_name("replay.rs").resolve(),
+    # The worker's own code optimized (opt-level 2), with debug assertions and overflow checks kept
+    # on, as plain rustc has them at opt-level 0: only its speed changes, not what it checks.
+    args = ["rustc", pin, "--edition=2024", "-C", "opt-level=2", "-C", "debug-assertions=on",
+            "-C", "overflow-checks=on", Path(__file__).with_name("replay.rs").resolve(),
             "-L", f"dependency={libs['serde_json'].parent}"]
     for name in ("solidcraft_sketch", "solidcraft_kernel", "serde", "serde_json", "robust", "sha2", "spade"):
         args += ["--extern", f"{name}={libs[name]}"]
