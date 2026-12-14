@@ -9,6 +9,8 @@
     {"module": "galerkin.transient_heat3d", "class": "TransientHeat3DFactorizationPlan", "reason": "returned by transient_heat_3d_factorization_plan"},
     {"module": "galerkin.transient_heat3d", "class": "TransientHeat3DResult", "reason": "returned by solve_transient_heat_3d"},
     {"module": "galerkin.transient_joule_heat3d", "class": "TransientJouleHeat3DResult", "reason": "returned by solve_transient_joule_heat_3d"},
+    {"module": "galerkin.steady_joule_heat3d", "class": "SteadyTemperatureJouleHeat3DResult", "reason": "returned by solve_steady_temperature_joule_heat_3d"},
+    {"module": "galerkin.steady_joule_heat3d", "class": "SteadyJouleIteration3D", "reason": "one Picard record of solve_steady_temperature_joule_heat_3d's history"},
     {"module": "galerkin.transient_heat", "class": "TransientHeatResult", "reason": "the common base of the two transient heat results (no constructor of its own)"},
     {"module": "galerkin.transient_heat", "class": "PlanarTransientHeatResult", "reason": "returned by solve_transient_heat (cartesian)"},
     {"module": "galerkin.transient_heat", "class": "AxisymmetricTransientHeatResult", "reason": "returned by solve_transient_heat (axisymmetric)"},
