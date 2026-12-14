@@ -510,11 +510,12 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    const d=el('details',{dataset:{run:r.run??'',current:String(st.current)}},head);d.open=k===studies.length-1;
    // version 12: the measured cost, shown only (it is not part of what the run means)
    const cost=measuredText(r);if(cost){const p=el('p',{className:'cad-run-measured'});cadText(p,cost);d.append(p);}
+   // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
+   // earlier run of the same study come first, so that the run's maps stay last
+   if(doc.version>=12&&r.result!=='cad-sweep-v1'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}
    if(r.result==='cad-sweep-v1'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
    else mountStudyResults(d,r,state.studyResults,{word});
-   // version 12 (cad_document_v12.md section 9): this run against an earlier run of the same study
-   if(doc.version>=12&&r.result!=='cad-sweep-v1'){state.compare??={};mountCompare(d,records,r,state.compare,{word});mountExportMenu(d,r,{word});}
    box.append(d);
   });
  }
