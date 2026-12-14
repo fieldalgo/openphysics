@@ -488,17 +488,40 @@ def _rates(mesh, b, residual, keys):
     return heat_rates_by_name(mesh.nodes, keys, {t: np.unique(tri) for t, tri in keys.items()}, residual) if keys else {}
 
 
+def _electrodes(mesh, electrodes, conditions):
+    """The galerkin mesh and the fixed potentials of an electric solve: one electrode per ``potential``
+    condition (cad_document_v10.md section 6: "Faces of one condition may meet; they form one electrode").
+    Every condition with one exposed face keeps that face's name on ``mesh.galerkin``; when a condition has
+    several, its faces are named by the condition's ID on a mesh built for the solve, so that faces of one
+    condition that meet at an edge are one terminal and not two that share nodes."""
+    if all(len(faces) == 1 for faces in electrodes.values()):
+        return mesh.galerkin, {faces[0]: conditions[cid]["volts"] for cid, faces in electrodes.items()}
+    from simcase import mesh3d_from_mesher
+    grouped = {f for faces in electrodes.values() if len(faces) > 1 for f in faces}
+    boundary = {t: tri for t, tri in mesh.galerkin.tagged_faces.items() if t not in grouped}
+    potentials = {}
+    for cid, faces in electrodes.items():
+        name = faces[0] if len(faces) == 1 else f"potential:{cid}"
+        if len(faces) > 1:
+            boundary[name] = np.concatenate([mesh.galerkin.tagged_faces[f] for f in faces])
+        potentials[name] = conditions[cid]["volts"]
+    galerkin = mesh3d_from_mesher(dict(nodes=mesh.nodes, tetrahedra=mesh.cells, regions=mesh.regions,
+                                       region_names=mesh.bodies, boundary_faces=boundary))
+    return galerkin, potentials
+
+
 def solve_electric(mesh, inputs):
     """The electric part: the solution and the values of section 10."""
     from simcase import solve_electric3d
     e, contacts = inputs["electric"], inputs["heat"]["contacts"]
-    potentials = {}
-    for c in e["potentials"].values():
-        for face in c["faces"]:
-            if face in mesh.exposed:
-                potentials[face] = c["volts"]
+    potentials, electrodes = {}, {}
+    for cid, c in e["potentials"].items():
+        faces = [face for face in c["faces"] if face in mesh.exposed]
+        potentials.update((face, c["volts"]) for face in faces)
+        if faces:
+            electrodes[cid] = faces
     sigma = {b: e["sigma"][b] for b in mesh.bodies}
-    solution, version = solve_electric3d(mesh.galerkin, potentials, sigma)
+    solution, version = solve_electric3d(*_electrodes(mesh, electrodes, e["potentials"]), sigma)
     V = np.where(np.isnan(solution.electric_potential), 0.0, solution.electric_potential)
     outward, interfaces, bodies = {}, {}, {}
     bonded = set(inputs["heat"]["bonded"])
