@@ -19,7 +19,9 @@ def test_missing_worker_explained(monkeypatch):
     assert result.json()["ok"] is False
 
 
-@pytest.mark.parametrize("body", [b"[]", b'{"doc":null}', b"x" * (cad_replay.MAX_BYTES + 1)])
+@pytest.mark.parametrize("body", [b"[]", b'{"doc":null}', b"x" * (cad_replay.MAX_BYTES + 1)],
+                         # short ids: PYTEST_CURRENT_TEST holds the id, and Windows caps a variable at 32,767
+                         ids=["list", "null-doc", "over-max-bytes"])
 def test_invalid_request_never_runs_the_worker(monkeypatch, body):
     def unexpected(doc):
         pytest.fail("invalid envelope reached worker")

@@ -181,7 +181,9 @@ def test_a_short_input_of_any_kind_is_shown_as_before(client, body):
 
 
 @pytest.mark.parametrize("name,shown", [(S, "'" + S[:80] + "…' (320,000 characters)"),
-                                        ("physmat:" + S, None)])
+                                        ("physmat:" + S, None)],
+                         # short ids: PYTEST_CURRENT_TEST holds the id, and Windows caps a variable at 32,767
+                         ids=["plain", "physmat"])
 def test_a_long_material_name_is_cut_in_the_404(client, name, shown):
     reply = client.post("/api/materials/preview", json={"name": name})
     assert reply.status_code == 404 and len(reply.text) < 700, len(reply.text)
