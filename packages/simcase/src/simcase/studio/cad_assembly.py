@@ -109,3 +109,17 @@ def record_instances(doc):
             entry["placement"] = inst["placement"]
         out.append(entry)
     return out
+
+
+def with_instances(record):
+    """``record`` with ``instances`` right after ``document`` when its document is an assembly (section 10;
+    the same for every record kind, the sweep's included), else unchanged."""
+    instances = record_instances(record.get("document"))
+    if instances is None:
+        return record
+    out = {}
+    for key, value in record.items():
+        out[key] = value
+        if key == "document":
+            out["instances"] = instances
+    return out
