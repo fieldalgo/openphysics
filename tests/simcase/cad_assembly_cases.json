@@ -1578,7 +1578,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS2]",
    "title": "A turned and moved instance: its faces' normals and centroids follow the stored placement",
    "parts": {
     "partdef1": "plate"
@@ -1737,7 +1738,7 @@
      ]
     }
    ],
-   "expect_text": "The plate at the identity and a second instance turned 30 degrees about z then moved by (40, 0, 0), both fixed, apart. In the steady heat run at h = 2 mm every boundary triangle of inst2's side/right has the outward normal R (1, 0, 0) = (cos 30, sin 30, 0) within 1e-12 (rounding of the turn only), the faces' area-weighted centroid R (20, 5, 2.5) + (40, 0, 0) within 1e-9 mm and area 50 mm2 within 1e-9 relative; side/top likewise with normal (-sin 30, cos 30, 0), centroid R (10, 10, 2.5) + (40, 0, 0) and 100 mm2; inst1's side/right has the normal (1, 0, 0) exactly (no transform at the identity, section 4).",
+   "expect_text": "The plate at the identity and a second instance turned 30 degrees about z then moved by (40, 0, 0), both fixed, apart. In the steady heat run at h = 2 mm every boundary triangle of inst2's side/right has the outward normal R (1, 0, 0) = (cos 30, sin 30, 0) within 1e-12 (rounding of the turn only), the faces' area-weighted centroid R (20, 5, 2.5) + (40, 0, 0) within 1e-9 mm and area 50 mm2 within 1e-9 relative; side/top likewise with normal (-sin 30, cos 30, 0), centroid R (10, 10, 2.5) + (40, 0, 0) and 100 mm2; inst1's side/right has the normal (1, 0, 0) exactly (no transform at the identity, section 4). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: the turned faces' normals within 7.3e-15 (bound 1e-12), centroids within 2.1e-14 mm and areas within 2.8e-14 mm2; the identity instance's normal exactly.",
    "needs": [
     "assembly",
     "steady_heat"
