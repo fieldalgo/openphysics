@@ -508,6 +508,15 @@ and Apply records the change with the study's other edits. Studio says where a c
 Joule study whose materials in use have no conductivity table solves as without it (the coupling is
 kept for a table added later), and the thermoelastic heat over the steady heat is zero.
 
+**Results.** A coupled run (`cad-joule-v3`, `cad-structural-v3`) shows its iteration history under
+*Results*: a steady run's iterations with the temperature change and the conductivity or displacement
+change of each, a transient run's count and last changes per time step, and a line saying how many
+iterations it took. A structural run under a coupled Joule heat study shows the electric loop's history
+first. With the thermoelastic heat, each body's thermoelastic heat per time step is listed (last,
+smallest and largest), and a structural run with a table gives the range of the thermal strain over
+the tetrahedra. These records are read in the families of version 13, so their temperatures, fields,
+exports and summaries show as before; a coupled record compares only with another coupled one.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Tables.** A table that is not a number or `kelvin` then `values` of 2 to 64 points, a point that is
