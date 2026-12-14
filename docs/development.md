@@ -434,7 +434,10 @@ moved by the split below mapped to their new file from the same JUnit times): 61
 minutes, 21.9 minutes per part of eighteen by the table. On 2026-12-10 the files of the batch in run
 48649842429 (the files it adds or changes) were added from that run's JUnit times, each keeping its longest time; the
 other files keep their times (786 test files, 670.9 minutes, 37.3 per part); `tests/galerkin/test_stokes3d_minres.py`, which no part finished there, is
-its local one-thread time until a complete run measures it.
+its local one-thread time until a complete run measures it. On 2026-12-14 the 58 test files that PR #715's batch adds or changes (45 not listed
+before) were added from its run 49256841755 the same way, each at its longest of the table, the source parts
+and the installed parts (849 test files, 743.8 minutes, 41.3 per part of eighteen); with those files at the
+median, that run's parts had taken 21.7 to 61.3 minutes.
 `tests/galerkin/test_transient_heat3d_factorizations.py` is taken only from the four runs after its
 fixture stopped collecting garbage after every factorization (30.8 s; 1464.8 s in the two runs
 before, when the collections grew with the objects of the tests before it in its part). Before it, the files of two series were missing and
