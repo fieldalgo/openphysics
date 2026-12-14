@@ -1406,6 +1406,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         return pair(`${capital(at.en)} must be a number above the temperature before it; the temperatures of a table increase.`,
           `${at.ko}${subject(at.ko)} 앞 점의 온도보다 큰 수여야 합니다. 표의 온도는 커지는 순서입니다.`);
       }
+      // a table on a property that takes none (density, specific heat, thermal conductivity, Poisson's ratio)
+      const np = /^\/materials\/(\d+)\/(\w+)$/.exec(path ?? '');
+      if (np && doc?.version >= 14 && PROPERTIES[np[2]] && !TABLE_PROPERTIES.includes(np[2]) && at) {
+        const [pe, pk] = PROPERTIES[np[2]];
+        return pair(`The ${pe} of ${at.en} must be a number: only the electrical conductivity, Young's modulus and thermal expansion take a table against temperature.`,
+          `${at.ko}의 ${pk}${subject(pk)} 수여야 합니다. 온도에 대한 표는 전기 전도율, 영률, 열팽창 계수만 씁니다.`);
+      }
       const cs = /^\/studies\/(\d+)\/coupling(?:\/(\w+))?$/.exec(path ?? '');
       if (cs && at) {
         const field = COUPLING_FIELDS[cs[2]];
