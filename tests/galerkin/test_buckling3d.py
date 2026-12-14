@@ -178,3 +178,24 @@ def test_temperature_options_need_a_temperature():
     with pytest.raises(ValueError, match="need a temperature"):
         solve_linear_buckling_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=pinned,
                                  prestress_displacement=pre, traction=TRACTION, stress_free_temperature=300.0)
+
+
+def test_tension_on_a_large_pencil_is_refused_by_the_words_not_by_arpack():
+    mesh = column(True, n=2, cells=20)     # P2, about 3000 free components: the ARPACK path
+    pinned, pre = supports(mesh)
+    assert 3 * mesh.num_nodes - len(pinned) > 96
+    with pytest.raises(ValueError, match="^no positive load factor: the prestress does not compress any mode"):
+        solve_linear_buckling_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=pinned,
+                                 prestress_displacement=pre,
+                                 traction={k: tuple(-x for x in v) for k, v in TRACTION.items()})
+
+
+def test_the_fallback_search_gives_the_same_factors_as_the_direct_one(monkeypatch):
+    mesh = column(True, n=2, cells=20)
+    pinned, pre = supports(mesh)
+    kw = dict(youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=pinned, prestress_displacement=pre,
+              traction=TRACTION, mode_count=3)
+    direct = solve_linear_buckling_3d(mesh, **kw).load_factor
+    monkeypatch.setattr(buckling3d, "LA_ITERATIONS", 1)      # the largest-algebraic search gives up at once
+    fallback = solve_linear_buckling_3d(mesh, **kw).load_factor
+    assert np.allclose(fallback, direct, rtol=1e-10, atol=0)
