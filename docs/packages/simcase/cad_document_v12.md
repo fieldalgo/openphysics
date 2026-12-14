@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v12.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 11](cad_document_v11.md) · [Version 10](cad_document_v10.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 11](cad_document_v11.md) · [Version 10](cad_document_v10.md) · [Version 13](cad_document_v13.md)
 
 **Status: planned contract (draft for review).** This page is the contract for the third part of the
 sixth stage of Studio CAD (6c): running one study over several values of one parameter of the model,
