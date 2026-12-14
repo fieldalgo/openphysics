@@ -252,6 +252,10 @@ struct Sampler {
     /// A cone's seam: where it is sampled, as fractions from its first point to its last (the
     /// cone's graded rows, lattice::seam_rows), instead of evenly at its step.
     line_rows: Vec<Option<Vec<f64>>>,
+    /// Polylines that bound a lattice piece and are not sampled again (a curve other than a line or
+    /// a circle, or one coincident with an edge of a piece with kernel triangles): graded beside a
+    /// much shorter edge by [`Sampler::refine`], as [`Sampler::resample`] grades a line.
+    line_graded: Vec<bool>,
     line_body: Vec<usize>,
     line_face: Vec<(usize, usize)>,
     /// Triangles of curved pieces, counter-clockwise seen from outside, and their piece.
@@ -779,6 +783,7 @@ impl Sampler {
                     }
                 }
             }
+            todo.extend(self.graded_splits());
             todo.sort_by(|x, y| (x.1, x.2).cmp(&(y.1, y.2)));
             todo.dedup_by(|x, y| (x.1, x.2) == (y.1, y.2));
             if todo.is_empty() {
@@ -806,6 +811,54 @@ impl Sampler {
                 return Err(Unsampled(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1));
             }
         }
+    }
+
+    /// The segments of a graded polyline ([`Sampler::line_graded`]) too long beside a much shorter
+    /// edge. Where the polyline ends at the end of another edge shorter than half its spacing (the
+    /// lattice's, as [`Sampler::resample`] has it) and than a quarter of its own length, a segment
+    /// that starts at distance x along from that end may be at most twice that edge's length plus
+    /// GRADE x: bisection then leaves steps that grow from the short edge by about twice per step,
+    /// and the lattice face beside them is not fanned from the short edge to one far sample (on X3,
+    /// a 0.2 mm edge beside a 9.7 mm one gave triangles of 1.1 to 7 degrees there).
+    fn graded_splits(&self) -> Vec<(f64, u32, u32)> {
+        const GRADE: f64 = 0.5;
+        let mut out = Vec::new();
+        let length = |line: &[u32]| line.windows(2).map(|w| len(self.p(w[1]) - self.p(w[0]))).sum::<f64>();
+        for (l, line) in self.lines.iter().enumerate() {
+            if !self.line_graded.get(l).copied().unwrap_or(false) || line.len() < 2 {
+                continue;
+            }
+            let total = length(line);
+            let (first, last) = (line[0], *line.last().expect("a polyline has points"));
+            let short = |v: u32| {
+                self.lines
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, other)| j != l && (other[0] == v || *other.last().expect("a polyline has points") == v))
+                    .map(|(_, other)| length(other))
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let spacing = self.sizing.at(mid(self.p(first), self.p(last))).min(self.line_step[l]) * 3f64.sqrt() / 2.;
+            for (end, from_last) in [(first, false), (last, true)] {
+                let e = short(end);
+                if !(e < spacing / 2. && e < total / 4.) {
+                    continue;
+                }
+                let mut x = 0.;
+                let walk: Vec<u32> = if from_last { line.iter().rev().copied().collect() } else { line.clone() };
+                for w in walk.windows(2) {
+                    let d = len(self.p(w[1]) - self.p(w[0]));
+                    if x > total / 2. {
+                        break;
+                    }
+                    if d > 2. * (e + GRADE * x) * (1. + 1e-9) {
+                        out.push((d, w[0].min(w[1]), w[0].max(w[1])));
+                    }
+                    x += d;
+                }
+            }
+        }
+        out
     }
 
     fn unsampled(&self, a: u32, b: u32) -> Unsampled {
@@ -1285,6 +1338,7 @@ pub fn build(
         line_sampled: Vec::new(),
         line_step: Vec::new(),
         line_rows: Vec::new(),
+        line_graded: Vec::new(),
         line_body: Vec::new(),
         line_face: Vec::new(),
         tris: Vec::new(),
@@ -1801,6 +1855,7 @@ pub fn build(
             s.resample(l);
         }
     }
+    s.line_graded = (0..s.lines.len()).map(|l| s.line_sampled[l] && !resampled[l]).collect();
     s.share();
     if let Err(u) = settle(&mut s) {
         return Ok(Err(u));
