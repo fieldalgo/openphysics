@@ -123,11 +123,11 @@ settings) and reused by any run or sweep point with the same key.
 | A CAD request body (a document and its files) | 128 KiB plus 20 MiB | HTTP 413 |
 | An export request body (a record with its maps) | 256 MiB | HTTP 413 |
 
-The memory model, in MB with T tetrahedra and N nodes, is 115 + k T / 1000 with k = 1.851 (steady
+The memory model, in MB with T tetrahedra and N nodes, is 145 + k T / 1000 with k = 1.851 (steady
 heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3.262 (electric) and 9.061
 (structural); a Joule or thermo-structural run takes the largest of its solves. Before meshing, T is
 1.85 times the expected tetrahedra and N is 0.35 T. Within the element limit only structural runs can
-reach 8,192 MB: refused before meshing above about 481,800 expected tetrahedra. The estimate route also
+reach 8,192 MB: refused before meshing above about 480,000 expected tetrahedra. The estimate route also
 gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 0.282, plus 0.001 T /
 1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. Both models
 are upper envelopes of measured runs (version 12 section 15).
