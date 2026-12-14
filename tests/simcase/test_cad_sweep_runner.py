@@ -583,7 +583,7 @@ def table_text(record, table):
     """The server's CSV of a table, which must be Studio's and the reference's text exactly."""
     r = posted("csv", {"record": record, "table": table})
     assert r.headers["content-type"] == "text/csv; charset=utf-8"
-    stem = file_stem(record) + ("" if table == "summary" or record["result"] == "cad-sweep-v1" else f"-{table}")
+    stem = file_stem(record) + ("" if table == "summary" or record["result"] in ("cad-sweep-v1", "cad-sweep-v2") else f"-{table}")
     assert disposition(r) == stem + ".csv"
     text = r.content.decode("utf-8")
     assert text == studio_csv(record, table), f"the server and Studio write different {table} tables"
@@ -635,7 +635,7 @@ def export_csv(model, step, results, tmp):
     record, table, expect = results[step["of"]], step["table"], step["expect"]
     r = posted("csv", {"record": record, "table": table})
     assert r.headers["content-type"] == "text/csv; charset=utf-8"
-    stem = file_stem(record) + ("" if table == "summary" or record["result"] == "cad-sweep-v1" else f"-{table}")
+    stem = file_stem(record) + ("" if table == "summary" or record["result"] in ("cad-sweep-v1", "cad-sweep-v2") else f"-{table}")
     assert disposition(r) == stem + ".csv"
     text = r.content.decode("utf-8")
     assert expect.get("text_exact")
@@ -1087,7 +1087,7 @@ def sweep(model, step, results):
     docs = [R.sweep_point(doc, SWEEP, k) for k in range(len(step["values"]))]
     results[step.get("label", "_sweep")] = record
     results[step.get("label", "_sweep") + ".docs"] = docs
-    assert record["result"] == "cad-sweep-v1" and record["study"] == SWEEP
+    assert record["result"] == "cad-sweep-v2" and record["study"] == SWEEP
     assert [p["value"] for p in points] == step["values"]
     expect = step["expect"]
     for k, (point, want) in enumerate(zip(points, expect.get("points", [{}] * len(points)), strict=True)):
@@ -1162,8 +1162,8 @@ const S = await import('%s'), H = await import('%s');
 let text = '';
 for await (const chunk of process.stdin) text += chunk;
 const {record} = JSON.parse(text);
-const read = r => r.result === 'cad-sweep-v1' ? S.isCadSweepRecord(r)
-  : r.result === 'cad-structural-v1' ? H.isCadStructuralRecord(r)
+const read = r => /^cad-sweep-v[12]$/.test(r.result) ? S.isCadSweepRecord(r)
+  : /^cad-structural-v[12]$/.test(r.result) ? H.isCadStructuralRecord(r)
   : H.isCadHeatRecord(r) || H.isCadStudyRecord(r);
 const {measured, ...rest} = record;
 process.stdout.write(JSON.stringify({read: read(record), without: read(rest)}));

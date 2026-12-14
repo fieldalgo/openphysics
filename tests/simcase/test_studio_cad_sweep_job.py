@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """A sweep run as a job (cad_document_v12.md sections 9 and 10): the points in the order of their values, a
-refused point recorded and the next run, progress, cancelling, mesh reuse, and the cad-sweep-v1 record that
+refused point recorded and the next run, progress, cancelling, mesh reuse, and the cad-sweep-v2 record that
 track A's reader (isCadSweepRecord) accepts. Needs the pinned CAD worker and the compiled mesher."""
 import copy
 import json
@@ -80,7 +80,7 @@ def test_a_material_sweep_runs_every_point_on_one_mesh():
     record = view["record"]
     assert list(record) == ["result", "run", "document", "study", "settings", "versions", "values", "measured"]
     assert (record["result"], record["study"], record["document"], record["settings"]) == \
-        ("cad-sweep-v1", "study98", doc, {"h_mm": h})
+        ("cad-sweep-v2", "study98", doc, {"h_mm": h})
     points = record["values"]["points"]
     assert [p["status"] for p in points] == ["done"] * 3 and [p["value"] for p in points] == [1e6, 2e6, 4e6]
     assert len({p["mesh_key"] for p in points}) == 1                     # the geometry does not change
@@ -175,7 +175,7 @@ def test_the_sweeps_own_refusals_come_before_any_point():
 
 
 def test_a_sweep_without_a_base_study_runs_the_steady_heat_route():
-    """``study`` left out of the sweep: each point is the steady heat run (cad-steady-heat-v3 versions)."""
+    """``study`` left out of the sweep: each point is the steady heat run (cad-steady-heat-v4 versions)."""
     r = RECORDS["transient_heat"]
     doc = copy.deepcopy(r["document"])
     doc["version"] = 12
