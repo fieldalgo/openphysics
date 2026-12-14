@@ -53,7 +53,8 @@
   "estimate": "POST /api/model3d/cad/estimate for the document and check its answer.",
   "refused": "Run a study (with the environment variables given for the server) and expect the refusal.",
   "memory_check": "Build the named fixture with the given conditions and study, take the estimate, run it, and compare the record's measured.max_rss_mb with the estimate and with the model of section 15 for the run's own mesh.",
-  "twins": "Give every input of the twin fixture file to the named implementation and compare its outputs with the fixture."
+  "twins": "Give every input of the twin fixture file to the named implementation and compare its outputs with the fixture.",
+  "with_fixture": "Run the nested steps on the named fixture."
  },
  "parameters": {
   "material_of": "the material set on that body",
@@ -885,6 +886,729 @@
      "operation": "new",
      "depth": 5,
      "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "holes_f400": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 9,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        130,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        130,
+        22
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        22
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 130
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 22
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        1,
+        2.0
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        1,
+        4.5
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        1,
+        7.0
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        1,
+        9.5
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        1,
+        12.0
+       ]
+      },
+      {
+       "id": "p5",
+       "xy": [
+        1,
+        14.5
+       ]
+      },
+      {
+       "id": "p6",
+       "xy": [
+        1,
+        17.0
+       ]
+      },
+      {
+       "id": "p7",
+       "xy": [
+        1,
+        19.5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p0-x",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p0-y",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 2.0
+      },
+      {
+       "id": "p1-x",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p1-y",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 4.5
+      },
+      {
+       "id": "p2-x",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p2-y",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 7.0
+      },
+      {
+       "id": "p3-x",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p3-y",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 9.5
+      },
+      {
+       "id": "p4-x",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p4-y",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 12.0
+      },
+      {
+       "id": "p5-x",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p5-y",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "y",
+       "value": 14.5
+      },
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 17.0
+      },
+      {
+       "id": "p7-x",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p7-y",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "y",
+       "value": 19.5
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 1.0,
+     "depth": "through"
+    },
+    {
+     "op": "pattern",
+     "id": "pattern8",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "x",
+      "flip": false
+     },
+     "spacing": 2.5,
+     "count": 50
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "holes_f401": {
+   "format": "openphysics-cad",
+   "version": 8,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 11,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        130,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        130,
+        22
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        22
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 130
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 22
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        1,
+        2.0
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        1,
+        4.5
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        1,
+        7.0
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        1,
+        9.5
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        1,
+        12.0
+       ]
+      },
+      {
+       "id": "p5",
+       "xy": [
+        1,
+        14.5
+       ]
+      },
+      {
+       "id": "p6",
+       "xy": [
+        1,
+        17.0
+       ]
+      },
+      {
+       "id": "p7",
+       "xy": [
+        1,
+        19.5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p0-x",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p0-y",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 2.0
+      },
+      {
+       "id": "p1-x",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p1-y",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 4.5
+      },
+      {
+       "id": "p2-x",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p2-y",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 7.0
+      },
+      {
+       "id": "p3-x",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p3-y",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 9.5
+      },
+      {
+       "id": "p4-x",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p4-y",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 12.0
+      },
+      {
+       "id": "p5-x",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p5-y",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "y",
+       "value": 14.5
+      },
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 17.0
+      },
+      {
+       "id": "p7-x",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p7-y",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "y",
+       "value": 19.5
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 1.0,
+     "depth": "through"
+    },
+    {
+     "op": "pattern",
+     "id": "pattern8",
+     "body": "body3",
+     "features": [
+      "hole7"
+     ],
+     "kind": "linear",
+     "direction": {
+      "plane": "XY",
+      "axis": "x",
+      "flip": false
+     },
+     "spacing": 2.5,
+     "count": 50
+    },
+    {
+     "op": "sketch",
+     "id": "sketch9",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "q",
+       "xy": [
+        127,
+        11
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "q-x",
+       "kind": "coordinate",
+       "point": "q",
+       "axis": "x",
+       "value": 127
+      },
+      {
+       "id": "q-y",
+       "kind": "coordinate",
+       "point": "q",
+       "axis": "y",
+       "value": 11
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole10",
+     "sketch": "sketch9",
+     "body": "body3",
+     "diameter": 1.0,
+     "depth": "through"
     }
    ],
    "materials": [],
@@ -2599,6 +3323,127 @@
     "measured"
    ],
    "notes": "The model was fitted on an Intel processor of model 173 (section 15); these cases are registered from a container whose processor is an Intel model 207. Peak memory depends on the platform's allocator; a case that fails is recorded with its measurement, not loosened. The coefficients are C's second measurement (on claude/cad6c-solve 14b703795, after the fix of the support check that had inflated the first structural ones), approved by the coordinator; the structural runs are measured on code with that fix."
+  },
+  {
+   "id": "LM5",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "The time estimate before meshing: F = 400 curved faces times applications passes, 401 is refused",
+   "start": "holes_f400",
+   "steps": [
+    {
+     "op": "with_fixture",
+     "fixture": "holes_f400",
+     "steps": [
+      {
+       "op": "set_material",
+       "body": "body3",
+       "thermal_conductivity": 10.0,
+       "density": 2000.0,
+       "specific_heat": 500.0,
+       "electrical_conductivity": 100000.0,
+       "young_modulus": 200000000000.0,
+       "poisson_ratio": 0.3,
+       "thermal_expansion": 1.2e-05
+      },
+      {
+       "op": "set_condition",
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "kelvin": 400.0
+      },
+      {
+       "op": "set_condition",
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "kelvin": 300.0
+      },
+      {
+       "op": "estimate",
+       "study": null,
+       "h_mm": 2,
+       "expect": {
+        "not_refused": true
+       }
+      },
+      {
+       "op": "run",
+       "study": null,
+       "h_mm": 2,
+       "expect_meshed": true
+      }
+     ]
+    },
+    {
+     "op": "with_fixture",
+     "fixture": "holes_f401",
+     "steps": [
+      {
+       "op": "set_material",
+       "body": "body3",
+       "thermal_conductivity": 10.0,
+       "density": 2000.0,
+       "specific_heat": 500.0,
+       "electrical_conductivity": 100000.0,
+       "young_modulus": 200000000000.0,
+       "poisson_ratio": 0.3,
+       "thermal_expansion": 1.2e-05
+      },
+      {
+       "op": "set_condition",
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "kelvin": 400.0
+      },
+      {
+       "op": "set_condition",
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "kelvin": 300.0
+      },
+      {
+       "op": "estimate",
+       "study": null,
+       "h_mm": 2,
+       "expect": {
+        "refused": "CAD_MESH_LIMIT",
+        "params": {
+         "reason": "time",
+         "estimate": 401,
+         "limit": 400
+        }
+       }
+      },
+      {
+       "op": "refused",
+       "study": null,
+       "h_mm": 2,
+       "code": "CAD_MESH_LIMIT",
+       "params": {
+        "reason": "time",
+        "estimate": 401,
+        "limit": 400
+       },
+       "expect_no_mesh": true
+      }
+     ]
+    }
+   ],
+   "needs": [
+    "limit"
+   ],
+   "expect_text": "Version 9 section 7 bounds the worker's replay before meshing by F, the curved faces times their pattern applications, and refuses F over 400 with CAD_MESH_LIMIT {reason: time, estimate, limit} (checked first, before the element and memory checks, as contract version 12 now orders them). A 130 x 22 x 2 mm plate with one hole feature of eight through holes of diameter 1 mm (centres x = 1, y = 2 to 19.5 mm every 2.5 mm, eight cylindrical walls) repeated by one linear pattern along x at 2.5 mm, count 50 (version 8: count includes the original, at most 64; 49 applications, under the 256 of version 8): F = 8 x 50 = 400. Held at 400 K on side/left and 300 K on side/right, the steady heat run at h = 2 mm: the estimate route refuses nothing and the run is not refused for time, meshes and solves. The same plate with one more through hole of diameter 1 mm at (127, 11) mm, outside the pattern: F = 401; the estimate route and the run both refuse it before meshing with CAD_MESH_LIMIT {reason: time, estimate: 401, limit: 400}, and no mesh is made.",
+   "notes": "Seen on the route of claude/cad6b-batch b96a8a37d (main, without the time check of version 9 section 7): the F = 400 plate meshes and solves at h = 2 mm (74,157 tetrahedra, 36 s), and the F = 401 plate does too (74,249), so the pair differs only by the check. A first design with 0.4 mm holes 1.1 mm apart failed the mesh's sliver check (CAD_MESH_QUALITY) and one with count 100 exceeded version 8's count of 64; neither was registered."
   },
   {
    "id": "CP1",
