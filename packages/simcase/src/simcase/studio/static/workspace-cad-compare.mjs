@@ -7,10 +7,14 @@
 // refused with CAD_COMPARE, worded from its code; the summary table still shows for the last two.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {compareCadRecords,cadSummaryUnit} from './workspace-cad-summary.mjs';
+import {cadResultName} from './workspace-cad-heat-record.mjs';
 
 const studyKind=r=>(r?.document?.studies??[]).find(s=>s.id===r.study)?.kind??null;
-/** The saved runs that compare with `r`: the same result type and study kind, not a sweep, `r` itself left out. */
-export const comparableRuns=(records,r)=>records.filter(x=>x!==r&&x.result===r.result&&studyKind(x)===studyKind(r)&&x.result!=='cad-sweep-v1');
+/**
+ * The saved runs that compare with `r`: the same result type and study kind, not a sweep, `r` itself left
+ * out. An earlier result name (cad_document_v13.md section 10) compares with its new one: the same shape.
+ */
+export const comparableRuns=(records,r)=>records.filter(x=>x!==r&&cadResultName(x.result)===cadResultName(r.result)&&studyKind(x)===studyKind(r)&&cadResultName(x.result)!=='cad-sweep-v2');
 
 /**
  * The comparison of runs a (earlier) and b (this run): {rows, fields, refusal}. rows: {name, a, b,
