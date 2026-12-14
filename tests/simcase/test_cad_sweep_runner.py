@@ -242,7 +242,7 @@ def estimate(model, step, results):
     assert expected["value"] == 6.3 * expected["volume_mm3"] / step["h_mm"] ** 3
     calibrated = want["calibration"] * expected["value"]
     assert want["tetrahedra"] == math.ceil(calibrated) and want["nodes"] == math.ceil(0.35 * calibrated)
-    assert want["memory_mb"] == math.ceil(115 + 1.851 * calibrated / 1000)
+    assert want["memory_mb"] == math.ceil(145 + 1.851 * calibrated / 1000)
     got = {k: reply[k] for k in ("tetrahedra", "nodes", "memory_mb")}
     assert got == {k: want[k] for k in got}, got
 
@@ -915,7 +915,7 @@ def memory_check(model, step, results):
     assert est.get("ok"), est
     record = m.run(study, step["h_mm"])
     tetrahedra = len(packed(record["field"]["tetrahedra"], "<u4", 4))
-    model_mb = 115 + MEMORY_K[None if study is None else study["kind"]] * tetrahedra / 1000
+    model_mb = 145 + MEMORY_K[None if study is None else study["kind"]] * tetrahedra / 1000
     peak = record["measured"]["max_rss_mb"]
     print(f"{step['start']} h {step['h_mm']} {'steady heat' if study is None else study['kind']}: measured "
           f"{peak:.1f} MB, estimate {est['memory_mb']} MB, model {model_mb:.1f} MB for {tetrahedra} tetrahedra")
