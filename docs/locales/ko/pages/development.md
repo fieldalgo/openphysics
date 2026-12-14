@@ -952,6 +952,25 @@ notices, slow 연구.
 판정이 아닙니다. `tools/requirements-py312-linux*.txt`의 고정 버전은 여전히 소스·배포 검사를
 다시 돌리는 검토된 변경에서 의도적으로 올립니다.
 
+### 플랫폼 시험(보고 전용)
+
+`Platform tests (report only)` 워크플로(`.github/workflows/platform-tests.yml`)는 non-slow 소스
+시험(`-m "not slow"`)을 `macos-15`와 `windows-2022`에서 일주일에 한 번(토요일 18:23 UTC)과
+수동 실행에서 돌립니다. 필수 검사 `tests`에 **들어가지 않습니다**. push나 PR로는 실행되지
+않고, PR이나 `main`을 막지 않으며, 자체 동시성 그룹(`platform-tests`, 취소 없음)을 써서 main
+검증을 취소하지도 기다리지도 않습니다. Linux 소스 job과 같은 고정 버전
+(`tools/requirements-py312-linux.txt`, 백엔드 고정 버전, CPU 빌드 torch: Windows는 PyTorch CPU
+인덱스, macOS는 PyPI)을 Python 3.12.10(`platform-install.yml`이 그 두 플랫폼에서 쓰는 버전)으로
+설치하고, 고정 Rust 도구 모음으로 meshloom 커널을 빌드하며, 고정 RII 데이터베이스를 받고 레퍼런스
+도구 비교를 필수로 돌립니다. 플랫폼마다 여덟 부분이 동시에 돌고, 카나리처럼
+`tools/shards/openphysics_shard.py`가 몫을 나누며(`--shard k/8`), 각 부분은 90분에 멈춥니다. 각
+부분의 JUnit 파일은 `platform-tests-<os>-<k>-of-8` 아티팩트로, `pip freeze`는 step summary로
+갑니다. 이슈는 열지 않습니다. 실패는 읽을 보고이지 커밋에 대한 판정이 아닙니다.
+
+이 워크플로의 실행 결과를 읽기 전까지 macOS와 Windows의 전체 시험은 **검증되지 않은
+상태**입니다. 그 두 플랫폼에서 검증된 것은 `platform-install.yml`의 설치 수용뿐입니다. slow 연구,
+사전 검사 묶음, 배포물 빌드, Studio Node 검사는 이 워크플로에서 돌지 않습니다.
+
 ## 결과 읽기
 
 각 job은 실패해도 artifact를 올립니다.
