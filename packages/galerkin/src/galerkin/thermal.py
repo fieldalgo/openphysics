@@ -34,7 +34,7 @@ from .postprocess import element_gradient
 from .core import forms, kernels
 from .core.backend import Backend, backend_of, is_live, lift, live_namespace, scatter_add, to_numpy
 from .core.boundary import scalar_boundary_samples
-from .core.checks import readonly_copy, real_array, real_value
+from .core.checks import readonly_copy, real_value
 from .core.loads import ElementSource, source_load
 from .core.measure import ScalarMeasure
 from .core import solve as core_solve
@@ -46,6 +46,7 @@ from ._natural_convection import NonlinearEdges, natural_convection_2d
 from ._radiation import (RadiationNewtonError, newton as _radiation_newton, refuse_nonpositive,
                          surface_radiation)
 from ._enclosure_radiation import enclosure_radiation as _enclosure_radiation
+from ._conductivity_law import ConductivityLaw as _ConductivityLaw, ThermalConductivityModel, has_model as _has_model
 from ._heat_kernels import component_offsets as _offsets, scalar_boundary_system as _scalar_boundary_system
 from ._public import ResultSurface, outward_from_inward, refuse_text
 
@@ -54,143 +55,6 @@ from ._public import ResultSurface, outward_from_inward, refuse_text
 __all__ = ["SteadyHeatResult", "PlanarSteadyHeatResult", "AxisymmetricSteadyHeatResult", "solve_steady_heat",
            "ElementHeatSource", "RadiationNewtonError", "EnclosureViewFactors", "enclosure_view_factors",
            "ThermalConductivityModel", "HeatNewtonError"]
-
-
-@dataclass(frozen=True)
-class ThermalConductivityModel:
-    """Vector k(T) callback in W/(m K) and its inclusive valid Kelvin interval.
-
-    ``evaluate`` takes a read-only one-dimensional array of element-mean temperatures (K) and returns
-    k > 0 of that shape; ``derivative`` (optional) returns dk/dT in W/(m K^2) on the same array. The
-    solve evaluates k on each triangle's mean nodal temperature, once per triangle, after checking
-    that its three nodes lie in ``temperature_range``; without ``derivative`` the Newton tangent uses
-    central differences of ``evaluate`` (one-sided at the ends of the range). Callbacks must be
-    deterministic and must not mutate their input. No clipping or extrapolation occurs.
-    """
-    evaluate: object
-    temperature_range: tuple
-    derivative: object = None
-
-    def __post_init__(self):
-        if not callable(self.evaluate):
-            raise ValueError("evaluate must be a deterministic vector callback")
-        if self.derivative is not None and not callable(self.derivative):
-            raise ValueError("derivative must be None or a deterministic vector callback")
-        bounds = real_array(self.temperature_range, "temperature_range")
-        if bounds.shape != (2,) or not 0 <= bounds[0] < bounds[1]:
-            raise ValueError("temperature_range requires 0 <= min < max in K")
-        object.__setattr__(self, "temperature_range", tuple(map(float, bounds)))
-
-
-def _has_model(conductivity):
-    if isinstance(conductivity, ThermalConductivityModel):
-        return True
-    return isinstance(conductivity, Mapping) and any(isinstance(v, ThermalConductivityModel)
-                                                     for v in conductivity.values())
-
-
-#: central-difference step of dk/dT relative to max(1 K, |T|): eps**(1/3), the 2D Joule rule
-_DIFFERENCE_STEP = np.finfo(float).eps**(1/3)
-
-
-class _ConductivityLaw:
-    """k(T) per triangle for a model or a region table of models and constants (NumPy)."""
-
-    def __init__(self, mesh, conductivity):
-        cells = np.asarray(mesh.triangles)
-        self.cells = cells
-        if isinstance(conductivity, Mapping):
-            names = getattr(mesh, "region_names", None)
-            regions = getattr(mesh, "regions", None)
-            if names is None or regions is None:
-                raise ValueError("thermal_conductivity per region needs mesh.regions and mesh.region_names")
-            unknown = [k for k in conductivity if k not in names]
-            missing = [n for n in names if n not in conductivity]
-            if unknown or missing:
-                raise ValueError(f"thermal_conductivity regions must match mesh.region_names exactly; missing "
-                                 f"{missing}, unknown {unknown}")
-            regions = np.asarray(regions)
-            self.groups = [(name, regions == i, conductivity[name]) for i, name in enumerate(names)]
-        else:
-            self.groups = [("all", slice(None), conductivity)]
-        for name, _cells, law in self.groups:
-            if isinstance(law, ThermalConductivityModel):
-                continue
-            value = real_value(law, f"thermal_conductivity[{name!r}]")
-            if is_live(value):
-                raise TypeError("a thermal conductivity model takes NumPy values only; a JAX or PyTorch value "
-                                "is not supported with it")
-            if tuple(value.shape) != () or not np.isfinite(float(value)) or float(value) <= 0:
-                raise ValueError(f"thermal_conductivity[{name!r}] must be a finite scalar > 0")
-
-    def models(self):
-        return [(name, law) for name, _c, law in self.groups if isinstance(law, ThermalConductivityModel)]
-
-    def admissible(self, temperature):
-        for _name, cells, law in self.groups:
-            if isinstance(law, ThermalConductivityModel):
-                values = temperature[self.cells[cells]]
-                lo, hi = law.temperature_range
-                if values.size and (np.any(values < lo) or np.any(values > hi)):
-                    return False
-        return True
-
-    def _means(self, temperature, cells, name, law):
-        values = temperature[self.cells[cells]]
-        lo, hi = law.temperature_range
-        if values.size and (not np.all(np.isfinite(values)) or np.any(values < lo) or np.any(values > hi)):
-            raise MaterialStateError(f"thermal conductivity model {name!r}: temperature "
-                                     f"[{np.min(values)!r}, {np.max(values)!r}] K outside [{lo!r}, {hi!r}] K")
-        return values.mean(axis=1)
-
-    @staticmethod
-    def _checked(values, shape, what):
-        try:
-            out = real_array(values, what)
-        except (TypeError, ValueError) as exc:
-            raise MaterialStateError(f"{what}: {exc}") from exc
-        if out.shape != shape or not np.all(np.isfinite(out)):
-            raise MaterialStateError(f"{what} must be finite with shape {shape}")
-        return out
-
-    def values(self, temperature):
-        """(M,) k at the element-mean temperatures."""
-        k = np.empty(len(self.cells))
-        for name, cells, law in self.groups:
-            if not isinstance(law, ThermalConductivityModel):
-                k[cells] = float(law)
-                continue
-            mean = self._means(temperature, cells, name, law)
-            if not mean.size:
-                continue
-            out = self._checked(law.evaluate(readonly_copy(mean)), mean.shape,
-                                f"thermal conductivity of model {name!r}")
-            if np.any(out <= 0):
-                raise MaterialStateError(f"thermal conductivity of model {name!r} must be > 0")
-            k[cells] = out
-        return k
-
-    def slopes(self, temperature):
-        """(M,) dk/dT at the element-mean temperatures (0 for a constant)."""
-        d = np.zeros(len(self.cells))
-        for name, cells, law in self.groups:
-            if not isinstance(law, ThermalConductivityModel):
-                continue
-            mean = self._means(temperature, cells, name, law)
-            if not mean.size:
-                continue
-            what = f"thermal conductivity derivative of model {name!r}"
-            if law.derivative is not None:
-                d[cells] = self._checked(law.derivative(readonly_copy(mean)), mean.shape, what)
-                continue
-            lo, hi = law.temperature_range
-            step = _DIFFERENCE_STEP*np.maximum(1.0, np.abs(mean))
-            up = np.minimum(mean+step, hi)
-            down = np.maximum(mean-step, lo)
-            k_up = self._checked(law.evaluate(readonly_copy(up)), mean.shape, what)
-            k_down = self._checked(law.evaluate(readonly_copy(down)), mean.shape, what)
-            d[cells] = (k_up-k_down)/(up-down)
-        return d
 
 
 def _numbers(matrix):
