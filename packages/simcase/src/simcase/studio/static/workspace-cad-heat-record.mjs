@@ -338,7 +338,7 @@ function contacts(v,d,among,check){
  * The heat values of a study run (section 10): transient (`time` given) or steady, the latter exactly a
  * -v3 record's values. `joule` maps a body to its Joule heat in W (empty for transient heat).
  */
-function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false){
+function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false,joulePerInterval=false){
  const entry=new Map(d.bodies.map(b=>[b.body,b])),thermal=d.conditions.filter(c=>CAD_THERMAL_KINDS.includes(c.kind));
  const made=b=>(entry.get(b).heat_source_density??0)*v.bodies[b].volume_mm3*1e-9+(joule[b]??0);
  const generated=b=>{const x=v.bodies[b].generated_w,want=made(b);return finite(x)&&x>=0&&agrees(x,want,Math.abs(want)+Math.abs(x));};
@@ -357,9 +357,12 @@ function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false){
   const x=v.bodies[b];
   if(!positive(x?.volume_mm3)||!generated(b))return false;
   if(!time)return exactly(x,['generated_w','volume_mm3','minimum_k','maximum_k'])&&finite(x.minimum_k)&&finite(x.maximum_k)&&x.minimum_k<=x.maximum_k;
-  // a coupled thermo-elastic run adds each interval's thermoelastic heat (version 14 section 10)
-  return exactly(x,['generated_w','volume_mm3','stored_j','minimum_k','maximum_k',...(thermoelastic?['thermoelastic_w']:[])])
+  // a transient coupled Joule run adds each conducting body's Joule heat per interval, the last that of the
+  // electric part; a coupled thermo-elastic run adds each interval's thermoelastic heat (version 14 section 10)
+  const heated=joulePerInterval&&Object.hasOwn(joule,b);
+  return exactly(x,['generated_w','volume_mm3','stored_j','minimum_k','maximum_k',...(heated?['joule_w']:[]),...(thermoelastic?['thermoelastic_w']:[])])
    &&list(x.stored_j,n+1)&&list(x.minimum_k,n+1)&&list(x.maximum_k,n+1)&&x.minimum_k.every((lo,k)=>lo<=x.maximum_k[k])
+   &&(!heated||(list(x.joule_w,n)&&x.joule_w.every(w=>w>=0)&&agrees(x.joule_w.at(-1),joule[b],Math.abs(joule[b])+Math.abs(x.joule_w.at(-1)))))
    &&(!thermoelastic||(list(x.thermoelastic_w,n)&&x.thermoelastic_w.every(finite)));}))return false;
  const made_w=sum(bodies.map(b=>v.bodies[b].generated_w));
  if(!time){
@@ -373,7 +376,9 @@ function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false){
   const dt=t[k+1]-t[k],stored=sum(bodies.map(b=>(v.bodies[b].stored_j[k+1]-v.bodies[b].stored_j[k])/dt));
   const outs=Object.values(out).map(w=>w[k]);
   const te=thermoelastic?bodies.map(b=>v.bodies[b].thermoelastic_w[k]):[];
-  return dt>0&&agrees(v.balance_w[k],stored+sum(outs)-made_w-sum(te),Math.abs(stored)+sum(outs.map(Math.abs))+made_w+sum(te.map(Math.abs)));
+  // with Joule heat per interval, the generated heat of interval k takes that interval's Joule heat
+  const made=joulePerInterval?made_w+sum(bodies.filter(b=>Object.hasOwn(joule,b)).map(b=>v.bodies[b].joule_w[k]-joule[b])):made_w;
+  return dt>0&&agrees(v.balance_w[k],stored+sum(outs)-made-sum(te),Math.abs(stored)+sum(outs.map(Math.abs))+made_w+Math.abs(made)+sum(te.map(Math.abs)));
  });
 }
 /** The electric values of a study run (section 10), on the conducting bodies. */
@@ -449,7 +454,7 @@ export function isCadStudyRecord(r){
  }
  if(ev&&!electricValues(ev,d,conducting,reference))return false;
  const joule=ev?Object.fromEntries(conducting.map(b=>[b,ev.bodies[b].joule_w])):{};
- if(hv&&!heatValues(hv,d,bodies,time,joule,reference))return false;
+ if(hv&&!heatValues(hv,d,bodies,time,joule,reference,false,coupled&&!!time))return false;
  if(r.maps==='not kept')return true;
  if(r.maps!=='kept')return false;
  const f=r.field,nodes=bytesOf(f?.nodes_m)/24,saved=time?savedSteps(time.steps,time.save_every??1):null;
@@ -608,7 +613,7 @@ export function isCadStructuralRecord(r){
   if(joule&&!electricValues(v.electric,d,conducting,reference))return false;
   const watts=joule?Object.fromEntries(conducting.map(b=>[b,v.electric.bodies[b].joule_w])):{};
   hv=v.heat;sv=v.structure;
-  if(!heatValues(hv,d,bodies,time,watts,reference,thermoelastic))return false;
+  if(!heatValues(hv,d,bodies,time,watts,reference,thermoelastic,coupledJoule&&!!time))return false;
   if(looped&&!couplingValues(v.coupling,thermoelastic?study.coupling:source.coupling,time,
    [...(thermoelastic?['displacement_change_rel']:[]),...(coupledJoule?['conductivity_change_rel']:[])]))return false;
  }
