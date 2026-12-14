@@ -1100,6 +1100,19 @@
    "sign": {"outward_enclosure_radiative_heat_rate_per_depth": {"en": "Net radiation exchanged with the other listed surfaces and the surroundings, the integral of emissivity sigma T^4 phi less the absorbed irradiation; positive leaves the body.", "ko": "나열한 다른 면과 주변과 주고받은 알짜 복사, emissivity sigma T^4 phi의 적분에서 흡수한 조사를 뺀 값. 양수는 물체를 떠남."}},
    "description": {"en": "Nodal heat rate per metre of depth of the radiation exchanged between grey diffuse surfaces of a 2D enclosure (output).", "ko": "깊이 1 m당, 2D 함체의 회색 확산면 사이에서 주고받은 복사의 절점 열 흐름률(출력)."}
   },
+  "enclosure_radiative_heat_rate": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"direction": ["outward"]},
+   "sign": {"outward_enclosure_radiative_heat_rate": {"en": "Net radiation exchanged with the other listed surfaces and the surroundings, the integral of emissivity sigma T^4 phi less the absorbed irradiation; positive leaves the body.", "ko": "나열한 다른 면과 주변과 주고받은 알짜 복사, emissivity sigma T^4 phi의 적분에서 흡수한 조사를 뺀 값. 양수는 물체를 떠남."}},
+   "description": {"en": "Nodal heat rate of the radiation exchanged between grey diffuse surfaces of a 3D enclosure (output).", "ko": "3D 함체의 회색 확산면 사이에서 주고받은 복사의 절점 열 흐름률(출력)."}
+  },
   "radiative_heat_rate_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -3},
    "unit": "W/m",

@@ -296,8 +296,9 @@ def view_factor_lengths(nodes, patches, blockers, *, occlusion=True, order=None)
 class EnclosureRadiation:
     """The radiating patches of one solve, with the interface of ``galerkin._radiation.SurfaceRadiation``.
 
-    ``edges`` (E,2), ``shape`` (4,2), ``weights`` (E,4) and ``emissivity``, ``ambient`` (E,4) are those
-    of the four-point edge rule (constants per edge); ``lf`` the raw (E,E) L_i F_ij.
+    ``edges`` (E,m), ``shape`` (Q,m), ``weights`` (E,Q) and ``emissivity``, ``ambient`` (E,Q) are those of the
+    facet rule (constants per facet): in 2D the four-point edge rule (m = 2), in 3D Radon's seven-point
+    triangle rule (m = 3, ``galerkin._enclosure_radiation3d``); ``lf`` the raw (E,E) L_i F_ij (A_i F_ij in 3D).
     """
 
     def __init__(self, n, edges, shape, weights, emissivity, ambient, lf):
@@ -322,8 +323,9 @@ class EnclosureRadiation:
                                                          *self._ambient_emission) \
             + self.open_fraction*self._ambient_emission
         self._phi = np.einsum("eq,qa->ea", weights, shape)            # integral of phi_a on each edge
-        self._rows = np.repeat(edges, 2, axis=1).ravel()
-        self._cols = np.tile(edges, (1, 2)).ravel()
+        m = edges.shape[1]                                            # nodes per facet: 2 (edges), 3 (faces)
+        self._rows = np.repeat(edges, m, axis=1).ravel()
+        self._cols = np.tile(edges, (1, m)).ravel()
 
     def _at_points(self, T):
         return np.einsum("qa,ea->eq", self.shape, np.asarray(T)[self.edges])
@@ -368,20 +370,20 @@ class EnclosureRadiation:
         # dE_k/dT_b = integral(4 sigma T^3 phi_b)/L_k
         dE = np.einsum("eq,qa,eq->ea", self.weights, self.shape, 4*SIGMA*surface**3)/self.length[:, None]
         # outward_a -= sum_k eps_k phi_ka G_k ;  dG_k/dT_b = sum_m dG_dE[k, m] dE_m/dT_b
-        P = len(self.edges)
-        left = self.eps[:, None]*self._phi                       # (E,2): row nodes edges[k]
+        P, m = self.edges.shape
+        left = self.eps[:, None]*self._phi                       # (E,m): row nodes edges[k]
         coupling = self._dG_dE                                   # (E,E)
         # block[k, a, m, b] = left[k,a] * coupling[k,m] * dE[m,b]
         block = np.einsum("ka,km,mb->kamb", left, coupling, dE)
-        rows = np.broadcast_to(self.edges[:, :, None, None], (P, 2, P, 2)).ravel()
-        cols = np.broadcast_to(self.edges[None, None, :, :], (P, 2, P, 2)).ravel()
+        rows = np.broadcast_to(self.edges[:, :, None, None], (P, m, P, m)).ravel()
+        cols = np.broadcast_to(self.edges[None, None, :, :], (P, m, P, m)).ravel()
         dense = coo_array((-block.ravel(), (rows, cols)), shape=(self.n, self.n)).tocsr()
         return csr_array(sparse+dense)
 
     def linearized(self):
         """The Robin pair of the tangent at the ambient temperature (the start of Newton's method)."""
         T = np.zeros(self.n)
-        T[self.edges] = self.ambient[:, :2] if self.ambient.shape[1] >= 2 else self.ambient[:, :1]
+        T[self.edges] = np.broadcast_to(self.ambient[:, :1], self.edges.shape)   # constant per facet
         matrix = self.tangent(T)
         return matrix, matrix@T-self.outward(T)
 
