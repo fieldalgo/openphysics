@@ -433,9 +433,14 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         refusal = check()
         if refusal:
             return refusal
-    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs)
+    from . import cad_limits
+    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(cad_limits.solve_kinds(None), 0))
     if not built["ok"]:
         return built
+    nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
+    refusal = cad_limits.after_meshing_refusal(cad_limits.solve_kinds(None), built["stats"]["tetrahedra"], nodes)
+    if refusal:
+        return refusal
     run_id = uuid.uuid4().hex
     if not jobs.claim_slot(run_id):
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")

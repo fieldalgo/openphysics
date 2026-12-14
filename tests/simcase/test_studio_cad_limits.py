@@ -64,3 +64,63 @@ def test_the_limit_takes_the_servers_setting(monkeypatch):
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "0")
     with pytest.raises(ValueError, match="positive"):
         cad_limits.limit_mb()
+
+
+# ---- the refusals on live runs (they need OPENPHYSICS_CAD_WORKER and the compiled mesher) -----------------
+
+@pytest.fixture
+def native():
+    import os
+    import shutil
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+def plate_run(study_kind):
+    from test_studio_cad_study import POTENTIALS, document
+    return document("plate", POTENTIALS, dict(kind=study_kind))
+
+
+class Jobs:
+    def claim_slot(self, owner):
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+def test_a_run_over_the_memory_limit_is_refused_before_meshing(native, monkeypatch):
+    from simcase.studio import cad_mesh, cad_study
+    cad_mesh._cache.clear()
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "100")                      # below BASE_MB: every run
+    reply = cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())
+    assert reply["code"] == "CAD_MESH_LIMIT", reply
+    params = reply["params"]
+    assert params["reason"] == "memory" and params["limit"] == 100 and params["estimate"] > 115
+    assert not cad_mesh._cache                                                # nothing was meshed
+
+
+def test_a_run_over_the_memory_limit_on_its_mesh_is_refused_after_meshing(native, monkeypatch):
+    from simcase.studio import cad_mesh, cad_study
+    cad_mesh._cache.clear()
+    monkeypatch.setattr(cad_limits, "ESTIMATE_FACTOR", 0.01)                  # let the estimate pass
+    expected_mesh = cad_limits.memory_mb(["electric"], 1017, 349)             # the plate at h 2: 1017, 349
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(expected_mesh - 0.5))
+    reply = cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())
+    assert reply["code"] == "CAD_RESULT_LIMIT", reply
+    assert reply["params"] == {"reason": "memory", "values": pytest.approx(expected_mesh), "limit": expected_mesh - 0.5}
+
+
+def test_the_element_refusal_carries_its_numbers(native, monkeypatch):
+    from simcase.studio import cad_mesh, cad_study
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", 10)
+    reply = cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())
+    assert reply["code"] == "CAD_MESH_LIMIT" and reply["params"]["reason"] == "elements", reply
+    assert reply["params"]["limit"] == 10 and reply["params"]["estimate"] > 10
+
+
+def test_a_run_within_the_limit_is_not_refused(native, monkeypatch):
+    from simcase.studio import cad_study
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    assert cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())["ok"]
