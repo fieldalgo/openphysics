@@ -421,6 +421,12 @@
         100,
         200,
         400
+       ],
+       "save_every": [
+        1,
+        1,
+        1,
+        2
        ]
       },
       "coupling": {
@@ -512,7 +518,7 @@
      }
     }
    ],
-   "expect_text": "The 20 x 10 x 5 mm plate, every face thermally insulated, 0.02 V across its x ends, sigma a two-point table (250 K: 5e4 S/m, 600 K: 4e5 S/m), so sigma = sigma0 (1 + gamma (T - 300 K)) with sigma0 = 1e5 S/m and gamma = 0.01 /K; rho c = 1e6 J/(m3 K), so C = 1 J/K and P0 = sigma0 A dV^2 / L = 0.1 W. A transient joule study from 300 K to 1000 s with coupling tolerance_k 1e-9, at 50, 100, 200 and 400 steps on one mesh (h = 2 mm): the temperature stays uniform, so the run's temperature at 1000 s (every node) equals backward Euler's recursion C (theta_{n+1} - theta_n) / dt = P0 (1 + gamma theta_{n+1}) within 1e-6 K: 474.597270, 473.199903, 472.510883, 472.168749 K; the current through the left face is sigma0 (1 + gamma theta) A dV / L at that temperature within 1e-8 relative; the record is cad-joule-v3 with one coupling entry per interval, each last change within 1e-9 K and 1e-8 relative; the heat balance holds within 1e-9 of the power. Against R1's closed form, 300 + (e - 1) / 0.01 = 471.828183 K, the order from successive differences is at least 0.9 (backward Euler, first order).",
+   "expect_text": "The 20 x 10 x 5 mm plate, every face thermally insulated, 0.02 V across its x ends, sigma a two-point table (250 K: 5e4 S/m, 600 K: 4e5 S/m), so sigma = sigma0 (1 + gamma (T - 300 K)) with sigma0 = 1e5 S/m and gamma = 0.01 /K; rho c = 1e6 J/(m3 K), so C = 1 J/K and P0 = sigma0 A dV^2 / L = 0.1 W. A transient joule study from 300 K to 1000 s with coupling tolerance_k 1e-9, at 50, 100, 200 and 400 steps (saving every 1, 1, 1 and 2 steps, within the 201 saved times of version 10) on one mesh (h = 2 mm): the temperature stays uniform, so the run's temperature at 1000 s (every node) equals backward Euler's recursion C (theta_{n+1} - theta_n) / dt = P0 (1 + gamma theta_{n+1}) within 1e-6 K: 474.597270, 473.199903, 472.510883, 472.168749 K; the current through the left face is sigma0 (1 + gamma theta) A dV / L at that temperature within 1e-8 relative; the record is cad-joule-v3 with one coupling entry per interval, each last change within 1e-9 K and 1e-8 relative; the heat balance holds within 1e-9 of the power. Against R1's closed form, 300 + (e - 1) / 0.01 = 471.828183 K, the order from successive differences is at least 0.9 (backward Euler, first order).",
    "tags": [
     "joule",
     "transient",
