@@ -182,8 +182,9 @@ Each constraint has an `id` and a `kind`:
   and reports `degrees_of_freedom` (the sum over instances), `free`, `conflicting` and `redundant`
   (constraint IDs, each list in document order). `free` lists, for each instance that can still move
   (sorted by ID), `{"instance", "degrees_of_freedom", "motions"}`, `motions` its free rigid motions in the form of version 11 section 9
-  (`translation`, `rotation` about an axis through `point_mm`, or `other`), with the rotations taken
-  about the placed instance's centroid. A constraint is `conflicting` when it
+  (`translation`, `rotation` about an axis through `point_mm`, or `other`): each free turn about its own
+  line, `point_mm` the point of that line nearest the instance's placed origin, listed translations
+  first, then turns, then other motions (section 15). A constraint is `conflicting` when it
   cannot hold together with the constraints before it that are kept, and `redundant` when those
   constraints already imply it. Neither is kept. A second `fixed` on one instance is redundant.
 - **The stored placement is what is meshed.** The solve is an editing operation: it writes the
@@ -557,6 +558,27 @@ Open (proposals in the text above; answers will replace them):
 ## 15. Implementation notes
 
 Added by the tracks as they land, in the order A, B, C, D.
+
+- **The constraint solve (track A, `workspace-cad-assembly.mjs`).** Constraints with an `unresolved`
+  item take no part. The kept ones are taken in document order, in passes: `fixed` places its instance;
+  a `mate` or `concentric` with one instance placed moves the other one, with both placed the one whose
+  rows still leave freedom (the second on a tie), and with neither placed waits for a later pass. When a
+  pass places nothing, the first instance of the first waiting constraint is taken as placed where it
+  stands. A `mate` turns its moving instance about the moving face's placed point by the smallest turn
+  that makes the normals opposite (at exactly 180° about `normalize(n × e)` of section 5), then moves it
+  along the reference normal to the offset; a `concentric` turns it about the moving axis point by the
+  smallest turn that makes the axis lines parallel, then moves it by the shortest vector onto the
+  reference axis. Each kept constraint puts rows on its moving instance's twist [v, ω] about the placed
+  origin: a `mate` one row for the distance along the normal and two for the turns about axes in the
+  plane, a `concentric` two for the axis point's motion across the axis and two for the turns across
+  it, `fixed` all six. A constraint whose rows add no rank is redundant when it holds and conflicting
+  when not; a move that breaks a kept constraint of the moved instance is not made and the constraint
+  is conflicting. Holding means within 1e-9 of the model size (the largest absolute coordinate of the
+  translations and face points, at least 1 mm) and 1e-9 rad. An instance's degrees of freedom are 6
+  minus the rank of its rows; its free motions are the null space in row echelon form with the turns
+  first, so that each free turn is one motion about its own line. The placements written are the
+  shortest round-trip decimals of the rotation's axis (the matrix's skew part, normalized) and angle, and
+  of the translation; the identity's fields are left out.
 
 - **Kernel probes (track B, recorded by A).** On SolidCraft 021f7159 a rigid transform keeps face and
   edge numbering and history, and placed solids touch over areas within 1e-13 after translations and
