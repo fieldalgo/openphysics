@@ -551,9 +551,10 @@ Decided by the coordinator in the first review:
 - **`instances` in records** without a record version of their own: present exactly when
   `document.kind` is `assembly`, in the shape of section 10.
 - **Rates of held faces (C; the user's decision, 2026-12-14).** Applied: a `potential` or
-  `fixed_temperature` condition takes its rate from the assembled residual, and a bonded contact's rate
-  from body b's element residual less the conditions' share at b's faces (version 6 section 9 and
-  version 10 section 9 as amended), so a face that meets a bonded contact at an edge no longer gives the
+  `fixed_temperature` condition takes its rate from the assembled residual (each body its own element
+  residual where held faces of several bodies meet), and a bonded contact's rate from body a's side, its
+  held faces' share less its element residual (version 6 section 9 and version 10 section 9 as amended),
+  so a face that meets a bonded contact at an edge no longer gives the
   contact part of its rate; part documents with several bodies change alike. Body values, fields, heat
   flux and convection rates and the structural reactions of version 11 (assigned per node from the whole
   solve) do not change. The records take new result names (section 10). No registered case checks a
