@@ -70,3 +70,10 @@ def test_separated_instances_pass_no_heat():
     assert s["bodies/inst1:body3/minimum_k"] == pytest.approx(400.0, abs=1e-9)
     assert s["bodies/inst2:body3/maximum_k"] == pytest.approx(300.0, abs=1e-9)
 
+
+def test_an_assembly_is_not_exported_as_step():
+    """Contract 737e58c0c: CAD_EXPORT at /kind with reason assembly, before any worker starts."""
+    from simcase.studio import cad_replay
+    out = cad_replay.step_export(copy.deepcopy(PAIR))
+    assert out == {"ok": False, "code": "CAD_EXPORT", "refused": out["refused"], "path": "/kind",
+                   "params": {"reason": "assembly"}}
