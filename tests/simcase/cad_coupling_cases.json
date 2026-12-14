@@ -1849,7 +1849,8 @@
     2,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CA1]",
    "title": "Two bonded instances in series with a sigma(T) part default heat as one R1 bar",
    "start": null,
    "steps": [
@@ -1997,7 +1998,7 @@
      ]
     }
    ],
-   "expect_text": "Two plates placed end to end along x (inst2 at (20, 0, 0)), bonded, both fixed, the part default's material CJ1's (sigma table 250 K: 5e4, 600 K: 4e5 S/m), every face insulated, 0.04 V from inst1's side/left to inst2's side/right: one 40 mm bar with C = 2 J/K and P0 = sigma0 A dV^2 / L = 0.2 W, so gamma P0 / C is CJ1's. A transient joule study to 1000 s in 100 steps (coupling tolerance_k 1e-9), h = 2 mm: both bodies at 473.199903 K (backward Euler's recursion, within 1e-6 K), the current through inst1's side/left and through the contact 13.6599951 A (1e-8 relative), no heat across the contact (within 1e-9 of 4 x the start power), cad-joule-v3 (contract version 13 qualified names, version 14 section 4: a part default's table applies to every instance).",
+   "expect_text": "Two plates placed end to end along x (inst2 at (20, 0, 0)), bonded, both fixed, the part default's material CJ1's (sigma table 250 K: 5e4, 600 K: 4e5 S/m), every face insulated, 0.04 V from inst1's side/left to inst2's side/right: one 40 mm bar with C = 2 J/K and P0 = sigma0 A dV^2 / L = 0.2 W, so gamma P0 / C is CJ1's. A transient joule study to 1000 s in 100 steps (coupling tolerance_k 1e-9), h = 2 mm: both bodies at 473.199903 K (backward Euler's recursion, within 1e-6 K), the current through inst1's side/left and through the contact 13.6599951 A (1e-8 relative), no heat across the contact (within 1e-9 of 4 x the start power), cad-joule-v3 (contract version 13 qualified names, version 14 section 4: a part default's table applies to every instance). Wired (2026-12-14) on claude/cad7b-integ-rehearsal-9 90a41e399: both bodies at the recursion's temperature within 2.7e-10 K, the current through inst1's side/left and through the contact within 2.7e-11 relative, the contact's heat 2.2e-14 W, cad-joule-v3.",
    "tags": [
     "assembly",
     "joule",
