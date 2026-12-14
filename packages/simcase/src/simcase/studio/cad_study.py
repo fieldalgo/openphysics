@@ -77,10 +77,15 @@ def times_of(study):
 def model_for(doc, study, keep=None):
     """The document as the study reads it: the conditions of the categories it does not read removed
     (section 6), so that the version 6 checks on conditions see only its own. ``keep`` overrides the
-    categories (a thermo_structural study reads those of its heat solve too)."""
+    categories (a thermo_structural study reads those of its heat solve too). In an assembly every instance
+    body has its effective body entry (cad_document_v13.md section 7: the part definition's default with the
+    instance's fields over it), so the checks and the solve read one entry per ``<instance>:<body>``."""
+    from . import cad_assembly
     keep = reads(study["kind"]) if keep is None else keep
     out = dict(doc)
     out["conditions"] = [c for c in _conditions(doc) if category(c) in keep or category(c) == "mesh"]
+    if cad_assembly.is_assembly(doc):
+        out["bodies"] = cad_assembly.effective_bodies(doc)
     return out
 
 
