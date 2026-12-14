@@ -277,6 +277,15 @@ Picard 반복으로 풉니다(정상: 고른 온도, 곧 스터디의 `fixed_tem
 - 과도: `{"iterations", "temperature_change_k", "conductivity_change_rel"}`이며, 각각 구간마다 항목 하나인
   목록입니다: 그 구간의 반복 수와 마지막 반복의 변화량.
 
+과도 연성 Joule 실행은 구간마다 σ가, 그래서 Joule 열이 바뀝니다. 그런 실행에서는(`cad-joule-v3`과, 그 위에 있는
+`cad-structural-v3`의 열 부분에서) 열 부분의 전도 바디마다 `joule_w`가 있으며, 구간마다 항목 하나인 목록으로 그
+구간의 마지막 전기 풀이의 Joule 열(W)입니다. 키는 `generated_w`, `volume_mm3`, `stored_j`, `minimum_k`,
+`maximum_k`, `joule_w`이고(연성 열탄성이면 그 뒤에 `thermoelastic_w`), `generated_w`는 바디의 열원 더하기 마지막
+구간의 Joule 열인 수 하나로 남습니다. 전기 부분은 마지막 구간의 전기 풀이에서 버전 10의 키를 그대로 가지므로, 그
+`joule_w`는 열 부분의 마지막 항목과 같습니다. 구간 k의 `balance_w`는 저장 열의 변화율 더하기 바깥 열량에서 열원과
+바디마다의 `joule_w[k]`(와 `thermoelastic_w[k]`)를 뺀 것이며, 풀이기 정밀도로 0입니다. 정상 실행에는 이런 목록이
+없습니다.
+
 `cad-structural-v3`은 `cad-structural-v2`에, 그 열 스터디가 연성 `joule`이면 열 부분에 그 `coupling`을, 구조
 부분에 `thermal_strain_min`과 `thermal_strain_max`(사면체에 걸친 `ε_th,e`의 극값)를 더한 것입니다.
 `coupling.thermoelastic`이 있으면:
