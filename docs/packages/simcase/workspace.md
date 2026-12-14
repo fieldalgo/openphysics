@@ -490,6 +490,16 @@ conductivity, Young's modulus and thermal expansion of a material as a table aga
 couples the electric, heat and structural solves through temperature. Studio's screens for it are being
 built; this section grows with them.
 
+**Temperature tables.** Under *Materials*, the electrical conductivity, Young's modulus and thermal
+expansion of a version 14 model each have *Table…* (or *Edit table* when the property holds one). The
+editor is a grid of temperature in K and value with *Add row* and a remove button per row (at least two
+rows), and a plot of the table, linear between points. *Apply table* sets the table as one history entry;
+*Use a number* replaces it by its first value. Empty rows are left out and a cell that is not a number is
+named by its row before anything is applied; the reader checks the rest (2 to 64 points, temperatures
+increasing in 1 to 5000 K, values in the property's range). A property that holds a table shows no number
+in its field, and *Apply* on the material's other properties leaves the table as it is. A temperature
+outside the table is refused when solving, not extrapolated.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Tables.** A table that is not a number or `kelvin` then `values` of 2 to 64 points, a point that is
