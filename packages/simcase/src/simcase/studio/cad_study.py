@@ -437,10 +437,11 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     return out
 
 
-#: cad_document_v14.md section 9 (c321bbf99, 7af9cd964): the typical Picard iterations of a coupled run, a steady
-#: run's in all and a transient run's per interval. A joule study's are measured at the default tolerance: 8 steady
-#: (CJ2's table, every h) and 9 per interval transient (CJ1's); the others are the contract's values until measured
-TYPICAL_ITERATIONS = dict(steady_joule=8, transient_joule=9, steady=5, transient=3)
+#: cad_document_v14.md section 9 (c321bbf99, 7af9cd964, 5aa26e3e7): the typical Picard iterations of a coupled run,
+#: a steady run's in all and a transient run's per interval, measured at the default settings: a coupled joule
+#: loop 8 steady (CJ2's table, every h) and 9 per interval transient (CJ1's); coupled thermo-elasticity 6 per
+#: interval (steel free to expand), 9 when its heat study is also a coupled joule (the larger); otherwise 5 steady
+TYPICAL_ITERATIONS = dict(steady_joule=8, transient_joule=9, thermoelastic=6, steady=5)
 
 
 def _iterated(once, iterations):
@@ -462,18 +463,19 @@ def coupled_iterations(checked):
         if not coupled_joule(inputs):
             return None
         settings, heat = study, study
+        loop = "transient_joule" if transient(heat) else "steady_joule"
     else:
         heat = checked.get("heat")
+        joule = heat is not None and heat["kind"] == "joule" and \
+            coupled_joule(dict(inputs, study=inputs["heat_study"], kind="joule"))
         if cad_structure.thermoelastic(study, heat):
-            settings = study
-        elif heat is not None and heat["kind"] == "joule" and \
-                coupled_joule(dict(inputs, study=inputs["heat_study"], kind="joule")):
-            settings = heat
+            settings, loop = study, "transient_joule" if joule else "thermoelastic"
+        elif joule:
+            # the loop that runs is the heat study's coupled joule loop (one per interval when it is transient)
+            settings, loop = heat, "transient_joule" if transient(heat) else "steady"
         else:
             return None
-    typical = TYPICAL_ITERATIONS[("transient" if transient(heat) else "steady")
-                                 + ("_joule" if study["kind"] == "joule" else "")]
-    return typical, coupling_of(settings)["iterations"]
+    return TYPICAL_ITERATIONS[loop], coupling_of(settings)["iterations"]
 
 
 def limit_refusal(study, nodes):
