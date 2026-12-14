@@ -4793,7 +4793,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS8]",
    "title": "Editing the part changes every instance and keeps its conditions",
    "parts": {
     "partdef1": "plate"
@@ -4934,7 +4935,7 @@
      ]
     }
    ],
-   "expect_text": "AS4's stack, then the part definition's width edited from 20 to 40 mm with editCadPart (contract version 13 section 8): the notice names both instances and no unresolved reference (every condition's face has a unique successor, section 6). The steady heat run at h = 2 mm then has two 2000 mm3 bodies and the bonded interface of 400 mm2; R = 5 mm / (10 x 400 mm2) + 5 mm / (40 x 400 mm2) = 1.5625 K/W, so 64 W through the start and the interface, within 1e-9 relative, the interface still at 320 K.",
+   "expect_text": "AS4's stack, then the part definition's width edited from 20 to 40 mm with editCadPart (contract version 13 section 8): the notice names both instances and no unresolved reference (every condition's face has a unique successor, section 6). The steady heat run at h = 2 mm then has two 2000 mm3 bodies and the bonded interface of 400 mm2; R = 5 mm / (10 x 400 mm2) + 5 mm / (40 x 400 mm2) = 1.5625 K/W, so 64 W through the start and the interface, within 1e-9 relative, the interface still at 320 K. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: editCadPart's notice names inst1 and inst2; the part's change record is empty and leaves nothing unresolved; the run has two 2000 mm3 bodies (error 0), -64 W on the held start (error 2.1e-14) and 64 W through the bonded 400 mm2 interface (error 0), the interface at 320 K (error 5.7e-14).",
    "needs": [
     "assembly",
     "editing",
