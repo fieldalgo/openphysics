@@ -111,3 +111,29 @@ test('a new sweep is a document track A reads',async()=>{
  const edited=P.editStudy(made.doc,made.id,{values:W.readValues('30 10 20').values,study:null});
  assert.deepEqual(edited.studies.at(-1).values,[10,20,30]);
 });
+
+test('a sweep run follows its points and saves a cad-sweep-v1 record',async()=>{
+ const R=await import(base+'workspace-cad-run.mjs');
+ assert.deepEqual(R.progressText({phase:'electric',point:2,points:4,elapsed_s:3}),{en:'Point 3 of 4 · Solving the electric field · 3 s so far',ko:'4개 점 중 3번째 · 전기장 푸는 중 · 3초 지남'});
+ assert.deepEqual(R.progressText({phase:'mesh',elapsed_s:1}),{en:'Meshing · 1 s so far',ko:'메시 만드는 중 · 1초 지남'},'a study run as before');
+ assert.equal(R.RESULT_KINDS.sweep,'cad-sweep-v1');
+ assert.equal(R.isStudyRecord({result:'cad-sweep-v1'},doc.studies[1]),true);
+ assert.equal(R.isStudyRecord({result:'cad-electric-v1'},doc.studies[1]),false);
+});
+
+test('the estimate before a run, in words, and its refusal',async()=>{
+ const R=await import(base+'workspace-cad-run.mjs');
+ const limits={tetrahedra:600000,memory_mb:8192,time_s:900};
+ assert.deepEqual(R.estimateText({tetrahedra:12345.6,nodes:2600,memory_mb:310.2,time_s:4,limits}),
+  {en:'About 12,346 tetrahedra, 2,600 nodes, 310 MB and 4 s (limits 600,000 tetrahedra, 8,192 MB, 900 s).',ko:'사면체 약 12,346개, 절점 2,600개, 310 MB, 4초(한도 사면체 600,000개, 8,192 MB, 900초).'});
+ assert.match(R.estimateText({points:[{tetrahedra:1000,memory_mb:200},{tetrahedra:8000,memory_mb:260}],time_s:31,limits}).en,
+  /^2 points: at most about 8,000 tetrahedra and 260 MB a point, about 31 s in all \(limits/);
+ assert.equal(R.estimateText({}),null);
+ const posted=[];
+ const ok=await R.estimateCadRun({post:async(route,body)=>{posted.push([route,body]);return {tetrahedra:10,nodes:5,memory_mb:1,time_s:1,limits};},doc,study:doc.studies[1],settings:{h_mm:2}});
+ assert.deepEqual(posted,[['/api/model3d/cad/estimate',{doc,study:'study8',h_mm:2}]]);
+ assert.match(ok.words.en,/^About 10 tetrahedra/);
+ const no=await R.estimateCadRun({post:async()=>({code:'CAD_MESH_LIMIT',params:{reason:'memory',estimate:9000,limit:8192},path:null}),doc,settings:{h_mm:0.1}});
+ assert.equal(no.refusal.code,'CAD_MESH_LIMIT');
+ assert.match(no.words.en,/about 9,000 MB, limit 8,192 MB/);
+});
