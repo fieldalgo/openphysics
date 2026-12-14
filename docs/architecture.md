@@ -121,7 +121,7 @@ text refusal, inward data and result surfaces), `_conventions` (`to_kernel` and
 `to_public`, the one place a complex value changes between the public exp(−iωt) and
 a kernel's exp(+iωt)) and `_waveguide_kernels` (the mode solve `solve_modes` and its pencil
 `assemble_mode_system`, which `galerkin.kernels` re-exports), `_creep` (the Garofalo creep material point, whose checks,
-constants and return map `_anand` reuses),
+constants, return map and batch update `_anand` and `_creep3d` reuse),
 or in public names of the module that owns it (thermoelasticity builds on elasticity's;
 joule heating and the workflows call `galerkin.thermal.solve_steady_heat_outward`, and
 the temperature-dependent Joule iteration `galerkin.electric.solve_steady_electric_outward`
