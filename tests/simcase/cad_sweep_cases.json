@@ -2117,7 +2117,8 @@
     2,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[SW4]",
    "title": "A material sweep keeps the mesh: delta proportional to 1 / E, one mesh key",
    "start": "plate",
    "steps": [
@@ -2243,7 +2244,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar at L = 20 mm swept over the material's young_modulus 5e10, 1e11 and 2e11 Pa: the geometry does not change, so every point has the same mesh key (contract version 12 section 8) and the same mesh (node and tetrahedron counts equal); the extension scales as 1 / E exactly: load_work_j 0.8, 0.4 and 0.2 J and the corner displacement 0.081117, 0.040559 and 0.020279 mm within 1e-9 relative; summaries equal ordinary runs'.",
+   "expect_text": "SW3's bar at L = 20 mm swept over the material's young_modulus 5e10, 1e11 and 2e11 Pa: the geometry does not change, so every point has the same mesh key (contract version 12 section 8) and the same mesh (node and tetrahedron counts equal); the extension scales as 1 / E exactly: load_work_j 0.8, 0.4 and 0.2 J and the corner displacement 0.081117, 0.040559 and 0.020279 mm within 1e-9 relative; summaries equal ordinary runs'. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: one mesh key and one mesh; the load work within 1.1e-15 and the corner displacement within 1.9e-15 relative at every point; each point an ordinary run's bit for bit.",
    "needs": [
     "sweep",
     "structural"
