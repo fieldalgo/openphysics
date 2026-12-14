@@ -489,6 +489,18 @@ Status: being built (stage 7a). The planned [version 13 contract](cad_document_v
 instances of part definitions, each placed by a rigid motion and positioned by `fixed`, `mate` and
 `concentric` constraints, with materials, conditions and contacts per instance.
 
+**Instances and constraints.** For an assembly the inspector lists its instances (name or ID, part,
+placement in words, and the other instances that share the part) with *Add instance* of a part and
+*Delete*. The selected instance's placement is edited as a translation in the model's unit and a turn
+about an axis in degrees, written in its one form (a turn of 270° about z is written as 90° about −z);
+the assembly is solved again after it, so only free motions change. *Replace part* and *Duplicate its
+part* act on the selected instance, and before a part edit Studio names every instance it will change.
+*Assembly constraints* lists `fixed`, `mate` (with its offset) and `concentric` constraints; a mate or a
+concentric constraint takes the two faces selected in the view, which must be on two different
+instances, and `fixed` the selected instance. The solve's diagnostics are shown under the list, and the
+faces to confirm after a part edit or a replacement are listed with their reason and candidates; Studio
+never chooses a face for the user.
+
 **Refusals and notices.** Studio words each new refusal from its code and parameters in English and
 Korean.
 
