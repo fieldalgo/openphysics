@@ -4,7 +4,7 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 13](cad_document_v13.md) · [Version 11](cad_document_v11.md) · [Version 10](cad_document_v10.md)
 
-**Status: planned contract (first draft for review).** This page is the contract for stage 7b of Studio
+**Status: planned contract (second draft for review, with the user's answers to Q1 to Q3).** This page is the contract for stage 7b of Studio
 CAD: physics that couple through temperature. Studio and the CAD worker do not read or write version 14
 yet, and implementation starts after version 13 lands. The tracks of section 13 implement it, and the
 acceptance cases are registered apart from them. Questions for review are in section 14; those marked
@@ -21,16 +21,20 @@ version 13 section applies unchanged, and through it versions 12 to 4. Version 1
   table solves the electric and the heat problem together by fixed-point (Picard) iteration, with a
   convergence test, an iteration limit and a refusal (section 9);
 - **temperature-dependent thermo-elasticity**: a `thermo_structural` study evaluates `young_modulus`
-  and `thermal_expansion` at each tetrahedron's temperature; the heat solve does not depend on the
-  displacement, so this stays one-way (section 9, *Why not structure to heat*);
+  and `thermal_expansion` at each tetrahedron's temperature (section 9);
+- **coupled thermo-elasticity (structure → heat)**: a `thermo_structural` study over a transient heat
+  study may set `coupling.thermoelastic`, so that the heat equation takes the quasi-static thermoelastic
+  heat `−T₀ β tr(ε̇)` and heat and structure are solved together in every interval (section 9); in a
+  steady or static study the term is zero and nothing changes;
 - the **iteration history** in the records of coupled runs, and the rule that a document without a
   table gives the same records as version 13 (section 10).
 
 Not in this version (section 14): temperature tables for `thermal_conductivity`, `density`,
 `specific_heat` and `poisson_ratio`; tables against any variable other than temperature; Newton's
-method for the coupled solve; feedback from the displacement to the heat solve (thermoelastic
-dissipation, contact conductance that depends on pressure, heat transfer across a gap that opens or
-closes); large deformation; plasticity and creep; sweeps of table points.
+method for the coupled solve; contact conductance that depends on pressure and heat transfer across a
+gap that opens or closes (they need contact mechanics first, section 14); solving the heat on the
+deformed geometry; inertia (elastic waves); large deformation; plasticity and creep; sweeps of table
+points.
 
 **Why a new version.** A version 13 reader refuses a property that is an object, not a number, with
 `CAD_SCHEMA`, and a coupled `joule` run means more than a version 13 run of the same document. So a
@@ -57,6 +61,13 @@ A `joule` study may carry `coupling` (section 5):
 ```json
 {"id": "study9", "name": "Heater at 5 V", "kind": "joule",
  "coupling": {"tolerance_k": 1e-6, "iterations": 50, "relaxation": 1}}
+```
+
+and a `thermo_structural` study over a transient heat study may couple back:
+
+```json
+{"id": "study11", "name": "Quench", "kind": "thermo_structural", "reference_kelvin": 293.15,
+ "heat": "study10", "coupling": {"thermoelastic": true}}
 ```
 
 ## 2. Identifiers
@@ -92,7 +103,7 @@ path, as for numbers.
 **Outside the table.** A property is evaluated only within its table: a temperature below the first or
 above the last point is refused with `CAD_MATERIAL_RANGE` (section 11), naming the material, the
 property, the body, the temperature found and the table's range. Nothing is extrapolated or held at the
-end value (question Q3 **(user)**). A user who wants a constant beyond a point writes a last point
+end value (question Q3, the user's answer). A user who wants a constant beyond a point writes a last point
 with the same value.
 
 **Where a table is evaluated.** On the P1 mesh, at each tetrahedron's mean nodal temperature, as
@@ -115,8 +126,17 @@ The study kinds of versions 10 to 13. A `joule` study takes an optional `couplin
 `{"tolerance_k"?, "iterations"?, "relaxation"?}`, written in this order, each optional with the
 defaults 10⁻⁶ K, 50 and 1 (galerkin's defaults); a field equal to its default is not written, and an
 empty `coupling` is not written. `coupling` has no effect on a study whose conducting bodies have no
-table, and Studio says so; it is kept, so a table added later takes it. No other study kind takes
-`coupling` (`CAD_SCHEMA`).
+table, and Studio says so; it is kept, so a table added later takes it.
+
+A `thermo_structural` study takes an optional `coupling` object
+`{"thermoelastic"?, "tolerance_k"?, "iterations"?, "relaxation"?}`, in this order: `thermoelastic`
+(default false) turns on the coupled thermo-elasticity of section 9, and the other three are as for
+`joule` and apply to its loop. `thermoelastic` true has an effect only when `heat` names a
+`transient_heat` or a transient `joule` study: with a steady heat solve the thermoelastic heat is zero
+(the strain does not change in time), the run is the uncoupled one and its record is too, and Studio
+says so. A study that names a coupled `joule` heat study keeps that study's own `coupling` for the
+electric loop; one loop then iterates the three fields (section 9). No other study kind takes `coupling`
+(`CAD_SCHEMA`).
 
 ## 6. Conditions
 
@@ -176,12 +196,42 @@ values. Using the integral of the instantaneous coefficient means a table read f
 instantaneous α is entered as given; a handbook of mean (secant) α from a reference temperature is
 converted by the user (question Q6).
 
-**Why not structure to heat.** The heat solve does not use the displacement in this version, so no
-iteration between heat and structure is needed. Of the feedbacks that could matter, the thermoelastic
-heat `−T α (3λ + 2μ) tr(ε̇)` vanishes in a static study and is small in slow transients; contact
-conductance that changes with pressure, and gaps that open or close, need contact mechanics, which
-version 11 does not have (separated pairs may overlap); and small strains leave the geometry unchanged.
-Proposed: none of these in 7b (question Q2).
+**Coupled thermo-elasticity (structure → heat).** With `coupling.thermoelastic` true over a transient
+heat study, the heat equation of version 10 on every body with the elastic properties takes the
+quasi-static thermoelastic heat:
+
+`ρc ∂T/∂t − div(k grad T) = q + q_J − T₀ β tr(∂ε/∂t)`, with `β = E α / (1 − 2ν)`,
+
+`T₀` the study's `reference_kelvin` (the linearized theory; question Q11), `E` and `α` the body's values
+at the tetrahedron's mean temperature (section 4), and `ε` the total strain of the elastic solve. Inertia
+is left out (quasi-static: the structure is in equilibrium at every time). A body without the elastic
+properties, or in a part of the model that the structure does not solve, takes no such heat. On the
+P1 mesh the strain is constant in each tetrahedron, so the term is a heat source per tetrahedron and per
+interval, `−T₀ β_e (tr ε_e^(n+1) − tr ε_e^(n)) / Δt`, backward Euler as the heat solve.
+
+In each interval the run iterates (Picard, staggered): solve the heat with the source of the current
+strain estimate, then the elastic problem of version 11 with the new temperature (and, under a coupled
+`joule` heat study, the electric problem first with the new σ), until `max |T* − T_k| ≤ tolerance_k`,
+the largest relative change of σ is at most 10⁻⁸ (when σ has a table) and the largest change of a
+displacement component is at most 10⁻⁸ of the largest displacement (or 10⁻¹⁸ m, whichever is larger).
+The first iterate of an interval takes the strain of the previous interval, so the loop converges at
+the rate of the coupling number `δ = T₀ β² / (ρc (λ + 2μ))` (about 0.03 for aluminium, 0.01 for steel):
+two or three iterations in practice. A loop that does not converge within `iterations` is refused with
+`CAD_COUPLING` `reason` `iterations` and its `interval`. The initial strain is that of the initial
+temperature, solved once at `t_0`. The structure is solved at every interval, so the record keeps the
+structure at every saved time (section 10).
+
+In a steady heat solve or a `structural` study the strain does not change in time and the term is zero;
+the coupled study is then exactly the uncoupled one. The term moves heat in or out as a body expands or
+contracts: a freely expanding body heats more slowly than its uncoupled model by the factor
+`1 + 3 T₀ α β / (ρc)` (the difference between the heat capacities at constant stress and at constant
+strain), which is why `specific_heat` is read here as the capacity at constant strain (question Q10).
+
+**Not coupled in this version.** Two other feedbacks were weighed. Solving the heat on the deformed
+geometry changes lengths and areas by the strain, about `α ΔT`, 10⁻³ for 100 K in steel: of the order of
+the terms that small-strain theory leaves out, so it gives no consistent gain without large
+deformation (question Q2b). Contact conductance that depends on pressure, and gaps that open or close,
+need contact mechanics first (question Q2c).
 
 **Engine connection.** As before, through simcase's public API only. Track C extends the wrappers:
 
@@ -197,7 +247,9 @@ Proposed: none of these in 7b (question Q2).
   (galerkin change, track C).
 
 **Cost and limits.** A coupled steady run costs one mesh and, per iteration, one electric and one heat
-solve; a coupled transient run, that per iteration within each interval. The memory model of version
+solve; a coupled transient run, that per iteration within each interval. A coupled thermo-elastic run
+adds one elastic solve per iteration of each interval (with the factorization kept, a back-substitution
+when E has no table), and its maps one displacement field per saved time. The memory model of version
 12 is unchanged (one more set of element values). The time model of version 12 is multiplied by the
 iteration count; the estimate route gives the time for 5 iterations (steady) or 3 per interval
 (transient) as typical and for the study's `iterations` as the worst case, until track C measures
@@ -212,7 +264,7 @@ uses a table writes:
 | Study | Result |
 |---|---|
 | `joule` with a conductivity table | `cad-joule-v3` |
-| `thermo_structural` with a table, or whose heat study is a coupled `joule` | `cad-structural-v3` |
+| `thermo_structural` with a table, whose heat study is a coupled `joule`, or with `coupling.thermoelastic` over a transient heat study | `cad-structural-v3` |
 | `transient_heat`, `electric`, steady heat, `structural` | unchanged names (no table can apply) |
 
 `cad-joule-v3` is `cad-joule-v2` with one more key in `values`, `coupling`, after `heat`:
@@ -224,7 +276,18 @@ uses a table writes:
 
 `cad-structural-v3` is `cad-structural-v2` with, in its heat part, the `coupling` of the heat study when
 it is a coupled `joule`, and in its structure part `thermal_strain_min` and `thermal_strain_max` (the
-extremes of `ε_th,e` over the tetrahedra). Readers read the earlier names as written.
+extremes of `ε_th,e` over the tetrahedra). With `coupling.thermoelastic`:
+
+- `values.coupling`: `{"iterations", "temperature_change_k", "displacement_change_rel"}` (and
+  `conductivity_change_rel` under a coupled `joule`), each a list with one entry per interval;
+- the heat part's `bodies.<body>.thermoelastic_w`: a list with one entry per interval, the rate of the
+  thermoelastic heat `−∫ T₀ β tr(ε̇) dV` over the body, which enters `balance_w` (the stored heat's
+  rate of change plus the outward rates minus the generated heat minus the thermoelastic heat), still
+  zero to the solver's precision;
+- the structure values of version 11 at `load_time_s` (`t_end`), and, with maps kept, one displacement
+  and one stress field per saved time of the heat study, beside its temperatures.
+
+Readers read the earlier names as written.
 
 Summaries (version 12) add `coupling.iterations` (steady: the count; transient: the largest per-interval
 count) and comparison takes a v3 record and a v2 record of the same study as the same kind only when
@@ -235,7 +298,7 @@ both use a table (a record with a table and one without are of different kinds, 
 | Code | Meaning |
 |---|---|
 | `CAD_MATERIAL_RANGE` | `reason` `range`: a temperature outside a property's table (`material`, `property`, `body`, `kelvin`, `range` [first, last]), the hottest or coldest offending tetrahedron's mean, or `reference_kelvin` outside the `thermal_expansion` table; `reason` `no_temperature`: a table in a study that solves no temperature (`material`, `property`, `study`) |
-| `CAD_COUPLING` | `reason` `iterations`: the coupled solve did not converge (`iterations`, `temperature_change_k`, `conductivity_change_rel`, and `interval` for a transient run, the first that failed) |
+| `CAD_COUPLING` | `reason` `iterations`: the coupled solve did not converge (`iterations`, `temperature_change_k`, and `conductivity_change_rel` when σ has a table, `displacement_change_rel` when thermo-elasticity is coupled, and `interval` for a transient run, the first that failed) |
 | `CAD_SCHEMA`, `CAD_RANGE` | also for tables and `coupling` (sections 3 to 5) |
 
 A `CAD_MATERIAL_RANGE` `range` refusal during the iteration names the iterate that left the table; the
@@ -255,20 +318,29 @@ iteration is not continued with a clipped value.
 |---|---|---|
 | A — schema and editing | `workspace-cad-schema.mjs`, `tools/studio_cad/document.rs`, `workspace-cad-physics.mjs`, record readers | Version 14 grammar alike in both readers; `setMaterialProperty`, `materialTable`, `coupling` in study operations; readers of `cad-joule-v3` and `cad-structural-v3` |
 | B — worker | `tools/studio_cad/` | Reading version 14 (the document reader is A's); nothing else: the geometry does not change |
-| C — solve | `cad_study.py`, `cad_structure.py`, the wrappers, galerkin's per-element thermo-elastic inputs | The coupled Joule loop, its history and refusals; element E and thermal strain; the records; the measured iteration counts |
-| D — Studio | material and study panels | Table editing (a small grid of K and value, with a plot), `coupling` fields, the iteration history with the result, the new refusals in English and Korean |
+| C — solve | `cad_study.py`, `cad_structure.py`, the wrappers, galerkin's per-element thermo-elastic inputs | The coupled Joule loop, its history and refusals; element E and thermal strain; the coupled thermo-elastic loop per interval (a heat step with a per-tetrahedron source given per interval, an elastic solve per iteration); the records; the measured iteration counts |
+| D — Studio | material and study panels | Table editing (a small grid of K and value, with a plot), `coupling` fields (with `thermoelastic` and the notice that a steady heat study makes it inert), the iteration history with the result, the displacement over time, the new refusals in English and Korean |
 | E — acceptance | the acceptance page and cases | The references of section 15 as cases, and the byte identity of section 12 on the 6a to 7a corpus |
 
 ## 14. Questions for review
 
-- **Q1 (user) Scope of tables.** Proposed: `electrical_conductivity`, `young_modulus`,
+- **Q1 (user; answered 2026-12-14: as proposed) Scope of tables.** `electrical_conductivity`, `young_modulus`,
   `thermal_expansion` only. `thermal_conductivity` k(T) would make the heat solve itself nonlinear
   (galerkin's 3D heat solvers take constant k), and `density`, `specific_heat` and `poisson_ratio`
   matter less; they could follow in a later piece.
-- **Q2 (user) Structure to heat.** Proposed: no feedback from the displacement to the heat solve in 7b
-  (section 9). The alternatives are thermoelastic dissipation (small in static and slow problems) and
-  pressure-dependent contact conductance (needs contact mechanics).
-- **Q3 (user) Outside the table.** Proposed: refuse (`CAD_MATERIAL_RANGE`). The alternatives are holding
+- **Q2 (user; answered 2026-12-14: include) Structure to heat.** Included as the quasi-static
+  thermoelastic heat of section 9, opt-in per `thermo_structural` study over a transient heat study.
+- **Q2b Heat on the deformed geometry.** Not proposed: the change of lengths and areas is of order
+  `α ΔT` (10⁻³), the order small-strain theory already leaves out, so a consistent version needs large
+  deformation (an updated mesh, a deformed face table, the heat solve on moved nodes) and gains little
+  before it. It could follow large deformation.
+- **Q2c Contact conductance that depends on pressure.** Out of scope. It needs, first, contact
+  mechanics for touching pairs that are not bonded: non-penetration with a contact pressure solved
+  from the elastic problem (today separated pairs may overlap, version 11), the opening and closing of
+  gaps, and a face table that follows them; then a conductance law `h(p)` (and gap conductance across an
+  open gap) as a new interface state with its own measured references. The preceding piece is a
+  frictionless contact piece for the structure alone.
+- **Q3 (user; answered 2026-12-14: as proposed) Outside the table.** Refuse (`CAD_MATERIAL_RANGE`). The alternatives are holding
   the end value or extrapolating the end segment, which hide a table that does not cover the run.
 - **Q4 Tables without a temperature.** Proposed: an `electric` or `structural` study refuses a table.
   The alternative is a study field giving a uniform temperature to evaluate it at.
@@ -282,6 +354,15 @@ iteration is not continued with a clipped value.
 - **Q8 Convergence measure.** Proposed: galerkin's, the largest undamped temperature update and the
   largest relative change of σ. A residual-based test (the electric and heat residuals of the coupled
   system) is stricter but needs a second assembly per iteration.
+- **Q10 Heat capacity in the coupled model.** Proposed: `specific_heat` is the capacity at constant
+  strain in a coupled thermo-elastic run, so a freely expanding body heats with the larger capacity at
+  constant stress by itself (section 9). Handbooks give the capacity at constant pressure; for metals the
+  difference is a few per cent (about 4 % for aluminium). The alternative reads `specific_heat` as the
+  capacity at constant stress and subtracts `3 T₀ α β / ρ` in the coupled run.
+- **Q11 Linearized temperature.** Proposed: `T₀` in the thermoelastic heat is `reference_kelvin` (the
+  linear theory); using the current absolute temperature is the nonlinear form and differs by `ΔT / T₀`.
+- **Q12 One loop for three fields.** Proposed: a coupled `joule` heat study under a coupled
+  thermo-elastic study iterates electric, heat and structure in one loop per interval.
 - **Q9 Newton.** Not proposed for 7b; Picard with relaxation converges for the usual metals and
   semiconductors. A strongly negative σ(T) (a thermistor near runaway) may need it.
 
@@ -312,6 +393,22 @@ read; stored values by default).
   converging at second order in h.
 - **R6 Byte identity.** Every 6a to 7a case without a table, upgraded to version 14, gives its
   registered record to the bit.
-- **External tools.** Proposed: none needed for R1 to R5. For a 3D check of the coupled solve, values
+- **R7 Free body, uniform heating, coupled.** A body held only against rigid motion (three symmetry
+  planes), every face insulated, a uniform `heat_source_density` q, constant properties: the strain is
+  `α θ` in every direction and `θ(t) = q t / (ρc + 3 T₀ α β)`, exact in space and, being linear in time,
+  in backward Euler. Without the coupling it is `q t / (ρc)`: the ratio checks the term itself.
+- **R8 Bar in uniaxial strain, one end held.** A bar along x, its sides on symmetry planes (no lateral
+  displacement), `u_x = 0` at x = 0, the end x = L free; thermally, x = 0 held at T₁ from t = 0, the rest
+  insulated, starting at `T_ref`. The axial stress is zero, `ε_xx = β θ / (λ + 2μ)`, and the heat
+  equation becomes `ρc (1 + δ) ∂θ/∂t = k ∂²θ/∂x²`: the uncoupled series solution with the diffusivity
+  `k / (ρc (1 + δ))`,
+  `θ = (T₁ − T_ref) [1 − Σ (4/((2n+1)π)) sin((2n+1)πx/(2L)) exp(−k ((2n+1)π/(2L))² t / (ρc(1+δ)))]`.
+  The run converges at second order in h and first order in Δt; with a large δ (a synthetic material,
+  δ = 0.5) the coupling is checked well above the discretization error.
+- **R9 Clamped body.** Every displacement held: `tr ε = 0`, so the coupled temperature equals the
+  uncoupled one to the solver's precision.
+- **R10 Steady and static.** `coupling.thermoelastic` over a steady heat solve gives the uncoupled record
+  to the bit, under its unchanged name.
+- **External tools.** Proposed: none needed for R1 to R5 and R7 to R10. For a 3D check of the coupled solve, values
   stored from scikit-fem (BSD) assembly of the same Picard loop, as galerkin's 2D coupled solver is
   checked.
