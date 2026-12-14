@@ -22,13 +22,15 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _flow_coordinates
 from . import _stokes_common as _stokes
 from .core.checks import readonly_copy
 from .core.materials import region_property
 from .mesh import Mesh
 from ._public import ResultSurface
 
-__all__ = ["NavierStokesConvergenceError", "NavierStokesResult", "solve_navier_stokes"]
+__all__ = ["AxisymmetricNavierStokesResult", "NavierStokesConvergenceError", "NavierStokesResult",
+           "solve_navier_stokes"]
 
 _PICARD_STEPS = 5               # at most; Picard stops earlier once the update is below _PICARD_UPDATE
 _PICARD_UPDATE = 1e-2           # relative (max norm) velocity update that ends the Picard phase
@@ -74,9 +76,34 @@ class NavierStokesResult(ResultSurface):
         "viscous_dissipation_per_depth": "W/m", "iteration_count": "1"})
 
 
+@dataclass(frozen=True)
+class AxisymmetricNavierStokesResult(ResultSurface):
+    """An axisymmetric steady Navier–Stokes flow over the full revolution, in (r, z) coordinates: the fields of
+    galerkin.stokes.AxisymmetricStokesResult (velocity (u_r, u_z), edges, pressure, volumetric_flow_rate in m^3/s,
+    wall_shear_stress, viscous_dissipation in W, reaction_force in N), plus newton_residuals and
+    iteration_count. Arrays are read-only."""
+    mesh: Mesh
+    velocity: np.ndarray
+    edges: np.ndarray
+    pressure: np.ndarray
+    volumetric_flow_rate: dict
+    wall_shear_stress: dict
+    viscous_dissipation: float
+    reaction_force: dict
+    newton_residuals: tuple
+    iteration_count: int
+
+    coordinate_system = "axisymmetric"
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "flow rates, powers and forces"
+    UNITS = MappingProxyType({
+        "velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s", "wall_shear_stress": "Pa",
+        "viscous_dissipation": "W", "reaction_force": "N", "iteration_count": "1"})
+
+
 class _NavierStokes(_stokes.Stokes):
-    def __init__(self, mesh, density, viscosity, prescribed, traction, force):
-        super().__init__(mesh, viscosity, prescribed, traction, force)
+    def __init__(self, mesh, density, viscosity, prescribed, traction, force, axisymmetric=False):
+        super().__init__(mesh, viscosity, prescribed, traction, force, axisymmetric)
         rho = region_property(mesh, density, "mass_density")
         rho = np.broadcast_to(np.asarray(rho, dtype=float), (len(self.t),)).copy()
         if np.any(rho < 0):
@@ -128,7 +155,7 @@ class _NavierStokes(_stokes.Stokes):
 
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
-           initial_velocity=None, element_order=2):
+           initial_velocity=None, element_order=2, coordinate_system="cartesian"):
     """The problem, velocity, pressure, multiplier, reactions and the residual history, for the tests."""
     _stokes.refuse(mass_density=mass_density, dynamic_viscosity=dynamic_viscosity,
                     prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
@@ -136,9 +163,10 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
     if isinstance(element_order, (bool, np.bool_)) or element_order != 2:
         raise ValueError("element_order must be 2 (Taylor–Hood P2 velocity, P1 pressure): equal-order P1–P1 "
                          "violates the discrete inf-sup condition and is not offered")
-    problem = _NavierStokes(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    problem = _NavierStokes(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
+                            _flow_coordinates.is_axisymmetric(coordinate_system))
     n_u = 2 * problem.n2
-    fixed = np.concatenate([problem.fixed, problem.fixed + problem.n2])
+    fixed = np.concatenate([problem.fixed, problem.fixed + problem.n2, problem.axis_radial])     # axis: u_r = 0
     free = np.setdiff1d(np.arange(n_u), fixed)
     gauge = problem.enclosed()
     if initial_velocity is None:
@@ -152,6 +180,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         if len(problem.fixed):                                 # the prescribed values replace the start's
             values = np.array([problem.held[d] for d in problem.fixed.tolist()])
             u[problem.fixed], u[problem.fixed + problem.n2] = values[:, 0], values[:, 1]
+        u[problem.axis_radial] = 0.0
         pressure, multiplier = np.zeros(problem.n1), 0.0
         reaction = None
     history = []
@@ -192,7 +221,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
 
 
 def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None,
-                        body_force_density=None, initial_velocity=None, element_order=2):
+                        body_force_density=None, initial_velocity=None, element_order=2, coordinate_system="cartesian"):
     """Solve 2D steady incompressible Navier–Stokes flow on Taylor–Hood triangles; returns a NavierStokesResult.
 
     mass_density: rho in kg/m^3, a real scalar >= 0 or an exact region table (0 is Stokes flow).
@@ -201,18 +230,25 @@ def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     initial_velocity: None (start from the Stokes solution) or a (N + E, 2) array at the P2 degrees of
         freedom, as NavierStokesResult.velocity (for example the solution at a lower Reynolds number); its
         values at prescribed degrees of freedom are replaced by the prescribed ones.
+    coordinate_system: "cartesian" (a NavierStokesResult per metre of depth) or "axisymmetric" ((r, z), no
+        swirl, as galerkin.stokes.solve_stokes; an AxisymmetricNavierStokesResult over the full revolution).
 
     Raises NavierStokesConvergenceError when Picard then Newton do not reach a normalized residual of 1e-10.
     """
     problem, u, pressure, _multiplier, _reaction, history = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity,
         traction=traction, body_force_density=body_force_density, initial_velocity=initial_velocity,
-        element_order=element_order)
+        element_order=element_order, coordinate_system=coordinate_system)
     flow, shear = _stokes.boundary_summaries(problem, mesh, u)
     snapshot = Mesh(mesh.nodes.copy(), mesh.triangles.copy(), {k: v.copy() for k, v in mesh.boundary.items()},
                     {k: v.copy() for k, v in mesh.boundary_edges.items()},
                     None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
     n2 = problem.n2
+    if problem.axisymmetric:
+        return AxisymmetricNavierStokesResult(
+            snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
+            readonly_copy(pressure), flow, shear, problem.dissipation(u),
+            problem.axial_reactions(_reaction), tuple(history), len(history))
     return NavierStokesResult(snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)),
                               readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
                               problem.dissipation(u), tuple(history), len(history))

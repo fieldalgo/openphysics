@@ -78,6 +78,12 @@ from galerkin.navier_stokes import solve_navier_stokes
 `1.3e8`이 되어 지표가 선형 수렴은 잡아냅니다. 두 시도 모두 시험에서 단언하지 않고 측정값을 보고하며, 기준은 완화하지
 않습니다.
 
+## 축대칭 형식
+
+`coordinate_system="axisymmetric"`은 [`galerkin.stokes`](stokes.md#축대칭-형식)와 같이 적용됩니다. 선회가 없어
+원심항이 없으므로 대류항에는 무게 `2 pi r`만 필요합니다. 결과는 `AxisymmetricNavierStokesResult`로, 한 바퀴 전체 값에
+`newton_residuals`와 `iteration_count`가 더해집니다. 검증은 Stokes 형식과 함께 적었습니다.
+
 ## 한계
 
 - 정상, 층류, 비압축성, 뉴턴 유체, 평면 2D만 다룹니다. 시간 의존, 난류 모델, 축대칭·3D, 자유 표면은 없습니다.
