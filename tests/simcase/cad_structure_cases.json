@@ -3146,7 +3146,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[RF4]",
    "title": "A symmetry condition on a tilted plane is refused: not_axis_aligned",
    "start": "tilted_box",
    "steps": [
@@ -3180,7 +3181,7 @@
      }
     }
    ],
-   "expect_text": "The 20 x 10 x 5 mm box sketched on a workplane tilted 30 degrees about x, a symmetry condition on its planar start cap (normal (0, -0.5, 0.866)): refused with CAD_CONDITION_SYMMETRY, params {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}.",
+   "expect_text": "The 20 x 10 x 5 mm box sketched on a workplane tilted 30 degrees about x, a symmetry condition on its planar start cap (normal (0, -0.5, 0.866)): refused with CAD_CONDITION_SYMMETRY, params {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: refused with CAD_CONDITION_SYMMETRY {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}.",
    "needs": [
     "structural",
     "refusal"
