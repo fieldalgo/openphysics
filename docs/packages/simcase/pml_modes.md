@@ -200,7 +200,9 @@ gain side within b, it is eligible.
   (`tests/simcase/test_pml_gain_bound.py`).
 - **Noise size.** The noise of a returned lossless mode is |Im n_eff| ≤ b, in either sign: the
   template's 1.4923 mode at PML strength 3 carries Im −2.67e-7, about 0.094 dB/cm, and a positive
-  Im of that size is reported as loss. A loss below b is not resolved.
+  Im of that size is reported as loss. A loss below b is not resolved. The sign of such a mode
+  follows the mesh: another mesh of the same density gives that mode Im +1.09e-7, labelled
+  `resolved_sign`. The × 1 check of the test therefore requires |Im n_eff| ≤ b under either label.
 
 `abs(Im n)<=1e-10 max(1,|Re n|)` is labelled `numerically_unresolved`; its signed
 value and attenuation are preserved, never clamped to zero. This threshold is
