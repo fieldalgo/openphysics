@@ -209,47 +209,121 @@ def test_an_assembly_records_exports_keep_the_qualified_names(tmp_path):
         assert (out["code"], out["params"]["reason"]) == ("CAD_EXPORT", "meshio")
 
 
-def _stacked_electric(count, h=2):
-    """``count`` plates of 20 x 10 x 5 mm stacked in z and bonded, sigma 1e5 S/m: 1 V on every left face
-    (one condition), 0 V on every right face (another). Neighbours' left faces meet at an edge."""
+LEFT, RIGHT = "inst{}:body3/extrude2/sketch1/side/left", "inst{}:body3/extrude2/sketch1/side/right"
+
+
+def _stacked(count, override, conditions, study, h=2):
+    """``count`` plates of 20 x 10 x 5 mm stacked in z and bonded (inst2 with ``override``), with the
+    ``conditions`` on every plate's left and right faces, run as ``study``: the record. Neighbours' left faces
+    meet at an edge of their contact area, and so do their right faces."""
     from simcase.studio import cad_study
-    left = [f"inst{i + 1}:body3/extrude2/sketch1/side/left" for i in range(count)]
-    right = [f"inst{i + 1}:body3/extrude2/sketch1/side/right" for i in range(count)]
+    left = [LEFT.format(i + 1) for i in range(count)]
+    right = [RIGHT.format(i + 1) for i in range(count)]
     doc = assembly([dict(id=f"inst{i + 1}", part="partdef1", **({"placement": {"translation": [0, 0, 5 * i]}} if i else {}))
-                    for i in range(count)], {},
-                   [("potential", left, {"volts": 1.0}), ("potential", right, {"volts": 0.0})],
-                   [{"id": "study50", "name": "S", "kind": "electric"}])
+                    for i in range(count)], override,
+                   [(kind, left if side == "left" else right, fields) for kind, side, fields in conditions],
+                   [dict(id="study50", name="S", **study)])
     out = cad_study.run(doc, "study50", h, jobs=Jobs())
-    assert out["ok"], out                     # before: CAD_ELECTRIC balance, two terminals that share nodes
-    return dict(cad_sweep.record_summary(out["record"]))
+    assert out["ok"], out                     # before 5c525428c: CAD_ELECTRIC balance, two terminals that share nodes
+    return out["record"]
+
+
+ELECTRODES = [("potential", "left", {"volts": 1.0}), ("potential", "right", {"volts": 0.0})]
 
 
 def test_faces_of_one_potential_condition_that_meet_are_one_electrode():
     """cad_document_v10.md section 6: faces of one condition may meet and form one electrode. Two bonded
-    plates as one 20 x 10 x 10 mm block along x, R = 0.02 m / (1e5 S/m x 1e-4 m2) = 2 mOhm. The potential is
-    exact (linear in x). The currents are read per body by the consistent boundary flux (section 9), which
-    gives the contact a share of the reaction where an electrode meets it at an edge: the resistance is
-    above 2 mOhm by O(h), 3.95 % at h 2 and 2.0 % at h 1 here, and converges to it."""
-    errors = []
-    for h in (2, 1):
-        s = _stacked_electric(2, h)
-        for body in ("inst1:body3", "inst2:body3"):
-            assert s[f"bodies/{body}/minimum_v"] == pytest.approx(0.0, abs=1e-12)
-            assert s[f"bodies/{body}/maximum_v"] == pytest.approx(1.0, abs=1e-12)
-        assert s["conditions_a/bc40"] > 0 > s["conditions_a/bc41"]
-        errors.append(s["resistance_ohm"] / 2e-3 - 1)
-    assert 0 < errors[1] < errors[0] < 0.05
-    assert errors[0] / errors[1] == pytest.approx(2.0, rel=0.1)         # first order in h
+    plates as one 20 x 10 x 10 mm block along x: R = 0.02 m / (1e5 S/m x 1e-4 m2) = 2 mOhm, 500 A, 500 W, exact
+    for P1 in a linear field. Section 9 as amended in version 13: the electrodes' currents come from the
+    residual assembled over both plates, so the contact, which carries nothing, gets none of the edge's
+    (before, from each plate's own residual: 481.05 A and 3.95 % on R at h 2, 490.25 A at h 1)."""
+    record = _stacked(2, {}, ELECTRODES, {"kind": "electric"})
+    assert record["result"] == "cad-electric-v2"
+    v, s = record["values"], dict(cad_sweep.record_summary(record))
+    assert s["conditions_a/bc40"] == pytest.approx(500.0, rel=1e-9)
+    assert s["conditions_a/bc41"] == pytest.approx(-500.0, rel=1e-9)
+    assert s["resistance_ohm"] == pytest.approx(2e-3, rel=1e-9)
+    assert abs(s[f"interfaces_a/{TAG}"]) <= 500.0 * 1e-10
+    assert s["power_w"] == pytest.approx(500.0, rel=1e-9)
+    assert s["power_w"] == pytest.approx(sum(b["joule_w"] for b in v["bodies"].values()), rel=1e-9)
+    assert abs(v["balance_a"]) <= 500.0 * 1e-10
+    for i in (1, 2):
+        assert s[f"bodies/inst{i}:body3/minimum_v"] == pytest.approx(0.0, abs=1e-12)
+        assert s[f"bodies/inst{i}:body3/maximum_v"] == pytest.approx(1.0, abs=1e-12)
 
 
-def test_eight_bonded_instances_with_one_electrode_each_side_run():
-    """Eight plates, 20 x 10 x 40 mm along x, the left faces one electrode and the right faces another: the
-    run is not refused, the potential spans 1 V to 0 V in every plate, and current flows from 1 V to 0 V."""
-    s = _stacked_electric(8)
-    for i in range(8):
-        assert s[f"bodies/inst{i + 1}:body3/minimum_v"] == pytest.approx(0.0, abs=1e-12)
-        assert s[f"bodies/inst{i + 1}:body3/maximum_v"] == pytest.approx(1.0, abs=1e-12)
-    assert s["conditions_a/bc40"] > 0 > s["conditions_a/bc41"]
+def test_eight_bonded_instances_conduct_as_one_block():
+    """Eight plates, 20 x 10 x 40 mm along x: R = 0.02 / (1e5 x 4e-4) = 0.5 mOhm, 2000 A, every contact 0."""
+    record = _stacked(8, {}, ELECTRODES, {"kind": "electric"})
+    v, s = record["values"], dict(cad_sweep.record_summary(record))
+    assert s["conditions_a/bc40"] == pytest.approx(2000.0, rel=1e-9)
+    assert s["conditions_a/bc41"] == pytest.approx(-2000.0, rel=1e-9)
+    assert s["resistance_ohm"] == pytest.approx(5e-4, rel=1e-9)
+    assert all(abs(e["a"]) <= 2000.0 * 1e-10 for e in v["interfaces"].values()) and len(v["interfaces"]) == 7
+    assert abs(v["balance_a"]) <= 2000.0 * 1e-10
+
+
+HELD = [("fixed_temperature", "left", {"kelvin": 400.0}), ("fixed_temperature", "right", {"kelvin": 300.0})]
+
+
+def _body_balance(record, w):
+    """Each plate's outward rates plus its contact rates out of it, which section 9 makes exact."""
+    v = record["values"]
+    for i in (1, 2):
+        faces = sum(x for f, x in v["outward_w"].items() if f.startswith(f"inst{i}:"))
+        out = v["interfaces"][TAG]["w"] * (1 if i == 1 else -1)
+        assert abs(faces + out - v["bodies"][f"inst{i}:body3"]["generated_w"]) <= w * 1e-10
+
+
+def test_fixed_faces_that_meet_a_bonded_contact_give_it_none_of_their_heat():
+    """Two bonded plates of k 10 and 40 W/(m K), 400 K on both left faces (one condition) and 300 K on both
+    right faces: T is linear in x in both, nothing crosses the contact, Q = (10 + 40) x 5e-5 m2 x 100 K /
+    0.02 m = 12.5 W (2.5 W and 10 W). Section 9 as amended in version 13: the conditions read the assembled
+    residual, a node held by both plates gives each its own residual, the contact gets none of it and each
+    plate balances exactly (before: -12.018 W and 11.991 W at h 2, -12.256 W and 12.251 W at h 1)."""
+    record = _stacked(2, {"thermal_conductivity": 40.0}, HELD, {"kind": "transient_heat", "initial_kelvin": 300.0,
+                                                                "time": {"end_s": 1e6, "steps": 1}})
+    assert record["result"] == "cad-transient-heat-v2"
+    s = dict(cad_sweep.record_summary(record))
+    # one backward Euler step of 1e6 s, about 2.5e4 time constants: the storage term is parts per million
+    assert s["conditions_w/bc40"] == pytest.approx(-12.5, rel=1e-4)
+    assert s["conditions_w/bc41"] == pytest.approx(12.5, rel=1e-4)
+    assert abs(s["balance_w"]) <= 12.5 * 1e-10
+    steady = _steady_pair()
+    assert steady["result"] == "cad-steady-heat-v4"
+    s = dict(cad_sweep.record_summary(steady))
+    assert s["conditions_w/bc40"] == pytest.approx(-12.5, rel=1e-9)
+    assert s["conditions_w/bc41"] == pytest.approx(12.5, rel=1e-9)
+    assert abs(s[f"interfaces_w/{TAG}"]) <= 12.5 * 1e-10
+    assert abs(s["balance_w"]) <= 12.5 * 1e-10
+    _body_balance(steady, 12.5)
+    # a held node of both plates gives each its own residual, so every face carries its plate's heat
+    faces = steady["values"]["outward_w"]
+    for i, w in ((1, 2.5), (2, 10.0)):
+        assert faces[LEFT.format(i)] == pytest.approx(-w, rel=1e-9)
+        assert faces[RIGHT.format(i)] == pytest.approx(w, rel=1e-9)
+
+
+def _steady_pair(h=2):
+    doc = assembly([{"id": "inst1", "part": "partdef1"},
+                    {"id": "inst2", "part": "partdef1", "placement": {"translation": [0, 0, 5]}}],
+                   {"thermal_conductivity": 40.0},
+                   [("fixed_temperature", [LEFT.format(1), LEFT.format(2)], {"kelvin": 400.0}),
+                    ("fixed_temperature", [RIGHT.format(1), RIGHT.format(2)], {"kelvin": 300.0})])
+    return run(doc, h)
+
+
+def test_a_joule_pair_with_meeting_electrodes_balances():
+    """The electric pair heated by its own current, the left faces 300 K: power_w equals the bodies' joule_w
+    and the generated heat, the heat balances exactly, the contact carries no current."""
+    record = _stacked(2, {}, ELECTRODES + [("fixed_temperature", "left", {"kelvin": 300.0})], {"kind": "joule"})
+    assert record["result"] == "cad-joule-v2"
+    e, heat = record["values"]["electric"], record["values"]["heat"]
+    joule = sum(b["joule_w"] for b in e["bodies"].values())
+    assert e["power_w"] == pytest.approx(500.0, rel=1e-9) and e["power_w"] == pytest.approx(joule, rel=1e-9)
+    assert sum(b["generated_w"] for b in heat["bodies"].values()) == pytest.approx(joule, rel=1e-9)
+    assert abs(heat["balance_w"]) <= 500.0 * 1e-10
+    assert abs(e["interfaces"][TAG]["a"]) <= 500.0 * 1e-10
 
 
 def _sides_one_face_at_a_time(mesh, split):

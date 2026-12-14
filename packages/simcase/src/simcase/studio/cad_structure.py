@@ -5,7 +5,7 @@ elasticity, and the same loaded by the thermal strain of a heat solve of the run
 
 ``check`` answers the refusals of section 9 up to step 6 from the document and the PLC; ``solve`` (in
 the study child of ``cad_study``) solves the heat part, if any, and the elastic part, and computes the
-values, fields and surface of the record ``cad-structural-v1``. The elastic solve is simcase's public
+values, fields and surface of the record ``cad-structural-v2``. The elastic solve is simcase's public
 ``solve_linear_elastic3d``.
 """
 import math
