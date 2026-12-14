@@ -512,8 +512,9 @@ Added by the tracks as they land, in the order A, B, C, D.
 - **The time bound F (track B).** F is counted by the worker in a replay for meshing only. Just before
   each boolean of a `hole` or of a `pattern` (any kind, mirror included), the worker adds to F the
   analytic curved faces — faces on a cylinder, cone, sphere or torus — of the tools that boolean applies:
-  a hole's tools, one per sketch point, and for a pattern every copy's tools of every repeated feature;
-  the original feature counts once, when it is applied. Faces of extrusions, revolves, sweeps and lofts
+  a hole's tools, one per sketch point, and for a pattern (mirror included) the tools of every copy of
+  every repeated feature. A hole is counted when it is applied, so a patterned hole counts its original
+  once; a patterned feature that is not a hole counts its copies only. Faces of extrusions, revolves, sweeps and lofts
   that are not patterned, and free-form faces anywhere, are not counted. When F passes 400 the replay
   stops there, before the boolean, and the model is refused with `CAD_MESH_LIMIT`, without a path,
   `params` `{"reason": "time", "estimate": F, "limit": 400}`. A replay that is not for meshing counts
