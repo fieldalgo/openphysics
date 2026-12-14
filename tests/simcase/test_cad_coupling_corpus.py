@@ -35,7 +35,7 @@ def close(a, b, rel=1e-12):
 
 def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-coupling-cases"
-    assert len(CASES) == len(CORPUS["cases"]) == 18
+    assert len(CASES) == len(CORPUS["cases"]) == 19
     assert all(c["status"] in ("registered", "wired") for c in CORPUS["cases"])
     for c in CORPUS["cases"]:
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}
@@ -309,3 +309,20 @@ def test_cr1_coupling_paths_follow_the_contract_order():
             assert first_coupling_fault(study, "/studies/0/coupling") == (r["code"], r["path"]), r["label"]
             checked += 1
     assert checked == 7
+
+
+def test_ce7_relaxes_the_free_body_loop_and_cr6_does_not():
+    """A free body's staggered loop multiplies the change by -3 T0 alpha beta / rho c_eps per iterate (-0.9 with
+    the synthetic material): at omega = 1, 50 iterations leave 0.9^50 of it; CE7's omega = 0.5 makes it 0.05."""
+    p = {"E": 1e9, "nu": 0.25, "alpha": 1e-3, "T0": 300.0, "rho_c": 3.8e6}
+    factor = -3 * p["T0"] * p["alpha"] * O.beta(p) / O.strain_capacity(p)
+    assert math.isclose(factor, -0.9, rel_tol=1e-12) and abs(factor) ** 50 > 1e-3
+    (run,) = [s for s in steps("CE7", "run") if s.get("label") == "coupled"]
+    omega = run["study"]["coupling"]["relaxation"]
+    assert omega == 0.5 and abs(1 - omega + omega * factor) <= 0.05 + 1e-12
+    (refusal,) = steps("CR6", "refused")
+    assert "relaxation" not in refusal["study"]["coupling"] and refusal["params"]["iterations"] == 50
+    assert {k: v for k, v in run["study"].items() if k != "coupling"} == \
+        {k: v for k, v in refusal["study"].items() if k != "coupling"}
+    assert [s for s in CASES["CE7"]["steps"] if s["op"] in ("set_material", "set_body", "set_condition")] == \
+        [s for s in CASES["CR6"]["steps"] if s["op"] in ("set_material", "set_body", "set_condition")]
