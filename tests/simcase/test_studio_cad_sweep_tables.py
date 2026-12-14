@@ -95,8 +95,11 @@ def test_summary_and_time_series_csv():
     assert series[0] == "time_s,conditions_w/bc95,bodies/body3/minimum_k,bodies/body3/maximum_k,bodies/body3/stored_j"
     assert series[1].split(",")[1] == ""                                      # no interval ends at t = 0
     assert len(series) == len(RECORDS["transient_heat"]["values"]["times_s"]) + 2
-    with pytest.raises(ValueError):
-        cad_sweep.time_series_csv(RECORDS["electric"])
+    for kind in ("electric", "joule_insulating_bonded", "structural_tension", "thermo_separated_overlap"):
+        with pytest.raises(cad_sweep.Refused) as refused:
+            cad_sweep.time_series_csv(RECORDS[kind])
+        assert (refused.value.code, refused.value.params, str(refused.value)) == \
+            ("CAD_EXPORT", {"reason": "maps"}, "This run has no time series.")
 
 
 def test_sweep_csv_quotes_and_leaves_missing_cells_empty():
