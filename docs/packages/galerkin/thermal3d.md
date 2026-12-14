@@ -331,7 +331,8 @@ n = 14 with both preconditioners; every registered row (Q1 n = 14 to 26, Q2 rati
 18, Q3 a middle layer of ratio 1e8 at n = 16) runs with `OPENPHYSICS_P2_G3PRIME_ALL=1` (about 8 GB for the
 Q1 n = 26 reference). The registration's fault injection (refusals off, accepted iterates scaled by
 1 + 1e-6) is asserted only where it is caught, Q1 n = 14. Registered, not met: G3' injection Q2r8-14 not
-caught, difference 5.15e-15; it is not asserted.
+caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is
+7.46e-15); it is not asserted.
 
 ## Finite thermal contact between solids
 

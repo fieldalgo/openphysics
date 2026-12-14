@@ -18,8 +18,8 @@ about 8 GB for the Q1 n = 26 reference.
 
 The registration's injection (the product's residual and balance refusals switched off inside the process and
 every accepted iterate's free entries multiplied by 1 + 1e-6) is asserted here only where it is caught (Q1);
-its registered form, all three rows caught, is registered, not met: G3' injection Q2r8-14 not caught,
-difference 5.15e-15 (on Q2, r = 1e8, n = 14 the injected fault leaves the balance at the exact solution's);
+its registered form, all three rows caught, is registered, not met: G3' injection Q2r8-14 not caught (the
+injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is 7.46e-15);
 that form is not asserted.
 """
 import os
