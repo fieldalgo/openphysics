@@ -360,6 +360,10 @@ def test_refusals():
     for name in ("elasticity_tensor", "relative_permittivity", "body_force_density"):
         refused(TypeError, "SI numbers only", **{name: "1 GPa"})
     refused(TypeError, "SI numbers only", electrodes={"ground": ("bottom", "0 V")})
+    for volts in (np.array([0.0, 1.0]), [0.0], np.zeros((1, 1)), np.float64(1.0)[None]):
+        refused(ValueError, "volts must be a real number or None",
+                electrodes={"ground": ("bottom", 0.0), "top": ("top", volts)})
+    refused(ValueError, "real", electrodes={"ground": ("bottom", 0.0), "top": ("top", 1 + 2j)})
 
 
 def test_epsilon_0_is_the_value_fixed_for_the_comparison():
