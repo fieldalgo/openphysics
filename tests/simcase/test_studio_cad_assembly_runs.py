@@ -79,6 +79,19 @@ def test_an_assembly_is_not_exported_as_step():
                    "params": {"reason": "assembly"}}
 
 
+
+def test_the_worker_refuses_an_assembly_step_export_as_the_server_does():
+    """The worker's own --step-export, reached past the server's check: the same code, path and params, and no
+    text, so a client that skips the server's check still gets no STEP file of an assembly."""
+    from simcase.studio import cad_replay
+    raw, too_large = cad_replay._encoded(copy.deepcopy(PAIR))
+    assert not too_large
+    worker = cad_replay._run_step("--step-export", raw, cad_replay.time_limit(PAIR))
+    server = cad_replay.step_export(copy.deepcopy(PAIR))
+    assert not worker["ok"] and "text" not in worker
+    assert {k: worker.get(k) for k in ("code", "path", "params")} == {k: server[k] for k in ("code", "path", "params")}
+
+
 def test_the_editing_replay_of_an_assembly_gives_its_display():
     """The editing replay (no --plc) of an assembly: protocol 9 accepted, sources checked per instance, the
     display's regions and faces named with their instances, as Studio shows them."""
