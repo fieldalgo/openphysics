@@ -1793,7 +1793,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[VI1]",
    "title": "Without a table, a version 14 document gives its version 13 record to the bit",
    "start": null,
    "steps": [
@@ -1850,7 +1851,7 @@
      ]
     }
    ],
-   "expect_text": "R6 on cases of every earlier stage (6a EJ2, EJ3, TH2; 6b EL1, TE2, TE5; 6c SW3's sweep; 7a AS4, AS7, AS29): each case's runs, with its documents upgraded to version 14 (only the version changes), give records equal to those of the same documents at version 13 apart from run, measured and record.document.version: result names, mesh keys, values, maps and fields to the bit (contract version 14 sections 10 and 12).",
+   "expect_text": "R6 on cases of every earlier stage (6a EJ2, EJ3, TH2; 6b EL1, TE2, TE5; 6c SW3's sweep; 7a AS4, AS7, AS29): each case's runs, with its documents upgraded to version 14 (only the version changes), give records equal to those of the same documents at version 13 apart from run, measured and record.document.version: result names, mesh keys, values, maps and fields to the bit (contract version 14 sections 10 and 12). Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: each case's own checks pass on its version 14 runs, and its records at versions 13 and 14 are equal apart from run, measured and document.version: EJ2 3, EJ3 1, TH2 4, EL1 1, TE2 1, TE5 2, SW3 4 (with the sweep's), AS4 1, AS7 1 and AS29 1 records, the results cad-joule-v2, cad-transient-heat-v2, cad-structural-v2, cad-sweep-v2, cad-steady-heat-v4 and cad-electric-v2.",
    "tags": [
     "identity",
     "all_stages"
