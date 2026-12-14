@@ -656,3 +656,40 @@ Added by the tracks as they land, in the order A, B, C, D.
   is sampled on its lattice (version 7 section 8): exact planar facets would need a vertex shared by
   three faces to move by one unit in the last place, which breaks another face, and the tetrahedra
   measured 1 % fewer to 39 % more than with the plane on an axis, for h from 1/20 to 1/5 of the face size.
+**Track B (worker, protocol 9).** `tools/studio_cad/placement.rs` replays each part definition once with
+the commands of a part document, places each instance's bodies with `kernel::transform_matrix` (an
+identity placement is not transformed; a turn of 90° or 180° about x, y or z has entries exactly 0, 1
+or −1), and answers the bodies `<instance>:<body>` with `instance` and `part`, face tables whose
+references are qualified and whose rows carry `geometry` (the part definition's coordinates) and
+`placed_geometry` (placed) for planes (`point_mm`, outward `normal`) and cylinders and cones
+(`axis_point_mm`, `axis`), and `parts` (per part definition: `sketches`, `points_mm`,
+`unresolved_sources`). F is counted in each part definition's replay times its number of instances,
+and the refusal's `estimate` is the assembly's F where it first passes 400 (16 holes in 26 instances
+give 416). A one-instance assembly at the identity gives the PLC of its part document, the same
+vertices, facets, samples and locks, with the tags qualified.
+
+*Tilted planes (limit of 7a, coordinator's decision).* The mesher needs a facet's points exactly
+coplanar on the doubles. A turn about an axis other than x, y or z moves the corners of a box's faces
+off their planes by about 1e-15 mm, and a corner is shared by three faces, so no rounding of the
+points makes all of them exact. The worker samples such a face on its plane's lattice at the size h
+as locked triangles (version 7 section 8), which keeps it planar; unlocked triangles instead would be
+near-coplanar facets meeting at segments, the mesher's `RoundingError` case. Measured on one 10 mm
+box (the worker's PLC meshed by `simcase.studio.cad_mesh.build`, quality `practical`, one thread on a
+cloud container with an Intel Xeon at 2.30 GHz, 2026-12-14):
+
+| h (mm) | axis-aligned | turned 30° about z | turned 37° about (1, 2, 3), lattice |
+|---|---|---|---|
+| 2 | 1,056 tetrahedra | 1,002 | 1,470 (+39 %) |
+| 1 | 6,060 | 6,034 | 6,533 (+8 %) |
+| 0.5 | 42,104 (5.1 s) | 42,356 (4.7 s) | 41,696 (−1 %, 3.8 s) |
+
+Two such boxes turned alike and touching face to face mesh at h = 1 mm with 13,086 tetrahedra, each
+body's volume 1000 mm³ within 5e-13 relative, and 330 triangles on the shared contact. A turn about z
+alone keeps the faces exactly planar (one facet each).
+
+*Contacts after the exact 90° rule.* With the exact entries, a box turned 90° about z touching another
+was found touching, with a PLC, for penetrations of 1e-8, 3e-8, 1e-7, 1e-6 and 1e-5 mm, and
+overlapping at 1e-4 mm; two boxes turned 37° about (1, 2, 3) touched at 1e-8, 1e-7, 1e-6 and 1e-5 mm,
+were refused with `reason` `contact` at 3e-8 mm, and overlapped at 1e-4 mm. A gap is touching up to
+1e-6 of the larger body's box diagonal (at least 1e-6 mm), the rule of version 6: 1.5e-5 mm touched
+and 2e-5 mm did not on the 10 mm box (diagonal 17.3 mm).
