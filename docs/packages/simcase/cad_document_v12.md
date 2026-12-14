@@ -181,6 +181,10 @@ This refusal implements version 9's decision; it was missing before stage 6c. Ve
 their applications, as the worker counted them in the replay) and `limit` is 400. A time in seconds
 differs between machines, version 9's own time model gives 19.2 s at F = 400 (1.6 + 0.02·F + 6e-5·F²),
 under the worker's 20 s, and no implementation sent seconds.
+A refusal's `estimate` before meshing is the value the estimate route gives for the same document and
+settings: for `memory` the MB rounded up to a whole number, for `elements` the whole count of
+tetrahedra. The limits are whole numbers, so comparing the value before or after rounding gives the
+same verdict.
 
 The memory limit is 8192 MB by default; a server may set another with the environment variable
 `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them).
