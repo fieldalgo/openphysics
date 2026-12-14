@@ -13,7 +13,7 @@ under exp(-i omega t)); the solver takes mu_r = 1, so ``relative_permeability`` 
 
 Refused before meshing: no port, a name given twice or as both a port and an absorbing face, a name that
 is not a boundary name, an element_order other than 1 or 2, a gain material or a permeability. Refused
-after meshing, before any solve (``E-GEOMETRY``, naming the port): a port that is not a planar rectangle
+after meshing, before any solve (``E-CONTRACT``, naming the port): a port that is not a planar rectangle
 perpendicular to an axis, a square port, a port or absorbing face touching a non-vacuum region, and a
 frequency outside the single-mode band of a port (both cutoffs printed). The solver's own checks make
 these refusals; the kind names the boundary they concern.
@@ -273,12 +273,12 @@ def check_size(mesh, kwargs) -> int:
 
 
 def _geometry_refusal(exc, doc, tags):
-    """A solver ValueError about a face, as E-GEOMETRY naming the boundary name it concerns."""
+    """A solver ValueError about a face, as the kind refusal E-CONTRACT naming the boundary name it concerns."""
     _name, _p, path = entry(doc)
     message = str(exc)
     for name, tag in tags.items():
         message = message.replace(repr(tag), repr(name))
-    raise DocumentError(f"{path}: {message}", path=f"{path}.ports", code="E-GEOMETRY") from exc
+    raise DocumentError(f"{path}: {message}", path=f"{path}.ports", code="E-CONTRACT") from exc
 
 
 def run(doc, verbose=True):

@@ -139,3 +139,15 @@ def test_the_centroid_layout_exports_real_and_imaginary_parts(tmp_path):
     assert np.array_equal(mesh.cell_data["E_re_a"][0], field[0].real)
     assert np.array_equal(mesh.cell_data["E_im_b"][0], field[1].imag)
     assert export.SUPPORTED_LAYOUTS[-1] == "em-driven3d-centroid-v1"
+
+
+def test_a_square_port_is_refused_after_meshing_as_a_coded_kind_refusal():
+    # z0 and z1 of a 12 mm x 12 mm cross-section are square: the solver refuses them before any
+    # factorization, and the kind reports that as its own refusal, naming the boundary name, not its tag.
+    from simcase import run
+    square = {"xmin": 0, "xmax": 0.012, "ymin": 0, "ymax": 0.012, "zmin": 0, "zmax": 0.02}
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(toy(domain=square)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.em1.ports")
+    assert str(err.value).startswith("physics.em1: ") and "'a'" in str(err.value)
+    assert "domain.z0" not in str(err.value)
