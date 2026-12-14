@@ -799,24 +799,34 @@ def unpack_mesh(volume_mesh):
                 volumes_mm3=volume_mesh["volumes_mm3"])
 
 
+def limits_before_meshing(prepared, solve=None):
+    """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
+    CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
+    ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8)."""
+    try:
+        plc = Plc(prepared["solid"])
+        estimate = estimate_tetrahedra(plc, SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"]))
+    except ValueError as exc:
+        return None, _refused("CAD_MESH", str(exc))
+    if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
+        return None, _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.",
+                              reason="elements", estimate=estimate, limit=DEFAULT_ELEMENT_COUNT_LIMIT)
+    if solve is not None:
+        from . import cad_limits
+        refusal = cad_limits.before_meshing_refusal(estimate, *solve)
+        if refusal:
+            return None, refusal
+    return estimate, None
+
+
 def mesh(prepared, *, jobs, solve=None):
     """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8). With ``solve``
     ``(kinds, steps)`` of the run (``cad_limits.solve_kinds``), CAD_MESH_LIMIT ``memory`` follows the
     element check (cad_document_v12.md section 8)."""
     solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
-    try:
-        plc = Plc(solid)
-        estimate = estimate_tetrahedra(plc, SizeField(doc, plc, settings["h_mm"]))
-    except ValueError as exc:
-        return _refused("CAD_MESH", str(exc))
-    if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
-        return _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.",
-                        reason="elements", estimate=estimate, limit=DEFAULT_ELEMENT_COUNT_LIMIT)
-    if solve is not None:
-        from . import cad_limits
-        refusal = cad_limits.before_meshing_refusal(estimate, *solve)
-        if refusal:
-            return refusal
+    estimate, refusal = limits_before_meshing(prepared, solve)
+    if refusal:
+        return refusal
     key, versions = mesh_key(prepared)
     metadata = dict(key=key, versions=versions, settings=settings, estimate=estimate)
     owner = "cad-mesh-" + key
