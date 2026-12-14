@@ -88,7 +88,8 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   적지 않은 영역은 0; 모르는 영역은 `E-SELECTION-UNKNOWN`), 사각형 문서와 같은 변 규칙의
   `prescribed_temperature`, `inward_heat_flux`, `convection`(`heat_transfer_coefficient`,
   `ambient_temperature`)(모서리 충돌 거부, 온도 고정 변이나 양의 대류 고정 필요, 온도 고정 변에 자연 조건
-  금지). 조건이 없는 변은 단열이며 `physics.<name>.inward_heat_flux.<side>`에서 `I-DEFAULT-BOUNDARY`로 한 번
+  금지). 정상 문서는 `radiation`과 `natural_convection`도 받습니다([복사와 자연대류](#복사와-자연대류)).
+  조건이 없는 변은 단열이며 `physics.<name>.inward_heat_flux.<side>`에서 `I-DEFAULT-BOUNDARY`로 한 번
   알립니다. 여기의 `thermal_conductivity`는 거부합니다(`materials`에서 옴).
   [버전 1 형상 블록](geometry_document.md)은 더 많은 경계에 이름을 붙일 수 있습니다([이름 붙은 경계](#이름-붙은-경계)).
 - `mesh`: `element_size`(길이, 필수), `minimum_angle`(기본 `"28 deg"`, 최대 33도);
@@ -180,6 +181,23 @@ SI 절점·연결·영역·경계 태그와 정상·과도 해석 필드가 동�
 유지합니다. 부호와 단위는 경계 계약과 같습니다: 반력은 안쪽으로 들어오는 thermostat 열, 전체
 바깥 열(`outward_heat_rate_per_depth`)은 `sum(outward_prescribed + outward_convective - reaction)`,
 절점 열량은 모두 깊이당 W/m입니다.
+
+### 복사와 자연대류
+
+정상 영역 문서는 평면이든 [축대칭](#축대칭-문서)이든 변이나 [이름 붙은 경계](#이름-붙은-경계)에
+`radiation`(`emissivity`, `ambient_temperature`)과 `natural_convection`(`heat_transfer_coefficient`,
+`ambient_temperature`, 기본 `"1 K"`인 `reference_temperature_difference`, 기본 0.25인 `exponent`)을 받습니다.
+필드, 식, 단위, 거부는 [직사각형 페이지](thermal_steady_boundary2d.md#복사와-자연대류)와 같습니다. 복사하거나
+자연대류하는 모서리는 대류 모서리처럼(양의 방사율이나 계수) 부분의 온도를 붙들므로, 부분에 고정 온도가 없어도
+됩니다. 대칭축 `axis` 위의 두 키는 `convection`처럼 거부합니다(`E-CONTRACT`).
+
+비어 있지 않은 키는 `thermal.steady2d-regions-result-v3`와 `thermal2d-p1-node-cell-regions-v3`를 냅니다
+(축대칭: `thermal.axisymmetric-regions-result-v3`와 `thermal-axisymmetric-p1-node-cell-regions-v3`). v2에 더해 입력
+`radiation`, `natural_convection`(기본값 채움)과 `outward_radiative_heat_rate_per_depth`,
+`outward_natural_convective_heat_rate_per_depth`(W/m. 축대칭 경로에서는 `outward_radiative_heat_rate`,
+`outward_natural_convective_heat_rate`, 한 바퀴 전체의 W)를 열수지 값과 (N,) NPZ 배열로 담습니다. 열수지는 둘을 셉니다.
+키가 없는 문서는 v2 그대로입니다. `export_fields`와 Studio 열 경로는 아직 v3 배치를 받지 않습니다. export는
+지원하지 않는 배치로 거부하고, Studio는 문서를 푼 뒤 `invalid_result`를 알립니다.
 
 ## 이름 붙은 경계
 
