@@ -143,7 +143,7 @@ def _electric(mesh, potentials, conductivity, sigma):
 
 
 def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat, *, initial_temperature,
-                          tolerance_k=1e-6, iterations=50, relaxation=1.0, heat_mesh=None):
+                          tolerance_k=1e-6, iterations=50, relaxation=1.0, heat_mesh=None, phase=None):
     """The steady coupled Joule solve (cad_document_v14.md section 9) on ``mesh`` (``mesh3d_from_mesher``).
 
     ``electrical_conductivity`` maps each region name to S/m, a ``TemperatureTable`` or None (an insulator);
@@ -155,8 +155,8 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
     solve only). Returns ``(electric, heat_solution, history, versions, sigma)``: the electric
     solution at the sigma of the last iterate, the heat solution it gives, ``history`` {"iterations",
     "temperature_change_k", "conductivity_change_rel"} (one entry per iteration), the solvers' version and the
-    conductivity per tetrahedron that the electric solution used.
-    Raises ``TableRangeError`` (an iterate outside a table) or ``CouplingError``."""
+    conductivity per tetrahedron that the electric solution used. ``phase(name)`` as for
+    ``solve_transient_thermoelastic3d_coupled``. Raises ``TableRangeError`` (an iterate outside a table) or ``CouplingError``."""
     from .thermal3d import solve_steady_heat3d
     n = mesh.num_nodes
     T = np.full(n, float(initial_temperature)) if np.ndim(initial_temperature) == 0 else np.array(initial_temperature, float)
@@ -167,8 +167,10 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
     changes, sigma_changes = [], []
     for k in range(1, int(iterations) + 1):
         sigma = element_values(mesh, electrical_conductivity, T)
+        _enter(phase, "electric")
         electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma)
         source = base + np.asarray(electric.joule_power_density, dtype=float)
+        _enter(phase, "heat")
         solved, heat_version = solve_steady_heat3d(heat_mesh or mesh, heat["prescribed"], heat["thermal_conductivity"],
                                                    heat_source_density=source if source.any() else None,
                                                    inward_heat_flux=heat.get("inward_heat_flux"),
@@ -187,7 +189,7 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
 
 def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed_electric_potential,
                                     electrical_conductivity, heat, *, tolerance_k=1e-6, iterations=50,
-                                    relaxation=1.0, report=None, heat_mesh=None):
+                                    relaxation=1.0, report=None, heat_mesh=None, phase=None):
     """The transient coupled Joule solve (cad_document_v14.md section 9): backward Euler on ``times``, one
     Picard loop per interval from the previous interval's temperature, as ``solve_joule3d_coupled``.
 
@@ -197,7 +199,7 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
     Returns ``(temperatures (S, N), joule (S - 1, T) per interval, electric (the last interval's solution),
     history, levels, versions, sigma)``, ``sigma`` (T,) the conductivity of that last solution: ``history`` {"iterations", "temperature_change_k",
     "conductivity_change_rel"} one entry per interval (its count and its last changes), ``levels`` the heat
-    solver's level errors per interval. ``heat_mesh`` as for ``solve_joule3d_coupled``. Raises
+    solver's level errors per interval. ``heat_mesh`` and ``phase(name)`` as for ``solve_joule3d_coupled``. Raises
     ``TableRangeError`` or ``CouplingError`` with ``interval``.
 
     The heat solve is one galerkin transient solve over ``times`` whose ``interval_iteration`` runs the loop: every
@@ -216,8 +218,10 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
         T = np.array(start, dtype=float)
         for k in range(1, int(iterations) + 1):
             sigma = element_values(mesh, electrical_conductivity, T)
+            _enter(phase, "electric")
             electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma)
             joule = np.asarray(electric.joule_power_density, dtype=float)
+            _enter(phase, "heat")
             trial = attempt(base + joule)
             T_star = np.asarray(trial.temperature, dtype=float)
             change = float(np.max(np.abs(T_star - T), initial=0.0))
@@ -246,6 +250,13 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
     return history, np.array(joules), state["electric"], out, np.asarray(levels), versions, state["sigma"]
 
 
+def _enter(phase, name):
+    """``phase(name)`` as a loop enters a solve of that kind (``phase``: a timing callback, or None), so that a
+    caller's clock charges each solve inside a coupled loop to its own phase."""
+    if phase is not None:
+        phase(name)
+
+
 #: the largest change of a displacement component at convergence, relative to the largest displacement, and
 #: its floor in metres (cad_document_v14.md section 9)
 DISPLACEMENT_TOLERANCE, DISPLACEMENT_FLOOR_M = 1e-8, 1e-18
@@ -269,7 +280,7 @@ def strain_capacity(rho_c, reference_kelvin, alpha, beta):
 def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *, heat_step, elastic, moduli,
                                             rho_c, reference_kelvin, base_source=None, electric=None,
                                             tolerance_k=1e-6, iterations=50, relaxation=1.0, report=None,
-                                            heat_run=None):
+                                            heat_run=None, phase=None):
     """The coupled thermo-elasticity of cad_document_v14.md section 9 on backward Euler ``times``: per interval a
     staggered Picard loop of the heat step with the thermoelastic heat ``-T0 beta (tr eps_k - tr eps_(n-1)) / dt``
     and the elastic solve at the new temperature (and, with ``electric``, the electric solve first).
@@ -304,7 +315,8 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
     history)``: ``history`` one entry per interval of "iterations", "temperature_change_k",
     "displacement_change_rel" and, with ``electric``, "conductivity_change_rel".
 
-    ``heat_run(times, initial_temperature, capacity, interval_iteration)``, given when ``moduli`` does not depend on
+    ``phase(name)``, when given, is called as each iterate enters its ``electric``, ``heat`` and ``structure`` solves
+    (a timing callback). ``heat_run(times, initial_temperature, capacity, interval_iteration)``, given when ``moduli`` does not depend on
     the temperature (no table of E or alpha), runs every interval in one transient heat solve with that fixed
     capacity (``simcase.thermal_transient3d._iterated_heat3d``): every iterate's heat solve then reuses that
     solve's factorization, and each iterate checks that its capacity is that one (a ValueError otherwise). Without
@@ -328,6 +340,7 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
         for k in range(1, int(iterations) + 1):
             joule, sigma_change = None, 0.0
             if electric is not None:
+                _enter(phase, "electric")
                 joule, sigma, sigma_at = electric(T_k)
             alpha, beta = moduli(T_k)
             capacity = strain_capacity(rho_c, t0, alpha, beta)
@@ -337,10 +350,12 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
                 raise CapacityError(e, capacity[e], np.asarray(T_k)[np.asarray(mesh.tets)[e]].mean())
             thermo = -t0 * np.nan_to_num(beta) * np.nan_to_num(trace_k - trace_prev) / dt
             source = base + thermo + (joule if joule is not None else 0.0)
+            _enter(phase, "heat")
             T_star = np.asarray(solve_heat(T_prev, s, source, capacity), dtype=float)
             change = float(np.max(np.abs(T_star - T_k), initial=0.0))
             # the next iterate, relaxed, gives the structure (so that relaxation damps the thermoelastic heat too)
             T_next = T_k + float(relaxation) * (T_star - T_k)
+            _enter(phase, "structure")
             new_solution, trace_star = elastic(T_next)
             u_star = np.asarray(new_solution.displacement, dtype=float)
             u_change = float(np.max(np.abs(u_star - u_k), initial=0.0))
