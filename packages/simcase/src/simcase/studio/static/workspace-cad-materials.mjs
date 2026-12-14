@@ -10,6 +10,7 @@ import {cadCreatesBody} from './workspace-cad-schema.mjs';
 import {cadRecordView} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
+import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -242,7 +243,7 @@ const idText=text=>el('span',{translate:false},text);
  * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
  * render of next), selection ({faces}: the face selection of the boundary editor).
  */
-export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]}}){
+export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,running=()=>false}){
  state.bodies??=new Set();
  const root=el('div',{className:'cad-physics',id:'cad-physics'});
  const note=el('p',{role:'status',id:'cad-physics-note'});
@@ -255,7 +256,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
   onNotice(typeof after==='function'?after(next):after,next);apply(next,label);
  };
  root.append(materialsSection(doc,{word,run,ops}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
-  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state}),note);
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,running}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
  return root;
@@ -455,7 +456,7 @@ function coveredSection(reply,{word}){
 }
 
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
-function resultsSection(doc,{word,records,settings,state={}}){
+function resultsSection(doc,{word,records,settings,state={},runPoint=null,running=()=>false}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>r.result==='cad-steady-heat-v3');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
@@ -491,7 +492,8 @@ function resultsSection(doc,{word,records,settings,state={}}){
  }
  // version 10 (cad_document_v10.md section 10): each study run, the newest open, current or earlier
  // version 11: a structural run is listed with them and shows its own results
- const studies=records.filter(r=>['cad-transient-heat-v1','cad-electric-v1','cad-joule-v1','cad-structural-v1'].includes(r.result));
+ // version 12: a sweep run too, with its points
+ const studies=records.filter(r=>['cad-transient-heat-v1','cad-electric-v1','cad-joule-v1','cad-structural-v1','cad-sweep-v1'].includes(r.result));
  if(studies.length){
   state.studyResults??={};
   box.append(el('h4',{},word('Study runs','스터디 실행')));
@@ -501,7 +503,8 @@ function resultsSection(doc,{word,records,settings,state={}}){
    const head=el('summary',{},word(`Run ${n}`,`결과 ${n}`),' · ',idText(study?.name??r.study??''),' · ',
     st.current?word('current model','현재 모델'):word(`earlier model (changed: ${what})`,`이전 모델 (바뀐 것: ${what})`));
    const d=el('details',{dataset:{run:r.run??'',current:String(st.current)}},head);d.open=k===studies.length-1;
-   if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
+   if(r.result==='cad-sweep-v1'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
+   else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
    else mountStudyResults(d,r,state.studyResults,{word});
    box.append(d);
   });
