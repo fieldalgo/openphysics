@@ -175,7 +175,10 @@ def test_a_literal_just_inside_the_digit_bound_is_read(text):
 @pytest.mark.parametrize("text,n,where", [("0." + "1" * (DIGITS + 1), DIGITS + 1, "after"),
                                           ("0." + "1" * 320000, 320000, "after"),
                                           ("1" * (DIGITS + 1), DIGITS + 1, "before"),
-                                          ("2 * 0." + "1" * (DIGITS + 1), DIGITS + 1, "after")])
+                                          ("2 * 0." + "1" * (DIGITS + 1), DIGITS + 1, "after")],
+                         # short ids: pytest puts the test id in PYTEST_CURRENT_TEST, and Windows refuses
+                         # an environment variable over 32,767 characters
+                         ids=["0.1x4301", "0.1x320000", "1x4301", "2*0.1x4301"])
 def test_a_literal_over_the_digit_bound_is_refused_before_any_conversion(text, n, where):
     e = refusal(doc_with(XMAX, text))
     assert e.code == "E-DOMAIN" and str(e) == _digits_words(n, where)
