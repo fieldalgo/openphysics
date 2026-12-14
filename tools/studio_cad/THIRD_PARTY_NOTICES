@@ -6798,3 +6798,27 @@ Source: https://github.com/rust-lang/rust
 [LICENSE-Apache-2.0_WITH_LLVM-exception] identical to the text printed under wasip2-1.0.4+wasi-0.2.12 (Rust standard library) [LICENSE-Apache-2.0_WITH_LLVM-exception]
 
 [LICENSE-MIT] identical to the text printed under allocator-api2 0.2.21 (crate) [LICENSE-MIT]
+
+
+------------------------------------------------------------------------------
+rustc-std-workspace-core (Rust standard library)
+License: MIT OR Apache-2.0
+Source: https://github.com/rust-lang/rust
+
+[std license (MIT, chosen)] identical to the text printed under core (Rust standard library) [std license (MIT, chosen)]
+
+
+------------------------------------------------------------------------------
+rustc-std-workspace-alloc (Rust standard library)
+License: MIT OR Apache-2.0
+Source: https://github.com/rust-lang/rust
+
+[std license (MIT, chosen)] identical to the text printed under core (Rust standard library) [std license (MIT, chosen)]
+
+
+------------------------------------------------------------------------------
+windows-link (Rust standard library)
+License: MIT OR Apache-2.0
+Source: https://github.com/rust-lang/rust
+
+[std license (MIT, chosen)] identical to the text printed under core (Rust standard library) [std license (MIT, chosen)]
