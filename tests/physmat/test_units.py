@@ -1192,6 +1192,7 @@ CANONICAL_ADDED = {"capacitance_per_length": "F/m", "inductance_per_length": "H/
 # Output rows of 4.8 with no menu ("—"): the canonical unit only.
 OUTPUT_ONLY = {"mass_normalized_displacement": "1/kg^(1/2)", "node_coordinates": "m", "stored_heat": "J", "stored_heat_per_depth": "J/m", "heat_storage_rate": "W",
                "heat_storage_rate_per_depth": "W/m", "contact_heat_rate": "W", "radiative_heat_rate": "W", "natural_convective_heat_rate": "W", "natural_convective_heat_rate_per_depth": "W/m", "enclosure_radiative_heat_rate_per_depth": "W/m",
+               "enclosure_radiative_heat_rate": "W",
                "radiative_heat_rate_per_depth": "W/m", "thermal_energy_functional": "J K",
                "thermal_energy_functional_per_depth": "J K/m", "thermal_diffusivity": "m^2/s",
                "conductance_per_depth": "S/m", "permittivity": "F/m", "charge": "C", "charge_per_depth": "C/m",
@@ -1702,7 +1703,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("material", "api"))
     assert units.q("0.0356 1/MPa", "creep_stress_scale") == 3.56e-08
     assert units.q("67.9 kJ/mol", "activation_energy") == 67900.0
-    assert len(units._ENTRIES) == 378 and len(names) == 521
+    # galerkin 3D enclosure radiation adds enclosure_radiative_heat_rate (output only, with its outward
+    # name): 378 and 521 until then.
+    assert len(units._ENTRIES) == 379 and len(names) == 523
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
