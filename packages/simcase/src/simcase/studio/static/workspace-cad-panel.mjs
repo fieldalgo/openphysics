@@ -168,7 +168,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   // the instance tree, placements and constraints; the face tables of the last reply feed the solve
-  mountAssemblyPanels(tree,doc,{word,apply,ops:assembly,state:assemblyState,selection,faceTables:reply??null,notice:assembly?.cadAssemblyNotice?.(doc)??null,onSelect:()=>ctx.render()});
+  mountAssemblyPanels(tree,doc,{word,apply,ops:assembly,state:assemblyState,selection,faceTables:reply??null,notice:assembly?.cadAssemblyNotice?.(doc)??null,onSelect:()=>ctx.render(),request:ctx.request});
   // the unit of every part, placement and offset at once (track A's changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(reply?.display){
