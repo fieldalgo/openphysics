@@ -33,6 +33,7 @@ JSON 문서로 묶고, Python 경로에서는 각 패키지 API를 직접 조합
 - [physmat — 물리 솔버용 재료 물성](../packages/physmat/overview.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [재료 영역이 있는 열전도 문서](../packages/simcase/thermal_regions2d.md)
+- [온도에 따르는 재료와 연성 스터디(CAD 문서 버전 14)](../packages/simcase/cad_coupled_studies.md)
 
 
 ## 문서와 패키지 경계
