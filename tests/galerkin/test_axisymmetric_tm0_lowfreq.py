@@ -1,15 +1,18 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Axisymmetric TM0 at low frequency: the A-phi formulation.
+"""Axisymmetric TM0 at low frequency: the A-phi formulation and the condition-number refusal.
 
 The cases L1-L5 and criteria 1-5 were registered before any result (the low-frequency piece of
 the TM0 fragment). References: the static field E = -z_hat (L1), the E formulation where it is
 accurate (L2), galerkin's own axisymmetric inductance and capacitance on the same mesh (L3, L4),
 the TEM line (L5). See docs/packages/galerkin/axisymmetric_tm0.md.
 
-Registered, not met (measured, not asserted; the gate is unchanged): L1 after the omega^2
-extrapolation at 1 GHz, 3.7e-8 > 1e-8. Not yet judged: T3 at 10 and 100 GHz through the A-phi
-path against the E formulation (criterion 2 runs T3 at 50 GHz only).
+Registered, not met (measured, not asserted; gates and thresholds unchanged):
+- L1 after the omega^2 extrapolation at 1 GHz: 3.7e-8 > 1e-8.
+- Criterion 5's prediction that the internal E formulation is accepted at 1 MHz: it is refused,
+  kappa_1 eps about 4.9e-2 > 1e-3 (kappa_1 2.2e14).
+Not yet judged: T3 at 10 and 100 GHz through the A-phi path against the E formulation
+(criterion 2 runs T3 at 50 GHz only).
 """
 import numpy as np
 import pytest
@@ -41,6 +44,24 @@ def test_l1_static_field_on_the_axis_patch(f):
     assert np.max(np.abs(fields[0] - [0.0, -1.0])) <= 2*kl**2 + 1e-8
     if f <= 1e8:
         assert np.max(np.abs((4*fields[0] - fields[1])/3 - [0.0, -1.0])) <= 1e-8
+
+
+@pytest.mark.parametrize("f", [1e4, 1e5])
+def test_criterion5_refuses_the_e_formulation_at_low_frequency(f):
+    # Registered prediction: 1 MHz not refused, 100 kHz and 10 kHz refused. Measured: all three refused
+    # (kappa_1 2.2e14, 2.2e16, 1.5e22). Registered, not met: at 1 MHz the E formulation is refused
+    # (kappa_1 eps about 4.9e-2 > 1e-3) where it was predicted to be accepted; the estimate exceeds the
+    # measured error there (2.3e-4) by about 200 times. That case is recorded here and not asserted. The threshold is unchanged. Diagnosis after the results (not a registered finding): the
+    # estimate is of the unscaled matrix, whose rows and columns differ in scale. The A-phi path (public)
+    # passes every L1-L5 case under the same rule (kappa_1 eps <= 5.2e-7).
+    mesh, drive = _patch_drive()
+    with pytest.raises(ValueError, match="estimated condition number"):
+        tm._solve(mesh, frequency=f, ports=(), prescribed=drive, formulation="e")
+
+
+def test_criterion5_accepts_the_e_formulation_where_it_is_accurate():
+    mesh, drive = _patch_drive()
+    tm._solve(mesh, frequency=1e8, ports=(), prescribed=drive, formulation="e")
 
 
 _L2 = {
