@@ -137,3 +137,20 @@ test('the estimate before a run, in words, and its refusal',async()=>{
  assert.equal(no.refusal.code,'CAD_MESH_LIMIT');
  assert.match(no.words.en,/about 9,000 MB, limit 8,192 MB/);
 });
+
+test('sweep results: file names, values with units, and refusals worded on the point',async()=>{
+ const X=await import(base+'workspace-cad-sweep-results.mjs');
+ const record={result:'cad-sweep-v1',run:'r1',document:{...doc,name:'Bus bar/1'},study:'study8',settings:{h_mm:2},versions:{},values:{parameter:doc.studies[1].parameter,points:[
+  {value:10,status:'done',mesh_key:'m',mesh:{nodes:5,tetrahedra:6},summary:[['resistance_ohm',1.724e-5]]},
+  {value:20,status:'refused',code:'CAD_MESH_LIMIT',path:null,params:{reason:'memory',estimate:9000,limit:8192}},
+  {value:40,status:'cancelled'}]}};
+ assert.equal(X.exportName(record,'csv'),'Bus_bar_1-study8.csv');
+ assert.equal(X.exportName({document:{name:'Plate'}},'msh'),'Plate-steady.msh');
+ assert.equal(X.summaryText('resistance_ohm',1.724e-5),'0.00001724 Ω');
+ assert.equal(X.summaryText('reactions_n/bc5/x',-1000),'−1000 N');
+ assert.equal(X.summaryText('power_w',NaN),'—');
+ const rows=(await import(base+'workspace-cad-parameter-sweeps.mjs')).sweepRows(record);
+ assert.match(X.pointWords(record,rows[1]).en,/about 9,000 MB, limit 8,192 MB/);
+ assert.match(X.pointWords(record,rows[2]).en,/^Cancelled: /);
+ assert.equal(X.pointWords(record,rows[0]),null);
+});

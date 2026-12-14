@@ -285,7 +285,9 @@ export function createCadPanel({ops=null,physics=null}={}){
    // the notice of a physics edit shows while its document is the current one
    const shownNotice=physicsNotice&&JSON.stringify(physicsNotice.doc)===JSON.stringify(doc)?physicsNotice.notice:null;
    mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),
-    notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection});
+    notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection,
+    // version 12: a sweep point run as an ordinary run of the sweep's study, at the mesh settings shown
+    runPoint:(pointDoc,study)=>{if(heat.runPoint(ctx,pointDoc,study,records,mesh.settings()))ctx.render();},running:heat.running});
   }
   // version 10 (cad_document_v10.md section 5): the studies, edited as the model is; a run names one
   // version 11: the touching pairs set as separated, which a structural study warns about

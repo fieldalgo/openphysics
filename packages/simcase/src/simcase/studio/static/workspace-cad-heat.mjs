@@ -36,6 +36,23 @@ export function createCadHeatControls(){
   if(active!==doc){active=doc;generation++;busy=false;error='';shown=null;}
  }
  // version 10 (cad_document_v10.md section 10): run the selected study as a job, follow it and cancel it
+ // start one study run as a job on `ran` (the model, or a sweep point's document, version 12 section 9)
+ function startJob(ctx,ran,study,records,settings){
+  if(job||records.length>=MAX_RUNS)return false;
+  jobNotice=null;
+  job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,onUpdate:st=>{
+   jobState=st;
+   if(st.status==='done'){
+    if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();}
+    else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
+    job=null;
+   }else if(st.status==='refused'||st.status==='notice'){jobNotice=st.words;job=null;}
+   ctx.render();
+  }});
+  return true;
+ }
+ /** Run a sweep point's document as an ordinary run of the sweep's study (version 12 section 9). */
+ const runPoint=(ctx,pointDoc,study,records,settings)=>startJob(ctx,pointDoc,study,records,settings);
  function studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState){
   const box=document.createElement('div');box.id='cad-study-run';
   const study=(doc.studies??[]).find(s=>s.id===studyState?.selected)??doc.studies[0];
@@ -52,16 +69,7 @@ export function createCadHeatControls(){
   start.disabled=busy||isChecking()||!!meshBlock(doc)||records.length>=MAX_RUNS;
   start.onclick=()=>{
    if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}
-   const ran=doc,settings=runSettings();jobNotice=null;
-   job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,onUpdate:st=>{
-    jobState=st;
-    if(st.status==='done'){
-     if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();}
-     else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
-     job=null;
-    }else if(st.status==='refused'||st.status==='notice'){jobNotice=st.words;job=null;}
-    ctx.render();
-   }});
+   startJob(ctx,doc,study,records,runSettings());
   };
   if(records.length>=MAX_RUNS)say.textContent=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');
   box.append(line,start,say);
@@ -187,5 +195,5 @@ export function createCadHeatControls(){
    if(loaded!==r){viewer.load(r.surface);loaded=r;}else viewer.render();
   }
  }
- return {render,reset,documentChanged};
+ return {render,reset,documentChanged,runPoint,running:()=>!!job};
 }
