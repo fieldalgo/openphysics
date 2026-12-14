@@ -516,6 +516,13 @@ sweep's table as `<model name>-<sweep ID>.csv`.
 A 3D model's session keeps its sweep runs beside its other runs, and writing then reading it gives back
 the document and every record exactly.
 
+**Comparing two runs.** In a version 12 model each study run in *Results* (other than a sweep) offers
+*Compare with…* the earlier runs of the same kind of study. The table gives every summary value of the
+two runs with its unit and the difference, this run minus the other. When both runs keep their field
+maps on the same mesh, a difference map of the temperature, the potential or the von Mises stress is
+drawn on the surface over a range symmetric about 0 (red where this run is higher); on different meshes,
+or without maps, Studio says why and shows the table only.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Comparison.** Two runs that are not of the same kind of study cannot be compared; runs on different
