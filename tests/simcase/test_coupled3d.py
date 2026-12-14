@@ -12,16 +12,16 @@ import pytest
 L, W, H = 0.02, 0.01, 0.005           # m: the bar along x
 
 
-def bar(nx):
-    """A structured tetrahedral bar, ``nx`` cells along x and one across, six tetrahedra per cell, its faces
-    tagged left (x = 0), right (x = L) and sides; one region ``bar``."""
+def bar(nx, ny=1, nz=1):
+    """A structured tetrahedral bar, ``nx`` x ``ny`` x ``nz`` cells, six tetrahedra per cell, its faces tagged
+    left (x = 0), right (x = L) and sides; one region ``bar``."""
     from simcase import mesh3d_from_mesher
-    xs, ys, zs = np.linspace(0, L, nx + 1), np.array([0.0, W]), np.array([0.0, H])
+    xs, ys, zs = np.linspace(0, L, nx + 1), np.linspace(0, W, ny + 1), np.linspace(0, H, nz + 1)
     nodes = np.array([[x, y, z] for x in xs for y in ys for z in zs])
-    idx = lambda i, j, k: (i * 2 + j) * 2 + k
+    idx = lambda i, j, k: (i * (ny + 1) + j) * (nz + 1) + k
     tets = []
-    for i in range(nx):
-        c = [idx(i + a, b, d) for a in (0, 1) for b in (0, 1) for d in (0, 1)]   # 000 001 010 011 100 101 110 111
+    for i, j, k in np.ndindex(nx, ny, nz):
+        c = [idx(i + a, j + b, k + d) for a in (0, 1) for b in (0, 1) for d in (0, 1)]   # 000 001 ... 111
         p0, p7 = c[0], c[7]
         for a, b in ((c[4], c[6]), (c[6], c[2]), (c[2], c[3]), (c[3], c[1]), (c[1], c[5]), (c[5], c[4])):
             tets.append([p0, a, b, p7])
@@ -153,3 +153,81 @@ def test_an_iterate_outside_the_table_is_refused_not_clipped():
         solve_joule3d_coupled(mesh, {"left": 0.5, "right": 0.0}, {"bar": sigma_table(1e5, -1e-3, 300.0, (290.0, 310.0))},
                               dict(prescribed=ends, thermal_conductivity={"bar": 10.0}), initial_temperature=300.0)
     assert refused.value.region == "bar" and refused.value.kelvin > 310.0 and refused.value.range == (290.0, 310.0)
+
+
+def _planes(mesh, ends=("x0",)):
+    """Symmetry supports: u_x = 0 at x = 0 (and at x = L with "xL"), u_y = 0 at y = 0, u_z = 0 at z = 0."""
+    x = np.asarray(mesh.nodes)
+    held = {}
+    for n in range(len(x)):
+        if x[n, 0] == 0.0:
+            held[(n, 0)] = 0.0
+        if "xL" in ends and x[n, 0] == L:
+            held[(n, 0)] = 0.0
+        if x[n, 1] == 0.0:
+            held[(n, 1)] = 0.0
+        if x[n, 2] == 0.0:
+            held[(n, 2)] = 0.0
+    return held
+
+
+ALPHA_TABLE = ([250.0, 500.0], [1e-5, 2e-5])          # alpha(300) = 1.2e-5, alpha(400) = 1.6e-5
+
+
+def test_a_free_bar_takes_the_integral_of_its_expansion_table_r3():
+    """R3: a uniform temperature, held only by symmetry planes: the strain is the integral of alpha from
+    T_ref in every direction, (1.2e-5 + 1.6e-5) / 2 x 100 K = 1.4e-3, the stress zero (exact on P1)."""
+    from simcase import TemperatureTable, solve_linear_elastic3d
+    mesh = bar(6)
+    T = np.full(mesh.num_nodes, 400.0)
+    strain = TemperatureTable(*ALPHA_TABLE).integral(300.0, T[np.asarray(mesh.tets)].mean(axis=1))
+    solution, _ = solve_linear_elastic3d(mesh, _planes(mesh), 2e11, 0.3, temperature=T, stress_free_temperature=300.0,
+                                         linear_expansion_coefficient=0.0, thermal_strain=strain)
+    x = np.asarray(mesh.nodes)
+    np.testing.assert_allclose(solution.displacement, 1.4e-3 * x, rtol=0, atol=1e-15)
+    np.testing.assert_allclose(solution.stress, 0.0, atol=1e-3)
+
+
+def test_a_clamped_bar_takes_minus_e_of_t_times_the_integral_r4():
+    """R4: ends held axially, sides free, nu = 0, a uniform 400 K: sigma_xx = -E(400) x 1.4e-3 exactly, with
+    E(T) a table (2.1e11 at 250 K, 1.6e11 at 500 K: E(400) = 1.8e11)."""
+    from simcase import TemperatureTable, solve_linear_elastic3d
+    mesh = bar(6)
+    T = np.full(mesh.num_nodes, 400.0)
+    mean = T[np.asarray(mesh.tets)].mean(axis=1)
+    modulus = TemperatureTable([250.0, 500.0], [2.1e11, 1.6e11]).at(mean)
+    strain = TemperatureTable(*ALPHA_TABLE).integral(300.0, mean)
+    solution, _ = solve_linear_elastic3d(mesh, _planes(mesh, ("x0", "xL")), modulus, 0.0, temperature=T,
+                                         stress_free_temperature=300.0, linear_expansion_coefficient=0.0,
+                                         thermal_strain=strain)
+    s = np.asarray(solution.stress)
+    np.testing.assert_allclose(s[:, 0, 0], -1.8e11 * 1.4e-3, rtol=1e-12)
+    np.testing.assert_allclose(s[:, 1:, 1:], 0.0, atol=1e-3)
+
+
+def test_a_clamped_bar_with_a_linear_temperature_converges_to_r5():
+    """R5: ends held axially at 300 K and 500 K, the temperature linear in x, nu = 0, alpha constant 1.2e-5,
+    E(T) linear: N = -A alpha int (T - T_ref) dx / int dx / E(T(x)), a logarithm; the axial force from the
+    end reactions, E at each tetrahedron's mean temperature, converges to it at second order in h refined
+    in every direction (refined along x only, with one cell across, the tetrahedra of a cell take different
+    E side by side and the rate falls to about first order)."""
+    from simcase import TemperatureTable, solve_linear_elastic3d
+    t1, t2, t_ref, alpha = 300.0, 500.0, 300.0, 1.2e-5
+    table = TemperatureTable([250.0, 550.0], [2.25e11, 0.75e11])
+    e1, e2 = table.at([t1, t2])
+    compliance = L * math.log(e1 / e2) / (e1 - e2) if e1 != e2 else L / e1     # int dx / E for E linear in x
+    exact = -alpha * L * ((t1 + t2) / 2 - t_ref) / compliance                    # N / A
+    errors = []
+    for n in (1, 2, 4):
+        mesh = bar(8 * n, 4 * n, 2 * n)
+        x = np.asarray(mesh.nodes)
+        T = t1 + (t2 - t1) * x[:, 0] / L
+        mean = T[np.asarray(mesh.tets)].mean(axis=1)
+        solution, _ = solve_linear_elastic3d(mesh, _planes(mesh, ("x0", "xL")), table.at(mean), 0.0, temperature=T,
+                                             stress_free_temperature=t_ref, linear_expansion_coefficient=alpha)
+        force = np.asarray(solution.reaction_force)[x[:, 0] == 0, 0].sum() / (W * H)
+        errors.append(abs(-force / exact - 1))
+    for a, b in zip(errors, errors[1:]):
+        assert a / b > 3.5, errors                                                # measured 3.75 and 3.92
+    assert errors[-1] < 5e-5
+
