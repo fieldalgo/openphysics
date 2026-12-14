@@ -96,9 +96,18 @@ shows other temperatures; the document stores kelvin.
 a number (versions 10 and 11) or `{"kelvin": [...], "values": [...]}`, exactly these keys in this order:
 two to 64 temperatures, strictly increasing, and as many values, each in the property's range (section
 3). Between two points the property is linear in T; a table of two points is a straight line. Any other
-property given as an object is refused with `CAD_SCHEMA` at its path; a table that breaks these rules is
-refused with `CAD_SCHEMA` (shape, order, count) or `CAD_RANGE` (a value or temperature) at the entry's
-path, as for numbers.
+property given as an object is refused with `CAD_SCHEMA` at its path. A table that breaks these rules is
+refused, the first fault in this order, at these paths (P the property's path, such as
+`/materials/0/electrical_conductivity`):
+
+1. `CAD_SCHEMA` at P: a key missing or unknown, the keys out of order, a list that is not a list, fewer
+   than 2 or more than 64 temperatures, or as many values as temperatures not given;
+2. `CAD_SCHEMA` at `P/kelvin/<k>` or `P/values/<k>`: an entry that is not a finite number (first k);
+3. `CAD_RANGE` at `P/kelvin/<k>`: a temperature outside [1, 5000] K (first k);
+4. `CAD_SCHEMA` at `P/kelvin/<k>`: a temperature not above the one before it (k the later of the two);
+5. `CAD_RANGE` at `P/values/<k>`: a value outside the property's range (first k).
+
+Studio and the worker give the same code and path.
 
 **Outside the table.** A property is evaluated only within its table: a temperature below the first or
 above the last point is refused with `CAD_MATERIAL_RANGE` (section 11), naming the material, the
