@@ -775,9 +775,9 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None, th
 
     With coupled thermo-elasticity (section 10), ``thermo`` (S - 1, T) is each interval's thermoelastic heat
     density, given per body as ``thermoelastic_w`` and taken out of ``balance_w``, and ``element_capacity``
-    (S - 1, T) the capacity at constant strain of each interval: the stored heat of time s uses that of the
-    interval ending at s (the first interval's at t_0), and the stored heat's rate of an interval uses the
-    interval's own, as its heat solve did."""
+    (S - 1, T) the capacity at constant strain of each interval: the stored heat accumulates each interval's
+    change with that interval's capacity, from the first interval's capacity at t_0 (section 10, eb635e3e8), so
+    that its differences are the heat solves' stored heat and balance_w closes against them."""
     heat = inputs["heat"]
     sources = [q] * (len(times) - 1) if joule is None else [q + j for j in joule]
     solved_sources = sources if thermo is None else [a + b for a, b in zip(sources, thermo)]
@@ -799,8 +799,10 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None, th
         if element_capacity is None:
             stored[b] = [float((cap * T[s][cells].mean(axis=1)).sum()) for s in range(len(times))]
         else:
-            stored[b] = [float((element_capacity[max(s - 1, 0)][mine] * v * T[s][cells].mean(axis=1)).sum())
-                         for s in range(len(times))]
+            means = [T[s][cells].mean(axis=1) for s in range(len(times))]
+            stored[b] = [float((element_capacity[0][mine] * v * means[0]).sum())]
+            for s in range(1, len(times)):
+                stored[b].append(stored[b][-1] + float((element_capacity[s - 1][mine] * v * (means[s] - means[s - 1])).sum()))
         body_nodes = np.unique(cells)
         per_body[b] = dict(generated_w=generated[b][-1], volume_mm3=float(v.sum()) * 1e9, stored_j=stored[b],
                            minimum_k=[float(T[s][body_nodes].min()) for s in range(len(times))],
@@ -830,11 +832,7 @@ def _transient_values(mesh, inputs, times, T, q, capacity, level, joule=None, th
             conditions[c][s - 1] = math.fsum(rates.get(f, 0.0) for f in faces)
         for tag in inter:
             inter[tag][s - 1] = interfaces.get(tag, 0.0)
-        if element_capacity is None:
-            stored_rate = math.fsum((stored[b][s] - stored[b][s - 1]) / dt for b in mesh.bodies)
-        else:
-            stored_rate = math.fsum((element_capacity[s - 1] * mesh.vol *
-                                     (T[s][mesh.cells].mean(axis=1) - T[s - 1][mesh.cells].mean(axis=1))).ravel()) / dt
+        stored_rate = math.fsum((stored[b][s] - stored[b][s - 1]) / dt for b in mesh.bodies)
         thermo_w = 0.0 if thermo is None else math.fsum(per_body[b]["thermoelastic_w"][s - 1] for b in mesh.bodies)
         balance[s - 1] = (stored_rate + math.fsum(rates.values()) - math.fsum(g[s - 1] for g in generated.values())
                           - thermo_w)
