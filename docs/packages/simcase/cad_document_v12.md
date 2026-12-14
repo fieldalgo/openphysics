@@ -176,10 +176,8 @@ server's memory limit for one run is refused before meshing with `CAD_MESH_LIMIT
 
 The memory limit is 8192 MB by default; a server may set another with the environment variable
 `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them).
-Within the element limit, the runs that reach 8192 MB are structural: on galerkin's iterative path from
-about 960 000 meshed tetrahedra (about 518 000 expected), and on its direct path from about 56 000 nodes,
-the direct path being taken when a run has at most 10 000 free components or its supports reach farther
-than 3.5 (C's notes in section 15). A transient heat run's history is bounded by version 10 section 10
+Which runs within the element limit reach 8192 MB depends on the structural coefficients, which are
+pending (being measured again, section 15); heat and electric runs stay well below it. A transient heat run's history is bounded by version 10 section 10
 (at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
@@ -473,10 +471,11 @@ Added by the tracks as they land, in the order A, B, C, D.
   structural: 60 runs, the solve child's peak resident memory each. Meshing gave 0.789 to 1.849 times the
   expected tetrahedra, and 0.205 to 0.343 nodes per tetrahedron. galerkin takes the structural solve by
   conjugate gradients when there are more than 10 000 free components and the supports reach no farther
-  than 3.5, and by SuperLU otherwise. The model in MB, T the tetrahedra and N the nodes: `115 + k × T / 1000` with k 1.850 for steady heat, 2.492 for transient heat (plus `8e-6 × (steps + 1) × N` for the
-  history), 3.261 for electric (Joule included) and 8.421 for an iterative structural solve; a direct
-  structural solve takes `max(115 + 8.421 × T / 1000, 115 + 1.159e-4 × (3N)^1.5)`. Every one of the 60
-  runs stayed at or below its model. Before meshing T is 1.85 times the expected count and N is 0.35 T,
+  than 3.5, and by SuperLU otherwise. The model in MB, T the tetrahedra and N the nodes: `115 + k × T / 1000` with k 1.850 for steady heat, 2.492 for transient heat (plus `8e-6 × max(0, steps − 10) × N`
+  for the history beyond the 10 steps measured) and 3.261 for electric (Joule included). The structural
+  coefficients are pending: the first measurement was inflated by a full SVD in the support check of
+  `simcase.structure3d` (fixed in claude/cad6c-solve 14b70379), and C is measuring the structural runs
+  again. Every heat and electric run stayed at or below its model. Before meshing T is 1.85 times the expected count and N is 0.35 T,
   and simcase decides the path from the PLC and the support faces with the same rule (3.5), which
   depends on galerkin's rule. After meshing the real T and N are used. The default limit is 8192 MB. The
   raw data are committed under `tests/simcase/data`.
