@@ -1226,6 +1226,16 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_ID_DUPLICATE':
       return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
     case 'CAD_SCHEMA':
+      // version 12: a sweep's values: the list, or one value that is not a number, not above the one
+      // before it, or not whole for a count (cad_document_v12.md section 5)
+      if (/^\/studies\/\d+\/values$/.test(path ?? ''))
+        return pair(`${at ? capital(at.en) : 'A sweep'} needs a list of 2 to 16 values.`, `${at?.ko ?? '훑기'}에는 값 2~16개의 목록이 필요합니다.`);
+      const sv = /^\/studies\/(\d+)\/values\/(\d+)$/.exec(path ?? '');
+      if (sv) {
+        const k = Number(sv[2]) + 1, count = doc?.studies?.[Number(sv[1])]?.parameter?.key === 'count';
+        return pair(`Value ${k} of ${at?.en ?? 'the sweep'} must be a number${count ? ' and a whole number' : ''} greater than the value before it; the values are distinct and increasing.`,
+          `${at?.ko ?? '훑기'}의 ${k}번째 값은 ${count ? '정수이고 ' : ''}앞의 값보다 큰 수여야 합니다. 값은 서로 다르고 커지는 순서입니다.`);
+      }
       // version 12: a sweep that runs a sweep, or a parameter key its target does not take
       if (/^\/studies\/\d+\/study$/.test(path ?? ''))
         return pair(`${at ? capital(at.en) : 'A sweep'} cannot run another sweep. Choose a study of another kind, or the steady heat.`,
