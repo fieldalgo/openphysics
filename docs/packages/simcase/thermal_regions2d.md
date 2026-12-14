@@ -244,7 +244,7 @@ axisymmetric route `outward_radiative_heat_rate` and `outward_natural_convective
 revolution) as balance values and as (N,) NPZ arrays. The balance counts both. Documents without the keys
 keep v2 unchanged. Studio's heat routes run a planar region document with the keys and send the result in
 the payload format `studio-thermal-steady-regions-v3`, with the rate arrays of the nonempty keys; the page
-checks them but does not draw them yet ([steady heat in Studio](thermal_studio.md)). An axisymmetric region
+draws each on the boundary nodes ([steady heat in Studio](thermal_studio.md)). An axisymmetric region
 document stays refused by Studio. An empty object is the same as no key. `export_fields` refuses the layout by name:
 `layout '<layout>' holds radiation and natural convection heat rates; its VTU export is not supported yet:
 read them from fields.npz`.
