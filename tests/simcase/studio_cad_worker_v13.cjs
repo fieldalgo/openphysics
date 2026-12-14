@@ -151,3 +151,16 @@ test('limits, unknown parts and unresolved constraints are refused in the order 
  refused(plc,'CAD_UNRESOLVED');assert.equal(plc.path,'/constraints/1/unresolved');
  assert.equal(run([],u).ok,true,'an unresolved constraint does not block an ordinary replay');
 });
+
+test('a contact meshes only within the PLC merge distance; a wider gap or a penetration is refused as contact',opts,()=>{
+ const both=[fixed('inst2'),fixed('inst3','ac92')];
+ // 1e-9 of the 17.3 mm box diagonal is 1.7e-8 mm: 1e-8 either way touches and builds the PLC
+ for(const d of [1e-8,-1e-8]){
+  const r=run(['--plc','--h-mm=2'],pair(turned([20+d,0,0]),both));
+  assert.equal(r.ok,true,`${d}: ${r.refused}`);assert.equal(r.contacts[0].area_mm2,100);
+ }
+ for(const d of [1e-6,-1e-6,-1e-5])
+  refused(run(['--plc','--h-mm=2'],pair(turned([20+d,0,0]),both)),'CAD_MESH_UNSUPPORTED',{reason:'contact',bodies:['inst2:body3','inst3:body3']});
+ // a replay that is not for meshing still lists the contact
+ assert.equal(run([],pair(turned([20+1e-6,0,0]),both)).contacts.length,1);
+});
