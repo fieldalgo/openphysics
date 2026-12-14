@@ -410,6 +410,11 @@ def step_export(doc):
     problem = check_document(doc)
     if problem:
         return problem
+    if isinstance(doc, dict) and doc.get("kind") == "assembly":
+        # cad_document_v13.md section 14: an assembly is not exported as STEP in this version; the same refusal
+        # as the worker's --step-export and Studio, before any worker starts
+        return dict(ok=False, code="CAD_EXPORT", refused="An assembly is not exported as STEP in this version.",
+                    path="/kind", params=dict(reason="assembly"))
     raw, too_large = _encoded(doc)
     if too_large:
         return too_large
