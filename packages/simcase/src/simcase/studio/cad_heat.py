@@ -95,7 +95,7 @@ def upgrade_v6(doc6):
     appended after `conditions` (cad_document_v10.md section 12); versions 11 to 13 change the version only
     (section 12 of cad_document_v11.md, cad_document_v12.md and cad_document_v13.md). Nothing else changes."""
     current = cad_replay.DOCUMENT_VERSION
-    assert 6 <= current <= 13, current
+    assert 6 <= current <= 14, current
     out = doc6
     if current >= 7:
         out = {}
