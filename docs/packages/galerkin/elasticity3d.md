@@ -144,6 +144,70 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
 - a shape whose thinness the bounding box does not show (a block with a long thin fin), or whose
   material path to the support is longer than the straight distance (a U shape).
 
+### Optional AMG preconditioner
+
+`solve_elasticity_3d(..., preconditioner="amg")` and `solve_thermoelasticity_3d(..., preconditioner="amg")`
+replace the diagonal preconditioner of step 2 by one V-cycle of smoothed-aggregation algebraic multigrid
+from [PyAMG](https://github.com/pyamg/pyamg) (MIT), an optional dependency: `pip install "galerkin[amg]"`.
+Without it the call raises `galerkin._amg.AMGUnavailableError`, an `ImportError` that names the extra;
+the default `"diagonal"` never imports PyAMG. Any other value raises `ValueError`.
+
+Only the preconditioner changes. Which operators are iterated (more than 10,000 free unknowns, no
+spring interface, a reach of at most 3.5, one rigid body per supported component), the scaling, the
+correction test, the cap, the summed-iteration budget and the factorization fallback are those above,
+so a result is accepted on the same terms. Elsewhere the solve is the factorization and gives the same
+bits as without the option. Linear and ten-node tetrahedra alike; the hierarchy is built once per
+operator and serves every right-hand side of it (the two solves of a bonded or ten-node call).
+
+The hierarchy is built on the operator before the supported components are removed, with each
+supported row and column replaced by a unit row scaled to its diagonal entry, so every node (every
+group of tied nodes) keeps its block of three unknowns also where a support holds only some components
+(a roller, a symmetry plane); the free residual is embedded with zeros on the supported components and
+the V-cycle's free components are returned. The near-null space is the six rigid-body modes (three
+translations, three rotations about the mean node, scaled by the largest extent). The other options are
+those of the heat solve's AMG preconditioner ([3D heat](thermal3d.md#optional-amg-preconditioner)):
+symmetric strength of connection with threshold 0, standard aggregation, Jacobi prolongation smoothing
+with `omega = 4/3` and `weighting="local"` (no random number), symmetric block Gauss-Seidel smoothing,
+at most 10 levels, a pseudo-inverse coarse solve. Two fresh single-thread processes give the same bits.
+
+Measured on 2026-12-14, one thread (4-core Intel Xeon 2.10 GHz with AVX-512, 15 GB, Linux x86_64,
+Python 3.13, NumPy 2.5.4, SciPy 1.18.1, PyAMG 5.4.1), each run in a fresh process. "Cube" is a 10 mm
+steel cube held on one face under a body force and a traction on the opposite face; every AMG run took
+one correction and no factorization; where the exact solution of the assembled system was computed (up
+to 104,544 unknowns) the displacement is within 1.0e-14 of it, the stress within 1.4e-14. Seconds are construction plus the solve with the field recovery; the AMG setup is
+included. No test asserts a time or a memory figure.
+
+| Case | Free unknowns | Iterations, diagonal | Iterations, AMG (levels) | Diagonal (s) | AMG (s) | AMG setup (s) | Factorization (s) | Peak RSS AMG / factorization (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cube 16^3 | 13,872 | 914 | 56 (3) | 0.7 | 0.9 | 0.13 | 1.5 | 242 / 322 |
+| Cube 24^3 | 45,000 | 1,365 | 77 (4) | 3.2 | 3.9 | 0.42 | 23.0 | 591 / 1,117 |
+| Cube 32^3 | 104,544 | 1,807 | 82 (4) | 9.1 | 9.6 | 1.06 | 198.1 | 1,266 / 4,374 |
+| Cube 40^3 | 201,720 | 2,244 | 94 (4) | 33.6 | 27.8 | 2.92 | did not fit in 12 GiB | 2,384 / – |
+| Cube 48^3 | 345,744 | 2,684 | 106 (4) | 63.8 | 50.0 | 4.66 | did not fit in 12 GiB | 4,049 / – |
+| Lamé cylinder quarter, rollers, 24 x 48 x 24 | 88,175 | 1,853 | 88 (4) | 7.9 | 9.7 | 1.33 | 121.4 | 1,087 / 3,590 |
+| Ten-node cube 8^3 (two solves) | 13,872 | 2,216 | 182 (3) | 2.3 | 3.3 | 0.34 | 3.7 | 201 / 318 |
+
+The iterations drop by 10 to 25 times, but one V-cycle costs about as much as 20 to 25 diagonal
+iterations here, so the AMG solve is faster than the diagonal one only from about 200,000 unknowns on;
+its peak memory is that of the diagonal iteration within 1 % on the cubes from 24^3 on. The AMG count grows with the mesh more slowly
+than the diagonal one (56, 77, 83, 94, 106 from 13,872 to 345,744 unknowns, a factor of 1.89, against
+2.9 for the diagonal) but is not constant: the preregistered weak-scaling criterion, at most 1.6 from
+16^3 to 48^3, is **not met**. Over OpenBLAS's Haswell, SkylakeX, Sandybridge and Nehalem kernels with
+one and four threads the counts differ by at most one; `test_elasticity3d_amg.py` holds them to
+`ceil(1.1 x` the largest`)`.
+
+Faults injected in the hierarchy are caught by those bounds on the cubes of 16^3 and 32^3: the rotations
+left out of the near-null space (94 and 134 iterations against bounds of 62 and 92), a weak smoother
+(171, 282) and the heat solve's hierarchy (one constant vector, block size 1: 188, 366). Block size 1
+with the six rigid-body modes is **not** caught (60 and 88): it costs only 7 % and 6 % more iterations
+here, so the tests do not tell a block-3 hierarchy from a scalar one. The nearly incompressible cube
+(Poisson ratio 0.499, 13,872 unknowns), where the diagonal iteration reaches its cap, is accepted
+with AMG after 418 iterations. Against closed forms the AMG result and the factorization's have the same
+error: Kelvin's point force (10,125 unknowns, all boundary nodes prescribed) 1.17e-6 of 0.094 m, the
+Lamé thick cylinder in plane strain with roller supports (11,687 unknowns) 0.0171 of 0.953 m, the two
+differing by 5e-17 and 5e-14. PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux
+aarch64 or Windows ARM64. macOS and Windows were not run.
+
 ## Limits
 
 - A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular

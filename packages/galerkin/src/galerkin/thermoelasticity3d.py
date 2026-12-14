@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Small-strain isotropic thermoelasticity from prescribed Mesh3D temperatures."""
 from ._public import refuse_tagged_text, refuse_text
-from . import _solid_elasticity3d
+from . import _elasticity3d, _solid_elasticity3d
 from .elasticity3d import Elasticity3DResult
 
 __all__ = ["solve_thermoelasticity_3d"]
@@ -12,6 +12,7 @@ def solve_thermoelasticity_3d(
     mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient,
     youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
+    preconditioner="diagonal",
 ):
     """Solve the 3D elastic problem with isotropic free expansion on linear or quadratic tetrahedra.
 
@@ -28,7 +29,10 @@ def solve_thermoelasticity_3d(
     For a finite elastic interface, map the same ordered tag pairs to positive
     normal and tangential stiffnesses in Pa/m. Both copies can be prescribed
     independently. Each triangle uses its undeformed normal.
+    preconditioner is "diagonal" (the default) or "amg", as for solve_elasticity_3d: "amg" changes
+    only the preconditioner of the iteration above 10,000 free unknowns (pip install "galerkin[amg]").
     """
+    _elasticity3d.preconditioner_option(preconditioner)
     for name, value in (
         ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
         ("linear_expansion_coefficient", linear_expansion_coefficient),
@@ -44,6 +48,6 @@ def solve_thermoelasticity_3d(
         youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
-        interface_tangential_stiffness=interface_tangential_stiffness,
+        interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
     )
     return Elasticity3DResult(**fields)
