@@ -38,7 +38,9 @@ def mesh_of(record):
 def test_a_record_exports_to_vtu_exactly(tmp_path, name):
     record = RECORDS[name]
     f = record["field"]
-    out = export.export_cad_record(record, tmp_path / "run.vtu")
+    saved = isinstance(f.get("temperature_k"), list)              # a record with saved times: its last one
+    out = export.export_cad_record(record, tmp_path / "run.vtu", **({"time_index": len(f["temperature_k"]) - 1}
+                                                                   if saved else {}))
     got = meshio.read(out)
     nodes, tets, regions = mesh_of(record)
     assert np.array_equal(got.points, nodes) and np.array_equal(got.cells_dict["tetra"], tets)
