@@ -10,6 +10,7 @@ version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 
 the same document: the same keys in the same order and the same values. A document error is refused
 by Studio and the worker with the same code and pointer.
 """
+import copy
 import json
 import os
 import shutil
@@ -581,3 +582,51 @@ def test_a_version_13_assembly_is_diagnosed_alike(tools):
     # the cases reach every outcome: determined, free, conflicting, redundant and the face refusal
     assert {(True, False, False), (False, False, False), (False, True, False), (False, False, True),
             "CAD_ASSEMBLY_FACE"} <= diagnosed, diagnosed
+
+
+def cr1_document(cr1, edit=None):
+    """Track E's CR1 plate (version 14, upgraded from the case's version 5 fixture) with its material, and
+    `edit` applied: a material property replaced as written (key order kept), or a study added."""
+    doc = studio("read", cr1["plate"])
+    material = {"id": "mat0", "name": "Material", **copy.deepcopy(cr1["material"])}
+    doc["materials"] = [material]
+    doc["bodies"] = [{"body": cr1["body"], "material": "mat0"}]
+    doc["next_id"] = max(doc["next_id"], 10)
+    if edit and "material_key" in edit:
+        material[edit["material_key"]] = copy.deepcopy(edit["value"])
+    if edit and "study" in edit:
+        study = copy.deepcopy(edit["study"])
+        if study["kind"] == "sweep":
+            doc["studies"] = [{"id": "first", "name": "First", "kind": "joule"},
+                              {"id": "sweep", "name": "Sweep", **study}]
+        else:
+            doc["studies"] = [{"id": "study9", "name": "Study", **study}]
+    return doc
+
+
+def test_a_version_14_table_or_coupling_is_refused_alike(tools):
+    # cad_document_v14.md sections 4, 5 and 7: each of track E's CR1 documents (tests/simcase/cad_v14_cr1.json)
+    # is refused by Studio and the worker with the registered code and the exact path; the valid tables
+    # and couplings read in both and are written back key for key
+    cr1 = json.loads((HERE / "cad_v14_cr1.json").read_text())
+    assert len(cr1["refused"]) == 20
+    good = cr1_document(cr1)
+    good["materials"][0]["thermal_expansion"] = {"kelvin": [250.0, 500.0], "values": [2.2e-06, 3.4e-06]}
+    good["studies"] = [{"id": "study9", "name": "Heater", "kind": "joule",
+                        "coupling": {"tolerance_k": 1e-08, "iterations": 20, "relaxation": 0.5}},
+                       {"id": "study10", "name": "Hot wall", "kind": "thermo_structural", "reference_kelvin": 293.15,
+                        "heat": "study9", "coupling": {"thermoelastic": True, "iterations": 3}}]
+    mine, worker = studio("read", good), cad_replay.upgrade(good)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(good)
+    for case in cr1["refused"]:
+        doc = cr1_document(cr1, case["edit"])
+        mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
+        expected = (case["code"], case["path"])
+        assert (mine["code"], mine["path"]) == expected, (case["label"], mine)
+        assert worker["ok"] is False and (worker["code"], worker.get("path")) == expected, (case["label"], worker)
+    # a version 13 document has no tables or coupling: both are refused at their paths as before
+    v13 = {**good, "version": 13}
+    mine, worker = studio("read", v13)["error"], cad_replay.upgrade(v13)
+    assert (mine["code"], mine["path"]) == ("CAD_SCHEMA", "/materials/0/electrical_conductivity")
+    assert (worker["code"], worker.get("path")) == ("CAD_SCHEMA", "/materials/0/electrical_conductivity")
