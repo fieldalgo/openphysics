@@ -63,7 +63,8 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     """Solve on a Mesh3D in metres with stationary coefficients and boundaries.
 
     Conductivity (W/(m K)) and volumetric heat capacity (J/(m^3 K)) are positive
-    scalars or mappings covering the named regions. Time is a strictly
+    scalars or mappings covering the named regions; the capacity may also be a
+    positive (T,) array, one value per tetrahedron. Time is a strictly
     increasing sequence of at least two finite seconds. Initial temperature
     is a nodal vector in K and matches any fixed exterior-node temperatures.
     Flux and convection use the steady solver's exterior face tags and signs.
@@ -172,7 +173,8 @@ def _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, t
         raise ValueError("radiation needs absolute temperatures > 0 K; prescribed_temperature gives "
                          f"{min(prescribed.values())!r} K")
     k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
-    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
+    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True,
+                               elements=True)
     conduction = assemble_stiffness_3d(mesh, k).tocsr()
     refuse_nonconservative(conduction)
     samples = list(natural_faces(mesh, exterior, prescribed, inward_heat_flux, convection))
