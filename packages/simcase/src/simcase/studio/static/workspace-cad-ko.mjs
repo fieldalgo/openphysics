@@ -1070,6 +1070,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 면을 기울이지 못합니다${p.face ? '(' + p.face + ')' : ''}. 이 각도에서는 기울인 면끼리 만날 수 있습니다. 각도를 줄이거나 면을 줄이세요.`);
     }
     case 'CAD_EXPORT':
+      // version 13 (cad_document_v13.md, coordination decision): no STEP export of an assembly in 7a
+      if (p.reason === 'assembly')
+        return pair('An assembly cannot be exported to STEP in this version. Export each part from a part document of its own; the mesh and results of the assembly export as usual.',
+          '이 버전에서는 조립체를 STEP으로 내보낼 수 없습니다. 각 부품은 자기 부품 문서에서 내보내세요. 조립체의 메시와 결과는 보통처럼 내보낼 수 있습니다.', false);
       // version 12 (cad_document_v12.md section 10): a mesh or result export
       if (p.reason === 'name')
         return pair(`The mesh cannot be exported: the name ${JSON.stringify(String(p.name ?? ''))} is longer than 128 bytes or holds a double quote, a NUL or a line break, which the MSH format does not allow.`,
