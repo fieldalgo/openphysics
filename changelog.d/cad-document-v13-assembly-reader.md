@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **Studio and the CAD worker read and check CAD document version 13 assemblies alike.** An assembly (`"kind": "assembly"`) embeds part definitions, each checked as a part document with its refusal pointed under `/parts/<i>`; its instances (IDs of at most 32 characters, placements with a translation and a turn about an axis in degrees), its constraints (`fixed`, `mate`, `concentric`, faces kept in place with an optional `unresolved` list) and its instance-qualified body entries, interfaces, conditions and sweeps (a dimension or feature parameter names its `part`) are checked with the same code, pointer and parameters in both readers, the limits of 1 to 64 instances, 32 part definitions and 256 bodies last. Studio exports `cadQualified`, `cadPartDocument`, `cadPartBodies` and `cadAssemblyBodies`; the worker's `Document` gains `kind`, `parts`, `instances` and `constraints`, with `PartDef::document`, and writes an assembly's keys in the writers' order. Editing, the constraint solve, meshing and runs follow. [CAD document version 13](docs/packages/simcase/cad_document_v13.md).
+
+## 한국어
+
+- `simcase`: **Studio와 CAD 작업기가 CAD 문서 버전 13 조립체를 똑같이 읽고 검사합니다.** 조립체(`"kind": "assembly"`)는 부품 정의를 내장하며, 각 부품 정의는 부품 문서로 검사하고 그 거부는 `/parts/<i>` 아래를 가리킵니다. 인스턴스(32자 이하 ID, 평행이동과 도 단위 축 회전의 배치), 구속(`fixed`, `mate`, `concentric`, 면을 제자리에 두고 선택 항목 `unresolved`), 인스턴스로 한정한 바디 항목, 계면, 조건, 훑기(dimension과 feature 매개변수는 `part`를 부름)를 두 읽개에서 같은 코드, 포인터, 매개변수로 검사하며, 인스턴스 1–64개, 부품 정의 32개, 바디 256개의 한도를 마지막에 검사합니다. Studio는 `cadQualified`, `cadPartDocument`, `cadPartBodies`, `cadAssemblyBodies`를 내보내고, 작업기의 `Document`는 `kind`, `parts`, `instances`, `constraints`와 `PartDef::document`를 얻으며 조립체의 키를 쓰는 쪽 순서로 씁니다. 편집, 구속 풀이, 메시, 실행은 이어서 들어옵니다. [CAD 문서 버전 13](packages/simcase/cad_document_v13.md).
