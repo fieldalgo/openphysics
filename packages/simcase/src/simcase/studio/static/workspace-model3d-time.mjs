@@ -105,15 +105,26 @@ export function heatRateSeries(values){
  return out;
 }
 
-/** A line graph as SVG text (role img, with its title and the data's extremes in words). */
-export function lineGraph(series,{title,yUnit,times,width=320,height=160,marker=null}){
- const all=Object.values(series).flat();if(!all.length)return '';
- const u=displayUnit(times),x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0]));
+/**
+ * A line graph as SVG text (role img, with its title and the data's extremes in words). By default x is
+ * a time shown in the unit that reads best for `times`. With `x` ({name, unit}), x is that quantity in
+ * its unit instead (a sweep's parameter, cad_document_v12.md section 10). A point whose y is not a
+ * finite number breaks its line (a refused sweep point); `dots` marks every point.
+ */
+export function lineGraph(series,{title,yUnit,times,width=320,height=160,marker=null,x=null,dots=false}){
+ const finite=p=>Number.isFinite(p[1]);
+ const all=Object.values(series).flat().filter(finite);if(!all.length)return '';
+ const u=x?{scale:1,name:x.unit}:displayUnit(times),showX=x?v=>`${sig(v)} ${x.unit}`:v=>showTime(v,times);
+ const xs=x?Object.values(series).flat():all;
+ const x0=Math.min(...xs.map(p=>p[0])),x1=Math.max(...xs.map(p=>p[0]));
  let y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));if(y1===y0){y0-=1;y1+=1;}
  const L=48,R=8,T=18,B=28,X=v=>L+(x1>x0?(v-x0)/(x1-x0):0.5)*(width-L-R),Y=v=>height-B-(v-y0)/(y1-y0)*(height-T-B);
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
- const words=`${title}: ${sig(y0)} to ${sig(y1)} ${yUnit} over ${showTime(x0,times)} to ${showTime(x1,times)}`;
- const lines=Object.entries(series).map(([name,pts],k)=>`<polyline class="m3-graph-line m3-graph-line-${k%6}" fill="none" points="${pts.map(([a,b])=>`${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join(' ')}"><title>${esc(name)}</title></polyline>`).join('');
+ const words=`${title}: ${sig(y0)} to ${sig(y1)} ${yUnit} over ${x?`${x.name} `:''}${showX(x0)} to ${showX(x1)}`;
+ // each run of finite points is one polyline; a series without gaps is one, as before
+ const runs=pts=>{const out=[[]];for(const p of pts){if(finite(p))out.at(-1).push(p);else if(out.at(-1).length)out.push([]);}return out.filter(r=>r.length);};
+ const lines=Object.entries(series).map(([name,pts],k)=>runs(pts).map(run=>`<polyline class="m3-graph-line m3-graph-line-${k%6}" fill="none" points="${run.map(([a,b])=>`${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join(' ')}"><title>${esc(name)}</title></polyline>`).join('')+
+  (dots?pts.filter(finite).map(([a,b])=>`<circle class="m3-graph-dot m3-graph-line-${k%6}" cx="${X(a).toFixed(1)}" cy="${Y(b).toFixed(1)}" r="2.5"><title>${esc(`${name}: ${sig(b)} ${yUnit} at ${showX(a)}`)}</title></circle>`).join(''):'')).join('');
  const mark=marker===null?'':`<line class="m3-graph-mark" x1="${X(marker).toFixed(1)}" x2="${X(marker).toFixed(1)}" y1="${T}" y2="${height-B}"/>`;
  return `<svg class="m3-graph" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(words)}">`+
   `<text x="${L}" y="12">${esc(title)} (${esc(yUnit)})</text>`+
