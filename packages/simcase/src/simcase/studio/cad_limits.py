@@ -117,3 +117,26 @@ def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0):
         return None
     return _refused("CAD_RESULT_LIMIT", f"The solve on this mesh would need about {expected:,.0f} MB, over the "
                     f"{limit:,.0f} MB limit; use a larger mesh size.", reason="memory", values=expected, limit=limit)
+
+
+#: s, a run's wall time before the mesh grows: the largest of the runs under 1100 tetrahedra (1.8 to 2.2 s)
+TIME_BASE_S = 2.2
+#: s per 1000 tetrahedra, by kind of solve: the largest (measured s - TIME_BASE_S) per 1000 tetrahedra over the
+#: runs of more than 5000 tetrahedra (replay, meshing and solve, one process each), rounded up at the third
+#: decimal; the structural slope is the cantilevers' (0.282), larger than the other structural runs' (0.222)
+TIME_SLOPES = {"steady_heat": 0.169, "transient_heat": 0.370, "electric": 0.281, "structural": 0.282}
+#: s per 1000 tetrahedra and step beyond CALIBRATED_STEPS of a transient heat solve: the largest increase over the
+#: same mesh's 10-step run, measured at 40 and 100 steps (0.00052 to 0.00093), rounded up at the third decimal
+TIME_STEP_SLOPE = 0.001
+
+
+def time_s(kinds, tetrahedra, steps=0):
+    """The expected wall time in s of a run of the solves ``kinds`` on ``tetrahedra``: the base, the sum of the
+    solves' slopes (a Joule or thermo-structural run does each solve in turn; measured at 0.56 to 0.67 of this
+    sum) and, for a transient heat solve, ``TIME_STEP_SLOPE`` per step beyond ``CALIBRATED_STEPS``. Data:
+    tests/simcase/data/cad_memory_calibration.json and cad_time_calibration.json; every run is at or below its
+    line. Not measured: more than 112 414 tetrahedra, more than 100 steps, other processors."""
+    value = TIME_BASE_S + sum(TIME_SLOPES[kind] for kind in kinds) * tetrahedra / 1000.0
+    if "transient_heat" in kinds:
+        value += TIME_STEP_SLOPE * tetrahedra / 1000.0 * max(0, int(steps) - CALIBRATED_STEPS)
+    return value
