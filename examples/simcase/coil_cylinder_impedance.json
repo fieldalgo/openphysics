@@ -1,0 +1,79 @@
+{
+  "openphysics": "0.3",
+  "name": "Coil around a copper rod",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "rod_and_coil": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 3,
+          "ymin": 0,
+          "ymax": 0.5
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "rod",
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 0.5,
+            "material": "copper"
+          },
+          {
+            "name": "winding",
+            "type": "rect",
+            "x": 2,
+            "y": 0,
+            "w": 0.2,
+            "h": 0.5,
+            "material": "wire"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {},
+    "copper": {
+      "electrical_conductivity": "58 MS/m"
+    },
+    "wire": {}
+  },
+  "physics": {
+    "coil": {
+      "type": "em.eddy_current_axisymmetric",
+      "frequency": {
+        "unit": "kHz",
+        "values": [
+          0,
+          1,
+          10,
+          100
+        ]
+      },
+      "coils": {
+        "winding": {
+          "region": "winding",
+          "turn_count": 1
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.1 mm",
+    "minimum_angle": "28 deg",
+    "controls": [
+      {
+        "select": "rod",
+        "element_size": "0.025 mm"
+      }
+    ]
+  }
+}

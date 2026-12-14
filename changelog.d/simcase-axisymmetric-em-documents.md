@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **axisymmetric electromagnetic documents, `em.eddy_current_axisymmetric` and `em.tm0_axisymmetric`.** A format 0.3 document with one version 1 `axisymmetric` component meshed by `mesh.element_size` gets the impedance matrix Z = R − iωL of its stranded coils (`coils.<name>`: a material `region` and its `turn_count`; `flux_walls` hold A_φ = 0) from `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, or the TM0 scattering parameters of its coaxial and radial ports (with an optional `open_boundary` sphere, `magnetic_walls` and `reference_impedance`; void features and a void background are perfect conductors) from `galerkin.axisymmetric_tm0.solve_axisymmetric_tm0`, at one frequency or a tagged array of them, under exp(−iωt). Results are written as `impedance.json`/`impedance.csv` or `scattering.json`/`scattering.csv` beside the summary; refusals name the document's path. New physmat quantity `turn_count`. New examples `coil_cylinder_impedance` and `tm0_coax_slab`. Existing documents are unchanged. [Axisymmetric EM documents](docs/packages/simcase/em_axisymmetric.md).
+
+## 한국어
+
+- `simcase`: **축대칭 전자기 문서 `em.eddy_current_axisymmetric`와 `em.tm0_axisymmetric`.** `mesh.element_size`로 메싱하는 버전 1 `axisymmetric` 구성 요소 하나를 둔 형식 0.3 문서가 `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`로 다발 코일(`coils.<name>`: 재료 `region`과 `turn_count`. `flux_walls`는 A_φ = 0)의 임피던스 행렬 Z = R − iωL을, 또는 `galerkin.axisymmetric_tm0.solve_axisymmetric_tm0`로 동축·방사형 포트(선택적 `open_boundary` 구, `magnetic_walls`, `reference_impedance`. 빈 형상 요소와 빈 배경은 완전 도체)의 TM0 산란 파라미터를, 주파수 하나 또는 태그 배열에서 exp(−iωt)로 얻습니다. 결과는 요약 옆에 `impedance.json`/`impedance.csv` 또는 `scattering.json`/`scattering.csv`로 적고, 거부는 문서 경로를 밝힙니다. 새 physmat 양 `turn_count`. 새 예제 `coil_cylinder_impedance`와 `tm0_coax_slab`. 기존 문서는 바뀌지 않습니다. [축대칭 전자기 문서](packages/simcase/em_axisymmetric.md).
