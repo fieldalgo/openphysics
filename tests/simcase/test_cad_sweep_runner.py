@@ -84,13 +84,13 @@ def node(script, payload):
 # ---- the document ------------------------------------------------------------------------------
 
 class Model:
-    """The case's document (a version 13 part document, the version 12 shape), built step by step."""
+    """The case's document (a current-version part document, the version 12 shape), built step by step."""
 
     def __init__(self, start):
         from simcase.studio import cad_heat
         doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(CORPUS["fixtures"][start]))
         assert refusal is None, refusal
-        self.doc = dict(doc, version=13, materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
+        self.doc = dict(doc, version=14, materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
 
     def set_material(self, step):
         mid = f"mat9{len(self.doc['materials']) + 1}"
