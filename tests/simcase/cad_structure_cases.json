@@ -2858,7 +2858,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[RS1]",
    "title": "Changing young_modulus makes the record history; the rerun halves the stiffness",
    "start": "plate",
    "steps": [
@@ -2960,7 +2961,7 @@
      ]
     }
    ],
-   "expect_text": "EL1 run, then its material's young_modulus set to 1e11 Pa: the first record is history for the changed document (a structural study reads the elastic properties, contract version 11 section 10), the mesh key is unchanged (the geometry is), and the rerun's extension is 0.04 mm, twice the first (1e-9 relative).",
+   "expect_text": "EL1 run, then its material's young_modulus set to 1e11 Pa: the first record is history for the changed document (a structural study reads the elastic properties, contract version 11 section 10), the mesh key is unchanged (the geometry is), and the rerun's extension is 0.04 mm, twice the first (1e-9 relative). Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: the first extension within 1.2e-15 relative of 0.02 mm; after the change the first record is history and the mesh key unchanged; the rerun within 1.2e-15 relative of 0.04 mm.",
    "needs": [
     "structural",
     "history"
