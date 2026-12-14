@@ -174,6 +174,8 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
     let mut ids = HashSet::new();
     let mut sketches = sketch::Sketches::default();
     let mut model = features::Features::new(&doc.commands);
+    // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
+    model.time_limit = request.is_some().then_some(features::TIME_LIMIT);
     for (index, cmd) in doc.commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {

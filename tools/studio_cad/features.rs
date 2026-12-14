@@ -43,7 +43,16 @@ pub struct Features {
     repeats: HashMap<String, (String, Repeat)>,
     /// The sources of the faces a draft tilted (they give no direction, version 8 section 3).
     drafted: HashSet<String>,
+    /// For a replay for meshing, the time estimate F's limit (version 9 section 7: 400); `None`
+    /// otherwise, when nothing is counted or refused.
+    pub time_limit: Option<u64>,
+    /// F so far: the analytic curved faces (cylinders, cones, spheres, tori) of every tool that a
+    /// hole or a pattern copy cuts or joins, counted before its boolean ([`Features::charge`]).
+    estimate: u64,
 }
+
+/// The time estimate's limit on F before meshing (version 9 section 7, "Time before meshing").
+pub const TIME_LIMIT: u64 = 400;
 
 /// Why a face gives no direction (version 8 section 3).
 pub enum NoDirection {
@@ -228,6 +237,27 @@ fn named_face(message: &str) -> Option<usize> {
 }
 
 impl Features {
+    /// Adds the analytic curved faces of `tools` (a hole's, or a pattern's copies of its features)
+    /// to the time estimate F, and in a replay for meshing refuses the model before their boolean
+    /// once F passes the limit: `CAD_MESH_LIMIT` with `{"reason": "time", "estimate", "limit"}`
+    /// (version 9 section 7), where the replay would otherwise run into the worker's timeout.
+    /// Free-form faces are not counted.
+    fn charge(&mut self, tools: &[Solid]) -> Result<(), Error> {
+        use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+        let Some(limit) = self.time_limit else { return Ok(()) };
+        let curved = tools
+            .iter()
+            .flat_map(|t| (0..t.body.face_count()).map(move |f| kernel::face_surface_kind(&t.body, f)))
+            .filter(|k| matches!(k, K::Analytic(S::Cylinder { .. } | S::Cone { .. } | S::Sphere { .. } | S::Torus { .. })))
+            .count() as u64;
+        self.estimate += curved;
+        if self.estimate > limit {
+            return Err(Error::coded("CAD_MESH_LIMIT", "The model has too many curved faces of holes and patterns to mesh in time.")
+                .with_params(json!({"reason": "time", "estimate": self.estimate, "limit": limit})));
+        }
+        Ok(())
+    }
+
     /// The model of a document, knowing its side splits before any feature replays.
     pub fn new(commands: &[Command]) -> Self {
         let splits = commands
@@ -887,6 +917,7 @@ impl Features {
         };
         let points: Vec<(String, Vec2)> = entry.solved.points.iter().map(|(p, c)| (p.clone(), *c)).collect();
         let tools = hole_tools(&target.body, &plane, radius, &points, floor, &id).map_err(|e| at(&path, e))?;
+        self.charge(&tools)?;
         self.repeats.insert(id.clone(), (body.clone(), Repeat::Hole { plane, radius, points, floor }));
         self.own(&id, &sketch, "hole", &tools);
         self.apply(&body, BoolOp::Cut, tools, "CAD_HOLE")
@@ -1295,6 +1326,7 @@ impl Features {
                 copies.push(tools);
             }
             let all: Vec<Solid> = copies.iter().flatten().cloned().collect();
+            self.charge(&all)?;
             let united = match op {
                 BoolOp::Intersect => None,
                 _ => faces::join_tools(&all, "CAD_PATTERN")

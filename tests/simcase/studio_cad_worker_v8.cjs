@@ -147,3 +147,25 @@ test('hole copies are the original tools moved: a floor keeps its depth, a throu
  near(w['body3/pattern20/1/hole7/sketch5/wall/p6'].area_mm2,2*Math.PI*3,'copy 1 from z = 3');
  near(w['body3/pattern20/2/hole7/sketch5/wall/p6'].area_mm2,2*Math.PI*1,'copy 2 from z = 1');
 });
+
+test('meshing refuses a model whose holes and pattern copies pass the time estimate F = 400',opts,()=>{
+ // Version 9 section 7: F counts the analytic curved faces of every hole's tools and every pattern
+ // copy's, before their boolean, in a replay for meshing only. A hole of 16 points patterned 25 times
+ // is F = 16 + 24 x 16 = 400 and meshes; one more hole of one point is F = 401 and is refused before
+ // its boolean with CAD_MESH_LIMIT {reason: time, estimate, limit}. A replay that is not for meshing
+ // builds both.
+ const L=262,W=12;
+ const pts=(id,coords)=>({op:'sketch',id,plane:'wp9',points:coords.map(([x,y],i)=>({id:`${id}p${i}`,xy:[x,y]})),lines:[],arcs:[],circles:[],
+  constraints:coords.flatMap(([x,y],i)=>[k(`${id}x${i}`,'coordinate',{point:`${id}p${i}`,axis:'x',value:x}),k(`${id}y${i}`,'coordinate',{point:`${id}p${i}`,axis:'y',value:y})])});
+ const grid=Array.from({length:16},(_,i)=>[2+2*(i%4),3+2*Math.floor(i/4)]);
+ const model=extra=>doc([rect('sketch1','XY',0,0,L,W,'a'),{op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:2,flip:false},
+  pts('sketch4',grid),{op:'hole',id:'hole5',sketch:'sketch4',body:'body3',diameter:0.5,depth:'through'},
+  {op:'pattern',id:'pattern6',body:'body3',features:['hole5'],kind:'linear',direction:{plane:'XY',axis:'x',flip:false},spacing:10,count:25},
+  ...(extra?[pts('sketch7',[[255,3]]),{op:'hole',id:'hole8',sketch:'sketch7',body:'body3',diameter:0.5,depth:'through'}]:[])],
+  [{id:'wp9',on_face:'body3/extrude2/sketch1/end',offset:0}]);
+ const meshed=run(['--plc','--h-mm=10'],model(false));
+ assert.equal(meshed.ok,true,meshed.refused);
+ const over=run(['--plc','--h-mm=10'],model(true));
+ assert.deepEqual([over.ok,over.code,over.params],[false,'CAD_MESH_LIMIT',{reason:'time',estimate:401,limit:400}]);
+ assert.equal(run([],model(true)).ok,true,'a replay that is not for meshing is not refused');
+});
