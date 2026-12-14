@@ -1,0 +1,128 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""POST /api/model3d/cad/estimate (cad_document_v12.md section 8): the calibrated estimate before meshing, the
+refusals a run gives before meshing, and a sweep's estimate per point. Needs the pinned CAD worker and the
+compiled mesher."""
+import copy
+import json
+import math
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from simcase.studio import cad_limits, cad_mesh, cad_study
+
+RECORDS = json.loads((Path(__file__).parent / "cad_study_records.json").read_text())["records"]
+KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"]
+
+
+@pytest.fixture(autouse=True)
+def native():
+    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+        pytest.skip("Pinned CAD worker required")
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Compiled mesher required")
+
+
+def record_case(name):
+    r = RECORDS[name]
+    return copy.deepcopy(r["document"]), r.get("study"), r["settings"]["h_mm"]
+
+
+def expected_of(doc, study, h):
+    """The expected tetrahedra (cad_mesh.estimate_tetrahedra) the run's checks give."""
+    checked = cad_study.check(doc, study, h)
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    estimate, refusal = cad_mesh.limits_before_meshing(prepared)
+    assert refusal is None
+    return estimate, cad_study.solve_profile(checked)
+
+
+@pytest.mark.parametrize("name", ["electric", "transient_heat", "joule"])
+def test_a_study_run_is_estimated_from_the_calibrated_model(name):
+    doc, study, h = record_case(name)
+    out = cad_study.estimate(doc, study, h)
+    assert list(out) == KEYS and out["ok"] is True, out
+    expected, (kinds, steps) = expected_of(doc, study, h)
+    t, n = cad_limits.ESTIMATE_FACTOR * expected, cad_limits.NODES_PER_TETRAHEDRON * cad_limits.ESTIMATE_FACTOR * expected
+    assert out["tetrahedra"] == math.ceil(t) and out["nodes"] == math.ceil(n)
+    assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, steps))
+    assert out["time_s"] == math.ceil(cad_limits.time_s(kinds, t, steps) * 10 - 1e-9) / 10
+    assert out["limits"] == {"tetrahedra": 600000, "memory_mb": 8192.0, "time_s": 900}
+
+
+def test_the_estimate_bounds_the_mesh_of_the_run():
+    """The calibrated tetrahedra and nodes are at least what meshing gives (the factors of section 15)."""
+    doc, study, h = record_case("electric")
+    out = cad_study.estimate(doc, study, h)
+    r = RECORDS["electric"]
+    assert out["tetrahedra"] >= r["mesh"]["tetrahedra"] and out["nodes"] >= r["mesh"]["nodes"], (out, r["mesh"])
+
+
+def test_the_steady_heat_run_without_a_study():
+    """Without a study, the steady heat run: the heat route's checks and the steady heat model."""
+    from simcase.studio import cad_heat
+    doc, _, h = record_case("transient_heat")
+    out = cad_study.estimate(doc, None, h)
+    assert list(out) == KEYS and out["ok"] is True, out
+    checked = cad_heat.check(doc, h)
+    expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]))
+    assert refusal is None
+    t = cad_limits.ESTIMATE_FACTOR * expected
+    assert out["tetrahedra"] == math.ceil(t)
+    assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(["steady_heat"], t, cad_limits.NODES_PER_TETRAHEDRON * t))
+    assert out["time_s"] == math.ceil(cad_limits.time_s(["steady_heat"], t) * 10 - 1e-9) / 10
+
+
+def test_the_refusals_before_meshing_come_in_order(monkeypatch):
+    doc, study, h = record_case("electric")
+    small = cad_study.estimate(doc, study, h / 60)
+    assert small["code"] == "CAD_MESH_LIMIT" and small["params"]["reason"] == "elements", small
+    assert small["params"]["limit"] == 600000 and small["params"]["estimate"] > 600000
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "100")
+    tight = cad_study.estimate(doc, study, h)
+    assert tight["code"] == "CAD_MESH_LIMIT" and tight["params"]["reason"] == "memory", tight
+    assert tight["params"]["limit"] == 100.0 and tight["params"]["estimate"] > 100.0
+    both = cad_study.estimate(doc, study, h / 60)                              # over both: elements first
+    assert both["params"]["reason"] == "elements"
+
+
+def test_a_refusal_of_the_run_is_the_answer():
+    doc, study, h = record_case("electric")
+    assert cad_study.estimate(doc, "study1234", h)["code"] == "CAD_ID_UNKNOWN"
+    assert cad_study.estimate(doc, study, -1)["code"] == "CAD_MESH_SIZE"
+
+
+def sweep_document(values):
+    doc, study, h = record_case("electric")
+    doc["version"] = 12
+    doc["studies"].append({"id": "study98", "name": "S", "kind": "sweep", "study": study,
+                           "parameter": {"kind": "material", "material": "mat90", "key": "electrical_conductivity"},
+                           "values": values})
+    return doc, h
+
+
+def test_a_sweep_gives_one_entry_per_point_and_the_sum_of_their_times():
+    doc, h = sweep_document([1e6, 1e7, 1e8])
+    out = cad_study.estimate(doc, "study98", h)
+    assert list(out) == ["ok", "points", "time_s", "limits"] and out["ok"] is True, out
+    assert len(out["points"]) == 3 and all(p["ok"] for p in out["points"]), out
+    assert {p["tetrahedra"] for p in out["points"]} == {out["points"][0]["tetrahedra"]}  # the geometry is the same
+    assert out["time_s"] == pytest.approx(sum(p["time_s"] for p in out["points"]), abs=0.1 + 1e-9)
+
+
+def test_the_route_answers_as_the_function():
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    doc, study, h = record_case("electric")
+    reply = TestClient(app).post("/api/model3d/cad/estimate", json=dict(doc=doc, study=study, h_mm=h)).json()
+    assert reply == json.loads(json.dumps(cad_study.estimate(doc, study, h)))
+
+
+def test_a_sweep_on_a_missing_material_is_the_readers_refusal():
+    doc, h = sweep_document([1e6, 1e7])
+    doc["studies"][-1]["parameter"]["material"] = "mat404"
+    out = cad_study.estimate(doc, "study98", h)
+    assert (out["ok"], out["code"], out["path"]) == (False, "CAD_ID_UNKNOWN", "/studies/1/parameter/material"), out

@@ -392,10 +392,11 @@ def _request_refusal(doc, conductivity, heat_source_density):
     return None
 
 
-def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs):
-    """The heat route (cad_document_v6.md section 9)."""
+def check(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None):
+    """The heat route's checks before meshing (cad_document_v6.md section 9): ``{prepared, model, bonded}``
+    or ``{refusal}``; the estimate route shares them."""
     if not isinstance(doc, dict):            # the worker's reader names what is wrong with it
-        return cad_replay.replay(doc)
+        return dict(refusal=cad_replay.replay(doc))
     # Version 10 (cad_document_v10.md section 9): a run without a study is this route, reading the
     # thermal and mesh_size conditions only; the record embeds the whole document.
     saved = doc
@@ -404,35 +405,44 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         doc = cad_study.model_for(doc, dict(kind="transient_heat"))
     refusal = _request_refusal(doc, conductivity, heat_source_density)
     if refusal:
-        return refusal
+        return dict(refusal=refusal)
     if doc.get("version") not in OWN_PHYSICS and doc.get("pending_temperatures"):
-        return _refused("CAD_BOUNDARY_RESELECT", "Reselect every unresolved temperature face before solving.")
+        return dict(refusal=_refused("CAD_BOUNDARY_RESELECT", "Reselect every unresolved temperature face before solving."))
     refusal = overlap_refusal(doc)
     if refusal:
-        return refusal
+        return dict(refusal=refusal)
     blocked = unresolved_refusal(doc)
     if blocked:
-        return blocked
+        return dict(refusal=blocked)
     # The worker replays the document as written; a version 1-5 run solves its in-memory upgrade.
     model = doc
     if doc.get("version") not in OWN_PHYSICS:
         model, refusal = upgrade_to_v6(doc)
         refusal = refusal or overlap_refusal(model)
         if refusal:
-            return refusal
+            return dict(refusal=refusal)
     prepared, refusal = cad_mesh.prepare(saved, h_mm, curve_tolerance_mm, model=model)
     if refusal:
-        return refusal
+        return dict(refusal=refusal)
     solid = prepared["solid"]
     if doc.get("version") not in OWN_PHYSICS:
         source = 0 if heat_source_density is ABSENT else heat_source_density
         model = assign_run_material(model, [b["id"] for b in solid["bodies"]], conductivity, source)
     bonded = bonded_contacts(model, solid)
-    for check in (lambda: conflict_refusal(model, cad_mesh.Plc(solid), set(bonded)),
+    for test in (lambda: conflict_refusal(model, cad_mesh.Plc(solid), set(bonded)),
                   lambda: material_refusal(model, solid), lambda: anchor_refusal(model, solid, bonded)):
-        refusal = check()
+        refusal = test()
         if refusal:
-            return refusal
+            return dict(refusal=refusal)
+    return dict(prepared=prepared, model=model, bonded=bonded)
+
+
+def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs):
+    """The heat route (cad_document_v6.md section 9)."""
+    checked = check(doc, h_mm, conductivity, heat_source_density, curve_tolerance_mm)
+    if "refusal" in checked:
+        return checked["refusal"]
+    prepared, model, solid, bonded = checked["prepared"], checked["model"], checked["prepared"]["solid"], checked["bonded"]
     from . import cad_limits
     built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(cad_limits.solve_kinds(None), 0))
     if not built["ok"]:
@@ -460,7 +470,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                         **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
                            if "curve_tolerance_mm" in built["settings"] else {}))
         versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
-        record = dict(result="cad-steady-heat-v3", run=run_id, document=saved if saved.get("version") in (10, 11, 12) else model,
+        record = dict(result="cad-steady-heat-v3", run=run_id, document=doc if doc.get("version") in (10, 11, 12) else model,
                       settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface)
