@@ -5,7 +5,7 @@
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=13;
+export const CAD_DOCUMENT_VERSION=14;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -103,7 +103,7 @@ const OPS9={...OPS8,sweep:['op','id','sketch','body','operation','path'],loft:['
 /** The keys of a sweep's path: a path sketch or a helix (version 9 section 4). */
 export const CAD_SWEEP_PATH_KEYS=Object.freeze({sketch:Object.freeze(['sketch']),helix:Object.freeze(['axis','pitch','turns','hand'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5},14:{ops:OPS9,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -488,8 +488,20 @@ function upgradeV12(doc){
  return {...structuredClone(doc),version:13};
 }
 
-/** A document of version 1-12 as a version 13 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 13 to version 14 (version 14 section 12): `version` becomes 14; a part document or an assembly
+ * keeps its kind. Nothing else changes.
+ */
+function upgradeV13(doc){
+ return {...structuredClone(doc),version:14};
+}
+
+/** A document of version 1-13 as a version 14 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
+ return doc?.version===13?upgradeV13(validateCadDocument(doc,13)):upgradeV13(upgradeToV13(doc));
+}
+/** A document of version 1-12 as a version 13 copy. */
+function upgradeToV13(doc){
  const up=d=>upgradeV12(upgradeV11(upgradeV10(d)));
  if(doc?.version===12)return upgradeV12(validateCadDocument(doc,12));
  if(doc?.version===11)return upgradeV12(upgradeV11(validateCadDocument(doc,11)));
@@ -1346,7 +1358,7 @@ export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7,8,9,10,11,12].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8,9,10,11,12,13].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }
