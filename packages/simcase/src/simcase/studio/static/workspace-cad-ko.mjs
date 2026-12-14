@@ -452,6 +452,14 @@ export function cadPathSubject(doc, path) {
     return entry?.id ? {en: `study ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, ko: `스터디 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`} : {en: `study ${n}`, ko: `스터디 ${n}`};
   }
   if (path === '/study') return {en: 'the study of the run', ko: '실행할 스터디'};
+  // version 13: an instance, an assembly constraint, a part definition
+  const asm = /^\/(instances|constraints|parts)\/(\d+)/.exec(path ?? '');
+  if (asm) {
+    const entry = doc?.[asm[1]]?.[Number(asm[2])], n = Number(asm[2]) + 1;
+    const [en, ko] = {instances: ['instance', '인스턴스'], constraints: ['assembly constraint', '조립 구속'], parts: ['part', '부품']}[asm[1]];
+    const nm = entry?.name ? [` (${entry.name})`, `(${entry.name})`] : ['', ''];
+    return entry?.id ? {en: `${en} ${entry.id}${nm[0]}`, ko: `${ko} ${entry.id}${nm[1]}`} : {en: `${en} ${n}`, ko: `${ko} ${n}`};
+  }
   const v6 = /^\/(materials|bodies|interfaces|conditions)\/(\d+)/.exec(path ?? '');
   if (v6) {
     const entry = doc?.[v6[1]]?.[Number(v6[2])], n = Number(v6[2]) + 1;
@@ -607,6 +615,51 @@ const freeWords = free => {
   const words = (free ?? []).map(freeMotion);
   return [words.map(w => w[0]).join('; '), words.map(w => w[1]).join(', ')];
 };
+// version 13 (cad_document_v13.md section 5): the worker's face-table surface kinds
+const SURFACE_WORDS = {plane: ['planar', '평면'], cylinder: ['a cylinder', '원기둥면'], cone: ['a cone', '원뿔면'], sphere: ['a sphere', '구면'], torus: ['a torus', '토러스면'], other: ['a free-form surface', '자유 곡면']};
+
+/**
+ * The words of an assembly's constraint diagnostics (cad_document_v13.md section 5), {en, ko}:
+ * {degrees_of_freedom, free: [{instance, degrees_of_freedom, motions}], conflicting, redundant}, each
+ * free instance with its free motions as version 11 words them.
+ */
+export function cadAssemblyDiagnostics(d = {}) {
+  const dof = d.degrees_of_freedom ?? 0, free = d.free ?? [], conflicting = d.conflicting ?? [], redundant = d.redundant ?? [];
+  if (!dof && !free.length && !conflicting.length && !redundant.length) return {en: 'The assembly is fully placed.', ko: '조립체가 완전히 배치되었습니다.'};
+  const en = [], ko = [];
+  if (dof || free.length) {
+    const each = free.map(f => { const [me, mk] = freeWords(f.motions); return [`${f.instance} (${f.degrees_of_freedom} free${me ? `: ${me}` : ''})`, `${f.instance}(자유도 ${f.degrees_of_freedom}${mk ? `: ${mk}` : ''})`]; });
+    en.push(`${dof} degree${dof === 1 ? '' : 's'} of freedom left${each.length ? ` in ${each.map(e => e[0]).join(', ')}` : ''}. Add a constraint, or fix the instance where it stands.`);
+    ko.push(`자유도가 ${dof}개 남았습니다${each.length ? `: ${each.map(e => e[1]).join(', ')}` : ''}. 구속을 더하거나 인스턴스를 지금 자리에 고정하세요.`);
+  }
+  if (conflicting.length) {
+    en.push(`Conflicting: ${list(conflicting)}; ${conflicting.length === 1 ? 'it cannot hold' : 'they cannot hold'} together with the constraints before ${conflicting.length === 1 ? 'it' : 'them'}. Remove or change ${conflicting.length === 1 ? 'it' : 'them'}.`);
+    ko.push(`충돌하는 구속: ${list(conflicting)} · 앞선 구속과 함께 성립할 수 없습니다. 지우거나 바꾸세요.`);
+  }
+  if (redundant.length) {
+    en.push(`Redundant: ${list(redundant)}; the constraints before ${redundant.length === 1 ? 'it already imply it' : 'them already imply them'}. Remove ${redundant.length === 1 ? 'it' : 'them'}.`);
+    ko.push(`중복된 구속: ${list(redundant)} · 앞선 구속으로 이미 정해집니다. 지우세요.`);
+  }
+  return {en: en.join(' '), ko: ko.join(' ')};
+}
+
+/**
+ * The notice of an assembly edit (cad_document_v13.md section 8, cadOperationNotice), {en, ko} or null:
+ * {instances, bodies, interfaces, unresolved, contacts: {appeared, lost}}, the keys that apply.
+ */
+export function cadAssemblyNotice(n) {
+  if (!n) return null;
+  const en = [], ko = [], pairs = ps => ps.map(x => Array.isArray(x) ? x.join(' · ') : String(x)).join(', ');
+  if ((n.instances ?? []).length) { en.push(`The part edit changed instance ${list(n.instances)}.`); ko.push(`부품 편집이 인스턴스 ${list(n.instances)}을(를) 바꿨습니다.`); }
+  if ((n.bodies ?? []).length) { en.push(`Body settings dropped: ${list(n.bodies)}.`); ko.push(`없어진 바디 설정: ${list(n.bodies)}.`); }
+  if ((n.interfaces ?? []).length) { en.push(`Contact settings dropped: ${pairs(n.interfaces)}.`); ko.push(`없어진 접촉 설정: ${pairs(n.interfaces)}.`); }
+  if ((n.unresolved ?? []).length) { en.push(`Faces to confirm: ${list(n.unresolved)}; nothing meshes until each is resolved.`); ko.push(`확인할 면: ${list(n.unresolved)} · 모두 정할 때까지 메시를 만들지 않습니다.`); }
+  const c = n.contacts ?? {};
+  if ((c.appeared ?? []).length) { en.push(`New contacts (bonded): ${pairs(c.appeared)}.`); ko.push(`새 접촉(접합): ${pairs(c.appeared)}.`); }
+  if ((c.lost ?? []).length) { en.push(`No longer touching: ${pairs(c.lost)}.`); ko.push(`더 이상 닿지 않음: ${pairs(c.lost)}.`); }
+  return en.length ? {en: en.join(' '), ko: ko.join(' ')} : null;
+}
+
 // version 12 (cad_document_v12.md sections 9, 10)
 const COMPARE_REASONS = {
   kind: ['they are not runs of the same kind of study', '같은 종류 스터디의 실행이 아닙니다'],
@@ -630,8 +683,14 @@ const ELECTRIC_REASONS = {
     `${(p.bodies ?? []).length ? list(p.bodies) : '전기가 통하는 바디 묶음'}에는 고정 전위가 있는 면이 없어 전위가 정해지지 않습니다. 면 하나에 전위(접지는 0 V)를 주세요`],
 };
 const V6_MESH_REASONS = {
-  overlap: p => [`the volumes of ${list(p.bodies ?? [])} overlap. Join, cut or move them`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 합치거나 빼거나 옮기세요`],
-  contact: p => [`the contact area of ${list(p.bodies ?? [])} cannot be computed`, `${list(p.bodies ?? [])}의 맞닿은 면적을 계산할 수 없습니다`],
+  // version 13: between instances, params.instances names them, and moving an instance clears it
+  overlap: p => (p.instances ?? []).length
+    ? [`the volumes of ${list(p.bodies ?? [])} overlap. Move instance ${list(p.instances)} apart, or change their constraints`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 인스턴스 ${list(p.instances)}을(를) 떼어 놓거나 구속을 바꾸세요`]
+    : [`the volumes of ${list(p.bodies ?? [])} overlap. Join, cut or move them`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 합치거나 빼거나 옮기세요`],
+  // version 13 (section 7): a thin penetration between placed bodies is also refused as contact
+  contact: p => (p.bodies ?? []).some(b => String(b).includes(':'))
+    ? [`${list(p.bodies ?? [])} press into each other by a hair (more than 1e-8 mm, less than 1e-4 mm), which the kernel cannot mesh as a contact. Let their faces touch exactly (a mate with offset 0) or move them apart`, `${list(p.bodies ?? [])}이(가) 아주 조금(1e-8 mm 초과, 1e-4 mm 미만) 파고들어 커널이 접촉으로 메시를 만들 수 없습니다. 면이 정확히 닿게 하거나(offset 0인 맞댐) 떼어 놓으세요`]
+    : [`the contact area of ${list(p.bodies ?? [])} cannot be computed`, `${list(p.bodies ?? [])}의 맞닿은 면적을 계산할 수 없습니다`],
   surface: p => {
     const f = String(p.face ?? ''), unnamed = f.startsWith('?');
     const en = unnamed ? `a face without a name on ${f.slice(1).split('/')[0]}` : `face ${f}`;
@@ -832,6 +891,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `${at ? at.ko : '명령'}이(가) 참조하는 항목${p.refers_to ? '(' + p.refers_to + ')' : ''}보다 앞에 오게 됩니다. 형상은 앞선 명령이 만든 것만 쓸 수 있습니다.`);
     case 'CAD_FEATURE_IN_USE': {
       const deps = p.dependents ?? [];
+      // version 13 (cad_document_v13.md section 6): a part definition or an instance that something names
+      if (p.part || p.instance) {
+        const what = p.part ? [`Part ${p.part}`, `부품 ${p.part}`] : [`Instance ${p.instance}`, `인스턴스 ${p.instance}`];
+        return pair(`${what[0]} is used by ${deps.length ? list(deps) : 'another item'}. Delete or change ${deps.length === 1 ? 'it' : 'them'} first.`,
+          `${what[1]}을(를) ${deps.length ? list(deps) : '다른 항목'}이(가) 쓰고 있습니다. 먼저 그것을 지우거나 바꾸세요.`);
+      }
       // version 12 (cad_document_v12.md section 7): what a sweep names; dependents are sweeps
       const sweeps = deps.length && deps.every(d => (doc?.studies ?? []).some(x => x.id === d && x.kind === 'sweep'));
       if (sweeps) {
@@ -1115,6 +1180,31 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         '실행이 서버가 스터디에 허용하는 시간보다 오래 걸려 멈췄습니다. 아무것도 저장하지 않았습니다. 시간 단계를 줄이거나 메시 크기를 키우세요.', false);
     case 'CAD_HEAT_BUSY':
       return pair('Another 3D computation is running. Try again when it finishes.', '다른 3D 계산이 실행 중입니다. 끝난 뒤에 다시 시도하세요.', false);
+    // version 13 (cad_document_v13.md section 11)
+    case 'CAD_ASSEMBLY_CONSTRAINTS': {
+      const d = cadAssemblyDiagnostics(p);
+      return pair(`The assembly must be fully placed before it can be meshed or solved. ${d.en}`, `조립체가 완전히 배치되어야 메시를 만들거나 풀 수 있습니다. ${d.ko}`, false);
+    }
+    case 'CAD_ASSEMBLY_FACE': {
+      const c = (doc?.constraints ?? []).find(x => x.id === p.constraint), kind = c?.kind;
+      const [se, sk] = SURFACE_WORDS[p.surface] ?? [String(p.surface ?? 'another surface'), String(p.surface ?? '다른 곡면')];
+      const need = kind === 'concentric' ? ['a concentric constraint needs a cylinder or a cone', '동심 구속에는 원기둥면이나 원뿔면이 필요합니다'] : ['a mate needs a planar face', '맞댐 구속에는 평면이 필요합니다'];
+      return pair(`Face ${p.face ?? ''} of ${p.constraint ?? 'the constraint'} is ${se}, and ${need[0]}. Pick another face.`.replace(/ {2,}/g, ' '),
+        `${p.constraint ?? '구속'}의 면 ${p.face ?? ''}은(는) ${sk}인데, ${need[1]}. 다른 면을 고르세요.`.replace(/ {2,}/g, ' '), false);
+    }
+    case 'CAD_ASSEMBLY_PLACEMENT': {
+      if (p.reason === 'contact')
+        return pair(`The faces of ${p.constraint ?? 'a mate'} (${list(p.faces ?? [])}) are not found touching, though the mate puts them in contact. Solve the assembly again; if it persists, the faces may not overlap: pick faces that meet.`,
+          `${p.constraint ?? '맞댐'}의 면(${list(p.faces ?? [])})이 맞대도록 되어 있지만 닿아 있지 않습니다. 조립체를 다시 푸세요. 그래도 그러면 두 면이 겹치지 않는 것일 수 있으니 만나는 면을 고르세요.`, false);
+      const r = [Number.isFinite(p.residual_mm) ? `${Number(p.residual_mm.toPrecision(3))} mm` : null, Number.isFinite(p.residual_deg) ? `${Number(p.residual_deg.toPrecision(3))}°` : null].filter(Boolean).join(', ');
+      return pair(`The stored placements do not satisfy ${p.constraint ?? 'a constraint'}${r ? ` (off by ${r})` : ''}. Solve the assembly again before running.`,
+        `저장된 배치가 ${p.constraint ?? '구속'}을(를) 만족하지 않습니다${r ? `(${r} 어긋남)` : ''}. 실행하기 전에 조립체를 다시 푸세요.`, false);
+    }
+    case 'CAD_ASSEMBLY_LIMIT': {
+      const [en, ko] = {instances: ['instances', '인스턴스'], parts: ['part definitions', '부품 정의'], bodies: ['bodies over all instances', '모든 인스턴스의 바디']}[p.reason] ?? ['items', '항목'];
+      const has = Number.isFinite(p.count) && Number.isFinite(p.limit);
+      return pair(`The assembly has too many ${en}${has ? ` (${p.count}, limit ${p.limit})` : ''}.`, `조립체의 ${ko}이(가) 너무 많습니다${has ? `(${p.count}개, 한도 ${p.limit}개)` : ''}.`, false);
+    }
     // version 12 (cad_document_v12.md section 11)
     case 'CAD_COMPARE': {
       const [en, ko] = reason(COMPARE_REASONS, p.reason);
