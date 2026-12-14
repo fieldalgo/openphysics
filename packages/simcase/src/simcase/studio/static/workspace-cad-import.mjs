@@ -174,6 +174,8 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  * text under the model name + .step. Nothing in the model changes.
  */
 export async function exportStepFile(doc,{request,save,say,refusal}){
+ // version 13: an assembly is refused as the worker and the server refuse it (CAD_EXPORT at /kind)
+ if(doc?.kind==='assembly')return say(refusal({code:'CAD_EXPORT',params:{reason:'assembly'},path:'/kind'},doc));
  let reply;
  try{reply=await request('/api/model3d/cad/step-export',{doc});}
  catch(e){return say({en:e.message,ko:e.message});}
