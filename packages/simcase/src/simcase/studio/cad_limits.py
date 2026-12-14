@@ -22,11 +22,13 @@ counts.
 
 import math
 
-#: MB, the solve child's resident memory before the mesh grows (the smallest runs measured 115 to 121 MB)
-BASE_MB = 115.0
-#: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - BASE_MB) per 1000 tetrahedra over the
+#: MB, the solve child's resident memory before the mesh grows: the smallest runs measured 115 to 121 MB on the
+#: calibration's Intel processor and 138.5 to 141.2 MB on CI's runner (AMD EPYC 9V74), where every run measured
+#: about 17 to 22 MB more than on Intel; the largest, rounded up to 5 MB
+BASE_MB = 145.0
+#: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - 115) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra, rounded up at the third decimal, so that every measured run is at or below
-#: its line
+#: its line (fitted with the first base, 115 MB; a larger base keeps every run below)
 SLOPES = {"steady_heat": 1.851, "transient_heat": 2.493, "electric": 3.262, "structural": 9.061}
 #: the steps of the transient calibration runs, which the transient slope includes
 CALIBRATED_STEPS = 10

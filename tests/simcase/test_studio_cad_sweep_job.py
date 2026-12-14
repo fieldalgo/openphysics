@@ -95,9 +95,9 @@ def test_a_material_sweep_runs_every_point_on_one_mesh():
 
 
 def test_a_refused_point_is_recorded_and_the_next_runs(monkeypatch):
-    # at 120 MB only the 2000 mm bar's calibrated memory is over (about 123 MB; the others about 115 MB)
+    # at 150 MB only the 2000 mm bar's calibrated memory is over (about 153 MB; the others about 145 MB)
     from simcase.studio import cad_limits
-    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "120")
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "150")
     doc, h = sweep_doc(DEPTH, [10, 20, 2000])
     runs = cad_runs.CadRuns(Jobs())
     record = finish(runs, runs.start(doc, "study98", h))["record"]
