@@ -120,7 +120,7 @@ def test_as3_flux_and_tension():
     (top,) = expect("AS3", "summary", name="bodies/inst2:body3/maximum_k")
     assert top["value"] == 300 + q_flux * length / k == 305.0
     (start,) = expect("AS3", "summary", name="conditions_w@inst2:body3/extrude2/sketch1/start")
-    assert start["value"] == -q_flux * area
+    assert start["value"] == q_flux * area                  # out of the solid (version 6): the held face
     f, e = 1e4, M["young_modulus"]
     (work,) = expect("AS3", "summary", name="load_work_j")
     assert math.isclose(work["value"], f * f * length / (e * area), rel_tol=1e-15)
