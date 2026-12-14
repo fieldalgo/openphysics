@@ -26,10 +26,12 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
   ``max|e| <= correction_limit * max|x|`` (the caller's limit; x is the solver's own variable, the
   increment from the reference temperature). Up to ``CORRECTION_ROUNDS`` corrections;
 - every solve of one call together takes at most ``iteration_cap(n)`` iterations;
-- ``preconditioner="amg"`` (heat only, opt-in) replaces the diagonal by one V-cycle of smoothed
+- ``preconditioner="amg"`` (heat, opt-in) replaces the diagonal by one V-cycle of smoothed
   aggregation from the optional PyAMG dependency (``galerkin._amg``), built once per call on the
-  scaled block; everything else above is unchanged. The default ``"diagonal"`` performs exactly the
-  operations it did before the option existed.
+  scaled block; everything else above is unchanged. The elastic solve's ``preconditioner="amg"``
+  gives ``RepeatedSolve`` a builder instead (``preconditioner=build``, ``build(matrix_exponent)``
+  returning ``(apply, levels)`` for the block scaled by ``2^-matrix_exponent``), called once per
+  operator. The default ``"diagonal"`` performs exactly the operations it did before the option existed.
 
 Not accepted: the cap reached; a number that is not finite or a step of the recurrence that is
 not a descent (``p . K p`` or ``r . z`` not positive); a diagonal entry below the floor or not finite;
@@ -124,7 +126,7 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
     n = A.shape[0]
     cap = iteration_cap(n)
     counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None)
-    if preconditioner == "amg":
+    if preconditioner != "diagonal":
         counts.update(preconditioner="amg", levels=None)
     diagonal = A.diagonal()
     largest_load = float(np.max(np.abs(b)))
@@ -140,6 +142,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
     if preconditioner == "amg":
         from . import _amg
         apply, counts["levels"] = _amg.preconditioner(A)
+    elif callable(preconditioner):
+        apply, counts["levels"] = preconditioner(matrix_exponent)
     # the default calls keep the exact form of earlier releases (no preconditioner argument)
     x, converged, used = pcg(A, diagonal, b, cap) if apply is None else pcg(A, diagonal, b, cap, apply)
     counts["iterations"] = used
@@ -223,9 +227,15 @@ class RepeatedSolve:
     From then on every right-hand side is solved by that factorization and the iteration is not used
     again; if building it raises, every later solve raises the same exception without another attempt. ``factorizations`` (0 or 1), ``iterations`` and ``iterated`` (accepted iterative solves)
     say what was done; ``last`` holds the counts of the latest iteration.
+
+    ``preconditioner``, when given, is a builder ``build(matrix_exponent) -> (apply, levels)`` (module
+    docstring): it is called at the first iterated right-hand side and its result is used for every later
+    one (``setups`` counts the calls, 0 or 1). Without it each iteration is the diagonal one, as before.
     """
 
-    def __init__(self, matrix, direct, *, correction_limit):
+    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None):
+        self._build, self._built = preconditioner, None
+        self.setups = 0
         self.matrix = matrix.tocsr()
         self.unknowns = self.matrix.shape[0]
         self.budget = iteration_cap(self.unknowns) * self.unknowns // ITERATIVE_ABOVE
@@ -234,6 +244,13 @@ class RepeatedSolve:
         self._factor = self._failure = None
         self.factorizations = self.iterations = self.iterated = 0
         self.last = {}
+
+    def _setup(self, matrix_exponent):
+        """The builder's ``(apply, levels)``, built at the first call and kept (one operator, one exponent)."""
+        if self._built is None:
+            self._built = self._build(matrix_exponent)
+            self.setups += 1
+        return self._built
 
     def use_direct(self):
         """Build the direct factorization now, unless it exists; every later solve uses it.
@@ -253,7 +270,8 @@ class RepeatedSolve:
     def solve(self, b):
         if self._factor is None and self._failure is None and self.iterations <= self.budget:
             self.last = {}
-            x = _iterate(self.matrix, b, self.correction_limit, self.last)
+            x = (_iterate(self.matrix, b, self.correction_limit, self.last) if self._build is None
+                 else _iterate(self.matrix, b, self.correction_limit, self.last, self._setup))
             self.iterations += self.last.get("iterations", 0)
             if x is not None and residual_measure(self.matrix, x, b, np.arange(self.unknowns)) <= RESIDUAL_LIMIT:
                 self.iterated += 1
