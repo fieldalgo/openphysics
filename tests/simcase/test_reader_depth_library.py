@@ -66,10 +66,31 @@ def test_a_plain_json_text_too_deep_for_json_loads_is_refused_by_name(tmp_path, 
     refused_too_deep(lambda: Document.load(path))
 
 
+def deep_text(depth):
+    return '{"a": ' + "[" * depth + "]" * depth + "}"
+
+
+def readable_depth(start=5000, floor=100):
+    """``start``, halved until this Python's ``json.loads`` reads a text that deep.
+
+    How deep ``json.loads`` reads depends on the platform's Python: CPython 3.12 on Linux reads
+    5000 levels, on Windows Server 2022 it raised ``RecursionError``. Below ``floor`` the test fails.
+    """
+    depth = start
+    while depth >= floor:
+        try:
+            json.loads(deep_text(depth))
+            return depth
+        except RecursionError:
+            depth //= 2
+    pytest.fail(f"json.loads reads no text nested {floor} deep on this platform")
+
+
 def test_a_plain_json_text_the_parser_reads_keeps_its_format_refusal():
+    depth = readable_depth()
     with pytest.raises(DocumentError) as caught:
-        Document.loads('{"a": ' + "[" * 5000 + "]" * 5000 + "}")
-    assert "no format key" in str(caught.value)
+        Document.loads(deep_text(depth))
+    assert "no format key" in str(caught.value), depth
 
 
 @pytest.mark.parametrize("command", ["validate", "geometry"])

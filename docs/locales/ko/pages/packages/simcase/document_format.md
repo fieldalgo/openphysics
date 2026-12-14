@@ -48,6 +48,10 @@
 | JSON 텍스트나 Python 객체(`Document.from_dict`, `reader.read`)에서 64단계를 넘게 겹친 객체와 배열(가장 바깥이 1단계), 형식 0.3 키가 없고 `json.loads`로 읽기에 너무 깊은 텍스트(`Document.load`, `Document.loads`, CLI) | `E-JSON`("the JSON nesting is too deep") |
 | `-0`, `-0.0` | 해석한 트리에서 +0.0 |
 
+형식 키가 없는 텍스트를 `json.loads`가 얼마나 깊이 읽는지는 플랫폼의 Python에 따라 다릅니다(Linux의
+CPython 3.12는 5,000단계를 읽고, Windows Server 2022에서는 그런 텍스트가 너무 깊다고 거부되었습니다). 그래서
+그런 텍스트가 거부되는 깊이는 플랫폼마다 다릅니다.
+
 `Document.from_dict`는 Python 객체를 같은 방식으로 읽습니다. float은 가장 짧은 `repr`로 읽고
 (`0.1`은 10진수 0.1), 유한하지 않은 float이나 문자열이 아닌 키는 `E-JSON`입니다.
 `reader.dumps`는 같은 인수로 `json.dumps`가 쓰는 것을 쓰고, `Decimal`은 그 텍스트대로 씁니다.
