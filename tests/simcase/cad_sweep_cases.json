@@ -4767,7 +4767,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[RP1]",
    "title": "A rerun in the same environment gives the same record",
    "start": "plate",
    "steps": [
@@ -4839,7 +4840,7 @@
      ]
     }
    ],
-   "expect_text": "SW3's bar run twice in one process on one machine: the two records are equal as JSON apart from run and measured (contract version 12 section 10), field arrays included byte for byte. Registered for one environment (one processor): the mesh's dependence on the processor is an open item (stage 6b TE4).",
+   "expect_text": "SW3's bar run twice in one process on one machine: the two records are equal as JSON apart from run and measured (contract version 12 section 10), field arrays included byte for byte. Registered for one environment (one processor): the mesh's dependence on the processor is an open item (stage 6b TE4). Wired (2026-12-14) on claude/cad6c-integ 87e512e7b: the two records have the same 13 keys and are equal as JSON apart from run and measured, the field arrays byte for byte (measured elapsed 2.062 and 1.095 s, peaks 122.4 and 123.8 MB), on an Intel processor of model 173.",
    "needs": [
     "rerun"
    ]
