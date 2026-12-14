@@ -386,7 +386,8 @@ def write_msh(mesh: TetMesh, path: str | Path, *, interfaces: bool = False) -> P
             tag += 1
     out.append("$EndElements")
     path = Path(path)
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    # LF on every OS (text mode would write CRLF on Windows): the same bytes wherever written
+    path.write_bytes(("\n".join(out) + "\n").encode("utf-8"))
     return path
 
 

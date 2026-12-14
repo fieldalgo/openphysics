@@ -223,3 +223,9 @@ def test_ascii_output_is_unchanged_by_the_utf8_encoding(tmp_path):
     raw = path.read_bytes()
     assert raw.decode("ascii").encode("utf-8") == raw
     assert b' "lower"\n' in raw and b' "lower|upper"\n' in raw
+
+
+def test_write_msh_writes_lf_line_ends_on_every_os(tmp_path):
+    """Text mode would write CRLF on Windows: the bytes are the same on every OS."""
+    raw = write_msh(BASE, tmp_path / "m.msh", interfaces=True).read_bytes()
+    assert b"\r" not in raw and raw.endswith(b"$EndElements\n")

@@ -184,6 +184,16 @@ def test_a_name_with_a_character_gmsh_keeps_is_read_whole(ch, tmp_path):
     assert f"a{ch}b" in read_msh(path).boundary_edges
 
 
+@pytest.mark.parametrize("mesh", ["planar", "solid"])
+def test_write_msh_writes_lf_line_ends_on_every_os(mesh, tmp_path):
+    """Text mode wrote CRLF on Windows (seen there: the bytes split at LF lost "$Elements")."""
+    path = tmp_path / "m.msh"
+    write_msh(planar() if mesh == "planar" else solid(), path)
+    raw = path.read_bytes()
+    assert b"\r" not in raw and raw.endswith(b"$EndElements\n")
+    assert raw.split(b"\n").count(b"$Elements") == 1
+
+
 def test_crlf_line_ends_read_the_same_as_lf(tmp_path):
     raw = _bytes_with(b"left")
     (tmp_path / "lf.msh").write_bytes(raw)

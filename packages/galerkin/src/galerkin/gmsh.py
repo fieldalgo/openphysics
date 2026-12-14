@@ -679,7 +679,9 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
 
     _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d)
 
-    with open(path, "w", encoding="utf-8") as fh:
+    # LF on every OS: text mode would write CRLF on Windows, so the file's bytes, and
+    # tools that split it at LF, would depend on the OS that wrote it
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n")
         fh.write(f"$PhysicalNames\n{len(physical) + len(cell_groups)}\n")
         for name, tag in sorted(physical.items(), key=lambda kv: kv[1]):
