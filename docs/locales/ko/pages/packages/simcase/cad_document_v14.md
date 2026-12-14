@@ -278,9 +278,18 @@ Picard 반복으로 풉니다(정상: 고른 온도, 곧 스터디의 `fixed_tem
 - `load_time_s`(`t_end`)에서의 버전 11 구조 값과, 장을 남기면 열 스터디의 저장 시각마다 온도 옆에 변위 장과 응력 장
   하나씩.
 
+`cad-structural-v3`에서 `values`는 이 순서의 `{"electric"?, "heat", "coupling"?, "structure"}`입니다.
+`coupling`은 열 스터디가 연성 `joule`이거나 스터디에 `coupling.thermoelastic`이 있을 때 있으며, Joule 이력과
+열탄성 이력을 하나로 담은 객체 하나입니다(실행된 반복 고리의 반복 수와 변화량). `young_modulus`나
+`thermal_expansion`의 표만 있는 실행에는 `coupling`이 없습니다. `coupling.thermoelastic`이 있고 장을 남기면,
+장의 `temperature_k`, `displacement_m`, `von_mises_pa`, `principal_stress_pa`는 각각 저장 시각마다 압축 배열 하나인
+목록이고, 그 뒤에 저장 시각 `saved_s`가 과도 열 기록(버전 10 10절)처럼 옵니다. 표면은 `load_time_s`의 장을
+담습니다.
+
 읽개는 앞선 이름을 적힌 그대로 읽습니다.
 
-요약(버전 12)은 `coupling.iterations`(정상: 그 수, 과도: 구간마다의 수 가운데 가장 큰 것)를 더합니다. 비교는 같은
+요약(버전 12)은 열 부분 뒤에 `coupling/iterations`(정상: 그 수, 과도: 구간마다의 수 가운데 가장 큰 것)를,
+`cad-structural-v3`에서는 구조 부분 뒤에 `thermal_strain_min`과 `thermal_strain_max`를 단위 없이 더합니다. 비교는 같은
 스터디의 v3 기록과 v2 기록을 둘 다 표를 쓸 때만 같은 종류로 봅니다(표가 있는 기록과 없는 기록은 다른 종류,
 `CAD_COMPARE` `kind`).
 
