@@ -1749,7 +1749,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS20]",
    "title": "Turns by whole multiples of 90 degrees place a part exactly",
    "parts": {
     "partdef1": "plate"
@@ -1934,7 +1935,7 @@
      ]
     }
    ],
-   "expect_text": "The plate turned 180 degrees about z (x -20 to 0, y -10 to 0), 90 degrees about z then moved by (40, 0, 0) (x 30 to 40, y 0 to 20), and 90 degrees about -z then moved by (60, 0, 0) (x 60 to 70, y -20 to 0), each fixed: for a whole multiple of 90 degrees about x, y or z the matrix entries are exactly 0, 1 or -1 (contract version 13 section 4), so each body's nodes have exactly these bounds (compared with ==, no rounding tail such as 9.999999999999998), in the steady heat run at h = 2 mm.",
+   "expect_text": "The plate turned 180 degrees about z (x -20 to 0, y -10 to 0), 90 degrees about z then moved by (40, 0, 0) (x 30 to 40, y 0 to 20), and 90 degrees about -z then moved by (60, 0, 0) (x 60 to 70, y -20 to 0), each fixed: for a whole multiple of 90 degrees about x, y or z the matrix entries are exactly 0, 1 or -1 (contract version 13 section 4), so each body's nodes have exactly these bounds (compared with ==, no rounding tail such as 9.999999999999998), in the steady heat run at h = 2 mm. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: the node bounds of all three bodies equal the stored placements exactly (in metres, the millimetre values times 1e-3).",
    "needs": [
     "assembly",
     "steady_heat"
