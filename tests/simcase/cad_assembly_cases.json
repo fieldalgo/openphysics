@@ -3167,7 +3167,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS30]",
    "title": "Held temperatures sharing an edge with a bonded contact: 12.5 W, and none across it",
    "parts": {
     "partdef1": "plate"
@@ -3296,7 +3297,7 @@
      ]
     }
    ],
-   "expect_text": "AS29's two plates with k 10 W/(m K) (the part default) and 40 (inst2's own entry), 400 K held on both side/left and 300 K on both side/right, each held face sharing the edge z = 5 with the bonded contact. The temperature is linear in x, exact in P1: kA dT / L = 10 x 50 mm2 x 100 K / 20 mm = 2.5 W through inst1 and 10 W through inst2, so the 400 K condition passes -12.5 W (into the solid, version 6's sign) and the 300 K one +12.5 W within 1e-9 relative; no heat crosses the contact, and balance_w and each body's own balance are 0, within 1e-9 of 12.5 W (version 6 section 9 as revised in debd648bc and db60ef6dd: where held faces of several bodies meet, each body takes its own element residual); the record is cad-steady-heat-v4. The two conductivities differ so that a wrong share at the shared nodes would show.",
+   "expect_text": "AS29's two plates with k 10 W/(m K) (the part default) and 40 (inst2's own entry), 400 K held on both side/left and 300 K on both side/right, each held face sharing the edge z = 5 with the bonded contact. The temperature is linear in x, exact in P1: kA dT / L = 10 x 50 mm2 x 100 K / 20 mm = 2.5 W through inst1 and 10 W through inst2, so the 400 K condition passes -12.5 W (into the solid, version 6's sign) and the 300 K one +12.5 W within 1e-9 relative; no heat crosses the contact, and balance_w and each body's own balance are 0, within 1e-9 of 12.5 W (version 6 section 9 as revised in debd648bc and db60ef6dd: where held faces of several bodies meet, each body takes its own element residual); the record is cad-steady-heat-v4. The two conductivities differ so that a wrong share at the shared nodes would show. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: -12.5 W and +12.5 W on the held faces (errors 4.4e-14 and 1.1e-14), the interface 2.0e-14 W, balance -5.6e-14 W, and each body's own balance within 6.3e-14 W.",
    "needs": [
     "assembly",
     "steady_heat",
