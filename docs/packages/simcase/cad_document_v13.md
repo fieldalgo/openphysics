@@ -203,7 +203,14 @@ Each constraint has an `id` and a `kind`:
   any degree of freedom left, or any conflicting or redundant constraint, with
   `CAD_ASSEMBLY_CONSTRAINTS`, `params` `{degrees_of_freedom, free, conflicting, redundant}`, as a
   feature refuses an unfinished sketch. `fixed` makes any instance determined where it stands. An
-  assembly that is not used for a run may be under-constrained.
+  assembly that is not used for a run may be under-constrained. The **worker** gives this refusal: it
+  runs the diagnostics above by the procedure of section 15 from the stored placements and writes
+  nothing (it does not solve), with the same code and `params` as Studio's `cadAssemblyDiagnostics` on
+  the same document and face tables: the counts, instance IDs, motion kinds and constraint lists equal,
+  `point_mm` and axes within 1e-9 of the model size. Track A writes this check in the worker's document
+  module, alike with Studio's and tested on the same cases; track B calls it in the worker's flow. A
+  document Studio has solved is diagnosed the same by both, since the solve does not move its
+  instances again.
 - **Deterministic solve.** The solve is closed-form and in document order: each instance is placed by the
   constraints that tie it to instances already placed (a `mate` turns it by the smallest angle that
   makes the normals opposite and moves it along the normal to the offset; a `concentric` turns it by the
@@ -264,22 +271,28 @@ Each constraint has an `id` and a `kind`:
   `<instance>:<body>`, whose fields override the default one by one. A material is thus set once per
   part and changed where one instance differs; conditions are always per instance.
 - **Contacts.** Two bodies touch, of one instance or of two, under the rule of version 6 section 5:
-  faces on the same surface with opposite outward normals that overlap over an area. What the contract
-  guarantees for two placed faces, as track B measured it on the pinned kernel (SolidCraft 021f7159,
-  translations and turns of 30°, 37°, 90° and 180°, contact areas within 1e-13), with d the larger of the
-  two bodies' bounding-box diagonals:
+  faces on the same surface with opposite outward normals that overlap over an area. Between placed
+  bodies the worker meshes a contact only when its two faces lie within the PLC's **merge distance**
+  δ = `max(1e-9 × D, 1e-9 mm)`, with D the largest bounding-box diagonal of all placed bodies of the
+  document: the sampler merges points that close, and faces farther apart give a PLC the mesher
+  refuses. With d the larger of the pair's two bounding-box diagonals, the results are deterministic:
 
-  | Faces apart by | Result |
+  | Faces of a contact apart by | Result |
   |---|---|
-  | a gap of at most `max(1e-6 × d, 1e-6 mm)` (the worker's rule of version 6, unchanged) | touching (a contact); a 10 mm box touched at a gap of 1.5e-5 mm |
-  | a wider gap | apart (no contact; nothing passes between them); the same box at 2e-5 and 5e-5 mm |
-  | a penetration of at most 1e-8 mm | touching, meshed as a contact |
-  | a penetration above 1e-8 and below 1e-4 mm | depending on the kernel, meshed as a contact or refused with `CAD_MESH_UNSUPPORTED` `reason` `contact`, `params` `{reason, bodies}` (the two qualified body IDs in body order); never refused with another code or reason, or naming another face |
+  | a gap or a penetration of at most δ | touching, meshed as one contact |
+  | a gap above δ and at most `max(1e-6 × d, 1e-6 mm)` (the worker's contact rule of version 6) | refused with `CAD_MESH_UNSUPPORTED` `reason` `contact`, `params` `{reason, bodies}` (the two qualified body IDs in body order) |
+  | a wider gap | apart (no contact; nothing passes between them) |
+  | a penetration above δ and below 1e-4 mm | refused with `contact`, as above |
   | a penetration of at least 1e-4 mm | interference, refused with `reason` `overlap` `{bodies, instances}` (below) |
 
-  B measured the middle band with the exact 90° matrices of section 4: turns of 90° meshed as contacts
-  from 1e-8 to 1e-5 mm, and turns of 37° were refused with `contact` at 3e-8 mm only. The tolerances are
-  at least the placement check's of section 5, so a `mate` with offset 0 is a contact; one whose faces are
+  The worker measures, before meshing, the separation of each contact between planar faces (the
+  planes' distance) and between cylindrical faces (the axes' distance plus the radii's difference).
+  A contact on cones, spheres, tori or other surfaces is outside that check and may still end in
+  `CAD_MESH_QUALITY` from the mesher (not measured in 7a). Track B's note in section 15 has the
+  measurement through the mesh. A part document keeps the behaviour of version 12 in 7a: two of its
+  bodies farther apart than δ but touching end in `CAD_MESH_QUALITY` `mesher`, a candidate for the same
+  refusal in the next piece. Studio's solve places the faces of a `mate` with offset 0 to rounding, far
+  within δ, so such a `mate` is a contact; one whose faces are
   not found touching is refused, never passed over (section 5). The worker finds the touching pairs from the placed geometry; they
   are not stored. A pair is **bonded** (the mesh shares
   nodes on the contact area, a continuous interface) unless `interfaces` lists it as **separated**
@@ -441,14 +454,19 @@ New codes and new uses; every other code is as in version 12.
 | `CAD_ASSEMBLY_PLACEMENT` | `reason` `residual`: a stored placement does not satisfy a kept constraint (`constraint`, `residual_mm`, `residual_deg`); `reason` `contact`: a `mate` with offset 0 whose faces are not found touching (`constraint`, `faces`) |
 | `CAD_ASSEMBLY_LIMIT` | too many instances, part definitions or bodies (`reason`, `count`, `limit`) |
 | `CAD_UNRESOLVED` | also for a constraint with unresolved faces, and with the new reason `replaced` (section 6) |
-| `CAD_MESH_UNSUPPORTED` | `reason` `overlap` also between bodies of different instances, with qualified IDs and `instances`; `reason` `contact` also for a thin penetration between placed bodies (`bodies`, section 7) |
+| `CAD_MESH_UNSUPPORTED` | `reason` `overlap` also between bodies of different instances, with qualified IDs and `instances`; `reason` `contact` also for the faces of a contact between placed bodies farther apart than the merge distance, gap or penetration (`bodies`, section 7) |
 | `CAD_FEATURE_IN_USE` | also for a part definition or an instance that something names (`part` or `instance`, `dependents`) |
 | `CAD_EXPORT` | also `reason` `assembly`, at `/kind`: an assembly is not exported as STEP in this version (section 12) |
 
 Checks come in this order: the document grammar (`CAD_SCHEMA`, `CAD_ID_UNKNOWN`, `CAD_RANGE`),
-`CAD_ASSEMBLY_LIMIT` (instances, part definitions, bodies),
-`CAD_UNRESOLVED`, `CAD_ASSEMBLY_CONSTRAINTS`, the worker's replay and `CAD_ASSEMBLY_FACE`,
-`CAD_ASSEMBLY_PLACEMENT`, then the version 12 checks before meshing.
+`CAD_ASSEMBLY_LIMIT` (instances, part definitions, bodies), all in the readers; then, in the worker on a
+mesh, solve or estimate request: the replay of each part definition, which gives the face tables (with
+the replay's own refusals); `CAD_UNRESOLVED`; `CAD_ASSEMBLY_FACE`, found as the diagnostics read the
+constraint faces; `CAD_ASSEMBLY_CONSTRAINTS` (section 5); `CAD_ASSEMBLY_PLACEMENT` `reason` `residual`
+(section 5); the contacts of section 7 (`CAD_MESH_UNSUPPORTED` `overlap` and `contact`, then
+`CAD_ASSEMBLY_PLACEMENT` `reason` `contact`); then the version 12 checks before meshing, and the mesh.
+Each step names the first refusal it finds in document order. The worker gives every refusal after the
+readers'; the server passes it on (section 9).
 
 ## 12. Compatibility and distribution
 
@@ -481,8 +499,8 @@ Decided by the coordinator in the first review:
 - **Kernel (Q10, B).** The pinned SolidCraft (021f7159) places solids by a rigid transform that keeps
   face and edge numbering and history, and finds contacts between placed solids; the instance face
   tables, the 90° rule and the contact bands of sections 4 and 7 follow from B's probes.
-- **Thin penetrations** are refused with `CAD_MESH_UNSUPPORTED` `contact` naming the pair (section 7),
-  and the guaranteed bands are those of the table there.
+- **Contacts beyond the merge distance** are refused with `CAD_MESH_UNSUPPORTED` `contact` naming the
+  pair (section 7), and the guaranteed bands are those of the table there.
 - **Whole multiples of 90°** give exact matrix entries (section 4).
 - **Tilted planes** stay sampled on their lattice in 7a, a limit with B's measurement (sections 9 and
   15).
@@ -490,6 +508,11 @@ Decided by the coordinator in the first review:
   penetration between 1e-8 and 1e-4 mm is meshed as a contact or refused with `contact`, depending on the
   kernel (section 7); the earlier band of 3e-8 to 1e-5 mm, always refused, came from a turn of 90° in
   radians whose cosine left a rounding tail (section 15).
+- **Contact bands, third review (B, coordinator).** Measured through the mesh rather than the PLC, a
+  contact meshes only within the PLC's merge distance; a gap or penetration between it and the
+  contact rule's 1e-6 of the size failed in the mesher (`InvalidPLC`, `RegionError`) and is now refused
+  with `contact` before meshing, for every turn measured. This replaces the kernel-dependent band of the
+  second review (section 7; B's note in section 15).
 - **Interface names (B, C, D, E).** The reply names of protocol 9 that B implemented, the operation
   signatures and `resolveCadConstraintItem` (section 8), the limits checked by the readers and the server
   alike with 0 instances a `CAD_ASSEMBLY_LIMIT`, body entries told apart by the list that holds the ID,
@@ -557,9 +580,9 @@ Open (proposals in the text above; answers will replace them):
 - **Q11 (all) Limits.** 64 instances, 32 part definitions, 256 bodies, to be confirmed by C's
   measurement.
 - **Q13 (A, D) Part defaults.** Whether conditions should also have part-level defaults (proposed: no).
-- **Q14 (B, C) Contact tolerance.** The bands of section 7 (a gap of at most 1e-6 mm and a penetration
-  of at most 1e-8 mm touch), measured on one kernel revision; whether a later kernel must be measured
-  again before its bands are stated.
+- **Q14 (B, C) Contact tolerance.** The bands of section 7 (contacts mesh within the merge distance
+  `max(1e-9 × D, 1e-9 mm)`), measured on one kernel revision and one sampler; whether a later kernel
+  or sampler must be measured again before its bands are stated.
 - **Q15 (all) Default contact state.** Bonded unless listed as separated, as in version 6; the user may
   decide otherwise for assemblies.
 - **Q16 (B, C) List limits.** 128 body entries and 128 interfaces per document, against 256 bodies.
@@ -591,11 +614,9 @@ Added by the tracks as they land, in the order A, B, C, D.
 
 - **Kernel probes (track B, recorded by A).** On SolidCraft 021f7159 a rigid transform keeps face and
   edge numbering and history, and placed solids touch over areas within 1e-13 after translations and
-  turns of 30°, 37°, 90° and 180°. An earlier measurement found every penetration of 3e-8 to 1e-5 mm
-  refused: the turn of 90° was built from radians, and its cosine of about 6e-17 instead of 0 tilted the
-  faces; with the exact matrices of section 4, turns of 90° mesh such penetrations as contacts, and a
-  turn of 37° was refused with `contact` at 3e-8 mm only. Gaps follow the worker's rule of version 6: a
-  10 mm box touched at 1.5e-5 mm and was apart at 2e-5 and 5e-5 mm. A plane tilted about another axis
+  turns of 30°, 37°, 90° and 180°. The contacts of section 7 were measured through the mesh: track B's
+  note in this section has the table, which replaces the PLC-only measurement recorded here before. A
+  plane tilted about another axis
   is sampled on its lattice (version 7 section 8): exact planar facets would need a vertex shared by
   three faces to move by one unit in the last place, which breaks another face, and the tetrahedra
   measured 1 % fewer to 39 % more than with the plane on an axis, for h from 1/20 to 1/5 of the face size.
