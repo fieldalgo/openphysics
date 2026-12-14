@@ -2,7 +2,7 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v11.md)
 
-[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 10](cad_document_v10.md) · [Version 6](cad_document_v6.md)
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 10](cad_document_v10.md) · [Version 6](cad_document_v6.md) · [Version 12](cad_document_v12.md)
 
 **Status: planned contract (draft for review).** This page is the contract for the second part of the
 sixth stage of Studio CAD (6b): static linear elasticity on every model that version 10 can build, and
