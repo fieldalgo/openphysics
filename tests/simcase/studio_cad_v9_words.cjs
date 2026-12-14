@@ -68,8 +68,10 @@ test('every CAD_LOFT reason has words; a section refusal names its sketch',()=>{
 });
 
 test('mesh limits give the estimate and the limit when the reply has them',()=>{
- const time=both(R('CAD_MESH_LIMIT',{reason:'time',estimate:31.4,limit:20}),'time');
- assert.match(time.en,/^Meshing this model would take too long \(about 31 s, limit 20 s\)/);assert.match(time.ko,/약 31초, 한도 20초/);
+ // estimate and limit count the faces to sample after the patterns (version 9 section 7), not seconds
+ const time=both(R('CAD_MESH_LIMIT',{reason:'time',estimate:576,limit:400}),'time');
+ assert.match(time.en,/^Meshing this model would take too long: it has about 576 faces to sample after its patterns, more than the 400 a mesh may take\./);
+ assert.match(time.ko,/나눌 면이 약 576개로, 메시가 받을 수 있는 400개를 넘습니다/);
  const elements=both(R('CAD_MESH_LIMIT',{reason:'elements',estimate:2450000,limit:2000000}),'elements');
  assert.match(elements.en,/\(about 2,450,000 tetrahedra, limit 2,000,000\)/);assert.match(elements.ko,/사면체 약 2,450,000개, 한도 2,000,000개/);
  assert.equal(R('CAD_MESH_LIMIT',{}).en,'The mesh would exceed the element limit. Use a larger size, or larger body and face mesh sizes.','an older reply without numbers');
