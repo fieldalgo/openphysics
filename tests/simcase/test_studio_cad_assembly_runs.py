@@ -209,6 +209,49 @@ def test_an_assembly_records_exports_keep_the_qualified_names(tmp_path):
         assert (out["code"], out["params"]["reason"]) == ("CAD_EXPORT", "meshio")
 
 
+def _stacked_electric(count, h=2):
+    """``count`` plates of 20 x 10 x 5 mm stacked in z and bonded, sigma 1e5 S/m: 1 V on every left face
+    (one condition), 0 V on every right face (another). Neighbours' left faces meet at an edge."""
+    from simcase.studio import cad_study
+    left = [f"inst{i + 1}:body3/extrude2/sketch1/side/left" for i in range(count)]
+    right = [f"inst{i + 1}:body3/extrude2/sketch1/side/right" for i in range(count)]
+    doc = assembly([dict(id=f"inst{i + 1}", part="partdef1", **({"placement": {"translation": [0, 0, 5 * i]}} if i else {}))
+                    for i in range(count)], {},
+                   [("potential", left, {"volts": 1.0}), ("potential", right, {"volts": 0.0})],
+                   [{"id": "study50", "name": "S", "kind": "electric"}])
+    out = cad_study.run(doc, "study50", h, jobs=Jobs())
+    assert out["ok"], out                     # before: CAD_ELECTRIC balance, two terminals that share nodes
+    return dict(cad_sweep.record_summary(out["record"]))
+
+
+def test_faces_of_one_potential_condition_that_meet_are_one_electrode():
+    """cad_document_v10.md section 6: faces of one condition may meet and form one electrode. Two bonded
+    plates as one 20 x 10 x 10 mm block along x, R = 0.02 m / (1e5 S/m x 1e-4 m2) = 2 mOhm. The potential is
+    exact (linear in x). The currents are read per body by the consistent boundary flux (section 9), which
+    gives the contact a share of the reaction where an electrode meets it at an edge: the resistance is
+    above 2 mOhm by O(h), 3.95 % at h 2 and 2.0 % at h 1 here, and converges to it."""
+    errors = []
+    for h in (2, 1):
+        s = _stacked_electric(2, h)
+        for body in ("inst1:body3", "inst2:body3"):
+            assert s[f"bodies/{body}/minimum_v"] == pytest.approx(0.0, abs=1e-12)
+            assert s[f"bodies/{body}/maximum_v"] == pytest.approx(1.0, abs=1e-12)
+        assert s["conditions_a/bc40"] > 0 > s["conditions_a/bc41"]
+        errors.append(s["resistance_ohm"] / 2e-3 - 1)
+    assert 0 < errors[1] < errors[0] < 0.05
+    assert errors[0] / errors[1] == pytest.approx(2.0, rel=0.1)         # first order in h
+
+
+def test_eight_bonded_instances_with_one_electrode_each_side_run():
+    """Eight plates, 20 x 10 x 40 mm along x, the left faces one electrode and the right faces another: the
+    run is not refused, the potential spans 1 V to 0 V in every plate, and current flows from 1 V to 0 V."""
+    s = _stacked_electric(8)
+    for i in range(8):
+        assert s[f"bodies/inst{i + 1}:body3/minimum_v"] == pytest.approx(0.0, abs=1e-12)
+        assert s[f"bodies/inst{i + 1}:body3/maximum_v"] == pytest.approx(1.0, abs=1e-12)
+    assert s["conditions_a/bc40"] > 0 > s["conditions_a/bc41"]
+
+
 def _sides_one_face_at_a_time(mesh, split):
     """Each body's outward boundary triangles by tag as cad_mesh.split_nodes built them before it was
     vectorized: one tagged triangle and one of its tetrahedra at a time."""
