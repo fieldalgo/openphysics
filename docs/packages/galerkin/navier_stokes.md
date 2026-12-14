@@ -86,6 +86,13 @@ it is **not met** as well. Replacing the Jacobian by the Picard matrix made the 
 measure does detect linear convergence. Neither attempt is asserted by the tests; the measured values
 are reported, and the criteria are not relaxed.
 
+## Axisymmetric form
+
+`coordinate_system="axisymmetric"` applies here as in [`galerkin.stokes`](stokes.md#axisymmetric-form). The
+convective term needs only the weight `2 pi r`, because there is no swirl and so no centrifugal term. The
+result is an `AxisymmetricNavierStokesResult`, with totals over the revolution plus `newton_residuals` and
+`iteration_count`. Its validation is listed with the Stokes form.
+
 ## Limits
 
 - Steady, laminar, incompressible, Newtonian, planar 2D. There is no time dependence, turbulence
