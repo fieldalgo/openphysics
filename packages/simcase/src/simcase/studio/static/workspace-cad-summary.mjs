@@ -178,7 +178,7 @@ const isMeasured=(m,points)=>exactly(m,points?['elapsed_s','phases','max_rss_mb'
  &&isObject(m.phases)&&Object.entries(m.phases).every(([k,x])=>['mesh','electric','heat','structure'].includes(k)&&Number.isFinite(x)&&x>=0)
  &&(!points||(Array.isArray(m.points)&&m.points.every(x=>isMeasured(x,false))));
 /**
- * A cad-sweep-v1 record (section 10): exactly its fields; a valid version 12 document holding the sweep;
+ * A cad-sweep-v1 record (section 10): exactly its fields; a valid version 12 or 13 document holding the sweep;
  * the settings and the versions of the base study's records; the parameter as the sweep writes it and one
  * point per value, in order, each done (a mesh key, the mesh's counts and a summary of named finite
  * numbers), refused (a CAD_ code, a path or null, params or null) or cancelled; cancelled points come
@@ -190,8 +190,8 @@ export function isCadSweepRecord(r){
  const keys=['result','run','document','study','settings','versions','values',...(Object.hasOwn(r,'measured')?['measured']:[])];
  if(!exactly(r,keys)||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||d.version!==12)return false;
- try{validateCadDocument(d,12);}catch{return false;}
+ if(!isCadDocument(d)||![12,13].includes(d.version))return false;
+ try{validateCadDocument(d,d.version);}catch{return false;}
  const sweep=d.studies.find(x=>x.id===r.study);
  if(!sweep||sweep.kind!=='sweep')return false;
  const s=r.settings;
