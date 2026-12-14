@@ -181,7 +181,7 @@ test('a cad-structural-v1 record is read with exactly the fields of section 10',
  const {field,surface,...rest}=T;
  assert.ok(R.isCadStructuralRecord({...rest,maps:'not kept'}));
  const bad=(change,why)=>{const x=structuredClone(T);change(x);assert.equal(R.isCadStructuralRecord(x),false,why);};
- bad(x=>{x.result='cad-structural-v2';},'another type');
+ bad(x=>{x.result='cad-structural-v3';},'another type (v2 is the name of version 13 section 10)');
  bad(x=>{x.colour='red';},'an unknown top-level key');
  bad(x=>{x.versions.analysis_adapter=1;},'the version 10 adapter');
  bad(x=>{delete x.versions.galerkin;},'no solver version');

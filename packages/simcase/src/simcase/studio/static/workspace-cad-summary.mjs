@@ -6,7 +6,7 @@
 // the same bytes.
 import {validateCadDocument,conditionCategory,CadDocumentError,CAD_SUPPORT_KINDS,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
 import {isCadDocument} from './workspace-cad-document.mjs';
-import {CAD_STUDY_VERSIONS,CAD_HEAT_V3_VERSIONS} from './workspace-cad-heat-record.mjs';
+import {CAD_STUDY_VERSIONS,CAD_HEAT_V3_VERSIONS,cadResultName} from './workspace-cad-heat-record.mjs';
 
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const exactly=(o,keys)=>isObject(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
@@ -60,17 +60,18 @@ function structurePart(v,doc){
 
 /**
  * The summary of a run record (section 10): [name, value] pairs in the contract's order. Takes the
- * records of versions 6 to 12 (`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`,
- * `cad-joule-v1`, `cad-structural-v1`); the record is assumed to have been read by its reader.
+ * records of versions 6 to 13 (`cad-steady-heat-v4`, `cad-transient-heat-v2`, `cad-electric-v2`,
+ * `cad-joule-v2`, `cad-structural-v2`, and the earlier names they replaced, version 13 section 10); the
+ * record is assumed to have been read by its reader.
  */
 export function cadRecordSummary(record){
  const v=record.values,doc=record.document;
  let out;
- switch(record.result){
-  case 'cad-steady-heat-v3':case 'cad-transient-heat-v1':out=heatPart(v,doc);break;
-  case 'cad-electric-v1':out=electricPart(v,doc);break;
-  case 'cad-joule-v1':out=[...electricPart(v.electric,doc),...heatPart(v.heat,doc)];break;
-  case 'cad-structural-v1':
+ switch(cadResultName(record.result)){
+  case 'cad-steady-heat-v4':case 'cad-transient-heat-v2':out=heatPart(v,doc);break;
+  case 'cad-electric-v2':out=electricPart(v,doc);break;
+  case 'cad-joule-v2':out=[...electricPart(v.electric,doc),...heatPart(v.heat,doc)];break;
+  case 'cad-structural-v2':
    out=Object.hasOwn(v,'structure')?[...(v.electric?electricPart(v.electric,doc):[]),...heatPart(v.heat,doc),...structurePart(v.structure,doc)]
     :structurePart(v,doc);
    break;
@@ -111,10 +112,12 @@ const subtract=(a,b)=>{const x=packed(a),y=packed(b);return x.length===y.length?
  */
 export function compareCadRecords(a,b,{fields=false}={}){
  const refuse=(reason,message)=>{throw new CadDocumentError('CAD_COMPARE','',message,{reason});};
- if(a.result!==b.result||studyKind(a)!==studyKind(b))refuse('kind','These runs are of different kinds and cannot be compared.');
- if(a.result==='cad-sweep-v1'&&JSON.stringify(a.values.parameter)!==JSON.stringify(b.values.parameter))
+ // a record of an earlier result name compares as one of its new name (version 13 section 10)
+ const kind=r=>cadResultName(r.result),sweep=r=>kind(r)==='cad-sweep-v2';
+ if(kind(a)!==kind(b)||studyKind(a)!==studyKind(b))refuse('kind','These runs are of different kinds and cannot be compared.');
+ if(sweep(a)&&JSON.stringify(a.values.parameter)!==JSON.stringify(b.values.parameter))
   refuse('kind','These sweeps vary different parameters.');
- const of=r=>r.result==='cad-sweep-v1'?[]:cadRecordSummary(r);
+ const of=r=>sweep(r)?[]:cadRecordSummary(r);
  const sa=new Map(of(a)),sb=new Map(of(b)),names=[...sa.keys(),...[...sb.keys()].filter(k=>!sa.has(k))];
  const summary=names.map(name=>{
   const x=sa.has(name)?sa.get(name):null,y=sb.has(name)?sb.get(name):null;
@@ -178,14 +181,15 @@ const isMeasured=(m,points)=>exactly(m,points?['elapsed_s','phases','max_rss_mb'
  &&isObject(m.phases)&&Object.entries(m.phases).every(([k,x])=>['mesh','electric','heat','structure'].includes(k)&&Number.isFinite(x)&&x>=0)
  &&(!points||(Array.isArray(m.points)&&m.points.every(x=>isMeasured(x,false))));
 /**
- * A cad-sweep-v1 record (section 10): exactly its fields; a valid version 12 or 13 document holding the sweep;
+ * A cad-sweep-v2 record, or one of the earlier name cad-sweep-v1 in the same shape (version 13 section 10,
+ * version 12 section 10): exactly its fields; a valid version 12 or 13 document holding the sweep;
  * the settings and the versions of the base study's records; the parameter as the sweep writes it and one
  * point per value, in order, each done (a mesh key, the mesh's counts and a summary of named finite
  * numbers), refused (a CAD_ code, a path or null, params or null) or cancelled; cancelled points come
  * last and at least one point is not; an optional well-formed `measured` with one entry per point.
  */
 export function isCadSweepRecord(r){
- if(!isObject(r)||r.result!=='cad-sweep-v1')return false;
+ if(!isObject(r)||cadResultName(r.result)!=='cad-sweep-v2')return false;
  if(Object.hasOwn(r,'measured')){if(!isMeasured(r.measured,true)||r.measured.points.length!==r.values?.points?.length)return false;}
  const keys=['result','run','document','study','settings','versions','values',...(Object.hasOwn(r,'measured')?['measured']:[])];
  if(!exactly(r,keys)||typeof r.run!=='string'||!r.run)return false;
