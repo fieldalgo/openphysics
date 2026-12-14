@@ -132,3 +132,44 @@ def test_a_failed_work_check_carries_its_ratio(bar, monkeypatch):
     with pytest.raises(ValueError) as info:
         simcase.solve_linear_elastic3d(mesh, axial(faces), E, NU, traction={"x1": np.array([1e7, 0, 0])})
     assert info.value.balance_error is not None and info.value.balance_error >= 0
+
+
+def test_the_support_check_does_not_grow_with_the_square_of_the_prescribed_components():
+    """free_motions once took a full SVD of its m x 6 rows, building an m x m matrix (1.8 GB more for a
+    bimetal strip's 11,052 components); it now reduces the rows to their 6 x 6 QR factor first."""
+    import tracemalloc
+    rng = np.random.default_rng(7)
+    nodes = rng.uniform(0.0, 0.01, size=(8000, 3))
+    nodes[:, 2] = 0.0                                                   # z held on a plane: tz, rx and ry
+    members = np.arange(len(nodes))
+    dofs = np.concatenate([3 * members + 2, [0, 1]])                    # and x, y at node 0: m = 8002
+    tracemalloc.start()
+    free = structure3d.free_motions(nodes, dofs, members, nodes.mean(axis=0))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    m = len(dofs)
+    (motion,) = free                                                    # the rotation about z through node 0
+    assert (motion["kind"], motion["axis"]) == ("rotation", "z")
+    assert motion["point_mm"][:2] == pytest.approx(list(nodes[0, :2] * 1e3), abs=1e-6)
+    assert peak < 0.02 * m * m * 8, (peak, m * m * 8)                  # an m x m matrix: 512 MB
+
+
+def test_the_reduced_support_check_names_the_same_motions_as_the_full_svd():
+    rng = np.random.default_rng(11)
+    nodes = rng.uniform(-0.005, 0.005, size=(30, 3))
+    members = np.arange(len(nodes))
+    centre = nodes.mean(axis=0)
+    for held in ([3 * i + 2 for i in range(10)], [3 * i for i in range(30)], [3 * 0, 3 * 0 + 1, 3 * 0 + 2],
+                 [3 * i + c for i in (0, 1) for c in range(3)]):
+        dofs = np.array(held)
+        scale = float(np.ptp(nodes, axis=0).max())
+        node, axis = np.divmod(dofs, 3)
+        basis = np.eye(3)[axis]
+        rows = np.hstack([basis, np.cross((nodes[node] - centre) / scale, basis)])
+        _, s, vh = np.linalg.svd(rows, full_matrices=True)                # the former computation
+        rank = int(np.sum(s > structure3d.RIGID_TOLERANCE * s.max()))
+        full = [] if rank == 6 else [structure3d._motion(v, centre, scale)
+                                     for v in structure3d._rref(vh[rank:], 1e-12)]
+        reduced = structure3d.free_motions(nodes, dofs, members, centre)
+        assert len(reduced) == len(full) == 6 - rank
+        assert [(m["kind"], m.get("axis")) for m in reduced] == [(m["kind"], m.get("axis")) for m in full]
