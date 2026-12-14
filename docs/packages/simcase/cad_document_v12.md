@@ -415,7 +415,7 @@ The version 11 codes apply. New and changed codes:
 | Track | Owns | Delivers |
 |---|---|---|
 | A — schema and editing | as in version 11 | Version 12 read, validate and save in Studio and the worker; the upgrade; sections 3, 5 and 7; `cadSweepPoint`; the record readers of section 10 (sweep, `measured`); `cadRecordSummary`, `cadSummaryUnit`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`; `cadRecordView` for sweeps. These JavaScript functions are the reference |
-| B — worker | `tools/studio_cad/` outside `document.rs` | No new worker path (a point is an ordinary document, section 14); the worker's notices (`claude/cad6c-worker` a06c1cda: the generator, `THIRD_PARTY_NOTICES`, `--notices`, the docs); the installed check waits for the distribution decision; in `cad_support.md` the worker's limits (128 entries per list, 256 pattern applications, helices of 0.1 to 20 turns, lofts of 2 to 50 sections, the import repair gap of 0.001 mm and its open item, STEP size and cache) |
+| B — worker | `tools/studio_cad/` outside `document.rs` | No new worker path (a point is an ordinary document, section 14); the time refusal before meshing (F counted in the replay for meshing, sections 8 and 15); the worker's notices (`claude/cad6c-worker` a06c1cda: the generator, `THIRD_PARTY_NOTICES`, `--notices`, the docs); the installed check waits for the distribution decision; in `cad_support.md` the worker's limits (128 entries per list, 256 pattern applications, helices of 0.1 to 20 turns, lofts of 2 to 50 sections, the import repair gap of 0.001 mm and its open item, STEP size and cache) |
 | C — solve | `cad_study.py`, `cad_runs.py`, the export module | The sweep job (points in order, progress, per-point failure, time limit, cancel, mesh reuse); the point document, summary and CSV in Python, equal to A's on the same registered fixtures; the calibrated estimate, the memory model and the estimate route; the memory check after meshing; `measured`; `write_cad_msh`, `export_cad_record`, `export_cad_time_series`, the bundle and the export routes; `cad_support.md` with B |
 | D — Studio | as in version 11 | The sweep editor (parameter picker; values kept increasing, repeated values refused; helpers for even or logarithmic spacing that round to 6 significant digits and refuse values that become equal); the estimate before a run; the sweep's progress ("point k of n" and the phase), per-point refusals and cancelled points; the results table and a plot of any summary name against the value, with units from `cadSummaryUnit`; running one point as a run; the comparison view (field and surface differences on one mesh, else the summary table); the export menu (downloads); the refusals' words in English and Korean |
 | E — acceptance | the stage 6c corpus | Cases registered before the implementation: the resistance of a bar swept over its length (exact, `R = L/(σA)`), the heat flow through a slab swept over its thickness (`∝ 1/t`), a bar's extension swept over its length (`δ = FL/(EA)`) and over its Young's modulus, a sweep of an electrode's volts, a sweep with one refused point, a cancelled sweep, a VTU read back independently and compared with the record bit for bit, a MSH that reads back to the same mesh, a comparison of a model with itself (all differences 0), the limit refusals, a rerun that gives the same record apart from `run` and `measured`, and the shared fixtures (record to summary, document to sweep point) that A's and C's functions both pass |
@@ -474,6 +474,19 @@ Open:
 
 Added by the tracks as they land, in the order A, B, C, D.
 
+- **The time bound F (track B).** F is counted by the worker in a replay for meshing only. Just before
+  each boolean of a `hole` or of a `pattern` (any kind, mirror included), the worker adds to F the
+  analytic curved faces — faces on a cylinder, cone, sphere or torus — of the tools that boolean applies:
+  a hole's tools, one per sketch point, and for a pattern every copy's tools of every repeated feature;
+  the original feature counts once, when it is applied. Faces of extrusions, revolves, sweeps and lofts
+  that are not patterned, and free-form faces anywhere, are not counted. When F passes 400 the replay
+  stops there, before the boolean, and the model is refused with `CAD_MESH_LIMIT`, without a path,
+  `params` `{"reason": "time", "estimate": F, "limit": 400}`. A replay that is not for meshing counts
+  nothing. Example: a through hole of 16 points patterned 25 times gives F = 16 + 24 × 16 = 400 and
+  meshes; one more hole of one point gives 401 and is refused. Limitation: the replay for meshing of the
+  F = 400 case takes 15.8 to 16.0 s on track B's machine and 12.2 s on track C's, little margin below the
+  worker's 20 s timeout; on a slower machine a model with F ≤ 400 can still end in `CAD_WORKER`
+  `timeout`.
 - **Memory model (track C).** Measured with the kernel 400c9e5d on an Intel processor (model 173,
   2.30 GHz): the plate, cylinder and stacked bond (h 2, 1 and 0.5 mm), the beam (h 4, 2 and 1 mm) and the
   bimetal strip (h 2, 1 and 0.5 mm), each as steady heat, transient heat (10 steps), electric and
