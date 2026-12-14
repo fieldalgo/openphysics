@@ -4413,7 +4413,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[EX7]",
    "title": "A record without maps cannot be exported as MSH or VTU",
    "start": "plate",
    "steps": [
@@ -4483,7 +4484,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar's record with its maps removed (a record a reader accepts without them) sent to the MSH and VTU export routes: both refuse it with CAD_EXPORT and params {reason: maps}.",
+   "expect_text": "SW3's bar's record with its maps removed (a record a reader accepts without them) sent to the MSH and VTU export routes: both refuse it with CAD_EXPORT and params {reason: maps}. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: the MSH and VTU routes both answer CAD_EXPORT {reason: maps}.",
    "needs": [
     "export",
     "refusal"
