@@ -940,8 +940,42 @@ def notices(model, step, results, tmp):
     assert not missing and not absent, (missing, absent)
 
 
+def same_record(model, step, results):
+    """Two records equal as JSON (JSON.stringify's text) apart from the listed keys."""
+    a, b = results[step["a"]], results[step["b"]]
+    skip = set(step["except"])
+    keys = sorted(set(a) | set(b))
+    differ = [k for k in keys if k not in skip and X.js_json(a.get(k)) != X.js_json(b.get(k))]
+    print(f"same_record: {len(keys)} keys, apart from {sorted(skip)} differing: {differ}; "
+          f"measured {a.get('measured')} / {b.get('measured')}")
+    assert set(a) == set(b) and not differ, differ
+
+
+MEMORY_K = {None: 1.851, "structural": 9.061}
+
+
+def memory_check(model, step, results):
+    """A shape the memory model was not fitted on: the solve's own peak at most the estimate before meshing
+    and at most the model of section 15 for the run's own tetrahedra."""
+    m = Model(step["start"])
+    m.set_material(dict(CORPUS["materials"], body=step["material_on"]))
+    for c in step["conditions"]:
+        m.set_condition(dict(c, op="set_condition"))
+    study = step["study"]
+    est = estimate_reply(m, study, step["h_mm"])
+    assert est.get("ok"), est
+    record = m.run(study, step["h_mm"])
+    tetrahedra = len(packed(record["field"]["tetrahedra"], "<u4", 4))
+    model_mb = 115 + MEMORY_K[None if study is None else study["kind"]] * tetrahedra / 1000
+    peak = record["measured"]["max_rss_mb"]
+    print(f"{step['start']} h {step['h_mm']} {'steady heat' if study is None else study['kind']}: measured "
+          f"{peak:.1f} MB, estimate {est['memory_mb']} MB, model {model_mb:.1f} MB for {tetrahedra} tetrahedra")
+    assert step["expect"]["measured_at_most"] == ["estimate_memory_mb", "model_after_mesh"]
+    assert peak <= est["memory_mb"] and peak <= model_mb, (peak, est["memory_mb"], model_mb)
+
+
 STEPS = {"run": run_step, "compare": compare, "twins": twins, "estimate": estimate, "refused": refused,
-         "sweep_refused": sweep_refused}
+         "sweep_refused": sweep_refused, "same_record": same_record, "memory_check": memory_check}
 WITH_TMP = {"with_fixture": with_fixture, "export_msh": export_msh, "export_vtu": export_vtu, "export_csv": export_csv,
             "export_bundle": export_bundle, "export_refused": export_refused,
             "export_vtu_refused": export_vtu_refused, "export_csv_refused": export_csv_refused,
