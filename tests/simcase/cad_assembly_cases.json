@@ -5483,7 +5483,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS14]",
    "title": "A sweep of the part's width changes both instances",
    "parts": {
     "partdef1": "plate"
@@ -5633,7 +5634,7 @@
      }
     }
    ],
-   "expect_text": "AS4's stack swept over the part definition's width, 20 and 40 mm (a dimension parameter with part, contract version 13 section 10): every instance changes, so the interface passes 32 and 64 W within 1e-9 relative, the two points have different mesh keys and each equals an ordinary run of its document. The same parameter without part is refused with CAD_SCHEMA at /studies/<i>/parameter/part and with an unknown part with CAD_ID_UNKNOWN at /studies/<i>/parameter/part, by Studio's reader and the server's alike.",
+   "expect_text": "AS4's stack swept over the part definition's width, 20 and 40 mm (a dimension parameter with part, contract version 13 section 10): every instance changes, so the interface passes 32 and 64 W within 1e-9 relative, the two points have different mesh keys and each equals an ordinary run of its document. The same parameter without part is refused with CAD_SCHEMA at /studies/<i>/parameter/part and with an unknown part with CAD_ID_UNKNOWN at /studies/<i>/parameter/part, by Studio's reader and the server's alike. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: the sweep's two points give 32 W and 64 W through the interface (errors 0); both readers refuse the bad part parameters with CAD_SCHEMA and CAD_ID_UNKNOWN at /studies/0/parameter/part.",
    "needs": [
     "assembly",
     "sweep",
