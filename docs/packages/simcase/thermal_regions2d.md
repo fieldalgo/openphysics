@@ -102,7 +102,8 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   `inward_heat_flux` and `convection` (`heat_transfer_coefficient`,
   `ambient_temperature`) with the side rules of the rectangle documents (corner
   conflicts refused, a prescribed side or positive convection anchor required, no
-  natural condition on a prescribed side). A side with no condition is insulated and
+  natural condition on a prescribed side). A steady document also takes `radiation`
+  and `natural_convection`: see [Radiation and natural convection](#radiation-and-natural-convection). A side with no condition is insulated and
   reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<side>`.
   `thermal_conductivity` here is refused: it comes from `materials`. A [version 1
   geometry block](geometry_document.md) may name more boundaries, see
@@ -223,6 +224,26 @@ boundary contract: reaction is inward thermostat heat, total outward heat
 (`outward_heat_rate_per_depth`) is
 `sum(outward_prescribed + outward_convective - reaction)`, all nodal rates are W/m
 of depth.
+
+### Radiation and natural convection
+
+A steady region document, planar or [axisymmetric](#axisymmetric-documents), takes `radiation`
+(`emissivity`, `ambient_temperature`) and `natural_convection` (`heat_transfer_coefficient`,
+`ambient_temperature`, `reference_temperature_difference` default `"1 K"`, `exponent` default 0.25)
+on sides or [named boundaries](#named-boundaries), with the fields, formula, units and refusals of
+[the rectangle page](thermal_steady_boundary2d.md#radiation-and-natural-convection). A radiating or
+naturally convecting edge holds a part's temperature as a convection edge does (a positive emissivity or
+coefficient), so a part need not have a fixed temperature. Either key on the symmetry axis `axis` is refused
+(`E-CONTRACT`), as `convection` is.
+
+A nonempty key gives `thermal.steady2d-regions-result-v3` with `thermal2d-p1-node-cell-regions-v3`
+(axisymmetric: `thermal.axisymmetric-regions-result-v3` with `thermal-axisymmetric-p1-node-cell-regions-v3`):
+v2 plus the inputs `radiation` and `natural_convection` (defaults filled in) and
+`outward_radiative_heat_rate_per_depth` and `outward_natural_convective_heat_rate_per_depth` (W/m; on the
+axisymmetric route `outward_radiative_heat_rate` and `outward_natural_convective_heat_rate`, W over the full
+revolution) as balance values and as (N,) NPZ arrays. The balance counts both. Documents without the keys
+keep v2 unchanged. `export_fields` and the Studio heat routes do not take the v3 layouts yet: export refuses
+them as an unsupported layout, and Studio solves the document and then reports `invalid_result`.
 
 ## Named boundaries
 
