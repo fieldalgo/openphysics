@@ -3466,7 +3466,7 @@
     "structural",
     "separated"
    ],
-   "notes": "Contract version 11 section 14 (open item, 28223bf2): the exact work of this solution is zero, so the relative balance and work checks of section 10 refuse it with CAD_STRUCTURE balance for rounding alone until a rounding floor is decided (track C measured error_rel 1.0 on such a run). Registered with the normal result it should give; it is not wired before that decision, and its values do not change with it. Measured through the route (2026-12-14, claude/cad6b-batch b96a8a37d): refused with CAD_STRUCTURE, params {reason: balance, error_rel: 1.0} (0.9999999999999951), as the open item says; it stays registered, its values unchanged."
+   "notes": "Contract version 11 section 14 (open item, 28223bf2): the exact work of this solution is zero, so the relative balance and work checks of section 10 refuse it with CAD_STRUCTURE balance for rounding alone until a rounding floor is decided (track C measured error_rel 1.0 on such a run). Registered with the normal result it should give; it is not wired before that decision, and its values do not change with it. Measured through the route (2026-12-14, claude/cad6b-batch b96a8a37d): refused with CAD_STRUCTURE, params {reason: balance, error_rel: 1.0} (0.9999999999999951), as the open item says; it stays registered, its values unchanged. The user decided on 2026-12-14 not to add a rounding floor: RF8 stays registered, its values unchanged, and the route's refusal of a solution whose exact work is zero stands."
   }
  ]
 }
