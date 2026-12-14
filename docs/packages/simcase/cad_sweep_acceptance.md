@@ -12,11 +12,14 @@ size limits and measured cost, reruns, and the notices of the worker, as the dra
 (`claude/cad6c-contract` at `a9b6071d3`) states.
 
 The corpus was registered on 2026-12-14, before any stage 6c code. Expected values are not weakened later.
-It is [`tests/simcase/cad_sweep_cases.json`](../../../tests/simcase/cad_sweep_cases.json) with 25 cases. A case
+It is [`tests/simcase/cad_sweep_cases.json`](../../../tests/simcase/cad_sweep_cases.json) with 27 cases. A case
 stays **registered** until a runner runs it through Studio's runs and it passes; it is then **wired** (0
-wired, 25 registered). [`test_cad_sweep_corpus.py`](../../../tests/simcase/test_cad_sweep_corpus.py)
+wired, 27 registered). [`test_cad_sweep_corpus.py`](../../../tests/simcase/test_cad_sweep_corpus.py)
 recomputes its values from their closed forms. The summary, point and CSV twins that Studio's
-and the server's functions must both give (TW) follow in a fixture file of their own.
+and the server's functions must both give are
+[`cad_sweep_twins.json`](../../../tests/simcase/cad_sweep_twins.json), made by
+[`cad_sweep_reference.py`](../../../tests/simcase/cad_sweep_reference.py) from the contract's text alone and
+checked by [`test_cad_sweep_twins.py`](../../../tests/simcase/test_cad_sweep_twins.py).
 
 ## Independent values
 
@@ -77,3 +80,5 @@ and the server's functions must both give (TW) follow in a fixture file of their
 | LM3 | registered | Every record carries its measured cost, outside what it means | SW3's bar run once and swept at two lengths: each record's measured has elapsed_s > 0, every phase's seconds >= 0 with their sum at most elapsed_s (plus 1e-6 s), and max_rss_mb null or > 0; the sweep's measured has one such entry per point. The run's record without measured passes the record reader as well. |
 | RP1 | registered | A rerun in the same environment gives the same record | SW3's bar run twice in one process on one machine: the two records are equal as JSON apart from run and measured (contract version 12 section 10), field arrays included byte for byte. Registered for one environment (one processor): the mesh's dependence on the processor is an open item (stage 6b TE4). |
 | PK1 | registered | The worker's notices list every crate it links, with its license | The worker built by tools/studio_cad/build.py: notices.txt beside the binary and its --notices output are the same text; every crate in the build's normal dependency graph for the target (from cargo metadata and the lock file, read by the test itself) and every standard-library crate the binary links (std, core, alloc and the rest that rustc reports) appears with its version and its license expression; and the solidcore NOTICE text is included. The installed wheel's check (contract version 12 section 12) waits for the decision to distribute the binary. *Notes:* PK2, the installed wheel's check, is left until the binary is distributed (a decision for the user). |
+| TW1 | registered | Studio's record functions give the twin fixtures bit for bit | Every input of tests/simcase/cad_sweep_twins.json given to Studio's record module (track A's JavaScript, the reference): cadRecordSummary, cadSummaryCsv, cadTimeSeriesCsv, cadSweepCsv and cadSweepPoint: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles), their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34) alone and covers every record kind and part order. |
+| TW2 | registered | The server's summary, tables and point documents give the twin fixtures bit for bit | Every input of tests/simcase/cad_sweep_twins.json given to the server's Python (track C): the summary, the CSV tables and the point document a sweep runs: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles), their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34) alone and covers every record kind and part order. |
