@@ -128,10 +128,18 @@ class Plc:
             for body in tag_bodies(tag):
                 if body not in self.measures:
                     raise ValueError(f"The PLC tag {tag} names no body of the reply.")
+        # the facets of each tag, and of each body with its tags in first-seen order: built once, so
+        # that a body's or a tag's triangles are found without reading every facet again
+        self.tag_facets, self.body_facets, self.body_tags = {}, {b: [] for b in self.bodies}, {b: {} for b in self.bodies}
+        for i, tag in enumerate(self.tags):
+            self.tag_facets.setdefault(tag, []).append(i)
+            for body in tag_bodies(tag):
+                self.body_facets[body].append(i)
+                self.body_tags[body].setdefault(tag)
 
     def tag_triangles(self, tag):
         """The (k, 3, 3) corner coordinates in mm of the triangles of the facets tagged ``tag``."""
-        rows = [self.triangles[i] for i, t in enumerate(self.tags) if t == tag]
+        rows = [self.triangles[i] for i in self.tag_facets.get(tag, [])]
         return self.points[np.concatenate(rows)] if rows else np.zeros((0, 3, 3))
 
     def tag_areas(self):
@@ -144,7 +152,7 @@ class Plc:
 
     def body_triangles(self, body):
         """The closed boundary of ``body``: its exposed facets and its contact facets, (k, 3, 3) in mm."""
-        rows = [self.triangles[i] for i, t in enumerate(self.tags) if body in tag_bodies(t)]
+        rows = [self.triangles[i] for i in self.body_facets[body]]
         return self.points[np.concatenate(rows)]
 
 
@@ -295,9 +303,7 @@ def _inward_surface(plc, body):
     whole = plc.body_triangles(body)
     scale = float(np.ptp(whole.reshape(-1, 3), axis=0).max())
     tris, inward, names, owner = [], [], [], []
-    for tag in dict.fromkeys(plc.tags):
-        if body not in tag_bodies(tag):
-            continue
+    for tag in plc.body_tags[body]:
         t3 = plc.tag_triangles(tag)
         n = np.cross(t3[:, 1] - t3[:, 0], t3[:, 2] - t3[:, 0])
         norm = np.linalg.norm(n, axis=1)
@@ -354,7 +360,7 @@ def thin_wall_excess(plc, body, size):
         np.minimum.at(thickness, a[ok], ahead[ok])
     thin = thickness < reach
     locked_facets = set(plc.locked)
-    locked_tag = np.array([all(i in locked_facets for i, t in enumerate(plc.tags) if t == name) for name in names])
+    locked_tag = np.array([all(i in locked_facets for i in plc.tag_facets[name]) for name in names])
     sample_tag = owner_tag[owner]
     free = thin & ~locked_tag[sample_tag]
     t = np.maximum(thickness[free], THIN_FLOOR * size)
