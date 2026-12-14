@@ -34,7 +34,8 @@ def temperature_field(mesh, temperature, time_count=None):
     return nodal
 
 
-def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient, **options):
+def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient,
+                            thermal_strain=None, **options):
     quadratic = isinstance(mesh, QuadraticMesh3D)
     linear = mesh.linear_mesh if quadratic else mesh
     reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
@@ -42,11 +43,21 @@ def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, line
         raise ValueError("stress_free_temperature must be nonnegative in K")
     alpha = region_property(linear, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False)
     alpha.flags.writeable = False
+    given = None
+    if thermal_strain is not None:
+        if quadratic:
+            raise ValueError("thermal_strain per tetrahedron applies to linear tetrahedra")
+        given = np.array(thermal_strain, dtype=float)
+        if given.shape != (linear.num_tets,) or not np.all(np.isfinite(given)):
+            raise ValueError(f"thermal_strain must be finite with shape ({linear.num_tets},)")
+        given.flags.writeable = False
     system = equilibrium(mesh, **options)
     for nodal in temperatures:
         delta = nodal - reference
         delta.flags.writeable = False
-        if quadratic:
+        if given is not None:
+            thermal = given
+        elif quadratic:
             thermal = system.bulk.thermal_strain(delta, alpha)
         else:
             with np.errstate(over="ignore", invalid="ignore"):
