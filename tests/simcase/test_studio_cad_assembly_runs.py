@@ -370,3 +370,58 @@ def test_the_node_split_gives_the_same_sides_as_one_face_at_a_time(count, gap):
             for tag, tri in tags.items():
                 got = split["sides"][body][tag]
                 assert got.dtype == tri.dtype and np.array_equal(got, tri), (body, tag)
+
+
+def test_the_plc_index_finds_the_same_triangles_as_reading_every_facet():
+    """cad_mesh.Plc indexes its facets by tag and by body once. A body's and a tag's triangles, a body's tags,
+    a body's inward surface and the lockedness of its tags (all that thin_wall_excess reads of the PLC) equal
+    those found by reading every facet, in order and value."""
+    from simcase.studio import cad_mesh
+    turn = {"axis": [0, 0, 1], "angle": 90}
+    doc = assembly([dict(id=f"inst{i + 1}", part="partdef1",
+                         **({"placement": {"translation": [0, 0, 5 * i], **({"rotation": turn} if i % 2 else {})}} if i else {}))
+                    for i in range(4)], {}, [])
+    prepared, refusal = cad_mesh.prepare(doc, 2, None)
+    assert refusal is None, refusal
+    plc = cad_mesh.Plc(prepared["solid"])
+    for tag in dict.fromkeys(plc.tags):
+        rows = [plc.triangles[i] for i, t in enumerate(plc.tags) if t == tag]
+        assert np.array_equal(plc.tag_triangles(tag), plc.points[np.concatenate(rows)])
+        assert all(i in set(plc.locked) for i, t in enumerate(plc.tags) if t == tag) == \
+            all(i in set(plc.locked) for i in plc.tag_facets[tag])
+    for body in plc.bodies:
+        rows = [plc.triangles[i] for i, t in enumerate(plc.tags) if body in cad_mesh.tag_bodies(t)]
+        assert np.array_equal(plc.body_triangles(body), plc.points[np.concatenate(rows)])
+        assert list(plc.body_tags[body]) == [t for t in dict.fromkeys(plc.tags) if body in cad_mesh.tag_bodies(t)]
+        got, expected = cad_mesh._inward_surface(plc, body), _inward_surface_reading_every_facet(plc, body)
+        assert got[2] == expected[2]
+        for x, y in zip(got[:2] + got[3:], expected[:2] + expected[3:]):
+            assert x.dtype == y.dtype and np.array_equal(x, y)
+
+
+def _inward_surface_reading_every_facet(plc, body):
+    """cad_mesh._inward_surface before the index: every tag of the PLC read, its triangles found by reading
+    every facet."""
+    from simcase.studio import cad_mesh
+    tag_triangles = lambda tag: plc.points[np.concatenate([plc.triangles[i] for i, t in enumerate(plc.tags) if t == tag])]
+    whole = plc.points[np.concatenate([plc.triangles[i] for i, t in enumerate(plc.tags) if body in cad_mesh.tag_bodies(t)])]
+    scale = float(np.ptp(whole.reshape(-1, 3), axis=0).max())
+    tris, inward, names, owner = [], [], [], []
+    for tag in dict.fromkeys(plc.tags):
+        if body not in cad_mesh.tag_bodies(tag):
+            continue
+        t3 = tag_triangles(tag)
+        n = np.cross(t3[:, 1] - t3[:, 0], t3[:, 2] - t3[:, 0])
+        norm = np.linalg.norm(n, axis=1)
+        keep = norm > 0
+        if not keep.any():
+            continue
+        t3, n, norm = t3[keep], n[keep] / norm[keep, None], norm[keep]
+        k = int(np.argmax(norm))
+        probe = t3[k].mean(axis=0) - 1e-6 * scale * n[k]
+        sign = -1.0 if cad_mesh.winding_inside(probe[None], whole)[0] else 1.0
+        tris.append(t3)
+        inward.append(sign * n)
+        owner.append(np.full(len(t3), len(names)))
+        names.append(tag)
+    return np.concatenate(tris), np.concatenate(inward), names, np.concatenate(owner)
