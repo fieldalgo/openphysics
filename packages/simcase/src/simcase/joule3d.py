@@ -1513,7 +1513,7 @@ class Electric3DSolution:
 INSULATING = "#insulating"
 
 
-def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity):
+def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None):
     """Steady electric conduction on the conducting regions of ``mesh`` (``mesh3d_from_mesher``, metres):
     ``-div(sigma grad V) = 0`` with a constant ``electrical_conductivity`` (S/m) per region name, a region
     without one (absent or None) an insulator that carries no current, and a fixed potential (V) per
@@ -1525,7 +1525,11 @@ def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivit
     tetrahedra (built with ``galerkin.from_mesher``; a boundary name keeps its faces there), which checks
     its free residual and its power balance at 1e-10 (``ValueError`` otherwise). Returns ``(solution,
     solver_version)`` with ``solution`` an ``Electric3DSolution`` on the whole mesh. No conducting region,
-    or a fixed-potential name with a face outside the conducting tetrahedra, raises ``ValueError``."""
+    or a fixed-potential name with a face outside the conducting tetrahedra, raises ``ValueError``.
+
+    ``element_conductivity`` ((T,) S/m in tetrahedron order, optional) gives each conducting tetrahedron
+    its own conductivity, as a temperature table evaluated at its mean temperature does
+    (cad_document_v14.md section 9); ``electrical_conductivity`` then only says which regions conduct."""
     from galerkin import __version__ as solver_version, from_mesher
     from galerkin.electric3d import solve_steady_electric_3d
     names = list(mesh.region_names)
@@ -1570,7 +1574,12 @@ def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivit
         faces[INSULATING] = np.array(rest, dtype=np.int64)
     sub = from_mesher(dict(nodes=xyz, tetrahedra=sub_tets,
                            regions=region_of[keep], region_names=conducting_names, boundary_faces=faces))
-    solved = solve_steady_electric_3d(sub, electrical_conductivity={r: float(sigma[r]) for r in conducting_names},
+    # cad_document_v14.md section 9: with ``element_conductivity`` ((T,) S/m in tetrahedron order, from a
+    # temperature table) the conducting tetrahedra take those values; the region mapping still says which
+    # regions conduct
+    by_element = None if element_conductivity is None else np.asarray(element_conductivity, dtype=float)[keep]
+    solved = solve_steady_electric_3d(sub, electrical_conductivity=by_element if by_element is not None else
+                                      {r: float(sigma[r]) for r in conducting_names},
                                       prescribed_electric_potential={k: float(v) for k, v in
                                                                      prescribed_electric_potential.items()})
     potential = np.full(mesh.num_nodes, np.nan)
