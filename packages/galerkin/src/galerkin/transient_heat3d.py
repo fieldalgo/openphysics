@@ -16,7 +16,7 @@ from ._radiation3d import timed_radiation as _timed_radiation
 from ._thermal3d import RATE_FIELDS, StepFactorizations, solve_transient_fields, time_steps
 from ._thermal3d import uniform_shift_terms as _uniform_shift_terms
 
-__all__ = ["TransientHeat3DFactorizationPlan", "TransientHeat3DResult", "solve_transient_heat_3d",
+__all__ = ["IntervalTrial", "TransientHeat3DFactorizationPlan", "TransientHeat3DResult", "solve_transient_heat_3d",
            "transient_heat_3d_factorization_plan", "uniform_shift_terms", "RadiationNewtonError"]
 
 
@@ -56,10 +56,27 @@ class TransientHeat3DResult(ResultSurface):
                               "outward_radiative_heat_rate": "W", "thermal_conductivity": "W/(m K)"})
 
 
+class IntervalTrial:
+    """One trial of an interval under ``interval_iteration``: ``temperature`` (N,) K at the interval's end,
+    read-only, for the heat source density the trial was given. Return the trial to accept as the
+    interval's step; its source is the interval's generated heat."""
+
+    __slots__ = ("temperature", "_step", "_interval")
+
+
+def _trial(temperature, step, interval):
+    """An IntervalTrial (built here only: users receive trials, never construct them)."""
+    trial = object.__new__(IntervalTrial)
+    temperature = np.array(temperature, dtype=float)
+    temperature.flags.writeable = False
+    trial.temperature, trial._step, trial._interval = temperature, step, interval
+    return trial
+
+
 def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity,
                             time, initial_temperature, prescribed_temperature=None,
                             heat_source_density=None, inward_heat_flux=None, convection=None,
-                            thermal_contact_conductance=None, radiation=None):
+                            thermal_contact_conductance=None, radiation=None, interval_iteration=None):
     """Solve on a Mesh3D in metres with stationary coefficients and boundaries.
 
     Conductivity (W/(m K)) and volumetric heat capacity (J/(m^3 K)) are positive
@@ -99,7 +116,27 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     naming it. Thermal contact is refused with a model; a JAX or PyTorch value
     raises TypeError. See docs/packages/galerkin/thermal_nonlinear_conductivity.md.
     A model is refused with radiation (ValueError).
+
+    interval_iteration(index, start_temperature, attempt) lets the caller choose each interval's heat
+    source by iteration, as solve_transient_joule_heat_3d does for its Joule heat: for interval
+    ``index`` (from 0), starting at the read-only nodal ``start_temperature``, ``attempt(density)``
+    solves the interval with that source density (W/m^3: a scalar, region map or one value per
+    tetrahedron) and returns an IntervalTrial with the end temperature; the callback may attempt any
+    number of densities and returns the one trial of this interval it accepts, which becomes the
+    step (its rates, stored heat and free-residual check are those of the accepted source). Every
+    attempt of every interval reuses the solve's factorizations, one per step-size group as without
+    the callback: the conductivity, capacity and prescribed temperatures are fixed for the whole
+    call. heat_source_density must then be None (the attempts give the whole source); radiation, a
+    ThermalConductivityModel and a callable source are refused (ValueError), and returning anything
+    but a trial of the same interval raises ValueError. An interval accepted from its first attempt
+    is the interval the solve gives for that source without the callback, except that the callback's
+    intervals keep the increment form where the plain solve may refine a stiff interval once (its
+    end state rounding above 1e-12 of its heat rates), so the two agree to that rounding.
     """
+    if interval_iteration is not None:
+        return _iterated(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
+                         prescribed_temperature, heat_source_density, inward_heat_flux, convection,
+                         thermal_contact_conductance, radiation, interval_iteration)
     if radiation is not None:
         from ._conductivity_law import has_model
         if has_model(thermal_conductivity):
@@ -115,6 +152,42 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     )
     return TransientHeat3DResult(**fields)
 
+
+
+def _iterated(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature, prescribed_temperature,
+              heat_source_density, inward_heat_flux, convection, thermal_contact_conductance, radiation, callback):
+    """solve_transient_heat_3d with ``interval_iteration`` (its docstring): the integrator's coupled step."""
+    from ._conductivity_law import has_model
+    if not callable(callback):
+        raise TypeError("interval_iteration must be callable")
+    if radiation is not None:
+        raise ValueError("interval_iteration is not supported with radiation")
+    if heat_source_density is not None:
+        raise ValueError("with interval_iteration the attempts give the heat source; heat_source_density must be None")
+    if has_model(thermal_conductivity):
+        raise ValueError("interval_iteration is not supported with a thermal conductivity model")
+
+    def coupled_step(index, midpoint, previous_temperature, trial):
+        def attempt(density):
+            if callable(density):
+                raise ValueError("interval_iteration takes a source density, not a callable")
+            temperature, step = trial(density)
+            return _trial(temperature, step, index)
+
+        start = np.array(previous_temperature, dtype=float)
+        start.flags.writeable = False
+        accepted = callback(index, start, attempt)
+        if not isinstance(accepted, IntervalTrial) or accepted._interval != index:
+            raise ValueError(f"interval_iteration must return a trial of interval {index}")
+        return accepted._step
+
+    fields = solve_transient_fields(
+        mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
+        time=time, initial_temperature=initial_temperature, prescribed_temperature=prescribed_temperature,
+        heat_source_density=None, inward_heat_flux=inward_heat_flux, convection=convection,
+        thermal_contact_conductance=thermal_contact_conductance, coupled_step=coupled_step,
+    )
+    return TransientHeat3DResult(**fields)
 
 
 def _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
