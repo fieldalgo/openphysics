@@ -536,7 +536,7 @@ def heat(run, step):
             held = [f for f in table(replay(run.doc)) if f.get("reference") == item["faces"][0]]
             assert len(held) == item["faces_of_group"], held
         if item["quantity"] == "record_document":
-            # V4: the record embeds the current (version 12) document with its files' text
+            # V4: the record embeds the current (version 13) document with its files' text
             doc = record["document"]
             assert doc["version"] == item["version"]
             got = [hashlib.sha256(f["text"].encode("utf-8")).hexdigest() for f in doc["files"]]
@@ -552,15 +552,15 @@ def heat(run, step):
 
 def upgrade(run, step):
     """V1 and V5: the fixture read as the current version (7 in stage 5a, 8 in stage 5b, 9 in stage 5c,
-    10 in stage 6a, 11 in stage 6b, 12 since stage 6c) is the oracle's upgrade (files [] after next_id, then the version,
+    10 in stage 6a, 11 in stage 6b, 12 in stage 6c, 13 since stage 7a) is the oracle's upgrade (files [] after next_id, then the version,
     then studies [] after conditions, then the version), and replays and meshes as the fixture does on the same worker: the same measures
     and the same mesh key."""
-    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11
+    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12
     raw = CORPUS["fixtures"][run.case["start"]]
     expect = step["expect"]
     old = upgrade_v5(upgrade_v4(raw) if raw["version"] == 4 else raw) if raw["version"] < 6 else raw
     want = old
-    for version, step_up in ((6, upgrade_v6), (7, upgrade_v7), (8, upgrade_v8), (9, upgrade_v9), (10, upgrade_v10), (11, upgrade_v11)):
+    for version, step_up in ((6, upgrade_v6), (7, upgrade_v7), (8, upgrade_v8), (9, upgrade_v9), (10, upgrade_v10), (11, upgrade_v11), (12, upgrade_v12)):
         if want["version"] == version:
             want = step_up(want)
     assert json.dumps(run.doc) == json.dumps(want), "the upgrade is not the oracle's, key order included"
