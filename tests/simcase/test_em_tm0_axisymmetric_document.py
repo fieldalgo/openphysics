@@ -73,7 +73,7 @@ def test_d1_the_document_result_is_the_engine_result_on_its_own_mesh(which):
 # -- T1 / T2: coaxial line and slab -------------------------------------------------------------------------
 
 @pytest.mark.slow
-@pytest.mark.parametrize("eps, mu, f", [(1.0, 1.0, 30e9), (4 + 0.08j, 1.0, 15e9), (1.0, 2.0, 30e9 / np.sqrt(2))],
+@pytest.mark.parametrize("eps, mu, f", [(1.0, 1.0, 30e9), (4 + 0.08j, 1.0, 15e9), (1.0, 2.0, float(30e9 / np.sqrt(2)))],
                          ids=["air", "lossy", "mu2"])
 def test_t1_coax_line_through_a_document(eps, mu, f):
     exact = ref.coax_cascade(position=(0.2 * MM, 0.5 * MM), length=[10 * MM], frequency=f,
