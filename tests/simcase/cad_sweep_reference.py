@@ -217,3 +217,18 @@ def time_series_csv(record):
             cells += [js_number(e["minimum_k"][i]), js_number(e["maximum_k"][i]), js_number(e["stored_j"][i])]
         out += _row(cells)
     return out
+
+
+UNITS = (("_ohm", "Ω"), ("_mm", "mm"), ("_pa", "Pa"), ("_k", "K"), ("_w", "W"), ("_a", "A"), ("_v", "V"), ("_n", "N"),
+         ("_j", "J"))
+
+
+def summary_unit(name):
+    """cadSummaryUnit: the unit of a summary name's quantity part, the third part of bodies/<body>/<quantity>
+    and the first part otherwise (contract version 12 section 10, d7f494aa)."""
+    parts = name.split("/")
+    quantity = parts[2] if parts[0] == "bodies" and len(parts) >= 3 else parts[0]
+    for suffix, unit in UNITS:
+        if quantity.endswith(suffix):
+            return unit
+    raise ValueError(f"no unit for {name!r}")
