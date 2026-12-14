@@ -12,6 +12,7 @@ import {mountStudyResults} from './workspace-cad-study-results.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
 import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 import {mountCompare} from './workspace-cad-compare.mjs';
+import {mountExportMenu} from './workspace-cad-export.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -478,6 +479,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
     rows.bodies.map(r=>[idText(r.body),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
    el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
+  // version 12: the current steady run's exports
+  if(doc.version>=12)mountExportMenu(box,current.record,{word});
  }
  const earlier=status.filter(s=>!s.current);
  if(earlier.length){
@@ -508,7 +511,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
    else mountStudyResults(d,r,state.studyResults,{word});
    // version 12 (cad_document_v12.md section 9): this run against an earlier run of the same study
-   if(doc.version>=12&&r.result!=='cad-sweep-v1'){state.compare??={};mountCompare(d,records,r,state.compare,{word});}
+   if(doc.version>=12&&r.result!=='cad-sweep-v1'){state.compare??={};mountCompare(d,records,r,state.compare,{word});mountExportMenu(d,r,{word});}
    box.append(d);
   });
  }
