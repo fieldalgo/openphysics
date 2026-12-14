@@ -17,7 +17,7 @@ import pytest
 from simcase.studio import cad_mesh, cad_sweep
 
 from test_coupled3d import steady_reference
-from test_studio_cad_study import LEFT, RIGHT, POTENTIALS, document, material, native, run  # noqa: F401
+from test_studio_cad_study import LEFT, RIGHT, POTENTIALS, Jobs, document, material, native, run  # noqa: F401
 
 TABLE = {"kelvin": [280.0, 350.0], "values": [120000.0, 50000.0]}     # sigma = 1e5 (1 - 0.01 (T - 300))
 ENDS = [dict(id="bc94", kind="fixed_temperature", kelvin=300.0, faces=[LEFT, RIGHT])]
@@ -163,3 +163,26 @@ def test_the_estimate_of_a_coupled_study(native):
     sweep = cad_study.estimate(doc, "study98", 2.0)
     assert list(sweep) == ["ok", "points", "time_s", "time_worst_s", "limits"], sweep
     assert sweep["time_worst_s"] == pytest.approx(sum(p["coupling"]["time_worst_s"] for p in sweep["points"]), abs=0.2)
+
+
+def test_a_coupled_run_over_the_time_limit_on_its_mesh_is_refused_before_solving(native, monkeypatch):
+    """Section 9 (CAD_RESULT_LIMIT time): after meshing, the time model on the mesh's tetrahedra with the typical
+    count (9 per interval for a transient joule study) against the study time limit, here lowered so that the
+    2 mm plate exceeds it; no path, no record. A run without coupling is not checked this way."""
+    from simcase.studio import cad_limits, cad_study
+    study = dict(kind="joule", initial_kelvin=300.0, time=dict(end_s=10.0, steps=10))
+    doc = coupled(study)
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    built = cad_mesh.mesh(dict(checked["prepared"], doc=checked["model"]), jobs=Jobs(), solve=cad_study.solve_profile(checked))
+    kinds, steps = cad_study.solve_profile(checked)
+    once = cad_limits.time_s(kinds, built["stats"]["tetrahedra"], steps)
+    expected = cad_limits.TIME_BASE_S + 9 * (once - cad_limits.TIME_BASE_S)
+    monkeypatch.setattr(cad_study, "TIME_LIMIT_S", expected + 1.0)
+    assert cad_study.coupled_time_refusal(checked, built) is None
+    monkeypatch.setattr(cad_study, "TIME_LIMIT_S", 3)
+    reply = run(doc)
+    assert reply.get("code") == "CAD_RESULT_LIMIT" and "record" not in reply and "path" not in reply, reply
+    assert reply["params"] == dict(reason="time", estimate=pytest.approx(expected, abs=0.1), limit=3, iterations=9)
+    assert reply["params"]["estimate"] >= expected                            # rounded up to 0.1 s
+    plain = cad_study.check(coupled(study, sigma=1e5), "study99", 2.0, None)
+    assert cad_study.coupled_time_refusal(plain, built) is None

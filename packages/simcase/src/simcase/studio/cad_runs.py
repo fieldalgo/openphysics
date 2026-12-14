@@ -158,7 +158,7 @@ class CadRuns:
         inputs = cad_study.inputs_of(checked)
         nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
         refusal = cad_study.limit_refusal(cad_study.timed(checked), nodes) or \
-            cad_study.memory_refusal(checked, built, nodes)
+            cad_study.memory_refusal(checked, built, nodes) or cad_study.coupled_time_refusal(checked, built)
         if refusal:
             return refusal
         payload = json.dumps([built["volume_mesh"], cad_study.plain(inputs)]).encode()
