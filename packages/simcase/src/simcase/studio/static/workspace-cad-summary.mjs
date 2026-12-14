@@ -58,11 +58,19 @@ function structurePart(v,doc){
  return out;
 }
 
+/** The coupled iterations (version 14 section 10): the count of a steady run, the largest per-interval
+ * count of a transient one. */
+const couplingPart=c=>c?[['coupling/iterations',Array.isArray(c.iterations)?max(c.iterations):c.iterations]]:[];
+/** The thermal strain extremes of a cad-structural-v3 structure part (version 14 section 10). */
+const strainPart=v=>Object.hasOwn(v,'thermal_strain_min')?[['thermal_strain_min',v.thermal_strain_min],['thermal_strain_max',v.thermal_strain_max]]:[];
+
 /**
  * The summary of a run record (section 10): [name, value] pairs in the contract's order. Takes the
  * records of versions 6 to 13 (`cad-steady-heat-v4`, `cad-transient-heat-v2`, `cad-electric-v2`,
- * `cad-joule-v2`, `cad-structural-v2`, and the earlier names they replaced, version 13 section 10); the
- * record is assumed to have been read by its reader.
+ * `cad-joule-v2`, `cad-structural-v2`, and the earlier names they replaced, version 13 section 10) and the
+ * coupled records of version 14 (`cad-joule-v3`, `cad-structural-v3`), which add `coupling/iterations`
+ * after the heat part and the thermal strain extremes after the structure part; the record is assumed to
+ * have been read by its reader.
  */
 export function cadRecordSummary(record){
  const v=record.values,doc=record.document;
@@ -70,9 +78,10 @@ export function cadRecordSummary(record){
  switch(cadResultName(record.result)){
   case 'cad-steady-heat-v4':case 'cad-transient-heat-v2':out=heatPart(v,doc);break;
   case 'cad-electric-v2':out=electricPart(v,doc);break;
-  case 'cad-joule-v2':out=[...electricPart(v.electric,doc),...heatPart(v.heat,doc)];break;
-  case 'cad-structural-v2':
-   out=Object.hasOwn(v,'structure')?[...(v.electric?electricPart(v.electric,doc):[]),...heatPart(v.heat,doc),...structurePart(v.structure,doc)]
+  case 'cad-joule-v2':case 'cad-joule-v3':out=[...electricPart(v.electric,doc),...heatPart(v.heat,doc),...couplingPart(v.coupling)];break;
+  case 'cad-structural-v2':case 'cad-structural-v3':
+   out=Object.hasOwn(v,'structure')?[...(v.electric?electricPart(v.electric,doc):[]),...heatPart(v.heat,doc),...couplingPart(v.coupling),
+    ...structurePart(v.structure,doc),...strainPart(v.structure)]
     :structurePart(v,doc);
    break;
   default:throw new CadDocumentError('CAD_COMPARE','',`No summary for ${JSON.stringify(record.result)}.`,{reason:'kind'});
