@@ -321,6 +321,17 @@ uses a table writes:
 - transient: `{"iterations", "temperature_change_k", "conductivity_change_rel"}`, each a list with one
   entry per interval: the iteration count and the last iteration's changes of that interval.
 
+A transient coupled Joule run changes σ, and so the Joule heat, in every interval. In it (in
+`cad-joule-v3` and in the heat part of a `cad-structural-v3` over it) each conducting body of the heat
+part has `joule_w`, a list with one entry per interval: the Joule heat of that interval's last electric
+solve, in W. Its keys are `generated_w`, `volume_mm3`, `stored_j`, `minimum_k`, `maximum_k`, `joule_w`
+(and `thermoelastic_w` after it with coupled thermo-elasticity). `generated_w` stays one number, the
+body's source plus its Joule heat of the last interval, and the electric part keeps the keys of version
+10 from the last interval's electric solve, so its `joule_w` equals the last entry of the heat part's.
+`balance_w` of interval k subtracts the sources and each body's `joule_w[k]` (and `thermoelastic_w[k]`)
+from the stored heat's rate of change plus the outward rates; it is zero to the solver's precision. A
+steady run has no such list.
+
 `cad-structural-v3` is `cad-structural-v2` with, in its heat part, the `coupling` of the heat study when
 it is a coupled `joule`, and in its structure part `thermal_strain_min` and `thermal_strain_max` (the
 extremes of `ε_th,e` over the tetrahedra). With `coupling.thermoelastic`:
