@@ -2257,7 +2257,8 @@
     2,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[SW8]",
    "title": "A condition sweep: current proportional to the applied potential, one mesh key",
    "start": "plate",
    "steps": [
@@ -2388,7 +2389,7 @@
      }
     }
    ],
-   "expect_text": "SW1's bar at L = 20 mm swept over the volts of the side/left potential condition, 0.05, 0.1 and 0.2 V: one mesh key; resistance_ohm 4 milliohm at every point, the current 12.5, 25 and 50 A and the power 0.625, 2.5 and 10 W, within 1e-9 relative; summaries equal ordinary runs'.",
+   "expect_text": "SW1's bar at L = 20 mm swept over the volts of the side/left potential condition, 0.05, 0.1 and 0.2 V: one mesh key; resistance_ohm 4 milliohm at every point, the current 12.5, 25 and 50 A and the power 0.625, 2.5 and 10 W, within 1e-9 relative; summaries equal ordinary runs'. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: one mesh key; resistance within 2.4e-15 relative at every point, the current and the power within 2.3e-15 relative; each point an ordinary run's bit for bit.",
    "needs": [
     "sweep",
     "electric"
