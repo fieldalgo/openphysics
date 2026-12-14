@@ -18,9 +18,17 @@ def refuse_live_3d(value, name):
                         "pass NumPy numbers")
 
 
-def region_property(mesh, value, label, *, positive):
-    """(T,) float array from a scalar or {region name: scalar}."""
+def region_property(mesh, value, label, *, positive, elements=False):
+    """(T,) float array from a scalar or {region name: scalar}; with ``elements`` also from a (T,) array in
+    tetrahedron order (a property evaluated per tetrahedron, such as at its mean temperature)."""
     refuse_live_3d(value, label)
+    if elements and isinstance(value, np.ndarray) and value.ndim == 1:
+        values = np.array(value, dtype=float)
+        if values.shape != (mesh.num_tets,) or not np.all(np.isfinite(values)):
+            raise ValueError(f"{label} per tetrahedron must be finite with shape ({mesh.num_tets},)")
+        if positive and np.any(values <= 0):
+            raise ValueError(f"{label} must be > 0 on every tetrahedron")
+        return values
     if isinstance(value, Mapping):
         if mesh.regions is None or mesh.region_names is None:
             raise ValueError(f"{label} per region needs mesh.regions and mesh.region_names")
