@@ -47,8 +47,22 @@ pub struct Features {
     /// otherwise, when nothing is counted or refused.
     pub time_limit: Option<u64>,
     /// F so far: the analytic curved faces (cylinders, cones, spheres, tori) of every tool that a
-    /// hole or a pattern copy cuts or joins, counted before its boolean ([`Features::charge`]).
+    /// hole or a pattern copy cuts or joins, counted before its boolean ([`Features::charge`]),
+    /// each times `multiplier`, after `base`.
     estimate: u64,
+    /// The number of times each counted face is placed: 1 in a part document; in an assembly the
+    /// number of instances of the part definition being replayed (version 13 section 9).
+    pub multiplier: u64,
+    /// The F the part definitions replayed before this one counted (version 13 section 9).
+    pub base: u64,
+}
+
+/// A replayed part definition (version 13 section 9).
+pub struct Part {
+    pub bodies: Vec<(String, Solid)>,
+    pub tables: Vec<Vec<faces::ModelFace>>,
+    pub unresolved_sources: Vec<String>,
+    pub imports: HashMap<String, Value>,
 }
 
 /// The time estimate's limit on F before meshing (version 9 section 7, "Time before meshing").
@@ -244,16 +258,17 @@ impl Features {
     /// Free-form faces are not counted.
     fn charge(&mut self, tools: &[Solid]) -> Result<(), Error> {
         use kernel::{FaceSurface as S, FaceSurfaceKind as K};
-        let Some(limit) = self.time_limit else { return Ok(()) };
         let curved = tools
             .iter()
             .flat_map(|t| (0..t.body.face_count()).map(move |f| kernel::face_surface_kind(&t.body, f)))
             .filter(|k| matches!(k, K::Analytic(S::Cylinder { .. } | S::Cone { .. } | S::Sphere { .. } | S::Torus { .. })))
             .count() as u64;
-        self.estimate += curved;
-        if self.estimate > limit {
+        self.estimate += curved * self.multiplier;
+        let Some(limit) = self.time_limit else { return Ok(()) };
+        let total = self.base + self.estimate;
+        if total > limit {
             return Err(Error::coded("CAD_MESH_LIMIT", "The model has too many curved faces of holes and patterns to mesh in time.")
-                .with_params(json!({"reason": "time", "estimate": self.estimate, "limit": limit})));
+                .with_params(json!({"reason": "time", "estimate": total, "limit": limit})));
         }
         Ok(())
     }
@@ -269,8 +284,22 @@ impl Features {
             .collect();
         Features {
             splits,
+            multiplier: 1,
             ..Features::default()
         }
+    }
+
+    /// F counted by this replay (times `multiplier`, without `base`).
+    pub fn estimate(&self) -> u64 {
+        self.estimate
+    }
+
+    /// The bodies of a part definition with their face tables (no condition assigned) and the
+    /// sources that name no face (version 13 section 9: one replay per part definition).
+    pub fn part(self) -> Result<Part, Error> {
+        let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+        let (tables, unresolved_sources) = faces::model_faces(&bodies, &self.created, &self.owners, &[])?;
+        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports })
     }
 
     /// Whether any feature has made a body.
