@@ -277,6 +277,47 @@ the terms that small-strain theory leaves out, so it gives no consistent gain wi
 deformation (question Q2b). Contact conductance that depends on pressure, and gaps that open or close,
 need contact mechanics first (question Q2c).
 
+**Memory cap during the solve.** Every run's solve child runs under a memory cap, the server's memory
+limit (8192 MB by default, version 12 section 8), because the memory model
+of version 12 undercounts the direct solver's fill on compact bodies (version 12 section 15, correction
+of stage 7b). The refusal thresholds before solving stay those of version 12; the per-path term of that
+correction (with `c` 1.80 for electric, the largest measured `F / n^1.65`, 1.708, divided by 0.95) is
+shown by the estimate route as advice and refuses nothing.
+
+The cap is held by a watchdog in the child, the same on every system: a thread reads the child's
+resident memory every 20 ms and, when it reaches the limit less `min(512 MB, 0.05 × limit)` (7782.4 MB
+for the default 8192 MB), writes the refusal and stops the child. It reads `VmRSS` on Linux
+(`rss_watchdog`), the physical footprint on macOS (`footprint_watchdog`) and the working set
+(`WorkingSetSize`) on Windows (`working_set_watchdog`). A watchdog is best effort: a run can pass the
+limit by up to one polling window's rise less the margin, which track C measured at no more than about
+0.19 of the resident peak, since a single large allocation is touched at about 10 GB/s; polling faster
+does not help.
+An address-space limit cannot hold the cap itself: the address space a solve reserves without touching
+grows with the solve, 1.1 to 2.4 times its resident growth (a structural plate at h 0.5: 1381 MB of
+address space against a resident peak of 513 MB), so a limit near the cap would refuse runs whose
+memory fits. A backstop bounds runaway allocation instead: on Linux `RLIMIT_AS` at three times the limit plus the address
+space the child holds before the solve plus 64 MB (`rlimit_as`; the largest ratio measured of the
+address space the solve adds to its resident peak is 2.14, on the 40:1 bar at 394 000 tetrahedra), on
+Windows a job object's limit on committed memory at three times the limit plus 512 MB (`job_object`; provisional, not
+yet run on Windows); an allocation beyond it fails and the solve raises `MemoryError`. macOS has no
+backstop. The thresholds of version 12 before solving remain the first check.
+
+A run stopped this way is refused with `CAD_RESULT_LIMIT` `reason` `memory`, `params`
+`{"reason", "limit", "mechanism", "peak_mb"}` (`limit` the cap in MB, `mechanism` the one that fired:
+`rss_watchdog`, `footprint_watchdog`, `working_set_watchdog`, `rlimit_as` or `job_object`, `peak_mb` the child's resident peak in MB: `VmHWM` on Linux,
+`ru_maxrss` on macOS, `PeakWorkingSetSize` on Windows), without a path, and no record is saved; in a
+sweep the point is refused and the next runs.
+
+Before it sets the cap, the child makes one threaded 1024 × 1024 matrix product, so that the BLAS
+library's per-thread buffers exist: OpenBLAS (seen with scipy-openblas 0.3.34) otherwise aborts the
+process when it cannot allocate them at its first threaded call under the cap, instead of raising
+`MemoryError`. A child that dies is still the generic failure, with one listed exception: a capped
+child that exits with code 1 and whose standard error holds OpenBLAS's line
+`OpenBLAS error: Memory allocation still failed after 10 retries, giving up.` is refused with
+`CAD_RESULT_LIMIT` `memory`,
+`mechanism` and `peak_mb` null. Any other library path that aborts instead of raising `MemoryError` is a
+finding, recorded by track C's tests, not a refusal.
+
 **Engine connection.** As before, through simcase's public API only. Track C extends the wrappers:
 
 - `solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat_inputs, tolerance_k, iterations, relaxation)`:
@@ -410,6 +451,7 @@ same study as the same kind only when both use a table (a record with a table an
 |---|---|
 | `CAD_MATERIAL_RANGE` | `reason` `range`: a temperature outside a property's table (`material`, `property`, `body`, `kelvin`, `range` [first, last]), the hottest or coldest offending tetrahedron's mean, or `reference_kelvin` outside the `thermal_expansion` table; `reason` `no_temperature`: a table in a study that solves no temperature (`material`, `property`, `study`) |
 | `CAD_MATERIAL_PROPERTY` | also `reason` `capacity`: a coupled thermo-elastic run where `ρc − 3 T₀ α β` is not positive (`body`, `material`, `property` `specific_heat`, `capacity_j_m3_k` the value found, and `kelvin` when E or α has a table) |
+| `CAD_RESULT_LIMIT` | also `reason` `memory` during the solve: the solve child reached the memory cap (`limit`, `mechanism`, `peak_mb`; `mechanism` and `peak_mb` null for the one listed OpenBLAS abort; section 9), beside version 12's check after meshing (`values`, `limit`) |
 | `CAD_COUPLING` | `reason` `iterations`: the coupled solve did not converge (`iterations`, `temperature_change_k`, and `conductivity_change_rel` when σ has a table, `displacement_change_rel` when thermo-elasticity is coupled, and `interval` for a transient run, the first that failed) |
 | `CAD_SCHEMA`, `CAD_RANGE` | also for tables and `coupling` (sections 3 to 5) |
 
