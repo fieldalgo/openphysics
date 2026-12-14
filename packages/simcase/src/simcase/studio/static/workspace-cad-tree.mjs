@@ -129,9 +129,12 @@ export function movesGeometry(before,after){
  * outcome is applyCadEdit's ({status: recorded | unchanged | refused | stale, ...}) plus `doc`, the
  * document recorded. A refused edit leaves the history and the document as they were; the caller
  * keeps the last valid reply on screen and words the refusal from its code, params and path.
+ * An assembly (version 13) is not carried across this way: its references are qualified by instance and
+ * kept by track A's operations themselves (cad_document_v13.md section 6: a replacement or part edit
+ * leaves its items to confirm; a unit change or a placement leaves every reference as it was).
  */
 export async function runCadEdit({history,doc,reply,request,label=null,current=()=>true},candidate){
- if(candidate?.version>=5&&movesGeometry(doc,candidate)){
+ if(candidate?.version>=5&&candidate.kind!=='assembly'&&movesGeometry(doc,candidate)){
   const moved=await transferThroughEdit(doc,reply,candidate,d=>request(CAD_REPLAY,{doc:d}));
   if(!current())return {status:'stale'};
   if(!moved.ok)return {status:'refused',ok:false,refused:moved.refused,code:moved.code,path:moved.path,params:moved.params};
