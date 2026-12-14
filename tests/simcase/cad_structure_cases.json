@@ -1654,7 +1654,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[TE1]",
    "title": "A freely heated bar expands alpha dT L without stress",
    "start": "plate",
    "steps": [
@@ -1755,7 +1756,7 @@
      ]
     }
    ],
-   "expect_text": "The plate with alpha 1.2e-5 1/K, its side/top held at 400 K and every other face insulated, so the steady temperature is 400 K everywhere; a thermo_structural study with reference_kelvin 300 K and the three symmetry planes of EL1, no load: it expands freely, u = alpha dT (x, y, z), dT = 100 K, and carries no stress. At h = 2 mm every node within 1e-9 of the largest displacement; side/right's mean x displacement alpha dT L = 0.024 mm (1e-9 relative); von Mises at most 1e-9 E alpha dT (0.24 Pa) in every tetrahedron; the reaction of side/left within 1e-9 of E alpha dT A (12 kN); load_time_s null (a steady heat solve). The work and force checks pass through the scales of the thermal load (contract version 11 section 10).",
+   "expect_text": "The plate with alpha 1.2e-5 1/K, its side/top held at 400 K and every other face insulated, so the steady temperature is 400 K everywhere; a thermo_structural study with reference_kelvin 300 K and the three symmetry planes of EL1, no load: it expands freely, u = alpha dT (x, y, z), dT = 100 K, and carries no stress. At h = 2 mm every node within 1e-9 of the largest displacement; side/right's mean x displacement alpha dT L = 0.024 mm (1e-9 relative); von Mises at most 1e-9 E alpha dT (0.24 Pa) in every tetrahedron; the reaction of side/left within 1e-9 of E alpha dT A (12 kN); load_time_s null (a steady heat solve). The work and force checks pass through the scales of the thermal load (contract version 11 section 10). Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: every node within 3.0e-15 of the largest displacement, the face mean within 8.7e-16 relative, von Mises at most 3.9e-6 Pa (bound 0.24 Pa), the reaction within 2.5e-12 N (bound 1.2e-5 N), load_time_s null.",
    "needs": [
     "thermo_structural"
    ]
