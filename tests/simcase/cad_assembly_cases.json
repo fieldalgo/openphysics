@@ -4049,7 +4049,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS11]",
    "title": "Three mates place an instance in a corner; the solve and the placement check",
    "parts": {
     "partdef1": "plate"
@@ -4266,7 +4267,7 @@
      "expect_no_mesh": true
     }
    ],
-   "expect_text": "inst1 (the plate at the identity, the floor), inst3 at (-20, 0, 5) and inst4 at (0, -10, 5) are fixed; inst2, stored turned 37 degrees about (1, 2, 3) and moved by (3, 4, 9), is held by three mates: its start on inst1's end (z), its side/left on inst3's side/right (x) and its side/bottom on inst4's side/top (y). The first mate removes 3 degrees of freedom, the second 2 more and the third 1 (contract version 13 section 5): determined, none conflicting or redundant. solveCadAssembly writes inst2's placement as the turn that is no turn and the translation (0, 0, 5) within 1e-9 mm and 1e-9 rad, and the estimate route refuses nothing. With inst2's stored translation then edited to (0, 0.5, 5) without solving, the run is refused before meshing with CAD_ASSEMBLY_PLACEMENT {reason: residual, constraint: ac10, residual_mm: 0.5, residual_deg: 0} (|(p_b - p_a) . n_a - offset| for the y mate, within 1e-9), the floor and x mates holding.",
+   "expect_text": "inst1 (the plate at the identity, the floor), inst3 at (-20, 0, 5) and inst4 at (0, -10, 5) are fixed; inst2, stored turned 37 degrees about (1, 2, 3) and moved by (3, 4, 9), is held by three mates: its start on inst1's end (z), its side/left on inst3's side/right (x) and its side/bottom on inst4's side/top (y). The first mate removes 3 degrees of freedom, the second 2 more and the third 1 (contract version 13 section 5): determined, none conflicting or redundant. solveCadAssembly writes inst2's placement as the turn that is no turn and the translation (0, 0, 5) within 1e-9 mm and 1e-9 rad, and the estimate route refuses nothing. With inst2's stored translation then edited to (0, 0.5, 5) without solving, the run is refused before meshing with CAD_ASSEMBLY_PLACEMENT {reason: residual, constraint: ac10, residual_mm: 0.5, residual_deg: 0} (|(p_b - p_a) . n_a - offset| for the y mate, within 1e-9), the floor and x mates holding. Wired (2026-12-14) on claude/cad7a-integ-rehearsal-3 38241c973: solveCadAssembly writes inst2's placement as {translation: [0, 0, 5]} with no rotation (exactly), the diagnostics are determined with none conflicting or redundant, the estimate route refuses nothing (5828 tetrahedra), and with the translation edited to (0, 0.5, 5) the run is refused with CAD_ASSEMBLY_PLACEMENT {reason: residual, constraint: ac10, residual_mm: 0.5, residual_deg: 0} before meshing.",
    "needs": [
     "assembly",
     "constraints"
