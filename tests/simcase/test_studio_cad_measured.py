@@ -57,6 +57,23 @@ def test_the_peak_memory_is_the_processes_own_on_linux_only(monkeypatch):
     assert cad_measured.own_peak_mb() is None
 
 
+def test_a_child_does_not_report_its_parents_peak():
+    """RUSAGE_SELF of an exec'd child starts at its parent's high-water mark; the child's own VmHWM does not."""
+    import subprocess
+    if not sys.platform.startswith("linux"):                    # no VmHWM: the child reports nothing
+        assert cad_measured.own_peak_mb() is None
+        return
+    import numpy as np
+    held = np.ones(300 * 1024 * 1024 // 8)                    # the parent holds 300 MB
+    script = ("import resource; from simcase.studio import cad_measured; "
+              "print(cad_measured.own_peak_mb(), resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)")
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True,
+                         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+    own, inherited = map(float, out.stdout.split())
+    assert inherited > 300 > own, (own, inherited)              # the child imports simcase: about 100 MB
+    del held
+
+
 @pytest.fixture
 def native():
     if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
