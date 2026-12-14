@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v12.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 11](cad_document_v11.md) · [버전 10](cad_document_v10.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 11](cad_document_v11.md) · [버전 10](cad_document_v10.md) · [버전 13](cad_document_v13.md)
 
 **상태: 계획된 계약(검토용 초안).** 이 문서는 Studio CAD 6단계의 셋째 부분(6c)의 계약입니다. 한 스터디를
 모델의 매개변수 하나의 여러 값으로 돌리기, 두 실행 비교, 메시와 결과 내보내기, 실행 전에 아는 크기 한도,
