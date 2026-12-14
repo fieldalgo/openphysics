@@ -3585,7 +3585,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS17]",
    "title": "A penetration of 1e-3 mm between instances is an overlap",
    "parts": {
     "partdef1": "plate"
@@ -3681,7 +3682,7 @@
      "op": "overlap_from_server_and_studio"
     }
    ],
-   "expect_text": "As AS16 with inst2 moved by (29.999, 0, 0) mm: a penetration of 1e-3 mm, above the 1e-4 mm from which contract version 13 section 7 guarantees interference. The run is refused before meshing with CAD_MESH_UNSUPPORTED {reason: overlap, bodies: [inst1:body3, inst2:body3], instances: [inst1, inst2]} (body order, no volume), and no mesh is made; Studio shows the same overlap from the worker's reply.",
+   "expect_text": "As AS16 with inst2 moved by (29.999, 0, 0) mm: a penetration of 1e-3 mm, above the 1e-4 mm from which contract version 13 section 7 guarantees interference. The run is refused before meshing with CAD_MESH_UNSUPPORTED {reason: overlap, bodies: [inst1:body3, inst2:body3], instances: [inst1, inst2]} (body order, no volume), and no mesh is made; Studio shows the same overlap from the worker's reply. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: refused with CAD_MESH_UNSUPPORTED {reason: overlap, bodies: [inst1:body3, inst2:body3], instances: [inst1, inst2]} and no mesh made; the estimate route gives the same refusal before any run, and Studio's message of it names both bodies in English and Korean.",
    "needs": [
     "assembly",
     "contact",
