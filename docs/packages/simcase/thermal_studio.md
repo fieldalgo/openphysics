@@ -230,6 +230,11 @@ are unchanged; `tests/simcase/test_studio_rectangle_invariants.py` pins them.
 A region document with `mesh.subdivision_count` is refused (`invalid_document`,
 path `mesh.subdivision_count`), and so is a rectangle document with a stray
 `geometry.shapes` key, because that key makes it a region document.
+A rectangle or region document with a nonempty `radiation` or `natural_convection` is refused after it
+reads, before any job (`invalid_document` at the key, 200 with `ok: false` for validate, 400 for run):
+`Studio does not yet show radiation or natural convection in steady heat results; run this document with
+simcase`. Their result layouts have no Studio payload yet
+([radiation and natural convection](thermal_steady_boundary2d.md#radiation-and-natural-convection)).
 
 ### Wire format
 
