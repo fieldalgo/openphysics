@@ -52,22 +52,17 @@ def test_a_record_exports_to_vtu_exactly(tmp_path, name):
         value = f[key][-1] if isinstance(f[key], list) else f[key]
         want = unpack(value, "<f8", 3 if key == "displacement_m" else None)
         assert np.array_equal(got.point_data[array], want, equal_nan=True), array
-    for key, array in {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress"}.items():
+    for key, array in {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress",
+                       "principal_stress_pa": "principal_stress"}.items():
         if key in f:
-            want = unpack(f[key], "<f8", 3 if key == "current_density_a_m2" else None)
+            want = unpack(f[key], "<f8", 3 if key in ("current_density_a_m2", "principal_stress_pa") else None)
             assert np.array_equal(got.cell_data[array][0], want), array
-    if "principal_stress_pa" in f:
-        principal = unpack(f["principal_stress_pa"], "<f8", 3)
-        for k in range(3):
-            assert np.array_equal(got.cell_data[f"principal_stress_{k + 1}"][0], principal[:, k])
-        assert "largest first" in export.read_field_data(out)["conventions"]["order"]["principal_stress"]
     units = export.read_field_data(out)["units"]
     assert "regions" not in units
     assert {k: units[k] for k in units} == {
         k: v for k, v in {"temperature": "K", "electric_potential": "V", "displacement": "m",
                           "current_density": "A/m^2", "von_mises_stress": "Pa",
-                          "principal_stress_1": "Pa", "principal_stress_2": "Pa",
-                          "principal_stress_3": "Pa"}.items()
+                          "principal_stress": "Pa"}.items()
         if k in got.point_data or k in got.cell_data}
 
 

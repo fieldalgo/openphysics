@@ -98,7 +98,7 @@ The VTU holds tetrahedra on the record's nodes in metres, the integer cell data 
 tetrahedron's index into the record's `field.region_names`) and, as the record holds them, the point
 data `temperature` (K), `electric_potential` (V; NaN at nodes only an insulator holds) and
 `displacement` (m) and the cell data `current_density` (A/m^2), `von_mises_stress` (Pa) and
-`principal_stress_1`, `_2` and `_3` (Pa, the principal stresses in decreasing order), with the
+`principal_stress` (Pa, three per tetrahedron, largest first), with the
 same FieldData `units` and `conventions` as the other layouts. The MSH has one volume physical group
 per body, named by its ID, and one surface physical group per exposed face the record shows, named by
 its face reference; `gmshio.read_msh` and Gmsh read it. The mesh is the record's split mesh: a

@@ -1331,6 +1331,10 @@ VIEW_FACTOR_OUTPUT_ONLY = {"view_factor": "1"}
 ACOUSTICS_PML_MENUS = {"pml_absorption_rate": ("1/s",)}
 
 
+# The registry addition of the Studio CAD result export: each tetrahedron's principal stresses, largest first.
+CAD_EXPORT_MENUS = {"principal_stress": STRESS}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
@@ -1340,13 +1344,13 @@ def test_r11_every_menu_equals_the_design_table():
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
               PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY, FRACTURE_MENUS,
               FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY,
-              ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY)
+              ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY, CAD_EXPORT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
-                       **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS}.items():
+                       **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS, **CAD_EXPORT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1660,7 +1664,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # The acoustics3d box PML adds pml_absorption_rate: 361 and 503 until then.
     assert units.q("2 1/s", "pml_absorption_rate") == 2.0
     # galerkin.stokes3d adds the output viscous_dissipation: 362 and 504 until then.
-    assert len(units._ENTRIES) == 363 and len(names) == 505
+    # The Studio CAD result export adds principal_stress: 363 and 505 until then.
+    assert len(units._ENTRIES) == 364 and len(names) == 506
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
