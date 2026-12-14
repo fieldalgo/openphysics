@@ -3100,7 +3100,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[RF3]",
    "title": "A symmetry condition on a curved face is refused: not_planar",
    "start": "quarter_tube",
    "steps": [
@@ -3134,7 +3135,7 @@
      }
     }
    ],
-   "expect_text": "The quarter tube with a symmetry condition on its cylindrical inner face: refused with CAD_CONDITION_SYMMETRY, params {face: body3/revolve2/sketch1/side/inner, reason: not_planar} (section 9, step 6; the face is a support, so step 5 passes).",
+   "expect_text": "The quarter tube with a symmetry condition on its cylindrical inner face: refused with CAD_CONDITION_SYMMETRY, params {face: body3/revolve2/sketch1/side/inner, reason: not_planar} (section 9, step 6; the face is a support, so step 5 passes). Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: refused with CAD_CONDITION_SYMMETRY {face: body3/revolve2/sketch1/side/inner, reason: not_planar}.",
    "needs": [
     "structural",
     "refusal"
