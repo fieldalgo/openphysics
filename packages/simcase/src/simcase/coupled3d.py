@@ -280,7 +280,7 @@ def strain_capacity(rho_c, reference_kelvin, alpha, beta):
 def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *, heat_step, elastic, moduli,
                                             rho_c, reference_kelvin, base_source=None, electric=None,
                                             tolerance_k=1e-6, iterations=50, relaxation=1.0, report=None,
-                                            heat_run=None, phase=None):
+                                            heat_run=None, phase=None, keep=None):
     """The coupled thermo-elasticity of cad_document_v14.md section 9 on backward Euler ``times``: per interval a
     staggered Picard loop of the heat step with the thermoelastic heat ``-T0 beta (tr eps_k - tr eps_(n-1)) / dt``
     and the elastic solve at the new temperature (and, with ``electric``, the electric solve first).
@@ -316,7 +316,9 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
     "displacement_change_rel" and, with ``electric``, "conductivity_change_rel".
 
     ``phase(name)``, when given, is called as each iterate enters its ``electric``, ``heat`` and ``structure`` solves
-    (a timing callback). ``heat_run(times, initial_temperature, capacity, interval_iteration)``, given when ``moduli`` does not depend on
+    (a timing callback). ``keep`` (a set of time indices, or None for all) limits the full structure results kept
+    to those times: the others are None in ``structures``, so that memory does not grow with every interval's
+    stress and strain. ``heat_run(times, initial_temperature, capacity, interval_iteration)``, given when ``moduli`` does not depend on
     the temperature (no table of E or alpha), runs every interval in one transient heat solve with that fixed
     capacity (``simcase.thermal_transient3d._iterated_heat3d``): every iterate's heat solve then reuses that
     solve's factorization, and each iterate checks that its capacity is that one (a ValueError otherwise). Without
@@ -327,7 +329,8 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
     rho_c = np.asarray(rho_c, dtype=float)
     T_prev = np.asarray(initial_temperature, dtype=float).copy()
     solution, trace_prev = elastic(T_prev)
-    temperatures, structures, sources, capacities, joules = [T_prev], [solution], [], [], []
+    kept = (lambda s: True) if keep is None else (lambda s: s in keep)
+    temperatures, structures, sources, capacities, joules = [T_prev], [solution if kept(0) else None], [], [], []
     hist = dict(iterations=[], temperature_change_k=[], displacement_change_rel=[])
     if electric is not None:
         hist["conductivity_change_rel"] = []
@@ -373,7 +376,7 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
                 raise err
             T_k, trace_k, u_k = T_next, trace_star, u_star
         temperatures.append(T_star)
-        structures.append(new_solution)
+        structures.append(new_solution if kept(s) else None)
         sources.append(thermo)
         capacities.append(capacity)
         joules.append(joule)
