@@ -1628,7 +1628,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[SW1]",
    "title": "A bar's resistance swept over its length: R = L / (sigma A) at every point",
    "start": "plate",
    "steps": [
@@ -1775,7 +1776,7 @@
      }
     }
    ],
-   "expect_text": "The plate (k 10 W/(m K), sigma 1e5 S/m) as a conductor along x between 0.1 V on side/left and 0 V on side/right, an electric study swept over the sketch dimension width (the bar's length L) at 10, 20 and 40 mm, h = 2 mm. The potential is linear, exact in P1, so at every point resistance_ohm = L / (sigma A) = 2, 4 and 8 milliohm (A = 50 mm2), the current into side/left V / R = 50, 25 and 12.5 A and out of side/right the same, and power_w V^2 / R = 5, 2.5 and 1.25 W, each within 1e-9 relative; every point done; the three mesh keys differ; and each point's summary equals, bit for bit, the summary of an ordinary run of that point's document (cadSweepPoint).",
+   "expect_text": "The plate (k 10 W/(m K), sigma 1e5 S/m) as a conductor along x between 0.1 V on side/left and 0 V on side/right, an electric study swept over the sketch dimension width (the bar's length L) at 10, 20 and 40 mm, h = 2 mm. The potential is linear, exact in P1, so at every point resistance_ohm = L / (sigma A) = 2, 4 and 8 milliohm (A = 50 mm2), the current into side/left V / R = 50, 25 and 12.5 A and out of side/right the same, and power_w V^2 / R = 5, 2.5 and 1.25 W, each within 1e-9 relative; every point done; the three mesh keys differ; and each point's summary equals, bit for bit, the summary of an ordinary run of that point's document (cadSweepPoint). Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: resistance within 6.3e-15 relative, the electrode currents within 7.4e-15 and power within 6.2e-15 relative (bound 1e-9) at every point; three mesh keys; each point's summary, mesh key and mesh counts an ordinary run's bit for bit.",
    "needs": [
     "sweep",
     "electric"
