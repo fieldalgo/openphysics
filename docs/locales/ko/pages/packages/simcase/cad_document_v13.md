@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v13.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 12](cad_document_v12.md) · [버전 6](cad_document_v6.md) · [버전 5](cad_document_v5.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 12](cad_document_v12.md) · [버전 14](cad_document_v14.md) · [버전 6](cad_document_v6.md) · [버전 5](cad_document_v5.md)
 
 **상태: 계획된 계약(검토용 초안).** 이 문서는 Studio CAD 7단계의 첫째 부분(7a), 조립체의 계약입니다. 조립체는
 다시 쓰는 **부품 정의**의 **인스턴스** 여럿을 놓고, 작은 **조립 구속** 집합으로 위치를 정하며, 버전 12의 재료,
