@@ -454,7 +454,14 @@ export function cadPathSubject(doc, path) {
   const study = /^\/studies\/(\d+)/.exec(path ?? '');
   if (study) {
     const entry = doc?.studies?.[Number(study[1])], n = Number(study[1]) + 1;
-    return entry?.id ? {en: `study ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, ko: `스터디 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`} : {en: `study ${n}`, ko: `스터디 ${n}`};
+    const it = entry?.id ? {en: `study ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, ko: `스터디 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`} : {en: `study ${n}`, ko: `스터디 ${n}`};
+    // version 14: the coupling of a joule or thermo-structural study, or one of its fields (section 5)
+    const coupling = /^\/studies\/\d+\/coupling(?:\/(\w+))?$/.exec(path ?? '');
+    if (coupling) {
+      const field = COUPLING_FIELDS[coupling[1]];
+      return field ? {en: `the ${field[0]} of the coupling of ${it.en}`, ko: `${it.ko} 연성의 ${field[1]}`} : {en: `the coupling of ${it.en}`, ko: `${it.ko}의 연성`};
+    }
+    return it;
   }
   if (path === '/study') return {en: 'the study of the run', ko: '실행할 스터디'};
   // version 13: an instance, an assembly constraint, a part definition
@@ -468,6 +475,15 @@ export function cadPathSubject(doc, path) {
   const v6 = /^\/(materials|bodies|interfaces|conditions)\/(\d+)/.exec(path ?? '');
   if (v6) {
     const entry = doc?.[v6[1]]?.[Number(v6[2])], n = Number(v6[2]) + 1;
+    // version 14: a point of a temperature table (section 4): /materials/<i>/<property>[/kelvin|values/<k>]
+    const table = v6[1] === 'materials' && /^\/materials\/\d+\/(\w+)(?:\/(kelvin|values)(?:\/(\d+))?)?$/.exec(path ?? '');
+    if (table && TABLE_PROPERTIES.includes(table[1])) {
+      const m = entry?.id ? [`material ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, `재료 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`] : [`material ${n}`, `재료 ${n}`];
+      const [pe, pk] = PROPERTIES[table[1]];
+      if (table[3] === undefined) return {en: `the ${pe} of ${m[0]}`, ko: `${m[1]}의 ${pk}`};
+      const k = Number(table[3]) + 1, what = table[2] === 'kelvin' ? ['temperature', '온도'] : ['value', '값'];
+      return {en: `the ${what[0]} of point ${k} of the ${pe} table of ${m[0]}`, ko: `${m[1]}의 ${pk} 표 ${k}번째 점의 ${what[1]}`};
+    }
     if (v6[1] === 'materials') return entry?.id ? {en: `material ${entry.id}${entry.name ? ' (' + entry.name + ')' : ''}`, ko: `재료 ${entry.id}${entry.name ? '(' + entry.name + ')' : ''}`} : {en: `material ${n}`, ko: `재료 ${n}`};
     if (v6[1] === 'bodies') return entry?.body ? {en: `the settings of ${entry.body}`, ko: `${entry.body}의 설정`} : {en: `body entry ${n}`, ko: `바디 항목 ${n}`};
     if (v6[1] === 'interfaces') return entry?.bodies ? {en: `the interface of ${entry.bodies.join(' and ')}`, ko: `${entry.bodies.join('·')} 경계면`} : {en: `interface ${n}`, ko: `경계면 ${n}`};
@@ -603,6 +619,15 @@ const FIELDS = {
 const PROPERTIES = {density: ['density', '밀도'], specific_heat: ['specific heat', '비열'], electrical_conductivity: ['electrical conductivity', '전기 전도율'],
   // version 11 (cad_document_v11.md section 4)
   young_modulus: ["Young's modulus", '영률'], poisson_ratio: ["Poisson's ratio", '푸아송 비'], thermal_expansion: ['thermal expansion coefficient', '열팽창 계수']};
+// version 14 (cad_document_v14.md sections 3 to 5): the properties that take a temperature table, with the
+// range of their values, and the fields of a study's coupling with theirs
+export const TABLE_PROPERTIES = ['electrical_conductivity', 'young_modulus', 'thermal_expansion'];
+const TABLE_RANGES = {electrical_conductivity: ['above 0 and at most 1e9 S/m', '0 초과 1e9 S/m 이하'], young_modulus: ['above 0 and at most 1e13 Pa', '0 초과 1e13 Pa 이하'],
+  thermal_expansion: ['from −1e-4 to 1e-3 1/K', '−1e-4~1e-3 1/K']};
+const COUPLING_FIELDS = {tolerance_k: ['temperature tolerance', '온도 허용 오차', 'from 1e-12 to 1 K', '1e-12~1 K', 'a number'],
+  iterations: ['iteration limit', '반복 한도', 'a whole number from 1 to 200', '1~200의 정수', 'a whole number'],
+  relaxation: ['relaxation', '완화 계수', 'above 0 and at most 1', '0 초과 1 이하', 'a number'],
+  thermoelastic: ['thermoelastic heat', '열탄성 발열', 'on or off', '켜기 또는 끄기', 'on or off (true or false)']};
 // version 11 (cad_document_v11.md section 9): a rigid motion that supports leave free, as params.free
 // gives it: a translation along an axis, a rotation about a line parallel to an axis, or another
 // combination. The rotation's point is shown in mm, to three significant digits.
@@ -826,6 +851,8 @@ const LOFT_SECTION = {
   hole: () => ['its outline encloses another; a section has no hole', '윤곽이 다른 윤곽을 둘러쌉니다. 단면에는 구멍이 없어야 합니다'],
 };
 const fmt = x => String(Number(Number(x).toPrecision(4)));
+// a material's name for refusal words: [' (Name)', '(Name)'], or empty
+const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x.id === id); return m?.name ? [` (${m.name})`, `(${m.name})`] : ['', '']; };
 
 /**
  * The message of a refusal {code, params, path} of the CAD worker, the document reader or a Studio
@@ -1154,10 +1181,44 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       return pair(`${p.body ?? 'A body'} has no material. Choose one under Bodies before solving.`,
         `${p.body ?? '바디'}에 재료가 없습니다. 해석하기 전에 바디에서 재료를 고르세요.`, false);
     case 'CAD_MATERIAL_PROPERTY': {
+      // version 14 (section 9): the capacity at constant strain of a coupled thermo-elastic run is not positive
+      if (p.reason === 'capacity') {
+        const m = materialName(doc, p.material), c = Number.isFinite(p.capacity_j_m3_k) ? ` (${fmt(p.capacity_j_m3_k)} J/(m³·K)${Number.isFinite(p.kelvin) ? ` at ${fmt(p.kelvin)} K` : ''})` : '';
+        const ck = Number.isFinite(p.capacity_j_m3_k) ? `(${Number.isFinite(p.kelvin) ? `${fmt(p.kelvin)} K에서 ` : ''}${fmt(p.capacity_j_m3_k)} J/(m³·K))` : '';
+        return pair(`The coupled thermo-elastic heat cannot be solved in ${p.body ?? 'a body'}: with its material ${p.material ?? ''}${m[0]}, the heat capacity at constant strain, ρc − 3 T₀ α β, is not positive${c}. Check its density, specific heat, Young's modulus, thermal expansion and Poisson's ratio, or turn the thermoelastic heat off.`.replace(/ {2,}/g, ' '),
+          `${p.body ?? '바디'}에서 열탄성 연성 열을 풀 수 없습니다: 재료 ${p.material ?? ''}${m[1]}로는 변형률 일정 열용량 ρc − 3 T₀ α β가 양수가 아닙니다${ck}. 밀도, 비열, 영률, 열팽창 계수, 푸아송 비를 확인하거나 열탄성 발열을 끄세요.`.replace(/ {2,}/g, ' '), false);
+      }
       const [pe, pk] = PROPERTIES[p.property] ?? [String(p.property ?? 'a property'), String(p.property ?? '속성')];
       const m = (doc?.materials ?? []).find(x => x.id === p.material), name = m?.name ? ` (${m.name})` : '', kname = m?.name ? `(${m.name})` : '';
       return pair(`This study needs the ${pe} of ${p.body ?? 'a body'}, and its material ${p.material ?? ''}${name} has none. Enter it under Materials.`.replace(/ {2,}/g, ' '),
         `이 스터디에는 ${p.body ?? '바디'}의 ${pk}${subject(pk)} 필요한데, 그 재료 ${p.material ?? ''}${kname}에 값이 없습니다. 재료에서 입력하세요.`.replace(/ {2,}/g, ' '), false);
+    }
+    // version 14 (cad_document_v14.md sections 4, 9 and 11)
+    case 'CAD_MATERIAL_RANGE': {
+      const m = materialName(doc, p.material), [pe, pk] = PROPERTIES[p.property] ?? [String(p.property ?? 'a property'), String(p.property ?? '속성')];
+      if (p.reason === 'no_temperature') {
+        const st = (doc?.studies ?? []).find(x => x.id === p.study), sn = st?.name ? [` (${st.name})`, `(${st.name})`] : ['', ''];
+        return pair(`The ${pe} of material ${p.material ?? ''}${m[0]} is a table against temperature, and study ${p.study ?? ''}${sn[0]} solves no temperature to read it at. Run it in a ${p.property === 'electrical_conductivity' ? 'Joule' : 'thermo-structural'} study, or give the property as a number.`.replace(/ {2,}/g, ' '),
+          `재료 ${p.material ?? ''}${m[1]}의 ${pk}${subject(pk)} 온도에 대한 표인데, 스터디 ${p.study ?? ''}${sn[1]}는 표를 읽을 온도를 풀지 않습니다. ${p.property === 'electrical_conductivity' ? '줄 발열' : '열-구조'} 스터디에서 실행하거나 속성을 수로 주세요.`.replace(/ {2,}/g, ' '), false);
+      }
+      const r = Array.isArray(p.range) && p.range.length === 2 && p.range.every(Number.isFinite) ? p.range : null;
+      const range = r ? [`, outside its table from ${fmt(r[0])} to ${fmt(r[1])} K`, `. 표의 범위 ${fmt(r[0])}~${fmt(r[1])} K를 벗어납니다`] : ['', ''];
+      const t = Number.isFinite(p.kelvin) ? fmt(p.kelvin) + ' K' : null;
+      if (!p.body) // the study's reference temperature outside the thermal expansion table
+        return pair(`The reference temperature${t ? ` ${t}` : ''} of the thermo-structural study lies outside the ${pe} table of material ${p.material ?? ''}${m[0]}${range[0]}. Extend the table to it, or change the reference temperature.`.replace(/ {2,}/g, ' '),
+          `열-구조 스터디의 기준 온도${t ? ` ${t}` : ''}가 재료 ${p.material ?? ''}${m[1]}의 ${pk} 표 밖에 있습니다${range[1]}. 표를 그 온도까지 늘리거나 기준 온도를 바꾸세요.`.replace(/ {2,}/g, ' '), false);
+      return pair(`The solve reached ${t ?? 'a temperature'} in ${p.body}${range[0]}: the ${pe} of material ${p.material ?? ''}${m[0]} is not extrapolated. Extend the table to cover it (a last point with the same value holds it constant), or change the loads. Nothing was saved.`.replace(/ {2,}/g, ' '),
+        `해석이 ${p.body}에서 ${t ?? '어떤 온도'}에 이르렀습니다${range[1]}. 재료 ${p.material ?? ''}${m[1]}의 ${pk}${subject(pk)} 외삽하지 않습니다. 표를 그 온도까지 늘리거나(같은 값의 마지막 점을 두면 일정하게 유지됩니다) 하중을 바꾸세요. 아무것도 저장하지 않았습니다.`.replace(/ {2,}/g, ' '), false);
+    }
+    case 'CAD_COUPLING': {
+      const n = Number.isInteger(p.iterations) ? p.iterations : null;
+      const parts = [[p.temperature_change_k, x => `temperature change ${fmt(x)} K`, x => `온도 변화 ${fmt(x)} K`],
+        [p.conductivity_change_rel, x => `conductivity change ${fmt(x)}`, x => `전도율 변화 ${fmt(x)}`],
+        [p.displacement_change_rel, x => `displacement change ${fmt(x)}`, x => `변위 변화 ${fmt(x)}`]].filter(([x]) => Number.isFinite(x));
+      const last = parts.length ? [` (last: ${parts.map(([x, e]) => e(x)).join(', ')})`, `(마지막: ${parts.map(([x, , k]) => k(x)).join(', ')})`] : ['', ''];
+      const when = Number.isInteger(p.interval) ? [` in time step ${p.interval}`, ` ${p.interval}번째 시간 단계에서`] : ['', ''];
+      return pair(`The coupled solve did not converge${when[0]} within ${n ?? 'its'} iterations${last[0]}. Raise the iteration limit, lower the relaxation, or loosen the temperature tolerance. Nothing was saved.`,
+        `연성 해석이${when[1]} 반복 ${n ?? ''}회 안에 수렴하지 않았습니다${last[1]}. 반복 한도를 올리거나, 완화 계수를 낮추거나, 온도 허용 오차를 늘리세요. 아무것도 저장하지 않았습니다.`.replace(/ {2,}/g, ' '), false);
     }
     case 'CAD_ELECTRIC': {
       if (p.reason === 'balance') {
@@ -1292,6 +1353,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
+      // version 14: a table's temperature or value, a coupling field (cad_document_v14.md sections 3 to 5)
+      const tr = /^\/materials\/\d+\/(\w+)\/(kelvin|values)\/\d+$/.exec(path ?? '');
+      if (tr && TABLE_PROPERTIES.includes(tr[1])) {
+        const r = tr[2] === 'kelvin' ? ['from 1 to 5000 K', '1~5000 K'] : TABLE_RANGES[tr[1]];
+        return pair(`${capital(at.en)} is outside its range: ${r[0]}.`, `${at.ko}이(가) 범위를 벗어났습니다: ${r[1]}.`);
+      }
+      const cr = /^\/studies\/\d+\/coupling\/(\w+)$/.exec(path ?? '');
+      if (cr && COUPLING_FIELDS[cr[1]]) return pair(`${capital(at.en)} is outside its range: ${COUPLING_FIELDS[cr[1]][2]}.`, `${at.ko}이(가) 범위를 벗어났습니다: ${COUPLING_FIELDS[cr[1]][3]}.`);
       // version 12: a sweep value, checked by the range of the field it is written to
       const sv = /^\/studies\/(\d+)\/values\/(\d+)$/.exec(path ?? '');
       if (sv) {
@@ -1327,6 +1396,28 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_ID_DUPLICATE':
       return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
     case 'CAD_SCHEMA':
+    {
+      // version 14: a temperature table (section 4) and a study's coupling (section 5)
+      const tp = /^\/materials\/\d+\/(\w+)(?:\/(kelvin|values)\/\d+)?$/.exec(path ?? '');
+      if (tp && TABLE_PROPERTIES.includes(tp[1]) && at) {
+        if (!tp[2]) return pair(`${capital(at.en)} must be a number or a table of 2 to 64 points: "kelvin" then "values", as many values as temperatures.`,
+          `${at.ko}${subject(at.ko)} 수이거나 점 2~64개의 표여야 합니다. "kelvin", "values" 순서이고 값의 수는 온도의 수와 같아야 합니다.`);
+        if (tp[2] === 'values') return pair(`${capital(at.en)} must be a number.`, `${at.ko}${subject(at.ko)} 수여야 합니다.`);
+        return pair(`${capital(at.en)} must be a number above the temperature before it; the temperatures of a table increase.`,
+          `${at.ko}${subject(at.ko)} 앞 점의 온도보다 큰 수여야 합니다. 표의 온도는 커지는 순서입니다.`);
+      }
+      const cs = /^\/studies\/(\d+)\/coupling(?:\/(\w+))?$/.exec(path ?? '');
+      if (cs && at) {
+        const field = COUPLING_FIELDS[cs[2]];
+        if (field) return pair(`${capital(at.en)} must be ${field[4]}.`, `${at.ko}${subject(at.ko)} ${{tolerance_k: '수', relaxation: '수', iterations: '정수', thermoelastic: '켜기나 끄기(true 또는 false)'}[cs[2]]}여야 합니다.`);
+        const kind = doc?.studies?.[Number(cs[1])]?.kind;
+        const takes = kind === 'joule' ? ['the temperature tolerance, the iteration limit and the relaxation', '온도 허용 오차, 반복 한도, 완화 계수']
+          : kind === 'thermo_structural' ? ['the thermoelastic heat, the temperature tolerance, the iteration limit and the relaxation', '열탄성 발열, 온도 허용 오차, 반복 한도, 완화 계수'] : null;
+        return takes ? pair(`${capital(at.en)} takes ${takes[0]}, in this order.`, `${at.ko}에는 ${takes[1]}만 이 순서로 씁니다.`)
+          : pair(`Only a Joule or a thermo-structural study takes a coupling; ${at.en.replace(/^the coupling of /, '')} does not.`, `연성은 줄 발열이나 열-구조 스터디만 씁니다. ${at.ko.replace(/의 연성$/, '')}에는 쓸 수 없습니다.`);
+      }
+    }
+    // otherwise the rules of versions 12 and earlier
       // version 12: a sweep's values: the list, or one value that is not a number, not above the one
       // before it, or not whole for a count (cad_document_v12.md section 5)
       if (/^\/studies\/\d+\/values$/.test(path ?? ''))
