@@ -179,13 +179,14 @@ print("both /2      ", changed(finer_both))
 
 ```text
 as supplied   2.44406
-window x2     2.44377
+window x2     2.44390
 core mesh /2  2.44459
 outside /2    2.44614
 both /2       2.44634
 ```
 
-For this strip the window is large enough (3e-4), but the supplied mesh is at
+For this strip the window is large enough: doubling it moves n_eff by about 2e-4,
+the size of the difference between two meshes of the same density. But the supplied mesh is at
 least 2e-3 low (n_eff is still rising when both are refined), and most of that
 error is outside the core: `element_size` on a shape sets the element size inside
 that shape, while `mesh.element_size` and `mesh.grading` set it around the shape, where
