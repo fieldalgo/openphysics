@@ -526,6 +526,12 @@ def _axisymmetric_magnetic_force_method():
     return result.magnetic_force, dict(body="magnet", thickness=1e-3, moment_origin=[0.0, 0.0])
 
 
+def _navier_stokes():
+    from galerkin.navier_stokes import solve_navier_stokes
+    solve, arguments = _stokes()
+    return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -744,6 +750,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.stokes:solve_stokes": _stokes,
                 # 3D Stokes (2026-12-07)
                 "galerkin.stokes3d:solve_stokes_3d": _stokes_3d,
+
+
+                # 2D Navier–Stokes (2026-12-07)
+                "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
                 "galerkin.magnetostatics:magnetic_force": _magnetic_force,
                 "galerkin.magnetostatics:MagnetostaticsResult.magnetic_force": _magnetic_force_method,
