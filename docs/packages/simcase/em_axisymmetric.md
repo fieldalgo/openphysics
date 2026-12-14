@@ -188,6 +188,10 @@ relative (E1, T4) or absolute in S (T1, T2), listed coarsest to finest; the orde
 | T4 matched | 8.3e-5, 2.3e-5, 5.7e-6 (1.99); rim Z0 within 3.4e-16 |
 | T6 open flange | power balance 5.7e-15, 2.0e-14, 4.5e-13; largest S11 change between levels 0.093, 0.040 (decreasing) |
 
+The T1, T2, T4 and T6 values come from a script that makes the same computations as the `slow` tests; those
+tests have not been run end to end under pytest (unverified under pytest). D1, E1, E2, E3 and the refusals ran
+under pytest.
+
 The engine's own reference-tool record: a scikit-fem P1 comparison of the eddy-current forms
 (`tests/galerkin/test_crosscheck_skfem_eddy_current_axisymmetric.py`, X-E5, 1.4e-12). No independent-tool record
 of the TM0 solver has landed; its page lists values for a separate comparison.
