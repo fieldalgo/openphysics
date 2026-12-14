@@ -203,3 +203,39 @@ test('a coupled record and an uncoupled one are of different kinds',()=>{
  const fields=M.compareCadRecords(thermoelastic(),thermoelastic(),{fields:true}).fields;
  assert.equal(fields.displacement_m.length,3,'one difference per saved time');
 });
+
+test('a measured cost may hold the size of its factorizations (version 14 section 10)',()=>{
+ const r=coupledJoule();
+ const base={elapsed_s:3,phases:{mesh:1,electric:1,heat:1},max_rss_mb:512};
+ const factors={electric:{count:3,max_nnz:120000,sum_nnz:360000},heat:{count:1,max_nnz:50000,sum_nnz:50000}};
+ assert.ok(R.isCadStudyRecord({...r,measured:base}),'without factors, as version 12');
+ assert.ok(R.isCadStudyRecord({...r,measured:{...base,factors}}));
+ assert.ok(R.isCadStudyRecord({...r,measured:{...base,factors:{}}}),'no phase factored');
+ const bad=(f,why)=>assert.equal(R.isCadStudyRecord({...r,measured:{...base,factors:f}}),false,why);
+ bad({mesh:{count:1,max_nnz:1,sum_nnz:1}},'a phase that factors nothing');
+ bad({heat:{count:0,max_nnz:0,sum_nnz:0}},'at least one factorization');
+ bad({heat:{count:2,max_nnz:5,sum_nnz:4}},'the largest at most the sum');
+ bad({heat:{count:1,max_nnz:1.5,sum_nnz:2}},'whole entries');
+ bad({heat:{count:1,max_nnz:1,sum_nnz:1,rows:3}},'exactly its keys');
+ bad([],'an object');
+ assert.equal(R.isCadStudyRecord({...r,measured:{...base,factor:factors}}),false,'no other key');
+ // the summary and comparison ignore measured
+ assert.deepEqual(M.cadRecordSummary({...r,measured:{...base,factors}}),M.cadRecordSummary(r));
+});
+
+test('a sweep\'s measured and its points may hold factors',()=>{
+ const page=fs.readFileSync(path.join(__dirname,'../../docs/packages/simcase/cad_document_v12.md'),'utf8');
+ const doc=JSON.parse(/```json\n([\s\S]*?)\n```/.exec(page)[1]),e=load('cad_study_records.json','electric');
+ const summary=M.cadRecordSummary(e);
+ const good={result:'cad-sweep-v2',run:'r1',document:doc,study:'study8',settings:{h_mm:10},versions:structuredClone(e.versions),
+  values:{parameter:structuredClone(doc.studies[1].parameter),points:[
+   {value:10,status:'done',mesh_key:e.mesh_key,mesh:{nodes:e.mesh.nodes,tetrahedra:e.mesh.tetrahedra},summary},
+   {value:20,status:'refused',code:'CAD_MESH_LIMIT',path:null,params:{reason:'elements',estimate:7e5,limit:6e5}},
+   {value:40,status:'done',mesh_key:e.mesh_key,mesh:{nodes:e.mesh.nodes,tetrahedra:e.mesh.tetrahedra},summary},
+   {value:80,status:'cancelled'}]}};
+ assert.ok(M.isCadSweepRecord(good));
+ const point={elapsed_s:1,phases:{electric:1},max_rss_mb:null,factors:{electric:{count:1,max_nnz:10,sum_nnz:10}}};
+ assert.ok(M.isCadSweepRecord({...good,measured:{elapsed_s:1,phases:{},max_rss_mb:null,factors:{},points:[point,point,point,point]}}));
+ assert.ok(M.isCadSweepRecord({...good,measured:{elapsed_s:1,phases:{},max_rss_mb:null,points:[point,point,point,point]}}));
+ assert.equal(M.isCadSweepRecord({...good,measured:{elapsed_s:1,phases:{},max_rss_mb:null,points:[point,point,point,{...point,factors:{electric:{count:1,max_nnz:11,sum_nnz:10}}}]}}),false);
+});
