@@ -13,14 +13,17 @@ _anand), whose constitutive integration is checked independently by test_creep.p
 test_creep_anand.py. Reference values at each 3D element come from material points at the element's
 centroid radius driven by the 1D strain there.
 
-Registered, not met (measured, not asserted; the criterion is unchanged): B2(a), the 400-element P2 1D
-reference against Timoshenko, 3.8e-6 > 1e-8 (100/200/400 elements: 6.1e-5, 1.5e-5, 3.8e-6, a clean
-O(h^2)); the threshold could not be reached by that reference.
+Registered, not met (measured, not asserted; the criteria are unchanged):
+- B2(a), the elastic 1D reference against Timoshenko: 3.3e-6 > 1e-8 (the P2 reference error is O(h^2);
+  an earlier study gave 6.1e-5, 1.5e-5, 3.8e-6 at 100/200/400 elements), out of reach at 400 elements.
+- The 1D reference at 200 against 400 elements: 2.5e-5 (Garofalo) and 7.1e-5 (Anand) > 1e-6.
 
 Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
 observed order >= 0.9 and relative L2 error <= 2e-2 at nr = 32; the elastic 1D solve against
 Timoshenko's closed form <= 1e-8; the 1D solution with 200 and 400 elements within 1e-6.
 """
+import functools
+
 import numpy as np
 import pytest
 
@@ -271,3 +274,14 @@ def _errors(mesh, h, ref_stress, ref_p):
         norm = np.sqrt(np.sum(vol * want ** 2, axis=1))
         errors.append(np.max(diff) / np.max(norm))
     return max(errors)
+
+
+@functools.lru_cache(maxsize=None)
+def _study(name):
+    """The three 3D runs, the 400- and 200-element references at their element centroids (one per law)."""
+    law, s0 = (GAROFALO, None) if name == "garofalo" else (ANAND, S0)
+    runs = [run_3d(nr, law, s0) for nr in (8, 16, 32)]
+    probes = np.concatenate([np.hypot(*m.nodes[m.tets].mean(axis=1)[:, :2].T) for m, _ in runs])
+    fine = Radial(400, law, s0, probes).run()
+    coarse = Radial(200, law, s0, probes).run()
+    return runs, fine, coarse
