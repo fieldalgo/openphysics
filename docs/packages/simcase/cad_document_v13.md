@@ -687,6 +687,16 @@ Two such boxes turned alike and touching face to face mesh at h = 1 mm with 13,0
 body's volume 1000 mm³ within 5e-13 relative, and 330 triangles on the shared contact. A turn about z
 alone keeps the faces exactly planar (one facet each).
 
+Measured again on 2026-12-14 (worker of claude/cad7a-integ-rehearsal-5 ec394d089, h = 2 mm,
+`simcase.studio.cad_mesh.build`, quality `practical`): AS19's plate and plate_hole, each turned about 20
+random axes by random angles (40 placements, seed 7). With the planes on their lattice (as the worker
+does) all 40 mesh, with 1.12 to 1.70 times (mean 1.36) the tetrahedra of the same part unturned; the
+worst face of each placement has 1.34 to 1.64 times (median 1.49) its triangles unturned, never over
+AS19b's bound of 2 (AS19b's own 37° about (1, 2, 3): 1.49). With each tilted plane given instead as the
+constrained Delaunay triangles of its boundary, unlocked so that the mesher refines it as a plane, none
+of the 40 meshes: 39 stop with `RefineError` 'subfacet … is degenerate in doubles' (near-coplanar
+triangle facets) and one passes the mesher's 200,000-point cap. So tilted planes stay on their lattice.
+
 *Contacts, measured through the mesh.* Two faces mesh as one contact only when they lie within the
 PLC's merge distance, max(1e-9 of the largest body's box diagonal, 1e-9 mm) (`sample.rs` merges points
 that close); farther apart, the worker's contact (found up to 1e-6 of the size) gave a PLC the mesher
