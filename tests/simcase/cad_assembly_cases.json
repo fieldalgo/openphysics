@@ -1946,7 +1946,8 @@
    "criteria": [
     1
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS19]",
    "title": "A plate turned about a tilted axis is meshed as planes, its volume and area exact",
    "parts": {
     "partdef1": "plate"
@@ -2049,7 +2050,7 @@
      ]
     }
    ],
-   "expect_text": "The plate at the identity and a second instance turned 37 degrees about the axis (1, 2, 3) then moved by (50, 0, 0), both fixed, apart; the steady heat run at h = 2 mm. Its faces are planes tilted about no coordinate axis, sampled on their lattice (contract version 13 section 9, version 7 section 8), and still inst2's volume 1000 mm3 and boundary area 700 mm2 hold within 1e-9 relative. The number of triangles is AS19b's.",
+   "expect_text": "The plate at the identity and a second instance turned 37 degrees about the axis (1, 2, 3) then moved by (50, 0, 0), both fixed, apart; the steady heat run at h = 2 mm. Its faces are planes tilted about no coordinate axis, sampled on their lattice (contract version 13 section 9, version 7 section 8), and still inst2's volume 1000 mm3 and boundary area 700 mm2 hold within 1e-9 relative. The number of triangles is AS19b's. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: inst2's volume 1000 mm3 (error 0) and boundary area 700.0000000000002 mm2 (error 2.3e-13).",
    "needs": [
     "assembly",
     "steady_heat"
