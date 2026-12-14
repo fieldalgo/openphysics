@@ -921,7 +921,8 @@ def solve_coupled_joule(mesh, inputs, report, keep=False):
     try:
         electric, solved, history, versions, sigma = solve_joule3d_coupled(
             galerkin, potentials, laws, problem, initial_temperature=start, tolerance_k=c["tolerance_k"],
-            iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin)
+            iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin,
+            phase=lambda name: report(name, timing_only=True))
     except TableRangeError as exc:
         return range_refusal(exc, e["materials"], "electrical_conductivity")
     except CouplingError as exc:
@@ -967,7 +968,7 @@ def solve_transient_coupled_joule(mesh, inputs, report, keep=False):
         T, joule, electric, history, levels, versions, sigma = solve_transient_joule3d_coupled(
             galerkin, times, initial, potentials, laws, problem, tolerance_k=c["tolerance_k"],
             iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin,
-            report=lambda k: report("heat", k))
+            report=lambda k: report("heat", k), phase=lambda name: report(name, timing_only=True))
     except TableRangeError as exc:
         return range_refusal(exc, e["materials"], "electrical_conductivity")
     except CouplingError as exc:
@@ -991,7 +992,7 @@ def solve_transient_coupled_joule(mesh, inputs, report, keep=False):
 def solve(volume_mesh, inputs, report=None):
     """The child's work: ``{solver_version, values, field, surface}`` or a refusal. ``report(phase,
     interval)`` is called as each phase starts (interval 0) and after each part of a transient grid."""
-    report = report or (lambda phase, interval=0: None)
+    report = report or (lambda phase, interval=0, timing_only=False: None)
     if inputs["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
         return cad_structure.solve(volume_mesh, inputs, report)
@@ -1139,7 +1140,7 @@ def _reply(volume_mesh, inputs, clock=None):
     from . import cad_measured
     clock = clock or cad_measured.Clock()
     try:
-        answer = solve(volume_mesh, inputs, report=lambda phase, interval=0: clock.enter(phase))
+        answer = solve(volume_mesh, inputs, report=lambda phase, interval=0, timing_only=False: clock.enter(phase))
     except (ArithmeticError, RuntimeError, ValueError) as exc:
         answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
     answer["measured"] = cad_measured.child_measured(clock)

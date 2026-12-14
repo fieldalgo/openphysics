@@ -179,6 +179,10 @@ def test_electric_heat_and_structure_in_one_loop(native):
     assert max(c["temperature_change_k"]) <= 1e-9 and max(c["conductivity_change_rel"]) <= 1e-8
     s = v["structure"]["bodies"]["body3"]
     assert s["min_principal_pa"] == pytest.approx(-130158073.0129624, abs=130.1580730129624)
+    # measured.phases charges each solve inside the loop to its own phase (cad_measured)
+    phases = record["measured"]["phases"]
+    assert set(phases) == {"mesh", "electric", "heat", "structure"}, phases
+    assert phases["electric"] > 0 and phases["structure"] > 0
 
 
 def test_the_structural_refusals_of_tables_and_coupling(native, monkeypatch):
