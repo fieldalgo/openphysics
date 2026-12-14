@@ -64,6 +64,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [Axisymmetric inductance of a loop current (H_phi): via barrel, plates and coaxial return](../packages/galerkin/axisymmetric_inductance.md)
 
+- [Axisymmetric TM0 in the frequency domain: coaxial and radial ports, open space, S parameters](../packages/galerkin/axisymmetric_tm0.md)
+
 - [Panel electrostatics: the public SI API of the boundary-panel solvers](../packages/galerkin/panel_electrostatics.md)
 
 - [2D magnetostatics: planar A_z and axisymmetric A_phi, the inductance matrix](../packages/galerkin/magnetostatics.md)
