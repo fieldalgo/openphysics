@@ -152,3 +152,21 @@ def test_csv_reads_rfc_4180_and_refuses_other_forms():
     for bad in (b"\xef\xbb\xbf" + data, data.replace(b"\n", b"\r\n"), b"a,b\n1\n"):
         with pytest.raises(ValueError):
             X.read_csv(bad)
+
+
+@pytest.mark.parametrize("x,text", [
+    (100.0, "100"), (0.1, "0.1"), (1e-7, "1e-7"), (1.5e21, "1.5e+21"), (1e21, "1e+21"), (-0.0, "0"),
+    (123456789012345680000.0, "123456789012345680000"), (0.000001, "0.000001"), (1e-6 / 10, "1e-7"),
+    (-2.5, "-2.5"), (5e-324, "5e-324"), (1.7976931348623157e308, "1.7976931348623157e+308"),
+    (25.000000000000036, "25.000000000000036"), (0.30000000000000004, "0.30000000000000004"),
+    (1234.5, "1234.5"), (1e20, "100000000000000000000"), (12e-7, "0.0000012")])
+def test_js_number_follows_ecmascript(x, text):
+    assert X.js_number(x) == text
+    assert float(text) == x or (x == 0 and text == "0")
+
+
+def test_js_json_matches_json_stringify_on_a_document():
+    value = {"format": "openphysics-cad", "version": 12, "depth": 5.0, "x": 0.1, "tiny": 1e-7, "neg": -0.0,
+             "s": 'a"b\\c\n\u0001é', "list": [1, 2.5, None, True, False, {}], "big": 1e21}
+    assert X.js_json(value) == ('{"format":"openphysics-cad","version":12,"depth":5,"x":0.1,"tiny":1e-7,'
+                                '"neg":0,"s":"a\\"b\\\\c\\n\\u0001é","list":[1,2.5,null,true,false,{}],"big":1e+21}')
