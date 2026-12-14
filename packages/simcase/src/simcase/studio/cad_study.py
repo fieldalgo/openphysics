@@ -1139,8 +1139,10 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
 def _reply(volume_mesh, inputs, clock=None):
     from . import cad_measured
     clock = clock or cad_measured.Clock()
+    from galerkin.factorizations import record_factorizations
     try:
-        answer = solve(volume_mesh, inputs, report=lambda phase, interval=0, timing_only=False: clock.enter(phase))
+        with record_factorizations(on_factor=clock.factored):
+            answer = solve(volume_mesh, inputs, report=lambda phase, interval=0, timing_only=False: clock.enter(phase))
     except (ArithmeticError, RuntimeError, ValueError) as exc:
         answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
     answer["measured"] = cad_measured.child_measured(clock)
