@@ -4687,7 +4687,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[LM3]",
    "title": "Every record carries its measured cost, outside what it means",
    "start": "plate",
    "steps": [
@@ -4767,7 +4768,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar run once and swept at two lengths: each record's measured has elapsed_s > 0, every phase's seconds >= 0 with their sum at most elapsed_s (plus 1e-6 s), and max_rss_mb null or > 0; the sweep's measured has one such entry per point. The run's record without measured passes the record reader as well.",
+   "expect_text": "SW3's bar run once and swept at two lengths: each record's measured has elapsed_s > 0, every phase's seconds >= 0 with their sum at most elapsed_s (plus 1e-6 s), and max_rss_mb null or > 0; the sweep's measured has one such entry per point. The run's record without measured passes the record reader as well. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: the run's measured {elapsed 2.147 s, mesh 1.162 s, structure 0.030 s, peak 122.2 MB}; the sweep's elapsed 3.107 s with one entry per point (2.123 and 0.971 s); every phase non-negative and within the elapsed time; Studio's readers accept both records with and without measured.",
    "needs": [
     "measured"
    ]
