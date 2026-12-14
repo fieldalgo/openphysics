@@ -58,30 +58,31 @@ once it exceeds the smallest |θ| of its set.
 ## Validation
 
 Steel, E = 200 GPa, ν = 0.3, α = 12e-6 1/K; criteria were fixed before the first
-run. Tests: `tests/galerkin/test_buckling3d*.py`.
+run. Criteria marked "registered, not met" are measured and reported, not asserted, and stay as registered. Tests: `tests/galerkin/test_buckling3d*.py`.
 
 | Case | Reference | Result |
 |---|---|---|
 | Pinned square column, L/b = 20 and 40, P2, n = 1, 2, 4 cells across | Engesser shear-corrected Euler load | λ1, λ2 at n = 4 within −0.19 % and −0.05 %; order 3.5 to 3.6; tail ≤ 1.3e-5; centre-line mode within 6e-8 |
-| Clamped-free column, same meshes | Engesser | within +0.22 % and +0.12 %, tail ≤ 7.6e-5, mode within 7.4e-4; **order 2.1 to 2.2, below the required 3** |
+| Clamped-free column, same meshes | Engesser | within +0.22 % and +0.12 %, tail ≤ 7.6e-5, mode within 7.4e-4; **order registered, not met: 2.138 and 2.215 (L/b = 20), 2.103 and 2.175 (L/b = 40) < 3** |
 | Held bar, uniform rise of 1 K, L/b = 20 and 40 | π²b²/(12αL²) times the Engesser factor | −0.19 % and −0.05 %; order 3.6 |
 | Two P2 meshes (a column and a plate) | an independent scikit-fem 12.0.2 solution | six factors agree to 7.0e-14 to 5.0e-11 relative, each within 10× the summed renumbering floors |
-| Simply supported square plate, t/b = 0.02 and 0.05, m = 8, 16, 32 | Bryan's load reduced by a Mindlin estimate | one half wave each way; **−1.11 % and −2.94 % (bands 0.5 % and 1 %), order 2.75 and 2.21 (required 3)** |
+| Simply supported square plate (soft support: w = 0 on the edge faces), t/b = 0.02 and 0.05, m = 8, 16, 32 | Bryan's load reduced by a Mindlin estimate | one half wave each way; **registered, not met: −1.107 % > 0.5 % and −2.945 % > 1 % in magnitude; order 2.754 and 2.214 < 3** |
+| Rectangular plate a/b = 2, hard simple support (w and the tangential displacement held on the edge faces), t/b = 0.03 and 0.06, P2 on 2m × m × 2 cells, m = 8, 16, 32 | Mindlin's load N_K/(1 + π²D(α² + β²)/(κGt)), mode (2, 1) | −0.069 % and −0.42 % (bands 0.5 % and 1 %), order 3.39 and 3.42, two half waves along x and one along y; a soft support (−1.8 %, −4.1 %) and σ₀ × 1.02 (−2.0 %, −2.4 %) are seen |
 | σ₀ × 1.01, or σ₀ without its mean stress | the pinned column | seen: λ1 off by −1.2 % and +194 % |
 | Tension, K_σ with its sign flipped, in-plane shear | refusal or not | refused, refused, not refused (forced fallback within 1.2e-15 of the direct search) |
 
 ## Limits
 
-- Plates: w = 0 on the four edge faces is a soft simple support in a solid
-  (the edges can rotate about their own line and slide in plane), and the
-  computed loads stay below the plate reference by 1.1 % and 2.9 % at m = 32.
-  The Mindlin reduction used in the criterion was twice the (1, 1)-mode
-  correction N_K/(1 + N_K/(2κGt)), which by itself puts the reference low by
-  about 0.2 % and 1.4 %. Holding the tangential displacement on the edge faces
-  as well (a hard simple support) gives, at m = 32, +0.03 % and −0.29 % from
-  Bryan's load with that correction, at order 3.4; with the soft support the
-  thinner plate is still −1.7 % from it at m = 64. These support comparisons
-  were measured once and are not tests.
+- Plates need a hard simple support. With w = 0 alone on the four edge faces
+  (a soft simple support in a solid: the edges can rotate about their own line
+  and slide in plane) the square plates stay below the plate reference by 1.1 %
+  and 2.9 % at m = 32 and converge at order 2.2 to 2.8. The Mindlin reduction
+  used in that criterion was twice the (1, 1)-mode correction
+  N_K/(1 + N_K/(2κGt)), which by itself puts that reference low by about 0.2 %
+  and 1.4 %. Holding the tangential displacement on the edge faces as well, the
+  rectangular plates above meet the correct Mindlin load at −0.069 % and
+  −0.42 % (bands 0.5 % and 1 %), at order 3.4. The meshes keep two layers
+  through the thickness.
 - Clamped-free columns converge at order 2.1 to 2.2 rather than 3, though the
   n = 4 factors are within 0.25 % of Engesser. Up to n = 5 (measured once, not
   a test) the order between successive meshes falls to 1.8 and the factor
