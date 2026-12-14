@@ -515,6 +515,8 @@ Korean.
 - **Instances.** Overlapping bodies of two instances name the instances to move apart; bodies that press
   into each other by a hair are named as a contact the kernel cannot mesh. Deleting a part definition or
   an instance that something uses names its users.
+- **STEP.** An assembly is not exported to STEP in this version: File › Export STEP refuses it before
+  any request and says to export each part from a part document of its own.
 - **Notices.** After an assembly edit Studio lists, as they apply, the instances a part edit changed,
   the body and contact settings dropped, the faces to confirm, and the contacts that appeared (bonded)
   or no longer touch.
