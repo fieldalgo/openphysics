@@ -20,7 +20,7 @@ body only, and the [version 6 contract](cad_document_v6.md) as proposed in
 stage 4 code existed. The fixtures are version 4 and 5 documents with geometry only, which the
 version 6 reader upgrades; the steps name the contract's fields (materials, body settings,
 interfaces, condition kinds, `mesh_size`) and its refusal codes, and the result values are read from
-the `cad-steady-heat-v3` record. Writing the cases raised ten questions (**Q1** to **Q10** below),
+the `cad-steady-heat-v4` record (`cad-steady-heat-v3` before contract version 13). Writing the cases raised ten questions (**Q1** to **Q10** below),
 which the contract answers. When the contract lands, its encoding may change, but the expected
 values, refusal codes and their order do not.
 
@@ -233,7 +233,7 @@ passing (V4).
 
 | ID | Status | Case | Expected |
 |---|---|---|---|
-| H1 | wired | Version 4 plates keep their rates (5 mm → 8 W, 8 mm → 5 W) and get the pinned run material | Run on the version 4 files with a conductivity of 10 in the request: +8/−8 W, then +5/−5 W at 8 mm, as the stage 2 records do. The saved cad-steady-heat-v3 record embeds the upgraded document with exactly the run material {id mat6, name Material, thermal_conductivity 10}, one body entry and next_id 7. A version 6 document with a conductivity in the request is CAD_SCHEMA at that field. (Q9) |
+| H1 | wired | Version 4 plates keep their rates (5 mm → 8 W, 8 mm → 5 W) and get the pinned run material | Run on the version 4 files with a conductivity of 10 in the request: +8/−8 W, then +5/−5 W at 8 mm, as the stage 2 records do. The saved cad-steady-heat-v4 record (cad-steady-heat-v3 before contract version 13) embeds the upgraded document with exactly the run material {id mat6, name Material, thermal_conductivity 10}, one body entry and next_id 7. A version 6 document with a conductivity in the request is CAD_SCHEMA at that field. (Q9) |
 | H2 | wired | Hollow cylinder: Q = 2πkLΔT/ln(r2/r1) and the logarithmic profile | Q = 2π/ln 1.5 ≈ 15.496 W flows from the inner wall to the outer one within 3e-3 (outward rates −Q on the inner wall, +Q on the outer); every node within 0.6 K of T(r) = 350 − 50 ln(r/r1)/ln 1.5 (r from the y axis). (Q1) |
 | H3 | wired | Solid cylinder with a body source: T(r) = Ts + q(R² − r²)/(4k), generated = outflow | Generated 0.5π ≈ 1.5708 W within 4e-3 of the CAD volume's value and equal to q times the mesh volume within 1e-9; it all leaves through the side; the maximum 306.25 K within 0.2 K. (Q1, Q7) |
 | H4 | wired | Spherical shell: Q = 4πkΔT/(1/r1 − 1/r2) | Q = 20π ≈ 62.832 W enters through the inner sphere within 4e-2 (outward rate −Q there). (Q1, Q6) |
