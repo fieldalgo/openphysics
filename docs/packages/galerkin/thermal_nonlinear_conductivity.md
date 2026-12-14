@@ -4,8 +4,8 @@
 
 `galerkin.thermal.solve_steady_heat` takes a temperature-dependent thermal conductivity k(T),
 −∇·(k(T)∇T) = Q, with every boundary condition of the [steady solve](thermal_flux_robin.md),
-[surface radiation](thermal_radiation.md) and [natural convection](thermal_radiation.md#natural-convection-ht-steady-2d)
-included, in planar and axisymmetric coordinates; `galerkin.thermal3d.solve_steady_heat_3d` takes it on
+[surface radiation](thermal_radiation.md), [natural convection](thermal_radiation.md#natural-convection-ht-steady-2d)
+and [radiation exchange between surfaces](enclosure_radiation.md) (planar) included, in planar and axisymmetric coordinates; `galerkin.thermal3d.solve_steady_heat_3d` takes it on
 tetrahedra ([steady 3D](#steady-3d)), `galerkin.transient_heat.solve_transient_heat` in 2D transient heat
 ([transient 2D](#transient-2d)) and `galerkin.transient_heat3d.solve_transient_heat_3d` in 3D
 ([transient 3D](#transient-3d)).
