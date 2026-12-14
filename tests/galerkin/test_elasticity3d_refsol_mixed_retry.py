@@ -21,7 +21,6 @@ Requires the callable traction of solve_elasticity_3d: traction={tag: field}, fi
 """
 from __future__ import annotations
 
-import multiprocessing as mpc
 import time
 
 import numpy as np
@@ -31,6 +30,7 @@ import scipy.sparse as sp
 from galerkin import QuadraticMesh3D, box_mesh
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D
+from process_memory import peak_rss_bytes, spawn_call
 from scipy.sparse.linalg import splu
 from test_elasticity3d_refsol_convergence import (
     EDGES_LOCAL,
@@ -197,7 +197,6 @@ def errors(case, order, nodes, elem, uh, n_rule=5):
 
 def run(case, order, n, *, checks=False, scale=1.0, averaged=False):
     """Engine solve with the callable traction (or, for injection 1, the per-triangle averages as constant tags)."""
-    import resource
     t0 = time.perf_counter()
     mesh, nodes, elem, dn, tri, tri_mid = build(order, n, case)
     face, normal = FACE[case]
@@ -241,7 +240,7 @@ def run(case, order, n, *, checks=False, scale=1.0, averaged=False):
         ud = direct(order, nodes, elem, dn, ue, np.asarray(res.applied_force, float))
         d = errors_of_difference(order, nodes, elem, uh - ud)
         out["floor_l2"], out["floor_h1"] = d
-    out["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    out["peak_rss_mb"] = peak_rss_bytes() / 2 ** 20
     out["wall_s"] = time.perf_counter() - t0
     return out
 
@@ -259,11 +258,7 @@ def _child(args, kwargs, conn):
 
 
 def in_child(*args, **kwargs):
-    parent, child = mpc.get_context("spawn").Pipe()
-    p = mpc.get_context("spawn").Process(target=_child, args=(args, kwargs, child))
-    p.start()
-    msg = parent.recv() if parent.poll(7200) else ("error", "no answer")
-    p.join()
+    msg, _ = spawn_call(_child, (args, kwargs))
     assert msg[0] == "ok", f"not evaluable: {msg[1]}"
     return msg[1]
 
