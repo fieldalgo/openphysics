@@ -236,3 +236,121 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
             report(s)
     out = dict(iterations=counts, temperature_change_k=last_changes, conductivity_change_rel=last_sigma)
     return history, np.array(joules), electric, out, np.array(levels), versions
+
+
+#: the largest change of a displacement component at convergence, relative to the largest displacement, and
+#: its floor in metres (cad_document_v14.md section 9)
+DISPLACEMENT_TOLERANCE, DISPLACEMENT_FLOOR_M = 1e-8, 1e-18
+
+
+class CapacityError(ValueError):
+    """``rho c - 3 T0 alpha beta`` is not positive on a tetrahedron (cad_document_v14.md section 9):
+    ``element`` (its index), ``capacity_j_m3_k`` (the value found) and ``kelvin`` (its mean temperature)."""
+
+    def __init__(self, element, capacity, kelvin):
+        self.element, self.capacity_j_m3_k, self.kelvin = int(element), float(capacity), float(kelvin)
+        super().__init__(f"the capacity at constant strain is {self.capacity_j_m3_k} J/(m3 K), not positive, on "
+                         f"tetrahedron {self.element} at {self.kelvin} K")
+
+
+def strain_capacity(rho_c, reference_kelvin, alpha, beta):
+    """``rho c_eps = rho c - 3 T0 alpha beta`` per tetrahedron (NaN where a tetrahedron takes no elastic term)."""
+    return np.asarray(rho_c, dtype=float) - 3.0 * float(reference_kelvin) * np.nan_to_num(alpha) * np.nan_to_num(beta)
+
+
+def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *, heat_step, elastic, moduli,
+                                            rho_c, reference_kelvin, base_source=None, electric=None,
+                                            tolerance_k=1e-6, iterations=50, relaxation=1.0, report=None):
+    """The coupled thermo-elasticity of cad_document_v14.md section 9 on backward Euler ``times``: per interval a
+    staggered Picard loop of the heat step with the thermoelastic heat ``-T0 beta (tr eps_k - tr eps_(n-1)) / dt``
+    and the elastic solve at the new temperature (and, with ``electric``, the electric solve first).
+
+    Callbacks (T nodal temperatures, per-tetrahedron arrays in ``mesh.tets`` order):
+    - ``heat_step(previous_T, t0, t1, source, capacity)`` -> T at t1 (``source`` W/m³ and ``capacity``
+      J/(m³ K) per tetrahedron);
+    - ``elastic(T)`` -> (solution, trace) with ``trace`` the total strain's trace per tetrahedron (NaN where the
+      structure does not reach) and ``solution`` having ``displacement`` (N, 3);
+    - ``moduli(T)`` -> (alpha, beta) per tetrahedron at the tetrahedra's mean temperatures, NaN where a
+      tetrahedron takes no thermoelastic heat (``beta = E alpha / (1 - 2 nu)``);
+    - ``electric(T)`` -> (joule (T,), sigma (T,), sigma_at) with ``sigma_at(T*)`` the conductivity at another
+      temperature, for a coupled Joule heat study (one loop for the three fields, question Q12).
+    ``rho_c`` is the volumetric heat capacity per tetrahedron (rho times c, at constant stress); the equation
+    uses ``rho c_eps = rho c - 3 T0 alpha beta`` (``CapacityError`` when not positive).
+
+    The loop stops when ``max |T* - T_k| <= tolerance_k``, the largest relative change of sigma is at most
+    ``CONDUCTIVITY_TOLERANCE`` (with ``electric``) and the largest change of a displacement component is at most
+    ``DISPLACEMENT_TOLERANCE`` of the largest displacement (or ``DISPLACEMENT_FLOOR_M``); otherwise
+    ``CouplingError`` with the interval. The first iterate of an interval takes the previous interval's strain.
+    Each iterate's structure is solved at the relaxed temperature ``T_k + relaxation (T* - T_k)``, so that
+    relaxation damps the thermoelastic heat as well. The state kept is T*, the source that gave it, and the
+    structure at the last relaxed iterate (within the tolerances of T*; at relaxation 1, at T* itself).
+
+    The loop contracts at the rate of the coupling: for a body free to expand, ``3 T0 alpha beta / rho c_eps``
+    per iterate (alternating in sign: 0.9 for R8's synthetic material, so 50 iterations reach about 5e-3 of
+    the first change, and a relaxation near ``1 / (1 + 0.9)`` converges in a few); for uniaxial strain
+    ``delta = T0 beta^2 / (rho c_eps (lambda + 2 mu))``.
+
+    Returns ``(temperatures (S, N), structures (S solutions, the first at the initial temperature),
+    sources (S - 1, T) the thermoelastic heat density used, capacities (S - 1, T), joules (S - 1, T) or None,
+    history)``: ``history`` one entry per interval of "iterations", "temperature_change_k",
+    "displacement_change_rel" and, with ``electric``, "conductivity_change_rel"."""
+    times = np.asarray(times, dtype=float)
+    t0 = float(reference_kelvin)
+    base = np.zeros(mesh.num_tets) if base_source is None else np.asarray(base_source, dtype=float)
+    rho_c = np.asarray(rho_c, dtype=float)
+    T_prev = np.asarray(initial_temperature, dtype=float).copy()
+    solution, trace_prev = elastic(T_prev)
+    temperatures, structures, sources, capacities, joules = [T_prev], [solution], [], [], []
+    hist = dict(iterations=[], temperature_change_k=[], displacement_change_rel=[])
+    if electric is not None:
+        hist["conductivity_change_rel"] = []
+    for s in range(1, len(times)):
+        dt = times[s] - times[s - 1]
+        T_k, trace_k, u_k = T_prev.copy(), trace_prev, np.asarray(solution.displacement, dtype=float)
+        for k in range(1, int(iterations) + 1):
+            joule, sigma_change = None, 0.0
+            if electric is not None:
+                joule, sigma, sigma_at = electric(T_k)
+            alpha, beta = moduli(T_k)
+            capacity = strain_capacity(rho_c, t0, alpha, beta)
+            bad = np.flatnonzero(~(capacity > 0))
+            if len(bad):
+                e = bad[np.argmin(capacity[bad])]
+                raise CapacityError(e, capacity[e], np.asarray(T_k)[np.asarray(mesh.tets)[e]].mean())
+            thermo = -t0 * np.nan_to_num(beta) * np.nan_to_num(trace_k - trace_prev) / dt
+            source = base + thermo + (joule if joule is not None else 0.0)
+            T_star = np.asarray(heat_step(T_prev, times[s - 1], times[s], source, capacity), dtype=float)
+            change = float(np.max(np.abs(T_star - T_k), initial=0.0))
+            # the next iterate, relaxed, gives the structure (so that relaxation damps the thermoelastic heat too)
+            T_next = T_k + float(relaxation) * (T_star - T_k)
+            new_solution, trace_star = elastic(T_next)
+            u_star = np.asarray(new_solution.displacement, dtype=float)
+            u_change = float(np.max(np.abs(u_star - u_k), initial=0.0))
+            u_scale = float(np.max(np.abs(u_star), initial=0.0))
+            u_rel = u_change / u_scale if u_scale > 0 else 0.0
+            if electric is not None:
+                sigma_change = _relative_change(sigma_at(T_star), sigma)
+            done = (change <= tolerance_k and u_change <= max(DISPLACEMENT_TOLERANCE * u_scale, DISPLACEMENT_FLOOR_M)
+                    and sigma_change <= CONDUCTIVITY_TOLERANCE)
+            if done:
+                break
+            if k == int(iterations):
+                err = CouplingError(iterations, change, sigma_change, interval=s)
+                err.displacement_change_rel = u_rel
+                raise err
+            T_k, trace_k, u_k = T_next, trace_star, u_star
+        temperatures.append(T_star)
+        structures.append(new_solution)
+        sources.append(thermo)
+        capacities.append(capacity)
+        joules.append(joule)
+        hist["iterations"].append(k)
+        hist["temperature_change_k"].append(change)
+        hist["displacement_change_rel"].append(u_rel)
+        if electric is not None:
+            hist["conductivity_change_rel"].append(sigma_change)
+        T_prev, trace_prev, solution = T_star, trace_star, new_solution
+        if report:
+            report(s)
+    return (np.array(temperatures), structures, np.array(sources), np.array(capacities),
+            None if electric is None else np.array(joules), hist)
