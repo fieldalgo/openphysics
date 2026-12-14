@@ -809,8 +809,10 @@ def limits_before_meshing(prepared, solve=None):
     except ValueError as exc:
         return None, _refused("CAD_MESH", str(exc))
     if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
+        # a whole count of tetrahedra (cad_document_v12.md section 8); the limit is whole, so the verdict is that of
+        # the unrounded estimate
         return None, _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.",
-                              reason="elements", estimate=estimate, limit=DEFAULT_ELEMENT_COUNT_LIMIT)
+                              reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT)
     if solve is not None:
         from . import cad_limits
         refusal = cad_limits.before_meshing_refusal(estimate, *solve)
