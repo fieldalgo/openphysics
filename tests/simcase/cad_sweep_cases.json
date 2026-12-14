@@ -4893,7 +4893,8 @@
     2,
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[TW2]",
    "title": "The server's summary, tables and point documents give the twin fixtures bit for bit",
    "start": "plate",
    "steps": [
@@ -4906,7 +4907,7 @@
    "needs": [
     "twins"
    ],
-   "expect_text": "Every input of tests/simcase/cad_sweep_twins.json given to the server's Python (track C): the summary, the CSV tables and the point document a sweep runs: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles), their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34; units by d7f494aa) alone and covers every record kind and part order."
+   "expect_text": "Every input of tests/simcase/cad_sweep_twins.json given to the server's Python (track C): the summary, the CSV tables and the point document a sweep runs: the 13 records' summaries equal the fixture's [name, value] pairs (names and order exactly, values the same doubles), their summary CSV and, for the three with a transient heat part, their time-series CSV equal the fixture's text byte for byte; the sweep record's CSV equals its text; and the 15 point documents (dimension, feature, a material property present and one absent, a condition value, a body's heat_source_density absent) equal the fixture's JSON.stringify text. The fixture is made by cad_sweep_reference.py from contract version 12's text (278fce34; units by d7f494aa) alone and covers every record kind and part order. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: all 45 outputs (13 summaries and summary tables, 3 time-series tables, 15 point documents, 1 sweep table) equal the fixture's."
   }
  ]
 }
