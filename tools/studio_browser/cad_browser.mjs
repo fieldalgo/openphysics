@@ -796,6 +796,22 @@ try {
     await tab.waitForTimeout(800);
     result.cancelled = await tab.evaluate(n => { const all = document.querySelectorAll('#cad-results .cad-sweep-results'), d = all.length > n ? all[all.length - 1] : null;
       return {status: document.querySelector('#cad-study-run-status')?.textContent ?? '', kept: !!d, statuses: d ? [...d.querySelectorAll('tr[data-status]')].map(x => x.dataset.status) : []}; }, sweeps);
+    // a sweep cancelled during its second point (a 2000 mm bar meshes for some seconds): the finished
+    // point is kept and the running one is recorded as cancelled (cad_document_v12.md section 9)
+    await tab.evaluate(() => { const b = document.querySelector('#cad-study-list button[data-study="study94"]'); b?.click(); });
+    await tab.waitForTimeout(300);
+    await tab.fill('#cad-sweep-values', '10, 2000').catch(() => {});
+    await tab.evaluate(() => document.querySelector('#cad-sweep-form')?.requestSubmit());
+    await tab.waitForTimeout(800);
+    const sweeps2 = await count('#cad-results .cad-sweep-results');
+    await tab.click('#cad-study-run-button');
+    await tab.waitForFunction(() => /^Point 2 of 2/.test(document.querySelector('#cad-study-run-status')?.textContent ?? ''), null, {timeout: 60000}).catch(() => {});
+    await tab.click('#cad-study-cancel').catch(() => {});
+    for (let i = 0; i < 240; i++) { await tab.waitForTimeout(250); if ((await count('#cad-results .cad-sweep-results')) > sweeps2 || /cancelled/.test(await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? ''))) break; }
+    await tab.waitForTimeout(800);
+    result.midCancel = await tab.evaluate(n => { const all = document.querySelectorAll('#cad-results .cad-sweep-results'), d = all.length > n ? all[all.length - 1] : null;
+      return {kept: !!d, head: d?.querySelector('.cad-sweep-head')?.textContent ?? '', statuses: d ? [...d.querySelectorAll('tr[data-status]')].map(x => x.dataset.status) : [],
+        status: document.querySelector('#cad-study-run-status')?.textContent ?? ''}; }, sweeps2);
     await tab.screenshot({path: join(out, 'w-sweep.png')});
     await tab.close();
     const R = L => L * 1e-3 / (1e5 * 5e-5), mohm = s => { const m = /: ([\d.]+) mΩ/.exec(s); return m ? Number(m[1]) / 1000 : NaN; };
@@ -813,6 +829,9 @@ try {
       && result.compare && result.compare.rows > 0 && result.compare.differences.every(d => d === '0' || /^0 /.test(d) || d === '—') && result.compare.refusal === null
       && cancelOk,
       {...result, expected: {R10: R(10), R20: R(20), R40: R(40)}});
+    check('W2 version 12: a sweep cancelled during its second point keeps the finished point, the running one cancelled',
+      result.midCancel.kept && result.midCancel.statuses.join() === 'done,cancelled' && /over 2 values: 1 done, 1 cancelled\./.test(result.midCancel.head),
+      result.midCancel);
   }
 
   // ---- L: Korean from data-cad-ko ----
