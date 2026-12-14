@@ -2157,7 +2157,7 @@
     "steady_heat",
     "tilted_planes"
    ],
-   "notes": "Contract version 13 sections 9 and 15 (4da6c7de0) record tilted planes sampled on their lattice as a limit of 7a (track B measured 1 % fewer to 39 % more tetrahedra than the same plane on an axis, h from 1/20 to 1/5 of the face size). AS19b keeps its bound and stays registered until that limit is lifted; the ratio measured when the runner first runs it is recorded here. First run (2026-12-14, claude/cad7a-server-5 207756f36): within the bound, the largest ratio 1.488 (122 against 82 triangles on the top and bottom sides), then 1.409, 1.250, 1.171 and 1.082 on the right side, the left side, the end and the start."
+   "notes": "Contract version 13 sections 9 and 15 (4da6c7de0) record tilted planes sampled on their lattice as a limit of 7a (track B measured 1 % fewer to 39 % more tetrahedra than the same plane on an axis, h from 1/20 to 1/5 of the face size). Tilted planes stay lattice-sampled (contract version 13 section 9, a limit of 7a): track B found exact tilted planes not workable (a constrained Delaunay mesh failed on 40 of 40 turns) and measured the lattice on 40 turns, all within this case's bound, the worst ratio 1.64 (median 1.49; this case's 37 degree turn 1.49). AS19b is wired as that limit stands, its bound unchanged; the ratio its runner first measured is recorded here. First run (2026-12-14, claude/cad7a-server-5 207756f36): within the bound, the largest ratio 1.488 (122 against 82 triangles on the top and bottom sides), then 1.409, 1.250, 1.171 and 1.082 on the right side, the left side, the end and the start."
   },
   {
    "id": "AS3",
