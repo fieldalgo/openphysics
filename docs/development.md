@@ -1204,6 +1204,21 @@ limit, is not reported; it shows only in the Actions list. The canary is a heads
 `tools/requirements-py312-linux*.txt` are still updated deliberately, in a
 reviewed change that reruns the source and distribution checks.
 
+### CAD on macOS and Windows
+
+The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
+builds the optional Studio CAD worker with `tools/studio_cad/build.py` from the
+pinned SolidCraft commit on `macos-15` (arm64) and `windows-2022`, then runs
+seven CAD acceptance cases there: a steady heat run and a save and reopen
+(stage 4, `H2`, `B4`), a steady Joule heat run (stage 6a, `EJ2`), an elastic and
+a thermoelastic run (stage 6b, `EL1`, `TE2`), a STEP round trip and a document
+save (stage 5a, `R2`, `V2`), and `studio_cad_worker_v8.cjs`. A skipped or
+missing case fails the job. It runs on manual dispatch and on `main` pushes that
+change the worker, the Studio server, meshloom or the CAD cases. Like the canary
+it is **not** part of the required `tests` check and has no concurrency group,
+so the main validation queue is unchanged. `validate.yml` still builds the worker
+and runs the CAD cases on Ubuntu only.
+
 ## Reading results
 
 Each job uploads its artifacts, even after a failure:
