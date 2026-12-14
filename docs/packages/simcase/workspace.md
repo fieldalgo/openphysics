@@ -506,6 +506,14 @@ tetrahedra, nodes, memory and time of the selected study at the mesh settings sh
 server's limits (for a sweep, the largest point and the time of all of them), or for the refusal the run
 would give before meshing.
 
+**Sweep results.** *Results* lists a sweep run under *Study runs* with the others. It says how many points
+finished, were refused or were cancelled, plots one summary value (chosen from every name the points
+have, with its unit) against the parameter, a refused point breaking the line, and lists the points: the
+value, the status, the chosen value or the refusal worded on that point's own model, and the mesh size.
+*Run this point* runs the sweep's study on that point's model as an ordinary run, which then appears in
+Results with its fields (a sweep of the steady heat offers no such run). *Download table (CSV)* saves the
+sweep's table as `<model name>-<sweep ID>.csv`.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Comparison.** Two runs that are not of the same kind of study cannot be compared; runs on different
