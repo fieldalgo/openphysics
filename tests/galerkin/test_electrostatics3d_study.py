@@ -18,7 +18,6 @@ stop. EC6, the signed errors 3D | axisymmetric: h = 0.1 +8.58e-3 | +7.70e-3; 0.0
 """
 import json
 import math
-import os
 import subprocess
 import sys
 import textwrap
@@ -32,14 +31,16 @@ if not meshloom.kernel_available():
 
 from galerkin import Mesh, solve_electrostatics  # noqa: E402
 from galerkin.mesh import rectangle_mesh  # noqa: E402
+from process_memory import child_env  # noqa: E402
 from refsol import electrostatics as ref  # noqa: E402
 
 import test_electrostatics3d_main as main  # noqa: E402
 
 RADII = (0.5, 1.0)
 SPHERES = textwrap.dedent('''
-    import json, resource, sys, time
+    import json, sys, time
     import numpy as np
+    from process_memory import peak_rss_bytes
     import meshloom
     from meshloom import builder
     from galerkin import from_mesher
@@ -54,13 +55,13 @@ SPHERES = textwrap.dedent('''
     t2 = time.perf_counter()
     print(json.dumps({"nodes": mesh.num_nodes, "unknowns": mesh.num_nodes - len(inner) - len(outer),
                       "tets": mesh.num_tets, "mesh_seconds": t1 - t0, "solve_seconds": t2 - t1,
-                      "peak_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024}))
+                      "peak_bytes": peak_rss_bytes()}))
 ''')
 
 
 def test_ec10_time_and_peak_memory_at_the_finest_size():
     out = subprocess.run([sys.executable, "-c", SPHERES, "0.035"], capture_output=True, text=True, timeout=3600,
-                         env=dict(os.environ))
+                         env=child_env())
     assert out.returncode == 0, out.stderr[-2000:]
     got = json.loads(out.stdout.strip().splitlines()[-1])
     print(f"EC10: {got['nodes']:,} nodes ({got['unknowns']:,} unknowns), {got['tets']:,} tetrahedra, mesh "

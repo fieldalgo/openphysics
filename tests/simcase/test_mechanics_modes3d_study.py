@@ -18,7 +18,6 @@ The square cantilever's pair: 2.6 % apart on extrude, 9.0e-4 on meshloom.
 """
 
 import json
-import os
 import subprocess
 import sys
 import textwrap
@@ -30,12 +29,14 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+from process_memory import child_env  # noqa: E402
 from simcase import Document, run  # noqa: E402
 
 import test_mechanics_modes3d as fe  # noqa: E402
 
 CUBE = textwrap.dedent('''
-    import json, resource, sys, time
+    import json, sys, time
+    from process_memory import peak_rss_bytes
     from simcase import Document, run
     side, size, count = float(sys.argv[1]), sys.argv[2], int(sys.argv[3])
     keys = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
@@ -50,7 +51,7 @@ CUBE = textwrap.dedent('''
     t0 = time.perf_counter()
     result = run(Document.from_dict(doc), verbose=False)
     seconds = time.perf_counter() - t0
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    peak = peak_rss_bytes()
     print(json.dumps({"unknowns": 3 * result.mesh.num_nodes, "seconds": seconds, "peak_bytes": peak,
                       "solve_seconds": result.timings["solve"], "lowest_hz": float(result.frequency[0])}))
 ''')
@@ -59,7 +60,7 @@ CUBE = textwrap.dedent('''
 @pytest.mark.parametrize("count", [12, 100])
 def test_fe11_time_and_peak_memory_at_the_size_bound(count):
     out = subprocess.run([sys.executable, "-c", CUBE, "1.0", "0.0315 m", str(count)], capture_output=True,
-                         text=True, timeout=3600, env=dict(os.environ))
+                         text=True, timeout=3600, env=child_env())
     assert out.returncode == 0, out.stderr[-2000:]
     got = json.loads(out.stdout.strip().splitlines()[-1])
     print(f"FE11 {count} modes: {got['unknowns']:,} unknowns, run {got['seconds']:.1f} s (solve "

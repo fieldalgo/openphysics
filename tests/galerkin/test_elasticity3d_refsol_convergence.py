@@ -20,7 +20,6 @@ RLIMIT_AS = 12 GiB (peak RSS about 6.5 GB on the measuring machine), so no level
 """
 from __future__ import annotations
 
-import multiprocessing as mpc
 import time
 
 import numpy as np
@@ -31,6 +30,7 @@ from scipy.sparse.linalg import splu
 from galerkin import QuadraticMesh3D, box_mesh
 from galerkin.elasticity3d import solve_elasticity_3d
 from refsol import elasticity3d as e3
+from process_memory import limit_address_space, peak_rss_bytes, spawn_call
 
 E, NU = 1.0, 0.3
 MU, LAM = E / (2 * (1 + NU)), E * NU / ((1 + NU) * (1 - 2 * NU))
@@ -202,7 +202,6 @@ def direct_solution(order, nodes, elem, bnd, values):
 
 def run_level(case, order, n, floor=False, quad_check=False):
     """One level: engine solve, errors, optional floor and quadrature check; returns a dict (run in a child)."""
-    import resource
     t0 = time.perf_counter()
     mesh, nodes, elem, bnd = build(order, n)
     ue, _ = exact(case, nodes)
@@ -227,30 +226,24 @@ def run_level(case, order, n, floor=False, quad_check=False):
     if floor:
         ud = direct_solution(order, nodes, elem, bnd, ue)
         out["floor_l2"], out["floor_h1"] = norms_of(order, nodes, elem, uh - ud)
-    out["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    out["peak_rss_mb"] = peak_rss_bytes() / 2 ** 20
     out["wall_s"] = time.perf_counter() - t0
     return out
 
 
 def _child(args, limit, conn):
-    import resource
-    if limit:
-        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     try:
+        if limit:
+            limit_address_space(limit)
         conn.send(("ok", run_level(*args)))
     except BaseException as exc:                                       # noqa: BLE001 - reported, not hidden
         conn.send(("error", f"{type(exc).__name__}: {exc}"))
 
 
 def in_child(case, order, n, floor=False, quad_check=False, limit=None):
-    ctx = mpc.get_context("spawn")
-    parent, child = ctx.Pipe()
-    p = ctx.Process(target=_child, args=((case, order, n, floor, quad_check), limit, child))
-    p.start()
-    msg = parent.recv() if parent.poll(7200) else ("error", "no answer")
-    p.join()
+    msg, exitcode = spawn_call(_child, ((case, order, n, floor, quad_check), limit))
     if msg[0] != "ok":
-        return dict(case=case, order=order, n=n, not_run=msg[1], exitcode=p.exitcode)
+        return dict(case=case, order=order, n=n, not_run=msg[1], exitcode=exitcode)
     return msg[1]
 
 
