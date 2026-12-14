@@ -261,7 +261,9 @@ def within(got, want, tol, scale=None):
 
 
 def current_of(model, rec, faces):
-    return abs(rec.electric["conditions_a"][model.condition_on(faces, structural=False)])
+    """The magnitude of the current through a potential condition: values.electric.conditions.<id>.a (contract
+    version 10 section 10; conditions_a is the summary's name for it)."""
+    return abs(rec.electric["conditions"][model.condition_on(faces, structural=False)]["a"])
 
 
 def check_item(model, rec, it, results):
@@ -309,7 +311,7 @@ def check_item(model, rec, it, results):
         want = it["value"] if "value" in it else O.uniform_joule_current(
             dict(it["params"], T=float(np.mean(rec.temperature(None)))))
     elif q == "interface_current_a":
-        got, want = abs(rec.electric["interfaces_a"][it["tag"]]), it["value"]
+        got, want = abs(rec.electric["interfaces"][it["tag"]]["a"]), it["value"]
     elif q == "interface_w":
         got, want = rec.heat["interfaces"][it["tag"]]["w"], it["value"]
     elif q == "power_is_joule_heat":
