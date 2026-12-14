@@ -140,14 +140,15 @@ class CadRuns:
 
     def _solve(self, run, doc, checked):
         prepared, study, bonded, model = checked["prepared"], checked["study"], checked["bonded"], checked["model"]
-        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=self.jobs)
+        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=self.jobs, solve=cad_study.solve_profile(checked))
         if not built["ok"]:
             return built
         if run.cancelled:
             return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
         inputs = cad_study.inputs_of(checked)
         nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-        refusal = cad_study.limit_refusal(cad_study.timed(checked), nodes)
+        refusal = cad_study.limit_refusal(cad_study.timed(checked), nodes) or \
+            cad_study.memory_refusal(checked, built, nodes)
         if refusal:
             return refusal
         payload = json.dumps([built["volume_mesh"], cad_study.plain(inputs)]).encode()
