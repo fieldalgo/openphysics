@@ -564,3 +564,11 @@ meshes across all numerical libraries or platforms. Cocircular diagonals,
 subsequent coordinate construction and insertion order remain separate
 sources of platform differences. Requalify each consuming field model;
 a passing length or mesh test is not field-accuracy certification.
+
+For interactive progress, pass `on_progress=callback` to `generate`. Before each
+triangulation the callback receives the refinement round (starting at 1) and the current
+vertex count; the final mesh can omit unused vertices. A callback does not change the mesh,
+under every `candidate_order`. A value that is not callable raises `ValueError`, and an
+exception raised by the callback stops meshing. Pass `max_points=None` to turn off the point
+cap for that call; the round limit still applies. The defaults are unchanged:
+`max_points=300_000` and no callback.

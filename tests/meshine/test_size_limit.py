@@ -169,3 +169,67 @@ def test_b1c_a_cap_at_the_node_count_gives_the_same_mesh_and_one_less_raises():
     assert_same_mesh(capped, uncapped)
     with pytest.raises(MeshSizeLimitError, match=f"more than {n - 1} points; check sizes / min_angle"):
         generate(plate_and_background(), sides, min_angle=28, max_points=n - 1)
+
+def test_uncapped_progress_reports_actual_rounds_without_changing_the_mesh():
+    events = []
+    domain = Domain(size=0.19)
+    domain.add_region("core", rectangle(0., 0., 1., 1.))
+    mesh = generate(domain, max_points=None, on_progress=lambda r, n: events.append((r, n)))
+    original = generate(domain)
+    np.testing.assert_array_equal(mesh.nodes, original.nodes)
+    np.testing.assert_array_equal(mesh.triangles, original.triangles)
+    assert events[0] == (1, 4)
+    assert [r for r, _ in events] == list(range(1, len(events) + 1))
+    counts = [n for _, n in events]
+    assert counts == sorted(counts) and counts[-1] == len(mesh.nodes) > 4
+
+
+def test_progress_and_point_cap_defaults_are_unchanged():
+    import inspect
+    params = inspect.signature(generate).parameters
+    assert params["max_points"].default == 300_000
+    assert params["on_progress"].default is None
+    assert params["candidate_order"].default == "stable"
+
+
+@pytest.mark.parametrize("order", ["legacy", "stable", "canonical"])
+def test_a_progress_callback_does_not_change_the_mesh(order):
+    sides = box_sides(0, 30000, 0, 5000)
+    events = []
+    plain = generate(plate_and_background(), sides, min_angle=28, candidate_order=order)
+    observed = generate(plate_and_background(), sides, min_angle=28, candidate_order=order,
+                        on_progress=lambda r, n: events.append((r, n)))
+    assert_same_mesh(observed, plain)
+    assert [r for r, _ in events] == list(range(1, len(events) + 1))
+    assert events[0][1] == built_points(plate_and_background(), sides)
+
+
+def test_no_cap_gives_the_capped_mesh_and_only_removes_the_refusal():
+    sides = box_sides(0, 30000, 0, 5000)
+    capped = generate(plate_and_background(), sides, min_angle=28)
+    n = capped.num_nodes
+    with pytest.raises(MeshSizeLimitError):
+        generate(plate_and_background(), sides, min_angle=28, max_points=n - 1)
+    uncapped = generate(plate_and_background(), sides, min_angle=28, max_points=None)
+    assert_same_mesh(uncapped, capped)
+
+
+def test_an_input_over_any_cap_is_meshed_without_one():
+    domain = Domain(size=0.19)
+    domain.add_region("core", rectangle(0., 0., 1., 1.))
+    with pytest.raises(MeshSizeLimitError, match="the input domain has 4"):
+        generate(domain, max_points=3)
+    assert generate(domain, max_points=None).num_nodes > 4
+
+
+@pytest.mark.parametrize("bad", [1, "report", [print]])
+def test_a_progress_callback_must_be_callable(bad):
+    with pytest.raises(ValueError, match="generate: on_progress must be None or a callable"):
+        generate(plate_and_background(), box_sides(0, 30000, 0, 5000), on_progress=bad)
+
+
+def test_an_exception_from_the_progress_callback_stops_meshing():
+    def stop(round_, vertices):
+        raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        generate(plate_and_background(), box_sides(0, 30000, 0, 5000), on_progress=stop)
