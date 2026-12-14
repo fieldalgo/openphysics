@@ -92,3 +92,17 @@ test('the estimate of a coupled study: the typical time and the worst at the ite
  const {coupling,...plain}=a;
  assert.equal(R.estimateText(plain).en,'About 12,000 tetrahedra, 2,600 nodes, 300 MB and 20 s (limits 2,000,000 tetrahedra, 8,192 MB, 3,600 s).');
 });
+
+test('a coupled transient Joule run\'s Joule and thermoelastic heat per interval, at each step',async()=>{
+ const V=await import(base+'workspace-cad-study-results.mjs');
+ const rec={result:'cad-joule-v3',run:'j2',values:{electric:{bodies:{body3:{joule_w:2.4}}},heat:{times_s:[0,1,2],
+  bodies:{body3:{minimum_k:[300,301,302],maximum_k:[300,305,309],stored_j:[0,4,8],generated_w:2.4,joule_w:[2.5,2.4],thermoelastic_w:[-0.1,-0.05]},
+   body5:{minimum_k:[300,300,300],maximum_k:[300,301,302],stored_j:[0,1,2],generated_w:0}}}}};
+ const at0=V.transientRowsAt(rec,0),at2=V.transientRowsAt(rec,2);
+ assert.deepEqual([at0.bodies[0].joule_w,at0.bodies[0].thermoelastic_w],[null,null],'the initial state has no step');
+ assert.deepEqual([at2.bodies[0].joule_w,at2.bodies[0].thermoelastic_w],[2.4,-0.05]);
+ assert.deepEqual([at2.bodies[1].joule_w,at2.bodies[1].thermoelastic_w],[undefined,undefined],'a body without them');
+ // a version 13 transient record: no such fields
+ const old={result:'cad-joule-v2',values:{heat:{times_s:[0,1],bodies:{body3:{minimum_k:[300,301],maximum_k:[300,302],stored_j:[0,1],generated_w:1}}}}};
+ assert.equal(V.transientRowsAt(old,1).bodies[0].joule_w,undefined);
+});
