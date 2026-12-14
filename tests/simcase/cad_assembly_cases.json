@@ -61,7 +61,9 @@
   "sweep_refused": "Add a sweep; Studio's reader and the server's refuse it with the code and path.",
   "read_refused": "Write the document wrongly as stated; Studio's reader and the server's refuse it.",
   "limit_document": "An assembly of n fixed instances placed apart (and extra unused part definitions), sent to the estimate route.",
-  "overlap_from_server_and_studio": "The worker's reply shown by Studio names the same overlap."
+  "overlap_from_server_and_studio": "The worker's reply shown by Studio names the same overlap.",
+  "step_export_refused": "Export the assembly as STEP by each way named; each refuses with the code, path and params and writes no file.",
+  "step_export_part": "Export the named fixture as a version 13 part document's STEP and check it."
  },
  "parts": "Each case's parts map part definition IDs to the fixtures below (geometry of a version 12 document).",
  "fixtures": {
@@ -5401,6 +5403,80 @@
    "needs": [
     "assembly",
     "limit"
+   ]
+  },
+  {
+   "id": "AS26",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "An assembly is not exported as STEP: refused alike by the worker, the server and Studio",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       30,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "step_export_refused",
+     "via": [
+      "worker --step-export",
+      "POST /api/model3d/cad/step-export",
+      "Studio's STEP export"
+     ],
+     "code": "CAD_EXPORT",
+     "path": "/kind",
+     "params": {
+      "reason": "assembly"
+     },
+     "expect_no_file": true
+    },
+    {
+     "op": "step_export_part",
+     "fixture": "plate",
+     "expect": {
+      "ok": true,
+      "solids": 1
+     }
+    }
+   ],
+   "expect_text": "Two instances of the plate apart, both fixed: the worker's --step-export, the server's STEP export route and Studio's STEP export each refuse the assembly with CAD_EXPORT, path /kind, params {reason: assembly}, and write no file, empty or partial (contract version 13 sections 11 and 12, 737e58c0c). The plate as a version 13 part document still exports as version 7 section 9 says: one solid.",
+   "needs": [
+    "assembly",
+    "export",
+    "refusal"
    ]
   }
  ]
