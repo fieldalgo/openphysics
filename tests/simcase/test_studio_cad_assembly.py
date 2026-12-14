@@ -83,3 +83,24 @@ def test_qualified_names_split_at_the_first_colon():
     assert cad_assembly.qualify("inst4", "body3/extrude2/sketch1/end") == "inst4:body3/extrude2/sketch1/end"
     assert cad_assembly.split("inst4:body3/extrude2/sketch1/end") == ("inst4", "body3/extrude2/sketch1/end")
     assert cad_assembly.split("body3") == (None, "body3")
+
+
+def test_a_sweep_point_changes_the_part_definition_it_names_and_the_body_entry_as_written():
+    from simcase.studio import cad_sweep
+    other = part("partdef2", [dict(NEW, depth=7)])
+    doc = assembly([inst("inst3"), inst("inst4", "partdef2"), inst("inst5")], [part("partdef1", [NEW]), other],
+                   bodies=[{"body": "partdef1:body3", "heat_source_density": 1},
+                           {"body": "inst3:body3", "heat_source_density": 2}])
+    sweep = {"id": "study9", "name": "S", "kind": "sweep",
+             "parameter": {"kind": "feature", "part": "partdef2", "feature": "extrude2", "key": "depth"},
+             "values": [5, 9]}
+    point = cad_sweep.sweep_point(doc, sweep, 1)
+    assert [p["commands"][0]["depth"] for p in point["parts"]] == [4, 9]      # partdef1 kept, partdef2 changed
+    assert doc["parts"][1]["commands"][0]["depth"] == 7                        # the input is not changed
+    sweep["parameter"] = {"kind": "body", "body": "partdef1:body3", "key": "heat_source_density"}
+    point = cad_sweep.sweep_point(doc, sweep, 0)
+    assert point["bodies"] == [{"body": "partdef1:body3", "heat_source_density": 5},
+                               {"body": "inst3:body3", "heat_source_density": 2}]
+    # the part default changes every instance without an override: inst5 takes 5, inst3 keeps its own 2
+    assert [(e["body"], e["heat_source_density"]) for e in cad_assembly.effective_bodies(point)] == \
+        [("inst3:body3", 2), ("inst5:body3", 5)]
