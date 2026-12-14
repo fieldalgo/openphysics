@@ -28,6 +28,8 @@ python -m simcase geometry model.json                     # 버전 1 형상 블�
 | `em.modes2d` | 수동 흡수를 포함한 2D 도파 모드, 스칼라 또는 전체 벡터. 단일 지점과 모드 추적 파장 sweep | `soi_strip`, `slab_te_check`, `fiber`, `hadley_rib`, `hadley_rib_vector`, `vector_slab`, `vector_fiber`, `vector_slab_sweep`, `vector_fiber_subspace_sweep` | 이 페이지, [부분공간 추적](vector_subspace_tracking.md) |
 | `em.cavity3d` | 직육면체 고유모드: 진공 PEC, 또는 손실 직육면체 재료와 도체 벽의 복소 주파수와 Q; SI JSON/NPZ 출력 | `cavity_box`, `cavity_lossy_slab` | [공진기 문서](cavity3d.md) |
 | `em.driven3d` | `mesh.element_size`로 메싱한 `3d` 구성 요소에서 직사각형 TE10 포트가 있는 구동 3D 도파관: 포트 산란 행렬(exp(−iωt)), 요소 차수 1 또는 2 | — | [구동 도파관 문서](em_driven3d.md) |
+| `em.eddy_current_axisymmetric` | `axisymmetric` 구성 요소에서 도체 회전체 위 다발 코일의 임피던스 행렬 Z = R − iωL, 주파수 하나 또는 여러 개(exp(−iωt)) | `coil_cylinder_impedance` | [축대칭 전자기 문서](em_axisymmetric.md) |
+| `em.tm0_axisymmetric` | `axisymmetric` 구성 요소에서 동축·방사형 포트의 TM0 산란 파라미터, 빈 영역인 완전 도체, 선택적 열린 구(exp(−iωt)) | `tm0_coax_slab` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
@@ -420,6 +422,7 @@ script / CLI  ->  runs the document      simcase.run
 | 단일 study의 군굴절률 | [Contract](../../../../../packages/simcase/group_index.md) | [한국어](group_index.md) |
 | 공진기 문서 | [Contract](../../../../../packages/simcase/cavity3d.md) | [한국어](cavity3d.md) |
 | 구동 도파관 문서 | [Contract](../../../../../packages/simcase/em_driven3d.md) | [한국어](em_driven3d.md) |
+| 축대칭 전자기 문서 | [Contract](../../../../../packages/simcase/em_axisymmetric.md) | [한국어](em_axisymmetric.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |
 | 정상 경계조건 | [Contract](../../../../../packages/simcase/thermal_steady_boundary2d.md) | [한국어](thermal_steady_boundary2d.md) |

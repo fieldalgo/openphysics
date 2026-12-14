@@ -1,0 +1,63 @@
+{
+  "openphysics": "0.3",
+  "name": "Coaxial line with a dielectric section",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "coax": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0.2,
+          "xmax": 0.5,
+          "ymin": 0,
+          "ymax": 10
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "section",
+            "type": "rect",
+            "x": 0.2,
+            "y": 3.5,
+            "w": 0.3,
+            "h": 3,
+            "material": "dielectric"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {},
+    "dielectric": {
+      "relative_permittivity": 4
+    }
+  },
+  "physics": {
+    "line": {
+      "type": "em.tm0_axisymmetric",
+      "frequency": {
+        "unit": "GHz",
+        "values": [
+          10,
+          20,
+          30
+        ]
+      },
+      "ports": [
+        "bottom",
+        "top"
+      ]
+    }
+  },
+  "mesh": {
+    "element_size": "0.05 mm",
+    "minimum_angle": "28 deg"
+  },
+  "results": {
+    "save_fields": false
+  }
+}

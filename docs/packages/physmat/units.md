@@ -411,6 +411,7 @@ Selected menus:
 | `creep_stress_scale` (Garofalo α) | 1/Pa | `1/Pa 1/MPa` |
 | `creep_stress_exponent` (Garofalo n) | 1 | `1` |
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
+| `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 

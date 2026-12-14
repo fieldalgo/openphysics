@@ -249,3 +249,6 @@ EXAMPLES.update(electric_rectangle=ELECTRIC_RECTANGLE, joule_rectangle=JOULE_REC
 from .mechanics_examples import ELASTIC_PLATE, ELASTIC_REGIONS, THERMOELASTIC_BAR, THERMOELASTIC_REGIONS
 EXAMPLES.update(elastic_plate=ELASTIC_PLATE, thermoelastic_bar=THERMOELASTIC_BAR,
                 elastic_regions=ELASTIC_REGIONS, thermoelastic_regions=THERMOELASTIC_REGIONS)
+
+from .em_axisymmetric_examples import COIL_CYLINDER_IMPEDANCE, TM0_COAX_SLAB
+EXAMPLES.update(coil_cylinder_impedance=COIL_CYLINDER_IMPEDANCE, tm0_coax_slab=TM0_COAX_SLAB)

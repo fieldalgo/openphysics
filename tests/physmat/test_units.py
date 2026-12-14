@@ -1284,6 +1284,8 @@ NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coen
 NATURAL_CONVECTION_MENUS = {"natural_convection_exponent": BARE}
 # The registry addition of axisymmetric eddy currents: the coil impedance matrix Z = R - i omega L (output only).
 AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
+# The registry addition of simcase's axisymmetric eddy-current documents: the turns of a stranded coil.
+AXISYMMETRIC_EDDY_DOCUMENT_MENUS = {"turn_count": ("1",)}
 
 
 # The registry addition of galerkin's Garofalo creep law (material constants).
@@ -1363,14 +1365,16 @@ def test_r11_every_menu_equals_the_design_table():
               FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY,
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
-              GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS)
+              GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
+              AXISYMMETRIC_EDDY_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
-                       **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS}.items():
+                       **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
+                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1702,7 +1706,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("material", "api"))
     assert units.q("0.0356 1/MPa", "creep_stress_scale") == 3.56e-08
     assert units.q("67.9 kJ/mol", "activation_energy") == 67900.0
-    assert len(units._ENTRIES) == 378 and len(names) == 521
+    # simcase's axisymmetric eddy-current documents add turn_count (a document count): 378 and 521 until then.
+    assert (units.quantity("turn_count").kind, units.quantity("turn_count").places) == ("count", ("document",))
+    assert len(units._ENTRIES) == 379 and len(names) == 522
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
