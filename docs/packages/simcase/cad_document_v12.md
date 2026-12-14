@@ -345,10 +345,13 @@ wall-clock time elsewhere).
 
   A record without maps is refused for MSH and VTU with `CAD_EXPORT` `reason` `maps`.
 
-  `time_index` is optional. Given, it selects one VTU, of that saved time; a record without saved times
-  takes only `-1`. Left out for a record with saved times (transient heat, or Joule with times), the answer
-  is one ZIP holding `fields_<k>.vtu` and `fields.pvd`. A `time_index` that is not an integer or is out of
-  range is refused with `CAD_SCHEMA` at `/time_index` (no new reason).
+  `time_index` is optional. For a record with saved times (transient heat, or Joule with times) it is an
+  integer from 0 to the number of saved times minus 1, with no negative index (`-1` is refused), and
+  selects the one VTU of that saved time; left out, the answer is one ZIP holding `fields_<k>.vtu`, k
+  from 0 without padding (`fields_0.vtu`, `fields_10.vtu`), and `fields.pvd`, whose timesteps are the
+  record's saved times in seconds. For a record without saved times it is only `-1`, and left out it is
+  `-1`. Any other `time_index` (not an integer, out of range, or other than `-1` for a record without
+  saved times) is refused with `CAD_SCHEMA` at `/time_index` (no new reason).
 
   The request body of every export route is at most 256 MiB; a larger body is answered with HTTP 413,
   checked on `Content-Length` first and again while the body streams in. This is separate from the limit
