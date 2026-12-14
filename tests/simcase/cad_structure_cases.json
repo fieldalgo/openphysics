@@ -1530,7 +1530,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[EL2]",
    "title": "A patch test: a linear field with shear and a prescribed offset, exact inside",
    "start": "plate",
    "steps": [
@@ -1643,7 +1644,7 @@
      ]
     }
    ],
-   "expect_text": "The plate with the linear field u = (d0 + a x, g x, c z), d0 = 0.001 mm, a = 2e-4, g = 3e-4, c = -1e-4 (strains a and c, engineering shear g in xy): its stress is constant, sigma_xx = lam (a + c) + 2 mu a, sigma_yy = lam (a + c), sigma_zz = lam (a + c) + 2 mu c, sigma_xy = mu g (patch_stress). The boundary holds it with each kind of condition: side/left a displacement condition dx = 0.001 mm, dy = 0 (dz free, its traction sigma_xz = 0), start a symmetry condition (dz = 0, its tangential tractions 0), and side/right, side/bottom, side/top and end force conditions equal to the stress's traction times the face area (patch_traction_force). P1 reproduces a linear field exactly: at h = 1 mm every node within 1e-9 of the largest displacement, every tetrahedron's principal stresses and von Mises within 1e-9 of the largest stress component.",
+   "expect_text": "The plate with the linear field u = (d0 + a x, g x, c z), d0 = 0.001 mm, a = 2e-4, g = 3e-4, c = -1e-4 (strains a and c, engineering shear g in xy): its stress is constant, sigma_xx = lam (a + c) + 2 mu a, sigma_yy = lam (a + c), sigma_zz = lam (a + c) + 2 mu c, sigma_xy = mu g (patch_stress). The boundary holds it with each kind of condition: side/left a displacement condition dx = 0.001 mm, dy = 0 (dz free, its traction sigma_xz = 0), start a symmetry condition (dz = 0, its tangential tractions 0), and side/right, side/bottom, side/top and end force conditions equal to the stress's traction times the face area (patch_traction_force). P1 reproduces a linear field exactly: at h = 1 mm every node within 1e-9 of the largest displacement, every tetrahedron's principal stresses and von Mises within 1e-9 of the largest stress component. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: every node within 6.3e-14 of the largest displacement (bound 1e-9), principal stresses within 3.3e-6 Pa and von Mises within 2.4e-6 Pa (bounds 0.042 and 0.057 Pa).",
    "needs": [
     "structural"
    ]
