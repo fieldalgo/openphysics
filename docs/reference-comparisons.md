@@ -352,11 +352,18 @@ real scalar coefficients only (the P1 stiffness also takes tensors), so complex
 1. Solve the same problem with the public galerkin API and the reference tool.
 2. Match everything you can and list it in `matched`; list every remaining
    difference in `not_matched`.
-3. Gate only same-discretization observables, with `SAME = 1e-9`; report the
+3. If an integrand is not a polynomial on the element (an axisymmetric hoop term with 1/r, a curved-element
+   map, a field-dependent coefficient), the two sides solve the same discrete problem only with the same
+   quadrature. Register the rule for each such term before any value is seen, and list it in `matched`. Before
+   floors and values, compare the quadrature point arrays of both sides (r or x, z or y, and weight per point,
+   after putting each element's vertices in a canonical order; no solution values) and record the largest
+   difference. If the point arrays differ, the comparison is different-discretization and is reported, not
+   gated.
+4. Gate only same-discretization observables, with `SAME = 1e-9`; report the
    others with `gate=None`.
-4. Add the tool to `galerkin[crosscheck]`, the CI pins, the license inventory and
+5. Add the tool to `galerkin[crosscheck]`, the CI pins, the license inventory and
    [third-party software](third-party.md) if it is new.
-5. Update this table in English and Korean.
+6. Update this table in English and Korean.
 
 ## Stored comparisons
 
