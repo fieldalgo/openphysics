@@ -62,6 +62,12 @@
 //    a tenth of its mm values, the assembly still solved to 6 degrees of freedom and nothing left to confirm.
 //    Duplicating inst4's part and replacing inst4's part by the copy, which no instance shows yet, offers
 //    each of its two mates its same-named face (the part definition replayed alone).
+// TB version 14 (cad_document_v14.md sections 4, 5 and 10) in the Studio page, with stub operations until
+//    track A's version 14 reader lands: a conductivity table edited in the materials panel (a row added,
+//    applied as one labelled edit, a cell that is not a number named), the coupling of a Joule study
+//    (fields applied, the notice that no table is in use, a value out of range worded) and of a
+//    thermo-structural study (the thermoelastic heat over the steady heat said to be inert), and the
+//    iteration history, thermoelastic heat and thermal strain of a cad-structural-v3 record.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -948,6 +954,91 @@ try {
       {part: result.copy.part, rows: result.copy.rows, unresolved: result.copy.unresolved, note: result.copy.note});
     check('AS4 version 13: STEP export of an assembly refused in words, nothing downloaded',
       /^An assembly cannot be exported to STEP in this version\./.test(result.step.status) && result.step.downloads === 0, result.step);
+  }
+
+  // ---- TB: version 14 tables, coupling and coupled results, mounted with stub operations ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const tb = await tab.evaluate(async () => {
+      const M = await import('/workspace-assets/workspace-cad-materials.mjs');
+      const S = await import('/workspace-assets/workspace-cad-studies.mjs');
+      const C = await import('/workspace-assets/workspace-cad-coupled-results.mjs');
+      let doc = {format: 'openphysics-cad', version: 14, name: 'Heater', unit: 'mm', next_id: 20, files: [], workplanes: [], commands: [],
+        materials: [{id: 'mat4', name: 'Doped silicon', thermal_conductivity: 150, electrical_conductivity: {kelvin: [250, 300, 400], values: [1200, 1000, 760]}},
+          {id: 'mat5', name: 'Copper', thermal_conductivity: 390, electrical_conductivity: 5.8e7}],
+        bodies: [{body: 'body3', material: 'mat5'}], interfaces: [], conditions: [],
+        studies: [{id: 'study9', name: 'Heater at 5 V', kind: 'joule'}, {id: 'study11', name: 'Stress', kind: 'thermo_structural', reference_kelvin: 293.15}]};
+      const labels = [], refuse = (code, path) => { const e = new Error(code); e.code = code; e.path = path; e.params = {}; return e; };
+      const ops = {
+        setMaterialProperty: (d, id, key, v) => {
+          if (v && typeof v === 'object' && v.kelvin.some((k, i) => i && k <= v.kelvin[i - 1])) throw refuse('CAD_SCHEMA', `/materials/${d.materials.findIndex(m => m.id === id)}/${key}/kelvin/${v.kelvin.findIndex((k, i) => i && k <= v.kelvin[i - 1])}`);
+          return {...d, materials: d.materials.map(m => m.id === id ? {...m, [key]: v} : m)};
+        },
+        editStudy: (d, id, set) => ({...d, studies: d.studies.map(s => { if (s.id !== id) return s; const n = {...s}; for (const [k, v] of Object.entries(set)) { if (v === null || v === undefined) delete n[k]; else n[k] = v; } return n; })}),
+        renameMaterial: d => d, setMaterialConductivity: d => d, deleteMaterial: d => d, addMaterial: d => ({doc: d}), addStudy: d => ({doc: d}), deleteStudy: d => d};
+      const host = document.createElement('div'); host.id = 'v14-check';
+      host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
+      document.body.append(host);
+      const physics = {}, studies = {selected: 'study9'};
+      const mount = () => {
+        host.replaceChildren();
+        M.mountPhysicsPanels(host, doc, {ok: true, bodies: []}, {word: e => e, apply: (n, l) => { doc = n; labels.push(l.en); mount(); }, ops, state: physics});
+        S.mountStudiesPanel(host, doc, studies, {word: e => e, ops, apply: (n, l) => { doc = n; labels.push(l.en); mount(); }});
+      };
+      mount();
+      const q = s => host.querySelector(s), wait = () => new Promise(r => setTimeout(r, 50));
+      const r = {};
+      // the conductivity table: open, add a row, apply; a temperature not above the one before it is refused
+      r.tabled = q('li[data-material="mat4"] input[data-property="electrical_conductivity"]').disabled;
+      q('li[data-material="mat4"] button[data-table-for="electrical_conductivity"]').click(); await wait();
+      const ed = () => q('.cad-table-editor[data-material="mat4"]');
+      const cell = (row, col, v) => { const i = ed().querySelector(`input[data-row="${row}"][data-column="${col}"]`); i.value = v; i.dispatchEvent(new Event('input')); };
+      [...ed().querySelectorAll('button')].find(b => b.textContent === 'Add row').click();
+      cell(3, 'kelvin', '500'); cell(3, 'value', '610');
+      ed().querySelector('button[data-action="apply-table"]').click(); await wait();
+      r.table = {label: labels.at(-1), table: doc.materials[0].electrical_conductivity, points: ed()?.querySelectorAll('svg circle').length};
+      cell(3, 'kelvin', '350'); ed().querySelector('button[data-action="apply-table"]').click(); await wait();
+      r.order = q('#cad-physics-note').textContent;
+      cell(2, 'value', 'x'); ed().querySelector('button[data-action="apply-table"]').click(); await wait();
+      r.cell = q('#cad-physics-note').textContent;
+      // the Joule study's coupling: no table in use (the body is copper), so the notice shows
+      const set = (sel, v) => { const i = q(sel); i.value = v; i.dispatchEvent(new Event('input')); };
+      set('#cad-coupling-iterations', '20'); set('#cad-coupling-relaxation', '0.5');
+      r.notice = q('#cad-coupling-notes').textContent;
+      q('#cad-study-form').requestSubmit(); await wait();
+      r.coupling = {label: labels.at(-1), coupling: doc.studies[0].coupling};
+      set('#cad-coupling-relaxation', '1.5'); q('#cad-study-form').requestSubmit(); await wait();
+      r.range = q('#cad-studies-note').textContent;
+      // the thermo-structural study over the steady heat: the thermoelastic heat is inert
+      studies.selected = 'study11'; mount();
+      q('#cad-coupling-thermoelastic').checked = true; q('#cad-coupling-thermoelastic').dispatchEvent(new Event('change'));
+      r.inert = q('#cad-coupling-notes').textContent;
+      // a cad-structural-v3 record's coupled results
+      const out = document.createElement('div'); host.append(out);
+      C.mountCoupledResults(out, {result: 'cad-structural-v3', run: 'tb1', values: {
+        heat: {times_s: [0, 1, 2], bodies: {body3: {thermoelastic_w: [-0.12, -0.05]}}}, structure: {thermal_strain_min: 1.2e-4, thermal_strain_max: 9.8e-4},
+        coupling: {iterations: [3, 2], temperature_change_k: [2e-7, 9e-8], displacement_change_rel: [4e-9, 1e-9]}}}, {word: e => e});
+      r.results = {summary: out.querySelector('.cad-coupling-summary')?.textContent ?? '', tables: out.querySelectorAll('table').length,
+        strain: out.querySelector('.cad-thermal-strain')?.textContent ?? ''};
+      host.remove();
+      return r;
+    });
+    await tab.close();
+    check('TB version 14: a conductivity table edited, a coupling set and checked, the coupled results shown',
+      tb.tabled && tb.table.label === 'Set the electrical conductivity table of mat4' && JSON.stringify(tb.table.table) === JSON.stringify({kelvin: [250, 300, 400, 500], values: [1200, 1000, 760, 610]})
+      && tb.table.points === 4
+      && /^The temperature of point 4 of the electrical conductivity table of material mat4 \(Doped silicon\) must be a number above the temperature before it/.test(tb.order)
+      && tb.cell === 'Row 3: the value is not a number.'
+      && /^No material in use has a conductivity table/.test(tb.notice) && tb.coupling.label === 'Edit study Heater at 5 V'
+      && JSON.stringify(tb.coupling.coupling) === JSON.stringify({iterations: 20, relaxation: 0.5})
+      && /^The relaxation of the coupling of study study9 \(Heater at 5 V\) is outside its range: above 0 and at most 1\./.test(tb.range)
+      && /^The thermoelastic heat needs a transient heat study/.test(tb.inert)
+      && /^Thermo-elastic coupling: at most 3 iterations in a time step, over 2 steps/.test(tb.results.summary) && tb.results.tables === 2
+      && tb.results.strain === 'Thermal strain from 0.00012 to 0.00098 over the tetrahedra.',
+      tb);
   }
 
   // ---- L: Korean from data-cad-ko ----
