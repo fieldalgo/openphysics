@@ -82,6 +82,30 @@ test('a replacement is offered the new part\'s face names from the reply, unqual
  assert.equal(A.partReferences(null,'partdef1'),null);
 });
 
+test('a part definition with no instance in the reply is replayed alone for its face names',async()=>{
+ const A=await import(base+'workspace-cad-assembly-panel.mjs');
+ const fs=require('node:fs'),path=require('node:path');
+ const doc=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+ const placed={bodies:[{id:'inst4:body3',instance:'inst4',part:'partdef2',face_table:[{reference:'inst4:body3/extrude2/sketch1/end'}]}]};
+ const asked=[];
+ const request=async(url,body)=>{asked.push([url,body]);return {ok:true,bodies:[{id:'body3',face_table:[{reference:'body3/extrude2/sketch1/start'},{reference:'body3/extrude2/sketch1/end'},{reference:'?body3/7'}]}]};};
+ // a part placed in the reply: its references, no request
+ assert.deepEqual(await A.partDefinitionReferences(doc,'partdef2',{faceTables:placed,request}),['body3/extrude2/sketch1/end']);
+ assert.equal(asked.length,0);
+ // no instance of partdef1 in the reply (as after Duplicate its part): one replay of it as a part document
+ assert.deepEqual(await A.partDefinitionReferences(doc,'partdef1',{faceTables:placed,request}),['body3/extrude2/sketch1/start','body3/extrude2/sketch1/end']);
+ assert.equal(asked.length,1);
+ const [url,{doc:partDoc}]=asked[0],def=doc.parts.find(p=>p.id==='partdef1');
+ assert.equal(url,'/api/model3d/cad/replay');
+ assert.equal(partDoc.kind,undefined,'a part document');
+ assert.equal(partDoc.version,13);assert.equal(partDoc.unit,doc.unit);assert.deepEqual(partDoc.commands,def.commands);
+ // a refused or failed replay, no request function, or an unknown part: no candidates
+ assert.equal(await A.partDefinitionReferences(doc,'partdef1',{request:async()=>({ok:false,refused:'x'})}),null);
+ assert.equal(await A.partDefinitionReferences(doc,'partdef1',{request:async()=>{throw new Error('offline');}}),null);
+ assert.equal(await A.partDefinitionReferences(doc,'partdef1',{}),null);
+ assert.equal(await A.partDefinitionReferences(doc,'partdef9',{request}),null);
+});
+
 test('the panels drive track A\'s operations: a move keeps free motions, an offset moves along the normal',async()=>{
  const A=await import(base+'workspace-cad-assembly.mjs'),I=await import(base+'workspace-cad-instances.mjs');
  const fs=require('node:fs'),path=require('node:path');
