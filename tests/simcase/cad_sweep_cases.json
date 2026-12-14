@@ -1,0 +1,2129 @@
+{
+ "format": "openphysics-cad-sweep-cases",
+ "version": 1,
+ "registered": "2026-12-14",
+ "registered_against": "contract version 12 draft (claude/cad6c-contract a9b6071d3), before any stage 6c code; refusals seen on the route of claude/cad6b-batch b96a8a37d",
+ "page": "docs/packages/simcase/cad_sweep_acceptance.md",
+ "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the VTU export (EX3), the reproduction bundle (EX5), the sweep reader's refusals (SW6) and the memory estimate (LM1, LM4) follow once the contract fixes their names and models.",
+ "units": "SI in parameters and results; geometry, h_mm and names ending in _mm in millimetres.",
+ "materials": {
+  "thermal_conductivity": 10.0,
+  "density": 2000.0,
+  "specific_heat": 500.0,
+  "electrical_conductivity": 100000.0,
+  "young_modulus": 200000000000.0,
+  "poisson_ratio": 0.3,
+  "thermal_expansion": 1.2e-05
+ },
+ "criteria": {
+  "1": "A sweep point's results meet the closed form of its own model, exactly where P1 holds the solution.",
+  "2": "A sweep point is an ordinary run: its summary equals, bit for bit, the summary of an ordinary run of the point's document.",
+  "3": "A sweep over a material or a condition keeps the geometry: one mesh key, one mesh.",
+  "4": "A refused point does not stop a sweep; it is recorded with the refusal an ordinary run of its document gives.",
+  "5": "Limits are known before meshing and every record carries its measured cost outside what it means.",
+  "6": "Two records compare by summary, and by field only on the same mesh; other comparisons are refused with the contract's codes.",
+  "7": "Exports read back by independent readers to the record's numbers, bit for bit.",
+  "8": "A rerun in the same environment gives the same record.",
+  "9": "The distributed worker lists the notices of what it links."
+ },
+ "tolerances": {
+  "exact": "1e-9 relative where P1 holds the solution exactly (linear fields, constant stress) and for linear scaling.",
+  "bitwise": "Summaries of sweep points against ordinary runs, exports against records and reruns against runs are compared bit for bit (the same doubles), not within a tolerance.",
+  "refusals": "A refusal is compared by code, path and params as an ordinary run gives them."
+ },
+ "steps": {
+  "set_material": "One body's material (versions 10 and 11 section 4).",
+  "edit_material": "Change properties of the material of a body.",
+  "edit_dimension": "Change the value of a sketch dimension constraint.",
+  "set_condition": "A condition on faces (thermal, electric or structural).",
+  "add_study": "Add a study (not a sweep) to the document; its id is the one given.",
+  "sweep": "Add a sweep of the given study (None: the steady heat run) over the parameter and values, run it at h_mm and check expect.",
+  "run": "Run one study at h_mm and keep its record under label.",
+  "compare": "compareCadRecords(a, b, fields), optionally on a tampered copy of b, and check expect.",
+  "export_msh": "Export the mesh of a run and read it back.",
+  "export_csv": "Export the CSV tables of a record and read them back.",
+  "same_record": "Two records equal as JSON apart from the listed keys.",
+  "notices": "Check the built worker's notices against the build's own dependency graph."
+ },
+ "parameters": {
+  "material_of": "the material set on that body",
+  "condition_on": "the condition on those faces",
+  "@": "a summary name written name@faces stands for the name with the condition on those faces"
+ },
+ "fixtures": {
+  "plate": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "plate_hole": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        20.2,
+        9.7
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 8,
+     "depth": "through"
+    }
+   ],
+   "conditions": []
+  }
+ },
+ "cases": [
+  {
+   "id": "SW1",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "A bar's resistance swept over its length: R = L / (sigma A) at every point",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "electric"
+     }
+    },
+    {
+     "op": "sweep",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      20.0,
+      40.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "mesh_keys": "all_differ",
+      "summary_equals_run": true,
+      "points": [
+       {
+        "status": "done",
+        "summary": {
+         "resistance_ohm": {
+          "value": 0.002,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/left": {
+          "value": 50.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/right": {
+          "value": -50.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "power_w": {
+          "value": 5.000000000000001,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "resistance_ohm": {
+          "value": 0.004,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/left": {
+          "value": 25.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/right": {
+          "value": -25.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "power_w": {
+          "value": 2.5000000000000004,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "resistance_ohm": {
+          "value": 0.008,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/left": {
+          "value": 12.5,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/right": {
+          "value": -12.5,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "power_w": {
+          "value": 1.2500000000000002,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "The plate (k 10 W/(m K), sigma 1e5 S/m) as a conductor along x between 0.1 V on side/left and 0 V on side/right, an electric study swept over the sketch dimension width (the bar's length L) at 10, 20 and 40 mm, h = 2 mm. The potential is linear, exact in P1, so at every point resistance_ohm = L / (sigma A) = 2, 4 and 8 milliohm (A = 50 mm2), the current into side/left V / R = 50, 25 and 12.5 A and out of side/right the same, and power_w V^2 / R = 5, 2.5 and 1.25 W, each within 1e-9 relative; every point done; the three mesh keys differ; and each point's summary equals, bit for bit, the summary of an ordinary run of that point's document (cadSweepPoint).",
+   "needs": [
+    "sweep",
+    "electric"
+   ]
+  },
+  {
+   "id": "SW2",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "Heat through a slab swept over its thickness: k A dT / t, the steady heat run swept",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "sweep",
+     "study": null,
+     "parameter": {
+      "kind": "feature",
+      "feature": "extrude2",
+      "key": "depth"
+     },
+     "values": [
+      2.0,
+      5.0,
+      10.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "mesh_keys": "all_differ",
+      "summary_equals_run": true,
+      "points": [
+       {
+        "status": "done",
+        "summary": {
+         "conditions_w@body3/extrude2/sketch1/start": {
+          "value": -100.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_w@body3/extrude2/sketch1/end": {
+          "value": 100.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "balance_w": {
+          "value": 0.0,
+          "tol": {
+           "abs": 1.0000000000000001e-07
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "conditions_w@body3/extrude2/sketch1/start": {
+          "value": -40.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_w@body3/extrude2/sketch1/end": {
+          "value": 40.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "balance_w": {
+          "value": 0.0,
+          "tol": {
+           "abs": 4e-08
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "conditions_w@body3/extrude2/sketch1/start": {
+          "value": -20.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_w@body3/extrude2/sketch1/end": {
+          "value": 20.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "balance_w": {
+          "value": 0.0,
+          "tol": {
+           "abs": 2e-08
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "The plate held at 400 K on start (z = 0) and 300 K on end, every other face insulated: the steady heat run (the sweep without a study) swept over the extrusion's depth t = 2, 5 and 10 mm at h = 2 mm. The temperature is linear in z, exact in P1, so the heat rate out of the solid (conditions_w, version 6) is -k A dT / t = -100, -40 and -20 W on start and +100, 40, 20 W on end (A = 200 mm2), within 1e-9 relative, and balance_w within 1e-9 of the rate; the mesh keys differ; each summary equals an ordinary run's bit for bit.",
+   "needs": [
+    "sweep",
+    "steady_heat"
+   ]
+  },
+  {
+   "id": "SW3",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "A bar's extension swept over its length: delta = F L / (E A)",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "structural"
+     }
+    },
+    {
+     "op": "sweep",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      20.0,
+      40.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "mesh_keys": "all_differ",
+      "summary_equals_run": true,
+      "points": [
+       {
+        "status": "done",
+        "summary": {
+         "bodies/body3/max_displacement_mm": {
+          "value": 0.010547511554864494,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "load_work_j": {
+          "value": 0.1,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "reactions_n@body3/extrude2/sketch1/side/left/x": {
+          "value": -10000.0,
+          "tol": {
+           "abs": 1e-05
+          }
+         },
+         "loads_n@body3/extrude2/sketch1/side/right/x": {
+          "value": 10000.0,
+          "tol": {
+           "abs": 1e-05
+          }
+         },
+         "bodies/body3/max_von_mises_pa": {
+          "value": 200000000.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "bodies/body3/max_displacement_mm": {
+          "value": 0.020279299790673246,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "load_work_j": {
+          "value": 0.2,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "reactions_n@body3/extrude2/sketch1/side/left/x": {
+          "value": -10000.0,
+          "tol": {
+           "abs": 1e-05
+          }
+         },
+         "loads_n@body3/extrude2/sketch1/side/right/x": {
+          "value": 10000.0,
+          "tol": {
+           "abs": 1e-05
+          }
+         },
+         "bodies/body3/max_von_mises_pa": {
+          "value": 200000000.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "bodies/body3/max_displacement_mm": {
+          "value": 0.040140378672852604,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "load_work_j": {
+          "value": 0.4,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "reactions_n@body3/extrude2/sketch1/side/left/x": {
+          "value": -10000.0,
+          "tol": {
+           "abs": 1e-05
+          }
+         },
+         "loads_n@body3/extrude2/sketch1/side/right/x": {
+          "value": 10000.0,
+          "tol": {
+           "abs": 1e-05
+          }
+         },
+         "bodies/body3/max_von_mises_pa": {
+          "value": 200000000.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "Stage 6b's EL1 (the plate, E 2e11 Pa, nu 0.3, held normal on x = 0, y = 0, z = 0, 10 kN along x on side/right) as a structural study swept over width L = 10, 20, 40 mm at h = 2 mm. Exact in P1: the largest nodal displacement is the far corner's, |(F/(EA)) (L, -nu W, -nu H)| with W = 10 and H = 5 mm (0.010548, 0.020279 and 0.040140 mm), load_work_j = F delta = F^2 L / (E A) (0.1, 0.2, 0.4 J), von Mises F / A = 200 MPa, each within 1e-9 relative; the reaction of side/left -10 kN and the load of side/right 10 kN in x within 1e-9 of 10 kN; each summary equals an ordinary run's bit for bit.",
+   "needs": [
+    "sweep",
+    "structural"
+   ]
+  },
+  {
+   "id": "SW4",
+   "criteria": [
+    1,
+    2,
+    3
+   ],
+   "status": "registered",
+   "title": "A material sweep keeps the mesh: delta proportional to 1 / E, one mesh key",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "structural"
+     }
+    },
+    {
+     "op": "sweep",
+     "study": "study91",
+     "parameter": {
+      "kind": "material",
+      "material_of": "body3",
+      "key": "young_modulus"
+     },
+     "values": [
+      50000000000.0,
+      100000000000.0,
+      200000000000.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "mesh_keys": "all_equal",
+      "summary_equals_run": true,
+      "points": [
+       {
+        "status": "done",
+        "summary": {
+         "load_work_j": {
+          "value": 0.8,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "bodies/body3/max_displacement_mm": {
+          "value": 0.08111719916269299,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "load_work_j": {
+          "value": 0.4,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "bodies/body3/max_displacement_mm": {
+          "value": 0.04055859958134649,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "load_work_j": {
+          "value": 0.2,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "bodies/body3/max_displacement_mm": {
+          "value": 0.020279299790673246,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "SW3's bar at L = 20 mm swept over the material's young_modulus 5e10, 1e11 and 2e11 Pa: the geometry does not change, so every point has the same mesh key (contract version 12 section 8) and the same mesh (node and tetrahedron counts equal); the extension scales as 1 / E exactly: load_work_j 0.8, 0.4 and 0.2 J and the corner displacement 0.081117, 0.040559 and 0.020279 mm within 1e-9 relative; summaries equal ordinary runs'.",
+   "needs": [
+    "sweep",
+    "structural"
+   ]
+  },
+  {
+   "id": "SW8",
+   "criteria": [
+    1,
+    2,
+    3
+   ],
+   "status": "registered",
+   "title": "A condition sweep: current proportional to the applied potential, one mesh key",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "electric"
+     }
+    },
+    {
+     "op": "sweep",
+     "study": "study91",
+     "parameter": {
+      "kind": "condition",
+      "condition_on": [
+       "body3/extrude2/sketch1/side/left"
+      ],
+      "key": "volts"
+     },
+     "values": [
+      0.05,
+      0.1,
+      0.2
+     ],
+     "h_mm": 2,
+     "expect": {
+      "mesh_keys": "all_equal",
+      "summary_equals_run": true,
+      "points": [
+       {
+        "status": "done",
+        "summary": {
+         "resistance_ohm": {
+          "value": 0.004,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/left": {
+          "value": 12.5,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "power_w": {
+          "value": 0.6250000000000001,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "resistance_ohm": {
+          "value": 0.004,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/left": {
+          "value": 25.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "power_w": {
+          "value": 2.5000000000000004,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "resistance_ohm": {
+          "value": 0.004,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "conditions_a@body3/extrude2/sketch1/side/left": {
+          "value": 50.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         },
+         "power_w": {
+          "value": 10.000000000000002,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "SW1's bar at L = 20 mm swept over the volts of the side/left potential condition, 0.05, 0.1 and 0.2 V: one mesh key; resistance_ohm 4 milliohm at every point, the current 12.5, 25 and 50 A and the power 0.625, 2.5 and 10 W, within 1e-9 relative; summaries equal ordinary runs'.",
+   "needs": [
+    "sweep",
+    "electric"
+   ]
+  },
+  {
+   "id": "SW7",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "A transient study swept over a held temperature scales exactly with it",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "transient_heat",
+      "initial_kelvin": 300.0,
+      "time": {
+       "end_s": 0.5,
+       "steps": 20,
+       "save_every": 20
+      }
+     }
+    },
+    {
+     "op": "sweep",
+     "study": "study91",
+     "parameter": {
+      "kind": "condition",
+      "condition_on": [
+       "body3/extrude2/sketch1/start"
+      ],
+      "key": "kelvin"
+     },
+     "values": [
+      350.0,
+      400.0,
+      500.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "mesh_keys": "all_equal",
+      "summary_equals_run": true,
+      "points": [
+       {
+        "status": "done"
+       },
+       {
+        "status": "done"
+       },
+       {
+        "status": "done"
+       }
+      ],
+      "linear_in": {
+       "name": "conditions_w@body3/extrude2/sketch1/start",
+       "offset": 300.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    }
+   ],
+   "expect_text": "TH1d's slab (the plate from 300 K, start held from t0, every other face insulated) as a transient study to 0.5 s in 20 steps, swept over the start face's held kelvin 350, 400 and 500 K at h = 2 mm. The problem is linear in T1 - T0, so the last interval's heat rate through start (the transient summary's conditions_w) at each point equals (T1 - 300) / 50 times the first point's within 1e-9 relative; one mesh key; every point done; summaries equal ordinary runs' bit for bit (a sweep point is an ordinary transient run).",
+   "needs": [
+    "sweep",
+    "transient"
+   ]
+  },
+  {
+   "id": "SW5",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A sweep with refused points goes on: each refusal recorded as an ordinary run gives it",
+   "start": "plate_hole",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "sweep",
+     "study": null,
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch5",
+      "constraint": "p6-x"
+     },
+     "values": [
+      2.0,
+      20.0,
+      30.0,
+      60.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "summary_equals_run": true,
+      "refusal_equals_run": true,
+      "points": [
+       {
+        "status": "refused",
+        "code": "CAD_REF_UNRESOLVED"
+       },
+       {
+        "status": "done",
+        "balanced": true
+       },
+       {
+        "status": "done",
+        "balanced": true
+       },
+       {
+        "status": "refused",
+        "code": "CAD_HOLE",
+        "params": {
+         "reason": "apart"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "The 40 x 20 x 6 mm plate with a through hole of diameter 8 mm, held at 400 K on side/left and 300 K on side/right: the steady heat run swept over the hole centre's x coordinate (sketch5's p6-x) at 2, 20, 30 and 60 mm, h = 2 mm. At x = 2 mm the hole cuts side/left in two, so the condition's face does not resolve to one face; at 60 mm the hole misses the plate. On the route of claude/cad6b-batch b96a8a37d an ordinary run of these documents is refused with CAD_REF_UNRESOLVED (no path or params) and CAD_HOLE at /commands/3 with {reason: apart}. The sweep records both points as refused with the code, path and params an ordinary run of the point's document gives, and still runs the points after the first refusal: 20 and 30 mm done, each summary equal to an ordinary run's bit for bit, its balance_w within 1e-9 of its conditions' rate and the two conditions' rates opposite within 1e-9.",
+   "needs": [
+    "sweep",
+    "steady_heat",
+    "refusal"
+   ]
+  },
+  {
+   "id": "LM2",
+   "criteria": [
+    4,
+    5
+   ],
+   "status": "registered",
+   "title": "A sweep point over the element limit is refused alone",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "sweep",
+     "study": null,
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      20.0,
+      4000.0
+     ],
+     "h_mm": 0.5,
+     "expect": {
+      "summary_equals_run": true,
+      "refusal_equals_run": true,
+      "points": [
+       {
+        "status": "done"
+       },
+       {
+        "status": "refused",
+        "code": "CAD_MESH_LIMIT",
+        "params_check": "estimate_over_limit"
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "SW2's slab (5 mm) swept over width 20 and 4000 mm at h = 0.5 mm: the first point meshes (about 43,000 tetrahedra on the stage 6b route), the second is estimated at about 200 times that, beyond the element limit, so it is refused before meshing with CAD_MESH_LIMIT and params whose estimate exceeds the limit, the same refusal an ordinary run of its document gives; the first point is done and equals an ordinary run.",
+   "needs": [
+    "sweep",
+    "limit"
+   ]
+  },
+  {
+   "id": "CP1",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "A model compared with itself: every difference is exactly 0",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "b"
+    },
+    {
+     "op": "compare",
+     "a": "a",
+     "b": "b",
+     "fields": true,
+     "expect": {
+      "summary_zero": true,
+      "fields_zero": true
+     }
+    }
+   ],
+   "expect_text": "SW3's bar at L = 20 mm run twice with the same document and settings, then compareCadRecords(a, b, fields: true): every summary entry has both values and difference exactly 0.0, and every field array difference (displacement per node, von Mises and principal stresses per tetrahedron) is exactly 0.0 everywhere.",
+   "needs": [
+    "compare",
+    "structural"
+   ]
+  },
+  {
+   "id": "CP2",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Two runs that differ only in stiffness compare by the closed form, on one mesh",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "edit_material",
+     "body": "body3",
+     "young_modulus": 100000000000.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "b"
+    },
+    {
+     "op": "compare",
+     "a": "a",
+     "b": "b",
+     "fields": true,
+     "expect": {
+      "summary": {
+       "bodies/body3/max_displacement_mm": {
+        "value": 0.020279299790673246,
+        "tol": {
+         "rel": 1e-09
+        }
+       },
+       "load_work_j": {
+        "value": 0.2,
+        "tol": {
+         "rel": 1e-09
+        }
+       },
+       "loads_n@body3/extrude2/sketch1/side/right/x": {
+        "value": 0.0,
+        "tol": {
+         "abs": 0.0
+        }
+       },
+       "reactions_n@body3/extrude2/sketch1/side/left/x": {
+        "value": 0.0,
+        "tol": {
+         "abs": 1e-05
+        }
+       },
+       "bodies/body3/max_von_mises_pa": {
+        "value": 0.0,
+        "tol": {
+         "abs": 0.2
+        }
+       }
+      },
+      "fields": {
+       "displacement_equals_a": {
+        "rel_of_max": 1e-12
+       }
+      }
+     }
+    }
+   ],
+   "expect_text": "SW3's bar at L = 20 mm run with E 2e11 Pa (a), then with E 1e11 Pa (b): the mesh key is the same, so the fields compare. Every displacement doubles, so the summary differences b - a are the corner displacement 0.020279 mm and the load work 0.2 J (1e-9 relative), the loads 0 exactly, the reactions and von Mises 0 within 1e-9 of 10 kN and of 200 MPa; the displacement field's difference equals record a's displacement within 1e-12 of its largest value.",
+   "needs": [
+    "compare",
+    "structural"
+   ]
+  },
+  {
+   "id": "CP3",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Comparisons the contract refuses: another kind, another mesh, no maps",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "edit_dimension",
+     "sketch": "sketch1",
+     "constraint": "width",
+     "value": 40.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "longer"
+    },
+    {
+     "op": "compare",
+     "a": "a",
+     "b": "longer",
+     "fields": true,
+     "expect": {
+      "refused": "CAD_COMPARE",
+      "reason": "mesh"
+     }
+    },
+    {
+     "op": "compare",
+     "a": "a",
+     "b": "longer",
+     "fields": false,
+     "expect": {
+      "summary_present": true
+     }
+    },
+    {
+     "op": "compare",
+     "a": "a",
+     "b": "a",
+     "fields": true,
+     "tamper_b": "drop_last_node",
+     "expect": {
+      "refused": "CAD_COMPARE",
+      "reason": "mesh"
+     }
+    },
+    {
+     "op": "compare",
+     "a": "a",
+     "b": "a",
+     "fields": true,
+     "tamper_b": "drop_maps",
+     "expect": {
+      "refused": "CAD_COMPARE",
+      "reason": "maps"
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "electric"
+     },
+     "h_mm": 2,
+     "label": "electric"
+    },
+    {
+     "op": "compare",
+     "a": "longer",
+     "b": "electric",
+     "fields": false,
+     "expect": {
+      "refused": "CAD_COMPARE",
+      "reason": "kind"
+     }
+    }
+   ],
+   "expect_text": "SW3's bar run at L = 20 and 40 mm: with fields, compareCadRecords refuses them with CAD_COMPARE {reason: mesh} (different mesh keys); without fields it gives the summary differences. Two inputs given to the comparison function directly, not produced by the route: record a against a copy of itself with the last node removed from its field (the same mesh key, a different mesh, which a different processor can give, see stage 6b TE4) is refused with {reason: mesh}; a copy without maps is refused with {reason: maps}. A structural record against an electric one of the same document is refused with {reason: kind}.",
+   "needs": [
+    "compare"
+   ]
+  },
+  {
+   "id": "EX1",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "The MSH export read by an independent parser is the record's mesh, bit for bit",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "export_msh",
+     "h_mm": 2,
+     "of": "a",
+     "expect": {
+      "reader": "hand",
+      "same_mesh": "bitwise"
+     }
+    }
+   ],
+   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm: the mesh export (POST /api/model3d/cad/export/msh, MSH 4.1 ASCII) read by cad_export_readers.read_msh (written from the Gmsh 4.1 format description; it imports no writer or reader it checks): its nodes, in node-tag order, are the record's nodes_m bit for bit (coordinates in metres written so that they read back to the same doubles); its tetrahedra are the record's, in order; each tetrahedron's volume physical group is named by its body ID; and for every face reference the triangles of the surface physical group of that name are the record's boundary_faces entry (as sets of node triples).",
+   "needs": [
+    "export"
+   ]
+  },
+  {
+   "id": "EX2",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "The MSH export reads back through gmshio to the same mesh",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "export_msh",
+     "h_mm": 2,
+     "of": "a",
+     "expect": {
+      "reader": "gmshio",
+      "same_mesh": "bitwise",
+      "same_as_hand_reader": true
+     }
+    }
+   ],
+   "expect_text": "EX1's export read back by gmshio.read_msh, as contract version 12 section 10 states: the same nodes (bit for bit), tetrahedra, regions and boundary faces as the record, and the same as EX1's hand reader gives.",
+   "needs": [
+    "export"
+   ]
+  },
+  {
+   "id": "EX4",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "The summary and sweep CSV read back to the records' numbers",
+   "start": "plate_hole",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "sweep",
+     "study": null,
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch5",
+      "constraint": "p6-x"
+     },
+     "values": [
+      2.0,
+      20.0,
+      30.0,
+      60.0
+     ],
+     "h_mm": 2,
+     "label": "sweep",
+     "expect": {}
+    },
+    {
+     "op": "export_csv",
+     "of": "sweep",
+     "expect": {
+      "summary_csv_of_point": 1,
+      "sweep_csv": true
+     }
+    }
+   ],
+   "expect_text": "SW5's sweep: cadSweepCsv read by cad_export_readers.read_csv (UTF-8 without a byte order mark, \\n line ends, RFC 4180) has the header value, status, code and then every summary name in first-seen order; one row per point in order, each value cell reading back to the same double as the record's value; the refused rows have status refused, their code and empty summary cells; the done rows' cells read back to their summary's doubles. cadSummaryCsv of the first done point's ordinary run record has the header name, value and one row per summary entry, in order, reading back to the same doubles.",
+   "needs": [
+    "export",
+    "sweep"
+   ]
+  },
+  {
+   "id": "LM3",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Every record carries its measured cost, outside what it means",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a",
+     "expect_measured": true
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "structural"
+     }
+    },
+    {
+     "op": "sweep",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      20.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "measured_points": 2
+     }
+    }
+   ],
+   "expect_text": "SW3's bar run once and swept at two lengths: each record's measured has elapsed_s > 0, every phase's seconds >= 0 with their sum at most elapsed_s (plus 1e-6 s), and max_rss_mb null or > 0; the sweep's measured has one such entry per point. The run's record without measured passes the record reader as well.",
+   "needs": [
+    "measured"
+   ]
+  },
+  {
+   "id": "RP1",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "A rerun in the same environment gives the same record",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a"
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "b"
+    },
+    {
+     "op": "same_record",
+     "a": "a",
+     "b": "b",
+     "except": [
+      "run",
+      "measured"
+     ]
+    }
+   ],
+   "expect_text": "SW3's bar run twice in one process on one machine: the two records are equal as JSON apart from run and measured (contract version 12 section 10), field arrays included byte for byte. Registered for one environment (one processor): the mesh's dependence on the processor is an open item (stage 6b TE4).",
+   "needs": [
+    "rerun"
+   ]
+  },
+  {
+   "id": "PK1",
+   "criteria": [
+    9
+   ],
+   "status": "registered",
+   "title": "The worker's notices list every crate it links, with its license",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "notices",
+     "expect": {
+      "file_matches_flag": true,
+      "crates_from": "cargo_metadata_and_std",
+      "solidcore_notice": true
+     }
+    }
+   ],
+   "expect_text": "The worker built by tools/studio_cad/build.py: notices.txt beside the binary and its --notices output are the same text; every crate in the build's normal dependency graph for the target (from cargo metadata and the lock file, read by the test itself) and every standard-library crate the binary links (std, core, alloc and the rest that rustc reports) appears with its version and its license expression; and the solidcore NOTICE text is included. The installed wheel's check (contract version 12 section 12) waits for the decision to distribute the binary.",
+   "needs": [
+    "notices"
+   ],
+   "notes": "PK2, the installed wheel's check, is left until the binary is distributed (a decision for the user)."
+  }
+ ]
+}
