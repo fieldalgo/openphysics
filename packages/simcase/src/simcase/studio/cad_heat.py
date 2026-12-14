@@ -270,8 +270,48 @@ def _gradients(xyz):
     return np.concatenate([-upper.sum(axis=1, keepdims=True), upper], axis=1), np.linalg.det(edges) / 6
 
 
+def held_rates(nodes, sides, bodies, residuals, held, bonded):
+    """The rates of held faces and of bonded contacts (cad_document_v6.md and cad_document_v10.md section 9 as
+    amended in version 13): ``(into, contacts)``, ``into[tag]`` the rate into the solid through each held face
+    (a ``fixed_temperature`` or ``potential`` face) and ``contacts[tag]`` the rate out of body a through each
+    bonded contact ``~a|b``.
+
+    ``residuals`` maps each body to its element residual r (positive into the body, natural loads already taken
+    off), ``sides`` each body's triangles by tag. Each held node gives each body a share: the assembled residual
+    R (the sum of the bodies' r) to the body when only its held faces reach the node, the body's own r when held
+    faces of several bodies do, nothing elsewhere. A body's share is split among its held faces by the
+    consistent boundary flux where they share nodes (``heat_rates_by_name``), so a condition's rate, the sum of
+    its faces', is the sum of R over its nodes. A contact's rate out of a sums share_a - r_a over its nodes:
+    nothing at a held node, -r_a at a free one, as before the amendment, bit for bit where no held face reaches
+    the contact."""
+    from simcase import heat_rates_by_name
+    R = np.zeros(len(nodes))
+    for b in bodies:
+        if b in residuals:
+            R = R + residuals[b]
+    reach = {b: np.zeros(len(nodes), dtype=bool) for b in bodies}
+    for b in bodies:
+        for t, tri in sides.get(b, {}).items():
+            if t in held:
+                reach[b][np.unique(tri)] = True
+    count = sum(m.astype(int) for m in reach.values()) if reach else np.zeros(len(nodes), dtype=int)
+    into, contacts = {}, {}
+    for b in bodies:
+        if b not in residuals:
+            continue
+        share = np.where(reach[b], np.where(count > 1, residuals[b], R), 0.0)
+        faces = {t: tri for t, tri in sides.get(b, {}).items() if t in held}
+        if faces:
+            into.update(heat_rates_by_name(nodes, faces, {t: np.unique(tri) for t, tri in faces.items()}, share))
+        keys = {t: tri for t, tri in sides.get(b, {}).items() if t in bonded and cad_mesh.tag_bodies(t)[0] == b}
+        if keys:
+            rates = heat_rates_by_name(nodes, keys, {t: np.unique(tri) for t, tri in keys.items()}, residuals[b] - share)
+            contacts.update((t, -float(x)) for t, x in rates.items())
+    return into, contacts
+
+
 def _solve(volume_mesh, inputs):
-    from simcase import heat_rates_by_name, mesh3d_from_mesher, solve_steady_heat3d
+    from simcase import mesh3d_from_mesher, solve_steady_heat3d
 
     built = cad_mesh.unpack_mesh(volume_mesh)
     split = cad_mesh.split_nodes(built, set(inputs["bonded"]))
@@ -296,7 +336,7 @@ def _solve(volume_mesh, inputs):
     xyz = nodes[cells]
     grads, vol = _gradients(xyz)
     area = lambda tri: 0.5 * np.linalg.norm(np.cross(nodes[tri[:, 1]] - nodes[tri[:, 0]], nodes[tri[:, 2]] - nodes[tri[:, 0]]), axis=1)
-    outward, generated, interfaces, per_body = {}, {}, {}, {}
+    outward, generated, interfaces, per_body, residuals = {}, {}, {}, {}, {}
     for i, b in enumerate(bodies):
         mine = regions == i
         # this body's element residual R = K T - F - natural loads, positive into the body (section 9)
@@ -312,14 +352,18 @@ def _solve(volume_mesh, inputs):
                 a = area(tri)
                 load = h * a[:, None] * (ambient / 3 - (T[tri] + T[tri].sum(axis=1, keepdims=True)) / 12)
                 np.add.at(residual, tri, -load)
-        keys = {t: tri for t, tri in split["sides"].get(b, {}).items()
-                if t in inputs["fixed"] or t in inputs["bonded"]}
-        into = heat_rates_by_name(nodes, keys, {t: np.unique(tri) for t, tri in keys.items()}, residual) if keys else {}
+        residuals[b] = residual
         generated[b] = q[b] * float(v.sum())
+        body_nodes = np.unique(cells[mine])
+        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(v.sum()) * 1e9,
+                           minimum_k=float(T[body_nodes].min()), maximum_k=float(T[body_nodes].max()))
+    # held faces from the assembled residual, bonded contacts from a's (section 9 as amended in version 13)
+    into, contact_out = held_rates(nodes, split["sides"], bodies, residuals, set(inputs["fixed"]), set(inputs["bonded"]))
+    for b in bodies:
         for tag, tri in split["sides"].get(b, {}).items():
             if tag in contact_tags:
                 if tag.startswith(f"~{b}|"):
-                    interfaces[tag] = -float(into[tag]) if tag in into else 0.0
+                    interfaces[tag] = float(contact_out[tag]) if tag in contact_out else 0.0
                 continue
             if tag in into:
                 rate = -float(into[tag])
@@ -331,9 +375,6 @@ def _solve(volume_mesh, inputs):
             else:
                 rate = 0.0
             outward[tag] = outward.get(tag, 0.0) + rate
-        body_nodes = np.unique(cells[mine])
-        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(v.sum()) * 1e9,
-                           minimum_k=float(T[body_nodes].min()), maximum_k=float(T[body_nodes].max()))
     values = dict(outward_w={r: outward.get(r, 0.0) for r in inputs["references"]},
                   conditions_w={c: math.fsum(outward.get(f, 0.0) for f in faces) for c, faces in inputs["conditions"].items()},
                   interfaces={c["tag"]: dict(w=interfaces.get(c["tag"], 0.0) if c["state"] == "bonded" else 0.0,
@@ -478,7 +519,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                         **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
                            if "curve_tolerance_mm" in built["settings"] else {}))
         versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
-        record = dict(result="cad-steady-heat-v3", run=run_id, document=doc if doc.get("version") in STUDY_VERSIONS else model,
+        record = dict(result="cad-steady-heat-v4", run=run_id, document=doc if doc.get("version") in STUDY_VERSIONS else model,
                       settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface,
