@@ -84,12 +84,11 @@ Studio CAD 실행 기록(`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-ele
 `cad-joule-v1`, `cad-structural-v1`)은 메시와 장을 직접 담고 있으므로, `fields.npz`가 아니라 기록에서
 내보냅니다.
 
-```python
-from simcase import export
-export.export_cad_record(record, "run.vtu")                 # VTU 하나; 과도 기록은 마지막 저장 시각
-export.export_cad_time_series(record, "series", name="heat")  # 과도: 저장 시각마다 VTU와 PVD
-export.write_cad_msh(record, "run.msh")                     # 메시를 Gmsh MSH 4.1로(meshine.write_msh)
-```
+`simcase.export`는 dict로 읽은 기록(`record`)에서 다음을 씁니다.
+
+- `export_cad_record(record, "run.vtu")`: VTU 하나. 과도 기록은 마지막 저장 시각
+- `export_cad_time_series(record, "series", name="heat")`: 과도 기록에서 저장 시각마다 VTU와 PVD
+- `write_cad_msh(record, "run.msh")`: 메시를 Gmsh MSH 4.1로(`meshine.write_msh`)
 
 VTU에는 기록 절점(미터) 위의 사면체, 정수 cell data `regions`(각 사면체의 기록 `field.region_names`
 번호)가 들어갑니다. 기록에 있는 대로 point data `temperature`(K), `electric_potential`(V; 절연체에만
