@@ -378,10 +378,14 @@ wall-clock time elsewhere).
   or Joule record, `export_cad_time_series(record, output_dir)` writes `<name>_<k>.vtu`, one per saved
   time with k from 0 and no padding, and the ParaView collection `<name>.pvd` into a directory; unpacking
   the ZIP gives byte for byte the files that `export_cad_time_series` writes with its default name
-  `fields`. `output` ends in `.zip` for the series and in `.vtu` otherwise (a `ValueError` otherwise, as
-  for `write_cad_msh`'s `.msh`: an argument error, not a refusal). A `time_index` outside the route's rule
-  raises `simcase.export.Refused` (a `ValueError`) with `CAD_SCHEMA` and `params` `{"path": "/time_index"}`,
-  and nothing is written. A `thermo_structural` record writes one
+  `fields`. `output` ends in `.zip` for the series and in `.vtu` otherwise, in any letter case (a
+  `ValueError` otherwise, as for `write_cad_msh`'s `.msh`: an argument error, not a refusal), and an
+  existing `output` raises `FileExistsError`. A `time_index` outside the route's rule (including a
+  `bool`, a non-integer such as `1.0` or `"0"`, and a negative index on a record with saved times) raises
+  `simcase.export.Refused` (a `ValueError` with `code` and `params`) with `CAD_SCHEMA` and `params`
+  `{"path": "/time_index"}`, and nothing is written; the route answers the same refusal as JSON. The
+  checks come in the order record (a `ValueError` for a record that is not a CAD record or has no field),
+  `time_index`, suffix, existing file. A `thermo_structural` record writes one
   VTU (its load temperature). Encoding: VTK XML UnstructuredGrid as meshio 5 writes it with `binary=True` and
   `compression="zlib"`: data inline, base64, a `UInt32` header, `LittleEndian`. Arrays are written from
   the record's 64-bit values unchanged, with the FieldData blocks `units` and `conventions` from the

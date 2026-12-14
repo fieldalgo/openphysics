@@ -332,10 +332,13 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   ParaView 모음 `fields.pvd`. 전위는 모든 프레임에 되풀이)을 씁니다. 과도 열이나 줄 기록에는
   `export_cad_time_series(record, output_dir)`가 저장 시각마다 `<name>_<k>.vtu` 하나(k는 0부터, 자리 채움
   없음)와 ParaView 모음 `<name>.pvd`를 디렉터리에 씁니다. ZIP을 풀면 `export_cad_time_series`가 기본 이름
-  `fields`로 쓰는 파일과 바이트 단위로 같습니다. `output`은 시계열이면 `.zip`, 아니면 `.vtu`로 끝나며, 아니면
-  `ValueError`입니다(`write_cad_msh`의 `.msh`와 같이 인자 오류이고 거부가 아님). 라우트 규칙 밖의
-  `time_index`는 `CAD_SCHEMA`와 `params` `{"path": "/time_index"}`의 `simcase.export.Refused`(`ValueError`)를
-  내며, 아무것도 쓰지 않습니다.
+  `fields`로 쓰는 파일과 바이트 단위로 같습니다. `output`은 시계열이면 `.zip`, 아니면 `.vtu`로 끝나며(대소문자
+  무관), 아니면 `ValueError`입니다(`write_cad_msh`의 `.msh`와 같이 인자 오류이고 거부가 아님). 이미 있는
+  `output`은 `FileExistsError`입니다. 라우트 규칙 밖의 `time_index`(`bool`, `1.0`이나 `"0"` 같은 정수 아닌 값,
+  저장 시각이 있는 기록의 음수 색인 포함)는 `CAD_SCHEMA`와 `params` `{"path": "/time_index"}`의
+  `simcase.export.Refused`(`code`와 `params`가 있는 `ValueError`)를 내며 아무것도 쓰지 않고, 라우트는 같은 거부를
+  JSON으로 답합니다. 검사 순서는 기록(CAD 기록이 아니거나 장이 없으면 `ValueError`), `time_index`, 접미사,
+  이미 있는 파일입니다.
   `thermo_structural` 기록은 VTU 하나(그 하중 온도)를 씁니다. 인코딩: meshio 5가 `binary=True`와 `compression="zlib"`으로 쓰는 VTK XML
   UnstructuredGrid이며, 자료는 본문 안에 base64로, `UInt32` 머리, `LittleEndian`입니다. 배열은 기록의 64비트
   값을 바꾸지 않고 쓰며, `simcase.export`처럼 물리량 등록부에서 가져온 FieldData 블록 `units`와
