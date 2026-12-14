@@ -49,6 +49,16 @@
 //    P = V² / R = 2.5 W and, every face insulated, a uniform 300 K + P t / (ρ c V) = 310 K at t = 4 s; the
 //    potential map runs 0–0.1 V. An electric study added in the Studies panel (one Undo step) runs
 //    for the same resistance, and a long run cancelled at once saves nothing and says so.
+// AS version 13 (cad_document_v13.md sections 4-8), needing the stage 7a worker and server: track A's
+//    Heater block (a 20 x 10 x 5 mm plate inst3 fixed, a 10 x 10 x 5 mm heater inst4 on it, a second
+//    plate inst5 on that) opened from a session file shows 3 instances, 18 qualified faces and 6
+//    degrees of freedom (x, y and a turn about z for inst4 and inst5). inst5 picked in the list is the
+//    one placed: z 20 comes back at z 10, where mate ac8 holds it, and says nothing moved. Deleting
+//    ac8 frees inst5 (9 degrees of freedom); a mate from the two faces picked in the face list brings
+//    back 6. Replacing inst4's part by the plate leaves its two mates to confirm, each offered its
+//    same-named face; the faces picked in the list resolve them (6 again). A fixed temperature on an
+//    instance face is one condition on that qualified face. File > Export > STEP file is refused in
+//    words before any request (no download).
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -832,6 +842,88 @@ try {
     check('W2 version 12: a sweep cancelled during its second point keeps the finished point, the running one cancelled',
       result.midCancel.kept && result.midCancel.statuses.join() === 'done,cancelled' && /over 2 values: 1 done, 1 cancelled\./.test(result.midCancel.head),
       result.midCancel);
+  }
+
+  // ---- AS: a version 13 assembly on the stage 7a worker and server ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    let downloads = 0; tab.on('download', () => { downloads++; });
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const heater = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v13_assembly.json', import.meta.url), 'utf8'));
+    await tab.setInputFiles('#session-file', {name: 'heater.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: heater}))});
+    const opened = await tab.waitForSelector('#cad-assembly', {timeout: 60000}).then(() => tab.waitForSelector('#cad-canvas', {timeout: 60000})).then(() => true).catch(() => false);
+    // each edit replays on the worker: wait until the reply is back
+    const settle = async () => { await tab.waitForTimeout(300);
+      await tab.waitForFunction(() => document.querySelector('#mp-messages')?.dataset.m3State === 'checked', null, {timeout: 60000}).catch(() => {});
+      await tab.waitForTimeout(300); };
+    const state = () => tab.evaluate(() => ({
+      rows: [...document.querySelectorAll('#cad-instances li')].map(l => l.querySelector('button').textContent),
+      constraints: [...document.querySelectorAll('#cad-constraints li')].map(l => l.dataset.constraint + (l.dataset.unresolved === 'true' ? '?' : '')),
+      dof: document.querySelector('#cad-assembly-diagnostics')?.dataset.dof ?? null,
+      diagnostics: document.querySelector('#cad-assembly-diagnostics')?.textContent ?? '',
+      note: document.querySelector('#cad-assembly-note')?.textContent ?? '',
+      unresolved: [...document.querySelectorAll('#cad-assembly-unresolved li')].map(l => l.dataset.owner + ': ' + l.textContent),
+      faces: [...document.querySelectorAll('#cad-face-list button')].map(b => b.dataset.face),
+      placing: document.querySelector('#cad-placement')?.dataset.instance ?? null,
+      canvas: document.querySelectorAll('#cad-canvas').length,
+      undo: [...document.querySelectorAll('button')].find(b => /^Undo/.test(b.title || ''))?.title ?? null}));
+    const face = (inst, end) => `${inst}:body3/extrude2/sketch1/${end}`;
+    const result = {opened, open: await state()};
+    // the placement of the instance picked in the list
+    await tab.click('#cad-instances button[data-instance="inst5"]').catch(() => {}); await tab.waitForTimeout(400);
+    result.picked = (await state()).placing;
+    await tab.fill('#cad-place-z', '20').catch(() => {}); await tab.click('#cad-placement-form button').catch(() => {}); await settle();
+    result.placed = await state();
+    // delete mate ac8, then a mate from the two faces picked in the face list
+    await tab.click('#cad-constraints li[data-constraint="ac8"] button:last-of-type').catch(() => {}); await settle();
+    result.deleted = await state();
+    await tab.click(`#cad-face-list button[data-face="${face('inst4', 'end')}"]`).catch(() => {});
+    await tab.click(`#cad-face-list button[data-face="${face('inst5', 'start')}"]`, {modifiers: ['Shift']}).catch(() => {});
+    await tab.selectOption('#cad-constraint-kind', 'mate').catch(() => {}); await tab.click('#cad-constraint-add').catch(() => {}); await settle();
+    result.mated = await state();
+    // replace inst4's part by the plate, then confirm each face from the face list
+    await tab.click('#cad-instances button[data-instance="inst4"]').catch(() => {}); await tab.waitForTimeout(400);
+    await tab.click('#cad-instance-replace').catch(() => {}); await settle();
+    result.replaced = await state();
+    const added = result.mated.constraints.find(c => !['ac6', 'ac7'].includes(c)) ?? 'none';
+    for (const [owner, end] of [['ac7', 'start'], [added, 'end']]) {
+      await tab.click(`#cad-face-list button[data-face="${face('inst4', end)}"]`).catch(() => {});
+      await tab.click(`#cad-assembly-unresolved li[data-owner="${owner}"] button[data-resolve]`).catch(() => {}); await settle();
+    }
+    result.resolved = await state();
+    // a condition on an instance face
+    await tab.click(`#cad-face-list button[data-face="${face('inst5', 'end')}"]`).catch(() => {});
+    await tab.fill('#cad-condition-form input[data-field="kelvin"]', '350').catch(() => {});
+    await tab.click('#cad-condition-form button:not([type=button])').catch(() => {}); await settle();
+    result.condition = await tab.evaluate(() => ({conditions: [...document.querySelectorAll('[data-condition] legend')].map(l => l.textContent),
+      note: [...document.querySelectorAll('#cad-conditions [role=status]')].map(x => x.textContent).join(' ')}));
+    await tab.screenshot({path: join(out, 'as-assembly.png')});
+    // STEP export of an assembly: refused in words, no request, no download
+    await tab.evaluate(() => document.querySelector('#menu-export-step').click()); await tab.waitForTimeout(800);
+    result.step = {status: await tab.evaluate(() => document.querySelector('#file-status')?.textContent ?? ''), downloads};
+    await tab.close();
+    const o = result.open, m = result.mated;
+    check('AS1 version 13: an assembly opens with its instances, qualified faces and diagnostics',
+      opened && o.rows.length === 3 && o.canvas === 1 && o.faces.length === 18 && o.faces.every(f => /^inst[345]:body3\//.test(f))
+      && o.dof === '6' && /inst4 \(3 free: moving along x; moving along y; turning about the z axis/.test(o.diagnostics) && /inst5 \(3 free/.test(o.diagnostics),
+      {opened, open: o});
+    check('AS2 version 13: the picked instance is placed and solved; a mate from two picked faces; replace and confirm',
+      result.picked === 'inst5' && /^inst5 · Plate · at \(0, 0, 10\) mm/.test(result.placed.rows[2] ?? '') && /^Nothing moved: the constraints hold inst5/.test(result.placed.note)
+      && result.deleted.dof === '9' && result.deleted.constraints.join() === 'ac6,ac7'
+      && m.dof === '6' && m.constraints.length === 3 && /^Undo: Add mate constraint/.test(m.undo ?? '')
+      && /^inst4 · Plate/.test(result.replaced.rows[1] ?? '') && result.replaced.unresolved.length === 2
+      && result.replaced.unresolved.some(u => u.startsWith('ac7: ') && u.includes(face('inst4', 'start')))
+      && result.replaced.unresolved.some(u => u.startsWith(added + ': ') && u.includes(face('inst4', 'end')))
+      && /^Faces to confirm/.test(result.replaced.note)
+      && result.resolved.unresolved.length === 0 && result.resolved.dof === '6' && result.resolved.constraints.every(c => !c.endsWith('?')),
+      result);
+    check('AS3 version 13: a fixed temperature on an instance face',
+      result.condition.conditions.some(t => /350 K/.test(t)), result.condition);
+    check('AS4 version 13: STEP export of an assembly refused in words, nothing downloaded',
+      /^An assembly cannot be exported to STEP in this version\./.test(result.step.status) && result.step.downloads === 0, result.step);
   }
 
   // ---- L: Korean from data-cad-ko ----
