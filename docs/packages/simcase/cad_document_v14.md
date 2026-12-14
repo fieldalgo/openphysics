@@ -318,11 +318,21 @@ extremes of `ε_th,e` over the tetrahedra). With `coupling.thermoelastic`:
 - the structure values of version 11 at `load_time_s` (`t_end`), and, with maps kept, one displacement
   and one stress field per saved time of the heat study, beside its temperatures.
 
+In `cad-structural-v3`, `values` is `{"electric"?, "heat", "coupling"?, "structure"}` in this order:
+`coupling` is present when the heat study is a coupled `joule` or the study has `coupling.thermoelastic`,
+and is one object, the Joule history and the thermo-elastic history in one (iterations and changes of
+the loop that ran). A run whose only coupling is a table on `young_modulus` or `thermal_expansion` has
+no `coupling`. With `coupling.thermoelastic` and maps kept, the field's `temperature_k`,
+`displacement_m`, `von_mises_pa` and `principal_stress_pa` are each a list with one packed array per
+saved time, followed by `saved_s`, the saved times, as in a transient heat record (version 10
+section 10); the surface holds the fields at `load_time_s`.
+
 Readers read the earlier names as written.
 
-Summaries (version 12) add `coupling.iterations` (steady: the count; transient: the largest per-interval
-count) and comparison takes a v3 record and a v2 record of the same study as the same kind only when
-both use a table (a record with a table and one without are of different kinds, `CAD_COMPARE` `kind`).
+Summaries (version 12) add `coupling/iterations` after the heat part (steady: the count; transient: the
+largest per-interval count), and in `cad-structural-v3` `thermal_strain_min` and `thermal_strain_max`
+after the structure part, both without a unit. Comparison takes a v3 record and a v2 record of the
+same study as the same kind only when both use a table (a record with a table and one without are of different kinds, `CAD_COMPARE` `kind`).
 
 ## 11. Refusal codes
 
