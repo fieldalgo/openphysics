@@ -133,5 +133,43 @@ def test_refusals(tmp_path):
         export.export_cad_record(record, tmp_path / "taken.vtu")
     with pytest.raises(FileExistsError):
         export.write_cad_msh(record, tmp_path / "taken.msh")
-    with pytest.raises(IndexError):
+    with pytest.raises(export.Refused) as refused:      # cad_document_v12.md section 10: CAD_SCHEMA /time_index
         export.export_cad_record(RECORDS["transient_heat"], tmp_path / "y.vtu", time_index=99)
+    assert (refused.value.code, refused.value.params) == ("CAD_SCHEMA", {"path": "/time_index"})
+
+
+@pytest.mark.parametrize("name,index", [("transient_heat", -1), ("transient_heat", 3), ("transient_heat", True),
+                                        ("transient_heat", "0"), ("transient_heat", 1.0), ("electric", 0),
+                                        ("electric", -2)])
+def test_a_time_index_outside_the_records_range_is_refused(tmp_path, name, index):
+    """With saved times, 0 to their number - 1 (no negative index); without, only -1 (section 10)."""
+    with pytest.raises(export.Refused) as refused:
+        export.export_cad_record(RECORDS[name], tmp_path / "x.vtu", time_index=index)
+    assert (refused.value.code, refused.value.params) == ("CAD_SCHEMA", {"path": "/time_index"})
+    assert not (tmp_path / "x.vtu").exists()
+
+
+def test_a_record_without_saved_times_takes_minus_one_or_none(tmp_path):
+    a = export.export_cad_record(RECORDS["electric"], tmp_path / "a.vtu").read_bytes()
+    assert export.export_cad_record(RECORDS["electric"], tmp_path / "b.vtu", time_index=-1).read_bytes() == a
+
+
+def test_a_record_with_saved_times_and_no_index_writes_the_series_as_one_zip(tmp_path):
+    import io
+    import zipfile
+    record = RECORDS["transient_heat"]
+    with pytest.raises(ValueError, match=r"\.zip"):
+        export.export_cad_record(record, tmp_path / "series.vtu")
+    out = export.export_cad_record(record, tmp_path / "series.zip")
+    times = record["field"]["saved_s"]
+    with zipfile.ZipFile(io.BytesIO(out.read_bytes())) as z:
+        names = z.namelist()
+        assert names == [f"fields_{k}.vtu" for k in range(len(times))] + ["fields.pvd"]
+        for k in range(len(times)):                       # each frame is the VTU of its time
+            one = export.export_cad_record(record, tmp_path / f"one_{k}.vtu", time_index=k).read_bytes()
+            assert z.read(f"fields_{k}.vtu") == one
+        import xml.etree.ElementTree as ET
+        sets = ET.fromstring(z.read("fields.pvd")).find("Collection")
+        assert [(d.get("timestep"), d.get("file")) for d in sets] == \
+            [(repr(float(t)), f"fields_{k}.vtu") for k, t in enumerate(times)]
+    assert export.export_cad_record(record, tmp_path / "again.zip").read_bytes() == out.read_bytes()
