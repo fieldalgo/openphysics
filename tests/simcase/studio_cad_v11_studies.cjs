@@ -63,8 +63,10 @@ test('the panel edits go through track A operations as the reader takes them',()
 });
 
 test('a structural run saves one record kind and follows its structure phase',()=>{
- assert.equal(R.RESULT_KINDS.structural,'cad-structural-v1');
- assert.equal(R.RESULT_KINDS.thermo_structural,'cad-structural-v1');
+ // version 13 section 10: runs save cad-structural-v2; a record of the earlier name is read alike
+ assert.equal(R.RESULT_KINDS.structural,'cad-structural-v2');
+ assert.equal(R.RESULT_KINDS.thermo_structural,'cad-structural-v2');
+ assert.equal(R.isStudyRecord({result:'cad-structural-v2'},studies[2]),true);
  assert.equal(R.isStudyRecord({result:'cad-structural-v1'},studies[2]),true);
  assert.equal(R.isStudyRecord({result:'cad-joule-v1'},studies[2]),false);
  assert.deepEqual(R.progressText({phase:'structure',elapsed_s:4}),{en:'Solving the structure · 4 s so far',ko:'구조 푸는 중 · 4초 지남'});
