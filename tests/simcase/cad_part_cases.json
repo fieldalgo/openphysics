@@ -21217,7 +21217,7 @@
      "expect": [
       {
        "quantity": "record_kind",
-       "value": "cad-steady-heat-v3"
+       "value": "cad-steady-heat-v4"
       },
       {
        "quantity": "record_document",
@@ -21233,7 +21233,7 @@
      ]
     }
    ],
-   "expect_text": "H1's run saves a cad-steady-heat-v3 record whose embedded current-version document (version 7 in stage 5a, 8 in 5b, 9 in 5c, 10 in 6a, 11 in 6b, 12 since 6c) holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
+   "expect_text": "H1's run saves a cad-steady-heat-v4 record (cad-steady-heat-v3 before contract version 13) whose embedded current-version document (version 7 in stage 5a, 8 in 5b, 9 in 5c, 10 in 6a, 11 in 6b, 12 since 6c) holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
    "needs": [
     "step",
     "heat",
