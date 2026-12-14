@@ -1788,7 +1788,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[SW2]",
    "title": "Heat through a slab swept over its thickness: k A dT / t, the steady heat run swept",
    "start": "plate",
    "steps": [
@@ -1910,7 +1911,7 @@
      }
     }
    ],
-   "expect_text": "The plate held at 400 K on start (z = 0) and 300 K on end, every other face insulated: the steady heat run (the sweep without a study) swept over the extrusion's depth t = 2, 5 and 10 mm at h = 2 mm. The temperature is linear in z, exact in P1, so the heat rate out of the solid (conditions_w, version 6) is -k A dT / t = -100, -40 and -20 W on start and +100, 40, 20 W on end (A = 200 mm2), within 1e-9 relative, and balance_w within 1e-9 of the rate; the mesh keys differ; each summary equals an ordinary run's bit for bit.",
+   "expect_text": "The plate held at 400 K on start (z = 0) and 300 K on end, every other face insulated: the steady heat run (the sweep without a study) swept over the extrusion's depth t = 2, 5 and 10 mm at h = 2 mm. The temperature is linear in z, exact in P1, so the heat rate out of the solid (conditions_w, version 6) is -k A dT / t = -100, -40 and -20 W on start and +100, 40, 20 W on end (A = 200 mm2), within 1e-9 relative, and balance_w within 1e-9 of the rate; the mesh keys differ; each summary equals an ordinary run's bit for bit. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: the start and end rates within 3.6e-16 relative (bound 1e-9) and balance_w at most 1.4e-14 W; three mesh keys; each point an ordinary run's bit for bit.",
    "needs": [
     "sweep",
     "steady_heat"
