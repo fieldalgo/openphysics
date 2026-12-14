@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v11.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 10](cad_document_v10.md) · [버전 6](cad_document_v6.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 10](cad_document_v10.md) · [버전 6](cad_document_v6.md) · [버전 12](cad_document_v12.md)
 
 **상태: 계획된 계약(검토용 초안).** 이 문서는 Studio CAD 6단계의 둘째 부분(6b), 곧 버전 10이 만들 수 있는
 모든 모델의 정적 선형 탄성과, 열 풀이의 온도를 거기에 넘기는 단방향 연성(열응력)의 계약입니다. 재료, 면
