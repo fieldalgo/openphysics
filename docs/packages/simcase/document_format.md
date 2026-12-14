@@ -50,6 +50,10 @@ Units, menus, codes and the exact conversion are those of
 | objects and arrays nested more than 64 deep (the outermost is level 1), in a JSON text or a Python object (`Document.from_dict`, `reader.read`); a text without the format 0.3 key that is too deep for `json.loads` (`Document.load`, `Document.loads`, the CLI) | `E-JSON` ("the JSON nesting is too deep") |
 | `-0`, `-0.0` | +0.0 in the resolved tree |
 
+How deep `json.loads` reads a text without the format key depends on the platform's Python
+(CPython 3.12 on Linux reads 5,000 levels; on Windows Server 2022 such a text was refused as too
+deep), so the depth at which such a text is refused differs between platforms.
+
 `Document.from_dict` reads a Python object the same way: a float through its shortest
 `repr` (`0.1` is the decimal 0.1), a non-finite float or a non-string key as `E-JSON`.
 `reader.dumps` writes what `json.dumps` writes with the same arguments, and a `Decimal` as its
