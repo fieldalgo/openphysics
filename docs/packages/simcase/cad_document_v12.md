@@ -466,6 +466,19 @@ Open:
 
 Added by the tracks as they land, in the order A, B, C, D.
 
+- **Reader and editing (track A).** `readCadDocument` in `workspace-cad-schema.mjs` and the worker's
+  `tools/studio_cad/document.rs` read versions 1 to 12; the upgrade from 11 only sets the version, since
+  `sweep` is a new study kind. A sweep's values are checked by validating a copy of the document without
+  its sweeps, with each value written in by `cadSweepPoint`; an error at the swept field is reported at
+  `/values/<k>` with that field's own code. Both readers give the same result or refusal for the 20 cases
+  of `test_a_version_12_document_reads_alike`. A target a sweep names is refused on deletion with
+  `CAD_FEATURE_IN_USE`: a feature, a sketch dimension, a material, a condition, a body's settings entry and
+  a base study; removing a swept condition's last faces keeps the condition. A unit change scales the
+  length values (`cadSweepIsLength`). Records that carry `measured` are read with the block set aside.
+- **Summary, comparison and tables (track A).** `workspace-cad-summary.mjs` exports `cadRecordSummary`,
+  `cadSummaryUnit`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv` and
+  `isCadSweepRecord`, tested in `tests/simcase/studio_cad_v12_summary.cjs` on constructed records. Tests
+  on C's sweep records and the Python twins that E registers follow when those land.
 - **Memory model (track C).** Measured with the kernel 400c9e5d on an Intel processor (model 173,
   2.30 GHz): the plate, cylinder and stacked bond (h 2, 1 and 0.5 mm), the beam (h 4, 2 and 1 mm) and the
   bimetal strip (h 2, 1 and 0.5 mm), each as steady heat, transient heat (10 steps), electric and

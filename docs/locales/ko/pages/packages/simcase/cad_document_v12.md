@@ -414,6 +414,18 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
 
 갈래들이 착지하면서 A, B, C, D 순서로 더합니다.
 
+- **읽기와 편집(A 갈래).** `workspace-cad-schema.mjs`의 `readCadDocument`와 작업기의
+  `tools/studio_cad/document.rs`는 버전 1에서 12까지 읽습니다. `sweep`은 새 스터디 종류이므로 11에서의
+  올림은 버전만 바꿉니다. 훑기의 값은 훑기를 뺀 문서 사본에 `cadSweepPoint`로 값을 하나씩 써 넣어 검증하며,
+  훑는 필드에서 난 오류는 그 필드의 코드로 `/values/<k>`에 알립니다. 두 읽개는
+  `test_a_version_12_document_reads_alike`의 20 경우에서 같은 결과나 거부를 냅니다. 훑기가 가리키는 대상의
+  삭제는 `CAD_FEATURE_IN_USE`로 거부합니다: 피처, 스케치 치수, 재료, 조건, 바디 설정 항목, 기준 스터디이며,
+  훑는 조건의 마지막 면을 지워도 조건은 남습니다. 단위를 바꾸면 길이 값을 환산합니다(`cadSweepIsLength`).
+  `measured`가 있는 기록은 그 블록을 떼어 놓고 읽습니다.
+- **요약, 비교, 표(A 갈래).** `workspace-cad-summary.mjs`는 `cadRecordSummary`, `cadSummaryUnit`,
+  `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`, `isCadSweepRecord`를 내보내며,
+  `tests/simcase/studio_cad_v12_summary.cjs`에서 만든 기록으로 시험합니다. C의 훑기 기록과 E가 등록하는
+  Python 쌍둥이에 대한 시험은 그것들이 들어오면 잇습니다.
 - **메모리 모형(C 갈래).** 커널 400c9e5d, Intel 프로세서(model 173, 2.30 GHz)에서 쟀습니다. 판, 원통,
   쌓은 접합(h 2, 1, 0.5 mm), 보(h 4, 2, 1 mm), 바이메탈 띠(h 2, 1, 0.5 mm) 각각을 정상 열, 과도 열(10걸음),
   전기, 구조(body3의 start 면 고정)로, 그리고 보와 띠는 x = 0 면을 고정한 외팔보로도: 66 실행이며 실행마다
