@@ -39,7 +39,9 @@ def part_bodies(part):
 
 def limit_refusal(doc):
     """``CAD_ASSEMBLY_LIMIT`` (section 9), counted from the document in the order instances, part definitions,
-    bodies, or None. The bodies are those of every instance's part definition."""
+    bodies, or None. The bodies are those of every instance's part definition. Not called on the run or
+    estimate paths: there the readers decide, right after the grammar (section 11's order), and the server
+    passes their refusal on; this is the same rule for comparison in tests."""
     if not is_assembly(doc):
         return None
     instances, parts = doc.get("instances", []), doc.get("parts", [])
