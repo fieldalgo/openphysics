@@ -125,7 +125,10 @@ or in public names of the module that owns it (thermoelasticity builds on elasti
 joule heating and the workflows call `galerkin.thermal.solve_steady_heat_outward`, and
 the temperature-dependent Joule iteration `galerkin.electric.solve_steady_electric_outward`
 and `galerkin.joule_heating.solve_steady_joule_heat_outward`: the internal outward-form
-bodies outside `__all__`). The cavity functions are thin public layers over private bodies
+bodies outside `__all__`;
+the steady 3D temperature-dependent Joule solve takes the Newton pieces `COMPLEX_STEP`,
+`HALVINGS`, `conductivity_difference` and `merit_norm` of `galerkin.temperature_joule_heating`,
+also outside `__all__`). The cavity functions are thin public layers over private bodies
 in their own modules (`galerkin.cavity._solve_cavity_box`, `_solve_cavity`,
 `galerkin.material_cavity._solve_material_cavity_box`, `_solve_material_cavity`), which
 `galerkin.kernels` does not export. Material lookup lives in
