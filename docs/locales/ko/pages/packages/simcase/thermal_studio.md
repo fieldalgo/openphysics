@@ -94,6 +94,11 @@ Typed payload는 wire format과 headless v1/v2 result/layout ID를 구분합니�
 V1 raw배열은 9개, v2는 13개이며 Robin-only v2의 Dirichlet 절점 수는 0일 수 있습니다.
 정확한 허용 버전쌍·단위·위치·shape·유한한 비불리언 배열·유효 CCW 연결 정보를
 검사해야 합니다. 알 수 없는 layout·누락 필드·잘못된 payload를 표시하면 안 됩니다.
+비어 있지 않은 `radiation`이나 `natural_convection`이 있는 문서는 쌍
+`thermal.steady2d-result-v5`, `thermal2d-p1-node-cell-boundary-v4`와 자기 payload 형식
+`studio-thermal-steady-v3`를 냅니다. 배열은 v2의 13개에 비어 있지 않은 키마다
+`outward_radiative_heat_rate_per_depth`와 `outward_natural_convective_heat_rate_per_depth`(W/m, 절점)가
+하나씩 더해지고, summary에는 그 합계가 들어갑니다.
 
 ## 고정 wire envelope
 
@@ -107,8 +112,10 @@ summary
 arrays
 ```
 
-모두 최상위 필드이며 **중첩 coordinates 객체는 없습니다**.
-`arrays`는 정확히 v1의 9개 또는 v2의 13개 headless 배열을 포함합니다.
+모두 최상위 필드이며 **중첩 coordinates 객체는 없습니다**. v3 결과는
+`payload_format = "studio-thermal-steady-v3"`이고 필드는 같습니다.
+`arrays`는 정확히 v1의 9개 또는 v2의 13개 headless 배열을 포함하고, v3는 v2의 13개와 열률 배열
+하나나 둘을 포함합니다.
 `summary`는 일치하는 단위·위치·shape를 포함합니다.
 좌표는 미터(`summary.mesh_length_unit="m"`)이며 `summary.units.length`는
 문서 표시 단위 선언입니다. Run identity는 kind/job/result_id와 비음수
@@ -208,20 +215,20 @@ encoded cap으로 Python/solver peak memory를 제한했다고 볼 수 없습니
 `mesh.subdivision_count`가 있는 영역 문서는 거절합니다(`invalid_document`, 경로
 `mesh.subdivision_count`). `geometry.shapes` 키가 남은 직사각형 문서도 그 키 때문에 영역
 문서가 되므로 같은 이유로 거절합니다.
-비어 있지 않은 `radiation`이나 `natural_convection`이 있는 직사각형·영역 문서는 읽은 뒤 job 전에 거절합니다(그 키에서
-`invalid_document`, validate는 200·`ok: false`, run은 400): `Studio does not yet show radiation or natural
-convection in steady heat results; run this document with simcase`. 그 결과 배치에는 아직 Studio payload가 없습니다
-([복사와 자연대류](thermal_steady_boundary2d.md#복사와-자연대류)).
+비어 있지 않은 `radiation`이나 `natural_convection`이 있는 직사각형·평면 영역 문서는 실행되며, 자기 갈래의 v3 쌍과
+payload를 냅니다([복사와 자연대류](thermal_steady_boundary2d.md#복사와-자연대류)). 페이지는 두 열률 배열을 다른 배열처럼
+검사하지만 아직 그리지 않습니다. 보기와 hover는 v2 결과와 같은 필드를 보입니다. 결과 표는 summary의 바깥 방향
+열률을 모두 나열하므로 두 합계도 나열합니다.
 
 ### Wire 형식
 
 | 항목 | 영역 결과 |
 | --- | --- |
-| Result·layout ID | `thermal.steady2d-regions-result-v2`, `thermal2d-p1-node-cell-regions-v2`(형식 0.2의 `-v1` 쌍은 은퇴) |
-| Payload | `payload_format = "studio-thermal-steady-regions-v2"`, `length_unit`을 포함해 직사각형 payload와 같은 최상위 필드 12개 |
-| `arrays` | 등록부 이름(`node_coordinates`, `temperature`, `heat_flux`, ...)의 경계 배열 13개와 `triangle_regions`(삼각형마다 영역 번호 하나, 단위 없음, 위치 `triangles`, shape `[M]`); D=0 허용(Robin만으로 고정) |
+| Result·layout ID | `thermal.steady2d-regions-result-v2`, `thermal2d-p1-node-cell-regions-v2`(형식 0.2의 `-v1` 쌍은 은퇴). 비어 있지 않은 `radiation`이나 `natural_convection`이 있으면 `thermal.steady2d-regions-result-v3`, `thermal2d-p1-node-cell-regions-v3` |
+| Payload | `payload_format = "studio-thermal-steady-regions-v2"`(v3 쌍은 `"studio-thermal-steady-regions-v3"`), `length_unit`을 포함해 직사각형 payload와 같은 최상위 필드 12개 |
+| `arrays` | 등록부 이름(`node_coordinates`, `temperature`, `heat_flux`, ...)의 경계 배열 13개와 `triangle_regions`(삼각형마다 영역 번호 하나, 단위 없음, 위치 `triangles`, shape `[M]`); D=0 허용(Robin만으로 고정). v3 payload는 직사각형 v3처럼 비어 있지 않은 키마다 열률 배열을 더함 |
 | `summary` | 생산자 summary 그대로이며 `region_names`(번호 순서), `regions`(이름마다 `material`, `triangles`, m^2 단위 `{value, unit}`인 `area`), `{value, unit}` 물성을 담은 전체 `materials` 표, `heat_source_density`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `mesh`(`nodes`, `triangles`)를 포함 |
-| Capability | 정상 블록 안의 중첩 `regions` 키: `supported`, `run_enabled`, `result_formats`, `field_layouts`, `payload_formats`와 아래 `limits` 다섯 개 |
+| Capability | 정상 블록 안의 중첩 `regions` 키: `supported`, `run_enabled`, `result_formats`, `field_layouts`, `payload_formats`(v2 항목 다음 v3 항목)와 아래 `limits` 다섯 개 |
 
 영역 쌍은 직사각형 client가 읽는 블록 바깥 `result_formats`에 넣지 않습니다.
 따라서 영역을 지원하지 않는 페이지는 중첩 블록을 무시하고, 영역 payload는
