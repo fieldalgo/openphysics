@@ -143,16 +143,19 @@ def _electric(mesh, potentials, conductivity, sigma):
 
 
 def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat, *, initial_temperature,
-                          tolerance_k=1e-6, iterations=50, relaxation=1.0):
+                          tolerance_k=1e-6, iterations=50, relaxation=1.0, heat_mesh=None):
     """The steady coupled Joule solve (cad_document_v14.md section 9) on ``mesh`` (``mesh3d_from_mesher``).
 
     ``electrical_conductivity`` maps each region name to S/m, a ``TemperatureTable`` or None (an insulator);
     ``heat`` holds ``solve_steady_heat3d``'s inputs: ``prescribed`` ({node: K}), ``thermal_conductivity``
     ({region: W/(m K)}), ``heat_source_density`` ((T,) W/m³ or None, without the Joule heat),
     ``inward_heat_flux`` and ``convection``. ``initial_temperature`` is a number or (N,) K; the prescribed
-    temperatures are imposed on it. Returns ``(electric, heat_solution, history, versions)``: the electric
+    temperatures are imposed on it. ``heat_mesh`` (default ``mesh``) is the heat solve's mesh: the same nodes,
+    tetrahedra and regions with its own face names (an electrode's faces may be named together for the electric
+    solve only). Returns ``(electric, heat_solution, history, versions, sigma)``: the electric
     solution at the sigma of the last iterate, the heat solution it gives, ``history`` {"iterations",
-    "temperature_change_k", "conductivity_change_rel"} (one entry per iteration) and the solvers' version.
+    "temperature_change_k", "conductivity_change_rel"} (one entry per iteration), the solvers' version and the
+    conductivity per tetrahedron that the electric solution used.
     Raises ``TableRangeError`` (an iterate outside a table) or ``CouplingError``."""
     from .thermal3d import solve_steady_heat3d
     n = mesh.num_nodes
@@ -166,7 +169,7 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
         sigma = element_values(mesh, electrical_conductivity, T)
         electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma)
         source = base + np.asarray(electric.joule_power_density, dtype=float)
-        solved, heat_version = solve_steady_heat3d(mesh, heat["prescribed"], heat["thermal_conductivity"],
+        solved, heat_version = solve_steady_heat3d(heat_mesh or mesh, heat["prescribed"], heat["thermal_conductivity"],
                                                    heat_source_density=source if source.any() else None,
                                                    inward_heat_flux=heat.get("inward_heat_flux"),
                                                    convection=heat.get("convection"))
@@ -177,14 +180,14 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
         sigma_changes.append(sigma_change)
         if change <= tolerance_k and sigma_change <= CONDUCTIVITY_TOLERANCE:
             history = dict(iterations=k, temperature_change_k=changes, conductivity_change_rel=sigma_changes)
-            return electric, solved, history, dict(electric=electric_version, heat=heat_version)
+            return electric, solved, history, dict(electric=electric_version, heat=heat_version), sigma
         T = T + float(relaxation) * (T_star - T)
     raise CouplingError(iterations, changes[-1], sigma_changes[-1])
 
 
 def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed_electric_potential,
                                     electrical_conductivity, heat, *, tolerance_k=1e-6, iterations=50,
-                                    relaxation=1.0, report=None):
+                                    relaxation=1.0, report=None, heat_mesh=None):
     """The transient coupled Joule solve (cad_document_v14.md section 9): backward Euler on ``times``, one
     Picard loop per interval from the previous interval's temperature, as ``solve_joule3d_coupled``.
 
@@ -192,9 +195,10 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
     ``volumetric_heat_capacity`` ({region: J/(m³ K)}), ``heat_source_density`` ((T,) without the Joule heat,
     or None), ``inward_heat_flux`` and ``convection``. ``report(interval)`` is called after each interval.
     Returns ``(temperatures (S, N), joule (S - 1, T) per interval, electric (the last interval's solution),
-    history, levels, versions)``: ``history`` {"iterations", "temperature_change_k",
+    history, levels, versions, sigma)``, ``sigma`` (T,) the conductivity of that last solution: ``history`` {"iterations", "temperature_change_k",
     "conductivity_change_rel"} one entry per interval (its count and its last changes), ``levels`` the heat
-    solver's level errors per interval. Raises ``TableRangeError`` or ``CouplingError`` with ``interval``."""
+    solver's level errors per interval. ``heat_mesh`` as for ``solve_joule3d_coupled``. Raises
+    ``TableRangeError`` or ``CouplingError`` with ``interval``."""
     from .thermal_transient3d import solve_transient_heat3d
     times = np.asarray(times, dtype=float)
     history = np.empty((len(times), mesh.num_nodes))
@@ -214,7 +218,7 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
             joule = np.asarray(electric.joule_power_density, dtype=float)
             source = base + joule
             solved, heat_version, level = solve_transient_heat3d(
-                mesh, times[s - 1:s + 1], previous, heat["prescribed"], heat["thermal_conductivity"],
+                heat_mesh or mesh, times[s - 1:s + 1], previous, heat["prescribed"], heat["thermal_conductivity"],
                 heat["volumetric_heat_capacity"], heat_source_density=source if source.any() else None,
                 inward_heat_flux=heat.get("inward_heat_flux"), convection=heat.get("convection"))
             T_star = np.asarray(solved.temperature, dtype=float)[-1]
@@ -235,7 +239,7 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
         if report:
             report(s)
     out = dict(iterations=counts, temperature_change_k=last_changes, conductivity_change_rel=last_sigma)
-    return history, np.array(joules), electric, out, np.array(levels), versions
+    return history, np.array(joules), electric, out, np.array(levels), versions, sigma
 
 
 #: the largest change of a displacement component at convergence, relative to the largest displacement, and
