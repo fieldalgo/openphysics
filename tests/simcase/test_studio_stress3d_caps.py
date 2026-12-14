@@ -29,7 +29,6 @@ read first, without a solve.
 """
 import json
 import os
-import resource
 import subprocess
 import sys
 import time
@@ -112,6 +111,7 @@ def _vmhwm_mib() -> float:
 
 def measure(case: str, mode: str) -> dict:
     """One case in this process (the child of ``test_the_cases_meet_the_caps``)."""
+    import resource
     doc = document(case)
     n = unknowns(doc)
     if mode == "direct":
