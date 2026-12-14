@@ -40,6 +40,8 @@ boundary condition becomes `q.n = g_out + h*(T - T_conv) + q_rad`.
 The surroundings are a black enclosure at `T_amb` that the surface sees alone: there is no
 view factor between surfaces of the body, no participating medium and no spectral or
 directional emissivity. Transient radiation data are time-independent.
+Radiation exchanged between surfaces (planar 2D steady) is `enclosure_radiation=`: see
+[radiation exchange between surfaces](enclosure_radiation.md).
 
 Results add `outward_radiative_heat_rate` (axisymmetric, W over the revolution) or
 `outward_radiative_heat_rate_per_depth` (planar, W/m): the consistent nodal integral of

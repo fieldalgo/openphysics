@@ -38,6 +38,8 @@ result.newton_residuals                         # Newton 수렴 기록
 
 주변은 표면만 바라보는 `T_amb`의 흑체 둘레입니다. 물체 표면 사이 형상 계수(view factor),
 참여 매질, 스펙트럼·방향 방사율은 없습니다. 과도 풀이의 복사 데이터는 시간에 따라 변하지 않습니다.
+면 사이에서 주고받는 복사(2D 평면 정상)는 `enclosure_radiation=`입니다:
+[면 사이 복사 교환](enclosure_radiation.md)을 보세요.
 
 결과에는 `outward_radiative_heat_rate`(축대칭, 회전 전체 W) 또는
 `outward_radiative_heat_rate_per_depth`(평면, W/m)가 더해집니다. `q_rad`의 일관 절점
