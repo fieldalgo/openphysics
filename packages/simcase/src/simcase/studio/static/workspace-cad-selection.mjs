@@ -10,7 +10,7 @@ export class CadRefusal extends Error{
  constructor(code,message,params={}){super(message);this.name='CadRefusal';this.code=code;this.params=params;}
 }
 
-import {allocateIds} from './workspace-cad-schema.mjs';
+import {allocateIds,cadSweepsNaming} from './workspace-cad-schema.mjs';
 
 const unique=list=>[...new Set(list)];
 const conditionsOf=doc=>doc.conditions||[];
@@ -153,13 +153,17 @@ export function removeFaces(doc,selection){
  return {...doc,conditions:conditionsOf(doc).flatMap(c=>{
   if(!c.faces.some(r=>drop.has(r)))return [c];
   const faces=c.faces.filter(r=>!drop.has(r));
-  return faces.length||c.unresolved.length?[{...c,faces}]:[];
+  // a condition that a sweep names stays without faces (cad_document_v12.md section 7)
+  return faces.length||c.unresolved.length||cadSweepsNaming(doc,'condition',c.id).length?[{...c,faces}]:[];
  })};
 }
 
-/** Delete a condition with its unresolved items. Always allowed. */
+/** Delete a condition with its unresolved items; refused while a sweep names it (cad_document_v12.md
+ * section 7). */
 export function deleteCondition(doc,id){
  findCondition(doc,id);
+ const dependents=cadSweepsNaming(doc,'condition',id);
+ if(dependents.length)throw new CadRefusal('CAD_FEATURE_IN_USE',`${id} is swept by ${dependents.join(', ')}. Change the sweep first.`,{condition:id,dependents});
  return replaceCondition(doc,id,null);
 }
 

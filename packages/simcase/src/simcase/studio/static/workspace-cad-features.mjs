@@ -12,7 +12,7 @@
 // sections 3 and 4) adds shells, patterns and drafts, the features, faces and workplanes they name
 // as dependencies, and the deletion of a workplane that nothing names. The replay, the change record
 // and the history are composed by the caller, as for dimension edits.
-import {allocateIds,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,cadCreatesBody,
+import {allocateIds,cadSweepsNaming,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,cadCreatesBody,
  CAD_PATTERN_KEYS}
  from './workspace-cad-schema.mjs';
 import {keepBodiesConsistent,noteRemovals} from './workspace-cad-physics.mjs';
@@ -278,6 +278,9 @@ export function featureDependents(doc,id){
   if(names.some(n=>n!==undefined&&gone.has(n))||namedFaces(c).some(ref=>referenceFeature(ref)===command.id)
    ||(c.op==='pattern'&&(c.features??[]).includes(command.id)))out.push(c.id);
  }
+ // a sweep whose parameter is the command's field or a dimension of one of its sketches (version 12
+ // section 7)
+ for(const x of [command.id,...sketches.map(k=>k.id)])for(const sweep of cadSweepsNaming(doc,'feature',x))if(!out.includes(sweep))out.push(sweep);
  return out;
 }
 
