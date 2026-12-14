@@ -161,7 +161,8 @@ def test_summary_files_and_fields(tmp_path):
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["physics_type"] == kind.TYPE and summary["result_format"] == kind.RESULT_FORMAT
     assert summary["fields_saved"] is True and summary["field_layout"] == kind.FIELD_LAYOUT
-    assert summary["field_units"] == {"magnetic_field": "A/m", "electric_field": "V/m"}
+    assert summary["field_units"]["magnetic_field"] == "A/m" and summary["field_units"]["electric_field"] == "V/m"
+    assert summary["field_units"]["scattering_parameter"] == "1" and summary["field_units"]["node_coordinates"] == "m"
     assert summary["scattering_parameter"]["unit"] == "1" and summary["input_impedance"]["unit"] == "Ohm"
     ports, frequencies, s = kind.read_scattering_json(out / "scattering.json")
     assert ports == ["bottom", "top"] and frequencies == [1e10, 2e10]
