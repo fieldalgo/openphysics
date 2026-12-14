@@ -5281,7 +5281,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS13]",
    "title": "Reruns give the same record; a moved instance gives another mesh key",
    "parts": {
     "partdef1": "plate"
@@ -5470,7 +5471,7 @@
      "b": "moved"
     }
    ],
-   "expect_text": "AS4's stack run twice in one process: equal records apart from run and measured (contract version 12 section 10, version 13 section 10). Both instances then moved 10 mm along z together (inst1 to (0, 0, 10), inst2 to (0, 0, 15)): the same closed form (32 W, 320 K within 1e-9 relative) on another mesh key, since the PLC holds the placed coordinates (section 9).",
+   "expect_text": "AS4's stack run twice in one process: equal records apart from run and measured (contract version 12 section 10, version 13 section 10). Both instances then moved 10 mm along z together (inst1 to (0, 0, 10), inst2 to (0, 0, 15)): the same closed form (32 W, 320 K within 1e-9 relative) on another mesh key, since the PLC holds the placed coordinates (section 9). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: the two records are equal apart from measured and run; the run itself gives 32 W through the interface (error 1.4e-14) and 320 K; the mesh keys differ (2654fa29de0d..., aa2c777908ec...).",
    "needs": [
     "assembly",
     "steady_heat",
