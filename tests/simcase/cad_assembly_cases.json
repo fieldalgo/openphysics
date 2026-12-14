@@ -2871,7 +2871,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS6]",
    "title": "Two bonded bars of different conductivity: resistances add",
    "parts": {
     "partdef1": "plate"
@@ -3001,7 +3002,7 @@
      ]
     }
    ],
-   "expect_text": "Two plates end to end along x (inst2 moved by (20, 0, 0) mm: inst1's side/right on inst2's side/left, 50 mm2), both fixed, sigma 1e5 S/m by the part default and 4e5 S/m by inst2's own entry; 0.1 V on inst1's side/left, 0 V on inst2's side/right, an electric study at h = 2 mm. R = 20 mm / (1e5 x 50 mm2) + 20 mm / (4e5 x 50 mm2) = 0.004 + 0.001 = 0.005 ohm, so 20 A and 2 W, the bonded interface passing 20 A from inst1 to inst2 at 0.1 - 20 x 0.004 = 0.02 V, each within 1e-9 relative (the potentials within 1e-9 of 0.1 V).",
+   "expect_text": "Two plates end to end along x (inst2 moved by (20, 0, 0) mm: inst1's side/right on inst2's side/left, 50 mm2), both fixed, sigma 1e5 S/m by the part default and 4e5 S/m by inst2's own entry; 0.1 V on inst1's side/left, 0 V on inst2's side/right, an electric study at h = 2 mm. R = 20 mm / (1e5 x 50 mm2) + 20 mm / (4e5 x 50 mm2) = 0.004 + 0.001 = 0.005 ohm, so 20 A and 2 W, the bonded interface passing 20 A from inst1 to inst2 at 0.1 - 20 x 0.004 = 0.02 V, each within 1e-9 relative (the potentials within 1e-9 of 0.1 V). Wired (2026-12-14) on claude/cad7a-server-5 207756f36: resistance 0.005000000000000056 ohm (error 5.6e-17), 20 A through the held face and the interface (errors 2.2e-13 and 2.6e-13), power 2 W (error 2.2e-14), 0.02 V at the contact (error 1.0e-15).",
    "needs": [
     "assembly",
     "electric",
