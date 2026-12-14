@@ -1,0 +1,3186 @@
+{
+ "format": "openphysics-cad-coupling-cases",
+ "version": 1,
+ "registered": "2026-12-14",
+ "registered_against": "contract version 14 draft (claude/cad7b-contract 800e06018), Q1 to Q12 answered, before any stage 7b code",
+ "page": "docs/packages/simcase/cad_coupling_acceptance.md",
+ "about": "Stage 7b: temperature tables for sigma, E and alpha, the coupled Joule solve (electric <-> heat) and temperature-dependent and coupled thermo-elasticity (structure -> heat), as contract version 14 states. Registered before implementation; the references are section 15's R1 to R10.",
+ "units": "SI in parameters and results; geometry and h_mm in millimetres; temperatures in kelvin.",
+ "materials": {
+  "standard": {
+   "thermal_conductivity": 10.0,
+   "density": 2000.0,
+   "specific_heat": 500.0,
+   "electrical_conductivity": 100000.0,
+   "young_modulus": 200000000000.0,
+   "poisson_ratio": 0.3,
+   "thermal_expansion": 1.2e-05
+  },
+  "synthetic": {
+   "thermal_conductivity": 10.0,
+   "density": 1900.0,
+   "specific_heat": 2000.0,
+   "electrical_conductivity": 100000.0,
+   "young_modulus": 1000000000.0,
+   "poisson_ratio": 0.25,
+   "thermal_expansion": 0.001
+  }
+ },
+ "tables": {
+  "sigma_up": {
+   "kelvin": [
+    250.0,
+    600.0
+   ],
+   "values": [
+    50000.0,
+    400000.0
+   ]
+  },
+  "sigma_down": {
+   "kelvin": [
+    280.0,
+    350.0
+   ],
+   "values": [
+    120000.0,
+    50000.0
+   ]
+  },
+  "alpha3": {
+   "kelvin": [
+    250.0,
+    350.0,
+    500.0
+   ],
+   "values": [
+    1e-05,
+    1.4e-05,
+    1.6e-05
+   ]
+  },
+  "e2": {
+   "kelvin": [
+    250.0,
+    500.0
+   ],
+   "values": [
+    210000000000.0,
+    160000000000.0
+   ]
+  },
+  "e5": {
+   "kelvin": [
+    250.0,
+    550.0
+   ],
+   "values": [
+    225000000000.0,
+    75000000000.0
+   ]
+  }
+ },
+ "criteria": {
+  "1": "A table is linear between its points, integrated exactly where the contract integrates it (alpha), and a temperature outside it is refused, never extrapolated; a table needs a solved temperature.",
+  "2": "The coupled Joule solve reaches R1 (backward Euler's recursion exactly, first order in time) and R2 (second order in h), with its iteration history, balances and new result name.",
+  "3": "Temperature-dependent thermo-elasticity is exact where P1 is (R3, R4) and second order otherwise (R5).",
+  "4": "Coupled thermo-elasticity heats a free body as uncoupled (R7), a held one with rho c_eps (R9) and a column in uniaxial strain with C (R8), refuses a capacity that is not positive, and is the uncoupled run over a steady heat solve (R10).",
+  "5": "Without a table, version 14 gives version 13's records to the bit (R6), coupling included.",
+  "6": "Grammar, range, temperature and convergence refusals carry the contract's codes and params; an assembly takes tables through its part defaults."
+ },
+ "tolerances": {
+  "exact": "1e-9 relative where P1 and backward Euler hold the solution exactly (uniform temperatures, uniform strains, linear temperatures in time) or the quantity is a discrete identity (balances).",
+  "iteration": "Where a coupled loop stops at tolerance_k 1e-9 K with a contraction below 0.02, the converged temperature is within about 1e-10 K of the fixed point; 1e-6 K holds it with room for 400 intervals' rounding.",
+  "bounds": "Convergence bounds are oracle functions of the case's parameters (cad_coupling_oracle.py and stage 6a's cad_physics_oracle.py): twice P1's interpolation error, the midpoint rule over elements of size c h with c = 2, and stage 6a's modal bounds with a margin of 2. They are fixed here before any run and are not loosened after one."
+ },
+ "steps": {
+  "set_material": "The body's material; a property may be a table {kelvin, values} (contract version 14 section 4).",
+  "set_body": "The body entry's heat_source_density (W/m3).",
+  "set_condition": "As stages 6a and 6b: fixed_temperature, potential, symmetry, fixed, force.",
+  "run": "Run the study (also_studies: studies it names) at h_mm and check its expect items.",
+  "converge_time": "The study at each steps value on one mesh; each_level items per level and the order against the closed form.",
+  "converge": "The study at each h_mm; errors decrease, the order between the two finest meshes and the finest error within its bound; each_level items per level.",
+  "converge_space": "As stage 6a: outputs within their bounds at the finest level and the order from successive differences over h.",
+  "same_record": "Two records equal as JSON apart from the listed keys (the documents differ by design).",
+  "same_temperatures": "Two runs' temperature maps equal within the tolerance at every saved time.",
+  "version_identity": "Each named case's runs with its documents at version 13 and upgraded to version 14.",
+  "read_refused": "The edited document read by Studio's validateCadDocument and the server's replay route.",
+  "refused": "Run and expect the code and params (params_above: a value strictly above; params_keys: exactly these keys); no_record: no record is saved; expect_no_mesh: refused before meshing.",
+  "assembly": "A version 14 assembly of the part fixtures (contract version 13).",
+  "start": "Start again from the named fixture.",
+  "clear_conditions": "Remove every condition."
+ },
+ "quantities": {
+  "temperature_k_in_body": "Every node of the named bodies (all bodies if none) at time_s within the tolerance.",
+  "current_a": "The magnitude of the summary's conditions_a of the potential condition on the faces.",
+  "interface_current_a": "The magnitude of the summary's interfaces_a of the contact.",
+  "interface_w": "The contact's heat rate (values.interfaces.<tag>.w).",
+  "coupling_history": "values.coupling: one entry per interval (transient) or per iteration (steady); the last temperature_change_k and conductivity_change_rel within the given bounds.",
+  "balance_w": "The record's heat balance against the given scale.",
+  "power_is_joule_heat": "power_w equals the sum of the bodies' Joule heat.",
+  "outward_equals_power": "The heat out through the named faces equals power_w.",
+  "thermoelastic_w_each_interval": "Each entry of bodies.<b>.thermoelastic_w (W).",
+  "thermal_strain_extremes": "values thermal_strain_min and thermal_strain_max.",
+  "record_result": "The record's result name.",
+  "reactions_balance_n": "The sum of the two conditions' reactions along the axis."
+ },
+ "fixtures": {
+  "plate": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "column": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance column",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        2.2,
+        0.1
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        1.9,
+        2.1
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.1,
+        1.8
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 2
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  }
+ },
+ "cases": [
+  {
+   "id": "CJ1",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "An insulated bar with a linear sigma(T) heats as theta = (exp(gamma P0 t / C) - 1) / gamma",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       50000.0,
+       400000.0
+      ]
+     },
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.02
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "converge_time",
+     "study": {
+      "kind": "joule",
+      "initial_kelvin": 300.0,
+      "time": {
+       "end_s": 1000.0,
+       "steps": [
+        50,
+        100,
+        200,
+        400
+       ]
+      },
+      "coupling": {
+       "tolerance_k": 1e-09
+      }
+     },
+     "h_mm": 2,
+     "time_s": 1000.0,
+     "each_level": [
+      {
+       "quantity": "temperature_k_in_body",
+       "formula": "uniform_joule_be_temperature",
+       "params": {
+        "sigma0": 100000.0,
+        "gamma": 0.01,
+        "dV": 0.02,
+        "L": 0.02,
+        "A": 5e-05,
+        "rho_c": 1000000.0,
+        "vol": 1e-06,
+        "T0": 300.0,
+        "t": 1000.0,
+        "steps": "level"
+       },
+       "values": [
+        474.59727008596076,
+        473.19990264290266,
+        472.5108829390816,
+        472.16874861166434
+       ],
+       "tol": {
+        "abs": 1e-06
+       }
+      },
+      {
+       "quantity": "current_a",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "formula": "uniform_joule_current",
+       "params": {
+        "sigma0": 100000.0,
+        "gamma": 0.01,
+        "dV": 0.02,
+        "L": 0.02,
+        "A": 5e-05,
+        "rho_c": 1000000.0,
+        "vol": 1e-06,
+        "T0": 300.0,
+        "t": 1000.0,
+        "T": "the level's temperature"
+       },
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "record_result",
+       "value": "cad-joule-v3"
+      },
+      {
+       "quantity": "coupling_history",
+       "entries": "steps",
+       "temperature_change_k_at_most": 1e-09,
+       "conductivity_change_rel_at_most": 1e-08
+      },
+      {
+       "quantity": "balance_w",
+       "tol": {
+        "rel_of_power": 1e-09
+       }
+      }
+     ],
+     "against_closed_form": {
+      "formula": "uniform_joule_temperature",
+      "params": {
+       "sigma0": 100000.0,
+       "gamma": 0.01,
+       "dV": 0.02,
+       "L": 0.02,
+       "A": 5e-05,
+       "rho_c": 1000000.0,
+       "vol": 1e-06,
+       "T0": 300.0,
+       "t": 1000.0
+      },
+      "value": 471.8281828459045,
+      "order_min_successive": 0.9
+     }
+    }
+   ],
+   "expect_text": "The 20 x 10 x 5 mm plate, every face thermally insulated, 0.02 V across its x ends, sigma a two-point table (250 K: 5e4 S/m, 600 K: 4e5 S/m), so sigma = sigma0 (1 + gamma (T - 300 K)) with sigma0 = 1e5 S/m and gamma = 0.01 /K; rho c = 1e6 J/(m3 K), so C = 1 J/K and P0 = sigma0 A dV^2 / L = 0.1 W. A transient joule study from 300 K to 1000 s with coupling tolerance_k 1e-9, at 50, 100, 200 and 400 steps on one mesh (h = 2 mm): the temperature stays uniform, so the run's temperature at 1000 s (every node) equals backward Euler's recursion C (theta_{n+1} - theta_n) / dt = P0 (1 + gamma theta_{n+1}) within 1e-6 K: 474.597270, 473.199903, 472.510883, 472.168749 K; the current through the left face is sigma0 (1 + gamma theta) A dV / L at that temperature within 1e-8 relative; the record is cad-joule-v3 with one coupling entry per interval, each last change within 1e-9 K and 1e-8 relative; the heat balance holds within 1e-9 of the power. Against R1's closed form, 300 + (e - 1) / 0.01 = 471.828183 K, the order from successive differences is at least 0.9 (backward Euler, first order).",
+   "tags": [
+    "joule",
+    "transient",
+    "table",
+    "coupled"
+   ]
+  },
+  {
+   "id": "CJ2",
+   "criteria": [
+    2
+   ],
+   "status": "registered",
+   "title": "A steady bar held at both ends with a linear sigma(T): R2's first integral, second order in h",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       280.0,
+       350.0
+      ],
+      "values": [
+       120000.0,
+       50000.0
+      ]
+     },
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "joule",
+      "coupling": {
+       "tolerance_k": 1e-09
+      }
+     },
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "errors": [
+      {
+       "error": "nodal_max_error_k",
+       "profile": "coupled_bar_profile",
+       "params": {
+        "k": 10.0,
+        "sigma0": 100000.0,
+        "gamma": -0.01,
+        "L": 0.02,
+        "dV": 0.1,
+        "A": 5e-05,
+        "T0": 300.0
+       },
+       "axis": "x",
+       "decreasing": true,
+       "order_min_finest_pair": 1.5,
+       "finest_max": 0.015008328777118144,
+       "finest_max_basis": "coupled_bar_temperature_bound at h = 0.5 mm: twice P1's interpolation error of the parabola of the largest heat density J^2 / sigma(theta_m), stage 6a's EJ2 basis"
+      },
+      {
+       "error": "current_error_a",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "formula": "coupled_bar_current",
+       "params": {
+        "k": 10.0,
+        "sigma0": 100000.0,
+        "gamma": -0.01,
+        "L": 0.02,
+        "dV": 0.1,
+        "A": 5e-05,
+        "T0": 300.0
+       },
+       "value": 23.017214130974246,
+       "decreasing": true,
+       "order_min_finest_pair": 1.5,
+       "finest_max": 0.007979240152154373,
+       "finest_max_basis": "coupled_bar_current_bound at h = 0.5 mm, c = 2, margin 2: the temperature bound's effect on sigma plus the midpoint rule of int dx / sigma over elements"
+      }
+     ],
+     "each_level": [
+      {
+       "quantity": "record_result",
+       "value": "cad-joule-v3"
+      },
+      {
+       "quantity": "coupling_history",
+       "entries": "iterations",
+       "temperature_change_k_at_most": 1e-09,
+       "conductivity_change_rel_at_most": 1e-08
+      },
+      {
+       "quantity": "power_is_joule_heat",
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "outward_equals_power",
+       "faces": [
+        "body3/extrude2/sketch1/side/left",
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate with 0.1 V across its x ends, both ends also held at 300 K, the sides insulated; sigma a two-point table (280 K: 1.2e5, 350 K: 5e4 S/m), sigma0 = 1e5 S/m at 300 K and gamma = -0.01 /K; k = 10 W/(m K). A steady joule study with coupling tolerance_k 1e-9 at h = 2, 1 and 0.5 mm. R2's first integral (k/2) theta'^2 = (J^2 / (sigma0 gamma)) ln((1 + gamma theta_m) / (1 + gamma theta)), with L/2 and dV as integrals, solved in double precision to 1e-13: J = 460344.282619 A/m2, I = 23.017214131 A, T(L/2) = 311.750309742 K (uncoupled: 12.5 K above 300 K). The largest nodal temperature error against the profile T(x) decreases with h, with an order of at least 1.5 between the two finest meshes and at most 0.015008 K at 0.5 mm; the current's error decreases likewise (order at least 1.5) and is at most 7.979240e-03 A at 0.5 mm. Each level: cad-joule-v3, its iteration history ending within the tolerances, the power equal to the Joule heat and the heat out through the two held faces equal to it (1e-9 relative).",
+   "tags": [
+    "joule",
+    "steady",
+    "table",
+    "coupled",
+    "convergence"
+   ]
+  },
+  {
+   "id": "CJ3",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A joule study with coupling but no table gives the version 13 record",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "joule"
+     },
+     "h_mm": 2,
+     "label": "plain",
+     "version": 13
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "joule",
+      "coupling": {
+       "tolerance_k": 1e-09,
+       "iterations": 7
+      }
+     },
+     "h_mm": 2,
+     "label": "with_coupling",
+     "version": 14
+    },
+    {
+     "op": "same_record",
+     "a": "plain",
+     "b": "with_coupling",
+     "except": [
+      "run",
+      "measured",
+      "document"
+     ],
+     "expect_result": "cad-joule-v2"
+    }
+   ],
+   "expect_text": "Stage 6a's EJ2 bar (sigma 1e5 S/m, a number) as a version 13 document and as a version 14 document whose joule study carries coupling {tolerance_k 1e-9, iterations 7}: coupling has no effect without a table (contract version 14 section 5), so the two records are equal apart from run, measured and document, under the unchanged name cad-joule-v2, mesh key, values, maps and field to the bit.",
+   "tags": [
+    "joule",
+    "identity"
+   ]
+  },
+  {
+   "id": "CT1",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "A free bar with an alpha(T) table: the strain is the table's integral, the stress zero",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": {
+      "kelvin": [
+       250.0,
+       350.0,
+       500.0
+      ],
+      "values": [
+       1e-05,
+       1.4e-05,
+       1.6e-05
+      ]
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "displacement_nodal_max_error_mm",
+       "profile": "free_thermal_strain_field",
+       "params": {
+        "strain": 0.0013666666666666666
+       },
+       "tol": {
+        "rel_of_max": 1e-09
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "axis": "x",
+       "value": 0.027333333333333334,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/side/top"
+       ],
+       "axis": "y",
+       "value": 0.013666666666666667,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "thermal_strain_extremes",
+       "value": 0.0013666666666666666,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "value": 0.0,
+       "tol": {
+        "abs": 0.2733333333333333
+       }
+      },
+      {
+       "quantity": "record_result",
+       "value": "cad-structural-v3"
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate held at 400 K on one face and otherwise insulated (a uniform 400 K), on three symmetry planes (side/left, side/bottom, start), alpha a three-point table (250 K: 1.0e-5, 350 K: 1.4e-5, 500 K: 1.6e-5 /K), a thermo_structural study from reference 300 K at h = 2 mm. The thermal strain is the exact integral of the table from 300 to 400 K across its point at 350 K: 6.5e-4 + 7.1667e-4 = 0.00136666666667 (contract version 14 section 9, R3), not alpha(400 K) x 100 K. Every node's displacement is that strain times its coordinates within 1e-9 of the largest; side/right moves 0.0273333333 mm along x and side/top 0.0136666667 mm along y (1e-9 relative); thermal_strain_min and thermal_strain_max both equal it; von Mises 0 within 1e-9 of E x strain; the record is cad-structural-v3.",
+   "tags": [
+    "thermo_structural",
+    "table",
+    "exact"
+   ]
+  },
+  {
+   "id": "CT2",
+   "criteria": [
+    1,
+    3
+   ],
+   "status": "registered",
+   "title": "A clamped bar with E(T) and alpha(T) tables: stress -E(T) times the integral of alpha",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": {
+      "kelvin": [
+       250.0,
+       500.0
+      ],
+      "values": [
+       210000000000.0,
+       160000000000.0
+      ]
+     },
+     "poisson_ratio": 0.0,
+     "thermal_expansion": {
+      "kelvin": [
+       250.0,
+       350.0,
+       500.0
+      ],
+      "values": [
+       1e-05,
+       1.4e-05,
+       1.6e-05
+      ]
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "principal_stress_pa",
+       "value": [
+        0.0,
+        0.0,
+        -246000000.0
+       ],
+       "tol": {
+        "abs": 0.24600000000000002
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "value": 246000000.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "reactions_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "value": [
+        12300.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 1.23e-05
+       }
+      },
+      {
+       "quantity": "reactions_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "value": [
+        -12300.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 1.23e-05
+       }
+      },
+      {
+       "quantity": "thermal_strain_extremes",
+       "value": 0.0013666666666666666,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "record_result",
+       "value": "cad-structural-v3"
+      }
+     ]
+    }
+   ],
+   "expect_text": "CT1's uniform 400 K and alpha table, nu = 0, E a two-point table (250 K: 2.1e11, 500 K: 1.6e11 Pa, so E(400 K) = 1.8e11 Pa), held axially on side/left and side/right and on side/bottom and start: R4, sigma_xx = -E(T) int alpha = -246000000 Pa, exact on P1. Principal stresses (0, 0, -2.46e+08) within 1e-9 of |sigma|, von Mises 2.46e+08 Pa (1e-9 relative), reactions +-12300 N along x on side/left and side/right (1e-9), the thermal strain extremes as CT1's, cad-structural-v3.",
+   "tags": [
+    "thermo_structural",
+    "table",
+    "exact"
+   ]
+  },
+  {
+   "id": "CT3",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "A clamped bar with a linear temperature and E(T): N from int dx / E(T(x)), second order in h",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": {
+      "kelvin": [
+       250.0,
+       550.0
+      ],
+      "values": [
+       225000000000.0,
+       75000000000.0
+      ]
+     },
+     "poisson_ratio": 0.0,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "kelvin": 500.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "converge",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": [
+      2,
+      1,
+      0.5
+     ],
+     "errors": [
+      {
+       "error": "reaction_error_n",
+       "condition_on": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "axis": "x",
+       "formula": "linear_e_reaction",
+       "params": {
+        "A": 5e-05,
+        "alpha": 1.2e-05,
+        "T1": 300.0,
+        "T2": 500.0,
+        "T_ref": 300.0,
+        "L": 0.02,
+        "E": {
+         "kelvin": [
+          250.0,
+          550.0
+         ],
+         "values": [
+          225000000000.0,
+          75000000000.0
+         ]
+        }
+       },
+       "value": 8656.17024533378,
+       "decreasing": true,
+       "order_min_finest_pair": 1.5,
+       "finest_max": 1.9512801584308157,
+       "finest_max_basis": "linear_e_reaction_bound at h = 0.5 mm, c = 2, margin 2: the midpoint rule of int dx / E over elements of size c h"
+      }
+     ],
+     "each_level": [
+      {
+       "quantity": "record_result",
+       "value": "cad-structural-v3"
+      },
+      {
+       "quantity": "reactions_balance_n",
+       "condition_on": [
+        [
+         "body3/extrude2/sketch1/side/left"
+        ],
+        [
+         "body3/extrude2/sketch1/side/right"
+        ]
+       ],
+       "axis": "x",
+       "tol": {
+        "rel_of": 8656.17024533378,
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate from 300 K at side/left to 500 K at side/right (steady, a linear T(x)), nu = 0, alpha 1.2e-5 /K, E a two-point table (250 K: 2.25e11, 550 K: 0.75e11 Pa: E from 2e11 to 1e11 Pa along the bar), held axially at both ends and on side/bottom and start, reference 300 K. R5: N = -A alpha int (T - T_ref) dx / int dx / E(T(x)) with int dx / E = L ln(E2 / E1) / (E2 - E1), N = -8656.17025 N (uncoupled E = 2e11 would give -12000 N); the result holds for any shear the ends cause, since each fiber's int sigma_xx / E dx is fixed and E depends on x only. At h = 2, 1 and 0.5 mm the error of side/left's x reaction (+|N|) decreases, with an order of at least 1.5 between the two finest meshes, and is at most 1.95128 N at 0.5 mm; at every level the two end reactions sum to zero within 1e-9 of |N|, and the record is cad-structural-v3.",
+   "tags": [
+    "thermo_structural",
+    "table",
+    "convergence"
+   ]
+  },
+  {
+   "id": "CE7",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A free body heated uniformly with thermoelastic coupling heats as uncoupled, q t / (rho c)",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 1900.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    {
+     "op": "set_body",
+     "body": "body3",
+     "heat_source_density": 3800000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat",
+      "coupling": {
+       "thermoelastic": true
+      }
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 10.0,
+        "steps": 10,
+        "save_every": 1
+       }
+      }
+     ],
+     "h_mm": 2,
+     "label": "coupled",
+     "expect": [
+      {
+       "quantity": "temperature_k_in_body",
+       "time_s": 5.0,
+       "value": 305.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "temperature_k_in_body",
+       "time_s": 10.0,
+       "value": 310.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "thermoelastic_w_each_interval",
+       "bodies": [
+        "body3"
+       ],
+       "value": -1.8,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "stored_j",
+       "time_s": 10.0,
+       "since_start": true,
+       "value": 20.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "balance_w",
+       "tol": {
+        "abs": 3.8e-09
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "axis": "x",
+       "time_s": 10.0,
+       "value": 0.2,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "von_mises_pa",
+       "time_s": 10.0,
+       "value": 0.0,
+       "tol": {
+        "abs": 0.01
+       }
+      },
+      {
+       "quantity": "record_result",
+       "value": "cad-structural-v3"
+      },
+      {
+       "quantity": "coupling_history",
+       "entries": "steps",
+       "temperature_change_k_at_most": 1e-06
+      }
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat"
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 10.0,
+        "steps": 10,
+        "save_every": 1
+       }
+      }
+     ],
+     "h_mm": 2,
+     "label": "uncoupled"
+    },
+    {
+     "op": "same_temperatures",
+     "a": "coupled",
+     "b": "uncoupled",
+     "tol": {
+      "rel": 1e-09
+     }
+    }
+   ],
+   "expect_text": "A synthetic material (k 10 W/(m K), rho c = 1900 x 2000 = 3.8e6 J/(m3 K), E 1e9 Pa, nu 0.25, alpha 1e-3 /K: beta = 2e6 Pa/K, rho c_eps = rho c - 3 T0 alpha beta = 2e6 J/(m3 K) with T0 = 300 K), the plate on three symmetry planes, every face insulated, a uniform heat_source_density of 3.8e6 W/m3; a transient heat study from 300 K to 10 s in 10 steps and a thermo_structural study over it from reference 300 K with coupling {thermoelastic: true}, h = 2 mm. R7 (contract version 14 section 15, 800e06018): tr eps = 3 alpha theta, so theta = q t / (rho c): 305 K at 5 s and 310 K at 10 s (1e-9 relative, every node), equal to the uncoupled run's temperatures (1e-9); with the term left out the body would heat as q t / rho c_eps (1.9 times as fast), with its sign wrong as q t / (rho c - 6 T0 alpha beta). Each interval's thermoelastic_w is -3 T0 alpha beta q V / (rho c) = -1.8 W, the stored heat at 10 s rho c_eps V theta = 20 J (1e-9 relative), balance_w 0 within 1e-9 of the 3.8 W source; side/right moves alpha theta L = 0.2 mm at 10 s, von Mises 0; cad-structural-v3 with one coupling entry per interval.",
+   "tags": [
+    "thermoelastic",
+    "transient",
+    "coupled",
+    "exact"
+   ]
+  },
+  {
+   "id": "CE9",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A held body heated uniformly heats with the capacity at constant strain, q t / (rho c - 3 T0 alpha beta)",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 1900.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    {
+     "op": "set_body",
+     "body": "body3",
+     "heat_source_density": 3800000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/end",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat",
+      "coupling": {
+       "thermoelastic": true
+      }
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 10.0,
+        "steps": 10,
+        "save_every": 1
+       }
+      }
+     ],
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "temperature_k_in_body",
+       "time_s": 10.0,
+       "value": 319.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "thermoelastic_w_each_interval",
+       "bodies": [
+        "body3"
+       ],
+       "value": 0.0,
+       "tol": {
+        "abs": 3.8e-09
+       }
+      },
+      {
+       "quantity": "stored_j",
+       "time_s": 10.0,
+       "since_start": true,
+       "value": 38.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "principal_stress_pa",
+       "time_s": 10.0,
+       "value": [
+        -38000000.0,
+        -38000000.0,
+        -38000000.0
+       ],
+       "tol": {
+        "abs": 0.038
+       }
+      },
+      {
+       "quantity": "record_result",
+       "value": "cad-structural-v3"
+      }
+     ]
+    }
+   ],
+   "expect_text": "CE7's material and heating with every face fixed: tr eps = 0, the term is zero and the capacity rho c_eps = 2e6 J/(m3 K), so theta = q t / (rho c - 3 T0 alpha beta) = 1.9 K/s: 319 K at 10 s (1e-9 relative, every node), 1.9 times as fast as uncoupled (R9). thermoelastic_w 0 in each interval (1e-9 of the source), stored heat rho c_eps V theta = q V t = 38 J, each normal stress -beta theta = -3.8e+07 Pa (principal stresses within 1e-9), cad-structural-v3.",
+   "tags": [
+    "thermoelastic",
+    "transient",
+    "coupled",
+    "exact"
+   ]
+  },
+  {
+   "id": "CE8",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A column in uniaxial strain, one end held at T1: the series with C = rho c_eps (1 + delta)",
+   "start": "column",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 1900.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 310.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "converge_space",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat",
+      "coupling": {
+       "thermoelastic": true
+      }
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 1.5,
+        "steps": 100,
+        "save_every": 100
+       }
+      }
+     ],
+     "h_mm": [
+      1,
+      0.5,
+      0.25
+     ],
+     "outputs": [
+      {
+       "quantity": "temperature_k_on_faces",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "time_s": 1.5,
+       "formula": "uniaxial_end_temperature",
+       "params": {
+        "E": 1000000000.0,
+        "nu": 0.25,
+        "alpha": 0.001,
+        "T0": 300.0,
+        "rho_c": 3800000.0,
+        "k": 10.0,
+        "L": 0.005,
+        "A": 4e-06,
+        "T1": 310.0,
+        "t": 1.5
+       },
+       "value": 302.2768839314141,
+       "tol": {
+        "abs": 0.02895498656055017,
+        "abs_formula": "uniaxial_end_temperature_bound",
+        "params": {
+         "E": 1000000000.0,
+         "nu": 0.25,
+         "alpha": 0.001,
+         "T0": 300.0,
+         "rho_c": 3800000.0,
+         "k": 10.0,
+         "L": 0.005,
+         "A": 4e-06,
+         "T1": 310.0,
+         "t": 1.5,
+         "dt": 0.015,
+         "h": 0.00025,
+         "c": 2,
+         "margin": 2
+        }
+       }
+      },
+      {
+       "quantity": "face_mean_displacement_mm",
+       "faces": [
+        "body3/extrude2/sketch1/end"
+       ],
+       "axis": "z",
+       "time_s": 1.5,
+       "formula": "uniaxial_end_displacement_mm",
+       "params": {
+        "E": 1000000000.0,
+        "nu": 0.25,
+        "alpha": 0.001,
+        "T0": 300.0,
+        "rho_c": 3800000.0,
+        "k": 10.0,
+        "L": 0.005,
+        "A": 4e-06,
+        "T1": 310.0,
+        "t": 1.5
+       },
+       "value": 0.042007318350212375,
+       "tol": {
+        "abs": 0.00011795737400094001,
+        "abs_formula": "uniaxial_end_displacement_bound",
+        "params": {
+         "E": 1000000000.0,
+         "nu": 0.25,
+         "alpha": 0.001,
+         "T0": 300.0,
+         "rho_c": 3800000.0,
+         "k": 10.0,
+         "L": 0.005,
+         "A": 4e-06,
+         "T1": 310.0,
+         "t": 1.5,
+         "dt": 0.015,
+         "h": 0.00025,
+         "c": 2,
+         "margin": 2
+        }
+       }
+      }
+     ],
+     "order_min_successive_h": 1.5,
+     "each_level": [
+      {
+       "quantity": "record_result",
+       "value": "cad-structural-v3"
+      },
+      {
+       "quantity": "balance_w",
+       "tol": {
+        "rel_of_largest_rate": 1e-09
+       }
+      }
+     ],
+     "distinguishes": {
+      "rho_c": 301.5031118984665,
+      "rho_c_eps": 303.9319618278091
+     }
+    }
+   ],
+   "expect_text": "A 2 x 2 x 5 mm column of CE7's material along z (k 10 W/(m K); beta 2e6 Pa/K, lambda + 2 mu = 1.2e9 Pa, rho c_eps = 2e6 J/(m3 K), delta = 0.5, C = rho c - 3 T0 alpha beta + T0 beta^2 / (lambda + 2 mu) = 3e6 J/(m3 K)), its four sides and start on symmetry planes, end free; start held at 310 K from 300 K, the rest insulated; transient heat to 1.5 s in 100 steps with the thermo_structural study over it from reference 300 K and coupling {thermoelastic: true}, at h = 1, 0.5 and 0.25 mm. R8: the uncoupled slab series with the capacity C (stage 6a's slab_temperature): the end at 1.5 s is 302.276884 K within 0.028955 K (stage 6a's bound: backward Euler's factor and P1's eigenvalue shift on each mode, c = 2, margin 2), and the end moves beta / (lambda + 2 mu) int theta dz = 0.0420073184 mm within 1.180e-04 mm; the order from successive differences over h is at least 1.5. The capacities that would be wrong give 301.503112 K (rho c, uncoupled) and 303.931962 K (rho c_eps alone), both far outside the bound. Each level: cad-structural-v3, balance_w zero within 1e-9 of the largest rate.",
+   "tags": [
+    "thermoelastic",
+    "transient",
+    "coupled",
+    "convergence"
+   ]
+  },
+  {
+   "id": "CE10",
+   "criteria": [
+    4,
+    5
+   ],
+   "status": "registered",
+   "title": "Thermoelastic coupling over a steady heat solve gives the uncoupled record",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2,
+     "label": "plain"
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "coupling": {
+       "thermoelastic": true
+      }
+     },
+     "h_mm": 2,
+     "label": "coupled"
+    },
+    {
+     "op": "same_record",
+     "a": "plain",
+     "b": "coupled",
+     "except": [
+      "run",
+      "measured",
+      "document"
+     ],
+     "expect_result": "cad-structural-v2"
+    }
+   ],
+   "expect_text": "Stage 6b's TE1 (the plate at a uniform 400 K, free on three symmetry planes, alpha a number) with and without coupling {thermoelastic: true} on its thermo_structural study over the steady heat solve: the strain does not change in time, the term is zero (R10), so the two records are equal apart from run, measured and document, under the unchanged name cad-structural-v2, to the bit.",
+   "tags": [
+    "thermoelastic",
+    "steady",
+    "identity"
+   ]
+  },
+  {
+   "id": "VI1",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Without a table, a version 14 document gives its version 13 record to the bit",
+   "start": null,
+   "steps": [
+    {
+     "op": "version_identity",
+     "cases": [
+      [
+       "cad_physics_cases.json",
+       "EJ2"
+      ],
+      [
+       "cad_physics_cases.json",
+       "EJ3"
+      ],
+      [
+       "cad_physics_cases.json",
+       "TH2"
+      ],
+      [
+       "cad_structure_cases.json",
+       "EL1"
+      ],
+      [
+       "cad_structure_cases.json",
+       "TE2"
+      ],
+      [
+       "cad_structure_cases.json",
+       "TE5"
+      ],
+      [
+       "cad_sweep_cases.json",
+       "SW3"
+      ],
+      [
+       "cad_assembly_cases.json",
+       "AS4"
+      ],
+      [
+       "cad_assembly_cases.json",
+       "AS7"
+      ],
+      [
+       "cad_assembly_cases.json",
+       "AS29"
+      ]
+     ],
+     "except": [
+      "run",
+      "measured"
+     ],
+     "except_document_keys": [
+      "version"
+     ]
+    }
+   ],
+   "expect_text": "R6 on cases of every earlier stage (6a EJ2, EJ3, TH2; 6b EL1, TE2, TE5; 6c SW3's sweep; 7a AS4, AS7, AS29): each case's runs, with its documents upgraded to version 14 (only the version changes), give records equal to those of the same documents at version 13 apart from run, measured and record.document.version: result names, mesh keys, values, maps and fields to the bit (contract version 14 sections 10 and 12).",
+   "tags": [
+    "identity",
+    "all_stages"
+   ]
+  },
+  {
+   "id": "CA1",
+   "criteria": [
+    2,
+    6
+   ],
+   "status": "registered",
+   "title": "Two bonded instances in series with a sigma(T) part default heat as one R1 bar",
+   "start": null,
+   "steps": [
+    {
+     "op": "assembly",
+     "parts": {
+      "partdef1": "plate"
+     },
+     "instances": [
+      {
+       "instance": "inst1",
+       "part": "partdef1"
+      },
+      {
+       "instance": "inst2",
+       "part": "partdef1",
+       "placement": {
+        "translation": [
+         20,
+         0,
+         0
+        ]
+       }
+      }
+     ],
+     "constraints": [
+      {
+       "id": "ac3",
+       "kind": "fixed",
+       "instance": "inst1"
+      },
+      {
+       "id": "ac4",
+       "kind": "fixed",
+       "instance": "inst2"
+      }
+     ]
+    },
+    {
+     "op": "set_material",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       50000.0,
+       400000.0
+      ]
+     },
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.04
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "joule",
+      "initial_kelvin": 300.0,
+      "time": {
+       "end_s": 1000.0,
+       "steps": 100
+      },
+      "coupling": {
+       "tolerance_k": 1e-09
+      }
+     },
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "temperature_k_in_body",
+       "bodies": [
+        "inst1:body3",
+        "inst2:body3"
+       ],
+       "time_s": 1000.0,
+       "value": 473.19990264290266,
+       "tol": {
+        "abs": 1e-06
+       }
+      },
+      {
+       "quantity": "current_a",
+       "faces": [
+        "inst1:body3/extrude2/sketch1/side/left"
+       ],
+       "formula": "uniform_joule_current",
+       "params": {
+        "sigma0": 100000.0,
+        "gamma": 0.01,
+        "dV": 0.04,
+        "L": 0.04,
+        "A": 5e-05,
+        "rho_c": 1000000.0,
+        "vol": 2e-06,
+        "T0": 300.0,
+        "t": 1000.0,
+        "T": 473.19990264290266
+       },
+       "value": 13.659995132145133,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "interface_current_a",
+       "tag": "~inst1:body3|inst2:body3",
+       "value": 13.659995132145133,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "interface_w",
+       "tag": "~inst1:body3|inst2:body3",
+       "value": 0.0,
+       "tol": {
+        "abs": 8.000000000000001e-10
+       }
+      },
+      {
+       "quantity": "record_result",
+       "value": "cad-joule-v3"
+      }
+     ]
+    }
+   ],
+   "expect_text": "Two plates placed end to end along x (inst2 at (20, 0, 0)), bonded, both fixed, the part default's material CJ1's (sigma table 250 K: 5e4, 600 K: 4e5 S/m), every face insulated, 0.04 V from inst1's side/left to inst2's side/right: one 40 mm bar with C = 2 J/K and P0 = sigma0 A dV^2 / L = 0.2 W, so gamma P0 / C is CJ1's. A transient joule study to 1000 s in 100 steps (coupling tolerance_k 1e-9), h = 2 mm: both bodies at 473.199903 K (backward Euler's recursion, within 1e-6 K), the current through inst1's side/left and through the contact 13.6599951 A (1e-8 relative), no heat across the contact (within 1e-9 of 4 x the start power), cad-joule-v3 (contract version 13 qualified names, version 14 section 4: a part default's table applies to every instance).",
+   "tags": [
+    "assembly",
+    "joule",
+    "transient",
+    "table",
+    "coupled"
+   ]
+  },
+  {
+   "id": "C3F",
+   "criteria": [
+    2,
+    4
+   ],
+   "status": "registered",
+   "title": "Electric, heat and structure in one loop: a held bar with sigma(T) heats with rho c_eps",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 1900.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       50000.0,
+       400000.0
+      ]
+     },
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.02
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/end",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "joule",
+      "coupling": {
+       "thermoelastic": true,
+       "tolerance_k": 1e-09
+      }
+     },
+     "also_studies": [
+      {
+       "id": "joule",
+       "kind": "joule",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 1000.0,
+        "steps": 100,
+        "save_every": 100
+       },
+       "coupling": {
+        "tolerance_k": 1e-09
+       }
+      }
+     ],
+     "h_mm": 2,
+     "expect": [
+      {
+       "quantity": "temperature_k_in_body",
+       "time_s": 1000.0,
+       "value": 365.0790365064812,
+       "tol": {
+        "abs": 1e-06
+       }
+      },
+      {
+       "quantity": "current_a",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "formula": "uniform_joule_current",
+       "params": {
+        "sigma0": 100000.0,
+        "gamma": 0.01,
+        "dV": 0.02,
+        "L": 0.02,
+        "A": 5e-05,
+        "rho_c": 2000000.0,
+        "vol": 1e-06,
+        "T0": 300.0,
+        "t": 1000.0,
+        "T": 365.0790365064812
+       },
+       "value": 8.253951825324059,
+       "tol": {
+        "rel": 1e-08
+       }
+      },
+      {
+       "quantity": "thermoelastic_w_each_interval",
+       "bodies": [
+        "body3"
+       ],
+       "value": 0.0,
+       "tol": {
+        "abs": 2.0000000000000003e-10
+       }
+      },
+      {
+       "quantity": "principal_stress_pa",
+       "time_s": 1000.0,
+       "value": [
+        -130158073.0129624,
+        -130158073.0129624,
+        -130158073.0129624
+       ],
+       "tol": {
+        "abs": 130.1580730129624
+       }
+      },
+      {
+       "quantity": "coupling_history",
+       "entries": "steps",
+       "temperature_change_k_at_most": 1e-09,
+       "conductivity_change_rel_at_most": 1e-08
+      },
+      {
+       "quantity": "record_result",
+       "value": "cad-structural-v3"
+      }
+     ]
+    }
+   ],
+   "expect_text": "CE7's synthetic material with CJ1's sigma table, every face fixed, 0.02 V across the x ends, insulated: a transient joule heat study to 1000 s in 100 steps (tolerance_k 1e-9) under a thermo_structural study with coupling {thermoelastic: true, tolerance_k 1e-9}, one loop for the three fields (question Q12). tr eps = 0, so R1 holds with the capacity rho c_eps V = 2 J/K: backward Euler's recursion gives 365.079037 K at 1000 s (within 1e-6 K, every node), the current 8.25395183 A (1e-8 relative), thermoelastic_w 0 in each interval, each normal stress -beta theta = -1.30158e+08 Pa (within 1e-6 relative: the temperature's 1e-6 K), the history's last changes within the tolerances, cad-structural-v3.",
+   "tags": [
+    "joule",
+    "thermoelastic",
+    "transient",
+    "table",
+    "coupled"
+   ]
+  },
+  {
+   "id": "CR1",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Tables and coupling that break the grammar are refused alike by Studio's reader and the server's",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       50000.0,
+       400000.0
+      ]
+     },
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "read_refused",
+     "label": "one point",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        300.0
+       ],
+       "values": [
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "65 points",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        250.0,
+        251.0,
+        252.0,
+        253.0,
+        254.0,
+        255.0,
+        256.0,
+        257.0,
+        258.0,
+        259.0,
+        260.0,
+        261.0,
+        262.0,
+        263.0,
+        264.0,
+        265.0,
+        266.0,
+        267.0,
+        268.0,
+        269.0,
+        270.0,
+        271.0,
+        272.0,
+        273.0,
+        274.0,
+        275.0,
+        276.0,
+        277.0,
+        278.0,
+        279.0,
+        280.0,
+        281.0,
+        282.0,
+        283.0,
+        284.0,
+        285.0,
+        286.0,
+        287.0,
+        288.0,
+        289.0,
+        290.0,
+        291.0,
+        292.0,
+        293.0,
+        294.0,
+        295.0,
+        296.0,
+        297.0,
+        298.0,
+        299.0,
+        300.0,
+        301.0,
+        302.0,
+        303.0,
+        304.0,
+        305.0,
+        306.0,
+        307.0,
+        308.0,
+        309.0,
+        310.0,
+        311.0,
+        312.0,
+        313.0,
+        314.0
+       ],
+       "values": [
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "a repeated temperature",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        300.0,
+        300.0
+       ],
+       "values": [
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "decreasing temperatures",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        400.0,
+        300.0
+       ],
+       "values": [
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "values before kelvin",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "values": [
+        100000.0,
+        100000.0
+       ],
+       "kelvin": [
+        300.0,
+        400.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "more values than temperatures",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        300.0,
+        400.0
+       ],
+       "values": [
+        100000.0,
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "a conductivity of 0",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        300.0,
+        400.0
+       ],
+       "values": [
+        100000.0,
+        0.0
+       ]
+      }
+     },
+     "code": "CAD_RANGE",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "a temperature of 0.5 K",
+     "edit": {
+      "material_key": "electrical_conductivity",
+      "value": {
+       "kelvin": [
+        0.5,
+        400.0
+       ],
+       "values": [
+        100000.0,
+        100000.0
+       ]
+      }
+     },
+     "code": "CAD_RANGE",
+     "path_prefix": "/materials/0/electrical_conductivity",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "an expansion of 2e-3",
+     "edit": {
+      "material_key": "thermal_expansion",
+      "value": {
+       "kelvin": [
+        300.0,
+        400.0
+       ],
+       "values": [
+        1e-05,
+        0.002
+       ]
+      }
+     },
+     "code": "CAD_RANGE",
+     "path_prefix": "/materials/0/thermal_expansion",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "a table of thermal_conductivity",
+     "edit": {
+      "material_key": "thermal_conductivity",
+      "value": {
+       "kelvin": [
+        300.0,
+        400.0
+       ],
+       "values": [
+        10.0,
+        12.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/materials/0/thermal_conductivity",
+     "path_exact": true
+    },
+    {
+     "op": "read_refused",
+     "label": "coupling on an electric study",
+     "edit": {
+      "study": {
+       "kind": "electric",
+       "coupling": {
+        "tolerance_k": 1e-06
+       }
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/studies/0",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "coupling iterations 0",
+     "edit": {
+      "study": {
+       "kind": "joule",
+       "coupling": {
+        "iterations": 0
+       }
+      }
+     },
+     "code": "CAD_RANGE",
+     "path_prefix": "/studies/0/coupling",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "coupling iterations 201",
+     "edit": {
+      "study": {
+       "kind": "joule",
+       "coupling": {
+        "iterations": 201
+       }
+      }
+     },
+     "code": "CAD_RANGE",
+     "path_prefix": "/studies/0/coupling",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "coupling relaxation 0",
+     "edit": {
+      "study": {
+       "kind": "joule",
+       "coupling": {
+        "relaxation": 0
+       }
+      }
+     },
+     "code": "CAD_RANGE",
+     "path_prefix": "/studies/0/coupling",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "coupling tolerance_k 2",
+     "edit": {
+      "study": {
+       "kind": "joule",
+       "coupling": {
+        "tolerance_k": 2
+       }
+      }
+     },
+     "code": "CAD_RANGE",
+     "path_prefix": "/studies/0/coupling",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "thermoelastic on a joule study",
+     "edit": {
+      "study": {
+       "kind": "joule",
+       "coupling": {
+        "thermoelastic": true
+       }
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/studies/0/coupling",
+     "path_exact": false
+    },
+    {
+     "op": "read_refused",
+     "label": "a sweep of a property holding a table",
+     "edit": {
+      "study": {
+       "kind": "sweep",
+       "study": "first",
+       "parameter": {
+        "kind": "material",
+        "material": "mat0",
+        "key": "electrical_conductivity"
+       },
+       "values": [
+        100000.0,
+        200000.0
+       ]
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path_prefix": "/studies/1/parameter",
+     "path_exact": true
+    }
+   ],
+   "expect_text": "CJ1's document (its material first, mat0) edited one way at a time and read by Studio's validateCadDocument and the server's replay route, which give the same code and path (contract version 14 sections 3 to 5 and 7): one point: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; 65 points: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; a repeated temperature: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; decreasing temperatures: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; values before kelvin: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; more values than temperatures: CAD_SCHEMA at a path under /materials/0/electrical_conductivity; a conductivity of 0: CAD_RANGE at a path under /materials/0/electrical_conductivity; a temperature of 0.5 K: CAD_RANGE at a path under /materials/0/electrical_conductivity; an expansion of 2e-3: CAD_RANGE at a path under /materials/0/thermal_expansion; a table of thermal_conductivity: CAD_SCHEMA at /materials/0/thermal_conductivity; coupling on an electric study: CAD_SCHEMA at a path under /studies/0; coupling iterations 0: CAD_RANGE at a path under /studies/0/coupling; coupling iterations 201: CAD_RANGE at a path under /studies/0/coupling; coupling relaxation 0: CAD_RANGE at a path under /studies/0/coupling; coupling tolerance_k 2: CAD_RANGE at a path under /studies/0/coupling; thermoelastic on a joule study: CAD_SCHEMA at a path under /studies/0/coupling; a sweep of a property holding a table: CAD_SCHEMA at /studies/1/parameter. A table's path is the property's or one of its entries'.",
+   "tags": [
+    "refusal",
+    "grammar"
+   ],
+   "notes": "Contract version 14 section 4 says a table that breaks the rules is refused 'at the entry's path, as for numbers' without fixing whether that is the property or the offending list entry, so the case holds the code and a path under the property (both readers alike) and an exact path where the contract gives one."
+  },
+  {
+   "id": "CR2",
+   "criteria": [
+    1,
+    6
+   ],
+   "status": "registered",
+   "title": "A temperature outside a table is refused, never extrapolated",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       250.0,
+       400.0
+      ],
+      "values": [
+       50000.0,
+       200000.0
+      ]
+     },
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.02
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "joule",
+      "initial_kelvin": 300.0,
+      "time": {
+       "end_s": 1000.0,
+       "steps": 100
+      }
+     },
+     "h_mm": 2,
+     "code": "CAD_MATERIAL_RANGE",
+     "params": {
+      "reason": "range",
+      "material": "the case's material",
+      "property": "electrical_conductivity",
+      "body": "body3",
+      "range": [
+       250.0,
+       400.0
+      ]
+     },
+     "params_above": {
+      "kelvin": 400.0
+     },
+     "no_record": true
+    },
+    {
+     "op": "clear_conditions"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": {
+      "kelvin": [
+       250.0,
+       350.0,
+       500.0
+      ],
+      "values": [
+       1e-05,
+       1.4e-05,
+       1.6e-05
+      ]
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 240.0
+     },
+     "h_mm": 2,
+     "code": "CAD_MATERIAL_RANGE",
+     "params": {
+      "reason": "range",
+      "material": "the case's material",
+      "property": "thermal_expansion",
+      "kelvin": 240.0,
+      "range": [
+       250.0,
+       500.0
+      ]
+     },
+     "no_record": true
+    }
+   ],
+   "expect_text": "CJ1 with sigma's table ending at 400 K (250 K: 5e4, 400 K: 2e5 S/m, the same line): R1 passes 400 K near 690 s (theta = (exp(0.001 t) - 1) / 0.01 = 100 K at t = 1000 ln 2 = 693 s), so the run is refused with CAD_MATERIAL_RANGE {reason: range, material, property: electrical_conductivity, body: body3, kelvin above 400, range: [250, 400]} and saves no record (contract version 14 sections 4 and 11, question Q3: nothing is extrapolated or held). Then CT1's free bar with reference_kelvin 240 K, outside alpha's table [250, 500]: refused with {reason: range, property: thermal_expansion, kelvin: 240, range: [250, 500]}.",
+   "tags": [
+    "refusal",
+    "table"
+   ]
+  },
+  {
+   "id": "CR3",
+   "criteria": [
+    1,
+    6
+   ],
+   "status": "registered",
+   "title": "A table in a study that solves no temperature is refused before meshing",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       50000.0,
+       400000.0
+      ]
+     },
+     "young_modulus": {
+      "kelvin": [
+       250.0,
+       500.0
+      ],
+      "values": [
+       210000000000.0,
+       160000000000.0
+      ]
+     },
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.02
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "electric"
+     },
+     "h_mm": 2,
+     "code": "CAD_MATERIAL_RANGE",
+     "params": {
+      "reason": "no_temperature",
+      "material": "the case's material",
+      "property": "electrical_conductivity",
+      "study": "the study's ID"
+     },
+     "expect_no_mesh": true
+    },
+    {
+     "op": "clear_conditions"
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "code": "CAD_MATERIAL_RANGE",
+     "params": {
+      "reason": "no_temperature",
+      "material": "the case's material",
+      "property": "young_modulus",
+      "study": "the study's ID"
+     },
+     "expect_no_mesh": true
+    }
+   ],
+   "expect_text": "A material with a sigma table and an E table: an electric study is refused with CAD_MATERIAL_RANGE {reason: no_temperature, material, property: electrical_conductivity, study}, and a structural study (stage 6b's EL1 loads) with {reason: no_temperature, material, property: young_modulus, study}, both before meshing (contract version 14 sections 4 and 9, question Q4).",
+   "tags": [
+    "refusal",
+    "table"
+   ]
+  },
+  {
+   "id": "CR4",
+   "criteria": [
+    2,
+    4,
+    6
+   ],
+   "status": "registered",
+   "title": "A coupled solve that does not converge within its iterations is refused",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       280.0,
+       350.0
+      ],
+      "values": [
+       120000.0,
+       50000.0
+      ]
+     },
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "joule",
+      "coupling": {
+       "iterations": 1
+      }
+     },
+     "h_mm": 2,
+     "code": "CAD_COUPLING",
+     "params": {
+      "reason": "iterations",
+      "iterations": 1
+     },
+     "params_above": {
+      "temperature_change_k": 1.0
+     },
+     "params_keys": [
+      "reason",
+      "iterations",
+      "temperature_change_k",
+      "conductivity_change_rel"
+     ],
+     "no_record": true
+    },
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 1900.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 310.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat",
+      "coupling": {
+       "thermoelastic": true,
+       "iterations": 1
+      }
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 1.5,
+        "steps": 100,
+        "save_every": 100
+       }
+      }
+     ],
+     "h_mm": 1,
+     "code": "CAD_COUPLING",
+     "params": {
+      "reason": "iterations",
+      "iterations": 1,
+      "interval": 1
+     },
+     "params_keys": [
+      "reason",
+      "iterations",
+      "temperature_change_k",
+      "displacement_change_rel",
+      "interval"
+     ],
+     "no_record": true
+    }
+   ],
+   "expect_text": "CJ2's bar with coupling {iterations: 1}: the first iterate from 300 K moves the temperature by about the uncoupled 12.5 K, far above the tolerance, so the run is refused with CAD_COUPLING {reason: iterations, iterations: 1, temperature_change_k (above 1 K), conductivity_change_rel} and saves no record. CE8's column with coupling {thermoelastic: true, iterations: 1} at h = 1 mm: the first interval's first iterate takes the initial strain (zero), so its displacement change is the whole displacement: refused with {reason: iterations, iterations: 1, temperature_change_k, displacement_change_rel, interval: 1} (contract version 14 sections 9 and 11).",
+   "tags": [
+    "refusal",
+    "coupled"
+   ]
+  },
+  {
+   "id": "CR5",
+   "criteria": [
+    4,
+    6
+   ],
+   "status": "registered",
+   "title": "A material whose capacity at constant strain is not positive is refused before meshing",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 750.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    {
+     "op": "set_body",
+     "body": "body3",
+     "heat_source_density": 3800000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start",
+      "body3/extrude2/sketch1/end",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/top",
+      "body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "refused",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "heat": "heat",
+      "coupling": {
+       "thermoelastic": true
+      }
+     },
+     "also_studies": [
+      {
+       "id": "heat",
+       "kind": "transient_heat",
+       "initial_kelvin": 300.0,
+       "time": {
+        "end_s": 10.0,
+        "steps": 10,
+        "save_every": 1
+       }
+      }
+     ],
+     "h_mm": 2,
+     "code": "CAD_MATERIAL_PROPERTY",
+     "params": {
+      "reason": "capacity",
+      "body": "body3",
+      "material": "the case's material",
+      "property": "specific_heat",
+      "capacity_j_m3_k": -300000.0
+     },
+     "tol": {
+      "capacity_j_m3_k": 1e-06
+     },
+     "expect_no_mesh": true
+    }
+   ],
+   "expect_text": "CE9 with density 750 kg/m3: rho c = 1.5e6 and 3 T0 alpha beta = 1.8e6 J/(m3 K), so rho c_eps = -3e5 J/(m3 K) and the coupled thermo-elastic run is refused before meshing with CAD_MATERIAL_PROPERTY {reason: capacity, body: body3, material, property: specific_heat, capacity_j_m3_k: -300000} (within 1e-6; no tables, so no kelvin; contract version 14 sections 9 and 11).",
+   "tags": [
+    "refusal",
+    "thermoelastic"
+   ]
+  }
+ ]
+}
