@@ -514,8 +514,8 @@ def element_geometry(mesh):
 
 
 def elastic_moduli(mesh, youngs_modulus, poisson_ratio):
-    young = region_property(mesh, youngs_modulus, "youngs_modulus", positive=True)
-    poisson = region_property(mesh, poisson_ratio, "poisson_ratio", positive=False)
+    young = region_property(mesh, youngs_modulus, "youngs_modulus", positive=True, elements=True)
+    poisson = region_property(mesh, poisson_ratio, "poisson_ratio", positive=False, elements=True)
     if np.any((poisson <= -1) | (poisson >= 0.5)):
         raise ValueError("poisson_ratio must lie strictly between -1 and 0.5")
     shear = young / (2 * (1 + poisson))

@@ -97,3 +97,20 @@ def test_robin_cools_and_closes_storage_ledger():
     outward = result.outward_convective_heat_rate.sum(axis=1)
     np.testing.assert_allclose(np.diff(result.stored_heat), -np.diff(result.time) * outward, atol=1e-12)
     np.testing.assert_allclose(result.residual_heat_rate, 0, atol=1e-12)
+
+
+def test_a_capacity_per_tetrahedron_equal_to_the_scalar_gives_the_same_history():
+    """volumetric_heat_capacity as a (T,) array, one value per tetrahedron, equal to the scalar: the same
+    temperatures to the bit; other properties still take a scalar or a region mapping only."""
+    mesh = box_mesh(2, 1, 1, 2, 1, 1)
+    hot = {int(n): 400.0 for n in np.flatnonzero(mesh.nodes[:, 0] == 0)}
+    initial = np.full(mesh.num_nodes, 300.0)
+    initial[list(hot)] = 400.0
+    common = dict(thermal_conductivity=2.0, time=[0.0, 0.5, 1.0], initial_temperature=initial,
+                  prescribed_temperature=hot)
+    plain = solve_transient_heat_3d(mesh, volumetric_heat_capacity=3.0, **common)
+    given = solve_transient_heat_3d(mesh, volumetric_heat_capacity=np.full(mesh.num_tets, 3.0), **common)
+    np.testing.assert_array_equal(given.temperature, plain.temperature)
+    with pytest.raises((TypeError, ValueError)):
+        solve_transient_heat_3d(mesh, volumetric_heat_capacity=3.0,
+                                **dict(common, thermal_conductivity=np.full(mesh.num_tets, 2.0)))
