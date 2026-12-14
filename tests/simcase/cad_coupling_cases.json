@@ -767,7 +767,8 @@
     1,
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CT1]",
    "title": "A free bar with an alpha(T) table: the strain is the table's integral, the stress zero",
    "start": "plate",
    "steps": [
@@ -883,7 +884,7 @@
      ]
     }
    ],
-   "expect_text": "The plate held at 400 K on one face and otherwise insulated (a uniform 400 K), on three symmetry planes (side/left, side/bottom, start), alpha a three-point table (250 K: 1.0e-5, 350 K: 1.4e-5, 500 K: 1.6e-5 /K), a thermo_structural study from reference 300 K at h = 2 mm. The thermal strain is the exact integral of the table from 300 to 400 K across its point at 350 K: 6.5e-4 + 7.1667e-4 = 0.00136666666667 (contract version 14 section 9, R3), not alpha(400 K) x 100 K. Every node's displacement is that strain times its coordinates within 1e-9 of the largest; side/right moves 0.0273333333 mm along x and side/top 0.0136666667 mm along y (1e-9 relative); thermal_strain_min and thermal_strain_max both equal it; von Mises 0 within 1e-9 of E x strain; the record is cad-structural-v3.",
+   "expect_text": "The plate held at 400 K on one face and otherwise insulated (a uniform 400 K), on three symmetry planes (side/left, side/bottom, start), alpha a three-point table (250 K: 1.0e-5, 350 K: 1.4e-5, 500 K: 1.6e-5 /K), a thermo_structural study from reference 300 K at h = 2 mm. The thermal strain is the exact integral of the table from 300 to 400 K across its point at 350 K: 6.5e-4 + 7.1667e-4 = 0.00136666666667 (contract version 14 section 9, R3), not alpha(400 K) x 100 K. Every node's displacement is that strain times its coordinates within 1e-9 of the largest; side/right moves 0.0273333333 mm along x and side/top 0.0136666667 mm along y (1e-9 relative); thermal_strain_min and thermal_strain_max both equal it; von Mises 0 within 1e-9 of E x strain; the record is cad-structural-v3. Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: every node's displacement within 6.8e-20 mm, side/right's and side/top's mean displacements within 2.4e-17 and 6.9e-18 mm, the thermal strain extremes exact, von Mises 4.2e-6 Pa from zero, cad-structural-v3.",
    "tags": [
     "thermo_structural",
     "table",
