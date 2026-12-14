@@ -323,6 +323,17 @@ the largest increment from the exact solution of the assembled system; two fresh
 processes give the same bytes (Linux x86_64, PyAMG 5.4.1). The size ladder and the high-contrast cases
 above the threshold were not part of these checks; macOS and Windows were not run.
 
+`tests/galerkin/test_thermal3d_p2_g3prime.py` holds the registered balance gate G3': the iterated result's
+`relative_conservation_residual` is at most max(1e-11, 2 B_ex), B_ex being that of the same call with every
+system answered by the exact solution of the assembled system (the balance error's floor is the rounding of
+the free residual rates). CI runs Q1 (the harmonic field) and Q2 (two solids, conductivity ratio 1e8) at
+n = 14 with both preconditioners; every registered row (Q1 n = 14 to 26, Q2 ratio 1e4 and 1e8 at n = 14 and
+18, Q3 a middle layer of ratio 1e8 at n = 16) runs with `OPENPHYSICS_P2_G3PRIME_ALL=1` (about 8 GB for the
+Q1 n = 26 reference). The registration's fault injection (refusals off, accepted iterates scaled by
+1 + 1e-6) is asserted only where it is caught, Q1 n = 14. Registered, not met: G3' injection Q2r8-14 not
+caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is
+7.46e-15); it is not asserted.
+
 ## Finite thermal contact between solids
 
 Give the two sides separate node IDs so that their temperatures can differ. Tag each side as an outward-facing surface of its own solid. Both sides must have the same triangle geometry and vertex coordinates, with opposite outward normals. The solver matches triangles geometrically, so the tags can list their faces in different orders. Shared nodes enforce continuous temperature for a perfectly bonded interface.
