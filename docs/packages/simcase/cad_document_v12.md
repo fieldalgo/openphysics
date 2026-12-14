@@ -375,9 +375,13 @@ wall-clock time elsewhere).
   route's range rule. For a transient heat or Joule record with saved times and `time_index=None` it
   writes the ZIP (`fields_<k>.vtu`, one per saved time, and the ParaView collection `fields.pvd` whose
   timesteps are the saved times in seconds; a potential is repeated in every frame). For a transient heat
-  or Joule record, `export_cad_time_series(record, output_dir)` writes one VTU per saved time and the
-  ParaView collection `.pvd` into a directory; unpacking the ZIP gives the same files as
-  `export_cad_time_series` writes with its default name `fields`. A `thermo_structural` record writes one
+  or Joule record, `export_cad_time_series(record, output_dir)` writes `<name>_<k>.vtu`, one per saved
+  time with k from 0 and no padding, and the ParaView collection `<name>.pvd` into a directory; unpacking
+  the ZIP gives byte for byte the files that `export_cad_time_series` writes with its default name
+  `fields`. `output` ends in `.zip` for the series and in `.vtu` otherwise (a `ValueError` otherwise, as
+  for `write_cad_msh`'s `.msh`: an argument error, not a refusal). A `time_index` outside the route's rule
+  raises `simcase.export.Refused` (a `ValueError`) with `CAD_SCHEMA` and `params` `{"path": "/time_index"}`,
+  and nothing is written. A `thermo_structural` record writes one
   VTU (its load temperature). Encoding: VTK XML UnstructuredGrid as meshio 5 writes it with `binary=True` and
   `compression="zlib"`: data inline, base64, a `UInt32` header, `LittleEndian`. Arrays are written from
   the record's 64-bit values unchanged, with the FieldData blocks `units` and `conventions` from the
