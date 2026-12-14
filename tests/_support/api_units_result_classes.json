@@ -5,6 +5,7 @@
     {"module": "galerkin.thermal", "class": "SteadyHeatResult", "reason": "the common base of the two steady heat results (no constructor of its own)"},
     {"module": "galerkin.thermal", "class": "PlanarSteadyHeatResult", "reason": "returned by solve_steady_heat (cartesian)"},
     {"module": "galerkin.thermal", "class": "AxisymmetricSteadyHeatResult", "reason": "returned by solve_steady_heat (axisymmetric)"},
+    {"module": "galerkin.thermal", "class": "EnclosureViewFactors", "reason": "returned by enclosure_view_factors"},
     {"module": "galerkin.thermal3d", "class": "SteadyHeat3DResult", "reason": "returned by solve_steady_heat_3d"},
     {"module": "galerkin.transient_heat3d", "class": "TransientHeat3DFactorizationPlan", "reason": "returned by transient_heat_3d_factorization_plan"},
     {"module": "galerkin.transient_heat3d", "class": "TransientHeat3DResult", "reason": "returned by solve_transient_heat_3d"},
