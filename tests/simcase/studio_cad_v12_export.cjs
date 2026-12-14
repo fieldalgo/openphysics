@@ -1,0 +1,47 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// CAD stage 6c exports in Studio (cad_document_v12.md section 10), on track C's records: the choices a
+// record offers, the tables written in the browser with track A's functions under the contract's file
+// name, the server routes and bodies, the file name from Content-Disposition, and a refusal worded.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const base='../../packages/simcase/src/simcase/studio/static/';
+let X,M;
+test.before(async()=>{X=await import(base+'workspace-cad-export.mjs');M=await import(base+'workspace-cad-summary.mjs');});
+const load=name=>JSON.parse(fs.readFileSync(path.join(__dirname,name),'utf8')).records;
+
+test('the exports a record offers',()=>{
+ const s=load('cad_study_records.json');
+ assert.deepEqual(X.exportChoices(s.electric).map(c=>c.key),['summary','msh','vtu','bundle']);
+ assert.deepEqual(X.exportChoices(s.transient_heat).map(c=>c.key),['summary','time_series','msh','vtu','bundle']);
+ assert.match(X.exportChoices(s.transient_heat).find(c=>c.key==='vtu').en,/ZIP/);
+ assert.deepEqual(X.exportChoices({...s.electric,maps:'not kept'}).map(c=>c.key),['summary','bundle']);
+});
+
+test('the tables are written in the browser with the same bytes as track A writes them',async()=>{
+ const s=load('cad_study_records.json');
+ const sum=await X.exportRecord('summary',s.electric);
+ assert.equal(sum.text,M.cadSummaryCsv(s.electric));
+ assert.equal(sum.name,`${s.electric.document.name}-${s.electric.study}.csv`.replace(/[^A-Za-z0-9._-]/g,'_'));
+ const ts=await X.exportRecord('time_series',s.transient_heat);
+ assert.equal(ts.text,M.cadTimeSeriesCsv(s.transient_heat));
+ assert.match(ts.text,/^time_s,/);
+});
+
+test('server exports: route, body, file name, refusal',async()=>{
+ const s=load('cad_study_records.json'),calls=[];
+ const ok=async(route,init)=>{calls.push([route,JSON.parse(init.body)]);return {ok:true,status:200,headers:{get:h=>h==='content-disposition'?'attachment; filename="Busbar-study8.msh"':null},blob:async()=>new Blob(['$MeshFormat'])};};
+ const m=await X.exportRecord('msh',s.electric,{fetchImpl:ok});
+ assert.equal(m.name,'Busbar-study8.msh');
+ assert.deepEqual(calls[0],['/api/model3d/cad/export/msh',{record:s.electric}]);
+ await X.exportRecord('vtu',s.transient_heat,{fetchImpl:ok});
+ assert.deepEqual(calls[1],['/api/model3d/cad/export/vtu',{record:s.transient_heat,time_index:-1}]);
+ const noName=async()=>({ok:true,status:200,headers:{get:()=>null},blob:async()=>new Blob([])});
+ assert.match((await X.exportRecord('vtu',s.transient_heat,{fetchImpl:noName})).name,/\.zip$/,'a time series comes as a ZIP');
+ assert.match((await X.exportRecord('bundle',s.electric,{fetchImpl:noName})).name,/\.zip$/);
+ const refused=async()=>({ok:false,status:400,json:async()=>({code:'CAD_EXPORT',params:{reason:'meshio'}})});
+ const r=await X.exportRecord('vtu',s.electric,{fetchImpl:refused});
+ assert.equal(r.refusal.code,'CAD_EXPORT');
+ assert.match(r.words.en,/simcase\[export\] \(meshio\)/);
+ assert.equal(X.dispositionName("attachment; filename*=UTF-8''Bar%20x.vtu"),'Bar x.vtu');
+});
