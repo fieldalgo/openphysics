@@ -1,12 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""One upgrade to the current CAD document version (13) in Studio, the worker and the oracles
+"""One upgrade to the current CAD document version (14) in Studio, the worker and the oracles
 (section 11 of cad_document_v6.md and cad_document_v7.md and their section 13, section 9 of
 cad_document_v8.md and cad_document_v9.md, section 12 of cad_document_v10.md to cad_document_v12.md).
 
 Studio's reader (drivers/cad_document_driver.cjs over the imported package's static files), the
 worker's ``--upgrade`` (cad_replay.upgrade, which the heat route embeds in a record) and, for
-version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 to upgrade_v12) give
+version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 to upgrade_v13) give
 the same document: the same keys in the same order and the same values. A document error is refused
 by Studio and the worker with the same code and pointer.
 """
@@ -20,7 +20,13 @@ import pytest
 
 import simcase
 from simcase.studio import cad_replay
-from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12
+from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12, upgrade_v13
+
+
+def to_current(doc):
+    """A version 12 document in the current version (14): versions 13 and 14 change only the version."""
+    return upgrade_v13(upgrade_v12(doc))
+
 
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_document_driver.cjs"
@@ -77,18 +83,18 @@ def test_studio_the_worker_and_the_oracle_upgrade_alike(tools, name):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine), name
-    assert mine["version"] == 13 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
+    assert mine["version"] == 14 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
     assert list(mine)[-2:] == ["conditions", "studies"] and mine["studies"] == []
     if doc["version"] in (4, 5):
-        oracle = upgrade_v12(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc))))))))
+        oracle = to_current(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc))))))))
         assert ordered(oracle) == ordered(mine), name
-    # a version 13 document upgrades to itself
+    # a version 14 document upgrades to itself
     assert ordered(cad_replay.upgrade(mine)["document"]) == ordered(mine)
 
 
 def test_a_document_error_is_refused_alike(tools):
     v5 = STAGE3["fixtures"]["v5_plate_caps"]
-    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, files=[]), dict(v5, version=8), dict(v5, version=9), dict(v5, version=10), dict(v5, version=11), dict(v5, version=12), dict(v5, version=13),
+    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, files=[]), dict(v5, version=8), dict(v5, version=9), dict(v5, version=10), dict(v5, version=11), dict(v5, version=12), dict(v5, version=13), dict(v5, version=14),
            dict(v5, conditions=[dict(v5["conditions"][0], kelvin=2001)])]
     for doc in bad:
         mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
@@ -149,8 +155,8 @@ def test_a_version_7_document_reads_alike(tools):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     # sections 9 of versions 8 and 9: only the version changes; section 12 of version 10: studies [];
-    # section 12 of versions 11 to 13: only the version changes
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(doc)))))))
+    # section 12 of versions 11 to 14: only the version changes
+    assert ordered(worker["document"]) == ordered(mine) == ordered(to_current(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(doc)))))))
     edited = json.loads(json.dumps(doc))
     edited["files"][0]["text"] = text.replace("187", "186")
     mine, worker = studio("read", edited)["error"], cad_replay.upgrade(edited)
@@ -173,10 +179,10 @@ def test_a_version_8_document_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(doc))))))
+    assert ordered(worker["document"]) == ordered(mine) == ordered(to_current(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(doc))))))
     as_v7 = dict(doc, version=7, commands=[c for c in doc["commands"] if c["op"] not in ("pattern", "draft", "shell")],
                  conditions=[c for c in doc["conditions"] if not any("pattern" in f for f in c["faces"])])
-    assert ordered(cad_replay.upgrade(as_v7)["document"]) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(as_v7)))))))
+    assert ordered(cad_replay.upgrade(as_v7)["document"]) == ordered(to_current(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(as_v7)))))))
     many = json.loads(json.dumps(doc))
     pattern = next(c for c in many["commands"] if c["op"] == "pattern")
     pattern.update(features=["extrude10"] * 1, count=64)
@@ -196,10 +202,10 @@ def test_a_version_9_document_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(upgrade_v9(doc)))))
+    assert ordered(worker["document"]) == ordered(mine) == ordered(to_current(upgrade_v11(upgrade_v10(upgrade_v9(doc)))))
     as_v8 = dict(doc, version=8, commands=[c for c in doc["commands"] if c["op"] not in ("sweep", "loft")],
                  bodies=[], materials=[], conditions=[])
-    assert ordered(cad_replay.upgrade(as_v8)["document"]) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(as_v8))))))
+    assert ordered(cad_replay.upgrade(as_v8)["document"]) == ordered(to_current(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(as_v8))))))
     branched = json.loads(json.dumps(doc))
     path = branched["commands"][0]
     path["points"].append({"id": "x", "xy": [20, -10]})
@@ -221,11 +227,11 @@ def test_a_version_10_document_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(doc))))
+    assert ordered(worker["document"]) == ordered(mine) == ordered(to_current(upgrade_v11(upgrade_v10(doc))))
     as_v9 = dict({k: v for k, v in doc.items() if k != "studies"}, version=9,
                  materials=[{k: m[k] for k in ("id", "name", "thermal_conductivity")} for m in doc["materials"]],
                  conditions=[c for c in doc["conditions"] if c["kind"] != "potential"])
-    assert ordered(cad_replay.upgrade(as_v9)["document"]) == ordered(studio("read", as_v9)) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(upgrade_v9(as_v9)))))
+    assert ordered(cad_replay.upgrade(as_v9)["document"]) == ordered(studio("read", as_v9)) == ordered(to_current(upgrade_v11(upgrade_v10(upgrade_v9(as_v9)))))
     cases = []
     for change, expect in (
             (lambda d: d["studies"][1]["time"].update(steps=10001), ("CAD_RANGE", "/studies/1/time/steps")),
@@ -255,20 +261,20 @@ def test_a_version_11_document_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v12(upgrade_v11(doc)))
+    assert ordered(worker["document"]) == ordered(mine) == ordered(to_current(upgrade_v11(doc)))
     with_displacement = json.loads(json.dumps(doc))
     with_displacement["conditions"].append({"id": "bc14", "kind": "displacement", "dx": 0, "dz": -0.5,
                                             "faces": ["body3/extrude2/sketch1/side/bottom"], "unresolved": []})
     with_displacement["next_id"] = 15
     assert ordered(cad_replay.upgrade(with_displacement)["document"]) == ordered(studio("read", with_displacement)) \
-        == ordered(upgrade_v12(upgrade_v11(with_displacement)))
+        == ordered(to_current(upgrade_v11(with_displacement)))
     structural = ("fixed", "displacement", "symmetry", "pressure", "force")
     as_v10 = dict(doc, version=10,
                   materials=[{k: v for k, v in m.items() if k not in ("young_modulus", "poisson_ratio", "thermal_expansion")}
                              for m in doc["materials"]],
                   conditions=[c for c in doc["conditions"] if c["kind"] not in structural],
                   studies=[x for x in doc["studies"] if x["kind"] not in ("structural", "thermo_structural")])
-    assert ordered(cad_replay.upgrade(as_v10)["document"]) == ordered(studio("read", as_v10)) == ordered(upgrade_v12(upgrade_v11(upgrade_v10(as_v10))))
+    assert ordered(cad_replay.upgrade(as_v10)["document"]) == ordered(studio("read", as_v10)) == ordered(to_current(upgrade_v11(upgrade_v10(as_v10))))
     cases = []
     for change, expect in (
             (lambda d: d["materials"][0].update(poisson_ratio=0.5), ("CAD_RANGE", "/materials/0/poisson_ratio")),
@@ -306,9 +312,9 @@ def test_a_version_12_document_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v12(doc))
+    assert ordered(worker["document"]) == ordered(mine) == ordered(to_current(doc))
     as_v11 = dict(doc, version=11, studies=[x for x in doc["studies"] if x["kind"] != "sweep"])
-    assert ordered(cad_replay.upgrade(as_v11)["document"]) == ordered(studio("read", as_v11)) == ordered(upgrade_v12(upgrade_v11(as_v11)))
+    assert ordered(cad_replay.upgrade(as_v11)["document"]) == ordered(studio("read", as_v11)) == ordered(to_current(upgrade_v11(as_v11)))
     dim = {"kind": "dimension", "sketch": "sketch1", "constraint": "length"}
     cases = []
     for parameter, values, extra, expect in (
@@ -360,15 +366,16 @@ def test_a_version_13_assembly_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+    # version 14 section 12: a version 13 assembly upgrades by its version only
+    assert ordered(worker["document"]) == ordered(mine) == ordered({**doc, "version": 14})
     # a part document may write its kind as "part"; it means the same
     v12 = contract_example(12)
     part = {"format": v12["format"], "version": 13, "kind": "part", **{k: v for k, v in v12.items() if k not in ("format", "version")}}
-    assert ordered(cad_replay.upgrade(part)["document"]) == ordered(studio("read", part)) == ordered(part)
+    assert ordered(cad_replay.upgrade(part)["document"]) == ordered(studio("read", part)) == ordered({**part, "version": 14})
     for angle, axis in ((180, [0, 0, 1]), (90, [1, 1, 0]), (1e-9, [0, -1, 0])):
         turned = assembly_fixture()
         turned["instances"][1]["placement"]["rotation"] = {"axis": axis, "angle": angle}
-        assert cad_replay.upgrade(turned)["ok"] and studio("read", turned) == turned, (angle, axis)
+        assert cad_replay.upgrade(turned)["ok"] and studio("read", turned) == {**turned, "version": 14}, (angle, axis)
 
     def case(edit, code, path, params=None):
         bad = assembly_fixture()
