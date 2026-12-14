@@ -11,7 +11,7 @@
 
 코퍼스는 2026-12-14에 7a단계 코드가 나오기 전에 등록했다. 기대값은 뒤에 약하게 하지 않는다.
 [`tests/simcase/cad_assembly_cases.json`](../../../../../../tests/simcase/cad_assembly_cases.json)이고 사례 32개다. 사례는 실행기가 Studio
-작업과 서버 경로로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 26개, 등록 6개).
+작업과 서버 경로로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 27개, 등록 5개).
 [`test_cad_assembly_corpus.py`](../../../../../../tests/simcase/test_cad_assembly_corpus.py)가 모든 기대값을 닫힌 형식과 사례에 저장된 배치로
 버전 13의 어떤 구현과도 독립적으로 다시 계산한다.
 
@@ -72,4 +72,4 @@
 | AS10 | 연결 | 문법이 허용하지 않는 배치·인스턴스는 두 판독기가 거부 | 평판의 한 인스턴스 조립을 여덟 가지로 잘못 써서 실행 전에 Studio 판독기와 서버 판독기에 주면 둘 다 계약 버전 13의 코드와 경로로 거부: 이동 성분 2e6 mm(그 경로의 CAD_RANGE, 4절), 각 0 또는 200(.../angle의 CAD_SCHEMA), 0 축과 축의 첫 0 아닌 성분이 음수인 180도 회전(.../axis의 CAD_SCHEMA), 33자 인스턴스 ID(2절), 모르는 부품 정의(/instances/0/part의 CAD_ID_UNKNOWN), 조립 자체의 commands(/commands의 CAD_SCHEMA, 1절). 연결(2026-12-14, claude/cad7a-server-5 207756f36에서): Studio 판독기와 서버 replay 경로가 여덟 문서 모두 같은 코드와 경로를 준다. |
 | AS15 | 연결 | 인스턴스·부품·몸체 한도는 재생 전에 문서에서 센다 | 문서에서 인스턴스, 부품 정의, 몸체 순으로 재생 전에 센 조립(계약 버전 13 9절), 각 인스턴스 fixed, 떨어져 있음: 인스턴스 없는 조립은 CAD_ASSEMBLY_LIMIT {reason: instances, count: 0, limit: 64}, 평판 인스턴스 65개는 CAD_ASSEMBLY_LIMIT {reason: instances, count: 65, limit: 64}, 인스턴스 하나와 부품 정의 33개는 {parts, 33, 32}, 몸체 다섯(new 돌출 다섯)인 부품 인스턴스 52개는 {bodies, 260, 256}로 거부, 51개(몸체 255)는 한도로 거부되지 않는다. 각각 추정 경로로; 판독기(Studio와 작업기)도 같은 문서를 똑같이 거부. 연결(2026-12-14, claude/cad7a-server-5 207756f36에서): 인스턴스 0개와 65개는 /instances에서 {instances, 한도 64}, 부품 정의 33개는 /parts에서 {parts, 한도 32}, 몸체 260개는 /instances에서 {bodies, 한도 256}의 CAD_ASSEMBLY_LIMIT; 몸체 255개는 한도를 통과(다음으로 재료 없음으로 거부). |
 | AS25 | 연결 | 시간 한도 F는 인스턴스의 부품 정의 F를 더한다 | 1 mm 관통 구멍 여덟 개 구멍 기능 하나를 가진 130 x 22 x 2 mm 평판(6c단계 LM5 평판에서 패턴을 뺀 것: 부품 정의당 F = 8)을 y로 30 mm 간격, 각각 fixed: F는 인스턴스 부품 정의 F의 합(계약 버전 13 9절)이므로 50개(F = 400)는 추정 경로에서 시간으로 거부되지 않고, 51개(F = 408)는 CAD_MESH_LIMIT {reason: time, estimate: 408, limit: 400}로 거부. 연결(2026-12-14, claude/cad7a-server-5 207756f36에서): 인스턴스 50개는 시간 한도를 통과(다음으로 재료 없음으로 거부); 51개는 CAD_MESH_LIMIT {reason: time, estimate: 408, limit: 400}. |
-| AS26 | 등록 | 조립은 STEP으로 내보내지 않는다: 작업기·서버·Studio가 똑같이 거부 | 떨어진 평판 인스턴스 둘, 둘 다 fixed: 작업기의 --step-export, 서버의 STEP 내보내기 경로, Studio의 STEP 내보내기가 각각 조립을 CAD_EXPORT, 경로 /kind, params {reason: assembly}로 거부하고 빈 파일이든 일부든 파일을 쓰지 않는다(계약 버전 13 11절·12절, 737e58c0c). 버전 13 부품 문서인 평판은 여전히 버전 7 9절대로 내보낸다: 고체 하나. |
+| AS26 | 연결 | 조립은 STEP으로 내보내지 않는다: 작업기·서버·Studio가 똑같이 거부 | 떨어진 평판 인스턴스 둘, 둘 다 fixed: 작업기의 --step-export, 서버의 STEP 내보내기 경로, Studio의 STEP 내보내기가 각각 조립을 CAD_EXPORT, 경로 /kind, params {reason: assembly}로 거부하고 빈 파일이든 일부든 파일을 쓰지 않는다(계약 버전 13 11절·12절, 737e58c0c). 버전 13 부품 문서인 평판은 여전히 버전 7 9절대로 내보낸다: 고체 하나. 연결(2026-12-14, claude/cad7a-server-5 207756f36에서): 작업기 --step-export, 서버 경로, Studio exportStepFile이 각각 CAD_EXPORT, /kind, {reason: assembly}로 거부, 텍스트 없음, 저장 없음(이 가지에서 Studio는 아직 요청을 보내고 서버의 거부를 보인다); 버전 13 부품 문서인 평판은 9799바이트를 내보내고 --step-list는 고체 하나로 읽는다. |
