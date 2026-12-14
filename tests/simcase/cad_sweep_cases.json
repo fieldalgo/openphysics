@@ -4213,7 +4213,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[EX4]",
    "title": "The summary and sweep CSV read back to the records' numbers",
    "start": "plate_hole",
    "steps": [
@@ -4272,7 +4273,7 @@
      }
     }
    ],
-   "expect_text": "SW5's sweep: cadSweepCsv read by cad_export_readers.read_csv (UTF-8 without a byte order mark, \\n line ends, RFC 4180) has the header value, status, code and then every summary name in first-seen order; one row per point in order, each value cell reading back to the same double as the record's value; the refused rows have status refused, their code and empty summary cells; the done rows' cells read back to their summary's doubles. cadSummaryCsv of the first done point's ordinary run record has the header name, value and one row per summary entry, in order, reading back to the same doubles. The text itself is the contract's: every number cell is exactly the ECMAScript Number::toString of the record's double (cad_export_readers.js_number, checked against Node), a row ends with \\n after every row, and the server's CSV export gives the same bytes as cadSummaryCsv and cadSweepCsv.",
+   "expect_text": "SW5's sweep: cadSweepCsv read by cad_export_readers.read_csv (UTF-8 without a byte order mark, \\n line ends, RFC 4180) has the header value, status, code and then every summary name in first-seen order; one row per point in order, each value cell reading back to the same double as the record's value; the refused rows have status refused, their code and empty summary cells; the done rows' cells read back to their summary's doubles. cadSummaryCsv of the first done point's ordinary run record has the header name, value and one row per summary entry, in order, reading back to the same doubles. The text itself is the contract's: every number cell is exactly the ECMAScript Number::toString of the record's double (cad_export_readers.js_number, checked against Node), a row ends with \\n after every row, and the server's CSV export gives the same bytes as cadSummaryCsv and cadSweepCsv. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: the sweep table has 10 columns and 4 rows, the server's text equal to cadSweepCsv's and the reference's, every number cell Number::toString of the record's double, the refused rows with their code and empty cells; point 1's ordinary run gives a 7-row summary table of the same doubles as the point's summary.",
    "needs": [
     "export",
     "sweep"
