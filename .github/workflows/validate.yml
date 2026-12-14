@@ -169,7 +169,7 @@ jobs:
         env:
           OPENPHYSICS_SOLIDCRAFT_SOURCE: ${{ runner.temp }}/solidcraft
         run: |
-          python -m pytest -q -rs -p no:cacheprovider "tests/simcase/test_cad_sweep_runner.py::test_case[PK1]" | tee "$RUNNER_TEMP/pk1.txt"
+          python -m pytest -q -rs -p no:cacheprovider "tools/tests/test_cad_worker_linked_notices.py::test_case[PK1]" | tee "$RUNNER_TEMP/pk1.txt"
           grep -Eq '^1 passed(, [0-9]+ warnings?)? in ' "$RUNNER_TEMP/pk1.txt"
       - name: Check Markdown links
         run: |

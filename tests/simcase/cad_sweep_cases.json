@@ -4864,7 +4864,7 @@
     9
    ],
    "status": "wired",
-   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[PK1]",
+   "runner": "pytest:tools/tests/test_cad_worker_linked_notices.py::test_case[PK1]",
    "title": "The worker's notices list every crate it links, with its license",
    "start": "plate",
    "steps": [
