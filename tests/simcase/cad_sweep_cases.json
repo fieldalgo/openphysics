@@ -3666,7 +3666,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[CP3]",
    "title": "Comparisons the contract refuses: another kind, another mesh, no maps",
    "start": "plate",
    "steps": [
@@ -3810,7 +3811,7 @@
      }
     }
    ],
-   "expect_text": "SW3's bar run at L = 20 and 40 mm: with fields, compareCadRecords refuses them with CAD_COMPARE {reason: mesh} (different mesh keys); without fields it gives the summary differences. Two inputs given to the comparison function directly, not produced by the route: record a against a copy of itself with the last node removed from its field (the same mesh key, a different mesh, which a different processor can give, see stage 6b TE4) is refused with {reason: mesh}; a copy without maps is refused with {reason: maps}. A structural record against an electric one of the same document is refused with {reason: kind}.",
+   "expect_text": "SW3's bar run at L = 20 and 40 mm: with fields, compareCadRecords refuses them with CAD_COMPARE {reason: mesh} (different mesh keys); without fields it gives the summary differences. Two inputs given to the comparison function directly, not produced by the route: record a against a copy of itself with the last node removed from its field (the same mesh key, a different mesh, which a different processor can give, see stage 6b TE4) is refused with {reason: mesh}; a copy without maps is refused with {reason: maps}. A structural record against an electric one of the same document is refused with {reason: kind}. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: refused with CAD_COMPARE {reason: mesh} for the two lengths and for the copy without its last node, {reason: maps} for the copy without maps and {reason: kind} for structural against electric; without fields the two lengths give every summary difference.",
    "needs": [
     "compare"
    ]
