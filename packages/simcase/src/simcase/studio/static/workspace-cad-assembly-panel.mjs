@@ -32,6 +32,13 @@ export function constraintFaces(selection){
  return {faces};
 }
 
+/** The face references of a part definition in a protocol 9 reply (or its bodies), unqualified and unique, or null when the reply has none of it. */
+export function partReferences(faceTables,part){
+ const bodies=(Array.isArray(faceTables)?faceTables:faceTables?.bodies??[]).filter(b=>b.part===part);
+ if(!bodies.length)return null;
+ return [...new Set(bodies.flatMap(b=>(b.face_table??[]).map(f=>splitQualified(f.reference).ref)).filter(r=>r&&!r.startsWith('?')))];
+}
+
 /**
  * The faces to confirm (section 6): every unresolved item of the conditions and constraints that names
  * an instance, with its reason and candidates: [{owner, kind: 'condition' | 'constraint', index, reason,
@@ -106,7 +113,9 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
   for(const q of doc.parts??[])if(q.id!==inst.part){const o=new Option(`${q.name} (${q.id})`,q.id);o.translate=false;others.add(o);}
   const replace=el('button',{type:'button',id:'cad-instance-replace'},word('Replace part','부품 교체'));
   replace.disabled=!has('replaceCadInstancePart')||!others.options.length;
-  replace.onclick=()=>run('replaceCadInstancePart',()=>ops.replaceCadInstancePart(doc,inst.id,others.value),ASSEMBLY_LABELS.replace(inst.id,others.value));
+  // the new part's face references from the worker's last reply, so that same-named faces are offered
+  // as candidates (section 6); none when no instance of it was in the reply
+  replace.onclick=()=>run('replaceCadInstancePart',()=>ops.replaceCadInstancePart(doc,inst.id,others.value,partReferences(faceTables,others.value)),ASSEMBLY_LABELS.replace(inst.id,others.value));
   const dup=el('button',{type:'button',id:'cad-part-duplicate'},word('Duplicate its part (edit this instance apart)','부품 복제(이 인스턴스만 따로 편집)'));
   dup.disabled=!has('duplicateCadPart');dup.onclick=()=>run('duplicateCadPart',()=>ops.duplicateCadPart(doc,inst.part),ASSEMBLY_LABELS.duplicate(inst.part));
   const shared=(doc.instances??[]).filter(i=>i.part===inst.part).map(i=>i.id);
