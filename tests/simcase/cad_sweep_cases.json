@@ -2406,7 +2406,8 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ]
+      ],
+      "pending": "structural coefficients"
      }
     },
     {
@@ -2467,7 +2468,8 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ]
+      ],
+      "pending": "structural coefficients"
      }
     },
     {
@@ -2528,7 +2530,8 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ]
+      ],
+      "pending": "structural coefficients"
      }
     },
     {
@@ -2589,7 +2592,8 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ]
+      ],
+      "pending": "structural coefficients"
      }
     }
    ],
@@ -2598,7 +2602,7 @@
     "limit",
     "measured"
    ],
-   "notes": "The model was fitted on an Intel processor of model 173 (section 15); these cases are registered from a container whose processor is an Intel model 207. Peak memory depends on the platform's allocator; a case that fails is recorded with its measurement, not loosened."
+   "notes": "The model was fitted on an Intel processor of model 173 (section 15); these cases are registered from a container whose processor is an Intel model 207. Peak memory depends on the platform's allocator; a case that fails is recorded with its measurement, not loosened. The structural half waits for C's new structural coefficients: section 15 (c1a877f8) withdrew the first ones, inflated by a full SVD in the support check of simcase.structure3d (fixed in claude/cad6c-solve 14b70379); its comparisons are confirmed once the new coefficients are approved, measured on code with that fix. The heat half stands as registered."
   },
   {
    "id": "CP1",
