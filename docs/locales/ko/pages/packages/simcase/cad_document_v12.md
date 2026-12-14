@@ -346,19 +346,20 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   `path`를 최상위에 두어 답합니다. 검사 순서는 기록(CAD 기록이 아니거나 장이 없으면 `ValueError`), `time_index`, 접미사,
   이미 있는 파일입니다.
   `thermo_structural` 기록은 VTU 하나(그 하중 온도)를 씁니다. 인코딩: meshio 5가 `binary=True`와 `compression="zlib"`으로 쓰는 VTK XML
-  UnstructuredGrid이며, 자료는 본문 안에 base64로, `UInt32` 머리, `LittleEndian`입니다. 배열은 기록의 64비트
+  UnstructuredGrid이며, 자료는 본문 안에 base64로, `UInt32` 머리, `LittleEndian`입니다(meshio 5는 `header_type` 속성을 쓰지 않으므로 읽는 쪽은 VTK 기본값
+  `UInt32`로 읽습니다). 배열은 기록의 64비트
   값을 바꾸지 않고 쓰며, `simcase.export`처럼 물리량 등록부에서 가져온 FieldData 블록 `units`와
   `conventions`를 둡니다.
 
-  | 기록 필드 | VTU 배열 | 종류 | 단위 |
+  | 기록 필드 | VTU 배열 | 종류 | 단위(등록부 문자열, 그대로 씀) |
   |---|---|---|---|
-  | `temperature_k` | `temperature` | 점 | K |
-  | `potential_v` | `electric_potential` | 점(절연 바디만의 절점에서 NaN) | V |
-  | `displacement_m` | `displacement` | 점, 성분 3 | m |
-  | `current_density_a_m2` | `current_density` | 셀, 성분 3 | A/m² |
-  | `von_mises_pa` | `von_mises_stress` | 셀 | Pa |
-  | `principal_stress_pa` | `principal_stress_1`, `principal_stress_2`, `principal_stress_3` | 셀, 하나씩, 내림차순 | Pa |
-  | `regions` | `regions` | 셀, 정수, `field.region_names`의 번호 | 없음 |
+  | `temperature_k` | `temperature` | 점 | `K` |
+  | `potential_v` | `electric_potential` | 점(절연 바디만의 절점에서 NaN) | `V` |
+  | `displacement_m` | `displacement` | 점, 성분 3 | `m` |
+  | `current_density_a_m2` | `current_density` | 셀, 성분 3 | `A/m^2` |
+  | `von_mises_pa` | `von_mises_stress` | 셀 | `Pa` |
+  | `principal_stress_pa` | `principal_stress_1`, `principal_stress_2`, `principal_stress_3` | 셀, 하나씩, 내림차순 | `Pa` |
+  | `regions` | `regions` | 셀, 정수, `field.region_names`의 번호 | 없음(`units`에 없음) |
 
   주응력 셋은 2D 내보내기가 `stress`에서 `stress_xx`를 쓰듯 등록부 `stress`의 단위를 씁니다. `conventions`는
   `principal_stress_1`이 가장 큰 것이라고 적습니다. `regions`는 단위가 없어 `units`에서 뺍니다. meshio가 없으면
