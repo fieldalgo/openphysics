@@ -388,8 +388,10 @@ Every operation is one undo step and leaves a valid document or is refused witho
   `bodies`, checked in that order before any replay; the pointer is `/instances` for instances and
   bodies and `/parts` for part definitions). An assembly without instances is
   `{reason: "instances", count: 0, limit: 64}`. The readers (Studio's and the worker's) check these
-  right after the grammar, so an edit that would break them is refused, and the server checks them
-  again before it calls the worker, with the same result. The bodies are counted from the document: for each
+  right after the grammar and before any replay, so an edit that would break them is refused; on the
+  run, mesh and estimate routes the server passes the reader's refusal on and does not check them first
+  (no second refusal, the order of section 11 kept). The server's copy of the rule serves the estimate
+  route and the tests that compare the two. The bodies are counted from the document: for each
   instance, the bodies its part definition makes (a `new` feature or an `import`) and does not consume
   (a `boolean`), so 5 bodies in 52 instances give 260 and are refused for `bodies`. The element, time and memory
   limits of version 12 section 8 apply as well. The list limits of version 12 stay in assemblies: 128 body entries and 128 interfaces per document (part-level body
