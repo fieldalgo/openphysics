@@ -2556,7 +2556,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS4R]",
    "title": "The bonded series pair turned 30 degrees about x: the same 32 W on a tilted contact",
    "parts": {
     "partdef1": "plate"
@@ -2711,7 +2712,7 @@
      ]
     }
    ],
-   "expect_text": "AS4's stack with both instances turned 30 degrees about x, inst2 then moved by R (0, 0, 5) = (0, -2.4999999999999996, 4.330127018922194) mm (the shortest decimals of the doubles, contract version 13 section 4): the contact is a plane turned about x, found touching (within the bands of section 7); a turn about a coordinate axis keeps each face's corners coplanar on the doubles, so each stays one planar facet (version 7 section 8; section 9 samples on the lattice only planes tilted about other axes). The same closed form: 32 W through the start, the end and the bonded 200 mm2 interface, the interface at 320 K, within 1e-9 relative.",
+   "expect_text": "AS4's stack with both instances turned 30 degrees about x, inst2 then moved by R (0, 0, 5) = (0, -2.4999999999999996, 4.330127018922194) mm (the shortest decimals of the doubles, contract version 13 section 4): the contact is a plane turned about x, found touching (within the bands of section 7); a turn about a coordinate axis keeps each face's corners coplanar on the doubles, so each stays one planar facet (version 7 section 8; section 9 samples on the lattice only planes tilted about other axes). The same closed form: 32 W through the start, the end and the bonded 200 mm2 interface, the interface at 320 K, within 1e-9 relative. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: as AS4 with the instances listed in reverse: -32 W and +32 W (errors 7.1e-15 and 3.6e-14), the interface 32 W, 320 K, balance 2.8e-14 W.",
    "needs": [
     "assembly",
     "steady_heat",
