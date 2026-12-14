@@ -3012,7 +3012,8 @@
     4,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[LM2]",
    "title": "A sweep point over the element limit is refused alone",
    "start": "plate",
    "steps": [
@@ -3072,7 +3073,7 @@
      }
     }
    ],
-   "expect_text": "SW2's slab (5 mm) swept over width 20 and 4000 mm at h = 0.5 mm: the first point meshes (about 43,000 tetrahedra on the stage 6b route), the second is estimated at about 200 times that, beyond the element limit, so it is refused before meshing with CAD_MESH_LIMIT and params whose estimate exceeds the limit, the same refusal an ordinary run of its document gives; the first point is done and equals an ordinary run.",
+   "expect_text": "SW2's slab (5 mm) swept over width 20 and 4000 mm at h = 0.5 mm: the first point meshes (about 43,000 tetrahedra on the stage 6b route), the second is estimated at about 200 times that, beyond the element limit, so it is refused before meshing with CAD_MESH_LIMIT and params whose estimate exceeds the limit, the same refusal an ordinary run of its document gives; the first point is done and equals an ordinary run. Wired (2026-12-14) on claude/cad6c-integ ca2549a6d: width 20 done (conditions ±40 W) and equal to an ordinary run; width 4000 refused before meshing with CAD_MESH_LIMIT {reason: elements, estimate: 10080000, limit: 600000}, as an ordinary run refuses it.",
    "needs": [
     "sweep",
     "limit"
