@@ -183,3 +183,12 @@ test('--step-export refuses an assembly and writes nothing',opts,()=>{
  refused(r,'CAD_EXPORT',{reason:'assembly'});assert.equal(r.path,'/kind');
  assert.equal(r.step,undefined);
 });
+
+test('an overlap is refused before a mate whose faces are not found touching (section 11)',opts,()=>{
+ // inst3's mate with offset 0 does not touch (inst3 at y 30..40), and inst4, fixed, overlaps inst2
+ const doc=pair(turned([20,30,0]),[...determined(20),fixed('inst4','ac94')]);
+ doc.instances.push({id:'inst4',part:'partdef1',placement:{translation:[5,0,0]}});
+ refused(run(['--plc','--h-mm=2'],doc),'CAD_MESH_UNSUPPORTED',{reason:'overlap',bodies:['inst2:body3','inst4:body3'],instances:['inst2','inst4']});
+ doc.instances[2].placement.translation=[0,50,0];
+ refused(run(['--plc','--h-mm=2'],doc),'CAD_ASSEMBLY_PLACEMENT',{reason:'contact',constraint:'ac91',faces:[F('inst2','side/right'),F('inst3','side/top')]});
+});
