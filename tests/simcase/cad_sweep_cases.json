@@ -4270,7 +4270,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[EX6]",
    "title": "The transient time-series CSV reads back to the record's heat values",
    "start": "plate",
    "steps": [
@@ -4316,7 +4317,7 @@
      }
     }
    ],
-   "expect_text": "TH1d's slab to 0.5 s in 20 steps (saved every 10), h = 2 mm: cadTimeSeriesCsv and the server's CSV export (table time_series) give the same bytes; read by cad_export_readers.read_csv the header is time_s, conditions_w/<the start condition>, bodies/body3/minimum_k, bodies/body3/maximum_k, bodies/body3/stored_j; one row per time of the record's times_s (21 rows, every step, not only the saved ones), the time and each body value the record's double written by Number::toString, and the condition's cell empty in the first row and otherwise the rate over the interval ending at that row's time.",
+   "expect_text": "TH1d's slab to 0.5 s in 20 steps (saved every 10), h = 2 mm: cadTimeSeriesCsv and the server's CSV export (table time_series) give the same bytes; read by cad_export_readers.read_csv the header is time_s, conditions_w/<the start condition>, bodies/body3/minimum_k, bodies/body3/maximum_k, bodies/body3/stored_j; one row per time of the record's times_s (21 rows, every step, not only the saved ones), the time and each body value the record's double written by Number::toString, and the condition's cell empty in the first row and otherwise the rate over the interval ending at that row's time. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: the server's text equals cadTimeSeriesCsv's and the reference's byte for byte; header time_s, conditions_w/bc91 and body3's minimum_k, maximum_k and stored_j; 21 rows, every cell the record's double.",
    "needs": [
     "export",
     "transient"
