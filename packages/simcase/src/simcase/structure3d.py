@@ -129,7 +129,10 @@ def _check_supports(mesh, prescribed):
 
 
 def _by_tet(mesh, value):
+    """A value per tetrahedron from a (T,) array, ``{region name: value}`` or a number."""
     if isinstance(value, np.ndarray) and value.ndim == 1:
+        if len(value) != len(mesh.tets):
+            raise ValueError(f"a per-tetrahedron value needs {len(mesh.tets)} entries, not {len(value)}")
         return np.asarray(value, dtype=float)
     if isinstance(value, dict):
         return np.array([float(value[mesh.region_names[int(r)]]) for r in mesh.regions])
