@@ -496,11 +496,69 @@ def same_temperatures(model, step, results):
     assert worst <= step["tol"]["rel"], worst
 
 
+VERSION_RUNNERS = {"cad_physics_cases.json": "test_cad_physics_runner", "cad_structure_cases.json":
+                   "test_cad_structure_runner", "cad_sweep_cases.json": "test_cad_sweep_runner",
+                   "cad_assembly_cases.json": "test_cad_assembly_runner"}
+
+
 def version_identity(model, step, results):
     """R6: each named case's documents at version 13 and at version 14 give the same records apart from the
-    listed keys and document.version. The case's own runner builds the documents (its Model); its run steps
-    are taken at both versions."""
-    raise NotImplementedError("wired with the stage 7b implementation: it runs other corpora's runners")
+    listed keys and document.version. The case's own runner builds the documents and runs its steps (its own
+    checks hold on the version 14 run); every run it makes (``cad_study.run``, ``cad_heat.run`` and the
+    server's runs route) is taken at both versions, and the two records are compared to the bit."""
+    import importlib
+    import tempfile
+
+    from simcase.studio import cad_heat, cad_study
+    from simcase.studio.cad_export import js_json
+    skip, document_keys = set(step["except"]), set(step["except_document_keys"])
+    inside, compared = [], []
+
+    def stripped(record):
+        out = {k: v for k, v in record.items() if k not in skip}
+        out["document"] = {k: v for k, v in record["document"].items() if k not in document_keys}
+        return js_json(out)
+
+    def twice(call):
+        def at_both(doc, *args, **kwargs):
+            if inside:
+                return call(doc, *args, **kwargs)
+            inside.append(True)
+            try:
+                old, new = (call(dict(copy.deepcopy(doc), version=v), *args, **kwargs) for v in (13, 14))
+            finally:
+                inside.pop()
+            a, b = old.get("record"), new.get("record")
+            assert (a is None) == (b is None), ({k: old.get(k) for k in ("ok", "status", "code", "path")},
+                                               {k: new.get(k) for k in ("ok", "status", "code", "path")})
+            if a is not None:
+                assert (a["document"]["version"], b["document"]["version"]) == (13, 14)
+                differ = [k for k in sorted(set(a) | set(b)) if k not in skip and k != "document"
+                          and js_json(a.get(k)) != js_json(b.get(k))]
+                assert set(a) == set(b) and not differ and stripped(a) == stripped(b), differ
+                compared.append(b["result"])
+            return new
+        return at_both
+
+    for corpus, cid in step["cases"]:
+        runner = importlib.import_module(VERSION_RUNNERS[corpus])
+        patched = [(cad_study, "run"), (cad_heat, "run")] + [(runner, "job")] * hasattr(runner, "job")
+        saved = [(m, name, getattr(m, name)) for m, name in patched]
+        compared.clear()
+        try:
+            for m, name, call in saved:
+                setattr(m, name, twice(call))
+            if corpus == "cad_sweep_cases.json":
+                with tempfile.TemporaryDirectory() as tmp:
+                    runner.run_case(cid, Path(tmp))
+            else:
+                runner.run_case(cid)
+        finally:
+            for m, name, call in saved:
+                setattr(m, name, call)
+        print(f"version_identity {cid}: {len(compared)} records equal at versions 13 and 14 apart from "
+              f"{sorted(skip)} and document.{sorted(document_keys)}: {sorted(set(compared))}")
+        assert compared, cid
 
 
 VALIDATE = """
