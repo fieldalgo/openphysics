@@ -238,6 +238,39 @@ Picard 반복으로 풉니다(정상: 고른 온도, 곧 스터디의 `fixed_tem
 없이는 일관된 이득이 없습니다(질문 Q2b). 압력에 따라 바뀌는 접촉 전도와 열리거나 닫히는 틈은 먼저 접촉 역학이
 필요합니다(질문 Q2c).
 
+**풀이 중 메모리 상한.** 모든 실행의 풀이 자식 프로세스는 메모리 상한 아래에서 돕니다. 상한은 서버의 메모리 한도
+(기본 8192 MB, 버전 12 8절)이며, 버전 12의 메모리 모형이 조밀한 바디에서 직접
+풀이기의 채움을 적게 세기 때문입니다(버전 12 15절, 7b 단계의 바로잡음). 풀기 전의 거부 문턱은 버전 12 그대로이고,
+그 바로잡음의 경로별 항(전기의 `c`는 1.80으로, 잰 `F / n^1.65`의 최댓값 1.708을 0.95로 나눈 값)은 추정 경로가
+조언으로 보여 줄 뿐 아무것도 거부하지 않습니다.
+
+상한은 자식 안의 감시 스레드가 지키며, 모든 시스템에서 같습니다. 스레드 하나가 20 ms마다 자식의 상주 메모리를
+읽어, 한도에서 `min(512 MB, 0.05 × limit)`을 뺀 값(기본 8192 MB에서 7782.4 MB)에 닿으면 거부를 쓰고 자식을
+멈춥니다. Linux에서는 `VmRSS`(`rss_watchdog`), macOS에서는 물리 사용량(`footprint_watchdog`), Windows에서는 작업
+집합(`WorkingSetSize`, `working_set_watchdog`)을 읽습니다. 감시는 최선 노력이어서, 실행은 읽는 간격 하나 동안의
+증가에서 여유를 뺀 만큼까지 한도를 넘을 수 있습니다. 큰 할당 하나를 약 10 GB/s로 건드리므로 C 갈래가 잰 그 양은
+상주 최대의 약 0.19 이하이며, 더 자주 읽어도 줄지 않습니다. 주소 공간 한도로는 상한 자체를 지킬 수 없습니다.
+풀이가 손대지 않고 예약하는 주소 공간이 풀이와 함께 상주 증가의 1.1–2.4배로 자라므로(h 0.5의 구조 판: 주소 공간
+1381 MB에 상주 최대 513 MB), 상한 가까운 한도는 메모리가 맞는 실행을 거부합니다. 대신 뒷받침이 폭주하는 할당을
+묶습니다. Linux는 `RLIMIT_AS`를 한도의 세 배 더하기 풀이 전에 자식이 가진 주소 공간 더하기 64 MB로
+둡니다(`rlimit_as`. 풀이가 더하는 주소 공간과 상주 최대의 비는 40:1 막대의 사면체 394 000개에서 잰 2.14가
+가장 큽니다). Windows는 작업 개체의 커밋 메모리를 한도의 세 배 더하기 512 MB로 둡니다(`job_object`. 잠정이며
+Windows에서 아직 돌리지 않음). 그것을 넘는 할당은 실패하고 풀이는 `MemoryError`를 냅니다. macOS에는 뒷받침이
+없습니다. 버전 12의 풀기 전 문턱이 여전히 첫 검사입니다.
+
+이렇게 멈춘 실행은 `CAD_RESULT_LIMIT` `reason` `memory`로 거부하며, `params`는
+`{"reason", "limit", "mechanism", "peak_mb"}`이고(`limit`는 상한 MB, `mechanism`은 작동한 것으로
+`rss_watchdog`, `footprint_watchdog`, `working_set_watchdog`, `rlimit_as`, `job_object` 가운데 하나, `peak_mb`는 자식의 상주 최대 MB로 Linux는 `VmHWM`, macOS는
+`ru_maxrss`, Windows는 `PeakWorkingSetSize`), 경로는 없고 기록은 저장하지 않습니다. 훑기에서는 그 점을 거부하고
+다음 점을 돌립니다.
+
+자식은 상한을 두기 전에 스레드를 쓰는 1024 × 1024 행렬 곱을 한 번 하여 BLAS 라이브러리의 스레드별 버퍼가 있게
+합니다. 그러지 않으면 OpenBLAS(scipy-openblas 0.3.34에서 봄)는 상한 아래 첫 스레드 호출에서 버퍼를 잡지 못할 때
+`MemoryError`를 내지 않고 프로세스를 중단합니다. 죽은 자식은 여전히 일반 실패이며, 예외는 하나만 둡니다. 상한을 둔
+자식이 코드 1로 끝나고 표준 오류에 OpenBLAS의 줄 `OpenBLAS error: Memory allocation still failed after 10 retries, giving up.`이
+있으면 `CAD_RESULT_LIMIT` `memory`로 거부하며, `mechanism`과 `peak_mb`는 null입니다. `MemoryError`를 내지 않고
+중단하는 다른 라이브러리 경로는 거부가 아니라 C 갈래의 시험이 기록하는 발견입니다.
+
 **엔진 연결.** 전처럼 simcase의 공개 API로만 이어집니다. C 갈래가 감싸개를 넓힙니다:
 
 - `solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat_inputs, tolerance_k, iterations, relaxation)`:
@@ -353,6 +386,7 @@ Picard 반복으로 풉니다(정상: 고른 온도, 곧 스터디의 `fixed_tem
 |---|---|
 | `CAD_MATERIAL_RANGE` | `reason` `range`: 속성 표 밖의 온도(`material`, `property`, `body`, `kelvin`, `range` [첫 점, 끝 점]), 가장 뜨겁거나 가장 찬 벗어난 사면체의 평균, 또는 `thermal_expansion` 표 밖의 `reference_kelvin`; `reason` `no_temperature`: 온도를 풀지 않는 스터디의 표(`material`, `property`, `study`) |
 | `CAD_MATERIAL_PROPERTY` | `reason` `capacity`에도: `ρc − 3 T₀ α β`가 양이 아닌 연성 열탄성 실행(`body`, `material`, `property` `specific_heat`, 찾은 값 `capacity_j_m3_k`, E나 α에 표가 있으면 `kelvin`) |
+| `CAD_RESULT_LIMIT` | 풀이 중의 `reason` `memory`도: 풀이 자식 프로세스가 메모리 상한에 닿음(`limit`, `mechanism`, `peak_mb`; 나열한 OpenBLAS 중단 하나에서는 `mechanism`과 `peak_mb`가 null; 9절). 버전 12의 메시 뒤 검사(`values`, `limit`)와 함께 |
 | `CAD_COUPLING` | `reason` `iterations`: 연성 풀이가 수렴하지 않음(`iterations`, `temperature_change_k`, σ에 표가 있으면 `conductivity_change_rel`, 열탄성을 연성하면 `displacement_change_rel`, 과도 실행은 처음 실패한 `interval`) |
 | `CAD_SCHEMA`, `CAD_RANGE` | 표와 `coupling`에도(3절에서 5절) |
 
