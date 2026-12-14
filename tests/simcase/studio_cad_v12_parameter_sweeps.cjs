@@ -154,3 +154,21 @@ test('sweep results: file names, values with units, and refusals worded on the p
  assert.match(X.pointWords(record,rows[2]).en,/^Cancelled: /);
  assert.equal(X.pointWords(record,rows[0]),null);
 });
+
+test('a cancelled sweep is followed to its end: the finished points come back as its record',async()=>{
+ const R=await import(base+'workspace-cad-run.mjs');
+ const record={result:'cad-sweep-v1',run:'r7',study:'study8',values:{points:[{value:10,status:'done'},{value:20,status:'cancelled'}]}};
+ const statuses=[{status:'running',phase:'mesh',point:1,points:2},{status:'running',phase:'mesh',point:1,points:2},{status:'done',record}];
+ let i=0,cancelled=false;
+ const job=R.startCadRun({post:async route=>{if(route.endsWith('/cancel'))cancelled=true;return route.endsWith('/cancel')?{ok:true}:{run:'r7'};},
+  get:async()=>statuses[Math.min(i++,statuses.length-1)],doc,study:doc.studies[1],settings:{h_mm:2},every:0,wait:async()=>{}});
+ while(!job.id)await new Promise(r=>setImmediate(r));
+ job.cancel();
+ const last=await job.done;
+ assert.equal(cancelled,true);
+ assert.equal(last.status,'done');
+ assert.deepEqual(last.record,record,'the server\'s record with the finished point');
+ // no finished point: the server answers cancelled, a notice as before
+ const none=await R.startCadRun({post:async()=>({run:'r8'}),get:async()=>({status:'cancelled'}),doc,study:doc.studies[1],settings:{h_mm:2},every:0,wait:async()=>{}}).done;
+ assert.equal(none.refusal.code,'CAD_RUN_CANCELLED');
+});
