@@ -607,6 +607,16 @@ const freeWords = free => {
   const words = (free ?? []).map(freeMotion);
   return [words.map(w => w[0]).join('; '), words.map(w => w[1]).join(', ')];
 };
+// version 12 (cad_document_v12.md sections 9, 10)
+const COMPARE_REASONS = {
+  kind: ['they are not runs of the same kind of study', '같은 종류 스터디의 실행이 아닙니다'],
+  mesh: ['their meshes differ, so only their summaries compare; the field maps need the same mesh', '메시가 달라 요약만 비교할 수 있습니다. 장 지도는 같은 메시가 필요합니다'],
+  maps: ['one of them keeps no field maps, so only their summaries compare', '한쪽이 장 지도를 담지 않아 요약만 비교할 수 있습니다'],
+};
+const EXPORT_REASONS = {
+  meshio: ['result files need the optional extra simcase[export] (meshio), which is not installed on the server', '결과 파일에는 선택 구성 simcase[export](meshio)가 필요한데 서버에 설치되어 있지 않습니다'],
+  maps: ['the run keeps no field maps; run it again with its maps kept', '이 실행은 장 지도를 담지 않습니다. 지도를 담도록 다시 실행하세요'],
+};
 const SYMMETRY_REASONS = {
   not_planar: ['it is not flat; a symmetry plane must be a planar face', '평면이 아닙니다. 대칭면은 평평한 면이어야 합니다'],
   not_axis_aligned: ['it is not normal to the x, y or z axis; this version holds a symmetry face only on a plane normal to an axis. Use a fixed support or a prescribed displacement there, or turn the model so that the face is normal to an axis',
@@ -822,6 +832,16 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `${at ? at.ko : '명령'}이(가) 참조하는 항목${p.refers_to ? '(' + p.refers_to + ')' : ''}보다 앞에 오게 됩니다. 형상은 앞선 명령이 만든 것만 쓸 수 있습니다.`);
     case 'CAD_FEATURE_IN_USE': {
       const deps = p.dependents ?? [];
+      // version 12 (cad_document_v12.md section 7): what a sweep names; dependents are sweeps
+      const sweeps = deps.length && deps.every(d => (doc?.studies ?? []).some(x => x.id === d && x.kind === 'sweep'));
+      if (sweeps) {
+        const what = p.dimension ? [`Dimension ${p.dimension}`, `치수 ${p.dimension}`] : p.study ? [`Study ${p.study}`, `스터디 ${p.study}`]
+          : p.material ? [`Material ${p.material}`, `재료 ${p.material}`] : p.condition ? [`Condition ${p.condition}`, `조건 ${p.condition}`]
+          : p.body ? [`The settings of ${p.body}`, `${p.body}의 설정`] : p.feature ? [`Feature ${p.feature}`, `형상 ${p.feature}`]
+          : [at ? capital(at.en) : 'This item', at ? at.ko : '이 항목'];
+        return pair(`${what[0]} is what sweep ${list(deps)} ${deps.length === 1 ? 'varies or runs' : 'vary or run'}. Change or delete ${deps.length === 1 ? 'that sweep' : 'those sweeps'} first.`,
+          `${what[1]}은(는) 훑기 ${list(deps)}이(가) 바꾸거나 실행하는 대상입니다. 먼저 그 훑기를 바꾸거나 지우세요.`);
+      }
       // version 11: a study that a thermo-structural study's heat names
       if (p.study) {
         const st = (doc?.studies ?? []).find(x => x.id === p.study), name = st?.name ? ` (${st.name})` : '', kname = st?.name ? `(${st.name})` : '';
@@ -985,6 +1005,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 면을 기울이지 못합니다${p.face ? '(' + p.face + ')' : ''}. 이 각도에서는 기울인 면끼리 만날 수 있습니다. 각도를 줄이거나 면을 줄이세요.`);
     }
     case 'CAD_EXPORT':
+      // version 12 (cad_document_v12.md section 10): a mesh or result export
+      if (p.reason === 'name')
+        return pair(`The mesh cannot be exported: the name ${JSON.stringify(String(p.name ?? ''))} is longer than 128 bytes or holds a double quote, a NUL or a line break, which the MSH format does not allow.`,
+          `메시를 내보낼 수 없습니다: 이름 ${JSON.stringify(String(p.name ?? ''))}이(가) 128바이트보다 길거나 큰따옴표, NUL, 줄바꿈을 담고 있어 MSH 형식이 받지 않습니다.`, false);
+      if (EXPORT_REASONS[p.reason])
+        return pair(`This export cannot be written: ${EXPORT_REASONS[p.reason][0]}.`, `이 내보내기를 쓸 수 없습니다: ${EXPORT_REASONS[p.reason][1]}.`, false);
+      // version 7: STEP
       if (p.reason === 'empty') return pair('The model has no body to export to STEP. Add a feature that makes a body first.',
         '모델에 STEP으로 내보낼 바디가 없습니다. 먼저 바디를 만드는 형상을 더하세요.', false);
       return pair(`The model cannot be exported to STEP: the STEP writer cannot write ${p.body ?? 'a body'}. The model is unchanged.`,
@@ -1037,6 +1064,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       // version 9: {reason elements | time, estimate, limit}; older replies carry no numbers
       const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
       const has = Number.isFinite(p.estimate) && Number.isFinite(p.limit);
+      // version 12: the calibrated memory estimate, in MB
+      if (p.reason === 'memory')
+        return pair(`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger size, or larger body and face mesh sizes.`,
+          `이 모델을 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(약 ${nk(p.estimate)} MB, 한도 ${nk(p.limit)} MB)` : ''}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
       if (p.reason === 'time')
         return pair(`Meshing this model would take too long${has ? ` (about ${n(p.estimate)} s, limit ${n(p.limit)} s)` : ''}. Use a larger size, or fewer pattern copies or helix turns.`,
           `이 모델의 메시를 만드는 데 너무 오래 걸립니다${has ? `(약 ${nk(p.estimate)}초, 한도 ${nk(p.limit)}초)` : ''}. 크기를 키우거나 패턴 복사본이나 나선 회전 수를 줄이세요.`, false);
@@ -1065,6 +1096,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_RESULT_LIMIT': {
       const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
       const has = Number.isFinite(p.values) && Number.isFinite(p.limit);
+      // version 12: the memory of the solve, from the mesh, in MB
+      if (p.reason === 'memory')
+        return pair(`The mesh is made, but solving it would need more memory than the server allows for one run${has ? ` (${n(p.values)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger mesh size.`,
+          `메시는 만들었지만 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(${nk(p.values)} MB, 한도 ${nk(p.limit)} MB)` : ''}. 메시 크기를 키우세요.`, false);
       if (p.reason === 'record')
         return pair(`The saved temperature fields would be too large${has ? ` (${n(p.values)} values, limit ${n(p.limit)})` : ''}. Save fewer times: raise "Save every", or use a larger mesh size.`,
           `저장할 온도장이 너무 큽니다${has ? `(값 ${nk(p.values)}개, 한도 ${nk(p.limit)}개)` : ''}. 저장 간격을 늘려 저장 시각을 줄이거나 메시 크기를 키우세요.`, false);
@@ -1078,6 +1113,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         '실행이 서버가 스터디에 허용하는 시간보다 오래 걸려 멈췄습니다. 아무것도 저장하지 않았습니다. 시간 단계를 줄이거나 메시 크기를 키우세요.', false);
     case 'CAD_HEAT_BUSY':
       return pair('Another 3D computation is running. Try again when it finishes.', '다른 3D 계산이 실행 중입니다. 끝난 뒤에 다시 시도하세요.', false);
+    // version 12 (cad_document_v12.md section 11)
+    case 'CAD_COMPARE': {
+      const [en, ko] = reason(COMPARE_REASONS, p.reason);
+      return pair(`These two runs cannot be compared${en ? `: ${en}` : ''}.`, `이 두 실행은 비교할 수 없습니다${ko ? `: ${ko}` : ''}.`, false);
+    }
     // version 11 (cad_document_v11.md section 11)
     case 'CAD_STRUCTURE_ANCHOR': {
       const bodies = p.bodies ?? [], one = bodies.length === 1;
@@ -1151,6 +1191,16 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
+      // version 12: a sweep value, checked by the range of the field it is written to
+      const sv = /^\/studies\/(\d+)\/values\/(\d+)$/.exec(path ?? '');
+      if (sv) {
+        const sweep = doc?.studies?.[Number(sv[1])], key = sweep?.parameter?.key, k = Number(sv[2]) + 1;
+        const field = key ? FIELDS[key] : null, v = sweep?.values?.[Number(sv[2])];
+        const value = Number.isFinite(v) ? ` (${v})` : '';
+        if (field) return pair(`Value ${k}${value} of ${at?.en ?? 'the sweep'} is outside the range of the ${field[0]}: ${field[2]}.`, `${at?.ko ?? '훑기'}의 ${k}번째 값${value}이(가) ${field[1]}의 범위를 벗어났습니다: ${field[3]}.`);
+        return pair(`Value ${k}${value} of ${at?.en ?? 'the sweep'} is outside the range of the field it is written to${key === 'count' ? ', or is not a whole number' : ''}.`,
+          `${at?.ko ?? '훑기'}의 ${k}번째 값${value}이(가) 쓰일 칸의 범위를 벗어났습니다${key === 'count' ? '(또는 정수가 아닙니다)' : ''}.`);
+      }
       const rc = /^\/commands\/(\d+)\/(?:path\/)?(\w+)$/.exec(path ?? ''), v8f = rc && V8_RANGES[`${doc?.commands?.[Number(rc[1])]?.op}/${rc[2]}`];
       if (v8f) return pair(`The ${v8f[0]} is outside its range${where[0]}: ${v8f[2]}.`, `${v8f[1]} 값이 허용 범위를 벗어났습니다${where[1]}: ${v8f[3]}.`);
       const field = FIELDS[String(path ?? '').split('/').at(-1)];
@@ -1160,6 +1210,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     }
     case 'CAD_ID_UNKNOWN':
       if (path === '/study') return pair('The study of this run no longer exists in the model. Choose another study.', '이 실행의 스터디가 모델에 더 이상 없습니다. 다른 스터디를 고르세요.', false);
+      // version 12: what a sweep runs or varies
+      if (/^\/studies\/\d+\/study$/.test(path ?? ''))
+        return pair(`The study that ${at?.en ?? 'the sweep'} runs does not exist. Choose a study of the model, or the steady heat.`,
+          `${at?.ko ?? '훑기'}이(가) 실행할 스터디가 없습니다. 모델의 스터디나 정상 열을 고르세요.`);
+      if (/^\/studies\/\d+\/parameter\//.test(path ?? ''))
+        return pair(`The ${String(path).split('/').at(-1)} that ${at?.en ?? 'the sweep'} varies does not exist in the model. Choose its parameter again.`,
+          `${at?.ko ?? '훑기'}이(가) 바꾸는 ${String(path).split('/').at(-1)}이(가) 모델에 없습니다. 매개변수를 다시 고르세요.`);
       if (/^\/studies\/\d+\/heat$/.test(path ?? ''))
         return pair(`The heat study of ${at?.en ?? 'a thermo-structural study'} does not exist. Choose a transient heat or Joule study, or the steady heat.`,
           `${at?.ko ?? '열-구조 스터디'}의 열 스터디가 없습니다. 과도 열이나 줄 발열 스터디, 또는 정상 열을 고르세요.`);
@@ -1169,6 +1226,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_ID_DUPLICATE':
       return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
     case 'CAD_SCHEMA':
+      // version 12: a sweep that runs a sweep, or a parameter key its target does not take
+      if (/^\/studies\/\d+\/study$/.test(path ?? ''))
+        return pair(`${at ? capital(at.en) : 'A sweep'} cannot run another sweep. Choose a study of another kind, or the steady heat.`,
+          `${at?.ko ?? '훑기'}은(는) 다른 훑기를 실행할 수 없습니다. 다른 종류의 스터디나 정상 열을 고르세요.`);
+      if (/^\/studies\/\d+\/parameter\//.test(path ?? ''))
+        return pair(`${at ? capital(at.en) : 'A sweep'} names a parameter that its target does not have. Choose its parameter again.`,
+          `${at?.ko ?? '훑기'}이(가) 대상에 없는 매개변수를 가리킵니다. 매개변수를 다시 고르세요.`);
       // version 11: a heat that names a study of another kind
       if (/^\/studies\/\d+\/heat$/.test(path ?? ''))
         return pair(`The heat study of ${at?.en ?? 'a thermo-structural study'} must be a transient heat or Joule study.`,
