@@ -96,6 +96,20 @@ function encode(a){
  return btoa(s);
 }
 
+// version 14 (cad_document_v14.md section 10, track C's names): a coupled thermo-elastic record keeps one
+// packed array per saved time of its heat study (surface.displacement, surface.von_mises, ...) and its
+// ranges over all those times in surface.stress_ranges; every other record keeps one array per map.
+const packed=x=>typeof x==='string'||(Array.isArray(x)&&x.length>0&&x.every(v=>typeof v==='string'));
+const atTime=(x,i)=>Array.isArray(x)?x[i===undefined||i===null?x.length-1:Math.max(0,Math.min(i,x.length-1))]:x;
+/** The saved times of a record's structure: {count, times} (times in s, or null), or null for a record with one state. */
+export function structureTimes(record){
+ const s=record?.surface;if(!s)return null;
+ const series=['displacement','von_mises','principal_max','principal_min','temperature'].map(k=>s[k]).find(Array.isArray);
+ if(!series)return null;
+ const t=record.field?.saved_s??record.values?.heat?.saved_s??null;
+ return {count:series.length,times:Array.isArray(t)&&t.length===series.length?t:null};
+}
+
 /**
  * The maps a record keeps (section 10, `surface`): von Mises first (the default), the largest and the
  * smallest principal stress, the displacement's size and, for a thermo-structural run, the load
@@ -104,22 +118,26 @@ function encode(a){
 export function structureMaps(record){
  const s=record?.surface;if(!isStructuralRecord(record)||record.maps!=='kept'||!s)return [];
  const out=[];
- if(typeof s.von_mises==='string')out.push({key:'von_mises',en:'Von Mises stress',ko:'폰 미제스 응력'});
- if(typeof s.principal_max==='string')out.push({key:'principal_max',en:'Largest principal stress',ko:'최대 주응력'});
- if(typeof s.principal_min==='string')out.push({key:'principal_min',en:'Smallest principal stress',ko:'최소 주응력'});
- if(typeof s.displacement==='string')out.push({key:'displacement',en:'Displacement',ko:'변위'});
- if(typeof s.temperature==='string')out.push({key:'temperature',en:'Load temperature',ko:'하중 온도'});
+ if(packed(s.von_mises))out.push({key:'von_mises',en:'Von Mises stress',ko:'폰 미제스 응력'});
+ if(packed(s.principal_max))out.push({key:'principal_max',en:'Largest principal stress',ko:'최대 주응력'});
+ if(packed(s.principal_min))out.push({key:'principal_min',en:'Smallest principal stress',ko:'최소 주응력'});
+ if(packed(s.displacement))out.push({key:'displacement',en:'Displacement',ko:'변위'});
+ if(packed(s.temperature))out.push({key:'temperature',en:'Load temperature',ko:'하중 온도'});
  return out;
 }
 
-/** The largest nodal displacement on the surface (m) and the diagonal of its undeformed box (m). */
+/**
+ * The largest nodal displacement on the surface (m) and the diagonal of its undeformed box (m); over every
+ * saved time for a record that keeps several, so that one automatic scale draws them all alike.
+ */
 export function surfaceSize(record){
- const s=record?.surface;if(typeof s?.positions!=='string'||typeof s?.displacement!=='string')return {umax:0,diagonal:0};
- const p=decode(s.positions,Float32Array),u=decode(s.displacement,Float32Array),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ const s=record?.surface;if(typeof s?.positions!=='string'||!packed(s?.displacement))return {umax:0,diagonal:0};
+ const p=decode(s.positions,Float32Array),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(let i=0;i<p.length;i+=3)for(let a=0;a<3;a++){if(p[i+a]<lo[a])lo[a]=p[i+a];if(p[i+a]>hi[a])hi[a]=p[i+a];}
  let umax=0;
- for(let i=0;i<p.length;i+=3){
-  for(let a=0;a<3;a++){if(p[i+a]<lo[a])lo[a]=p[i+a];if(p[i+a]>hi[a])hi[a]=p[i+a];}
-  const m=Math.hypot(u[i],u[i+1],u[i+2]);if(m>umax)umax=m;
+ for(const one of Array.isArray(s.displacement)?s.displacement:[s.displacement]){
+  const u=decode(one,Float32Array);
+  for(let i=0;i<u.length;i+=3){const m=Math.hypot(u[i],u[i+1],u[i+2]);if(m>umax)umax=m;}
  }
  return {umax,diagonal:p.length?Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]):0};
 }
@@ -143,23 +161,25 @@ const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displace
  * principal_max_max) for both principal maps so that they compare, the displacement's size in mm over
  * its own range, and the load temperature's range. Null for a key the record does not keep.
  */
-export function structureSurface(record,key,scale=autoScale(record)){
+export function structureSurface(record,key,scale=autoScale(record),index=null){
  const s=record?.surface;if(!s||!structureMaps(record).some(m=>m.key===key))return null;
- const rest=decode(s.positions,Float32Array),u=decode(s.displacement,Float32Array),n=rest.length/3;
+ // version 14: the saved time `index` (the last, t_end, by default) and the ranges over every time
+ const ranges=s.stress_ranges??s;
+ const rest=decode(s.positions,Float32Array),u=decode(atTime(s.displacement,index),Float32Array),n=rest.length/3;
  const positions=new Float32Array(rest.length);for(let k=0;k<rest.length;k++)positions[k]=rest[k]+scale*u[k];
  let values,lo,hi;
  if(key==='displacement'){
   values=new Float32Array(n);lo=0;hi=0;
   for(let i=0;i<n;i++){values[i]=1e3*Math.hypot(u[3*i],u[3*i+1],u[3*i+2]);if(values[i]>hi)hi=values[i];}
  }else{
-  values=decode(s[key],Float32Array);
-  const r=key==='von_mises'?[s.von_mises_min,s.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]:[s.principal_min_min,s.principal_max_max];
+  values=decode(atTime(s[key],index),Float32Array);
+  const r=key==='von_mises'?[ranges.von_mises_min,ranges.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]:[ranges.principal_min_min,ranges.principal_max_max];
   lo=r[0]?.value;hi=r[1]?.value;
  }
  if(!(hi>lo))hi=lo+Math.max(1e-12,Math.abs(lo)*1e-12);
  const out={...s,positions:encode(positions),rest_positions:encode(rest),temperature:encode(values),
   temperature_min:{value:lo,unit:RANGE_UNITS[key]},temperature_max:{value:hi,unit:RANGE_UNITS[key]},field:key};
- for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'])delete out[k];
+ for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max','stress_ranges'])delete out[k];
  return out;
 }
 const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressText(hi.value)}`:unit==='mm'?`${lengthMm(lo.value)} — ${lengthMm(hi.value)}`:`${g(lo.value)} — ${g(hi.value)} ${unit}`;
@@ -218,6 +238,13 @@ export function mountStructureResults(host,record,state,{word}){
   const autoButton=el('button',{type:'button'},word('Automatic','자동'));
   const scaleNote=el('span',{className:'cad-structure-scale'});
   const legend=el('p',{className:'cad-structure-legend'}),view=el('div',{className:'cad-structure-map'});
+  // version 14: a coupled thermo-elastic record's structure at each saved time, t_end first shown
+  const series=structureTimes(record);state.time??={};
+  const time=series?el('input',{type:'range',min:'0',max:String(series.count-1),step:'1',id:`cad-structure-time-${key}`,
+   value:String(state.time[key]??series.count-1),'aria-label':word('Saved time','저장 시각')}):null;
+  const timeLabel=el('span',{className:'cad-structure-time-label'});
+  const timeWords=()=>{if(!time)return;const i=time.valueAsNumber,t=series.times?.[i];
+   cadText(timeLabel,t!==undefined&&t!==null?{en:`t = ${g(t)} s (${i+1} of ${series.count})`,ko:`t = ${g(t)} s (${series.count}개 중 ${i+1}번째)`}:{en:`saved time ${i+1} of ${series.count}`,ko:`저장 시각 ${series.count}개 중 ${i+1}번째`});};
   const shownScale=()=>Number.isFinite(scale.valueAsNumber)&&scale.valueAsNumber>=0?scale.valueAsNumber:auto;
   const words=()=>{
    const s=shownScale(),isAuto=state.scale[key]===undefined;
@@ -227,7 +254,8 @@ export function mountStructureResults(host,record,state,{word}){
   let viewer=null;
   const show=async k=>{
    state.map[key]=k;words();
-   const surface=k?structureSurface(record,k,shownScale()):null;
+   timeWords();
+   const surface=k?structureSurface(record,k,shownScale(),time?time.valueAsNumber:null):null;
    if(!surface){view.replaceChildren();legend.textContent='';viewer=null;return;}
    if(!viewer){
     const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
@@ -244,8 +272,11 @@ export function mountStructureResults(host,record,state,{word}){
   choose.onchange=()=>show(choose.value);
   scale.onchange=()=>{if(Number.isFinite(scale.valueAsNumber)&&scale.valueAsNumber>=0)state.scale[key]=scale.valueAsNumber;show(choose.value);};
   autoButton.onclick=()=>{delete state.scale[key];scale.value=String(auto);show(choose.value);};
+  if(time)time.oninput=()=>{state.time[key]=time.valueAsNumber;show(choose.value);};
   words();
-  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote),legend,view);
+  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote),
+   ...time?[el('p',{className:'cad-structure-time'},el('label',{},word('Time ','시각 '),time),' ',timeLabel)]:[],legend,view);
+  timeWords();
   // a closed run (a <details> host) draws its map when first opened
   const start=()=>{if(choose.value&&!viewer)show(choose.value);};
   if(host.tagName==='DETAILS'&&!host.open)host.addEventListener('toggle',()=>{if(host.open)start();});else start();
