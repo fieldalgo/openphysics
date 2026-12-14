@@ -1,0 +1,59 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// CAD stage 7a instances in Studio (cad_document_v13.md sections 2 and 4), the pure part: the rigid
+// motion of a placement (exact at whole quarter turns about x, y or z), a placement in its one written
+// form, a drag composed with the placement, the instance tree's rows and instance-qualified references.
+const test=require('node:test'),assert=require('node:assert/strict');
+const base='../../packages/simcase/src/simcase/studio/static/';
+let I;
+test.before(async()=>{I=await import(base+'workspace-cad-instances.mjs');});
+const close=(a,b,e=1e-12)=>a.every((x,i)=>Math.abs(x-b[i])<=e);
+
+test('quarter turns about the coordinate axes are exact; other turns are rotations',()=>{
+ assert.deepEqual(I.rotationMatrix({axis:[0,0,1],angle:90}),[0,-1,0,1,0,0,0,0,1]);
+ assert.deepEqual(I.rotationMatrix({axis:[0,0,2],angle:180}),[-1,0,0,0,-1,0,0,0,1],'a 180° turn leaves no rounding tail');
+ assert.deepEqual(I.rotationMatrix({axis:[1,0,0],angle:90}),[1,0,0,0,0,-1,0,1,0]);
+ const m=I.rotationMatrix({axis:[1,1,1],angle:120});
+ assert.ok(close(m,[0,0,1,1,0,0,0,1,0],1e-15),'a third of a turn about the diagonal cycles x, y, z');
+ assert.deepEqual(I.placePoint({translation:[5,5,10],rotation:{axis:[0,0,1],angle:90}},[1,0,0]),[5,6,10]);
+ assert.deepEqual(I.placePoint({},[1,2,3]),[1,2,3],'the identity changes nothing');
+ assert.deepEqual(I.placeDirection({translation:[9,9,9],rotation:{axis:[0,1,0],angle:90}},[1,0,0]),[0,0,-1]);
+});
+
+test('a placement has one written form',()=>{
+ assert.deepEqual(I.canonicalRotation([0,0,1],270),{axis:[0,0,-1],angle:90},'more than 180°: the opposite axis');
+ assert.deepEqual(I.canonicalRotation([0,-2,0],180),{axis:[0,2,0],angle:180},'at 180° the first nonzero component is positive, the length kept');
+ assert.deepEqual(I.canonicalRotation([-1,0,0],-90),{axis:[1,0,0],angle:90});
+ assert.equal(I.canonicalRotation([1,0,0],360),null);assert.equal(I.canonicalRotation([0,0,0],30),null);
+ assert.deepEqual(I.placementOf([0,0,0],null),{});
+ assert.deepEqual(I.placementOf([0,-0,5],{axis:[0,0,1],angle:0}),{translation:[0,0,5]},'-0 written 0, no rotation for 0°');
+});
+
+test('a drag turns about a pivot and moves, from the placement as it stands',()=>{
+ const p=I.dragPlacement({translation:[10,0,0]},{axis:[0,0,1],angle:90,pivot:[0,0,0]});
+ assert.ok(close(p.translation,[0,10,0]));assert.deepEqual(p.rotation.angle,90);assert.ok(close(p.rotation.axis,[0,0,1]));
+ assert.deepEqual(I.dragPlacement({translation:[1,2,3],rotation:{axis:[0,0,1],angle:90}},{move:[1,0,0]}),{translation:[2,2,3],rotation:{axis:[0,0,1],angle:90}});
+ const back=I.dragPlacement({rotation:{axis:[0,0,1],angle:90}},{axis:[0,0,1],angle:-90});
+ assert.deepEqual(back,{},'turning back to where the part is writes the identity');
+ const half=I.dragPlacement({},{axis:[0,1,0],angle:180});
+ assert.equal(half.rotation.angle,180);assert.ok(close(half.rotation.axis,[0,1,0]));
+ // the composed turn Rx(90°) Rz(90°) = [[0,-1,0],[0,0,-1],[1,0,0]]: trace 0, so 120°, about (1, -1, 1)
+ const two=I.dragPlacement({rotation:{axis:[0,0,1],angle:90}},{axis:[1,0,0],angle:90});
+ assert.ok(Math.abs(two.rotation.angle-120)<1e-9);assert.ok(close(two.rotation.axis,[1,-1,1].map(x=>x/Math.sqrt(3)),1e-12));
+ assert.ok(close(I.rotationMatrix(two.rotation),[0,-1,0,0,0,-1,1,0,0],1e-12),'and it reproduces the composed matrix');
+});
+
+test('instance rows, placement words and qualified references',()=>{
+ const doc={unit:'mm',parts:[{id:'partdef1',name:'Plate'},{id:'partdef2',name:'Heater'}],
+  instances:[{id:'inst3',part:'partdef1'},{id:'inst4',part:'partdef2',placement:{translation:[5,5,10],rotation:{axis:[0,0,1],angle:90}}},{id:'inst5',part:'partdef1',name:'Lid',placement:{translation:[0,0,20]}}],
+  constraints:[{id:'ac6',kind:'fixed',instance:'inst3'},{id:'ac7',kind:'mate',faces:['inst3:body3/extrude2/sketch1/end','inst4:body3/extrude2/sketch1/start']}]};
+ const rows=I.instanceRows(doc);
+ assert.deepEqual(rows.map(r=>[r.id,r.partName,r.constraints,r.shared]),[['inst3','Plate',['ac6','ac7'],['inst5']],['inst4','Heater',['ac7'],[]],['inst5','Plate',[],['inst3']]]);
+ assert.deepEqual(rows[0].words,{en:'where the part is',ko:'부품 그대로의 자리'});
+ assert.deepEqual(rows[1].words,{en:'at (5, 5, 10) mm, turned 90° about (0, 0, 1)',ko:'(5, 5, 10) mm 위치, (0, 0, 1) 축으로 90° 회전'});
+ assert.deepEqual(I.splitQualified('inst4:body3/extrude2/sketch1/end'),{instance:'inst4',ref:'body3/extrude2/sketch1/end'});
+ assert.deepEqual(I.splitQualified('?inst4:body3/7'),{instance:'inst4',ref:'?body3/7'});
+ assert.deepEqual(I.splitQualified('body3/extrude2/sketch1/end'),{instance:null,ref:'body3/extrude2/sketch1/end'});
+ assert.equal(I.qualify('inst4','body3/extrude2/sketch1/end'),'inst4:body3/extrude2/sketch1/end');
+ assert.equal(I.qualify('inst4','?body3/7'),'?inst4:body3/7');
+});
