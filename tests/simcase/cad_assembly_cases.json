@@ -4655,10 +4655,14 @@
      "code": "CAD_FEATURE_IN_USE",
      "params": {
       "instance": "inst2",
-      "dependents_are": [
-       "the fixed constraint ac4",
-       "the body entry inst2:body3",
-       "the condition on inst2:body3/extrude2/sketch1/end"
+      "dependents": [
+       "ac4",
+       "inst2:body3",
+       {
+        "condition_on": [
+         "inst2:body3/extrude2/sketch1/end"
+        ]
+       }
       ]
      }
     },
@@ -4677,12 +4681,11 @@
      }
     }
    ],
-   "expect_text": "AS4's stack. Deleting inst2, which the fixed constraint ac4, the body entry and the condition on its end name, is refused with CAD_FEATURE_IN_USE {instance: inst2, dependents} listing the direct referrers in document order; deleting partdef1, which both instances use, with {part: partdef1, dependents: [inst1, inst2]} (contract version 13 section 6). The document is unchanged.",
+   "expect_text": "AS4's stack. Deleting inst2, which the fixed constraint ac4, the body entry and the condition on its end name, is refused with CAD_FEATURE_IN_USE {instance: inst2, dependents: [ac4, inst2:body3, the condition's ID]}, the direct referrers in document order, a body entry by its body text; deleting partdef1, which both instances use, with {part: partdef1, dependents: [inst1, inst2]} (contract version 13 section 6). The document is unchanged.",
    "needs": [
     "assembly",
     "editing"
-   ],
-   "notes": "How a body entry, which has no ID, appears among the dependents is asked of track A before wiring; the case fixes the three referrers and their document order."
+   ]
   },
   {
    "id": "AS12",
@@ -5260,12 +5263,11 @@
      "path": "/commands"
     }
    ],
-   "expect_text": "The one-instance assembly of the plate, written in eight wrong ways and read by Studio's reader and by the server's before any run, both refusing with the code and path of contract version 13: a translation component 2e6 mm (CAD_RANGE at its path, section 4), an angle of 0 or 200 (CAD_SCHEMA at .../angle), a zero axis and a 180 degree turn whose axis's first nonzero component is negative (CAD_SCHEMA at .../axis), an instance ID of 33 characters (section 2), an unknown part definition (CAD_ID_UNKNOWN at /instances/0/part) and commands of the assembly's own (CAD_SCHEMA, section 1).",
+   "expect_text": "The one-instance assembly of the plate, written in eight wrong ways and read by Studio's reader and by the server's before any run, both refusing with the code and path of contract version 13: a translation component 2e6 mm (CAD_RANGE at its path, section 4), an angle of 0 or 200 (CAD_SCHEMA at .../angle), a zero axis and a 180 degree turn whose axis's first nonzero component is negative (CAD_SCHEMA at .../axis), an instance ID of 33 characters (section 2), an unknown part definition (CAD_ID_UNKNOWN at /instances/0/part) and commands of the assembly's own (CAD_SCHEMA at /commands, section 1).",
    "needs": [
     "assembly",
     "refusal"
-   ],
-   "notes": "The path of the refused assembly-level key follows version 4's reader (the key's own pointer); asked of track A before wiring."
+   ]
   },
   {
    "id": "AS15",
@@ -5279,6 +5281,19 @@
     "partdef2": "five_bodies"
    },
    "steps": [
+    {
+     "op": "limit_document",
+     "instances": 0,
+     "part": "partdef1",
+     "expect": {
+      "code": "CAD_ASSEMBLY_LIMIT",
+      "params": {
+       "reason": "instances",
+       "count": 0,
+       "limit": 64
+      }
+     }
+    },
     {
      "op": "limit_document",
      "instances": 65,
@@ -5328,7 +5343,7 @@
      }
     }
    ],
-   "expect_text": "Assemblies counted from the document, in the order instances, part definitions, bodies, before any replay (contract version 13 section 9), each instance fixed and apart: 65 instances of the plate are refused with CAD_ASSEMBLY_LIMIT {reason: instances, count: 65, limit: 64}; one instance and 33 part definitions with {parts, 33, 32}; 52 instances of a part of five bodies (five new extrusions) with {bodies, 260, 256}; and 51 of them (255 bodies) are not refused for the limit. Each by the estimate route.",
+   "expect_text": "Assemblies counted from the document, in the order instances, part definitions, bodies, before any replay (contract version 13 section 9), each instance fixed and apart: an assembly without instances is refused with CAD_ASSEMBLY_LIMIT {reason: instances, count: 0, limit: 64}; 65 instances of the plate with CAD_ASSEMBLY_LIMIT {reason: instances, count: 65, limit: 64}; one instance and 33 part definitions with {parts, 33, 32}; 52 instances of a part of five bodies (five new extrusions) with {bodies, 260, 256}; and 51 of them (255 bodies) are not refused for the limit. Each by the estimate route; the readers (Studio's and the worker's) refuse the same documents alike.",
    "needs": [
     "assembly",
     "limit"
