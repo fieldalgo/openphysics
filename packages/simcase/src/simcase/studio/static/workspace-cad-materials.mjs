@@ -7,7 +7,7 @@
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {cadCreatesBody,cadAssemblyBodies} from './workspace-cad-schema.mjs';
-import {cadRecordView} from './workspace-cad-heat-record.mjs';
+import {cadRecordView,cadResultName} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
 import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
@@ -470,7 +470,7 @@ function coveredSection(reply,{word}){
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
 function resultsSection(doc,{word,records,settings,state={},runPoint=null,running=()=>false}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
- const v6=records.filter(r=>r.result==='cad-steady-heat-v3');
+ const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
  const current=status.find(s=>s.current);
  if(!current)box.append(el('p',{id:'cad-results-none'},word('No result of the current model yet.','현재 모델의 결과가 아직 없습니다.')));
@@ -507,7 +507,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
  // version 10 (cad_document_v10.md section 10): each study run, the newest open, current or earlier
  // version 11: a structural run is listed with them and shows its own results
  // version 12: a sweep run too, with its points
- const studies=records.filter(r=>['cad-transient-heat-v1','cad-electric-v1','cad-joule-v1','cad-structural-v1','cad-sweep-v1'].includes(r.result));
+ const studies=records.filter(r=>['cad-transient-heat-v2','cad-electric-v2','cad-joule-v2','cad-structural-v2','cad-sweep-v2'].includes(cadResultName(r.result)));
  if(studies.length){
   state.studyResults??={};
   box.append(el('h4',{},word('Study runs','스터디 실행')));
@@ -521,8 +521,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    const cost=measuredText(r);if(cost){const p=el('p',{className:'cad-run-measured'});cadText(p,cost);d.append(p);}
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
    // earlier run of the same study come first, so that the run's maps stay last
-   if(doc.version>=12&&r.result!=='cad-sweep-v1'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}
-   if(r.result==='cad-sweep-v1'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
+   if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}
+   if(cadResultName(r.result)==='cad-sweep-v2'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
    else mountStudyResults(d,r,state.studyResults,{word});
    box.append(d);
