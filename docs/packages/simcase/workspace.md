@@ -495,7 +495,7 @@ instance body with its part's settings overridden by its own. The inspector list
 placement in words, and the other instances that share the part) with *Add instance* of a part and
 *Delete*. The selected instance's placement is edited as a translation in the model's unit and a turn
 about an axis in degrees, written in its one form (a turn of 270° about z is written as 90° about −z);
-the assembly is solved again after it, so only free motions change (when the constraints undo the whole move, Studio says nothing moved). Picking an instance in the list selects it for these edits. *Length unit* changes the unit of the whole assembly in one edit: every part's lengths, the instance translations and the mate offsets. *Replace part* (offering the new part's same-named faces from the worker's last reply as candidates)
+the assembly is solved again after it, so only free motions change (when the constraints undo the whole move, Studio says nothing moved). Picking an instance in the list selects it for these edits. *Length unit* changes the unit of the whole assembly in one edit: every part's lengths, the instance translations and the mate offsets. *Replace part* (offering the new part's same-named faces as candidates: from the worker's last reply, or, for a part no instance shows yet, from a replay of that part definition alone)
 and *Duplicate its part* act on the selected instance, and before a part edit Studio names every instance it will change.
 *Assembly constraints* lists `fixed`, `mate` (with its offset) and `concentric` constraints; a mate or a
 concentric constraint takes the two faces selected in the view, which must be on two different
