@@ -60,6 +60,8 @@
 //    instance face is one condition on that qualified face. File > Export > STEP file is refused in
 //    words before any request (no download). Changing the length unit to cm writes inst5's placement in cm,
 //    a tenth of its mm values, the assembly still solved to 6 degrees of freedom.
+//    Duplicating inst4's part and replacing inst4's part by the copy, which no instance shows yet, offers
+//    each of its two mates its same-named face (the part definition replayed alone).
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -904,6 +906,14 @@ try {
     // the length unit of the whole assembly: placements scale with the parts
     await tab.selectOption('#cad-unit', 'cm').catch(() => {}); await settle();
     result.unit = await state();
+    // Duplicate inst4's part, then replace inst4's part by the copy, which no instance shows yet: its faces
+    // come from a replay of the part definition alone, and each item to confirm is offered its same-named face
+    await tab.click('#cad-instances button[data-instance="inst4"]').catch(() => {}); await tab.waitForTimeout(400);
+    const partsBefore = await tab.evaluate(() => [...document.querySelectorAll('#cad-instance-part option')].map(o => o.value));
+    await tab.click('#cad-part-duplicate').catch(() => {}); await settle();
+    const copy = await tab.evaluate(before => [...document.querySelectorAll('#cad-instance-part option')].map(o => o.value).find(v => !before.includes(v)) ?? null, partsBefore);
+    if (copy) { await tab.selectOption('#cad-instance-replace-part', copy).catch(() => {}); await tab.click('#cad-instance-replace').catch(() => {}); await settle(); }
+    result.copy = {part: copy, ...await state()};
     await tab.screenshot({path: join(out, 'as-assembly.png')});
     // STEP export of an assembly: refused in words, no request, no download
     await tab.evaluate(() => document.querySelector('#menu-export-step').click()); await tab.waitForTimeout(800);
@@ -931,6 +941,10 @@ try {
     check('AS5 version 13: the length unit of the assembly scales its placements',
       mmUnit === 'mm' && cmUnit === 'cm' && mmAt && cmAt && mmAt.split(', ').every((v, i) => Math.abs(Number(v) / 10 - Number(cmAt.split(', ')[i])) < 1e-12)
       && result.unit.dof === '6' && result.unit.faces.length === 18, {mm: result.resolved.rows[2], cm: result.unit.rows[2], dof: result.unit.dof});
+    check('AS6 version 13: a part with no instance yet offers its same-named faces on replacement',
+      !!result.copy.part && /^inst4 · /.test(result.copy.rows[1] ?? '') && result.copy.unresolved.length === 2
+      && result.copy.unresolved.every(u => / · candidates: inst4:body3\/extrude2\/sketch1\/(start|end)/.test(u)),
+      {part: result.copy.part, rows: result.copy.rows, unresolved: result.copy.unresolved, note: result.copy.note});
     check('AS4 version 13: STEP export of an assembly refused in words, nothing downloaded',
       /^An assembly cannot be exported to STEP in this version\./.test(result.step.status) && result.step.downloads === 0, result.step);
   }
