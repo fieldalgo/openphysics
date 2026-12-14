@@ -5205,12 +5205,13 @@
       "part": "partdef1",
       "dependents": [
        "inst1",
-       "inst2"
+       "inst2",
+       "partdef1:body3"
       ]
      }
     }
    ],
-   "expect_text": "AS4's stack. Deleting inst2, which the fixed constraint ac4, the body entry and the condition on its end name, is refused with CAD_FEATURE_IN_USE {instance: inst2, dependents: [ac4, inst2:body3, the condition's ID]}, the direct referrers in document order, a body entry by its body text; deleting partdef1, which both instances use, with {part: partdef1, dependents: [inst1, inst2]} (contract version 13 section 6). The document is unchanged.",
+   "expect_text": "AS4's stack. Deleting inst2, which the fixed constraint ac4, the body entry and the condition on its end name, is refused with CAD_FEATURE_IN_USE {instance: inst2, dependents: [ac4, inst2:body3, the condition's ID]}, the direct referrers in document order, a body entry by its body text; deleting partdef1, which both instances and the part-level body entry partdef1:body3 use, with {part: partdef1, dependents: [inst1, inst2, partdef1:body3]}, instances by their IDs and the body entry by its body text in document order (contract version 13 section 6). The document is unchanged.",
    "needs": [
     "assembly",
     "editing"
