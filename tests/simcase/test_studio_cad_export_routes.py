@@ -86,9 +86,11 @@ def test_the_csv_tables():
     name, _, data = cad_export.csv(record, "time_series")
     assert name == "Acceptance_part-study99-time_series.csv" and data.decode() == cad_sweep.time_series_csv(record)
     refused = cad_export.csv(STUDY["electric"], "time_series")
-    assert (refused["code"], refused["params"]) == ("CAD_EXPORT", {"reason": "maps"})
+    assert refused == {"ok": False, "code": "CAD_EXPORT", "refused": "This run has no time series.",
+                       "params": {"reason": "maps"}}
     assert cad_export.csv(record, "sweep")["params"] == {"reason": "kind"}
-    assert cad_export.csv(record, "other")["code"] == "CAD_SCHEMA"
+    other = cad_export.csv(record, "other")          # a path refusal: path at the top, no params
+    assert (other["code"], other["path"], "params" in other) == ("CAD_SCHEMA", "/table", False)
 
 
 def without_maps(record):
@@ -131,7 +133,7 @@ def test_vtu_one_time_or_the_series():
     assert name.endswith(".zip") and list(files) == ["fields_0.vtu", "fields_1.vtu", "fields_2.vtu", "fields.pvd"]
     for index in (3, -1, True, "1"):
         out = cad_export.vtu(record, index)
-        assert (out["code"], out["path"]) == ("CAD_SCHEMA", "/time_index"), index
+        assert (out["code"], out["path"], "params" in out) == ("CAD_SCHEMA", "/time_index", False), index
     assert cad_export.vtu(STUDY["electric"])[0].endswith(".vtu")
     assert cad_export.vtu(STUDY["electric"], -1)[2] == cad_export.vtu(STUDY["electric"])[2]
     assert cad_export.vtu(STUDY["electric"], 0)["path"] == "/time_index"
@@ -184,7 +186,9 @@ def test_the_routes_answer_files_with_their_names():
     r = c.post("/api/model3d/cad/export/msh", json=dict(record=record))
     assert r.content == cad_export.msh_of_record(record)[2]
     r = c.post("/api/model3d/cad/export/vtu", json=dict(record=without_maps(record)))
-    assert r.json()["params"] == {"reason": "maps"}
+    assert r.json()["params"] == {"reason": "maps"} and "path" not in r.json()
+    r = c.post("/api/model3d/cad/export/csv", json=dict(record=record, table="other"))
+    assert (r.json()["code"], r.json()["path"], "params" in r.json()) == ("CAD_SCHEMA", "/table", False)
     assert c.post("/api/model3d/cad/export/csv", json=dict(record=record)).status_code == 400
 
 
