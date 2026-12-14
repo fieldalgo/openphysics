@@ -44,13 +44,14 @@ from ._heat_newton import HeatNewtonError
 from ._natural_convection import NonlinearEdges, natural_convection_2d
 from ._radiation import (RadiationNewtonError, newton as _radiation_newton, refuse_nonpositive,
                          surface_radiation)
+from ._enclosure_radiation import enclosure_radiation as _enclosure_radiation
 from ._heat_kernels import component_offsets as _offsets, scalar_boundary_system as _scalar_boundary_system
 from ._public import ResultSurface, outward_from_inward, refuse_text
 
 # Public names. Internal: the boundary system (galerkin._heat_kernels, re-exported by galerkin.kernels) and
 # solve_steady_heat_outward, the outward-form body that galerkin's own callers use (outside __all__).
 __all__ = ["SteadyHeatResult", "PlanarSteadyHeatResult", "AxisymmetricSteadyHeatResult", "solve_steady_heat",
-           "ElementHeatSource", "RadiationNewtonError"]
+           "ElementHeatSource", "RadiationNewtonError", "EnclosureViewFactors", "enclosure_view_factors"]
 
 
 def _numbers(matrix):
@@ -83,9 +84,11 @@ class SteadyHeatResult(ResultSurface):
     emissivity*sigma*(T^4-T_ambient^4) integrated against each node's shape; None
     without ``radiation``) and outward_natural_convective (N, the natural convection
     h0*|T-T_ambient|^n*(T-T_ambient) against each node's shape; None without
-    ``natural_convection``). Total outward heat is -reaction+G+C+R+N. newton_residuals
-    holds the normalized free residuals of the Newton iterations of a radiating or
-    naturally convecting solve (None otherwise). ``.units`` maps every quantity field
+    ``natural_convection``) and, planar only, outward_enclosure_radiative (X, the net
+    radiation exchange of the ``enclosure_radiation`` surfaces with each other and the
+    surroundings; None without it). Total outward heat is -reaction+G+C+R+N+X.
+    newton_residuals holds the normalized free residuals of the Newton iterations of a
+    radiating or naturally convecting solve (None otherwise). ``.units`` maps every quantity field
     to its SI unit.
     """
 
@@ -113,11 +116,13 @@ class PlanarSteadyHeatResult(SteadyHeatResult):
     outward_radiative_heat_rate_per_depth: np.ndarray | None = None
     newton_residuals: tuple | None = None
     outward_natural_convective_heat_rate_per_depth: np.ndarray | None = None
+    outward_enclosure_radiative_heat_rate_per_depth: np.ndarray | None = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2",
-                              **{f"{name}_per_depth": "W/m" for name in _RATES}})
+                              **{f"{name}_per_depth": "W/m" for name in _RATES},
+                              "outward_enclosure_radiative_heat_rate_per_depth": "W/m"})
 
 
 @dataclass
@@ -159,7 +164,7 @@ def _element_source(heat_source, mesh):
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
                       inward_heat_flux=None, convection=None, radiation=None, coordinate_system="cartesian",
-                      motion=None, natural_convection=None):
+                      motion=None, natural_convection=None, enclosure_radiation=None):
     """Solve -div(k grad T)=Q with prescribed temperatures, inward heat flux, Robin and radiation data, in SI.
 
     thermal_conductivity is a finite scalar k>0 in W/(m K), or {region name: k}
@@ -214,18 +219,19 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection), ("radiation", radiation),
-                        ("natural_convection", natural_convection)):
+                        ("natural_convection", natural_convection),
+                        ("enclosure_radiation", enclosure_radiation)):
         refuse_text(name, value)
     return solve_steady_heat_outward(mesh, conductivity=thermal_conductivity, dirichlet=prescribed_temperature,
                               heat_source=0.0 if heat_source_density is None else heat_source_density,
                               outward_flux=outward_flux, convection=convection, radiation=radiation,
                               coordinate_system=coordinate_system, motion=motion,
-                              natural_convection=natural_convection)
+                              natural_convection=natural_convection, enclosure_radiation=enclosure_radiation)
 
 
 def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
                        outward_flux=None, convection=None, radiation=None, coordinate_system="cartesian",
-                       motion=None, natural_convection=None):
+                       motion=None, natural_convection=None, enclosure_radiation=None):
     """Solve -div(k grad T)=Q with Dirichlet, outward flux and Robin data (the outward form).
 
     The body of solve_steady_heat before the galerkin step, for galerkin's own callers.
@@ -254,6 +260,9 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     if motion is not None and radiation is not None:
         raise ValueError("radiation is not supported with motion (a shape derivative of the nonlinear "
                          "radiating solve is not implemented)")
+    if motion is not None and enclosure_radiation is not None:
+        raise ValueError("enclosure_radiation is not supported with motion (a shape derivative of the nonlinear "
+                         "solve is not implemented)")
     if motion is not None and natural_convection is not None:
         raise ValueError("natural_convection is not supported with motion (a shape derivative of the nonlinear "
                          "solve is not implemented)")
@@ -293,14 +302,20 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     measure.check_axis_dirichlet(prescribed)
     _refuse_timed_radiation(radiation)
     radiating = surface_radiation(mesh, p, t, prescribed, radiation, measure)
+    surface = radiating
     radiant = radiating if radiating is not None and radiating.active else None
     natural = natural_convection_2d(mesh, p, t, prescribed, natural_convection, measure)
     natural_active = natural if natural is not None and natural.active else None
     if natural_active is not None:
         # one Newton solve for every nonlinear edge term
         radiating = natural_active if radiant is None else NonlinearEdges(radiant, natural_active)
+    enclosure = _enclosure_radiation(mesh, p, t, prescribed, enclosure_radiation, measure)
+    enclosure_active = enclosure if enclosure is not None and enclosure.active else None
+    if enclosure_active is not None:
+        nonlinear = [term for term in (radiant, natural_active) if term is not None]
+        radiating = enclosure_active if not nonlinear else NonlinearEdges(*nonlinear, enclosure_active)
     active = radiating is not None and radiating.active
-    if radiant is not None and prescribed:
+    if (radiant is not None or enclosure_active is not None) and prescribed:
         refuse_nonpositive(np.array([to_numpy(v) for v in prescribed.values()]), slice(None),
                            "prescribed_temperature")
     samples = measure.boundary_samples(
@@ -333,6 +348,9 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     k, load, G, B, shifted_B = (lift(xp, a) for a in (k, load, G, B, shifted_B))
     if radiating is not None and backend_of(xp) is not Backend.NUMPY:
         raise TypeError("radiation takes NumPy values only; a JAX or PyTorch input is not supported with it")
+    if enclosure is not None and backend_of(xp) is not Backend.NUMPY:
+        raise TypeError("enclosure_radiation takes NumPy values only; a JAX or PyTorch input is not supported "
+                        "with it")
     if natural is not None and backend_of(xp) is not Backend.NUMPY:
         raise TypeError("natural_convection takes NumPy values only; a JAX or PyTorch input is not supported "
                         "with it")
@@ -376,6 +394,12 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
             radiative = None if radiant is None else radiant.outward(to_numpy(temperature))
             if radiative is None and radiation is not None:
                 radiative = np.zeros(len(p))
+    enclosure_rate = None
+    if enclosure is not None:
+        # radiating may be a sum; report each term on its own
+        enclosure_rate = (enclosure.outward(to_numpy(temperature)) if enclosure_active is not None
+                          else np.zeros(len(p)))
+        radiative = None if surface is None else surface.outward(to_numpy(temperature))
     flux = -(k[:, None] if getattr(k, "ndim", 0) else k)*element_gradient(mesh, increment)
     numbers = {name: to_numpy(a) for name, a in (("temperature", temperature), ("residual", residual),
                ("flux", flux), ("convective", convective), ("increment", increment),
@@ -422,9 +446,52 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
             result.outward_natural_convective_heat_rate = natural_rate
         else:
             result.outward_natural_convective_heat_rate_per_depth = natural_rate
-    if radiating is not None:
+    if enclosure is not None:
+        result.outward_enclosure_radiative_heat_rate_per_depth = enclosure_rate
+    if radiating is not None or enclosure is not None:
         result.newton_residuals = None if history is None else tuple(history)
     return result
+
+
+@dataclass
+class EnclosureViewFactors:
+    """View factors among the exterior edges of ``boundary_tags`` (planar, per metre of depth).
+
+    ``edges`` (E,2) node pairs in the order of the tags and of their edges; ``surfaces`` the tag of
+    each edge; ``perimeter`` (E,) edge lengths in m; ``view_factor`` (E,E), row i the fraction of the
+    diffuse radiation leaving edge i (on its outward side) that reaches edge j first. Rows are computed
+    independently, so reciprocity perimeter[i]*view_factor[i,j] = perimeter[j]*view_factor[j,i] holds
+    to the accuracy of the rule (exactly for pairs nothing hides); the solve uses the symmetrized form.
+    """
+    edges: np.ndarray
+    surfaces: tuple
+    perimeter: np.ndarray
+    view_factor: np.ndarray
+
+
+def enclosure_view_factors(mesh, *, boundary_tags):
+    """The ``EnclosureViewFactors`` of the exterior edges of ``boundary_tags`` (a sequence of edge tags).
+
+    Every exterior edge of the mesh is opaque. See docs/packages/galerkin/enclosure_radiation.md.
+    """
+    from ._enclosure_radiation import exterior_edges, view_factor_lengths
+    from .core.boundary import scalar_boundary_geometry
+    if isinstance(boundary_tags, (str, bytes, Mapping)) or not hasattr(boundary_tags, "__iter__"):
+        raise ValueError("boundary_tags must be a sequence of boundary edge tags")
+    tags = list(boundary_tags)
+    if not tags:
+        raise ValueError("boundary_tags must name at least one boundary edge tag")
+    p, t, *_ = triangle_geometry(mesh)
+    geometry = scalar_boundary_geometry(mesh, p, t, {}, None, {tag: None for tag in tags},
+                                        convection_name="boundary_tags")
+    edges = np.concatenate([g[2] for g in geometry]).astype(int)
+    surfaces = tuple(g[1] for g in geometry for _ in range(len(g[2])))
+    blockers = exterior_edges(p, t)
+    oriented = {tuple(sorted(e)): e for e in map(tuple, blockers)}
+    patches = np.array([oriented[tuple(sorted(e))] for e in map(tuple, edges)])
+    lf = view_factor_lengths(p, patches, blockers)
+    length = np.hypot(*(p[edges[:, 1]]-p[edges[:, 0]]).T)
+    return EnclosureViewFactors(edges, surfaces, length, lf/length[:, None])
 
 
 def _refuse_timed_radiation(radiation):
