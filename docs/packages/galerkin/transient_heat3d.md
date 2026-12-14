@@ -7,7 +7,9 @@ Call `galerkin.transient_heat3d.solve_transient_heat_3d` with a conforming
 and backward Euler. Set `thermal_conductivity` in W/(m K) and
 `volumetric_heat_capacity` in J/(m³ K) as positive scalars or maps covering all
 material regions; `thermal_conductivity` may also be a temperature-dependent
-`ThermalConductivityModel`, alone or in the map ([k(T)](thermal_nonlinear_conductivity.md#transient-3d)). The strictly increasing `time` array contains at least two
+`ThermalConductivityModel`, alone or in the map ([k(T)](thermal_nonlinear_conductivity.md#transient-3d)), and
+`volumetric_heat_capacity` may also be a positive `(T,)` array, one value per tetrahedron in `mesh.tets`
+order (a capacity evaluated per tetrahedron). The strictly increasing `time` array contains at least two
 times in seconds and can use unequal steps. Set `initial_temperature` to an
 array of N Kelvin values.
 

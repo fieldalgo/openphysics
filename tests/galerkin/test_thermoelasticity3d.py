@@ -90,3 +90,43 @@ def test_thermal_and_mechanical_loads_superpose():
     np.testing.assert_allclose(combined.stress, mechanical.stress + expansion.stress, rtol=1e-10, atol=1e-7)
     np.testing.assert_allclose(combined.reaction_force, mechanical.reaction_force + expansion.reaction_force,
                                rtol=1e-10, atol=1e-7)
+
+
+def test_a_thermal_strain_per_tetrahedron_equal_to_the_expansion_gives_the_same_result():
+    """thermal_strain equal to alpha times the mean temperature change, as galerkin forms it, gives the same
+    displacement, strain and stress to the bit; a modulus per tetrahedron equal to the region's too."""
+    mesh = box_mesh(3, 2, 1, 3, 2, 1)
+    temperature = 300.0 + 40.0 * mesh.nodes[:, 0] + 5.0 * mesh.nodes[:, 1]
+    fixed = {(n, c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] == 0) for c in range(3)}
+    plain = solve(mesh, temperature, prescribed_displacement=fixed)
+    strain = ALPHA * np.sum((temperature - 300.0)[mesh.tets] / 4., axis=1)
+    given = solve(mesh, temperature, prescribed_displacement=fixed, thermal_strain=strain,
+                  youngs_modulus=np.full(mesh.num_tets, E))
+    for name in ("displacement", "strain", "stress", "reaction_force"):
+        np.testing.assert_array_equal(getattr(given, name), getattr(plain, name))
+
+
+def test_a_modulus_and_thermal_strain_per_tetrahedron_act_element_by_element():
+    """Every node held: each tetrahedron's stress is -E_e eps_e / (1 - 2 nu) I with its own E_e and eps_e."""
+    mesh = box_mesh(2, 1, 1, 2, 1, 1)
+    fixed = dict.fromkeys(np.ndindex(mesh.num_nodes, 3), 0.0)
+    rng = np.random.default_rng(3)
+    modulus, strain = rng.uniform(1e9, 5e9, mesh.num_tets), rng.uniform(-1e-3, 1e-3, mesh.num_tets)
+    result = solve(mesh, np.full(mesh.num_nodes, 310.0), prescribed_displacement=fixed, youngs_modulus=modulus,
+                   thermal_strain=strain)
+    expected = (-modulus * strain / (1 - 2 * NU))[:, None, None] * np.eye(3)
+    np.testing.assert_allclose(result.stress, expected, rtol=1e-12, atol=1e-6)
+
+
+@pytest.mark.parametrize(("options", "message"), [
+    (dict(thermal_strain=np.zeros(3)), "thermal_strain must be finite with shape"),
+    (dict(thermal_strain=np.array([np.nan] * 6)), "thermal_strain must be finite with shape"),
+    (dict(youngs_modulus=np.array([1e9, -1e9, 1e9, 1e9, 1e9, 1e9])), "youngs_modulus must be > 0 on every tetrahedron"),
+    (dict(youngs_modulus=np.ones(5)), "youngs_modulus per tetrahedron must be finite with shape"),
+])
+def test_values_per_tetrahedron_are_checked(options, message):
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    assert mesh.num_tets == 6
+    fixed = dict.fromkeys(np.ndindex(mesh.num_nodes, 3), 0.0)
+    with pytest.raises(ValueError, match=message):
+        solve(mesh, np.full(mesh.num_nodes, 310.0), prescribed_displacement=fixed, **options)

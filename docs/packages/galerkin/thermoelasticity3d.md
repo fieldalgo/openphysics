@@ -17,6 +17,17 @@ elastic solver computes stress from total strain minus this free strain.
 `body_force_density` (N/m³) and tagged `traction` (Pa) use the elastic
 solver's conventions. Traction is the total physical stress times the outward normal.
 
+A property that depends on temperature can be given per element instead.
+`youngs_modulus` (and `poisson_ratio`) may also be a `(T,)` array, one value per
+tetrahedron in `mesh.tets` order, positive and finite. On linear tetrahedra,
+`thermal_strain` (`(T,)`, dimensionless) gives each tetrahedron its isotropic
+free strain directly and replaces α(mean(T) − Tref). This is how a caller
+applies the integral of an instantaneous expansion coefficient from Tref, or a
+modulus evaluated at each tetrahedron's mean temperature. The temperatures are
+still required and checked. A quadratic mesh refuses `thermal_strain`. A
+`thermal_strain` equal to α(mean(T) − Tref), formed as galerkin forms it, gives
+the same result to the bit.
+
 The elastic result provides displacement `(N, 3)` in metres and element
 total strain and stress `(T, 3, 3)`. These are symmetric tensors with physical
 shear strain and tension-positive stress in Pa. The support reactions are in N.
