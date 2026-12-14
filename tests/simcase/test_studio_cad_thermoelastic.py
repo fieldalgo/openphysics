@@ -239,3 +239,25 @@ def test_the_estimate_of_a_thermo_structural_study(native):
                                     dict(electrical_conductivity=1e5, young_modulus=2e11, poisson_ratio=0.3,
                                          thermal_expansion=ALPHA)), "study99", 2.0)
     assert list(tables) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"], tables
+
+
+def test_a_free_body_with_an_alpha_table_heats_as_uncoupled_to_first_order_in_dt(native):
+    """A capacity at constant strain that changes from interval to interval (alpha a table, 0.7e-3 1/K at 300 K):
+    a free body still heats at q t / (rho c) in the limit, since tr eps = 3 int alpha and the capacity's change
+    cancel, but backward Euler takes beta at the iterate and the strain over the interval, so the error is first
+    order in dt. The ledger accumulates stored_j with each interval's capacity (section 10), so balance_w closes."""
+    alpha = {"kelvin": [250.0, 400.0], "values": [0.6e-3, 0.9e-3]}
+    errors = []
+    for steps in (10, 20):
+        heat = dict(HEAT, time=dict(end_s=10.0, steps=steps, save_every=steps))
+        study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98",
+                     coupling=dict(thermoelastic=True, tolerance_k=1e-9, relaxation=0.5))
+        reply = run(v14([symmetry(81, LEFT, BOTTOM, START)], study, dict(SYNTHETIC, thermal_expansion=alpha),
+                        source=3.8e6, also=[heat]))
+        assert reply["ok"], reply
+        v = reply["record"]["values"]
+        body = v["heat"]["bodies"]["body3"]
+        assert body["maximum_k"][-1] - body["minimum_k"][-1] <= 1e-9          # uniform: P1 is exact in space
+        assert max(abs(b) for b in v["heat"]["balance_w"]) <= 3.8e-9          # 1e-9 of the source's 3.8 W
+        errors.append(body["maximum_k"][-1] - 310.0)
+    assert errors[0] > errors[1] > 0 and errors[0] / errors[1] == pytest.approx(2.0, rel=0.05), errors
