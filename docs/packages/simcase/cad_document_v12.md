@@ -344,6 +344,16 @@ wall-clock time elsewhere).
   - `POST /api/model3d/cad/export/bundle` with `{record}`.
 
   A record without maps is refused for MSH and VTU with `CAD_EXPORT` `reason` `maps`.
+
+  `time_index` is optional. Given, it selects one VTU, of that saved time; a record without saved times
+  takes only `-1`. Left out for a record with saved times (transient heat, or Joule with times), the answer
+  is one ZIP holding `fields_<k>.vtu` and `fields.pvd`. A `time_index` that is not an integer or is out of
+  range is refused with `CAD_SCHEMA` at `/time_index` (no new reason).
+
+  The request body of every export route is at most 256 MiB; a larger body is answered with HTTP 413,
+  checked on `Content-Length` first and again while the body streams in. This is separate from the limit
+  on document requests (128 KiB plus 20 MiB). A record above it cannot be exported through the server;
+  only the CSV tables, which Studio writes itself, remain.
 - **Mesh (MSH).** `write_cad_msh` writes Gmsh MSH 4.1 ASCII through `meshine.write_msh` from the
   record's field: coordinates in metres, each written as Python's `repr` of the double (it reads back to
   the same double); `$PhysicalNames` lists the surface groups of dimension 2 numbered 1 to m in the order
