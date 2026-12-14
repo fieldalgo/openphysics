@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
-import {isCadHeatRecord} from './workspace-cad-heat-record.mjs';
+import {isCadHeatRecord,cadResultName} from './workspace-cad-heat-record.mjs';
 import {MAX_RUNS} from './workspace-model3d-session.mjs';
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {fixedFaces,hasFixedTemperature,meshBlock} from './workspace-cad-selection.mjs';
@@ -15,7 +15,7 @@ import {studyText} from './workspace-cad-studies.mjs';
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 const format=n=>Number(n.toPrecision(9)).toString();
 function depth(doc){const e=doc.commands.find(c=>c.op==='extrude');return e?e.depth*CAD_UNITS[doc.unit]:null;}
-const isV3=r=>r?.result==='cad-steady-heat-v3';
+const isV3=r=>cadResultName(r?.result)==='cad-steady-heat-v4';
 /** The temperature range of a record: version 4 and 5 values carry it, -v3 per body. */
 function range(v){
  if(v.minimum_k!==undefined)return [v.minimum_k,v.maximum_k];
@@ -152,8 +152,8 @@ export function createCadHeatControls(){
    article.append(element('h4',title));
    if(isStudyRecord(r)){
     // version 10: a study run; its tables, slider and maps are in the Results panel
-    const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat-v1':['transient heat','과도 열'],'cad-electric-v1':['electric conduction','전기 전도'],'cad-joule-v1':['Joule heating','줄 발열'],
-     'cad-structural-v1':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep-v1':['parameter sweep','매개변수 훑기']}[r.result];
+    const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat-v2':['transient heat','과도 열'],'cad-electric-v2':['electric conduction','전기 전도'],'cad-joule-v2':['Joule heating','줄 발열'],
+     'cad-structural-v2':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep-v2':['parameter sweep','매개변수 훑기']}[cadResultName(r.result)];
     article.dataset.study=r.study??'';
     article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'));
    }else if(isV3(r)){
