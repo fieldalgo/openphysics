@@ -145,6 +145,23 @@ def record_summary(record):
     return [[name, _number(value)] for name, value in parts]
 
 
+#: section 10: a summary name's unit from the suffix of its quantity part
+UNITS = (("_ohm", "\u03a9"), ("_mm", "mm"), ("_pa", "Pa"), ("_k", "K"), ("_w", "W"), ("_a", "A"), ("_v", "V"),
+         ("_n", "N"), ("_j", "J"))
+
+
+def summary_unit(name):
+    """``cadSummaryUnit``: the unit of a summary name, set by its quantity part, which is the third part of
+    ``bodies/<body>/<quantity>`` and the first part of every other name (``conditions_w/<id>``,
+    ``reactions_n/<support>/x``); None for a name without a known suffix."""
+    parts = name.split("/")
+    quantity = parts[2] if parts[0] == "bodies" and len(parts) >= 3 else parts[0]
+    for suffix, unit in UNITS:
+        if quantity.endswith(suffix):
+            return unit
+    return None
+
+
 # ---- section 10: tables -----------------------------------------------------------------------------------
 
 def js_number(value):
