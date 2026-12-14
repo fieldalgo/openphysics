@@ -6,13 +6,15 @@
 // a cancelled or timed-out run
 // saves nothing and is shown as a notice.
 import {cadRefusal} from './workspace-cad-ko.mjs';
+import {cadResultName} from './workspace-cad-heat-record.mjs';
 
 export const CAD_RUNS='/api/model3d/cad/runs';
-export const RESULT_KINDS=Object.freeze({transient_heat:'cad-transient-heat-v1',electric:'cad-electric-v1',joule:'cad-joule-v1',
+// the current result names (cad_document_v13.md section 10); a record of an earlier name reads through cadResultName
+export const RESULT_KINDS=Object.freeze({transient_heat:'cad-transient-heat-v2',electric:'cad-electric-v2',joule:'cad-joule-v2',
  // version 11 (cad_document_v11.md section 10): both structural kinds save one record
- structural:'cad-structural-v1',thermo_structural:'cad-structural-v1',
+ structural:'cad-structural-v2',thermo_structural:'cad-structural-v2',
  // version 12 (cad_document_v12.md section 10)
- sweep:'cad-sweep-v1'});
+ sweep:'cad-sweep-v2'});
 // the refusals that are notices: the user or the server ended the run, or another computation holds the slot
 export const RUN_NOTICES=Object.freeze(['CAD_RUN_CANCELLED','CAD_RUN_TIMEOUT','CAD_HEAT_BUSY']);
 
@@ -45,7 +47,7 @@ export function progressText(st){
 }
 
 /** Whether a record is a study run's record of the kind the study makes. */
-export const isStudyRecord=(r,study=null)=>!!r&&Object.values(RESULT_KINDS).includes(r.result)&&(!study||r.result===RESULT_KINDS[study.kind]);
+export const isStudyRecord=(r,study=null)=>!!r&&Object.values(RESULT_KINDS).includes(cadResultName(r.result))&&(!study||cadResultName(r.result)===RESULT_KINDS[study.kind]);
 
 /**
  * Start and follow one run. post(route, body) and get(route) answer JSON (the view's ctx.request and
