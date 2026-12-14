@@ -69,6 +69,12 @@
 //    thermo-structural study (the thermoelastic heat over the steady heat said to be inert), and the
 //    iteration history, thermoelastic heat and thermal strain of a cad-structural-v3 record, and its structure
 //    at each saved time (a time slider from t_end, the stress range over every time).
+// TJ version 14 coupled Joule runs on the stage 7b server (cad_document_v14.md sections 9 and 10): a 20 x 10 x 5
+//    mm bar, 0.1 V across its length, both ends at 300 K, its conductivity a table falling from 1.2e5 S/m at
+//    250 K to 6.1e4 at 500 K (1e5 at 300 K). At a uniform 300 K the resistance would be L / (σ A) = 4 mΩ; the
+//    current heats the bar, σ falls, so the coupled run's resistance is above 4 mΩ. A steady run converges and
+//    shows its iteration history; a transient run (4 s in 4 steps) shows its iterations per step and each
+//    body's Joule heat over the step.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
@@ -1064,6 +1070,57 @@ try {
       && tb.series.first === 't = 4 s (3 of 3)' && tb.series.canvas === 1 && /^Blue 0 Pa — Red 20 MPa/.test(tb.series.legend)
       && tb.series.moved === 't = 2 s (2 of 3)' && tb.series.kept === 1,
       tb);
+  }
+
+  // ---- TJ: version 14 coupled Joule runs, steady and transient ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const bar = {format: 'openphysics-cad', version: 14, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Doped bar', thermal_conductivity: 10, density: 2000, specific_heat: 500,
+        electrical_conductivity: {kelvin: [250, 300, 400, 500], values: [1.2e5, 1e5, 7.6e4, 6.1e4]}}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'potential', volts: 0.1, faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+        {id: 'bc92', kind: 'potential', volts: 0, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []},
+        {id: 'bc95', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/left', 'body3/extrude2/sketch1/side/right'], unresolved: []}],
+      studies: [{id: 'study93', name: 'Steady heater', kind: 'joule'}, {id: 'study96', name: 'Warm-up', kind: 'joule', initial_kelvin: 300, time: {end_s: 4, steps: 4}}]};
+    await tab.setInputFiles('#session-file', {name: 'bar14.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    await tab.waitForTimeout(1500);
+    const runs = () => tab.evaluate(() => document.querySelectorAll('#cad-results details[data-run]').length);
+    const run = async (study, count) => {
+      await tab.click(`#cad-study-list button[data-study="${study}"]`).catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      for (let i = 0; i < 480 && (await runs()) < count; i++) await tab.waitForTimeout(250);
+      await tab.waitForTimeout(800);
+      return tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details[data-run]')].at(-1); if (!d) return null;
+        const s = d.querySelector('input[type=range]'); if (s) { s.value = s.max; s.dispatchEvent(new Event('input')); }
+        return {summary: d.querySelector('summary').textContent, coupling: [...d.querySelectorAll('.cad-coupling-summary')].map(p => p.textContent),
+          history: [...d.querySelectorAll('.cad-coupling-history tr')].length - 1, resistance: d.querySelector('.cad-resistance')?.textContent ?? '',
+          heads: [...d.querySelectorAll('table')].map(t => [...t.rows[0].cells].map(c => c.textContent).join('|'))}; });
+    };
+    const steady = await run('study93', 1), transient = await run('study96', 2);
+    await tab.screenshot({path: join(out, 'tj-coupled.png')});
+    await tab.close();
+    const mohm = t => { const m = /: ([\d.]+) mΩ/.exec(t ?? ''); return m ? Number(m[1]) : NaN; };
+    check('TJ version 14: coupled Joule runs, steady converged with its history, transient per step, resistance above 4 mΩ',
+      opened && steady && transient && /^Run 1 · Steady heater/.test(steady.summary)
+      && /^Electro-thermal coupling: converged in \d+ iterations \(last: temperature change .* K, conductivity change .*\)\.$/.test(steady.coupling[0] ?? '')
+      && steady.history >= 2 && steady.heads.includes('Iteration|Temperature change (K)|Conductivity change')
+      && mohm(steady.resistance) > 4 && mohm(steady.resistance) < 5
+      && /^Run 2 · Warm-up/.test(transient.summary) && /^Electro-thermal coupling: at most \d+ iterations in a time step, over 4 steps/.test(transient.coupling[0] ?? '')
+      && transient.history === 4 && transient.heads.some(h => /\|Joule heat over the step$/.test(h))
+      && mohm(transient.resistance) > 4 && mohm(transient.resistance) < mohm(steady.resistance),
+      {steady, transient, expected: {uniform_300K_mohm: 0.02 / (1e5 * 5e-5) * 1e3}});
   }
 
   // ---- L: Korean from data-cad-ko ----
