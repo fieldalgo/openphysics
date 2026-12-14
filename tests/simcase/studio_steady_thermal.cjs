@@ -361,8 +361,9 @@ test('shipped HTTP bridge treats validation 200 ok=false and run 400 as errors',
 // ---- region documents (J1-J6, J8-J10; the transient cases are in studio_transient_thermal.cjs) ----
 
 const REGION_LIMITS={max_shapes:64,max_circles:16,max_polygon_points:512,max_boundary_crossings:1024,max_input_vertices:2048};
-function regionBlock(){return {supported:true,run_enabled:true,result_formats:[T.REGION.result_format],
-  field_layouts:[T.REGION.field_layout],payload_formats:[T.REGION.payload_format],limits:{...REGION_LIMITS}};}
+// The block the server advertises: the region pairs v2 and v3 and their payload formats, in that order.
+function regionBlock(){return {supported:true,run_enabled:true,result_formats:T.REGIONS.map(r=>r.result_format),
+  field_layouts:T.REGIONS.map(r=>r.field_layout),payload_formats:T.REGIONS.map(r=>r.payload_format),limits:{...REGION_LIMITS}};}
 // regionCap() advertises a valid block; regionCap(undefined) advertises none.
 function regionCap(...block){const value=cap(),b=block.length?block[0]:regionBlock();if(b!==undefined)value[T.TYPE].regions=b;return value;}
 function regionDoc(){return {openphysics:'0.3',name:'Regions',
@@ -605,4 +606,73 @@ test('J10 hasRegionGeometry on the server rule fixtures (two physics entries: fa
   assert.deepEqual(decided,{rectangle:false,region:true,shapesOnly:true,backgroundOnly:true,geometryList:false,
     noGeometry:false,physicsNotDict:false,twoPhysics:false,versionOne:true,versionOneBackground:true,
     versionOneRectangle:false,versionOneBox:false,versionOneTwoComponents:true,versionOneOddFeatures:false});
+});
+
+// ---- radiation and natural convection results (v3 payloads) ----
+// A v3 payload is the boundary payload plus one W/m nodal array per nonempty radiation or
+// natural_convection key of the document, in the payload formats studio-thermal-steady-v3 and
+// studio-thermal-steady-regions-v3.
+const RADIATIVE='outward_radiative_heat_rate_per_depth',NATURAL='outward_natural_convective_heat_rate_per_depth';
+function withRates(p,keys){
+  for(const k of keys){p.arrays[k]=[1,2,3,4];p.summary.field_units[k]='W/m';
+    p.summary.field_locations[k]='nodes';p.summary.field_shapes[k]=[4];}
+  return p;
+}
+function v3payload(keys=[RADIATIVE,NATURAL]){
+  const p=withRates(payload(),keys);
+  p.payload_format='studio-thermal-steady-v3';
+  p.result_format=p.summary.result_format='thermal.steady2d-result-v5';
+  p.field_layout=p.summary.field_layout=T.PAIRS['thermal.steady2d-result-v5'];
+  return p;
+}
+function v3regionPayload(keys=[RADIATIVE,NATURAL]){
+  const p=withRates(regionPayload(),keys);
+  p.payload_format=T.REGION_V3.payload_format;
+  p.result_format=p.summary.result_format=T.REGION_V3.result_format;
+  p.field_layout=p.summary.field_layout=T.REGION_V3.field_layout;
+  return p;
+}
+for(const keys of [[RADIATIVE],[NATURAL],[RADIATIVE,NATURAL]])
+test('v3 payload takes the rate arrays of its keys: '+keys.join(', '),()=>{
+  const got=T.validatePayload(v3payload(keys),OWNER);
+  assert.deepEqual(Object.keys(got.arrays).sort(),[...Object.keys(T.BASE),...T.ADDED,...keys].sort());
+  for(const k of keys)assert.deepEqual(got.arrays[k],[1,2,3,4]);
+  const region=T.validateRegionPayload(v3regionPayload(keys),OWNER,REGION_LIMITS);
+  assert.equal(region.payload_format,T.REGION_V3.payload_format);
+  assert.equal(region.result_format,T.REGION_V3.result_format);
+  for(const k of keys)assert.deepEqual(region.arrays[k],[1,2,3,4]);
+});
+for(const mutation of ['none','v2-format','v2-pair-with-rates','unit','location','shape','unlisted','extra','length'])
+test('v3 payload refuses '+mutation,()=>{
+  let p=v3payload();
+  if(mutation==='none')p=v3payload([]);
+  if(mutation==='v2-format')p.payload_format='studio-thermal-steady-v2';
+  if(mutation==='v2-pair-with-rates'){p=withRates(payload(),[RADIATIVE]);}
+  if(mutation==='unit')p.summary.field_units[RADIATIVE]='W';
+  if(mutation==='location')p.summary.field_locations[NATURAL]='triangle_centroids';
+  if(mutation==='shape')p.summary.field_shapes[RADIATIVE]=[3];
+  if(mutation==='unlisted')delete p.summary.field_units[NATURAL];
+  if(mutation==='extra'){p.arrays.outward_conductive_heat_rate_per_depth=[0,0,0,0];}
+  if(mutation==='length')p.arrays[RADIATIVE]=[1,2,3];
+  assert.throws(()=>T.validatePayload(p,OWNER),/Thermal view: /);
+});
+test('v3 region payload refuses a v2 region format, a missing rate array and a rectangle format',()=>{
+  const a=v3regionPayload();a.payload_format=T.REGION.payload_format;
+  assert.throws(()=>T.validateRegionPayload(a,OWNER,REGION_LIMITS),/unsupported region payload/);
+  assert.throws(()=>T.validateRegionPayload(v3regionPayload([]),OWNER,REGION_LIMITS),/needs its heat rate array/);
+  const c=v3regionPayload();c.payload_format='studio-thermal-steady-v3';
+  assert.throws(()=>T.validateRegionPayload(c,OWNER,REGION_LIMITS),/unsupported region payload/);
+  const d=withRates(regionPayload(),[RADIATIVE]);
+  assert.throws(()=>T.validateRegionPayload(d,OWNER,REGION_LIMITS),/unexpected or missing physical arrays/);
+});
+test('the capabilities with the v3 pairs are taken; an unknown pair or a one-pair region block still is not',()=>{
+  const c=cap();
+  assert.ok(Object.hasOwn(T.PAIRS,'thermal.steady2d-result-v5'));
+  assert.notEqual(T.capability(c),null);
+  const unknown=cap();unknown[T.TYPE].result_formats.push('thermal.steady2d-result-v9');
+  unknown[T.TYPE].field_layouts.push('thermal2d-p1-node-cell-boundary-v9');
+  assert.equal(T.capability(unknown),null);
+  assert.notEqual(T.regionCapability(regionBlock()),null);
+  const old=regionBlock();for(const k of ['result_formats','field_layouts','payload_formats'])old[k]=old[k].slice(0,1);
+  assert.equal(T.regionCapability(old),null);
 });
