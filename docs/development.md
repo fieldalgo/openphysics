@@ -1204,6 +1204,30 @@ limit, is not reported; it shows only in the Actions list. The canary is a heads
 `tools/requirements-py312-linux*.txt` are still updated deliberately, in a
 reviewed change that reruns the source and distribution checks.
 
+### Platform tests (report only)
+
+The `Platform tests (report only)` workflow (`.github/workflows/platform-tests.yml`)
+runs the non-slow source suite (`-m "not slow"`) on `macos-15` and
+`windows-2022` once a week (Saturday 18:23 UTC) and on manual dispatch. It is
+**not** part of the required `tests` check: pushes and pull requests do not
+trigger it, it never gates a PR or `main`, and its own concurrency group
+(`platform-tests`, no cancellation) neither cancels nor waits for the main
+validation. It installs the same pins as the Linux source jobs
+(`tools/requirements-py312-linux.txt`, the backend pins, torch as the CPU build:
+from the PyTorch CPU index on Windows, from PyPI on macOS) with Python 3.12.10,
+the version `platform-install.yml` uses there, builds meshloom's kernel with the
+pinned Rust toolchain, fetches the pinned RII database and requires the
+reference-tool comparisons. Each platform runs eight parts at once, assigned by
+`tools/shards/openphysics_shard.py` as for the canary (`--shard k/8`), each
+stopped at 90 minutes; the JUnit file of each part goes to the
+`platform-tests-<os>-<k>-of-8` artifact and `pip freeze` to the step summary. It
+opens no issue. A failure is a report to read, not a verdict on the commit.
+
+Until a run of it has been read, the full suite on macOS and Windows stays
+**unverified**: what is verified there is the installed acceptance of
+`platform-install.yml` only. The slow studies, the preflight groups, the
+distribution builds and the Studio Node checks do not run in this workflow.
+
 ## Reading results
 
 Each job uploads its artifacts, even after a failure:
