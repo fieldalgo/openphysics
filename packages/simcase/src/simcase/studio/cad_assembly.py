@@ -19,8 +19,8 @@ def is_assembly(doc):
     return isinstance(doc, dict) and doc.get("kind") == "assembly"
 
 
-def _refused(code, message, **params):
-    return dict(ok=False, code=code, refused=message, params=params)
+def _refused(code, message, path=None, **params):
+    return dict(ok=False, code=code, refused=message, **({"path": path} if path else {}), params=params)
 
 
 def part_bodies(part):
@@ -46,16 +46,16 @@ def limit_refusal(doc):
         return None
     instances, parts = doc.get("instances", []), doc.get("parts", [])
     if not 1 <= len(instances) <= INSTANCE_LIMIT:
-        return _refused("CAD_ASSEMBLY_LIMIT", f"An assembly has 1 to {INSTANCE_LIMIT} instances.",
+        return _refused("CAD_ASSEMBLY_LIMIT", f"An assembly has 1 to {INSTANCE_LIMIT} instances.", "/instances",
                         reason="instances", count=len(instances), limit=INSTANCE_LIMIT)
     if len(parts) > PART_LIMIT:
-        return _refused("CAD_ASSEMBLY_LIMIT", f"An assembly has at most {PART_LIMIT} part definitions.",
+        return _refused("CAD_ASSEMBLY_LIMIT", f"An assembly has at most {PART_LIMIT} part definitions.", "/parts",
                         reason="parts", count=len(parts), limit=PART_LIMIT)
     per_part = {p.get("id"): part_bodies(p) for p in parts}
     bodies = sum(per_part.get(i.get("part"), 0) for i in instances)
     if bodies > BODY_LIMIT:
         return _refused("CAD_ASSEMBLY_LIMIT", f"An assembly has at most {BODY_LIMIT} bodies over all instances.",
-                        reason="bodies", count=bodies, limit=BODY_LIMIT)
+                        "/instances", reason="bodies", count=bodies, limit=BODY_LIMIT)
     return None
 
 
