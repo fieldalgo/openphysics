@@ -483,6 +483,30 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Assemblies (version 13)
+
+Status: being built (stage 7a). The planned [version 13 contract](cad_document_v13.md) adds assemblies:
+instances of part definitions, each placed by a rigid motion and positioned by `fixed`, `mate` and
+`concentric` constraints, with materials, conditions and contacts per instance.
+
+**Refusals and notices.** Studio words each new refusal from its code and parameters in English and
+Korean.
+
+- **Placement.** An assembly that is not fully placed gives its degrees of freedom left and, for each
+  instance that can still move, its free motions (moving along an axis, turning about an axis through a
+  point in mm); conflicting and redundant constraints are named. Stored placements that no longer
+  satisfy a constraint give the residual in mm and degrees, and a mate whose faces are not found touching
+  names its faces.
+- **Faces and limits.** A constraint face whose surface does not suit the constraint (a mate needs a
+  plane, a concentric constraint a cylinder or a cone) names the face and its surface. Too many
+  instances, part definitions or bodies give the count and the limit.
+- **Instances.** Overlapping bodies of two instances name the instances to move apart; bodies that press
+  into each other by a hair are named as a contact the kernel cannot mesh. Deleting a part definition or
+  an instance that something uses names its users.
+- **Notices.** After an assembly edit Studio lists, as they apply, the instances a part edit changed,
+  the body and contact settings dropped, the faces to confirm, and the contacts that appeared (bonded)
+  or no longer touch.
+
 ### Parameter sweeps, comparison and export (version 12)
 
 Status: being built (stage 6c). The planned [version 12 contract](cad_document_v12.md) adds sweeps (one
