@@ -116,7 +116,9 @@ test('a sweep run follows its points and saves a cad-sweep-v1 record',async()=>{
  const R=await import(base+'workspace-cad-run.mjs');
  assert.deepEqual(R.progressText({phase:'electric',point:2,points:4,elapsed_s:3}),{en:'Point 3 of 4 · Solving the electric field · 3 s so far',ko:'4개 점 중 3번째 · 전기장 푸는 중 · 3초 지남'});
  assert.deepEqual(R.progressText({phase:'mesh',elapsed_s:1}),{en:'Meshing · 1 s so far',ko:'메시 만드는 중 · 1초 지남'},'a study run as before');
- assert.equal(R.RESULT_KINDS.sweep,'cad-sweep-v1');
+ // version 13 section 10: runs save cad-sweep-v2; a record of the earlier name is read alike
+ assert.equal(R.RESULT_KINDS.sweep,'cad-sweep-v2');
+ assert.equal(R.isStudyRecord({result:'cad-sweep-v2'},doc.studies[1]),true);
  assert.equal(R.isStudyRecord({result:'cad-sweep-v1'},doc.studies[1]),true);
  assert.equal(R.isStudyRecord({result:'cad-electric-v1'},doc.studies[1]),false);
 });
