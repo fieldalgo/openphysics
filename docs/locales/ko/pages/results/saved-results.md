@@ -84,14 +84,14 @@ Studio CAD 실행 기록(`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-ele
 `cad-joule-v1`, `cad-structural-v1`)은 메시와 장을 직접 담고 있으므로, `fields.npz`가 아니라 기록에서
 내보냅니다.
 
-```python
-from simcase import export
-export.export_cad_record(record, "run.vtu")                 # VTU 하나(저장 시각이 없는 기록)
-export.export_cad_record(record, "run.vtu", time_index=2)   # 과도 기록: 저장 시각 2의 VTU
-export.export_cad_record(record, "series.zip")              # 과도 기록: 모든 저장 시각을 ZIP 하나로
-export.export_cad_time_series(record, "series", name="heat")  # 과도: 저장 시각마다 heat_<k>.vtu와 heat.pvd
-export.write_cad_msh(record, "run.msh")                     # 메시를 Gmsh MSH 4.1로(meshine.write_msh)
-```
+`simcase.export`는 dict로 읽은 기록(`record`)에서 다음을 씁니다.
+
+- `export_cad_record(record, "run.vtu")`: 저장 시각이 없는 기록의 VTU 하나
+- `export_cad_record(record, "run.vtu", time_index=2)`: 과도 기록에서 저장 시각 2의 VTU
+- `export_cad_record(record, "series.zip")`: 과도 기록의 모든 저장 시각을 ZIP 하나로
+- `export_cad_time_series(record, "series", name="heat")`: 과도 기록에서 저장 시각마다 `heat_<k>.vtu`와
+  `heat.pvd`
+- `write_cad_msh(record, "run.msh")`: 메시를 Gmsh MSH 4.1로(`meshine.write_msh`)
 
 이 함수들은 Studio 서버의 내보내기가 답하는 바이트를 씁니다. 과도 기록은 `time_index`로 0부터
 (저장 시각 수 − 1)까지 받고, 없으면 `fields_<k>.vtu`와 `fields.pvd`의 ZIP(`export_cad_time_series`가
