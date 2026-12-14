@@ -281,10 +281,14 @@ need contact mechanics first (question Q2c).
 
 - `solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat_inputs, tolerance_k, iterations, relaxation)`:
   steady Picard on galerkin's `solve_steady_electric_3d` and the
-  steady heat solve, returning the converged fields and the history; for a transient study, galerkin's
-  `solve_transient_joule_heat_3d` with a `ConductivityModel` per material. galerkin has no steady 3D
-  coupled solver today, so the steady loop is simcase's (or galerkin's, if the review prefers it there;
-  question Q7).
+  steady heat solve, returning the converged fields and the history, and
+  `solve_transient_joule3d_coupled` its transient form, one loop per interval. Both loops are simcase's
+  (question Q7): galerkin's `solve_transient_joule_heat_3d` checks every node against a
+  `ConductivityModel` and adds a relative term to its test, where this contract evaluates and refuses
+  on tetrahedron means with an absolute tolerance. Inside the wrappers, simcase may assemble and factor
+  once per run or interval through galerkin's public functions and reuse that across iterations, provided
+  the results equal those of the one-call solves to 10⁻¹² and the record's balances are checked at the
+  converged state of each interval.
 - `solve_linear_elastic3d(..., youngs_modulus, ..., thermal_strain)`: per-tetrahedron `E` and thermal
   strain. galerkin's `thermoelasticity3d.solve_thermoelasticity_3d` takes a constant or a table per
   region and a single α, so it needs per-element `youngs_modulus` and a per-element thermal strain
