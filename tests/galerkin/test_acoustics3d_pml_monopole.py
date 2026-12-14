@@ -22,7 +22,6 @@ level and prints its peak resident memory; ``errors`` instead of ``memory`` solv
 its errors as JSON. The largest level (pml P2 m = 3) is solved that way, in its own process, so that no
 other level's memory adds to its 9.65 GB.
 """
-import resource
 import sys
 
 import numpy as np
@@ -206,6 +205,7 @@ def factorize(matrix, fixed):
 
 
 def peak_rss_bytes():
+    import resource
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024      # Linux reports KiB
 
 
