@@ -2,9 +2,9 @@
  "format": "openphysics-cad-sweep-cases",
  "version": 1,
  "registered": "2026-12-14",
- "registered_against": "contract version 12 draft (claude/cad6c-contract a9b6071d3), before any stage 6c code; refusals seen on the route of claude/cad6b-batch b96a8a37d",
+ "registered_against": "contract version 12 draft (claude/cad6c-contract a9b6071d3, revised in 032d449d and 278fce34), before any stage 6c code; refusals seen on the route of claude/cad6b-batch b96a8a37d",
  "page": "docs/packages/simcase/cad_sweep_acceptance.md",
- "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the sweep reader's refusals (SW6), the summary, point and CSV twins (TW) and the memory estimate (LM1, LM4) follow once the contract fixes their names and models.",
+ "about": "Stage 6c: parameter sweeps, comparison of runs, exports, limits, measured cost, reruns and the worker's notices, as contract version 12 states. Registered before implementation; the summary, point and CSV twins (TW) follow in a fixture file of their own.",
  "units": "SI in parameters and results; geometry, h_mm and names ending in _mm in millimetres.",
  "materials": {
   "thermal_conductivity": 10.0,
@@ -24,7 +24,8 @@
   "6": "Two records compare by summary, and by field only on the same mesh; other comparisons are refused with the contract's codes.",
   "7": "Exports read back by independent readers to the record's numbers, bit for bit.",
   "8": "A rerun in the same environment gives the same record.",
-  "9": "The distributed worker lists the notices of what it links."
+  "9": "The distributed worker lists the notices of what it links.",
+  "10": "A sweep entry the contract does not allow is refused by Studio's reader and the server's alike, before any run."
  },
  "tolerances": {
   "exact": "1e-9 relative where P1 holds the solution exactly (linear fields, constant stress) and for linear scaling.",
@@ -47,7 +48,11 @@
   "sweep_cancelled": "Run the sweep of the labelled step again as a job and cancel it at the moment given; check expect.",
   "export_bundle": "Export the reproduction bundle of a run and check it.",
   "export_refused": "Send a (tampered) record to export routes and expect the refusal.",
-  "export_vtu": "Export the VTU of a run (series: the .pvd and one VTU per saved time) and read it back."
+  "export_vtu": "Export the VTU of a run (series: the .pvd and one VTU per saved time) and read it back.",
+  "sweep_refused": "Add a sweep with the given study, parameter and values; Studio's reader and the server's both refuse the document with the code and path given (<i> the sweep's index).",
+  "estimate": "POST /api/model3d/cad/estimate for the document and check its answer.",
+  "refused": "Run a study (with the environment variables given for the server) and expect the refusal.",
+  "memory_check": "Build the named fixture with the given conditions and study, take the estimate, run it, and compare the record's measured.max_rss_mb with the estimate and with the model of section 15 for the run's own mesh."
  },
  "parameters": {
   "material_of": "the material set on that body",
@@ -336,6 +341,554 @@
      "depth": "through"
     }
    ],
+   "conditions": []
+  },
+  "quarter_hole": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "conditions": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "o",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p",
+       "xy": [
+        4.2,
+        0.1
+       ]
+      },
+      {
+       "id": "q",
+       "xy": [
+        20.3,
+        -0.2
+       ]
+      },
+      {
+       "id": "s",
+       "xy": [
+        19.8,
+        10.3
+       ]
+      },
+      {
+       "id": "t",
+       "xy": [
+        0.2,
+        9.7
+       ]
+      },
+      {
+       "id": "u",
+       "xy": [
+        -0.1,
+        4.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "p",
+       "end": "q"
+      },
+      {
+       "id": "right",
+       "start": "q",
+       "end": "s"
+      },
+      {
+       "id": "top",
+       "start": "s",
+       "end": "t"
+      },
+      {
+       "id": "left",
+       "start": "t",
+       "end": "u"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "hole",
+       "center": "o",
+       "start": "p",
+       "end": "u"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "o"
+      },
+      {
+       "id": "r-hole",
+       "kind": "radius",
+       "curve": "hole",
+       "value": 4
+      },
+      {
+       "id": "p-y",
+       "kind": "coordinate",
+       "point": "p",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "u-x",
+       "kind": "coordinate",
+       "point": "u",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "q-x",
+       "kind": "coordinate",
+       "point": "q",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "s-y",
+       "kind": "coordinate",
+       "point": "s",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 1,
+     "flip": false
+    }
+   ]
+  },
+  "quarter_tube": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        15.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        14.4,
+        8.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        9.5,
+        7.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "outer",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "inner",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-outer",
+       "kind": "vertical",
+       "line": "outer"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-inner",
+       "kind": "vertical",
+       "line": "inner"
+      },
+      {
+       "id": "thickness",
+       "kind": "length",
+       "line": "bottom",
+       "value": 5
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "outer",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "beam_half": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        100.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        99.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 100
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "tilted_box": {
+   "format": "openphysics-cad",
+   "version": 7,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 5,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp1",
+     "origin": [
+      0,
+      0,
+      0
+     ],
+     "x_axis": [
+      1,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      -0.5,
+      0.8660254037844386
+     ]
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch2",
+     "plane": "wp1",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude3",
+     "sketch": "sketch2",
+     "body": "body4",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
    "conditions": []
   }
  },
@@ -1282,6 +1835,270 @@
    ]
   },
   {
+   "id": "SW6",
+   "criteria": [
+    10
+   ],
+   "status": "registered",
+   "title": "The readers refuse a sweep entry the contract does not allow",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "add_study",
+     "study": {
+      "id": "study91",
+      "kind": "electric"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "one value",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      20.0
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/values"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "seventeen values",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      11.0,
+      12.0,
+      13.0,
+      14.0,
+      15.0,
+      16.0,
+      17.0,
+      18.0,
+      19.0,
+      20.0,
+      21.0,
+      22.0,
+      23.0,
+      24.0,
+      25.0,
+      26.0
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/values"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a repeated value",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      20.0,
+      20.0
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/values/2"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a decreasing value",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      30.0,
+      20.0
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/values/2"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a value that is not a number",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      "20"
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/values/1"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a depth out of its range",
+     "study": "study91",
+     "parameter": {
+      "kind": "feature",
+      "feature": "extrude2",
+      "key": "depth"
+     },
+     "values": [
+      -5.0,
+      5.0
+     ],
+     "expect": {
+      "code": "CAD_RANGE",
+      "path": "/studies/<i>/values/0"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a constraint not in the sketch",
+     "study": "study91",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "nope"
+     },
+     "values": [
+      10.0,
+      20.0
+     ],
+     "expect": {
+      "code": "CAD_ID_UNKNOWN",
+      "path": "/studies/<i>/parameter/constraint"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a key the extrusion does not take",
+     "study": "study91",
+     "parameter": {
+      "kind": "feature",
+      "feature": "extrude2",
+      "key": "radius"
+     },
+     "values": [
+      1.0,
+      2.0
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/parameter/key"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a material not in the document",
+     "study": "study91",
+     "parameter": {
+      "kind": "material",
+      "material": "mat99",
+      "key": "young_modulus"
+     },
+     "values": [
+      100000000000.0,
+      200000000000.0
+     ],
+     "expect": {
+      "code": "CAD_ID_UNKNOWN",
+      "path": "/studies/<i>/parameter/material"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a missing base study",
+     "study": "study98",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      20.0
+     ],
+     "expect": {
+      "code": "CAD_ID_UNKNOWN",
+      "path": "/studies/<i>/study"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "label": "a sweep named as the base study",
+     "study": "<another sweep>",
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      10.0,
+      20.0
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/study"
+     }
+    }
+   ],
+   "expect_text": "SW1's document with one more study, a sweep of study91, written in eleven wrong ways, each read by Studio's reader and by the server's before any run, both refusing it with the code and path of contract version 12 section 5 (<i> the sweep's index in studies): one value or seventeen, CAD_SCHEMA at /studies/<i>/values; a repeated value, a decreasing value, or a value that is a string, CAD_SCHEMA at /studies/<i>/values/<k> (k the first such value); a depth of -5 mm, CAD_RANGE at /studies/<i>/values/0; a dimension constraint, or a material, not in the document, CAD_ID_UNKNOWN at /studies/<i>/parameter/constraint or .../material; a key the extrusion does not take (radius), CAD_SCHEMA at /studies/<i>/parameter/key; a base study that is missing, CAD_ID_UNKNOWN at /studies/<i>/study, and one that is itself a sweep, CAD_SCHEMA there.",
+   "needs": [
+    "sweep",
+    "refusal"
+   ]
+  },
+  {
    "id": "CN1",
    "criteria": [
     4
@@ -1367,6 +2184,89 @@
    ]
   },
   {
+   "id": "LM1",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "The memory estimate before meshing: a run ten times over the limit is refused, one under a tenth runs",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "estimate",
+     "study": null,
+     "h_mm": 2,
+     "label": "est",
+     "expect": {
+      "memory_formula": {
+       "a": 115.0,
+       "per_kilo_tetrahedra": 1.85,
+       "tol": {
+        "rel": 1e-12
+       }
+      },
+      "tetrahedra_is_calibrated": 1.85
+     }
+    },
+    {
+     "op": "refused",
+     "study": null,
+     "h_mm": 2,
+     "env": {
+      "OPENPHYSICS_CAD_MEMORY_LIMIT_MB": "10"
+     },
+     "code": "CAD_MESH_LIMIT",
+     "params": {
+      "reason": "memory",
+      "estimate": "<est.memory_mb>",
+      "limit": 10
+     },
+     "expect_no_mesh": true
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "expect_memory_below": {
+      "fraction_of_limit": 0.1,
+      "limit": 8192
+     }
+    }
+   ],
+   "expect_text": "SW2's slab (5 mm) as a steady heat run at h = 2 mm. The estimate route answers memory_mb = 115 + 1.850 x tetrahedra / 1000 for its own calibrated tetrahedra (1.85 times the expected count of version 6 section 8), within 1e-12 relative, which is at least 115 MB. With the server's limit lowered to 10 MB (OPENPHYSICS_CAD_MEMORY_LIMIT_MB, contract version 12 section 8), more than ten times over it whatever the calibration factor, the run is refused before meshing with CAD_MESH_LIMIT {reason: memory, estimate: that memory_mb, limit: 10}, and no mesh is made (the elements and time checks, first, pass). With the default 8192 MB the same run, its estimate below a tenth of the limit, runs.",
+   "needs": [
+    "limit"
+   ],
+   "notes": "A run over 8192 MB by ten times is out of reach within the element limit (600,000 expected tetrahedra): the structural paths reach 8192 MB from about 518,000 expected tetrahedra or 56,000 nodes (section 8), not ten times it; so the factor-independent refusal uses the documented lowered limit. CAD_RESULT_LIMIT memory after meshing needs a mesh larger than its calibrated estimate, which the calibration factor (the largest observed ratio) is meant to exclude; it is not registered."
+  },
+  {
    "id": "LM2",
    "criteria": [
     4,
@@ -1437,6 +2337,267 @@
     "sweep",
     "limit"
    ]
+  },
+  {
+   "id": "LM4",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "On shapes outside the calibration, the measured peak memory stays within the model",
+   "start": "plate",
+   "steps": [
+    {
+     "op": "memory_check",
+     "start": "quarter_hole",
+     "h_mm": 0.25,
+     "material_on": "body3",
+     "conditions": [
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "kelvin": 400.0
+      },
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "kelvin": 300.0
+      }
+     ],
+     "study": null,
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    },
+    {
+     "op": "memory_check",
+     "start": "quarter_hole",
+     "h_mm": 0.25,
+     "material_on": "body3",
+     "conditions": [
+      {
+       "kind": "fixed",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ]
+      },
+      {
+       "kind": "force",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "fx": 0.0,
+       "fy": -100.0,
+       "fz": 0.0
+      }
+     ],
+     "study": {
+      "kind": "structural"
+     },
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    },
+    {
+     "op": "memory_check",
+     "start": "quarter_tube",
+     "h_mm": 0.5,
+     "material_on": "body3",
+     "conditions": [
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/revolve2/sketch1/side/outer"
+       ],
+       "kelvin": 400.0
+      },
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ],
+       "kelvin": 300.0
+      }
+     ],
+     "study": null,
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    },
+    {
+     "op": "memory_check",
+     "start": "quarter_tube",
+     "h_mm": 0.5,
+     "material_on": "body3",
+     "conditions": [
+      {
+       "kind": "fixed",
+       "faces": [
+        "body3/revolve2/sketch1/side/inner"
+       ]
+      },
+      {
+       "kind": "force",
+       "faces": [
+        "body3/revolve2/sketch1/side/outer"
+       ],
+       "fx": 0.0,
+       "fy": -100.0,
+       "fz": 0.0
+      }
+     ],
+     "study": {
+      "kind": "structural"
+     },
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    },
+    {
+     "op": "memory_check",
+     "start": "beam_half",
+     "h_mm": 1.0,
+     "material_on": "body3",
+     "conditions": [
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "kelvin": 400.0
+      },
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ],
+       "kelvin": 300.0
+      }
+     ],
+     "study": null,
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    },
+    {
+     "op": "memory_check",
+     "start": "beam_half",
+     "h_mm": 1.0,
+     "material_on": "body3",
+     "conditions": [
+      {
+       "kind": "fixed",
+       "faces": [
+        "body3/extrude2/sketch1/side/left"
+       ]
+      },
+      {
+       "kind": "force",
+       "faces": [
+        "body3/extrude2/sketch1/side/right"
+       ],
+       "fx": 0.0,
+       "fy": -100.0,
+       "fz": 0.0
+      }
+     ],
+     "study": {
+      "kind": "structural"
+     },
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    },
+    {
+     "op": "memory_check",
+     "start": "tilted_box",
+     "h_mm": 0.5,
+     "material_on": "body4",
+     "conditions": [
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body4/extrude3/sketch2/end"
+       ],
+       "kelvin": 400.0
+      },
+      {
+       "kind": "fixed_temperature",
+       "faces": [
+        "body4/extrude3/sketch2/start"
+       ],
+       "kelvin": 300.0
+      }
+     ],
+     "study": null,
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    },
+    {
+     "op": "memory_check",
+     "start": "tilted_box",
+     "h_mm": 0.5,
+     "material_on": "body4",
+     "conditions": [
+      {
+       "kind": "fixed",
+       "faces": [
+        "body4/extrude3/sketch2/start"
+       ]
+      },
+      {
+       "kind": "force",
+       "faces": [
+        "body4/extrude3/sketch2/end"
+       ],
+       "fx": 0.0,
+       "fy": -100.0,
+       "fz": 0.0
+      }
+     ],
+     "study": {
+      "kind": "structural"
+     },
+     "expect": {
+      "measured_at_most": [
+       "estimate_memory_mb",
+       "model_after_mesh"
+      ]
+     }
+    }
+   ],
+   "expect_text": "Four shapes that track C did not use to fit the memory model (section 15): the quarter plate with a hole at h = 0.25 mm, the quarter tube at 0.5 mm, the half beam at 1 mm and the tilted box at 0.5 mm, each as a steady heat run (two faces held at 400 and 300 K) and as a structural study (one face fixed, 100 N on another). For each run the record's measured.max_rss_mb (the solve child's own peak, Linux) is at most the estimate route's memory_mb before meshing, and at most the model of section 15 with the run's own meshed tetrahedra and nodes (steady 115 + 1.850 T/1000; structural 115 + 8.421 T/1000 on the iterative path, max of that and 115 + 1.159e-4 (3N)^1.5 on the direct path, the path as galerkin chose it).",
+   "needs": [
+    "limit",
+    "measured"
+   ],
+   "notes": "The model was fitted on an Intel processor of model 173 (section 15); these cases are registered from a container whose processor is an Intel model 207. Peak memory depends on the platform's allocator; a case that fails is recorded with its measurement, not loosened."
   },
   {
    "id": "CP1",
