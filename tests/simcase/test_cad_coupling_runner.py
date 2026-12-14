@@ -198,7 +198,9 @@ class Record:
         self.kind = doc["studies"][-1]["kind"]
         v = record["values"]
         self.heat = v.get("heat") if self.kind in ("joule", "thermo_structural") else v
-        self.electric = v.get("electric") if self.kind == "joule" else (v if self.kind == "electric" else None)
+        # cad-structural-v3 is {"electric"?, "heat", "coupling"?, "structure"} (contract 40ee6d41d section 10)
+        self.electric = v.get("electric") if self.kind in ("joule", "thermo_structural") else \
+            (v if self.kind == "electric" else None)
         self.structure = v.get("structure") if self.kind == "thermo_structural" else \
             (v if self.kind == "structural" else None)
         self.coupling = v.get("coupling")
