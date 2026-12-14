@@ -136,8 +136,8 @@ def test_a_temperature_outside_the_table_is_refused(native):
 
 
 def test_the_estimate_of_a_coupled_study(native):
-    """Section 9: a coupled study's time_s is the time model with its solve part done 5 times (steady) or 3 times
-    per interval (transient), and ``coupling`` gives the study's cap and the time at it; a study without a table
+    """Section 9: a coupled study's time_s is the time model with its solve part done 8 times (a steady joule
+    study, measured) or 3 times per interval (transient), and ``coupling`` gives the study's cap and the time at it; a study without a table
     keeps the version 13 keys; a sweep adds time_worst_s, the sum of the points' worst times."""
     from simcase.studio import cad_limits, cad_study
 
@@ -148,8 +148,8 @@ def test_the_estimate_of_a_coupled_study(native):
     assert list(plain) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"], plain
     steady = cad_study.estimate(coupled(dict(kind="joule", coupling=dict(iterations=20))), "study99", 2.0)
     assert list(steady) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "coupling", "limits"], steady
-    assert steady["coupling"]["iterations"] == 5 and steady["coupling"]["iterations_worst"] == 20
-    assert steady["time_s"] == pytest.approx(iterated(plain["time_s"], 5), abs=0.5)
+    assert steady["coupling"]["iterations"] == 8 and steady["coupling"]["iterations_worst"] == 20
+    assert steady["time_s"] == pytest.approx(iterated(plain["time_s"], 8), abs=0.8)
     assert steady["coupling"]["time_worst_s"] == pytest.approx(iterated(plain["time_s"], 20), abs=2.0)
     assert steady["coupling"]["time_worst_s"] > steady["time_s"] > plain["time_s"]
     transient = cad_study.estimate(coupled(dict(kind="joule", initial_kelvin=300.0, time=dict(end_s=10.0, steps=10))),
