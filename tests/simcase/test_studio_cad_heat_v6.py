@@ -167,8 +167,9 @@ def test_the_record_lists_exactly_the_fields_of_section_9(plc):
     doc = two_layers(conditions=[cond(1, "fixed_temperature", ["A/box/bottom"], kelvin=300),
                                  cond(2, "fixed_temperature", ["B/box/top"], kelvin=400)])
     record = run(doc, curve_tolerance_mm=0.5)["record"]
-    assert list(record) == ["result", "run", "document", "settings", "mesh_key", "mesh", "versions", "values",
-                            "maps", "field", "surface"]
+    # cad_document_v12.md section 10: an optional measured comes last and is not part of what it means
+    assert [k for k in record if k != "measured"] == ["result", "run", "document", "settings", "mesh_key", "mesh",
+                                                      "versions", "values", "maps", "field", "surface"]
     assert record["result"] == "cad-steady-heat-v3" and record["document"] == doc
     assert record["settings"] == {"h_mm": 1.0, "curve_tolerance_mm": 0.5}
     assert set(record["versions"]) == {"cad_kernel", "cad_protocol", "plc", "adapter", "meshloom", "meshloom_kernel",
