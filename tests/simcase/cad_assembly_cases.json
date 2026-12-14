@@ -2406,7 +2406,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS4]",
    "title": "Two instances bonded face to face conduct in series: k A dT / L exactly",
    "parts": {
     "partdef1": "plate"
@@ -2543,7 +2544,7 @@
      ]
     }
    ],
-   "expect_text": "Two plates stacked along z (inst2 moved by (0, 0, 5) mm: inst1's end on inst2's start, 200 mm2), both fixed; the part's body default k 10 W/(m K) and inst2's own entry k 40 (an instance entry overrides the part default field by field, contract version 13 section 7); 400 K on inst1's start, 300 K on inst2's end, the pair bonded by default (section 7). In series R = 5 mm / (10 x 200 mm2) + 5 mm / (40 x 200 mm2) = 2.5 + 0.625 = 3.125 K/W, so the steady heat run at h = 2 mm passes 32 W: the start -32 W, the end +32 W, the interface ~inst1:body3|inst2:body3 bonded, 200 mm2, 32 W from inst1 to inst2, and the interface at 400 - 32 x 2.5 = 320 K (inst1's minimum and inst2's maximum), each within 1e-9 relative (P1 holds the piecewise linear field on the shared contact nodes), balance_w within 1e-9 of 32 W.",
+   "expect_text": "Two plates stacked along z (inst2 moved by (0, 0, 5) mm: inst1's end on inst2's start, 200 mm2), both fixed; the part's body default k 10 W/(m K) and inst2's own entry k 40 (an instance entry overrides the part default field by field, contract version 13 section 7); 400 K on inst1's start, 300 K on inst2's end, the pair bonded by default (section 7). In series R = 5 mm / (10 x 200 mm2) + 5 mm / (40 x 200 mm2) = 2.5 + 0.625 = 3.125 K/W, so the steady heat run at h = 2 mm passes 32 W: the start -32 W, the end +32 W, the interface ~inst1:body3|inst2:body3 bonded, 200 mm2, 32 W from inst1 to inst2, and the interface at 400 - 32 x 2.5 = 320 K (inst1's minimum and inst2's maximum), each within 1e-9 relative (P1 holds the piecewise linear field on the shared contact nodes), balance_w within 1e-9 of 32 W. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: -32 W and +32 W on the held faces (errors 7.1e-15 and 2.8e-14), the interface 32 W over 200 mm2, bonded, the contact at 320 K (error 5.7e-14), balance 3.6e-14 W.",
    "needs": [
     "assembly",
     "steady_heat",
