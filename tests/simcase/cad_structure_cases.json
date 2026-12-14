@@ -3331,7 +3331,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[RF7]",
    "title": "Meeting supports that disagree are refused: CAD_CONDITION_CONFLICT",
    "start": "plate",
    "steps": [
@@ -3375,7 +3376,7 @@
      }
     }
    ],
-   "expect_text": "side/left fixed and side/bottom with a displacement condition dx = 0.001 mm: the two faces meet along the edge x = y = 0, whose nodes they give different x displacements: refused with CAD_CONDITION_CONFLICT, params.faces [side/left, side/bottom] (section 6). Agreeing supports that meet (fixed beside symmetry) are allowed: EL4 has them.",
+   "expect_text": "side/left fixed and side/bottom with a displacement condition dx = 0.001 mm: the two faces meet along the edge x = y = 0, whose nodes they give different x displacements: refused with CAD_CONDITION_CONFLICT, params.faces [side/left, side/bottom] (section 6). Agreeing supports that meet (fixed beside symmetry) are allowed: EL4 has them. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: refused with CAD_CONDITION_CONFLICT, faces [side/left, side/bottom].",
    "needs": [
     "structural",
     "refusal"
