@@ -129,13 +129,16 @@ def _check_supports(mesh, prescribed):
 
 
 def _by_tet(mesh, value):
+    if isinstance(value, np.ndarray) and value.ndim == 1:
+        return np.asarray(value, dtype=float)
     if isinstance(value, dict):
         return np.array([float(value[mesh.region_names[int(r)]]) for r in mesh.regions])
     return np.full(len(mesh.tets), float(value))
 
 
 def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
-                           temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None):
+                           temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None,
+                           thermal_strain=None):
     """Static small-strain elasticity on ``mesh`` (``mesh3d_from_mesher``, metres; P1 tetrahedra).
 
     ``prescribed_displacement`` maps ``(node, component)`` (component 0, 1 or 2 along x, y, z) to metres;
@@ -157,6 +160,11 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     scale. A solution whose exact work is zero without a thermal strain (a body moved rigidly by its
     supports) has no scale and is refused for its rounding (an open item of the contract).
 
+    Young's modulus may also be a (T,) array, one value per tetrahedron, and ``thermal_strain`` ((T,), with a
+    ``temperature``) gives each tetrahedron its isotropic thermal strain in place of
+    ``linear_expansion_coefficient (T̄_e - stress_free_temperature)``: the temperature-dependent modulus and
+    the integral of an instantaneous expansion coefficient of cad_document_v14.md section 9.
+
     Returns ``(solution, solver_version)``: galerkin's ``Elasticity3DResult`` (displacement (N, 3) m,
     total strain and physical stress (T, 3, 3), applied, reaction and residual forces (N, 3) N) and
     galerkin's version.
@@ -171,16 +179,18 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
         solution = solve_elasticity_3d(mesh, **common)
     else:
         from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+        extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
         solution = solve_thermoelasticity_3d(mesh, temperature=np.asarray(temperature, dtype=float),
                                              stress_free_temperature=float(stress_free_temperature),
-                                             linear_expansion_coefficient=linear_expansion_coefficient, **common)
+                                             linear_expansion_coefficient=linear_expansion_coefficient, **common,
+                                             **extra)
     check_solution(mesh, solution, youngs_modulus, poisson_ratio, temperature, stress_free_temperature,
-                   linear_expansion_coefficient)
+                   linear_expansion_coefficient, thermal_strain)
     return solution, solver_version
 
 
 def work_terms(mesh, solution, youngs_modulus, poisson_ratio, temperature=None, stress_free_temperature=None,
-               linear_expansion_coefficient=None):
+               linear_expansion_coefficient=None, thermal_strain=None):
     """``(load_work, stress_work, force_sum (3,), force_scale, work_scale, thermal_force, thermal_work)`` of a
     solution (cad_document_v11.md section 10). ``thermal_force`` is ``Σ_e Σ_a V_e |σ_th,e ∇N_a|`` and
     ``thermal_work`` is ``Σ_e V_e |σ_th,e : ε_e|`` with ``σ_th = C ε_th`` (both 0 without a temperature). The
@@ -201,31 +211,37 @@ def work_terms(mesh, solution, youngs_modulus, poisson_ratio, temperature=None, 
     thermal_force = thermal_work = 0.0
     if temperature is not None:
         thermal_force, thermal_work = thermal_terms(mesh, strain, volume, grads, youngs_modulus, poisson_ratio,
-                                                    temperature, stress_free_temperature, linear_expansion_coefficient)
+                                                    temperature, stress_free_temperature, linear_expansion_coefficient,
+                                                    thermal_strain)
     force_scale = float(np.abs(applied).sum() + np.abs(reaction).sum()) + thermal_force
     work_scale = max(abs(load_work), abs(stress_work), thermal_work)
     return load_work, stress_work, force_sum, force_scale, work_scale, thermal_force, thermal_work
 
 
 def thermal_terms(mesh, strain, volume, grads, youngs_modulus, poisson_ratio, temperature, stress_free_temperature,
-                  linear_expansion_coefficient):
+                  linear_expansion_coefficient, thermal_strain=None):
     """``(Σ_e Σ_a V_e |σ_th,e ∇N_a|, Σ_e V_e |σ_th,e : ε_e|)``: σ_th = C α (T̄_e − T_ref) I = 3K α (T̄_e − T_ref) I,
-    3K = E / (1 − 2ν), T̄_e the mean of the tetrahedron's nodal temperatures."""
+    3K = E / (1 − 2ν), T̄_e the mean of the tetrahedron's nodal temperatures; with ``thermal_strain`` given,
+    σ_th = 3K ε_th,e I."""
     E, nu = _by_tet(mesh, youngs_modulus), _by_tet(mesh, poisson_ratio)
-    alpha = _by_tet(mesh, linear_expansion_coefficient)
-    mean = np.asarray(temperature, dtype=float)[np.asarray(mesh.tets)].mean(axis=1)
-    sigma = E / (1.0 - 2.0 * nu) * alpha * (mean - float(stress_free_temperature))
+    if thermal_strain is None:
+        alpha = _by_tet(mesh, linear_expansion_coefficient)
+        mean = np.asarray(temperature, dtype=float)[np.asarray(mesh.tets)].mean(axis=1)
+        sigma = E / (1.0 - 2.0 * nu) * alpha * (mean - float(stress_free_temperature))
+    else:
+        sigma = E / (1.0 - 2.0 * nu) * np.asarray(thermal_strain, dtype=float)
     force = math.fsum(volume * np.abs(sigma) * np.linalg.norm(grads, axis=2).sum(axis=1))
     work = math.fsum(volume * np.abs(sigma * np.trace(strain, axis1=1, axis2=2)))
     return force, work
 
 
 def check_solution(mesh, solution, youngs_modulus, poisson_ratio, temperature=None, stress_free_temperature=None,
-                   linear_expansion_coefficient=None):
+                   linear_expansion_coefficient=None, thermal_strain=None):
     """Raise ``ValueError`` with ``balance_error`` when the force balance or the work of section 10 is off by
     more than ``BALANCE_BOUND`` of its scale (``work_terms``); ``balance_error`` is the worse ratio."""
     load_work, stress_work, force_sum, force_scale, work_scale, _, _ = work_terms(
-        mesh, solution, youngs_modulus, poisson_ratio, temperature, stress_free_temperature, linear_expansion_coefficient)
+        mesh, solution, youngs_modulus, poisson_ratio, temperature, stress_free_temperature, linear_expansion_coefficient,
+        thermal_strain)
     force_error = float(np.abs(force_sum).max()) / force_scale if force_scale > 0 else 0.0
     work_error = abs(load_work - stress_work) / work_scale if work_scale > 0 else 0.0
     worst = max(force_error, work_error)
