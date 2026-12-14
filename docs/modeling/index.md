@@ -34,6 +34,7 @@ supported. In particular, optical dispersion models do not define thermal or ele
 - [physmat — material properties for physics solvers](../packages/physmat/overview.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Heat documents with material regions](../packages/simcase/thermal_regions2d.md)
+- [Temperature-dependent materials and coupled studies (CAD document version 14)](../packages/simcase/cad_coupled_studies.md)
 
 
 ## Documents and package boundaries
