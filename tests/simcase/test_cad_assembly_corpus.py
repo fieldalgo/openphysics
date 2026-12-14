@@ -252,7 +252,10 @@ def test_as22_the_180_degree_turn_rule():
 
 
 def test_limits_and_the_time_bound():
-    lim = {s["expect"]["params"]["reason"]: s for s in steps("AS15", "limit_document") if "params" in s["expect"]}
+    refused = [s for s in steps("AS15", "limit_document") if "params" in s["expect"]]
+    assert [s["instances"] for s in refused if s["expect"]["params"]["reason"] == "instances"] == [0, 65]
+    assert all(s["expect"]["params"]["count"] == s["instances"] for s in refused[:2])
+    lim = {s["expect"]["params"]["reason"]: s for s in refused}
     assert lim["instances"]["instances"] == 65 > 64
     assert 1 + lim["parts"]["extra_parts"] == 33 > 32
     bodies_per_part = sum(1 for c in CORPUS["fixtures"]["five_bodies"]["commands"] if c.get("operation") == "new")
