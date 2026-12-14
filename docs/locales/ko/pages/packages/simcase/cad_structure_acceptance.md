@@ -12,7 +12,7 @@
 
 코퍼스는 2026-12-13에 6b단계 코드가 나오기 전에 등록했다. 기대값은 뒤에 약하게 하지 않는다.
 [`tests/simcase/cad_structure_cases.json`](../../../../../../tests/simcase/cad_structure_cases.json)이고 사례 22개다. 사례는 실행기가
-Studio의 연구 실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 20개, 등록 2개). 닫힌 형식은
+Studio의 연구 실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 21개, 등록 1개). 닫힌 형식은
 [`tests/simcase/cad_structure_oracle.py`](../../../../../../tests/simcase/cad_structure_oracle.py)이고,
 [`test_cad_structure_corpus.py`](../../../../../../tests/simcase/test_cad_structure_corpus.py)가 등록한 값, 목표, 한도를 모두 그것과
 2차 참조로 다시 계산하며, [`test_cad_structure_reference.py`](../../../../../../tests/simcase/test_cad_structure_reference.py)가
@@ -79,5 +79,5 @@ RF8(정확한 일이 0인, 강체로 옮긴 떨어진 몸체)은 마땅히 줄 �
 | RF4 | 연결 | 기운 평면의 대칭 조건은 거부된다: not_axis_aligned | x축 둘레로 30도 기운 작업 평면에 그려 돌출한 20 × 10 × 5 mm 상자, 평면 start 덮개(법선 (0, −0.5, 0.866))에 대칭 조건: CAD_CONDITION_SYMMETRY, params {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}로 거부. 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_CONDITION_SYMMETRY {face: body4/extrude3/sketch2/start, reason: not_axis_aligned}로 거부. |
 | RF5 | 연결 | young_modulus 없는 재료는 구조 연구에서 거부된다 | young_modulus만 없는 재료로 EL1: CAD_MATERIAL_PROPERTY, params {body: body3, material: 그 재료 ID, property: young_modulus}로 거부(9절 4단계). 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_MATERIAL_PROPERTY {body: body3, material: 사례의 재료, property: young_modulus}로 거부. |
 | RF6 | 연결 | thermo_structural 연구는 thermal_expansion이 필요하다 | thermal_expansion 없는 재료로 TE1: CAD_MATERIAL_PROPERTY, params {body: body3, material: 그 재료 ID, property: thermal_expansion}으로 거부. 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_MATERIAL_PROPERTY {body: body3, material: 사례의 재료, property: thermal_expansion}으로 거부. |
-| RF7 | 등록 | 만나서 어긋나는 지지는 거부된다: CAD_CONDITION_CONFLICT | side/left는 fixed, side/bottom은 변위 조건 dx = 0.001 mm: 두 면이 모서리 x = y = 0에서 만나 그 절점에 다른 x 변위를 준다: CAD_CONDITION_CONFLICT, params.faces [side/left, side/bottom]로 거부(6절). 만나되 일치하는 지지(fixed와 대칭)는 허용된다: EL4가 그렇다. |
+| RF7 | 연결 | 만나서 어긋나는 지지는 거부된다: CAD_CONDITION_CONFLICT | side/left는 fixed, side/bottom은 변위 조건 dx = 0.001 mm: 두 면이 모서리 x = y = 0에서 만나 그 절점에 다른 x 변위를 준다: CAD_CONDITION_CONFLICT, params.faces [side/left, side/bottom]로 거부(6절). 만나되 일치하는 지지(fixed와 대칭)는 허용된다: EL4가 그렇다. 연결(2026-12-14, 계약 버전 11 풀이 claude/cad6b-batch b96a8a37d로 경로 실행): CAD_CONDITION_CONFLICT, faces [side/left, side/bottom]로 거부. |
 | RF8 | 등록 | 지정 변위로 강체 이동한 떨어진 블록은 겹침을 보고한다 | TE3처럼 떨어진 쌓은 판, body3는 z = 0에서 fixed, body7 윗면(z = 10 mm)은 변위 조건 (0, 0, −0.01 mm)로 움직임: body7이 강체로 내려가 기록에 overlaps['~body3|body7'].max_overlap_mm 0.01 mm(1e-9 상대)와 응력 없음(von Mises 1e-9 E·0.01/10 이하). *메모:* 계약 버전 11 14절(열린 항목, 28223bf2): 이 해의 정확한 일은 0이라 10절의 상대 수지·일 검사가 반올림만으로 CAD_STRUCTURE balance로 거부한다(C 트랙이 이런 실행에서 error_rel 1.0을 잼). 반올림 바닥이 정해질 때까지. 마땅히 줄 정상 결과로 등록하며 그 결정 전에는 연결하지 않고, 결정으로 값이 바뀌지도 않는다. |
