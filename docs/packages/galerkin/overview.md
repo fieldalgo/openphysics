@@ -208,7 +208,8 @@ parser for an ASCII 2.2 or 4.1 file that already exists; for a planar mesh it
 returns the same `Mesh` as `from_mesher(gmshio.to_fem2d(gmshio.read_msh(path)))`
 — regions and their names from the physical surfaces, boundary edges and nodes
 from the physical curves, unused nodes dropped — and `write_msh` writes those
-back in format 2.2. For a tetrahedral mesh it returns a `Mesh3D` with the physical
+back in format 2.2, with LF line ends on every OS (`read_msh` reads a CRLF file the
+same). For a tetrahedral mesh it returns a `Mesh3D` with the physical
 volumes as regions (when every tetrahedron lies in one), the physical surfaces as
 `tagged_faces` and their node sets as `boundary`, and surface groups inside the
 mesh as `interfaces` (below). A named physical group without elements, which Gmsh
