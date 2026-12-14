@@ -264,17 +264,8 @@ Picard 반복으로 풉니다(정상: 고른 온도, 곧 스터디의 `fixed_tem
 추정은 `time_s`(보통의 시간)를 그대로 두고 그 뒤에 `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`를
 더합니다. 표를 쓰거나 과도 열 스터디 위에서 `coupling.thermoelastic`이 있는 스터디는(표가 없어도) 반복하므로 이 키가
 있고, 그 밖의 스터디의 추정에는 이 키가 없어 버전 13의 추정과 바이트까지 같습니다. 훑기의 추정은 점마다 같은 것을 주고,
-어느 점이든 연성이면 훑기의 `time_s` 옆에 `time_worst_s`를 둡니다.
-
-**연성 실행의 시간 거부.** 추정 경로는 시간으로 아무것도 거부하지 않습니다(`limits.time_s` 옆에 `time_s`와
-`time_worst_s`를 알립니다). 연성 실행, 곧 추정에 `coupling`이 있는 실행은 메시를 안 뒤에 검사합니다. 메시 뒤,
-풀기 전에, 메시의 사면체와 절점 수와 위의 보통 반복 수로 버전 12의 시간 모형이 예상 시간을 줍니다. 그것이
-스터디 시간 한도(900 s)를 넘으면 실행은 `CAD_RESULT_LIMIT` `reason` `time`으로 거부하며, `params`는
-`{"reason", "estimate", "limit", "iterations"}`이고(`estimate`는 그 시간을 0.1 s로 올림한 s, `limit`는 한도 s,
-`iterations`는 쓴 보통 반복 수로 과도 실행에서는 구간마다), 경로는 없고 기록은 저장하지 않습니다. 훑기에서는 그
-점을 거부하고 다음 점을 돌리며, 다른 점 거부와 같습니다. 가장 나쁜 경우의 시간은 거부하지 않습니다. 받아들인 뒤
-더 오래 걸리는 실행은 버전 12처럼 `CAD_RUN_TIMEOUT`이 여전히 멈춥니다. 추정에 `coupling`이 없는 실행은 이렇게
-검사하지 않으며, 버전 13과 같습니다.
+어느 점이든 연성이면 훑기의 `time_s` 옆에 `time_worst_s`를 둡니다. 둘 다 실행을 거부하지
+않습니다(버전 12의 요소와 메모리 한도가 거부합니다).
 
 ## 10. 결과
 
@@ -341,7 +332,6 @@ Picard 반복으로 풉니다(정상: 고른 온도, 곧 스터디의 `fixed_tem
 |---|---|
 | `CAD_MATERIAL_RANGE` | `reason` `range`: 속성 표 밖의 온도(`material`, `property`, `body`, `kelvin`, `range` [첫 점, 끝 점]), 가장 뜨겁거나 가장 찬 벗어난 사면체의 평균, 또는 `thermal_expansion` 표 밖의 `reference_kelvin`; `reason` `no_temperature`: 온도를 풀지 않는 스터디의 표(`material`, `property`, `study`) |
 | `CAD_MATERIAL_PROPERTY` | `reason` `capacity`에도: `ρc − 3 T₀ α β`가 양이 아닌 연성 열탄성 실행(`body`, `material`, `property` `specific_heat`, 찾은 값 `capacity_j_m3_k`, E나 α에 표가 있으면 `kelvin`) |
-| `CAD_RESULT_LIMIT` | `reason` `time`도: 메시로 셈한 예상 시간이 스터디 시간 한도를 넘는 연성 실행, 메시 뒤 풀기 전에 검사(`estimate`, `limit`, `iterations`; 9절) |
 | `CAD_COUPLING` | `reason` `iterations`: 연성 풀이가 수렴하지 않음(`iterations`, `temperature_change_k`, σ에 표가 있으면 `conductivity_change_rel`, 열탄성을 연성하면 `displacement_change_rel`, 과도 실행은 처음 실패한 `interval`) |
 | `CAD_SCHEMA`, `CAD_RANGE` | 표와 `coupling`에도(3절에서 5절) |
 
