@@ -15,7 +15,8 @@ they depend on and the Rust standard library, and build.py puts these notices be
 * every other crate Cargo links into the worker on the platforms of
   tools/build_meshloom_notices.py (normal, non-proc-macro dependencies of ``solidcraft-sketch`` and
   ``solidcraft-kernel``), each with its own license files;
-* the Rust standard library components of the worker's toolchain, as for meshloom.
+* the Rust standard library components of the worker's toolchain, as for meshloom, and the in-tree
+  crates rustc also links (the rustc-std-workspace shims and, on Windows, windows-link).
 
 It refuses any license expression that does not offer a permissive choice. ``--check`` compares
 the result with the committed file, so a SolidCraft pin or toolchain change cannot leave the notices
@@ -27,6 +28,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -34,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 NOTICES = ROOT / "tools/studio_cad/THIRD_PARTY_NOTICES"
 TOOLCHAIN = "1.99.1"
 ROOTS = ("solidcraft-sketch", "solidcraft-kernel")
+STD_SHIMS = ("rustc-std-workspace-core", "rustc-std-workspace-alloc", "windows_link")
 
 
 def _load(name: str, path: Path):
@@ -107,6 +110,26 @@ def _standard_mit(pkg: dict, sysroot: Path) -> list[tuple[str, str]] | None:
              f"Copyright (c) {holders}\n\n" + base._mit_body(sysroot))]
 
 
+def _std_shims(sysroot: Path) -> list[tuple[str, str, Path]]:
+    """The standard library's own in-tree crates that rustc also links and tools/build_meshloom_notices.py
+    does not list: the rustc-std-workspace shims that re-export core and alloc to the vendored crates
+    (every platform) and std's windows-link (Windows targets). A crate whose manifest names no license is
+    under std's."""
+    library = sysroot / "lib/rustlib/src/rust/library"
+    std_expr = _license(library / "std")
+    out = []
+    for directory in STD_SHIMS:
+        manifest = (library / directory / "Cargo.toml").read_text(encoding="utf-8")
+        name = re.search(r'^name\s*=\s*"([^"]+)"', manifest, re.M).group(1)
+        out.append((name, _license(library / directory) or std_expr, library / directory))
+    return out
+
+
+def _license(crate: Path) -> str | None:
+    found = re.search(r"""^license\s*=\s*["']([^"']+)["']""", (crate / "Cargo.toml").read_text(encoding="utf-8"), re.M)
+    return found and found.group(1)
+
+
 def render(source: Path) -> str:
     check_source(source)
     base._PRINTED.clear()
@@ -165,6 +188,13 @@ def render(source: Path) -> str:
         if name == "core" and unicode.is_file():
             texts.append(("Unicode data (library/core/src/unicode/unicode_data.rs)",
                           unicode.read_text(encoding="utf-8").strip()))
+        parts.append(base._section(f"{name} (Rust standard library)", expr, "https://github.com/rust-lang/rust", texts))
+    for name, expr, directory in _std_shims(sysroot):
+        if not base.permissive_choice(expr):
+            errors.append(f"std component {name}: license {expr!r} offers no permissive choice")
+        texts = base.license_texts(directory) or [
+            ("std license (MIT, chosen)", "Copyright (c) The Rust Project Developers "
+             "(see https://thanks.rust-lang.org)\n\n" + base._mit_body(sysroot))]
         parts.append(base._section(f"{name} (Rust standard library)", expr, "https://github.com/rust-lang/rust", texts))
     if errors:
         raise SystemExit("non-permissive or undocumented components:\n- " + "\n- ".join(errors))
