@@ -58,6 +58,7 @@ def test_t2_slab_against_refsol():
     _converges(s21, exact[1, 0])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("f", [10e9, 50e9, 100e9])
 def test_t3_coax_step_against_refsol(f):
     exact = ref.coax_step(position=(0.2*MM, 0.5*MM, 1.0*MM), frequency=f, terms=400,
