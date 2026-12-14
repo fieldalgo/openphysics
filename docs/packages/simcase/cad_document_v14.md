@@ -384,7 +384,8 @@ of scipy's `SuperLU` object, which includes the supernodal layout's padding and 
 copying the factor; not the nonzeros of L plus those of U, which would need a copy). Its keys are among
 `electric`, `heat` and `structure`, and a phase that factored nothing is left out; `count` is a whole
 number of at least 1, and `max_nnz` and `sum_nnz` are whole numbers with `max_nnz` at most `sum_nnz`.
-Like the rest of `measured`, it is not part of what a record means: it may be absent (records written
+A sweep's own `measured.factors` combines its points': per phase, the counts and the sums added and the
+largest of the largest kept. Like the rest of `measured`, it is not part of what a record means: it may be absent (records written
 before it, or a run that factored nothing), readers accept it, and comparison and reproduction ignore it.
 It is the measurement the memory model of the direct paths is fitted on.
 
