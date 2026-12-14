@@ -236,8 +236,9 @@ Studio shows it as "point k of n" with the phase.
 exceeds it is recorded with `CAD_RUN_TIMEOUT` and the next point runs. A whole sweep has no limit of its
 own beyond `points × 900 s`. Cancelling acts on the whole sweep (there is no cancelling of one point): it
 ends the running point and discards it, and records that point and every later one as
-`{"value", "status": "cancelled"}`. The record keeps the finished points and is saved; when no point had
-finished, no record is saved and the run answers `CAD_RUN_CANCELLED`, as version 10 does.
+`{"value", "status": "cancelled"}`. A finished point is one whose status is `done` or `refused` (a
+timeout with `CAD_RUN_TIMEOUT` included). The record keeps the finished points and is saved, even when
+every finished point was refused; when no point had finished, no record is saved and the run answers `CAD_RUN_CANCELLED`, as version 10 does.
 
 **Running one point.** `POST /api/model3d/cad/runs` takes a point's document as it takes any document:
 `{doc: cadSweepPoint(doc, sweep, k), study}`, `study` the sweep's study, runs that point as an ordinary run with
@@ -469,8 +470,9 @@ The version 11 codes apply. New and changed codes:
 Answered in the first review (tracks C, D and E; the coordinator's decisions where the tracks differed):
 
 - **Q1 A sweep's time and cancelling.** Each point has 900 s (a timeout is a refused point) and the
-  sweep has no limit of its own. Cancelling keeps the finished points, discards the running one and marks
-  it and the rest `cancelled`; with no finished point nothing is saved (section 9).
+  sweep has no limit of its own. Cancelling keeps the finished points (`done` or `refused`, a timeout
+  included), discards the running one and marks it and the rest `cancelled`; with no finished point
+  nothing is saved (section 9).
 - **Q2 Measured cost.** A separate `measured`, outside what a record means; the solve child reports its
   own peak memory; `null` on platforms other than Linux; the same environment includes the processor
   family (section 10).
