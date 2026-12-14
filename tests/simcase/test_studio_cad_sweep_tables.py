@@ -150,3 +150,13 @@ def test_a_count_is_written_as_a_whole_number():
     sweep = {"parameter": {"kind": "feature", "feature": "pattern9", "key": "count"}, "values": [2, 3, 4]}
     value = cad_sweep.sweep_point(doc, sweep, 1)["commands"][-1]["count"]
     assert value == 3 and isinstance(value, int)
+
+
+def test_a_summary_names_unit_is_that_of_its_quantity_part():
+    assert cad_sweep.summary_unit("conditions_w/bc1_k") == "W"           # the condition ID does not decide
+    assert cad_sweep.summary_unit("bodies/body3_n/maximum_k") == "K"
+    assert cad_sweep.summary_unit("reactions_n/bc81/magnitude") == "N"
+    assert cad_sweep.summary_unit("resistance_ohm") == "\u03a9" and cad_sweep.summary_unit("load_work_j") == "J"
+    assert cad_sweep.summary_unit("overlaps_mm/~body3|body7") == "mm"
+    for record in RECORDS.values():
+        assert all(cad_sweep.summary_unit(n) for n, _ in cad_sweep.record_summary(record))
