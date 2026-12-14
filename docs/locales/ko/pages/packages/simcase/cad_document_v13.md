@@ -153,7 +153,9 @@
 - `faces`는 서로 **다른** 두 인스턴스의 인스턴스 한정 면 참조입니다(아니면 `/constraints/<i>/faces`에서
   `CAD_SCHEMA`). 곡면이 종류에 맞지 않는 면(평면이 아닌 `mate` 면, 원통이나 원뿔이 아닌 `concentric` 면)은
   `CAD_ASSEMBLY_FACE`, `params` `{constraint, face, surface}`로 거부하며, `surface`는 작업기 면 표의 종류
-  (`plane`, `cylinder`, `cone`, `sphere`, `torus`, `other`, 버전 5 7절)입니다.
+  (`plane`, `cylinder`, `cone`, `sphere`, `torus`, `other`, 버전 5 7절)입니다. 면은 진단이 풀이의 순서(15절)로
+  각 구속에 이를 때 읽습니다: 먼저 그 구속이 놓는 인스턴스의 면, 그다음 `faces[0]`과 `faces[1]`이며, 맞지 않는
+  첫 면을 부릅니다. Studio와 작업기가 같은 규칙을 씁니다.
 - **진단**은 스케치에 대한 버전 5 5절과 같습니다. Studio가 문서 순서로 구속을 풀고 `degrees_of_freedom`(인스턴스
   합), `free`, `conflicting`과 `redundant`(구속 ID, 각 목록은 문서 순서)를 알립니다. `free`는 아직 움직일 수 있는
   인스턴스마다(ID 순) `{"instance", "degrees_of_freedom", "motions"}`이며, `motions`는 버전 11 9절의
