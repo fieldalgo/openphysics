@@ -385,9 +385,14 @@ def run_step(model, step, results):
 
 
 def level_studies(study):
-    for n in study["time"]["steps"]:
+    """One study per level: its steps and, when the case gives one per level, its save_every (written only
+    when not 1, as the writers do)."""
+    time = study["time"]
+    everies = time.get("save_every", 1)
+    everies = everies if isinstance(everies, list) else [everies] * len(time["steps"])
+    for n, every in zip(time["steps"], everies):
         s = copy.deepcopy(study)
-        s["time"] = {**s["time"], "steps": n}
+        s["time"] = {"end_s": time["end_s"], "steps": n, **({"save_every": every} if every != 1 else {})}
         yield n, s
 
 
