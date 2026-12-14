@@ -104,3 +104,14 @@ def test_a_sweep_point_changes_the_part_definition_it_names_and_the_body_entry_a
     # the part default changes every instance without an override: inst5 takes 5, inst3 keeps its own 2
     assert [(e["body"], e["heat_source_density"]) for e in cad_assembly.effective_bodies(point)] == \
         [("inst3:body3", 2), ("inst5:body3", 5)]
+
+
+def test_a_study_reads_the_effective_body_entries():
+    from simcase.studio import cad_study
+    doc = assembly([inst("inst3"), inst("inst4")],
+                   bodies=[{"body": "partdef1:body3", "material": "mat1"}, {"body": "inst4:body3", "material": "mat2"}])
+    model = cad_study.model_for(doc, {"kind": "electric"})
+    assert model["bodies"] == [{"body": "inst3:body3", "material": "mat1"}, {"body": "inst4:body3", "material": "mat2"}]
+    assert doc["bodies"][0]["body"] == "partdef1:body3"                        # the document is not changed
+    part_doc = {"bodies": [{"body": "body3", "material": "mat1"}], "conditions": []}
+    assert cad_study.model_for(part_doc, {"kind": "electric"})["bodies"] == part_doc["bodies"]
