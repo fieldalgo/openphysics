@@ -2026,7 +2026,8 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[C3F]",
    "title": "Electric, heat and structure in one loop: a held bar with sigma(T) heats with rho c_eps",
    "start": "plate",
    "steps": [
@@ -2172,7 +2173,7 @@
      ]
     }
    ],
-   "expect_text": "CE7's synthetic material with CJ1's sigma table, every face fixed, 0.02 V across the x ends, insulated: a transient joule heat study to 1000 s in 100 steps (tolerance_k 1e-9) under a thermo_structural study with coupling {thermoelastic: true, tolerance_k 1e-9}, one loop for the three fields (question Q12). tr eps = 0, so R1 holds with the capacity rho c_eps V = 2 J/K: backward Euler's recursion gives 365.079037 K at 1000 s (within 1e-6 K, every node), the current 8.25395183 A (1e-8 relative), thermoelastic_w 0 in each interval, each normal stress -beta theta = -1.30158e+08 Pa (within 1e-6 relative: the temperature's 1e-6 K), the history's last changes within the tolerances, cad-structural-v3.",
+   "expect_text": "CE7's synthetic material with CJ1's sigma table, every face fixed, 0.02 V across the x ends, insulated: a transient joule heat study to 1000 s in 100 steps (tolerance_k 1e-9) under a thermo_structural study with coupling {thermoelastic: true, tolerance_k 1e-9}, one loop for the three fields (question Q12). tr eps = 0, so R1 holds with the capacity rho c_eps V = 2 J/K: backward Euler's recursion gives 365.079037 K at 1000 s (within 1e-6 K, every node), the current 8.25395183 A (1e-8 relative), thermoelastic_w 0 in each interval, each normal stress -beta theta = -1.30158e+08 Pa (within 1e-6 relative: the temperature's 1e-6 K), the history's last changes within the tolerances, cad-structural-v3. Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: every node within 2.6e-10 K at 1000 s, the current within 3.9e-11 A, thermoelastic_w within 5.9e-32 W in each interval, the principal stresses within 5.2e-4 Pa, cad-structural-v3 with 100 coupling entries (last changes 5.1e-10 K and 3.1e-12).",
    "tags": [
     "joule",
     "thermoelastic",
