@@ -4132,13 +4132,19 @@
        "compressor": "vtkZLibDataCompressor",
        "format": "binary"
       },
-      "pvd_times": "saved_s",
+      "zip": {
+       "members": "fields_<k>.vtu for k from 0 without padding, and fields.pvd",
+       "pvd_times": "saved_s",
+       "equals_time_series_dir": true
+      },
+      "time_index_k": "the k-th member's bytes",
       "bitwise_per_time": {
-       "point:temperature": "temperature_k[i]"
+       "point:temperature": "temperature_k[k]"
       },
       "units": {
        "temperature": "K"
-      }
+      },
+      "content_disposition": "<model name>-<study ID>.zip, characters other than letters, digits, -, _ and . as _"
      }
     },
     {
@@ -4176,7 +4182,7 @@
    "needs": [
     "export"
    ],
-   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm, exported as VTU and read by cad_export_readers.read_vtu (VTK XML formats; it imports neither meshio nor simcase.export). The encoding is contract version 12 section 10's: UnstructuredGrid, inline binary base64, zlib, UInt32 header, LittleEndian. Structural record: Points are field.nodes_m and the connectivity field.tetrahedra (every cell type 10), the point array displacement is displacement_m, the cell arrays von_mises_stress, principal_stress_1, principal_stress_2 and principal_stress_3 are von_mises_pa and the three columns of principal_stress_pa, and regions is field.regions, each bit for bit; the FieldData units give m and Pa for them and leave regions out. Electric record of the same document (0.1 V on side/left, 0 V on side/right): electric_potential (point, V) and current_density (cell, 3 components, A/m2) bit for bit. Transient heat (start at 400 K from 300 K, 0.5 s in 20 steps, saved every 10): export_cad_time_series gives a .pvd whose timesteps are the record's saved_s and one VTU per saved time whose temperature (point, K) is that time's temperature_k bit for bit. Thermo-structural (reference 300 K, the steady heat of the held start face): one VTU with the load temperature, the displacement and the von Mises stress bit for bit."
+   "expect_text": "SW3's bar at L = 20 mm, h = 2 mm, exported as VTU and read by cad_export_readers.read_vtu (VTK XML formats; it imports neither meshio nor simcase.export). The encoding is contract version 12 section 10's: UnstructuredGrid, inline binary base64, zlib, UInt32 header, LittleEndian. Structural record: Points are field.nodes_m and the connectivity field.tetrahedra (every cell type 10), the point array displacement is displacement_m, the cell arrays von_mises_stress, principal_stress_1, principal_stress_2 and principal_stress_3 are von_mises_pa and the three columns of principal_stress_pa, and regions is field.regions, each bit for bit; the FieldData units give m and Pa for them and leave regions out. Electric record of the same document (0.1 V on side/left, 0 V on side/right): electric_potential (point, V) and current_density (cell, 3 components, A/m2) bit for bit. Transient heat (start at 400 K from 300 K, 0.5 s in 20 steps, saved every 10, so 3 saved times): the VTU route without time_index answers one ZIP of exactly fields_0.vtu, fields_1.vtu, fields_2.vtu and fields.pvd (contract version 12 section 10, 6afd0495c), whose timesteps are the record's saved_s and whose files are byte for byte those export_cad_time_series writes with its default name; each VTU's temperature (point, K) is that time's temperature_k bit for bit; with time_index k the route answers that one VTU, byte for byte the ZIP's fields_<k>.vtu; the Content-Disposition names <model name>-<study ID>.zip (or .vtu), other characters written as _. Thermo-structural (reference 300 K, the steady heat of the held start face): one VTU with the load temperature, the displacement and the von Mises stress bit for bit."
   },
   {
    "id": "EX4",
