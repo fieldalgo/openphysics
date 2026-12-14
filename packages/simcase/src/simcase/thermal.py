@@ -28,7 +28,9 @@ ARRAY_NAMES_03 = {
     'prescribed_outward_load_w_per_m': 'outward_prescribed_heat_rate_per_depth',
     'ambient_load_w_per_m': 'ambient_convective_heat_rate_per_depth',
     'convective_outward_w_per_m': 'outward_convective_heat_rate_per_depth',
-    'system_rhs_w_per_m': 'applied_heat_rate_per_depth'}
+    'system_rhs_w_per_m': 'applied_heat_rate_per_depth',
+    'radiative_outward_w_per_m': 'outward_radiative_heat_rate_per_depth',
+    'natural_convective_outward_w_per_m': 'outward_natural_convective_heat_rate_per_depth'}
 #: array name -> (registry quantity or None for a structural array, location, components)
 FIELDS_03 = {
     'node_coordinates': ('node_coordinates', 'nodes', ['x', 'y']),
@@ -43,7 +45,10 @@ FIELDS_03 = {
     'outward_prescribed_heat_rate_per_depth': ('outward_prescribed_heat_rate_per_depth', 'nodes', None),
     'ambient_convective_heat_rate_per_depth': ('ambient_convective_heat_rate_per_depth', 'nodes', None),
     'outward_convective_heat_rate_per_depth': ('outward_convective_heat_rate_per_depth', 'nodes', None),
-    'applied_heat_rate_per_depth': ('applied_heat_rate_per_depth', 'nodes', None)}
+    'applied_heat_rate_per_depth': ('applied_heat_rate_per_depth', 'nodes', None),
+    'outward_radiative_heat_rate_per_depth': ('outward_radiative_heat_rate_per_depth', 'nodes', None),
+    'outward_natural_convective_heat_rate_per_depth': ('outward_natural_convective_heat_rate_per_depth', 'nodes',
+                                                       None)}
 BALANCE_03 = {
     'source_heat_w_per_m': 'generated_heat_rate_per_depth', 'outward_heat_w_per_m': 'outward_heat_rate_per_depth',
     'heat_balance_defect_w_per_m': 'heat_rate_imbalance_per_depth',
@@ -51,7 +56,9 @@ BALANCE_03 = {
     'prescribed_outward_heat_w_per_m': 'outward_prescribed_heat_rate_per_depth',
     'convective_outward_heat_w_per_m': 'outward_convective_heat_rate_per_depth',
     'thermostat_outward_heat_w_per_m': 'outward_reaction_heat_rate_per_depth',
-    'free_residual_max_w_per_m': 'maximum_residual_heat_rate_per_depth'}
+    'free_residual_max_w_per_m': 'maximum_residual_heat_rate_per_depth',
+    'radiative_outward_heat_w_per_m': 'outward_radiative_heat_rate_per_depth',
+    'natural_convective_outward_heat_w_per_m': 'outward_natural_convective_heat_rate_per_depth'}
 from .steady_boundary_contract import LOAD_DEFINITION_03, OUTWARD_SIGN_03, REACTION_SIGN_03  # noqa: E402
 _FORMAT_02 = ('format 0.2 rectangle heat documents are not read: units now travel with each value ("300 K", '
               '"12.5 W/(m K)") and the geometry declares its length_unit. Write "openphysics": "0.3" '
@@ -439,7 +446,16 @@ class ThermalRunResult:
     def field_layout(self): return self._field_layout
 
     @property
-    def boundary_enabled(self): return self._result_format.endswith(('-v2', '-v4'))
+    def boundary_enabled(self): return self._result_format.endswith(('-v2', '-v4', '-v5'))
+
+    @property
+    def nonlinear_fields(self):
+        """The saved radiation and natural convection arrays: (raw name, solution field) of the keys given."""
+        p = next(iter(self.doc.si['physics'].values()))
+        return [(raw, field) for key, raw, field in
+                (('radiation', 'radiative_outward_w_per_m', 'outward_radiative_heat_rate_per_depth'),
+                 ('natural_convection', 'natural_convective_outward_w_per_m',
+                  'outward_natural_convective_heat_rate_per_depth')) if p.get(key)]
 
     # the format 0.2 names: a result refuses them, naming the registry name
     prescribed_outward_load_w_per_m = _Renamed('outward_prescribed_heat_rate_per_depth')
@@ -522,6 +538,8 @@ class ThermalRunResult:
                 ambient_load_w_per_m=np.asarray(views.heat_field(sol, 'ambient_convective_heat_rate_per_depth')),
                 convective_outward_w_per_m=np.asarray(views.heat_field(sol, 'outward_convective_heat_rate_per_depth')),
                 system_rhs_w_per_m=np.asarray(views.heat_field(sol, 'applied_heat_rate_per_depth')))
+            for raw, field in self.nonlinear_fields:
+                arrays[raw] = np.asarray(views.heat_field(sol, field))
         for key, a in arrays.items():
             if a.dtype.kind not in 'iuf' or not np.isfinite(a).all():
                 raise ValueError(f'thermal raw array {key}: expected finite real numeric values')
@@ -543,7 +561,7 @@ class ThermalRunResult:
                   'residual_w_per_m': (len(nodes),), 'dirichlet_temperature_k': (len(fixed),)}
         if self.boundary_enabled:
             for key in ('prescribed_outward_load_w_per_m', 'ambient_load_w_per_m',
-                        'convective_outward_w_per_m', 'system_rhs_w_per_m'):
+                        'convective_outward_w_per_m', 'system_rhs_w_per_m', *(r for r, _ in self.nonlinear_fields)):
                 shapes[key] = (len(nodes),)
         for key, shape in shapes.items():
             if arrays[key].shape != shape:
@@ -587,6 +605,8 @@ class ThermalRunResult:
                                                                            'heat_transfer_coefficient'),
                                           'ambient_temperature': vo(c['ambient_temperature'], 'ambient_temperature')}
                                     for tag, c in p.get('convection', {}).items()}
+            from .thermal_nonlinear import summary_inputs
+            result.update(summary_inputs(p, vo))
             result['outward_sign'] = OUTWARD_SIGN_03
             result['load_definition'] = LOAD_DEFINITION_03
         from .steady_boundary_contract import rect_geometry_03
@@ -662,7 +682,8 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
     mesh = rectangle_mesh(*grid.lengths, *grid.subdivisions)
     mesh.nodes += np.array(grid.origin)
     from .steady_boundary_contract import steady_boundary_inputs
-    boundary_enabled = 'inward_heat_flux' in p or 'convection' in p
+    from .thermal_nonlinear import has_nonlinear
+    boundary_enabled = 'inward_heat_flux' in p or 'convection' in p or has_nonlinear(p)
     if boundary_enabled:
         kwargs = steady_boundary_inputs(doc, mesh)
         prescribed = kwargs['dirichlet']
@@ -688,8 +709,12 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
     calculation_triangles = np.array(mesh.triangles, copy=True)
     calculation_prescribed = dict(prescribed)
     t0 = time.perf_counter()
+    from galerkin._heat_newton import HeatNewtonError
+    from .thermal_nonlinear import newton_refusal
     try:
         solution = solve_steady_heat(mesh, **views.galerkin_heat_arguments(kwargs))
+    except HeatNewtonError as exc:
+        raise newton_refusal(name, PHYSICS, exc) from exc
     except (ValueError, RuntimeError) as exc:
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     t_solve = time.perf_counter()-t0
@@ -709,13 +734,18 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
         G = solution.outward_prescribed_heat_rate_per_depth
         C = solution.outward_convective_heat_rate_per_depth
         load, reaction = solution.generated_heat_rate_per_depth, solution.reaction_heat_rate_per_depth
+        # the radiation and natural convection rates of the keys the document gives
+        nonlinear = {name_: getattr(solution, field) for key, name_, field in
+                     (('radiation', 'radiative_outward_heat_w_per_m', 'outward_radiative_heat_rate_per_depth'),
+                      ('natural_convection', 'natural_convective_outward_heat_w_per_m',
+                       'outward_natural_convective_heat_rate_per_depth')) if p.get(key)}
         source_heat = float(load.sum())
         prescribed_outward = float(G.sum())
         convective_outward = float(C.sum())
         thermostat_outward = -float(reaction.sum())
-        outward = prescribed_outward+convective_outward+thermostat_outward
+        outward = prescribed_outward+convective_outward+thermostat_outward+sum(float(a.sum()) for a in nonlinear.values())
         balance_scale = max(float(sum(np.sum(abs(a)) for a in
-                            (load, reaction, G, C))), np.finfo(float).tiny)
+                            (load, reaction, G, C, *nonlinear.values()))), np.finfo(float).tiny)
         free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
         diagnostics = {
             'source_heat_w_per_m': source_heat,
@@ -727,7 +757,8 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
             'normalized_heat_balance_defect': abs(outward-source_heat)/balance_scale,
             # No K-only scale is presented as the Robin engine's normalized guard.
             'free_residual_max_w_per_m': (float(np.max(abs(solution.residual_heat_rate_per_depth[free])))
-                                          if len(free) else 0.)}
+                                          if len(free) else 0.),
+            **{key: float(a.sum()) for key, a in nonlinear.items()}}
     else:
         stiffness = assemble_stiffness(mesh, heat.conductivity)
         increment = solution.temperature-prescribed[int(fixed[0])]
