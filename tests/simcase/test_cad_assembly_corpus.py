@@ -228,17 +228,34 @@ def test_as11_the_corner_determines_inst2_and_the_residual():
     assert removed == 6
 
 
+def nearest_on_line(point, direction, origin):
+    """The point of the line through ``point`` along ``direction`` nearest ``origin``."""
+    p, d, o = (np.asarray(v, float) for v in (point, direction, origin))
+    d = d / np.linalg.norm(d)
+    return (p + np.dot(o - p, d) * d).tolist()
+
+
 def test_as21_and_as23_free_motions():
+    """Contract version 13 section 5 (1a7722042, 128b3a243): each free turn about its own line, point_mm the
+    point of that line nearest the instance's placed origin, translations first."""
     (d,) = steps("AS21", "diagnostics")[:1]
-    (motion,) = [m for m in d["expect"]["free"][0]["motions"] if m["kind"] == "rotation"]
-    assert motion["point_mm"] == placed(PLATE, instances("AS21")["inst2"]).mean(0).tolist() == [10, 5, 7.5]
+    motions = d["expect"]["free"][0]["motions"]
+    assert [m["kind"] for m in motions] == ["translation", "translation", "rotation"]
+    pl = instances("AS21")["inst2"]
+    centroid = placed(PLATE, pl).mean(0)
+    assert motions[2]["point_mm"] == nearest_on_line(centroid, [0, 0, 1], pl["translation"]) == [10, 5, 5]
     (solve,) = steps("AS23", "solve")
-    assert solve["expect"]["placement"]["translation"] == [3 - 3, 4 - 4, 6]   # hole (23, 14) onto (20, 10)
-    point = solve["expect"]["diagnostics"]["free"][0]["motions"][1]["point_mm"]
-    assert point == [40 / 2, 20 / 2, 6 + 6 / 2]
+    t = solve["expect"]["placement"]["translation"]
+    assert t == [3 - 3, 4 - 4, 6]                                         # hole (23, 14) onto (20, 10)
+    motions = solve["expect"]["diagnostics"]["free"][0]["motions"]
+    assert [m["kind"] for m in motions] == ["translation", "rotation"]
+    assert motions[1]["point_mm"] == nearest_on_line([20, 10, 0], [0, 0, 1], t) == [20, 10, 6]
 
 
 def test_as22_the_180_degree_turn_rule():
+    """Section 5: at exactly 180 degrees the turn is about normalize(n x e); section 15 (128b3a243): about the
+    moving face's placed point p, then along the reference normal to the offset. Whatever p the face table
+    gives, the translation is (2 p_x, 0, 10)."""
     n = np.array([0.0, 0.0, 1.0])                                         # inst2's end before the turn
     axes = np.eye(3)
     e = axes[int(np.argmin(np.abs(axes @ n)))]                            # least aligned, the first on a tie
@@ -247,8 +264,13 @@ def test_as22_the_180_degree_turn_rule():
     (solve,) = steps("AS22", "solve")
     want = solve["expect"]["placement"]
     assert axis.tolist() == want["rotation"]["axis"] and want["rotation"]["angle"] == 180
-    turned = placed(PLATE, {"rotation": want["rotation"]}, exact=True)
-    assert want["translation"] == [0, 0, 5 - turned[:, 2].min()]
+    assert want["translation"] == ["2 p_x", 0, 10]
+    r = exact_rotation(want["rotation"]["axis"], 180)
+    for p in ([10.0, 5.0, 5.0], [0.0, 0.0, 5.0], [20.0, 10.0, 5.0]):     # points of the end face
+        turned = (PLATE - p) @ r.T + p
+        moved = turned + [0.0, 0.0, 5.0 - turned[:, 2].min()]             # the end touches z = 5
+        t = moved - PLATE @ r.T                                           # as a placement: turn, then translate
+        assert np.allclose(t, t[0]) and t[0].tolist() == [2 * p[0], 0.0, 10.0]
 
 
 def test_limits_and_the_time_bound():
@@ -279,7 +301,8 @@ def test_grammar_refusals_name_the_contract_paths():
 @pytest.mark.parametrize("cid,numbers", [
     ("AS4", ["3.125", "32 W", "320 K"]), ("AS6", ["0.005 ohm", "20 A", "2 W", "0.02 V"]),
     ("AS7", ["0.06 mm", "0.6 J", "0.3 J", "200 MPa"]), ("AS3", ["305 K", "0.0125 J", "50 MPa"]),
-    ("AS8", ["1.5625", "64 W", "2000 mm3"]), ("AS25", ["408", "400"]), ("AS22", ["(0, 0, 10)", "(0, 1, 0)"])])
+    ("AS8", ["1.5625", "64 W", "2000 mm3"]), ("AS25", ["408", "400"]),
+    ("AS22", ["[2 p_x, 0, 10]", "(0, 1, 0)", "[20, 0, 10]"])])
 def test_texts_quote_the_computed_numbers(cid, numbers):
     for n in numbers:
         assert n in CASES[cid]["expect_text"], (cid, n)
