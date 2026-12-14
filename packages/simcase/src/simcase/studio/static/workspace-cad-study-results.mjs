@@ -9,11 +9,12 @@ import {cadText} from './workspace-cad-ko.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
+import {cadResultFamily} from './workspace-cad-run.mjs';
 
 /** The heat values of a record (a transient heat run, or the heat part of a Joule run), or null. */
-export const heatValues=r=>{const n=cadResultName(r?.result);return n==='cad-transient-heat-v2'?r.values:n==='cad-joule-v2'?r.values?.heat??null:null;};
+export const heatValues=r=>{const n=cadResultFamily(r?.result);return n==='cad-transient-heat'?r.values:n==='cad-joule'?r.values?.heat??null:null;};
 /** The electric values of a record (an electric run, or the electric part of a Joule run), or null. */
-export const electricValues=r=>{const n=cadResultName(r?.result);return n==='cad-electric-v2'?r.values:n==='cad-joule-v2'?r.values?.electric??null:null;};
+export const electricValues=r=>{const n=cadResultFamily(r?.result);return n==='cad-electric'?r.values:n==='cad-joule'?r.values?.electric??null:null;};
 /** Whether a record's heat solve is transient: its heat values carry the grid. */
 export const isTransientRecord=r=>Array.isArray(heatValues(r)?.times_s);
 /** The grid of a transient record, or null. */
