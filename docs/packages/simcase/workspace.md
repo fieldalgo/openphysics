@@ -513,6 +513,8 @@ value, the status, the chosen value or the refusal worded on that point's own mo
 *Run this point* runs the sweep's study on that point's model as an ordinary run, which then appears in
 Results with its fields (a sweep of the steady heat offers no such run). *Download table (CSV)* saves the
 sweep's table as `<model name>-<sweep ID>.csv`.
+A 3D model's session keeps its sweep runs beside its other runs, and writing then reading it gives back
+the document and every record exactly.
 
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
