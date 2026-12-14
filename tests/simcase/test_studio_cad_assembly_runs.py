@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemblies run through the server (cad_document_v13.md sections 7, 9 and 10): the worker's protocol 9
 reply, the effective body entries, bonded and separated contacts between instances, and the record's
-instances. The fixture is track E's AS4: two 20 x 10 x 5 mm plates of one part definition, the second
+instances. The fixture is the acceptance corpus's AS4: two 20 x 10 x 5 mm plates of one part definition, the second
 moved by (0, 0, 5) mm, k 10 by the part's default and 40 by the second instance's own entry, 400 K under
 the first and 300 K over the second. Needs the pinned CAD worker (protocol 9) and the compiled mesher."""
 import copy
@@ -92,7 +92,7 @@ def test_the_editing_replay_of_an_assembly_gives_its_display():
     assert "inst2:body3/extrude2/sketch1/end" in names
 
 
-# ---- more of track E's cases, built as documents -----------------------------------------------------------
+# ---- more acceptance corpus cases, built as documents -----------------------------------------------------------
 
 PROPS = dict(thermal_conductivity=10.0, density=2000.0, specific_heat=500.0, electrical_conductivity=1e5,
              young_modulus=2e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
