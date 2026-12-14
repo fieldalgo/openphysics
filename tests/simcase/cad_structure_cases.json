@@ -1370,7 +1370,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_structure_runner.py::test_case[EL1]",
    "title": "A bar in tension: extension F L / (E A), every node exact",
    "start": "plate",
    "steps": [
@@ -1518,7 +1519,7 @@
      ]
     }
    ],
-   "expect_text": "The 20 x 10 x 5 mm plate (E 2e11 Pa, nu 0.3) held normal on its planes x = 0 (side/left), y = 0 (side/bottom) and z = 0 (start) by symmetry conditions, pulled by fx = 10 kN on x = 20 mm (side/right): uniaxial stress F / A = 200 MPa, u = (F / (E A)) (x, -nu y, -nu z), which P1 holds exactly on any mesh. At h = 2 mm: every node's displacement within 1e-9 of the largest; the loaded face's mean x displacement F L / (E A) = 0.02 mm (1e-9 relative); every tetrahedron's principal stresses (200 MPa, 0, 0) and von Mises 200 MPa within 1e-9 of 200 MPa; the reaction of side/left (-10 kN, 0, 0) and the load of side/right (10 kN, 0, 0) within 1e-9 of 10 kN; the load work F delta = 200 mJ and the strain energy 100 mJ (1e-9 relative). The balance and work checks of contract version 11 section 10 hold on every run of this corpus.",
+   "expect_text": "The 20 x 10 x 5 mm plate (E 2e11 Pa, nu 0.3) held normal on its planes x = 0 (side/left), y = 0 (side/bottom) and z = 0 (start) by symmetry conditions, pulled by fx = 10 kN on x = 20 mm (side/right): uniaxial stress F / A = 200 MPa, u = (F / (E A)) (x, -nu y, -nu z), which P1 holds exactly on any mesh. At h = 2 mm: every node's displacement within 1e-9 of the largest; the loaded face's mean x displacement F L / (E A) = 0.02 mm (1e-9 relative); every tetrahedron's principal stresses (200 MPa, 0, 0) and von Mises 200 MPa within 1e-9 of 200 MPa; the reaction of side/left (-10 kN, 0, 0) and the load of side/right (10 kN, 0, 0) within 1e-9 of 10 kN; the load work F delta = 200 mJ and the strain energy 100 mJ (1e-9 relative). The balance and work checks of contract version 11 section 10 hold on every run of this corpus. Wired (2026-12-14) through the route of the contract version 11 solve, claude/cad6b-batch b96a8a37d: every node within 3.0e-15 of the largest displacement (bound 1e-9), the face mean within 1.2e-15 relative, principal stresses and von Mises within 3.2e-6 Pa of 200 MPa (bound 0.2 Pa), the reaction within 9.1e-12 N and the load exactly (bound 1e-5 N), the load work and the strain energy within 1.1e-15 and 2.4e-15 relative.",
    "needs": [
     "structural"
    ]
