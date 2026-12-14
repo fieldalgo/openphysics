@@ -77,3 +77,88 @@ runs: every run, and every point of a sweep, replays its whole document.
 | A sweep whose profile reaches past a bend's centre; helix turns that overlap | `CAD_SWEEP` `self_intersection`, `helix` `overlap` |
 | The area of an offset disc's face (acceptance case W3) | the kernel's integral is 1.7e-9 relative off, above the corpus's 1e-9; open |
 | The bounding box of a body with free-form faces other than helix walls | the kernel's box of the faces' nets; exact only for bodies of helix walls and planes (up to 1.6e-4 mm off on a helix about a tilted axis otherwise) |
+
+## Meshing, studies and runs: the server
+
+The server meshes each run from the worker's PLC with meshloom, solves it with galerkin in a child
+process and writes the run's record. Every limit below is checked before the work it protects, in the
+order a run goes through them; the estimate route (`POST /api/model3d/cad/estimate`) answers the
+same refusals before a run is started.
+
+### Studies
+
+| Study | Since | Record |
+|---|---|---|
+| Steady heat (a run without a study) | v6 | `cad-steady-heat-v3` |
+| Transient heat (`time.steps` 1 to 10,000, at most 201 saved times) | v10 | `cad-transient-heat-v1` |
+| Electric (potential electrodes) and Joule heating (steady or transient) | v10 | `cad-electric-v1`, `cad-joule-v1` |
+| Linear structural, and thermo-structural on a heat study's temperature | v11 | `cad-structural-v1` |
+| Parameter sweep of one of the above over 2 to 16 values | v12 | `cad-sweep-v1` |
+
+### Meshing
+
+| Setting or check | Value | Refusal |
+|---|---|---|
+| Target size `h_mm`; curve tolerance `curve_tolerance_mm` | positive; positive and at most `h_mm` | `CAD_MESH_SIZE` |
+| Time: F, the analytic curved faces of hole tools and pattern copies, counted in the worker's replay for meshing | at most 400 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
+| Elements: the expected tetrahedra (version 6 section 8) | at most 600,000 | `CAD_MESH_LIMIT` `reason` `elements` |
+| Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
+| Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
+| A worker replay longer than its limit | 20 s | `CAD_WORKER` `timeout` |
+
+The checks before meshing come in the order time (in the worker, during the replay), elements,
+memory. A mesh is kept by its key (the document's geometry and mesh settings, the versions and the
+settings) and reused by any run or sweep point with the same key.
+
+### Runs and their limits
+
+| Limit | Value | Refusal |
+|---|---|---|
+| Memory limit of one solve | 8,192 MB, or `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` | before meshing `CAD_MESH_LIMIT` `memory`; on the mesh `CAD_RESULT_LIMIT` `memory`, `params` `{values, limit}` in MB |
+| A transient solve's temperature history, (steps + 1) × N | 2 × 10⁷ values | `CAD_RESULT_LIMIT` `solve` |
+| A transient record's saved temperatures, saved × N | 5 × 10⁶ values | `CAD_RESULT_LIMIT` `record` |
+| Time of a study run, and of each point of a sweep | 900 s | `CAD_RUN_TIMEOUT` (a sweep records the point and goes on) |
+| Time of the synchronous steady heat route | 180 s | `CAD_HEAT_TIMEOUT` |
+| Runs at once | one compute slot | `CAD_HEAT_BUSY` |
+| A CAD request body (a document and its files) | 128 KiB plus 20 MiB | HTTP 413 |
+| An export request body (a record with its maps) | 256 MiB | HTTP 413 |
+
+The memory model, in MB with T tetrahedra and N nodes, is 115 + k T / 1000 with k = 1.851 (steady
+heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3.262 (electric) and 9.061
+(structural); a Joule or thermo-structural run takes the largest of its solves. Before meshing, T is
+1.85 times the expected tetrahedra and N is 0.35 T. Within the element limit only structural runs can
+reach 8,192 MB: refused before meshing above about 481,800 expected tetrahedra. The estimate route also
+gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 0.282, plus 0.001 T /
+1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. Both models
+are upper envelopes of measured runs (version 12 section 15).
+
+**Sweeps.** The points run in the order of their values, each a whole run (its document's checks,
+meshing, the size checks, the solve). A refused point is recorded with its code, path and params and
+the next point runs; cancelling keeps the finished points and marks the running one and the rest
+`cancelled`, and with no finished point nothing is kept (`CAD_RUN_CANCELLED`). The status names the
+running point (`point` of `points`).
+
+**Measured cost.** Every record carries `measured`: the elapsed seconds, the seconds of each phase
+(`mesh`, `electric`, `heat`, `structure`) and the solve child's own peak resident memory, null on
+platforms other than Linux. It is not part of what the record means.
+
+### Exports
+
+| Export | Route | Refusal |
+|---|---|---|
+| Mesh as Gmsh MSH 4.1 | `POST /api/model3d/cad/export/msh`, from a record or a document | `CAD_EXPORT` `maps`, `name` |
+| Results as VTU, or a series as one ZIP | `POST /api/model3d/cad/export/vtu` | `CAD_EXPORT` `maps`, `meshio`; `CAD_SCHEMA` at `/time_index` |
+| Summary, sweep and time series tables as CSV | `POST /api/model3d/cad/export/csv` | `CAD_EXPORT` `maps`, `kind`; `CAD_SCHEMA` at `/table` |
+| Reproduction bundle (manifest, document, record) | `POST /api/model3d/cad/export/bundle` | `CAD_EXPORT` `kind` |
+
+VTU export needs the optional extra `simcase[export]` (meshio).
+
+### Known limits of the server's part
+
+| Case | What happens |
+|---|---|
+| The same document, settings and kernel on processors of different generations | The mesh can differ (seen on one transient case at h 0.5). The mesh key does not name the processor, so records from two machines may differ beyond `run` and `measured`. Open. |
+| A compact structural model on galerkin's direct path | Its memory was not measured; the structural slope comes from the iterative path and two elongated cantilevers. |
+| Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
+| A model at F = 400 on a slower processor | Its replay took 12 to 16 s against the worker's 20 s limit; a slower machine may still reach `CAD_WORKER` `timeout`. |
+| Steady heat sweep points cancelled while solving | The steady heat child runs to its end (at most 180 s) and its answer is discarded. |
