@@ -523,8 +523,8 @@ maps on the same mesh, a difference map of the temperature, the potential or the
 drawn on the surface over a range symmetric about 0 (red where this run is higher); on different meshes,
 or without maps, Studio says why and shows the table only.
 
-**Exports.** In a version 12 model each study run in *Results* (and the current steady heat run) has an
-*Export* menu that downloads a file named `<model name>-<study ID or steady>.<extension>`: the summary as
+**Exports.** In a version 12 model each study run in *Results* (and the current steady heat run) has a row
+of *Export* buttons, above its maps, each downloading a file named `<model name>-<study ID or steady>.<extension>`: the summary as
 CSV and, for a transient heat part, the time series as CSV, both written in the browser from the run;
 and, from the server, the mesh as Gmsh MSH 4.1 and the results as VTU (a ZIP of one VTU per saved time
 for a time series) for a run that keeps its maps, and a reproduction bundle (a ZIP of the document, the
