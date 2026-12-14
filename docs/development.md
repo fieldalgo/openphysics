@@ -1252,10 +1252,11 @@ distribution builds and the Studio Node checks do not run in this workflow.
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
 builds the optional Studio CAD worker with `tools/studio_cad/build.py` from the
 pinned SolidCraft commit on `macos-15` (arm64) and `windows-2022`, then runs
-seven CAD acceptance cases there: a steady heat run and a save and reopen
+nine CAD acceptance cases there: a steady heat run and a save and reopen
 (stage 4, `H2`, `B4`), a steady Joule heat run (stage 6a, `EJ2`), an elastic and
 a thermoelastic run (stage 6b, `EL1`, `TE2`), a STEP round trip and a document
-save (stage 5a, `R2`, `V2`), and `studio_cad_worker_v8.cjs`. A skipped or
+save (stage 5a, `R2`, `V2`), an electric sweep and an MSH export (stage 6c,
+`SW8`, `EX1`), and `studio_cad_worker_v8.cjs`. A skipped or
 missing case fails the job. It runs on manual dispatch and on `main` pushes that
 change the worker, the Studio server, meshloom or the CAD cases. Like the canary
 it is **not** part of the required `tests` check and has no concurrency group,
