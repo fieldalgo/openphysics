@@ -15,7 +15,10 @@
 [`test_cad_sweep_corpus.py`](../../../../../../tests/simcase/test_cad_sweep_corpus.py)가 값을 닫힌 형식으로 다시 계산한다. Studio와 서버 함수가 함께 내야 하는 요약·점·CSV 쌍둥이는
 [`cad_sweep_twins.json`](../../../../../../tests/simcase/cad_sweep_twins.json)이고,
 [`cad_sweep_reference.py`](../../../../../../tests/simcase/cad_sweep_reference.py)가 계약 글만으로 만들며
-[`test_cad_sweep_twins.py`](../../../../../../tests/simcase/test_cad_sweep_twins.py)가 확인한다.
+[`test_cad_sweep_twins.py`](../../../../../../tests/simcase/test_cad_sweep_twins.py)가 확인한다. 실행기
+[`test_cad_sweep_runner.py`](../../../../../../tests/simcase/test_cad_sweep_runner.py)는 연결된 사례를 서버 경로와
+Studio 자체 모듈(Node에서)로 돌리고, 모든 내보내기를
+[`cad_export_readers.py`](../../../../../../tests/simcase/cad_export_readers.py)의 독립 판독기로 다시 읽는다.
 
 ## 독립 값
 
