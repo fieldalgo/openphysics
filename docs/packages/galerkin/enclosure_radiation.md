@@ -32,6 +32,7 @@ factors.edges, factors.surfaces   # node pairs and the tag of each edge
 | ambient_temperature | Absolute K, `> 0`: the surroundings that the part of the edge's view not taken by a listed edge sees |
 | Edges | Validated as `radiation` edges are: exterior, one owner, no duplicate within `enclosure_radiation`, not between two prescribed nodes. An edge may also carry `radiation`, `convection`, `natural_convection` and a flux |
 | Coordinates | Planar only (`coordinate_system="axisymmetric"` is refused); NumPy values only; refused with `motion=` |
+| Conductivity | A constant, a region table, or a [`ThermalConductivityModel`](thermal_nonlinear_conductivity.md) k(T): the k(T) tangent and the exchange tangent are summed in one Newton solve (I1, I2 below) |
 
 Every exterior edge of the mesh, listed or not, is opaque: the solid hides one surface from another.
 An edge emits on its outward side (out of the solid). Semitransparent media, spectral or directional
@@ -137,6 +138,16 @@ asserted. After the results (post hoc):
 (64 edges around) with scikit-fem's P1 forms and view factors, radiosity and iteration written in the
 test (clipped crossed strings, taut strings around the inner polygon): temperatures agree to 1.7e-14 and
 exchanged rates to 3.6e-14 (gate 1e-9).
+
+`tests/galerkin/test_enclosure_radiation_conductivity_model.py` covers enclosure radiation with a
+temperature-dependent conductivity:
+
+| Gate | Case and reference | Measured | Gate value |
+| --- | --- | --- | --- |
+| I1 (post hoc) | A constant `ThermalConductivityModel` against the constant-k solve, V6 rings at 32 edges around | 2.1e-16 | 1e-12 |
+| I2 | The V6 rings with k = 3 exp(1e-3 (T - 300 K)) W/(m K) against the 1D radial solution by the Kirchhoff transform (linear in log r in each ring, grey two-cylinder exchange across the gap); L2 of the rise, closed exchange, Newton | 1.07e-2, 2.70e-3, 6.77e-4, 1.69e-4; orders 1.991, 1.998, 1.999; exchange ≤ 1.6e-14; 6 iterations, orders 1.99–2.00 | V6–V8 gates unchanged |
+
+I2 was written before its first run; I1's bound was set after a first run of the combination.
 
 ## Limits
 
