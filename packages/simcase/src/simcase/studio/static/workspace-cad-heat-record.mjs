@@ -79,7 +79,18 @@ function unmeasured(r,sweep=false){
  const {measured,...rest}=r;
  return rest;
 }
-export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady-heat-v2'||type==='cad-steady-heat-v3';
+/**
+ * The result names that version 13 section 10 replaced, each with its new name: the rates of held faces
+ * come from the assembled residual since stage 7a (version 6 and version 10 section 9 as amended). A
+ * record of an earlier name keeps its shape and is read as written; cadResultName gives the name it is
+ * summarized and compared as.
+ */
+export const CAD_RESULT_UPDATES=Object.freeze({'cad-steady-heat-v3':'cad-steady-heat-v4','cad-transient-heat-v1':'cad-transient-heat-v2',
+ 'cad-electric-v1':'cad-electric-v2','cad-joule-v1':'cad-joule-v2','cad-structural-v1':'cad-structural-v2','cad-sweep-v1':'cad-sweep-v2'});
+/** The current result name of a record's `result`: an earlier name of version 13 section 10 gives its new one. */
+export const cadResultName=name=>CAD_RESULT_UPDATES[name]??name;
+const LATEST_HEAT='cad-steady-heat-v4';
+export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady-heat-v2'||type==='cad-steady-heat-v3'||type===LATEST_HEAT;
 const positive=x=>Number.isFinite(x)&&x>0;
 const count=x=>Number.isSafeInteger(x)&&x>0;
 const triple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
@@ -110,7 +121,7 @@ function embeddedFaces(d){
 }
 export function isCadHeatRecord(r){
  if(!isCadHeatType(r?.result)||typeof r.run!=='string'||!r.run||!/^[a-f0-9]{64}$/.test(r.mesh_key))return false;
- if(r.result==='cad-steady-heat-v3'){const bare=unmeasured(r);return bare!==null&&isV3(bare);}
+ if(cadResultName(r.result)===LATEST_HEAT){const bare=unmeasured(r);return bare!==null&&isV3(bare);}
  const d=r.document,s=r.settings,m=r.mesh,v=r.values;
  if(r.result==='cad-steady-heat-v2'){
   if(!positive(s?.heat_source_density)||!Number.isFinite(v?.generated_w)||v.generated_w<0)return false;
@@ -238,8 +249,9 @@ function isV3(r){
 // ---- the records of version 10 studies (cad_document_v10.md section 10) ------------------------------
 
 /** The record kind of each study kind. */
-export const CAD_STUDY_RESULTS=Object.freeze({transient_heat:'cad-transient-heat-v1',electric:'cad-electric-v1',joule:'cad-joule-v1'});
-export const isCadStudyType=type=>Object.values(CAD_STUDY_RESULTS).includes(type);
+export const CAD_STUDY_RESULTS=Object.freeze({transient_heat:'cad-transient-heat-v2',electric:'cad-electric-v2',joule:'cad-joule-v2'});
+/** A study record's type, of the current names or the earlier ones (version 13 section 10). */
+export const isCadStudyType=type=>Object.values(CAD_STUDY_RESULTS).includes(cadResultName(type));
 /** The versions of a study record: those of the mesh key, the solver and the analysis adapter. */
 export const CAD_STUDY_VERSIONS=Object.freeze(['cad_kernel','cad_protocol','plc','adapter','meshloom','meshloom_kernel','galerkin','analysis_adapter']);
 const TOP_STUDY=['result','run','document','study','settings','mesh_key','mesh','versions','values','maps'];
@@ -374,7 +386,7 @@ export function isCadStudyRecord(r){
  if(!isCadDocument(d)||![10,11,12,13].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
- if(!study||CAD_STUDY_RESULTS[study.kind]!==r.result||d.conditions.some(c=>c.unresolved.length))return false;
+ if(!study||CAD_STUDY_RESULTS[study.kind]!==cadResultName(r.result)||d.conditions.some(c=>c.unresolved.length))return false;
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b])),conducting=conductingBodies(d,bodies);
  const heat=study.kind!=='electric',electric=study.kind!=='transient_heat',time=study.time??null;
  if(!bodies.length||(heat&&!bodies.every(b=>material.get(b)?.material!==undefined))||(electric&&!conducting.length))return false;
@@ -436,8 +448,9 @@ export function isCadStudyRecord(r){
 
 // ---- the record of version 11 structural studies (cad_document_v11.md section 10) -------------------
 /** The result type of a structural or thermo-structural study's record (version 11 section 10). */
-export const CAD_STRUCTURE_RESULT='cad-structural-v1';
-export const isCadStructureType=type=>type===CAD_STRUCTURE_RESULT;
+export const CAD_STRUCTURE_RESULT='cad-structural-v2';
+/** A structural record's type, of the current name or the earlier `cad-structural-v1` (version 13 section 10). */
+export const isCadStructureType=type=>cadResultName(type)===CAD_STRUCTURE_RESULT;
 /** The work and force check of section 10: 10⁻⁹ of the scale. */
 const within=(gap,scale)=>Math.abs(gap)<=1e-9*scale+Number.MIN_VALUE;
 const norm=a=>Math.hypot(...a);
