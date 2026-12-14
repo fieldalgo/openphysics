@@ -437,9 +437,10 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     return out
 
 
-#: cad_document_v14.md section 9: the typical Picard iterations of a coupled run until they are measured, a steady
-#: run's in all and a transient run's per interval
-TYPICAL_ITERATIONS = dict(steady=5, transient=3)
+#: cad_document_v14.md section 9 (c321bbf99): the typical Picard iterations of a coupled run, a steady run's in all
+#: and a transient run's per interval. A steady joule study's is measured (8 on CJ2's table at the default
+#: tolerance, every h); the others are the contract's values until they are measured
+TYPICAL_ITERATIONS = dict(steady_joule=8, steady=5, transient=3)
 
 
 def _iterated(once, iterations):
@@ -470,7 +471,8 @@ def coupled_iterations(checked):
             settings = heat
         else:
             return None
-    typical = TYPICAL_ITERATIONS["transient" if transient(heat) else "steady"]
+    typical = TYPICAL_ITERATIONS["transient" if transient(heat) else
+                                 "steady_joule" if study["kind"] == "joule" else "steady"]
     return typical, coupling_of(settings)["iterations"]
 
 
