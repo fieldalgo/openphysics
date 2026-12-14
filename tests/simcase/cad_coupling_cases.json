@@ -2720,7 +2720,8 @@
     1,
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CR2]",
    "title": "A temperature outside a table is refused, never extrapolated",
    "start": "plate",
    "steps": [
@@ -2862,7 +2863,7 @@
      "no_record": true
     }
    ],
-   "expect_text": "CJ1 with sigma's table ending at 400 K (250 K: 5e4, 400 K: 2e5 S/m, the same line): R1 passes 400 K near 690 s (theta = (exp(0.001 t) - 1) / 0.01 = 100 K at t = 1000 ln 2 = 693 s), so the run is refused with CAD_MATERIAL_RANGE {reason: range, material, property: electrical_conductivity, body: body3, kelvin above 400, range: [250, 400]} and saves no record (contract version 14 sections 4 and 11, question Q3: nothing is extrapolated or held). Then CT1's free bar with reference_kelvin 240 K, outside alpha's table [250, 500]: refused with {reason: range, property: thermal_expansion, kelvin: 240, range: [250, 500]}.",
+   "expect_text": "CJ1 with sigma's table ending at 400 K (250 K: 5e4, 400 K: 2e5 S/m, the same line): R1 passes 400 K near 690 s (theta = (exp(0.001 t) - 1) / 0.01 = 100 K at t = 1000 ln 2 = 693 s), so the run is refused with CAD_MATERIAL_RANGE {reason: range, material, property: electrical_conductivity, body: body3, kelvin above 400, range: [250, 400]} and saves no record (contract version 14 sections 4 and 11, question Q3: nothing is extrapolated or held). Then CT1's free bar with reference_kelvin 240 K, outside alpha's table [250, 500]: refused with {reason: range, property: thermal_expansion, kelvin: 240, range: [250, 500]}. Wired (2026-12-14) on claude/cad7b-integ-rehearsal-14 43c00231b: the first run is refused at kelvin 400.045 with range [250, 400], the second at kelvin 240 with range [250, 500], neither saving a record.",
    "tags": [
     "refusal",
     "table"
