@@ -32,9 +32,9 @@ from simcase.studio import transient_thermal_api as transient
 ROUTES = {thermal.KIND: '/api/thermal/', transient.KIND: '/api/thermal/transient/'}
 STEADY_BLOCK = {
     'supported': True, 'run_enabled': True,
-    'result_formats': ['thermal.steady2d-regions-result-v2'],
-    'field_layouts': ['thermal2d-p1-node-cell-regions-v2'],
-    'payload_formats': ['studio-thermal-steady-regions-v2'],
+    'result_formats': ['thermal.steady2d-regions-result-v2', 'thermal.steady2d-regions-result-v3'],
+    'field_layouts': ['thermal2d-p1-node-cell-regions-v2', 'thermal2d-p1-node-cell-regions-v3'],
+    'payload_formats': ['studio-thermal-steady-regions-v2', 'studio-thermal-steady-regions-v3'],
     'limits': {'max_shapes': 64, 'max_circles': 16, 'max_polygon_points': 512,
                'max_boundary_crossings': 1024, 'max_input_vertices': 2048}}
 TRANSIENT_BLOCK = {
