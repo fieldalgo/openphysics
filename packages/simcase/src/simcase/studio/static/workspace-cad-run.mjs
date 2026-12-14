@@ -55,7 +55,7 @@ export const isStudyRecord=(r,study=null)=>!!r&&Object.values(RESULT_KINDS).incl
  * run, or a notice is worded from its code and params with the document it was started with.
  */
 export function startCadRun({post,get,doc,study=null,settings,onUpdate=()=>{},every=1000,wait=ms=>new Promise(r=>setTimeout(r,ms))}){
- let id=null,stopped=false,last={status:'starting'};
+ let id=null,stopped=false,cancelling=false,last={status:'starting'};
  const emit=s=>{last=s;onUpdate(s);return s;};
  const refusal=answer=>{
   const r={code:answer.code??null,params:answer.params??{},path:answer.path??null};
@@ -87,7 +87,11 @@ export function startCadRun({post,get,doc,study=null,settings,onUpdate=()=>{},ev
   get state(){return last;},
   done,
   cancel(){
-   if(stopped)return;stopped=true;
+   if(stopped||cancelling)return;
+   // version 12 (cad_document_v12.md section 9): a cancelled sweep keeps its finished points, and the
+   // server ends it on its own thread with that record (or CAD_RUN_CANCELLED when none finished), so
+   // Studio keeps following it; a study run ends at once, saving nothing, as in version 10
+   if(study?.kind==='sweep')cancelling=true;else stopped=true;
    if(id)Promise.resolve(post(`${CAD_RUNS}/${encodeURIComponent(id)}/cancel`,{})).catch(()=>{});
   },
  };
