@@ -303,3 +303,15 @@ def test_a_capacity_at_constant_strain_that_is_not_positive_is_refused():
         finally:
             SYNTHETIC["rho_c"] = old
     assert refused.value.capacity_j_m3_k == pytest.approx(-0.3e6) and refused.value.kelvin == pytest.approx(300.0)
+
+
+def test_a_per_tetrahedron_value_of_the_wrong_length_is_refused():
+    """work_terms called directly (its thermal terms) checks the length of a per-tetrahedron array, as the
+    solve does."""
+    from simcase import solve_linear_elastic3d
+    from simcase.structure3d import work_terms
+    mesh = bar(2)
+    solution, _ = solve_linear_elastic3d(mesh, _planes(mesh), 2e11, 0.3)
+    with pytest.raises(ValueError, match="per-tetrahedron"):
+        work_terms(mesh, solution, np.full(mesh.num_tets - 1, 2e11), 0.3, temperature=np.full(mesh.num_nodes, 310.0),
+                   stress_free_temperature=300.0, linear_expansion_coefficient=1e-5)
