@@ -121,6 +121,8 @@ function sweepRecord(){
 test('a cad-sweep-v1 record is read with exactly the fields of section 10, and tabled',()=>{
  const good=sweepRecord();
  assert.ok(M.isCadSweepRecord(good));
+ assert.ok(M.isCadSweepRecord({...good,result:'cad-sweep-v2'}),'the new name of version 13 section 10, same shape');
+ assert.equal(M.isCadSweepRecord({...good,result:'cad-sweep-v3'}),false);
  const measured={elapsed_s:3,phases:{mesh:1,electric:2},max_rss_mb:null};
  assert.ok(M.isCadSweepRecord({...good,measured:{...measured,points:good.values.points.map(()=>measured)}}));
  const bad=(change,why)=>{const x=structuredClone(good);change(x);assert.equal(M.isCadSweepRecord(x),false,why);};
