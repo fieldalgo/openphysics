@@ -325,12 +325,12 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   `meshine.write_msh`가 거부하는 이름(UTF-8로 128바이트 초과, 또는 큰따옴표·NUL·줄바꿈 포함)은 `reason` `name`과
   `params.name`의 `CAD_EXPORT`로 거부합니다. `gmshio.read_msh`로 다시 읽으면 같은 절점, 사면체(그 묶음을
   빼고), 영역, 경계 면이 나옵니다.
-- **결과(VTU).** `export_cad_record(record, output, *, time_index=None)`(`None`은 라우트에서
-  `time_index`를 생략한 것과 같고, 정수는 라우트와 같은 범위 규칙)와, 과도 열이나 줄 기록에는
-  `export_cad_time_series(record, output_dir)`(저장 시각마다 VTU 하나와, timestep이 저장 시각(초)인 ParaView
-  모음 `.pvd`. 전위는 모든 프레임에 되풀이)이며, 둘 다 `simcase.export`에 있고 선택 extra
-  `simcase[export]`(meshio)로 씁니다. `thermo_structural` 기록은 VTU 하나(그 하중 온도)를 씁니다. 서버는 시계열을
-  ZIP 하나로 답합니다. 인코딩: meshio 5가 `binary=True`와 `compression="zlib"`으로 쓰는 VTK XML
+- **결과(VTU).** `simcase.export`의 `export_cad_record(record, output, *, time_index=None)`는 선택 extra
+  `simcase[export]`(meshio)로 쓰며, 언제나 라우트가 답하는 것과 같은 바이트를 `output`에 씁니다. `None`은
+  라우트에서 `time_index`를 생략한 것과 같고, 정수는 라우트와 같은 범위 규칙입니다. 저장 시각이 있는 과도 열이나
+  줄 기록에 `time_index=None`이면 ZIP(저장 시각마다 `fields_<k>.vtu` 하나와, timestep이 저장 시각(초)인
+  ParaView 모음 `fields.pvd`. 전위는 모든 프레임에 되풀이)을 씁니다. 디렉터리에 쓰는 함수는 없으며, ZIP을
+  풀면 같은 파일이 나옵니다. `thermo_structural` 기록은 VTU 하나(그 하중 온도)를 씁니다. 인코딩: meshio 5가 `binary=True`와 `compression="zlib"`으로 쓰는 VTK XML
   UnstructuredGrid이며, 자료는 본문 안에 base64로, `UInt32` 머리, `LittleEndian`입니다. 배열은 기록의 64비트
   값을 바꾸지 않고 쓰며, `simcase.export`처럼 물리량 등록부에서 가져온 FieldData 블록 `units`와
   `conventions`를 둡니다.
@@ -387,7 +387,7 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
 |---|---|---|
 | A — 스키마와 편집 | 버전 11과 같음 | Studio와 작업기의 버전 12 읽기, 검사, 저장; 올리기; 3, 5, 7절; `cadSweepPoint`; 10절의 기록 읽기(훑기, `measured`); `cadRecordSummary`, `cadSummaryUnit`, `compareCadRecords`, `cadSummaryCsv`, `cadSweepCsv`, `cadTimeSeriesCsv`; 훑기의 `cadRecordView`. 이 JavaScript 함수들이 기준입니다 |
 | B — 작업기 | `document.rs` 밖의 `tools/studio_cad/` | 새 작업기 경로 없음(점은 보통 문서, 14절); 메시 전 시간 거부(메시용 재생에서 세는 F, 8절과 15절); 작업기 고지(`claude/cad6c-worker` a06c1cda: 생성기, `THIRD_PARTY_NOTICES`, `--notices`, 문서); 설치본 점검은 배포 결정을 기다림; `cad_support.md`의 작업기 한도(목록마다 항목 128, 패턴 적용 256, 0.1에서 20바퀴의 나선, 단면 2에서 50의 로프트, 가져오기 repair gap 0.001 mm와 그 열린 항목, STEP 크기와 캐시) |
-| C — 풀이 | `cad_study.py`, `cad_runs.py`, 내보내기 모듈 | 훑기 작업(순서대로 점, 진행, 점별 실패, 시간 한도, 취소, 메시 재사용); 같은 등록 고정 자료에서 A의 것과 같은 Python의 점 문서, 요약, CSV; 보정 추정, 메모리 모형, 추정 경로; 메시 뒤 메모리 검사; `measured`; `write_cad_msh`, `export_cad_record`, `export_cad_time_series`, 꾸러미, 내보내기 경로; B와 함께 `cad_support.md` |
+| C — 풀이 | `cad_study.py`, `cad_runs.py`, 내보내기 모듈 | 훑기 작업(순서대로 점, 진행, 점별 실패, 시간 한도, 취소, 메시 재사용); 같은 등록 고정 자료에서 A의 것과 같은 Python의 점 문서, 요약, CSV; 보정 추정, 메모리 모형, 추정 경로; 메시 뒤 메모리 검사; `measured`; `write_cad_msh`, `export_cad_record`, 꾸러미, 내보내기 경로; B와 함께 `cad_support.md` |
 | D — Studio | 버전 11과 같음 | 훑기 편집기(매개변수 고르기; 오름차순으로 두고 같은 값은 거부; 유효숫자 6자리로 반올림하고 같아진 값은 거부하는 고른 간격과 로그 간격 도우미); 실행 전 추정; 훑기 진행("점 k / n"과 단계), 점별 거부와 취소된 점; 결과 표와, `cadSummaryUnit`의 단위로 값에 대한 아무 요약 이름의 그래프; 한 점을 실행으로 돌리기; 비교 화면(한 메시면 장과 표면 차, 아니면 요약 표); 내보내기 메뉴(내려받기); 거부 문구의 영어와 한국어 |
 | E — 인수 | 6c단계 모음 | 구현 전에 등록하는 사례: 길이를 훑은 막대의 저항(정확, `R = L/(σA)`), 두께를 훑은 판의 열류(`∝ 1/t`), 길이와 Young 률을 훑은 막대의 늘음(`δ = FL/(EA)`), 전극 volts 훑기, 점 하나가 거부되는 훑기, 취소된 훑기, 독립적으로 되읽어 기록과 비트까지 비교하는 VTU, 같은 메시로 되읽히는 MSH, 모델을 자기 자신과 비교(모든 차 0), 한도 거부, `run`과 `measured` 말고는 같은 기록을 주는 재실행, 그리고 A와 C의 함수가 함께 통과하는 공유 고정 자료(기록에서 요약, 문서에서 훑기 점) |
 
@@ -406,7 +406,7 @@ ID는 문서의 것입니다. 단위는 이름의 **물리량 부분**의 것입
   허용됩니다. 접촉은 쓰지 않습니다. 번호와 순서는 10절에 적었고, 거부되는 이름은 `reason` `name`의
   `CAD_EXPORT`입니다. Gmsh 자체를 거친 왕복은 여기서 시험하지 않습니다(시험 환경에 Gmsh 없음).
 - **Q5 VTU 이름.** 등록부에서. 주응력은 physmat을 바꾸지 않고 `stress`의 단위를 쓰는 배열 셋으로. 함수 이름은
-  `export_cad_record`와 `export_cad_time_series`이고, 인코딩은 10절에 정했습니다.
+  `export_cad_record`이고(시계열은 ZIP 하나, 디렉터리 함수 없음), 인코딩은 10절에 정했습니다.
 - **Q6 메모리.** 종류마다 `memory_mb = a + b × tetrahedra`, C가 맞춥니다. 기본 한도는 측정을 따릅니다(15절).
 - **Q7 매개변수 종류.** 치수, 피처 필드, 재료 속성, 조건 값, 바디의 `heat_source_density`. `mesh_size`,
   `reference_kelvin`, 과도 스터디의 끝 시각은 다음 버전으로 둡니다.
