@@ -36,7 +36,6 @@ ROOT = Path(__file__).resolve().parents[2]
 NOTICES = ROOT / "tools/studio_cad/THIRD_PARTY_NOTICES"
 TOOLCHAIN = "1.99.1"
 ROOTS = ("solidcraft-sketch", "solidcraft-kernel")
-STD_SHIMS = ("rustc-std-workspace-core", "rustc-std-workspace-alloc", "windows_link")
 
 
 def _load(name: str, path: Path):
@@ -110,26 +109,6 @@ def _standard_mit(pkg: dict, sysroot: Path) -> list[tuple[str, str]] | None:
              f"Copyright (c) {holders}\n\n" + base._mit_body(sysroot))]
 
 
-def _std_shims(sysroot: Path) -> list[tuple[str, str, Path]]:
-    """The standard library's own in-tree crates that rustc also links and tools/build_meshloom_notices.py
-    does not list: the rustc-std-workspace shims that re-export core and alloc to the vendored crates
-    (every platform) and std's windows-link (Windows targets). A crate whose manifest names no license is
-    under std's."""
-    library = sysroot / "lib/rustlib/src/rust/library"
-    std_expr = _license(library / "std")
-    out = []
-    for directory in STD_SHIMS:
-        manifest = (library / directory / "Cargo.toml").read_text(encoding="utf-8")
-        name = re.search(r'^name\s*=\s*"([^"]+)"', manifest, re.M).group(1)
-        out.append((name, _license(library / directory) or std_expr, library / directory))
-    return out
-
-
-def _license(crate: Path) -> str | None:
-    found = re.search(r"""^license\s*=\s*["']([^"']+)["']""", (crate / "Cargo.toml").read_text(encoding="utf-8"), re.M)
-    return found and found.group(1)
-
-
 def render(source: Path) -> str:
     check_source(source)
     base._PRINTED.clear()
@@ -189,7 +168,7 @@ def render(source: Path) -> str:
             texts.append(("Unicode data (library/core/src/unicode/unicode_data.rs)",
                           unicode.read_text(encoding="utf-8").strip()))
         parts.append(base._section(f"{name} (Rust standard library)", expr, "https://github.com/rust-lang/rust", texts))
-    for name, expr, directory in _std_shims(sysroot):
+    for name, expr, directory in base.std_shims(sysroot):
         if not base.permissive_choice(expr):
             errors.append(f"std component {name}: license {expr!r} offers no permissive choice")
         texts = base.license_texts(directory) or [

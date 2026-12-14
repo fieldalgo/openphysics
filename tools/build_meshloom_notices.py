@@ -11,7 +11,10 @@ all be permissive. This script lists:
   non-proc-macro dependencies of ``meshloom-kernel``), each with its own license
   file, and
 * the standard-library crates that std, core and alloc can link on those
-  targets, from the toolchain's ``rust-src`` component, with their license files.
+  targets, from the toolchain's ``rust-src`` component, with their license files,
+  and the in-tree crates rustc also links (the rustc-std-workspace shims that
+  re-export core and alloc to the vendored crates, and std's windows-link on
+  Windows targets).
 
 It refuses any license expression that does not offer a permissive choice
 (``PERMISSIVE``). ``--check`` compares the result with the committed file, so a
@@ -41,6 +44,8 @@ STD_EXCLUDED = ("fortanix-sgx-abi", "r-efi", "r-efi-alloc", "wasip1", "wasip2", 
                 "hermit-abi", "vex-sdk", "moto-rt", "dlmalloc", "cc", "shlex", "getopts", "rand", "rand_core",
                 "rand_xorshift", "rustc-literal-escaper", "unwinding")
 STD_IN_TREE = ("core", "alloc", "std", "std_detect", "unwind", "panic_unwind", "panic_abort")
+# In-tree crates of the library workspace that rustc links besides STD_IN_TREE and the vendored crates.
+STD_SHIMS = ("rustc-std-workspace-core", "rustc-std-workspace-alloc", "windows_link")
 LICENSE_FILE = re.compile(r"^(licen[cs]e|copying|copyright|notice)", re.I)
 
 
@@ -147,6 +152,26 @@ def std_components(sysroot: Path) -> list[tuple[str, str, Path]]:
     return out
 
 
+def std_shims(sysroot: Path) -> list[tuple[str, str, Path]]:
+    """The standard library's in-tree crates that rustc also links and std_components does not list:
+    the rustc-std-workspace shims that re-export core and alloc to the vendored crates (every
+    platform) and std's windows-link (Windows targets). A crate whose manifest names no license is
+    under std's."""
+    library = sysroot / "lib/rustlib/src/rust/library"
+    std_expr = _license(library / "std")
+    out = []
+    for directory in STD_SHIMS:
+        manifest = (library / directory / "Cargo.toml").read_text(encoding="utf-8")
+        name = re.search(r'^name\s*=\s*"([^"]+)"', manifest, re.M).group(1)
+        out.append((name, _license(library / directory) or std_expr, library / directory))
+    return out
+
+
+def _license(crate: Path) -> str | None:
+    found = re.search(r"""^license\s*=\s*["']([^"']+)["']""", (crate / "Cargo.toml").read_text(encoding="utf-8"), re.M)
+    return found and found.group(1)
+
+
 def render() -> str:
     _PRINTED.clear()
     sysroot = Path(run("rustc", "--print", "sysroot", cwd=PACKAGE).strip())
@@ -179,6 +204,13 @@ def render() -> str:
         if name == "core" and unicode.is_file():
             texts.append(("Unicode data (library/core/src/unicode/unicode_data.rs)",
                           unicode.read_text(encoding="utf-8").strip()))
+        parts.append(_section(f"{name} (Rust standard library)", expr, "https://github.com/rust-lang/rust", texts))
+    for name, expr, directory in std_shims(sysroot):
+        if not permissive_choice(expr):
+            errors.append(f"std component {name}: license {expr!r} offers no permissive choice")
+        texts = license_texts(directory) or [
+            ("std license (MIT, chosen)", "Copyright (c) The Rust Project Developers "
+             "(see https://thanks.rust-lang.org)\n\n" + _mit_body(sysroot))]
         parts.append(_section(f"{name} (Rust standard library)", expr, "https://github.com/rust-lang/rust", texts))
     if errors:
         raise SystemExit("non-permissive or undocumented components:\n- " + "\n- ".join(errors))
