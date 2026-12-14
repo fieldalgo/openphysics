@@ -10,10 +10,9 @@
 결과 내보내기, 크기 한도와 측정 비용, 재실행, 작업기의 고지를, 계약 버전 12 초안(`claude/cad6c-contract` `a9b6071d3`)대로.
 
 코퍼스는 2026-12-14에 6c단계 코드가 나오기 전에 등록했다. 기대값은 뒤에 약하게 하지 않는다.
-[`tests/simcase/cad_sweep_cases.json`](../../../../../../tests/simcase/cad_sweep_cases.json)이고 사례 21개다. 사례는 실행기가 Studio의
-실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 0개, 등록 21개).
-[`test_cad_sweep_corpus.py`](../../../../../../tests/simcase/test_cad_sweep_corpus.py)가 값을 닫힌 형식으로 다시 계산한다. VTU 내보내기(EX3),
-훑기 판독기의 거부(SW6), 요약·점·CSV 쌍둥이(TW), 메모리 추정(LM1, LM4)은 계약이 배열 이름, 거부 코드, 요약 순서, 메모리 모형을 정한 뒤 등록한다.
+[`tests/simcase/cad_sweep_cases.json`](../../../../../../tests/simcase/cad_sweep_cases.json)이고 사례 22개다. 사례는 실행기가 Studio의
+실행으로 돌려 통과할 때까지 **등록**이고, 그 뒤 **연결**이다(연결 0개, 등록 22개).
+[`test_cad_sweep_corpus.py`](../../../../../../tests/simcase/test_cad_sweep_corpus.py)가 값을 닫힌 형식으로 다시 계산한다. 훑기 판독기의 거부(SW6), 요약·점·CSV 쌍둥이(TW), 메모리 추정(LM1, LM4)은 계약이 거부 코드, 요약 순서, 메모리 모형을 정한 뒤 등록한다.
 
 ## 독립 값
 
@@ -58,6 +57,7 @@
 | CP3 | 등록 | 계약이 거부하는 비교: 다른 종류, 다른 메시, 지도 없음 | SW3의 막대를 L = 20, 40 mm로 돌림: 장을 포함하면 compareCadRecords가 CAD_COMPARE {reason: mesh}로 거부(메시 키 다름); 장 없이 하면 요약 차를 준다. 경로가 만든 것이 아니라 비교 함수에 직접 주는 입력 둘: 기록 a와 그 장에서 마지막 절점을 뺀 사본(같은 메시 키·다른 메시, 처리기가 다르면 생길 수 있음, 6b TE4 참조)은 {reason: mesh}로, 지도를 뺀 사본은 {reason: maps}로 거부. 같은 문서의 구조 기록과 전기 기록은 {reason: kind}로 거부. |
 | EX1 | 등록 | 독립 파서로 읽은 MSH 내보내기는 기록의 메시와 비트 같다 | SW3의 막대(L = 20 mm), h = 2 mm: 메시 내보내기(POST /api/model3d/cad/export/msh, MSH 4.1 ASCII)를 cad_export_readers.read_msh(Gmsh 4.1 형식 설명으로 작성; 검사하는 작성기나 판독기를 가져오지 않음)로 읽음: 절점은 태그 순서로 기록의 nodes_m과 비트 같고(미터 좌표를 같은 double로 읽히게 씀), 사면체는 기록의 것과 순서까지 같고, 각 사면체의 부피 물리 그룹은 몸체 ID로 이름 붙고, 면 참조마다 그 이름의 면 물리 그룹 삼각형이 기록의 boundary_faces 항목과 같다(절점 세 짝의 집합). |
 | EX2 | 등록 | MSH 내보내기는 gmshio로 같은 메시로 읽힌다 | EX1의 내보내기를 계약 버전 12 10절대로 gmshio.read_msh로 다시 읽음: 기록과 같은 절점(비트), 사면체, 영역, 경계 면, 그리고 EX1 손 판독기와 같음. |
+| EX3 | 등록 | 독립 판독기로 읽은 VTU 내보내기는 기록의 장과 비트 같다 | SW3의 막대(L = 20 mm), h = 2 mm를 VTU로 내보내 cad_export_readers.read_vtu(VTK XML 형식; meshio도 simcase.export도 가져오지 않음)로 읽음. 인코딩은 계약 버전 12 10절대로: UnstructuredGrid, 인라인 binary base64, zlib, UInt32 머리, LittleEndian. 구조 기록: Points는 field.nodes_m, connectivity는 field.tetrahedra(모든 셀 형식 10), 점 배열 displacement는 displacement_m, 셀 배열 von_mises_stress, principal_stress_1, principal_stress_2, principal_stress_3은 von_mises_pa와 principal_stress_pa의 세 열, regions는 field.regions, 모두 비트 같음; FieldData units는 이들에 m와 Pa를 주고 regions는 뺀다. 같은 문서의 전기 기록(side/left 0.1 V, side/right 0 V): electric_potential(점, V)와 current_density(셀, 3성분, A/m²) 비트 같음. 과도 열(start 400 K, 300 K에서, 0.5 s 20 걸음, 10마다 저장): export_cad_time_series가 시간 단계가 기록의 saved_s인 .pvd와 저장 시각마다 VTU 하나를 주고 그 temperature(점, K)는 그 시각의 temperature_k와 비트 같음. 열-구조(기준 300 K, start를 잡은 정상 열): VTU 하나에 하중 온도, 변위, von Mises 비트 같음. |
 | EX4 | 등록 | 요약·훑기 CSV는 기록의 숫자로 읽힌다 | SW5의 훑기: cadSweepCsv를 cad_export_readers.read_csv(BOM 없는 UTF-8, \n 줄 끝, RFC 4180)로 읽으면 머리글은 value, status, code와 처음 나온 순서의 모든 요약 이름; 점마다 순서대로 한 행, value 칸은 기록 값과 같은 double; 거부된 행은 status refused, 그 코드, 빈 요약 칸; 완료된 행의 칸은 그 요약의 double로 읽힌다. 첫 완료 점의 보통 실행 기록에 대한 cadSummaryCsv는 머리글 name, value와 요약 항목마다 한 행, 순서대로, 같은 double. 글 자체도 계약대로다: 모든 숫자 칸은 기록 double의 ECMAScript Number::toString과 정확히 같고(cad_export_readers.js_number, Node로 확인), 모든 행 뒤에 \n, 서버 CSV 내보내기는 cadSummaryCsv·cadSweepCsv와 같은 바이트를 준다. |
 | EX6 | 등록 | 과도 시계열 CSV는 기록의 열 값으로 읽힌다 | TH1d의 평판을 0.5 s까지 20 걸음(10마다 저장), h = 2 mm: cadTimeSeriesCsv와 서버 CSV 내보내기(table time_series)는 같은 바이트; cad_export_readers.read_csv로 읽으면 머리글은 time_s, conditions_w/<start 조건>, bodies/body3/minimum_k, bodies/body3/maximum_k, bodies/body3/stored_j; 기록 times_s의 시각마다 한 행(21행, 저장 시각만이 아니라 모든 걸음), 시각과 몸체 값은 기록 double을 Number::toString으로 쓴 것, 조건 칸은 첫 행에서 비고 그 밖에는 그 행의 시각에서 끝나는 구간의 열률. |
 | EX5 | 등록 | 재현 꾸러미는 문서의 정확한 바이트를 담고 같은 기록으로 다시 돌아간다 | SW3의 막대(L = 20 mm), h = 2 mm: 꾸러미(POST /api/model3d/cad/export/bundle)는 정확히 manifest.json, document.json, record.json의 ZIP. document.json은 기록의 문서를 JSON.stringify가 쓰는 바이트 그대로(cad_export_readers.js_json, Node로 확인); manifest는 {format: openphysics-cad-run, version: 1, result, study, settings, mesh_key, versions, document_sha256}, document_sha256은 document.json 바이트의 SHA-256, result·study·settings·mesh_key는 기록의 것, versions는 기록의 versions를 담음; record.json은 기록으로 읽힌다. document.json을 manifest의 설정으로 같은 환경에서 돌리면 run과 measured를 빼고 record.json과 같은 기록. |
