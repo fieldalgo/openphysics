@@ -22,7 +22,10 @@ and the server's functions must both give are
 checked by [`test_cad_sweep_twins.py`](../../../tests/simcase/test_cad_sweep_twins.py). The runner,
 [`test_cad_sweep_runner.py`](../../../tests/simcase/test_cad_sweep_runner.py), runs each wired case
 through the server's routes and Studio's own modules (under Node) and reads every export back with the
-independent readers of [`cad_export_readers.py`](../../../tests/simcase/cad_export_readers.py).
+independent readers of [`cad_export_readers.py`](../../../tests/simcase/cad_export_readers.py). PK1, which
+checks the notices of the worker built from the source tree against the pinned SolidCraft checkout, runs in
+[`test_cad_worker_linked_notices.py`](../../../tools/tests/test_cad_worker_linked_notices.py) with the other
+checks of the source tree, since the installed-package run copies only `tests/` and fails on any skip.
 
 ## Independent values
 
