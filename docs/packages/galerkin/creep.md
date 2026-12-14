@@ -61,8 +61,10 @@ a separate, unvalidated choice.
 `solve_step_p1` runs one load step on linear tetrahedra by full Newton with the
 consistent tangent. It is test-grade and has its own assembly. Without
 convergence it raises `CreepConvergenceError`, which carries `reason`,
-`history` (the residual norms) and `last_state`. The scalar return-mapping and
-stress-control iterations raise the same error.
+`history` (the residual norms) and a read-only copy of the state where it stopped,
+`last_displacement`. It follows the shape of `JouleConvergenceError`. The scalar
+return mapping (`last_equivalent_stress`) and the stress-control iteration
+(`last_strain`) raise the same error.
 
 ## Validation
 
@@ -76,7 +78,9 @@ registered before the code was written.
 | Stress relaxation, n = 6 | t(q) = ∫ dq / (3G ε̇) by adaptive quadrature (relative 1e-13) | as above |
 | Two triangle-wave cycles of strain and temperature | separate Radau solve of the creep-strain ODE, rtol 1e-12, split at the kinks | ≤ 1e-3 at the finest step; order 1 ± 0.05 |
 | Proportional multiaxial stress | uniaxial history at equal von Mises stress; flow direction (3/2) s/q | ≤ 1e-12 relative |
-| Consistent tangent | central differences, best step size | ≤ 1e-7 relative (Frobenius), Δt = 1e-6, 10 and 1e7 s |
+| Consistent tangent | central differences, best step size (the test prints the sweep) | ≤ 1e-7 relative (Frobenius), Δt = 1e-6, 10 and 1e7 s |
+| Dissipation density | every step, cycle and relaxation histories | ≥ 0 and nondecreasing |
+| Units of the published table | NIST Eq. 38 in 1/MPa and kJ/mol against the SI constants used; the rate in both unit sets | equal; ≤ 1e-13 relative |
 | Global Newton (one tetrahedron) | observed order of the residual | last two orders ≥ 1.8 |
 | No creep, material point | λ tr(ε_el) I + 2G ε_el | bit-identical |
 | No creep, P1 step on a 2×2×2 box | `solve_thermoelasticity_3d` | ≤ 1e-12 relative |
