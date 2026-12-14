@@ -5217,7 +5217,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_assembly_runner.py::test_case[AS12]",
    "title": "A version 13 part document gives the version 12 record; its one-instance assembly the same mesh",
    "parts": {
     "part_document": "plate"
@@ -5271,7 +5272,7 @@
      }
     }
    ],
-   "expect_text": "Stage 6c's SW3 bar at L = 20 mm (the plate held normal on side/left, side/bottom and start, 10 kN along x on side/right, a structural study at h = 2 mm) as a version 12 document and as the same document upgraded to version 13 (only the version changes, contract version 13 section 12): with the same worker build the two records are equal apart from run, measured and document.version, mesh key, versions and field included, bit for bit (section 10). makeCadAssembly of the version 13 document (section 8: one instance at the identity, fixed, every body and face qualified) runs on the same PLC: its nodes, tetrahedra, displacement and stresses equal the part document's bit for bit, its region and face names the same qualified by the instance, its summary the same doubles under the qualified names, and its record's instances one entry with no placement.",
+   "expect_text": "Stage 6c's SW3 bar at L = 20 mm (the plate held normal on side/left, side/bottom and start, 10 kN along x on side/right, a structural study at h = 2 mm) as a version 12 document and as the same document upgraded to version 13 (only the version changes, contract version 13 section 12): with the same worker build the two records are equal apart from run, measured and document.version, mesh key, versions and field included, bit for bit (section 10). makeCadAssembly of the version 13 document (section 8: one instance at the identity, fixed, every body and face qualified) runs on the same PLC: its nodes, tetrahedra, displacement and stresses equal the part document's bit for bit, its region and face names the same qualified by the instance, its summary the same doubles under the qualified names, and its record's instances one entry with no placement. Wired (2026-12-14) on claude/cad7a-server-5 207756f36: the version 12 and 13 records are equal apart from run, measured and document.version; makeCadAssembly makes inst5 of partdef4, and its run has the same nodes, tetrahedra, regions and maps bit for bit, the region and face names qualified by inst5, the same summary doubles under the qualified names, and instances [{instance: inst5, part: partdef4}].",
    "needs": [
     "assembly",
     "structural",
