@@ -418,7 +418,7 @@ density q; fixed temperature, convection and heat flux on the exposed parts of t
 conditions; insulated elsewhere, including the covered parts of separated pairs. Tetrahedra are
 linear (P1), as in version 4.
 
-**Heat rates.** (Amended in stage 7a, version 13 section 14.) A `fixed_temperature` condition takes
+**Heat rates.** (Amended in stage 7a; version 13 sections 10 and 14.) A `fixed_temperature` condition takes
 its rate from the **assembled** residual of the solve, `K T − F` over every body minus the flux and
 convection loads: at a held node this is the whole heat entering the solid there, and a bonded contact
 that reaches the node takes none of it. The rate of a condition is the sum of that residual over its
