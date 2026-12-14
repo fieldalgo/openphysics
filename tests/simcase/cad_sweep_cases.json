@@ -2228,7 +2228,7 @@
      "expect": {
       "memory_formula": {
        "a": 115.0,
-       "per_kilo_tetrahedra": 1.85,
+       "per_kilo_tetrahedra": 1.851,
        "tol": {
         "rel": 1e-12
        }
@@ -2261,7 +2261,7 @@
      }
     }
    ],
-   "expect_text": "SW2's slab (5 mm) as a steady heat run at h = 2 mm. The estimate route answers memory_mb = 115 + 1.850 x tetrahedra / 1000 for its own calibrated tetrahedra (1.85 times the expected count of version 6 section 8), within 1e-12 relative, which is at least 115 MB. With the server's limit lowered to 10 MB (OPENPHYSICS_CAD_MEMORY_LIMIT_MB, contract version 12 section 8), more than ten times over it whatever the calibration factor, the run is refused before meshing with CAD_MESH_LIMIT {reason: memory, estimate: that memory_mb, limit: 10}, and no mesh is made (the elements and time checks, first, pass). With the default 8192 MB the same run, its estimate below a tenth of the limit, runs.",
+   "expect_text": "SW2's slab (5 mm) as a steady heat run at h = 2 mm. The estimate route answers memory_mb = 115 + 1.851 x tetrahedra / 1000 for its own calibrated tetrahedra (1.85 times the expected count of version 6 section 8), within 1e-12 relative, which is at least 115 MB. With the server's limit lowered to 10 MB (OPENPHYSICS_CAD_MEMORY_LIMIT_MB, contract version 12 section 8), more than ten times over it whatever the calibration factor, the run is refused before meshing with CAD_MESH_LIMIT {reason: memory, estimate: that memory_mb, limit: 10}, and no mesh is made (the elements and time checks, first, pass). With the default 8192 MB the same run, its estimate below a tenth of the limit, runs.",
    "needs": [
     "limit"
    ],
@@ -2406,8 +2406,7 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ],
-      "pending": "structural coefficients"
+      ]
      }
     },
     {
@@ -2468,8 +2467,7 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ],
-      "pending": "structural coefficients"
+      ]
      }
     },
     {
@@ -2530,8 +2528,7 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ],
-      "pending": "structural coefficients"
+      ]
      }
     },
     {
@@ -2592,17 +2589,16 @@
       "measured_at_most": [
        "estimate_memory_mb",
        "model_after_mesh"
-      ],
-      "pending": "structural coefficients"
+      ]
      }
     }
    ],
-   "expect_text": "Four shapes that track C did not use to fit the memory model (section 15): the quarter plate with a hole at h = 0.25 mm, the quarter tube at 0.5 mm, the half beam at 1 mm and the tilted box at 0.5 mm, each as a steady heat run (two faces held at 400 and 300 K) and as a structural study (one face fixed, 100 N on another). For each run the record's measured.max_rss_mb (the solve child's own peak, Linux) is at most the estimate route's memory_mb before meshing, and at most the model of section 15 with the run's own meshed tetrahedra and nodes (steady 115 + 1.850 T/1000; structural 115 + 8.421 T/1000 on the iterative path, max of that and 115 + 1.159e-4 (3N)^1.5 on the direct path, the path as galerkin chose it).",
+   "expect_text": "Four shapes that track C did not use to fit the memory model (section 15): the quarter plate with a hole at h = 0.25 mm, the quarter tube at 0.5 mm, the half beam at 1 mm and the tilted box at 0.5 mm, each as a steady heat run (two faces held at 400 and 300 K) and as a structural study (one face fixed, 100 N on another). For each run the record's measured.max_rss_mb (the solve child's own peak, Linux) is at most the estimate route's memory_mb before meshing, and at most the model of section 15 with the run's own meshed tetrahedra (steady heat 115 + 1.851 T/1000, structural 115 + 9.061 T/1000 on either of galerkin's paths).",
    "needs": [
     "limit",
     "measured"
    ],
-   "notes": "The model was fitted on an Intel processor of model 173 (section 15); these cases are registered from a container whose processor is an Intel model 207. Peak memory depends on the platform's allocator; a case that fails is recorded with its measurement, not loosened. The structural half waits for C's new structural coefficients: section 15 (c1a877f8) withdrew the first ones, inflated by a full SVD in the support check of simcase.structure3d (fixed in claude/cad6c-solve 14b70379); its comparisons are confirmed once the new coefficients are approved, measured on code with that fix. The heat half stands as registered."
+   "notes": "The model was fitted on an Intel processor of model 173 (section 15); these cases are registered from a container whose processor is an Intel model 207. Peak memory depends on the platform's allocator; a case that fails is recorded with its measurement, not loosened. The coefficients are C's second measurement (on claude/cad6c-solve 14b703795, after the fix of the support check that had inflated the first structural ones), approved by the coordinator; the structural runs are measured on code with that fix."
   },
   {
    "id": "CP1",
