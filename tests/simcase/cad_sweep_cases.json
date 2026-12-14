@@ -3335,7 +3335,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_sweep_runner.py::test_case[LM5]",
    "title": "The time estimate before meshing: F = 400 curved faces times applications passes, 401 is refused",
    "start": "holes_f400",
    "steps": [
@@ -3448,7 +3449,7 @@
    "needs": [
     "limit"
    ],
-   "expect_text": "Version 9 section 7 bounds the worker's replay before meshing by F, the curved faces times their pattern applications, and refuses F over 400 with CAD_MESH_LIMIT {reason: time, estimate, limit} (checked first, before the element and memory checks, as contract version 12 now orders them). A 130 x 22 x 2 mm plate with one hole feature of eight through holes of diameter 1 mm (centres x = 1, y = 2 to 19.5 mm every 2.5 mm, eight cylindrical walls) repeated by one linear pattern along x at 2.5 mm, count 50 (version 8: count includes the original, at most 64; 49 applications, under the 256 of version 8): F = 8 x 50 = 400. Held at 400 K on side/left and 300 K on side/right, the steady heat run at h = 2 mm: the estimate route refuses nothing and the run is not refused for time, meshes and solves. The same plate with one more through hole of diameter 1 mm at (127, 11) mm, outside the pattern: F = 401; the estimate route and the run both refuse it before meshing with CAD_MESH_LIMIT {reason: time, estimate: 401, limit: 400}, and no mesh is made.",
+   "expect_text": "Version 9 section 7 bounds the worker's replay before meshing by F, the curved faces times their pattern applications, and refuses F over 400 with CAD_MESH_LIMIT {reason: time, estimate, limit} (checked first, before the element and memory checks, as contract version 12 now orders them). A 130 x 22 x 2 mm plate with one hole feature of eight through holes of diameter 1 mm (centres x = 1, y = 2 to 19.5 mm every 2.5 mm, eight cylindrical walls) repeated by one linear pattern along x at 2.5 mm, count 50 (version 8: count includes the original, at most 64; 49 applications, under the 256 of version 8): F = 8 x 50 = 400. Held at 400 K on side/left and 300 K on side/right, the steady heat run at h = 2 mm: the estimate route refuses nothing and the run is not refused for time, meshes and solves. The same plate with one more through hole of diameter 1 mm at (127, 11) mm, outside the pattern: F = 401; the estimate route and the run both refuse it before meshing with CAD_MESH_LIMIT {reason: time, estimate: 401, limit: 400}, and no mesh is made. Wired (2026-12-14) on claude/cad6c-integ fab3ac2cd: F = 400: the estimate route answers 80,726 tetrahedra, 265 MB and 15.9 s, and the run meshes 74,157 tetrahedra and solves; F = 401: the estimate route and the run both refuse with {reason: time, estimate: 401, limit: 400}, and no meshing is started.",
    "notes": "Seen on the route of claude/cad6b-batch b96a8a37d (main, without the time check of version 9 section 7): the F = 400 plate meshes and solves at h = 2 mm (74,157 tetrahedra, 36 s), and the F = 401 plate does too (74,249), so the pair differs only by the check. A first design with 0.4 mm holes 1.1 mm apart failed the mesh's sliver check (CAD_MESH_QUALITY) and one with count 100 exceeded version 8's count of 64; neither was registered."
   },
   {
