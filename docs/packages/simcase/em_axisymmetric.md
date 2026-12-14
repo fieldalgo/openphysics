@@ -175,7 +175,7 @@ relative (E1, T4) or absolute in S (T1, T2), listed coarsest to finest; the orde
 | Check | Measured |
 |---|---|
 | D1 identity | bit for bit for every compared array (two eddy documents, three TM0 documents: lossy coax with a slab, radial line, open flange) |
-| D2 unchanged | `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the example-output comparison is being measured |
+| D2 unchanged | `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the 35 earlier examples, run with `python -m simcase run` on the base and on this change: the same output files (the two new examples add theirs); every file identical after removing wall times and the output path; byte for byte, every file is identical except those that also differ between two runs of the base, and two `log.txt` files (`hadley_rib`, `vector_slab`) whose only difference is a wall time that two base runs happened to print alike (registered, not met in letter for those two files) |
 | E1 δ/a = 1 | R 9.0e-4, 2.1e-4, 5.1e-5 (order 2.02); L −2.1e-3, −5.1e-4, −1.2e-4 (2.03); 520 to 8,418 triangles |
 | E1 δ/a = 0.3 | R 1.3e-3, 3.4e-4, 8.4e-5 (1.99); L −2.6e-3, −6.3e-4, −1.5e-4 (2.03); 1,450 to 22,892 triangles |
 | E2 | R = 0 exactly; L equal to N² × the magnetostatic inductance (difference 0.0) |
