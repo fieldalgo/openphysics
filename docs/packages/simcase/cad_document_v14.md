@@ -374,7 +374,9 @@ same study as the same kind only when both use a table (a record with a table an
 | `CAD_SCHEMA`, `CAD_RANGE` | also for tables and `coupling` (sections 3 to 5) |
 
 A `CAD_MATERIAL_RANGE` `range` refusal during the iteration names the iterate that left the table; the
-iteration is not continued with a clipped value.
+iteration is not continued with a clipped value. Each heat solution T* counts as such an iterate, because
+the convergence test evaluates the tables at it and a converged run records it: with a `relaxation` below 1,
+a T* outside a table is refused even when the relaxed temperature `T_k + ω (T* − T_k)` lies inside.
 
 ## 12. Compatibility
 
