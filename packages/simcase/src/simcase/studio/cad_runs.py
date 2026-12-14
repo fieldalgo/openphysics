@@ -339,9 +339,12 @@ def _child():
         sys.stdout.write(json.dumps(message, separators=(",", ":"), allow_nan=False) + "\n")
         sys.stdout.flush()
 
-    def report(phase, interval=0):
+    def report(phase, interval=0, timing_only=False):
+        # timing_only: a coupled loop switching solves inside an interval; the clock follows it, the progress
+        # (phase and interval shown to the user) does not, so that it does not flicker once per iterate
         clock.enter(phase)
-        say(dict(phase=phase, interval=interval))
+        if not timing_only:
+            say(dict(phase=phase, interval=interval))
 
     say(dict(phase="mesh", interval=0))
     try:

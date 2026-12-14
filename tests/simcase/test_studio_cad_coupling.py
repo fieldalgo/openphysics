@@ -52,6 +52,7 @@ def test_a_steady_bar_with_a_conductivity_table_converges_to_r2(native):
         errors.append(abs(v["electric"]["conditions"]["bc91"]["a"] - i_ref))
         summary = dict(cad_sweep.record_summary(record))
         assert summary["coupling/iterations"] == c["iterations"]
+        assert list(record["measured"]["phases"]) == ["mesh", "electric", "heat"]
     assert errors[1] < errors[0] and errors[0] / errors[1] >= 2 ** 1.5, errors
     assert errors[1] <= 0.007979240152154373, errors   # CJ2's bound at its finest level, h 0.5 mm
 
