@@ -76,7 +76,7 @@ def test_an_insulated_bar_heats_as_the_backward_euler_recursion_r1():
     mesh = bar(4)
     sigma0, gamma, t0, dv, rho_c = 1e5, 2e-3, 300.0, 0.02, 1e6
     times = np.linspace(0.0, 1000.0, 21)
-    T, joule, electric, history, _, _ = solve_transient_joule3d_coupled(
+    T, joule, electric, history, _, _, _ = solve_transient_joule3d_coupled(
         mesh, times, np.full(mesh.num_nodes, t0), {"left": dv, "right": 0.0}, {"bar": sigma_table(sigma0, gamma, t0)},
         dict(prescribed={}, thermal_conductivity={"bar": 10.0}, volumetric_heat_capacity={"bar": rho_c}),
         tolerance_k=1e-10)
@@ -120,7 +120,7 @@ def test_a_steady_bar_held_at_its_ends_converges_to_the_reference_r2():
     for nx in (8, 16, 32):
         mesh = bar(nx)
         ends = {int(n): t0 for n in np.unique(np.concatenate([mesh.tagged_faces["left"].ravel(), mesh.tagged_faces["right"].ravel()]))}
-        electric, heat, history, _ = solve_joule3d_coupled(
+        electric, heat, history, _, _ = solve_joule3d_coupled(
             mesh, {"left": dv, "right": 0.0}, {"bar": sigma_table(sigma0, gamma, t0, (250.0, 400.0))},
             dict(prescribed=ends, thermal_conductivity={"bar": k}), initial_temperature=t0, tolerance_k=1e-10)
         T = np.asarray(heat.temperature)
