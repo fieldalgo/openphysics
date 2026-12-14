@@ -1,0 +1,5280 @@
+{
+ "format": "openphysics-cad-assembly-cases",
+ "version": 1,
+ "registered": "2026-12-14",
+ "registered_against": "contract version 13 draft (claude/cad7a-contract 172233d45), before any stage 7a code",
+ "page": "docs/packages/simcase/cad_assembly_acceptance.md",
+ "about": "Stage 7a: assemblies of part instances (placement, assembly constraints and their solve, per-instance physics, contacts and interference between instances, part edits and replacement, limits) as contract version 13 states. Registered before implementation.",
+ "units": "SI in parameters and results; geometry, translations, h_mm and names ending in _mm in millimetres; angles in degrees.",
+ "materials": {
+  "thermal_conductivity": 10.0,
+  "density": 2000.0,
+  "specific_heat": 500.0,
+  "electrical_conductivity": 100000.0,
+  "young_modulus": 200000000000.0,
+  "poisson_ratio": 0.3,
+  "thermal_expansion": 1.2e-05
+ },
+ "criteria": {
+  "1": "A placed instance is its part definition moved by the stored rigid motion: volumes, areas, normals and bounds follow exactly, and turns by multiples of 90 degrees leave no rounding.",
+  "2": "Conditions and body settings are per instance: a condition on one instance acts on that one only.",
+  "3": "Bonded contacts between instances conduct, carry current and transmit stress as one continuous body, exactly where P1 holds the solution; separated ones pass nothing.",
+  "4": "Touching, refused thin penetrations and overlaps follow the contract's guaranteed bands.",
+  "5": "Assembly constraints place instances deterministically, and the refusals of an undetermined, conflicting or unsatisfied assembly carry the contract's params.",
+  "6": "A part edit changes every instance through the change records; a replaced part's references become unresolved and are never reassigned; what something names is not deleted.",
+  "7": "Version 12 documents keep their records, a one-instance assembly keeps the mesh, reruns are equal and sweeps of a part change every instance.",
+  "8": "The grammar's refusals and the limits are the contract's, counted from the document."
+ },
+ "tolerances": {
+  "exact": "1e-9 relative where P1 holds the solution exactly (linear fields across bonded contacts, uniform stress) and for planar volumes and areas.",
+  "turns": "1e-12 for face normals of a turned instance (the rounding of the turn only); == for turns by multiples of 90 degrees about x, y or z.",
+  "gaps": "1e-7 relative where a contact gap of 1e-7 mm changes a length of 5 mm by 2e-8 of it.",
+  "bands": "Contact cases use values inside the guaranteed bands of contract version 13 section 7 (gap 1e-7 and penetration 1e-9 mm touch, 1e-6 mm refused as contact, 1e-3 mm overlap); the switch points are not tested."
+ },
+ "steps": {
+  "add_instance": "An instance of a part definition with its stored placement (section 4).",
+  "add_constraint": "An assembly constraint (section 5), without solving.",
+  "set_body": "A body entry: a part definition's default (<part>:<body>) or an instance's own (section 7); the properties given make its own material, the others taken from the part default's material.",
+  "set_condition": "A condition on instance-qualified faces.",
+  "set_interface": "A pair of instance bodies listed as separated.",
+  "clear_conditions": "Remove every condition.",
+  "run": "Run a study (None: the steady heat run) at h_mm and check expect against the record.",
+  "refused": "Run and expect the refusal (code and params) before meshing.",
+  "estimate": "POST /api/model3d/cad/estimate and check its answer.",
+  "solve": "solveCadAssembly, then compare the written placement and cadAssemblyDiagnostics.",
+  "diagnostics": "cadAssemblyDiagnostics with the worker's face tables, without changing the document.",
+  "constraint_refused": "Add the constraint; the worker's face table refuses it with CAD_ASSEMBLY_FACE.",
+  "move_instance": "setCadPlacement-like change of stored placements without the solve (solve false) or with.",
+  "contact_notice": "cadContactNotice of the worker's contacts before and after.",
+  "edit_part": "editCadPart with the operation and check the notice.",
+  "duplicate_part": "duplicateCadPart under the given ID.",
+  "replace_part": "replaceCadInstancePart and check the unresolved items and the notice.",
+  "undo": "Undo the last operation.",
+  "delete_refused": "Delete an instance or a part definition and expect CAD_FEATURE_IN_USE.",
+  "part_document": "The case's part document built with the steps named (sw3: stage 6c's SW3 bar).",
+  "run_part_document": "Run the part document as version 12 or upgraded to version 13.",
+  "make_assembly": "makeCadAssembly of the version 13 part document, run, and compare with the part run.",
+  "same_record": "Two records equal as JSON apart from the listed keys.",
+  "mesh_keys_differ": "Two records' mesh keys differ.",
+  "sweep": "A sweep of the study over the parameter, run as a job (stage 6c's runner).",
+  "sweep_refused": "Add a sweep; Studio's reader and the server's refuse it with the code and path.",
+  "read_refused": "Write the document wrongly as stated; Studio's reader and the server's refuse it.",
+  "limit_document": "An assembly of n fixed instances placed apart (and extra unused part definitions), sent to the estimate route.",
+  "overlap_from_server_and_studio": "The worker's reply shown by Studio names the same overlap."
+ },
+ "parts": "Each case's parts map part definition IDs to the fixtures below (geometry of a version 12 document).",
+ "fixtures": {
+  "plate": {
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ]
+  },
+  "plate_hole": {
+   "next_id": 8,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 6,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p6",
+       "xy": [
+        20.2,
+        9.7
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 8,
+     "depth": "through"
+    }
+   ]
+  },
+  "plate_renamed": {
+   "next_id": 10,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch7",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude8",
+     "sketch": "sketch7",
+     "body": "body9",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ]
+  },
+  "holes8": {
+   "next_id": 9,
+   "files": [],
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        130,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        130,
+        22
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0,
+        22
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 130
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 22
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        1,
+        2.0
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        1,
+        4.5
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        1,
+        7.0
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        1,
+        9.5
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        1,
+        12.0
+       ]
+      },
+      {
+       "id": "p5",
+       "xy": [
+        1,
+        14.5
+       ]
+      },
+      {
+       "id": "p6",
+       "xy": [
+        1,
+        17.0
+       ]
+      },
+      {
+       "id": "p7",
+       "xy": [
+        1,
+        19.5
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "p0-x",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p0-y",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 2.0
+      },
+      {
+       "id": "p1-x",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p1-y",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 4.5
+      },
+      {
+       "id": "p2-x",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p2-y",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 7.0
+      },
+      {
+       "id": "p3-x",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p3-y",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 9.5
+      },
+      {
+       "id": "p4-x",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p4-y",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 12.0
+      },
+      {
+       "id": "p5-x",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p5-y",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "y",
+       "value": 14.5
+      },
+      {
+       "id": "p6-x",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p6-y",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 17.0
+      },
+      {
+       "id": "p7-x",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "x",
+       "value": 1
+      },
+      {
+       "id": "p7-y",
+       "kind": "coordinate",
+       "point": "p7",
+       "axis": "y",
+       "value": 19.5
+      }
+     ]
+    },
+    {
+     "op": "hole",
+     "id": "hole7",
+     "sketch": "sketch5",
+     "body": "body3",
+     "diameter": 1.0,
+     "depth": "through"
+    }
+   ]
+  },
+  "five_bodies": {
+   "next_id": 16,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.0,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        10.0,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0.0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0.0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        20.0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30.0,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        30.0,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        20.0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 20.0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch7",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        40.0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        50.0,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        50.0,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        40.0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 40.0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude8",
+     "sketch": "sketch7",
+     "body": "body9",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch10",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        60.0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        70.0,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        70.0,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        60.0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 60.0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude11",
+     "sketch": "sketch10",
+     "body": "body12",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch13",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        80.0,
+        0
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        90.0,
+        0
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        90.0,
+        10
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        80.0,
+        10
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 80.0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude14",
+     "sketch": "sketch13",
+     "body": "body15",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ]
+  }
+ },
+ "cases": [
+  {
+   "id": "AS1",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "Instances of one part placed apart: volume, area and bounding box exact",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       30,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst3",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       20,
+       0
+      ]
+     }
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst4",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       70,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "angle": 90
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac5",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac6",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac7",
+      "kind": "fixed",
+      "instance": "inst3"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac8",
+      "kind": "fixed",
+      "instance": "inst4"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst3:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst4:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "body_volume_mm3",
+       "bodies": [
+        "inst1:body3",
+        "inst2:body3",
+        "inst3:body3",
+        "inst4:body3"
+       ],
+       "value": 1000.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "instance_boundary_area_mm2",
+       "instances": [
+        "inst1",
+        "inst2",
+        "inst3",
+        "inst4"
+       ],
+       "value": 700.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "bounding_box_mm",
+       "value": [
+        [
+         0,
+         0,
+         0
+        ],
+        [
+         70,
+         30,
+         5
+        ]
+       ],
+       "tol": {
+        "abs": 1e-09
+       }
+      },
+      {
+       "quantity": "record_instances_equal_document"
+      },
+      {
+       "quantity": "uniform_temperature_k",
+       "bodies": [
+        "inst1:body3",
+        "inst2:body3",
+        "inst3:body3",
+        "inst4:body3"
+       ],
+       "value": 300.0,
+       "tol": {
+        "rel": 1e-12
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Four instances of the 20 x 10 x 5 mm plate: at the identity, translated by (30, 0, 0) and (0, 20, 0), and turned 90 degrees about z then translated by (70, 0, 0) (x 60 to 70, y 0 to 20), each held by fixed, apart from one another (no two touch: contract version 13 section 7). Each held at 300 K on its start face, the steady heat run at h = 2 mm: every instance body's volume is 1000 mm3 and the area of every instance's boundary faces 700 mm2 within 1e-9 relative (planar faces, section 4: a rigid transform), the nodes' bounding box is [0, 70] x [0, 30] x [0, 5] mm within 1e-9 mm, the record's instances are the document's instances in order with each placement exactly as stored (section 10), and every body is at 300 K (minimum and maximum within 1e-12 relative).",
+   "needs": [
+    "assembly",
+    "steady_heat"
+   ]
+  },
+  {
+   "id": "AS2",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A turned and moved instance: its faces' normals and centroids follow the stored placement",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       40,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "angle": 30
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "face_normal",
+       "face": "inst2:body3/extrude2/sketch1/side/right",
+       "value": [
+        0.8660254037844387,
+        0.49999999999999994,
+        0.0
+       ],
+       "tol": {
+        "abs": 1e-12
+       }
+      },
+      {
+       "quantity": "face_centroid_mm",
+       "face": "inst2:body3/extrude2/sketch1/side/right",
+       "value": [
+        54.82050807568878,
+        14.330127018922191,
+        2.5
+       ],
+       "tol": {
+        "abs": 1e-09
+       }
+      },
+      {
+       "quantity": "face_area_mm2",
+       "face": "inst2:body3/extrude2/sketch1/side/right",
+       "value": 50.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "face_normal",
+       "face": "inst2:body3/extrude2/sketch1/side/top",
+       "value": [
+        -0.49999999999999994,
+        0.8660254037844387,
+        0.0
+       ],
+       "tol": {
+        "abs": 1e-12
+       }
+      },
+      {
+       "quantity": "face_centroid_mm",
+       "face": "inst2:body3/extrude2/sketch1/side/top",
+       "value": [
+        43.66025403784439,
+        13.660254037844386,
+        2.5
+       ],
+       "tol": {
+        "abs": 1e-09
+       }
+      },
+      {
+       "quantity": "face_area_mm2",
+       "face": "inst2:body3/extrude2/sketch1/side/top",
+       "value": 100.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "face_normal",
+       "face": "inst1:body3/extrude2/sketch1/side/right",
+       "value": [
+        1.0,
+        0.0,
+        0.0
+       ],
+       "tol": {
+        "abs": 0.0
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate at the identity and a second instance turned 30 degrees about z then moved by (40, 0, 0), both fixed, apart. In the steady heat run at h = 2 mm every boundary triangle of inst2's side/right has the outward normal R (1, 0, 0) = (cos 30, sin 30, 0) within 1e-12 (rounding of the turn only), the faces' area-weighted centroid R (20, 5, 2.5) + (40, 0, 0) within 1e-9 mm and area 50 mm2 within 1e-9 relative; side/top likewise with normal (-sin 30, cos 30, 0), centroid R (10, 10, 2.5) + (40, 0, 0) and 100 mm2; inst1's side/right has the normal (1, 0, 0) exactly (no transform at the identity, section 4).",
+   "needs": [
+    "assembly",
+    "steady_heat"
+   ]
+  },
+  {
+   "id": "AS20",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "Turns by whole multiples of 90 degrees place a part exactly",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "angle": 180
+      }
+     }
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       40,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "angle": 90
+      }
+     }
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst3",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       60,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        -1
+       ],
+       "angle": 90
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac5",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac6",
+      "kind": "fixed",
+      "instance": "inst3"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst3:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "body_bounding_box_mm",
+       "body": "inst1:body3",
+       "value": [
+        [
+         -20,
+         -10,
+         0
+        ],
+        [
+         0,
+         0,
+         5
+        ]
+       ],
+       "exact": true
+      },
+      {
+       "quantity": "body_bounding_box_mm",
+       "body": "inst2:body3",
+       "value": [
+        [
+         30,
+         0,
+         0
+        ],
+        [
+         40,
+         20,
+         5
+        ]
+       ],
+       "exact": true
+      },
+      {
+       "quantity": "body_bounding_box_mm",
+       "body": "inst3:body3",
+       "value": [
+        [
+         60,
+         -20,
+         0
+        ],
+        [
+         70,
+         0,
+         5
+        ]
+       ],
+       "exact": true
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate turned 180 degrees about z (x -20 to 0, y -10 to 0), 90 degrees about z then moved by (40, 0, 0) (x 30 to 40, y 0 to 20), and 90 degrees about -z then moved by (60, 0, 0) (x 60 to 70, y -20 to 0), each fixed: for a whole multiple of 90 degrees about x, y or z the matrix entries are exactly 0, 1 or -1 (contract version 13 section 4), so each body's nodes have exactly these bounds (compared with ==, no rounding tail such as 9.999999999999998), in the steady heat run at h = 2 mm.",
+   "needs": [
+    "assembly",
+    "steady_heat"
+   ]
+  },
+  {
+   "id": "AS19",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "A plate turned about a tilted axis is meshed as planes, its volume and area exact",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       50,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        1,
+        2,
+        3
+       ],
+       "angle": 37
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "body_volume_mm3",
+       "bodies": [
+        "inst2:body3"
+       ],
+       "value": 1000.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "instance_boundary_area_mm2",
+       "instances": [
+        "inst2"
+       ],
+       "value": 700.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "face_triangles_at_most",
+       "instance": "inst2",
+       "of": "inst1",
+       "factor": 2.0
+      }
+     ]
+    }
+   ],
+   "expect_text": "The plate at the identity and a second instance turned 37 degrees about the axis (1, 2, 3) then moved by (50, 0, 0), both fixed, apart; the steady heat run at h = 2 mm. A tilted plane is sampled and meshed as a plane, as an axis-aligned one is (contract version 13 section 9): each face of inst2 has at most twice the triangles of the same face of inst1 (the same sampling of the same polygon; the worker today samples a tilted plane on its lattice, about 104 triangles per face, which this bound refuses), and inst2's volume 1000 mm3 and boundary area 700 mm2 hold within 1e-9 relative.",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "tilted_planes"
+   ],
+   "notes": "The factor 2 is set before any implementation: the same face meshed from the same sampling differs only in how boundary points round in the turned frame."
+  },
+  {
+   "id": "AS3",
+   "criteria": [
+    2
+   ],
+   "status": "registered",
+   "title": "A condition on one instance acts on that instance only",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       10
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "heat_flux",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "flux": 10000.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "heat",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 305.0,
+       "tol": {
+        "abs": 5e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/minimum_k",
+       "value": 300.0,
+       "tol": {
+        "abs": 5e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/start",
+       "value": -2.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 2.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": 0.0,
+       "tol": {
+        "abs": 2e-09
+       }
+      },
+      {
+       "quantity": "uniform_temperature_k",
+       "bodies": [
+        "inst1:body3"
+       ],
+       "value": 300.0,
+       "tol": {
+        "rel": 1e-12
+       }
+      }
+     ]
+    },
+    {
+     "op": "clear_conditions"
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "fx": 0.0,
+     "fy": 0.0,
+     "fz": 10000.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "structure",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "load_work_j",
+       "value": 0.0125,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/max_von_mises_pa",
+       "value": 50000000.0,
+       "tol": {
+        "abs": 0.05
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/max_displacement_mm",
+       "value": 0.0,
+       "tol": {
+        "abs": 1.25e-15
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/max_von_mises_pa",
+       "value": 0.0,
+       "tol": {
+        "abs": 5e-05
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Two plates, inst2 moved by (0, 0, 10) mm so that a 5 mm gap separates them, both fixed. Steady heat: both start faces held at 300 K and a heat flux of 1e4 W/m2 into inst2's end only (k 10 W/(m K), L 5 mm, end face 200 mm2): inst2 rises linearly to 300 + qL/k = 305 K and passes 2 W (start -2 W, end +2 W), within 1e-9 relative (P1 exact); inst1 stays at 300 K (within 1e-12 relative) with its start's rate 0 within 1e-9 of the 2 W. Structural: each instance held normal on side/left, side/bottom and start, 10 kN along z on inst2's end only: load_work_j = F^2 L / (E A) = 0.0125 J within 1e-9 relative and von Mises F / A = 50 MPa within 1e-9 in inst2; inst1's displacement and stress 0 within 1e-12 of inst2's (1.25e-3 mm, 50 MPa). Conditions are per instance (contract version 13 section 7).",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "structural"
+   ]
+  },
+  {
+   "id": "AS4",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Two instances bonded face to face conduct in series: k A dT / L exactly",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 200.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-08
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Two plates stacked along z (inst2 moved by (0, 0, 5) mm: inst1's end on inst2's start, 200 mm2), both fixed; the part's body default k 10 W/(m K) and inst2's own entry k 40 (an instance entry overrides the part default field by field, contract version 13 section 7); 400 K on inst1's start, 300 K on inst2's end, the pair bonded by default (section 7). In series R = 5 mm / (10 x 200 mm2) + 5 mm / (40 x 200 mm2) = 2.5 + 0.625 = 3.125 K/W, so the steady heat run at h = 2 mm passes 32 W: the start -32 W, the end +32 W, the interface ~inst1:body3|inst2:body3 bonded, 200 mm2, 32 W from inst1 to inst2, and the interface at 400 - 32 x 2.5 = 320 K (inst1's minimum and inst2's maximum), each within 1e-9 relative (P1 holds the piecewise linear field on the shared contact nodes), balance_w within 1e-9 of 32 W.",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "contact"
+   ]
+  },
+  {
+   "id": "AS4R",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "The bonded series pair turned 30 degrees about x: the same 32 W on a tilted contact",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1",
+     "placement": {
+      "rotation": {
+       "axis": [
+        1,
+        0,
+        0
+       ],
+       "angle": 30
+      }
+     }
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       -2.4999999999999996,
+       4.330127018922194
+      ],
+      "rotation": {
+       "axis": [
+        1,
+        0,
+        0
+       ],
+       "angle": 30
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 200.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-08
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "AS4's stack with both instances turned 30 degrees about x, inst2 then moved by R (0, 0, 5) = (0, -2.4999999999999996, 4.330127018922194) mm (the shortest decimals of the doubles, contract version 13 section 4): the contact is a tilted plane found touching (within the bands of section 7) and meshed as a plane (section 9). The same closed form: 32 W through the start, the end and the bonded 200 mm2 interface, the interface at 320 K, within 1e-9 relative.",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "contact",
+    "tilted_planes"
+   ]
+  },
+  {
+   "id": "AS5",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "The same pair separated passes no heat",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "inst1:body3",
+      "inst2:body3"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "uniform_temperature_k",
+       "bodies": [
+        "inst1:body3"
+       ],
+       "value": 400.0,
+       "tol": {
+        "rel": 1e-12
+       }
+      },
+      {
+       "quantity": "uniform_temperature_k",
+       "bodies": [
+        "inst2:body3"
+       ],
+       "value": 300.0,
+       "tol": {
+        "rel": 1e-12
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-08
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-08
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "separated",
+       "area_mm2": 200.0,
+       "w": 0.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "AS4 with the pair listed as separated (contract version 13 section 7, version 6): no heat crosses, so inst1 is at 400 K and inst2 at 300 K (minimum and maximum within 1e-12 relative), both held faces pass 0 W within 1e-9 of AS4's 32 W, and the record's interface is separated with 200 mm2 and 0 W.",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "contact"
+   ]
+  },
+  {
+   "id": "AS6",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Two bonded bars of different conductivity: resistances add",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       20,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "electrical_conductivity": 400000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left"
+     ],
+     "volts": 0.1
+    },
+    {
+     "op": "set_condition",
+     "kind": "potential",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/side/right"
+     ],
+     "volts": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "electric"
+     },
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "resistance_ohm",
+       "value": 0.005,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_a@inst1:body3/extrude2/sketch1/side/left",
+       "value": 20.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "power_w",
+       "value": 2.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_a/~inst1:body3|inst2:body3",
+       "value": 20.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_v",
+       "value": 0.02,
+       "tol": {
+        "abs": 1e-10
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_v",
+       "value": 0.02,
+       "tol": {
+        "abs": 1e-10
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Two plates end to end along x (inst2 moved by (20, 0, 0) mm: inst1's side/right on inst2's side/left, 50 mm2), both fixed, sigma 1e5 S/m by the part default and 4e5 S/m by inst2's own entry; 0.1 V on inst1's side/left, 0 V on inst2's side/right, an electric study at h = 2 mm. R = 20 mm / (1e5 x 50 mm2) + 20 mm / (4e5 x 50 mm2) = 0.004 + 0.001 = 0.005 ohm, so 20 A and 2 W, the bonded interface passing 20 A from inst1 to inst2 at 0.1 - 20 x 0.004 = 0.02 V, each within 1e-9 relative (the potentials within 1e-9 of 0.1 V).",
+   "needs": [
+    "assembly",
+    "electric",
+    "contact"
+   ]
+  },
+  {
+   "id": "AS7",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Two bonded blocks with nu / E equal: uniaxial tension in series, exact",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       20,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "young_modulus": 100000000000.0,
+     "poisson_ratio": 0.15
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/side/right"
+     ],
+     "fx": 10000.0,
+     "fy": 0.0,
+     "fz": 0.0
+    },
+    {
+     "op": "run",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "load_work_j",
+       "value": 0.6000000000000001,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "strain_energy_j",
+       "value": 0.30000000000000004,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "max_displacement_mm",
+       "value": 0.06009367687203039,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/max_von_mises_pa",
+       "value": 200000000.0,
+       "tol": {
+        "abs": 0.2
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/max_von_mises_pa",
+       "value": 200000000.0,
+       "tol": {
+        "abs": 0.2
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "reactions_n@inst1:body3/extrude2/sketch1/side/left/x",
+       "value": -10000.0,
+       "tol": {
+        "abs": 1e-05
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "Two plates end to end along x as in AS6, E 2e11 Pa and nu 0.3 by the part default, E 1e11 Pa and nu 0.15 by inst2's own entry: nu / E is the same (1.5e-12 per Pa), so both contract sideways alike and the stress is a uniform 200 MPa tension (P1 exact). Held normal on inst1's side/left and on both instances' side/bottom and start, 10 kN along x on inst2's side/right, a structural study at h = 2 mm: the extension F L / (E1 A) + F L / (E2 A) = 0.02 + 0.04 = 0.06 mm, load_work_j = F x 0.06 mm = 0.6 J (contract version 11 section 10: without a factor 1/2) and the strain energy 0.3 J, the far corner's displacement |(0.06, -0.003, -0.0015)| = 0.06009367687203039 mm, each within 1e-9 relative; von Mises 200 MPa in both bodies and the reaction -10 kN in x within 1e-9 of them.",
+   "needs": [
+    "assembly",
+    "structural",
+    "contact"
+   ]
+  },
+  {
+   "id": "AS16",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A thin penetration between turned instances is refused as a contact",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       29.999999,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "angle": 90
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "refused",
+     "study": null,
+     "h_mm": 2,
+     "code": "CAD_MESH_UNSUPPORTED",
+     "params": {
+      "reason": "contact",
+      "bodies": [
+       "inst1:body3",
+       "inst2:body3"
+      ]
+     },
+     "expect_no_mesh": true
+    }
+   ],
+   "expect_text": "The plate at the identity and a second instance turned 90 degrees about z then moved by (29.999999, 0, 0) mm (x 19.999999 to 29.999999): its face reaches 1e-6 mm into inst1's side/right, inside the band 3e-8 to 1e-5 mm that contract version 13 section 7 guarantees refused. Both fixed; the steady heat run at h = 2 mm is refused before meshing with CAD_MESH_UNSUPPORTED {reason: contact, bodies: [inst1:body3, inst2:body3]} (body order), and no mesh is made. The switch points between the bands are not tested.",
+   "needs": [
+    "assembly",
+    "contact",
+    "refusal"
+   ]
+  },
+  {
+   "id": "AS17",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "A penetration of 1e-3 mm between instances is an overlap",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       29.999,
+       0,
+       0
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "angle": 90
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "refused",
+     "study": null,
+     "h_mm": 2,
+     "code": "CAD_MESH_UNSUPPORTED",
+     "params": {
+      "reason": "overlap",
+      "bodies": [
+       "inst1:body3",
+       "inst2:body3"
+      ],
+      "instances": [
+       "inst1",
+       "inst2"
+      ]
+     },
+     "expect_no_mesh": true
+    },
+    {
+     "op": "overlap_from_server_and_studio"
+    }
+   ],
+   "expect_text": "As AS16 with inst2 moved by (29.999, 0, 0) mm: a penetration of 1e-3 mm, above the 1e-4 mm from which contract version 13 section 7 guarantees interference. The run is refused before meshing with CAD_MESH_UNSUPPORTED {reason: overlap, bodies: [inst1:body3, inst2:body3], instances: [inst1, inst2]} (body order, no volume), and no mesh is made; Studio shows the same overlap from the worker's reply.",
+   "needs": [
+    "assembly",
+    "contact",
+    "refusal"
+   ]
+  },
+  {
+   "id": "AS18",
+   "criteria": [
+    3,
+    4
+   ],
+   "status": "registered",
+   "title": "A gap of 1e-7 mm or a penetration of 1e-9 mm is a contact: AS4's 32 W",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5.0000001
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "gap",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -32.0,
+       "tol": {
+        "rel": 1e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-05
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-05
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 200.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-06
+       }
+      }
+     ]
+    },
+    {
+     "op": "move_instance",
+     "instance": "inst2",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       4.999999999
+      ]
+     }
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "penetration",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -32.0,
+       "tol": {
+        "rel": 1e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-05
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-05
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 200.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-06
+       }
+      }
+     ]
+    },
+    {
+     "op": "contact_notice",
+     "instance": "inst2",
+     "before": {
+      "translation": [
+       0,
+       0,
+       4.999999999
+      ]
+     },
+     "after": {
+      "translation": [
+       0,
+       0,
+       30.0
+      ]
+     },
+     "expect": {
+      "appeared": [],
+      "lost": [
+       [
+        "inst1:body3",
+        "inst2:body3"
+       ]
+      ]
+     }
+    }
+   ],
+   "expect_text": "AS4's stack with inst2 moved by (0, 0, 5.0000001) mm (a gap of 1e-7 mm) and then by (0, 0, 4.999999999) mm (a penetration of 1e-9 mm): both inside the bands contract version 13 section 7 guarantees touching, so each run has the bonded 200 mm2 interface and AS4's 32 W through it and the interface at 320 K, within 1e-7 relative (the gap changes the length by at most 2e-8 of it; five times that). Moving inst2 by (0, 0, 30) afterwards, cadContactNotice of the worker's replies before and after lists the pair as lost (section 8).",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "contact"
+   ],
+   "notes": "Values sit inside the guaranteed bands, not next to the switch points (1e-8 to 3e-8 and 1e-5 to 1e-4 mm)."
+  },
+  {
+   "id": "AS11",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Three mates place an instance in a corner; the solve and the placement check",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       3,
+       4,
+       9
+      ],
+      "rotation": {
+       "axis": [
+        1,
+        2,
+        3
+       ],
+       "angle": 37
+      }
+     }
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst3",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       -20,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst4",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       -10,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac5",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac6",
+      "kind": "fixed",
+      "instance": "inst3"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac7",
+      "kind": "fixed",
+      "instance": "inst4"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac8",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/extrude2/sketch1/end",
+       "inst2:body3/extrude2/sketch1/start"
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac9",
+      "kind": "mate",
+      "faces": [
+       "inst3:body3/extrude2/sketch1/side/right",
+       "inst2:body3/extrude2/sketch1/side/left"
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac10",
+      "kind": "mate",
+      "faces": [
+       "inst4:body3/extrude2/sketch1/side/top",
+       "inst2:body3/extrude2/sketch1/side/bottom"
+      ]
+     }
+    },
+    {
+     "op": "solve",
+     "expect": {
+      "placement": {
+       "instance": "inst2",
+       "translation": [
+        0,
+        0,
+        5
+       ],
+       "rotation": null,
+       "tol": {
+        "mm": 1e-09,
+        "rad": 1e-09
+       }
+      },
+      "diagnostics": {
+       "degrees_of_freedom": 0,
+       "free": [],
+       "conflicting": [],
+       "redundant": []
+      }
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst3:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 350.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst4:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 350.0
+    },
+    {
+     "op": "estimate",
+     "study": null,
+     "h_mm": 2,
+     "expect": {
+      "not_refused": true
+     }
+    },
+    {
+     "op": "move_instance",
+     "instance": "inst2",
+     "placement": {
+      "translation": [
+       0,
+       0.5,
+       5
+      ]
+     },
+     "solve": false
+    },
+    {
+     "op": "refused",
+     "study": null,
+     "h_mm": 2,
+     "code": "CAD_ASSEMBLY_PLACEMENT",
+     "params": {
+      "reason": "residual",
+      "constraint": "ac10",
+      "residual_mm": 0.5,
+      "residual_deg": 0.0
+     },
+     "tol": {
+      "residual_mm": 1e-09,
+      "residual_deg": 1e-09
+     },
+     "expect_no_mesh": true
+    }
+   ],
+   "expect_text": "inst1 (the plate at the identity, the floor), inst3 at (-20, 0, 5) and inst4 at (0, -10, 5) are fixed; inst2, stored turned 37 degrees about (1, 2, 3) and moved by (3, 4, 9), is held by three mates: its start on inst1's end (z), its side/left on inst3's side/right (x) and its side/bottom on inst4's side/top (y). The first mate removes 3 degrees of freedom, the second 2 more and the third 1 (contract version 13 section 5): determined, none conflicting or redundant. solveCadAssembly writes inst2's placement as the turn that is no turn and the translation (0, 0, 5) within 1e-9 mm and 1e-9 rad, and the estimate route refuses nothing. With inst2's stored translation then edited to (0, 0.5, 5) without solving, the run is refused before meshing with CAD_ASSEMBLY_PLACEMENT {reason: residual, constraint: ac10, residual_mm: 0.5, residual_deg: 0} (|(p_b - p_a) . n_a - offset| for the y mate, within 1e-9), the floor and x mates holding.",
+   "needs": [
+    "assembly",
+    "constraints"
+   ]
+  },
+  {
+   "id": "AS21",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Diagnostics: free motions, conflicting and redundant constraints, and the run's refusal",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/extrude2/sketch1/end",
+       "inst2:body3/extrude2/sketch1/start"
+      ]
+     }
+    },
+    {
+     "op": "diagnostics",
+     "expect": {
+      "degrees_of_freedom": 3,
+      "free": [
+       {
+        "instance": "inst2",
+        "degrees_of_freedom": 3,
+        "motions": [
+         {
+          "kind": "translation",
+          "axis": "x"
+         },
+         {
+          "kind": "translation",
+          "axis": "y"
+         },
+         {
+          "kind": "rotation",
+          "axis": "z",
+          "point_mm": [
+           10,
+           5,
+           7.5
+          ]
+         }
+        ]
+       }
+      ],
+      "conflicting": [],
+      "redundant": []
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "refused",
+     "study": null,
+     "h_mm": 2,
+     "code": "CAD_ASSEMBLY_CONSTRAINTS",
+     "params_from_diagnostics": true,
+     "expect_no_mesh": true
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac5",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac6",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac7",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/extrude2/sketch1/end",
+       "inst2:body3/extrude2/sketch1/start"
+      ],
+      "offset": 2
+     }
+    },
+    {
+     "op": "diagnostics",
+     "expect": {
+      "degrees_of_freedom": 0,
+      "free": [],
+      "conflicting": [
+       "ac7"
+      ],
+      "redundant": [
+       "ac6"
+      ]
+     }
+    }
+   ],
+   "expect_text": "inst1 fixed at the identity and inst2 at (0, 0, 5) held only by a mate of its start on inst1's end: cadAssemblyDiagnostics gives 3 degrees of freedom, free [{inst2, 3, motions: translation x, translation y, rotation about z through inst2's centroid (10, 5, 7.5) mm}] (version 11 section 9's form, row echelon in the order tx, ty, tz, rx, ry, rz), and a run is refused before meshing with CAD_ASSEMBLY_CONSTRAINTS and those params (contract version 13 section 5). Adding fixed on inst2 (kept: the mate does not imply it; it holds the 3 left), a second fixed on inst1 (redundant, section 5) and a mate with offset 2 mm between the touching faces (it cannot hold with the kept constraints: conflicting): degrees of freedom 0, conflicting [ac7] and redundant [ac6], each in document order.",
+   "needs": [
+    "assembly",
+    "constraints"
+   ]
+  },
+  {
+   "id": "AS22",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A mate needing a 180 degree turn turns about normalize(n x e): an exact placement",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/extrude2/sketch1/end",
+       "inst2:body3/extrude2/sketch1/end"
+      ]
+     }
+    },
+    {
+     "op": "solve",
+     "expect": {
+      "placement": {
+       "instance": "inst2",
+       "translation": [
+        0,
+        0,
+        10
+       ],
+       "rotation": {
+        "axis": [
+         0,
+         1,
+         0
+        ],
+        "angle": 180
+       },
+       "exact": true
+      }
+     }
+    }
+   ],
+   "expect_text": "inst1 fixed at the identity; inst2, also at the identity, mated by its end (outward normal +z) to inst1's end (+z): the normals point the same way, so the mate needs exactly 180 degrees, about normalize(n x e) with n = (0, 0, 1) and e the axis least aligned with it, x (x and y tie; the first): (0, 1, 0) (contract version 13 section 5). Turned so, inst2 spans x -20 to 0 and z -5 to 0, and moving it along the normal until its end touches z = 5 gives the translation (0, 0, 10). solveCadAssembly writes exactly {translation: [0, 0, 10], rotation: {axis: [0, 1, 0], angle: 180}} (a 90 degree multiple about y: exact, section 4).",
+   "needs": [
+    "assembly",
+    "constraints"
+   ]
+  },
+  {
+   "id": "AS23",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Concentric holes leave the turn about and the slide along their axis; refused faces",
+   "parts": {
+    "partdef1": "plate_hole"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       3,
+       4,
+       6
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "concentric",
+      "faces": [
+       "inst1:body3/hole7/sketch5/wall/p6",
+       "inst2:body3/hole7/sketch5/wall/p6"
+      ]
+     }
+    },
+    {
+     "op": "solve",
+     "expect": {
+      "placement": {
+       "instance": "inst2",
+       "translation": [
+        0,
+        0,
+        6
+       ],
+       "rotation": null,
+       "tol": {
+        "mm": 1e-09,
+        "rad": 1e-09
+       }
+      },
+      "diagnostics": {
+       "degrees_of_freedom": 2,
+       "free": [
+        {
+         "instance": "inst2",
+         "degrees_of_freedom": 2,
+         "motions": [
+          {
+           "kind": "translation",
+           "axis": "z"
+          },
+          {
+           "kind": "rotation",
+           "axis": "z",
+           "point_mm": [
+            20,
+            10,
+            9
+           ]
+          }
+         ]
+        }
+       ],
+       "conflicting": [],
+       "redundant": []
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac5",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/extrude2/sketch1/end",
+       "inst2:body3/extrude2/sketch1/start"
+      ]
+     }
+    },
+    {
+     "op": "diagnostics",
+     "expect": {
+      "degrees_of_freedom": 1,
+      "free": [
+       {
+        "instance": "inst2",
+        "degrees_of_freedom": 1,
+        "motions": [
+         {
+          "kind": "rotation",
+          "axis": "z",
+          "point_mm": [
+           20,
+           10,
+           9
+          ]
+         }
+        ]
+       }
+      ],
+      "conflicting": [],
+      "redundant": []
+     }
+    },
+    {
+     "op": "constraint_refused",
+     "constraint": {
+      "id": "ac6",
+      "kind": "mate",
+      "faces": [
+       "inst1:body3/hole7/sketch5/wall/p6",
+       "inst2:body3/extrude2/sketch1/end"
+      ]
+     },
+     "code": "CAD_ASSEMBLY_FACE",
+     "params": {
+      "constraint": "ac6",
+      "face": "inst1:body3/hole7/sketch5/wall/p6",
+      "surface": "cylinder"
+     }
+    },
+    {
+     "op": "constraint_refused",
+     "constraint": {
+      "id": "ac6",
+      "kind": "concentric",
+      "faces": [
+       "inst1:body3/extrude2/sketch1/end",
+       "inst2:body3/hole7/sketch5/wall/p6"
+      ]
+     },
+     "code": "CAD_ASSEMBLY_FACE",
+     "params": {
+      "constraint": "ac6",
+      "face": "inst1:body3/extrude2/sketch1/end",
+      "surface": "plane"
+     }
+    }
+   ],
+   "expect_text": "Two 40 x 20 x 6 mm plates with a through hole of 8 mm at (20, 10): inst1 fixed; inst2 stored at (3, 4, 6) and held concentric by the two hole walls. The solve moves inst2 onto the axis by the shortest vector (contract version 13 section 5): translation (0, 0, 6) within 1e-9 mm and no turn; 2 degrees of freedom remain, the slide along z and the turn about z through inst2's centroid (20, 10, 9) mm. Mating inst2's start to inst1's end removes the slide: 1 degree of freedom, the turn about the hole axis. A mate naming a hole wall is refused when added (addCadConstraint with the worker's face tables, section 8) with CAD_ASSEMBLY_FACE {constraint, face: that wall, surface: cylinder}, and a concentric naming a planar face with surface plane (the worker's face-table kinds), the document unchanged.",
+   "needs": [
+    "assembly",
+    "constraints"
+   ]
+  },
+  {
+   "id": "AS8",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Editing the part changes every instance and keeps its conditions",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "edit_part",
+     "part": "partdef1",
+     "operation": {
+      "edit": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width",
+      "value": 40
+     },
+     "expect_notice": {
+      "instances": [
+       "inst1",
+       "inst2"
+      ],
+      "unresolved": []
+     }
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": [
+      {
+       "quantity": "body_volume_mm3",
+       "bodies": [
+        "inst1:body3",
+        "inst2:body3"
+       ],
+       "value": 2000.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -64.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 64.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 400.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      }
+     ]
+    }
+   ],
+   "expect_text": "AS4's stack, then the part definition's width edited from 20 to 40 mm with editCadPart (contract version 13 section 8): the notice names both instances and no unresolved reference (every condition's face has a unique successor, section 6). The steady heat run at h = 2 mm then has two 2000 mm3 bodies and the bonded interface of 400 mm2; R = 5 mm / (10 x 400 mm2) + 5 mm / (40 x 400 mm2) = 1.5625 K/W, so 64 W through the start and the interface, within 1e-9 relative, the interface still at 320 K.",
+   "needs": [
+    "assembly",
+    "editing",
+    "steady_heat"
+   ]
+  },
+  {
+   "id": "AS9",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Replacing an instance's part leaves its references unresolved, never reassigned",
+   "parts": {
+    "partdef1": "plate",
+    "partdef9": "plate_renamed"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "inst1:body3",
+      "inst2:body3"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "duplicate_part",
+     "part": "partdef1",
+     "as": "partdef10"
+    },
+    {
+     "op": "replace_part",
+     "instance": "inst2",
+     "part": "partdef10",
+     "expect": {
+      "unresolved": [
+       {
+        "reference": "inst2:body3/extrude2/sketch1/end",
+        "reason": "replaced",
+        "part": "partdef1",
+        "candidates": [
+         "inst2:body3/extrude2/sketch1/end"
+        ]
+       }
+      ],
+      "notice": {
+       "bodies": [],
+       "interfaces": []
+      }
+     }
+    },
+    {
+     "op": "refused",
+     "study": null,
+     "h_mm": 2,
+     "code": "CAD_UNRESOLVED"
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "replace_part",
+     "instance": "inst2",
+     "part": "partdef9",
+     "expect": {
+      "unresolved": [
+       {
+        "reference": "inst2:body3/extrude2/sketch1/end",
+        "reason": "replaced",
+        "part": "partdef1",
+        "candidates": []
+       }
+      ],
+      "notice": {
+       "bodies": [
+        "inst2:body3"
+       ],
+       "interfaces": [
+        [
+         "inst1:body3",
+         "inst2:body3"
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "expect_text": "AS4's stack with the pair separated. (a) duplicateCadPart makes partdef10, a copy of the plate, and replaceCadInstancePart gives it to inst2 (contract version 13 section 6): the condition on inst2's end becomes unresolved with reason replaced, part partdef1 and the one candidate inst2:body3/extrude2/sketch1/end (the same text resolves in the copy), and is not applied: the run is refused with CAD_UNRESOLVED; inst2's body entry and the interface are kept (the copy has body3). (b) After undo, replacing inst2's part by the plate with other IDs (sketch7, extrude8, body9): the same unresolved item without candidates, and inst2's body entry and the interface dropped, listed in the notice (section 8).",
+   "needs": [
+    "assembly",
+    "editing"
+   ]
+  },
+  {
+   "id": "AS24",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Deleting what something names is refused with its dependents",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "delete_refused",
+     "target": {
+      "instance": "inst2"
+     },
+     "code": "CAD_FEATURE_IN_USE",
+     "params": {
+      "instance": "inst2",
+      "dependents_are": [
+       "the fixed constraint ac4",
+       "the body entry inst2:body3",
+       "the condition on inst2:body3/extrude2/sketch1/end"
+      ]
+     }
+    },
+    {
+     "op": "delete_refused",
+     "target": {
+      "part": "partdef1"
+     },
+     "code": "CAD_FEATURE_IN_USE",
+     "params": {
+      "part": "partdef1",
+      "dependents": [
+       "inst1",
+       "inst2"
+      ]
+     }
+    }
+   ],
+   "expect_text": "AS4's stack. Deleting inst2, which the fixed constraint ac4, the body entry and the condition on its end name, is refused with CAD_FEATURE_IN_USE {instance: inst2, dependents} listing the direct referrers in document order; deleting partdef1, which both instances use, with {part: partdef1, dependents: [inst1, inst2]} (contract version 13 section 6). The document is unchanged.",
+   "needs": [
+    "assembly",
+    "editing"
+   ],
+   "notes": "How a body entry, which has no ID, appears among the dependents is asked of track A before wiring; the case fixes the three referrers and their document order."
+  },
+  {
+   "id": "AS12",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "A version 13 part document gives the version 12 record; its one-instance assembly the same mesh",
+   "parts": {
+    "part_document": "plate"
+   },
+   "steps": [
+    {
+     "op": "part_document",
+     "steps": "sw3"
+    },
+    {
+     "op": "run_part_document",
+     "version": 12,
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "v12"
+    },
+    {
+     "op": "run_part_document",
+     "version": 13,
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "label": "v13"
+    },
+    {
+     "op": "same_record",
+     "a": "v12",
+     "b": "v13",
+     "except": [
+      "run",
+      "measured"
+     ],
+     "except_document_keys": [
+      "version"
+     ]
+    },
+    {
+     "op": "make_assembly",
+     "label": "one",
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2,
+     "expect": {
+      "same_mesh_and_field_as": "v13",
+      "qualified_by": "the made instance",
+      "instances": "one entry without placement"
+     }
+    }
+   ],
+   "expect_text": "Stage 6c's SW3 bar at L = 20 mm (the plate held normal on side/left, side/bottom and start, 10 kN along x on side/right, a structural study at h = 2 mm) as a version 12 document and as the same document upgraded to version 13 (only the version changes, contract version 13 section 12): with the same worker build the two records are equal apart from run, measured and document.version, mesh key, versions and field included, bit for bit (section 10). makeCadAssembly of the version 13 document (section 8: one instance at the identity, fixed, every body and face qualified) runs on the same PLC: its nodes, tetrahedra, displacement and stresses equal the part document's bit for bit, its region and face names the same qualified by the instance, its summary the same doubles under the qualified names, and its record's instances one entry with no placement.",
+   "needs": [
+    "assembly",
+    "structural",
+    "upgrade"
+   ]
+  },
+  {
+   "id": "AS13",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "Reruns give the same record; a moved instance gives another mesh key",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "a",
+     "expect": []
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "b",
+     "expect": []
+    },
+    {
+     "op": "same_record",
+     "a": "a",
+     "b": "b",
+     "except": [
+      "run",
+      "measured"
+     ]
+    },
+    {
+     "op": "move_instance",
+     "instance": "inst1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       10
+      ]
+     },
+     "solve": false
+    },
+    {
+     "op": "move_instance",
+     "instance": "inst2",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       15
+      ]
+     },
+     "solve": false
+    },
+    {
+     "op": "run",
+     "study": null,
+     "h_mm": 2,
+     "label": "moved",
+     "expect": [
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst1:body3/extrude2/sketch1/start",
+       "value": -32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "conditions_w@inst2:body3/extrude2/sketch1/end",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "interfaces_w/~inst1:body3|inst2:body3",
+       "value": 32.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst1:body3/minimum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "bodies/inst2:body3/maximum_k",
+       "value": 320.0,
+       "tol": {
+        "abs": 3.2e-07
+       }
+      },
+      {
+       "quantity": "interface",
+       "tag": "~inst1:body3|inst2:body3",
+       "state": "bonded",
+       "area_mm2": 200.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      {
+       "quantity": "summary",
+       "name": "balance_w",
+       "value": 0.0,
+       "tol": {
+        "abs": 3.2e-08
+       }
+      }
+     ]
+    },
+    {
+     "op": "mesh_keys_differ",
+     "a": "a",
+     "b": "moved"
+    }
+   ],
+   "expect_text": "AS4's stack run twice in one process: equal records apart from run and measured (contract version 12 section 10, version 13 section 10). Both instances then moved 10 mm along z together (inst1 to (0, 0, 10), inst2 to (0, 0, 15)): the same closed form (32 W, 320 K within 1e-9 relative) on another mesh key, since the PLC holds the placed coordinates (section 9).",
+   "needs": [
+    "assembly",
+    "steady_heat",
+    "rerun"
+   ]
+  },
+  {
+   "id": "AS14",
+   "criteria": [
+    7
+   ],
+   "status": "registered",
+   "title": "A sweep of the part's width changes both instances",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       0,
+       0,
+       5
+      ]
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac3",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac4",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "density": 2000.0,
+     "specific_heat": 500.0,
+     "electrical_conductivity": 100000.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_body",
+     "body": "inst2:body3",
+     "thermal_conductivity": 40.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "sweep",
+     "study": null,
+     "parameter": {
+      "kind": "dimension",
+      "part": "partdef1",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      20.0,
+      40.0
+     ],
+     "h_mm": 2,
+     "expect": {
+      "mesh_keys": "all_differ",
+      "summary_equals_run": true,
+      "points": [
+       {
+        "status": "done",
+        "summary": {
+         "interfaces_w/~inst1:body3|inst2:body3": {
+          "value": 32.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       },
+       {
+        "status": "done",
+        "summary": {
+         "interfaces_w/~inst1:body3|inst2:body3": {
+          "value": 64.0,
+          "tol": {
+           "rel": 1e-09
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "study": null,
+     "parameter": {
+      "kind": "dimension",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      20.0,
+      40.0
+     ],
+     "expect": {
+      "code": "CAD_SCHEMA",
+      "path": "/studies/<i>/parameter"
+     }
+    },
+    {
+     "op": "sweep_refused",
+     "study": null,
+     "parameter": {
+      "kind": "dimension",
+      "part": "partdef99",
+      "sketch": "sketch1",
+      "constraint": "width"
+     },
+     "values": [
+      20.0,
+      40.0
+     ],
+     "expect": {
+      "code": "CAD_ID_UNKNOWN",
+      "path": "/studies/<i>/parameter/part"
+     }
+    }
+   ],
+   "expect_text": "AS4's stack swept over the part definition's width, 20 and 40 mm (a dimension parameter with part, contract version 13 section 10): every instance changes, so the interface passes 32 and 64 W within 1e-9 relative, the two points have different mesh keys and each equals an ordinary run of its document. The same parameter without part is refused with CAD_SCHEMA at /studies/<i>/parameter and with an unknown part with CAD_ID_UNKNOWN at /studies/<i>/parameter/part, by Studio's reader and the server's alike.",
+   "needs": [
+    "assembly",
+    "sweep",
+    "steady_heat"
+   ]
+  },
+  {
+   "id": "AS10",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "Placements and instances the grammar does not allow are refused by both readers",
+   "parts": {
+    "partdef1": "plate"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac2",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "read_refused",
+     "label": "translation beyond 1e6 mm",
+     "edit": {
+      "instance": 0,
+      "placement": {
+       "translation": [
+        2000000.0,
+        0,
+        0
+       ]
+      }
+     },
+     "code": "CAD_RANGE",
+     "path": "/instances/0/placement/translation/0"
+    },
+    {
+     "op": "read_refused",
+     "label": "a zero angle",
+     "edit": {
+      "instance": 0,
+      "placement": {
+       "rotation": {
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "angle": 0
+       }
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/instances/0/placement/rotation/angle"
+    },
+    {
+     "op": "read_refused",
+     "label": "an angle over 180",
+     "edit": {
+      "instance": 0,
+      "placement": {
+       "rotation": {
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "angle": 200
+       }
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/instances/0/placement/rotation/angle"
+    },
+    {
+     "op": "read_refused",
+     "label": "a zero axis",
+     "edit": {
+      "instance": 0,
+      "placement": {
+       "rotation": {
+        "axis": [
+         0,
+         0,
+         0
+        ],
+        "angle": 90
+       }
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/instances/0/placement/rotation/axis"
+    },
+    {
+     "op": "read_refused",
+     "label": "180 about a negative first component",
+     "edit": {
+      "instance": 0,
+      "placement": {
+       "rotation": {
+        "axis": [
+         0,
+         0,
+         -1
+        ],
+        "angle": 180
+       }
+      }
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/instances/0/placement/rotation/axis"
+    },
+    {
+     "op": "read_refused",
+     "label": "an instance ID of 33 characters",
+     "edit": {
+      "instance": 0,
+      "id": "inst11111111111111111111111111111"
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/instances/0/id"
+    },
+    {
+     "op": "read_refused",
+     "label": "an unknown part definition",
+     "edit": {
+      "instance": 0,
+      "part": "partdef99"
+     },
+     "code": "CAD_ID_UNKNOWN",
+     "path": "/instances/0/part"
+    },
+    {
+     "op": "read_refused",
+     "label": "commands in an assembly",
+     "edit": {
+      "assembly_key": "commands",
+      "value": []
+     },
+     "code": "CAD_SCHEMA",
+     "path": "/commands"
+    }
+   ],
+   "expect_text": "The one-instance assembly of the plate, written in eight wrong ways and read by Studio's reader and by the server's before any run, both refusing with the code and path of contract version 13: a translation component 2e6 mm (CAD_RANGE at its path, section 4), an angle of 0 or 200 (CAD_SCHEMA at .../angle), a zero axis and a 180 degree turn whose axis's first nonzero component is negative (CAD_SCHEMA at .../axis), an instance ID of 33 characters (section 2), an unknown part definition (CAD_ID_UNKNOWN at /instances/0/part) and commands of the assembly's own (CAD_SCHEMA, section 1).",
+   "needs": [
+    "assembly",
+    "refusal"
+   ],
+   "notes": "The path of the refused assembly-level key follows version 4's reader (the key's own pointer); asked of track A before wiring."
+  },
+  {
+   "id": "AS15",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "Instance, part and body limits counted from the document before any replay",
+   "parts": {
+    "partdef1": "plate",
+    "partdef2": "five_bodies"
+   },
+   "steps": [
+    {
+     "op": "limit_document",
+     "instances": 65,
+     "part": "partdef1",
+     "expect": {
+      "code": "CAD_ASSEMBLY_LIMIT",
+      "params": {
+       "reason": "instances",
+       "count": 65,
+       "limit": 64
+      }
+     }
+    },
+    {
+     "op": "limit_document",
+     "instances": 1,
+     "part": "partdef1",
+     "extra_parts": 32,
+     "expect": {
+      "code": "CAD_ASSEMBLY_LIMIT",
+      "params": {
+       "reason": "parts",
+       "count": 33,
+       "limit": 32
+      }
+     }
+    },
+    {
+     "op": "limit_document",
+     "instances": 52,
+     "part": "partdef2",
+     "expect": {
+      "code": "CAD_ASSEMBLY_LIMIT",
+      "params": {
+       "reason": "bodies",
+       "count": 260,
+       "limit": 256
+      }
+     }
+    },
+    {
+     "op": "limit_document",
+     "instances": 51,
+     "part": "partdef2",
+     "expect": {
+      "not_refused_for": "CAD_ASSEMBLY_LIMIT"
+     }
+    }
+   ],
+   "expect_text": "Assemblies counted from the document, in the order instances, part definitions, bodies, before any replay (contract version 13 section 9), each instance fixed and apart: 65 instances of the plate are refused with CAD_ASSEMBLY_LIMIT {reason: instances, count: 65, limit: 64}; one instance and 33 part definitions with {parts, 33, 32}; 52 instances of a part of five bodies (five new extrusions) with {bodies, 260, 256}; and 51 of them (255 bodies) are not refused for the limit. Each by the estimate route.",
+   "needs": [
+    "assembly",
+    "limit"
+   ]
+  },
+  {
+   "id": "AS25",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "The time bound F sums the instances' part definitions",
+   "parts": {
+    "partdef1": "holes8"
+   },
+   "steps": [
+    {
+     "op": "limit_document",
+     "instances": 50,
+     "part": "partdef1",
+     "spacing_mm": [
+      0,
+      30,
+      0
+     ],
+     "expect": {
+      "not_refused_for": "CAD_MESH_LIMIT"
+     }
+    },
+    {
+     "op": "limit_document",
+     "instances": 51,
+     "part": "partdef1",
+     "spacing_mm": [
+      0,
+      30,
+      0
+     ],
+     "expect": {
+      "code": "CAD_MESH_LIMIT",
+      "params": {
+       "reason": "time",
+       "estimate": 408,
+       "limit": 400
+      }
+     }
+    }
+   ],
+   "expect_text": "The 130 x 22 x 2 mm plate with one hole feature of eight through holes of 1 mm (stage 6c's LM5 plate without its pattern: F = 8 per part definition) placed 30 mm apart along y, each fixed: F is the sum over instances of their part definition's F (contract version 13 section 9), so 50 instances (F = 400) are not refused for time by the estimate route and 51 (F = 408) are, with CAD_MESH_LIMIT {reason: time, estimate: 408, limit: 400}.",
+   "needs": [
+    "assembly",
+    "limit"
+   ]
+  }
+ ]
+}
