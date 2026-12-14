@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `simcase`: **a `mesh.controls` selector that selects nothing is refused (behaviour change).** A control whose `select` resolved to no curve or region, such as `"pin.boundary"` on a rect feature (whose parts are `.left`, `.right`, `.bottom` and `.top`; `.boundary` exists only for circles) or `"outer"` on a component with no outer edge of its own, used to be accepted silently and graded or sized nothing: an axisymmetric pin case gave 1,102 nodes with or without it, against 9,157 with `"pin.right"`. The 2D region kinds (steady and transient heat, electric and Joule, mechanics) now refuse it at validation with `E-SELECTION-UNKNOWN` at `mesh.controls[i].select`, and a 3D `element_size` control on an empty region selection is refused with `E-CONTRACT` at `mesh.controls[i]`, as the 3D distance grading already was. A named selection marked `optional` still passes. `em.modes2d` does not run this check yet: an unknown or empty selector there is found only when meshing. [2D geometry engine](docs/packages/simcase/geometry_engine.md), [3D geometry engine](docs/packages/simcase/geometry_engine3d.md).
+
+## 한국어
+
+- `simcase`: **아무것도 고르지 않는 `mesh.controls` 선택자를 거부합니다(동작 변경).** `select`가 어떤 곡선이나 영역으로도 풀리지 않는 제어, 예를 들어 rect 피처의 `"pin.boundary"`(rect의 부분은 `.left`, `.right`, `.bottom`, `.top`이고 `.boundary`는 원에만 있음)나 바깥 변이 없는 성분의 `"outer"`는 전에는 조용히 받아들여져 아무것도 조정하지 않았습니다. 축대칭 핀 사례는 이 제어가 있든 없든 1,102절점이었고 `"pin.right"`이면 9,157절점이었습니다. 이제 2D 영역 종류(정상·과도 열, 전기·줄, 역학)는 검증에서 `mesh.controls[i].select`의 `E-SELECTION-UNKNOWN`으로 거부하고, 빈 영역 선택에 건 3D `element_size` 제어는 3D 거리 grading처럼 `mesh.controls[i]`의 `E-CONTRACT`로 거부합니다. `optional`로 표시한 이름 있는 선택은 그대로 통과합니다. `em.modes2d`는 아직 이 검사를 하지 않아, 거기서는 모르거나 빈 선택자를 메싱할 때에야 찾습니다. [2D 형상 엔진](packages/simcase/geometry_engine.md), [3D 형상 엔진](packages/simcase/geometry_engine3d.md).

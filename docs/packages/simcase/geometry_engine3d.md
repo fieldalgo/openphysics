@@ -389,7 +389,10 @@ not measured).
   (provenance names), `{"boundary": "cap"}` (every face whose provenance names the
   feature), `{"boundary": {"between": [a, b]}}`, `{"boundary": {"of": a}}`,
   `{"region": name}`, `{"region": {"feature": id}}` and `{"region": {"material": m}}`.
-  A named selection that selects nothing is refused unless it is `optional`.
+  A named selection that selects nothing is refused unless it is `optional`. So is a
+  `mesh.controls` entry whose select selects no region, unless it names an `optional`
+  selection: a distance grading as before, and an `element_size` control (`E-CONTRACT` at
+  `mesh.controls[i]`; before, it was accepted and sized nothing).
   A selection or boundary tag that the build cannot resolve (an unknown name or feature, a
   selection that refers to itself, one that selects nothing) is refused at its own path,
   `geometry.components.<name>.selections.<selection>` or

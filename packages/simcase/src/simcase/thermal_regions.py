@@ -513,15 +513,22 @@ def region_mesh_settings_03(doc, label='a region document'):
 
 
 def mesh_controls_03(doc, h):
-    """Each ``mesh.controls`` entry selects something the component has; an element_size goes on
-    a region (the reader has checked the entries' own values)."""
-    from .geometry_document import GeometryError
+    """Each ``mesh.controls`` entry selects something the component has (an empty selection is refused
+    unless it is a named selection marked ``optional``); an element_size goes on a region (the reader has
+    checked the entries' own values)."""
+    from .geometry_document import GeometryError, written
     for i, entry in enumerate((doc.si.get('mesh') or {}).get('controls') or []):
         where = f'mesh.controls[{i}]'
         try:
-            kind, _chosen = h.complex().select(entry['select'])
+            kind, chosen = h.complex().select(entry['select'])
         except GeometryError as exc:
             _refuse(f'{where}: {exc}', f'{where}.select', 'E-SELECTION-UNKNOWN')
+        select = entry['select']
+        optional = isinstance(select, str) and h.component.selections.get(select, {}).get('optional', False)
+        if not chosen and not optional:
+            # as an empty named selection is refused: a control on nothing would grade nothing
+            _refuse(f'{where}.select: select {written(select)} selects nothing in component {h.component.name!r}',
+                    f'{where}.select', 'E-SELECTION-UNKNOWN')
         if 'element_size' in entry and kind != 'region':
             _refuse(f"{where}: select {entry['select']!r} is a boundary selection; an element_size on a boundary is "
                     "not implemented yet (give it to a region)", f'{where}.select')

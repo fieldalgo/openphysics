@@ -93,7 +93,9 @@ def test_a_list_under_any_reads_as_it_did():
     assert planar_complex().select({"any": (REGION,)}) == planar_complex().select(REGION)        # a tuple
     assert planar_complex().select({"any": []}) == ("region", frozenset())                      # unchanged
     assert Document.from_dict(planar({"any": [REGION]})).canonical_json()
-    assert Document.from_dict(planar({"any": []})).canonical_json()
+    with pytest.raises(DocumentError) as refused:                # a control on nothing is refused at validation
+        Document.from_dict(planar({"any": []})).canonical_json()
+    assert (refused.value.code, refused.value.path) == ("E-SELECTION-UNKNOWN", "mesh.controls[0].select")
     kind, chosen = solid_complex().select({"any": ["via"]})
     assert (kind, chosen) == solid_complex().select("via") and chosen
 
