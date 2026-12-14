@@ -151,6 +151,26 @@ jobs:
         run: |
           (cd packages/meshloom && cargo test --locked --release)
           python tools/build_meshloom_notices.py --check
+      # PK1 checks the worker's notices against the crates the build links: it reads the pinned
+      # SolidCraft checkout's dependency graph (cargo tree, offline, so its crates are fetched first)
+      # and the worker toolchain's own standard library (rust-src). The source parts skip it without
+      # OPENPHYSICS_SOLIDCRAFT_SOURCE; here a skip or a missing test fails the step.
+      - name: Install the Rust toolchain the worker build pins
+        run: rustup toolchain install 1.99.1 --profile minimal --component rust-src --no-self-update
+      - name: Fetch the pinned SolidCraft commit and its crates
+        run: |
+          revision=$(python3 -c "import ast, sys; tree = ast.parse(open(sys.argv[1]).read()); print(next(n.value.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'REVISION'))" tools/studio_cad/build.py)
+          git init --quiet "$RUNNER_TEMP/solidcraft"
+          git -C "$RUNNER_TEMP/solidcraft" remote add origin https://github.com/tangency-labs/solidcraft.git
+          git -C "$RUNNER_TEMP/solidcraft" fetch --quiet --depth 1 origin "$revision"
+          git -C "$RUNNER_TEMP/solidcraft" checkout --quiet FETCH_HEAD
+          (cd "$RUNNER_TEMP/solidcraft" && cargo +1.99.1 fetch --locked)
+      - name: Check the worker's notices name every crate it links (PK1)
+        env:
+          OPENPHYSICS_SOLIDCRAFT_SOURCE: ${{ runner.temp }}/solidcraft
+        run: |
+          python -m pytest -q -rs -p no:cacheprovider "tests/simcase/test_cad_sweep_runner.py::test_case[PK1]" | tee "$RUNNER_TEMP/pk1.txt"
+          grep -Eq '^1 passed(, [0-9]+ warnings?)? in ' "$RUNNER_TEMP/pk1.txt"
       - name: Check Markdown links
         run: |
           python -m pytest -q -ra tools/tests/test_markdown_links.py tools/tests/test_readme_links.py
