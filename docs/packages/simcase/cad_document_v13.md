@@ -84,7 +84,8 @@ A version 13 document is one of two kinds, told apart by the optional key `kind`
 - The keys are written in the order shown. Readers refuse unknown keys at every level. `parts`,
   `instances` and `constraints` are required in an assembly and written as `[]` when empty; an assembly
   has no `files`, `workplanes` or `commands` of its own (they belong to its part definitions), and those
-  keys in an assembly are refused with `CAD_SCHEMA`.
+  keys in an assembly are refused with `CAD_SCHEMA` at their own path (`/files`, `/workplanes`,
+  `/commands`).
 - A **part definition** is `{"id", "name", "next_id", "files", "workplanes", "commands"}`: the geometry
   of a version 12 document (version 7 `files`, version 4 `workplanes`, and the commands of versions 4 to
   9). Its commands mean what they mean in a part document. It holds no materials, bodies, interfaces,
@@ -240,10 +241,15 @@ Each constraint has an `id` and a `kind`:
 - **Deleting.** Deleting a part definition that an instance or a body entry uses, or an instance that a
   condition, constraint, body entry, interface or study names, is refused with `CAD_FEATURE_IN_USE`,
   `params` `{part, dependents}` or `{instance, dependents}`, `dependents` the direct referrers in
-  document order, as version 5 section 9.
+  document order, as version 5 section 9: conditions, constraints, instances and studies by their IDs,
+  a body entry by its `body` text (`inst4:body3` or `partdef1:body3`, as version 6 lists a material's
+  dependents) and an interface by its contact tag (`~inst4:body3|inst5:body3`, the pair in body order).
 
 ## 7. Bodies, contacts and conditions
 
+- **Telling the two kinds of body entry apart.** A body entry's text before the first `:` is the ID of an
+  instance or of a part definition; which one is decided by the list that holds the ID (the assembly's
+  namespace keeps them apart), never by its prefix.
 - **Bodies.** The bodies of an assembly are the bodies of every instance, named `<instance>:<body>`, in
   instance order and, within an instance, in the order of their `new` features. A body entry
   (`material`, `heat_source_density`, `mesh_size`) names either a part definition's body,
@@ -253,21 +259,21 @@ Each constraint has an `id` and a `kind`:
 - **Contacts.** Two bodies touch, of one instance or of two, under the rule of version 6 section 5:
   faces on the same surface with opposite outward normals that overlap over an area. What the contract
   guarantees for two placed faces, as track B measured it on the pinned kernel (SolidCraft 021f7159,
-  translations and turns of 30°, 37°, 90° and 180°, contact areas within 1e-13):
+  translations and turns of 30°, 37°, 90° and 180°, contact areas within 1e-13), with d the larger of the
+  two bodies' bounding-box diagonals:
 
   | Faces apart by | Result |
   |---|---|
-  | a gap of at most 1e-6 mm, or a penetration of at most 1e-8 mm | touching (a contact) |
-  | a gap wider than about 1e-6 mm | apart (no contact; nothing passes between them) |
-  | a penetration between those bands (measured 3e-8 to 1e-5 mm) | refused: `CAD_MESH_UNSUPPORTED` `reason` `contact`, `params` `{reason, bodies}` the two qualified body IDs in body order |
-  | a penetration of at least 1e-4 mm | interference, refused with `reason` `overlap` (below) |
+  | a gap of at most `max(1e-6 × d, 1e-6 mm)` (the worker's rule of version 6, unchanged) | touching (a contact); a 10 mm box touched at a gap of 1.5e-5 mm |
+  | a wider gap | apart (no contact; nothing passes between them); the same box at 2e-5 and 5e-5 mm |
+  | a penetration of at most 1e-8 mm | touching, meshed as a contact |
+  | a penetration above 1e-8 and below 1e-4 mm | depending on the kernel, meshed as a contact or refused with `CAD_MESH_UNSUPPORTED` `reason` `contact`, `params` `{reason, bodies}` (the two qualified body IDs in body order); never refused with another code or reason, or naming another face |
+  | a penetration of at least 1e-4 mm | interference, refused with `reason` `overlap` `{bodies, instances}` (below) |
 
-  The exact switch points between 1e-8 and 3e-8 mm and between 1e-5 and 1e-4 mm depend on the kernel's
-  tolerances and are not guaranteed. A thin penetration is refused because the kernel's intersection
-  does not see its volume and the PLC of the contact piece then fails; the worker names the contact pair
-  rather than an unrelated face. Every tolerance is at least the placement check's of section 5, so a
-  `mate` with offset 0 is a contact; one whose faces are not found touching is refused, never passed over
-  (section 5). The worker finds the touching pairs from the placed geometry; they
+  B measured the middle band with the exact 90° matrices of section 4: turns of 90° meshed as contacts
+  from 1e-8 to 1e-5 mm, and turns of 37° were refused with `contact` at 3e-8 mm only. The tolerances are
+  at least the placement check's of section 5, so a `mate` with offset 0 is a contact; one whose faces are
+  not found touching is refused, never passed over (section 5). The worker finds the touching pairs from the placed geometry; they
   are not stored. A pair is **bonded** (the mesh shares
   nodes on the contact area, a continuous interface) unless `interfaces` lists it as **separated**
   (coincident nodes not shared, no interface), as version 6; an assembly does not change that default
@@ -307,6 +313,28 @@ Every operation is one undo step and leaves a valid document or is refused witho
 - `addCadConstraint`, `editCadConstraint`, `deleteCadConstraint`, `solveCadAssembly` (writes the
   placements of section 5; adding or editing a constraint solves at once), and
   `cadAssemblyDiagnostics(assembly, faceTables)` (section 5) without changing the document.
+- **Signatures.** An operation that makes something with a new ID returns `{doc, id}`; every other one
+  returns the document. `faceTables` is the worker's last reply's face tables per instance body
+  (section 9); the operations that solve take it and refuse without it.
+
+  | Operation | Arguments | Returns |
+  |---|---|---|
+  | `makeCadAssembly` | `(partDocument)` | document |
+  | `insertCadPart` | `(doc, partDocument)` | `{doc, id}` |
+  | `addCadInstance` | `(doc, {part, name?, placement?})` | `{doc, id}` |
+  | `deleteCadInstance` | `(doc, id)` | document |
+  | `setCadPlacement` | `(doc, id, placement, faceTables)` | document |
+  | `replaceCadInstancePart` | `(doc, id, part)` | document |
+  | `duplicateCadPart` | `(doc, part)` | `{doc, id}` |
+  | `editCadPart` | `(doc, part, operation)`, `operation` a function from a part document to a part document | document |
+  | `addCadConstraint` | `(doc, {kind, instance} \| {kind, faces, offset?}, faceTables)` | `{doc, id}` |
+  | `editCadConstraint` | `(doc, id, {offset}, faceTables)` | document |
+  | `deleteCadConstraint` | `(doc, id)` | document |
+  | `resolveCadConstraintItem` | `(doc, id, index, face)`: item `index` of the constraint's `unresolved` list put on `face`, as `resolveItem` does for a condition | document |
+  | `solveCadAssembly` | `(doc, faceTables)` | document |
+  | `cadAssemblyDiagnostics` | `(doc, faceTables)` | `{degrees_of_freedom, free, conflicting, redundant}` |
+  | `cadContactNotice` | `(before, after)`, two worker replies | `{appeared, lost}` |
+
 - These live in `workspace-cad-assembly.mjs`. Their notices (`cadOperationNotice`) are objects with the
   keys that apply: `instances` (the instances a part edit changed), `bodies` and `interfaces` (entries
   dropped), `unresolved` (the qualified references that became unresolved) and, after the worker's next
@@ -323,9 +351,14 @@ Every operation is one undo step and leaves a valid document or is refused witho
   worker replays each part definition once, from scratch and without state as before, places each
   instance's bodies by its stored placement, checks the constraints (section 5) and interference
   (section 7), finds the touching pairs and their faces, and answers face tables per instance body
-  with the surface geometry the constraints need (a plane's point and normal, a cylinder's or cone's
-  axis point and direction), both in the part definition's coordinates and placed. A part document's
-  request is unchanged from protocol 8.
+  with the surface geometry the constraints need, both in the part definition's coordinates and placed.
+  A part document's request and reply are unchanged from protocol 8. The reply's names:
+  - `bodies[].id` is the qualified body ID (`inst4:body3`), with `instance` and `part` beside it;
+  - each face-table entry of a plane, cylinder or cone carries `geometry` (part definition coordinates)
+    and `placed_geometry` (placed): a plane `{"point_mm", "normal"}` (the outward unit normal), a cylinder
+    or cone `{"axis_point_mm", "axis"}` (a unit vector); other faces carry neither;
+  - the sketch diagnostics, solved points and unresolved sources are per part definition, in a top-level
+    `parts` list of `{"id", "sketches", "points_mm", "unresolved_sources"}`.
 - **PLC and mesh.** The placed bodies form one PLC of several bodies with the shared contact facets of
   version 6 section 8; meshing, the node split of separated pairs and the size checks of version 12
   section 8 are unchanged. The time bound F of version 12 counts per instance: sampling and the
@@ -335,16 +368,20 @@ Every operation is one undo step and leaves a valid document or is refused witho
   `{"reason": "time", "estimate", "limit": 400}` (16 holes in a part definition with 30 instances give 480 and are refused). Instances of
   one part definition are not meshed once and copied: the mesh of the whole PLC is made at once, so that
   the contact facets are shared and the result does not depend on how instances repeat.
-- **Tilted planes.** A plane that a rotation leaves at any angle is sampled and meshed as a plane, as an
-  axis-aligned one is. Today the worker samples a tilted plane on its lattice (about 104 triangles per
-  face; correct results, too many elements); track B corrects this in 7a, and if it cannot, the limit is
-  recorded in section 15 for the coordinator to decide.
+- **Tilted planes.** A plane tilted about an axis other than x, y or z is sampled as triangles locked to
+  that plane's lattice of size h, as version 7 section 8 samples it. Exact planar facets are not possible
+  there (a vertex shared by three faces cannot be moved by one unit in the last place without breaking
+  another face), so this is a limit of 7a: track B measured 1 % fewer to 39 % more tetrahedra than with
+  the same plane on an axis (h from 1/20 to 1/5 of the face size; section 15).
 - **Mesh key.** The key covers what version 6 section 8 lists. For an assembly the PLC holds the placed
   coordinates, so a placement enters the key through it and nothing is added: two assemblies that
   differ only in a placement never share a mesh.
 - **Limits.** 1 to 64 instances, at most 32 part definitions and at most 256 bodies over all instances
   (`CAD_ASSEMBLY_LIMIT`, `params` `{reason, count, limit}` with `reason` `instances`, `parts` or
-  `bodies`, checked in that order before any replay). The bodies are counted from the document: for each
+  `bodies`, checked in that order before any replay). An assembly without instances is
+  `{reason: "instances", count: 0, limit: 64}`. The readers (Studio's and the worker's) check these
+  right after the grammar, so an edit that would break them is refused, and the server checks them
+  again before it calls the worker, with the same result. The bodies are counted from the document: for each
   instance, the bodies its part definition makes (a `new` feature or an `import`) and does not consume
   (a `boolean`), so 5 bodies in 52 instances give 260 and are refused for `bodies`. The element, time and memory
   limits of version 12 section 8 apply as well. The list limits of version 12 stay in assemblies: 128 body entries and 128 interfaces per document (part-level body
@@ -369,7 +406,10 @@ Every operation is one undo step and leaves a valid document or is refused witho
   (section 14).
 - **Records** keep the version 12 shapes and record versions. `field.region_names`, `bodies`,
   `interfaces` and `overlaps` are keyed by qualified IDs. A record has `instances` exactly when its
-  `document.kind` is `assembly` (each record reader states this rule): a list in instance order of
+  `document.kind` is `assembly` (each record reader states this rule, the sweep record's included),
+  written right after `document` (`result, run, document, instances, settings, …` for steady heat,
+  `result, run, document, instances, study, settings, …` for study and sweep records, `measured` still
+  last): a list in instance order of
   `{"instance", "part", "placement"?}`, `placement` the instance's object exactly as stored (absent for the
   identity), so the same document and settings give the same `instances`. Summaries, comparison, CSV,
   MSH, VTU and the bundle follow version 12 section 10 with the qualified names; a group name that
@@ -429,7 +469,17 @@ Decided by the coordinator in the first review:
 - **Thin penetrations** are refused with `CAD_MESH_UNSUPPORTED` `contact` naming the pair (section 7),
   and the guaranteed bands are those of the table there.
 - **Whole multiples of 90°** give exact matrix entries (section 4).
-- **Tilted planes** are meshed as planes; B corrects the worker in 7a or records the limit (section 9).
+- **Tilted planes** stay sampled on their lattice in 7a, a limit with B's measurement (sections 9 and
+  15).
+- **Contact bands, second review.** The gap rule is the worker's relative one of version 6, and a
+  penetration between 1e-8 and 1e-4 mm is meshed as a contact or refused with `contact`, depending on the
+  kernel (section 7); the earlier band of 3e-8 to 1e-5 mm, always refused, came from a turn of 90° in
+  radians whose cosine left a rounding tail (section 15).
+- **Interface names (B, C, D, E).** The reply names of protocol 9 that B implemented, the operation
+  signatures and `resolveCadConstraintItem` (section 8), the limits checked by the readers and the server
+  alike with 0 instances a `CAD_ASSEMBLY_LIMIT`, body entries told apart by the list that holds the ID,
+  the place of `instances` in records, dependents of body entries and interfaces (section 6) and the path
+  of an assembly's own `commands` (section 1).
 - **Sweeps of placements and offsets** are not in 7a. Kept for the next piece as written for review:
   two parameter kinds, `constraint` `{constraint, key: "offset"}` (a `mate` offset, a length) and
   `placement` `{instance, key}` with `key` `x`, `y`, `z` (a translation component, a length) or `angle`,
@@ -500,3 +550,14 @@ Open (proposals in the text above; answers will replace them):
 ## 15. Implementation notes
 
 Added by the tracks as they land, in the order A, B, C, D.
+
+- **Kernel probes (track B, recorded by A).** On SolidCraft 021f7159 a rigid transform keeps face and
+  edge numbering and history, and placed solids touch over areas within 1e-13 after translations and
+  turns of 30°, 37°, 90° and 180°. An earlier measurement found every penetration of 3e-8 to 1e-5 mm
+  refused: the turn of 90° was built from radians, and its cosine of about 6e-17 instead of 0 tilted the
+  faces; with the exact matrices of section 4, turns of 90° mesh such penetrations as contacts, and a
+  turn of 37° was refused with `contact` at 3e-8 mm only. Gaps follow the worker's rule of version 6: a
+  10 mm box touched at 1.5e-5 mm and was apart at 2e-5 and 5e-5 mm. A plane tilted about another axis
+  is sampled on its lattice (version 7 section 8): exact planar facets would need a vertex shared by
+  three faces to move by one unit in the last place, which breaks another face, and the tetrahedra
+  measured 1 % fewer to 39 % more than with the plane on an axis, for h from 1/20 to 1/5 of the face size.
