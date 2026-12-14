@@ -7,6 +7,8 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
+
+from .factorizations import note as _note
 from scipy.spatial import cKDTree
 
 from . import _spd_solve
@@ -71,7 +73,7 @@ def support_reach(nodes, prescribed_dofs):
 
 def _factor(operator):
     try:
-        return splu(operator)
+        return _note(splu(operator))
     except RuntimeError as exc:
         raise ValueError("singular supported elastic system") from exc
 

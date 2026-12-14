@@ -232,6 +232,17 @@ AMG on a body that reaches further, which only `direct_fallback=False` iterates,
 simcase's static 3D kinds pass `False` above their
 [factored bound](../simcase/mechanics_thermoelastic3d.md#limitations).
 
+### Measuring the factorizations
+
+`galerkin.factorizations.record_factorizations(on_factor=None)` is a context manager for measuring a solve's
+memory. Inside it, every SuperLU factorization made by this solve (its direct factor, or the direct
+fallback of its iteration), by the transient 3D heat integrator (one per step-size group) and by the shared
+Dirichlet solve of the 3D electric and steady heat direct solves is noted as `{"rows", "nnz"}`. `rows` is
+the factored block's size, and `nnz` is SuperLU's own count of the factor's stored entries (the `nnz` of
+scipy's SuperLU object). The manager yields the list of notes and calls `on_factor(rows, nnz)` for each.
+Reading the count copies nothing, and a solve outside the manager is unchanged. A steady heat system
+solved by `spsolve` (at most 10,000 free unknowns) and every iterative solve are not noted.
+
 ## Limits
 
 - A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular
