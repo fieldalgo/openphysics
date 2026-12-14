@@ -406,7 +406,7 @@ from meshine import TetMesh, check, write_msh
 
 mesh = TetMesh(nodes, tetrahedra, regions, region_names, boundary_faces, interfaces=interfaces)
 check(mesh)                    # raises MeshCheckError listing every violation
-write_msh(mesh, "part.msh")    # Gmsh MSH 4.1 ASCII in UTF-8, read back by gmshio.read_msh
+write_msh(mesh, "part.msh")    # Gmsh MSH 4.1 ASCII in UTF-8, LF line ends on every OS; read back by gmshio.read_msh
 mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("die")
 ```
 

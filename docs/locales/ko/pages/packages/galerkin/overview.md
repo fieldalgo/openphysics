@@ -194,7 +194,8 @@ MSH 4.1을 Gmsh의 전체 요소 유형으로 읽고 Gmsh 실행 파일을 직�
 `galerkin.read_msh`는 이미 있는 ASCII 2.2 또는 4.1 파일을 의존성 없이 읽는 파서입니다.
 평면 메시에 대해서는 `from_mesher(gmshio.to_fem2d(gmshio.read_msh(path)))`와 같은 `Mesh`를
 돌려줍니다. 물리 표면이 영역과 영역 이름이 되고, 물리 곡선이 경계 변과 절점이 되며, 쓰이지
-않는 절점은 버립니다. `write_msh`는 이를 2.2 형식으로 다시 씁니다. 사면체 메시는 physical
+않는 절점은 버립니다. `write_msh`는 이를 2.2 형식으로 다시 쓰며, 어느 OS에서나 줄 끝은 LF입니다
+(`read_msh`는 CRLF 파일도 똑같이 읽습니다). 사면체 메시는 physical
 volume을 영역으로(모든 사면체가 하나에 들 때), physical surface를 `tagged_faces`로, 그 절점
 집합을 `boundary`로, 메시 안쪽의 표면 그룹을 `interfaces`로(아래) 담은 `Mesh3D`를 돌려줍니다. 요소가 없는
 이름 있는 물리 그룹은 Gmsh가 `.geo`의 빈 그룹(`Physical Curve("x") = {};`)으로 쓰는 것으로,

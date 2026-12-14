@@ -224,7 +224,7 @@ from meshine import TetMesh, check, write_msh
 
 mesh = TetMesh(nodes, tetrahedra, regions, region_names, boundary_faces, interfaces=interfaces)
 check(mesh)                    # 위반 사항을 모두 나열한 MeshCheckError 발생
-write_msh(mesh, "part.msh")    # UTF-8 Gmsh MSH 4.1 ASCII, gmshio.read_msh로 다시 읽음
+write_msh(mesh, "part.msh")    # UTF-8 Gmsh MSH 4.1 ASCII, 어느 OS에서나 LF 줄 끝, gmshio.read_msh로 다시 읽음
 mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("die")
 ```
 
