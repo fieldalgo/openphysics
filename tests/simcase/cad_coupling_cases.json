@@ -525,7 +525,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_coupling_runner.py::test_case[CJ2]",
    "title": "A steady bar held at both ends with a linear sigma(T): R2's first integral, second order in h",
    "start": "plate",
    "steps": [
@@ -658,7 +659,7 @@
      ]
     }
    ],
-   "expect_text": "The plate with 0.1 V across its x ends, both ends also held at 300 K, the sides insulated; sigma a two-point table (280 K: 1.2e5, 350 K: 5e4 S/m), sigma0 = 1e5 S/m at 300 K and gamma = -0.01 /K; k = 10 W/(m K). A steady joule study with coupling tolerance_k 1e-9 at h = 2, 1 and 0.5 mm. R2's first integral (k/2) theta'^2 = (J^2 / (sigma0 gamma)) ln((1 + gamma theta_m) / (1 + gamma theta)), with L/2 and dV as integrals, solved in double precision to 1e-13: J = 460344.282619 A/m2, I = 23.017214131 A, T(L/2) = 311.750309742 K (uncoupled: 12.5 K above 300 K). The largest nodal temperature error against the profile T(x) decreases with h, with an order of at least 1.5 between the two finest meshes and at most 0.015008 K at 0.5 mm; the current's error decreases likewise (order at least 1.5) and is at most 7.979240e-03 A at 0.5 mm. Each level: cad-joule-v3, its iteration history ending within the tolerances, the power equal to the Joule heat and the heat out through the two held faces equal to it (1e-9 relative).",
+   "expect_text": "The plate with 0.1 V across its x ends, both ends also held at 300 K, the sides insulated; sigma a two-point table (280 K: 1.2e5, 350 K: 5e4 S/m), sigma0 = 1e5 S/m at 300 K and gamma = -0.01 /K; k = 10 W/(m K). A steady joule study with coupling tolerance_k 1e-9 at h = 2, 1 and 0.5 mm. R2's first integral (k/2) theta'^2 = (J^2 / (sigma0 gamma)) ln((1 + gamma theta_m) / (1 + gamma theta)), with L/2 and dV as integrals, solved in double precision to 1e-13: J = 460344.282619 A/m2, I = 23.017214131 A, T(L/2) = 311.750309742 K (uncoupled: 12.5 K above 300 K). The largest nodal temperature error against the profile T(x) decreases with h, with an order of at least 1.5 between the two finest meshes and at most 0.015008 K at 0.5 mm; the current's error decreases likewise (order at least 1.5) and is at most 7.979240e-03 A at 0.5 mm. Each level: cad-joule-v3, its iteration history ending within the tolerances, the power equal to the Joule heat and the heat out through the two held faces equal to it (1e-9 relative). Wired (2026-12-14) on claude/cad7b-integ-rehearsal-9 90a41e399: the largest nodal temperature error 0.098, 0.034 and 0.0095 K at h = 2, 1 and 0.5 mm (order 1.85; bound 0.0150 K), the current's error 0.0172, 0.0052 and 0.00148 A (order 1.82; bound 0.00798 A); each level cad-joule-v3 with 10 iterations, the last changes 5.6e-10 K and 6.4e-12, power and outward heat equal to the Joule heat within 2.3e-14 W.",
    "tags": [
     "joule",
     "steady",
