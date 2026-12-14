@@ -244,6 +244,20 @@ pub struct Study {
     pub study: Option<String>,
     pub parameter: Option<Value>,
     pub values: Option<Vec<f64>>,
+    /// A joule or thermo_structural study's coupling (version 14 section 5).
+    pub coupling: Option<Coupling>,
+}
+/// The coupling of a study (version 14 section 5), checked by the raw pass before this is read; absent
+/// keys take their defaults. The iteration count is a whole number that JSON may write with a fraction
+/// of zero.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Coupling {
+    pub thermoelastic: Option<bool>,
+    pub tolerance_k: Option<f64>,
+    pub iterations: Option<f64>,
+    pub relaxation: Option<f64>,
 }
 /// The uniform time grid of a transient study (version 10 section 5); the counts are whole numbers
 /// that JSON may write with a fraction of zero.
@@ -285,11 +299,28 @@ pub struct Material {
     /// Version 10 section 4.
     pub density: Option<f64>,
     pub specific_heat: Option<f64>,
-    pub electrical_conductivity: Option<f64>,
+    pub electrical_conductivity: Option<Property>,
     /// Version 11 section 4.
-    pub young_modulus: Option<f64>,
+    pub young_modulus: Option<Property>,
     pub poisson_ratio: Option<f64>,
-    pub thermal_expansion: Option<f64>,
+    pub thermal_expansion: Option<Property>,
+}
+/// A property that version 14 section 4 lets take a temperature table: a number, or
+/// `{"kelvin": [...], "values": [...]}` (checked by the raw pass before this is read).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(untagged)]
+#[allow(dead_code)]
+pub enum Property {
+    Value(f64),
+    Table(PropertyTable),
+}
+/// The points of a temperature table (version 14 section 4).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct PropertyTable {
+    pub kelvin: Vec<f64>,
+    pub values: Vec<f64>,
 }
 /// The settings of one body (version 6 section 4).
 #[derive(Deserialize)]
