@@ -362,6 +362,12 @@ ratio to the sum is 0.945 (steel at h 0.31). The factor thus rests on a lower bo
 upward, by the same rule, if the complete steel run at h 0.31 needs it. The figure refuses nothing: the
 thresholds before solving stay those of version 12, and the memory cap above holds the run.
 
+**The advice in the estimate.** Every estimate that is not a refusal, a run's and each sweep point's,
+has the key `memory_advice_mb` right after `memory_mb`: the largest of `memory_mb`, the per-path term
+of version 12 section 15 and, for an estimate with `coupling`, the coupled sum above, in MB rounded up
+to a whole number as `memory_mb`. `memory_mb` stays the value of version 12, the one its thresholds
+compare. The key is advice: nothing is refused for it.
+
 The time model of version 12 is multiplied by the
 iteration count; the estimate route gives as typical the time for 8 iterations for a steady coupled
 `joule` study, as track B measured on case CJ2 (8 iterations at h 0.46, 0.41, 0.31 and 0.285 mm, 5.4,
@@ -377,7 +383,8 @@ material, its table or the relaxation is open (a question for the user). The est
 adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`. A study iterates, and so has the
 key, when it uses a table or has `coupling.thermoelastic` over a transient heat study (even without a
 table); the estimate of any other study has no such key and is byte for byte that of version 13, apart
-from the `warning` of the time warning below when its typical time is over the limit. A sweep's estimate gives each point the same,
+from `memory_advice_mb` (above) and the `warning` of the time warning below when its typical time is
+over the limit. A sweep's estimate gives each point the same,
 and `time_worst_s` beside the sweep's `time_s` when any point is coupled. Neither refuses a run (the element and memory limits of version 12 do).
 
 **Time warning.** Nothing is refused for its estimated time (a decision of the user, stage 7b). Studio
