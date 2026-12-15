@@ -347,8 +347,11 @@ study as the larger of its parts, so the version 12 model reports 1.23 to 2.56 t
 coupled run's measured peak. The estimate route therefore shows, as advice only, for a study whose
 estimate has `coupling`: the largest of the version 12 estimate, the per-path terms (version 12 section
 15) and the coupled sum `145 + 2.24 × (k_h + k_s + k_e) × T / 1000` MB, with `k_h` the heat part's
-slope of version 12 (2.493 transient, 1.851 steady), `k_s` the structure's (9.061, `thermo_structural`)
-and `k_e` the electric part's (3.262, coupled `joule`), each 0 for a part the run does not solve. The
+slope of version 12 (2.493 transient, 1.851 steady), `k_s` the structure's (9.061, whenever the run
+solves a structure, any `thermo_structural`) and `k_e` the electric part's (3.262, whenever the run
+solves an electric part, a `joule` heat study coupled or not, also under a coupled thermo-elastic
+study), each 0 for a part the run does not solve. Counting every part the run solves is the
+conservative reading: a thermo-elastic run over a Joule heat study was not measured. The
 factor 2.24 makes every measured coupled run at most 0.95 of the sum: track B on the plate, at commit
 77c0695c5 (steel free to expand, coupled thermo-elastic: 1050.6, 1377.6 and at least 4436.2 MB at h
 0.46, 0.41 and 0.31 mm, 56 089, 77 663 and 175 442 tetrahedra, 1.60, 1.48 and at least 1.19 times
