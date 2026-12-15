@@ -55,6 +55,24 @@ plasticity. Each is a scalar or a mapping from region names, like E and nu.
   1, 1/2, ..., 1/256 that lowers the residual norm; an increment that fails is halved up to 8 times,
   then `PlasticityConvergenceError` carries the last converged state.
 
+## Curved faces
+
+`curved_faces={tag: (center, radius)}` makes tagged exterior faces of a `QuadraticMesh3D` spherical:
+their vertices must lie on the sphere (to 1e-8 of the radius) and the midpoints of their edges move
+radially onto it. Elements touching those faces use the isoparametric map: the Jacobian of the
+ten-node map at each of the four points, |det J|-weighted element means, tractions on the six-node
+curved surface map (Dunavant's degree-6 rule) and the body force with the 14-point rule. A map that
+folds an element is refused (ValueError: refine the mesh at the curved face). `result.geometry_nodes`
+gives the coordinates used. This is the three-dimensional counterpart of the curved-edge triangles of
+galerkin's two-dimensional P2 solvers (`curved_edges`), kept inside this module; only spheres are
+supported.
+
+```python
+result = solve_j2_plasticity_3d(mesh, ..., traction={"inner": lambda p, n: -p0 * n},
+                                curved_faces={"inner": ((0, 0, 0), 0.1), "outer": ((0, 0, 0), 0.2)},
+                                load_factors=factors)
+```
+
 ## Results
 
 `J2Plasticity3DResult` (`.units` gives each unit):
@@ -108,10 +126,25 @@ Q3c: every pair of the window is quadratic (1.88 to 2.53); Newton usually jumps 
 below 1e-10 in one update, so the registered window holds only 5 and 6 pairs. A test checks the
 ratio clause on n = 4.
 
+Curved faces (follow-up criteria C1–C5, registered before the curved geometry existed; tests
+`tests/galerkin/test_plasticity3d_curved.py`, `tests/galerkin/test_crosscheck_skfem_plasticity3d_curved.py`):
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| C1 | thick sphere in the elastic range (p = 0.5 p_y, Lamé), curved P2, order of u(a) and u(b) from n = 8 to 16 | ≥ 2.8 | 2.81, 2.94 (straight P2: 1.90, 2.12) | met |
+| C2 | the Q2 path on curved P2 at n = 16 | four errors ≤ 2e-3 | 5.0e-4 to 8.6e-4 (straight P2 Q2: 5.1e-3 to 6.0e-3); n = 4, 8: largest 3.3e-2, 5.5e-3 | met |
+| C3 | straight results unchanged | ≤ 1e-14 | sphere n = 8, P1 and P2: identical (0) to the solver before the change | met |
+| C4 | the Q5 case on curved P2 against stored scikit-fem 12.0.2 values (MeshTet2, midpoints moved by the same rule) | ≤ 1e-8 | displacement 2.2e-14, plastic strain 2.0e-14, reaction 3.4e-15 | met |
+| C5 | assembled tangent on curved P2 against central differences; a folding map | ≤ 1e-6, symmetry ≤ 1e-12; refused | 5.4e-9, 7.1e-17; a one-layer octant is refused | met |
+
+The C4 plastic strain is the equal-weight mean of the four points (scikit-fem's stored quantity);
+the solver's |det J|-weighted element mean differs from it by 0.6 % on these curved elements.
+
 ## Limits
 
 - Small strain only; no large rotations (see `galerkin.hyperelasticity3d` for large elastic
   deformation). Linear hardening only; no rate dependence, temperature, damage or contact.
 - Linear tetrahedra lock when plastic flow (isochoric) dominates; prefer ten-node tetrahedra.
-  Straight-sided meshes of curved surfaces also carry a geometric error (Q2).
+  Straight-sided meshes of curved surfaces also carry a geometric error (Q2); curve spherical
+  faces with `curved_faces` (C1, C2). Other curved surfaces (cylinders, splines) are not supported.
 - One sparse LU per Newton update. JAX and PyTorch values are refused (TypeError).
