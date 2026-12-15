@@ -749,17 +749,20 @@ class RegionComplex:
     def curves_with(self, provenance: str) -> list[int]:
         return [k.index for k in self.curves if provenance in k.provenance]
 
-    def select(self, expr) -> tuple[str, frozenset]:
+    def select(self, expr, where: str | None = None) -> tuple[str, frozenset]:
         """What a ``mesh.controls`` ``select`` names: ``("region", cells)`` or ``("boundary", curves)``.
 
         A named selection gives its own kind. Otherwise the contract's region selectors are
         tried first (a region name, a feature id, ``{"feature": ..}``, ``{"material": ..}``),
         then the boundary ones (a tag, a provenance name, ``{"provenance": ..}``, ``{"of": ..}``,
-        ``{"between": ..}``). A name that is neither is refused."""
+        ``{"between": ..}``). A name that is neither is refused. A refusal's words start with
+        ``where``: by default ``mesh.controls: select <expr>``; a caller that names the entry's own
+        path passes its own words (as the 3D ``select`` takes them)."""
         if isinstance(expr, str) and expr in self.selections:
             return self.selections[expr]
         comp = self._component
-        where = f"mesh.controls: select {written(expr)}"          # the select as the document writes it
+        if where is None:
+            where = f"mesh.controls: select {written(expr)}"      # the select as the document writes it
         try:
             return "region", frozenset(_resolve_region(self, comp, expr, where, ()))
         except GeometryError as region_error:

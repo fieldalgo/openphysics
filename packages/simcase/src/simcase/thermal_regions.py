@@ -519,11 +519,12 @@ def mesh_controls_03(doc, h):
     from .geometry_document import GeometryError, written
     for i, entry in enumerate((doc.si.get('mesh') or {}).get('controls') or []):
         where = f'mesh.controls[{i}]'
-        try:
-            kind, chosen = h.complex().select(entry['select'])
-        except GeometryError as exc:
-            _refuse(f'{where}: {exc}', f'{where}.select', 'E-SELECTION-UNKNOWN')
         select = entry['select']
+        try:
+            # the refusal names its path once: mesh.controls[i].select: select <as written>: ...
+            kind, chosen = h.complex().select(select, where=f'select {written(select)}')
+        except GeometryError as exc:
+            _refuse(f'{where}.select: {exc}', f'{where}.select', 'E-SELECTION-UNKNOWN')
         optional = isinstance(select, str) and h.component.selections.get(select, {}).get('optional', False)
         if not chosen and not optional:
             # as an empty named selection is refused: a control on nothing would grade nothing
