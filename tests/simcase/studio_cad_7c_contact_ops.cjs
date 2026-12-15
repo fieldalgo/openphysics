@@ -212,6 +212,7 @@ test('runCadEdit: after the transfer a remapped import\'s faces are unresolved e
  assert.deepEqual(out.doc.conditions[0].faces,[]);
  assert.deepEqual(out.doc.conditions[0].unresolved,[{face:'body3/import2/face/7',reason:'deleted',candidates:[]}]);
  assert.deepEqual(P.cadOperationNotice(out.doc).remapped,[{import:'import2',from:1,to:9}]);
- // one Undo restores the text and the import
+ // one Undo restores the text and the import: the document byte-identical to the one before
  h.undo();assert.equal(h.doc.commands[0].item,1);assert.equal(h.doc.files[0].text,text);
+ assert.equal(h.text,JSON.stringify(doc));
 });

@@ -515,6 +515,26 @@ def test_rc12_a_renumbered_file_is_remapped_and_its_faces_go_unresolved(worker):
     replay(picked)
 
 
+def test_rc12_the_same_boxes_written_in_the_other_order_are_remapped(worker):
+    text, listed = two_boxes()
+    again, relisted = two_boxes(swap=True)          # 204/362 -> 207/362 on the pinned writer
+    doc = imported(text, listed)
+    out = studio("replacePartFile", doc=doc, file="file1", name="boxes-again.step", text=again, listed=dict(before=listed, after=relisted))
+    # each import goes to the solid of the new file with its old volume and centroid
+    want = {}
+    for c in doc["commands"]:
+        was = next(s for s in listed["solids"] if s["item"] == c["item"])["measure"]
+        now = next(s for s in relisted["solids"] if s["measure"]["volume"] == pytest.approx(was["volume"], rel=1e-12)
+                   and s["measure"]["centroid"] == pytest.approx(was["centroid"], abs=1e-9))
+        want[c["id"]] = now["item"]
+    assert [c["item"] for c in out["doc"]["commands"]] == [want["import2"], want["import4"]]
+    assert out["notice"]["remapped"] == [{"import": c["id"], "from": c["item"], "to": want[c["id"]]}
+                                         for c in doc["commands"] if c["item"] != want[c["id"]]]
+    rb, ra = replay(doc), replay(out["doc"])
+    m = studio("match", before=doc, after=out["doc"], rb=rb, ra=ra, scope=None)
+    assert rows(m["contacts"]) == [("~body3|body5", "~body3|body5", "kept", "separated")]
+
+
 def test_rc13_two_candidates_one_meeting_the_old_solid_is_taken(worker):
     text, listed = two_boxes()
     again = renumbered(text)
