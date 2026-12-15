@@ -489,6 +489,25 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Meshes per study (version 15)
+
+CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
+that two studies of one run, or two parts of one study, mesh at different sizes, and moves fields between
+those meshes. Studio's support for it is being added; this section grows with it.
+
+**Refusals.** Studio words the version 15 refusals from their code, parameters and path in English and
+Korean:
+
+- a study's `mesh`, `electric_mesh` or `heat_mesh` that a study of its kind does not take (an electric
+  mesh outside a Joule study, a heat mesh outside a thermo-structural study, or beside its heat study,
+  which is meshed with its own settings), keys other than the element size and the curve tolerance, a
+  value that is not a number, or a value out of the run's range (an element size above 0 mm, a curve
+  tolerance above 0 mm and at most the element size of that mesh);
+- `CAD_TRANSFER`: a field (temperature, Joule heat or thermoelastic heat) that could not be moved from
+  one part's mesh to another's because a node lies farther outside the source mesh than the limit of the
+  contract, with the node, its distance and the limit, and the advice to give both parts the same mesh
+  settings or a finer curve tolerance on the coarser one; or two meshes that do not hold the same bodies.
+
 ### Temperature tables and coupled solves (version 14)
 
 **Status: in progress (stage 7b).** [Version 14](cad_document_v14.md) gives the electrical
