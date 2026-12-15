@@ -37,7 +37,8 @@ def fixture(tmp_path):
         (tmp_path / name).write_text("{}\n", encoding="utf-8")
     return {
         "schema": page.SCHEMA,
-        "sources": {"cases": {"path": "cases.json", "commit": "77c0695c5"},
+        "sources": {"cases": {"path": "cases.json", "commit": "77c0695c5",
+                              "machine": {"en": "Linux, 4 cores", "ko": "Linux, 4코어"}},
                     "runs": {"path": "runs.json", "commit": "2484fdec9"},
                     "limits": {"path": "limits.py", "commit": "abcdef1"}},
         "cases": [
@@ -57,6 +58,14 @@ def fixture(tmp_path):
             {"id": "SW2.q1", "study": "sweep", "inner_study": "electric", "model": "part",
              "reference": {"kind": "closed_form"}, "quantity": {"en": "resistance ratio", "ko": "저항 비"}, "unit": "",
              "parts": 1, "instances": 1, "sizes": [{"h_mm": 2, "tetrahedra": 3300, "error": 3e-6, "bound": 1e-4}],
+             "source": "cases"},
+            {"id": "H1", "study": "steady_heat", "model": "part", "reference": {"kind": "closed_form"},
+             "quantity": {"en": "heat rate", "ko": "열 흐름률"}, "unit": "W", "parts": 1, "instances": 1,
+             "error_printed": False, "sizes": [{"h_mm": 1, "tetrahedra": 5000}, {"h_mm": 2, "tetrahedra": 700}],
+             "source": "cases"},
+            {"id": "SW9", "study": "sweep", "inner_study": "steady_heat", "model": "assembly",
+             "reference": {"kind": "closed_form"}, "quantity": {"en": "heat rate", "ko": "열 흐름률"}, "unit": "W",
+             "parts": 2, "instances": 2, "sizes": [{"h_mm": 2, "tetrahedra": 1500, "error": 1e-6, "bound": 1e-3}],
              "source": "cases"},
         ],
         "runs": [
@@ -99,7 +108,7 @@ def test_every_study_and_model_has_a_row_and_an_empty_one_says_no_registered_cas
                 if line.startswith("| ") and not line.startswith(f"| {page.WORDS[lang]['cases_head'][0]} ")]
         assert len(rows) == len(page.STUDIES) * len(page.MODELS)
         empty = [r for r in rows if page.WORDS[lang]["none"] in r]
-        assert len(empty) == len(rows) - 4      # steady heat part and assembly, structural part, sweep part
+        assert len(empty) == len(rows) - 5      # steady heat part and assembly, structural part, sweep part and assembly
         for row in empty:
             assert not re.search(r"\d", row.replace(page.WORDS[lang]["none"], "")), row
 
@@ -107,13 +116,13 @@ def test_every_study_and_model_has_a_row_and_an_empty_one_says_no_registered_cas
 def test_the_cases_row_lists_ranges_and_references(tmp_path):
     inventory = page.check_inventory(fixture(tmp_path), tmp_path)
     text = page.render(inventory, "en")
-    assert "| Steady heat | Part document | B1 | closed form | 1–2 | 1,000–8,000 | 1 / 1 |" in text
+    assert "| Steady heat | Part document | B1, H1 | closed form | 1–2 | 700–8,000 | 1 / 1 |" in text
     assert "| Steady heat | Assembly | A3 | scikit-fem | 0.5 | 120,000 | 2 / 5 |" in text
     assert "| Structural | Part document | S7 | CalculiX | 2–4 | 900–7,100 | 1 / 1 |" in text
     assert "| Electric | Assembly | no registered case | — | — | — | — |" in text
     ko = page.render(inventory, "ko")
     assert "| 전기 | 조립체 | 등록된 사례 없음 | — | — | — | — |" in ko
-    assert "| 정상 열 | 부품 문서 | B1 | 닫힌 꼴 | 1–2 | 1,000–8,000 | 1 / 1 |" in ko
+    assert "| 정상 열 | 부품 문서 | B1, H1 | 닫힌 꼴 | 1–2 | 700–8,000 | 1 / 1 |" in ko
 
 
 def test_errors_run_coarsest_first_with_the_observed_order(tmp_path):
@@ -127,6 +136,10 @@ def test_errors_run_coarsest_first_with_the_observed_order(tmp_path):
     assert "| S7 | Structural | Part document | tip deflection | 4: 0 / 1.00e-9 mm; 2: 0 / 1.00e-9 mm | — | S1 |" in text
     # a sweep names its inner study; a quantity without unit has none
     assert "| SW2.q1 | Sweep (Electric) | Part document | resistance ratio | 2: 3.00e-6 / 1.00e-4 | — | S1 |" in text
+    # a case whose runner does not print its error: no number, no order
+    assert "| H1 | Steady heat | Part document | heat rate | 2; 1: passes; error not printed | — | S1 |" in text
+    assert "| H1 | 정상 열 | 부품 문서 | 열 흐름률 | 2; 1: 통과; 오차는 출력하지 않음 | — | S1 |" in page.render(inventory, "ko")
+    assert "| SW9 | Sweep (Steady heat) | Assembly | heat rate | 2: 1.00e-6 / 1.00e-3 W | — | S1 |" in text
     assert "| SW2.q1 | 스윕 (전기) | 부품 문서 | 저항 비 | 2: 3.00e-6 / 1.00e-4 | — | S1 |" in page.render(inventory, "ko")
 
 
@@ -150,7 +163,9 @@ def test_the_largest_run_and_the_time_band(tmp_path):
     assert text.index("Instances per assembly") < text.index("Tetrahedra per run")
     assert "- Shapes measured: 40:1 bar, 4:2:1 plate" in text
     assert "- Platforms measured: Linux, macOS" in text
-    assert "| S1 | `cases.json` | `77c0695c5` |" in text
+    assert "| S1 | `cases.json` | `77c0695c5` | Linux, 4 cores |" in text
+    assert "| S2 | `limits.py` | `abcdef1` | — |" in text
+    assert "| S1 | `cases.json` | `77c0695c5` | Linux, 4코어 |" in page.render(inventory, "ko")
 
 
 def test_every_number_in_the_tables_comes_from_the_inventory_or_is_derived_from_it(tmp_path):
@@ -159,9 +174,11 @@ def test_every_number_in_the_tables_comes_from_the_inventory_or_is_derived_from_
     for case in inventory["cases"]:
         allowed |= {page.plain(case["parts"]), page.plain(case["instances"])}
         for size in case["sizes"]:
-            allowed |= {page.plain(size["h_mm"]), page.whole(size["tetrahedra"]), page.error_text(size["error"]),
-                        page.error_text(size["bound"])}
-        allowed |= {f"{p:.2f}" for p in page.orders(case["sizes"])[1] if p is not None}
+            allowed |= {page.plain(size["h_mm"]), page.whole(size["tetrahedra"])}
+            if "error" in size:
+                allowed |= {page.error_text(size["error"]), page.error_text(size["bound"])}
+        if case.get("error_printed", True):
+            allowed |= {f"{p:.2f}" for p in page.orders(case["sizes"])[1] if p is not None}
     ratios = {}
     for run in inventory["runs"]:
         allowed |= {page.whole(run["tetrahedra"]), page.one_place(run["wall_s"]), page.one_place(run["peak_mb"])}
@@ -177,7 +194,8 @@ def test_every_number_in_the_tables_comes_from_the_inventory_or_is_derived_from_
             if not line.startswith("| ") or line.startswith("|---"):
                 continue
             line = re.sub(r"`[^`]*`", "", line)                          # source files and commits, verbatim
-            line = re.sub(r"\b(S\d+|B1|A3|S7|SW2\.q1)(?![\w.])", "", line)  # source labels and case ids
+            line = re.sub(r"\b(S\d+|B1|A3|S7|H1|SW9|SW2\.q1)(?![\w.])", "", line)  # source labels and case ids
+            line = re.sub(r"\d+ cores|\d+코어", "", line)                  # machine words, recorded text
             line = re.sub(r"4:2:1 (plate|판)|40:1 (bar|막대)", "", line)      # shape names, recorded words
             for token in re.findall(r"\d[\d,.]*(?:e-?\d+)?", line):
                 assert token in allowed, (lang, line, token)
@@ -272,6 +290,11 @@ def broken(tmp_path, change):
     (lambda i: i["cases"][3].pop("inner_study"), "exactly when study is sweep"),
     (lambda i: i["cases"][3].update(inner_study="sweep"), "is not one of"),
     (lambda i: i["runs"][3].update(case="Z9"), "is not a case"),
+    (lambda i: i["cases"][4].update(error_printed=True), "only as false"),
+    (lambda i: i["cases"][4].update(error_printed="no"), "true or false"),
+    (lambda i: i["cases"][4]["sizes"][0].update(error=0.0, bound=1.0), "unknown bound, error"),
+    (lambda i: i["cases"][0]["sizes"][0].pop("error"), "missing error"),
+    (lambda i: i["sources"]["cases"].update(machine="Linux"), "\"en\" and \"ko\""),
     (lambda i: i["runs"][3].update(shape={"en": "bar", "ko": "막대"}), "either a"),
     (lambda i: i["runs"][0].pop("shape"), "either a"),
     (lambda i: i["runs"][0].update(platform="bsd"), "is not one of"),
