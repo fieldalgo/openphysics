@@ -11,7 +11,8 @@ const doc={format:'openphysics-cad',version:15,name:'Heater',unit:'mm',next_id:2
  studies:[{id:'study7',name:'Heater',kind:'joule',mesh:{h_mm:1},electric_mesh:{h_mm:0.5}},
   {id:'study8',name:'Bracket',kind:'thermo_structural',heat:'study10'},
   {id:'study9',name:'Plate',kind:'structural'},
-  {id:'study11',name:'Quench',kind:'thermo_structural',heat_mesh:{h_mm:2}}]};
+  {id:'study11',name:'Quench',kind:'thermo_structural',heat_mesh:{h_mm:2}},
+  {id:'study12',name:'Sizes',kind:'sweep',study:'study9',parameter:{kind:'mesh',key:'h_mm'},values:[1,2]}]};
 const both=(t,what)=>{assert.ok(t&&t.en&&t.ko,what);assert.notEqual(t.en,t.ko,what);assert.match(t.ko,/[가-힣]/,what);return t;};
 const R=(code,params={},path=null)=>K.cadRefusal({code,params,path},doc);
 
@@ -29,6 +30,7 @@ test('CAD_SCHEMA at a mesh: the kind that takes it, heat_mesh beside heat, the k
  assert.match(beside.en,/^Study study8 \(Bracket\) takes its temperature from heat study study10, which is meshed with its own settings: set the mesh there, not a heat mesh here\./);
  assert.match(beside.ko,/열 스터디 study10의 온도를 쓰고/);
  assert.match(both(R('CAD_SCHEMA',{},'/studies/0/mesh'),'keys').en,/^The mesh of study study7 \(Heater\) takes only the element size \(h_mm\) and the curve tolerance \(curve_tolerance_mm\), in this order, as numbers\./);
+ assert.match(both(R('CAD_SCHEMA',{},'/studies/4/mesh'),'sweep').en,/^A sweep takes no mesh settings; each point is meshed with the settings of the study it runs\./);
  assert.match(both(R('CAD_SCHEMA',{},'/studies/0/electric_mesh/h_mm'),'number').en,/^The element size of the electric mesh of study study7 \(Heater\) must be a number\./);
 });
 
