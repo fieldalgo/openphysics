@@ -477,11 +477,44 @@ _MINDLIN = [
     ("mindlin_plate", "navier_uniform", dict(_PLATE, points=[[0.5, 0.5]], length=(1.0, 1.0), gauge_pressure=1.0,
                                              terms=20)),
 ]
+_PLY = dict(thickness=0.05, youngs_modulus=(25e6, 1e6), poisson_ratio=0.25, shear_modulus=(5e5, 5e5, 2e5),
+            linear_expansion_coefficient=(1e-6, 3e-6))
+
+
+def _layers():
+    from refsol import laminated_plate as lp
+    return [lp.layer(**_PLY, rotation=0.0), lp.layer(**_PLY, rotation=1.5707963267948966)]
+
+
+def _laminated_case(name, **kwargs):
+    def make():
+        from refsol import laminated_plate as lp
+        args = dict(kwargs)
+        if "layers" in args:
+            args["layers"] = _layers()
+        return getattr(lp, name), args
+    return make
+
+
+_LAMINATED = {
+    "refsol.laminated_plate:layer": _laminated_case("layer", **_PLY, rotation=0.0),
+    "refsol.laminated_plate:isotropic_layer": _laminated_case("isotropic_layer", thickness=0.1, youngs_modulus=1e6,
+                                                             poisson_ratio=0.3, linear_expansion_coefficient=1e-5),
+    "refsol.laminated_plate:laminate": _laminated_case("laminate", layers=True, shear_correction_factor=5 / 6),
+    "refsol.laminated_plate:cross_ply_navier": _laminated_case("cross_ply_navier", points=[[0.5, 0.5]], layers=True,
+                                                               length=(1.0, 1.0), shear_correction_factor=5 / 6,
+                                                               gauge_pressure=1.0, temperature_change=1.0,
+                                                               temperature_gradient=1.0),
+    "refsol.laminated_plate:free_plate_thermal": _laminated_case("free_plate_thermal", layers=True,
+                                                                 temperature_change=1.0, temperature_gradient=1.0,
+                                                                 shear_correction_factor=5 / 6),
+}
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
                 + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D
                 + _TM0 + _EDDYAX + _MINDLIN}
+STRING_CASES.update(_LAMINATED)
 
 
 @pytest.fixture(scope="module")

@@ -87,6 +87,7 @@
       "refsol.permanent_magnet_3d",
       "refsol.piezoelectric",
       "refsol.mindlin_plate",
+      "refsol.laminated_plate",
       "refsol.scattering",
       "refsol.slab",
       "refsol.stokes",
