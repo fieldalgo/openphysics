@@ -294,6 +294,8 @@ function couplingValues(c,coupling,time,keys){
 /** The versions of a study record: those of the mesh key, the solver and the analysis adapter. */
 export const CAD_STUDY_VERSIONS=Object.freeze(['cad_kernel','cad_protocol','plc','adapter','meshloom','meshloom_kernel','galerkin','analysis_adapter']);
 const TOP_STUDY=['result','run','document','study','settings','mesh_key','mesh','versions','values','maps'];
+/** The keys a run on several meshes adds (version 15 section 10): `meshes` after `mesh`, `transfers` after `versions`. */
+const V15_TOP=['meshes','transfers'];
 const SURFACE_BASE=['origin_m','unit','faces','regions','counts','positions','indices','triangle_faces'];
 const list=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(finite);
 /** The indices of a grid's saved times: 0, every `every`-th step and the last (section 5). */
@@ -326,6 +328,110 @@ function electricField(f,conducting){
   if(own)for(let k=0;k<4;k++)live[cells[4*t+k]]=true;
  }
  return potential.every((x,i)=>live[i]?Number.isFinite(x):Number.isNaN(x));
+}
+// ---- runs on several meshes (cad_document_v15.md section 10) ------------------------------------------
+/** The keys of a `transfers` entry by method, and those a transient or coupled run adds (version 15
+ * section 10). */
+const TRANSFER_HEAD=['from','to','field','method','source_mesh_key','target_mesh_key'];
+const TRANSFER_TOTALS=['total_source','total_raw','total_target','relative_error_raw','relative_error','bodies'];
+const TRANSFER_OUTSIDE=['nodes_outside','max_outside_mm'];
+/** The fields that move between two parts, in the order of section 9.1: [from, to, field, method]. */
+const MOVES=[['heat','structure','temperature','interpolation'],['structure','heat','thermoelastic_w_m3','conservative'],
+ ['electric','heat','joule_w_m3','conservative'],['heat','electric','temperature','interpolation']];
+const near=(a,b,scale)=>Math.abs(a-b)<=1e-9*Math.abs(scale)+Number.MIN_VALUE;
+/**
+ * The meshes of a record (version 15 section 10): null for a run on one mesh (neither `meshes` nor
+ * `transfers`), false for a malformed one, else {of: part → entry, own: the own part's entry}. `parts` are
+ * the run's parts in the order electric, heat, structure, `own` the study's own part, `flows` the moves of
+ * section 9.1 the run makes when the parts are apart (subset of MOVES by [from, to]), `repeated` whether
+ * the run transfers more than once (transient or coupled), `bodies` the live bodies.
+ */
+function recordMeshes(r,parts,own,flows,repeated,bodies){
+ if(!Object.hasOwn(r,'meshes')&&!Object.hasOwn(r,'transfers'))return null;
+ const ms=r.meshes,kept=r.maps==='kept';
+ if(!Array.isArray(ms)||ms.length<2||ms.length>parts.length||!Array.isArray(r.transfers))return false;
+ const of=new Map(),keys=new Set();
+ let last=-1;
+ for(const m of ms){
+  if(!isObject(m)||!Array.isArray(m.parts)||!m.parts.length)return false;
+  const at=m.parts.map(p=>parts.indexOf(p));
+  if(at.some(i=>i<0)||at.some((i,k)=>k&&i<=at[k-1])||at[0]<=last)return false;
+  last=at[0];
+  for(const p of m.parts){if(of.has(p))return false;of.set(p,m);}
+  const mine=m.parts.includes(own);
+  if(!exactly(m,['parts','mesh_key','settings','nodes','tetrahedra',...(!mine&&kept?['field','surface']:[])]))return false;
+  if(typeof m.mesh_key!=='string'||!/^[0-9a-f]{64}$/.test(m.mesh_key)||keys.has(m.mesh_key)||!count(m.nodes)||!count(m.tetrahedra))return false;
+  keys.add(m.mesh_key);
+  const s=m.settings;
+  if(!exactly(s,Object.hasOwn(s??{},'curve_tolerance_mm')?['h_mm','curve_tolerance_mm']:['h_mm'])||!positive(s.h_mm)
+     ||(Object.hasOwn(s,'curve_tolerance_mm')&&!(positive(s.curve_tolerance_mm)&&s.curve_tolerance_mm<=s.h_mm)))return false;
+  if(mine&&(m.mesh_key!==r.mesh_key||JSON.stringify(s)!==JSON.stringify(r.settings)||m.nodes!==r.mesh.nodes
+     ||m.tetrahedra!==r.mesh.tetrahedra))return false;
+ }
+ if(of.size!==parts.length)return false;
+ // the transfers the run makes: each flow whose parts lie on different meshes, in the order of section 9.1
+ const made=MOVES.filter(([a,b])=>flows.some(([x,y])=>x===a&&y===b)&&of.get(a)!==of.get(b));
+ if(r.transfers.length!==made.length)return false;
+ const live=new Set(bodies);
+ for(let i=0;i<made.length;i++){
+  const t=r.transfers[i],[from,to,field,method]=made[i],conservative=method==='conservative';
+  const keys=[...TRANSFER_HEAD,...(conservative?TRANSFER_TOTALS:[]),...TRANSFER_OUTSIDE,
+   ...(repeated?['transfers_made','largest_outside_mm',...(conservative?['largest_relative_error_raw','largest_relative_error']:[])]:[])];
+  if(!exactly(t,keys)||t.from!==from||t.to!==to||t.field!==field||t.method!==method
+     ||t.source_mesh_key!==of.get(from).mesh_key||t.target_mesh_key!==of.get(to).mesh_key)return false;
+  if(!Number.isSafeInteger(t.nodes_outside)||t.nodes_outside<0||!finite(t.max_outside_mm)||t.max_outside_mm<0
+     ||(t.nodes_outside===0)!==(t.max_outside_mm===0))return false;
+  if(repeated&&(!count(t.transfers_made)||!finite(t.largest_outside_mm)||t.largest_outside_mm<t.max_outside_mm))return false;
+  if(conservative){
+   const b=t.bodies,names=isObject(b)?Object.keys(b):[];
+   if(!names.length||!names.every(x=>live.has(x)&&exactly(b[x],['total_source','total_raw','total_target'])
+      &&['total_source','total_raw','total_target'].every(k=>finite(b[x][k]))))return false;
+   const sum=k=>names.reduce((a,x)=>a+b[x][k],0);
+   if(!['total_source','total_raw','total_target'].every(k=>finite(t[k])&&near(t[k],sum(k),t.total_source))
+      ||!finite(t.relative_error_raw)||!finite(t.relative_error)
+      ||!near(t.relative_error_raw,(t.total_raw-t.total_source)/t.total_source,1)
+      ||!near(t.relative_error,(t.total_target-t.total_source)/t.total_source,1))return false;
+   if(repeated&&(!finite(t.largest_relative_error_raw)||!finite(t.largest_relative_error)
+      ||t.largest_relative_error_raw<Math.abs(t.relative_error_raw)||t.largest_relative_error<Math.abs(t.relative_error)))return false;
+  }
+ }
+ return {of,own:of.get(own),made};
+}
+/** The fields a mesh of a run on several meshes receives (version 15 section 10): the target's arrays of
+ * the transfers whose target is that mesh. */
+const received=(meshes,m)=>meshes.made.filter(([,to])=>meshes.of.get(to)===m).map(([,,field])=>field==='temperature'?'temperature_k':field);
+/**
+ * Another mesh's `field` and `surface` (version 15 section 10): laid out as a record's own, with that
+ * mesh's geometry, the arrays of the parts on it and those it receives. `heat` and `electric` say which
+ * parts are on it, `saved` the saved steps of a heat part kept per saved time (or null), `faces` the own
+ * field's boundary faces.
+ */
+function otherMesh(m,{heat,electric,saved,either,receives,bodies,conducting,faces}){
+ const f=m.field,nodes=bytesOf(f?.nodes_m)/24,tets=m.tetrahedra;
+ const perTime=saved&&(!either||Object.hasOwn(f??{},'saved_s'));
+ const keys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(heat?['temperature_k']:[]),
+  ...(heat&&perTime?['saved_s']:[]),...(electric?['potential_v','current_density_a_m2','conducting_regions']:[]),
+  ...receives.filter(k=>!(heat&&k==='temperature_k'))];
+ if(!exactly(f,keys)||nodes!==m.nodes||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
+    ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!exactly(f.boundary_faces,faces))return false;
+ const temps=perTime?(Array.isArray(f.temperature_k)&&f.temperature_k.length===saved.length?f.temperature_k:null):[f.temperature_k];
+ if((heat||receives.includes('temperature_k'))&&!(temps&&temps.every(x=>bytesOf(x)===nodes*8)))return false;
+ if(heat&&perTime&&!list(f.saved_s,saved.length))return false;
+ if(electric&&(bytesOf(f.potential_v)!==nodes*8||bytesOf(f.current_density_a_m2)!==tets*24
+    ||JSON.stringify(f.conducting_regions)!==JSON.stringify(conducting)||!electricField(f,conducting)))return false;
+ for(const k of ['joule_w_m3','thermoelastic_w_m3'])if(receives.includes(k)&&bytesOf(f[k])!==tets*8)return false;
+ const surf=m.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
+ const surfaceKeys=[...SURFACE_BASE,...(heat?['temperature']:[]),...(electric?['potential']:[]),...(heat?['temperature_min','temperature_max']:[])];
+ if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes
+    ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
+    ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(bodies)
+    ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
+ if(heat){
+  if(perTime?!(Array.isArray(surf.temperature)&&surf.temperature.length===saved.length&&surf.temperature.every(x=>bytesOf(x)===n*4))
+   :bytesOf(surf.temperature)!==n*4)return false;
+  if(!finite(surf.temperature_min?.value)||!finite(surf.temperature_max?.value)||surf.temperature_min.value>surf.temperature_max.value)return false;
+ }
+ return !electric||bytesOf(surf.potential)===n*4;
 }
 /** The live bodies whose material conducts (section 4), in the order of their new features. */
 function conductingBodies(d,bodies){
@@ -428,7 +534,8 @@ function electricValues(v,d,conducting,reference){
 export function isCadStudyRecord(r){
  r=unmeasured(r);
  if(!isObject(r)||!isCadStudyType(r.result))return false;
- if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
+ if(!exactly(r,[...TOP_STUDY,...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
+    ||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
  if(!isCadDocument(d)||![10,11,12,13,14,15].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
@@ -448,6 +555,11 @@ export function isCadStudyRecord(r){
     ||!Object.values(ver).every(x=>typeof x==='string'||Number.isSafeInteger(x)))return false;
  const m=r.mesh;
  if(!count(m?.nodes)||!count(m?.tetrahedra)||typeof r.mesh_key!=='string'||!/^[0-9a-f]{64}$/.test(r.mesh_key))return false;
+ // a run on several meshes (version 15 section 10): its parts, the study's own, and the fields that move
+ const parts=study.kind==='electric'?['electric']:study.kind==='transient_heat'?['heat']:['electric','heat'];
+ const meshes=recordMeshes(r,parts,study.kind==='electric'?'electric':'heat',
+  study.kind==='joule'?[['electric','heat'],...(coupled?[['heat','electric']]:[])]:[],!!time||coupled,bodies);
+ if(meshes===false)return false;
  const features=new Set(d.commands.map(c=>c.id));
  const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
  const v=r.values;
@@ -464,33 +576,41 @@ export function isCadStudyRecord(r){
  if(r.maps==='not kept')return true;
  if(r.maps!=='kept')return false;
  const f=r.field,nodes=bytesOf(f?.nodes_m)/24,saved=time?savedSteps(time.steps,time.save_every??1):null;
+ // with several meshes the own field holds the parts on the own mesh and what that mesh receives
+ const here=p=>!meshes||meshes.own.parts.includes(p),takes=meshes?received(meshes,meshes.own):[];
+ const heatHere=heat&&here('heat'),electricHere=electric&&here('electric');
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',
-  ...(heat?(time?['temperature_k','saved_s']:['temperature_k']):[]),...(electric?['potential_v','current_density_a_m2','conducting_regions']:[])];
+  ...(heatHere?(time?['temperature_k','saved_s']:['temperature_k']):[]),...(electricHere?['potential_v','current_density_a_m2','conducting_regions']:[]),
+  ...takes.filter(k=>!(heatHere&&k==='temperature_k'))];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==m.tetrahedra*16||bytesOf(f.regions)!==m.tetrahedra*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
  if(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w)))return false;
  if(!faces.every(reference)||(ev&&!Object.keys(ev.outward_a).every(k=>faces.includes(k))))return false;
- if(heat){
+ for(const k of ['joule_w_m3','thermoelastic_w_m3'])if(takes.includes(k)&&bytesOf(f[k])!==m.tetrahedra*8)return false;
+ if(takes.includes('temperature_k')&&!heatHere&&bytesOf(f.temperature_k)!==nodes*8)return false;
+ if(heatHere){
   if(time){
    if(!Array.isArray(f.temperature_k)||f.temperature_k.length!==saved.length||!f.temperature_k.every(x=>bytesOf(x)===nodes*8))return false;
    if(!list(f.saved_s,saved.length)||!saved.every((k,i)=>f.saved_s[i]===hv.times_s[k]))return false;
   }else if(bytesOf(f.temperature_k)!==nodes*8)return false;
  }
- if(electric&&(bytesOf(f.potential_v)!==nodes*8||bytesOf(f.current_density_a_m2)!==m.tetrahedra*24
+ if(electricHere&&(bytesOf(f.potential_v)!==nodes*8||bytesOf(f.current_density_a_m2)!==m.tetrahedra*24
     ||JSON.stringify(f.conducting_regions)!==JSON.stringify(conducting)||!electricField(f,conducting)))return false;
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
- const surfaceKeys=[...SURFACE_BASE,...(heat?['temperature']:[]),...(electric?['potential']:[]),...(heat?['temperature_min','temperature_max']:[])];
+ const surfaceKeys=[...SURFACE_BASE,...(heatHere?['temperature']:[]),...(electricHere?['potential']:[]),...(heatHere?['temperature_min','temperature_max']:[])];
  if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
     ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(bodies)
     ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
- if(heat){
+ if(heatHere){
   if(time?!(Array.isArray(surf.temperature)&&surf.temperature.length===saved.length&&surf.temperature.every(x=>bytesOf(x)===n*4))
    :bytesOf(surf.temperature)!==n*4)return false;
   if(!finite(surf.temperature_min?.value)||!finite(surf.temperature_max?.value)||surf.temperature_min.value>surf.temperature_max.value)return false;
  }
- if(electric&&bytesOf(surf.potential)!==n*4)return false;
+ if(electricHere&&bytesOf(surf.potential)!==n*4)return false;
+ if(meshes&&!r.meshes.every(x=>x===meshes.own||otherMesh(x,{heat:heat&&x.parts.includes('heat'),electric:electric&&x.parts.includes('electric'),
+  saved,either:false,receives:received(meshes,x),bodies,conducting,faces})))return false;
  const live=new Set(bodies),named=surf.faces.flatMap(x=>Array.isArray(x?.names)?x.names:[]);
  return new Set(named).size===named.length&&named.every(name=>faces.includes(name))
   &&surf.faces.every((x,i)=>x?.id===i&&Array.isArray(x.names)&&x.names.length<=1&&count(x.triangle_count)
@@ -581,7 +701,8 @@ function structureValues(v,d,bodies,thermo,strains=false){
 export function isCadStructuralRecord(r){
  r=unmeasured(r);
  if(!isObject(r)||!isCadStructureType(r.result))return false;
- if(!exactly(r,r.maps==='not kept'?TOP_STUDY:[...TOP_STUDY,'field','surface'])||typeof r.run!=='string'||!r.run)return false;
+ if(!exactly(r,[...TOP_STUDY,...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
+    ||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
  if(!isCadDocument(d)||![11,12,13,14,15].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
@@ -609,6 +730,11 @@ export function isCadStructuralRecord(r){
     ||!Object.values(ver).every(x=>typeof x==='string'||Number.isSafeInteger(x)))return false;
  const m=r.mesh;
  if(!count(m?.nodes)||!count(m?.tetrahedra)||typeof r.mesh_key!=='string'||!/^[0-9a-f]{64}$/.test(r.mesh_key))return false;
+ // a run on several meshes (version 15 section 10): its parts, the structure its own, and the fields that move
+ const parts=[...(joule?['electric']:[]),...(thermal?['heat']:[]),'structure'];
+ const meshes=recordMeshes(r,parts,'structure',[...(thermal?[['heat','structure']]:[]),...(thermoelastic?[['structure','heat']]:[]),
+  ...(joule?[['electric','heat']]:[]),...(coupledJoule?[['heat','electric']]:[])],!!time||coupledJoule||thermoelastic,bodies);
+ if(meshes===false)return false;
  const features=new Set(d.commands.map(c=>c.id));
  const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
  const v=r.values;
@@ -631,12 +757,20 @@ export function isCadStructuralRecord(r){
  // a coupled thermo-elastic run keeps one temperature, displacement and stress per saved time (version 14
  // section 10), with the saved times
  const saved=thermoelastic?savedSteps(time.steps,time.save_every??1):null;
+ // with several meshes the own field is version 14's, plus a heat source the own mesh receives
+ const takes=meshes?received(meshes,meshes.own).filter(k=>k!=='temperature_k'):[];
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
-  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[])];
+  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[]),...takes];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
  if(!faces.every(reference)||(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w))))return false;
+ for(const k of takes)if(bytesOf(f[k])!==tets*8)return false;
+ // the heat (and electric) meshes: a transient heat part keeps its fields per saved time when coupled
+ // thermo-elastically, and may keep them so otherwise
+ const heatSaved=time?savedSteps(time.steps,time.save_every??1):null;
+ if(meshes&&!r.meshes.every(x=>x===meshes.own||otherMesh(x,{heat:x.parts.includes('heat'),electric:x.parts.includes('electric'),
+  saved:heatSaved,either:!thermoelastic,receives:received(meshes,x),bodies,conducting,faces})))return false;
  const fields=key=>saved?(Array.isArray(f[key])&&f[key].length===saved.length?f[key]:null):[f[key]];
  if(saved&&(!list(f.saved_s,saved.length)||!saved.every((k,i)=>f.saved_s[i]===hv.times_s[k])))return false;
  const [temps,disp,vms,prins]=['temperature_k','displacement_m','von_mises_pa','principal_stress_pa'].map(fields);
