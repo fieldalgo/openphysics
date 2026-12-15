@@ -976,6 +976,21 @@ def _steady_heat_adaptive():
                                             iteration_limit=1, marking_fraction=0.5)
 
 
+def _steady_heat_adaptive_3d():
+    from galerkin.adaptive3d import solve_steady_heat_adaptive_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_steady_heat_adaptive_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), thermal_conductivity=2.0,
+                                               prescribed_temperature={"x0": 300.0}, heat_source_density=5.0,
+                                               relative_tolerance=0.1, node_count_limit=100, iteration_limit=1,
+                                               marking_fraction=0.5)
+
+
+def _kuhn_mesh():
+    import numpy as np
+    from galerkin.adaptive3d import kuhn_mesh
+    return kuhn_mesh, dict(cells=np.array([[0, 0, 0]]), element_size=0.5, position=(0.0, 0.0, 0.0))
+
+
 def _crack_tip_integrals():
     import numpy as np
     from galerkin.elasticity import solve_elasticity
@@ -1094,6 +1109,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
                 # adaptive 2D heat (2026-12-15)
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,
+                # adaptive 3D heat (2026-12-15)
+                "galerkin.adaptive3d:solve_steady_heat_adaptive_3d": _steady_heat_adaptive_3d,
+                "galerkin.adaptive3d:kuhn_mesh": _kuhn_mesh,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
                 "galerkin.transient_heat3d:solve_transient_heat_3d": _transient_heat_3d,

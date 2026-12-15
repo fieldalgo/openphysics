@@ -36,6 +36,7 @@
       "galerkin.elasticity",
       "galerkin.fracture",
       "galerkin.adaptive",
+      "galerkin.adaptive3d",
       "galerkin.elasticity3d",
       "galerkin.section_convergence3d",
       "galerkin.structural_harmonic3d",
