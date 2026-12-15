@@ -293,22 +293,117 @@ def check_shape(rec, repeated=False):
                 assert abs(b["total_target"] - b["total_source"]) <= 1e-12 * abs(b["total_source"]), b
 
 
-def plc_deviation_mm(doc, h_mm, curve_tolerance_mm, body):
-    """The largest ``deviation_mm`` of ``body``'s curved faces in the PLC of a mesh with these settings (version
-    9 section 7), 0 without curved faces: the worker's --plc replay, as the mesh route makes it."""
+def plc_of(doc, h_mm, curve_tolerance_mm):
+    """The PLC of a mesh with these settings (version 9 section 7): the worker's --plc replay, as the mesh route
+    makes it."""
     from simcase.studio import cad_mesh
     settings, refusal = cad_mesh.run_settings(h_mm, curve_tolerance_mm)
     assert refusal is None, refusal
     solid = cad_mesh._replay_plc(doc, settings)
     assert solid["ok"], solid
-    devs = [float(c["deviation_mm"]) for c in solid["plc"].get("curved", [])
-            if body in cad_mesh.tag_bodies(c["tag"])]
-    return max(devs, default=0.0)
+    return solid["plc"]
 
 
-def outside_limit_mm(dev_source_mm, dev_target_mm, diagonal_mm):
-    """Section 9.4: dev_source + dev_target + max(1e-6 d, 1e-6 mm)."""
-    return dev_source_mm + dev_target_mm + max(1e-6 * diagonal_mm, 1e-6)
+# section 9.4: the margin on deviation_mm for a torus or a free-form face, and the sphere fit's threshold (mm)
+DEPTH_MARGIN = 1.10
+SPHERE_FIT_MM = 1e-6
+
+
+def depth_bounds(plc, body):
+    """Section 9.4's bound on how far each of ``body``'s curved faces lies from its faceted boundary in this PLC,
+    by the face's surface: ``deviation_mm`` for a plane, cylinder or cone; for a sphere, exact from a least
+    squares fit of its PLC vertices, the largest over its triangles of R - dist(c, T) plus the fit's residual
+    (when the fit fails, the torus rule); ``deviation_mm`` times 1.10 for a torus or a free-form face. Returns
+    {tag: {"surface", "deviation_mm", "bound_mm"}}."""
+    from simcase.studio import cad_mesh
+    out = {}
+    for c in plc.get("curved", []):
+        if body not in cad_mesh.tag_bodies(c["tag"]):
+            continue
+        dev, surface = float(c["deviation_mm"]), c["surface"]
+        if surface in ("plane", "cylinder", "cone"):
+            bound = dev
+        elif surface == "sphere":
+            bound = sphere_depth_mm(plc, c["tag"])
+            bound = DEPTH_MARGIN * dev if bound is None else bound
+        else:
+            bound = DEPTH_MARGIN * dev
+        out[c["tag"]] = {"surface": surface, "deviation_mm": dev, "bound_mm": bound}
+    return out
+
+
+def sphere_depth_mm(plc, tag):
+    """Section 9.4's exact depth of a sphere face's triangles, or None when the fit fails (fewer than four
+    vertices off one plane, or a residual above 1e-6 mm)."""
+    verts = np.asarray(plc["vertices_mm"], float)
+    tris = []
+    for facet, t in zip(plc["facets"], plc["tags"]):
+        if t == tag:
+            for poly in facet:
+                tris += [(poly[0], poly[i], poly[i + 1]) for i in range(1, len(poly) - 1)]
+    tris = np.asarray(tris, np.int64)
+    v = verts[np.unique(tris)]
+    a = np.hstack([2.0 * v, np.ones((len(v), 1))])
+    if len(v) < 4 or np.linalg.matrix_rank(a) < 4:
+        return None
+    sol = np.linalg.lstsq(a, np.einsum("ij,ij->i", v, v), rcond=None)[0]
+    centre = sol[:3]
+    radius = math.sqrt(sol[3] + centre @ centre)
+    residual = float(np.max(np.abs(np.linalg.norm(v - centre, axis=1) - radius)))
+    if residual > SPHERE_FIT_MM:
+        return None
+    nearest = min(_point_triangle_distance(centre, verts[t]) for t in tris)
+    return radius - nearest + residual
+
+
+def _point_triangle_distance(p, tri):
+    """The distance from p to the nearest point of the triangle: p's foot on its plane when inside, else the
+    nearest point of its nearest edge."""
+    a, b, c = tri
+    n = np.cross(b - a, c - a)
+    foot = p - np.dot(p - a, n) / np.dot(n, n) * n
+    inside = all(np.dot(np.cross(q - o, foot - o), n) >= 0 for o, q in ((a, b), (b, c), (c, a)))
+    if inside:
+        return float(np.linalg.norm(p - foot))
+
+    def segment(o, q):
+        t = np.clip(np.dot(p - o, q - o) / np.dot(q - o, q - o), 0.0, 1.0)
+        return float(np.linalg.norm(p - (o + t * (q - o))))
+
+    return min(segment(a, b), segment(b, c), segment(c, a))
+
+
+def test_sphere_depth_bound():
+    """Without any implementation: section 9.4's sphere bound on an octahedron inscribed in a sphere of radius 5
+    centred off the origin is exactly R - R / sqrt(3) (each face's foot is its centroid), at least the depth
+    found by sampling the faces densely; a flat face set fails the fit."""
+    centre, radius = np.array([1.0, -2.0, 3.0]), 5.0
+    unit = np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], float)
+    faces = [(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)]
+    plc = {"vertices_mm": (centre + radius * unit).tolist(), "facets": [[list(f)] for f in faces],
+           "tags": ["s"] * len(faces)}
+    got = sphere_depth_mm(plc, "s")
+    assert abs(got - radius * (1 - 1 / math.sqrt(3))) <= 1e-12, got
+    pts = (centre + radius * unit)[np.array(faces)]
+    g = np.linspace(0, 1, 41)
+    lam = np.array([(x, y, 1 - x - y) for x in g for y in g if x + y <= 1 + 1e-12])
+    sampled = float(np.max(radius - np.linalg.norm(np.einsum("qk,tkx->tqx", lam, pts) - centre, axis=2)))
+    assert sampled <= got + 1e-12, (sampled, got)
+    flat = {"vertices_mm": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], "facets": [[[0, 1, 2]], [[1, 3, 2]]],
+            "tags": ["s", "s"]}
+    assert sphere_depth_mm(flat, "s") is None
+
+
+def plc_depth_mm(doc, h_mm, curve_tolerance_mm, body):
+    """Section 9.4's depth of ``body`` in the mesh with these settings: the largest bound over its curved faces,
+    0 without curved faces."""
+    bounds = depth_bounds(plc_of(doc, h_mm, curve_tolerance_mm), body)
+    return max((b["bound_mm"] for b in bounds.values()), default=0.0)
+
+
+def outside_limit_mm(depth_source_mm, depth_target_mm, diagonal_mm):
+    """Section 9.4: depth_source + depth_target + max(1e-6 d, 1e-6 mm)."""
+    return depth_source_mm + depth_target_mm + max(1e-6 * diagonal_mm, 1e-6)
 
 
 def order(errors, sizes):
@@ -688,8 +783,8 @@ def tr3b_level(level):
     rec = accepted(doc, level["heat_h_mm"])
     check_shape(rec)
     t = rec.transfer("joule_w_m3")
-    limit = outside_limit_mm(plc_deviation_mm(doc, level["electric_h_mm"], None, "body3"),
-                             plc_deviation_mm(doc, level["heat_h_mm"], None, "body3"), SHELL_DIAGONAL_MM)
+    limit = outside_limit_mm(plc_depth_mm(doc, level["electric_h_mm"], None, "body3"),
+                             plc_depth_mm(doc, level["heat_h_mm"], None, "body3"), SHELL_DIAGONAL_MM)
     total_err = abs(t["total_target"] / t["total_source"] - 1.0)
     print(f"TR3b electric h {level['electric_h_mm']} heat h {level['heat_h_mm']}: totals {t['total_source']:.9f} "
           f"/ raw {t['total_raw']:.9f} / {t['total_target']:.9f} W, nodes outside {t['nodes_outside']}, "
@@ -907,9 +1002,9 @@ def tr6_document():
 
 def tr6_limit_mm(doc, heat_deviation_mm=None):
     s = CASES["TR6"]["setup"]
-    dev_heat = plc_deviation_mm(doc, s["heat_mesh"]["h_mm"], s["heat_mesh"]["curve_tolerance_mm"], "body3") \
+    dev_heat = plc_depth_mm(doc, s["heat_mesh"]["h_mm"], s["heat_mesh"]["curve_tolerance_mm"], "body3") \
         if heat_deviation_mm is None else heat_deviation_mm
-    dev_structure = plc_deviation_mm(doc, s["mesh"]["h_mm"], s["mesh"]["curve_tolerance_mm"], "body3")
+    dev_structure = plc_depth_mm(doc, s["mesh"]["h_mm"], s["mesh"]["curve_tolerance_mm"], "body3")
     return outside_limit_mm(dev_heat, dev_structure, CYLINDER_DIAGONAL_MM), dev_heat, dev_structure
 
 
