@@ -854,6 +854,38 @@ def tr6():
 tr6.documents = lambda: [tr6_document()]
 
 
+def zero_heat_deviation():
+    """A context in which cad_mesh's PLC reply of the heat mesh reports deviation_mm 0 for the cylinder's curved
+    face, through the stable test hook track C provides there (contract version 15 section 13, TR7)."""
+    raise AssertionError("G4: the name of track C's test hook in cad_mesh's PLC reply is not given yet")
+
+
+@case("TR7")
+def tr7():
+    """Fault injection: TR6's run with the heat mesh's deviation_mm of the cylinder's face reported as 0. Refused
+    with CAD_TRANSFER outside, its params the seven keys of section 9.4, distance_mm above limit_mm, and
+    limit_mm the limit from the injected 0; the same run without the injection is TR6 (accepted)."""
+    expect = CASES["TR7"]["expect"]
+    doc = tr6_document()
+    heat_mesh = CASES["TR6"]["setup"]["mesh_heat"]
+    limit = tr6_limit_mm(doc, heat_deviation_mm=0.0)[0]
+    with zero_heat_deviation():
+        reply = run(doc, heat_mesh["h_mm"], heat_mesh["curve_tolerance_mm"])
+    got = reply.get("params") or {}
+    print(f"TR7: {reply.get('code')} {json.dumps(got)}; limit from the injected 0: {limit:.6e} mm")
+    assert reply.get("ok") is False and reply.get("code") == expect["refused"]["code"], reply
+    assert "record" not in reply
+    assert sorted(got) == sorted(expect["refused"]["params"]["keys"]), sorted(got)
+    assert got["reason"] == expect["refused"]["params"]["reason"], got
+    assert (got["from"], got["to"], got["body"]) == ("heat", "structure", "body3"), got
+    assert len(got["node_mm"]) == 3
+    assert got["distance_mm"] > got["limit_mm"], got
+    assert abs(got["limit_mm"] - limit) <= 1e-12 * limit, (got["limit_mm"], limit)
+
+
+tr7.documents = lambda: [tr6_document()]
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
