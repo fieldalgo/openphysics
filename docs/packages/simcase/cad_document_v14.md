@@ -368,7 +368,7 @@ thresholds before solving stay those of version 12, and the memory cap above hol
 **Results kept per saved interval.** A coupled thermo-elastic run keeps the converged structure result of
 every saved interval until it ends, so its peak grows with the number it saves; the factor 2.49 was
 fitted on runs saving 10 intervals. For a `thermo_structural` study with `coupling.thermoelastic` the
-coupled sum therefore adds `(0.33 × max(0, n − 10) + 0.02 × max(0, N − 10)) × T / 1000` MB, with n the
+coupled sum therefore adds `(0.34 × max(0, n − 10) + 0.02 × max(0, N − 10)) × T / 1000` MB, with n the
 number of saved intervals (the saved times after the initial one; the run keeps n + 1 structure results,
 the initial solve's included), N the number of time steps and T the structure's tetrahedra. The first
 part is the structure result kept per saved interval; the second the arrays the coupled loop appends at
@@ -376,14 +376,16 @@ every step whatever `save_every` is (temperatures, heat sources, capacities). Tr
 mm (27 200 tetrahedra, 10 steps, `save_every` 1 and 2, at commit 41c13dfe1, with the elastic factorization
 reused): 0.173 MB per 1000 tetrahedra per kept result and 0.017 per step. On the code without that reuse
 (commit af0e60790), steel free to expand at h 0.31 mm (175 442 tetrahedra, `save_every` 1) kept 59.4 MB per
-saved interval, 0.339 MB per 1000 tetrahedra for both parts together; less the per-step part, that leaves
-about 0.322 per kept result, inferred rather than measured. The coefficients round those up: 0.33 and 0.02,
-0.35 per saved step at `save_every` 1. The other parts of that peak did not grow: one structure solve's
+saved interval, 0.339 MB per 1000 tetrahedra for both parts together. The coefficients round those up and
+keep them apart: 0.34 per saved interval, the whole measured figure without the per-step part taken off,
+and 0.02 per step, so that a study saving few of many steps is not under-counted; at `save_every` 1 they
+give 0.36 per saved step. Both rest on single runs, and the split was measured only on the reused
+factorization, at h 0.6. The other parts of that peak did not grow: one structure solve's
 rise held at 3.2 to 3.5 GB, the heat factorization at 471 MB, and the allocator's free space varied
 between 95 and 187 MB without a trend. Beyond 10 intervals and 10 steps the term is extrapolated (50 saved
 intervals of 50 steps at 175 000 tetrahedra would add about 2.5 GB). With the elastic factorization
-reused, the kept part measured about half the coefficient, so there the term over-advises about 1.8
-times until it is refitted. The term only adds: no estimate decreases, and like the rest of the coupled
+reused the kept part measured about half its coefficient (0.173 against 0.34), so there the term
+over-advises until it is refitted on more cases; it is not lowered for that path. The term only adds: no estimate decreases, and like the rest of the coupled
 sum it refuses nothing.
 
 **The advice in the estimate.** Every estimate that is not a refusal, a run's and each sweep point's,
