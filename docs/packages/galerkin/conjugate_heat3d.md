@@ -87,7 +87,8 @@ prescribed value) by sparse LU, and the normalized free residual must be at most
 The criteria V1–V7 were registered on 2026-12-15 before any heat run; the scikit-fem values of V5 were stored before
 this engine computed that case. A criterion that was not met is recorded with its numbers and is not asserted by the
 tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat3d_manufactured.py`, `_channels.py`,
-`_duct_flow.py`, `_balance.py`, `_chip.py` and `_skfem_values.py`, with the cases in
+`_duct_flow.py`, `_balance.py` and `_chip.py`, and `tests/galerkin/test_crosscheck_skfem_conjugate_heat3d.py`
+(stored scikit-fem values), with the cases in
 `tests/galerkin/conjugate_heat3d_cases.py`.
 
 | Case | Criterion | Measured |
