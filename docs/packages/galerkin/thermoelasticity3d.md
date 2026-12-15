@@ -28,6 +28,17 @@ still required and checked. A quadratic mesh refuses `thermal_strain`. A
 `thermal_strain` equal to α(mean(T) − Tref), formed as galerkin forms it, gives
 the same result to the bit.
 
+To solve one body at several temperatures, build
+`galerkin.thermoelasticity3d.ThermoelasticOperator3D(mesh, youngs_modulus=..., poisson_ratio=...,
+prescribed_displacement=..., ...)` once. It takes the arguments of `solve_thermoelasticity_3d` without the
+thermal ones. Then call `solve(temperature=..., stress_free_temperature=..., linear_expansion_coefficient=...,
+thermal_strain=None)` for each temperature field. Each call returns what `solve_thermoelasticity_3d` returns
+for the same arguments, to the bit. The operator is assembled and its supports checked once. On the direct path
+(at most 10,000 free unknowns, or a body reaching far from its supports) it is also factored once. Above that,
+each call is iterated as a new solve would be, and a direct factorization, once a call needs it, is kept for
+the later calls. Use it when only the temperature or the thermal strain changes between solves. A changed
+modulus, Poisson ratio, support or load needs a new operator.
+
 The elastic result provides displacement `(N, 3)` in metres and element
 total strain and stress `(T, 3, 3)`. These are symmetric tensors with physical
 shear strain and tension-positive stress in Pa. The support reactions are in N.
