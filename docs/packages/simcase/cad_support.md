@@ -209,7 +209,7 @@ A case that records several studies is listed once: a case with a sweep under Sw
 
 | Study | Model | Registered cases | References | h (mm) | Tetrahedra | Parts / instances |
 |---|---|---|---|---|---|---|
-| Steady heat | Part document | S4-A7, S4-A9, S4-A10, S4-B1, S4-B2, S4-B3, S4-B5, S4-C1, S4-C2, S4-C3, S4-C5, S4-H1, S4-H2, S4-H3, S4-H4, S4-K1, S4-K3, S4-N1, S4-N2, S4-X1, S5-A1, S5-A2, S5-A3, S5-H1, S5-H2, S5-H3, S5-H4, S5-K6, S5-P1, S5-P2, S5-W2, S5-X4 | closed form, scikit-fem | 0.25–2 | 1,017–275,838 | 1 / 1 |
+| Steady heat | Part document | S4-A7, S4-A9, S4-A10, S4-B1, S4-B2, S4-B3, S4-B5, S4-C1, S4-C2, S4-C3, S4-C5, S4-H1, S4-H2, S4-H3, S4-H4, S4-K1, S4-K3, S4-N1, S4-N2, S4-N3, S4-X1, S5-A1, S5-A2, S5-A3, S5-H1, S5-H2, S5-H3, S5-H4, S5-K6, S5-P1, S5-P2, S5-W2, S5-X4 | closed form, scikit-fem | 0.25–2 | 1,017–275,838 | 1 / 1 |
 | Steady heat | Assembly | AS2, AS4, AS4R, AS5, AS8, AS13, AS18, AS30 | closed form | 2 | 1,978–3,848 | 1 / 2 |
 | Transient heat | Part document | TH1b, TH1c, TH1d, TH2, TH2b, TH3c, TH3d, TH4, TH4b | closed form | 0.25–2 | 1,017–318,822 | 1 / 1 |
 | Transient heat | Assembly | no registered case | — | — | — | — |
@@ -253,6 +253,7 @@ Each case's error against its reference at each size, coarsest first, beside the
 | S4-K3.checks | Steady heat | Part document | A condition-only change reuses the mesh | 1: passes; error not printed | — | S1 |
 | S4-N1.checks | Steady heat | Part document | P1 convergence on the hollow cylinder at h = 2, 1, 0.5 and 0.25 mm | 2; 1; 0.5; 0.25: passes; error not printed | — | S1 |
 | S4-N2.checks | Steady heat | Part document | P1 convergence of the source cylinder at h, h/2, h/4 | 1; 0.5; 0.25: passes; error not printed | — | S1 |
+| S4-N3.checks | Steady heat | Part document | Every heat run of this corpus conserves heat | 2; 1; 0.5: passes; error not printed | — | S1 |
 | S4-X1.checks | Steady heat | Part document | Plate with an off-centre hole, convection on top: against a stored independent reference | 1: passes; error not printed | — | S1 |
 | S5-A1.checks | Steady heat | Part document | Heat along a slab with patterned slots is exact | 2: passes; error not printed | — | S1 |
 | S5-A2.checks | Steady heat | Part document | A patterned pin-fin heat sink against an independent solve | 1; 0.5: passes; error not printed | — | S1 |
@@ -412,6 +413,10 @@ Each case's error against its reference at each size, coarsest first, beside the
 | SW8.power_w | Sweep (Electric) | Part document | Joule power | 2: 5.77e-15 / 2.50e-9 W | — | S1 |
 | SW8.resistance_ohm | Sweep (Electric) | Part document | resistance | 2: 9.54e-18 / 4.00e-12 ohm | — | S1 |
 | AS14.checks | Sweep (Steady heat) | Assembly | A sweep of the part's width changes both instances | 2: passes; error not printed | — | S1 |
+
+Notes on cases:
+
+- S4-N3.checks: N3 has no mesh of its own: it re-runs the other 29 wired heat cases of stages 3 and 4 and checks each run's heat balance. Its sizes are those runs' sizes, at each h the largest of their meshes.
 
 ### Largest run measured
 
