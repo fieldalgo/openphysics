@@ -35,7 +35,8 @@ result = solve_steady_heat(
 | --- | --- |
 | mesh | `galerkin.mesh.Mesh`, 기준 좌표 `(N,2)` m, 정수 삼각형 `(M,3)` |
 | thermal_conductivity | 필수 유한 실수 스칼라 k>0, W/(m K), 또는 `mesh.region_names` 위 구간 상수 `{영역 이름: k}`([multimaterial](multimaterial.md)). tensor·영역 안에서 변하는 k 없음 |
-| prescribed_temperature | 정수 절점 ID(외부나 내부)→유한 스칼라 온도 K 매핑 |
+| prescribed_temperature | 정수 절점 ID(외부나 내부)→유한 스칼라 온도 K 매핑. `mesh.boundary_edges` 태그→스칼라 또는 콜백 `(points)`→`(Q,)` K도 받으며 태그 변의 모든 절점을 고정(`motion`과 함께면 거부) |
+| element_order, curved_edges | `1`(기본, P1) 또는 `2`: 2차 삼각형, 직선 변 또는 원을 따라 곡선(등매개). [P2 정상 열](thermal_p2.md) 참조 |
 | heat_source_density | 유한 실수 스칼라 Q, `{영역 이름: Q}` 또는 `(Qpoints,2)` m 좌표→정확히 `(Qpoints,)` W/m^3 콜백 또는 메시 사본에 결합한 요소별 `(M,)` W/m^3의 `ElementHeatSource(mesh, values)`. 기본값 `None`(열원 없음) |
 
 기본 단열 경계에서는 연결 성분마다 적어도 하나의 처방 온도가 필요하며, 선택적 Robin

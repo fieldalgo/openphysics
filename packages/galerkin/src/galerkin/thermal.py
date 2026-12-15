@@ -49,6 +49,8 @@ from ._enclosure_radiation import enclosure_radiation as _enclosure_radiation
 from ._conductivity_law import ConductivityLaw as _ConductivityLaw, ThermalConductivityModel, has_model as _has_model
 from ._heat_kernels import component_offsets as _offsets, scalar_boundary_system as _scalar_boundary_system
 from ._public import ResultSurface, outward_from_inward, refuse_text
+from . import _heat_p2
+from ._p2_boundary import expand_tags
 
 # Public names. Internal: the boundary system (galerkin._heat_kernels, re-exported by galerkin.kernels) and
 # solve_steady_heat_outward, the outward-form body that galerkin's own callers use (outside __all__).
@@ -91,7 +93,9 @@ class SteadyHeatResult(ResultSurface):
     radiation exchange of the ``enclosure_radiation`` surfaces with each other and the
     surroundings; None without it). Total outward heat is -reaction+G+C+R+N+X.
     newton_residuals holds the normalized free residuals of the Newton iterations of a
-    radiating or naturally convecting solve (None otherwise). ``.units`` maps every quantity field
+    radiating or naturally convecting solve (None otherwise). With element_order=2 the
+    temperature is the P2 field at the nodes, heat_flux its gradient at each triangle's (mapped)
+    centroid, and the nodal heat rates split each edge unknown's rate half to each endpoint. ``.units`` maps every quantity field
     to its SI unit.
     """
 
@@ -150,7 +154,8 @@ class AxisymmetricSteadyHeatResult(SteadyHeatResult):
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
-    UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2", **{name: "W" for name in _RATES}})
+    UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2",
+                              **{name: "W" for name in _RATES}})
 
 
 def _steady_result(coordinate_system):
@@ -167,7 +172,8 @@ def _element_source(heat_source, mesh):
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
                       inward_heat_flux=None, convection=None, radiation=None, coordinate_system="cartesian",
-                      motion=None, natural_convection=None, enclosure_radiation=None):
+                      motion=None, natural_convection=None, enclosure_radiation=None, element_order=1,
+                      curved_edges=None):
     """Solve -div(k grad T)=Q with prescribed temperatures, inward heat flux, Robin and radiation data, in SI.
 
     thermal_conductivity is a finite scalar k>0 in W/(m K), or {region name: k}
@@ -225,6 +231,18 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     motion=galerkin.shape.MeshMotion(design_velocity, t) solves on the nodes
     X0 + t*design_velocity and carries the derivative with respect to the JAX or
     PyTorch scalar t (a shape derivative); see docs/packages/galerkin/shape_derivative.md.
+    prescribed_temperature may also map a tag of mesh.boundary_edges to a scalar or a
+    callback (points (Q,2) m) -> (Q,) K: every node of the tag's edges (and, with
+    element_order=2, every edge unknown at its midpoint) is held at the value there.
+    Tag keys are refused with motion; a node given two different values is refused.
+    element_order: 1 (linear P1, the default, unchanged) or 2 (quadratic P2). P2 takes
+    NumPy values, cartesian or axisymmetric coordinates, scalar or per-region k, every
+    heat_source_density form, prescribed_temperature, inward_heat_flux and convection;
+    it refuses radiation, natural_convection, enclosure_radiation, a conductivity model,
+    motion and JAX/PyTorch values. curved_edges (element_order=2): {tag of
+    mesh.boundary_edges: (center, radius)} or "from-mesh", as for solve_electrostatics:
+    those edges' midpoints move onto their circle and the triangles along them become
+    isoparametric. See docs/packages/galerkin/thermal_p2.md.
 
     A str for a quantity raises TypeError (SI numbers only). The inward flux is
     negated once, as 0.0 - x (a callback's checked float result likewise), and the
@@ -242,12 +260,34 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
                               heat_source=0.0 if heat_source_density is None else heat_source_density,
                               outward_flux=outward_flux, convection=convection, radiation=radiation,
                               coordinate_system=coordinate_system, motion=motion,
-                              natural_convection=natural_convection, enclosure_radiation=enclosure_radiation)
+                              natural_convection=natural_convection, enclosure_radiation=enclosure_radiation,
+                              element_order=element_order, curved_edges=curved_edges)
+
+
+def _element_order(value):
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value not in (1, 2):
+        raise ValueError("element_order must be 1 (linear) or 2 (quadratic)")
+    return int(value)
+
+
+def _solve_p2(mesh, conductivity, dirichlet, heat_source, outward_flux, convection, coordinate_system,
+              curved_edges):
+    """The element_order=2 solve (galerkin._heat_p2) and its result."""
+    measure = ScalarMeasure(mesh, coordinate_system)
+    fields = _heat_p2.solve(mesh, conductivity=conductivity, prescribed=dirichlet,
+                            heat_source=_element_source(heat_source, mesh), outward_flux=outward_flux,
+                            convection=convection, axisymmetric=measure.axisymmetric, curved_edges=curved_edges)
+    result = _steady_result(coordinate_system)(
+        fields["temperature"], fields["heat_flux"], fields["generated"], fields["reaction"], fields["residual"],
+        fields["outward_prescribed"], fields["ambient_convective"], fields["outward_convective"],
+        fields["applied"])
+    return result
 
 
 def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
                        outward_flux=None, convection=None, radiation=None, coordinate_system="cartesian",
-                       motion=None, natural_convection=None, enclosure_radiation=None):
+                       motion=None, natural_convection=None, enclosure_radiation=None, element_order=1,
+                       curved_edges=None):
     """Solve -div(k grad T)=Q with Dirichlet, outward flux and Robin data (the outward form).
 
     The body of solve_steady_heat before the galerkin step, for galerkin's own callers.
@@ -271,8 +311,24 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     X0 + t*design_velocity and carries the derivative with respect to the JAX or
     PyTorch scalar t (a shape derivative); see docs/packages/galerkin/shape_derivative.md.
     radiation maps tags to (emissivity, ambient) and natural_convection to (h0, ambient[, n])
+    as solve_steady_heat documents. element_order, curved_edges and the tag keys of dirichlet
     as solve_steady_heat documents.
     """
+    if _element_order(element_order) == 2:
+        for name, value in (("radiation", radiation), ("natural_convection", natural_convection),
+                            ("enclosure_radiation", enclosure_radiation), ("motion", motion)):
+            if value is not None:
+                raise ValueError(f"{name} is not supported with element_order=2")
+        if _has_model(conductivity):
+            raise ValueError("a thermal conductivity model is not supported with element_order=2")
+        return _solve_p2(mesh, conductivity, dirichlet, heat_source, outward_flux, convection, coordinate_system,
+                         curved_edges)
+    if curved_edges is not None:
+        raise ValueError("curved_edges needs element_order=2")
+    if isinstance(dirichlet, Mapping) and any(isinstance(key, str) for key in dirichlet):
+        if motion is not None:
+            raise ValueError("prescribed_temperature tag keys are not supported with motion")
+        dirichlet = expand_tags(mesh, dirichlet, "prescribed_temperature", "scalar")
     if motion is not None and radiation is not None:
         raise ValueError("radiation is not supported with motion (a shape derivative of the nonlinear "
                          "radiating solve is not implemented)")
