@@ -23,6 +23,7 @@
 | 주파수 영역 축대칭 TM0 장: 동축·반경 포트와 열린 구면(정확한 다중극 경계)의 S 파라미터, 손실 영역, exp(−iωt); 2 pi r 측도의 변 요소 위 E | `galerkin.axisymmetric_tm0.solve_axisymmetric_tm0` → `AxisymmetricTM0Result` | [계약과 검증](axisymmetric_tm0.md) | — |
 | 평면·축대칭·개방 공간의 2차(P2) 정전기: 경계가 직선이면 정전용량이 4차로 수렴 | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [계약과 관측 차수](electrostatics_p2.md) | — |
 | P1 사면체 기반 3D 정전기: 노드 집합 도체, C 단위 전하, J 단위 에너지, 에너지 경로와 전하 경로로 확인하는 F 단위 Maxwell 정전용량 행렬, 실수 또는 손실 있는 복소 유전율 | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [계약과 검증](electrostatics_3d.md) | — |
+| 개방 공간의 3D 정전기: 메시가 구면에서 끝나고 Kelvin 변환한 상 공이 바깥을 정확히 담당, 무한대에서 `V -> 0`, 무한원 전하 보고 | `galerkin.electrostatics3d_open.solve_electrostatics_3d_open`, `capacitance_matrix_3d_open`, `kelvin_image_mesh` | [계약과 검증](electrostatics_3d_open.md) | — |
 | 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r`; Newton으로 푸는 비선형 B-H 곡선과 증분 인덕턴스 | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 Stokes 유동: 속도, 압력, 유량, 벽 전단, 점성 소산; 성분별 속도 고정(slip 벽), traction, 영역 점도 | `galerkin.stokes3d.solve_stokes_3d` | [계약과 검증](stokes3d.md) | — |
@@ -368,3 +369,5 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2차(P2) 정전기: 미지수, 결과와 관측 차수](electrostatics_p2.md).
 
 [3D 정전기: 사면체 위의 노드 집합 도체, F 단위 정전용량 행렬, 세분화에 따른 면 근사 구](electrostatics_3d.md).
+
+[개방 공간의 3D 정전기: Kelvin 변환한 바깥](electrostatics_3d_open.md).

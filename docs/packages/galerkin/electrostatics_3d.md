@@ -193,7 +193,8 @@ At h = 0.035 m the two discretizations agree to 3e-6 of C. The axisymmetric mesh
   geometric error is of order h² and the capacitance converges at about second order.
 - On the two-shell check the inner-gap entries C11 and C12 end 1.15e-3 high at h = 0.035 m, above the
   registered 1e-3 (recorded, not gated): a thin gap needs a finer mesh for the same accuracy.
-- No open boundary: the mesh must enclose the field, and its outer boundary is insulated or a conductor.
+- No open boundary here: the mesh must enclose the field, and its outer boundary is insulated or a conductor.
+  For a structure in open space use [the open-boundary solve](electrostatics_3d_open.md).
 - No anisotropic permittivity, and no JAX or PyTorch derivatives (NumPy only).
 - Free charge is a prescribed density, constant on each tetrahedron.
 - Charges come from the assembled reactions, not from integrating `D.n` over faces.
