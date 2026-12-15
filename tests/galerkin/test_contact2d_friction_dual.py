@@ -7,6 +7,10 @@ edge, so they reproduce a constant pressure exactly on a fully covered slave sid
 is exact (registered tolerance 1e-9, multipliers 1e-9 of the pressure). The inclined-line uniform states are exact as
 with the standard multipliers (1e-9; full-slip force ratio 1e-10). The Hertz and Cattaneo-Mindlin convergence studies
 are in the documentation; test_crosscheck_skfem_contact2d_friction_dual.py checks stored values.
+
+Traction convergence order: on the registered uniform meshes it is not met (M2: 0.619 and 0.633 over one of the last
+pairs). The aligned meshes of the re-registered M2' need the analytical stick-slip boundary +-c in advance; M2' (met)
+is the method's order separated from where the singular points fall, not the order on general meshes.
 """
 import numpy as np
 import pytest
