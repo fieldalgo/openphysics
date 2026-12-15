@@ -1,0 +1,140 @@
+# 3D steady conjugate heat transfer (advection–diffusion)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/conjugate_heat3d.md)
+
+`galerkin.conjugate_heat3d` solves steady heat transport through solid and fluid regions together on one
+tetrahedral mesh, in SI units. The fluid carries heat with a given velocity, and every region conducts:
+
+```text
+rho_c u . grad T - div(k grad T) = Q
+```
+
+The temperature `T` is one continuous field over the whole mesh, so at a fluid–solid interface temperature and
+normal heat flux are continuous without any interface data. The coupling is one-way: the velocity is given (for
+example a [`galerkin.navier_stokes3d`](navier_stokes3d.md) result) and does not depend on the temperature.
+
+```python
+from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
+```
+
+## Inputs
+
+| Argument | Meaning |
+|---|---|
+| `thermal_conductivity` | `k` in W/(m K), `> 0`: a scalar or a region table. |
+| `volumetric_heat_capacity` | `rho_c` in J/(m³ K), `>= 0`: a scalar or a region table (`0` in a solid is fine). |
+| `prescribed_velocity` | The flow field everywhere, in m/s (not boundary values, as it is in `galerkin.stokes3d`). One of: a `Stokes3DResult` or `NavierStokes3DResult` solved on the mesh or on a sub-mesh of it; an `(N + E, 3)` array at the nodes of `QuadraticMesh3D(mesh)`; a callable of `(n, 3)` points returning `(n, 3)`; a constant 3-vector. |
+| `prescribed_temperature` | `{face tag: K}` fixes every temperature dof of the tag's faces (P2 midpoints included); `{dof index: K}` fixes one vertex, or with `element_order=2` a node of `QuadraticMesh3D(mesh)`. With `element_order=2`, naming both ends of an exterior edge by index and not its midpoint is refused. |
+| `heat_source_density` | `Q` in W/m³: a scalar, a region table or a callable of `(n, 3)` points returning `(n,)`; `None` is 0. |
+| `inward_heat_flux` | `{face tag: q}` in W/m², positive into the body. Scalars. |
+| `convection` | `{face tag: (h, ambient_temperature)}`, `h >= 0` in W/(m² K). Scalars. |
+| `element_order` | `1` (P1, the default) or `2` (P2). |
+| `stabilization` | `"supg"` (the default) or `"none"`. |
+
+Exterior faces with no boundary data have zero conductive flux (an insulated wall; at an outlet, the usual outflow
+condition). Every connected part of the mesh needs a prescribed temperature or a positive convection coefficient.
+The system is solved by sparse LU and refused above 300,000 unknowns.
+
+**The velocity field.** Inside every tetrahedron the velocity is the quadratic (P2) field of its values at the ten
+P2 points. A flow result solved on a sub-mesh is matched to the mesh by node coordinates (to `1e-12` of the mesh
+extent); its velocity is zero in the other tetrahedra, and a nonzero velocity (above `1e-12` of the largest speed)
+at a node shared with them is refused: the fluid–solid interface must be a no-slip wall.
+
+**`region_submesh_3d(mesh, kept_regions, interface_tag="interface")`** returns the `Mesh3D` of the named regions,
+for solving the flow on the fluid alone. Face tags keep the faces that are still exterior; the faces between the
+kept regions and the rest are tagged `interface_tag`, so the flow can take a no-slip condition there.
+
+**Meshes for the flow.** `solve_stokes_3d` and `solve_navier_stokes_3d` refuse a tetrahedron whose four vertices
+all lie on faces with a fully prescribed velocity (a local loss of inf-sup stability). A `box_mesh` duct with an
+inlet and no-slip walls has such tetrahedra along its corner edges (114 on a 16 × 4 × 4 duct). The validation below
+splits each of them into four at its centroid; the faces are unchanged, so the mesh stays conforming and each new
+tetrahedron has a free vertex. The same tetrahedra must be split in the whole (solid and fluid) mesh, so that the
+fluid mesh stays a sub-mesh of it.
+
+## Results
+
+`ConjugateHeat3DResult` uses the names of [`galerkin.thermal3d`](thermal3d.md) where they mean the same thing;
+heat rates are totals in W, per dof.
+
+- `temperature`; `edges` (P2: the vertex pairs of the midpoints; `None` for P1); `element_order`, `stabilization`.
+- `heat_flux` (T, 3): the conductive flux `-k grad T` at each tetrahedron's centroid, W/m².
+- `generated_heat_rate`, `residual_heat_rate`, `reaction_heat_rate`, `outward_prescribed_heat_rate`,
+  `ambient_convective_heat_rate`, `outward_convective_heat_rate`, as in the 3D heat results.
+- `advective_heat_rate`: the rows of the advection and SUPG terms; they sum to `int rho_c u . grad T`, so
+  `sum(generated) + sum(reaction) - sum(outward_prescribed) - sum(outward_convective) = sum(advective)`.
+- `outward_enthalpy_flow` `{tag: int rho_c T u . n}` over each face tag; `exterior_enthalpy_outflow` over the whole
+  exterior.
+- `velocity_divergence_heat_rate` (`-int rho_c T div u`) and `interior_jump_heat_rate` (interior faces'
+  `int [rho_c u . n] T`): the sum of the advective rates is the exterior outflow plus these two.
+- `peclet_number` (T,): the cell Péclet number `rho_c |u_K| h_K / (2 k)` at each centroid.
+
+With a P1 temperature and a Taylor–Hood velocity on the fluid, the divergence term vanishes to rounding (the P1
+temperature is in the pressure space): inflow enthalpy, wall heat and sources equal the outflow enthalpy exactly.
+
+## Discretization
+
+Galerkin form `int rho_c (u . grad T) phi + int k grad T . grad phi` plus the boundary terms; with
+`stabilization="supg"` each tetrahedron `K` adds `tau_K int_K (u . grad phi_i)(rho_c u . grad T - k lap T - Q)`, with
+`u_K` the velocity at the centroid, `h_K = 2 |u_K| / sum_a |u_K . grad lambda_a|`, `Pe_K = rho_c |u_K| h_K / (2 p k)`
+(`p` the element order) and `tau_K = h_K / (2 p |u_K|) (coth Pe_K - 1/Pe_K)`; `lap T` is zero for P1 and the
+element Laplacian for P2. `tau_K` is zero where `u_K = 0` or `rho_c = 0`, so without flow the result is exactly the
+Galerkin one. Volume integrals use the collapsed 5 × 5 × 5 Gauss rule and face integrals the collapsed 6 × 6 rule;
+both are exact for these integrands. The system is solved for the rise over one anchor temperature (the mean
+prescribed value) by sparse LU, and the normalized free residual must be at most `1e-10`.
+
+## Validation
+
+The criteria V1–V7 were registered on 2026-12-15 before any heat run; the scikit-fem values of V5 were stored before
+this engine computed that case. A criterion that was not met is recorded with its numbers and is not asserted by the
+tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat3d_manufactured.py`, `_channels.py`,
+`_duct_flow.py`, `_balance.py`, `_chip.py` and `_skfem_values.py`, with the cases in
+`tests/galerkin/conjugate_heat3d_cases.py`.
+
+| Case | Criterion | Measured |
+|---|---|---|
+| V1 manufactured solution, unit cube, `U = 0, 1, 50`, P1 `n = 4, 8, 16`, P2 `n = 2, 4, 8` | L2 / H1 orders: P1 `>= 1.85 / 0.9` (`U = 50` SUPG `1.5 / 0.85`, none `1.7 / 0.85`), P2 `>= 2.8 / 1.8` (`U = 50` SUPG `2.5 / 1.7`, none `2.7 / 1.7`) | met in every case (P1 1.92–2.03 / 0.97–1.00, P2 2.92–3.02 / 1.86–1.87); `U = 0` SUPG equals none bitwise |
+| V2a uniform-flux plates (exact quartic, Nu = 140/17), box cells `(4n, n, 1)`, `n = 4, 8, 16` | nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2) | **not met**: orders P1 1.10, P2 2.33 (none), 2.52 (SUPG); Nu `3.1e-3` (P1), `1.5e-4` (P2) |
+| V2b the same with 0.5 mm solid walls (k 200) | as V2a, interface error at the same orders | P2 interface orders 3.37 / 3.57 and Nu `5.6e-7` / `2.1e-7`: met; **not met**: nodal orders P1 0.97, P2 2.69 (none), 2.79 (SUPG); P1 interface 1.72 |
+| V2c Graetz developing region, Pe_Dh 1000, no stabilization; reference series by Chebyshev collocation (N = 64 and 128 agree to `6e-14`; limit 7.54070) | mean Nu at `x* = 0.01, 0.02, 0.05` within 1% on the finest mesh, error shrinking | P1 `0.53%, 0.41%, 0.35%`, P2 `0.19%, 0.11%, 0.05%`: met |
+| V2d square duct, uniform wall flux, Pe_Dh 10 | Nu within 1.5% of 3.091 (H2) | P1 `+0.25%`, P2 `-0.20%` (both stabilizations): met |
+| V2e the same with 0.25 mm walls, `k_s / k = 1e4` | Nu between 3.091 and 3.608 and within 3% of 3.608 (H1) | **not met: 3.736 (+3.6%)** |
+| V2f V2d with the velocity of `solve_navier_stokes_3d` (Re 10) | P2 Nu within 1.5% of 3.091 | `-0.23%`: met (P1 `+1.25%`, reported) |
+| V3a every solve | both heat-rate identities to `1e-10` of the per-dof absolute sums | met (largest `1.3e-13`) |
+| V3b P1 on a Taylor–Hood velocity (V2f, V6) | divergence term `<= 1e-10` of the throughput; outlet − inlet enthalpy = chip heat + inlet reaction | `<= 1.6e-16`; `<= 3e-13`: met |
+| V3c P2 on the V6 velocity | divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking | **not met (mesh refused, below)**; measured `1.65e-3`, `6.0e-4` on levels 0, 1 |
+| V4 `u = 0`, and `rho_c = 0` under a velocity, against `solve_steady_heat_3d` (P1) and the quadratic steady solver (P2) | temperature and shared rates to `1e-12` | met (`<= 2.2e-14`) |
+| V5 scikit-fem 12.0.2, stored values of a blind solve of the same discretization (two regions, cell Pe up to 26) | `max |dT| / span <= 1e-9` for P1/P2 × none/SUPG | `5.0e-15`, `5.0e-15`, `1.4e-14`, `1.7e-14`: met |
+| V6 heated chip in a duct, Navier–Stokes flow at Re 20, box cells `(16, 4, 4) × 2^l`, `l = 0, 1, 2` | chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); P1 and P2 chip rise within 2% on `l = 2` | **not met (mesh refused)**: the `l = 2` flow has 423,328 unknowns, above the 300,000 limit; chip rise P1 84.8, 125.9 K, P2 136.8, 149.5 K on `l = 0, 1` |
+
+V3a–V3b are checked on every solve above; V4 and V5 were also run with OpenBLAS's Haswell and SkylakeX kernels.
+V7 (the 3D slab against the 2D solver, auxiliary and not independent) is not a product test.
+
+**Not met: the slab orders and Nusselt numbers (V2a, V2b).** The registered slab meshes keep one 1 mm cell in depth
+while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order. Post hoc (not part
+of the verdict), refining the depth with y (`dz = dy`) gives P1 1.98 and P2 2.85 on V2a. The interface orders of the
+P2 conjugate slab and its Nusselt number are met.
+
+**Not met: the conjugate duct (V2e).** The peripheral wall temperature is uniform to `1e-3` K, as H1 assumes, but the
+registered 4 mm duct is not thermally developed with walls this conductive: Nu falls along it (5.31, 4.03, 3.74 at
+1, 2, 3 mm) and the bulk gradient is 9511 K/m against 10,000 K/m developed. Post hoc, an 8 mm duct gives `+0.38%`
+at 5 mm and `+0.05%` at 7 mm. An independent finite-difference solve of the fully developed cross-section gives
+`Nu_H1 = 3.6079`, confirming the reference and the Nusselt definition.
+
+**Not met: V6 and V3c (mesh refused).** As registered, a refused mesh is recorded and not replaced.
+
+**Decided after the results** (no threshold changed): two errors in the test helpers were fixed before their cases
+were recorded — the wall perimeter average counted the corner cells' diagonal edges (V2d first gave `-2.2%`), and
+the conjugate duct's axial gradient used the inner perimeter (V2e first gave 5.62); the series duct profile is set to
+exactly zero on the walls so that the flow solver accepts the inflow. V2e's solid inlet and outlet carry the
+developed conduction `-+k_s C`, as V2b's outlet does. A proposed helper for per-tag boundary heat flux was not added.
+
+## Limits
+
+- Steady, one-way coupling: no buoyancy (Boussinesq), no time dependence, radiation or `k(T)`; NumPy only, no
+  derivatives; straight-sided tetrahedra; direct sparse LU only, refused above 300,000 unknowns.
+- Without stabilization the solution oscillates once the cell Péclet number exceeds about 1 near a layer (V5 P1
+  without SUPG dips to 115 K against inlet and ambient temperatures of 300 and 290 K).
+- SUPG adds streamline diffusion only; P1 SUPG loses accuracy where the solution has curvature at cell Péclet numbers
+  above 1.
+- Strongly stretched tetrahedra lose the convergence order (V2a, V2b).
+- Boundary data are scalars per face tag (no callbacks).

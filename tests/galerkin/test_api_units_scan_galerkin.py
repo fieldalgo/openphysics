@@ -770,6 +770,15 @@ def _transient_navier_stokes_3d():
                                                   initial_velocity=lambda x: np.zeros((len(x), 3)))
 
 
+def _conjugate_heat_3d():
+    from galerkin.conjugate_heat3d import solve_conjugate_heat_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_conjugate_heat_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), thermal_conductivity=1.0,
+                                         volumetric_heat_capacity=1.0, prescribed_velocity=(1.0, 0.0, 0.0),
+                                         prescribed_temperature={"x0": 300.0}, heat_source_density=1.0,
+                                         inward_heat_flux={"z1": 1.0}, convection={"z0": (1.0, 290.0)})
+
+
 def _piezoelectric():
     import numpy as np
     from galerkin.mesh import Mesh
@@ -1140,6 +1149,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D conjugate heat (2026-12-15)
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
+
+
+                # 3D conjugate heat (2026-12-15)
+                "galerkin.conjugate_heat3d:solve_conjugate_heat_3d": _conjugate_heat_3d,
 
 
                 # 2D piezoelectricity (2026-12-07)
