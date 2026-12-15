@@ -468,3 +468,44 @@ which makes the observed orders uneven, although the k = 4 errors are 2.1 to 2.6
 times smaller than with the standard multipliers. Tests:
 `tests/galerkin/test_contact2d_friction_dual.py` (default unchanged, exact patch,
 exact incline) and `test_crosscheck_skfem_contact2d_friction_dual.py`.
+
+### Traction order on aligned meshes (M2′)
+
+Why M2 failed was examined after the results. The traction error sits next to the
+stick–slip boundary ±c. Even the P1 interpolant of the **exact** traction on the
+registered uniform meshes, with no solver involved, has two-level orders that
+jump between 0.12 and 1.70. The reason is that ±c, where the traction has a
+square-root end, falls at a different fraction of an element on each level.
+(±a is always a node, which is why the Hertz orders are clean.)
+
+A new check, M2′, keeps M2's problem, multipliers, error measure and threshold
+(≥ 0.85 over the last two pairs, steps 2–4). It changes only the slave mesh lines
+along the surface. The coarse lines are the uniform 16-cell lines plus ±a and
+every ±c of the load path (0.707a, 0.866a, 0.935a); lines closer than h/4 to these
+are dropped. The coarse lines are then bisected k times, so the mesh is nested
+and self-similar around each singular point. On this mesh the interpolation
+orders are 0.95–1.006 at every level.
+
+| Check (dual multipliers, aligned nested slave mesh) | Registered | Result |
+|---|---|---|
+| M2′ tangential traction L2 order, last two pairs | ≥ 0.85, steps 2–4 | **met**: step 2 0.906 / 0.994, step 3 1.113 / 0.881, step 4 0.999 / 0.969 |
+| M3′ pressure L2 order, step 3 | ≥ 0.85 | **registered, not met**: 0.805 / 0.960 |
+| M4′ k = 4 forces | Q 1 %, P 0.5 % | met: Q ≤ 0.38 %, P ≤ 0.024 % |
+| Every step: termination, complementarity, Coulomb, dissipation, equilibrium | as before | met (at most 30 iterations) |
+
+**Limit.** An aligned mesh needs the analytical ±c in advance. M2′ is the
+method's order separated from where the singular points fall. On general meshes
+the order (M2) is not met.
+
+Recorded, not judged (expectations written before the results):
+
+- **Standard multipliers on the same meshes.** At k = 1 the set iteration cycles
+  in step 1 (a `ContactConvergenceError`). Over k = 2→3→4 the traction orders are
+  0.773 / 0.974, 0.897 / 0.983 and 0.775 / 1.003. Expected: lower than dual, some
+  below 0.85; as expected.
+- **Stick half-width.** It is within 0.83 h at k ≥ 3, but 1.19 h at k = 2, step 4.
+  Expected: ≤ 1 h; not met at k = 2.
+- **Discrete over interpolation error.** The ratio is 5–13 at k ≥ 1. Expected:
+  1.0–1.6; not met. The interpolation error on the aligned mesh is much smaller
+  than on the uniform one, while the discrete error, set by where the discrete
+  stick boundary lands, is not.
