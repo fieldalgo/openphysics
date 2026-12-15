@@ -24,7 +24,11 @@ shell: TR3b scheme B on the CAD mesher's coaxial shell (a 5, b 10, L 10 mm), ele
   boundary triangle of the mesh (at its centroid and edge midpoints) against the PLC's deviation_mm.
 
 Needs OPENPHYSICS_CAD_WORKER (a worker of this checkout's protocol) and the compiled mesher.
-Run from the repository root: python studies/cad7d_diagnose.py {interp,shell} [--json out.json]
+tr2: TR2 exactly as registered (claude/cad7d-acceptance-2 @ cff2334): the 20 x 10 x 5 mm plate held at both
+  x faces, heat at h 2, 1 and 0.5 mm and structure at 1.3, 0.65 and 0.325 mm, CAD mesher defaults; the same
+  measures as interp.
+
+Run from the repository root: python studies/cad7d_diagnose.py {interp,shell,tr2} [--json out.json]
 """
 import argparse
 import json
@@ -75,6 +79,20 @@ def shell_doc():
     for key in ("points", "circles", "constraints"):
         sketch[key] += inner[key]
     return _doc([sketch, _extrude("extrude2", "sketch1", "body3", LEN)])
+
+
+def plate_doc():
+    """The 20 x 10 x 5 mm plate of TR2 (tests/simcase/cad_physics_cases.json fixture "plate", track E's
+    runner on claude/cad7d-acceptance-2 @ cff2334): x in [0, 20], y in [0, 10], z in [0, 5] mm."""
+    pts = [("a", (0.4, -0.2)), ("b", (20.7, 0.9)), ("c", (19.4, 10.3)), ("d", (-0.5, 9.2))]
+    lines = [("bottom", "a", "b"), ("right", "b", "c"), ("top", "c", "d"), ("left", "d", "a")]
+    from cad_curved_models import _k, _sketch
+    sketch = _sketch("sketch1", "XY", pts, lines, constraints=[
+        _k("origin", "origin", point="a"), _k("align-bottom", "horizontal", line="bottom"),
+        _k("align-right", "vertical", line="right"), _k("align-top", "horizontal", line="top"),
+        _k("align-left", "vertical", line="left"), _k("width", "length", line="bottom", value=20),
+        _k("height", "length", line="right", value=10)])
+    return _doc([sketch, _extrude("extrude2", "sketch1", "body3", 5)])
 
 
 def meshloom_box(h):
@@ -208,6 +226,20 @@ def interp(skip_finest=False):
     return out
 
 
+def tr2():
+    """TR2 as registered: heat at h 2, 1 and 0.5 mm, structure at 0.65 times each (1.3, 0.65, 0.325), CAD
+    mesher defaults. Errors here are for T - 300 = x (L - x) in mm (q / (2 k) = 1 K/mm^2); TR2's q 1e7 W/m^3
+    and k 10 W/(m K) give q / (2 k) = 0.5 K/mm^2, so its errors in K are half of these (orders unchanged)."""
+    rows = []
+    doc = plate_doc()
+    for h, hs in ((2.0, 1.3), (1.0, 0.65), (0.5, 0.325)):
+        src, _, _ = cad(doc, h)
+        tgt, _, _ = cad(doc, hs)
+        rows.append(interp_level(src, tgt, 20.0, h, hs))
+        print("tr2", h, "done", flush=True)
+    return dict(tr2_plate=orders(rows))
+
+
 # ---- shell -----------------------------------------------------------------------------------------
 
 def electric(mesh):
@@ -274,12 +306,14 @@ def shell(scaled):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("part", choices=["interp", "shell"])
+    ap.add_argument("part", choices=["interp", "shell", "tr2"])
     ap.add_argument("--json")
     ap.add_argument("--skip-finest", action="store_true")
     args = ap.parse_args()
     if args.part == "interp":
         out = interp(args.skip_finest)
+    elif args.part == "tr2":
+        out = tr2()
     else:
         out = dict(P=P, unscaled=shell(False))
         out["scaled_h2"] = shell(True)
