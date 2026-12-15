@@ -10,8 +10,9 @@ use crate::snap;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
-/// Worker protocol of the STEP requests (and, from version 7, of every reply): 8 from CAD document
-/// version 9, section 8 (the sweep and loft steps and the meshing changes of section 7).
+/// Worker protocol of the STEP requests: 8 from CAD document version 9, section 8 (the sweep and loft
+/// steps and the meshing changes of section 7). Model replies moved to 10 (stage 7c section 1.1,
+/// replay.rs PROTOCOL); the STEP requests and their replies did not change.
 pub const PROTOCOL: u32 = 8;
 /// The most solids `--step-list` lists (section 4); a file with more is refused.
 const MAX_SOLIDS: usize = 10_000;
