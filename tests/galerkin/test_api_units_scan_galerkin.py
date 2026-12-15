@@ -815,6 +815,22 @@ def _piezoelectric():
                                      prescribed_electric_potential={"top": 1.0}, traction={"top": (0.0, 1.0)},
                                      surface_charge_density=None, body_force_density=(0.0, 0.0),
                                      free_charge_density=0.0)
+def _piezoelectric_3d():
+    import numpy as np
+    from galerkin.mesh3d import box_mesh
+    from galerkin.piezoelectric3d import solve_piezoelectric_3d
+    mesh = box_mesh(1e-3, 1e-3, 1e-3, 1, 1, 1)
+    c = np.diag([139e9, 139e9, 115e9, 25.6e9, 25.6e9, 30.6e9])
+    e = np.zeros((3, 6))
+    e[2, 2] = 15.1
+    return solve_piezoelectric_3d, dict(mesh=mesh, elasticity_tensor=c, piezoelectric_stress_coefficient=e,
+                                        relative_permittivity=600.0, electrodes={"ground": ("z0", 0.0)},
+                                        prescribed_displacement={"z0": (0.0, 0.0, 0.0)},
+                                        prescribed_electric_potential={"z1": 1.0}, traction={"z1": (0.0, 0.0, 1.0)},
+                                        surface_charge_density=None, body_force_density=(0.0, 0.0, 0.0),
+                                        free_charge_density=0.0, element_order=1)
+
+
 def _axisymmetric_eddy_inputs():
     import numpy as np
     from galerkin.mesh import rectangle_mesh
@@ -1179,6 +1195,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D piezoelectricity (2026-12-07)
                 "galerkin.piezoelectric:solve_piezoelectric": _piezoelectric,
+                # 3D piezoelectricity (2026-12-15)
+                "galerkin.piezoelectric3d:solve_piezoelectric_3d": _piezoelectric_3d,
                 # Reissner-Mindlin plate (2026-12-15)
                 "galerkin.mindlin_plate:solve_mindlin_plate": _mindlin_plate,
                 # laminated plate (2026-12-15)

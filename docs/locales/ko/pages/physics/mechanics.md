@@ -50,6 +50,7 @@
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
+- [3D 압전](../packages/galerkin/piezoelectric3d.md)
 - [2D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes.md)
 
 
