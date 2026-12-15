@@ -1,0 +1,160 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "maxwell3d_modal_tem_coax",
+ "physics": "time-harmonic 3D Maxwell (E field, lowest-order Nedelec edges) in a coax driven through first-order TEM port conditions with caller-supplied discrete port modes: S at 1 and 3 GHz with and without a lossy dielectric slab, and every edge integral of E for one drive",
+ "comparison": "same-discretization",
+ "role": "report-only code-to-code value: the same mesh, element family, port mode recipe, weak form and port terms solved by an independent scikit-fem assembly and direct solve",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "element": "ElementTetN1 (lowest-order Nedelec) volume, FacetBasis intorder=2 port faces",
+    "port mode": "ElementTriP1 Laplace on the port annulus",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU), direct"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec tetrahedra on the registered coax mesh",
+    "nr": 2,
+    "nt": 16,
+    "nz": 6
+   },
+   "arrays": [
+    "S_*",
+    "edge_integral",
+    "edge_lower_endpoint",
+    "edge_upper_endpoint"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "mesh, port potential, assembly, port terms, solve and edge integrals are the generator's own; the product mesh is matched by the canonical hash"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "8dc9246ef59b56aee3b56a29da0d500e40f801dc7af603f812b166b667d8e4e8",
+  "command": "python coax_tem_skfem.py REF.npz REF_meta.json; python make_record.py REF.npz REF_meta.json PRODUCT_COMMIT RECORD_DIR",
+  "product_commit": "a899f43f5f5984eb62c4ac418c5d2101849c3b36",
+  "clean": true
+ },
+ "generated_utc": "2026-12-15T06:04:24Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "complex128",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 0.15,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "3D coax two-port with caller-supplied TEM port modes, independent scikit-fem comparison",
+  "geometry": "coax inner radius 0.25e-3 m, outer radius 1e-3 m, length 6e-3 m along z; ports z = 0 and z = 6e-3; all other exterior faces perfect electric conductor",
+  "mesh": "nodes (r_i cos t_j, r_i sin t_j, z_k), r_i = a + (b - a) i/2, t_j = 2 pi j/16, z_k = L k/6, id k*48 + i*16 + j; annulus quads (i, j)-(i+1, j)-(i+1, j+1)-(i, j+1) split along (i, j)-(i+1, j+1); each prism with bottom ids v0 < v1 < v2 and top w = v + 48 split into (v0 v1 v2 w0), (v1 v2 w0 w1), (v2 w0 w1 w2); canonical SHA-256 (per tetrahedron the four vertices sorted by (x, y, z), 12 float64 per row, rows sorted, C order) 7e2643228ec97076d5ee177fcd2e47ff2e895f09456c594f3e16e5313505550e",
+  "mesh_size": {
+   "nodes": 336,
+   "tets": 1152,
+   "edges": 1744,
+   "free_edges": 1136
+  },
+  "material": "uniform: eps_r = 4 everywhere; slab: eps_r = 2.2 + 0.05i for tetrahedra with centroid z in (2e-3, 4e-3), 4 elsewhere; mu_r = 1",
+  "frequency_hz": [
+   1000000000.0,
+   3000000000.0
+  ],
+  "c_m_per_s": 299792458.0,
+  "time_convention": "exp(-i omega t)",
+  "port_mode": "P1 Laplace potential phi on the port annulus (1 on r = a, 0 on r = b); mode edge value phi(lower id) - phi(higher id) on the port's edges, 0 elsewhere; the same in both ports",
+  "weak_form": "int curl E . curl F - k0^2 eps_r E . F dV - i beta sum_ports int E_t . F_t dS = -2 i beta int_driven e_t . F_t dS; bilinear; E_t = 0 on the walls; beta = k0 sqrt(4)",
+  "S": "S_qd = (e_q^T B_q x divided by e_q^T B_q e_q - delta_qd) sqrt(n_q divided by n_d), n_p = e_p^T B_p e_p, B_p the tangential face mass of port p",
+  "edge_integral": "slab case, 3e9 Hz, drive at z = 0: int E . t dl over every edge with t from the lower to the higher node id; edges keyed by their endpoint coordinates",
+  "thresholds": {
+   "S_absolute": 1e-09,
+   "edge_integral_relative_to_max_magnitude": 1e-09
+  }
+ },
+ "matched": [
+  "registered mesh (canonical SHA-256 matched by both sides)",
+  "registered port mode recipe, weak form, port terms, S normalization and edge orientation"
+ ],
+ "not_matched": [
+  "assembly, port potential solve, edge orientation inside the solver and linear solver are independent implementations"
+ ],
+ "reference_self_check": [
+  "edge orientation: L2 projection of grad z onto the edge space differs from z_hi - z_lo by 3.7e-18",
+  "uniform 1e+09 Hz drive 0: relative residual 1.4e-12",
+  "uniform 1e+09 Hz drive 1: relative residual 1.3e-12",
+  "uniform 1e+09 Hz: reciprocity 3.5e-16, 1 - column power sums [1e-06, 1e-06]",
+  "uniform 3e+09 Hz drive 0: relative residual 4.4e-13",
+  "uniform 3e+09 Hz drive 1: relative residual 4.3e-13",
+  "uniform 3e+09 Hz: reciprocity 2.5e-16, 1 - column power sums [1.1e-05, 1.1e-05]",
+  "slab 1e+09 Hz drive 0: relative residual 1.4e-12",
+  "slab 1e+09 Hz drive 1: relative residual 1.4e-12",
+  "slab 1e+09 Hz: reciprocity 5.6e-16, 1 - column power sums [0.001049, 0.00105]",
+  "slab 3e+09 Hz drive 0: relative residual 4.7e-13",
+  "slab 3e+09 Hz drive 1: relative residual 4.7e-13",
+  "slab 3e+09 Hz: reciprocity 6.7e-16, 1 - column power sums [0.003158, 0.003186]"
+ ],
+ "failed_or_discarded": [
+  "a first run assembled the lossy slab with the imaginary part of eps_r dropped by a real cast (scikit-fem ComplexWarning); fixed by assembling the real and imaginary parts separately before any record was written"
+ ],
+ "not_run": [
+  "macOS and Windows",
+  "rounding floor over node and tetrahedron reorderings (not measured)",
+  "other mesh levels"
+ ],
+ "payload": {
+  "file": "maxwell3d_modal_tem_coax.npz",
+  "format": "npz",
+  "file_sha256": "7b05df0f50f4e501622336c253e99a3a827c24d683ab47532668614c3cbb3c84",
+  "arrays": [
+   "S_slab_1GHz",
+   "S_slab_3GHz",
+   "S_uniform_1GHz",
+   "S_uniform_3GHz",
+   "edge_integral",
+   "edge_lower_endpoint",
+   "edge_upper_endpoint"
+  ]
+ },
+ "values_sha256": "3ab970c4fdd463990e2b0ce526588a3f57a97079df2f85c1b48cdb36ab3d3f32",
+ "content_sha256": "2531136166b63d9cb4f2316ba359da6cf26f4d27ae84a9793240746af2eb3c71",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_maxwell3d_modal.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only wall time was recorded; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
