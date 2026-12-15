@@ -72,11 +72,12 @@ class Meshes:
                                         node_mm=[float(x) * 1000.0 for x in exc.points[0]],
                                         distance_mm=distance_mm, limit_mm=limit_mm)))
 
-    def _plan(self, source, target):
-        """The ``plan_transfer3d`` between two parts' meshes, made once (a coupled loop moves fields between
-        the same meshes at every iterate); CAD_TRANSFER ``bodies`` when the meshes do not hold the same
+    def _plan(self, source, target, moves):
+        """The ``plan_transfer3d`` between two parts' meshes for one kind of transfer (``moves``), made once (a
+        coupled loop moves fields between the same meshes at every iterate), so that it refuses as that
+        transfer alone would; CAD_TRANSFER ``bodies`` when the meshes do not hold the same
         bodies, in the same order (section 9.4)."""
-        key = (self.index(source), self.index(target))
+        key = (self.index(source), self.index(target), moves)
         if key not in self.plans:
             a, b = list(self.of(source).bodies), list(self.of(target).bodies)
             if a != b:
@@ -86,7 +87,7 @@ class Meshes:
                                                                bodies=only)))
             try:
                 self.plans[key] = plan_transfer3d(self.of(source).galerkin, self.of(target).galerkin,
-                                                 outside_distance_limit=self.limits_m(source, target))
+                                                 outside_distance_limit=self.limits_m(source, target), moves=moves)
             except TransferRefused as exc:
                 raise self._outside(exc, source, target) from None
         return self.plans[key]
@@ -94,7 +95,7 @@ class Meshes:
     def interpolate(self, source, target, values):
         """The nodal ``values`` of part ``source``'s mesh at the nodes of part ``target``'s (section 9.2)."""
         try:
-            got = self._plan(source, target).interpolate(values)
+            got = self._plan(source, target, "interpolate").interpolate(values)
         except TransferRefused as exc:
             raise self._outside(exc, source, target) from None
         self._note(source, target, "temperature", "interpolation", got.nodes_outside, got.max_outside)
@@ -104,7 +105,7 @@ class Meshes:
         """The density per tetrahedron of part ``source``'s mesh on part ``target``'s (section 9.3), rescaled
         per body; ``field`` its record name (``joule_w_m3``, ``thermoelastic_w_m3``)."""
         try:
-            got = self._plan(source, target).conserve(density)
+            got = self._plan(source, target, "conserve").conserve(density)
         except TransferRefused as exc:
             raise self._outside(exc, source, target) from None
         names = self.of(target).bodies
