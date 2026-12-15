@@ -409,6 +409,40 @@ def _acoustic_modes_3d():
                                          mode_count=2, prescribed_acoustic_pressure={"x1": 0.0})
 
 
+def _vibroacoustic_box():
+    import numpy as np
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    block = box_mesh(1, .1, .1, 4, 1, 1)
+    regions = (block.nodes[block.tets, 0].mean(axis=1) > .5).astype(int)
+    owner = {}
+    for t, tet in enumerate(block.tets):
+        for face in ((1, 2, 3), (0, 2, 3), (0, 1, 3), (0, 1, 2)):
+            owner[tuple(sorted(tet[list(face)]))] = regions[t]
+    tags = {}
+    for tag, faces in block.tagged_faces.items():
+        side = np.array([owner[tuple(sorted(f))] for f in faces])
+        for index, name in enumerate(("solid", "fluid")):
+            if np.any(side == index):
+                tags[f"{tag}_{name}"] = faces[side == index]
+    mesh = Mesh3D(block.nodes, block.tets, regions=regions, region_names=["solid", "fluid"], tagged_faces=tags)
+    held = np.flatnonzero(block.nodes[:, 0] == 0.0)
+    return mesh, dict(solid_region_names=["solid"], mass_density={"solid": 2700., "fluid": 1000.},
+                      youngs_modulus=70e9, poisson_ratio=.33, speed_of_sound=1500.,
+                      prescribed_displacement={(int(n), a): 0.0 for n in held for a in range(3)})
+
+
+def _vibroacoustic_3d():
+    from galerkin.vibroacoustics3d import solve_vibroacoustic_3d
+    mesh, common = _vibroacoustic_box()
+    return solve_vibroacoustic_3d, dict(mesh=mesh, frequency=300., **common, body_force_density=(1., 0., 0.),
+                                        traction={"y0_solid": (0., 1., 0.)},
+                                        mass_proportional_damping_coefficient=1.0,
+                                        stiffness_proportional_damping_coefficient=1e-6,
+                                        prescribed_acoustic_pressure={"x1_fluid": 1.0},
+                                        outward_normal_velocity={"y0_fluid": 1e-3},
+                                        specific_acoustic_impedance={"y1_fluid": 1.5e6})
+
+
 def _snapshot():
     import numpy as np
     from galerkin.thermoelasticity import TemperatureSnapshot
@@ -1150,6 +1184,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
                 "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
                 "galerkin.acoustics3d:PMLBox": _pml_box,
+                "galerkin.vibroacoustics3d:solve_vibroacoustic_3d": _vibroacoustic_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.section_resultant": _static_section_3d,
                 "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,

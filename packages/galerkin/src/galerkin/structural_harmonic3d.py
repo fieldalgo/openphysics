@@ -6,9 +6,10 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import LinearOperator, aslinearoperator, onenormest, splu
+from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
+from ._dynamic_stiffness import inverse_one_norm as _inverse_one_norm
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array
@@ -33,22 +34,6 @@ class StructuralHarmonic3DResult(ResultSurface):
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "displacement": "m", "stress": "Pa",
                               "reaction_force": "N", "relative_residual": "1"})
-
-
-def _inverse_one_norm(factor):
-    size = factor.shape[0]
-    if size <= 32:
-        return linalg.norm(factor.solve(np.eye(size)), 1)
-    # The deterministic one-column estimator starts with ones, which can
-    # be orthogonal to an antisymmetric mode. Right multiplication by a
-    # diagonal of unit phases preserves the inverse one-norm and gives that
-    # first probe distinct phases on the DOFs without using global RNG state.
-    phase = np.exp(2j * np.pi * np.random.default_rng(0).random(size))
-    inverse = LinearOperator(factor.shape, dtype=complex, matvec=factor.solve,
-                             rmatvec=lambda x: factor.solve(x, trans="H"))
-    # Operator composition also supplies the Hermitian adjoint to the estimator.
-    rotation = aslinearoperator(sparse.diags(phase, format="csr"))
-    return onenormest(inverse @ rotation, t=1)
 
 
 def _solve_free(stiffness, mass, k_weight, m_weight, force, hz):
