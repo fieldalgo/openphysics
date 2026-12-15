@@ -123,18 +123,15 @@ def cg_mb(tetrahedra):
     return ADVICE_BASE_MB + CG_SLOPE * tetrahedra / 1000.0
 
 
-def path_mb(kind, tetrahedra, nodes, free=None, direct=None):
-    """The per-path term of one solve in MB, or None for a kind without one (heat). ``free`` and ``direct``
-    are the solve's free unknowns and whether galerkin factors it, known after meshing; before meshing (None)
-    the free unknowns are bounded by the nodes (electric) or three times them (structural), and a structural
-    solve above ``ITERATIVE_ABOVE`` of them takes the larger of the direct and conjugate-gradient terms, its
-    path depending on the support reach, which is not known before meshing."""
+def path_mb(kind, tetrahedra, nodes):
+    """The per-path term of one solve before meshing in MB, or None for a kind without one (heat): the free
+    unknowns are bounded by the nodes (electric) or three times them (structural), and a structural solve
+    above ``ITERATIVE_ABOVE`` of them takes the larger of the direct and conjugate-gradient terms, its path
+    depending on the support reach, which is not known before meshing."""
     if kind == "electric":
-        return direct_mb(kind, tetrahedra, nodes if free is None else free)
+        return direct_mb(kind, tetrahedra, nodes)
     if kind != "structural":
         return None
-    if free is not None:
-        return direct_mb(kind, tetrahedra, free) if direct else cg_mb(tetrahedra)
     free = 3.0 * nodes
     if free <= ITERATIVE_ABOVE:
         return direct_mb(kind, tetrahedra, free)
@@ -146,14 +143,14 @@ def coupled_mb(kinds, tetrahedra):
     return ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] for k in kinds) * tetrahedra / 1000.0
 
 
-def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, paths=None):
-    """The advisory memory of a run in MB (v12 section 15, v14 section 9): the largest of ``memory_mb``, the
-    per-path term of each of its solves (``path_mb``; ``paths`` ``{kind: (free, direct)}`` after meshing) and,
-    for a coupled run, ``coupled_mb``. Advice only: nothing is refused for it."""
+def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False):
+    """The advisory memory of a run before meshing in MB (v12 section 15, v14 section 9): the largest of
+    ``memory_mb``, the per-path term of each of its solves (``path_mb``) and, for a coupled run,
+    ``coupled_mb``. Advice only: nothing is refused for it. The estimate route never has a mesh, so the
+    after-meshing form of the per-path term (the real free unknowns and path) is not computed."""
     values = [memory_mb(kinds, tetrahedra, nodes, steps)]
     for kind in kinds:
-        free, direct = (paths or {}).get(kind, (None, None))
-        term = path_mb(kind, tetrahedra, nodes, free, direct)
+        term = path_mb(kind, tetrahedra, nodes)
         if term is not None:
             values.append(term)
     if coupled:
