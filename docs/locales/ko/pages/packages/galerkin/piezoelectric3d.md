@@ -17,8 +17,12 @@ sigma = c^E S - e^T E,     D = e S + eps^S E,     E = -grad phi
 세라믹은 회전한 텐서로 줍니다.
 
 ```python
-from galerkin.piezoelectric3d import solve_piezoelectric_3d
+from galerkin.piezoelectric3d import (solve_piezoelectric_3d, solve_piezoelectric_harmonic_3d,
+                                      solve_piezoelectric_modes_3d)
 ```
+
+세 풀이가 아래 입력을 함께 씁니다: 정적 `solve_piezoelectric_3d`, 고유 진동수 `solve_piezoelectric_modes_3d`,
+조화 응답 `solve_piezoelectric_harmonic_3d`([모드와 조화 응답](#모드와-조화-응답)).
 
 ## 입력
 
@@ -62,6 +66,32 @@ from galerkin.piezoelectric3d import solve_piezoelectric_3d
 요소 장은 P1 사면체에서 상수이고 P2에서는 부피 평균(무게중심 값)입니다. 그래서 P2에서 저장 에너지는
 요소 장의 `1/2 V (sigma.S + D.E)` 합이 아닙니다. 자유도 값에서 적분하세요.
 
+## 모드와 조화 응답
+
+`solve_piezoelectric_modes_3d(mesh, *, <재료>, mass_density, electrodes, prescribed_displacement=None,
+mode_count=1, element_order=1)`는 감쇠 없는 고유 진동수 중 가장 낮은 `mode_count`개를 돌려줍니다. `0` V
+전극은 단락, `volts=None` 전극은 개방(부유)입니다. 다른 전압과 `prescribed_electric_potential`은 거절합니다.
+지지는 선택이며 0으로 잡습니다. 움직일 수 있는 물체는 0 Hz 근처에 강체 모드가 나옵니다. 전위는 정확히
+응축해 `K* = K + G M^-1 G^T`로 만들고, `K* x = omega² M_u x`(`M_u`는 일관 질량, `mass_density`는 kg/m³,
+스칼라 또는 영역 표)를 자유 변위 성분 600개 이하에서는 밀집 행렬로, 그 위에서는 shift-invert Lanczos로
+풉니다. 전극을 단락하면 공진 `f_r`, 구동 전극을 열면 반공진 `f_a`가 나옵니다.
+
+`PiezoelectricModes3DResult`: `frequency` `(K,)` Hz 오름차순; `mass_normalized_displacement` `(K, D, 3)`,
+`1/kg^(1/2)`(`u^T M_u u = 1`); 같은 배율의 `mass_normalized_electric_potential` `(K, D)`와
+`electrode_potential` `{전극: (K,)}`; `relative_residual` `(K,)`,
+`|K x + G phi - lambda M x| / (|K x| + (|lambda| + k) |M x|)`, `k = max diag K / max diag M`.
+
+`solve_piezoelectric_harmonic_3d(mesh, *, <재료>, mass_density, frequency, <정적 경계 입력>,
+element_order=1)`는 Hz 단위의 비어 있지 않은 1D 진동수 열마다 `[[K - omega² M_u, G], [G^T, -M]]`를 풉니다.
+하중과 전압은 `exp(-i omega t)`와 같은 위상의 실수 진폭입니다. 0 Hz보다 크면 지지는 선택입니다. 감쇠 없는
+공진에서는 계가 특이해지므로 거절합니다.
+
+`PiezoelectricHarmonic3DResult`: `frequency` `(F,)`; 복소 `displacement` `(F, D, 3)` m,
+`electric_potential` `(F, D)` V, `reaction_force` `(F, D, 3)` N; `charge` `{전극: (F,)}` C,
+`electrode_potential` `{전극: (F,)}` V, `electrode_current` `{전극: (F,)}` A(`-i omega charge`, 전극으로
+들어가는 전류). 구동 전극의 어드미턴스는 `electrode_current / V`입니다. 재료에 손실이 없으므로 페이저는
+실수입니다.
+
 ## 정식화
 
 약형과 대칭 부정 계 `[[K, G], [G^T, -M]] [u; phi] = [F; -Q]`는 평면 변형률 솔버와 같고 Voigt 변형률만
@@ -75,7 +105,8 @@ from galerkin.piezoelectric3d import solve_piezoelectric_3d
 
 사례와 기준은 결과 전, 엔진 코드가 생기기 전에 등록했습니다(2026-12-15 사전 등록). 시험은
 `tests/galerkin/test_piezoelectric3d_exact.py`, `test_piezoelectric3d_convergence.py`(느린 P2 파일
-`..._p2_dirichlet.py`, `..._p2_mixed.py`), `test_crosscheck_skfem_piezoelectric3d.py`,
+`..._p2_dirichlet.py`, `..._p2_mixed.py`), `test_piezoelectric3d_dynamics.py`,
+`test_crosscheck_skfem_piezoelectric3d.py`,
 `test_piezoelectric3d_inputs.py`에 있습니다. 재료, 메시, 닫힌 꼴은
 `tests/galerkin/piezoelectric3d_cases.py`에 있습니다. "회전 PZT-4"는 평면 변형률 문서의 PZT-4를
 `(1, 2, 3)/sqrt(14)` 축으로 0.9 rad 텐서 회전한 것이라 Voigt 성분이 모두 0이 아닙니다.
@@ -91,6 +122,11 @@ from galerkin.piezoelectric3d import solve_piezoelectric_3d
 | S6b | 보고만: 2D 교차검증 띠를 한 칸 두께 판으로 밀어낸 것, 세분 세 단계 | 문턱 없음 | P2 가장 고운 메시: 끝 변위 `6.5e-5`, 전하 `5.2e-6`, 부유 전위 `6.6e-4` 상대 차, 세분할수록 줄어듦 |
 | S7 | 같은 메시에서 독립 scikit-fem 12.0.2 혼합 `(u, phi)` 풀이의 저장값(두 영역: PZT-5H 아래 회전 PZT-4; 접지, 100 V, 부유 전극; 견인력과 면전하), 엔진이 생기기 전에 계산 | `u`, `phi`, 전하, 부유 전위 `<= 1e-9` | 충족: P1 `9.5e-15`, `9.9e-16`, `3.1e-15`, `4.0e-16`; P2 `4.0e-13`, `3.2e-14`, `1.1e-14`, `1.3e-14` |
 | — | 판별력: 부호를 뒤집은 `e`, `R^T`로 회전한 `e` | S3와 S1(b)가 크게 실패해야 함 | 상대 오차 `2.0`, `0.45` |
+| M1 | 자유 `0.25 × 0.25 × 1` mm 기둥(옆면 롤러)의 두께 모드, 개방(`f_a`)과 단락(`f_r`)을 `sqrt(c33^D/rho)/(2t)`와 `k_t²` 관계의 근(`refsol.thickness_mode_resonance`와 `brentq`)에 비교; P1 `nz = 16, 32, 64`, P2 `nz = 4, 8, 16` | P2 `nz = 16`: `f_a`, `f_r` `<= 1e-6`, `(f_r, f_a)`에서 구한 `k_t` `<= 1e-5`; P1 `nz = 64` `<= 1e-3`; 차수 P1 `>= 1.8`, P2 `>= 3.5` | 충족: P2 `5.3e-7`, `4.2e-7`, `k_t` `3.8e-7`, 차수 4.00 / 4.00; P1 `4.6e-5`, `3.6e-5`, 차수 2.00 / 2.00 |
+| M2 | 같은 기둥의 조화 어드미턴스를 `f/f_a = 0.3, 0.6, 1.2, 1.5`에서 `i omega C0 / (1 - k_t² tan(g)/g)`에, `f = 1e-3 f_a`에서 정적 정전용량에 비교 | P2 `nz = 16` `<= 1e-5`, P1 `nz = 64` `<= 2e-3`; 정적 `<= 1e-6` | 충족: P2 최악 `1.8e-6`, P1 최악 `1.5e-4`; 정적 `2.9e-7` |
+| M3 | `1 × 1 × 4` mm 막대(끝 전극, 끝 견인력)의 두 정적 풀이(단락, 개방)로 구한 `k_33` | `u_top`, `k33²` `<= 1e-10` | 충족: 최악 `1.1e-13` |
+| M3 보고 | 자유 막대(종횡비 4)의 첫 길이 모드의 `(f_r, f_a)`로 구한 `k_33` | 문턱 없음 | 동적 `0.695`, 정적 `0.693` |
+| M4 | S7 블록의 scikit-fem 저장 진동수(밀집 Schur 보수), 가장 낮은 모드 여섯, drive와 ground 단락, float 개방 | 각각 `<= 1e-8` | 충족: P1 `5.7e-13`, P2 `1.2e-12` |
 
 **등록했으나 미충족.** 두 건 모두 시험이 값을 보고하고 단언하지 않습니다. 문턱은 그대로입니다.
 
@@ -105,7 +141,8 @@ from galerkin.piezoelectric3d import solve_piezoelectric_3d
 
 ## 한계
 
-- 선형, 정적입니다. 손실 모델이 없습니다. 곧은 변 사면체만, NumPy와 SciPy만 쓰며 미분은 없습니다.
+- 선형이며 정적, 모드, 조화 해석을 합니다. 손실 모델이 없어서 감쇠 없는 공진에서 조화 풀이는 거절되고,
+  페이저는 실수입니다. 곧은 변 사면체만, NumPy와 SciPy만 쓰며 미분은 없습니다.
 - 3D에서 직접 풀이의 채움이 빨리 커집니다. `n = 12` P2 제조해(미지수 48,668개)는 한 스레드에서 SuperLU로
   약 35초, 약 1 GB를 씁니다. 반복 풀이 경로는 없습니다.
 - 전극은 메시 자유도의 등전위 집합이며 두께나 강성이 없습니다.
