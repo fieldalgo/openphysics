@@ -148,7 +148,7 @@ result.newton_residuals           # Newton 수렴 기록
 
 `galerkin.transient_heat3d.solve_transient_heat_3d(mesh, thermal_conductivity=ThermalConductivityModel(...) 또는
 영역표, ...)`는 c가 상수인 c ∂T/∂t − ∇·(k(T)∇T) = Q를 P1 사면체에서 풉니다. 일관 열용량, 후진 Euler, 사면체마다
-절점 온도 평균의 k, 3D 과도 경계 조건(상수 고정 온도, 유입 열유속, 대류; 모델이면 열 접촉과 표면 복사는 거부). 구간마다 이전
+절점 온도 평균의 k, 3D 과도 경계 조건(상수 고정 온도, 유입 열유속, 대류, 그리고 같은 Newton 풀이 안의 상수 주변 온도 표면 복사: [열전도율 모델과 함께 쓰는 과도 3D](thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d); 모델이면 열 접촉은 거부). 구간마다 이전
 상태에서 정확한 접선 M/Δt + K(k) + (dk/dT / 4)(E T) ⊗ 1 + H의 Newton으로 풀고, 공용 루프·정지 판정·반감·유한 차분
 접선을 씁니다. 구간의 자유 잔차 검사(1e-10)가 뒤따릅니다. 메시 전체가 참조 온도 하나(첫 초기값)를 쓰며, 상수 k
 풀이가 큰 열전도도 대비에 쓰는 영역별 참조는 모델과 함께 쓰지 않습니다. 결과의 `thermal_conductivity`는 사면체 k의
@@ -160,7 +160,7 @@ result.newton_residuals           # Newton 수렴 기록
 | 초기 온도, 또는 모델 사면체의 고정 온도가 모델 범위 밖 | 어느 구간보다 먼저 `ValueError` |
 | 구간의 Newton 실패 | 구간을 밝힌 `HeatNewtonError` |
 | 모델과 열 접촉 | `ValueError` |
-| 모델과 `radiation` | `ValueError` |
+| 모델과 `callback(time)`로 준 `radiation` 주변 온도 | `ValueError` |
 | 모델과 JAX·PyTorch 값 | `TypeError` |
 
 결과 전 2026-12-07에 등록한 관문(`tests/galerkin/test_transient_heat3d_nonlinear_conductivity.py`,

@@ -167,8 +167,9 @@ floor (the residual halved once more, 1.8e-16 to 9.0e-17, so the loop took one m
 `galerkin.transient_heat3d.solve_transient_heat_3d(mesh, thermal_conductivity=ThermalConductivityModel(...) or a
 region table, ...)` solves c ∂T/∂t − ∇·(k(T)∇T) = Q with c constant on P1 tetrahedra: consistent capacity,
 backward Euler, k on each tetrahedron's mean nodal temperature, with the 3D transient boundary conditions
-(constant prescribed temperatures, inward flux, convection; thermal contact and surface radiation are refused
-with a model). Every
+(constant prescribed temperatures, inward flux, convection, and surface radiation with a constant ambient in the
+same Newton solve: [transient 3D with a conductivity model](thermal_radiation.md#transient-3d-with-a-conductivity-model);
+thermal contact is refused with a model). Every
 interval is solved by Newton's method on the exact tangent M/Δt + K(k) + (dk/dT / 4)(E T) ⊗ 1 + H from the
 previous state, with the shared loop, stopping test, halvings and finite-difference tangent; the interval's free
 residual check (1e-10) follows. The whole mesh takes one reference temperature (the first initial value): the
@@ -181,7 +182,7 @@ record of every interval (both None without a model). A scalar or region-table k
 | an initial temperature, or a prescribed temperature of a model's tetrahedron, outside the model's range | `ValueError` before any interval |
 | an interval whose Newton fails | `HeatNewtonError` naming the interval |
 | a model with thermal contact | `ValueError` |
-| a model with `radiation` | `ValueError` |
+| a model with a `radiation` ambient given as `callback(time)` | `ValueError` |
 | a JAX or PyTorch value with a model | `TypeError` |
 
 Gates registered 2026-12-07 before the results (`tests/galerkin/test_transient_heat3d_nonlinear_conductivity.py`,
