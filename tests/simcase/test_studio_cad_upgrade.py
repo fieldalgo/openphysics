@@ -662,6 +662,10 @@ def test_a_version_15_study_mesh_is_refused_alike(tools):
     mine, worker = studio("read", good), cad_replay.upgrade(good)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine) == ordered(good)
+    # the worker's typed read takes them too: the document replays and gives its PLC
+    for for_mesh in (False, True):
+        replayed = cad_replay.replay(good, for_mesh=for_mesh, h_mm=2.0)
+        assert replayed["ok"], replayed
     sweep = {"id": "study9", "name": "Sweep", "kind": "sweep", "study": "study1",
              "parameter": {"kind": "material", "material": "mat0", "key": "thermal_conductivity"}, "values": [10, 20]}
     electric = {"id": "study1", "name": "E", "kind": "electric"}
