@@ -382,7 +382,10 @@ def p1_at(nodes_mm, tets, values, points_mm):
     import skfem
     mesh = skfem.MeshTet(np.ascontiguousarray(nodes_mm.T), np.ascontiguousarray(tets.T))
     basis = skfem.Basis(mesh, skfem.ElementTetP1())
-    return basis.probes(np.ascontiguousarray(points_mm.T)) @ values
+    # in chunks: probes locates each point against every tetrahedron at once (points x tetrahedra x 3 floats)
+    chunk = max(1, int(2e7 // max(len(tets), 1)))
+    return np.concatenate([basis.probes(np.ascontiguousarray(points_mm[a:a + chunk].T)) @ values
+                           for a in range(0, len(points_mm), chunk)])
 
 
 def tr2_document(level):
