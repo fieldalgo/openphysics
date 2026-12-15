@@ -80,6 +80,7 @@
 | 공간 쉘(곡면 위 평면 facet Reissner–Mindlin 삼각형: 원통, 구, 지붕), 등방 또는 적층: 압력·견인력·집중하중·온도 변화 | `galerkin.shell.solve_shell`, `solve_laminated_shell`, `planar_shell_mesh`, `galerkin.mesh.parametric_shell_mesh` | [계약, 검증, 한계](shell.md) | — |
 | 압축성 Neo-Hookean 고체의 3D 대변형 정적 해석(전체 Lagrange, P1과 곧은 변 P2 사면체, 사하중, 선 탐색과 하중 단계를 쓰는 Newton) | `galerkin.hyperelasticity3d.solve_neo_hookean_3d` | [계약, 검증, 한계](hyperelasticity3d.md) | — |
 | 하중 경로를 따르는 3D 고체의 소변형 J2(von Mises) 소성(선형 등방·운동 경화, 제하·역하중, P1과 곧은 변 P2 사면체) | `galerkin.plasticity3d.solve_j2_plasticity_3d` | [계약, 검증, 한계](plasticity3d.md) | — |
+| 2D 적응 정상 열(P1·P2, 잔차 오차 추정, Dörfler 표시, 호출자 메시 생성기로 재메시) | `galerkin.adaptive.solve_steady_heat_adaptive` | [계약, 검증, 한계](adaptive2d.md) | — |
 | 영역별 전도도 스윕을 위한 축소 기저 정상 열(평면·3D P1, greedy 또는 POD, 엄밀한 오차 한계) | `galerkin.reduced_basis.AffineSteadyHeat`, `reduce_steady_heat` | [계약, 검증, 한계](reduced_basis.md) | — |
 | 절점 온도 이력으로 계산하는 3D 준정적 열탄성, 완전 접합 및 접합 부분면의 힘과 모멘트 | `galerkin.transient_thermoelasticity3d.solve_thermoelasticity_history_3d` | [입력과 시각 선택](transient_thermoelasticity3d.md) | [히터 펄스, 휨 및 접합력](../../../../../../examples/galerkin/bonded_heater_3d.py) |
 | 처방 온도장 기계단계의 전체 표면하중 | `galerkin.thermoelasticity.solve_thermoelasticity` | [계약](thermoelastic_traction.md), [검증](thermoelastic_traction_independent_validation.md) | [thermoelastic_traction.py](../../../../../../examples/galerkin/thermoelastic_traction.py) |
