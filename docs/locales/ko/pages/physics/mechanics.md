@@ -46,7 +46,7 @@
 - [과도 열전도에서 준정적 역학으로](../packages/galerkin/transient_thermal_mechanical.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md); 문서로는 [2D 유동 문서(`flow.stokes2d`)](../packages/simcase/flow2d.md)
-- [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md)
+- [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md); 문서로는 [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokesflownavier_stokes2d)
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
