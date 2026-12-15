@@ -689,10 +689,20 @@ def run_settings(h_mm, curve_tolerance_mm=None):
     return settings, None
 
 
+#: test hook (cad_document_v15.md section 13, TR7): None, or ``hook(solid, settings) -> solid`` applied to every
+#: --plc replay reply before its mesh key and meshing (``settings`` the part's resolved ``h_mm`` and
+#: ``curve_tolerance_mm``). No route sets it; a test sets it to inject a fault into a reply, such as a curved
+#: face's ``deviation_mm`` replaced by 0.
+PLC_REPLY_HOOK = None
+
+
 def _replay_plc(doc, settings):
     """The worker's --plc replay with the run's sizes (cad_document_v6.md section 8)."""
-    return cad_replay.replay(doc, for_mesh=True, h_mm=settings["h_mm"],
-                             curve_tolerance_mm=settings.get("curve_tolerance_mm"))
+    solid = cad_replay.replay(doc, for_mesh=True, h_mm=settings["h_mm"],
+                              curve_tolerance_mm=settings.get("curve_tolerance_mm"))
+    if PLC_REPLY_HOOK is not None and solid.get("ok"):
+        solid = PLC_REPLY_HOOK(solid, dict(settings))
+    return solid
 
 
 def faces_of_solid(solid):
