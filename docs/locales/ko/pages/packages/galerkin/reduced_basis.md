@@ -70,7 +70,8 @@ N × N 밀집 풀이, 한계 계산 O(Q² N²)로, 메시와 무관하다. `chec
 ## 검증
 
 판정 기준은 구현 전에 정했다. 아래 결과는 Linux, Python 3.12, NumPy 2.5.4, SciPy 1.18.1에서 얻었다.
-시험은 `tests/galerkin/test_reduced_basis.py`이다. `OPENPHYSICS_REDUCED_BASIS_FULL=1`일
+시험은 `tests/galerkin/test_reduced_basis.py`와
+`tests/galerkin/test_crosscheck_pymor_reduced_basis.py`이다. `OPENPHYSICS_REDUCED_BASIS_FULL=1`일
 때만 도는 행은 그렇게 적었다.
 
 | | 사례와 기준 | 결과 |
@@ -81,7 +82,13 @@ N × N 밀집 풀이, 한계 계산 O(Q² N²)로, 메시와 무관하다. `chec
 | R3a | 아핀 계 대 공개 `solve_steady_heat`(thermal block, 표 20개)와 `solve_steady_heat_3d`(영역 셋인 상자, 8³ 칸, 표 20개): max \|T\|의 1e-12 이하 | 평면 9.8e-14, 3D 6.2e-14. 통과 |
 | R3b | 자유 공간 전체를 덮는 기저(16 × 16 thermal block, 단위 벡터 225개): 공개 풀이 대비 max \|T\|의 1e-10 이하, 상대 한계 1e-6 이하 | 5.0e-15, 한계 2.7e-12. 통과 |
 | R4 | 세 층 직렬 전도(0.3, 0.5, 0.2 m, k ∈ [0.1, 10]³, 양끝 300 K·400 K, P1에서 정확), 평면과 3D: greedy 1e-9가 N ≤ 3에서 멈추고, 시험 표 50개에서 모든 노드가 해석해와 1e-9 × 100 K 이내 | 둘 다 N = 3. 평면 3.8e-11 K, 3D 2.3e-11 K. 통과 |
+| R5 | pyMOR 2026.2.0(BSD-2-Clause AND BSD-3-Clause). R1 연산자로 별도 프로세스에서 만든 저장값. (a) 최댓값의 1e-6 이상인 POD 특잇값이 1e-8 이내 일치. (b) 같은 기저에서 축소 해 1e-10, 한계 1e-6 이내. (c) pyMOR 자체 greedy의 N이 ±3 이내, 그 시험 오차 ≤ 1e-4 | (a) **등록 기준 미달**: 5.1e-6(아래). (b) 1.4e-15, 1.2e-7. 통과. (c) N 20 대 20, 1.8e-7. 통과 |
 | R6 (FULL) | 온라인 속도: 3D 상자 30³ 칸(노드 29,791), 2 × 2 × 1 영역, k ∈ [0.1, 1]⁴, z = 0에서 T = 0, Q = 1. 표 200개로 greedy 1e-5. 공개 전체 풀이 5회 중앙값 ÷ 온라인 풀이 50회 중앙값 ≥ 10 | N = 36. 전체 0.93 s, 온라인 0.28 ms, 비 3.3e3. 통과. 오프라인 226 s. 기계: Intel Xeon @ 2.30 GHz, CPU 4개, Linux. OpenBLAS(SciPy 휠) 기본 4스레드, 스레드 환경 변수 없음. 다른 기계·OS는 재지 않았다 |
+
+R5a 자세히: 최댓값의 1.9e-4 이상인 특잇값 16개는 pyMOR와 6.3e-10 이내로 같다. 최댓값의 3.2e-6–6.0e-6인
+네 개는 9.1e-7–5.1e-6만큼 다르다. 두 쪽 모두 스냅숏의 X Gram 행렬로 POD를 구하는데(method of snapshots),
+그 반올림이 특잇값 σ_i를 상대 ε (σ₁/σ_i)² 정도 움직인다. σ_i = 1e-5 σ₁이면 2e-6이다. 등록 기준은 단언하지
+않는다. 시험은 그 값을 출력하고, 사후(post hoc)로 최댓값의 1e-4 이상인 값만 1e-8 이내로 단언한다.
 
 `OPENPHYSICS_REDUCED_BASIS_FULL=1`의 R1: greedy 기저의 시험 최대 오차는 N = 1의 8.4e-1에서 5.2e-2(N = 9),
 8.9e-4(N = 14), 5.3e-5(N = 16)를 거쳐 N = 20에서 3.8e-7로 줄었다. 같은 훈련 해 500개의 POD는 같은 크기에서
@@ -89,12 +96,18 @@ N × N 밀집 풀이, 한계 계산 O(Q² N²)로, 메시와 무관하다. `chec
 멈췄다. R2는 (표, N) 3,998점을 확인했고, 효율은 1.05에서 0.95 γ/α 사이였다. 64 × 64 메시의 오프라인 시간은
 0.53 s였다.
 
+pyMOR 저장 기록은 `tests/galerkin/reference_values/pymor/thermal_block_reduced_basis.json`이다. 생성기는
+별도 환경에서 pyMOR를 돌렸으며 비공개 연구 저장소에 있다. pyMOR greedy는 절대 추정량으로 멈추므로,
+생성기는 상대 허용치 1e-5를 atol = 1e-5 × (훈련 집합에서 가장 작은 ‖T_h‖_X)로 옮겼다. 이렇게 하면 모든
+상대 한계가 1e-5 이하가 되는 충분조건이 된다. 기록은 이를 `not_matched`에 적어 둔다.
+
 ## 한계
 
 - 이산화 오차는 한계에 들지 않는다. 축소 모델은 주어진 메시의 P1 해를 근사하며, 그 해의 정확도는
   [정상 2D 열](thermal_steady2d.md)과 [정상 3D 열](thermal3d.md) 같은 열 문서가 다룬다.
 - 한계는 파라미터 범위 안에서 성립하고, 범위 밖 값은 거부한다. 훈련 표는 나중에 풀 범위를 덮어야 한다.
   훈련 집합 밖에서 greedy가 보장하는 것은 없고 한계만 남는다.
+- 최댓값의 약 1e-5 미만인 POD 특잇값에는 ε (σ₁/σ_i)² 크기의 반올림이 섞인다(R5a).
 - 오프라인 단계는 직접 풀이(SciPy SuperLU)를 greedy면 기저 열마다, POD면 훈련 표마다 한 번 한다.
   3D 메시에서는 이것이 오프라인 비용을 정한다.
 - Linux에서만 확인했다. macOS와 Windows는 돌리지 않았다.
