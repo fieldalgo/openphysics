@@ -267,9 +267,12 @@ boundary triangle (section 3.1), and use a coupled run's measured cost per itera
 ### 3.3 X3 is not held to the K2 floor
 
 The K2 floor (the smallest `V / h³` at least 1e-6, stage 5a) is not applied to X3 (NIST CTC-05). X3's
-0.205 mm feature beside its curved faces sits at the floor: 1e-6 is met at h 8 and is 9.6e-7 at h 10
-(track B, stage 7b). X3 meshes and solves at h 8 to 20. The floor is a quality heuristic, not a bound
-on correctness, so applying it would refuse working sizes for a 4 % shortfall. The smallest `V / h³` of
+0.205 mm feature beside its curved faces sets the smallest `V / h_loc³`, measured by track E on track
+B's worker `52efef34b` as the mesh check computes it: 1.85e-6 at h 8, 9.61e-7 at h 10, 1.31e-7 at h 12,
+6.73e-8 at h 15 and 1.08e-7 at h 20. It meets the floor at h 8 only, falls 4 % short at h 10 and 8 to 15
+times short at h 12 to 20, while every size meshes (295 000 tetrahedra at h 8 to 202 000 at h 20) and
+solves, far above Studio's sliver refusal below 10⁻¹² (version 6 section 8). The floor is a quality
+heuristic, not a bound on correctness, so applying it would refuse sizes that work. The smallest `V / h³` of
 each X3 size is recorded instead (version 9 section 7). Track E amends the case X3a's expectation to
 match.
 
