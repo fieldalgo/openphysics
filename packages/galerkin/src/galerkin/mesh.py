@@ -15,6 +15,9 @@ The minimum a FEM mesh needs:
 
 Structured meshes for rectangles, annuli and layered disks are generated
 in-house so the validation problems run without an external mesher (Gmsh etc.).
+
+ShellMesh is the 3D counterpart for galerkin.shell: a triangulated surface in space (nodes (N, 3)),
+built by parametric_shell_mesh from a parameter grid or by galerkin.shell.planar_shell_mesh.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from __future__ import annotations
 import numpy as np
 
 __all__ = ["Mesh", "rectangle_mesh", "annulus_mesh", "disk_mesh", "layered_rectangle_mesh",
-           "layered_annulus_mesh"]
+           "layered_annulus_mesh", "ShellMesh", "parametric_shell_mesh"]
 
 
 class Mesh:
@@ -328,3 +331,73 @@ def layered_annulus_mesh(r_inner: float, r_interfaces, n_r, n_theta: int,
                       "outer": np.stack([outer, (n_rings - 1) * n_theta + itp], axis=1)}
     return Mesh(nodes, tris, boundary, boundary_edges, regions,
                 _names(region_names, count))
+
+
+class ShellMesh:
+    """A triangulated surface in 3D: nodes (N, 3) m, triangles (T, 3), boundary_edges {tag: (E, 2)}."""
+
+    def __init__(self, nodes, triangles, boundary_edges=None):
+        self.nodes = np.asarray(nodes, dtype=float)
+        self.triangles = np.asarray(triangles, dtype=int)
+        if self.nodes.ndim != 2 or self.nodes.shape[1] != 3 or self.triangles.ndim != 2 or self.triangles.shape[1] != 3:
+            raise ValueError("a shell mesh needs nodes (N, 3) and triangles (T, 3)")
+        if len(self.triangles) == 0 or self.triangles.min() < 0 or self.triangles.max() >= len(self.nodes):
+            raise ValueError("triangles must index the nodes")
+        self.boundary_edges = {str(k): np.asarray(v, dtype=int).reshape(-1, 2) for k, v in (boundary_edges or {}).items()}
+
+    @property
+    def num_nodes(self):
+        return len(self.nodes)
+
+    @property
+    def num_triangles(self):
+        return len(self.triangles)
+
+
+def _structured(nu, nv):
+    """Vertex grid (nu+1)(nv+1), triangles and the four side edge lists of the unit square.
+
+    The cell diagonals alternate in a checkerboard: one diagonal direction throughout couples a uniform
+    stretch of a thin curved surface to a soft bending wave (a cylinder under pressure then shows a
+    circumferential ripple of 10 % and more at R/h = 100)."""
+    nu, nv = int(nu), int(nv)
+    m = rectangle_mesh(1.0, 1.0, nu, nv)
+    j, i = np.divmod(np.arange(nu * nv), nu)
+    a = j * (nu + 1) + i
+    b, c, d = a + 1, a + nu + 2, a + nu + 1
+    flip = (i + j) % 2 == 1
+    first = np.where(flip[:, None], np.stack([a, b, d], 1), np.stack([a, b, c], 1))
+    second = np.where(flip[:, None], np.stack([b, c, d], 1), np.stack([a, c, d], 1))
+    triangles = np.stack([first, second], 1).reshape(-1, 3)
+    return m.nodes, triangles, m.boundary_edges
+
+
+def parametric_shell_mesh(surface, *, u_range, v_range, nx, ny) -> ShellMesh:
+    """Triangulate the parameter rectangle u_range x v_range with nx x ny cells and map it by
+    ``surface(params (n, 2)) -> (n, 3)`` points in m. Tags "left" (u = u0), "right", "bottom" (v = v0), "top".
+    Mapped nodes closer than 1e-12 of the mesh size (a pole) are merged; the triangles and boundary edges
+    they collapse are dropped."""
+    for name, value in (("nx", nx), ("ny", ny)):
+        if not (isinstance(value, (int, np.integer)) and not isinstance(value, bool) and value >= 1):
+            raise ValueError(f"{name} must be a positive integer")
+    p, t, edges = _structured(nx, ny)
+    u0, u1 = (float(v) for v in u_range)
+    v0, v1 = (float(v) for v in v_range)
+    params = np.stack([u0 + (u1 - u0) * p[:, 0], v0 + (v1 - v0) * p[:, 1]], 1)
+    x = np.asarray(surface(params), dtype=float)
+    if x.shape != (len(p), 3) or not np.all(np.isfinite(x)):
+        raise ValueError("surface must map (n, 2) parameters to finite (n, 3) points")
+    tol = 1e-12 * max(float(np.max(np.ptp(x, axis=0))), 1e-300)
+    key = np.round(x / tol).astype(np.int64)
+    _, first, inverse = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    if len(first) < len(x):
+        inverse = inverse.ravel()
+        keep = np.sort(first)
+        renum = -np.ones(len(first), dtype=int)
+        renum[np.argsort(first)] = np.arange(len(first))
+        old_to_new = renum[inverse]
+        x = x[keep]
+        t = old_to_new[t]
+        t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
+        edges = {k: old_to_new[e][old_to_new[e][:, 0] != old_to_new[e][:, 1]] for k, e in edges.items()}
+    return ShellMesh(x, t, edges)

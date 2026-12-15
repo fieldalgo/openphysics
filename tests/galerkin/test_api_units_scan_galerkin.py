@@ -587,6 +587,23 @@ def _laminated_plate():
                                        membrane_supports={s: "tangential" for s in sides})
 
 
+def _shell():
+    import numpy as np
+    from galerkin.mesh import parametric_shell_mesh
+    from galerkin.shell import solve_shell
+    mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], np.cos(p[:, 1]), np.sin(p[:, 1])], 1),
+                                 u_range=(0.0, 1.0), v_range=(0.0, 1.0), nx=2, ny=2)
+    return solve_shell, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, thickness=0.01,
+                             shear_correction_factor=5 / 6, gauge_pressure=1.0, traction=(0.0, 0.0, -1.0),
+                             force={4: (0.0, 0.0, 1.0)}, held={"left": "clamped"})
+
+
+def _planar_shell_mesh():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.shell import planar_shell_mesh
+    return planar_shell_mesh, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), offset=(0.0, 0.0, 1.0))
+
+
 def _laminate_stiffness():
     from galerkin.laminated_plate import OrthotropicPly, laminate_stiffness
     return laminate_stiffness, dict(layers=[OrthotropicPly(**_ORTHO)], shear_correction_factor=5 / 6)
@@ -984,6 +1001,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminated_plate:laminate_stiffness": _laminate_stiffness,
                 "galerkin.laminated_plate:OrthotropicPly": _orthotropic_ply,
                 "galerkin.laminated_plate:IsotropicPly": _isotropic_ply,
+                # curved shell (2026-12-15)
+                "galerkin.shell:solve_shell": _shell,
+                "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 # 2D transient Navier–Stokes (2026-12-07)
                 "galerkin.transient_navier_stokes:solve_transient_navier_stokes": _transient_navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
