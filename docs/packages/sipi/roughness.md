@@ -134,3 +134,12 @@ certify causality of an arbitrary dielectric model or full line input.
 ```sh
 OPENPHYSICS_REQUIRE_CROSSCHECK=1 python -m pytest -q tests/sipi/test_roughness.py tests/sipi/test_conductor.py tests/sipi/test_line_model.py
 ```
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/sipi/test_roughness.py::test_coupled_r_and_internal_l_refinement` asserts that the rough coupled
+resistance and internal inductance change by less than 0.05 of their largest entry between the coarse and the
+fine refinement. Measured ratio for the resistance: Linux 0.0408; macOS-15 0.05015 (3.556 / 70.91).
+Windows-2022 met it in that run.

@@ -419,3 +419,13 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
   through h = 1e8 refused) now meet the criteria of the table above.
 - The shape-derivative path (`motion=`) has no refused first solve to repeat: a region without its
   own prescribed temperature takes its mean temperature in the base solve as reference there.
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted[3000]` asserts that the 3000-cell
+rod's relative conservation residual is above 1e-10, so that the case is one the purely relative gate refused
+and the rounding floor accepts. Measured residual: Linux 1.164e-10; macOS-15 6.49e-11. On macOS the rounding
+of that sum is smaller, so the case does not reach the floor there; the 4000- and 8000-cell rods still do.
+Windows-2022 met it in that run.
