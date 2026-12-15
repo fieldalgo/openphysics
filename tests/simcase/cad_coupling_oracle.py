@@ -166,7 +166,10 @@ def _r2_solution(p):
         return [half / (length / 2) - 1, drop / dv - 1]
 
     sol = optimize.root(equations, [1.0, 1.0], method="hybr", options={"xtol": 1e-15})
-    assert sol.success and max(abs(r) for r in equations(sol.x)) < 1e-13, sol
+    # xtol = 1e-15 is about 4.5 machine epsilons: with the last bits of log1p and quad differing between
+    # platforms, hybr may stop with status 3 ("no further improvement is possible") at the same root
+    # instead of status 1. Either is accepted; the residual gate decides.
+    assert sol.status in (1, 3) and max(abs(r) for r in equations(sol.x)) < 1e-13, sol
     return float(sol.x[0] * j0), float(sol.x[1] * t0)
 
 
