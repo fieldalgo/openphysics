@@ -568,11 +568,15 @@ Added by the tracks as they land, in the order A, B, C, D.
   `memory`; the thresholds below still refuse before solving. The estimate adds, as advice only, the
   larger of the model below and a term per solver path: on a direct path (SuperLU)
   `145 + 3.0 × T / 1000 + 14 × F / 10⁶` MB with the factor's entries predicted after meshing as
-  `F = c × n^1.65` (n the free unknowns, c 1.80 for electric, set by
-  the most compact body measured, a 10 mm cube, so that every measured run is at or below 0.95 of the
-  prediction: 1.80 from the largest measured `F / n^1.65`, 1.708, divided by 0.95; the 4:2:1 plate and
-  the 40:1 bar are below it; for a structural direct path c is not yet measured on a compact body, and
-  the estimate shows the model below alone there); on the
+  `F = c × n^1.65` (n the free unknowns, c 1.80 for electric and 1.62 for structural, each set by
+  the most compact body measured so that every measured run is at or below 0.95 of the
+  prediction: for electric a 10 mm cube, 1.80 from the largest measured `F / n^1.65`, 1.708, divided by
+  0.95, with the 4:2:1 plate and the 40:1 bar below it; for structural an 18 × 18 × 5 mm slab held on one
+  edge, the most compact body that galerkin factors directly (a support reach just above 3.5; a cube's
+  reach is at most √3 and it is solved by conjugate gradients), 1.62 from the largest measured
+  `F / n^1.65`, 1.531, divided by 0.95, at h 0.7 to 0.32 mm (17 361 to 144 000 free unknowns, commit
+  77c0695c5), with the plate and the bar below it; on the slab the direct term is 1.20 to 1.58 times
+  the measured peaks (peak/term 0.63 to 0.83), and its run at h 0.29 mm ended in `CAD_RUN_TIMEOUT`); on the
   structural conjugate-gradient path `145 + 7.0 × T / 1000` MB. On the cube the direct term is 1.33 to
   1.52 times the measured peaks (peak/term 0.66 to 0.75) and the conjugate-gradient term 1.12 to 1.18
   times (0.85 to 0.89).
