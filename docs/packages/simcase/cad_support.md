@@ -121,6 +121,7 @@ settings) and reused by any run or sweep point with the same key.
 | Limit | Value | Refusal |
 |---|---|---|
 | Memory limit of one solve | 8,192 MB, or `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` | before meshing `CAD_MESH_LIMIT` `memory`; on the mesh `CAD_RESULT_LIMIT` `memory`, `params` `{values, limit}` in MB |
+| Resident memory of the solve child while it solves | the same limit, held by a watchdog (below) | `CAD_RESULT_LIMIT` `memory`, `params` `{reason, limit, mechanism, peak_mb}`, no record |
 | A transient solve's temperature history, (steps + 1) × N | 2 × 10⁷ values | `CAD_RESULT_LIMIT` `solve` |
 | A transient record's saved temperatures, saved × N | 5 × 10⁶ values | `CAD_RESULT_LIMIT` `record` |
 | Time of a study run, and of each point of a sweep | 900 s | `CAD_RUN_TIMEOUT` (a sweep records the point and goes on) |
@@ -137,6 +138,22 @@ reach 8,192 MB: refused before meshing above about 480,000 expected tetrahedra. 
 gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 0.282, plus 0.001 T /
 1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. Both models
 are upper envelopes of measured runs (version 12 section 15).
+
+**Memory cap during the solve.** The memory model undercounts the direct solver's fill on compact bodies,
+so the solve child also runs under the memory limit (version 14 section 9). A watchdog thread in the child
+reads its resident memory every 20 ms (`VmRSS` on Linux, the physical footprint on macOS, the working set
+on Windows) and, at the limit less the smaller of 512 MB and 5 % of the limit, answers `CAD_RESULT_LIMIT`
+`memory` and stops the child; `mechanism` is `rss_watchdog`, `footprint_watchdog` or `working_set_watchdog`
+and `peak_mb` the child's resident peak. It is best effort: a single large allocation inside one 20 ms
+window (measured at up to about 0.19 of the resident peak) can carry a run past the limit before it is
+stopped. A backstop bounds runaway allocation at three times the limit plus 64 MB: `RLIMIT_AS` on Linux,
+plus the address space the child holds before the solve (`rlimit_as`), and a job object's commit limit on
+Windows, plus 512 MB (`job_object`); an allocation past it raises `MemoryError` and the run is refused the
+same way. macOS has no backstop. The address space or commit a solve reserves without touching grows with
+the solve (1.1 to 2.4 times its resident growth), which is why neither can hold the limit itself. Before
+the backstop applies the child makes one threaded matrix product, because scipy's OpenBLAS exits the
+process when it cannot allocate its thread buffers later; a child that still ends that way (exit code 1
+with OpenBLAS's allocation message) is refused with `mechanism` and `peak_mb` null.
 
 **Sweeps.** The points run in the order of their values, each a whole run (its document's checks,
 meshing, the size checks, the solve). A refused point is recorded with its code, path and params and
@@ -166,5 +183,6 @@ VTU export needs the optional extra `simcase[export]` (meshio).
 | The same document, settings and kernel on processors of different generations | The mesh can differ (seen on one transient case at h 0.5). The mesh key does not name the processor, so records from two machines may differ beyond `run` and `measured`. Open. |
 | A compact structural model on galerkin's direct path | Its memory was not measured; the structural slope comes from the iterative path and two elongated cantilevers. |
 | Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
+| The memory cap on Windows and macOS | Written but not yet run there; Windows' backstop (3 × the limit plus 512 MB of commit) is provisional. |
 | A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's 20 s limit; a slower machine may still reach `CAD_WORKER` `timeout`. |
 | Steady heat sweep points cancelled while solving | The steady heat child runs to its end (at most 180 s) and its answer is discarded. |
