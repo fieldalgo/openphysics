@@ -509,6 +509,16 @@ meshed with another study's settings names that study.
 that of the largest mesh, and Studio adds each mesh: its parts, h, curve tolerance when set, tetrahedra
 and nodes. A study on one mesh gives the estimate of version 14.
 
+**Meshes and transfers of a run.** A run on several meshes lists, under its results, the meshes it used
+(parts, element size, curve tolerance, nodes and tetrahedra; the study's own mesh is the one the maps
+above lie on) and each field it moved between them: the field, the meshes, the method, and how many
+target nodes lay outside the source mesh and how far. A conservative projection adds its totals per body
+and over all bodies before and after the rescale, with both relative errors against the source; a
+transient or coupled run adds how many transfers it made and the largest distance and errors over all of
+them, the values shown being the last transfer's. The maps kept on another mesh (the potential on a
+Joule run's electric mesh, the temperature on a thermo-structural run's heat mesh) have their own map
+list. A run on one mesh shows none of this.
+
 **Refusals.** Studio words the version 15 refusals from their code, parameters and path in English and
 Korean:
 
