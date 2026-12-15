@@ -19,7 +19,8 @@ const samePair=(i,a,b)=>(i.bodies[0]===a&&i.bodies[1]===b)||(i.bodies[0]===b&&i.
  * dropped marked `dropped`; reopen(doc, reply): an opened document's
  * entries whose bodies do not touch, `inert`; confirm(tag): the user chose the pair's state;
  * refresh(doc, reply): the states read again after an edit, and an `inert` flag dropped once its entry is
- * gone or its bodies touch again; clear(): another document.
+ * gone or its bodies touch again; clear(): another document; snapshot() and restore(state): the rows and
+ * flags of one history entry, which Undo and Redo bring back.
  */
 export function createCadContactSession(){
  let rows=[],flags=[];
@@ -54,6 +55,9 @@ export function createCadContactSession(){
    rows=rows.map(r=>r.after?{...r,state:(doc?.interfaces??[]).some(i=>samePair(i,...tagBodies(r.after)))?'separated':'bonded'}:r);
   },
   clear(){rows=[];flags=[];},
+  // the state of one history entry (Model3dHistory's `state`), so that Undo and Redo restore it
+  snapshot:()=>structuredClone({rows,flags}),
+  restore(state){rows=structuredClone(state?.rows??[]);flags=structuredClone(state?.flags??[]);},
  };
 }
 

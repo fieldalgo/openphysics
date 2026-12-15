@@ -68,3 +68,36 @@ test('Results says which unconfirmed pairs a run used, and nothing for a run wit
  assert.deepEqual(t,{en:'Run with contacts not confirmed: ~a|b ambiguous → bonded (default).',ko:'확인하지 않은 접촉으로 실행함: ~a|b 모호함 → 접합(기본값).'});
  assert.equal(C.unconfirmedRunText({versions:{}}),null);
 });
+
+test('each history entry keeps its contact flags: Undo and Redo bring them back with the document',async()=>{
+ const C=await import(root+'workspace-cad-contacts.mjs'),M=await import(root+'workspace-model3d-history.mjs');
+ const doc=fixture(),h=new M.Model3dHistory(doc,undefined,null),s=C.createCadContactSession();
+ // the opened document: no flags, kept in its entry
+ s.reopen(doc,reply([['inst4:body3','inst5:body3',[patch]]]));h.setState({contacts:s.snapshot()});
+ assert.deepEqual(s.flags(),[]);
+ // a replacement flags a changed pair, in the new entry
+ const next={...doc,name:'Replaced'};h.record(next,{en:'Replace',ko:'교체'});
+ s.afterMatch([{before:'~inst4:body3|inst5:body3',after:'~inst4:body3|inst5:body3',status:'changed',state:'separated',area_before_mm2:100,area_after_mm2:70}],next);
+ h.setState({contacts:s.snapshot()});
+ assert.equal(s.flags().length,1);
+ // Undo: the opened entry's flags
+ h.undo();s.restore(h.state.contacts);assert.deepEqual(s.flags(),[]);assert.deepEqual(s.rows(),[]);
+ // Redo: the replacement's flags and rows
+ h.redo();s.restore(h.state.contacts);
+ assert.deepEqual(s.flags(),[{contact:'~inst4:body3|inst5:body3',status:'changed',state:'separated'}]);
+ assert.equal(s.rows()[0].area_after_mm2,70);
+ // a snapshot is a copy: confirming later does not change the stored entry
+ s.confirm('~inst4:body3|inst5:body3');assert.equal(h.state.contacts.flags.length,1);
+ // a new entry after Undo discards the Redo branch's state with its document
+ h.undo();h.record({...doc,name:'Other'},null);assert.equal(h.state,null);assert.equal(h.canRedo,false);
+});
+
+test('the history keeps a state per entry beside the labels, and trims it with them',async()=>{
+ const M=await import(root+'workspace-model3d-history.mjs');
+ const h=new M.Model3dHistory({n:0},3,null);
+ h.setState('s0');
+ for(let n=1;n<=3;n++){h.record({n},null);h.setState('s'+n);}
+ assert.equal(h.length,3);assert.equal(h.state,'s3');
+ h.undo();assert.equal(h.state,'s2');h.undo();assert.equal(h.state,'s1');assert.equal(h.canUndo,false);
+ const r=h.revision;h.setState('x');assert.equal(h.revision,r,'setting the state is not a change of the document');
+});
