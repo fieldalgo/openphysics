@@ -150,9 +150,10 @@ on Windows) and, at the limit less the smaller of 512 MB and 5 % of the limit, a
 and `peak_mb` the child's resident peak. It is best effort: a single large allocation inside one 20 ms
 window (measured at up to about 0.19 of the resident peak) can carry a run past the limit before it is
 stopped. A backstop bounds runaway allocation at three times the limit plus 64 MB: `RLIMIT_AS` on Linux,
-plus the address space the child holds before the solve (`rlimit_as`), and a job object's commit limit on
-Windows, plus 512 MB (`job_object`); an allocation past it raises `MemoryError` and the run is refused the
-same way. macOS has no backstop. The address space or commit a solve reserves without touching grows with
+plus the address space the child has reserved but not made resident (`VmSize` less `VmRSS`) when the cap
+applies (`rlimit_as`), and a job object's commit limit on Windows, plus 512 MB (`job_object`); an
+allocation past it raises `MemoryError` and the run is refused the same way. macOS has no backstop: a
+`MemoryError` there, the watchdog not having fired, is the generic failure (`CAD_HEAT`). The address space or commit a solve reserves without touching grows with
 the solve (1.1 to 2.4 times its resident growth), which is why neither can hold the limit itself. Before
 the backstop applies the child makes one threaded matrix product, because scipy's OpenBLAS exits the
 process when it cannot allocate its thread buffers later; a child that still ends that way (exit code 1
@@ -186,6 +187,6 @@ VTU export needs the optional extra `simcase[export]` (meshio).
 | The same document, settings and kernel on processors of different generations | The mesh can differ (seen on one transient case at h 0.5). The mesh key does not name the processor, so records from two machines may differ beyond `run` and `measured`. Open. |
 | A compact structural model on galerkin's direct path | Its memory was not measured; the structural slope comes from the iterative path and two elongated cantilevers. |
 | Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
-| The memory cap on Windows and macOS | Written but not yet run there; Windows' backstop (3 × the limit plus 512 MB of commit) is provisional. |
+| The memory cap on Windows and macOS | Written but not yet run there; Windows' backstop (3 × the limit plus 64 MB plus 512 MB of commit) is provisional. |
 | A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's 20 s limit; a slower machine may still reach `CAD_WORKER` `timeout`. |
 | Steady heat sweep points cancelled while solving | The steady heat child runs to its end (at most 180 s) and its answer is discarded. |

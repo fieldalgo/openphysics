@@ -32,7 +32,8 @@ limit = cad_memory.enter_child(cad_memory.emit_refusal_line(int(sys.argv[1])), w
 def done(**extra):
     print(json.dumps(dict(ok=True, resident_mb=cad_memory.resident_mb(), **extra)), flush=True)
 def refused():
-    print(json.dumps(cad_memory.refusal(limit, cad_memory.resident_peak_mb())), flush=True)
+    answer = cad_memory.memory_error_refusal(limit) or dict(ok=False, code="CAD_HEAT", refused="MemoryError")
+    print(json.dumps(answer), flush=True)
 """
 
 
@@ -191,7 +192,7 @@ def test_blas_after_the_backstop_is_reached_raises_because_its_buffers_were_made
         assert cad_memory.backend() == "macos"
         return
     answer, code, err = child(FILL_THEN_BLAS, baseline + 120, watch=False)
-    assert cad_memory.BLAS_ALLOCATION_FAILURE.decode() not in err, err[-500:]
+    assert "Memory allocation still failed" not in err, err[-500:]
     assert code == 0 and answer["code"] == "CAD_RESULT_LIMIT", (code, answer, err[-500:])
 
 
@@ -219,6 +220,10 @@ def test_only_the_blas_exit_of_a_limited_child_is_mapped_to_the_refusal():
     assert cad_memory.child_failure(1, message, 8192)["params"] == dict(reason="memory", limit=8192, mechanism=None,
                                                                        peak_mb=None)     # the child ended
     assert cad_memory.child_failure(1, b"Traceback ...", 8192) is None
+    assert cad_memory.child_failure(1, b"warning\n  " + message, 8192) is not None           # the whole line
+    longer = b"note: OpenBLAS error: Memory allocation still failed after 10 retries, giving up.\n"
+    other = b"OpenBLAS error: Memory allocation still failed after 5 retries, giving up.\n"
+    assert cad_memory.child_failure(1, longer, 8192) is None and cad_memory.child_failure(1, other, 8192) is None
     assert cad_memory.child_failure(0, message, 8192) is None
     assert cad_memory.child_failure(2, message, 8192) is None and cad_memory.child_failure(-9, message, 8192) is None
     assert cad_memory.child_failure(1, message, None) is None
@@ -275,3 +280,50 @@ def test_a_cad_solve_child_whose_factorization_outgrows_its_limit_is_refused(nat
     assert answer["params"]["peak_mb"] > 0 and "record" not in answer
     code, answer, err = solve(1 << 20)
     assert code == 0 and "refused" not in answer and answer["measured"]["factors"]["structure"]["count"] == 1, err[-500:]
+
+
+def test_a_memory_error_is_the_backstops_refusal_and_the_generic_failure_without_one():
+    """A MemoryError in a solve child is refused as the backstop's (Linux, Windows); macOS has no backstop, so
+    the watchdog did not fire and the MemoryError stays the generic failure (None here)."""
+    linux = cad_memory.memory_error_refusal(800, "linux")
+    assert linux["code"] == "CAD_RESULT_LIMIT" and linux["params"]["mechanism"] == "rlimit_as"
+    assert linux["params"]["limit"] == 800
+    assert cad_memory.memory_error_refusal(800, "win32")["params"]["mechanism"] == "job_object"
+    assert cad_memory.memory_error_refusal(800, "darwin") is None
+
+
+@pytest.mark.slow
+def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(native, monkeypatch, record_property):
+    """Through the job route: a 10 mm electric cube at h 0.31 mm, whose resident peak (about 930 MB, the
+    direct solver's fill on a compact body) is above what the version 12 model gives (about 706 MB). The
+    calibrated checks before and after meshing (which, at 1.85 times the expected tetrahedra, would refuse it
+    first at an 800 MB limit) are replaced here, in this test only, so that the solve child runs; at 800 MB
+    the watchdog (threshold 760 MB) refuses it with no record. The overshoot past the limit is recorded."""
+    import copy as _copy
+    from simcase.studio import cad_limits, cad_runs
+    from test_studio_cad_study import FIXTURES, LEFT, RIGHT, document
+    from test_studio_cad_sweep_job import Jobs, finish
+    fixture = _copy.deepcopy(FIXTURES["plate"])
+    for command in fixture["commands"]:
+        if command["op"] == "sketch":
+            for c in command["constraints"]:
+                if c["id"] in ("width", "height"):
+                    c["value"] = 10
+        elif command["op"] == "extrude":
+            command["depth"] = 10
+    FIXTURES["cube10"] = fixture
+    try:
+        doc = document("cube10", [dict(id="bc91", kind="potential", volts=0.1, faces=[LEFT]),
+                                  dict(id="bc92", kind="potential", volts=0.0, faces=[RIGHT])], dict(kind="electric"))
+    finally:
+        del FIXTURES["cube10"]
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "800")
+    monkeypatch.setattr(cad_limits, "before_meshing_refusal", lambda *a, **k: None)
+    monkeypatch.setattr(cad_limits, "after_meshing_refusal", lambda *a, **k: None)
+    runs = cad_runs.CadRuns(Jobs())
+    view = finish(runs, runs.start(doc, "study99", 0.31), timeout=1800)
+    assert view["status"] == "refused" and "record" not in view, {k: v for k, v in view.items() if k != "record"}
+    p = view["params"]
+    assert p["reason"] == "memory" and p["limit"] == 800
+    assert p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()] and p["peak_mb"] > cad_memory.threshold_mb(800)
+    record_property("overshoot_mb", round(p["peak_mb"] - 800, 1))
