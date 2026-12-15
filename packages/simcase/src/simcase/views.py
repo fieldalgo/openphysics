@@ -307,6 +307,8 @@ class HeatInputs:
     #: ambient K)} and natural_convection={tag: (h0, ambient K, n)} (``thermal_nonlinear``)
     radiation: dict | None = None
     natural_convection: dict | None = None
+    #: steady planar regions only: galerkin's enclosure_radiation={tag: (emissivity, ambient K)}
+    enclosure_radiation: dict | None = None
 
 
 #: galerkin's heat keywords (galerkin step, L2 commit 6) of the heat-solver arguments simcase builds;

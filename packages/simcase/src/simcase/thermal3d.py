@@ -45,7 +45,9 @@ RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
-                          "heat_source_density"})
+                          "enclosure_radiation", "heat_source_density"})
+#: galerkin's limit on the faces enclosure_radiation lists (refused before any view factor)
+MAXIMUM_ENCLOSURE_FACES = 3000
 
 EXTRUDE_TAGS = ("left", "right", "bottom", "top", "z0", "z1")
 REACTION_SIGN = ("reaction_heat_rate: heat the prescribed-temperature constraint injects into the body; "
@@ -445,6 +447,8 @@ def validate_thermal3d(doc) -> None:
                 "convection with a positive heat_transfer_coefficient; pure Neumann is unsupported",
                 f"{path}.prescribed_temperature", "E-KEY-MISSING")
     check_values(p, path, _refuse)
+    from .thermal_nonlinear import check_enclosure
+    check_enclosure(p, path, _refuse)
     groups = [("prescribed_temperature", k) for k in prescribed] + [
         (group, k) for group in NATURAL_KEYS for k in (p.get(group) or {})]
     for group, key in groups:
@@ -463,7 +467,8 @@ def validate_thermal3d(doc) -> None:
     source = p.get("heat_source_density")
     if isinstance(source, dict):
         source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
-    for tag in sorted(plan.tags - set(prescribed) - set(convection) - set(radiation) - set(natural)):
+    enclosure = p.get("enclosure_radiation") or {}
+    for tag in sorted(plan.tags - set(prescribed) - set(convection) - set(radiation) - set(natural) - set(enclosure)):
         where = f"{path}.prescribed_temperature.{tag}"
         found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
@@ -1078,6 +1083,19 @@ def mesh_diagnostics(doc, mesh, route, built) -> list:
     return []
 
 
+def _check_enclosure_size(name, solver_mesh, enclosure) -> None:
+    """Refuse, before any view factor, more listed enclosure faces than galerkin takes (E-DOMAIN)."""
+    from .thermal3d_natural import face_keys
+    faces = set()
+    for key in enclosure:
+        faces.update(face_keys(solver_mesh.tagged_faces[key]))
+    if len(faces) > MAXIMUM_ENCLOSURE_FACES:
+        where = f"physics.{name}.enclosure_radiation"
+        _refuse(f"{where}: the listed boundaries have {len(faces):,} mesh faces; radiation exchange takes at most "
+                f"{MAXIMUM_ENCLOSURE_FACES:,} (the view factors grow as the square of the count); use a larger "
+                "mesh.element_size on those boundaries or list fewer of them", where, "E-DOMAIN")
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     name, _p = doc.sole_physics()
@@ -1096,6 +1114,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         kwargs["convection"] = {key: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
                                 for key, c in convection.items()}
     kwargs.update(nonlinear_inputs(entry))
+    if entry.get("enclosure_radiation"):
+        _check_enclosure_size(name, solver_mesh, entry["enclosure_radiation"])
     check_anchors(doc, solver_mesh, route, kwargs)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -1239,7 +1259,8 @@ class Thermal3DRunResult:
             scale = max(scale + float(np.abs(convective).sum()), np.finfo(float).tiny)
         nonlinear = {}
         for key, field in (("radiation", "outward_radiative_heat_rate"),
-                           ("natural_convection", "outward_natural_convective_heat_rate")):
+                           ("natural_convection", "outward_natural_convective_heat_rate"),
+                           ("enclosure_radiation", "outward_enclosure_radiative_heat_rate")):
             if key in self.inputs:
                 nonlinear[key] = (field, np.asarray(getattr(self.solution, field)))
                 scale = max(scale + float(np.abs(nonlinear[key][1]).sum()), np.finfo(float).tiny)
