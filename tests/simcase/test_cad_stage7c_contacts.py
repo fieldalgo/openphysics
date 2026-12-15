@@ -59,7 +59,7 @@ const calls = {
   replaceFile: ({doc, part, file, name, text}) => A.editCadPart(doc, part, d => F.replaceCadFile(d, file, {name, text})),
   match: ({before, after, rb, ra, scope}) => {
     const r = A.applyCadContactMatch(before, after, rb, ra, {scope: scope ? new Set(scope) : null});
-    return {doc: r.doc, contacts: r.contacts};
+    return {doc: r.doc, contacts: r.contacts, notice: P.cadOperationNotice(r.doc) ?? {}};
   },
   session: ({rows, doc, dropped, reply}) => {
     const s = C.createCadContactSession();
@@ -176,7 +176,8 @@ def replace(before, part, instance="inst3"):
     after = made["doc"]
     ra = replay(after)
     out = studio("match", before=before, after=after, rb=rb, ra=ra, scope=[instance])
-    return out["doc"], out["contacts"], made["notice"].get("interfaces", []), rb, ra
+    # the notice after section 1.3 (the match's), whose `interfaces` are the entries dropped for good
+    return out["doc"], out["contacts"], out["notice"].get("interfaces", []), rb, ra
 
 
 def rows(contacts):
@@ -229,8 +230,9 @@ def test_rc3_a_touching_body_of_another_id_is_remapped_with_its_state(worker):
     doc, contacts, dropped, rb, ra = replace(before, "partdef20")
     assert rows(contacts) == [(T23, "~inst2:body3|inst3:body9", "remapped", "separated")]
     assert doc["interfaces"] == [dict(bodies=["inst2:body3", "inst3:body9"], state="separated")]
-    # version 13 dropped the old entry (body3 no longer exists); section 1.3 carried it
-    assert dropped == [["inst2:body3", "inst3:body3"]]
+    # version 13 drops the old entry (body3 no longer exists); section 1.3 carried it, so the notice does not
+    # list it as dropped
+    assert dropped == []
 
 
 def test_rc5_the_same_body_touching_on_another_face_is_changed(worker):
