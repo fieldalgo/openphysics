@@ -150,7 +150,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.radiation` | `{경계 이름: {"emissivity": <[0, 1]의 수>, "ambient_temperature": "<K>"}}`. 이름은 `convection`과 같이 풉니다. 면적당 ε σ (T⁴ − T∞⁴)의 열이 나갑니다(T∞의 넓은 주변을 마주한 회색면). 방사율은 JSON 수입니다. 없거나 `{}`이면 복사 없음 |
 | `physics.<name>.natural_convection` | `{경계 이름: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>", "reference_temperature_difference": "<K>", "exponent": <[0, 1]의 수>}}`. 이름은 `convection`과 같이 풉니다. 면적당 h (T − T∞)의 열이 나가며 h = h_ref (\|T − T∞\| / ΔT_ref)^n입니다. `reference_temperature_difference`(ΔT_ref)의 기본값은 `"1 K"`, `exponent`(n)는 0.25(층류)입니다. 없거나 `{}`이면 자연대류 없음. [자세히](thermal_steady_boundary2d.md#복사와-자연대류) |
 | `physics.<name>.heat_source_density` | 값 하나, 또는 `{키: 값}`. 키는 [선택자 규칙](geometry_document.md#선택자-규칙동결)의 영역 문자열입니다. 이름 붙인 영역 선택(meshloom 경로), 영역 이름, 또는 피처 id(그 피처가 가진 영역, `layers` id는 모든 층)입니다. 키는 언제나 영역 전체를 가리킵니다. 층 하나만 데우려면 그 층에 `region`을 줍니다(`{"name": "top", "material": "Si", "region": "Si_top"}`). 없으면 열원 없음 |
-| `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율 |
+| `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율: 값 하나 또는 [온도 표](thermal_conductivity_table.md)(k(T), Newton으로 풂) |
 | `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls`도 받음. `layers` 피처 하나만 있는 구성 요소(압출 경로)는 `mesh.controls` 항목을 받지 않음: `estimate_mesh3d`, `build_thermal3d_mesh`, 실행이 항목마다 이름을 밝혀 거부함(`mesh.controls[i]`의 `E-CONTRACT`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature". 거리 등급은 자체 문구에 같은 해결 방법) |
 
 `prescribed_temperature`, `convection`, `radiation`, `natural_convection` 어느 것도 이름 짓지 않은 외부 면은 모두 단열입니다. 이름 없이 남은 기본 태그마다
@@ -477,6 +477,8 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
 
 ## 한계
 
+- Studio 3D 열 경로는 `thermal_conductivity`가 온도 표인 재료를 이름으로 거부합니다
+  ([k(T) 표](thermal_conductivity_table.md#studio)).
 - Studio 3D 열 경로(`/api/model3d/run`)는 `radiation`과 `natural_convection`을 받아 풉니다. 열수지 값은 이
   요약에서 와서 두 열률을 셉니다(세 층 카드에서 상대 잔차 4.6e-14, 4.9e-14, 2026-12-07). 값은 합계
   `outward_convective_heat_rate`, `outward_radiative_heat_rate`, `outward_natural_convective_heat_rate`(W)를

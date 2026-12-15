@@ -77,7 +77,8 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   run log names it. Zero-area pieces left by clipping (where a shape only touches
   the domain or another shape from outside) are not meshed.
 - `materials`: `{material name: {...}}` with `thermal_conductivity` > 0 (such as
-  `"45 W/(m K)"`, required for every material used), `volumetric_heat_capacity` > 0
+  `"45 W/(m K)"`, required for every material used; steady heat also reads a
+  [temperature table](thermal_conductivity_table.md)), `volumetric_heat_capacity` > 0
   (required by transient heat) and an optional `source` note. The table is shared with
   region mechanics and region electric conduction, so `youngs_modulus`, `poisson_ratio`,
   `linear_expansion_coefficient` and `electrical_conductivity` are accepted and checked
@@ -89,7 +90,7 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   constant: Si 148, SiO2 1.38, GaAs 55, Al2O3 35, Si3N4 20, Au 317 and Ag 429 W/(m K).
   These are **constant 300 K handbook values**: the conductivity does not follow the
   temperature. Where the temperature rise is large, write a local record with your own value
-  (a temperature-dependent conductivity exists only in the models of `joule.temperature2d`).
+  (or a [temperature table](thermal_conductivity_table.md), which steady heat reads).
   The summary lists the value under the reference (`material physmat:Si: thermal_conductivity
   148 W/(m K) (physmat, constant 300 K handbook value)`). A library material whose
   conductivity physmat gives as a temperature model (Cu, Al) or not at all (vacuum,

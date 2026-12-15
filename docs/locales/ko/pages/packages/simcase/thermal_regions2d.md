@@ -70,7 +70,7 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   이름이 나옵니다. 자르고 남은 면적 0인 조각(도형이 영역이나 다른 도형에 바깥에서 닿기만 한 곳)은
   메시하지 않습니다.
 - `materials`: `{재료 이름: {...}}`. 사용하는 모든 재료에 `thermal_conductivity` > 0(`"45 W/(m K)"` 같은 값,
-  필수), `volumetric_heat_capacity` > 0(과도 열전도에 필수), 선택 `source` 메모. 표는 영역 기계·영역 전기
+  필수; 정상 열전도는 [온도 표](thermal_conductivity_table.md)도 읽음), `volumetric_heat_capacity` > 0(과도 열전도에 필수), 선택 `source` 메모. 표는 영역 기계·영역 전기
   전도와 공유하므로 `youngs_modulus`, `poisson_ratio`, `linear_expansion_coefficient`,
   `electrical_conductivity`도 있으면 받아 검사합니다. 열이 읽지 않는 물성은 `I-UNUSED-PROPERTY`(검사만 하고
   쓰지 않음)로 알립니다. 사용하는 로컬 재료는 모두 여기 정의해야 합니다(`E-MATERIAL-UNKNOWN`,
@@ -78,8 +78,8 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
 - **라이브러리 재료(정상 열전도).** 정상 열전도 문서의 영역은 physmat이 `thermal_conductivity`를 상수 하나로
   주는 라이브러리 재료 `"physmat:<Name>"`을 쓸 수 있습니다. Si 148, SiO2 1.38, GaAs 55, Al2O3 35,
   Si3N4 20, Au 317, Ag 429 W/(m K)입니다. 이 값은 **300 K 핸드북 상숫값**이며 온도를 따라 바뀌지 않습니다.
-  온도 상승이 크면 자기 값으로 로컬 기록을 쓰십시오(온도에 따라 바뀌는 전도도는 `joule.temperature2d`의
-  모델에만 있습니다). summary는 참조 이름 아래에 값을 적습니다(`material physmat:Si: thermal_conductivity
+  온도 상승이 크면 자기 값으로 로컬 기록을 쓰십시오(또는 정상 열전도가 읽는
+  [온도 표](thermal_conductivity_table.md)). summary는 참조 이름 아래에 값을 적습니다(`material physmat:Si: thermal_conductivity
   148 W/(m K) (physmat, constant 300 K handbook value)`). physmat이 전도도를 온도 모델로 주거나(Cu, Al)
   주지 않는(vacuum, standard_air, …) 라이브러리 재료는 이름을 밝혀 `E-PROPERTY-MISSING`입니다. 출처가
   온도를 밝히지 않은 기록(Si3N4, Au, Ag)은 `I-DATUM-ASSUMED`도 받습니다. 과도 열전도는 라이브러리 재료를

@@ -62,13 +62,15 @@ def nonlinear_inputs(p) -> dict:
     return out
 
 
-def newton_refusal(name, kind, exc) -> DocumentError:
+def newton_refusal(name, kind, exc, *, tables=False) -> DocumentError:
     """The refusal of galerkin's ``HeatNewtonError`` (a nonlinear heat solve that did not converge): E-DOMAIN
-    at ``physics.<name>``, with the Newton iterations it made."""
+    at ``physics.<name>``, with the Newton iterations it made. ``tables``: the document gives a
+    temperature table of thermal_conductivity, which the words then name too."""
     where = f"physics.{name}"
     iterations = max(len(getattr(exc, "history", ())) - 1, 0)
     return DocumentError(f"the {kind} solve does not converge with these values ({exc}; {iterations} Newton "
-                         "iterations); check the radiation and natural convection values and the temperatures.",
+                         "iterations); check the " + ("thermal_conductivity tables, the " if tables else "")
+                         + "radiation and natural convection values and the temperatures.",
                          path=where, code="E-DOMAIN")
 
 
