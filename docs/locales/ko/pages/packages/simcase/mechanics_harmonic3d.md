@@ -1,0 +1,138 @@
+# 지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)
+
+[English](../../../../../packages/simcase/mechanics_harmonic3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.harmonic3d`는 버전 1 형상 블록의 지지된 `3d` 구성 요소 하나가 하나 이상의 주파수에서 exp(−iωt)로 변하는
+하중에 내는 정상 조화 응답을 구합니다: 선형 사면체 위에서 선택적 Rayleigh 감쇠와 함께
+[K − ω²M − iω(αM + βK)] u = f. 종류 `mechanics3d`의 네 번째 형식이며
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md), [`mechanics.modes3d`](mechanics_modes3d.md),
+[`mechanics.buckling3d`](mechanics_buckling3d.md)와 나란히 있습니다. 형상, 메시 경로, 경계 이름, 지지, 하중은
+`mechanics.elasticity3d`와 같고, 재료는 `mechanics.modes3d`와 같습니다. 풀이는
+[`galerkin.structural_harmonic3d.solve_structural_harmonic_3d`](../galerkin/structural_harmonic3d.md)입니다. Studio는 이 형식을
+열지 않습니다.
+
+예제 [`examples/simcase/harmonic_plate.json`](../../../../../../examples/simcase/harmonic_plate.json)은 한 끝을 고정하고 윗면에
+1 kPa 압력 진폭을 준 100 × 20 × 5 mm 알루미늄 판이며 100, 500, 1000 Hz에서 풉니다(이 메시에서 첫 고유진동수는 559 Hz):
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Aluminium cantilever plate, harmonic response",
+  "geometry": {"version": 1, "components": {"plate": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 5},
+    "background": {"material": null},
+    "features": [{"name": "plate", "type": "layers", "z0": 0,
+                  "layers": [{"name": "plate", "thickness": 5, "material": "aluminium"}]}]}}},
+  "materials": {"aluminium": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33, "mass_density": "2700 kg/m^3"}},
+  "physics": {"response": {"type": "mechanics.harmonic3d", "supports": {"left": "fixed"},
+                           "gauge_pressure": {"z1": "1 kPa"},
+                           "frequency": {"unit": "Hz", "values": [100, 500, 1000]},
+                           "stiffness_proportional_damping_coefficient": "1e-5 s"}},
+  "mesh": {"element_size": "2.5 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("examples/simcase/harmonic_plate.json"))
+result.frequency                         # (3,) Hz, 준 그대로
+result.displacement                      # (3, N, 3) 복소, m, exp(-i omega t)
+result.maximum_displacement_amplitude    # (3,) m, 절점 가운데 가장 큰 |u|
+result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "reaction_force_by_support": ...}
+```
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
+| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중 진폭, `mechanics.elasticity3d`와 같고 모두 같은 위상; 적어도 하나 필요 |
+| `physics.<name>.frequency` | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 이상이고 한 번씩 |
+| `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
+| `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
+| `mesh.element_size` | 필수 |
+
+하중이 없는 문서는 풀이 전에 거부됩니다: "a harmonic response needs a load: give a traction, a gauge_pressure or a
+body_force_density (each is the amplitude of an in-phase load)"(`physics.<name>`의 `E-KEY-MISSING`). 음의 주파수는 양의
+정의역이 그 항목에서 거부합니다(예: `physics.<name>.frequency.values[1]`의 `E-DOMAIN`). 되풀이된 값이나 100개 초과는
+`physics.<name>.frequency`의 `E-DOMAIN`이고, 음의 감쇠 계수도 그 키에서 `E-DOMAIN`입니다. 밀도 없는 재료는
+`mechanics.modes3d`처럼 거부합니다. `prescribed_displacement`, `gravitational_acceleration`(정적 하중), `force`,
+`absolute_pressure`, `mode_count`(`mechanics.modes3d`의 키), `plane`, 물리 항목에 둔 재료 키, 모든 열 키는 이름으로
+거부합니다.
+
+## 지지와 실행
+
+지지, 그 거부, 강체 운동 규칙, 하중 검사는 [`mechanics.elasticity3d`](mechanics_elasticity3d.md#지지)와 같습니다. 풀이
+전에 러너는 인수분해하는 3D 역학 형식의 크기 상한(변위 미지수 100,000개, `E-MESH-COUNT`)과 돌려줄 배열의 상한을
+확인합니다: 복소 값 F × (3N + 9T)개(F 주파수, N 절점, T 사면체)가 40,000,000개(약 640 MB) 이하. 넘으면
+`physics.<name>.frequency`에서 그 수와 함께 거부합니다. 그다음 영역별 E·ν·ρ, `prescribed_displacement = {(node,
+component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파수, α·β로 엔진을 부릅니다. 실행과 이 직접 호출은
+바이트까지 같은 배열을 줍니다. `simcase.solve_harmonic3d(doc, mesh)`는 기존 메시나 그 읽어 들인 메시에서 풀고,
+`simcase.harmonic3d_supports`와 `simcase.check_harmonic3d`는 다른 도우미와 같은 꼴입니다.
+
+감쇠 없이 고유진동수에서는 계가 특이합니다. 엔진은 특이하거나 수치적으로 특이한 분해를 거부하고, `run`은 엔진 문장과
+"a natural frequency without damping; move the frequency or give damping"를 붙여 `physics.<name>.frequency`
+(`E-DOMAIN`)에서 알립니다. 감쇠가 작고 고유진동수에 가까우면 응답이 크지만 유한하며, 거부하지 않습니다.
+
+## 결과
+
+결과 형식은 `mechanics.harmonic3d-result-v1`, 배치는 `harmonic3d-p1-node-tet-regions-v1`, 시간 관례는 exp(−iωt)입니다.
+`fields.npz`에는 메시, `frequency`(F,)와 복소 `displacement`(F, N, 3), `stress`(F, T, 9; xx, xy, xz, yx, …, zz),
+`reaction_force`(F, N, 3, 지지가 가하는 힘, 관성·감쇠 포함), `relative_residual`(F,), 잡힌 성분이 있습니다.
+`summary.json`에는 3D 역학 종류의 봉투, 필드 지도, 경로, 영역, 재료, 메시, 되풀이한 지지, 준 그대로의 하중(SI), 두 감쇠
+계수와 주파수마다 다음이 있습니다:
+
+| 요약 키 | 뜻 |
+|---|---|
+| `frequencies[j].frequency` | Hz |
+| `frequencies[j].maximum_displacement_amplitude`, `.maximum_displacement_node` | 절점 가운데 가장 큰 \|u\| = √(Σ\|uᵢ\|²)와 그 절점 |
+| `frequencies[j].reaction_force_by_support` | 지지마다 `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
+| `frequencies[j].relative_residual` | 엔진의 자유 방정식 잔차 |
+| `maximum_relative_residual` | 그 가운데 가장 큰 값 |
+
+다른 형식으로 내보내기는 이 배치를 지원하지 않는다고 거부합니다. `fields.npz`를 읽으십시오.
+
+## 검증
+
+`tests/simcase/test_mechanics_harmonic3d.py`에 구현 전에 정한 검사(2026-12-15)가 있습니다. 이 형식은 자기 물리를
+더하지 않으므로 검사는 문서에서 엔진까지의 연결을 봅니다. 엔진의 물리는 엔진 시험이 확인합니다
+([조화 응답](../galerkin/structural_harmonic3d.md)). Linux에서 2026-12-15에 측정:
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| H1 | 예제를 `simcase.run`으로, 시험이 메시에서 만든 인자로 직접 부른 엔진과 비교; `mesh3d_from_arrays` 읽어 들인 메시에서 `solve_harmonic3d`도 | 주파수·변위·응력·반력·잔차 SHA-256 같음 | 같음 |
+| H2 | 감쇠 없는 0 Hz를 같은 메시·하중의 `mechanics.elasticity3d`와 비교 | 최대 차 ≤ 최대 \|u\|의 1e-6; 허수부 정확히 0 | 7.8e-11; 0 |
+| H2 | 감쇠 키를 뺀 것과 0을 준 것 | 비트 같음 | 같음 |
+| H3 | 하중 × 2; 같은 몸체를 m와 mm로 | 1e-12 안에서 ×2; 1e-10 안에서 같음 | 통과 |
+| H4 | 거부 키, 주파수(음수·되풀이·101개), 주파수 없음, 하중 없음, 밀도 없음, 음의 감쇠, 배열 상한, 강체 운동, 잡힌 성분의 하중 | 코드와 경로, 풀이 전, 경로 한 번 | 모두 |
+| H5 | 엔진의 특이 계 거부 | 엔진 문장과 함께 `physics.<name>.frequency`의 `E-DOMAIN` | 통과 |
+| H6, H7 | 읽어 들인 메시에서 도우미, 다른 형식 거부; 저장 파일 | 정확 | 모두 |
+
+**H2가 비트 일치가 아니라 1e-6인 이유.** 감쇠 없는 0 Hz의 조화 계는 정적 강성 계와 같지만, `mechanics.elasticity3d`는
+그것을 반복법으로 풀 수 있고 이 형식은 인수분해합니다. 두 답은 반복 풀이의 허용 오차까지만 같고 비트까지 같지는
+않습니다. 최대 변위의 1e-6은 실행 전에 정했고, 예제에서 7.8e-11이었습니다.
+
+**H5는 대역을 씁니다.** 시험은 엔진을 그 특이 계 문장을 내는 대역으로 바꿉니다. `mechanics.modes3d`가 계산한 실제
+고유진동수가 분해를 수치적으로 특이하게 만든다는 보장은 없으므로(메시와 반올림에 달림) 실제 공진은 단언하지 않습니다.
+
+**기록만(판정 아님).** 예제 판의 감쇠(β = 1e-5 s)로 같은 메시의 `mechanics.modes3d` 첫 고유진동수(559.116 Hz)의 0.98–1.02배
+에서 주파수 81개를 풀면 가장 큰 변위 진폭(0.27 mm)이 558.836 Hz, 한 간격(0.28 Hz) 아래(상대 5.0e-4)에 옵니다. 감쇠가
+작은 봉우리는 비감쇠 진동수보다 조금 아래에 있습니다.
+
+## 한계
+
+- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 공진이 높게 나옵니다(예제의 첫
+  고유진동수는 이 메시에서 559 Hz, 같은 판의 Euler–Bernoulli 외팔보는 약 411 Hz). 공진을 믿기 전에 두께 방향으로
+  메시를 줄이십시오.
+- 같은 위상의 하중만: 하중마다 실수 진폭입니다. 자기 위상을 가진 하중은 아직 받지 않습니다.
+- Rayleigh 감쇠만(몸체 전체에 α 하나, β 하나). 재료별·모드별 감쇠는 없습니다.
+- 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합. 예응력 없음.
+- 크기 상한은 변위 미지수 100,000개(주파수마다 한 번 인수분해)이고, 돌려줄 배열도 위처럼 제한합니다.
+- 헤드리스 전용: Studio의 validate는 답하고 Studio의 mesh·run은 `mechanics.modes3d`처럼 거부하며, 결과를 다른 형식으로
+  내보내지 않습니다.
