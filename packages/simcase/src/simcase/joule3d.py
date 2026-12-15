@@ -1513,6 +1513,58 @@ class Electric3DSolution:
 INSULATING = "#insulating"
 
 
+def _vec_cross(a, b):
+    """Row-wise cross product of (M, 3) arrays, by the same products and differences as ``numpy.cross``."""
+    return np.stack([a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1],
+                     a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2],
+                     a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]], axis=1)
+
+
+def _conducting_faces(sub_tets, xyz, local, tagged_faces):
+    """The named exterior faces of the conducting sub-mesh for ``solve_electric3d``: ``{name: (F, 3) local node
+    indices}`` for each name of ``tagged_faces`` with faces on the sub-mesh's exterior (in their order there),
+    and ``INSULATING`` for every other exterior face, wound outward, in the order of its sorted nodes.
+
+    A face is exterior when one sub-mesh tetrahedron has it; its winding is the one that makes the opposite
+    vertex lie on its inner side. Vectorized over the 4 T faces (the loop it replaces built a dictionary face by
+    face, about nine tenths of an electric solve's time at 56 000 tetrahedra); the faces, their order and their
+    windings are the loop's."""
+    opposite = np.array(((1, 2, 3, 0), (0, 3, 2, 1), (0, 1, 3, 2), (0, 2, 1, 3)))
+    tri = sub_tets[:, opposite[:, :3]].reshape(-1, 3)
+    far = sub_tets[:, opposite[:, 3]].reshape(-1)
+    key = np.sort(tri, axis=1)
+    unique, inverse, count = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    inverse = inverse.reshape(-1)
+    one = count[inverse] == 1
+    # each exterior face, wound so that the opposite vertex is on its inner side
+    f, d = tri[one], far[one]
+    p0, p1, p2 = xyz[f[:, 0]], xyz[f[:, 1]], xyz[f[:, 2]]
+    normal = _vec_cross(p1 - p0, p2 - p0)
+    toward = xyz[d] - p0
+    out = (normal[:, 0] * toward[:, 0] + normal[:, 1] * toward[:, 1] + normal[:, 2] * toward[:, 2]) < 0
+    wound = np.where(out[:, None], f, f[:, [0, 2, 1]])
+    exterior_rows = inverse[one]                       # their rows of ``unique`` (sorted keys)
+    order = np.argsort(exterior_rows)
+    exterior_keys = unique[exterior_rows[order]]
+    exterior_wound = wound[order]
+    exterior = {tuple(k) for k in exterior_keys.tolist()}
+    faces, named = {}, set()
+    for name, faces_of_name in tagged_faces.items():
+        tri_local = local[np.asarray(faces_of_name, dtype=np.int64)]
+        if not len(tri_local):
+            continue
+        valid = (tri_local >= 0).all(axis=1)
+        keys = np.sort(tri_local, axis=1).tolist()
+        mine = [row for row, ok, k in zip(tri_local, valid, keys) if ok and tuple(k) in exterior]
+        if mine:
+            faces[name] = np.array(mine, dtype=np.int64)
+            named |= {tuple(sorted(r.tolist())) for r in mine}
+    rest = [w for k, w in zip(exterior_keys.tolist(), exterior_wound) if tuple(k) not in named]
+    if rest:
+        faces[INSULATING] = np.array(rest, dtype=np.int64)
+    return faces
+
+
 def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None):
     """Steady electric conduction on the conducting regions of ``mesh`` (``mesh3d_from_mesher``, metres):
     ``-div(sigma grad V) = 0`` with a constant ``electrical_conductivity`` (S/m) per region name, a region
@@ -1551,27 +1603,7 @@ def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivit
     # insulating region, exterior only in the sub-mesh, is named INSULATING (galerkin names every face)
     sub_tets = local[tets[keep]]
     xyz = np.asarray(mesh.nodes, dtype=float)[used]
-    opposite = ((1, 2, 3, 0), (0, 3, 2, 1), (0, 1, 3, 2), (0, 2, 1, 3))
-    count, wound = {}, {}
-    for t in sub_tets:
-        for a, b, c, d in opposite:
-            f = (t[a], t[b], t[c])
-            key = tuple(sorted(f))
-            count[key] = count.get(key, 0) + 1
-            p0, p1, p2 = xyz[list(f)]
-            out = np.dot(np.cross(p1 - p0, p2 - p0), xyz[t[d]] - p0) < 0
-            wound[key] = f if out else (f[0], f[2], f[1])
-    exterior = {k for k, n in count.items() if n == 1}
-    faces, named = {}, set()
-    for name, tri in mesh.tagged_faces.items():
-        tri = np.asarray(tri, dtype=np.int64)
-        mine = [local[f] for f in tri if (local[f] >= 0).all() and tuple(sorted(local[f])) in exterior]
-        if mine:
-            faces[name] = np.array(mine, dtype=np.int64)
-            named |= {tuple(sorted(f)) for f in mine}
-    rest = [wound[k] for k in sorted(exterior - named)]
-    if rest:
-        faces[INSULATING] = np.array(rest, dtype=np.int64)
+    faces = _conducting_faces(sub_tets, xyz, local, mesh.tagged_faces)
     sub = from_mesher(dict(nodes=xyz, tetrahedra=sub_tets,
                            regions=region_of[keep], region_names=conducting_names, boundary_faces=faces))
     # cad_document_v14.md section 9: with ``element_conductivity`` ((T,) S/m in tetrahedron order, from a

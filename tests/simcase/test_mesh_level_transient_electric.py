@@ -98,6 +98,58 @@ def test_a_bar_carries_sigma_a_v_over_l_and_an_insulating_block_carries_nothing(
     assert isinstance(version, str)
 
 
+
+def reference_faces(sub_tets, xyz, local, tagged_faces):
+    """The face loop that simcase.joule3d._conducting_faces replaced, kept here as its reference: each exterior
+    face of the conducting sub-mesh, named by ``tagged_faces`` where it has a name, else INSULATING, wound so
+    that the opposite vertex lies on its inner side."""
+    from simcase.joule3d import INSULATING
+    opposite = ((1, 2, 3, 0), (0, 3, 2, 1), (0, 1, 3, 2), (0, 2, 1, 3))
+    count, wound = {}, {}
+    for t in sub_tets:
+        for a, b, c, d in opposite:
+            f = (t[a], t[b], t[c])
+            key = tuple(sorted(f))
+            count[key] = count.get(key, 0) + 1
+            p0, p1, p2 = xyz[list(f)]
+            out = np.dot(np.cross(p1 - p0, p2 - p0), xyz[t[d]] - p0) < 0
+            wound[key] = f if out else (f[0], f[2], f[1])
+    exterior = {k for k, n in count.items() if n == 1}
+    faces, named = {}, set()
+    for name, tri in tagged_faces.items():
+        tri = np.asarray(tri, dtype=np.int64)
+        mine = [local[f] for f in tri if (local[f] >= 0).all() and tuple(sorted(local[f])) in exterior]
+        if mine:
+            faces[name] = np.array(mine, dtype=np.int64)
+            named |= {tuple(sorted(f)) for f in mine}
+    rest = [wound[k] for k in sorted(exterior - named)]
+    if rest:
+        faces[INSULATING] = np.array(rest, dtype=np.int64)
+    return faces
+
+
+@pytest.mark.parametrize("conducting", [(0,), (1,), (0, 1)])
+def test_the_conducting_faces_are_the_reference_loops(conducting):
+    """solve_electric3d's sub-mesh faces (simcase.joule3d._conducting_faces): the same names, faces, order and
+    windings as the loop they replaced, on a bar under a board with either or both conducting."""
+    from simcase.joule3d import _conducting_faces
+    g, tets, reg, faces = box(6, 3, 4, (0.02, 0.005, 0.01))
+    reg = np.array([0 if g[t, 2].mean() < 0.005 else 1 for t in tets])
+    faces = by_region(g, tets, reg, faces, ["bar", "board"])
+    mesh = mesh_of(g, tets, reg, ["bar", "board"], faces)
+    all_tets = np.asarray(mesh.tets, dtype=np.int64)
+    keep = np.isin(np.asarray(mesh.regions), conducting)
+    used = np.unique(all_tets[keep])
+    local = np.full(mesh.num_nodes, -1, dtype=np.int64)
+    local[used] = np.arange(len(used))
+    sub = local[all_tets[keep]]
+    xyz = np.asarray(mesh.nodes, dtype=float)[used]
+    want = reference_faces(sub, xyz, local, mesh.tagged_faces)
+    got = _conducting_faces(sub, xyz, local, mesh.tagged_faces)
+    assert list(got) == list(want)
+    for name in want:
+        assert got[name].dtype == want[name].dtype and np.array_equal(got[name], want[name]), name
+
 def test_no_conducting_region_and_a_terminal_on_an_insulator_are_refused():
     g, tets, reg, faces = box(2, 1, 1, (0.02, 0.01, 0.01))
     mesh = mesh_of(g, tets, reg, ["bar"], faces)
