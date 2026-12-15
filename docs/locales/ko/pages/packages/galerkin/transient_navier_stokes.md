@@ -59,6 +59,7 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | 시간 차수: `n = 32`, `dt = T/8 ... T/128`, `T`에서 연속 반감 해의 차이(공간 오차 상쇄) | 마지막 차수 `>= 1.8`, 속도·압력 | 2.05(속도), 2.00(압력). 정확해 대비 오차는 공간 오차(속도 L2 `5.24e-5`, 압력 L2 `7.26e-4`)에서 멈춤(보고) |
 | 정상 공동 해(Re 100)를 초기 속도로 두고 10단계 | `1e-9` 안에 유지 | 통과 |
 | Jacobian 대 중앙차분; 단계마다의 잔차 | `1e-10` | 통과 |
+| 충격 출발 뚜껑 구동 공동, Re 100, `16 × 16`, `0.05` 간격 20단계, 같은 메시에서 독립 scikit-fem 풀이의 저장값과 비교(맹검 계산, 양쪽 Newton `1e-12`; `tests/galerkin/test_crosscheck_skfem_transient_navier_stokes.py`) | `t = 1`의 속도와 꼭짓점 압력이 `max(1e-10, 10 ×` 두 반올림 바닥`)` = `1e-10` 안 | 속도 `5.22e-14`, 압력 `9.11e-15` |
 | 거부, Newton 실패 | 지정한 오류 | 통과 |
 
 ## 한계
