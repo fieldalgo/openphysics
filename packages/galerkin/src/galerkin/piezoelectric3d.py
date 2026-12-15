@@ -26,18 +26,21 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.constants import epsilon_0
-from scipy.sparse.linalg import splu
+from scipy import linalg as _linalg
+from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from .core.backend import is_live
-from .core.checks import readonly_copy
+from .core.checks import positive_integer, readonly_copy, real_array
 from .core.materials import is_per_region
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._tetra_materials import region_property
 
-__all__ = ["Piezoelectric3DResult", "solve_piezoelectric_3d"]
+__all__ = ["Piezoelectric3DResult", "PiezoelectricModes3DResult", "PiezoelectricHarmonic3DResult",
+           "solve_piezoelectric_3d", "solve_piezoelectric_modes_3d", "solve_piezoelectric_harmonic_3d"]
 
 _ORDERING = "MMD_AT_PLUS_A"     # SuperLU column ordering (symmetric structure)
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
@@ -703,3 +706,220 @@ def solve_piezoelectric_3d(mesh, *, elasticity_tensor, piezoelectric_stress_coef
         electric_flux_density=readonly_copy(flux), charge=MappingProxyType(charges),
         electrode_potential=MappingProxyType(potentials),
         reaction_force=readonly_copy(reaction.reshape(3, n).T), stored_energy=problem.energy(u, phi))
+
+
+# -- stage 2: modes and harmonic response -------------------------------------------------------
+
+@dataclass(frozen=True, eq=False)
+class PiezoelectricModes3DResult(ResultSurface):
+    """Ascending undamped natural frequencies of a piezoelectric solid with its electrodes shorted or open.
+
+    frequency (K,) Hz; mass_normalized_displacement (K, D, 3) and mass_normalized_electric_potential (K, D) at
+    dof_coordinates (D, 3) m, scaled so that u^T M u = 1; electrode_potential {electrode: (K,)} of the same
+    scaling (zero on shorted electrodes, the shared potential of floating ones); relative_residual (K,) of the
+    condensed eigen equation, |K x + G phi - lambda M x| / (|K x| + (|lambda| + k) |M x|) with k = max diag K /
+    max diag M, so that rigid-body modes are measured on the operator's scale. A body free to move has rigid-body modes near 0 Hz.
+    """
+    element_order: int
+    dof_coordinates: np.ndarray
+    frequency: np.ndarray
+    mass_normalized_displacement: np.ndarray
+    mass_normalized_electric_potential: np.ndarray
+    electrode_potential: dict
+    relative_residual: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"dof_coordinates": "m", "frequency": "Hz",
+                              "mass_normalized_displacement": "1/kg^(1/2)",
+                              "mass_normalized_electric_potential": "V/(m kg^(1/2))",
+                              "electrode_potential": "V/(m kg^(1/2))", "relative_residual": "1"})
+
+
+@dataclass(frozen=True, eq=False)
+class PiezoelectricHarmonic3DResult(ResultSurface):
+    """Steady harmonic response of a lossless piezoelectric solid, phasors in exp(-i omega t).
+
+    frequency (F,) Hz in input order; displacement (F, D, 3) m and electric_potential (F, D) V at
+    dof_coordinates (D, 3) m; charge {electrode: (F,) C} and electrode_potential {electrode: (F,) V};
+    electrode_current {electrode: (F,) A} = -i omega charge, the current into the electrode; reaction_force
+    (F, D, 3) N at the prescribed displacement components.
+    """
+    element_order: int
+    dof_coordinates: np.ndarray
+    frequency: np.ndarray
+    displacement: np.ndarray
+    electric_potential: np.ndarray
+    charge: dict
+    electrode_potential: dict
+    electrode_current: dict
+    reaction_force: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"dof_coordinates": "m", "frequency": "Hz", "displacement": "m",
+                              "electric_potential": "V", "charge": "C", "electrode_potential": "V",
+                              "electrode_current": "A", "reaction_force": "N"})
+
+
+def _reduced_blocks(problem, scale):
+    """Reduced K (free u), G and M (free and floating potential), the reduction and the free-u count."""
+    A = sp.bmat([[problem.K, scale * problem.G], [scale * problem.G.T, -scale ** 2 * problem.M]], format="csr")
+    P, x0, free = problem.reduction(scale, fixed_volts=False)
+    S = (P.T @ A @ P).tocsr()
+    return S, P, x0, free
+
+
+def _zero_volts(electrodes, potential, what):
+    if isinstance(electrodes, Mapping):
+        for name, spec in electrodes.items():
+            if isinstance(spec, (tuple, list)) and len(spec) == 2 and spec[1] is not None:
+                volts = spec[1]
+                if not isinstance(volts, bool) and np.ndim(volts) == 0 and np.isreal(volts) and float(volts) != 0.0:
+                    raise ValueError(f"{what}: electrodes[{name!r}] must be 0 V (shorted) or None (open), got {volts!r}")
+    if potential:
+        raise ValueError(f"{what}: prescribed_electric_potential is not accepted; short an electrode at 0 V instead")
+
+
+def solve_piezoelectric_modes_3d(mesh, *, elasticity_tensor, piezoelectric_stress_coefficient, relative_permittivity,
+                                 mass_density, electrodes, prescribed_displacement=None, mode_count=1,
+                                 element_order=1):
+    """Lowest undamped natural frequencies of a 3D piezoelectric solid; returns a :class:`PiezoelectricModes3DResult`.
+
+    Materials, mesh, electrodes and supports as in :func:`solve_piezoelectric_3d`; mass_density in kg/m^3 (a
+    scalar or {region: value}). An electrode at 0 V is shorted, one with volts None is open (floating); other
+    voltages and prescribed potentials are refused. Supports are optional: rigid-body modes come out near 0 Hz.
+    The potential is condensed exactly, K* = K + G M^-1 G^T, and K* x = omega^2 M_u x is solved by shift-invert
+    Lanczos (dense below 600 free displacement components). mode_count: how many of the lowest modes.
+    """
+    refuse_text("mass_density", mass_density)
+    refuse_text("mode_count", mode_count)
+    count = positive_integer(mode_count, "mode_count")
+    _zero_volts(electrodes, None, "solve_piezoelectric_modes_3d")
+    problem = _problem(
+        mesh, elasticity_tensor=elasticity_tensor, piezoelectric_stress_coefficient=piezoelectric_stress_coefficient,
+        relative_permittivity=relative_permittivity, electrodes=electrodes,
+        prescribed_displacement=prescribed_displacement, element_order=element_order, supports_required=False)
+    density = region_property(mesh, mass_density, "mass_density", positive=True)
+    scale = problem.scale()
+    S, P, _x0, free = _reduced_blocks(problem, scale)
+    if count > free:
+        raise ValueError(f"mode_count must not exceed the number of free displacement components ({free})")
+    nu = 3 * problem.n
+    Pu = P[:nu, :free]
+    mass = (Pu.T @ problem.mass_matrix(density) @ Pu).tocsc()
+    K = S[:free, :free].tocsc()
+    G = S[:free, free:].tocsc()
+    M = (-S[free:, free:]).tocsc()
+    if free <= 600:
+        Kd, Gd, Md = K.toarray(), G.toarray(), M.toarray()
+        kstar = Kd + Gd @ np.linalg.solve(Md, Gd.T)
+        kstar = 0.5 * (kstar + kstar.T)
+        values, vectors = _linalg.eigh(kstar, mass.toarray(), subset_by_index=(0, count - 1))
+    else:
+        m_lu = splu(M, permc_spec=_ORDERING)
+        reference = float(np.max(K.diagonal()) / np.max(mass.diagonal()))
+        sigma = -1e-6 * reference
+        shifted = sp.bmat([[K - sigma * mass, G], [G.T, -M]], format="csc")
+        s_lu = splu(shifted, permc_spec=_ORDERING)
+        rest = M.shape[0]
+        opinv = LinearOperator((free, free), dtype=float,
+                               matvec=lambda b: s_lu.solve(np.concatenate([np.ravel(b), np.zeros(rest)]))[:free])
+        kop = LinearOperator((free, free), dtype=float, matvec=lambda x: K @ x + G @ m_lu.solve(G.T @ np.ravel(x)))
+        values, vectors = eigsh(kop, k=count, M=mass, sigma=sigma, which="LM", OPinv=opinv,
+                                v0=np.ones(free), tol=0.0)
+        order = np.argsort(values)
+        values, vectors = values[order], vectors[:, order]
+        # mass-normalize (ARPACK returns M-orthonormal vectors up to round-off)
+        vectors = vectors / np.sqrt(np.einsum("ik,ik->k", vectors, mass @ vectors))
+        m_solve = m_lu.solve
+    if free <= 600:
+        m_solve = lambda b: np.linalg.solve(Md, b)                                        # noqa: E731
+    potentials = np.stack([m_solve(G.T @ vectors[:, k]) for k in range(count)], axis=1)  # reduced, scaled phi
+    reference = float(np.max(K.diagonal()) / np.max(mass.diagonal()))                  # operator scale, 1/s^2
+    residual = np.array([
+        np.linalg.norm(K @ vectors[:, k] + G @ potentials[:, k] - values[k] * (mass @ vectors[:, k]))
+        / (np.linalg.norm(K @ vectors[:, k]) + (abs(values[k]) + reference) * np.linalg.norm(mass @ vectors[:, k]))
+        for k in range(count)])
+    full = P @ np.vstack([vectors, potentials])                                           # (nu + n, K)
+    n = problem.n
+    shapes = full[:nu].T.reshape(count, 3, n).transpose(0, 2, 1)
+    phi = scale * full[nu:].T
+    electrode = {name: phi[:, dofs[0]].copy() for name, (dofs, _v) in problem.electrodes.items()}
+    if not (np.all(np.isfinite(values)) and np.all(np.isfinite(full))):
+        raise ValueError("piezoelectric modal solve produced nonfinite results")
+    return PiezoelectricModes3DResult(
+        element_order=int(element_order), dof_coordinates=readonly_copy(problem.coords),
+        frequency=readonly_copy(np.sqrt(np.maximum(values, 0.0)) / (2 * np.pi)),
+        mass_normalized_displacement=readonly_copy(shapes), mass_normalized_electric_potential=readonly_copy(phi),
+        electrode_potential=MappingProxyType({k: readonly_copy(v) for k, v in electrode.items()}),
+        relative_residual=readonly_copy(residual))
+
+
+def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_stress_coefficient,
+                                    relative_permittivity, mass_density, frequency, electrodes=None,
+                                    prescribed_displacement=None, prescribed_electric_potential=None, traction=None,
+                                    surface_charge_density=None, body_force_density=None, free_charge_density=None,
+                                    element_order=1):
+    """Steady harmonic response of a lossless 3D piezoelectric solid; returns a :class:`PiezoelectricHarmonic3DResult`.
+
+    Inputs as in :func:`solve_piezoelectric_3d`, all real amplitudes in phase with exp(-i omega t), plus
+    mass_density (kg/m^3, scalar or region table) and frequency, a nonempty 1D sequence of frequencies in Hz
+    (> 0, or 0 with supports that remove the rigid-body modes). Supports are optional above 0 Hz. Each frequency
+    solves [[K - omega^2 M_u, G], [G^T, -M]] by sparse LU; a frequency at an undamped resonance is refused.
+    """
+    refuse_text("mass_density", mass_density)
+    refuse_text("frequency", frequency)
+    frequencies = real_array(frequency, "frequency")
+    if frequencies.ndim != 1 or not frequencies.size or np.any(frequencies < 0):
+        raise ValueError("frequency must be a nonempty 1D array of nonnegative frequencies in Hz")
+    problem = _problem(
+        mesh, elasticity_tensor=elasticity_tensor, piezoelectric_stress_coefficient=piezoelectric_stress_coefficient,
+        relative_permittivity=relative_permittivity, electrodes=electrodes,
+        prescribed_displacement=prescribed_displacement, prescribed_electric_potential=prescribed_electric_potential,
+        traction=traction, surface_charge_density=surface_charge_density, body_force_density=body_force_density,
+        free_charge_density=free_charge_density, element_order=element_order, supports_required=False)
+    density = region_property(mesh, mass_density, "mass_density", positive=True)
+    if np.any(frequencies == 0):
+        problem._supported()
+    n, nu = problem.n, 3 * problem.n
+    scale = problem.scale()
+    mass = problem.mass_matrix(density)
+    b = np.concatenate([problem.load_u, -scale * problem.load_q])
+    P, x0, _free = problem.reduction(scale)
+    count = len(frequencies)
+    disp = np.zeros((count, n, 3))
+    pot = np.zeros((count, n))
+    reaction = np.zeros((count, n, 3))
+    charges = {name: np.zeros(count) for name in problem.electrodes}
+    potentials = {name: np.zeros(count) for name in problem.electrodes}
+    held = np.fromiter(sorted(problem.held), dtype=int, count=len(problem.held))
+    for j, hz in enumerate(frequencies):
+        omega = 2 * np.pi * float(hz)
+        A = sp.bmat([[problem.K - omega ** 2 * mass, scale * problem.G],
+                     [scale * problem.G.T, -scale ** 2 * problem.M]], format="csr")
+        system = (P.T @ A @ P).tocsc()
+        rhs = P.T @ (b - A @ x0)
+        try:
+            y = _factor_solve(system, rhs, f"piezoelectric harmonic ({hz:g} Hz)")
+        except RuntimeError as exc:                                     # exactly singular factor
+            raise ValueError(f"piezoelectric harmonic solve is singular at {hz:g} Hz (an undamped resonance)") from exc
+        x = x0 + P @ y
+        r = A @ x - b
+        u, phi = x[:nu], scale * x[nu:]
+        disp[j] = u.reshape(3, n).T
+        pot[j] = phi
+        react = np.zeros(nu)
+        react[held] = r[held]
+        reaction[j] = react.reshape(3, n).T
+        electric = -r[nu:] / scale
+        for name, (dofs, _v) in problem.electrodes.items():
+            charges[name][j] = float(np.sum(electric[dofs]))
+            potentials[name][j] = float(phi[dofs[0]])
+    omega = 2 * np.pi * frequencies
+    current = {name: -1j * omega * q for name, q in charges.items()}
+    complex_map = lambda d: MappingProxyType({k: readonly_copy(np.asarray(v, dtype=complex)) for k, v in d.items()})  # noqa
+    return PiezoelectricHarmonic3DResult(
+        element_order=int(element_order), dof_coordinates=readonly_copy(problem.coords),
+        frequency=readonly_copy(frequencies), displacement=readonly_copy(disp.astype(complex)),
+        electric_potential=readonly_copy(pot.astype(complex)), charge=complex_map(charges),
+        electrode_potential=complex_map(potentials), electrode_current=complex_map(current),
+        reaction_force=readonly_copy(reaction.astype(complex)))
