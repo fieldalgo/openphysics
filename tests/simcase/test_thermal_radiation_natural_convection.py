@@ -152,12 +152,17 @@ def test_b2_read_write_read_keeps_the_document(route):
     assert again.si["physics"] == doc.si["physics"]
 
 
-def test_b3_the_slot_table_changes_only_the_two_steady_kinds():
+def test_b3_the_slot_table_gives_the_keys_only_to_their_kinds():
+    # natural_convection: the two steady kinds; radiation: those and thermal.transient3d (constant values,
+    # docs/packages/simcase/thermal_transient3d.md)
     table = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
     rows = [json.dumps(r) for r in (table["slots"] if isinstance(table, dict) and "slots" in table else table)]
     for row in rows:
-        if ".radiation" in row or ".natural_convection" in row:
+        if ".natural_convection" in row:
             assert "{thermal.steady2d}" in row or "{thermal.steady3d}" in row, row
+        elif ".radiation" in row:
+            assert any(f"{{{kind}}}" in row for kind in ("thermal.steady2d", "thermal.steady3d",
+                                                          "thermal.transient3d")), row
 
 
 def _refused(data):
@@ -277,11 +282,13 @@ def test_b5_a_newton_failure_is_coded(monkeypatch):
     assert "does not converge" in str(err.value)
 
 
-@pytest.mark.parametrize("kind", ["thermal.transient2d", "thermal.transient3d"])
-def test_b5_transient_kinds_still_refuse_the_keys(kind):
+@pytest.mark.parametrize("kind, keys", [("thermal.transient2d", ("radiation", "natural_convection")),
+                                       ("thermal.transient3d", ("natural_convection",))])
+def test_b5_transient_kinds_still_refuse_the_keys(kind, keys):
+    # thermal.transient3d takes radiation since docs/packages/simcase/thermal_transient3d.md#radiation
     table = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
     rows = json.dumps(table)
-    assert f"physics.*{{{kind}}}.radiation" not in rows and f"physics.*{{{kind}}}.natural_convection" not in rows
+    assert all(f"physics.*{{{kind}}}.{key}" not in rows for key in keys)
 
 
 @pytest.mark.parametrize("route", list(ROUTES))

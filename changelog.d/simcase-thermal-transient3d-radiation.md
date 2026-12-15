@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`thermal.transient3d` takes `radiation`.** `radiation: {name: {"emissivity", "ambient_temperature"}}` (constants, ε σ (T⁴ − T∞⁴) per area, the form `thermal.steady3d` takes) is passed to `galerkin.transient_heat3d.solve_transient_heat_3d`, which solves every interval by Newton's method. A document with a nonempty key writes `thermal.transient3d-result-v3`: v2 plus the radiation inputs, `outward_radiative_heat_rate` per interval (summary and (S − 1, N) field), the radiative term in the balance and each radiation name in `outward_heat_rate_by_boundary`; a document without it keeps v2 byte for byte. A non-converging interval is `E-DOMAIN` at `physics.<name>`. Checked against galerkin called directly (bit for bit, extrude and meshloom routes), the radiative cooling of a lumped cube (first order, 1.97e-3 of the drop at 199 steps), the steady 3D document at long time (3.7e-16) and scikit-fem on the same mesh (3.9e-14). `natural_convection`, a time-dependent ambient, k(T) with radiation and radiation between faces are not taken. [Radiation](docs/packages/simcase/thermal_transient3d.md#radiation).
+
+## 한국어
+
+- `simcase`: **`thermal.transient3d`가 `radiation`을 받습니다.** `radiation: {이름: {"emissivity", "ambient_temperature"}}`(상수, 면적당 ε σ (T⁴ − T∞⁴), `thermal.steady3d`와 같은 꼴)를 `galerkin.transient_heat3d.solve_transient_heat_3d`에 넘기고, galerkin이 구간마다 Newton 방법으로 풉니다. 비어 있지 않은 키가 있는 문서는 `thermal.transient3d-result-v3`를 씁니다. v2에 복사 입력, 구간별 `outward_radiative_heat_rate`(요약과 (S − 1, N) 필드), 열수지의 복사 항, `outward_heat_rate_by_boundary`의 복사 이름별 값이 더해집니다. 키가 없는 문서는 v2가 바이트까지 그대로입니다. 수렴하지 않는 구간은 `physics.<name>`에서 `E-DOMAIN`입니다. galerkin 직접 호출(extrude·meshloom 경로에서 비트까지), 집중 용량 정육면체의 복사 냉각(1차, 199걸음에서 낙차의 1.97e-3), 긴 시간 끝의 정상 3D 문서(3.7e-16), 같은 메시의 scikit-fem(3.9e-14)과 대조했습니다. `natural_convection`, 시간 의존 주변 온도, 복사와 함께 쓰는 k(T), 면 사이 복사는 받지 않습니다. [복사](packages/simcase/thermal_transient3d.md#복사).

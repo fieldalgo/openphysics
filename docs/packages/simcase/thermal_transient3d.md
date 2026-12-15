@@ -53,10 +53,11 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, such as `["1 s", "3 s"]`, with t_on < t_off. Both ends must be study times. The source is on in the intervals inside the window and off elsewhere. Absent: always on |
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}`, W/m², positive into the body, constant |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, constant |
+| `physics.<name>.radiation` | `{boundary name: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε a bare number in [0, 1], T_∞ > 0 K, constant: the faces lose ε σ (T⁴ − T_∞⁴) per area ([radiation](#radiation)) |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: at least two and at most 200 nonnegative times, strictly increasing ([2D form](thermal_transient2d.md)) |
 | `mesh.element_size` | required; also the other mesh keys of [`thermal.steady3d`](thermal_steady3d.md#keys) |
 
-A boundary name in the three condition maps follows the rules of
+A boundary name in the four condition maps follows the rules of
 [`thermal.steady3d`](thermal_steady3d.md#keys):
 
 - on the extrude route, one of `z0`, `z1`, `left`, `right`, `bottom`, `top`;
@@ -146,6 +147,58 @@ before it, on the heater bar at h = 0.004 m (N = 14,739 nodes, steps of 1/16 s, 
 bound. The sparse factorization comes on top; only `mesh.element_count_limit` bounds it, on every
 mesh route, not the time limit.
 
+## Radiation
+
+`radiation` takes the form of [`thermal.steady3d`](thermal_steady3d.md#keys), constants only, and
+passes it to galerkin's [transient 3D radiation](../galerkin/thermal_radiation.md#transient-3d)
+unchanged: every backward-Euler interval is solved by Newton's method on the exact tangent from
+the previous state.
+
+```json
+"radiation": {"z1": {"emissivity": 0.8, "ambient_temperature": "250 K"},
+              "left": {"emissivity": 0.4, "ambient_temperature": "320 K"}}
+```
+
+- A radiation name follows the same selector rules and refusals as a convection name, and is retagged
+  the same way. One name in `convection` and `radiation` takes both on the same faces.
+- An empty object is the same as an absent key: no face radiates and the result keeps its format.
+- A nonempty `radiation` makes the result `thermal.transient3d-result-v3`: v2 plus the echoed
+  `radiation` inputs, `outward_radiative_heat_rate` per interval (summary total and (S − 1, N) field),
+  the radiative term in `outward_heat_rate`, `heat_rate_imbalance`, the gross rate D and
+  `balance_equation`, and each radiation name in `outward_heat_rate_by_boundary`
+  (ε σ (∫T⁴ dA − T_∞⁴ A) at the interval end, the face's linear interpolant integrated exactly).
+- An interval whose Newton solve does not converge is refused with `E-DOMAIN` at `physics.<n>`,
+  naming galerkin's reason and the iterations made.
+- The emissivity and ambient temperature are constant. galerkin's time-dependent ambient
+  (`callback(time)`) has no document form.
+- Not taken by this kind (`E-KEY-UNKNOWN`): `natural_convection`. Not offered: a
+  temperature-dependent conductivity together with radiation (galerkin refuses it in transient 3D),
+  radiation exchanged between faces (`enclosure_radiation`, steady only), and radiation in
+  `thermal.transient2d`. Studio does not run this kind, and `simcase export` does not take its layout.
+
+Refused, with code and path: radiation on a fixed-temperature name (`E-CONTRACT`, `… a radiation cannot
+act on a fully prescribed-temperature face`), a name that selects no face (`E-SELECTION-UNKNOWN`), an
+emissivity outside [0, 1] or an ambient temperature at or below 0 K (`E-DOMAIN`, at the value), and an
+ambient temperature that is not a quantity (`E-UNIT-UNKNOWN`).
+
+Checks fixed before measuring (`tests/simcase/test_thermal_transient3d_radiation.py`,
+`tests/simcase/test_crosscheck_skfem_thermal_transient3d_radiation.py`; Linux x86-64, Python 3.12,
+2026-12-15). The measured column is an observation; each gate is its threshold.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| S1 | E1 (extrude; radiation on `z1` and `left`, convection on `z1`) and card 1 (meshloom; radiation on `z1` and `x1`) through `simcase.run` against `build_thermal3d_mesh` + `solve_transient_heat_3d` called directly | temperature, radiative rate and Newton records bit for bit | the same, on both routes |
+| S2 | six documents without `radiation` (E1, E1 with flux and convection only, E1 with `convection: {}`, card 1 with a window, card 1 with flux, convection and window, the Studio run-record fixture) against the base commit | `summary.json` (but its timing), every `fields.npz` array, `model.json` byte for byte | identical, all still v2 |
+| S3 | a 1 cm cube, k = 1e6 W/(m K), ρc = 1e6 J/(m³ K), ε = 0.8 on all six faces to 300 K, 1000 K to the exact 500 K, against the implicit closed form t(T) with A/V = 6/side, 25, 50, 100 and 199 equal steps (a document holds at most 200 times) | end error ≤ 2e-3 of the drop at 199 steps; order ≥ 0.9 per pair, ln(e_a/e_b)/ln(b/a); first-order Richardson on the last pair (r = 199/100) ≤ 2e-4 | 1.525e-2, 7.744e-3, 3.904e-3, 1.970e-3 of the drop; orders 0.978, 0.988, 0.994; Richardson 1.7e-5 |
+| S4 | E1 with the core source always on, 40 geometric steps to 1e7 s, against the `thermal.steady3d` document with the same boundaries | max \|T − T_steady\| / max T_steady ≤ 1e-8 | 3.7e-16 (1.1e-13 K) |
+| S5 | E1 as in S1 | `relative_conservation_residual` ≤ 1e-10 on every interval | 5.5e-16 |
+| S6 | two boxes (k 2 and 20 W/(m K)) on the meshloom route at 1 mm: fixed `x0`, radiation on `x1` and `y1`, convection on `x1`, a flux on `z0`, a source, five steps, against scikit-fem's own P1 forms and Newton loop on the same mesh | temperature and radiative-rate histories 1e-9 relative | 1.0e-14 and 3.9e-14 |
+| S7 (reported) | a 4 mm cube, `left` fixed at 1000 K, radiation (0.9, 300 K) on `right` and `top`, 20 s, h = 1, 0.5, 0.25 mm with 10, 40, 160 steps (Δt ∝ h²) | none | stored heat at 20 s 118.018, 117.783, 117.722 J (order 1.96 from the three); temperature at (4, 4, 2) mm 827.608, 825.698, 825.237 K (order 2.05); radiated energy 21.598, 21.610, 21.606 J, not monotone (differences 1.1e-2 then −3.6e-3 J, 5e-4 relative), so no order is read from it |
+| S8 | the refusals above, and `natural_convection` | a code and the value's path | as stated |
+
+Added with the code, not pre-registered: the radiation names of `outward_heat_rate_by_boundary` add up
+to the nodal radiative total within 1e-12; `radiation: {}` gives the run without the key.
+
 ## On an existing mesh
 
 `simcase.solve_transient_thermal3d(doc, mesh, verbose=True)` solves a `thermal.transient3d`
@@ -156,7 +209,8 @@ another component is refused (`E-CONTRACT`), as for [`solve_thermal3d`](thermal_
 
 ## Results
 
-`summary.json` has `result_format` `thermal.transient3d-result-v2` (v1 before shared edges were split) and `field_layout`
+`summary.json` has `result_format` `thermal.transient3d-result-v2` (v1 before shared edges were split;
+v3 with a nonempty [`radiation`](#radiation)) and `field_layout`
 `thermal3d-transient-p1-node-tet-regions-v1`. It carries the shared envelope of format 0.3
 results, `mesh_route`, the regions (material, tetrahedra, volume), the materials, the mesh counts
 and tags, and the echoed inputs. Its own keys:
@@ -170,7 +224,7 @@ and tags, and the echoed inputs. Its own keys:
 | `generated_heat_rate` | interval | W, from the source, positive into the body |
 | `heat_storage_rate` | interval | W |
 | `outward_heat_rate` | interval | W through the boundary: `outward_prescribed_heat_rate + outward_convective_heat_rate − Σ reaction` |
-| `outward_heat_rate_by_boundary` | interval | `{name: W}` for each name of the three condition maps: minus the reaction on a fixed name's nodes (names that share an edge split it as in [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)), −q A on a flux name, h(∫T dA − T_a A) on a convection name |
+| `outward_heat_rate_by_boundary` | interval | `{name: W}` for each name of the condition maps: minus the reaction on a fixed name's nodes (names that share an edge split it as in [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)), −q A on a flux name, h(∫T dA − T_a A) on a convection name, ε σ (∫T⁴ dA − T_∞⁴ A) on a radiation name (a name in two maps adds both) |
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | interval | W, the totals |
 | `heat_rate_imbalance` | interval | W, the ledger residual: storage − generated − reaction + prescribed + convective |
 | `relative_conservation_residual` | interval | \|imbalance\| over the run's largest gross heat rate D (below) |
@@ -247,6 +301,7 @@ an interval is its duration times `heat_storage_rate`.
 | `stored_heat` | (S,) | J | domain |
 | `generated_heat_rate`, `reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate`, `heat_storage_rate`, `residual_heat_rate` | (S − 1, N) | W | nodes, per interval |
 | `prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | prescribed nodes |
+| `outward_radiative_heat_rate` | (S − 1, N) | W | nodes, per interval; with `radiation` only |
 
 `results.save_fields: false` saves no `fields.npz`. `simcase export` does not take this layout yet.
 
@@ -374,5 +429,6 @@ level, not an accuracy guarantee.
   sizes, 199 factorizations, at most 4 held) peaked at 130.1 MiB RSS, 31.6 MiB above the process
   before the run. Memory and time are not asserted by any test and vary by machine.
 - Fixed temperatures, fluxes, convection and properties are constant in time; the source switches
-  once, on its window. No radiation or coupling. Studio's 3D view draws and meshes its geometry but does not run
+  once, on its window. Radiation to the surroundings only ([radiation](#radiation)); no radiation
+  between faces, no natural convection, no coupling. Studio's 3D view draws and meshes its geometry but does not run
   it, and `simcase export` refuses its layout as unsupported.
