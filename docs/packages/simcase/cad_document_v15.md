@@ -150,8 +150,9 @@ an entry whose mesh has no curve tolerance (neither its study nor the run gives 
   different meshes add, since a run holds its meshes at once. The coupled sum is version 14's,
   `145 + 2.49 × Σ_p k_p × T_p / 1000`, with T_p the tetrahedra of p's mesh.
 - **`time_s`** is `Σ over the meshes of (2.2 + version 12's terms for the parts on that mesh)`. The base
-  of 2.2 s is counted per mesh, since each mesh is one more replay and meshing. A coupled study's total is
-  multiplied by its iteration count as in version 14.
+  of 2.2 s is counted per mesh, since each mesh is one more replay and meshing. For a coupled study only
+  the solve terms are multiplied by its iteration count, as version 14's estimate does, and each mesh's
+  2.2 s is counted once.
 - **Transfer time is not modelled.** Measured by track F on box meshes on one thread, a conservative
   transfer took 3.3 s at 139 000 → 188 000 tetrahedra and 10.7 s at 399 000 → 530 000, and an
   interpolation 0.17 s and 0.58 s. A coupled run multiplies this by its number of transfers. This is not
