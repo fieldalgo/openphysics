@@ -265,6 +265,16 @@ so the margin is measured on each and drift is caught before the limit is reache
 stays 16.75 s when section 3.6 raises the limit of the replay for meshing: the case guards X3's margin
 below the limit of version 7.
 
+### 3.5 One typical iteration count per study kind
+
+The estimate keeps one typical iteration count per study kind (version 14 section 9), not one per
+material, table or relaxation. A coupled thermo-elastic interval takes 6 iterations for a free steel
+body. A synthetic free body at relaxation 0.5 takes 7 to 8 (71 over 10 intervals), and a held body takes
+2 (track B, stage 7b). Transient coupled Joule takes 9 per interval and steady coupled Joule 8.
+Predicting the count from the material would need the restraint, which the estimate does not know
+before solving, and the restraint alone changes the count threefold. The worst case at the iteration
+limit is already shown beside the typical time, and the time only warns.
+
 ## 4. Who changes what
 
 | Track | Changes |
