@@ -408,7 +408,52 @@
    "status": "registered",
    "notes": [
     "Levels 2.8 / 1.4 / 0.7 / 0.35 (a22bf84ea) ran on track C's unmerged 9d003576e: x_k -3.864651622e-3, -4.751709732e-3, -5.718771175e-3, -6.002007124e-3 mm; stored_j 1374.102760, 1370.854081, 1369.570445, 1369.233131 J; D 8.871e-4, 9.671e-4, 2.832e-4 (not decreasing: the coarsest structure mesh, 3.64 mm, was coarser than the 5 mm plate). Replaced by the sqrt(2) levels; per the coordinator, their result is final."
-   ]
+   ],
+   "failed_levels_a22bf84ea": {
+    "tree": "track C's unmerged claude/cad7d-transfer-impl 9d003576e, worker built from it, runner as an uncommitted copy",
+    "levels": [
+     {
+      "heat_h_mm": 2.8,
+      "structure_h_mm": 3.64,
+      "x_k_mm": -0.003864651622,
+      "stored_j": 1374.10276,
+      "wall_s": 3.8,
+      "max_rss_mb": 134.0
+     },
+     {
+      "heat_h_mm": 1.4,
+      "structure_h_mm": 1.82,
+      "x_k_mm": -0.004751709732,
+      "stored_j": 1370.854081,
+      "wall_s": 4.5,
+      "max_rss_mb": 156.0
+     },
+     {
+      "heat_h_mm": 0.7,
+      "structure_h_mm": 0.91,
+      "x_k_mm": -0.005718771175,
+      "stored_j": 1369.570445,
+      "wall_s": 20.9,
+      "max_rss_mb": 369.5
+     },
+     {
+      "heat_h_mm": 0.35,
+      "structure_h_mm": 0.455,
+      "x_k_mm": -0.006002007124,
+      "stored_j": 1369.233131,
+      "wall_s": 404.7,
+      "max_rss_mb": 1347.4
+     }
+    ],
+    "D_tip_mm": [
+     0.0008871,
+     0.0009671,
+     0.0002832
+    ],
+    "order_tip": 1.772,
+    "result": "failed: D not decreasing (D_2 > D_1)",
+    "wall_s_and_rss": "each level run alone through cad_study.run; wall_s the call's time, max_rss_mb the record's measured.max_rss_mb"
+   }
   },
   {
    "id": "TR5",
