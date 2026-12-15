@@ -97,6 +97,10 @@ The spatial orders on the pair `4 → 8` and the wall-force order took 264 s on 
 They are defined only with `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1` and are not run by pull request
 CI.
 
+Two quantities were registered as reported only and are not measured yet: the kinetic-energy decay of
+the Beltrami case against the exact `exp(-2 nu d² t)`, and a size table of time and peak memory per
+step for `n = 2, 4, 8` (only the per-solve times under Solver are given).
+
 The registered 3D Taylor–Green decay check is not applicable: the 3D Taylor–Green vortex is not an
 exact solution of the Navier–Stokes equations; the time-dependent Beltrami flow above checks the
 decay of an exact 3D solution instead.
