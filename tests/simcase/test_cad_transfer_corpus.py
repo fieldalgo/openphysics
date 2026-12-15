@@ -58,9 +58,10 @@ def test_every_order_bound_is_three_quarters_of_the_expected_order():
 
 
 def test_the_refinement_levels_keep_their_ratio():
-    for cid, key, ratio in (("TR2", "structure_h_mm", 0.65), ("TR4", "structure_h_mm", 1.3)):
+    for cid, key, ratio, heat in (("TR2", "structure_h_mm", 0.65, [2, 1, 0.5]),
+                                  ("TR4", "structure_h_mm", 1.3, [2, 1, 0.5, 0.25])):
         levels = CASES[cid]["setup"]["levels"]
-        assert [lv["heat_h_mm"] for lv in levels] == [2, 1, 0.5, 0.25]
+        assert [lv["heat_h_mm"] for lv in levels] == heat
         assert all(lv[key] == pytest.approx(ratio * lv["heat_h_mm"], rel=1e-12) for lv in levels)
     b = CASES["TR3b"]["setup"]
     assert [lv["heat_h_mm"] for lv in b["scheme_S"]] == [1, 0.5, 0.25]
