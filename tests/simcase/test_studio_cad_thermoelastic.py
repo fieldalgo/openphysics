@@ -238,7 +238,7 @@ def test_the_estimate_of_a_thermo_structural_study(native):
     tables = cad_study.estimate(v14(conditions, dict(kind="thermo_structural", reference_kelvin=300.0),
                                     dict(electrical_conductivity=1e5, young_modulus=2e11, poisson_ratio=0.3,
                                          thermal_expansion=ALPHA)), "study99", 2.0)
-    assert list(tables) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"], tables
+    assert list(tables) == ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "limits"], tables
     joule = dict(id="study97", name="Joule", kind="joule", initial_kelvin=300.0,
                  time=dict(end_s=10.0, steps=10), coupling=dict(iterations=30))
     three = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study97",
