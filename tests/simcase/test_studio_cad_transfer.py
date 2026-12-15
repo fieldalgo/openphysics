@@ -172,18 +172,20 @@ def test_nodes_outside_within_the_limit_are_accepted(native, monkeypatch):
 def test_meshes_with_other_bodies_are_refused():
     """Section 9.4: a transfer between meshes whose bodies differ is CAD_TRANSFER ``bodies``, before any point
     is located."""
-    from simcase import TransferRefused, interpolate_nodal3d
-    from galerkin.mesh3d import box_mesh
+    from simcase.studio import cad_transfer
 
-    def body(name, n):
-        m = box_mesh(1.0, 1.0, 1.0, n, n, n)
-        m.regions, m.region_names = np.zeros(m.num_tets, dtype=np.int64), [name]
-        return m
+    class Mesh:
+        def __init__(self, volume, inputs):
+            self.bodies = volume
 
-    a, b = body("body3", 2), body("other", 3)
-    with pytest.raises(TransferRefused) as caught:
-        interpolate_nodal3d(a, np.zeros(a.num_nodes), b, {})
-    assert caught.value.reason == "bodies"
+    inputs = dict(meshes=[dict(parts=["heat"], own=False, key="a", deviation_mm={}),
+                          dict(parts=["structure"], own=True, key="b", deviation_mm={})])
+    meshes = cad_transfer.Meshes([["body3", "body7"], ["body3"]], inputs, Mesh)
+    with pytest.raises(cad_transfer.Refused) as caught:
+        meshes.interpolate("heat", "structure", np.zeros(4))
+    answer = caught.value.answer
+    assert answer["code"] == "CAD_TRANSFER"
+    assert answer["params"] == {"reason": "bodies", "from": "heat", "to": "structure", "bodies": ["body7"]}
 
 
 def test_the_advice_of_several_meshes_counts_the_base_once():
@@ -241,13 +243,13 @@ def test_a_coupled_joule_loop_transfers_at_every_iterate(native):
     assert record["field"]["joule_w_m3"]
 
 
-def test_a_plan_gives_the_functions_values_bit_for_bit():
-    """TransferPlan3D locates once and reuses the locations: its interpolation and projection equal
-    interpolate_nodal3d's and project_density3d's bit for bit, on every repeated use, with points outside
-    within the limit; a point beyond the limit refuses at the plan's first use as the functions do."""
+def test_the_transfers_are_galerkins_with_a_uniform_field_exact():
+    """simcase's layer is galerkin's coupling.transfer3d: the functions and the plan give galerkin's values bit
+    for bit, the plan on repeated use; a uniform field comes back exactly and a linear one to rounding; a point
+    beyond the limit raises galerkin's TransferRefused, which simcase exports."""
     from galerkin.coupling import transfer3d as galerkin_transfer
     from galerkin.mesh3d import box_mesh
-    from simcase import TransferPlan3D, TransferRefused, interpolate_nodal3d, project_density3d
+    from simcase import TransferRefused, interpolate_nodal3d, plan_transfer3d, project_density3d
 
     def body(n, shift=0.0):
         m = box_mesh(1.0, 0.5, 0.25, n, n, n)
@@ -256,35 +258,61 @@ def test_a_plan_gives_the_functions_values_bit_for_bit():
         return m
 
     source, target = body(3), body(4, shift=1e-7)      # the target's far faces lie 1e-7 outside the source
-    limits = {"body3": 1e-6}
+    limit = {0: 1e-6}
+    assert TransferRefused is galerkin_transfer.TransferRefused
     rng = np.random.default_rng(7)
-    plan = TransferPlan3D(source, target, limits)
+    plan = plan_transfer3d(source, target, outside_distance_limit=limit)
+    assert plan.nodes_outside > 0
     for _ in range(2):
         values, density = rng.random(source.num_nodes), rng.random(source.num_tets)
-        a, b = plan.interpolate(values), interpolate_nodal3d(source, values, target, limits)
-        assert a.values.tobytes() == b.values.tobytes() and (a.nodes_outside, a.max_outside_m) == (
-            b.nodes_outside, b.max_outside_m) and a.nodes_outside > 0
-        # galerkin's sum over the four vertices, to rounding
-        c = galerkin_transfer.interpolate_p1(source, values, target, limit={0: 1e-6})
-        assert np.abs(a.values - c.values).max() <= 4e-16 and c.nodes_outside == a.nodes_outside
-        p, q = plan.project(density), project_density3d(source, density, target, limits)
-        assert p.raw.tobytes() == q.raw.tobytes() and p.density.tobytes() == q.density.tobytes()
-        assert (p.bodies, p.total_source, p.total_raw, p.total_target, p.relative_error_raw, p.relative_error,
-                p.points_outside, p.max_outside_m) == (q.bodies, q.total_source, q.total_raw, q.total_target,
-                                                       q.relative_error_raw, q.relative_error, q.points_outside,
-                                                       q.max_outside_m)
+        a = plan.interpolate(values)
+        b = interpolate_nodal3d(source, values, target, outside_distance_limit=limit)
+        c = galerkin_transfer.interpolate_p1(source, values, target, outside_distance_limit=limit)
+        assert a.values.tobytes() == b.values.tobytes() == c.values.tobytes()
+        p = plan.conserve(density)
+        q = project_density3d(source, density, target, outside_distance_limit=limit)
+        r = galerkin_transfer.transfer_conservative(source, density, target, outside_distance_limit=limit)
+        assert p.raw.tobytes() == q.raw.tobytes() == r.raw.tobytes()
+        assert p.density.tobytes() == q.density.tobytes() == r.density.tobytes()
     uniform = plan.interpolate(np.full(source.num_nodes, 300.0))
-    linear = plan.interpolate(300.0 + 100.0 * source.nodes[:, 0] - 40.0 * source.nodes[:, 2])
     assert (uniform.values == 300.0).all()                     # exact: no strain at the stress-free temperature
+    linear = plan.interpolate(300.0 + 100.0 * source.nodes[:, 0] - 40.0 * source.nodes[:, 2])
     inside = (target.nodes <= [1.0, 0.5, 0.25]).all(axis=1)     # the nodes outside take the nearest point
     exact = 300.0 + 100.0 * target.nodes[:, 0] - 40.0 * target.nodes[:, 2]
     assert np.abs(linear.values - exact)[inside].max() <= 1e-12 * 400.0
-    tight = TransferPlan3D(source, target, {"body3": 1e-9})
-    with pytest.raises(TransferRefused) as caught:
-        tight.interpolate(np.zeros(source.num_nodes))
-    with pytest.raises(TransferRefused) as direct:
-        interpolate_nodal3d(source, np.zeros(source.num_nodes), target, {"body3": 1e-9})
-    assert caught.value.params == direct.value.params and caught.value.reason == "outside"
+    with pytest.raises(TransferRefused):
+        plan_transfer3d(source, target, outside_distance_limit={0: 1e-9})
+def test_coupled_thermoelasticity_transfers_at_every_iterate(native):
+    """TR4 on C's side, with CE7's closed form: a free body (symmetry planes only) under coupled
+    thermo-elasticity, insulated with a uniform source, heats at q t / (rho c) with -1.8 W of thermoelastic
+    heat in every interval. Its fields are uniform, so with the heat at h 2 mm and the structure at h 1.3 mm
+    the transfers are exact and CE7's values hold; the temperature moves to the structure and the
+    thermoelastic heat back at every iterate."""
+    from test_studio_cad_thermoelastic import HEAT, SYNTHETIC, symmetry, v14
+    BOTTOM = "body3/extrude2/sketch1/side/bottom"
+    heat = dict(HEAT, mesh=dict(h_mm=2.0))
+    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", mesh=dict(h_mm=1.3),
+                 coupling=dict(thermoelastic=True, tolerance_k=1e-9, relaxation=0.5))
+    doc = dict(v14([symmetry(81, LEFT, BOTTOM, START)], study, SYNTHETIC, source=3.8e6, also=[heat]), version=15)
+    reply = run(doc)
+    assert reply["ok"], reply
+    record = reply["record"]
+    v = record["values"]
+    assert record["result"] == "cad-structural-v3" and list(v) == ["heat", "coupling", "structure"]
+    body = v["heat"]["bodies"]["body3"]
+    assert body["maximum_k"][5] == pytest.approx(305.0, rel=1e-9) and body["minimum_k"][10] == pytest.approx(310.0, rel=1e-9)
+    assert body["thermoelastic_w"] == pytest.approx([-1.8] * 10, rel=1e-9)
+    assert body["stored_j"][10] - body["stored_j"][0] == pytest.approx(20.0, rel=1e-9)
+    corner = math.sqrt(20.0 ** 2 + 10.0 ** 2 + 5.0 ** 2)
+    assert v["structure"]["bodies"]["body3"]["max_displacement_mm"] == pytest.approx(0.01 * corner, rel=1e-9)
+    assert [m["parts"] for m in record["meshes"]] == [["heat"], ["structure"]]
+    heat_entry = record["meshes"][0]
+    assert len(heat_entry["field"]["temperature_k"]) == 11 and heat_entry["field"]["thermoelastic_w_m3"]
+    assert len(record["field"]["temperature_k"]) == 11
+    temperature, thermo = record["transfers"]
+    assert (temperature["from"], temperature["to"], temperature["method"]) == ("heat", "structure", "interpolation")
+    assert (thermo["from"], thermo["to"], thermo["field"]) == ("structure", "heat", "thermoelastic_w_m3")
+    assert thermo["largest_relative_error"] <= 1e-12 and temperature["transfers_made"] > thermo["transfers_made"] >= 10
 
 
 def test_coupled_thermoelasticity_transfers_at_every_iterate(native):
