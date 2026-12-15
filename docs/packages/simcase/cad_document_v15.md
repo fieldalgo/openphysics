@@ -143,6 +143,16 @@ order, so the choice is deterministic (all give the same value up to roundoff). 
 barycentric combination of that tetrahedron's nodal values (P1). Section 9.4 gives the rule for a node
 in no source tetrahedron.
 
+**A node on an interface between two bodies.** A bonded contact shares its nodes (version 6 section 5),
+so a target node on it belongs to both bodies. It is located among the source tetrahedra of the body that
+comes first in the document's body order. The temperature is continuous across a bonded contact, and the
+source mesh shares nodes there too (one conforming mesh per study, section 8). On a flat contact the node
+lies on source faces shared by both bodies and its value uses only those faces' nodes, so either body
+gives the same value up to roundoff. On a curved contact the two meshes inscribe the surface differently,
+the node can lie inside one body's source tetrahedra near it, and the two choices differ by at most the
+interpolation error below. A separated contact has a copy of the node on each side (version 6 section
+5), and each copy takes its own body.
+
 **Expected accuracy.** P1 interpolation reproduces a linear field exactly, so the transferred values
 equal it to roundoff. For a smooth field u, the error at a target node is that of the source mesh's P1
 interpolant, at most C h_s² max|D²u| (h_s the source element size): order 2 in the nodal maximum norm as
