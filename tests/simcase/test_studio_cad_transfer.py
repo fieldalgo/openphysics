@@ -294,6 +294,10 @@ def test_the_transfers_are_galerkins_with_a_uniform_field_exact():
     assert np.abs(linear.values - exact)[inside].max() <= 1e-12 * 400.0
     with pytest.raises(TransferRefused):
         plan_transfer3d(source, target, outside_distance_limit={0: 1e-9})
+    nodal = plan_transfer3d(source, target, outside_distance_limit=limit, moves="interpolate")
+    assert nodal.interpolate(values).values.tobytes() == c.values.tobytes()
+    with pytest.raises(ValueError):
+        nodal.conserve(density)
 def test_coupled_thermoelasticity_transfers_at_every_iterate(native):
     """TR4 on C's side, with CE7's closed form: a free body (symmetry planes only) under coupled
     thermo-elasticity, insulated with a uniform source, heats at q t / (rho c) with -1.8 W of thermoelastic
