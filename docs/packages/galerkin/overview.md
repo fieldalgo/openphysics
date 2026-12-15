@@ -26,6 +26,7 @@ references and fixed thresholds.
 | Axisymmetric TM0 fields in the frequency domain: S parameters of coaxial and radial ports and an open sphere (exact multipole boundary), lossy regions, exp(−iωt); E on edge elements with the 2 pi r measure | `galerkin.axisymmetric_tm0.solve_axisymmetric_tm0` → `AxisymmetricTM0Result` | [Contract and validation](axisymmetric_tm0.md) | — |
 | Quadratic (P2) electrostatics, planar, axisymmetric and in open space: capacitance at order 4 where boundaries are straight | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [Contract and observed orders](electrostatics_p2.md) | — |
 | Quadratic (P2) steady heat, planar and axisymmetric, straight-sided or curved (isoparametric) along circles: L2 order 3 and H1 order 2 on curved boundaries | `solve_steady_heat(..., element_order=2, curved_edges=...)` | [Contract and validation](thermal_p2.md) | — |
+| Quadratic (P2) plane elasticity, plane strain or stress, straight-sided or curved (isoparametric) along circles: L2 order 3 and H1 order 2 on curved boundaries (Lamé, Kirsch, manufactured) | `solve_elasticity(..., element_order=2, curved_edges=...)` | [Contract and validation](elasticity_p2.md) | — |
 | 3D electrostatics on P1 tetrahedra: conductors as node sets, charges in C, energy in J and the Maxwell capacitance matrix in F checked by the energy and charge routes, real or lossy complex permittivity | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [Contract and validation](electrostatics_3d.md) | — |
 | 2D linear magnetostatics, planar `A_z` (per metre of depth) and axisymmetric `A_phi` (full revolution): `B`, `H`, energy and the inductance matrix checked by the energy and flux-linkage routes; flux walls, magnetic walls and region `mu_r`; nonlinear B-H curves by Newton with the incremental inductance | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [Contract and validation](magnetostatics.md) | — |
 | 2D steady Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: velocity, pressure, flow rates, wall shear and viscous dissipation; prescribed velocity, traction (stress-free, pressure outlet) and region viscosity | `galerkin.stokes.solve_stokes` | [Contract and validation](stokes.md) | — |
@@ -151,6 +152,7 @@ src/galerkin/
   _p2_geometry.py # The P2 space and its straight-sided or curved (isoparametric) triangle geometry, shared by the 2D P2 solves (package-private)
   _p2_boundary.py # The P2 edge rule along quadratic edges and the essential data (node and tag keys) of the P2 heat and elasticity solves (package-private)
   _heat_p2.py     # The element_order=2 body of solve_steady_heat (package-private)
+  _elasticity_p2.py # The element_order=2 body of solve_elasticity (package-private)
   _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve, read by the 2D and 3D solves (package-private)
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
   _stokes_common.py # The Taylor–Hood system (planar and axisymmetric), input checks and boundary flow and shear summaries behind stokes and navier_stokes (package-private)
@@ -407,5 +409,7 @@ project.
 [Quadratic (P2) electrostatics: unknowns, results and observed orders](electrostatics_p2.md).
 
 [Quadratic (P2) steady heat, straight-sided or curved: scope, prescribed temperatures and validation](thermal_p2.md).
+
+[Quadratic (P2) plane elasticity, straight-sided or curved: Lamé, Kirsch and validation](elasticity_p2.md).
 
 [3D electrostatics: conductors as node sets on tetrahedra, the capacitance matrix in F and faceted spheres under refinement](electrostatics_3d.md).

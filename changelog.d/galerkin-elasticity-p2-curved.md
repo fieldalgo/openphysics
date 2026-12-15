@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **Quadratic (P2) plane elasticity, straight-sided or curved.** `solve_elasticity(..., element_order=2)` solves plane strain or plane stress with quadratic triangles (scalar or region material, a constant or callback body force at the mapped quadrature points, prescribed displacements and traction along quadratic edges), and `curved_edges` makes the triangles along circles isoparametric, as for heat and electrostatics. `prescribed_displacement` also takes `(boundary tag, component)` keys with a scalar or a callback of the points, which hold every node (and with P2 every edge midpoint) of the tag; with `element_order=1` they expand to node keys and existing P1 results are unchanged bit for bit. `motion` and JAX/PyTorch inputs are refused with P2. Against the Lamé cylinder, the Kirsch plate (a finite quarter plate with the exact Kirsch traction) and a manufactured field, in both planes, curved P2 converges at L2 order 3.0 to 3.4 over the last pair, with finest errors 2.7 to 42 times below straight-sided P2; two registered gates on the Kirsch plate and the manufactured field (an H1 order over one pair, two error ratios) are not met and are recorded with their numbers. [P2 plane elasticity](docs/packages/galerkin/elasticity_p2.md).
+
+## 한국어
+
+- `galerkin`: **2차(P2) 평면 탄성, 직선 변 또는 곡선 변.** `solve_elasticity(..., element_order=2)`는 평면변형률·평면응력을 2차 삼각형으로 풉니다(스칼라·영역 재료, 사상된 적분점에서의 상수 또는 콜백 체적력, 2차 변을 따른 지정 변위와 견인). `curved_edges`는 열·정전기처럼 원을 따라 놓인 삼각형을 등매개로 만듭니다. `prescribed_displacement`는 스칼라 또는 점의 콜백을 값으로 하는 `(경계 태그, 성분)` 키도 받아 태그의 모든 절점(P2면 모든 변 중점까지)을 고정합니다. `element_order=1`에서는 절점 키로 펼쳐지고 기존 P1 결과는 비트까지 같습니다. P2에서는 `motion`과 JAX·PyTorch 입력을 거부합니다. Lamé 원통, Kirsch 판(정확한 Kirsch 견인을 준 유한 사분 판), 제조해 대비 두 평면에서 곡선 P2는 마지막 쌍에서 L2 3.0–3.4차로 수렴하고 가장 고운 단계 오차는 직선 변 P2의 1/2.7–1/42입니다. Kirsch 판과 제조해의 등록 기준 둘(한 쌍의 H1 차수, 오차 비율 둘)은 미충족이며 숫자와 함께 기록했습니다. [P2 평면 탄성](packages/galerkin/elasticity_p2.md).

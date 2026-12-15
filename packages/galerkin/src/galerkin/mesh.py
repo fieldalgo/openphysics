@@ -55,8 +55,8 @@ class Mesh:
         self.selection_edges = (None if selection_edges is None else
                                 {k: np.asarray(v, dtype=int).reshape(-1, 2) for k, v in selection_edges.items()})
         #: optional, from a mesher (meshine): boundary_edges tag -> ((cx, cy), radius), the circle on
-        #: which every edge of that tag lies. galerkin.electrostatics, magnetostatics and
-        #: thermal read it with curved_edges="from-mesh"; nothing else uses it.
+        #: which every edge of that tag lies. galerkin.electrostatics, magnetostatics,
+        #: thermal and elasticity read it with curved_edges="from-mesh"; nothing else uses it.
         self.boundary_curves = (None if boundary_curves is None else
                                 {str(k): ((float(c[0]), float(c[1])), float(r)) for k, (c, r) in
                                  boundary_curves.items()})

@@ -94,7 +94,10 @@ registry 이름의 SI 숫자를 받으며 `str` 값은 `TypeError`를 냅니다.
 `prescribed_displacement`는 `{(node_index, component): value_in_metres}` 매핑입니다. 성분 0은 x,
 1은 y이며 0이 아닌 처방도 지원합니다. 인덱스는 bool이 아닌 정수여야 하고 절점은 구멍
 경계를 포함한 실제 기하 경계에 있어야 합니다. `mesh.boundary` 이름에 의존하지 않으며
-절점 tag는 매핑 생성의 편의 수단일 뿐입니다. traction 매핑이 없으면 구속되지 않은
+절점 tag는 매핑 생성의 편의 수단일 뿐입니다. 키는 스칼라 또는 콜백 `(points) -> (Q,)`를 값으로
+하는 `(boundary_edges 태그, 성분)`일 수도 있으며, 그러면 태그 변의 모든 절점을 그 점의 값으로
+고정합니다(`motion`과 함께면 거부). `element_order=2`(선택 `curved_edges`)는 직선 변 또는 원을 따라
+곡선인 2차 삼각형으로 풉니다. [P2 평면 탄성](elasticity_p2.md) 참조. traction 매핑이 없으면 구속되지 않은
 경계 성분의 traction은 모두 0입니다. x만 처방하면 경계 하중이 없는 한 y traction은
 0으로 남습니다. 선택적 `traction` 매핑으로 0이 아닌 전역 Cartesian 경계 traction을
 지원합니다. tag·콜백 법선·consistent 적분·처방 DOF의 하중은
