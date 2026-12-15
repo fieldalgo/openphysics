@@ -135,7 +135,7 @@ function withRenamedPart(){
  return doc;
 }
 
-test('remapped: a separated entry is rewritten to the new body IDs in the same step, and the notice lists it',async()=>{
+test('remapped: a separated entry is rewritten to the new body IDs in the same step, and the notice lists it as carried, not dropped',async()=>{
  const P=await import(root+'workspace-cad-physics.mjs');
  const before=withRenamedPart(),S=await import(root+'workspace-cad-schema.mjs');S.validateCadDocument(before);
  assert.deepEqual(before.interfaces,[{bodies:['inst4:body3','inst5:body3'],state:'separated'}]);
@@ -149,7 +149,17 @@ test('remapped: a separated entry is rewritten to the new body IDs in the same s
  assert.deepEqual(contacts,[{before:'~inst4:body3|inst5:body3',after:'~inst4:body3|inst5:body9',status:'remapped',state:'separated',
   area_before_mm2:100,area_after_mm2:100}]);
  assert.deepEqual(P.cadOperationNotice(doc).contacts,contacts);
- // version 13's notice keys stay beside it
+ // version 13 listed the entry as dropped; it was carried to the new IDs, so the notice no longer does
+ assert.deepEqual(P.cadOperationNotice(replaced).interfaces,[['inst4:body3','inst5:body3']]);
+ assert.equal(P.cadOperationNotice(doc).interfaces,undefined,'the remapped entry is not among the dropped interfaces');
+});
+
+test('an entry dropped for good (gone, its old body ID no longer exists) stays in the notice\'s interfaces',async()=>{
+ const P=await import(root+'workspace-cad-physics.mjs');
+ const before=withRenamedPart(),replaced=A.replaceCadInstancePart(before,'inst5','partdef20');
+ const {doc,contacts}=A.applyCadContactMatch(before,replaced,reply([['inst4:body3','inst5:body3',[patch([5,5,10],[0,0,1],100)]]]),reply([]),{scope:new Set(['inst5'])});
+ assert.deepEqual(contacts.map(c=>[c.before,c.after,c.status,c.state]),[['~inst4:body3|inst5:body3',null,'gone','none']]);
+ assert.deepEqual(doc.interfaces,[]);
  assert.deepEqual(P.cadOperationNotice(doc).interfaces,[['inst4:body3','inst5:body3']]);
 });
 
