@@ -182,6 +182,14 @@ export const CAD_TABLE_LIMITS=Object.freeze({points:[2,64],kelvin:[1,5000]});
 export const CAD_COUPLING_KEYS=Object.freeze({joule:Object.freeze(['tolerance_k','iterations','relaxation']),
  thermo_structural:Object.freeze(['thermoelastic','tolerance_k','iterations','relaxation'])});
 export const CAD_COUPLING_DEFAULTS=Object.freeze({thermoelastic:false,tolerance_k:1e-6,iterations:50,relaxation:1});
+/** The mesh settings a study kind takes from version 15 on, in the writers' order (version 15 section 5):
+ * `mesh` on every kind but a sweep, a `joule` study's `electric_mesh` and a `thermo_structural` study's
+ * `heat_mesh` (only without `heat`). */
+export const CAD_STUDY_MESH_KEYS=Object.freeze({transient_heat:Object.freeze(['mesh']),electric:Object.freeze(['mesh']),
+ joule:Object.freeze(['mesh','electric_mesh']),structural:Object.freeze(['mesh']),thermo_structural:Object.freeze(['mesh','heat_mesh']),
+ sweep:Object.freeze([])});
+/** The keys of a study's mesh settings, in the writers' order (version 15 section 5). */
+export const CAD_MESH_SETTING_KEYS=Object.freeze(['h_mm','curve_tolerance_mm']);
 /** A material property value of grammar `grammar` that is a temperature table (version 14 section 4). */
 export const cadIsTable=(value,key,grammar=CAD_DOCUMENT_VERSION)=>grammar>=14&&CAD_TABLE_PROPERTIES.includes(key)&&isObject(value);
 const propertiesOf=grammar=>grammar>=11?[...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES]:grammar>=10?CAD_MATERIAL_PROPERTIES:[];
@@ -607,8 +615,13 @@ const PROPERTY_RANGES={density:'A density must be above 0 and at most 100000 kg/
 function checkStudy(x,q,grammar,assembly=false){
  if(!isObject(x))fail('CAD_SCHEMA',q);
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
- const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind);
- shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind),meshes=grammar>=15?CAD_STUDY_MESH_KEYS[x.kind]:[];
+ shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ for(const key of meshes)if(Object.hasOwn(x,key)){
+  if(key==='heat_mesh'&&Object.hasOwn(x,'heat'))
+   fail('CAD_SCHEMA',q+'/heat_mesh','A thermo-structural study with a heat study meshes its heat with that study\'s mesh.');
+  checkMeshSettings(x[key],`${q}/${key}`);
+ }
  if(Object.hasOwn(x,'coupling'))checkCoupling(x.coupling,q+'/coupling',CAD_COUPLING_KEYS[x.kind]);
  if(!materialName(x.name))fail('CAD_SCHEMA',q+'/name','A study name is 1 to 80 characters, not only spaces.');
  if(x.kind==='joule'&&Object.hasOwn(x,'initial_kelvin')!==Object.hasOwn(x,'time'))
@@ -653,6 +666,24 @@ function checkCoupling(c,path,allowed){
  const words={tolerance_k:'A coupling tolerance lies between 10^-12 and 1 K.',iterations:'A coupling takes 1 to 200 iterations.',
   relaxation:'A relaxation lies above 0 and at most 1.'};
  for(const k of keys)if(!ranged[k](c[k]))fail('CAD_RANGE',`${path}/${k}`,words[k]);
+}
+
+/**
+ * A study's mesh settings at path M (version 15 section 5): an object of `h_mm` and `curve_tolerance_mm`,
+ * either optional, in this order (CAD_SCHEMA at M); then each value a finite number (CAD_SCHEMA at M/<key>);
+ * then the run request's range for the same setting (CAD_RANGE at M/<key>): a target size above 0, a curve
+ * tolerance above 0 and, beside a size, at most it.
+ */
+function checkMeshSettings(m,path){
+ if(!isObject(m))fail('CAD_SCHEMA',path,'Mesh settings are an object.');
+ const keys=Object.keys(m),at=k=>CAD_MESH_SETTING_KEYS.indexOf(k);
+ if(!keys.every(k=>at(k)>=0)||keys.some((k,i)=>i&&at(k)<at(keys[i-1])))
+  fail('CAD_SCHEMA',path,`Mesh settings take ${CAD_MESH_SETTING_KEYS.join(', ')}, in this order.`);
+ for(const k of keys)number(m[k],`${path}/${k}`);
+ if(Object.hasOwn(m,'h_mm')&&!(m.h_mm>0))fail('CAD_RANGE',path+'/h_mm','Provide a positive target size in mm.');
+ const t=m.curve_tolerance_mm;
+ if(Object.hasOwn(m,'curve_tolerance_mm')&&!(t>0&&(!Object.hasOwn(m,'h_mm')||t<=m.h_mm)))
+  fail('CAD_RANGE',path+'/curve_tolerance_mm','Provide a curve tolerance in mm that is positive and at most the target size.');
 }
 
 /**
