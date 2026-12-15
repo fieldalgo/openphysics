@@ -115,7 +115,10 @@ bonded is the default; they are listed all the same, so that the user sees the t
   section 6 through the change record (a face whose STEP number no longer resolves becomes `unresolved`
   with the reason `deleted`; a feature whose edge no longer resolves refuses the edit, version 7
   section 6). In an assembly the edit changes every instance of the part definition (version 13
-  section 6) and section 1.3 applies to each. There was no such operation before; adding a file and
+  section 6) and section 1.3 applies to each. File IDs belong to a part definition, so in an assembly the
+  operation goes through the part edit of version 13 section 8,
+  `editCadPart(doc, part, (d) => replaceCadFile(d, file, {name, text}))`, with `file` the ID within that
+  part definition; there is no part-qualified file ID. There was no such operation before; adding a file and
   imports is `addImport` (version 7).
 - The state of a pair is set with the existing `setInterfaceState(doc, a, b, state)` (version 6 section
   7, `workspace-cad-physics.mjs`): `separated` or `bonded`, in a history entry of its own.
