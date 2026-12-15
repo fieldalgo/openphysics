@@ -40,9 +40,10 @@ from cad_curved_models import _doc, _extrude, _k, _revolve, _sketch  # noqa: E40
 
 #: a sphere fit is accepted when every vertex lies within FIT_TOL * R of the fitted sphere
 FIT_TOL = 1e-9
-#: deviation_mm's margin for torus and free-form tags. UNDECIDED: a placeholder, waiting on track B's data
-#: (B's corpus, openphysics-lab 0ea9a2e, suggests 1.10); not for the contract or track C's implementation.
-MARGIN = 1.05
+#: deviation_mm's margin for torus and free-form tags: 1.10, track B's corpus (openphysics-lab 0ea9a2e,
+#: worst 1.066 per triangle) and the contract draft (claude/cad7d-contract f0c8f6c6c). Option (a) as a whole
+#: awaits the user's approval; this is study code only.
+MARGIN = 1.10
 
 
 def fit_sphere(v):
