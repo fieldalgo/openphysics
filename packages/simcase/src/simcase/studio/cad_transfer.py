@@ -5,7 +5,7 @@ mesh, the limit of section 9.4 between two meshes, the transfers through simcase
 ``project_density3d``, their ``transfers`` entries and the refusal ``CAD_TRANSFER``."""
 import numpy as np
 
-from simcase import TransferRefused, interpolate_nodal3d, project_density3d
+from simcase import TransferPlan3D, TransferRefused
 
 #: the contact rule of version 6: a relative 1e-6 of the body's bounding-box diagonal, at least 1e-6 mm
 RELATIVE_SLACK, ABSOLUTE_SLACK_MM = 1e-6, 1e-6
@@ -27,7 +27,7 @@ class Meshes:
     def __init__(self, volumes, inputs, mesh_class):
         self.entries = inputs["meshes"]
         self.meshes = [mesh_class(v, inputs) for v in volumes]
-        self.records = {}
+        self.records, self.plans = {}, {}
 
     def index(self, part):
         return next(i for i, e in enumerate(self.entries) if part in e["parts"])
@@ -71,11 +71,19 @@ class Meshes:
                                         node_mm=[x * 1000.0 for x in exc.point_m],
                                         distance_mm=exc.distance_m * 1000.0, limit_mm=exc.limit_m * 1000.0)))
 
+    def _plan(self, source, target):
+        """The ``TransferPlan3D`` between two parts' meshes, made once: a coupled loop moves fields between
+        the same meshes at every iterate and locates the points only once."""
+        key = (self.index(source), self.index(target))
+        if key not in self.plans:
+            self.plans[key] = TransferPlan3D(self.of(source).galerkin, self.of(target).galerkin,
+                                             self.limits_m(source, target))
+        return self.plans[key]
+
     def interpolate(self, source, target, values):
         """The nodal ``values`` of part ``source``'s mesh at the nodes of part ``target``'s (section 9.2)."""
         try:
-            got = interpolate_nodal3d(self.of(source).galerkin, values, self.of(target).galerkin,
-                                      self.limits_m(source, target))
+            got = self._plan(source, target).interpolate(values)
         except TransferRefused as exc:
             raise self._refused(exc, source, target) from None
         self._note(source, target, "temperature", "interpolation", got.nodes_outside, got.max_outside_m)
@@ -85,8 +93,7 @@ class Meshes:
         """The density per tetrahedron of part ``source``'s mesh on part ``target``'s (section 9.3), rescaled
         per body; ``field`` its record name (``joule_w_m3``, ``thermoelastic_w_m3``)."""
         try:
-            got = project_density3d(self.of(source).galerkin, density, self.of(target).galerkin,
-                                    self.limits_m(source, target))
+            got = self._plan(source, target).project(density)
         except TransferRefused as exc:
             raise self._refused(exc, source, target) from None
         totals = dict(total_source=got.total_source, total_raw=got.total_raw, total_target=got.total_target,
