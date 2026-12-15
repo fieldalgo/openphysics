@@ -886,6 +886,66 @@ def tr7():
 tr7.documents = lambda: [tr6_document()]
 
 
+def structure_runner():
+    import test_cad_structure_runner
+    return test_cad_structure_runner
+
+
+def tr8_identity(runner, cid):
+    """One case's runs, each at versions 14 and 15 (the document otherwise unchanged): the records equal to the
+    bit apart from the listed keys and document.version, mesh_key included, and neither with meshes or
+    transfers. Every cad_study.run and cad_heat.run the case's own runner makes is taken twice."""
+    from simcase.studio import cad_heat, cad_study
+    from simcase.studio.cad_export import js_json
+    expect = CASES["TR8"]["expect"]
+    skip = {k for k in expect["records_equal_apart_from"] if "." not in k}
+    inside, compared = [], []
+
+    def twice(call):
+        def at_both(doc, *args, **kwargs):
+            if inside:
+                return call(doc, *args, **kwargs)
+            inside.append(True)
+            try:
+                old, new = (call(dict(copy.deepcopy(doc), version=v), *args, **kwargs) for v in (14, VERSION))
+            finally:
+                inside.pop()
+            a, b = old.get("record"), new.get("record")
+            assert (a is None) == (b is None), (old.get("code"), new.get("code"))
+            if a is not None:
+                assert (a["document"]["version"], b["document"]["version"]) == (14, VERSION)
+                for key in expect["no_keys"]:
+                    assert key not in a and key not in b, key
+                assert a["mesh_key"] == b["mesh_key"], (a["mesh_key"], b["mesh_key"])
+                differ = [k for k in sorted(set(a) | set(b)) if k not in skip and k != "document"
+                          and js_json(a.get(k)) != js_json(b.get(k))]
+                da, db = ({k: v for k, v in r["document"].items() if k != "version"} for r in (a, b))
+                assert set(a) == set(b) and not differ and js_json(da) == js_json(db), differ
+                compared.append(b["result"])
+            return new
+        return at_both
+
+    saved = [(m, name, getattr(m, name)) for m, name in ((cad_study, "run"), (cad_heat, "run"))]
+    try:
+        for m, name, call in saved:
+            setattr(m, name, twice(call))
+        runner.run_case(cid)
+    finally:
+        for m, name, call in saved:
+            setattr(m, name, call)
+    print(f"TR8 {cid}: {len(compared)} records equal at versions 14 and 15: {sorted(set(compared))}")
+    assert compared, cid
+
+
+@case("TR8")
+def tr8():
+    """CJ1 and CE7 (stage 7b) and TE1 (stage 6b) as version 15 documents without mesh: the records of version 14
+    to the bit, apart from run, measured and document.version."""
+    coupling, structure = coupling_runner(), structure_runner()
+    for runner, cid in ((coupling, "CJ1"), (coupling, "CE7"), (structure, "TE1")):
+        tr8_identity(runner, cid)
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
