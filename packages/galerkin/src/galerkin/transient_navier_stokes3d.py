@@ -1,0 +1,274 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D transient incompressible Navier-Stokes flow on Taylor-Hood (P2 velocity, P1 pressure) tetrahedra.
+
+Solves
+
+    rho du/dt + rho (u . grad) u - div(2 mu eps(u)) + grad p = f,     div u = 0,
+
+on a conforming straight-sided tetrahedral mesh in metres, from an initial velocity, with the space discretization
+of galerkin.navier_stokes3d (Taylor-Hood, convective form integrated exactly, the boundary conditions, pressure
+gauge and refusals of galerkin.stokes3d) and the time discretization of galerkin.transient_navier_stokes: BDF2,
+``rho (3 u^{n+1} - 4 u^n + u^{n-1}) / (2 dt)``, on a uniform grid after one backward Euler start step. Every step
+is solved by Newton's method with the exact Jacobian (mass term included), starting from the extrapolation
+``2 u^n - u^{n-1}`` (``u^0`` for the first step); every step takes at least one Newton solve and stops at a
+normalized residual of at most 1e-10 (at most 10 solves), else TransientNavierStokes3DConvergenceError names the
+step. The initial velocity is used as given (not projected onto discretely divergence-free fields). Every linear
+system is solved by sparse LU, refused above 300,000 unknowns. See docs/packages/galerkin/transient_navier_stokes3d.md.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+
+from . import _navier_stokes3d_common as ns_common
+from . import _stokes3d_common as common
+from ._public import ResultSurface, refuse_text
+from .navier_stokes3d import MAX_UNKNOWNS
+from .quadratic_mesh3d import QuadraticMesh3D
+
+__all__ = ["TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DResult",
+           "solve_transient_navier_stokes_3d"]
+
+_NEWTON_STEPS = 10              # Newton solves per time step, at most (at least one is always taken)
+_TOLERANCE = 1e-10              # normalized residual
+_UNIFORM = 1e-12                # relative tolerance on equal time steps
+
+
+class TransientNavierStokes3DConvergenceError(RuntimeError):
+    """Newton's method did not converge in a time step; ``time_index`` is the index into ``time`` of the instant
+    that step reaches (1 for the first step) and ``history`` the normalized residuals after each Newton solve of
+    that step."""
+
+    def __init__(self, message, time_index, history):
+        super().__init__(message)
+        self.time_index = int(time_index)
+        self.history = tuple(float(r) for r in history)
+
+
+@dataclass(frozen=True, eq=False)
+class TransientNavierStokes3DResult(ResultSurface):
+    """A 3D transient Navier-Stokes flow.
+
+    time (S+1,) s; velocity (S+1, N+E, 3) m/s at the P2 nodes of ``mesh`` (vertices, then edge midpoints in the
+    order of ``edges``), velocity[0] the initial velocity as used; pressure (S, N) Pa at the vertices, where
+    **pressure[k] is the pressure at time[k+1]** (no pressure is defined at time[0]: only a velocity is given
+    there); wall_force {tag: (S, 3) N} for every prescribed_velocity tag, the force the fluid exerts on that part
+    of the boundary at time[k+1], from the consistent reactions of its prescribed velocity components (a node
+    shared by two tags counts in both); newton_residuals (S,) the final normalized residual of every step;
+    iteration_count the number of Newton solves over all steps. Arrays are read-only.
+    """
+
+    mesh: QuadraticMesh3D
+    time: np.ndarray
+    velocity: np.ndarray
+    edges: np.ndarray
+    pressure: np.ndarray
+    wall_force: dict
+    newton_residuals: tuple
+    iteration_count: int
+
+    coordinate_system = "cartesian"
+    BASIS = "3d"
+    UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "wall_force": "N",
+                              "iteration_count": "1"})
+
+
+def _at(value, t):
+    """A boundary or load value at time t: constants pass through, (points, t) callbacks become points ones."""
+    if callable(value):
+        return lambda points: value(points, t)
+    return value
+
+
+def _mapping_at(mapping, t):
+    if mapping is None or not isinstance(mapping, Mapping):
+        return mapping                                  # galerkin._stokes3d_common refuses a non-mapping
+    return {tag: _at(value, t) for tag, value in mapping.items()}
+
+
+def _times(time):
+    t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) else None     # a copy: made read-only
+    if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
+        raise ValueError("time must be a finite 1D array of at least two instants (s)")
+    dt = np.diff(t)
+    if np.any(dt <= 0):
+        raise ValueError("time must be strictly increasing")
+    if np.max(np.abs(dt - dt[0])) > _UNIFORM*dt[0]:
+        raise ValueError("time must be uniformly spaced (to 1e-12 relative): BDF2 here has a fixed step")
+    return t, float(dt[0])
+
+
+class _Transient:
+    """The steady system of galerkin._navier_stokes3d_common with the rho-weighted P2 mass matrix and the boundary
+    data and load of each instant."""
+
+    def __init__(self, mesh, density, viscosity, prescribed, traction, force, t0):
+        self.setup = common.Setup(mesh, viscosity, _mapping_at(prescribed, t0), _mapping_at(traction, t0),
+                                  _at(force, t0))
+        self.system = ns_common.System(self.setup, density)
+        self.prescribed, self.traction, self.force = prescribed, traction, force
+        system = self.system
+        local = np.einsum("tq,qa,qb->tab", system.weights, system.values, system.values)     # (T, 10, 10)
+        tets = system.tets
+        rows = 3*tets[:, :, None, None] + np.arange(3)[None, None, None, :]
+        cols = 3*tets[:, None, :, None] + np.arange(3)[None, None, None, :]
+        values = np.broadcast_to(local[..., None], local.shape + (3,))
+        n = 3*system.n2
+        self.M = sp.csr_matrix((values.ravel(), (np.broadcast_to(rows, values.shape).ravel(),
+                                                 np.broadcast_to(cols, values.shape).ravel())), shape=(n, n))
+        exterior = mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces())
+        self.exterior = exterior
+        self.tag_keys = {}
+        keys = set(self.setup.keys.tolist())
+        for tag in (prescribed or {}):
+            nodes = np.unique(np.asarray(mesh.tagged_faces[tag]))
+            self.tag_keys[tag] = np.array(sorted(k for k in (3*nodes[:, None] + np.arange(3)).ravel().tolist()
+                                                 if k in keys), dtype=int)
+
+    def at_time(self, t):
+        """Set the prescribed values and the load of instant t."""
+        setup, problem = self.setup, self.system.problem
+        held = problem.prescribe(_mapping_at(self.prescribed, t))
+        keys = np.array(sorted(held), dtype=int)
+        if not np.array_equal(keys, setup.keys):
+            raise ValueError("prescribed_velocity must hold the same components at every instant")
+        u = np.zeros(3*problem.n2)
+        u[keys] = [held[k] for k in keys.tolist()]
+        if setup.enclosed:
+            flux, scale = common.boundary_flux(problem, self.exterior, u)
+            if abs(flux) > 1e-10*max(scale, np.finfo(float).tiny):
+                raise ValueError(f"at t = {t:.6g} s the velocity prescribed on the whole boundary carries a net flux "
+                                 f"of {flux:.3e} m^3/s: incompressible flow has nowhere to go")
+        setup.u = u
+        setup.load = (problem.body_load(_at(self.force, t)) + problem.traction_load(_mapping_at(self.traction, t)))
+
+    def momentum(self, u, pressure, coefficient, history):
+        """The momentum residual (all rows) and the magnitudes of its terms."""
+        problem, setup, M = self.system.problem, self.setup, self.M
+        C = self.system.oseen(u)
+        terms = [coefficient*(M @ u), problem.A @ u, C @ u, problem.B.T @ pressure, -setup.load, -history]
+        scale = (coefficient*(abs(M) @ np.abs(u)) + abs(problem.A) @ np.abs(u) + abs(C) @ np.abs(u)
+                 + abs(problem.B.T) @ np.abs(pressure) + np.abs(setup.load) + np.abs(history))
+        return sum(terms), scale
+
+    def residual(self, u, pressure, multiplier, coefficient, history):
+        """The normalized residual of one time step's nonlinear system: momentum at the free velocity components,
+        continuity and (enclosed) the gauge, each relative to the largest magnitude of the terms that make it up."""
+        problem, setup = self.system.problem, self.setup
+        momentum, scale = self.momentum(u, pressure, coefficient, history)
+        free, gauge = setup.free, setup.enclosed
+        parts = [momentum[free], problem.B @ u + (multiplier*problem.mean if gauge else 0.0)]
+        scales = [scale[free], abs(problem.B) @ np.abs(u) + (abs(multiplier)*problem.mean if gauge else 0.0)]
+        if gauge:
+            parts.append(np.array([problem.mean @ pressure]))
+            scales.append(np.array([problem.mean @ np.abs(pressure)]))
+        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
+        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts)/bound
+
+    def forces(self, u, pressure, coefficient, history):
+        """{tag: (3,) N}: minus the sum of the consistent reactions at each tag's prescribed components."""
+        momentum, _ = self.momentum(u, pressure, coefficient, history)
+        out = {}
+        for tag, keys in self.tag_keys.items():
+            force = np.zeros(3)
+            np.add.at(force, keys % 3, -momentum[keys])
+            out[tag] = force
+        return out
+
+
+def _start(mesh, initial_velocity, n2):
+    if callable(initial_velocity):
+        start = common.field(initial_velocity, mesh.nodes, "initial_velocity")
+    else:
+        start = np.asarray(initial_velocity, dtype=float)
+    if start.shape != (n2, 3) or not np.all(np.isfinite(start)):
+        raise ValueError(f"initial_velocity must be a finite ({n2}, 3) array at the P2 nodes (vertices, then edge "
+                         "midpoints), or a callback points (n, 3) -> (n, 3)")
+    return start.ravel().copy()
+
+
+def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None,
+           body_force_density=None, element_order=2):
+    """The problem, time, velocities (S+1, 3 n2), pressures (S, N), forces, final residuals and Newton counts."""
+    for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity), ("time", time),
+                        ("prescribed_velocity", prescribed_velocity), ("traction", traction),
+                        ("body_force_density", body_force_density), ("initial_velocity", initial_velocity)):
+        if not callable(value):
+            refuse_text(name, value)
+    if element_order != 2 or isinstance(element_order, (bool, np.bool_)):
+        raise ValueError("element_order must be 2 (Taylor-Hood P2 velocity, P1 pressure): equal-order P1-P1 "
+                         "fails the discrete inf-sup condition")
+    t, dt = _times(time)
+    mesh = common.quadratic(mesh, "solve_transient_navier_stokes_3d")
+    unknowns = 3*mesh.num_nodes + mesh.linear_mesh.num_nodes
+    if unknowns > MAX_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+    density = ns_common.density(mesh, mass_density)
+    problem = _Transient(mesh, density, dynamic_viscosity, prescribed_velocity, traction, body_force_density, t[0])
+    system = problem.system
+    velocities = [_start(mesh, initial_velocity, system.n2)]
+    pressures, forces, finals, counts = [], {tag: [] for tag in problem.tag_keys}, [], []
+    A = system.problem.A
+    for step in range(1, len(t)):
+        problem.at_time(t[step])
+        if step == 1:                                             # backward Euler start
+            coefficient, history = 1.0/dt, problem.M @ velocities[-1]/dt
+            u = velocities[-1].copy()
+        else:                                                     # BDF2
+            coefficient = 1.5/dt
+            history = problem.M @ (2.0*velocities[-1] - 0.5*velocities[-2])/dt
+            u = 2.0*velocities[-1] - velocities[-2]
+        residuals = []
+        for _ in range(_NEWTON_STEPS):
+            C = system.oseen(u)
+            jacobian = coefficient*problem.M + A + C + system.newton_part(u)
+            u, pressure, multiplier = system.solve(jacobian, problem.setup.load + history + C @ u)
+            r = problem.residual(u, pressure, multiplier, coefficient, history)
+            residuals.append(r)
+            if r <= _TOLERANCE:
+                break
+        else:
+            raise TransientNavierStokes3DConvergenceError(
+                f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
+                f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
+                step, residuals)
+        for tag, force in problem.forces(u, pressure, coefficient, history).items():
+            forces[tag].append(force)
+        velocities.append(u)
+        pressures.append(np.array(pressure))
+        finals.append(residuals[-1])
+        counts.append(len(residuals))
+    return mesh, problem, t, np.array(velocities), np.array(pressures), forces, finals, counts
+
+
+def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
+                                     prescribed_velocity=None, traction=None, body_force_density=None,
+                                     element_order=2) -> TransientNavierStokes3DResult:
+    """3D transient incompressible Navier-Stokes flow (BDF2, Newton per step) on a Mesh3D (lifted to P2) or a
+    QuadraticMesh3D, in SI; returns a TransientNavierStokes3DResult.
+
+    mass_density: rho >= 0 in kg/m^3, or {region: rho}; dynamic_viscosity: mu in Pa s, or {region: mu}.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    initial_velocity: an (N + E, 3) array at the P2 nodes (as the result's velocity[0]) or a callback
+        points (n, 3) -> (n, 3) evaluated there; used as given (not projected).
+    prescribed_velocity, traction, body_force_density, element_order: as in galerkin.stokes3d.solve_stokes_3d,
+        where every callback takes (points, t) (constants are constant in time); the prescribed components must
+        be the same at every instant.
+
+    The result's pressure[k] and wall_force[tag][k] belong to time[k+1]. Raises
+    TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual
+    of 1e-10 in 10 solves. Refuses what solve_navier_stokes_3d refuses, and a time grid that is not uniform.
+    """
+    mesh, problem, t, velocities, pressures, forces, finals, counts = _solve(
+        mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
+        initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
+        body_force_density=body_force_density, element_order=element_order)
+    velocity = velocities.reshape(len(t), -1, 3)
+    wall = {tag: np.array(values).reshape(-1, 3) for tag, values in forces.items()}
+    for array in (t, velocity, pressures, *wall.values()):
+        array.setflags(write=False)
+    return TransientNavierStokes3DResult(mesh, t, velocity, mesh.edges, pressures, MappingProxyType(wall),
+                                         tuple(float(r) for r in finals), int(sum(counts)))

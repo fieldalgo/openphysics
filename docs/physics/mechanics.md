@@ -55,6 +55,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Two-dimensional steady Stokes (creeping) flow](../packages/galerkin/stokes.md)
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md)
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md)
+- [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
 - [Two-dimensional plane-strain piezoelectricity](../packages/galerkin/piezoelectric.md)
 - [Two-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes.md)
 
