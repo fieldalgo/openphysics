@@ -131,6 +131,7 @@
       "galerkin.core.triangles",
       "galerkin.coupling.chain",
       "galerkin.coupling.field",
+      "galerkin.coupling.transfer3d",
       "galerkin.dense_residual",
       "galerkin.eddy_current3d",
       "galerkin.edge",
