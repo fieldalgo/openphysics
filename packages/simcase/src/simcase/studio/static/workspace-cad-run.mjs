@@ -114,7 +114,8 @@ const n=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0}),nk=x=>Num
  */
 export function estimateText(a,{transient=false}={}){
  if(!a)return null;
- const base=estimateBase(a);if(!base)return null;
+ const base0=estimateBase(a);if(!base0)return null;
+ const meshes=meshesText(a),base=meshes?{en:`${base0.en} ${meshes.en}`,ko:`${base0.ko} ${meshes.ko}`}:base0;
  const advice=adviceText(a),words=advice?{en:`${base.en} ${advice.en}`,ko:`${base.ko} ${advice.ko}`}:base;
  // version 14 (cad_document_v14.md section 9, track C's names): a coupled study's time_s is the typical
  // time; `coupling` gives the typical and worst iteration counts and the worst time (a sweep: time_worst_s)
@@ -124,6 +125,23 @@ export function estimateText(a,{transient=false}={}){
    ko:`${words.ko} 시간은 보통 반복 ${c.iterations}회${transient?'(시간 단계마다)':''} 기준입니다. 한도인 반복 ${nk(c.iterations_worst)}회이면 약 ${nk(worst)}초입니다.`};
  if(worst!==null)return {en:`${words.en} Coupled points take longer if they iterate to their limit: about ${n(worst)} s in all.`,ko:`${words.ko} 연성 점이 반복 한도까지 가면 더 걸립니다: 모두 약 ${nk(worst)}초.`};
  return words;
+}
+/**
+ * The meshes of a study on several meshes (cad_document_v15.md section 8, track C's `meshes` after
+ * `coupling`), {en, ko}, or null for one mesh: the size above is the largest mesh's, and each mesh gets its
+ * parts, h, curve tolerance when set, tetrahedra and nodes.
+ */
+function meshesText(a){
+ if(!Array.isArray(a.meshes)||a.meshes.length<2)return null;
+ const PART={electric:['electric','전기'],heat:['heat','열'],structure:['structure','구조']};
+ const one=(m,ko)=>{
+  const parts=(m.parts??[]).map(p=>(PART[p]??[p,p])[ko?1:0]).join(ko?'·':' and ');
+  const tol=Number.isFinite(m.curve_tolerance_mm)?(ko?`, 곡선 허용 오차 ${m.curve_tolerance_mm} mm`:`, curve tolerance ${m.curve_tolerance_mm} mm`):'';
+  return ko?`${parts} h ${m.h_mm} mm${tol}: 사면체 약 ${nk(m.tetrahedra)}개, 절점 ${nk(m.nodes)}개`
+   :`${parts} h ${m.h_mm} mm${tol}: about ${n(m.tetrahedra)} tetrahedra and ${n(m.nodes)} nodes`;
+ };
+ return {en:`The size is the largest of ${a.meshes.length} meshes: ${a.meshes.map(m=>one(m,false)).join('; ')}.`,
+  ko:`크기는 메시 ${a.meshes.length}개 가운데 가장 큰 것입니다: ${a.meshes.map(m=>one(m,true)).join('; ')}.`};
 }
 /**
  * The advisory memory of an estimate (cad_document_v14.md section 9, track C's `memory_advice_mb` after

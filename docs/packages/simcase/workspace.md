@@ -505,6 +505,10 @@ fieldsets, a line gives the settings each part of a run will mesh with and where
 example "Meshes: Electric h 0.5 mm (study) · Heat h 1 mm (study), curve tolerance 0.1 mm (run)"; a part
 meshed with another study's settings names that study.
 
+**Estimate on several meshes.** When a study's parts mesh at different settings, the estimate's size is
+that of the largest mesh, and Studio adds each mesh: its parts, h, curve tolerance when set, tetrahedra
+and nodes. A study on one mesh gives the estimate of version 14.
+
 **Refusals.** Studio words the version 15 refusals from their code, parameters and path in English and
 Korean:
 
