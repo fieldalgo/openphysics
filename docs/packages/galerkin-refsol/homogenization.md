@@ -31,6 +31,16 @@ square cell of side `length` (area fraction f = π radius²/length²) and take p
 | `plane_constitutive` | isotropic plane stiffness |
 | `voigt_reuss_plane_stiffness` | (⟨D⁻¹⟩⁻¹, ⟨D⟩) |
 | `equal_shear_plane_stiffness` | Hill's exact stiffness when both phases share μ |
+| `laminate_conductivity_3d` | (3, 3): series along x, parallel along y and z |
+| `isotropic_stiffness_3d` | (6, 6) isotropic stiffness |
+| `laminate_stiffness_3d` | (6, 6): continuity of (σ_xx, σ_xz, σ_xy) and (ε_yy, ε_zz, γ_yz) across the layers (exact) |
+| `cube_volume_fraction` | (length[1]/length[0])³ for a cube inclusion in a cubic cell |
+| `wiener_conductivity_bounds_3d` | (1/⟨1/k⟩, ⟨k⟩) for the cube inclusion |
+| `voigt_reuss_stiffness_3d` | (⟨D⁻¹⟩⁻¹, ⟨D⟩), (6, 6) |
+| `equal_shear_stiffness_3d` | Hill's exact (6, 6) stiffness for phases of equal μ |
+
+3D stiffness matrices act on Voigt [ε_xx, ε_yy, ε_zz, γ_yz, γ_xz, γ_xy] (engineering shear); the 3D
+laminate reduces to the plane strain laminate on (xx, yy, xy), which the tests check to 1e-14.
 
 ## Derivations
 
