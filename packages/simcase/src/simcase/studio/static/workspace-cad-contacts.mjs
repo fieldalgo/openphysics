@@ -14,8 +14,9 @@ const samePair=(i,a,b)=>(i.bodies[0]===a&&i.bodies[1]===b)||(i.bodies[0]===b&&i.
 
 /**
  * The session's contact state. rows(): the last change's notice rows; flags(): the unconfirmed pairs
- * {contact, status, state} (the state the next run will use, from the document); afterMatch(rows, doc):
- * a change's rows flag its changed and ambiguous pairs again; reopen(doc, reply): an opened document's
+ * {contact, status, state} (the state the next run will use, from the document); afterMatch(rows, doc,
+ * dropped): a change's rows flag its changed and ambiguous pairs again, a row whose separated entry was
+ * dropped marked `dropped`; reopen(doc, reply): an opened document's
  * entries whose bodies do not touch, `inert`; confirm(tag): the user chose the pair's state;
  * refresh(doc, reply): the states read again after an edit, and an `inert` flag dropped once its entry is
  * gone or its bodies touch again; clear(): another document.
@@ -23,16 +24,20 @@ const samePair=(i,a,b)=>(i.bodies[0]===a&&i.bodies[1]===b)||(i.bodies[0]===b&&i.
 export function createCadContactSession(){
  let rows=[],flags=[];
  const stateOf=(doc,f)=>{
-  if(f.status==='inert')return 'none';
+  // an inert entry, or a pair before with no pair after it: nothing the run uses
+  if(f.status==='inert'||f.touching===false)return 'none';
   const b=tagBodies(f.contact);
   return b&&(doc?.interfaces??[]).some(i=>samePair(i,...b))?'separated':'bonded';
  };
  return {
   rows:()=>rows,
   flags:()=>flags.map(({contact,status,state})=>({contact,status,state})),
-  afterMatch(next,doc){
-   rows=next.map(r=>({...r}));
-   const fresh=next.filter(r=>FLAGGED.has(r.status)).map(r=>({contact:r.after??r.before,status:r.status,state:r.state}));
+  // dropped: the notice's `interfaces` (entries dropped because an old body ID no longer exists, section
+  // 1.3); a separated entry dropped from an ambiguous pair loses that state for good, warned all session
+  afterMatch(next,doc,dropped=[]){
+   const lost=new Set((dropped??[]).map(b=>[...b].sort().join('|')));
+   rows=next.map(r=>{const b=tagBodies(r.before);return b&&lost.has([...b].sort().join('|'))?{...r,dropped:true}:{...r};});
+   const fresh=next.filter(r=>FLAGGED.has(r.status)).map(r=>({contact:r.after??r.before,status:r.status,state:r.state,touching:r.after!==null}));
    flags=[...flags.filter(f=>!fresh.some(g=>g.contact===f.contact)),...fresh];
    if(doc)flags=flags.map(f=>({...f,state:stateOf(doc,f)}));
   },
@@ -76,6 +81,22 @@ export function cadContactWarningText(warning){
   ko:`마지막 변경 뒤 확인하지 않은 접촉이 있습니다. 실행은 다음 상태를 씁니다: ${list(1)}. 분리 유지 또는 접합으로 확인하세요.`};
 }
 
+/** What a reopen cannot derive again (section 1.5), said beside the rows and in the prompt before saving. */
+const SAVE_NOTE={en:'Confirm every flagged row before saving: a changed row that is not confirmed, and a dropped separated entry, are not flagged again after the document is reopened.',
+ ko:'저장하기 전에 표시된 행을 모두 확인하세요. 확인하지 않은 바뀜 행과 삭제된 분리 항목은 문서를 다시 열면 다시 표시되지 않습니다.'};
+
+/**
+ * The prompt before saving (section 1.5), {en, ko}, or null when no row is flagged: the flagged rows
+ * (changed, ambiguous, inert, and the dropped ones among them) and what a reopen cannot derive again.
+ */
+export function contactSavePrompt(session=cadContacts){
+ const flags=session.flags();
+ if(!flags.length)return null;
+ const dropped=new Set(session.rows().filter(r=>r.dropped).map(r=>r.after??r.before));
+ const list=k=>flags.map(f=>`${f.contact} ${contactStatusText(f.status,f.state)[k]}${dropped.has(f.contact)?(k==='en'?' (separated entry dropped)':' (분리 항목 삭제됨)'):''}`).join('; ');
+ return {en:`Contacts not confirmed: ${list('en')}. ${SAVE_NOTE.en} Save anyway?`,ko:`확인하지 않은 접촉: ${list('ko')}. ${SAVE_NOTE.ko} 그래도 저장할까요?`};
+}
+
 /** The rows Studio lists (section 1.5): flagged rows first (changed, ambiguous, inert), then the rest in order. */
 export function contactRows(session){
  const flagged=new Set(session.flags().map(f=>f.contact));
@@ -101,10 +122,15 @@ export function mountContactRows(host,doc,{word,apply,setState,session=cadContac
  for(const r of rows){
   const li=el('li',{dataset:{contact:r.tag,status:r.status,flagged:String(r.flagged)}});
   const what=contactStatusText(r.status,r.state);
+  if(r.dropped)li.dataset.dropped='true';
   const tags=r.before&&r.after&&r.before!==r.after?`${r.before} → ${r.after}`:(r.after??r.before);
   const text=el('span',{translate:false});text.textContent=`${tags} · `;
   const status=el('span',{});status.textContent=word(what.en,what.ko);
   li.append(text,status,el('span',{translate:false},` · ${area(r.area_before_mm2)} → ${area(r.area_after_mm2)}`));
+  // section 1.5: a dropped separated entry cannot be derived again after a reopen
+  if(r.dropped)li.append(el('span',{className:'cad-contact-dropped'},word(
+   ' · its separated entry was dropped (a body ID no longer exists): that state is lost',
+   ' · 분리 항목이 삭제됨(몸체 ID가 더는 없음): 그 상태는 사라졌습니다')));
   const bodies=tagBodies(r.tag);
   const choose=(state,label)=>{
    try{
@@ -132,9 +158,18 @@ export function mountContactRows(host,doc,{word,apply,setState,session=cadContac
   ul.append(li);
  }
  box.append(ul);
- if(rows.some(r=>r.flagged))box.append(el('p',{className:'cad-contact-note'},word(
-  'Confirm every flagged row before saving: a changed row that is not confirmed is not flagged again after the document is reopened.',
-  '저장하기 전에 표시된 행을 모두 확인하세요. 확인하지 않은 바뀜 행은 문서를 다시 열면 다시 표시되지 않습니다.')));
+ if(rows.some(r=>r.flagged))box.append(el('p',{className:'cad-contact-note'},word(SAVE_NOTE.en,SAVE_NOTE.ko)));
  host.append(box);
  return box;
+}
+
+/**
+ * A run record's `unconfirmed_contacts` (section 1.6) as Results says it, {en, ko}, or null for a run
+ * started with every pair confirmed (or before stage 7c).
+ */
+export function unconfirmedRunText(record){
+ const pairs=Array.isArray(record?.unconfirmed_contacts)?record.unconfirmed_contacts:[];
+ if(!pairs.length)return null;
+ const list=k=>pairs.map(p=>`${p.contact} ${contactStatusText(p.status,p.state)[k]}`).join('; ');
+ return {en:`Run with contacts not confirmed: ${list('en')}.`,ko:`확인하지 않은 접촉으로 실행함: ${list('ko')}.`};
 }

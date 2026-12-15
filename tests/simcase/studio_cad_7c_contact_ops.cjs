@@ -23,6 +23,19 @@ test('replaceCadFile: the entry keeps its ID and imports; name, sha256, bytes an
  assert.throws(()=>F.replaceCadFile(doc,'file1',{name:'b.step',text:'x'.repeat(10485761)}),e=>e.code==='CAD_IMPORT'&&e.params.reason==='size');
 });
 
+test('replaceCadFile in an assembly goes through editCadPart; the file ID is the part definition\'s own',async()=>{
+ const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),A=await import(root+'workspace-cad-assembly.mjs');
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
+ const part={format:'openphysics-cad',version:13,name:'Slab',unit:'mm',next_id:5,files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
+  commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
+ const doc=A.makeCadAssembly(S.validateCadDocument(part));
+ const pid=doc.parts[0].id;
+ assert.throws(()=>F.replaceCadFile(doc,'file1',{name:'b.step',text:next}),e=>e.code==='CAD_SCHEMA');
+ const out=A.editCadPart(doc,pid,d=>F.replaceCadFile(d,'file1',{name:'b.step',text:next}));
+ assert.deepEqual(out.parts[0].files,[{id:'file1',name:'b.step',...S.fileDigest(next),text:next}]);
+ assert.deepEqual(out.parts[0].commands,doc.parts[0].commands);assert.deepEqual(out.instances,doc.instances);
+});
+
 // ---- the record's unconfirmed_contacts (section 1.6) ------------------------------------------------------
 test('a record reader accepts unconfirmed_contacts right after versions, and only there',async()=>{
  const R=await import(root+'workspace-cad-heat-record.mjs');

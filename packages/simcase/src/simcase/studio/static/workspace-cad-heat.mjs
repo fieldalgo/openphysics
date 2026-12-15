@@ -109,7 +109,9 @@ export function createCadHeatControls(){
    const settings=old?.settings??(v6?runSettings():{conductivity:Number(conductivity),h_mm:meshSize(),heat_source_density:Number(source)});
    const ticket=++generation;busy=true;error='';ctx.render();
    try{
-    const reply=await ctx.request('/api/model3d/cad/heat',{doc:old?.document??doc,...settings});
+    // stage 7c section 1.6: a new run sends the unconfirmed contact pairs, which its record keeps
+    const unconfirmed=old?[]:cadContacts.flags();
+    const reply=await ctx.request('/api/model3d/cad/heat',{doc:old?.document??doc,...settings,...(unconfirmed.length?{unconfirmed_contacts:unconfirmed}:{})});
     if(ticket!==generation)return;
     if(!reply.ok)throw refusalError(reply,old?.document??doc,word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'),word);
     if(!isCadHeatRecord(reply.record))throw new Error(word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'));
@@ -130,6 +132,9 @@ export function createCadHeatControls(){
    const s=runSettings();
    form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')),button);
    section.append(form);
+   // stage 7c section 1.5: the unconfirmed contact pairs, beside the run; it never blocks
+   const warning=cadContactWarning(cadContacts.flags());
+   if(warning){const w=element('p','');w.id='cad-heat-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));section.append(w);}
    if(blocked)section.append(element('p',refusalText(blocked,word)));
    else if(missing){const t=cadRefusal({code:'CAD_MATERIAL_MISSING',params:{body:missing.body}},doc);
     const p=element('p','');p.id='cad-heat-missing';if(t)cadText(p,t);section.append(p);}
