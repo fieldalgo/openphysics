@@ -43,13 +43,13 @@
      "thermal_expansion": 1.2e-05
     },
     "heat": {
-     "study": "steady heat",
+     "study": "the thermo_structural study's own steady heat (no heat key)",
      "held": {
       "side/left (x = 0)": 400.0,
       "side/right (x = 20 mm)": 300.0
      },
      "other_faces": "insulated",
-     "mesh": {
+     "heat_mesh": {
       "h_mm": 2
      }
     },
@@ -79,7 +79,7 @@
      }
     ]
    },
-   "contract": "v15 sections 9.2 and 13 (TR1)",
+   "contract": "v15 sections 5, 9.2 and 13 (TR1)",
    "status": "registered"
   },
   {
