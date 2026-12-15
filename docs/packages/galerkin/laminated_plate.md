@@ -1,0 +1,138 @@
+# Laminated plates and thermal bending
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/laminated_plate.md)
+
+`galerkin.laminated_plate.solve_laminated_plate` bends and stretches a flat laminate
+meshed by its mid-surface: a stack of isotropic or orthotropic plies at any fibre
+angle, under pressure, point forces and a temperature change. Unsymmetric stacks
+couple stretching and bending, so the in-plane displacement is solved together with
+the deflection and rotations. It extends [Reissner–Mindlin plates](mindlin_plate.md)
+(same element, same supports, no shear locking).
+
+```python
+import numpy as np
+from galerkin.laminated_plate import IsotropicPly, OrthotropicPly, laminate_stiffness, solve_laminated_plate
+from galerkin.mesh import rectangle_mesh
+
+cfrp = dict(youngs_modulus=(140e9, 10e9), poisson_ratio=0.3, shear_modulus=(5e9, 5e9, 3.5e9),
+            linear_expansion_coefficient=(-0.5e-6, 30e-6))
+layers = [OrthotropicPly(thickness=0.125e-3, rotation=np.deg2rad(a), **cfrp) for a in (0, 90)]
+stiffness = laminate_stiffness(layers)            # A, B, D, A_s
+result = solve_laminated_plate(rectangle_mesh(0.1, 0.1, 40, 40), layers=layers, temperature_change=-100.0,
+                               held={840: ("deflection", "rotation_x", "rotation_y",
+                                           "displacement_x", "displacement_y"),
+                                     860: ("displacement_y",)})
+result.curvature                                  # cool-down warping of an unsymmetric laminate
+```
+
+## Section
+
+Plies are listed from the bottom (z = −h/2) to the top; the reference surface is the
+geometric middle. `IsotropicPly(thickness, youngs_modulus, poisson_ratio,
+linear_expansion_coefficient)`; `OrthotropicPly(thickness, youngs_modulus=(E1, E2),
+poisson_ratio=ν12, shear_modulus=(G12, G13, G23), linear_expansion_coefficient=(α1, α2),
+rotation=θ)`, θ in rad from x to the fibre axis 1. All keyword-only; the plies' constructors
+check positivity and ν12² E2/E1 < 1.
+
+`laminate_stiffness(layers, shear_correction_factor=5/6)` returns `LaminateStiffness`:
+`extensional_stiffness` A (N/m), `coupling_stiffness` B (N), `bending_stiffness` D (N m),
+each 3 × 3 for [xx, yy, engineering xy], and `transverse_shear_stiffness` A_s (N/m, 2 × 2
+for (xz, yz)):
+
+A = Σ Q̄ₖ (zₖ₊₁ − zₖ), B = ½ Σ Q̄ₖ (zₖ₊₁² − zₖ²), D = ⅓ Σ Q̄ₖ (zₖ₊₁³ − zₖ³),
+A_s = k Σ Q̄ₛ,ₖ (zₖ₊₁ − zₖ),
+
+with Q̄ the rotated plane-stress stiffness, Q̄ₛ the rotated (G13, G23) and k one shear
+correction factor for the whole section (the usual first-order shear deformation choice).
+
+## Model
+
+In-plane displacement u_a(z) = u_a − z β_a; membrane strain ε⁰ = sym ∇u, curvature
+κ = sym ∇β, shear γ = ∇w − β. Resultants
+
+N = A ε⁰ − B κ − N_T, M = B ε⁰ − D κ − M_T, Q = A_s γ,
+
+with M = ∫ z σ dz (a single isotropic layer has M = −Dκ, as in the Mindlin plate). A
+temperature change ΔT(z) = `temperature_change` + `temperature_gradient` · z gives the
+thermal resultants N_T = Σ ∫ Q̄ α ΔT dz and M_T = Σ ∫ Q̄ α ΔT z dz exactly (α rotated,
+engineering shear).
+
+## Inputs
+
+| Keyword | Meaning |
+|---|---|
+| `layers` | the plies, bottom to top |
+| `shear_correction_factor` | k, default 5/6 |
+| `gauge_pressure`, `force` | as in the Mindlin plate: pressure on the top face (q = −p along +z) and point forces along +z |
+| `temperature_change` | K at the reference surface: a scalar or `callable(points) -> (Q,)` |
+| `temperature_gradient` | K/m through the thickness, dT/dz: a scalar or a callable |
+| `supports` | w and β, as in the Mindlin plate: `"clamped"`, `"simply_supported"`, `"simply_supported_soft"` |
+| `membrane_supports` | `{tag: "fixed" | "normal" | "tangential"}`: hold u, u · n or u · τ on those edges (tangents as for the hard simple support, the recorded circle's where `mesh.boundary_curves` has one) |
+| `prescribed` | `{tag: (deflection, rotation[, displacement])}` callables for every node of those edges |
+| `held` | `{vertex: names}`: hold those components at zero, names from `HELD_COMPONENTS` (`"deflection"`, `"rotation_x"`, `"rotation_y"`, `"displacement_x"`, `"displacement_y"`), for example to remove the rigid motions of a free plate |
+
+The supports must stop the three bending rigid motions and, when u is solved, the three
+in-plane ones (two translations and a rotation), on every connected part; otherwise
+`ValueError` names the part. When B = 0 and nothing loads or holds u (no thermal membrane
+resultant, no `membrane_supports`, no prescribed or held u), u would be zero and is not
+solved: the result then carries u = 0 and ε⁰ = 0.
+
+## Results
+
+`LaminatedPlateResult`: `deflection` (N,) m; `rotation` and `displacement` (N + E, 2):
+vertices, then the midpoints of `edges`; per element at the centroid `curvature` and
+`strain` [xx, yy, xy] (tensor components), `membrane_force_per_width` [N_xx, N_yy, N_xy]
+(N/m), `moment_per_width` [M_xx, M_yy, M_xy] (N m/m), `shear_force_per_width` (N/m) and
+`transverse_shear_strain`; `applied_force` and `reaction_force` (N,) vertical, N;
+`strain_energy` = ½ uᵀKu (J), the mechanical quadratic form (with a temperature load it
+does not include the thermal terms).
+
+## Method
+
+The Mindlin plate's Durán–Liberman type triangle (β P2, w P1, shear through the
+lowest-order Nédélec reduction, here with the full A_s matrix in the Whitney mass) plus u
+in P2: 27 unknowns per triangle. Membrane, coupling and bending energies
+½∫ε⁰·Aε⁰ − ∫ε⁰·Bκ + ½∫κ·Dκ are integrated exactly; the thermal load
+∫ε⁰(δu)·N_T − ∫κ(δβ)·M_T exactly for constant temperatures and with a seven-point degree-5
+rule for callables. The shared assembly lives in a private module that `galerkin.mindlin_plate`
+also uses; its results did not change (byte-identical on three representative solves).
+
+## Validation
+
+The criteria were fixed before results; "registered, not met" marks a criterion measured and
+reported, not asserted, that stays as registered; "not applicable" marks a registered case found
+degenerate; "post hoc" marks a change made after a first result. Material M1: E2 = 1 MPa,
+E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, equal plies,
+k = 5/6; unit square. Errors are relative L2 (w, u) and H1-seminorm (β) errors on a seven-point
+rule; orders from `rectangle_mesh` n = 32 → 64. Exact fields: `refsol.laminated_plate`.
+Tests: `tests/galerkin/test_laminated_plate*.py` (convergence rows with
+`OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
+
+| Case | Reference | Result |
+|---|---|---|
+| A, B, D, A_s of [0/90], [0/90/90/0], [45/−45], [30/−60/15], a bimetal and one isotropic ply | a second implementation in `refsol.laminated_plate` (same author: not independent) | within 7e-16 of the largest entry; symmetric stacks B ≤ 3e-17 of A h |
+| [0/90] graphite/epoxy (E1 = 230 GPa, E2 = 6.6 GPa, ν12 = 0.25, G12 = 4.8 GPa, two 0.5 m plies) | values printed in D. Roylance, *Laminated Composite Plates*, MIT 3.11 notes (2000), Example 2 | every printed entry within half a unit of its last digit (B11 and D12 at 0.97 and 0.94 of it); printed zeros below 6e-17 of A11 |
+| One isotropic ply against `galerkin.mindlin_plate`, t = 0.1 and 1e-3 | the same mesh and loads | identical at t = 0.1; **registered, not met at t = 1e-3: 6.8e-11 (bound 1e-12)**, rounding of the thin-plate shear cancellation in a different operation order |
+| Coupled patch: constant ε⁰ and κ on [0/90], with and without a temperature change, a disturbed and a meshine mesh | exact | w, β, u within 2e-14, N and M within 9e-15 |
+| Unsupported [0/90] stiffness, five meshes, h = 0.1 and 0.01 | six rigid modes | exactly 6 eigenvalues below 1e-9 of the largest, spanning the rigid modes within 7.8e-9 rad |
+| Simply supported (SS-1) cross-ply [0/90] and [0/90/90/0], a/h = 10, 100, 1000, sinusoidal and uniform pressure | exact FSDT Navier fields | orders e_w 1.93–1.98, e_β 0.96–0.99, e_u ([0/90]) 1.99–2.00; e_w and e_β vary at most 1.8 and 1.2 times over a/h (no locking); centre at n = 64: [0/90] 7.8e-4 to 9.2e-4; **registered, not met: [0/90/90/0] 2.4e-3, 4.1e-3, 3.9e-3 (bound 2e-3)**, converging at order 2 |
+| Same supports, sinusoidal through-thickness gradient and sinusoidal mean temperature, a/h = 10, 100 | exact FSDT Navier fields | gradient: orders e_w 2.00–2.01, e_β 0.96–2.0, centre ≤ 1.1e-4; mean ΔT on [0/90]: e_β 0.97–0.99, e_u 1.96–1.99 (the exact w is zero on the square, so its relative error is not applicable; w_h falls to 3.9e-11 at order 2); a symmetric stack under a mean ΔT does not bend (w/u below 6e-16) |
+| Free bimetal (steel-like 0.6 mm on aluminium-like 0.4 mm, ν equal and 0.3/0.33) on a meshine square and disk, ΔT = 100 K | Timoshenko's curvature (`refsol.bimetal`) and the exact free-plate solution | **registered, not met: κ within 2.6e-10 to 1.2e-9 (bound 1e-10), κ_xy 1.4e-10 to 4.8e-10 (bound 1e-12), N, M, Q within 2.1e-8 (bound 1e-9)** on a/h = 1000: rounding. Post hoc row: the same bimetal at a/h = 10 is within 1.7e-13 and κ_xy 7e-14 |
+| Independent scikit-fem 12.0.2 model (all-P2 FSDT, full integration), values stored before this solver's: [45/−45] clamped with u = 0 under pressure | nine-point w, two-point u, Richardson-extrapolated | w within 1.1e-3, u within 7.6e-4 of the largest value (bounds 5e-3, 1e-2) |
+| Same tool: [0/90] SS-1 under pressure (report) | as above, and the Navier solution | 7.0e-4 (scikit-fem itself 1.5e-8 from Navier) |
+| Same tool: a clamped bimetal (60 mm on 40 mm) under ΔT = 100·x K | as above | **registered, not met: 1.8e-2 at n = 64 (bound 5e-3)**; the solver converges to the stored value at order 2 (1.6e-2 at n = 64, 4.1e-3 at n = 128, post hoc) |
+| Same tool: a clamped bimetal under a uniform ΔT | — | not applicable: uniform thermal resultants give no load on a fully clamped plate (exact solution zero) |
+
+The shared assembly moved to a private module without changing `galerkin.mindlin_plate`:
+SHA-256 of all result arrays of three representative stage-one solves are unchanged.
+
+## Limits
+
+- Rounding grows like (span/thickness)², as in the Mindlin plate: at a/h = 1000 curvatures and
+  resultants of a thermally loaded free plate carry errors of about 1e-9 of their size, and
+  results of thin plates differ from `galerkin.mindlin_plate` near 1e-10.
+- A clamped plate under a temperature that varies in the plane converges at order 2 but with a
+  large constant (1.6 % at n = 64 in the case above); refine further for such loads.
+- One section for the whole plate (no region-wise layups), one shear correction factor, no
+  interlaminar stresses or ply stresses, no membrane edge loads, no geometric nonlinearity or
+  dynamics.
