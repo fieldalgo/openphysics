@@ -4315,6 +4315,41 @@
     }
    ],
    "source": "e-linux"
+  },
+  {
+   "id": "S4-N3.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Every heat run of this corpus conserves heat",
+    "ko": "이 모음의 모든 열 해석이 열을 보존한다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 6594
+    },
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 28104
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 7398
+    }
+   ],
+   "note": {
+    "en": "N3 has no mesh of its own: it re-runs the other 29 wired heat cases of stages 3 and 4 and checks each run's heat balance. Its sizes are those runs' sizes, at each h the largest of their meshes.",
+    "ko": "N3에는 자기 메시가 없습니다: 3·4단계의 다른 wired 열 사례 29건을 다시 실행하고 실행마다 열 수지를 확인합니다. 크기는 그 실행들의 크기이며, h마다 그 메시 중 가장 큰 것입니다."
+   },
+   "source": "e-linux"
   }
  ],
  "runs": [
@@ -5236,6 +5271,16 @@
    "tetrahedra": 1017,
    "wall_s": 51.736,
    "peak_mb": 167.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-N3.checks",
+   "platform": "linux",
+   "tetrahedra": 28104,
+   "wall_s": 5.833,
+   "peak_mb": 153.5,
    "source": "e-linux"
   }
  ],

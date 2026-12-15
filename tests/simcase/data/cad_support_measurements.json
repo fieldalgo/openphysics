@@ -5260,6 +5260,607 @@
     }
    ],
    "printed": []
+  },
+  {
+   "id": "S4-N3",
+   "runner": "test_cad_analysis_runner",
+   "case": "N3",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6094,
+     "nodes": 1648,
+     "reused": false
+    },
+    {
+     "tetrahedra": 6094,
+     "nodes": 1648,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6594,
+     "nodes": 1762,
+     "reused": false
+    },
+    {
+     "tetrahedra": 6594,
+     "nodes": 1762,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6594,
+     "nodes": 1762,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1515,
+     "nodes": 472,
+     "reused": false
+    },
+    {
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "reused": false
+    },
+    {
+     "tetrahedra": 7398,
+     "nodes": 1916,
+     "reused": false
+    },
+    {
+     "tetrahedra": 28104,
+     "nodes": 6506,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": true
+    },
+    {
+     "tetrahedra": 15972,
+     "nodes": 4486,
+     "reused": false
+    },
+    {
+     "tetrahedra": 15972,
+     "nodes": 4486,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    },
+    {
+     "tetrahedra": 12660,
+     "nodes": 3010,
+     "reused": false
+    },
+    {
+     "tetrahedra": 12660,
+     "nodes": 3010,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    },
+    {
+     "tetrahedra": null,
+     "nodes": null,
+     "reused": null
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1515,
+     "nodes": 472,
+     "reused": false
+    },
+    {
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "reused": false
+    },
+    {
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1492,
+     "nodes": 480,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 26846,
+     "nodes": 6454,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 2.055,
+      "phases": {
+       "mesh": 1.068,
+       "heat": 0.023
+      },
+      "max_rss_mb": 117.0
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.937,
+      "phases": {
+       "mesh": 0.02,
+       "heat": 0.024
+      },
+      "max_rss_mb": 117.2
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 6094,
+     "nodes": 1648,
+     "measured": {
+      "elapsed_s": 1.112,
+      "phases": {
+       "mesh": 0.06,
+       "heat": 0.087
+      },
+      "max_rss_mb": 122.1
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 6594,
+     "nodes": 1762,
+     "measured": {
+      "elapsed_s": 1.075,
+      "phases": {
+       "mesh": 0.107,
+       "heat": 0.09
+      },
+      "max_rss_mb": 122.6
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.92,
+      "phases": {
+       "mesh": 1.018,
+       "heat": 0.024
+      },
+      "max_rss_mb": 117.1
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1515,
+     "nodes": 472,
+     "measured": {
+      "elapsed_s": 1.987,
+      "phases": {
+       "mesh": 1.098,
+       "heat": 0.028
+      },
+      "max_rss_mb": 117.7
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "measured": {
+      "elapsed_s": 3.018,
+      "phases": {
+       "mesh": 2.048,
+       "heat": 0.088
+      },
+      "max_rss_mb": 122.6
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 7398,
+     "nodes": 1916,
+     "measured": {
+      "elapsed_s": 2.866,
+      "phases": {
+       "mesh": 2.013,
+       "heat": 0.093
+      },
+      "max_rss_mb": 123.4
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 28104,
+     "nodes": 6506,
+     "measured": {
+      "elapsed_s": 5.688,
+      "phases": {
+       "mesh": 4.41,
+       "heat": 0.358
+      },
+      "max_rss_mb": 148.8
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 2.124,
+      "phases": {
+       "mesh": 1.195,
+       "heat": 0.04
+      },
+      "max_rss_mb": 118.2
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 15972,
+     "nodes": 4486,
+     "measured": {
+      "elapsed_s": 4.909,
+      "phases": {
+       "mesh": 3.807,
+       "heat": 0.211
+      },
+      "max_rss_mb": 134.9
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 2.05,
+      "phases": {
+       "mesh": 1.197,
+       "heat": 0.036
+      },
+      "max_rss_mb": 118.1
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 2.089,
+      "phases": {
+       "mesh": 1.181,
+       "heat": 0.034
+      },
+      "max_rss_mb": 118.0
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 12660,
+     "nodes": 3010,
+     "measured": {
+      "elapsed_s": 3.705,
+      "phases": {
+       "mesh": 2.723,
+       "heat": 0.164
+      },
+      "max_rss_mb": 132.0
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.714,
+      "phases": {
+       "mesh": 0.924,
+       "heat": 0.022
+      },
+      "max_rss_mb": 116.9
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.894,
+      "phases": {
+       "mesh": 1.026,
+       "heat": 0.024
+      },
+      "max_rss_mb": 116.7
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.824,
+      "phases": {
+       "mesh": 1.033,
+       "heat": 0.023
+      },
+      "max_rss_mb": 117.0
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "measured": {
+      "elapsed_s": 2.761,
+      "phases": {
+       "mesh": 1.894,
+       "heat": 0.113
+      },
+      "max_rss_mb": 125.1
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.806,
+      "phases": {
+       "mesh": 0.961,
+       "heat": 0.023
+      },
+      "max_rss_mb": 117.0
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.787,
+      "phases": {
+       "mesh": 0.019,
+       "heat": 0.022
+      },
+      "max_rss_mb": 117.2
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 2.065,
+      "phases": {
+       "mesh": 1.167,
+       "heat": 0.034
+      },
+      "max_rss_mb": 117.9
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.718,
+      "phases": {
+       "mesh": 0.974,
+       "heat": 0.021
+      },
+      "max_rss_mb": 117.1
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.767,
+      "phases": {
+       "mesh": 0.02,
+       "heat": 0.021
+      },
+      "max_rss_mb": 117.0
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.872,
+      "phases": {
+       "mesh": 1.013,
+       "heat": 0.023
+      },
+      "max_rss_mb": 117.1
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1515,
+     "nodes": 472,
+     "measured": {
+      "elapsed_s": 2.015,
+      "phases": {
+       "mesh": 1.116,
+       "heat": 0.03
+      },
+      "max_rss_mb": 117.5
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "measured": {
+      "elapsed_s": 2.712,
+      "phases": {
+       "mesh": 1.889,
+       "heat": 0.082
+      },
+      "max_rss_mb": 122.6
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 6572,
+     "nodes": 2048,
+     "measured": {
+      "elapsed_s": 1.019,
+      "phases": {
+       "mesh": 0.1,
+       "heat": 0.085
+      },
+      "max_rss_mb": 122.9
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1492,
+     "nodes": 480,
+     "measured": {
+      "elapsed_s": 1.92,
+      "phases": {
+       "mesh": 1.009,
+       "heat": 0.029
+      },
+      "max_rss_mb": 117.7
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.894,
+      "phases": {
+       "mesh": 1.03,
+       "heat": 0.022
+      },
+      "max_rss_mb": 117.2
+     }
+    },
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 26846,
+     "nodes": 6454,
+     "measured": {
+      "elapsed_s": 5.833,
+      "phases": {
+       "mesh": 4.581,
+       "heat": 0.413
+      },
+      "max_rss_mb": 153.5
+     }
+    }
+   ],
+   "printed": []
   }
  ]
 }
