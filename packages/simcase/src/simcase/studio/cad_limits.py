@@ -108,8 +108,9 @@ CG_SLOPE = 7.0
 #: galerkin solves the 3D elastic equilibrium iteratively only above this many free components
 ITERATIVE_ABOVE = 10_000
 #: v14 section 9: a coupled run holds its parts at once: ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES) * T / 1000
-#: over the parts it solves (every measured coupled run at most 0.95 of it)
-COUPLED_FACTOR = 2.24
+#: over the parts it solves (every measured coupled run at most 0.95 of it; 2.49 since a steel run at h 0.31 mm
+#: peaked at 4918 MB, 1.05 times the earlier 2.24)
+COUPLED_FACTOR = 2.49
 
 
 def direct_mb(kind, tetrahedra, free):
