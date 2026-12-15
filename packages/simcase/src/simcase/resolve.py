@@ -572,6 +572,9 @@ class _Walker:
 
     # quantities
     def leaf_material_property(self, slot, value, path):
+        if slot.get("read_types") is not None and not self._physics_types() & set(slot["read_types"]):
+            self.error("E-CONTRACT", path, slot["unread_message"])     # a property no physics of this run reads
+            return None
         return self.leaf_quantity(slot, value, path)
 
     def _physics_types(self) -> set:
@@ -602,7 +605,8 @@ class _Walker:
                 return None
             self.error("E-VALUE-FORM", path, f"{name} takes a value here, not null")
             return None
-        if qo.complex and forms & {"CX", "NK"} and not (isinstance(value, dict) and "model" in value):
+        if qo.complex and forms & {"CX", "NK"} and not (isinstance(value, dict) and (
+                "model" in value or ("values" in value and "TA" in forms))):
             if isinstance(value, bool) or not isinstance(value, (str, int, Decimal, dict, list)):
                 self.error("E-VALUE-FORM", path, f"{name} takes a number or {self._complex_form(qo)}")
                 return None
@@ -658,6 +662,9 @@ class _Walker:
                 self.extend(check_record_model(value, where), path)
                 return out
             if "values" in value and "TA" in forms:
+                if slot.get("array_types") is not None and not self._physics_types() & set(slot["array_types"]):
+                    self.error("E-VALUE-FORM", path, slot["array_message"])      # a tensor this run does not read
+                    return None
                 return self.array(name, value, path, authored, accept, record)
             if "CO" in forms:
                 return self.components(slot, value, path, accept, record)
