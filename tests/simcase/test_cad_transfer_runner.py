@@ -798,7 +798,8 @@ def tr5_run():
 @case("TR5")
 def tr5():
     """CJ1's coupled Joule bar on two meshes: no CAD_COUPLING; the iterations per interval recorded; the
-    rescaled Joule total of every iterate equal to the source total to 1e-12; and CJ1's own per-level checks,
+    rescaled Joule total of every iterate equal to the source total to 1e-12 (the entry's largest_relative_error
+    over all transfers, section 10); and CJ1's own per-level checks,
     the temperature within 1e-6 K of backward Euler's recursion included (both transfers exact, J = 0)."""
     C, model, step, n, rec7b, rec = tr5_run()
     check_shape(rec, repeated=True)
@@ -806,7 +807,10 @@ def tr5():
           f"{[(t['field'], t['transfers_made']) for t in rec.transfers]}")
     t = rec.transfer("joule_w_m3")
     bound = CASES["TR5"]["expect"]["rescaled_total_vs_source_total_rel_each_iterate"]
+    print(f"TR5: rescaled error of the last transfer {t['relative_error']:.3e}, largest over all "
+          f"{t['largest_relative_error']:.3e} (bound {bound:.0e})")
     assert abs(t["relative_error"]) <= bound, t
+    assert t["largest_relative_error"] <= bound, t
     for it in step["each_level"]:
         if it["quantity"] == "temperature_k_in_body":
             got, want = rec7b.temperature(step["time_s"]), it["values"][0]
@@ -820,8 +824,6 @@ def tr5():
         if it["quantity"] == "balance_w":
             it = dict(it, tol={"abs": it["tol"]["rel_of_power"] * abs(rec7b.electric["power_w"])})
         C.check_item(model, rec7b, it, {})
-    raise AssertionError("G3: contract version 15 section 10 keeps the rescaled error of the last transfer only, "
-                         f"{t['relative_error']:.3e}; every iterate's is registered")
 
 
 # TR6: the cylinder's bounding box is 20 x 20 x 20 mm, so d = 20 sqrt(3) mm (section 9.4).
