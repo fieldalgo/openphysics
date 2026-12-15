@@ -1,0 +1,413 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The registered cases RC1 to RC11 of CAD stage 7c (docs/packages/simcase/cad_stage7c.md section 1.7): the
+contact pairs of an assembly before and after a part is replaced or a STEP file imported again, run through
+the pinned worker (protocol 10 patches), Studio's own modules (replaceCadInstancePart, editCadPart with
+replaceCadFile, applyCadContactMatch, cadContactFlags, setInterfaceState, the session's warning) and the
+server's steady heat route, and judged against closed forms written here.
+
+RC10's edges are tested on hand-made patches in studio_cad_7c_contact_match.cjs (the normal's edge cannot
+be made with touching solids: both faces of a contact turn together); here they are tested again on the
+worker's patches where solids can place them, the centroid's and the area's.
+
+Needs OPENPHYSICS_CAD_WORKER, the compiled mesher (runs) and Node; without the worker or the mesher the
+tests are skipped, and a skip is not a pass.
+"""
+import json
+import math
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+
+
+def static_dir():
+    """Studio's static modules, from the imported package (installed or this checkout's)."""
+    from simcase import studio
+    return Path(studio.__file__).parent / "static"
+
+
+@pytest.fixture
+def worker():
+    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+        pytest.skip("The pinned CAD worker is required")
+
+
+@pytest.fixture
+def native(worker):
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("The compiled mesher is required")
+
+
+# ---- Studio's modules ------------------------------------------------------------------------------------
+
+STUDIO = """
+import * as A from '%(assembly)s';
+import * as F from '%(features)s';
+import * as P from '%(physics)s';
+import * as C from '%(contacts)s';
+let text = '';
+for await (const chunk of process.stdin) text += chunk;
+const {fn, args} = JSON.parse(text);
+const calls = {
+  // the operation's notice lives beside its document (a WeakMap): returned here, since JSON drops it
+  replace: ({doc, instance, part}) => {const d = A.replaceCadInstancePart(doc, instance, part); return {doc: d, notice: P.cadOperationNotice(d) ?? {}};},
+  duplicate: ({doc, part}) => A.duplicateCadPart(doc, part),
+  replaceFile: ({doc, part, file, name, text}) => A.editCadPart(doc, part, d => F.replaceCadFile(d, file, {name, text})),
+  match: ({before, after, rb, ra, scope}) => {
+    const r = A.applyCadContactMatch(before, after, rb, ra, {scope: scope ? new Set(scope) : null});
+    return {doc: r.doc, contacts: r.contacts};
+  },
+  session: ({rows, doc, dropped, reply}) => {
+    const s = C.createCadContactSession();
+    s.afterMatch(rows, doc, dropped); s.refresh(doc, reply);
+    return {flags: s.flags(), warning: C.cadContactWarning(s.flags())};
+  },
+  reopen: ({doc, reply}) => {
+    const s = C.createCadContactSession();
+    s.reopen(doc, reply);
+    return {flags: s.flags(), warning: C.cadContactWarning(s.flags())};
+  },
+  setState: ({doc, a, b, state}) => P.setInterfaceState(doc, a, b, state),
+  resolve: ({doc, id, index, faces}) => P.resolveConditionItem(doc, id, index, faces),
+};
+process.stdout.write(JSON.stringify(calls[fn](args)));
+"""
+
+
+def studio(fn, **args):
+    exe = shutil.which("node")
+    assert exe is not None, "Node is needed to call Studio's modules"
+    script = STUDIO % {name: (static_dir() / f"workspace-cad-{name}.mjs").as_uri()
+                       for name in ("assembly", "features", "physics", "contacts")}
+    out = subprocess.run([exe, "--input-type=module", "-e", script], input=json.dumps(dict(fn=fn, args=args)),
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr[-2000:]
+    return json.loads(out.stdout)
+
+
+def replay(doc):
+    from simcase.studio import cad_replay
+    reply = cad_replay.replay(doc)
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+    assert reply["protocol"] == 10
+    return reply
+
+
+class Jobs:
+    def claim_slot(self, owner):
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+def steady(doc, h_mm=2.5, unconfirmed=None):
+    """The steady heat route as Studio calls it (POST /api/model3d/cad/heat)."""
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    body = {"doc": doc, "h_mm": h_mm, **({"unconfirmed_contacts": unconfirmed} if unconfirmed else {})}
+    out = TestClient(app).post("/api/model3d/cad/heat", json=body).json()
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "path", "params", "refused")}
+    return out["record"]
+
+
+# ---- documents -------------------------------------------------------------------------------------------
+
+def k(id, kind, **f):
+    return dict(id=id, kind=kind, **f)
+
+
+def rect(x0, y0, w, d, sid="sketch1", p=""):
+    pts = [(p + "a", x0, y0), (p + "b", x0 + w, y0), (p + "c", x0 + w, y0 + d), (p + "d", x0, y0 + d)]
+    names = [p + n for n in ("bottom", "right", "top", "left")]
+    lines = [(names[0], p + "a", p + "b"), (names[1], p + "b", p + "c"), (names[2], p + "c", p + "d"), (names[3], p + "d", p + "a")]
+    return dict(op="sketch", id=sid, plane="XY", points=[dict(id=i, xy=[x, y]) for i, x, y in pts],
+                lines=[dict(id=i, start=s, end=e) for i, s, e in lines], arcs=[], circles=[],
+                constraints=[k(p + "ax", "coordinate", point=p + "a", axis="x", value=x0),
+                             k(p + "ay", "coordinate", point=p + "a", axis="y", value=y0),
+                             k(p + "h1", "horizontal", line=names[0]), k(p + "v1", "vertical", line=names[1]),
+                             k(p + "h2", "horizontal", line=names[2]), k(p + "v2", "vertical", line=names[3]),
+                             k(p + "width", "length", line=names[0], value=w), k(p + "depth", "length", line=names[1], value=d)])
+
+
+def box_part(pid, w=10, d=10, h=10, x0=0, y0=0, body="body3", z0=0, more=()):
+    """A part definition: a w x d x h box with its corner at (x0, y0, z0), body `body`; `more` adds boxes
+    [(x0, y0, w, d, h, z0, body)] as further extrusions."""
+    workplanes, commands = [], []
+    for n, (bx, by, bw, bd, bh, bz, bb) in enumerate([(x0, y0, w, d, h, z0, body), *more]):
+        s, e = f"sketch{10 * n + 1}", f"extrude{10 * n + 2}"
+        sketch = rect(bx, by, bw, bd, s, p=f"s{n}" if n else "")
+        if bz:
+            workplanes.append(dict(id=f"wp{10 * n + 3}", origin=[0, 0, bz], x_axis=[1, 0, 0], normal=[0, 0, 1]))
+            sketch["plane"] = f"wp{10 * n + 3}"
+        commands += [sketch, dict(op="extrude", id=e, sketch=s, body=bb, operation="new", depth=bh, flip=False)]
+    return dict(id=pid, name=pid, next_id=100, files=[], workplanes=workplanes, commands=commands)
+
+
+def face(inst, side, body="body3", ext="extrude2", sk="sketch1"):
+    return f"{inst}:{body}/{ext}/{sk}/{side}"
+
+
+def wall(interface="separated", k2=10.0, parts=()):
+    """inst2 (10 mm cube at the origin) and inst3 (the same part at x = 10): touching over the plane x = 10,
+    100 mm², held at 300 K on inst2's left side and 400 K on inst3's right side."""
+    doc = dict(format="openphysics-cad", version=13, kind="assembly", name="Wall", unit="mm", next_id=200,
+               parts=[box_part("partdef1"), *parts],
+               instances=[dict(id="inst2", part="partdef1"), dict(id="inst3", part="partdef1", placement=dict(translation=[10, 0, 0]))],
+               constraints=[k("ac90", "fixed", instance="inst2"), k("ac91", "fixed", instance="inst3")],
+               materials=[dict(id="mat5", name="A", thermal_conductivity=10.0), dict(id="mat6", name="B", thermal_conductivity=k2)],
+               bodies=[dict(body="inst2:body3", material="mat5"), dict(body="inst3:body3", material="mat6")],
+               interfaces=[dict(bodies=["inst2:body3", "inst3:body3"], state="separated")] if interface == "separated" else [],
+               conditions=[k("bc7", "fixed_temperature", kelvin=300, faces=[face("inst2", "side/left")], unresolved=[]),
+                           k("bc8", "fixed_temperature", kelvin=400, faces=[face("inst3", "side/right")], unresolved=[])],
+               studies=[])
+    return doc
+
+
+def replace(before, part, instance="inst3"):
+    """replaceCadInstancePart and section 1.3 applied from the replies before and after, as Studio's edit
+    does in one history entry: (document, notice rows, dropped entries, reply before, reply after)."""
+    rb = replay(before)
+    made = studio("replace", doc=before, instance=instance, part=part)
+    after = made["doc"]
+    ra = replay(after)
+    out = studio("match", before=before, after=after, rb=rb, ra=ra, scope=[instance])
+    return out["doc"], out["contacts"], made["notice"].get("interfaces", []), rb, ra
+
+
+def rows(contacts):
+    return [(c["before"], c["after"], c["status"], c["state"]) for c in contacts]
+
+
+T23 = "~inst2:body3|inst3:body3"
+
+
+# ---- RC1 to RC8: one replacement each ------------------------------------------------------------------------
+
+def test_rc1_the_duplicate_part_keeps_every_pair_and_the_run(native):
+    before = wall()
+    dup = studio("duplicate", doc=before, part="partdef1")
+    doc0, copy_id = dup["doc"], dup["id"]
+    first = steady(doc0)
+    doc, contacts, dropped, rb, ra = replace(doc0, copy_id)
+    assert rows(contacts) == [(T23, T23, "kept", "separated")] and dropped == []
+    assert doc["interfaces"] == doc0["interfaces"]
+    # the condition on inst3's face is unresolved by the replacement (version 13 section 6); the user puts it
+    # back on the same face of the copy
+    c = next(x for x in doc["conditions"] if x["id"] == "bc8")
+    assert c["faces"] == [] and c["unresolved"][0]["reason"] == "replaced"
+    doc = studio("resolve", doc=doc, id="bc8", index=0, faces=[face("inst3", "side/right")])
+    second = steady(doc)
+    from simcase.studio.cad_export import js_json
+    # bit for bit apart from run and measured, and from what names the copy's part definition: the document
+    # and its instance list (inst3's `part`)
+    assert second["instances"] == [{**i, "part": copy_id} if i["instance"] == "inst3" else i for i in first["instances"]]
+    differ = [key for key in sorted(set(first) | set(second))
+              if key not in ("run", "measured", "document", "instances") and js_json(first.get(key)) != js_json(second.get(key))]
+    assert list(first) == list(second) and differ == [], differ
+    assert {"mesh_key", "mesh", "values", "field", "surface", "versions"} <= set(first)
+
+
+def test_rc2_a_part_1_mm_shorter_keeps_the_pair_and_its_separated_state(worker):
+    before = wall(parts=[box_part("partdef20", w=9)])
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    assert rows(contacts) == [(T23, T23, "kept", "separated")]
+    assert contacts[0]["area_before_mm2"] == pytest.approx(100, rel=1e-12)
+    assert contacts[0]["area_after_mm2"] == pytest.approx(100, rel=1e-12)
+    assert doc["interfaces"] == [dict(bodies=["inst2:body3", "inst3:body3"], state="separated")]
+
+
+def test_rc3_a_touching_body_of_another_id_is_remapped_with_its_state(worker):
+    before = wall(parts=[box_part("partdef20", body="body9")])
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    assert rows(contacts) == [(T23, "~inst2:body3|inst3:body9", "remapped", "separated")]
+    assert doc["interfaces"] == [dict(bodies=["inst2:body3", "inst3:body9"], state="separated")]
+    # version 13 dropped the old entry (body3 no longer exists); section 1.3 carried it
+    assert dropped == [["inst2:body3", "inst3:body3"]]
+
+
+def test_rc5_the_same_body_touching_on_another_face_is_changed(worker):
+    # the new part's box lies at y 10..20 of inst3's frame: at x 0..10 in the assembly, on inst2's top side
+    before = wall(parts=[box_part("partdef20", x0=-10, y0=10)])
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    assert rows(contacts) == [(T23, T23, "changed", "separated")]
+    assert doc["interfaces"] == before["interfaces"]
+    (p,) = ra["contacts"][0]["patches"]
+    assert p["centroid_mm"] == pytest.approx([5, 10, 5], abs=1e-12) and p["normal"] == pytest.approx([0, 1, 0], abs=1e-15)
+    s = studio("session", rows=contacts, doc=doc, dropped=dropped, reply=ra)
+    assert s["warning"] == {"code": "CAD_CONTACT_UNCONFIRMED", "params": {"pairs": [{"contact": T23, "status": "changed", "state": "separated"}]}}
+
+
+def test_rc6_an_instance_moved_off_the_contact_is_gone_and_its_entry_has_no_effect(worker):
+    before = wall(parts=[box_part("partdef20", x0=5)])
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    assert rows(contacts) == [(T23, None, "gone", "none")] and ra["contacts"] == []
+    assert doc["interfaces"] == before["interfaces"] and dropped == []
+
+
+def test_rc7_a_new_touching_pair_appears_bonded(worker):
+    # body3 as before, and body9 at y 10..20 of inst3's frame: on inst2's top side
+    before = wall(parts=[box_part("partdef20", more=[(-10, 10, 10, 10, 10, 0, "body9")])])
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    assert rows(contacts) == [(T23, T23, "kept", "separated"), (None, "~inst2:body3|inst3:body9", "appeared", "bonded")]
+    assert doc["interfaces"] == before["interfaces"]
+
+
+def step_text(part):
+    """The STEP text the worker writes for a part definition (as a part document), and its first solid."""
+    exe = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    d = dict(format="openphysics-cad", version=13, name="Slab", unit="mm", next_id=part["next_id"], files=[],
+             workplanes=part["workplanes"], commands=part["commands"], materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
+    out = json.loads(subprocess.run([exe, "--step-export"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
+    assert out["ok"], out
+    listed = json.loads(subprocess.run([exe, "--step-list"], input=json.dumps(dict(protocol=8, text=out["text"])),
+                                       capture_output=True, text=True, check=True).stdout)
+    assert listed["ok"], listed
+    solid = listed["solids"][0]
+    return out["text"], solid["item"], solid["occurrence"]
+
+
+def test_rc8_replacing_a_step_file_by_the_same_text_keeps_every_pair(worker):
+    from simcase.studio.cad_export import js_json  # noqa: F401  (the server's package is importable)
+    import hashlib
+    text, item, occurrence = step_text(box_part("p"))
+    digest = dict(sha256=hashlib.sha256(text.encode()).hexdigest(), bytes=len(text.encode()))
+    part = dict(id="partdef1", name="Imported", next_id=10, files=[dict(id="file2", name="slab.step", **digest, text=text)],
+                workplanes=[], commands=[dict(op="import", id="import3", file="file2", body="body4", item=item, occurrence=occurrence)])
+    before = wall()
+    before["parts"] = [part]
+    before["bodies"] = [dict(body="inst2:body4", material="mat5"), dict(body="inst3:body4", material="mat6")]
+    before["interfaces"] = [dict(bodies=["inst2:body4", "inst3:body4"], state="separated")]
+    before["conditions"] = []
+    rb = replay(before)
+    after = studio("replaceFile", doc=before, part="partdef1", file="file2", name="slab-again.step", text=text)
+    assert after["parts"][0]["files"][0] == dict(id="file2", name="slab-again.step", **digest, text=text)
+    ra = replay(after)
+    out = studio("match", before=before, after=after, rb=rb, ra=ra, scope=["inst2", "inst3"])
+    assert rows(out["contacts"]) == [("~inst2:body4|inst3:body4", "~inst2:body4|inst3:body4", "kept", "separated")]
+    assert out["doc"]["interfaces"] == before["interfaces"]
+
+
+# ---- RC4 and RC11: ambiguity, the warning, the record, and a reopen ---------------------------------------
+
+def plate_doc():
+    """inst2: a 500 x 500 x 20 mm plate (diagonal 707.4 mm, so the centroid tolerance is 0.707 mm); inst3:
+    a 2 x 1.5 x 2 mm block on it at (250, 250, 20), touching over 3 mm², with a separated entry. The plate's
+    bottom is held at 300 K."""
+    small = box_part("partdef1", w=2, d=1.5, h=2, x0=-1, y0=-0.75)
+    doc = wall()
+    doc["parts"] = [box_part("partdef9", w=500, d=500, h=20), small,
+                    # the replacement: body3 lifted onto two 2 x 1 halves body5 (y -1..0) and body9 (y 0..1),
+                    # whose patches lie 0.5 mm either side of the patch before: two candidates
+                    box_part("partdef20", w=2, d=2, h=2, x0=-1, y0=-1, z0=2,
+                             more=[(-1, -1, 2, 1, 2, 0, "body5"), (-1, 0, 2, 1, 2, 0, "body9")])]
+    doc["instances"] = [dict(id="inst2", part="partdef9"), dict(id="inst3", part="partdef1", placement=dict(translation=[250, 250, 20]))]
+    fine = dict(material="mat6", mesh_size=0.5)
+    doc["bodies"] = [dict(body="partdef9:body3", material="mat5"), dict(body="partdef1:body3", **fine),
+                     dict(body="partdef20:body3", **fine), dict(body="partdef20:body5", **fine),
+                     dict(body="partdef20:body9", **fine)]
+    doc["conditions"] = [k("bc7", "fixed_temperature", kelvin=300, faces=[face("inst2", "start")], unresolved=[])]
+    return doc
+
+
+def test_rc4_symmetric_candidates_are_ambiguous_warned_and_recorded(native):
+    before = plate_doc()
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    amb = [c for c in contacts if c["status"] == "ambiguous"]
+    assert [(c["before"], c["after"], c["state"]) for c in amb] == [
+        (T23, "~inst2:body3|inst3:body5", "bonded"), (T23, "~inst2:body3|inst3:body9", "bonded")]
+    # nothing carried: the old entry stays as it was (its bodies exist and no longer touch)
+    assert doc["interfaces"] == before["interfaces"] and dropped == []
+    s = studio("session", rows=contacts, doc=doc, dropped=dropped, reply=ra)
+    pairs = [{"contact": "~inst2:body3|inst3:body5", "status": "ambiguous", "state": "bonded"},
+             {"contact": "~inst2:body3|inst3:body9", "status": "ambiguous", "state": "bonded"}]
+    assert s["warning"] == {"code": "CAD_CONTACT_UNCONFIRMED", "params": {"pairs": pairs}}
+    record = steady(doc, h_mm=25, unconfirmed=pairs)
+    keys = list(record)
+    assert keys[keys.index("versions") + 1] == "unconfirmed_contacts" and record["unconfirmed_contacts"] == pairs
+
+
+def test_rc11_the_ambiguous_replacement_saved_unconfirmed_is_inert_after_a_reopen(worker):
+    before = plate_doc()
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    saved = json.loads(json.dumps(doc))                 # saved without confirming: the flags are not stored
+    reopened = replay(saved)
+    s = studio("reopen", doc=saved, reply=reopened)
+    assert s["flags"] == [{"contact": T23, "status": "inert", "state": "none"}]
+    assert s["warning"]["params"]["pairs"] == s["flags"]
+    removed = studio("setState", doc=saved, a="inst2:body3", b="inst3:body3", state="bonded")
+    assert removed["interfaces"] == []
+    assert studio("reopen", doc=removed, reply=replay(removed))["flags"] == []
+
+
+# ---- RC9: a wall through RC3's replacement, bonded and separated --------------------------------------------
+
+def held_rates(record):
+    c = record["values"]["conditions_w"]
+    return c["bc7"], c["bc8"]
+
+
+@pytest.mark.parametrize("state", ["bonded", "separated"])
+def test_rc9_a_wall_through_the_replacement(native, state):
+    # k1 = 10 W/(m K), k2 = 2 W/(m K), t = 10 mm each, A = 100 mm²: R = t/(k1 A) + t/(k2 A) = 10 + 50 K/W
+    renamed = box_part("partdef20", body="body9")
+    before = wall(interface=state, k2=2.0, parts=[renamed])
+    before["bodies"].append(dict(body="partdef20:body9", material="mat6"))
+    first = steady(before)
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    assert [(c["status"], c["state"]) for c in contacts] == [("remapped", state)]
+    c = next(x for x in doc["conditions"] if x["id"] == "bc8")
+    want = face("inst3", "side/right", body="body9")
+    assert c["faces"] == [] and c["unresolved"][0]["reason"] == "replaced"
+    doc = studio("resolve", doc=doc, id="bc8", index=0, faces=[want])
+    second = steady(doc)
+    tag = "~inst2:body3|inst3:body9"
+    assert second["values"]["interfaces"][tag]["state"] == state
+    if state == "bonded":
+        r_closed = 0.01 / (10.0 * 1e-4) + 0.01 / (2.0 * 1e-4)
+        for record in (first, second):
+            q_in, q_out = held_rates(record)
+            # the hot side's held face takes heat in (negative outward rate), the cold side gives it out
+            assert q_in == pytest.approx(-q_out, rel=1e-9)
+            assert 100.0 / q_in == pytest.approx(r_closed, rel=1e-9)
+        assert 100.0 / held_rates(second)[0] == pytest.approx(100.0 / held_rates(first)[0], rel=1e-9)
+    else:
+        # no heat passes (version 6 section 5): the interface's rate is 0, the held faces' rates are rounding
+        # (below 1e-12 of the bonded wall's 100 / 60 W)
+        for record in (first, second):
+            assert record["values"]["interfaces"][next(iter(record["values"]["interfaces"]))]["w"] == 0.0
+            assert all(abs(w) <= 1e-12 * 100.0 / 60.0 for w in held_rates(record))
+        assert doc["interfaces"] == [dict(bodies=["inst2:body3", "inst3:body9"], state="separated")]
+
+
+# ---- RC10 on the worker's patches: the centroid's and the area's edges ---------------------------------------
+
+D_CUBE = math.sqrt(300.0)          # the 10 mm cubes' diagonal: the centroid tolerance is 1e-3 x 17.32 mm
+
+
+@pytest.mark.parametrize("inside", [True, False])
+def test_rc10_centroid_edge_on_the_worker(worker, inside):
+    # inst3's box slid by s along y: the patch is y s..10, its centroid moved by s / 2
+    tol = 1e-3 * D_CUBE
+    s = 2 * tol * (1 - 1e-3 if inside else 1 + 1e-3)
+    before = wall(parts=[box_part("partdef20", y0=s)])
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    (p,) = ra["contacts"][0]["patches"]
+    assert p["centroid_mm"][1] == pytest.approx(5 + s / 2, abs=1e-12)
+    assert rows(contacts)[0][2] == ("kept" if inside else "changed")
+
+
+@pytest.mark.parametrize("inside", [True, False])
+def test_rc10_area_edge_on_the_worker(worker, inside):
+    # inst3's box narrowed in z about its middle: the patch keeps its centroid and its area is 10 (10 - 2a)
+    a = 2.5 * (1 - 1e-3 if inside else 1 + 1e-3)
+    before = wall(parts=[box_part("partdef20", h=10 - 2 * a, z0=a)])
+    doc, contacts, dropped, rb, ra = replace(before, "partdef20")
+    (p,) = ra["contacts"][0]["patches"]
+    assert p["area_mm2"] == pytest.approx(10 * (10 - 2 * a), rel=1e-12)
+    assert p["centroid_mm"] == pytest.approx([10, 5, 5], abs=1e-12)
+    assert rows(contacts)[0][2] == ("kept" if inside else "changed")
