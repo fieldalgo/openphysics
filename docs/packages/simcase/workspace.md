@@ -511,8 +511,9 @@ Korean:
 - a study's `mesh`, `electric_mesh` or `heat_mesh` that a study of its kind does not take (any of them on a
   sweep, whose points use the settings of the study they run, an electric mesh outside a Joule study, a heat mesh outside a thermo-structural study, or beside its heat study,
   which is meshed with its own settings), keys other than the element size and the curve tolerance, a
-  value that is not a number, or a value out of the run's range (an element size above 0 mm, a curve
-  tolerance above 0 mm and at most the element size of that mesh);
+  value that is not a number, or a value out of the run's range (an element size above 0 mm and at
+  least the curve tolerance that mesh uses, its own or the run's; a curve tolerance above 0 mm and at most
+  the element size of that mesh);
 - `CAD_TRANSFER`: a field (temperature, Joule heat or thermoelastic heat) that could not be moved from
   one part's mesh to another's because a node lies farther outside the source mesh than the limit of the
   contract, with the node, its distance and the limit, and the advice to give both parts the same mesh
