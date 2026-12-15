@@ -84,10 +84,18 @@ logarithms of successive ratios.
 | V3 Jacobian | M n = 2, rho = 20: the Stokes state and two random states, three directions | central difference against `J delta` within `1e-10` (the residual is quadratic, so the difference is exact) | 2.5e-16 |
 | V3 quadratic convergence | M n = 4, rho = 20; B n = 4, rho = 10 | every pair with `r_k <= 1e-2`, `r_k+1 >= 1e-14` has `r_k+1 <= 100 r_k²`; at most 8 Newton steps | ratios 0.60; 14.6, 16.6 |
 | V3 discrimination | M n = 4, rho = 20 without `N(u)` (Oseen steps) | the pair rule must break | ratios 2.4e3 to 2.2e8 |
+| V4 independent tool | scikit-fem 12.0.2 stored values (same meshes, no body force or traction data): developing duct flow, Re 50 | velocity and pressure within `1e-10` of the stored field's max | 2.6e-15 / 2.7e-15 |
+| | smooth-lid cavity, Re 100, zero-mean pressure | same | 1.1e-11 / 6.8e-12 |
 | V5 exact flow | plane Poiseuille extruded (box 2 × 1 × 0.5, slip side walls), rho = 1, 100 | within `1e-10` of the peak velocity and pressure drop | 2.4e-15 / 5.6e-16 |
 | | square duct, n = 4, 8, rho = 1, 100 | reported: flow rate against the series and 3D Stokes | n = 8: −3.6e-4 vs series; −3.2e-7 vs Stokes at rho = 100 |
 | V6 identities | M n = 4, rho = 20 | weak divergence `<= 1e-12` | 1.0e-16 |
 | | smooth-lid cavity (Re 100) | `v^T C(w) v = -1/2 int rho (div w) |v|²` for `v` zero on the boundary, within `1e-12` | 5.6e-18 |
+
+The scikit-fem values (`tests/galerkin/test_crosscheck_skfem_navier_stokes3d.py`) come from an independent
+assembly with scikit-fem's own forms, Picard then Newton to a normalized residual of about 1e-16, stored before this
+solver existed. Its author also wrote this solver, so the comparison is blind by order, not by person. The cavity
+difference sits above the rounding floor (2.8e-15) because this solver stops at a residual of 1.7e-12, one Newton
+step before the stored solve.
 
 The tests also check the refusals (P1–P1, negative or text density, wrong `initial_velocity`, more than
 300,000 unknowns, net flux through an enclosed boundary, locked tetrahedra), the convergence error with
