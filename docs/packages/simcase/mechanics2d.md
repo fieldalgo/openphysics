@@ -406,3 +406,14 @@ properties, no transient temperatures, no prescribed external temperature field
 workflows stay Python-only). A structurally valid model can still fail
 numerically (near-incompressible plane strain, extreme aspect ratios); validation
 does not certify accuracy.
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/simcase/test_mechanics_regions.py::test_r4_lame_thick_cylinder_converges_at_second_order` asserts a
+convergence order of at least 1.8 between consecutive levels of the Lamé thick cylinder. Measured orders
+(errors at the three levels in parentheses): Linux 2.215, 1.892 (1.441e-2, 3.103e-3, 8.364e-4); Windows-2022
+1.763, 1.937 (1.045e-2, 3.079e-3, 8.043e-4); macOS-15 1.738, 1.880 (1.042e-2, 3.123e-3, 8.484e-4). The
+coarsest error differs by platform (the region mesh differs there), and the first order falls below 1.8 on
+Windows and macOS.

@@ -116,3 +116,10 @@ OPENPHYSICS_REQUIRE_CROSSCHECK=1 python -m pytest -q tests/sipi/test_conductor.p
 ```
 
 [공유 메시의 주파수 선로 입력](line_model.md)은 이 추출과 재료/도체 모델을 연결하고 전체 입력을 JSON으로 저장합니다.
+
+## 플랫폼 한계
+
+보고 전용 플랫폼 실행 49356487510(main `edf38e58d`)에서 기록했습니다. 문턱은 바꾸지 않았고 시험도 그대로라서, 아래에 적은 플랫폼은 보고 전용 실행에서 실패로 남습니다.
+`tests/sipi/test_conductor.py::test_coupled_resistance_refinement_and_return_currents`는 결합 저항이 거친 세분과 고운 세분
+사이에서 최대 성분의 0.05보다 덜 바뀐다고 단언합니다. 측정 비: Linux 0.0408, macOS-15 0.05015(1.916 / 38.21). 그 실행에서 Windows-2022는
+충족했습니다.

@@ -141,3 +141,12 @@ Python 3.12.
 The refsol fibre tests use cladding 0.993 × core. There, TE01, TM01 and HE21 lie within
 about 1e-5 of one another, inside the tracker's degeneracy tolerance. That fixture would
 test only the refusal. V10 therefore uses a stronger contrast.
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/simcase/test_group_index_single.py::test_v9_vector_option_equals_the_tracked_sweep[0.001]` asserts that
+the vector option's group index equals the tracked sweep's within rtol 1e-12. Measured relative difference:
+Linux 3.1e-13; macOS-15 1.58e-12 (3.70580967610065 against 3.705809676094808). Windows-2022 met it in that
+run.
