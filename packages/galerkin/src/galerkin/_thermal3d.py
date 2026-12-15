@@ -527,7 +527,8 @@ class StepFactorizations:
 
 def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capacity, time,
                            initial_temperature, prescribed_temperature, heat_source_density,
-                           inward_heat_flux, convection, thermal_contact_conductance=None, coupled_step=None):
+                           inward_heat_flux, convection, thermal_contact_conductance=None, coupled_step=None,
+                           radiation=None):
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity), ("time", time),
                         ("initial_temperature", initial_temperature),
@@ -560,7 +561,9 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     if has_model(thermal_conductivity):
         return _transient_model(mesh, thermal_conductivity, volumetric_heat_capacity, times, steps, initial, exterior,
                                 prescribed, fixed, free, heat_source_density, inward_heat_flux, convection,
-                                thermal_contact_conductance, coupled_step, ConductivityLaw)
+                                thermal_contact_conductance, coupled_step, ConductivityLaw, radiation)
+    if radiation is not None:
+        raise ValueError("radiation reaches solve_transient_fields only with a thermal conductivity model")
     k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
     capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True,
                                elements=True)
@@ -615,8 +618,9 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
 
 def _transient_model(mesh, conductivity, volumetric_heat_capacity, times, steps, initial, exterior, prescribed,
                      fixed, free, heat_source_density, inward_heat_flux, convection, thermal_contact_conductance,
-                     coupled_step, law_class):
-    """The transient solve with a ThermalConductivityModel (galerkin._transient_model3d)."""
+                     coupled_step, law_class, radiation=None):
+    """The transient solve with a ThermalConductivityModel (galerkin._transient_model3d), with surface
+    radiation (constant emissivity and ambient) in the same Newton solve when given."""
     from ._transient_model3d import integrate_model, refuse_out_of_range
     if thermal_contact_conductance:
         raise ValueError("a thermal conductivity model is not supported with thermal contact")
@@ -637,8 +641,25 @@ def _transient_model(mesh, conductivity, volumetric_heat_capacity, times, steps,
     def load_at(midpoint):
         return source_load(mesh, source(midpoint)) if callable(source) else static
 
-    return integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, outward, ambient, load_at,
-                           RATE_FIELDS)
+    faces = None
+    if radiation is not None:
+        from ._radiation3d import surface_radiation_3d, timed_radiation
+        if timed_radiation(radiation):
+            raise ValueError("a thermal conductivity model takes a constant radiation ambient_temperature in "
+                             "transient 3D heat; a callback(time) is not supported with it")
+        faces = surface_radiation_3d(mesh, exterior, prescribed, radiation)
+        if faces is not None and faces.active:
+            if np.any(~(initial[faces.nodes] > 0)):
+                raise ValueError("radiation needs absolute temperatures > 0 K on radiating nodes; initial_temperature "
+                                 f"gives {float(np.min(initial[faces.nodes]))!r} K")
+        else:
+            faces = None
+    fields = integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, outward, ambient, load_at,
+                             RATE_FIELDS, faces)
+    if radiation is not None and faces is None:          # every emissivity 0: the solve without it, a zero rate
+        fields["outward_radiative_heat_rate"] = np.zeros((len(steps), mesh.num_nodes))
+        fields["outward_radiative_heat_rate"].setflags(write=False)
+    return fields
 
 
 def source_load(mesh, value):
