@@ -61,7 +61,8 @@
       "galerkin.reduced_basis",
       "galerkin.contact2d",
       "galerkin.contact3d",
-      "galerkin.hyperelasticity3d"
+      "galerkin.hyperelasticity3d",
+      "galerkin.plasticity3d"
     ],
     "refsol": [
       "refsol",

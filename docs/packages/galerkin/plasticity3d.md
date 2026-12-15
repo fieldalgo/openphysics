@@ -1,0 +1,117 @@
+# 3D J2 (von Mises) plasticity
+
+[한국어](../../locales/ko/pages/packages/galerkin/plasticity3d.md)
+
+`galerkin.plasticity3d.solve_j2_plasticity_3d` follows a small-strain elastoplastic solid along a
+path of load factors: loading past yield, unloading and reversed loading, with residual stress and
+plastic strain at the end. Typical uses are metal parts loaded beyond yield: lead frames, clips,
+pads, bolt heads, press fits.
+
+```python
+from galerkin.mesh3d import box_mesh
+from galerkin.plasticity3d import solve_j2_plasticity_3d
+
+mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
+clamp = {(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)}
+result = solve_j2_plasticity_3d(
+    mesh, youngs_modulus=200e9, poisson_ratio=0.3, yield_stress=250e6,
+    isotropic_hardening_modulus=10e9, kinematic_hardening_modulus=5e9,
+    prescribed_displacement=clamp, traction={"x1": (0.0, -3e7, 0.0)},
+    load_factors=[0.25, 0.5, 0.75, 1.0, 0.5, 0.0])      # load, then unload
+result.equivalent_plastic_strain     # (T,) accumulated plastic strain
+result.displacement                  # (N, 3) m, the permanent set after unloading
+result.stress                        # (T, 3, 3) Pa, residual stress
+```
+
+## Model
+
+Isotropic linear elasticity (E, nu), the von Mises yield function with linear isotropic hardening
+`H_iso` and linear (Prager) kinematic hardening `H_kin`, and associative flow:
+
+    f = |dev(sigma) - alpha| - sqrt(2/3) (sigma_y + H_iso ep)
+    d eps_p = dgamma n,   d alpha = (2/3) H_kin dgamma n,   d ep = sqrt(2/3) dgamma,   n = (dev(sigma) - alpha)/|.|
+
+In uniaxial stress this is a bilinear law: slope E, then `E H/(E + H)` with `H = H_iso + H_kin`,
+yield at `|sigma - H_kin eps_p| = sigma_y + H_iso ep`. `H_iso = H_kin = 0` (the default) is perfect
+plasticity. Each is a scalar or a mapping from region names, like E and nu.
+
+- **Integration.** At every integration point the backward Euler radial return, in closed form for
+  linear hardening: `dgamma = f_trial / (2G + (2/3)(H_iso + H_kin))`. The consistent tangent is
+  `K 1⊗1 + 2G theta P_dev - 2G thetabar n⊗n` with `theta = 1 - 2G dgamma/|xi_trial|` and
+  `thetabar = 1/(1 + (H_iso + H_kin)/(3G)) - (1 - theta)` (Simo and Hughes, Computational
+  Inelasticity, 1998, section 3.3). It is symmetric.
+- **Elements.** A `Mesh3D` gives linear tetrahedra with one point; a straight-sided
+  `QuadraticMesh3D` gives ten-node tetrahedra with the positive four-point degree-2 rule and a
+  plastic state per point.
+- **Loads.** Prescribed displacement, body force and traction as in `solve_elasticity_3d` (vectors
+  or callables), all multiplied by the load factor. `load_factors` is the path after the unloaded
+  state, in order; it may fall and change sign.
+- **Newton iteration.** At each factor the prescribed increment is spread through the tangent, then
+  Newton's method with the consistent tangent and SciPy's sparse LU. Convergence: the free-residual
+  norm at most `relative_tolerance` (1e-10) times the larger of the internal and applied force
+  norms, at most 16 eps times the largest of that, the first residual and the elastic force of the
+  total strain (the rounding of a stress-free plastic state, such as uniaxial unloading to zero
+  stress), or 1e-9 below the first residual and no longer halving. Updates take the first fraction
+  1, 1/2, ..., 1/256 that lowers the residual norm; an increment that fails is halved up to 8 times,
+  then `PlasticityConvergenceError` carries the last converged state.
+
+## Results
+
+`J2Plasticity3DResult` (`.units` gives each unit):
+
+| Field | Shape | Unit |
+|---|---|---|
+| `displacement` | (N, 3) | m |
+| `strain`, `stress`, `plastic_strain`, `back_stress` | (T, 3, 3) | 1, Pa, 1, Pa |
+| `equivalent_plastic_strain`, `von_mises_stress` | (T,) | 1, Pa |
+| `applied_force`, `reaction_force`, `residual_force` | (N, 3) | N |
+| `load_factor`, `displacement_history`, `equivalent_plastic_strain_history`, `reaction_force_history` | (K,), (K, N, 3), (K, T), (K, N, 3) | 1, m, 1, N |
+| `residual_history` | K tuples | N |
+
+Per-element values are constant on linear tetrahedra and means of the four points on ten-node
+tetrahedra (`von_mises_stress` is that of the mean stress). `applied_force` is the load at factor
+1; `reaction_force` is the support force on the prescribed components, the internal force there
+minus the load factor times `applied_force`. Histories include halved increments.
+
+## Validation
+
+Criteria Q1–Q6 were registered before the solver existed (E = 200 GPa, nu = 0.3, sigma_y = 250 MPa;
+hardening H_iso = 10 GPa, H_kin = 5 GPa where stated). Tests: `tests/galerkin/test_plasticity3d.py`,
+`tests/galerkin/test_crosscheck_skfem_plasticity3d.py`.
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| Q1 | uniaxial stress (displacement control, 0 → 4 eps_y → 0 → −4 eps_y → 0), pure shear (0 → 4 gamma_y → 0 → −4 gamma_y), uniform compression; P1 and P2, with and without hardening, against scalar return mappings | displacement, stress, plastic strain, back stress, reaction ≤ 1e-10 | ≤ 4.7e-15; compression: plastic strain exactly 0 | met |
+| Q2 | Hill's pressurised thick sphere, a = 0.1 m, b = 0.2 m, perfect plasticity, pressures for plastic radii 1.2a and 1.5a; mean radial displacement of the inner and outer surfaces | at n = 16: P1 ≤ 1e-2, P2 ≤ 2e-3; falling with n = 4, 8, 16 | at n = 16: P1 1.2e-2 to 3.0e-2, P2 5.1e-3 to 6.0e-3; u(a) at the higher pressure P1 0.19, 0.083, 0.030 and P2 0.070, 0.020, 0.0055 for n = 4, 8, 16 (every error falls) | **registered, not met** (bound at n = 16); falling: met |
+| Q3a | algorithmic tangent against central differences of the stress, 10 elastic and 10 plastic states, with and without hardening | ≤ 1e-6 | ≤ 3.7e-8 | met |
+| Q3b | assembled tangent against central differences on the sphere (n = 4) in a partly plastic state | ≤ 1e-6; symmetry ≤ 1e-12 | ≤ 5.6e-9; ≤ 1.3e-16 | met |
+| Q3c | Newton on the sphere, n = 8: pairs with e_k ≤ 1e-3, e_(k+1) ≥ 1e-10 | ≥ 90 % with ln-ratio ≥ 1.8, at least 10 pairs | every pair ≥ 1.88, but 5 (P1) and 6 (P2) pairs | **registered, not met** (count) |
+| Q4a | uniform uniaxial, one step against 64 to 4 eps_y | ≤ 1e-12 | ≤ 1.8e-15 | met |
+| Q4b | sphere P1 n = 8, 10 against 80 steps to p0 | u(a) ≤ 1e-3 | 6.5e-4 | met |
+| Q5 | sphere n = 8 with hardening, loading to p0 and unloading, against stored scikit-fem 12.0.2 values (same mesh and P2 rule) | displacement, plastic strain, reaction ≤ 1e-8 | P1 ≤ 3.1e-15, P2 ≤ 1.0e-14 | met |
+
+Q2: the sphere replaces the thick cylinder of the first proposal. For a compressible von Mises
+material the pressurised thick cylinder (plane strain) has no closed form; the thick sphere has one
+for any Poisson ratio (Hill, The Mathematical Theory of Plasticity, 1950): `sigma_theta - sigma_r =
+sigma_y` in the plastic zone, `p = 2 sigma_y ln(c/a) + (2 sigma_y/3)(1 - c^3/b^3)`, Lamé outside the
+plastic radius c, and inside it the displacement follows from the elastic volume change because
+plastic flow is isochoric. Post hoc diagnosis (not a criterion): the same meshes in the elastic range
+(p = 0.5 p_y, Lamé) give 0.88 % (P1) and 0.53 % (P2) at n = 16, falling at second order with the
+inner-surface area of the faceted mesh (0.33 % short at n = 16). Under plasticity the P2 error is
+that geometric error; P1 adds about as much again, the locking of linear tetrahedra under isochoric
+plastic flow. The largest centroid radius of yielded elements reaches 0.148 m against c = 0.15 m.
+The registered bounds did not allow for the faceted surface; they are kept. The P2 n = 16 row
+(55,539 unknowns, 20 load factors) took 89 minutes on one machine; the registered rows run only
+with `OPENPHYSICS_PLASTICITY3D_GATES=1`.
+
+Q3c: every pair of the window is quadratic (1.88 to 2.53); Newton usually jumps from above 1e-3 to
+below 1e-10 in one update, so the registered window holds only 5 and 6 pairs. A test checks the
+ratio clause on n = 4.
+
+## Limits
+
+- Small strain only; no large rotations (see `galerkin.hyperelasticity3d` for large elastic
+  deformation). Linear hardening only; no rate dependence, temperature, damage or contact.
+- Linear tetrahedra lock when plastic flow (isochoric) dominates; prefer ten-node tetrahedra.
+  Straight-sided meshes of curved surfaces also carry a geometric error (Q2).
+- One sparse LU per Newton update. JAX and PyTorch values are refused (TypeError).
