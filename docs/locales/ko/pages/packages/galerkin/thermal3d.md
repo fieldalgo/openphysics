@@ -135,6 +135,25 @@ k = 1과 k = r이고 양 끝이 300 K·340 K인 1 m 정육면체는 변당 요�
 (`test_thermal3d_high_contrast.py`).
 JAX·PyTorch 값은 `TypeError`이며, 미분 경로는 JAX·PyTorch t를 준 형상 미분 `motion=MeshMotion(...)` 하나뿐입니다([형상 미분](shape_derivative.md#3d-정상-열)).
 
+### 10절점 사면체(`element_order=2`)
+
+`solve_steady_heat_3d(mesh, ..., element_order=2)`는 메시의 곧은 변 10절점 공간(`QuadraticMesh3D`: 메시
+절점 뒤에 변마다 절점 하나)에서 풉니다. 메시는 `Mesh3D.check`를 통과해야 합니다. 받는 입력은
+`thermal_conductivity`와 `heat_source_density`(상수, 영역 표, 사면체별 값), `inward_heat_flux`, `convection`,
+`preconditioner`입니다. `prescribed_temperature`의 면 태그는 그 면들의 꼭짓점과 변 절점을 모두 고정하고, 정수
+키는 10절점 자유도 하나입니다. 외부 변의 두 끝을 모두 적은 P1식 꼭짓점 사전은 그 사이 절점을 풀어 두므로
+거부합니다. 이동, 열접촉, 복사, 자연 대류, 공동 복사, 열전도율 모델, JAX·PyTorch 값은 이름을 들어 거부합니다.
+예: "solve_steady_heat_3d: element_order=2 does not take radiation".
+
+결과는 `QuadraticSteadyHeat3DResult`입니다. `SteadyHeat3DResult`의 필드는 메시 절점에 있습니다. 온도는 꼭짓점
+값이고, 절점 열류는 변 자유도 값의 절반씩을 양 끝에 몰아 주므로 합계가 모두 보존됩니다. `prescribed_node_ids`는
+고정된 꼭짓점입니다. 모든 자유도의 같은 양은 `full_temperature`와 `full_*` 열류이고, `prescribed_dof_ids`와
+`quadratic_mesh`가 함께 옵니다. `heat_flux`는 사면체 중심의 −k grad T입니다. 공개 진입은 내부 풀이
+(`galerkin._thermal3d_p2.solve_steady_heat`)의 배열을 비트 그대로 돌려주고
+(`tests/galerkin/test_thermal3d_p2_public.py`), z에 대한 2차 온도는 모든 자유도에서 상승분의 1e-12 이내로
+재현됩니다. 이 풀이의 반복·정확도·차수는 [아래](#10절점-풀이의-반복)와 `tests/galerkin/test_thermal3d_p2_*.py`에
+있습니다.
+
 ## 선형 풀이
 
 자유 온도 미지수가 10,000개를 넘고 열접촉이 없는 모델은 반복법으로 풉니다. 그보다 작은 모델, 열접촉이 있는
@@ -268,7 +287,8 @@ JAX·PyTorch 값은 `TypeError`이며, 미분 경로는 JAX·PyTorch t를 준 �
 ### 10절점 풀이의 반복
 
 내부 10절점(P2) 풀이 `galerkin._thermal3d_p2.solve_steady_heat(..., preconditioner=None)`는 기본으로
-모든 크기에서 직접 풀이를 그대로 씁니다. `"diagonal"`이나 `"amg"`는 자유 미지수 10,000개를 넘으면 P1
+모든 크기에서 직접 풀이를 그대로 씁니다. 공개 `element_order=2`는 `solve_steady_heat_3d`의 `preconditioner`(기본 `"diagonal"`)를
+넘깁니다. `"diagonal"`이나 `"amg"`는 자유 미지수 10,000개를 넘으면 P1
 반복을 씁니다(보정 한계 1e-10; `"amg"`는 상수 근영(near-null) 벡터로 P2 행렬에 평활 집합 계층을 하나
 만듭니다). 받아들여지지 않은 결과나 잔차·열수지 검사가 거부한 결과(반올림 바닥으로만 받아들인 열수지
 포함)는 직접 풀이로 가고, 직접 풀이가 결정합니다. 추정한 영역 기준으로 다시 푸는 경우도 같습니다. 문턱
