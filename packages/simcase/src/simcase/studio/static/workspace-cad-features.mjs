@@ -449,8 +449,12 @@ export function addImport(doc,{name,text,solids}){
  * (CAD_SCHEMA). Face references follow through the change record of the replay, as for any geometry
  * edit (version 7 section 5); the contact pairs follow section 1.3. An unknown file is CAD_ID_UNKNOWN
  * {file}. The same text and name return the input unchanged.
+ *
+ * `listed` is {before, after}: the --step-list replies of the old and the new text (version 7 section
+ * 10), which a file that imports read needs. Each import must still read the same solid
+ * (checkCadFileSolids); a refused replacement changes nothing and no item is remapped.
  */
-export function replaceCadFile(doc,file,{name,text}={}){
+export function replaceCadFile(doc,file,{name,text,listed=null}={}){
  if(doc?.kind==='assembly')throw new CadDocumentError('CAD_SCHEMA','','An assembly replaces a part definition\'s file through editCadPart.',{file});
  if(typeof name!=='string'||!name)throw new CadDocumentError('CAD_SCHEMA','','A STEP file has a name.',{field:'name'});
  if(!isFileText(text))throw new CadDocumentError('CAD_IMPORT','','The STEP file is not UTF-8 text without control characters.',{reason:'encoding'});
@@ -459,8 +463,56 @@ export function replaceCadFile(doc,file,{name,text}={}){
  if(at<0)throw new CadDocumentError('CAD_ID_UNKNOWN','',`No STEP file ${JSON.stringify(file)}.`,{file});
  const f=doc.files[at];
  if(f.sha256===sha256&&f.bytes===bytes&&f.name===name)return doc;
+ // version 7's refusals first, as for addImport: the files of a document hold at most 10 MiB together
+ const total=doc.files.reduce((sum,x,i)=>sum+(i===at?bytes:x.bytes),0);
+ if(total>CAD_FILE_LIMIT)throw new CadDocumentError('CAD_IMPORT','',`The STEP files would hold ${total} bytes, more than ${CAD_FILE_LIMIT}.`,
+  {reason:'size',bytes:total,limit:CAD_FILE_LIMIT});
+ const imports=doc.commands.filter(c=>c.op==='import'&&c.file===file);
+ if(imports.length&&f.sha256!==sha256){
+  if(!listed?.before?.solids||!listed?.after?.solids)
+   throw new CadDocumentError('CAD_SCHEMA','','Replacing a file that imports read needs the solid lists of both texts.',{file});
+  const refused=checkCadFileSolids(imports,listed.before.solids,listed.after.solids);
+  if(refused)throw new CadDocumentError('CAD_IMPORT',`/commands/${doc.commands.indexOf(imports.find(c=>c.id===refused.import))}`,
+   refused.reason==='item'?'The new file has no solid at an import\'s number: it numbers its solids differently.'
+    :'Another solid is at an import\'s number in the new file: it numbers its solids differently.',refused);
+ }
  const files=[...doc.files];files[at]={id:f.id,name,sha256,bytes,text};
  return validateCadDocument({...doc,files});
+}
+
+/** The acceptance tolerances for files from other CAD systems (cad_part_acceptance.md, Tolerances):
+ * volume relative 1e-5, and the box tolerance of 1e-3 mm, used for the centroid. */
+const OTHER_CAD={volume_rel:1e-5,box_mm:1e-3};
+const sameList=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>x===b[i]);
+const solidAt=(solids,item,occurrence)=>solids.find(s=>s.item===item&&sameList(s.occurrence,occurrence))??null;
+const kindOf=(a,b)=>sameList(a?.names,b?.names)&&a?.faces===b?.faces;
+/** Whether solid `s` meets `old`'s volume and centroid within the tolerances for other CAD systems. */
+function meets(s,old){
+ const v=s?.measure?.volume,w=old?.measure?.volume,c=s?.measure?.centroid,d=old?.measure?.centroid;
+ if(!Number.isFinite(v)||!Number.isFinite(w)||!Array.isArray(c)||!Array.isArray(d))return false;
+ return Math.abs(v-w)<=OTHER_CAD.volume_rel*Math.abs(w)&&c.every((x,i)=>Math.abs(x-d[i])<=OTHER_CAD.box_mm);
+}
+/**
+ * Stage 7c section 1.4: whether each import, in command order, reads the same solid in the new file. The
+ * old solid is the one at the import's item and occurrence in `before`. Null when every import does, else
+ * the first refusal's params {reason, import, item, occurrence, candidates}: `item` when the new file has
+ * no solid there, `renumbered` when another solid is there (other product names or face count, or a
+ * volume and centroid that miss the old solid's while a solid of the new file of the same names and face
+ * count meets them). `candidates` lists {item, occurrence} of the new file's solids with the old solid's
+ * product names, in reader order. The same solid with changed measures is allowed.
+ */
+export function checkCadFileSolids(imports,before,after){
+ for(const c of imports){
+  const old=solidAt(before,c.item,c.occurrence);
+  if(!old)continue;      // the old text did not read it: the replay refuses it as before
+  const now=solidAt(after,c.item,c.occurrence);
+  const params=reason=>({reason,import:c.id,item:c.item,occurrence:[...c.occurrence],
+   candidates:after.filter(s=>sameList(s.names,old.names)).map(s=>({item:s.item,occurrence:[...s.occurrence]}))});
+  if(!now)return params('item');
+  if(!kindOf(now,old))return params('renumbered');
+  if(!meets(now,old)&&after.some(s=>s!==now&&kindOf(s,old)&&meets(s,old)))return params('renumbered');
+ }
+ return null;
 }
 
 /**

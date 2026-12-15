@@ -30,7 +30,8 @@
 //    (editCadPart with replaceCadFile) with the contacts matched over every instance of the part.
 // CU stage 7c on the real worker: a part document importing two touching boxes from one STEP file; Replace…
 //    with the second box moved 2 mm along the contact flags the pair changed; Undo takes the flag back
-//    with the file, and Redo brings it back (the flags live in the history entry).
+//    with the file, and Redo brings it back (the flags live in the history entry); the same boxes written
+//    in the other order are refused in words (section 1.4: numbered anew), and nothing changes.
 // R  a real version 6 steady heat run in the Studio page: two 10 W/(m·K) boxes in series along x
 //    (20 and 10 mm long, 10 × 5 mm section, bonded over 50 mm²) opened from a session file, 300 K and
 //    320 K on the outer ends. One-dimensional conduction gives 10 · 50e-6 · 20 / 0.03 = 1/3 W and
@@ -331,7 +332,9 @@ try {
     // an assembly replaces a part definition's file through editCadPart (section 1.4)
     const ops = {replaceCadFile: (d, file, entry) => ({...d, replaced: {file, name: entry.name, text: entry.text}}),
       editCadPart: (d, part, operation) => ({...d, edited: {part, ...operation({files: d.parts[0].files}).replaced}})};
-    I.mountStepFiles(host, doc, {word: en => en, apply: (next, label, options) => applied.push({next, label, options}), ops, refusal: e => ({en: e.message, ko: e.message})});
+    // both texts are listed first (section 1.4); the stub lists one and the same solid
+    const request = async () => ({ok: true, solids: [{item: 1, occurrence: [], names: ['Slab'], faces: 6, measure: {volume: 1, centroid: [0, 0, 0]}}]});
+    I.mountStepFiles(host, doc, {word: en => en, apply: (next, label, options) => applied.push({next, label, options}), ops, request, refusal: e => ({en: e.message, ko: e.message})});
     return {rows, warning, afterChoice, files: [...host.querySelectorAll('#cad-step-files li')].map(li => li.dataset.file)};
   });
   await page.setInputFiles('#v7c-check input[data-replace-file="partdef1/file2"]', {name: 'slab2.step', mimeType: 'application/step', buffer: Buffer.from('ISO-10303-21;\nEND-ISO-10303-21;\n')});
@@ -916,12 +919,15 @@ try {
       arcs: [], circles: [], constraints: [k(p + 'x', 'coordinate', {point: p + 'a', axis: 'x', value: x0}), k(p + 'y', 'coordinate', {point: p + 'a', axis: 'y', value: y0}),
         k(p + 'h1', 'horizontal', {line: p + '1'}), k(p + 'v1', 'vertical', {line: p + '2'}), k(p + 'h2', 'horizontal', {line: p + '3'}), k(p + 'v2', 'vertical', {line: p + '4'}),
         k(p + 'w', 'length', {line: p + '1', value: 10}), k(p + 'h', 'length', {line: p + '2', value: 10})]});
-    const boxes = y0 => ({format: 'openphysics-cad', version: 13, name: 'Boxes', unit: 'mm', next_id: 100, files: [], workplanes: [],
-      commands: [rect('sketch1', 'a', 0, 0), {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 10, flip: false},
-        rect('sketch4', 'b', 10, y0), {op: 'extrude', id: 'extrude5', sketch: 'sketch4', body: 'body6', operation: 'new', depth: 10, flip: false}],
-      materials: [], bodies: [], interfaces: [], conditions: [], studies: []});
-    const exported = async y0 => (await (await tab.request.post(base + '/api/model3d/cad/step-export', {data: {doc: boxes(y0)}})).json()).text;
-    const [before, after] = [await exported(3), await exported(5)];
+    const boxes = (y0, swap = false) => {
+      const first = [rect('sketch1', 'a', 0, 0), {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 10, flip: false}];
+      const second = [rect('sketch4', 'b', 10, y0), {op: 'extrude', id: 'extrude5', sketch: 'sketch4', body: 'body6', operation: 'new', depth: 10, flip: false}];
+      return {format: 'openphysics-cad', version: 13, name: 'Boxes', unit: 'mm', next_id: 100, files: [], workplanes: [],
+        commands: swap ? [...second, ...first] : [...first, ...second], materials: [], bodies: [], interfaces: [], conditions: [], studies: []};
+    };
+    const exported = async (y0, swap) => (await (await tab.request.post(base + '/api/model3d/cad/step-export', {data: {doc: boxes(y0, swap)}})).json()).text;
+    // the same boxes written again in the other order: the solids are numbered anew (section 1.4)
+    const [before, after, renumbered] = [await exported(3), await exported(5), await exported(3, true)];
     const listed = (await (await tab.request.post(base + '/api/model3d/cad/step-list', {data: {name: 'boxes.step', text: before ?? ''}})).json()).solids ?? [];
     const digest = await tab.evaluate(async text => {
       const bytes = new TextEncoder().encode(text), hash = await crypto.subtle.digest('SHA-256', bytes);
@@ -947,11 +953,20 @@ try {
     result.undone = await flagged();
     await tab.click('#redo-edit'); await settle();
     result.redone = await flagged();
+    // a file whose solids are numbered anew is refused in words, and nothing changes
+    await tab.setInputFiles('#cad-step-files input[data-replace-file="file1"]', {name: 'boxes-renumbered.step', mimeType: 'application/step', buffer: Buffer.from(renumbered)});
+    await tab.waitForFunction(() => /cannot replace/.test(document.querySelector('#cad-step-files .cad-step-files-note')?.textContent ?? ''), null, {timeout: 60000}).catch(() => {});
+    result.refusal = await tab.evaluate(() => document.querySelector('#cad-step-files .cad-step-files-note')?.textContent ?? '');
+    result.afterRefusal = {undoTitle: await tab.getAttribute('#undo-edit', 'title'), flagged: await flagged(),
+      file: await tab.evaluate(() => document.querySelector('#cad-step-files li span')?.textContent ?? '')};
     await tab.close();
-    check('CU stage 7c: Replace… of a STEP file flags the changed pair; Undo takes the flag back with the file, Redo restores it',
+    check('CU stage 7c: Replace… of a STEP file flags the changed pair; Undo takes the flag back with the file, Redo restores it; a renumbered file is refused in words',
       opened && result.listed === 2 && result.open.length === 0
       && JSON.stringify(result.replaced) === '[["~body3|body5","changed"]]' && /Replace boxes\.step by boxes-moved\.step/.test(result.undoTitle ?? '')
-      && result.undone.length === 0 && JSON.stringify(result.redone) === '[["~body3|body5","changed"]]', result);
+      && result.undone.length === 0 && JSON.stringify(result.redone) === '[["~body3|body5","changed"]]'
+      && /^This STEP file cannot replace the old one: (the new file has no solid \d+ at the placement import\d reads|another solid is at number \d+ in the new file, not the one import\d reads): it numbers its solids differently\. The file was not replaced; solids of the same name in the new file: #\d+ \[0\], #\d+ \[0\]\. Choose the import's solid again to use it\.$/.test(result.refusal)
+      && /Replace boxes\.step by boxes-moved\.step/.test(result.afterRefusal.undoTitle ?? '') && /boxes-moved\.step/.test(result.afterRefusal.file)
+      && JSON.stringify(result.afterRefusal.flagged) === '[["~body3|body5","changed"]]', result);
   }
 
   // ---- AS: a version 13 assembly on the stage 7a worker and server ----
