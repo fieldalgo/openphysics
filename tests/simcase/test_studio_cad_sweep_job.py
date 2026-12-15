@@ -17,6 +17,14 @@ from simcase.studio import cad_runs, cad_sweep
 
 HERE = Path(__file__).parent
 RECORDS = json.loads((HERE / "cad_study_records.json").read_text())["records"]
+
+
+def base_versions(name):
+    """The versions of a stored study record, with the worker protocol of this checkout: the stored records
+    were made at protocol 8, and model replies are protocol 10 since cad_stage7c.md section 1.1. Every other
+    version is compared as stored."""
+    from simcase.studio import cad_replay
+    return {**RECORDS[name]["versions"], "cad_protocol": cad_replay.PROTOCOL}
 STATIC = Path(cad_runs.__file__).parent / "static"    # the installed package's, as run_installed_tests.py needs
 
 
@@ -86,7 +94,7 @@ def test_a_material_sweep_runs_every_point_on_one_mesh():
     assert len({p["mesh_key"] for p in points}) == 1                     # the geometry does not change
     resistance = [dict(p["summary"])["resistance_ohm"] for p in points]
     assert resistance[0] / resistance[1] == pytest.approx(2, rel=1e-9) and resistance[1] / resistance[2] == pytest.approx(2, rel=1e-9)
-    assert record["versions"] == RECORDS["electric"]["versions"]
+    assert record["versions"] == base_versions("electric")
     m = record["measured"]
     assert len(m["points"]) == 3 and m["elapsed_s"] >= sum(p["elapsed_s"] for p in m["points"]) - 0.01
     assert accepted_by_track_a(record)
@@ -120,7 +128,7 @@ def test_every_point_refused_still_saves_the_record_with_the_base_versions(monke
     record = view["record"]
     assert [(p["status"], p["code"], p["params"]["reason"]) for p in record["values"]["points"]] == \
         [("refused", "CAD_MESH_LIMIT", "memory")] * 2
-    assert record["versions"] == RECORDS["electric"]["versions"]          # as a finished point would give
+    assert record["versions"] == base_versions("electric")          # as a finished point would give
     assert accepted_by_track_a(record)
 
 
