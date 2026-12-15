@@ -208,6 +208,36 @@ T1 단계 3은 주파수 하나에 약 3 s, T6 단계 4(노드 200,729개, 주�
 - 메시와 맞지 않는 영역 표, 모르는 포트이거나 > 0이 아닌 기준 임피던스
 - 축 위 중심 원에 놓이지 않은 열린 경계
 
+## 모델 축소로 하는 주파수 스윕
+
+`sweep_axisymmetric_tm0(mesh, *, frequency, ports, ..., relative_tolerance=1e-8, iteration_limit=30)`는
+`solve_axisymmetric_tm0`의 입력을 받아 축소 모델로 여러 주파수의 S를 돌려줍니다. `frequency`는 값이 세 개
+이상인 증가 배열이며, 각 값이 포트에 허용되어야 합니다.
+
+커널 연산자의 모든 항은 고정 행렬 곱하기 ω의 스칼라 함수입니다. 회전 항, −ω² ε0 곱하기 유전율 질량, iω
+곱하기 전도도 질량, 동축·방사 포트 항(iω/Z0와 Hankel 비), 차수별 열린 경계 항이 그렇습니다. 표본 주파수마다
+공개 풀이와 같은 경로(트리-코트리 게이지 포함)로 전체 풀이를 한 번 합니다. 구동들의 변 해의 실부와 허부로
+실수 정규직교 기저를 만들고, 축소 계는 그 합동 투영이므로 반올림 수준에서 S = Sᵀ입니다. 표본은 양끝과
+가운데에서 시작해, 축소 해의 상대 잔차가 가장 큰 곳에 더하며, 잔차가 `relative_tolerance` 이하가 되거나
+`iteration_limit`개 표본을 풀면 멈춥니다. 3D 스윕과 달리 미분 모멘트는 쓰지 않습니다. 잔차는 한계가 아니라
+추정값입니다.
+
+`AxisymmetricTM0SweepResult`에는 `frequency`, `scattering_parameter`(주파수별 풀이처럼 `reference_impedance`
+반영), `relative_residual`, `sample_frequency`, `basis_size`, `greedy_residuals`, `converged`가 있고,
+`evaluate(frequency=...)`는 대역 안에서 축소 모델의 S를 줍니다. 장과 전력은 스윕 결과에 없습니다.
+
+검증(`tests/galerkin/test_axisymmetric_tm0_sweep.py`,
+`tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep.py`):
+
+- level 1 메시, 41개 주파수: ε_r 4 단면이 있는 동축(1–80 GHz), 같은 기하에 σ = 0.5 S/m, 방사 선로로 가는
+  비아(1–40 GHz), 플랜지 위 열린 동축(10–120 GHz)이 주파수별 풀이와 1e-6 이내로 같고, |S − Sᵀ| ≤ 1e-10,
+  최대 특이값 ≤ 1 + 1e-8, 무손실 닫힌 사례에서 |1 − Σ|S|²| ≤ 1e-8입니다.
+- 독립 scikit-fem 12.0.2 축대칭 Nédélec 스윕의 맹검 저장값(level 2 동축 단면, 41개 주파수): 축소 모델
+  1.6e-9와 1.3e-9(기준 1e-6). 공개 직접 풀이는 1.4e-9와 1.1e-9 차이로, 등록 기준 1e-9를 **충족하지 못했고**
+  단언하지 않고 보고합니다(공개 풀이는 a–φ 게이지를 거치고, 생성기는 변 값을 직접 풉니다).
+- 전도 사례는 잔차 추정값 1.9e-8(기본 허용치 초과)에서 멈추고 `converged = False`를 보고합니다. 그 S는
+  저장값과 1.3e-9 이내입니다.
+
 ## 플랫폼 한계
 
 보고 전용 플랫폼 실행 49356487510(main `edf38e58d`)에서 기록했습니다. 문턱은 바꾸지 않았고 시험도 그대로라서, 아래에 적은 플랫폼은 보고 전용 실행에서 실패로 남습니다.
