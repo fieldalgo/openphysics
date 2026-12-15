@@ -1,4 +1,4 @@
-# 정상 2D 유동 문서(`flow.stokes2d`)
+# 정상 2D 유동 문서(`flow.stokes2d`, `flow.navier_stokes2d`)
 
 [English original](../../../../../packages/simcase/flow2d.md)
 
@@ -29,6 +29,16 @@
 
 `examples/simcase/flow_channel_post.json`이며, `examples/simcase/flow_pipe_axisymmetric.json`은 축대칭 구성 요소의
 원통관입니다.
+
+## Navier–Stokes(`flow.navier_stokes2d`)
+
+`flow.navier_stokes2d`는 같은 문서에 `"type": "flow.navier_stokes2d"`와 유체 재료마다 `mass_density`(kg/m³, > 0)를
+받아 관성이 있는 정상 유동을 galerkin의 [`solve_navier_stokes`](../galerkin/navier_stokes.md)로 풉니다. Stokes 유동에서
+Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟습니다. 요약에 `newton_residuals`(모든 단계, Picard 먼저)와
+`iteration_count`가 더해집니다. 수렴하지 않는 반복은 단계 수와 마지막 잔차를 밝혀 `physics.<n>`의 `E-DOMAIN`으로
+거부하며, 레이놀즈 수를 낮추세요. 문서 안에서 낮은 레이놀즈 수부터 이어 푸는 기능은 없습니다.
+`examples/simcase/flow_lid_cavity.json`은 Re = ρUL/μ = 100의 뚜껑 구동 공동입니다(요소 L/32, 6단계, 마지막 잔차
+7.7e-15). `flow.stokes2d` 문서는 `mass_density`를 쓰지 않는 속성으로 알립니다(`I-UNUSED-PROPERTY`).
 
 ## 공유 모서리: `prescribed_velocity`의 순서가 정함
 
@@ -84,7 +94,7 @@
 
 ## 결과
 
-`result_format` `flow.stokes2d-result-v1`, `field_layout` `flow2d-taylor-hood-p2p1-v1`(평면) 또는
+`result_format` `flow.stokes2d-result-v1` 또는 `flow.navier_stokes2d-result-v1`, `field_layout` `flow2d-taylor-hood-p2p1-v1`(평면) 또는
 `flow-axisymmetric-taylor-hood-p2p1-v1`. `fields.npz`:
 
 | 배열 | 모양 | 단위 / 뜻 |
@@ -113,13 +123,17 @@
 | F4: Studio 경로와 VTU 내보내기가 위처럼 거부 | 충족 |
 | F5: 배포 문서 둘 × 크기 10가지 모두 풀림; 개수가 시험 자체 셈과 같음; 남은 것 없음; 영역 면적 1e-12 유지; 나눈 삼각형 16개인 메시에서 Couette 정확 | 충족; 개수 채널 2, 1, 2, 0, 2, 2, 2, 2, 2, 2, 원통관 0, 1, 1, 0, 1, 1, 1, 0, 0, 1(1 mm → 0.2 mm) |
 
+Navier–Stokes 형식(`tests/simcase/test_flow2d_navier_stokes.py`): 기둥 기준 Re 12의 물 채널 F1 비트 일치(충족);
+Re 100 평면 Couette 1e-10 정확(충족); `mass_density` 없음·0·음수 거부, 대역 엔진의 미수렴 반복을 `physics.<n>`에서
+거부(충족). 기록(실행 전 기대): R1 Re 100 뚜껑 공동, 수직 중심선의 u/U 최솟값 −0.21404(y/L = 0.458), Ghia, Ghia & Shin
+(1982) −0.21090(0.4531)과 1.5 %(기대 2 % 안); R2 공동·채널 모두 비선형 6단계, 마지막 잔차 7.7e-15, 3.1e-15.
+
 함께 확인: JSON 왕복(`model.json` 포함)이 키 순서, 모서리 수, 결과를 비트까지 유지; 나눔이 영역 메시를 나누지 않은
 채로 둠; 두 번 실행해도 같은 나눈 메시.
 
 ## 한계
 
-- 이번 릴리스는 정상 크리핑 유동만(Navier–Stokes는 다음); 입구 분포나 위치에 따른 값 없음(상수만); 출구 역류 처리
-  없음.
+- 정상 유동만(과도 유동 문서 없음); 입구 분포나 위치에 따른 값 없음(상수만); 출구 역류 처리 없음.
 - 곧은 변 삼각형의 P2 속도: 곡선 경계는 다각형입니다.
 - 벽 전단은 변 중점의 galerkin 값이며, 요약은 힘이 아니라 범위를 줍니다.
 - Studio, 다중물리 문서, 형상 미분, VTU 내보내기에서는 쓰지 않습니다.

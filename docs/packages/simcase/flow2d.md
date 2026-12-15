@@ -1,4 +1,4 @@
-# Steady 2D flow documents (`flow.stokes2d`)
+# Steady 2D flow documents (`flow.stokes2d`, `flow.navier_stokes2d`)
 
 [한국어](../../locales/ko/pages/packages/simcase/flow2d.md)
 
@@ -31,6 +31,18 @@ well below 1.
 
 This is `examples/simcase/flow_channel_post.json`; `examples/simcase/flow_pipe_axisymmetric.json` is
 a pipe on an axisymmetric component.
+
+## Navier–Stokes (`flow.navier_stokes2d`)
+
+`flow.navier_stokes2d` takes the same documents with `"type": "flow.navier_stokes2d"` and a
+`mass_density` (kg/m³, > 0) for every fluid material, and solves steady flow with inertia with
+galerkin's [`solve_navier_stokes`](../galerkin/navier_stokes.md): Picard steps from the Stokes flow,
+then Newton steps to a normalized residual of 1e-10. The summary adds `newton_residuals` (every step,
+Picard first) and `iteration_count`. An iteration that does not converge is refused, `E-DOMAIN` at
+`physics.<n>`, with the number of steps and the last residual; lower the Reynolds number. There is
+no continuation from a lower Reynolds number in a document. `examples/simcase/flow_lid_cavity.json`
+is the lid-driven cavity at Re = ρUL/μ = 100 (element L/32; 6 steps, last residual 7.7e-15). A
+`flow.stokes2d` document reports a `mass_density` as unused (`I-UNUSED-PROPERTY`).
 
 ## Shared corners: the order of `prescribed_velocity` decides
 
@@ -97,7 +109,7 @@ boundary that is prescribed everywhere, a disconnected mesh.
 
 ## Results
 
-`result_format` `flow.stokes2d-result-v1`, `field_layout` `flow2d-taylor-hood-p2p1-v1` (planar) or
+`result_format` `flow.stokes2d-result-v1` or `flow.navier_stokes2d-result-v1`, `field_layout` `flow2d-taylor-hood-p2p1-v1` (planar) or
 `flow-axisymmetric-taylor-hood-p2p1-v1`. `fields.npz`:
 
 | Array | Shape | Unit / meaning |
@@ -130,12 +142,19 @@ Registered before the implementation, with an addendum for the corner split;
 | F4: Studio routes and VTU export refuse as described | met |
 | F5: both shipped documents at ten sizes solve; the count equals the test's own count; none remains; region areas kept to 1e-12; Couette exact on a mesh with 16 split triangles | met; counts channel 2, 1, 2, 0, 2, 2, 2, 2, 2, 2 and pipe 0, 1, 1, 0, 1, 1, 1, 0, 0, 1 (1 mm to 0.2 mm) |
 
+The Navier–Stokes type (`tests/simcase/test_flow2d_navier_stokes.py`): F1 bit equality for the channel with
+water at Re 12 on the post (met); planar Couette at Re 100 exact to 1e-10 (met); `mass_density` missing, 0 or
+negative refused, and a stand-in non-converging iteration refused at `physics.<n>` (met). Recorded (expected
+before the run): R1, the lid-driven cavity at Re 100, minimum u/U on the vertical centre line −0.21404 at
+y/L = 0.458 against Ghia, Ghia & Shin (1982) −0.21090 at 0.4531 (1.5 %, expected within 2 %); R2, 6
+nonlinear steps for the cavity and for the channel, last residuals 7.7e-15 and 3.1e-15.
+
 Also checked: a JSON round trip (and `model.json`) keeps the key order, the corner counts and the
 result bit for bit; the split leaves the region mesh unsplit; two runs give the same split mesh.
 
 ## Limits
 
-- Steady creeping flow only in this release (Navier–Stokes follows); no inlet profiles or
+- Steady flow only (no transient flow documents); no inlet profiles or
   position-dependent values (constants only); no outlet backflow treatment.
 - P2 velocity on straight-sided triangles: a curved boundary is its polygon.
 - The wall shear is galerkin's value at the edge midpoints; the summary gives its range, not a force.

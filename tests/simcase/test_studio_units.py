@@ -41,7 +41,8 @@ ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples" / "simcase"
 JSON_BODY = {"content-type": "application/json"}
 HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mechanics.elasticity2d",
-            "mechanics.thermoelastic2d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow.stokes2d"}
+            "mechanics.thermoelastic2d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow.stokes2d",
+            "flow.navier_stokes2d"}
 
 
 @pytest.fixture
