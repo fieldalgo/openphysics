@@ -441,6 +441,258 @@ def tr3a():
 tr3a.documents = lambda: [tr3a_document()]
 
 
+def grundmann_moeller(s):
+    """The Grundmann-Moeller rule of degree 2 s + 1 on the unit tetrahedron, as barycentric points and weights
+    summing to 1 (exact for polynomials of that degree; independent of the transfer's degree 2 rule)."""
+    from itertools import product
+    n, d = 3, 2 * s + 1
+    points, weights = [], []
+    for i in range(s + 1):
+        w = (-1) ** i * 2.0 ** (-2 * s) * (d + n - 2 * i) ** d / (math.factorial(i) * math.factorial(d + n - i))
+        for beta in product(range(s - i + 1), repeat=n + 1):
+            if sum(beta) == s - i:
+                points.append([(2 * b + 1) / (d + n - 2 * i) for b in beta])
+                weights.append(w)
+    weights = np.array(weights)
+    return np.array(points), weights / weights.sum()
+
+
+def l1_to_function(mesh, density, q, s=2):
+    """The integral over the mesh of |density - q(x)| (density per tetrahedron, q of points in mm), by the
+    Grundmann-Moeller rule of degree 2 s + 1 on each tetrahedron; in W when the density is in W/m^3."""
+    bary, w = grundmann_moeller(s)
+    p = mesh.nodes[mesh.tets]
+    vol = mesh.volumes() * 1e-9
+    total = 0.0
+    for a in range(0, len(p), 20000):
+        pts = np.einsum("qk,tkx->tqx", bary, p[a:a + 20000])
+        total += float(np.sum(vol[a:a + 20000] * (np.abs(density[a:a + 20000, None] - q(pts)) @ w)))
+    return total
+
+
+def l1_exact(target, target_density, source, source_density, check_every=101):
+    """The integral over the target mesh of |target density - source density|, exactly over the intersections
+    of target and source tetrahedra, the source density counted as 0 where a target tetrahedron sticks out of
+    the source mesh; in W (densities in W/m^3, meshes in mm).
+
+    Each intersection is the convex polytope whose vertices are the vertices of either tetrahedron inside the
+    other and the crossings of either's edges with the other's faces; scipy's ConvexHull (BSD-3-Clause) gives
+    its volume. Every ``check_every``-th cut pair is computed again by scipy's HalfspaceIntersection of the
+    eight halfspaces, and the two volumes must agree to 1e-9 of the target tetrahedron's volume."""
+    from scipy.spatial import ConvexHull, QhullError, cKDTree
+
+    sp, tp = source.nodes[source.tets], target.nodes[target.tets]
+    s_centre, t_centre = sp.mean(axis=1), tp.mean(axis=1)
+    s_radius = np.max(np.linalg.norm(sp - s_centre[:, None], axis=2), axis=1)
+    t_radius = np.max(np.linalg.norm(tp - t_centre[:, None], axis=2), axis=1)
+    t_vol = target.volumes()
+    near = cKDTree(s_centre).query_ball_point(t_centre, t_radius + s_radius.max())
+    pairs = np.array([(t, s) for t, ss in enumerate(near) for s in ss], dtype=np.int64).reshape(-1, 2)
+    keep = (np.linalg.norm(s_centre[pairs[:, 1]] - t_centre[pairs[:, 0]], axis=1)
+            <= t_radius[pairs[:, 0]] + s_radius[pairs[:, 1]])
+    pairs = pairs[keep]
+    covered = np.zeros(len(tp))
+    total, checked = 0.0, 0
+    for a in range(0, len(pairs), 50000):
+        t, s = pairs[a:a + 50000, 0], pairs[a:a + 50000, 1]
+        points, valid, contained = _intersection_vertices(tp[t], sp[s])
+        vol = np.where(contained, t_vol[t], 0.0)
+        cut = np.flatnonzero(~contained & (valid.sum(axis=1) >= 4))
+        for n, i in enumerate(cut):
+            try:
+                vol[i] = ConvexHull(points[i][valid[i]]).volume
+            except QhullError:                  # flat: no volume
+                continue
+            if (checked + n) % check_every == 0 and vol[i] > 0:
+                other = _halfspace_volume(tp[t[i]], sp[s[i]])
+                assert abs(other - vol[i]) <= 1e-9 * t_vol[t[i]], (other, vol[i])
+        checked += len(cut)
+        np.add.at(covered, t, vol)
+        total += float(np.sum(np.abs(target_density[t] - source_density[s]) * vol))
+    total += float(np.sum(np.abs(target_density) * np.maximum(t_vol - covered, 0.0)))
+    return total * 1e-9
+
+
+def _barycentric(tets, points):
+    """The barycentric coordinates (..., 4) of points (P, K, 3) in tetrahedra (P, 4, 3)."""
+    m = np.transpose(tets[:, 1:] - tets[:, :1], (0, 2, 1))
+    lam = np.linalg.solve(m[:, None], (points - tets[:, :1])[..., None])[..., 0]
+    return np.concatenate([1.0 - lam.sum(axis=-1, keepdims=True), lam], axis=-1)
+
+
+EDGES = np.array([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+FACES = np.array([(1, 2, 3), (0, 2, 3), (0, 1, 3), (0, 1, 2)])
+
+
+def _crossings(a, b):
+    """The points where the edges of tetrahedra a (P, 4, 3) cross the planes of the faces of b, (P, 24, 3), and
+    whether each lies on its edge."""
+    p, q = a[:, EDGES[:, 0]], a[:, EDGES[:, 1]]
+    f = b[:, FACES]
+    nrm = np.cross(f[:, :, 1] - f[:, :, 0], f[:, :, 2] - f[:, :, 0])
+    dp = np.einsum("pfx,pex->pef", nrm, p) - np.einsum("pfx,pfx->pf", nrm, f[:, :, 0])[:, None]
+    dq = np.einsum("pfx,pex->pef", nrm, q) - np.einsum("pfx,pfx->pf", nrm, f[:, :, 0])[:, None]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        u = dp / (dp - dq)
+    ok = np.isfinite(u) & (u >= 0.0) & (u <= 1.0)
+    pts = p[:, :, None] + np.where(ok, u, 0.0)[..., None] * (q - p)[:, :, None]
+    return pts.reshape(len(a), 24, 3), ok.reshape(len(a), 24)
+
+
+def _intersection_vertices(t, s, tol=1e-12):
+    """The candidate vertices (P, 56, 3) of the intersections of tetrahedra t and s, which of them lie in both,
+    and whether t lies wholly in s."""
+    in_s = _barycentric(s, t).min(axis=-1) >= -tol
+    in_t = _barycentric(t, s).min(axis=-1) >= -tol
+    ct, okt = _crossings(t, s)
+    cs, oks = _crossings(s, t)
+    okt &= _barycentric(s, ct).min(axis=-1) >= -tol
+    oks &= _barycentric(t, cs).min(axis=-1) >= -tol
+    points = np.concatenate([t, s, ct, cs], axis=1)
+    valid = np.concatenate([in_s, in_t, okt, oks], axis=1)
+    return points, valid, in_s.all(axis=1)
+
+
+def _halfspace_volume(t, s):
+    """The volume of the intersection of two tetrahedra by scipy's HalfspaceIntersection of their eight
+    halfspaces, from an interior point found by scipy's linprog (the Chebyshev centre)."""
+    from scipy.optimize import linprog
+    from scipy.spatial import ConvexHull, HalfspaceIntersection
+
+    def halfspaces(tet):
+        out = []
+        for i in range(4):
+            a, b, c = np.delete(tet, i, axis=0)
+            nrm = np.cross(b - a, c - a)
+            if np.dot(nrm, tet[i] - a) > 0:
+                nrm = -nrm
+            out.append([*nrm, -np.dot(nrm, a)])
+        return np.array(out)
+
+    hs = np.vstack([halfspaces(t), halfspaces(s)])
+    norm = np.linalg.norm(hs[:, :3], axis=1)
+    res = linprog([0, 0, 0, -1], A_ub=np.hstack([hs[:, :3], norm[:, None]]), b_ub=-hs[:, 3],
+                  bounds=[(None, None)] * 3 + [(0, None)])
+    if not res.success or res.x[3] <= 0:
+        return 0.0
+    return ConvexHull(HalfspaceIntersection(hs, res.x[:3]).intersections).volume
+
+
+# The coaxial shell's bounding box is 20 x 10 x 20 mm, so its diagonal is 30 mm (section 9.4's d).
+SHELL_DIAGONAL_MM = 30.0
+
+
+def tr3b_document(level):
+    s = CASES["TR3b"]["setup"]
+    conditions = [("potential", [f"{SHELL}/side/inner"], {"volts": 0.01}),
+                  ("potential", [f"{SHELL}/side/outer"], {"volts": 0.0}),
+                  # a joule study needs a thermal condition; with sigma constant it does not change the density
+                  ("fixed_temperature", [f"{SHELL}/side/outer"], {"kelvin": 300.0})]
+    joule = study(STUDY, "joule", mesh={"h_mm": level["heat_h_mm"]},
+                  electric_mesh={"h_mm": level["electric_h_mm"]})
+    return document("shell", s["material"], conditions, [joule])
+
+
+def tr3b_level(level):
+    """One level: the run, its section 10 checks, the rescaled total and the nodes outside within the limit."""
+    expect = CASES["TR3b"]["expect"]
+    doc = tr3b_document(level)
+    rec = accepted(doc, level["heat_h_mm"])
+    check_shape(rec)
+    t = rec.transfer("joule_w_m3")
+    limit = outside_limit_mm(plc_deviation_mm(doc, level["electric_h_mm"], None, "body3"),
+                             plc_deviation_mm(doc, level["heat_h_mm"], None, "body3"), SHELL_DIAGONAL_MM)
+    total_err = abs(t["total_target"] / t["total_source"] - 1.0)
+    print(f"TR3b electric h {level['electric_h_mm']} heat h {level['heat_h_mm']}: totals {t['total_source']:.9f} "
+          f"/ raw {t['total_raw']:.9f} / {t['total_target']:.9f} W, nodes outside {t['nodes_outside']}, "
+          f"max_outside_mm {t['max_outside_mm']:.3e} (limit {limit:.3e})")
+    assert total_err <= expect["rescaled_total_vs_source_total_rel"], total_err
+    assert t["nodes_outside"] >= expect["outside"]["nodes_outside_min"], t
+    assert t["max_outside_mm"] <= limit, (t["max_outside_mm"], limit)
+    return rec, t
+
+
+@case("TR3b")
+def tr3b():
+    """The coaxial shell's Joule density q = sigma (V / ln(b/a))^2 / r^2 in two schemes (section 9.3). Scheme S,
+    the electric mesh fixed: the L1 distance between the raw target density and the source density, exactly
+    over the intersections, of order at least 0.75 in h_t, and the raw total's error decreasing. Scheme B, both
+    refined: the source total against P of order at least 1.5, and the L1 distance between the raw target
+    density and the closed form of order at least 0.75."""
+    c = CASES["TR3b"]
+    setup, expect = c["setup"], c["expect"]
+    sigma, v, a, b = setup["material"]["electrical_conductivity"], 0.01, 5e-3, 10e-3
+    p_closed = expect["closed_form"]["P_w"]
+    assert abs(2 * math.pi * sigma * 0.01 * v * v / math.log(b / a) / p_closed - 1.0) <= 1e-14
+
+    l1s, raws, sizes = [], [], []
+    for level in setup["scheme_S"]:
+        rec, t = tr3b_level(level)
+        source = rec.mesh("electric")
+        src = joule_density_per_tet(source, rec.nodal("electric", "potential_v"), sigma)
+        l1s.append(l1_exact(rec.mesh("heat"), rec.transferred("joule_w_m3"), source, src))
+        raws.append(abs(t["relative_error_raw"]))
+        sizes.append(level["heat_h_mm"])
+        print(f"TR3b S heat h {level['heat_h_mm']}: L1 against the source {l1s[-1]:.6e} W, |relative_error_raw| "
+              f"{raws[-1]:.3e}")
+    e = expect["scheme_S"]["l1_raw_vs_source"]
+    o = order(l1s, sizes)
+    print(f"TR3b S: L1 {l1s}, order {o:.3f} (at least {e['order_finest_pair_min']}); raw errors {raws}")
+    assert decreasing(l1s), l1s
+    assert o >= e["order_finest_pair_min"], o
+    assert decreasing(raws), raws
+
+    def q(points_mm):
+        r2 = (points_mm[..., 0] ** 2 + points_mm[..., 2] ** 2) * 1e-6
+        return sigma * (v / math.log(b / a)) ** 2 / r2
+
+    p_errs, l1q, sizes = [], [], []
+    for level in setup["scheme_B"]:
+        rec, t = tr3b_level(level)
+        p_errs.append(abs(t["total_source"] - p_closed))
+        l1q.append(l1_to_function(rec.mesh("heat"), rec.transferred("joule_w_m3"), q))
+        sizes.append(level["electric_h_mm"])
+        print(f"TR3b B electric h {level['electric_h_mm']}: |source total - P| {p_errs[-1]:.4e} W, L1 against q "
+              f"{l1q[-1]:.6e} W")
+    e1, e2 = expect["scheme_B"]["source_total_vs_P"], expect["scheme_B"]["l1_raw_vs_closed_form"]
+    o1, o2 = order(p_errs, sizes), order(l1q, sizes)
+    print(f"TR3b B: |source total - P| {p_errs}, order {o1:.3f} (at least {e1['order_finest_pair_min']}); L1 "
+          f"against q {l1q}, order {o2:.3f} (at least {e2['order_finest_pair_min']})")
+    assert decreasing(p_errs) and o1 >= e1["order_finest_pair_min"], (p_errs, o1)
+    assert decreasing(l1q) and o2 >= e2["order_finest_pair_min"], (l1q, o2)
+
+
+tr3b.documents = lambda: [tr3b_document(lv) for k in ("scheme_S", "scheme_B") for lv in CASES["TR3b"]["setup"][k]]
+
+
+def test_independent_integrations():
+    """Without any implementation: the Grundmann-Moeller rule integrates a degree 5 polynomial exactly, and the
+    exact intersection integral of two meshes of one tetrahedron with densities 2 and 3 is 1 times its volume."""
+    bary, w = grundmann_moeller(2)
+    tet = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    pts = bary @ tet
+    got = float(w @ (pts[:, 0] ** 2 * pts[:, 1] ** 2 * pts[:, 2])) / 6.0
+    assert abs(got - 2 * 2 * 1 / math.factorial(8)) <= 1e-15, got
+    split = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0, 0]])
+    target = Mesh(split, np.array([[0, 4, 2, 3], [4, 1, 2, 3]]), np.zeros(2, int), ["b"], "t")
+    source = Mesh(tet, np.array([[0, 1, 2, 3]]), np.zeros(1, int), ["b"], "s")
+    got = l1_exact(target, np.array([2.0, 2.0]), source, np.array([3.0]), check_every=1) * 1e9
+    assert abs(got - 1.0 / 6.0) <= 1e-12, got
+    # two unrelated meshes of the unit cube: every cut pair's volume also by HalfspaceIntersection, and the
+    # intersections of each target tetrahedron covering it
+    from scipy.spatial import Delaunay
+    rng = np.random.default_rng(7)
+    corners = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], float)
+    meshes = []
+    for n in (20, 60):
+        p = np.vstack([corners, rng.random((n, 3))])
+        m = Mesh(p, Delaunay(p).simplices, None, ["b"], "k")
+        meshes.append(Mesh(p, m.tets[m.volumes() > 1e-12], None, ["b"], "k"))
+    source, target = meshes
+    got = l1_exact(target, np.ones(len(target.tets)), source, np.zeros(len(source.tets)), check_every=1) * 1e9
+    assert abs(got - 1.0) <= 1e-12, got
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
