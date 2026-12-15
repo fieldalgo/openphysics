@@ -563,6 +563,15 @@ def _stokes_3d():
                                  traction={"x0": (1.0, 0.0, 0.0)}, body_force_density=(0.0, 0.0, 0.0))
 
 
+def _mindlin_plate():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.mindlin_plate import solve_mindlin_plate
+    return solve_mindlin_plate, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), youngs_modulus=1e6, poisson_ratio=0.3,
+                                     thickness=0.01, shear_correction_factor=5 / 6, gauge_pressure=1.0,
+                                     force={4: 1.0}, supports={"left": "clamped"},
+                                     prescribed={"right": (lambda p: 0.0 * p[:, 0], lambda p: 0.0 * p)})
+
+
 def _magnetic_force():
     import numpy as np
     from galerkin.mesh import disk_mesh
@@ -938,6 +947,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D piezoelectricity (2026-12-07)
                 "galerkin.piezoelectric:solve_piezoelectric": _piezoelectric,
+                # Reissner-Mindlin plate (2026-12-15)
+                "galerkin.mindlin_plate:solve_mindlin_plate": _mindlin_plate,
                 # 2D transient Navier–Stokes (2026-12-07)
                 "galerkin.transient_navier_stokes:solve_transient_navier_stokes": _transient_navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
