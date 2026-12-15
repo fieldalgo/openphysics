@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **bilayer warpage check for the private 3D viscoelastic solver.** `tests/galerkin/test_viscoelastic3d_warpage.py` places a mold compound (two shear Prony terms, Arrhenius shift) on an elastic silicon substrate. It compares the plate curvature with classical laminate theory, which is an exact 3D solution in the interior, and with the correspondence principle in reduced time, inverted by partial fractions. A separate study checked that inversion against Talbot and de Hoog inversions, which agree to 1.3e-14. Criteria were registered before the results. Met: time-step halving orders 1.997 (isothermal relaxation) and 1.896 (thermal cycle), and the thermal cycle within the envelope of the same-mesh elastic errors (0.091 against 0.185). Registered, not met, measured and not asserted: the elastic plate against the laminate (errors 0.022 and 0.066 on the finest mesh, Richardson 0.0119 and 0.0169 against 1e-2), and isothermal relaxation (0.207 against the envelope 0.185, shape 0.032 against 1e-2). The excess falls with the mesh: linear tetrahedra lock in bending. No solver code changes. [Viscoelasticity](docs/packages/galerkin/viscoelastic.md).
+
+## 한국어
+
+- `galerkin`: **비공개 3D 점탄성 해법의 이층 휨 확인.** `tests/galerkin/test_viscoelastic3d_warpage.py`는 탄성 실리콘 기판 위에 몰드 컴파운드(전단 Prony 항 둘, Arrhenius 이동)를 올립니다. 판 곡률을 고전 적층 이론과 비교합니다. 이 이론은 판 내부에서 정확한 3D 해입니다. 또 축소 시간의 대응 원리를 부분분수로 역변환한 값과도 비교합니다. 별도 연구에서 이 역변환을 Talbot·de Hoog 역변환과 맞춰 보았고 1.3e-14까지 맞습니다. 기준은 결과보다 먼저 등록했습니다. 충족한 기준은 시간 걸음 반감 차수 1.997(등온 이완)과 1.896(열 사이클), 그리고 같은 메시 탄성 오차 봉투 안에 드는 열 사이클(0.185에 대해 0.091)입니다. 등록했으나 미충족이라 측정만 하고 단언하지 않는 기준은 둘입니다. 하나는 탄성 판과 적층 이론의 비교입니다(가장 고운 메시 오차 0.022와 0.066, Richardson 0.0119와 0.0169, 기준 1e-2). 다른 하나는 등온 이완입니다(봉투 0.185에 대해 0.207, 모양 0.032, 기준 1e-2). 초과분은 메시에 따라 줄어듭니다. 선형 사면체가 굽힘에서 잠기기 때문입니다. 해법 코드는 바뀌지 않습니다. [점탄성](packages/galerkin/viscoelastic.md).

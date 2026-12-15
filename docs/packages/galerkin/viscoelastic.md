@@ -109,6 +109,41 @@ integration.
   viscoelasticity, and an implementation of this same recursion in another FE code would not be
   independent of it. The references are closed forms and a quadrature.
 
+## Bilayer warpage (validation)
+
+`tests/galerkin/test_viscoelastic3d_warpage.py` places a mold compound on an elastic substrate:
+- a quarter plate of 5 mm with 0.5 mm of silicon under 0.5 mm of mold compound;
+- the mold has two shear terms and an Arrhenius shift;
+- the temperature history is uniform.
+
+The curvature is the least-squares paraboloid of the bottom face within half the plate. The criteria were
+registered before the results.
+- **Elastic reference.** Classical laminate theory. In the interior of a free layered plate under uniform
+  temperature, this field is an exact 3D solution.
+- **Viscoelastic reference.** The correspondence principle in reduced time. The test inverts the transform
+  by partial fractions. A separate study checked them against two numerical Laplace inversions (Talbot and
+  de Hoog, mpmath), which agree to 1.3e-14.
+- **Why an envelope.** Linear tetrahedra are stiff in bending, so the transient cases are judged against
+  the envelope of the elastic errors on the same mesh, plus 5e-3.
+
+| Criterion | Check | Measured | Registered |
+|---|---|---|---|
+| W1 | elastic plate (glassy and relaxed mold) against the laminate on meshes 10×10×4, 20×20×8, 40×40×16 | errors 0.284, 0.089, 0.022 (glassy) and 0.452, 0.180, 0.066 (relaxed); Richardson 0.0119 and 0.0169 | monotone; finest ≤ 5e-2; Richardson ≤ 1e-2: **not met** |
+| W2 | relaxation after a cooling step to 398 K, 20×20×8 | 0.207 against the envelope 0.185; shape 0.032 | ≤ envelope; shape ≤ 1e-2: **not met** |
+| W2t | reduced-time step halving, 10×10×4 | order 1.997 | ≥ 1.8 |
+| W3 | thermal cycle 448 → 298 → 398 → 298 K, 20×20×8 | 0.091 of max\|κ\| | ≤ 0.185 |
+| W3t | thermal-cycle step halving, 10×10×4 | order 1.896 | ≥ 1.8 |
+
+- **W1 and W2 are registered, not met.** Their numbers are measured and reported, not asserted.
+- **W1.** The P1 error falls with the mesh, but on these meshes it is still pre-asymptotic, with observed
+  orders 1.55 and 1.25.
+- **W2.** The excess over the envelope falls with the mesh, at the same reduced time, and the time
+  integration has converged. So the excess is spatial. Locked bending distorts the stiffness ratio that
+  sets the plate's relaxation time scale, and the transient leaves the envelope of its two elastic end
+  states.
+- **Test rows.** By default the test runs the 10×10×4 forms. The 20×20×8 rows of W2 and W3 run with
+  `OPENPHYSICS_VISCOELASTIC_FULL=1`. The finest mesh needs about 6.5 GB and runs outside the suite.
+
 ## Limits
 
 - Small strain and linear viscoelasticity only.
