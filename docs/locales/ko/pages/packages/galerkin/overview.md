@@ -141,6 +141,7 @@ src/galerkin/
   _stokes_common.py # The Taylor–Hood system (planar and axisymmetric), input checks and boundary flow and shear summaries behind stokes and navier_stokes (package-private)
   _flow_coordinates.py # The coordinate_system argument (cartesian or axisymmetric) of stokes and navier_stokes (package-private)
   navier_stokes.py  # 2D steady Navier–Stokes flow (Taylor–Hood, Picard then Newton)
+  _navier_stokes_common.py # The Navier–Stokes system (mass density, convection and its Newton part, residual) on the Taylor–Hood system (package-private)
   piezoelectric.py  # 2D plane-strain linear static piezoelectricity (P1, P2)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
