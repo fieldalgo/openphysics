@@ -65,7 +65,8 @@ result.velocity, result.pressure, result.newton_residuals
 
 ## 검증
 
-사례, 기준과 측정 정의는 2026-12-15에 코드와 결과보다 먼저 등록했습니다. 시험은 `tests/galerkin/test_navier_stokes3d.py`입니다.
+사례, 기준과 측정 정의는 2026-12-15에 코드와 결과보다 먼저 등록했습니다. 시험은 `tests/galerkin/test_navier_stokes3d.py`이고, V1 차수는
+`test_navier_stokes3d_orders_manufactured.py`와 `test_navier_stokes3d_orders_beltrami.py`에 있습니다.
 오차는 닫힌 꼴에 대한 상대 오차(속도 L2, 속도 H1 반노름, 압력 L2)이며, 접힌 5×5×5 규칙으로 잽니다. 차수는 연속한 비의
 밑 2 로그입니다.
 
