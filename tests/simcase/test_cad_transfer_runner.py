@@ -990,6 +990,8 @@ def tr5():
     check_shape(rec, repeated=True)
     print(f"TR5: {n} steps, iterations per interval {rec.coupling['iterations']}, transfers "
           f"{[(t['field'], t['transfers_made']) for t in rec.transfers]}")
+    pinned = CASES["TR5"]["expect"]["iterations_per_interval_pinned"]
+    assert rec.coupling["iterations"] == [pinned] * n, (rec.coupling["iterations"], pinned)
     t = rec.transfer("joule_w_m3")
     bound = CASES["TR5"]["expect"]["rescaled_total_vs_source_total_rel_each_iterate"]
     print(f"TR5: rescaled error of the last transfer {t['relative_error']:.3e}, largest over all "
@@ -1285,6 +1287,7 @@ def tr9():
           f"{c['temperature_change_k'][-1]:.3e} K and {c['conductivity_change_rel'][-1]:.3e}; transfers "
           f"{[(t['field'], t['transfers_made']) for t in rec.transfers]}")
     assert c["temperature_change_k"][-1] <= DEFAULT_TOLERANCE_K, c
+    assert c["iterations"] == expect["relaxation_0_5"]["iterations_pinned"], c["iterations"]
 
 
 tr9.documents = lambda: [tr9_document(r["relaxation"]) for r in CASES["TR9"]["setup"]["runs"]]
