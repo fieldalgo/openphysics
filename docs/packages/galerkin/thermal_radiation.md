@@ -39,9 +39,13 @@ boundary condition becomes `q.n = g_out + h*(T - T_conv) + q_rad`.
 
 The surroundings are a black enclosure at `T_amb` that the surface sees alone: there is no
 view factor between surfaces of the body, no participating medium and no spectral or
-directional emissivity. Transient radiation data are time-independent.
-Radiation exchanged between surfaces (planar 2D steady) is `enclosure_radiation=`: see
-[radiation exchange between surfaces](enclosure_radiation.md).
+directional emissivity. In the transient solves the emissivity is constant and the ambient
+temperature may vary in time ([time-dependent ambient temperature](#time-dependent-ambient-temperature)).
+Radiation exchanged between surfaces is `enclosure_radiation=` of the steady solves (planar 2D and
+3D): see [radiation exchange between surfaces](enclosure_radiation.md) and
+[its 3D page](enclosure_radiation_3d.md). The transient solves `solve_transient_heat` and
+`solve_transient_heat_3d` have no such parameter: passing it raises Python's `TypeError`
+(`unexpected keyword argument 'enclosure_radiation'`).
 
 Results add `outward_radiative_heat_rate` (axisymmetric, W over the revolution) or
 `outward_radiative_heat_rate_per_depth` (planar, W/m): the consistent nodal integral of
