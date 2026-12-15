@@ -1,0 +1,296 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The runner of the CAD stage 7d corpus (cad_transfer_cases.json): each case, one ``test_case[<ID>]``, run
+through Studio's study runs as contract version 15 states (docs/packages/simcase/cad_document_v15.md), and
+judged against the corpus's closed forms and independent references only: P1 evaluation by scikit-fem, exact
+tetrahedron intersections by scipy, the section 9.4 limit computed here from the two meshes' PLCs.
+
+These tests are written before the implementation and fail until it exists; none is skipped or marked as an
+expected failure. scikit-fem and scipy are imported only inside the functions that use them.
+
+A case's document is a version 15 part document. The record is read where contract version 15 section 10
+puts each value. ``Record`` is the one place that reads it, and the reads section 10 does not settle yet are
+its methods ``mesh`` and ``transferred`` (questions G1 and G2 to the contract's authors); they fail with that
+question until it is answered.
+"""
+import base64
+import copy
+import json
+import math
+from itertools import pairwise
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+HERE = Path(__file__).parent
+CORPUS = json.loads((HERE / "cad_transfer_cases.json").read_text(encoding="utf-8"))
+CASES = {c["id"]: c for c in CORPUS["cases"]}
+PHYSICS = json.loads((HERE / "cad_physics_cases.json").read_text(encoding="utf-8"))
+STUDY = "study999"
+VERSION = 15
+PLATE = "body3/extrude2/sketch1"
+SHELL = "body3/revolve2/sketch1"
+PARTS = ("electric", "heat", "structure")
+
+
+class Jobs:
+    """The run's job slots; ``claims`` lists every owner."""
+
+    def __init__(self):
+        self.claims = []
+
+    def claim_slot(self, owner):
+        self.claims.append(owner)
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+# ---- geometry ----------------------------------------------------------------------------------------------
+
+def _rectangle(x0, y0, width, height):
+    """A sketch of a width x height rectangle with its corner a at (x0, y0), its lines bottom, outer, top and
+    inner (the quarter_tube fixture's sketch of the structure corpus, at other sizes)."""
+    return {"op": "sketch", "id": "sketch1", "plane": "XY",
+            "points": [{"id": "a", "xy": [x0 + 0.3, y0 - 0.2]}, {"id": "b", "xy": [x0 + width + 0.4, y0 + 0.3]},
+                       {"id": "c", "xy": [x0 + width - 0.2, y0 + height + 0.4]},
+                       {"id": "d", "xy": [x0 - 0.3, y0 + height - 0.3]}],
+            "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "outer", "start": "b", "end": "c"},
+                      {"id": "top", "start": "c", "end": "d"}, {"id": "inner", "start": "d", "end": "a"}],
+            "arcs": [], "circles": [],
+            "constraints": [{"id": "x0", "kind": "coordinate", "point": "a", "axis": "x", "value": x0},
+                            {"id": "y0", "kind": "coordinate", "point": "a", "axis": "y", "value": y0},
+                            {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+                            {"id": "align-outer", "kind": "vertical", "line": "outer"},
+                            {"id": "align-top", "kind": "horizontal", "line": "top"},
+                            {"id": "align-inner", "kind": "vertical", "line": "inner"},
+                            {"id": "thickness", "kind": "length", "line": "bottom", "value": width},
+                            {"id": "height", "kind": "length", "line": "outer", "value": height}]}
+
+
+def _part(commands):
+    return {"format": "openphysics-cad", "version": 5, "name": "Acceptance part", "unit": "mm", "next_id": 4,
+            "workplanes": [], "commands": commands, "conditions": []}
+
+
+FIXTURES = {
+    # the 20 x 10 x 5 mm plate of EJ1, CJ1 and EL1: x in [0, 20], y in [0, 10], z in [0, 5] mm
+    "plate": PHYSICS["fixtures"]["plate"],
+    # TR6: a solid cylinder of radius 10 mm along z, z in [0, 20] mm; faces side/rim, start, end
+    "cylinder": _part([
+        {"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "centre", "xy": [0.3, -0.2]}],
+         "lines": [], "arcs": [], "circles": [{"id": "rim", "center": "centre", "r": 9.5}],
+         "constraints": [{"id": "origin", "kind": "origin", "point": "centre"},
+                         {"id": "dia", "kind": "diameter", "curve": "rim", "value": 20}]},
+        {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new", "depth": 20,
+         "flip": False}]),
+    # TR3b: the coaxial shell, radii 5 and 10 mm about y, y in [0, 10] mm; faces side/inner (r = 5),
+    # side/outer (r = 10), side/bottom (y = 0), side/top (y = 10)
+    "shell": _part([_rectangle(5, 0, 5, 10),
+                    {"op": "revolve", "id": "revolve2", "sketch": "sketch1", "body": "body3", "operation": "new",
+                     "axis": "y", "angle": 360, "flip": False}]),
+}
+
+
+def part_geometry(fixture):
+    """A fixture (a version 5 part document) as current geometry: the reader's own upgrade."""
+    from simcase.studio import cad_heat
+    doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(FIXTURES[fixture]))
+    assert refusal is None, refusal
+    return {k: doc[k] for k in ("name", "unit", "next_id", "workplanes", "commands")}
+
+
+# ---- the document ------------------------------------------------------------------------------------------
+
+def study(sid, kind, *, mesh=None, electric_mesh=None, coupling=None, **keys):
+    """A study in the key order of contract version 15 section 5: its own keys, then ``mesh``, ``electric_mesh``,
+    then ``coupling``; an empty or absent mesh is not written."""
+    out = {"id": sid, "name": sid, "kind": kind, **keys}
+    if mesh:
+        out["mesh"] = dict(mesh)
+    if electric_mesh:
+        out["electric_mesh"] = dict(electric_mesh)
+    if coupling:
+        out["coupling"] = dict(coupling)
+    return out
+
+
+def document(fixture, material, conditions, studies, heat_source_density=None, version=VERSION):
+    """A version 15 part document: one body (body3) of one material, the conditions given as
+    (kind, faces, values), the studies given (the last is the run's)."""
+    g = part_geometry(fixture)
+    body = {"body": "body3", "material": "mat91"}
+    if heat_source_density is not None:
+        body["heat_source_density"] = heat_source_density
+    return {"format": "openphysics-cad", "version": version, "name": g["name"], "unit": g["unit"],
+            "next_id": g["next_id"], "files": [], "workplanes": g["workplanes"], "commands": g["commands"],
+            "materials": [dict(id="mat91", name="Material mat91", **copy.deepcopy(material))],
+            "bodies": [body], "interfaces": [],
+            "conditions": [dict(id=f"bc9{i + 1}", kind=kind, **values, faces=list(faces), unresolved=[])
+                           for i, (kind, faces, values) in enumerate(conditions)],
+            "studies": copy.deepcopy(studies)}
+
+
+def steady_heat_part(sid, mesh, faces_held):
+    """The steady heat study a ``thermo_structural`` study's ``heat`` names (TR1, TR2, TR6).
+
+    Contract version 15 section 5 gives the heat part of a ``thermo_structural`` study the mesh of the study its
+    ``heat`` names, and ``heat`` names only a ``transient_heat`` or ``joule`` study (version 11 section 5). Until
+    the contract says how a steady heat part takes its own mesh (question G6), it is a ``joule`` study whose
+    potential conditions hold every terminal face at 0 V, so that the Joule heat is identically 0 and the heat
+    solve is the steady one; ``faces_held`` are those faces."""
+    return study(sid, "joule", mesh=mesh), [("potential", faces_held, {"volts": 0.0})]
+
+
+def run(doc, h_mm, curve_tolerance_mm=None):
+    """Studio's study run of the document's last study."""
+    from simcase.studio import cad_study
+    return cad_study.run(doc, doc["studies"][-1]["id"], h_mm, curve_tolerance_mm, jobs=Jobs())
+
+
+def accepted(doc, h_mm, curve_tolerance_mm=None):
+    reply = run(doc, h_mm, curve_tolerance_mm)
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+    return Record(reply["record"], doc)
+
+
+# ---- the record --------------------------------------------------------------------------------------------
+
+def arr(text, dtype, width=None):
+    out = np.frombuffer(base64.b64decode(text), dtype=dtype)
+    return out if width is None else out.reshape(-1, width)
+
+
+class Mesh:
+    """One mesh of a record: nodes (mm), tetrahedra, their region (body) index and the region names."""
+
+    def __init__(self, nodes_mm, tets, regions, names, key):
+        self.nodes, self.tets, self.regions, self.names, self.key = nodes_mm, tets, regions, names, key
+
+    def volumes(self):
+        p = self.nodes[self.tets]
+        return np.abs(np.einsum("ij,ij->i", p[:, 1] - p[:, 0],
+                                np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))) / 6.0
+
+
+class Record:
+    """A version 15 record and the document it was run from, read as contract version 15 section 10 places
+    each value."""
+
+    def __init__(self, record, doc):
+        self.record, self.doc = record, doc
+        self.kind = doc["studies"][-1]["kind"]
+        v = record["values"]
+        self.heat = v.get("heat") if self.kind in ("joule", "thermo_structural") else v
+        self.electric = v.get("electric") if self.kind in ("joule", "thermo_structural") else None
+        self.structure = v.get("structure") if self.kind == "thermo_structural" else None
+        self.coupling = v.get("coupling")
+        self.meshes = record.get("meshes")
+        self.transfers = record.get("transfers")
+
+    def transfer(self, field):
+        """The one ``transfers`` entry of ``field``."""
+        (entry,) = [t for t in self.transfers if t["field"] == field]
+        return entry
+
+    def mesh_key(self, part):
+        """The mesh key of the mesh that holds ``part`` (section 10: ``meshes[*].parts``)."""
+        (key,) = [m["mesh_key"] for m in self.meshes if part in m["parts"]]
+        return key
+
+    def mesh(self, part):
+        """The nodes, tetrahedra and regions of the mesh that holds ``part``."""
+        raise AssertionError("G1: contract version 15 section 10 does not yet say where a record keeps the "
+                             f"nodes and tetrahedra of each mesh (asked for the {part} mesh)")
+
+    def transferred(self, field):
+        """The transferred map on the target mesh: nodal for ``temperature``, per target tetrahedron (raw,
+        before the rescale) for a density."""
+        raise AssertionError("G2: contract version 15 section 10 does not yet say where a record keeps the "
+                             f"transferred {field} on the target mesh")
+
+
+# ---- section 10 and section 9.4 ----------------------------------------------------------------------------
+
+INTERPOLATION_KEYS = {"from", "to", "field", "method", "source_mesh_key", "target_mesh_key", "nodes_outside",
+                      "max_outside_mm"}
+CONSERVATIVE_KEYS = INTERPOLATION_KEYS | {"total_source", "total_raw", "total_target", "relative_error_raw",
+                                          "relative_error", "bodies"}
+
+
+def check_shape(rec, repeated=False):
+    """Section 10 on any record with several meshes: ``meshes`` in the order of the parts, the top-level mesh
+    key that of the study's own part, and each ``transfers`` entry's keys, mesh keys and totals consistent."""
+    meshes = rec.meshes
+    assert meshes and len(meshes) >= 2, meshes
+    order = [min(PARTS.index(p) for p in m["parts"]) for m in meshes]
+    assert order == sorted(order), [m["parts"] for m in meshes]
+    for m in meshes:
+        assert set(m) == {"parts", "mesh_key", "settings", "nodes", "tetrahedra"}, sorted(m)
+    own = "structure" if rec.kind == "thermo_structural" else "heat"
+    assert rec.record["mesh_key"] == rec.mesh_key(own), (rec.record["mesh_key"], own)
+    assert rec.transfers, "a run with several meshes writes transfers"
+    for t in rec.transfers:
+        keys = CONSERVATIVE_KEYS if t["method"] == "conservative" else INTERPOLATION_KEYS
+        keys = keys | ({"transfers_made"} if repeated else set())
+        assert set(t) == keys, (t["field"], sorted(set(t) ^ keys))
+        assert t["method"] == ("interpolation" if t["field"] == "temperature" else "conservative"), t
+        assert t["source_mesh_key"] == rec.mesh_key(t["from"]) and t["target_mesh_key"] == rec.mesh_key(t["to"])
+        assert t["source_mesh_key"] != t["target_mesh_key"], t
+        assert t["nodes_outside"] >= 0 and t["max_outside_mm"] >= 0
+        assert (t["nodes_outside"] == 0) == (t["max_outside_mm"] == 0), t
+        if t["method"] == "conservative":
+            s, raw, tgt = t["total_source"], t["total_raw"], t["total_target"]
+            assert abs(t["relative_error_raw"] - (raw - s) / s) <= 1e-12 * max(1.0, abs(t["relative_error_raw"]))
+            assert abs(t["relative_error"] - (tgt - s) / s) <= 1e-15 + 1e-12 * abs(t["relative_error"])
+            for key in ("total_source", "total_raw", "total_target"):
+                parts = sum(b[key] for b in t["bodies"].values())
+                assert abs(parts - t[key]) <= 1e-12 * abs(t[key]), (key, parts, t[key])
+            for b in t["bodies"].values():
+                assert abs(b["total_target"] - b["total_source"]) <= 1e-12 * abs(b["total_source"]), b
+
+
+def plc_deviation_mm(doc, h_mm, curve_tolerance_mm, body):
+    """The largest ``deviation_mm`` of ``body``'s curved faces in the PLC of a mesh with these settings (version
+    9 section 7), 0 without curved faces: the worker's --plc replay, as the mesh route makes it."""
+    from simcase.studio import cad_mesh
+    settings, refusal = cad_mesh.run_settings(h_mm, curve_tolerance_mm)
+    assert refusal is None, refusal
+    solid = cad_mesh._replay_plc(doc, settings)
+    assert solid["ok"], solid
+    devs = [float(c["deviation_mm"]) for c in solid["plc"].get("curved", [])
+            if body in cad_mesh.tag_bodies(c["tag"])]
+    return max(devs, default=0.0)
+
+
+def outside_limit_mm(dev_source_mm, dev_target_mm, diagonal_mm):
+    """Section 9.4: dev_source + dev_target + max(1e-6 d, 1e-6 mm)."""
+    return dev_source_mm + dev_target_mm + max(1e-6 * diagonal_mm, 1e-6)
+
+
+def order(errors, sizes):
+    """The observed order of the finest pair: log(e1 / e2) / log(h1 / h2)."""
+    return math.log(errors[-2] / errors[-1]) / math.log(sizes[-2] / sizes[-1])
+
+
+def decreasing(values):
+    return all(a > b for a, b in pairwise(values))
+
+
+# ---- cases -------------------------------------------------------------------------------------------------
+
+RUNNERS = {}
+
+
+def case(cid):
+    def register(f):
+        RUNNERS[cid] = f
+        return f
+    return register
+
+
+@pytest.mark.parametrize("cid", sorted(CASES))
+def test_case(cid):
+    RUNNERS[cid]()
