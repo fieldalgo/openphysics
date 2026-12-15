@@ -251,8 +251,8 @@ entries) of the face's bound, by its `surface` (0 for a body without curved face
   or a cone the depth over a triangle with an edge along a ruling is largest on an edge, where the worker
   searches. Track B's dense search over the registered corpora (517 requests, 3 092 curved-face entries;
   every cylinder face sampled as `lattice`, the cones 79 `lattice` and 20 `projection`) found the largest
-  depth at most 1.00000005 times `deviation_mm` on every cylinder and cone face, and at most 8.3e-12 mm on
-  a plane.
+  depth at most 1.00000005 times `deviation_mm` on every cylinder face and at most 1 + 1e-12 times it on
+  every cone face, and at most 8.3e-12 mm on a plane.
 - **`sphere`:** exact. Its centre c and radius R are fitted to the face's PLC vertices by linear least
   squares (the PLC gives no surface parameters; the worker puts the vertices on the sphere, 6e-9 mm at
   most in the corpora), with r the fit's residual, the largest of `abs(dist(v, c) − R)` over the
@@ -267,20 +267,24 @@ entries) of the face's bound, by its `surface` (0 for a body without curved face
 
 **When a sphere's fit fails.** The fit fails when the face has fewer than four vertices not on one plane,
 or when its residual r is above 1e-6 mm. The largest vertex offset measured on the corpora's sphere faces
-is 6e-9 mm, so the threshold leaves a factor of about 170, and it equals the limit's own smallest slack
+is 6e-9 mm (track B), and track F's fits of those faces left residuals of about 1e-14 R, so the threshold
+leaves a factor of about 170 over the worst offset, and it equals the limit's own smallest slack
 (1e-6 mm). The residual is added to the bound, so the bound does not rest on the threshold; the threshold
 only decides whether the face is taken as the fitted sphere. A face whose fit fails takes the rule of a
 torus (`deviation_mm` times M), never `deviation_mm` alone.
 
-**The margin M for a torus or a free-form face is 1.10.** It is measured, not derived: track B's dense
-search over the registered corpora found the largest depth of a face at most 1.058 times its
+**The margin M for a torus or a free-form face is 1.10.** It is an empirical margin, not a proven bound.
+Track B's dense search over the registered corpora (517 requests, 492 of them meshed, 3 092 curved-face
+entries) found the largest depth of a face at most 1.058 times its
 `deviation_mm` on a torus and 1.002 on a free-form face (per triangle, against that triangle's own
 sample, 1.066 and 1.039; the bound applies the face's largest value to all its triangles, so the per-face
 ratio is the one that counts). The dense maxima moved at most 0.23 % from a barycentric grid of 20 to one
-of 40 and refinement added at most 0.06 %, so the torus's largest true ratio is at most about 1.061. M =
-1.10 leaves 3.7 % beyond that for faces outside the corpora. The free-form search was coarser (a grid of
+of 40 and refinement added at most 0.06 %, so the measured torus ratio is near its converged value
+(about 1.061 with both added), and M = 1.10 leaves about 3.7 % beyond that for faces outside the corpora.
+The imported tori's vertices lie up to 0.0047 mm off the true surface (X3), and the measured depths,
+taken against the true surface, include that. The free-form search was coarser (a grid of
 8 and 8 refinements), and two requests of MQ7 at h 1 were not measured (the free-form search ran past
-3 000 s). A face deeper than M times its `deviation_mm` can refuse a run with `CAD_TRANSFER` `outside`
+3 000 s); the margin is not known to hold there. A face deeper than M times its `deviation_mm` can refuse a run with `CAD_TRANSFER` `outside`
 (a refusal with its distance and limit in `params`, never a wrong value). Such a case comes back as a
 decision; M is not raised silently.
 
