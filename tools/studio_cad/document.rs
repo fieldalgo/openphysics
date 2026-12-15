@@ -1930,7 +1930,8 @@ fn ordered_path(path: &str) -> bool {
     let p: Vec<&str> = path.split('/').collect();
     p.len() == 4
         && p[2].parse::<usize>().is_ok()
-        && ((p[1] == "materials" && TABLE_PROPERTIES.contains(&p[3])) || (p[1] == "studies" && p[3] == "coupling"))
+        && ((p[1] == "materials" && TABLE_PROPERTIES.contains(&p[3]))
+            || (p[1] == "studies" && (p[3] == "coupling" || ["mesh", "electric_mesh", "heat_mesh"].contains(&p[3]))))
 }
 /// A pass over the raw document that records the key order of the objects of `ordered_path`.
 struct Orders<'a> {
@@ -2085,6 +2086,55 @@ fn check_coupling(c: &Value, path: &str, allowed: &[&str]) -> Result<()> {
     }
     Ok(())
 }
+/// The mesh settings a study kind takes from version 15 on, in the writers' order (version 15 section 5):
+/// `mesh` on every kind but a sweep, a `joule` study's `electric_mesh` and a `thermo_structural` study's
+/// `heat_mesh` (only without `heat`).
+fn study_mesh_keys(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "joule" => &["mesh", "electric_mesh"],
+        "thermo_structural" => &["mesh", "heat_mesh"],
+        "sweep" => &[],
+        _ => &["mesh"],
+    }
+}
+/// The keys of a study's mesh settings, in the writers' order (version 15 section 5).
+const MESH_SETTING_KEYS: [&str; 2] = ["h_mm", "curve_tolerance_mm"];
+/// A study's mesh settings at `path` (version 15 section 5): an object of `h_mm` and
+/// `curve_tolerance_mm`, either optional, in this order (CAD_SCHEMA at the object); then each value a
+/// finite number (CAD_SCHEMA at the value); then the run request's range for the same setting (CAD_RANGE
+/// at the value): a target size above 0, a curve tolerance above 0 and, beside a size, at most it.
+fn check_mesh_settings(m: &Value, path: &str) -> Result<()> {
+    let map = m.as_object().ok_or_else(|| Error::new("CAD_SCHEMA", path, "Mesh settings are an object."))?;
+    let keys: Vec<String> = match written_order(path) {
+        Some(k) => k,
+        None => MESH_SETTING_KEYS.iter().filter(|k| map.contains_key(**k)).map(|k| k.to_string()).collect(),
+    };
+    let at = |k: &str| MESH_SETTING_KEYS.iter().position(|a| *a == k);
+    let known = keys.iter().all(|k| at(k).is_some()) && map.keys().all(|k| at(k).is_some());
+    if !known || keys.windows(2).any(|w| at(&w[1]) < at(&w[0])) {
+        return Err(Error::new(
+            "CAD_SCHEMA",
+            path,
+            format!("Mesh settings take {}, in this order.", MESH_SETTING_KEYS.join(", ")),
+        ));
+    }
+    for k in &keys {
+        number(&map[k], &format!("{path}/{k}"))?;
+    }
+    let h = map.get("h_mm").and_then(Value::as_f64);
+    if h.is_some_and(|h| !(h > 0.)) {
+        return Err(range(format!("{path}/h_mm"), "Provide a positive target size in mm."));
+    }
+    if let Some(t) = map.get("curve_tolerance_mm").and_then(Value::as_f64) {
+        if !(t > 0. && h.is_none_or(|h| t <= h)) {
+            return Err(range(
+                format!("{path}/curve_tolerance_mm"),
+                "Provide a curve tolerance in mm that is positive and at most the target size.",
+            ));
+        }
+    }
+    Ok(())
+}
 /// The electric condition kinds (version 10 section 6).
 const ELECTRIC_KINDS: [&str; 1] = ["potential"];
 /// The structural condition kinds (version 11 section 6): supports, then loads.
@@ -2155,12 +2205,26 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
         )
     })?;
     let allowed = if grammar >= 14 { coupling_keys(kind) } else { None };
+    let meshes: &[&str] = if grammar >= 15 { study_mesh_keys(kind) } else { &[] };
     let mut optional = study_optional(kind).to_vec();
+    optional.extend_from_slice(meshes);
     if allowed.is_some() {
         optional.push("coupling");
     }
     let map = object(x, q, keys, &optional)?;
     text(&map["id"], &format!("{q}/id"))?;
+    for k in meshes {
+        if let Some(m) = map.get(*k) {
+            if *k == "heat_mesh" && map.contains_key("heat") {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    format!("{q}/heat_mesh"),
+                    "A thermo-structural study with a heat study meshes its heat with that study's mesh.",
+                ));
+            }
+            check_mesh_settings(m, &format!("{q}/{k}"))?;
+        }
+    }
     if let (Some(c), Some(allowed)) = (map.get("coupling"), allowed) {
         check_coupling(c, &format!("{q}/coupling"), allowed)?;
     }
@@ -4056,6 +4120,7 @@ enum Place {
     Rotation,
     Constraint,
     Coupling,
+    MeshSettings,
     Other,
 }
 /// The keys of an object in the order a writer uses (version 6 section 1, and version 5 for the
@@ -4106,9 +4171,11 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "coupling"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "mesh", "electric_mesh", "heat_mesh", "coupling"],
         // version 14 section 5
         Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
+        // version 15 section 5
+        Place::MeshSettings => MESH_SETTING_KEYS.to_vec(),
         Place::Parameter => vec!["kind", "part", "sketch", "constraint", "feature", "material", "condition", "body", "key"],
         Place::Time => vec!["end_s", "steps", "save_every"],
         Place::Other => vec![],
@@ -4139,6 +4206,7 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Study, "time") => Place::Time,
         (Place::Study, "parameter") => Place::Parameter,
         (Place::Study, "coupling") => Place::Coupling,
+        (Place::Study, "mesh" | "electric_mesh" | "heat_mesh") => Place::MeshSettings,
         (Place::Top, "parts") => Place::Part,
         (Place::Part, "files") => Place::File,
         (Place::Part, "workplanes") => Place::Workplane,
