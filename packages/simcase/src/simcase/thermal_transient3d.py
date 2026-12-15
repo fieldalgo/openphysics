@@ -647,7 +647,7 @@ KIND = register(PhysicsKind(
 
 def solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
                            volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None,
-                           convection=None):
+                           convection=None, interval_iteration=None):
     """Transient heat on ``mesh`` (``mesh3d_from_mesher``, metres): backward Euler on the times ``time``
     (s, increasing), from ``initial_temperature`` (K, one value per node), with a fixed temperature in K
     per node (``prescribed_temperature``; the initial temperature of a fixed node must equal it), a
@@ -665,34 +665,30 @@ def solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperatu
     A history that is not finite or reaches 0 K raises ``ValueError``; an interval whose level error
     exceeds ``transient_checks.BALANCE_BOUND`` (1e-6) times the largest absolute temperature raises
     ``ValueError`` with ``balance_error`` (that ratio for the worst interval) and ``interval`` (the first
-    interval over the bound, from 0)."""
+    interval over the bound, from 0).
+
+    ``interval_iteration`` (without ``heat_source_density``) is galerkin's: each interval's source is chosen by
+    the callback's attempts against the solve's own factorizations, one per step size, as the coupled loops of
+    ``coupled3d`` use it; the checks then run once, on the accepted intervals."""
     from galerkin import __version__ as solver_version
     from galerkin.transient_heat3d import solve_transient_heat_3d
+    extra = {} if interval_iteration is None else dict(interval_iteration=interval_iteration)
     solution = solve_transient_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
                                        volumetric_heat_capacity=volumetric_heat_capacity, time=time,
                                        initial_temperature=initial_temperature,
                                        prescribed_temperature=prescribed_temperature,
                                        heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
-                                       convection=convection)
+                                       convection=convection, **extra)
     return solution, solver_version, _checked(mesh, solution, thermal_conductivity, volumetric_heat_capacity,
                                               prescribed_temperature, convection)
 
 
 def _iterated_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
                      volumetric_heat_capacity, interval_iteration, inward_heat_flux=None, convection=None):
-    """``solve_transient_heat3d`` with galerkin's ``interval_iteration`` (the coupled loops of coupled3d): each
-    interval's source chosen by the callback's attempts against the solve's own factorizations, one per step size.
-    The checks of ``solve_transient_heat3d`` (finite, above 0 K, each interval's level error) run once, on the
-    accepted intervals. Returns ``(solution, solver_version, level_error)``."""
-    from galerkin import __version__ as solver_version
-    from galerkin.transient_heat3d import solve_transient_heat_3d
-    solution = solve_transient_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
-                                       volumetric_heat_capacity=volumetric_heat_capacity, time=time,
-                                       initial_temperature=initial_temperature,
-                                       prescribed_temperature=prescribed_temperature, inward_heat_flux=inward_heat_flux,
-                                       convection=convection, interval_iteration=interval_iteration)
-    return solution, solver_version, _checked(mesh, solution, thermal_conductivity, volumetric_heat_capacity,
-                                              prescribed_temperature, convection)
+    """``solve_transient_heat3d`` with ``interval_iteration`` (the coupled loops of coupled3d)."""
+    return solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
+                                  volumetric_heat_capacity, inward_heat_flux=inward_heat_flux, convection=convection,
+                                  interval_iteration=interval_iteration)
 
 
 def _checked(mesh, solution, thermal_conductivity, volumetric_heat_capacity, prescribed_temperature, convection):

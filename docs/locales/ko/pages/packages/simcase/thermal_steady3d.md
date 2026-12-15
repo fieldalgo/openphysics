@@ -78,7 +78,8 @@ result.save("out/")                               # summary.json, fields.npz, mo
   메시를 읽고 모델의 모든 바디를 이 함수로 풉니다(CAD 문서 버전 6). 열수지에서 거부된 풀이는 실패한 정규화 열수지를
   `balance_error` 속성으로 가진 `ValueError`를 던집니다([galerkin의 규칙](../galerkin/thermal3d.md)).
 - `simcase.solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
-  volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None, convection=None)`는 그 메시에서
+  volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None, convection=None,
+  interval_iteration=None)`는 그 메시에서
   시각 `time`(s)에 대해 후진 오일러로 과도 열전도를 풉니다. 초기 온도는 절점별(K)이고, 고정 절점은 고정 값에서
   시작하므로 나머지와 다른 온도의 고정 면은 첫 시각의 계단이 됩니다. 영역별 열전도율(W/(m·K))과 체적 열용량
   (J/(m³·K)), 그리고 `solve_steady_heat3d`의 발열·열유속·대류를 받습니다(발열은 사면체별 값도 됩니다). 이력은
@@ -87,14 +88,23 @@ result.save("out/")                               # summary.json, fields.npz, mo
   `(solution, solver_version, level_error)`, 곧 galerkin의 과도 해, 그 버전, 구간별 수준 오차를 돌려줍니다. 열수지에
   실패하면 `balance_error`(가장 큰 수준 오차를 가장 큰 온도로 나눈 값)와 `interval`(한도를 넘은 첫 구간)을 가진
   `ValueError`를 던집니다. Studio의 CAD 과도 열·줄 발열 경로가 이 함수로 풉니다(CAD 문서 버전 10).
-- `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity)`는 그 메시에서 전기전도도
+  `interval_iteration`(galerkin의 콜백, `heat_source_density` 없이)을 주면 구간마다 콜백이 풀이 자신의 분해(걸음
+  크기마다 하나)로 시도해 원천을 고르며, 결합 반복이 이렇게 씁니다. 검사는 받아들인 구간에 대해 한 번
+  합니다.
+- `simcase.element_values(mesh, by_region, temperature)`는 `{영역 이름: 수, None 또는 TemperatureTable}`에서
+  사면체마다 물성값을 줍니다. 표는 각 사면체의 절점 평균 온도에서 계산하고, 수는 그대로, None은 NaN입니다.
+  표 범위를 벗어난 사면체는 영역 이름과 함께 `TableRangeError`를 냅니다. Studio의 결합 CAD 실행이 온도 표를
+  이것으로 계산합니다.
+- `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None)`는
+  그 메시에서 전기전도도
   (S/m, 영역별 상수)가 있는 영역의 정상 전기전도를 풉니다. 전도도가 없는 영역은 절연체입니다. 경계 이름별 고정 전위(V)를
   받고, 나머지 면은 전도 영역과 절연 영역 사이의 면까지 모두 절연입니다. 전도 사면체의 부분 메시에서 풀고(galerkin의
   `electric3d.solve_steady_electric_3d`, 잔차와 전력 수지를 1e-10으로 검사) `(solution, solver_version)`을 돌려주며,
   해는 메시 전체에 대한 것입니다: `electric_potential`(전도체 밖은 NaN), 사면체별 `current_density`와
   `joule_power_density`(절연체에서 0), `conducting`, 이름별 `inward_current`, `inward_electric_power`, `joule_power`.
   전도 영역이 없거나 고정 전위 면이 전도체 밖에 있으면 `ValueError`를 던집니다. Studio의 CAD 전기·줄 발열 경로가 이
-  함수로 풉니다.
+  함수로 풉니다. `element_conductivity`(사면체 순서의 (T,) S/m)는 온도 표를 각 사면체 평균 온도에서 계산한 것처럼 전도
+  사면체마다 전도도를 주며, 이때 `electrical_conductivity`는 어느 영역이 전도하는지만 정합니다.
 - `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
   temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`는 그 메시에서 정적 미소 변형
   탄성을 풉니다. `(node, component)`별 지정 변위(m), 수나 영역별 값으로 주는 영률(Pa)과 푸아송 비, 경계 이름별
