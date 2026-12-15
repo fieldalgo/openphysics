@@ -238,11 +238,13 @@ geometry and does not vanish as h_t → 0. With R_b and S_b as above,
 L1 the distance between the raw target density and the source density counted as 0 outside the source
 mesh, and over the body's curved faces f: A_f the face's area (the worker's face table), d_f the face's
 depth bound of section 9.4 in each mesh, and q_f the largest source density among the source tetrahedra
-with a vertex on f. Both meshes lie within d_f of the face, so the volume of the source the target misses
+with a vertex on f, read from the source field (a closed form, where one exists, is a cross-check only,
+since the discrete density can exceed it). Both meshes lie within d_f of the face, so the volume of the source the target misses
 is at most A_f (d_f,source + d_f,target). L1 decreases with h_t and G does not, so G is the part that
-remains. G drops the two bands' cancellation and is an upper bound with slack. On TR3b's shell with the
-source fixed at h 2, tracks E and F measured raw relative errors of at most 0.113 times G at heat h 2, 1
-and 0.5 (at most 0.00417, against G from 0.070 down to 0.037). For a coaxial shell G also has the closed form
+remains. G drops the two bands' cancellation and is an upper bound with slack. On TR3b's shell, scheme S
+(electric fixed at h 2, heat 1.4, 0.7 and 0.35 mm), track E measured raw relative errors of 3.66e-3,
+3.77e-3 and 4.16e-3 against bounds `L1 / S_b + G` of 0.148, 0.093 and 0.067 (G 0.052, 0.039 and 0.036,
+tending to 0.035), so the errors fill 0.025, 0.040 and 0.062 of the bound. For a coaxial shell G also has the closed form
 `[(d_in,source + d_in,target) / a + (d_out,source + d_out,target) / b] / ln(b/a)`, which F found within
 1.2 % of the q_f form.
 
