@@ -19,9 +19,6 @@ face load of the normal velocity, as in ``acoustics3d``. u and p use the same el
 P1 for both, a ``QuadraticMesh3D`` P2 for both (straight-sided). Material values are exact per
 tetrahedron and boundary values constant per face tag. Every face tag carrying a condition must lie
 entirely on tetrahedra of one medium: structural conditions on solid faces, acoustic ones on fluid faces.
-
-``solve_vibroacoustic_modes_3d`` returns the lowest undamped coupled eigenfrequencies of the pencil
-K x = omega^2 M x, K = [[K_s, -S], [0, K_f]], M = [[M_s, 0], [S^T, M_f]].
 """
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -29,7 +26,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import eigs, splu
+from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
@@ -38,14 +35,14 @@ from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import FACE_LOAD as _P2_FACE_LOAD
 from ._thermal3d_p2 import FACE_MASS as _P2_FACE_MASS
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
-from .acoustics3d import _P1_FACE_LOAD, _P1_FACE_MASS, _P2_UNIT_MASS, _boundary, _complex_value, _face_areas, _space
+from ._acoustics3d_common import P1_FACE_LOAD as _P1_FACE_LOAD, P1_FACE_MASS as _P1_FACE_MASS
+from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
+from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
+from ._dynamic_stiffness import inverse_one_norm as _inverse_one_norm
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
-from .core.checks import optional_nonnegative_scalar, positive_integer, real_array
-from .core.eigen import arpack_rng
-from .structural_harmonic3d import _inverse_one_norm
+from .core.checks import optional_nonnegative_scalar, real_array
 
-__all__ = ["Vibroacoustic3DResult", "VibroacousticModes3DResult", "solve_vibroacoustic_3d",
-           "solve_vibroacoustic_modes_3d"]
+__all__ = ["Vibroacoustic3DResult", "solve_vibroacoustic_3d"]
 
 _LOCAL_FACES = ((1, 2, 3, 0), (0, 2, 3, 1), (0, 1, 3, 2), (0, 1, 2, 3))   # three corners, then the opposite one
 
@@ -56,22 +53,6 @@ class Vibroacoustic3DResult(ResultSurface):
     tetrahedron; complex pressure (F, N) Pa, zero on nodes without a fluid tetrahedron; and the relative
     residual (F,) of each coupled solve. N counts the nodes of the mesh's space (vertices, plus edge
     midpoints for a QuadraticMesh3D)."""
-
-    frequency: np.ndarray
-    displacement: np.ndarray
-    acoustic_pressure: np.ndarray
-    relative_residual: np.ndarray
-
-    BASIS = "3d"
-    UNITS = MappingProxyType({"frequency": "Hz", "displacement": "m", "acoustic_pressure": "Pa",
-                              "relative_residual": "1"})
-
-
-@dataclass(frozen=True, eq=False)
-class VibroacousticModes3DResult(ResultSurface):
-    """Lowest coupled eigenfrequencies (M,) Hz, ascending, and their real right eigenvectors: displacement
-    (N, 3, M) and pressure (N, M), scaled so the largest |pressure| of each mode is 1 Pa (or, for a mode
-    without pressure, the largest |displacement| 1 m); and the relative residual (M,) of each pair."""
 
     frequency: np.ndarray
     displacement: np.ndarray
@@ -195,6 +176,9 @@ def _tag_faces(linear, quad, owners, solid, tags, name, medium):
 
 
 def _operators(mesh, solid_region_names, mass_density, youngs_modulus, poisson_ratio, speed_of_sound):
+    for name, value in (("mass_density", mass_density), ("youngs_modulus", youngs_modulus),
+                        ("poisson_ratio", poisson_ratio), ("speed_of_sound", speed_of_sound)):
+        refuse_text(name, value)
     linear, quad, order = _space(mesh)
     solid, solid_names, fluid_names = _solid_tets(linear, solid_region_names)
     fluid = ~solid
@@ -323,6 +307,8 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
     traction-free. A solid without supports is allowed; a numerically singular system (an undamped
     resonance) raises ValueError. Returns a Vibroacoustic3DResult.
     """
+    refuse_text("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient)
+    refuse_text("stiffness_proportional_damping_coefficient", stiffness_proportional_damping_coefficient)
     frequencies = _frequencies(frequency)
     alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
     beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient,
@@ -420,81 +406,3 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
         array.flags.writeable = False
     return Vibroacoustic3DResult(frequency=frequencies, displacement=displacement,
                                  acoustic_pressure=acoustic_pressure, relative_residual=relative)
-
-
-def solve_vibroacoustic_modes_3d(mesh, *, solid_region_names, mass_density, youngs_modulus, poisson_ratio,
-                                 speed_of_sound, prescribed_displacement=None, prescribed_acoustic_pressure=None,
-                                 mode_count=1):
-    """The ``mode_count`` lowest undamped coupled eigenfrequencies (Hz) and their right eigenvectors.
-
-    Solves K x = omega^2 M x with K = [[K_s, -S], [0, K_f]] and M = [[M_s, 0], [S^T, M_f]] by shift-invert
-    Arnoldi just below zero. Materials and supports as ``solve_vibroacoustic_3d``; prescribed_acoustic_pressure
-    takes zeros only; untagged fluid faces are rigid, so a fluid enclosed by rigid walls and the solid has a
-    0 Hz mode (constant pressure with its static deflection). Returns a VibroacousticModes3DResult.
-    """
-    count = positive_integer(mode_count, "mode_count")
-    ops = _operators(mesh, solid_region_names, mass_density, youngs_modulus, poisson_ratio, speed_of_sound)
-    n, linear, quad = ops["n"], ops["linear"], ops["quad"]
-    fixed_u = _supports(ops, prescribed_displacement)
-    fixed_p = np.zeros(n, dtype=bool)
-    for tag, (faces, value) in _tag_faces(linear, quad, ops["owners"], ops["solid"],
-                                          prescribed_acoustic_pressure or {}, "prescribed_acoustic_pressure",
-                                          "fluid").items():
-        if _complex_value(value, f"prescribed_acoustic_pressure[{tag!r}]") != 0:
-            raise ValueError("modes take a zero prescribed_acoustic_pressure only")
-        fixed_p[np.unique(faces)] = True
-    u_free = np.setdiff1d(np.flatnonzero(np.repeat(ops["solid_nodes"], 3)), fixed_u)
-    p_free = np.flatnonzero(ops["fluid_nodes"] & ~fixed_p)
-    size = u_free.size + p_free.size
-    if count >= size - 1:
-        raise ValueError("mode_count must be smaller than the number of free unknowns minus one")
-    s_up = ops["coupling"][u_free][:, p_free]
-    k_ss, m_ss = ops["k_s"][u_free][:, u_free], ops["m_s"][u_free][:, u_free]
-    k_ff, m_ff = ops["k_f"][p_free][:, p_free], ops["m_f"][p_free][:, p_free]
-    # Scale each unknown so the stiffness and mass diagonals are comparable: D K D x' = lambda D M D x'.
-    diag_k = np.concatenate([k_ss.diagonal(), k_ff.diagonal()])
-    diag_m = np.concatenate([m_ss.diagonal(), m_ff.diagonal()])
-    if not np.all(diag_m > 0):
-        raise ValueError("degenerate vibro-acoustic system: an unknown has no mass")
-    shift = -1e-6 * float(np.max(diag_k / diag_m))
-    scale = sp.diags(1.0 / np.sqrt(diag_m))
-    stiffness = scale @ sp.bmat([[k_ss, -s_up], [None, k_ff]], format="csc") @ scale
-    mass = scale @ sp.bmat([[m_ss, None], [s_up.T, m_ff]], format="csc") @ scale
-    try:
-        lu = splu((stiffness - shift * mass).tocsc())
-    except RuntimeError as exc:
-        raise ValueError("singular shifted vibro-acoustic pencil") from exc
-    operator = sp.linalg.LinearOperator((size, size), matvec=lambda v: lu.solve(mass @ v), dtype=float)
-    theta, vectors = eigs(operator, k=count, which="LM", v0=np.ones(size), **arpack_rng("eigs"))
-    values = shift + 1.0 / theta
-    order = np.argsort(values.real)
-    values, vectors = values[order], vectors[:, order]
-    if np.any(np.abs(values.imag) > 1e-6 * np.maximum(np.abs(values.real), abs(shift))):
-        raise ValueError("the coupled pencil returned complex eigenvalues: check the supports and materials")
-    values = values.real
-    vectors = scale @ vectors
-    # each eigenvector of a real pencil with a real eigenvalue is real up to a complex factor
-    pivot = np.argmax(np.abs(vectors), axis=0)
-    vectors = (vectors / vectors[pivot, np.arange(count)]).real
-    full_k = sp.bmat([[k_ss, -s_up], [None, k_ff]], format="csr")
-    full_m = sp.bmat([[m_ss, None], [s_up.T, m_ff]], format="csr")
-    kx, mx = full_k @ vectors, full_m @ vectors
-    lam = np.maximum(values, 0.0)
-    # relative to the uncancelled magnitudes, so a 0 Hz mode (K x = 0) is judged by the size of K and M
-    size_k = np.linalg.norm(abs(full_k) @ np.abs(vectors), axis=0)
-    size_m = np.linalg.norm(abs(full_m) @ np.abs(vectors), axis=0)
-    residual = np.linalg.norm(kx - mx * values, axis=0) / (size_k + np.abs(values) * size_m)
-    displacement = np.zeros((n * 3, count))
-    displacement[u_free] = vectors[:u_free.size]
-    pressure = np.zeros((n, count))
-    pressure[p_free] = vectors[u_free.size:]
-    peak = np.abs(pressure).max(axis=0)
-    norm = np.where(peak > 0, peak, np.abs(displacement).max(axis=0))
-    displacement /= norm
-    pressure /= norm
-    displacement = displacement.reshape(n, 3, count)
-    frequency = np.sqrt(lam) / (2.0 * np.pi)
-    for array in (frequency, displacement, pressure, residual):
-        array.flags.writeable = False
-    return VibroacousticModes3DResult(frequency=frequency, displacement=displacement, acoustic_pressure=pressure,
-                                      relative_residual=residual)
