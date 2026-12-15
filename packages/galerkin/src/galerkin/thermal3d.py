@@ -50,7 +50,7 @@ from ._tetra_materials import region_property
 from ._public import ResultSurface, refuse_text
 
 # Public names. The source load and face-tag map are internal: galerkin.kernels re-exports them.
-__all__ = ["SteadyHeat3DResult", "solve_steady_heat_3d", "HeatNewtonError", "RadiationNewtonError",
+__all__ = ["SteadyHeat3DResult", "QuadraticSteadyHeat3DResult", "solve_steady_heat_3d", "HeatNewtonError", "RadiationNewtonError",
            "EnclosureViewFactors3D", "enclosure_view_factors_3d"]
 
 _RESIDUAL_TOLERANCE = 1e-10
@@ -112,7 +112,7 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                          heat_source_density=None, motion=None, inward_heat_flux=None,
                          convection=None, thermal_contact_conductance=None, radiation=None,
                          natural_convection=None, preconditioner="diagonal",
-                         enclosure_radiation=None) -> SteadyHeat3DResult:
+                         enclosure_radiation=None, element_order=1) -> SteadyHeat3DResult:
     """Solve -div(k grad T) = Q with Dirichlet, flux and Robin boundaries.
 
     mesh: ``galerkin.Mesh3D`` in metres (``from_mesher`` of a meshine or gmshio
@@ -172,6 +172,17 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         ImportError, without it). The acceptance rule and the direct fallback are the same.
         At or below 10,000 free unknowns, and on the other paths, it changes nothing. See
         docs/packages/galerkin/thermal3d.md.
+    element_order: 1 (the default, linear tetrahedra) or 2 (ten-node tetrahedra on the straight-sided
+        ``QuadraticMesh3D`` of ``mesh``, which must pass ``Mesh3D.check``). With 2 the solve takes
+        thermal_conductivity and heat_source_density (constants, region tables or per-tetrahedron values),
+        inward_heat_flux, convection and preconditioner; prescribed_temperature maps exterior face tags,
+        or ten-node dofs (the mesh nodes, then one node per edge as ``QuadraticMesh3D.edges`` lists them),
+        to K and fixes exactly the dofs it names (a tag fixes every vertex and edge node of its faces; a
+        P1-style dict of vertices that names both ends of an exterior edge is refused, since it would leave
+        the node between them free). Every other option, a conductivity model and JAX or PyTorch values are
+        refused by name. It returns a ``QuadraticSteadyHeat3DResult``: the fields above on the mesh nodes
+        (temperature at the vertices, rates lumped by halving each edge dof's value to its ends) and the
+        same quantities on every ten-node dof. See docs/packages/galerkin/thermal3d.md.
     motion: ``galerkin.shape.MeshMotion(design_velocity=W, t=t)`` with W (N, 3) solves on
         the nodes X0 + t W and carries the derivative with respect to the JAX or PyTorch
         scalar t (a shape derivative; docs/packages/galerkin/shape_derivative.md). The
@@ -188,6 +199,15 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         (SI numbers only). Raises ValueError on invalid input, a singular system, or a failed
         residual or heat-balance check.
     """
+    if not (type(element_order) is int and element_order in (1, 2)):
+        raise ValueError("element_order must be 1 (linear) or 2 (quadratic)")
+    if element_order == 2:
+        return _solve_quadratic(mesh, thermal_conductivity=thermal_conductivity,
+                                prescribed_temperature=prescribed_temperature, heat_source_density=heat_source_density,
+                                inward_heat_flux=inward_heat_flux, convection=convection, preconditioner=preconditioner,
+                                refused={"motion": motion, "thermal_contact_conductance": thermal_contact_conductance,
+                                         "radiation": radiation, "natural_convection": natural_convection,
+                                         "enclosure_radiation": enclosure_radiation})
     if motion is None and callable(heat_source_density) and not isinstance(heat_source_density, Mapping) \
             and isinstance(mesh, Mesh3D):
         # called once, here, so that its values can say whether the solve is live
@@ -222,6 +242,62 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         convection=convection, thermal_contact_conductance=thermal_contact_conductance, radiation=radiation,
         natural_convection=natural_convection, preconditioner=preconditioner,
         enclosure_radiation=enclosure_radiation)
+
+
+@dataclass(frozen=True, eq=False)
+class QuadraticSteadyHeat3DResult(SteadyHeat3DResult):
+    """``solve_steady_heat_3d(..., element_order=2)``: the ``SteadyHeat3DResult`` fields on the mesh nodes
+    (``temperature`` at the vertices; the nodal rates lumped by giving each edge dof's value half to each of
+    its ends, which keeps every total; ``prescribed_node_ids`` the fixed vertices) and, on every dof of
+    ``quadratic_mesh`` (the mesh nodes, then one node per edge), ``full_temperature`` and the ``full_*`` rates
+    (W), with ``prescribed_dof_ids`` the fixed dofs. ``heat_flux`` is -k grad T at each tetrahedron's
+    centroid."""
+    UNITS = MappingProxyType({**SteadyHeat3DResult.UNITS, "full_temperature": "K", "full_generated_heat_rate": "W",
+                              "full_reaction_heat_rate": "W", "full_residual_heat_rate": "W",
+                              "full_outward_prescribed_heat_rate": "W", "full_outward_convective_heat_rate": "W"})
+
+    quadratic_mesh: object = None
+    full_temperature: np.ndarray | None = None
+    full_generated_heat_rate: np.ndarray | None = None
+    full_reaction_heat_rate: np.ndarray | None = None
+    full_residual_heat_rate: np.ndarray | None = None
+    full_outward_prescribed_heat_rate: np.ndarray | None = None
+    full_outward_convective_heat_rate: np.ndarray | None = None
+    prescribed_dof_ids: np.ndarray | None = None
+
+
+def _solve_quadratic(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density, inward_heat_flux,
+                     convection, preconditioner, refused):
+    """``solve_steady_heat_3d(..., element_order=2)``: the ten-node solve (``galerkin._thermal3d_p2``)."""
+    from . import _thermal3d_p2
+    for name, value in refused.items():
+        if value is not None:
+            raise ValueError(f"solve_steady_heat_3d: element_order=2 does not take {name}")
+    if has_model(thermal_conductivity):
+        raise ValueError("solve_steady_heat_3d: element_order=2 does not take a thermal conductivity model")
+    data = dict(thermal_conductivity=thermal_conductivity, heat_source_density=heat_source_density,
+                prescribed_temperature=prescribed_temperature, inward_heat_flux=inward_heat_flux,
+                convection=convection)
+    live = [name for name, value in data.items() if _live_leaves(value)]
+    if live:
+        raise TypeError(f"solve_steady_heat_3d: element_order=2 does not take JAX or PyTorch values "
+                        f"({', '.join(live)}); pass NumPy numbers")
+    if not (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg")):
+        raise ValueError('preconditioner must be "diagonal" or "amg"')
+    heat = _thermal3d_p2.solve_steady_heat(mesh, preconditioner=preconditioner, **data)
+    n = heat.space.linear_mesh.num_nodes
+    fixed = np.asarray(heat.prescribed_dofs, dtype=int)
+    return QuadraticSteadyHeat3DResult(
+        temperature=heat.temperature, heat_flux=heat.heat_flux, generated_heat_rate=heat.generated_heat_rate,
+        reaction_heat_rate=heat.reaction_heat_rate, residual_heat_rate=heat.residual_heat_rate,
+        thermal_conductivity=heat.thermal_conductivity, heat_source_density=heat.heat_source_density,
+        relative_conservation_residual=heat.relative_conservation_residual, prescribed_node_ids=fixed[fixed < n],
+        outward_prescribed_heat_rate=heat.outward_prescribed_heat_rate,
+        outward_convective_heat_rate=heat.outward_convective_heat_rate, quadratic_mesh=heat.space,
+        full_temperature=heat.full_temperature, full_generated_heat_rate=heat.full_generated_heat_rate,
+        full_reaction_heat_rate=heat.full_reaction_heat_rate, full_residual_heat_rate=heat.full_residual_heat_rate,
+        full_outward_prescribed_heat_rate=heat.full_outward_prescribed_heat_rate,
+        full_outward_convective_heat_rate=heat.full_outward_convective_heat_rate, prescribed_dof_ids=fixed)
 
 
 def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_temperature, heat_source_density=None,
