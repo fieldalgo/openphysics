@@ -7,7 +7,14 @@
 and the loss per column within 1e-10; (c) the path is "hx-pcg" with at least one correction in every
 column. Each mesh is pinned to the judged one by its SHA-256 (nodes <f8 then tetrahedra <i8). All 15
 configurations met the gates; the records are in the documentation.
+
+The wire meshes are pinned on Linux as above. Gmsh does not promise the same mesh on another OS, so on macOS
+and Windows ``test_wire_three_skin_depths`` solves on the judged meshes stored in ``platform_values/`` (each
+asserted to hash to its pin): it exercises the solvers on the Linux meshes there, not that platform's Gmsh
+path, whose counts are recorded, not asserted. The gates are unchanged.
 """
+from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy.constants import mu_0
@@ -16,6 +23,7 @@ from galerkin.eddy_current3d import Conductor, StrandedCoil, region_conductivity
 from galerkin.magnetostatics3d import curl_current_density
 from magnetostatics3d_cases import (TRANSFORMER, faces_between, gmsh_command, mesh_sha256, region_faces,
                                     transformer_mesh, transformer_winding_field, wire_mesh)
+from platform_values import registered_mesh3d
 
 pytest.importorskip("pyamg")
 needs_gmsh = pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh not found")
@@ -24,6 +32,18 @@ WIRE = dict(a=0.006, b=0.02, sigma=5.8e7)
 WIRE_MESH = {2.0: "3dc76189db6b533eb381823a87ebde3b1a629c43a7074edf9b26a13aa724c97c",
              0.5: "97fad870b5fd6478f7f847069e19f2b37882d3d86ec66381420856d8feb2def4",
              0.2: "b3294e73669b57eeb6d13889f164a4c5e8c27d4ed7d096cdad2cb1c9176389b8"}
+STORED = Path(__file__).parent / "platform_values"
+
+
+def wire_registered_mesh(ratio):
+    """The judged wire mesh for delta/a = ratio: skin layers delta/4 * 0.7, core a/3 * 0.7."""
+    g = WIRE
+    skin = ratio * g["a"] / 4 * 0.7
+    return wire_mesh(g["a"], g["b"], skin, skin, g["a"] / 3 * 0.7, 1)
+
+
+def wire_file(ratio):
+    return f"wire_delta_over_a_{ratio}.npz"
 
 
 def _compare(mesh, kw):
@@ -42,13 +62,12 @@ def _compare(mesh, kw):
 
 @needs_gmsh
 @pytest.mark.parametrize("ratio", [2.0, 0.5, 0.2])
-def test_wire_three_skin_depths(ratio):
+def test_wire_three_skin_depths(ratio, record_property):
     """Judged: dB 3.3e-14, 6.4e-14, 1.7e-13; 59, 83, 111 iterations (delta/a = 2, 0.5, 0.2)."""
     g = WIRE
     delta = ratio * g["a"]
-    skin = delta / 4 * 0.7
-    mesh = wire_mesh(g["a"], g["b"], skin, skin, g["a"] / 3 * 0.7, 1)
-    assert mesh_sha256(mesh) == WIRE_MESH[ratio]
+    mesh = registered_mesh3d(lambda: wire_registered_mesh(ratio), WIRE_MESH[ratio], STORED / wire_file(ratio),
+                             record_property, f"wire_{ratio}")
     term = (faces_between(mesh, "z0", 0, g["a"]), faces_between(mesh, "z1", 0, g["a"]))
     _compare(mesh, dict(angular_frequency=2 / (mu_0 * g["sigma"] * delta ** 2),
                         electrical_conductivity=region_conductivity(mesh, {"wire": g["sigma"]}),
