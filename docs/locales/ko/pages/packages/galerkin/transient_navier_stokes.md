@@ -1,0 +1,70 @@
+# 2D 과도 Navier–Stokes 유동(Taylor–Hood, BDF2)
+
+[English](../../../../../packages/galerkin/transient_navier_stokes.md) | **한국어**
+
+`galerkin.transient_navier_stokes`는 과도 비압축성 Navier–Stokes 유동을 2D, 깊이 1 m당, SI 단위로 풉니다. 공간
+이산은 [`galerkin.navier_stokes`](navier_stokes.md)와 같습니다. Taylor–Hood P2 속도와 P1 압력, 대류 형식, Stokes의
+경계 조건과 압력 게이지를 씁니다.
+
+```text
+rho du/dt + rho (u . grad) u - div(2 mu eps(u)) + grad p = f,     div u = 0
+```
+
+```python
+from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+```
+
+## 입력
+
+| 인자 | 뜻 |
+|---|---|
+| `mass_density`, `dynamic_viscosity`, `element_order` | [`solve_navier_stokes`](navier_stokes.md)와 같음 |
+| `time` | s 단위 `(S+1,)` 시각. 엄격 증가, 균일 간격(상대 `1e-12`), `S >= 1` |
+| `initial_velocity` | P2 자유도 위치의 `(N + E, 2)` 배열(결과의 `velocity[0]`과 같은 형태), 또는 그 위치에서 보간하는 콜백 `(x, y) -> (..., 2)`. 주어진 그대로 쓰며, 이산 무발산장으로 투영하지 않습니다. |
+| `prescribed_velocity`, `traction`, `body_force_density` | [`solve_stokes`](stokes.md)와 같되 모든 콜백이 `(x, y, t)`를 받습니다. 상수는 시간에 대해 일정합니다. |
+
+## 결과
+
+`TransientNavierStokesResult`의 필드는 다음과 같습니다.
+
+- `time` `(S+1,)`.
+- `velocity` `(S+1, N+E, 2)`. `velocity[0]`은 실제로 쓴 초기 속도입니다.
+- `edges`.
+- `pressure` `(S, N)`. **`pressure[k]`는 `time[k+1]`의 압력**입니다. `time[0]`에는 속도만 주어지므로 압력을 정의하지
+  않습니다.
+- `newton_residuals` `(S,)`: 단계마다의 최종 정규화 잔차.
+- `iteration_count`: 모든 단계의 Newton 풀이 수.
+
+## 풀이
+
+시간은 후진 Euler 시작 단계 한 번 뒤 BDF2 `rho (3 u^{n+1} - 4 u^n + u^{n-1}) / (2 dt)`로 적분합니다. 시작 단계의
+국소 오차가 `O(dt²)`이므로 전역 차수는 2를 유지합니다.
+
+단계마다 질량항을 포함한 정확 Jacobian으로 Newton을 풉니다. 시작값은 외삽 `2 u^n - u^{n-1}`이고, 첫 단계는
+`u^0`입니다. 외삽하는 것은 속도뿐이고, 압력은 Newton 풀이마다 새로 풉니다. 단계마다 Newton을 최소 1회 하며, 정규화
+잔차가 `1e-10`이 되면 멈춥니다(최대 10회). 수렴하지 않으면 `TransientNavierStokesConvergenceError`가 그 단계의
+`time_index`와 잔차를 알려 줍니다.
+
+초기 속도를 투영하지 않으므로 첫 단계들의 압력에 초기층이 생길 수 있습니다.
+
+## 검증
+
+사례, 기준, 위험은 2026-12-07 결과 전에 등록했습니다. 시험은 `tests/galerkin/test_transient_navier_stokes_solver.py`에
+있습니다. 주 사례는 `[0, pi]²` 위 Taylor–Green 와류(`rho = 1`, `nu = 0.1`, `T = 1`)이고, 경계 전체에 시간 의존 정확
+속도를 줍니다.
+
+| 사례 | 기준 | 측정 |
+|---|---|---|
+| 공간 차수: `n = 8 ... 64`, `dt = T / round(8 (n/8)^(3/2))`(8, 23, 64, 181 단계). `dt²` 시간 오차가 `h³`로 줄도록 맞춤 | `T`에서 마지막 차수 속도 L2 `>= 2.8`, H1 `>= 1.8`, 압력 L2 `>= 1.8` | 2.99 / 2.00 / 2.01(`n = 64` 오차 `6.59e-6`, `7.27e-4`, `1.80e-4`) |
+| 시간 차수: `n = 32`, `dt = T/8 ... T/128`, `T`에서 연속 반감 해의 차이(공간 오차 상쇄) | 마지막 차수 `>= 1.8`, 속도·압력 | 2.05(속도), 2.00(압력). 정확해 대비 오차는 공간 오차(속도 L2 `5.24e-5`, 압력 L2 `7.26e-4`)에서 멈춤(보고) |
+| 정상 공동 해(Re 100)를 초기 속도로 두고 10단계 | `1e-9` 안에 유지 | 통과 |
+| Jacobian 대 중앙차분; 단계마다의 잔차 | `1e-10` | 통과 |
+| 거부, Newton 실패 | 지정한 오류 | 통과 |
+
+## 한계
+
+- 균일 시간 간격만 다룹니다. 가변 간격 BDF2와 적응 간격은 없습니다.
+- 투영·분할법과 안정화가 없습니다. 각 단계는 완전 결합 Newton 풀이입니다.
+- 초기 속도를 이산 무발산으로 만들지 않습니다.
+- 모든 단계를 저장하며, 출력 간격 선택은 없습니다.
+- 직선 변 삼각형만, NumPy만, 미분 없음.

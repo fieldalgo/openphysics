@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **2D transient Navier–Stokes flow.** `galerkin.transient_navier_stokes.solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None, body_force_density=None, element_order=2)` integrates incompressible Navier–Stokes flow in time on Taylor–Hood triangles. It uses BDF2 on a uniform time grid after one backward Euler step, and Newton's method with the exact Jacobian in every step (at least one solve per step, down to a normalized residual of `1e-10`). Boundary data and loads may depend on time. The result holds every step's velocity and the pressure from the first step on (`pressure[k]` is at `time[k+1]`). Measured against the pre-registered Taylor–Green cases: spatial orders 2.99 / 2.00 / 2.01 (velocity L2, H1, pressure L2) with the time step tied to the mesh, and time orders 2.05 (velocity) and 2.00 (pressure) on a fixed mesh. A steady solution stays put, and the Jacobian matches a central difference to `1e-10`. [2D transient Navier–Stokes flow](docs/packages/galerkin/transient_navier_stokes.md).
+
+## 한국어
+
+- `galerkin`: **2D 과도 Navier–Stokes 유동.** `galerkin.transient_navier_stokes.solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None, body_force_density=None, element_order=2)`는 Taylor–Hood 삼각형 위에서 비압축성 Navier–Stokes 유동을 시간 적분합니다. 균일 시간 격자에서 후진 Euler 한 단계 뒤 BDF2를 쓰고, 단계마다 정확 Jacobian Newton으로 풉니다(단계마다 최소 1회, 정규화 잔차 `1e-10`까지). 경계 자료와 하중은 시간에 의존할 수 있습니다. 결과는 모든 단계의 속도와 첫 단계부터의 압력을 담습니다(`pressure[k]`는 `time[k+1]`). 사전 등록한 Taylor–Green 사례로 측정한 결과, 시간 간격을 메시에 맞춘 공간 차수는 2.99 / 2.00 / 2.01(속도 L2, H1, 압력 L2)이고, 고정 메시의 시간 차수는 2.05(속도), 2.00(압력)입니다. 정상 해는 그대로 유지되고, Jacobian은 중앙차분과 `1e-10`까지 맞습니다. [2D 과도 Navier–Stokes 유동](packages/galerkin/transient_navier_stokes.md).
