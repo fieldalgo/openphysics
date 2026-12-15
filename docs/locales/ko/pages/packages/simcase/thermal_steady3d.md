@@ -129,11 +129,12 @@ result.save("out/")                               # summary.json, fields.npz, mo
   표가 없을 때 이것을 씁니다.
 - `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
   `simcase.project_density3d(source, density, target, *, outside_distance_limit)`,
-  `simcase.plan_transfer3d(source, target, *, outside_distance_limit)`는 같은 바디로 된 두 메시 사이에서 필드를
+  `simcase.plan_transfer3d(source, target, *, outside_distance_limit, moves="both")`는 같은 바디로 된 두 메시 사이에서 필드를
   옮깁니다. 이들은 galerkin의 공개 필드 전달([`galerkin.coupling.transfer3d`](../galerkin/coupling.md))을 simcase
   이름으로 부르는 것입니다. 각각 `interpolate_p1`(`Interpolated`를 돌려주며 균일한 필드는 정확히 돌려줌),
-  `transfer_conservative`(`Conserved`를 돌려주며 바디마다 다시 축척함), `plan_transfer`(대상 점의 위치를 한 번만
-  찾으며, 그 `interpolate(values)`와 `conserve(density)`는 비트까지 같은 값을 줌)입니다.
+  `transfer_conservative`(`Conserved`를 돌려주며 바디마다 다시 축척함), `plan_transfer`(옮길 것의 위치를 한 번만
+  찾으며(`moves`는 `"interpolate"`, `"conserve"`, `"both"`), 그 `interpolate(values)`와 `conserve(density)`는 비트까지
+  같은 값을 주고, 한 종류만 옮기는 계획은 그 함수와 똑같이 거부함)입니다.
   `outside_distance_limit`은 수 하나나 바디 번호별 길이이며, 이를 넘는 점은 galerkin의 `TransferRefused`를
   일으키고 simcase는 그것을 그대로 내보냅니다. Studio의 CAD 실행은 메시 여럿에서 메시 쌍마다 계획 하나로 모든
   필드를 옮깁니다(CAD 문서 버전 15 9절).
