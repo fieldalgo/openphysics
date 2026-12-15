@@ -97,12 +97,20 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     before any interval; an interval whose Newton fails raises HeatNewtonError
     naming it. Thermal contact is refused with a model; a JAX or PyTorch value
     raises TypeError. See docs/packages/galerkin/thermal_nonlinear_conductivity.md.
-    A model is refused with radiation (ValueError).
+    With radiation, the faces enter the same Newton solve as the model (constant emissivity and
+    ambient temperature; a callback(time) ambient is refused with a model), and the result also has
+    outward_radiative_heat_rate. See docs/packages/galerkin/thermal_radiation.md.
     """
     if radiation is not None:
         from ._conductivity_law import has_model
         if has_model(thermal_conductivity):
-            raise ValueError("a thermal conductivity model is not supported with radiation in transient 3D heat")
+            refuse_text("radiation", radiation)
+            fields = solve_transient_fields(
+                mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
+                time=time, initial_temperature=initial_temperature, prescribed_temperature=prescribed_temperature,
+                heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux, convection=convection,
+                thermal_contact_conductance=thermal_contact_conductance, radiation=radiation)
+            return TransientHeat3DResult(**fields)
         return _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
                                     prescribed_temperature, heat_source_density, inward_heat_flux, convection,
                                     thermal_contact_conductance, radiation)
