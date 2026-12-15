@@ -203,8 +203,11 @@ def test_rc1_the_duplicate_part_keeps_every_pair_and_the_run(native):
     doc = studio("resolve", doc=doc, id="bc8", index=0, faces=[face("inst3", "side/right")])
     second = steady(doc)
     from simcase.studio.cad_export import js_json
-    # bit for bit apart from run and measured, and from what names the copy's part definition: the document
-    # and its instance list (inst3's `part`)
+    # section 1.7 (2a6e371c9): every key but run, measured and document bit for bit; the document equal but for
+    # the replaced part definition's entry and the IDs it carries (here inst3's `part`, now the copy's ID).
+    # The record's `instances` carries that ID as well (version 13 section 10): it is held to the same rule.
+    swap = lambda doc: {**doc, "instances": [{**i, "part": copy_id} if i["id"] == "inst3" else i for i in doc["instances"]]}
+    assert js_json(second["document"]) == js_json(swap(first["document"]))
     assert second["instances"] == [{**i, "part": copy_id} if i["instance"] == "inst3" else i for i in first["instances"]]
     differ = [key for key in sorted(set(first) | set(second))
               if key not in ("run", "measured", "document", "instances") and js_json(first.get(key)) != js_json(second.get(key))]
