@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Studio accepts only protocol 8 replies whose references follow their face sources."""
+"""Studio accepts only protocol 10 replies (8 before stage 7c) whose references follow their face sources."""
 import copy
 import json
 import subprocess
@@ -18,7 +18,7 @@ def _reply(**changes):
     table = [dict(index=0, reference=P + "start", sources=["extrude1/cap/start"]),
              dict(index=1, reference=P + "end", sources=["extrude1/cap/end"]),
              dict(index=2, reference=P + "side/bottom", sources=["sketch1/line/bottom"])]
-    reply = dict(ok=True, protocol=8, kernel_commit=cad_replay.REVISION, stage=None,
+    reply = dict(ok=True, protocol=cad_replay.PROTOCOL, kernel_commit=cad_replay.REVISION, stage=None,
                  bodies=[dict(id="body1", face_table=table)], unresolved_sources=[], plc=dict(version=2))
     reply.update(changes)
     return reply

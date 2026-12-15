@@ -98,7 +98,7 @@ def test_the_editing_replay_of_an_assembly_gives_its_display():
     display's regions and faces named with their instances, as Studio shows them."""
     from simcase.studio import cad_replay
     out = cad_replay.replay(copy.deepcopy(PAIR))
-    assert out["ok"] and out["protocol"] == 9 and out["kind"] == "assembly", out
+    assert out["ok"] and out["protocol"] == 10 and out["kind"] == "assembly", out
     display = out["display"]
     assert [r["name"] for r in display["regions"]] == ["inst1:body3", "inst2:body3"]
     names = [n for f in display["faces"] for n in f["names"]]
