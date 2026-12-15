@@ -47,14 +47,54 @@ import test_geometry_curved3d as C  # noqa: E402
 from simcase import display_shapes3d, parse_geometry  # noqa: E402
 from simcase.geometry_document import GeometryError  # noqa: E402
 from simcase.geometry_engine3d import build_mesh3d  # noqa: E402
+from platform_values import ON_LINUX, fingerprint, fingerprint_mismatches, read_fingerprints  # noqa: E402
 
 PM = 10 ** 12
 SEEDS = list(range(0, 200, 8))
 DIGESTS = Path(__file__).parent / "geometry3d_display_digests.json"
+#: macOS and Windows: libm can change the last bits of the drawn circles there, and so the digests. D6 and N2(i)
+#: then compare these fingerprints instead (every integer and text field exactly, the floats to rounding: 1e-12
+#: of the domain diagonal for coordinates, of the total face area for areas and of the domain volume for
+#: volumes; tests/_support/platform_values.py). Linux keeps the digests.
+FINGERPRINTS = Path(__file__).parent / "geometry3d_display_fingerprints.json"
 
 
 def shapes_of(d):
     return display_shapes3d(parse_geometry(d))
+
+
+def display_fingerprints(D, measures=True) -> dict:
+    """Fingerprints of a drawing: "geometry" (the integer and text fields exactly; the faces' vertices and
+    edges, concatenated in face order, and the length to rounding of the domain diagonal) and, with
+    ``measures``, "areas" and "volumes"."""
+    dom = D.domain
+    diagonal = math.sqrt(sum(float(dom[a + "max"] - dom[a + "min"]) ** 2 for a in "xyz"))
+    faces = []
+    for f in D.faces:
+        row = [list(f.names), list(np.shape(f.vertices)), list(np.shape(f.triangles)), list(np.shape(f.edges))]
+        if measures:
+            row += [f.index, f.shape, f.axis, f.coord, f.tag, f.exterior, list(f.minus), list(f.plus), f.segments]
+        faces.append(row)
+    exact = {"faces": faces,
+             "triangles": np.concatenate([np.asarray(f.triangles).reshape(-1) for f in D.faces] or [np.zeros(0, int)])}
+    floats = {"vertices": np.concatenate([np.asarray(f.vertices, float).reshape(-1) for f in D.faces] or [np.zeros(0)]),
+              "edges": np.concatenate([np.asarray(f.edges, float).reshape(-1) for f in D.faces] or [np.zeros(0)])}
+    if measures:
+        exact["drawing"] = [D.shape, D.domain]
+        floats["length"] = np.array([D.length])
+    out = {"geometry": fingerprint(exact, floats, diagonal)}
+    if measures:
+        area = sum(float(f.area) for f in D.faces)
+        volume = math.prod(float(dom[a + "max"] - dom[a + "min"]) for a in "xyz")
+        out["areas"] = fingerprint({}, {"area": np.array([float(f.area) for f in D.faces])}, area)
+        out["volumes"] = fingerprint({"regions": [[r.name, str(r.material), r.void, list(r.faces)] for r in D.regions]},
+                                     {"volume": np.array([float(r.volume) for r in D.regions])}, volume)
+    return out
+
+
+def fingerprints_differ(D, stored, measures=True) -> dict:
+    ours = display_fingerprints(D, measures)
+    return {part: bad for part in stored if (bad := fingerprint_mismatches(ours[part], stored[part]))}
 
 
 def digest(D) -> str:
@@ -222,7 +262,10 @@ def test_d5_sections_are_exact_and_meet_the_oracle_s_regions(seed, record_proper
 def test_d6_builder_shapes_are_drawn_as_on_main(name):
     import test_geometry_display3d as G
     expected = json.loads(DIGESTS.read_text(encoding="utf-8"))["digests"][name]
-    assert digest(shapes_of(getattr(G, name.lower())())) == expected
+    D = shapes_of(getattr(G, name.lower())())
+    if ON_LINUX:
+        assert digest(D) == expected
+    assert fingerprints_differ(D, read_fingerprints(FINGERPRINTS)["d6"][name]) == {}
 
 
 @pytest.mark.parametrize("case", sorted(C.G6))
