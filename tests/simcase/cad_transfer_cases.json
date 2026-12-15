@@ -394,20 +394,23 @@
    },
    "expect": {
     "quantities": [
-     "tip displacement",
-     "stored_j"
+     "stored_j (judged)",
+     "tip displacement (recorded, not judged)"
     ],
-    "successive_differences": "D_k = |x_k - x_(k+1)|, k = 1, 2, 3",
+    "successive_differences": "D_k = |stored_j_k - stored_j_(k+1)|, k = 1, 2, 3",
     "decreasing": true,
     "order": "log(D_2 / D_3) / log(r), r = sqrt(2)",
     "order_min": 0.75,
     "order_expected": 1,
-    "x_k": "the area-weighted mean z displacement of the x = 20 mm face"
+    "x_k": "the area-weighted mean z displacement of the x = 20 mm face",
+    "judged_on": "stored_j",
+    "tip_displacement": "recorded at every level, not judged: a value at one point does not converge monotonically on unstructured meshes"
    },
    "contract": "v15 sections 9.3 and 13 (TR4)",
    "status": "registered",
    "notes": [
-    "Levels 2.8 / 1.4 / 0.7 / 0.35 (a22bf84ea) ran on track C's unmerged 9d003576e: x_k -3.864651622e-3, -4.751709732e-3, -5.718771175e-3, -6.002007124e-3 mm; stored_j 1374.102760, 1370.854081, 1369.570445, 1369.233131 J; D 8.871e-4, 9.671e-4, 2.832e-4 (not decreasing: the coarsest structure mesh, 3.64 mm, was coarser than the 5 mm plate). Replaced by the sqrt(2) levels; per the coordinator, their result is final."
+    "Levels 2.8 / 1.4 / 0.7 / 0.35 (a22bf84ea) ran on track C's unmerged 9d003576e: x_k -3.864651622e-3, -4.751709732e-3, -5.718771175e-3, -6.002007124e-3 mm; stored_j 1374.102760, 1370.854081, 1369.570445, 1369.233131 J; D 8.871e-4, 9.671e-4, 2.832e-4 (not decreasing: the coarsest structure mesh, 3.64 mm, was coarser than the 5 mm plate). Replaced by the sqrt(2) levels; per the coordinator, their result is final.",
+    "User decision 2026-12-15 (be93f481a): TR4 is judged on stored_j; the tip displacement is recorded, not judged."
    ],
    "failed_levels_a22bf84ea": {
     "tree": "track C's unmerged claude/cad7d-transfer-impl 9d003576e, worker built from it, runner as an uncommitted copy",
@@ -453,6 +456,55 @@
     "order_tip": 1.772,
     "result": "failed: D not decreasing (D_2 > D_1)",
     "wall_s_and_rss": "each level run alone through cad_study.run; wall_s the call's time, max_rss_mb the record's measured.max_rss_mb"
+   },
+   "failed_levels_sqrt2_tip": {
+    "tree": "track C's unmerged 9d953b75d (failed run, 544.9 s, 1.31 GiB peak); x_k and stored_j identical on 5b31bc562, where each level was timed alone",
+    "levels": [
+     {
+      "heat_h_mm": 1,
+      "structure_h_mm": 1.3,
+      "x_k_mm": -0.005601557077,
+      "stored_j": 1370.034739,
+      "wall_s": 8.6,
+      "max_rss_mb": 213.7
+     },
+     {
+      "heat_h_mm": 0.7071,
+      "structure_h_mm": 0.9192,
+      "x_k_mm": -0.005641650474,
+      "stored_j": 1369.585149,
+      "wall_s": 21.2,
+      "max_rss_mb": 368.5
+     },
+     {
+      "heat_h_mm": 0.5,
+      "structure_h_mm": 0.65,
+      "x_k_mm": -0.005915854619,
+      "stored_j": 1369.351722,
+      "wall_s": 68.4,
+      "max_rss_mb": 552.6
+     },
+     {
+      "heat_h_mm": 0.3536,
+      "structure_h_mm": 0.4597,
+      "x_k_mm": -0.00600338018,
+      "stored_j": 1369.233777,
+      "wall_s": 464.7,
+      "max_rss_mb": 1339.5
+     }
+    ],
+    "D_tip_mm": [
+     4.009e-05,
+     0.0002742,
+     8.753e-05
+    ],
+    "D_stored_j": [
+     0.4496,
+     0.2334,
+     0.1179
+    ],
+    "order_stored_j": 1.97,
+    "result": "failed on the tip (D not decreasing); the user decided on 2026-12-15 to judge stored_j and record the tip"
    }
   },
   {
