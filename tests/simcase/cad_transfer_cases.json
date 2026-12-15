@@ -239,15 +239,15 @@
     "scheme_S": [
      {
       "electric_h_mm": 2,
-      "heat_h_mm": 2
+      "heat_h_mm": 1.4
      },
      {
       "electric_h_mm": 2,
-      "heat_h_mm": 1
+      "heat_h_mm": 0.7
      },
      {
       "electric_h_mm": 2,
-      "heat_h_mm": 0.5
+      "heat_h_mm": 0.35
      }
     ],
     "scheme_B": [
