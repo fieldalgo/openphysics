@@ -705,7 +705,8 @@ def replay_plc(run, step):
     """Stage 5d (X3b): the replay for meshing at h_mm samples every face: it is not refused, and every curved
     face of the model (each face whose surface is not a plane) has an entry in the PLC's curved list. With
     time_limit "lifted" the worker runs without Studio's time limit: the step checks the sampling, not its
-    time (a mesh step checks the route within its limits)."""
+    time (a mesh step checks the route within its limits). With time_max_s (stage 7c, X3t) the replay, timed
+    around cad_replay.replay (the worker's --plc request and reading its reply), takes at most that many seconds."""
     expect = step["expect"]
     limit = cad_replay.time_limit
     if expect.get("time_limit") == "lifted":
@@ -722,8 +723,11 @@ def replay_plc(run, step):
     faces = [f for b in solid["bodies"] for f in b["face_table"] if f["surface"] != "plane"]
     missing = sorted(f["reference"] for f in faces if f["reference"] not in curved)
     print(f"{run.case['id']} replay h {step['h_mm']}: {len(curved)} curved entries, {len(faces)} curved faces, "
-          f"{seconds:.1f} s")
+          f"{seconds:.2f} s")
     assert not missing, missing[:10]
+    if "time_max_s" in expect:
+        # stage 7c section 3.4 (X3t): an absolute drift alarm on the replay's time, not a fraction of any limit
+        assert seconds <= expect["time_max_s"], ("replay time", round(seconds, 2), expect["time_max_s"])
 
 
 STEPS = {"step_list": step_list, "import_listed": import_listed, "check_solid": check_solid,
