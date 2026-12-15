@@ -1128,36 +1128,36 @@ tr6b.documents = lambda: [tr6b_document()]
 
 @contextlib.contextmanager
 def zero_transfer_depth(role):
-    """A context in which section 9.4's limit reads 0 for body3's curved faces on the mesh whose first part is
-    ``role``, through track C's test hook (contract version 15 section 13, TR7 and TR6b):
-    ``cad_mesh.TRANSFER_DEVIATION_HOOK``, None by default and used by no route, a callable
-    ``hook(mesh_role, {tag: value_mm}) -> {tag: value_mm}`` called once per mesh of a run with several meshes, in
-    the parent process, where the limit reads its per-face values. mesh_role is the mesh's first part
-    (electric, heat, structure). Meshing, the mesh key and every check keep the PLC's own reply."""
+    """A context in which section 9.4's limit reads a depth bound of 0 for body3's curved faces on the mesh whose
+    first part is ``role``, through track C's test hook (contract version 15 section 13, TR7 and TR6b):
+    ``cad_mesh.TRANSFER_DEPTH_HOOK``, None by default and used by no route, a callable
+    ``hook(mesh_role, {tag: bound_mm}) -> {tag: bound_mm}`` called once per mesh where the limit's per-face depth
+    bounds are computed, in the parent process. mesh_role is the mesh's first part (electric, heat,
+    structure). Meshing, the mesh key and every check keep the PLC's own reply."""
     from simcase.studio import cad_mesh
     changed = []
 
-    def hook(mesh_role, values):
+    def hook(mesh_role, bounds):
         if mesh_role != role:
-            return values
-        out = dict(values)
-        for tag in values:
+            return bounds
+        out = dict(bounds)
+        for tag in bounds:
             if "body3" in cad_mesh.tag_bodies(tag):
                 out[tag] = 0.0
                 changed.append(tag)
         return out
 
-    assert getattr(cad_mesh, "TRANSFER_DEVIATION_HOOK", "absent") is None, \
-        "track C's hook is absent or already set"
-    cad_mesh.TRANSFER_DEVIATION_HOOK = hook
+    assert getattr(cad_mesh, "TRANSFER_DEPTH_HOOK", "absent") is None, "track C's hook is absent or already set"
+    cad_mesh.TRANSFER_DEPTH_HOOK = hook
     try:
         yield changed
     finally:
-        cad_mesh.TRANSFER_DEVIATION_HOOK = None
+        cad_mesh.TRANSFER_DEPTH_HOOK = None
 
 
 def zero_heat_deviation():
-    """TR7's injection: the heat mesh's value for the cylinder's face, as the limit reads it, replaced by 0."""
+    """TR7's injection: the heat mesh's depth bound for the cylinder's face, as the limit reads it, replaced by 0
+    (for a cylinder the bound is its deviation_mm, section 9.4)."""
     return zero_transfer_depth("heat")
 
 
