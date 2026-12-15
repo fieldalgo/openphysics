@@ -92,10 +92,10 @@ def upgrade_v6(doc6):
     """A version 6 document as the current version, step by step: from version 7, `version` 7 and
     `"files": []` inserted after `next_id` (cad_document_v7.md section 11); from version 8 on, the
     version (section 9 of cad_document_v8.md and cad_document_v9.md); from version 10 on, `"studies": []`
-    appended after `conditions` (cad_document_v10.md section 12); versions 11 to 13 change the version only
-    (section 12 of cad_document_v11.md, cad_document_v12.md and cad_document_v13.md). Nothing else changes."""
+    appended after `conditions` (cad_document_v10.md section 12); versions 11 to 15 change the version only
+    (section 12 of cad_document_v11.md to cad_document_v15.md). Nothing else changes."""
     current = cad_replay.DOCUMENT_VERSION
-    assert 6 <= current <= 14, current
+    assert 6 <= current <= 15, current
     out = doc6
     if current >= 7:
         out = {}
