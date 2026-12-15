@@ -1513,6 +1513,24 @@ class Electric3DSolution:
 INSULATING = "#insulating"
 
 
+def _exterior_faces(tets, xyz):
+    """``(exterior, wound)`` of the tetrahedra ``tets`` on the nodes ``xyz``: the set of faces (sorted node
+    triples) that belong to one tetrahedron only, and each such face's nodes wound outward (its first node,
+    then the other two in the order that points the normal away from the tetrahedron's fourth node)."""
+    opposite = np.array([(1, 2, 3, 0), (0, 3, 2, 1), (0, 1, 3, 2), (0, 2, 1, 3)])
+    faces = tets[:, opposite[:, :3]].reshape(-1, 3)
+    apex = tets[:, opposite[:, 3]].reshape(-1)
+    keys = np.sort(faces, axis=1)
+    _, first, counts = np.unique(keys, axis=0, return_index=True, return_counts=True)
+    once = first[counts == 1]
+    f, d = faces[once], apex[once]
+    p0, p1, p2 = xyz[f[:, 0]], xyz[f[:, 1]], xyz[f[:, 2]]
+    out = np.einsum("ij,ij->i", np.cross(p1 - p0, p2 - p0), xyz[d] - p0) < 0
+    f = np.where(out[:, None], f, f[:, [0, 2, 1]])
+    exterior = [tuple(int(x) for x in k) for k in keys[once]]
+    return set(exterior), {k: tuple(int(x) for x in w) for k, w in zip(exterior, f)}
+
+
 def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None):
     """Steady electric conduction on the conducting regions of ``mesh`` (``mesh3d_from_mesher``, metres):
     ``-div(sigma grad V) = 0`` with a constant ``electrical_conductivity`` (S/m) per region name, a region
@@ -1551,17 +1569,7 @@ def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivit
     # insulating region, exterior only in the sub-mesh, is named INSULATING (galerkin names every face)
     sub_tets = local[tets[keep]]
     xyz = np.asarray(mesh.nodes, dtype=float)[used]
-    opposite = ((1, 2, 3, 0), (0, 3, 2, 1), (0, 1, 3, 2), (0, 2, 1, 3))
-    count, wound = {}, {}
-    for t in sub_tets:
-        for a, b, c, d in opposite:
-            f = (t[a], t[b], t[c])
-            key = tuple(sorted(f))
-            count[key] = count.get(key, 0) + 1
-            p0, p1, p2 = xyz[list(f)]
-            out = np.dot(np.cross(p1 - p0, p2 - p0), xyz[t[d]] - p0) < 0
-            wound[key] = f if out else (f[0], f[2], f[1])
-    exterior = {k for k, n in count.items() if n == 1}
+    exterior, wound = _exterior_faces(sub_tets, xyz)
     faces, named = {}, set()
     for name, tri in mesh.tagged_faces.items():
         tri = np.asarray(tri, dtype=np.int64)
@@ -1569,7 +1577,7 @@ def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivit
         if mine:
             faces[name] = np.array(mine, dtype=np.int64)
             named |= {tuple(sorted(f)) for f in mine}
-    rest = [wound[k] for k in sorted(exterior - named)]
+    rest = [wound[k] for k in sorted(exterior - named)]              # sorted: as the keys compare
     if rest:
         faces[INSULATING] = np.array(rest, dtype=np.int64)
     sub = from_mesher(dict(nodes=xyz, tetrahedra=sub_tets,
