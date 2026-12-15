@@ -21,6 +21,7 @@
       "galerkin.stokes",
       "galerkin.stokes3d",
       "galerkin.navier_stokes",
+      "galerkin.navier_stokes3d",
       "galerkin.piezoelectric",
       "galerkin.mindlin_plate",
       "galerkin.laminated_plate",
