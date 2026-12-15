@@ -917,10 +917,10 @@ def tr4_document(level):
 
 @case("TR4")
 def tr4():
-    """The coupled thermo-elastic plate on two meshes refined together (scheme B): the tip displacement x_k (the
-    area-weighted mean z displacement of the x = 20 mm face, side/right) and stored_j at four levels; the
-    successive differences decreasing and log(D_2 / D_3) / log(r) at least 0.75, r the levels' ratio (expected at
-    least 1, section 9.3)."""
+    """The coupled thermo-elastic plate on two meshes refined together (scheme B), judged on stored_j (user
+    decision of 2026-12-15, contract be93f481a): its successive differences decreasing and log(D_2 / D_3) / log(r)
+    at least 0.75, r the levels' ratio (expected at least 1, section 9.3). The tip displacement x_k (the
+    area-weighted mean z displacement of the x = 20 mm face) is recorded at every level, not judged."""
     c = CASES["TR4"]
     assert c["setup"]["levels"][0]["structure_h_mm"] <= 2.5, "precondition: two elements through the 5 mm plate"
     tips, stored = [], []
@@ -932,13 +932,14 @@ def tr4():
         stored.append(sum(np.atleast_1d(b["stored_j"])[-1] for b in rec.heat["bodies"].values()))
         print(f"TR4 heat h {level['heat_h_mm']} structure h {level['structure_h_mm']}: tip {tips[-1]:.9e} mm, "
               f"stored {stored[-1]:.9e} J, transfers {[(t['field'], t['transfers_made']) for t in rec.transfers]}")
-    for name, x in (("tip displacement", tips), ("stored_j", stored)):
-        d = [abs(a - b) for a, b in pairwise(x)]
-        hs = [lv["heat_h_mm"] for lv in c["setup"]["levels"]]
-        o = math.log(d[1] / d[2]) / math.log(hs[1] / hs[2])     # log(D_2 / D_3) / log(r), r the levels' ratio
-        print(f"TR4 {name}: differences {d}, order {o:.3f} (at least {c['expect']['order_min']})")
-        assert decreasing(d), (name, d)
-        assert o >= c["expect"]["order_min"], (name, o)
+    hs = [lv["heat_h_mm"] for lv in c["setup"]["levels"]]
+    tip_d = [abs(a - b) for a, b in pairwise(tips)]
+    print(f"TR4 tip displacement (recorded, not judged): {tips} mm, differences {tip_d}")
+    d = [abs(a - b) for a, b in pairwise(stored)]
+    o = math.log(d[1] / d[2]) / math.log(hs[1] / hs[2])     # log(D_2 / D_3) / log(r), r the levels' ratio
+    print(f"TR4 stored_j: differences {d}, order {o:.3f} (at least {c['expect']['order_min']})")
+    assert decreasing(d), ("stored_j", d)
+    assert o >= c["expect"]["order_min"], ("stored_j", o)
 
 
 def face_mean(rec, part, face, values):
