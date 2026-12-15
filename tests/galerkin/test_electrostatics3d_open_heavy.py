@@ -11,7 +11,10 @@ test_electrostatics3d_open_meshloom.py):
 - K3: the concentric pair against refsol's closed form: each entry within 2e-3 of the largest at n = 16,
   order of the largest entry error > 1.8 between n = 8 and 16.
 - K4: the off-centre sphere error keeps decreasing from h = 0.1 to 0.07.
-- K5: the two-equal-sphere largest entry error keeps decreasing from h = 0.1 to 0.07.
+- K5: two spheres a = 0.5 at z = -0.75, 0.75 in R = 1.6 against refsol's bispherical series: each entry
+  within 1.5e-2 of the largest diagonal entry at h = 0.1, the largest error smaller at 0.1 than at 0.2 and
+  again at 0.07, |C11 - C22| / C11 < 5e-3 at h = 0.1, C12 < 0, positive definite. (About 150 s at h = 0.1
+  with the default image layers, so not in the default run.)
 - K6: the unequal pair's largest entry error decreases from h = 0.1 to 0.07.
 - K7: the disk error decreases over h = 0.1, 0.07, 0.05 with observed order > 0.5 between 0.07 and 0.05 (the
   rim singularity limits it to about one; the gate is registered low).
@@ -103,11 +106,20 @@ if os.environ.get("OPENPHYSICS_OPEN3D_HEAVY") == "1":
         e = [_single(h, "ball0", FOUR_PI_E * 0.5, R=1.2, balls=[((0.0, 0.0, 0.4), 0.5)]) for h in (0.1, 0.07)]
         assert e[1] < e[0], e
 
-    def test_k5_two_equal_spheres_keep_converging():
+    def test_k5_two_equal_spheres_against_the_series():
         exact = ref.two_sphere_capacitance_matrix(position=(0.5, 0.5), length=1.5)
+        scale = np.max(np.diag(exact))
         balls = [((0.0, 0.0, -0.75), 0.5), ((0.0, 0.0, 0.75), 0.5)]
-        e = [_pair_error(h, balls, 1.6, exact) for h in (0.1, 0.07)]
-        assert e[1] < e[0], e
+        C = {}
+        for h in (0.2, 0.1, 0.07):
+            mesh, raw = plc_mesh(h, R=1.6, balls=balls)
+            C[h] = capacitance_matrix_3d_open(mesh, relative_permittivity=1.0, open_boundary="outer",
+                                              conductors={"a": tag_nodes(raw, "ball0"), "b": tag_nodes(raw, "ball1")})
+        e = {h: np.max(np.abs(c - exact)) / scale for h, c in C.items()}
+        assert e[0.1] < 1.5e-2 and e[0.1] < e[0.2] and e[0.07] < e[0.1], e
+        c = C[0.1]
+        assert abs(c[0, 0] - c[1, 1]) / c[0, 0] < 5e-3
+        assert c[0, 1] < 0 and np.linalg.eigvalsh(c).min() > 0
 
     def test_k6_two_unequal_spheres_converge():
         exact = ref.two_sphere_capacitance_matrix(position=(0.5, 0.25), length=1.0)
