@@ -44,7 +44,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.thermoelastic2d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
             "mechanics.buckling3d", "mechanics.harmonic3d", "mechanics.transient3d",
             "flow.stokes2d",
-            "flow.navier_stokes2d"}
+            "flow.navier_stokes2d",
+            "mechanics.vibroacoustic3d"}
 
 
 @pytest.fixture
