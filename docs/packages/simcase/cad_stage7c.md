@@ -243,6 +243,15 @@ estimate's `time_s`, from recorded runs only. The runs recorded so far show both
 A refit of the coefficients is after stage 7c. It would cover each study kind, add a meshing term per
 boundary triangle (section 3.1), and use a coupled run's measured cost per iteration.
 
+### 3.3 X3 is not held to the K2 floor
+
+The K2 floor (the smallest `V / h³` at least 1e-6, stage 5a) is not applied to X3 (NIST CTC-05). X3's
+0.205 mm feature beside its curved faces sits at the floor: 1e-6 is met at h 8 and is 9.6e-7 at h 10
+(track B, stage 7b). X3 meshes and solves at h 8 to 20. The floor is a quality heuristic, not a bound
+on correctness, so applying it would refuse working sizes for a 4 % shortfall. The smallest `V / h³` of
+each X3 size is recorded instead (version 9 section 7). Track E amends the case X3a's expectation to
+match.
+
 ## 4. Who changes what
 
 | Track | Changes |
@@ -251,7 +260,7 @@ boundary triangle (section 3.1), and use a coupled run's measured cost per itera
 | B — worker | The next protocol: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
 | C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1) |
 | D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
-| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs |
+| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs; X3a's expectation without the K2 floor (section 3.3) |
 
 ## 5. Questions for review
 
