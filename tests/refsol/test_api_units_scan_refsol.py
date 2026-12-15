@@ -466,11 +466,22 @@ _STOKES3D = [
     ("stokes3d", "beltrami_flow", dict(points=[[0.0, 0.0, 0.0]], length=0.02, characteristic_velocity=0.3,
                                        dynamic_viscosity=1.5e-3, mass_density=998.0)),
 ]
+_PLATE = dict(youngs_modulus=1e6, poisson_ratio=0.3, thickness=0.01)
+_MINDLIN = [
+    ("mindlin_plate", "simply_supported_rectangle", dict(_PLATE, points=[[0.5, 0.5]], length=(1.0, 1.0),
+                                                         shear_correction_factor=5 / 6, gauge_pressure=1.0)),
+    ("mindlin_plate", "circular_plate", dict(_PLATE, points=[[0.1, 0.0]], radius=1.0, shear_correction_factor=5 / 6,
+                                             gauge_pressure=1.0, kind="clamped")),
+    ("mindlin_plate", "navier_point_force", dict(_PLATE, points=[[0.25, 0.25]], length=(1.0, 1.0),
+                                                 position=(0.5, 0.5), force=1.0, terms=20)),
+    ("mindlin_plate", "navier_uniform", dict(_PLATE, points=[[0.5, 0.5]], length=(1.0, 1.0), gauge_pressure=1.0,
+                                             terms=20)),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
                 + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D
-                + _TM0 + _EDDYAX}
+                + _TM0 + _EDDYAX + _MINDLIN}
 
 
 @pytest.fixture(scope="module")

@@ -88,6 +88,7 @@
     {"module": "galerkin.material_cavity", "class": "MaterialCavityResult", "reason": "returned by solve_material_cavity and solve_material_cavity_box"},
     {"module": "refsol.buckling", "class": "ColumnBuckling", "reason": "returned by euler_column and shear_column"},
     {"module": "refsol.buckling", "class": "PlateBuckling", "reason": "returned by plate_simply_supported"},
+    {"module": "refsol.mindlin_plate", "class": "PlateFields", "reason": "returned by simply_supported_rectangle and circular_plate"},
     {"module": "refsol.axisymmetric_tm0", "class": "CoaxCascade", "reason": "returned by coax_cascade"},
     {"module": "refsol.axisymmetric_tm0", "class": "CoaxStep", "reason": "returned by coax_step"},
     {"module": "refsol.axisymmetric_tm0", "class": "RadialLine", "reason": "returned by radial_line"},
