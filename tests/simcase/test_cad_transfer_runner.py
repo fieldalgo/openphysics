@@ -14,6 +14,7 @@ its methods: the study's own mesh in the top-level ``field``, every other mesh i
 transferred maps on the target mesh.
 """
 import base64
+import contextlib
 import copy
 import json
 import math
@@ -875,10 +876,33 @@ def tr6():
 tr6.documents = lambda: [tr6_document()]
 
 
+@contextlib.contextmanager
 def zero_heat_deviation():
     """A context in which cad_mesh's PLC reply of the heat mesh reports deviation_mm 0 for the cylinder's curved
-    face, through the stable test hook track C provides there (contract version 15 section 13, TR7)."""
-    raise AssertionError("G4: the name of track C's test hook in cad_mesh's PLC reply is not given yet")
+    face, through track C's test hook (contract version 15 section 13, TR7): ``cad_mesh.PLC_REPLY_HOOK``, None by
+    default and used by no route, a callable ``hook(solid, settings) -> solid`` applied to every --plc replay in
+    cad_mesh.prepare before the mesh key and meshing. Only the reply with the heat mesh's settings (TR6's
+    heat_mesh, h 2 mm and curve tolerance 0.1 mm) is changed, and only its curved entries of body3."""
+    from simcase.studio import cad_mesh
+    heat = CASES["TR6"]["setup"]["heat_mesh"]
+    changed = []
+
+    def hook(solid, settings):
+        if settings.get("h_mm") != heat["h_mm"] or settings.get("curve_tolerance_mm") != heat["curve_tolerance_mm"]:
+            return solid
+        out = copy.deepcopy(solid)
+        for c in out["plc"].get("curved", []):
+            if "body3" in cad_mesh.tag_bodies(c["tag"]):
+                c["deviation_mm"] = 0.0
+                changed.append(c["tag"])
+        return out
+
+    assert getattr(cad_mesh, "PLC_REPLY_HOOK", "absent") is None, "track C's hook is absent or already set"
+    cad_mesh.PLC_REPLY_HOOK = hook
+    try:
+        yield changed
+    finally:
+        cad_mesh.PLC_REPLY_HOOK = None
 
 
 @case("TR7")
@@ -890,8 +914,9 @@ def tr7():
     doc = tr6_document()
     heat_mesh = CASES["TR6"]["setup"]["heat_mesh"]
     limit = tr6_limit_mm(doc, heat_deviation_mm=0.0)[0]
-    with zero_heat_deviation():
+    with zero_heat_deviation() as changed:
         reply = run(doc, heat_mesh["h_mm"], heat_mesh["curve_tolerance_mm"])
+    assert changed, "the hook changed no deviation_mm of the heat mesh"
     got = reply.get("params") or {}
     print(f"TR7: {reply.get('code')} {json.dumps(got)}; limit from the injected 0: {limit:.6e} mm")
     assert reply.get("ok") is False and reply.get("code") == expect["refused"]["code"], reply
