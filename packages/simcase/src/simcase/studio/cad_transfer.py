@@ -48,7 +48,7 @@ class Meshes:
 
     def limits_m(self, source, target):
         """{body index: metres}: section 9.4's limit between the meshes of parts ``source`` and ``target``,
-        the two meshes' curve deviations of the body plus the contact rule on the source body's bounding
+        the two meshes' depth bounds of the body plus the contact rule on the source body's bounding
         box."""
         src, tgt = self.entries[self.index(source)], self.entries[self.index(target)]
         mesh = self.of(source)
@@ -56,7 +56,7 @@ class Meshes:
         for i, body in enumerate(mesh.bodies):
             nodes = mesh.nodes[np.unique(mesh.cells[mesh.regions == i])] * 1000.0
             diagonal = float(np.linalg.norm(np.ptp(nodes, axis=0))) if len(nodes) else 0.0
-            limit_mm = (src["deviation_mm"].get(body, 0.0) + tgt["deviation_mm"].get(body, 0.0)
+            limit_mm = (src["depth_mm"].get(body, 0.0) + tgt["depth_mm"].get(body, 0.0)
                         + max(RELATIVE_SLACK * diagonal, ABSOLUTE_SLACK_MM))
             out[i] = limit_mm / 1000.0
         return out
