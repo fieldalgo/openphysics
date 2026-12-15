@@ -55,7 +55,8 @@ An ``axisymmetric`` component of ``thermal.steady2d`` or ``thermal.transient2d``
 radial velocity (the radial component is extended again with them known at 0), and a design
 that moves a point of the axis off it is refused.
 
-Refused by name, as ``DocumentError``: a flat geometry block, an ``axisymmetric`` component of
+Refused by name, as ``DocumentError``: a material whose ``thermal_conductivity`` is a temperature
+table (the moving-mesh solve takes a constant k), a flat geometry block, an ``axisymmetric`` component of
 another physics, another physics, and every parameter the design velocity refuses (unknown,
 ratio or derived parameters, a topology change at p).
 """
@@ -159,6 +160,11 @@ def shape_problem(document, parameter: str) -> ShapeProblem:
                ELECTRIC: is_region_electric, ELASTICITY: is_region_mechanics, THERMOELASTIC: is_region_mechanics}
     if kind == MODES:
         return _modes_problem(given, doc, name, parameter)
+    tables = sorted(m for m, record in ((doc.si or {}).get("materials") or {}).items()
+                    if isinstance(record, dict) and isinstance(record.get("thermal_conductivity"), dict))
+    if tables:
+        raise DocumentError(f"shape_problem: materials.{tables[0]}.thermal_conductivity is a temperature table; "
+                            "the moving-mesh solve takes a constant thermal_conductivity per material")
     if not (regions[kind](doc.data) and doc.is_version_1):
         raise DocumentError("shape_problem: the geometry is not a version 1 block of material regions; a design "
                             "parameter is a geometry.parameters entry of a version 1 component")

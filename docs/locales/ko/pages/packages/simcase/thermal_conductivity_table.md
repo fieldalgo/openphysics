@@ -1,0 +1,118 @@
+# 열 문서의 온도 의존 열전도도(`temperature_table`)
+
+재료의 `thermal_conductivity`는 값 하나 대신 온도에 대한 k 표로 줄 수 있습니다.
+`thermal.steady2d` 영역 문서(평면·축대칭)와 `thermal.steady3d` 문서가 이를 읽고, 풀이는
+galerkin의 [k(T) Newton 반복](../galerkin/thermal_nonlinear_conductivity.md)으로 진행합니다.
+
+```json
+"materials": {
+  "steel": {"thermal_conductivity": {
+    "model": "temperature_table",
+    "temperature": {"unit": "K", "values": [250, 400, 900]},
+    "values": {"unit": "W/(m K)", "values": [45, 42, 30]}}}
+}
+```
+
+## 모형
+
+- k는 점 사이에서 선형입니다(`numpy.interp`). dk/dT는 그 구간의 기울기입니다(점 위에서는 오른쪽
+  구간, 마지막 점에서는 마지막 구간).
+- 유효 범위는 첫 온도부터 마지막 온도까지입니다. **외삽하지 않습니다**: 범위 밖 온도는 잘라 쓰지
+  않고 거부합니다(아래).
+- 그 재료의 각 영역은 그 범위를 가진 `galerkin.thermal.ThermalConductivityModel` 하나를 받습니다.
+  상수 값 하나인 재료는 그대로 상수를 넘깁니다.
+- 상수 꼴(`"45 W/(m K)"`, 주석 달린 값)은 바뀌지 않으며, 표가 없는 문서의 결과는 이전과 비트까지
+  같습니다.
+
+## 입력 검사(풀이 전)
+
+| 입력 | 거부 |
+|---|---|
+| 점 2개 미만 또는 200개 초과 | `materials.<m>.thermal_conductivity.temperature`의 `E-DOMAIN` |
+| 온도가 엄격히 증가하지 않음 | `...temperature.values[i]`의 `E-DOMAIN` |
+| `temperature`와 `values`의 길이가 다름 | `...values`의 `E-VALUE-FORM` |
+| 0 K 미만 온도, k ≤ 0, 유한하지 않은 값 | 그 값에서 레지스트리 자체의 `E-DOMAIN` |
+
+## 표를 읽는 곳
+
+`thermal.steady2d`(영역 문서)와 `thermal.steady3d`가 읽습니다. 다음은 풀이 전에 이름으로
+거부합니다.
+
+- `thermal.transient2d`, `thermal.transient3d`, `joule.*`, `mechanics.thermoelastic*` 등
+  `thermal_conductivity`를 읽는 다른 종류: `materials.<m>.thermal_conductivity`의 `E-CONTRACT`
+  ("a temperature table of thermal_conductivity is read by thermal.steady2d and thermal.steady3d
+  (region documents); give one constant value such as "2 W/(m K)"").
+- 사각형 문서의 `physics.<n>.thermal_conductivity`: 그 자리에서 표는 값이 아닙니다.
+- 다중물리 문서: `materials.<m>.thermal_conductivity`의 `E-CONTRACT`.
+- `simcase.shape_derivative.shape_problem`: `DocumentError`(움직이는 메시 풀이는 재료마다 상수 k를
+  받음).
+- Studio의 열 경로(아래).
+
+## 풀이 중 거부
+
+- **온도가 표 범위를 벗어남**(엔진의 재료 검사, Newton 중 또는 지정 온도라면 그 전):
+  `materials.<m>.thermal_conductivity`의 `E-DOMAIN`. 예: *materials.steel.thermal_conductivity:
+  the temperature table covers 290 to 305 K and is not extrapolated; the solve reached 300 to
+  312.055 K in region 'slab'; extend the table*. 범위 밖 지정 온도는 도달 범위 대신 *a
+  prescribed_temperature of 500 K lies*라고 말합니다.
+- **Newton 미수렴**: 복사·자연 대류가 이미 쓰는 비선형 열 거부, `physics.<n>`의 `E-DOMAIN`과 반복
+  횟수. 이때 문장이 열전도도 표도 함께 말합니다.
+
+## 결과
+
+결과 형식·배치·배열 이름은 상수 k 문서와 같습니다. 요약에 `thermal_conductivity_model`(표가 있는
+재료마다 `model`, `points`, `temperature_range`, 표의 최소·최대 k, 각각 `{value, unit}`)과
+`newton_residuals`(반복마다 정규화한 자유 잔차, 첫 값은 초기장)가 더해집니다. 요약의 최소·최대
+열전도도는 풀린 장의 값입니다.
+
+## Studio
+
+Studio 화면에는 아직 k(T) 페이로드가 없습니다. 서버는 표가 있는 재료를 작업을 시작하기 전에
+이름으로 거부합니다.
+
+- 2D 영역 경로(`/api/thermal/validate`, `/api/thermal/run`과 과도 경로): `path`
+  `materials.<m>.thermal_conductivity`의 `invalid_document`;
+- 3D 실행 경로(`/api/model3d/run`): 그 경로의 400 `E-CONTRACT`; 빌더 검사(`/api/model3d/check`)가 같은
+  거부를 Run 아래에 보고합니다.
+
+문장은 *materials.<m>.thermal_conductivity: Studio has no payload for a temperature table of
+thermal_conductivity yet; give one constant value such as "2 W/(m K)", or run the document with
+simcase*입니다. 화면은 바뀌지 않습니다.
+
+## 검증(2026-12-15)
+
+구현 전에 등록했습니다. `tests/simcase/test_thermal_conductivity_table.py`,
+`tests/simcase/test_studio_thermal_conductivity_table.py`.
+
+| 검사 | 결과 |
+|---|---|
+| K1: `run`과 시험 자체 모형으로 엔진을 직접 부른 결과(같은 메시·인자), 온도의 SHA-256 | 같음: 2D 영역 예제, 3D 판 |
+| K2: 같은 k 두 점 표와 상수 문서 | 상대 1e-10 이하(2D 영역 예제, 3D 판) |
+| K3: 10 mm 판, 양끝 300 K·500 K, k = 10 (1 + 0.004 (T − 300)) W/(m K), Kirchhoff 닫힌 해와 비교 | h/2 오차 문턱 충족; 차수 문턱 **등록했으나 미충족**(아래) |
+| K4: 위 거부 각각, 풀이 전 | 충족 |
+| K5: 좁은 표(실제 입력) → 재료의 `E-DOMAIN`; 대역 Newton 실패 → `physics.<n>`의 비선형 거부 | 충족; 등록은 Newton 거부를 `E-CONTRACT`로 적었으나 기존 비선형 열 코드 `E-DOMAIN`을 유지(코드는 **등록했으나 미충족**) |
+| S1: Studio 거부 | 충족 |
+
+K3의 닫힌 해 T(x) = T0 + (√(1 + b (2 + b ΔT) ΔT x / L) − 1) / b는 비교 전에 엔진 없이 계산했습니다.
+절점 최대 오차:
+
+| | h = 1 mm | h = 0.5 mm | 차수 | 0.25 mm(사후) | 차수 0.5 → 0.25(사후) |
+|---|---|---|---|---|---|
+| 2D(절점 62 → 193 → 660) | 5.5188e-2 K | 2.6236e-2 K(1.31e-4 ΔT) | 1.073 | 7.7932e-3 K | 1.75 |
+| 3D(절점 186 → 960 → 5985) | 9.2154e-2 K | 6.1142e-2 K(3.06e-4 ΔT) | 0.592 | 1.6096e-2 K | 1.93 |
+
+등록한 문턱은 h/2에서 오차 ≤ 1e-3 ΔT(충족)와 h, h/2 사이 차수 ≥ 1.8(미충족: 1.07, 0.59)입니다.
+가장 큰 오차는 차가운 끝 가까이에 있고, 차수는 0.5 mm 아래에서야 2에 가까워지므로(사후) 이 크기의
+비정렬 메시는 아직 점근 영역 전입니다. K1은 문서가 엔진이 검증된 그 모형을 넘긴다는 것을 보입니다.
+
+기록(단언 안 함): K1 문서의 Newton 반복은 잔차 2.1e-16(2D 영역 예제, 잔차 5개)과 1.3e-16(3D 판,
+6개)까지 수렴했습니다.
+
+## 한계
+
+- 표는 정상 종류만 읽습니다. 과도 종류는 나중에 들입니다.
+- 축대칭 영역 문서도 표로 풀리지만(같은 엔진 호출, `coordinate_system="axisymmetric"`), 위 검사 중
+  축대칭은 없습니다.
+- 점 사이는 선형 보간입니다. k가 휘는 곳에는 점을 충분히 주세요.
+- 외삽하지 않습니다. 표는 풀이가 닿는 모든 온도(중간 Newton 반복값 포함)를 덮어야 합니다.
+- 다중물리 문서, 형상 미분, Studio, 사각형 문서의 물리 수준 k에서는 쓰지 않습니다.

@@ -417,6 +417,13 @@ def _check_materials(tree, result, checks: _Checks) -> None:
     for mname, record in (tree.get("materials") or {}).items():
         if not isinstance(record, dict):
             continue
+        k_value = record.get("thermal_conductivity")
+        if isinstance(k_value, dict) and k_value.get("model") == "temperature_table":
+            # the coupled runs read one constant k; a table is read by a single-physics document only
+            checks.add("E-CONTRACT", ["materials", mname, "thermal_conductivity"],
+                       f"materials.{mname}.thermal_conductivity: a multiphysics document takes one constant "
+                       "thermal_conductivity, such as \"2 W/(m K)\"; a temperature table is read by a "
+                       "single-physics thermal.steady2d (region document) or thermal.steady3d document")
         given = [k for k in THERMO_OPTIC_KEYS if k in record]
         quantities = {"thermo_optic_coefficient": "thermo_optic_coefficient",
                       "reference_temperature": "reference_temperature"}

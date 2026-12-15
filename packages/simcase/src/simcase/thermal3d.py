@@ -831,7 +831,8 @@ def solver_inputs(doc, mesh, built):
     name, p = next(iter(doc.si["physics"].items()))
     materials = doc.si["materials"]
     plan_regions = _region_materials(doc, mesh)
-    kappa = {r: float(materials[m]["thermal_conductivity"]) for r, m in plan_regions.items()}
+    from .thermal_conductivity_table import conductivity_argument
+    kappa = {r: conductivity_argument(materials[m]["thermal_conductivity"]) for r, m in plan_regions.items()}
     source = p.get("heat_source_density")
     if isinstance(source, dict):
         source = source_density(doc, mesh, built, source, f"physics.{name}")
@@ -1102,9 +1103,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     try:
         solution = solve_steady_heat_3d(solver_mesh, **kwargs)
     except HeatNewtonError as exc:
-        raise newton_refusal(name, PHYSICS, exc) from exc
+        from .thermal_conductivity_table import is_table, range_refusal
+        refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si["materials"])
+        tables = any(is_table(r.get("thermal_conductivity")) for r in (doc.si.get("materials") or {}).values()
+                     if isinstance(r, dict))
+        raise (refusal or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except ValueError as exc:
-        raise solver_refusal(name, PHYSICS, exc) from exc
+        from .thermal_conductivity_table import range_refusal
+        refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si.get("materials") or {})
+        raise (refusal or solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
@@ -1265,6 +1272,12 @@ class Thermal3DRunResult:
                                                     for key, v in self.heat_rates_by_boundary().items()}
         result["minimum_thermal_conductivity"] = vo(k.min(), "minimum_thermal_conductivity")
         result["maximum_thermal_conductivity"] = vo(k.max(), "maximum_thermal_conductivity")
+        from .thermal_conductivity_table import describe, is_table
+        tables = {m: describe(materials[m]["thermal_conductivity"]) for m in sorted(set(table.values()))
+                  if is_table(materials[m].get("thermal_conductivity"))}
+        if tables:
+            result["thermal_conductivity_model"] = tables
+            result["newton_residuals"] = [float(v) for v in (self.solution.newton_residuals or ())]
         result["minimum_temperature"] = vo(self.solution.temperature.min(), "minimum_temperature")
         result["maximum_temperature"] = vo(self.solution.temperature.max(), "maximum_temperature")
         result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")

@@ -132,13 +132,48 @@ def datum_diagnostic(name: str, path: str) -> Diagnostic | None:
     return None
 
 
+#: the most points of a ``temperature_table``
+TEMPERATURE_TABLE_POINTS = 200
+
+
+def _table_values(value):
+    """The list of numbers of a tagged array as written, or None."""
+    if isinstance(value, dict):
+        value = value.get("values")
+    return value if isinstance(value, list) else None
+
+
+def check_temperature_table(model: dict, path: str) -> list[Diagnostic]:
+    """A ``temperature_table``: 2 to ``TEMPERATURE_TABLE_POINTS`` strictly increasing temperatures and as many
+    values (each value was converted, and its domain checked, on its own already)."""
+    found = []
+    t, k = _table_values(model.get("temperature")), _table_values(model.get("values"))
+    if t is None or k is None:
+        return found
+    if not 2 <= len(t) <= TEMPERATURE_TABLE_POINTS:
+        found.append(Diagnostic("E-DOMAIN", f"{path}.temperature", f"a temperature table takes 2 to "
+                                f"{TEMPERATURE_TABLE_POINTS} temperatures (found {len(t)})"))
+    elif len(k) != len(t):
+        found.append(Diagnostic("E-VALUE-FORM", f"{path}.values", f"a temperature table gives one value per "
+                                f"temperature ({len(t)} temperatures, {len(k)} values)"))
+    for i, (a, b) in enumerate(zip(t, t[1:]), 1):
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not b > a:
+            found.append(Diagnostic("E-DOMAIN", f"{path}.temperature.values[{i}]",
+                                    "the temperatures of a table increase strictly"))
+            break
+    return found
+
+
 def check_record_model(model: dict, path: str) -> list[Diagnostic]:
-    """Checks of a ``refractive_index`` model object that span its values.
+    """Checks of a model object that span its values.
 
     Each value was converted on its own already (the reader also checks that a
     ``valid.vacuum_wavelength`` range has ``lo < hi``, or ``null`` for an open lower bound);
-    here: at least one Sellmeier term, and one wavelength form per term."""
+    here: at least one Sellmeier term, and one wavelength form per term; the counts and order of a
+    ``temperature_table``."""
     found = []
+    if model.get("model") == "temperature_table":
+        return check_temperature_table(model, path)
     if model.get("model") == "rii_formula":
         return found
     if model.get("terms") == []:                 # format 0.2 refused an empty B and C too

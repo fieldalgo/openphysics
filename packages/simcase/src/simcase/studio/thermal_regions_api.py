@@ -79,6 +79,22 @@ def applies(raw, kind):
     return has_region_geometry(raw, kind)
 
 
+#: the refusal of a material whose thermal_conductivity is a temperature table (no Studio payload yet)
+TABLE_REFUSED = (": Studio has no payload for a temperature table of thermal_conductivity yet; give one constant "
+                 "value such as \"2 W/(m K)\", or run the document with simcase")
+
+
+def conductivity_table_path(raw):
+    """``materials.<m>.thermal_conductivity`` of the first material (in key order) whose conductivity
+    is a ``temperature_table`` object, else None."""
+    materials = raw.get("materials") if isinstance(raw, dict) else None
+    for name, record in (materials.items() if isinstance(materials, dict) else ()):
+        value = record.get("thermal_conductivity") if isinstance(record, dict) else None
+        if isinstance(value, dict) and value.get("model") == "temperature_table":
+            return f"materials.{name}.thermal_conductivity"
+    return None
+
+
 def raw_preflight(raw, kind, limits):
     """Event-loop checks of a raw region document; the transient time count, else None."""
     if kind == common.KIND:
@@ -102,6 +118,9 @@ def raw_preflight(raw, kind, limits):
                           "transient route accepts one thermal.transient2d entry", code="unsupported_physics")
     if raw.get("openphysics") != "0.3":
         raise common.ThermalAPIError("invalid_document", FORMAT_03, path="openphysics")
+    table = conductivity_table_path(raw)
+    if table is not None:
+        raise common.ThermalAPIError("invalid_document", table + TABLE_REFUSED, path=table)
     mesh = raw.get("mesh")
     if isinstance(mesh, dict) and "subdivision_count" in mesh:
         raise common.ThermalAPIError("invalid_document", SUBDIVISIONS, path="mesh.subdivision_count")
