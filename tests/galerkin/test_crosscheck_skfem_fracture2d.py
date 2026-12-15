@@ -73,6 +73,12 @@ def _notched(upper, lower, h, on_slit, notch):
     return nodes, tris, regions, list(mesh.region_names), outer
 
 
+def registered_mesh_hashes():
+    """{"disc": SHA-256, "plate": SHA-256} as the record registers them."""
+    cases = load_reference(HERE / "fracture2d_crack_tip_integrals.json").inputs["cases"]
+    return {"disc": cases["f1_mode_1"]["mesh_sha256"], "plate": cases["f4_center_crack"]["mesh_sha256"]}
+
+
 def mesh_fingerprint(built):
     """Fingerprint of a notched mesh: triangles, regions and region names exactly, nodes to rounding."""
     nodes, tris, regions, names, _ = built
