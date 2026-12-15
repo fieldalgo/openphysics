@@ -1,0 +1,125 @@
+# 정상 2D 유동 문서(`flow.stokes2d`)
+
+[English original](../../../../../packages/simcase/flow2d.md)
+
+`flow.stokes2d`는 버전 1 구성 요소 하나의 재료 영역에서 비압축성 점성 유체의 정상 크리핑(Stokes) 유동을 풉니다.
+구성 요소는 `2d`(깊이 1 m당, 구성 요소의 `depth`에 대한 합계 포함) 또는 `axisymmetric`((r, z), 선회 없음, 회전
+전체 합계)입니다. 풀이는 Taylor–Hood 삼각형(2차(P2) 속도, 1차(P1) 압력)에서 galerkin의
+[`solve_stokes`](../galerkin/stokes.md)입니다. 관성이 없으므로 레이놀즈 수가 1보다 훨씬 작을 때 맞는 모형입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Creeping flow past a post in a channel",
+  "geometry": {"version": 1, "components": {"channel": {
+    "dimension": "2d", "length_unit": "mm", "depth": "1 mm",
+    "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 4},
+    "background": {"material": "glycerol"},
+    "features": [{"name": "post", "type": "circle", "cx": 6, "cy": 2, "r": 0.6, "material": null}]}}},
+  "materials": {"glycerol": {"dynamic_viscosity": "1.41 Pa s"}},
+  "physics": {"flow": {
+    "type": "flow.stokes2d",
+    "prescribed_velocity": {
+      "bottom": ["0 mm/s", "0 mm/s"], "top": ["0 mm/s", "0 mm/s"], "outer": ["0 mm/s", "0 mm/s"],
+      "left": ["1 mm/s", "0 mm/s"]},
+    "traction": {"right": ["0 Pa", "0 Pa"]}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+`examples/simcase/flow_channel_post.json`이며, `examples/simcase/flow_pipe_axisymmetric.json`은 축대칭 구성 요소의
+원통관입니다.
+
+## 공유 모서리: `prescribed_velocity`의 순서가 정함
+
+**두 `prescribed_velocity` 이름이 함께 갖는 점은 문서에 먼저 적힌 이름의 값을 받습니다.** 입구가 벽과 만나는
+모서리, 움직이는 뚜껑의 위 두 모서리가 그런 점입니다. galerkin은 한 점의 두 값을 거부하므로, 이 규칙이 없으면 벽 옆
+입구를 쓸 수 없습니다. 벽을 먼저 적으세요.
+
+```json
+"prescribed_velocity": {
+  "left": ["0 m/s", "0 m/s"], "right": ["0 m/s", "0 m/s"], "bottom": ["0 m/s", "0 m/s"],
+  "top": ["1 mm/s", "0 mm/s"]
+}
+```
+
+이 경우 뚜껑의 두 모서리는 멈춰 있고(`[0, 0]`) 나머지 뚜껑은 1 mm/s로 움직입니다. `top`을 먼저 적으면 모서리도
+뚜껑과 함께 움직입니다. 요약의 `corner_points_taken_from`은 이름마다 다른 이름의 값을 받은 점 수를 적습니다
+(`{"top": {"left": 1, "right": 1}}`). simcase가 JSON 객체를 읽고 쓸 때(`model.json` 포함) 키 순서는 유지됩니다.
+
+## 입력
+
+- **형상**: 버전 1 구성 요소 하나, `2d` 또는 `axisymmetric`, 배경 재료(유체) 필수. 빈 공간 피처(`material: null`)는
+  장애물이고 그 경계 이름은 `outer`입니다. 메시는 열 문서의 영역 메시입니다(`mesh.element_size`, `minimum_angle`,
+  `controls`).
+- **재료**: 영역마다 `dynamic_viscosity`(Pa s, > 0).
+- **`prescribed_velocity`**(이름 하나 이상): `{경계: 벡터}`, 상수 `[x, y]`(축대칭 구성 요소에서는 `[r, z]`), 역학
+  벡터 꼴 `["1 mm/s", "0 mm/s"]` 또는 `{"unit": "mm/s", "values": [1, 0]}`. 벽은 `[0, 0]`입니다.
+- **`traction`**: `{경계: 벡터}`, Pa, 바깥 법선 `n`에 대한 `sigma n`, 상수. 곧은 경계의 압력 출구는 `-p n`을 성분으로
+  적습니다(`right`에서 `p = 2 Pa`이면 `["-2 Pa", "0 Pa"]`).
+- **`body_force_density`**: 상수 벡터, N/m³.
+- 경계 이름은 영역의 변, `boundary_tags` 태그, `outer`, 바깥 경계 선택입니다. 어느 키에도 없는 경계는 **응력 없음**
+  (견인 0)이라 유체가 통과할 수 있으며, 각각 `physics.<n>.traction.<경계>`의 `I-DEFAULT-BOUNDARY`로 알립니다. 장애물
+  경계는 벽으로 적으세요.
+- 축대칭 구성 요소의 대칭축은 경계가 아닙니다. galerkin이 그곳에 `u_r = 0`을 두며, 이름 `axis`는 거부합니다.
+- 축을 뺀 모든 바깥 경계에 속도가 지정되면 압력 평균이 0입니다(축대칭은 2πr 측도). 아니면 응력 없음·견인 경계가
+  압력을 정합니다. 요약의 `pressure_gauge`가 어느 쪽인지 말합니다.
+
+## 모서리 삼각형은 나눕니다
+
+세 꼭짓점이 모두 속도 지정 경계 위인 삼각형에서는 Taylor–Hood가 inf-sup 안정성을 잃으므로 galerkin이 그 삼각형을
+거부합니다. 메시기는 두 지정 경계가 만나는 곳(입구와 벽)과 요소 한 층 두께의 채널에서 그런 삼각형을 만듭니다. 이
+단계가 없을 때, 배포 문서를 1 mm에서 0.2 mm까지 요소 크기 10가지로 풀면 원통관 10개 중 6개, 채널 10개 중 9개를
+풀이기가 거부했습니다. 그래서 풀기 전에 그런 삼각형을 무게중심에서 셋으로 나눕니다. 새 절점은 내부이며 속도 지정이
+없고, 삼각형은 영역을 유지하며, 경계는 바뀌지 않습니다. **저장된 메시(`node_coordinates`, `triangles`,
+`triangle_regions`)는 나눈 메시입니다.** 요약의 `split_corner_triangles`가 개수입니다(배포 문서에서 0–2). 나눔은
+결정적이며 이 풀이에서만 씁니다. 다른 종류가 읽는 문서의 영역 메시는 바뀌지 않습니다.
+
+## 거부
+
+풀이 전: `prescribed_velocity` 없음(`E-KEY-MISSING`), 모르는 경계 이름(`E-SELECTION-UNKNOWN`), 대칭축, 성분이 정확히
+둘이 아닌 벡터(`E-VALUE-FORM`), 두 키에 함께 있는 이름, 0 이하(`E-DOMAIN`)이거나 없는(`E-PROPERTY-MISSING`) 점성,
+배경 재료 없음, 평면 형상 블록, `{"type": "single"}`이 아닌 연구, `results.plots`. 메시 뒤: galerkin 자체 거부를
+`physics.<n>`의 `E-CONTRACT`로 그 문장 그대로(모든 곳이 지정된 경계의 0 아닌 알짜 유량, 끊긴 메시).
+
+## 결과
+
+`result_format` `flow.stokes2d-result-v1`, `field_layout` `flow2d-taylor-hood-p2p1-v1`(평면) 또는
+`flow-axisymmetric-taylor-hood-p2p1-v1`. `fields.npz`:
+
+| 배열 | 모양 | 단위 / 뜻 |
+|---|---|---|
+| `node_coordinates` | (N, 2) | m; (x, y) 또는 (r, z) |
+| `triangles`, `triangle_regions` | (M, 3), (M,) | 연결; 영역 색인(요약의 `region_names`) |
+| `edges` | (E, 2) | P2 변 중점의 절점 쌍 |
+| `velocity` | (N + E, 2) | m/s, 절점 다음 `edges`의 중점 |
+| `pressure` | (N,) | Pa, 절점 |
+
+요약에는 `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, 최소·최대 압력, 경계 태그마다 바깥
+체적 유량(`volumetric_flow_rate_per_depth` m²/s와 깊이에 대한 `volumetric_flow_rate`; 축대칭은 회전 전체 m³/s),
+속도 지정 이름마다 벽 전단 응력의 최소·최대(`wall_shear_stress_range`, Pa), 점성 소산, 축대칭이면 지정 이름별 축
+방향 `reaction_force`가 더해집니다. Studio는 이 문서를 열지 않으며(열 경로는 `unsupported_physics`, 3D 실행은
+"does not take flow.stokes2d documents yet"), `export_fields`는 배치를 이름으로 거부합니다.
+
+## 검증(2026-12-15)
+
+구현 전에 등록했고 모서리 나눔은 덧붙임으로 등록했습니다. `tests/simcase/test_flow2d_stokes.py`.
+
+| 검사 | 결과 |
+|---|---|
+| F1: `run`과, `run`이 넘긴 메시에서 시험 자체 인자·모서리 콜백으로 galerkin을 직접 부른 결과; 속도·압력 SHA-256 | 같음: 채널, 원통관 |
+| F2: P2–P1이 정확히 담는 닫힌 해, 각 척도의 1e-10: 양끝 견인 ±μU/H인 평면 Couette(속도, 압력, 유량 UH/2, 벽 전단 μU/H); 정수압 상자, 평면·축대칭(평균 0 압력 −ρg(y − ȳ)); 축대칭 강체 이동; 움직이는 뚜껑에서 키 순서 | 충족 |
+| F3: 위 거부 각각(풀이 전 것은 엔진 호출 없음); 닫힌 경계의 0 아닌 알짜 유량, 실제 입력 | 충족 |
+| F4: Studio 경로와 VTU 내보내기가 위처럼 거부 | 충족 |
+| F5: 배포 문서 둘 × 크기 10가지 모두 풀림; 개수가 시험 자체 셈과 같음; 남은 것 없음; 영역 면적 1e-12 유지; 나눈 삼각형 16개인 메시에서 Couette 정확 | 충족; 개수 채널 2, 1, 2, 0, 2, 2, 2, 2, 2, 2, 원통관 0, 1, 1, 0, 1, 1, 1, 0, 0, 1(1 mm → 0.2 mm) |
+
+함께 확인: JSON 왕복(`model.json` 포함)이 키 순서, 모서리 수, 결과를 비트까지 유지; 나눔이 영역 메시를 나누지 않은
+채로 둠; 두 번 실행해도 같은 나눈 메시.
+
+## 한계
+
+- 이번 릴리스는 정상 크리핑 유동만(Navier–Stokes는 다음); 입구 분포나 위치에 따른 값 없음(상수만); 출구 역류 처리
+  없음.
+- 곧은 변 삼각형의 P2 속도: 곡선 경계는 다각형입니다.
+- 벽 전단은 변 중점의 galerkin 값이며, 요약은 힘이 아니라 범위를 줍니다.
+- Studio, 다중물리 문서, 형상 미분, VTU 내보내기에서는 쓰지 않습니다.
