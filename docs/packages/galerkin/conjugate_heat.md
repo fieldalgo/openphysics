@@ -140,6 +140,8 @@ insulated top and bottom edges are one-sided. The field becomes `y`-dependent th
 the outflow corners. A polynomial solution in the discrete space is reproduced to `1e-15` with the same insulated
 edges at any Péclet number, so the scheme is consistent; the deviation belongs to the exponential layer.
 
+**Mesh diagonals (V2b, V6).** The V2b and V6 meshes split each cell along the diagonal chosen before the first run so that no fluid triangle has all three vertices on the inlet or a no-slip wall; `solve_navier_stokes` refuses such a triangle (Taylor–Hood corner rule), so the flow routes of V2b and V6 cannot run with the default diagonal of every cell. With the default diagonal, the exact-profile V2b case (post hoc, not part of the verdict) gives the P2 nodal order 2.82 without stabilization, below the registered 2.9 (2.96 with the chosen diagonals); the other V2b verdicts are the same (P1 none 1.94, P1 SUPG 1.22, P2 SUPG 2.92; Nusselt numbers unchanged).
+
 **Not met: P1 and P2 within 1% (V6).** The P1 chip temperature rise is still converging from below (ratio 3.8);
 1.31% remains on the 0.25 mm mesh.
 
