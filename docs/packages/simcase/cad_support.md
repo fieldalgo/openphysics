@@ -131,8 +131,13 @@ section 8).
 **Field transfer.** Between two meshes the server moves the temperature by P1 interpolation
 (heat to structure, heat to electric) and the Joule heat by a conservative projection rescaled per body
 (electric to heat), through simcase's `interpolate_nodal3d` and `project_density3d`. A target point
-outside its body in the source mesh is accepted within the body's limit: the two meshes' curve deviations
-of the body plus 10⁻⁶ of its bounding-box diagonal, at least 10⁻⁶ mm. Beyond the limit, or between
+outside its body in the source mesh is accepted within the body's limit: the two meshes' depth bounds of
+the body plus 10⁻⁶ of its bounding-box diagonal, at least 10⁻⁶ mm. A mesh's depth bound for a body is the
+largest over its curved faces of each face's bound: `deviation_mm` on a plane, cylinder or cone; on a
+sphere, the exact depth of its triangles below the sphere fitted to its PLC vertices plus the fit's
+residual (a fit with fewer than four vertices off one plane, or a residual above 10⁻⁶ mm, takes the torus
+rule); on a torus or a free-form face 1.10 times `deviation_mm`, an empirical margin. These bounds serve
+the transfer only; `deviation_mm` and the records are unchanged. Beyond the limit, or between
 meshes of different bodies, the run is refused with `CAD_TRANSFER` `outside` or `bodies`. The record
 adds `meshes` and `transfers`, and each target mesh keeps the field it received (version 15 sections 9
 and 10). A coupled loop on several meshes moves the fields at every iterate: the temperature from the
