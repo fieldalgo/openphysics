@@ -146,9 +146,9 @@ def test_the_estimate_of_a_coupled_study(native):
         return cad_limits.TIME_BASE_S + n * (plain - cad_limits.TIME_BASE_S)
 
     plain = cad_study.estimate(coupled(dict(kind="joule"), sigma=1e5), "study99", 2.0)
-    assert list(plain) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"], plain
+    assert list(plain) == ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "limits"], plain
     steady = cad_study.estimate(coupled(dict(kind="joule", coupling=dict(iterations=20))), "study99", 2.0)
-    assert list(steady) == ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "coupling", "limits"], steady
+    assert list(steady) == ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "coupling", "limits"], steady
     assert steady["coupling"]["iterations"] == 8 and steady["coupling"]["iterations_worst"] == 20
     assert steady["time_s"] == pytest.approx(iterated(plain["time_s"], 8), abs=0.8)
     assert steady["coupling"]["time_worst_s"] == pytest.approx(iterated(plain["time_s"], 20), abs=2.0)

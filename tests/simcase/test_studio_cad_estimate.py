@@ -15,7 +15,7 @@ import pytest
 from simcase.studio import cad_limits, cad_mesh, cad_study
 
 RECORDS = json.loads((Path(__file__).parent / "cad_study_records.json").read_text())["records"]
-KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"]
+KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "limits"]
 
 
 @pytest.fixture(autouse=True)
