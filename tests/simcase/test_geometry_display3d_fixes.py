@@ -888,13 +888,18 @@ def _raised(D):
     return any(f.shape == "cylinder" and f.segments > G.ring_segments(f._cut[3], D.length) for f in D.faces)
 
 
+def n2_documents(full):
+    docs = {f"d7-{k}": nested_doc(*c) for k, c in enumerate(nested_cases()) if full or k % 8 == 0}
+    docs.update({f"vias-{k}": via_doc(k) for k in (4, 10, 20)})
+    docs.update({f"g1c-{s}": C.g1c_doc(s)[0] for s in SEEDS})
+    return docs
+
+
 def test_n2_documents_without_a_raised_circle_draw_their_recorded_arrays():
     import json as _json
     recorded = _json.loads(ARRAY_DIGESTS.read_text(encoding="utf-8"))
     prints = D_curved.read_fingerprints(D_curved.FINGERPRINTS)["n2"]
-    docs = {f"d7-{k}": nested_doc(*c) for k, c in enumerate(nested_cases()) if FULL or k % 8 == 0}
-    docs.update({f"vias-{k}": via_doc(k) for k in (4, 10, 20)})
-    docs.update({f"g1c-{s}": C.g1c_doc(s)[0] for s in SEEDS})
+    docs = n2_documents(FULL)
     compared, differ = 0, []
     for key, d in docs.items():
         D = shapes_of(d)
