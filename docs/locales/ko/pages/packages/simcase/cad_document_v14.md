@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/cad_document_v14.md) | **한국어**
 
-[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 13](cad_document_v13.md) · [버전 11](cad_document_v11.md) · [버전 10](cad_document_v10.md)
+[문서 홈](../../index.md) · [실험 작업 공간](workspace.md#치수-스케치-cad-문서) · [버전 13](cad_document_v13.md) · [버전 15](cad_document_v15.md) · [버전 11](cad_document_v11.md) · [버전 10](cad_document_v10.md)
 
 **상태: 계획된 계약(검토용 둘째 초안, Q1에서 Q3에 대한 사용자의 답 반영).** 이 쪽은 Studio CAD 7b단계, 곧 온도를 거쳐 서로 이어지는 물리의
 계약입니다. Studio와 CAD 작업기는 아직 버전 14를 읽거나 쓰지 않으며, 구현은 버전 13이 들어간 뒤에
