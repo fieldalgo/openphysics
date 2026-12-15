@@ -34,24 +34,31 @@ def _canonical_2d(mesh):
     return hashlib.sha256(np.ascontiguousarray(rows, dtype=np.float64).tobytes()).hexdigest()
 
 
-def test_tm0_coax_section_sweep_against_stored_scikit_fem():
+def check_case(case, sigma, ref=None):
+    """Sweep one stored case on 401 frequencies; assert the reduced model, print the direct solve. ``ref`` is the
+    loaded record (a consumer file names and loads it itself); None loads it here."""
     from galerkin.axisymmetric_tm0 import solve_axisymmetric_tm0, sweep_axisymmetric_tm0
-    ref = load_reference(HERE / "axisymmetric_tm0_sweep_coax_section.json")
+    if ref is None:
+        ref = load_reference(HERE / "axisymmetric_tm0_sweep_coax_section.json")
     limits = ref.inputs["thresholds"]
     mesh = tm._line(2, (0, 3.5*MM, 6.5*MM, tm.LENGTH), lambda r, z: "slab" if 3.5*MM < z < 6.5*MM else "air")
     assert _canonical_2d(mesh) == ref.inputs["mesh"].rsplit(" ", 1)[-1]
     stored_f = np.asarray(ref.arrays["frequency_hz"])
-    for case, sigma in (("X1", 0.0), ("X2", 0.5)):
-        kw = dict(ports=("p1", "p2"), relative_permittivity={"air": 1.0, "slab": 4.0},
-                  electrical_conductivity={"air": 0.0, "slab": sigma})
-        sweep = sweep_axisymmetric_tm0(mesh, frequency=np.linspace(1e9, 80e9, 401), **kw)
-        stored = np.asarray(ref.arrays[f"S_{case}"])
-        reduced = float(np.max(np.abs(sweep.evaluate(frequency=stored_f) - stored)))
-        picks = stored_f[[0, 20, 40]]
-        direct = float(np.max(np.abs(solve_axisymmetric_tm0(mesh, frequency=picks, **kw).scattering_parameter
-                                     - stored[[0, 20, 40]])))
-        print(f"{case}: reduced {reduced:.2e}, direct {direct:.2e}, basis {sweep.basis_size}")
-        print(f"{case}: converged {sweep.converged}, largest residual {sweep.relative_residual.max():.1e}")
-        assert reduced <= limits["S_absolute_reduced_model"]
-        print(f"{case}: direct against the stored values {direct:.2e} (registered {limits['S_absolute_direct']:g}, "
-              "reported, not asserted)")
+    kw = dict(ports=("p1", "p2"), relative_permittivity={"air": 1.0, "slab": 4.0},
+              electrical_conductivity={"air": 0.0, "slab": sigma})
+    sweep = sweep_axisymmetric_tm0(mesh, frequency=np.linspace(1e9, 80e9, 401), **kw)
+    stored = np.asarray(ref.arrays[f"S_{case}"])
+    reduced = float(np.max(np.abs(sweep.evaluate(frequency=stored_f) - stored)))
+    picks = stored_f[[0, 20, 40]]
+    direct = float(np.max(np.abs(solve_axisymmetric_tm0(mesh, frequency=picks, **kw).scattering_parameter
+                                 - stored[[0, 20, 40]])))
+    print(f"{case}: reduced {reduced:.2e}, direct {direct:.2e}, basis {sweep.basis_size}")
+    print(f"{case}: converged {sweep.converged}, largest residual {sweep.relative_residual.max():.1e}")
+    assert reduced <= limits["S_absolute_reduced_model"]
+    print(f"{case}: direct against the stored values {direct:.2e} (registered {limits['S_absolute_direct']:g}, "
+          "reported, not asserted)")
+
+
+def test_tm0_coax_section_sweep_against_stored_scikit_fem():
+    """Lossless case X1; the conducting case X2 is in test_crosscheck_skfem_axisymmetric_tm0_sweep_lossy.py."""
+    check_case("X1", 0.0)

@@ -123,7 +123,8 @@
  "values_sha256": "f4f74ffdfab692a6cb03d6435e2d1fab0f1e6edb9bed394463c1b56a691ac34d",
  "content_sha256": "accc0132c2d71c9c8f60968af97593abaeccddc538c18ab1b8fedba24c3f58f5",
  "consumers": [
-  "tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep.py"
+  "tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep.py",
+  "tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep_lossy.py"
  ],
  "provenance_status": "complete",
  "not_recorded": {
