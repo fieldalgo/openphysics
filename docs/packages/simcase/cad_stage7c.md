@@ -121,26 +121,39 @@ bonded is the default; they are listed all the same, so that the user sees the t
   part definition; there is no part-qualified file ID. There was no such operation before; adding a file and
   imports is `addImport` (version 7).
 
-  **The imports must still read the same solids.** STEP numbers its entities anew when a file is written
-  again, so an import's `item` can name another solid, or none, in the new text. Before it replaces the
-  text, the operation lists the new file (`--step-list`, version 7 section 10) and, for each import that
-  reads the file, in command order, compares the old file's solid at the import's `item` and
-  `occurrence` with the new file's:
-  - **No solid there:** refused with `CAD_IMPORT` `item`,
-    `params` `{reason, import, item, occurrence, candidates}`, worded as the new file numbering its solids differently; `candidates` lists the
-    `{item, occurrence}` of the new file's solids whose product `names` equal the old solid's.
-  - **Another solid there:** refused with `CAD_IMPORT` `renumbered`, the same `params`. A solid is another
-    when its product `names` or its face count differ from the old solid's, or when its volume and
-    centroid miss the old solid's while a solid of the new file with the same names and face count meets
-    them. "Meets" is within the acceptance tolerances for files from other CAD systems: volume relative
-    1e-5, and the centroid within the box tolerance of 1e-3 mm ([part acceptance](cad_part_acceptance.md#tolerances)).
-  - **The same solid:** the same names and face count otherwise. The replacement is allowed even when its
-    measures changed (a part made larger), and section 1.3 matches its contacts.
+  **The imports must still read the same solids, remapped where the file renumbered them.** STEP
+  numbers its entities anew when a file is written again, so an import's `item` can name another solid,
+  or none, in the new text. Before it replaces the text, the operation lists the new file (`--step-list`,
+  version 7 section 10) and, for each import that reads the file, in command order, compares the old
+  file's solid at the import's `item` and `occurrence` with the new file's. A solid is the **same** as
+  the old one when its product `names` and its face count are equal; it **meets** the old one when, in
+  addition, its volume is within relative 1e-5 and its centroid within 1e-3 mm of the old solid's, the
+  acceptance tolerances for files from other CAD systems (volume, and the box tolerance)
+  ([part acceptance](cad_part_acceptance.md#tolerances)).
+  - **The same solid at the import's `item`:** kept, even when its measures changed (a part made
+    larger), unless it misses the old solid's volume and centroid while another same solid of the new
+    file meets them; then it is treated as renumbered (below).
+  - **Renumbered** (no solid at that `item`, or another solid there): the operation looks among the
+    new file's solids with the same product `names` and the same `occurrence` path. One such solid: the
+    import is **remapped** to it, even at a changed size. Several: the one that meets the old solid is
+    taken, when exactly one does. None, or several left: the replacement is refused with `CAD_IMPORT`,
+    reason `item` (no solid at the old `item`) or `renumbered` (another solid there),
+    `params` `{reason, import, item, occurrence, candidates}`, worded as the new file numbering its
+    solids differently, with `candidates` the `{item, occurrence}` of the new file's solids whose
+    product `names` equal the old solid's.
+  - **A remap** rewrites the import's `item` and `occurrence` (version 7 section 4) in the replacement's
+    history entry, so one Undo restores both the text and the imports, and the notice lists each remap
+    under `remapped`, `[{"import", "from", "to"}]` with the old `item` and the new `item`.
 
-  A refused replacement changes nothing. This stage refuses a renumbered file rather than remapping its
-  items. To use such a file, the user edits each import's `item` and `occurrence` (version 7 section 4),
-  and the face references of that import go unresolved, because they are STEP entity numbers too
-  (version 7 section 5); that is a limitation of this stage.
+  A refused replacement changes nothing. Section 1.3's matching runs after the remaps, on the bodies
+  the new text makes.
+
+  **Limitation.** Face references are STEP entity numbers too (version 7 section 5), and a remapped
+  import's faces are numbered anew. So every face reference of a remapped import
+  (`<body>/<import>/face/<n>`) becomes `unresolved` with the reason `deleted`, for the user to pick
+  again (version 7 section 6, version 4 section 6), and a fillet or chamfer on that import's edges
+  refuses the replacement as any edit whose edge no longer resolves does (version 7 section 6). A kept
+  import's face references follow its face numbers as before.
 - The state of a pair is set with the existing `setInterfaceState(doc, a, b, state)` (version 6 section
   7, `workspace-cad-physics.mjs`): `separated` or `bonded`, in a history entry of its own.
 
@@ -211,8 +224,10 @@ Each rule has a case (track E), with the independent check named:
 | RC9 | a wall of two slab instances held at two temperatures, run through RC3's replacement twice: (a) with the interface bonded, (b) with it `separated` | (a) the series resistance from the held faces' rates equals the run before the replacement and the closed form `R = Σ tᵢ/(kᵢ A)` (relative 1e-9; P1 reproduces one-dimensional conduction exactly); (b) a `separated` interface passes no heat (version 6 section 5): before and after, the interface's rate is exactly 0 and each held face's rate has an absolute value at most 1e-12 times the bonded wall's closed-form rate `ΔT / R`, and the state is carried to the new IDs |
 | RC10 | patches placed just inside and just outside each edge of section 1.2 (centroid, normal, area): the normal edge and the upper area edge (a factor 2) on hand-made patches only, since touching solids cannot place a normal just past 1e-3 rad; the centroid edge and the lower area edge (a factor 0.5) on hand-made patches and on the worker's patches | each pair matches inside and does not outside |
 | RC11 | RC4's replacement, saved without confirming, then reopened | the entry of the old IDs listed `inert` and the warning before a run again; after **Remove**, no flag |
-| RC12 | `replaceCadFile` with a file whose solids are numbered differently (the same parts written again) | refused with `CAD_IMPORT` `renumbered` (or `item` where the old number names no solid), the document unchanged, and `candidates` naming the new file's solids with the same product names, the true one among them |
-| RC12b | `replaceCadFile` with a file whose solid is the same at a changed size (same numbers, names and face count) | allowed; the import keeps its ID, and section 1.3 matches its contacts (`kept` or `changed` by the area rule) |
+| RC12 | `replaceCadFile` with a file whose solids are numbered differently (the same parts written again), one solid per product name | each import remapped to the solid with its names and occurrence; the notice lists `remapped` (old → new `item`); every face reference of a remapped import `unresolved` (`deleted`); section 1.3 matches the contacts after the remap; one Undo restores text and imports |
+| RC12b | `replaceCadFile` with a file whose solid is the same at a changed size (same numbers, names and face count) | allowed; the import keeps its ID and its `item`, and section 1.3 matches its contacts (`kept` or `changed` by the area rule) |
+| RC13 | a renumbered file with two solids of the import's names and occurrence, one of them meeting the old solid's volume and centroid | remapped to the one that meets them |
+| RC13b | a renumbered file with two such solids, both or neither meeting the old solid | refused with `CAD_IMPORT` (`item` or `renumbered`), the document unchanged, `candidates` naming both |
 
 ## 2. The supported scale and accuracy
 
