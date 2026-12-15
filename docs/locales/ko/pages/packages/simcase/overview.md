@@ -41,7 +41,8 @@ python -m simcase geometry model.json                     # 버전 1 형상 블�
 | 영역이 있는 `mechanics.thermoelastic2d` | 영역 열전도 후 같은 메시에서 재료별 E·ν·α의 열응력 | `thermoelastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
 | `mechanics.modes3d` | 지지된 `3d` 구성 요소 하나의 가장 낮은 고유진동수와 질량 정규화 모드 형상: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 1–100 모드, P1 사면체 | — | [3D 고유진동수](mechanics_modes3d.md) |
 | `mechanics.elasticity3d` | `3d` 구성 요소 하나의 하중 아래 정적 응력, 열 없음: `"fixed"`·`"roller"` 지지, 견인력, 평면의 게이지 압력, 균일한 체적력, P1 사면체 | — | [3D 하중 응력](mechanics_elasticity3d.md) |
-| `mechanics.thermoelastic3d` | `3d` 구성 요소 하나의 정상 열전도 후 같은 메시의 선형 열응력: `"fixed"`·`"roller"` 지지, 하중 없음, P1 사면체, 크기 제한 직접 풀이 | — | [3D 열응력](mechanics_thermoelastic3d.md) |
+| `mechanics.thermoelastic3d` | `3d` 구성 요소 하나의 정상 열전도 후 같은 메시의 선형 열응력: `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점(`element_order: 2`) 사면체, 크기 제한 직접 풀이 | — | [3D 열응력](mechanics_thermoelastic3d.md) |
+| `mechanics.transient_thermoelastic3d` | `3d` 구성 요소 하나의 과도 열전도(`thermal.transient3d`의 키) 후 같은 메시에서 연구 시각마다 준정적 열응력, 분해 한 번: `"fixed"`·`"roller"` 지지, 하중 없음, P1 사면체 | — | [3D 과도 열응력](mechanics_transient_thermoelastic3d.md) |
 | `thermal.steady2d` | 균질 직사각형 정상 열전도: 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `thermal_slab`, `thermal_mixed`, `thermal_boundary` | [정상 열전도](thermal_steady2d.md), [경계조건](thermal_steady_boundary2d.md) |
 | 영역이 있는 `thermal.steady2d` | 이름 있는 재료 영역의 정상 열전도: 배경 위 도형, 재료 표, 영역 경계를 따르는 메시 | `thermal_regions` | [영역 문서](thermal_regions2d.md) |
 | `thermal.transient2d` | 균질 직사각형 과도 열전도: 후진 Euler, 명시 시간, 상수 또는 표본 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `transient_thermal_uniform`, `transient_thermal_boundary` | [과도 열전도](thermal_transient2d.md) |
