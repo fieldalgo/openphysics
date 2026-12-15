@@ -330,16 +330,13 @@
      "tip displacement",
      "stored_j"
     ],
-    "successive_differences": "d_k = x_k - x_(k+1), k = 1, 2, 3",
+    "successive_differences": "D_k = |x_k - x_(k+1)|, k = 1, 2, 3",
     "decreasing": true,
-    "order": "log2(d_2 / d_3)",
+    "order": "log2(D_2 / D_3)",
     "order_min": 0.75,
     "order_expected": 1
    },
    "contract": "v15 sections 9.3 and 13 (TR4)",
-   "contract_gaps": [
-    "d_k can change sign: proposed |d_k| decreasing and log2(|d_2| / |d_3|)."
-   ],
    "status": "registered"
   },
   {
