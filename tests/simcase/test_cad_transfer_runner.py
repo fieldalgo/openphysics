@@ -296,6 +296,52 @@ def case(cid):
     return register
 
 
+# The plate's material (TR1, TR2): conductivity, the elastic constants of EL1, and an electrical conductivity
+# only because the steady heat part is a joule study at 0 V (steady_heat_part, question G6).
+PLATE_MATERIAL = {"thermal_conductivity": 10.0, "electrical_conductivity": 1e5, "young_modulus": 2e11,
+                  "poisson_ratio": 0.3, "thermal_expansion": 1.2e-5}
+LEFT, RIGHT = f"{PLATE}/side/left", f"{PLATE}/side/right"
+EL1_SUPPORTS = [("symmetry", [f"{PLATE}/side/left"], {}), ("symmetry", [f"{PLATE}/side/bottom"], {}),
+                ("symmetry", [f"{PLATE}/start"], {})]
+
+
+def plate_thermo_structural(heat_h_mm, structure_h_mm, held, heat_source_density=None):
+    """TR1 and TR2: the plate, the faces of ``held`` ({face: kelvin}) held, the others insulated; a
+    thermo_structural study (reference 300 K, EL1's symmetry planes) over a steady heat part on its own mesh."""
+    heat, potential = steady_heat_part("heat1", {"h_mm": heat_h_mm}, [LEFT, RIGHT])
+    conditions = [("fixed_temperature", [f], {"kelvin": k}) for f, k in held.items()] + EL1_SUPPORTS + potential
+    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, heat="heat1",
+                   mesh={"h_mm": structure_h_mm})
+    return document("plate", PLATE_MATERIAL, conditions, [heat, thermo], heat_source_density)
+
+
+def tr1_document():
+    s = CASES["TR1"]["setup"]
+    return plate_thermo_structural(s["heat"]["mesh"]["h_mm"], s["structure"]["mesh"]["h_mm"],
+                                   {LEFT: 400.0, RIGHT: 300.0})
+
+
+@case("TR1")
+def tr1():
+    """A linear temperature T = 400 - 5 x/mm K moves from the heat mesh (h 2) to the structural mesh (h 1.3):
+    P1 reproduces it, so every transferred nodal value equals it to 1e-12 of 400 K (section 9.2)."""
+    expect = CASES["TR1"]["expect"]
+    rec = accepted(tr1_document(), 2)
+    check_shape(rec)
+    want = expect["transfers"]
+    got = [{k: t[k] for k in want[0]} for t in rec.transfers]
+    print(f"TR1 transfers: {got}")
+    assert got == want, got
+    nodes = rec.mesh("structure").nodes
+    err = float(np.max(np.abs(rec.transferred("temperature") - (400.0 - 5.0 * nodes[:, 0]))))
+    bound = expect["transferred_vs_closed_form"]["max"] * 400.0
+    print(f"TR1: {len(nodes)} structural nodes, largest error {err:.3e} K (bound {bound:.1e} K)")
+    assert err <= bound, (err, bound)
+
+
+tr1.documents = lambda: [tr1_document()]
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
