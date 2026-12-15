@@ -229,8 +229,9 @@ dev_source와 dev_target은 각 메시 PLC에서 그 바디 굽은 면의 가장
 `{"<body>": {"total_source", "total_raw", "total_target"}}`에 있습니다. 보간 항목에는 합계가 없습니다.
 `nodes_outside`는 9.4절의 규칙을 따른 대상 절점(과 구적점)을 세고, `max_outside_mm`는 그 가운데 가장 큰
 거리입니다(없으면 0). 과도 실행이나 연성 실행은 장마다 그 실행의 마지막 옮기기에 대한 항목 하나를 주며,
-`transfers_made`는 실행 동안 그 장을 옮긴 횟수이고, `max_outside_mm`와 `|relative_error_raw|`는 그 모두 가운데 가장
-큰 것입니다.
+`transfers_made`는 실행 동안 그 장을 옮긴 횟수이며, 그 모두에 걸쳐 `largest_outside_mm`(가장 큰 `max_outside_mm`),
+그리고 보존 항목에서는 `largest_relative_error_raw`와 `largest_relative_error`(`relative_error_raw`와
+`relative_error`의 가장 큰 절댓값)를 주므로, 모든 반복의 합계가 기록으로 한정됩니다(TR5).
 
 읽개는 두 키나 그 없음을 받습니다. 비교(버전 10 10절)는 `meshes`가 같은 실행끼리 비교하며, 다른 `meshes`는 다른
 메시로 다룹니다.
