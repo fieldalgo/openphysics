@@ -40,6 +40,7 @@
     {"module": "galerkin.magnetostatics", "class": "MagneticForceResult", "reason": "returned by magnetic_force (planar)"},
     {"module": "galerkin.magnetostatics", "class": "AxisymmetricMagneticForceResult", "reason": "returned by magnetic_force (axisymmetric)"},
     {"module": "galerkin.axisymmetric_tm0", "class": "AxisymmetricTM0Result", "reason": "returned by solve_axisymmetric_tm0"},
+    {"module": "galerkin.axisymmetric_tm0", "class": "AxisymmetricTM0SweepResult", "reason": "returned by sweep_axisymmetric_tm0"},
     {"module": "galerkin.eddy_current_axisymmetric", "class": "AxisymmetricEddyCurrentResult", "reason": "returned by solve_axisymmetric_eddy_current"},
     {"module": "galerkin.eddy_current_axisymmetric", "class": "CoilImpedanceMatrix", "reason": "returned by coil_impedance_matrix"},
     {"module": "galerkin.electrostatics3d", "class": "Electrostatics3DResult", "reason": "returned by solve_electrostatics_3d"},

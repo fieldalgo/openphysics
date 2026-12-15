@@ -60,7 +60,8 @@ from .mesh import Mesh
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["AxisymmetricTM0Result", "solve_axisymmetric_tm0"]
+__all__ = ["AxisymmetricTM0Result", "AxisymmetricTM0SweepResult", "solve_axisymmetric_tm0",
+           "sweep_axisymmetric_tm0"]
 
 _GAUSS = np.polynomial.legendre.leggauss(6)
 _GEOMETRY = 1e-9            # relative tolerance for straight port geometry
@@ -582,13 +583,66 @@ def _prescribed_values(mesh, space, ids, field):
     return np.einsum("eqc,ec,q->e", values, b - a, w/2)
 
 
+def _port_terms(p, omega, f):
+    """Kernel (exp(+i omega t)) terms of one port at omega: (k, block on p.ids, drive on p.ids, Z0, incident
+    amplitude, wave data for S, incident power)."""
+    ec = epsilon_0*p.eps - 1j*p.sigma/omega
+    k = omega*np.sqrt(mu_0*p.mu*ec)
+    k = -k if k.imag > 0 else k                                # decaying: Im k <= 0 in exp(+i omega t)
+    eta = np.sqrt(mu_0*p.mu/ec)
+    eta = -eta if eta.real < 0 else eta
+    if p.kind == "coax":
+        if k.real >= p.cutoff:
+            raise ValueError(f"ports: frequency {f:g} Hz is at or above the TM01 cutoff of coaxial port "
+                             f"{p.tag!r}: a single-mode port needs a lower frequency")
+        z0 = eta*np.log(p.b/p.a)/(2*np.pi)
+        v_in = np.sqrt(2*z0)                                   # a = V_in / sqrt(2 Z0) = 1
+        return (k, 1j*omega/z0*np.outer(p.g, p.g), 2j*omega*v_in/z0*p.g, z0, v_in, z0, z0.real/abs(z0))
+    d = p.z2 - p.z1
+    if k.real*d >= np.pi:
+        raise ValueError(f"ports: frequency {f:g} Hz carries a higher plate mode at radial port {p.tag!r} "
+                         f"(k d >= pi)")
+    x = k*p.R
+    if p.inner:                                                # incoming = outward-going H^(2)
+        f_in, f_out, g_in, g_out, s = hankel2(1, x), hankel1(1, x), hankel2(0, x), hankel1(0, x), -1.0
+    else:
+        f_in, f_out, g_in, g_out, s = hankel1(1, x), hankel2(1, x), hankel1(0, x), hankel2(0, x), 1.0
+    norm = np.sqrt(2*eta*d/k)
+    amplitude = 1/norm                                         # a = A N = 1
+    return (k, s*(omega*2*np.pi*p.R/eta)*(f_out/g_out)/d*np.outer(p.g, p.g),
+            s*1j*omega*2*np.pi*p.R*amplitude*(f_in - f_out*g_in/g_out)*p.g,
+            -1j*eta*d*g_out/(2*np.pi*p.R*f_out), amplitude, (d, eta, norm, g_in, g_out), 1.0)
+
+
+def _open_terms(open_, omega):
+    """Kernel block of the open boundary's Dirichlet-to-Neumann map on open_.ids at omega."""
+    ec = epsilon_0*open_.eps - 1j*open_.sigma/omega
+    k = omega*np.sqrt(mu_0*open_.mu*ec)
+    k = -k if k.imag > 0 else k
+    eta = np.sqrt(mu_0*open_.mu/ec)
+    eta = -eta if eta.real < 0 else eta
+    G = _log_derivative(open_.modes, k*open_.radius)
+    return (omega/eta)*np.einsum("k,ki,kj->ij", 1/(G*open_.norm), open_.p, open_.p)
+
+
+def _port_wave(p, v, incident, wave, driven):
+    """Kernel S entry of port p from its voltage v (the incident amplitude counts when the port is driven)."""
+    if p.kind == "coax":
+        return (v - (incident if driven else 0.0))/np.sqrt(2*wave)
+    d, eta, norm, g_in, g_out = wave
+    a_in = incident if driven else 0.0
+    return -(v/d/(-1j*eta) - a_in*g_in)/g_out*norm                    # b = -N B: reciprocal S
+
+
 def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permeability=1.0,
            electrical_conductivity=None, open_boundary=None, magnetic_walls=None, reference_impedance=None,
-           prescribed=None, open_modes=1, formulation="a-phi"):
+           prescribed=None, open_modes=1, formulation="a-phi", edges_out=None, context_out=None):
     """The solve. Tests only: ``prescribed``, ``(boundary edge node pairs, f -> (points -> kernel E))``,
     held edges driven by one extra excitation after the ports (S covers the ports only);
     ``open_modes`` multiplies the number of multipole degrees on the open boundary; ``formulation``
-    "e" solves for the edge values directly (the formulation before the low-frequency change)."""
+    "e" solves for the edge values directly (the formulation before the low-frequency change);
+    ``edges_out``, a list, receives the kernel edge solution (edges, columns) of every frequency;
+    ``context_out``, a dict, receives the frequency-independent setup (for the reduced-model sweep)."""
     for name, value in (("relative_permittivity", relative_permittivity),
                         ("relative_permeability", relative_permeability),
                         ("electrical_conductivity", electrical_conductivity),
@@ -641,6 +695,9 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
     if formulation not in ("a-phi", "e"):
         raise ValueError("formulation must be 'a-phi' or 'e'")
     gauge = _TreeCotree(space, free, np.flatnonzero(held), mu, eps) if formulation == "a-phi" else None
+    if context_out is not None:
+        context_out.update(space=space, ports=port_list, open=open_, refs=refs, free=free, eps=eps, mu=mu,
+                           sigma=sigma)
     n_ports = len(port_list)
     n_cols = n_ports + (driven is not None)
     F = len(freq)
@@ -671,51 +728,17 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
             b_cols.append(jj.ravel())
             b_vals.append(np.asarray(block).ravel())
         for j, p in enumerate(port_list):
-            ec = epsilon_0*p.eps - 1j*p.sigma/omega
-            k = omega*np.sqrt(mu_0*p.mu*ec)
-            k = -k if k.imag > 0 else k                                # decaying: Im k <= 0 in exp(+i omega t)
-            eta = np.sqrt(mu_0*p.mu/ec)
-            eta = -eta if eta.real < 0 else eta
+            k, block, drive, z0_value, v_in, wave, power = _port_terms(p, omega, f)
             ks[fi, j] = k
-            if p.kind == "coax":
-                if k.real >= p.cutoff:
-                    raise ValueError(f"ports: frequency {f:g} Hz is at or above the TM01 cutoff of coaxial port "
-                                     f"{p.tag!r}: a single-mode port needs a lower frequency")
-                z0 = eta*np.log(p.b/p.a)/(2*np.pi)
-                add(p.ids, 1j*omega/z0*np.outer(p.g, p.g))
-                v_in = np.sqrt(2*z0)                                   # a = V_in / sqrt(2 Z0) = 1
-                rhs[p.ids, j] = 2j*omega*v_in/z0*p.g
-                Z0s[fi, j] = z0
-                incident.append(v_in)
-                waves.append(z0)
-                P_inc[fi, j] = z0.real/abs(z0)
-            else:
-                d = p.z2 - p.z1
-                if k.real*d >= np.pi:
-                    raise ValueError(f"ports: frequency {f:g} Hz carries a higher plate mode at radial port {p.tag!r} "
-                                     f"(k d >= pi)")
-                x = k*p.R
-                if p.inner:                                            # incoming = outward-going H^(2)
-                    f_in, f_out, g_in, g_out, s = hankel2(1, x), hankel1(1, x), hankel2(0, x), hankel1(0, x), -1.0
-                else:
-                    f_in, f_out, g_in, g_out, s = hankel1(1, x), hankel2(1, x), hankel1(0, x), hankel2(0, x), 1.0
-                add(p.ids, s*(omega*2*np.pi*p.R/eta)*(f_out/g_out)/d*np.outer(p.g, p.g))
-                norm = np.sqrt(2*eta*d/k)
-                amplitude = 1/norm                                     # a = A N = 1
-                rhs[p.ids, j] = s*1j*omega*2*np.pi*p.R*amplitude*(f_in - f_out*g_in/g_out)*p.g
-                Z0s[fi, j] = -1j*eta*d*g_out/(2*np.pi*p.R*f_out)
-                incident.append(amplitude)
-                waves.append((d, eta, norm, g_in, g_out))
-                P_inc[fi, j] = 1.0
+            add(p.ids, block)
+            rhs[p.ids, j] = drive
+            Z0s[fi, j] = z0_value
+            incident.append(v_in)
+            waves.append(wave)
+            P_inc[fi, j] = power
         open_block = None
         if open_ is not None:
-            ec = epsilon_0*open_.eps - 1j*open_.sigma/omega
-            k = omega*np.sqrt(mu_0*open_.mu*ec)
-            k = -k if k.imag > 0 else k
-            eta = np.sqrt(mu_0*open_.mu/ec)
-            eta = -eta if eta.real < 0 else eta
-            G = _log_derivative(open_.modes, k*open_.radius)
-            open_block = (omega/eta)*np.einsum("k,ki,kj->ij", 1/(G*open_.norm), open_.p, open_.p)
+            open_block = _open_terms(open_, omega)
             add(open_.ids, open_block)
         rest = mass                                                    # everything but the curl part
         if b_rows:
@@ -769,13 +792,9 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
             e[free] += T @ (weight[:, None]*lu.solve(weight[:, None]*(T.T @ rhs[free])))
         for j in range(n_ports):
             for i, p in enumerate(port_list):
-                v = p.g @ e[p.ids, j]
-                if p.kind == "coax":
-                    S[fi, i, j] = (v - (incident[i] if i == j else 0.0))/np.sqrt(2*waves[i])
-                else:
-                    d, eta, norm, g_in, g_out = waves[i]
-                    a_in = incident[i] if i == j else 0.0
-                    S[fi, i, j] = -(v/d/(-1j*eta) - a_in*g_in)/g_out*norm      # b = -N B: reciprocal S
+                S[fi, i, j] = _port_wave(p, p.g @ e[p.ids, j], incident[i], waves[i], i == j)
+        if edges_out is not None:
+            edges_out.append(e.copy())
         dofs = e[space.tri_edges]                                      # (T, 3, cols)
         Es[fi] = np.einsum("tkc,tkp->ptc", space.centre, dofs)
         Hs[fi] = np.einsum("tk,tkp->pt", space.curl, dofs)/(-1j*omega*mu_abs)[None, :]
@@ -798,3 +817,173 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         propagation_constant=_frozen(to_public(ks)), magnetic_field=_frozen(to_public(Hs)),
         electric_field=_frozen(to_public(Es)), incident_power=_frozen(P_inc), radiated_power=_frozen(P_rad),
         joule_power=_frozen(P_loss), ports=tuple(p.tag for p in port_list))
+
+
+_SWEEP_DEPENDENT = 1e-10   # a snapshot part is dropped when orthogonalization leaves less than this share of its norm
+
+
+@dataclass(frozen=True, eq=False)
+class AxisymmetricTM0SweepResult(ResultSurface):
+    """Scattering matrices of a reduced-model TM0 frequency sweep (exp(-i omega t)).
+
+    frequency: (F,) Hz; scattering_parameter: (F, P, P), as ``solve_axisymmetric_tm0`` defines it (including
+    ``reference_impedance``); relative_residual: (F,), the largest relative residual |b - A x| / |b| of the
+    drives' reduced solutions over the unconstrained edges (an estimate, not a bound); sample_frequency: (J,)
+    Hz, the frequencies solved in full, in the order added; basis_size: the number of real basis vectors;
+    greedy_residuals: the largest residual after each step (the first after the three starting samples);
+    converged: whether that residual reached ``relative_tolerance``.
+    """
+
+    frequency: np.ndarray
+    scattering_parameter: np.ndarray
+    relative_residual: np.ndarray
+    sample_frequency: np.ndarray
+    basis_size: int
+    greedy_residuals: np.ndarray
+    converged: bool
+
+    UNITS = MappingProxyType({"frequency": "Hz", "scattering_parameter": "1", "relative_residual": "1",
+                              "sample_frequency": "Hz"})
+
+    def evaluate(self, *, frequency):
+        """S of the reduced model, (F, P, P), at frequencies (Hz) inside the swept band; no full solve."""
+        values = _frequencies(frequency)
+        if values.min() < self.frequency[0] or values.max() > self.frequency[-1]:
+            raise ValueError(f"frequencies must lie inside the swept band [{self.frequency[0]!r}, "
+                             f"{self.frequency[-1]!r}] Hz")
+        out = _frozen(_sweep_online(self.__dict__["_model"], values)[0])
+        return out
+
+
+def _sweep_online(model, freq):
+    """Public S (F, P, P) and the relative residual (F,) of the reduced model at freq."""
+    ctx, V = model["ctx"], model["basis"]
+    free, ports = ctx["free"], ctx["ports"]
+    count = len(ports)
+    S = np.zeros((len(freq), count, count), complex)
+    Z0s = np.zeros((len(freq), count), complex)
+    residual = np.zeros(len(freq))
+    for fi, f in enumerate(freq):
+        omega = 2*np.pi*f
+        reduced = model["curl"] - omega**2*model["eps"] + 1j*omega*model["sigma"]
+        blocks, rhs_r, drives, incident, waves = [], np.zeros((V.shape[1], count), complex), [], [], []
+        for j, p in enumerate(ports):
+            _, block, drive, z0_value, v_in, wave, _ = _port_terms(p, omega, f)
+            Vp = V[p.ids]
+            reduced = reduced + Vp.T @ block @ Vp
+            rhs_r[:, j] = Vp.T @ drive
+            blocks.append((p.ids, block))
+            drives.append(drive)
+            Z0s[fi, j] = z0_value
+            incident.append(v_in)
+            waves.append(wave)
+        if ctx["open"] is not None:
+            block = _open_terms(ctx["open"], omega)
+            Vo = V[ctx["open"].ids]
+            reduced = reduced + Vo.T @ block @ Vo
+            blocks.append((ctx["open"].ids, block))
+        y = np.linalg.solve(reduced, rhs_r)
+        x = V @ y                                                        # (edges, P), kernel convention
+        image = model["curl_image"] @ y - omega**2*(model["eps_image"] @ y) + 1j*omega*(model["sigma_image"] @ y)
+        for ids, block in blocks:
+            image[ids] += block @ x[ids]
+        worst = 0.0
+        for j, p in enumerate(ports):
+            target = np.zeros(V.shape[0], complex)
+            target[p.ids] = drives[j]
+            worst = max(worst, float(np.linalg.norm((image[:, j] - target)[free])/np.linalg.norm(target[free])))
+            for i, q in enumerate(ports):
+                S[fi, i, j] = _port_wave(q, q.g @ x[q.ids, j], incident[i], waves[i], i == j)
+        residual[fi] = worst
+    if ctx["refs"] is not None:
+        S = _renormalise(S, Z0s, ctx["refs"])
+    return to_public(S), residual
+
+
+def sweep_axisymmetric_tm0(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permeability=1.0,
+                           electrical_conductivity=None, open_boundary=None, magnetic_walls=None,
+                           reference_impedance=None, relative_tolerance=1e-8, iteration_limit=30):
+    """Scattering matrices over many frequencies from a reduced model of ``solve_axisymmetric_tm0``.
+
+    Inputs as for ``solve_axisymmetric_tm0``; frequency: a strictly increasing 1-D array of at least three
+    frequencies in Hz (every one admissible for the ports). Each sample frequency is one full solve by the
+    public solver's path (the low-frequency gauge included); the real and imaginary parts of the drives'
+    edge solutions form a real orthonormal basis, and the reduced system is its congruence projection
+    (complex symmetric, so S = S^T). Samples start at both ends and the middle and are added where the
+    relative residual is largest until it is at most relative_tolerance (> 0) or iteration_limit (>= 3)
+    samples are solved. Returns an AxisymmetricTM0SweepResult; ``converged`` is False when the limit stopped
+    the greedy. The residual is an estimate, not a bound.
+    """
+    freq = _frequencies(frequency)
+    if len(freq) < 3 or np.any(np.diff(freq) <= 0):
+        raise ValueError("a sweep needs a strictly increasing 1D array of at least three frequencies")
+    refuse_text("relative_tolerance", relative_tolerance)
+    if isinstance(relative_tolerance, (bool, np.bool_)) or not isinstance(relative_tolerance, (int, float, np.integer,
+                                                                                              np.floating)):
+        raise TypeError("relative_tolerance must be a real number")
+    tolerance = float(relative_tolerance)
+    if not (np.isfinite(tolerance) and tolerance > 0.0):
+        raise ValueError("relative_tolerance must be a finite number > 0")
+    refuse_text("iteration_limit", iteration_limit)
+    if isinstance(iteration_limit, (bool, np.bool_)) or not isinstance(iteration_limit, (int, np.integer)):
+        raise TypeError("iteration_limit must be an integer")
+    if iteration_limit < 3:
+        raise ValueError("iteration_limit must be at least 3 (the starting samples)")
+    kw = dict(ports=ports, relative_permittivity=relative_permittivity, relative_permeability=relative_permeability,
+              electrical_conductivity=electrical_conductivity, open_boundary=open_boundary,
+              magnetic_walls=magnetic_walls, reference_impedance=reference_impedance)
+    ctx = {}
+
+    def snapshot(f):
+        edges = []
+        _solve(mesh, frequency=f, edges_out=edges, context_out=ctx if not ctx else None, **kw)
+        return edges[0]
+    chosen = [0, len(freq)//2, len(freq) - 1]
+    snaps = [snapshot(freq[j]) for j in chosen]
+    space, free = ctx["space"], ctx["free"]
+    n_edges = len(space.edges)
+    mu_abs = mu_0*ctx["mu"]
+    curl = sp.csr_matrix(((space.stiff/mu_abs[:, None, None]).ravel(), (space.rows, space.cols)), shape=(n_edges,)*2)
+    eps_m = sp.csr_matrix(((space.mass*(epsilon_0*ctx["eps"])[:, None, None]).ravel(), (space.rows, space.cols)),
+                          shape=(n_edges,)*2)
+    sig_m = sp.csr_matrix(((space.mass*ctx["sigma"][:, None, None]).ravel(), (space.rows, space.cols)),
+                          shape=(n_edges,)*2)
+    basis = np.zeros((n_edges, 0))
+    history = []
+
+    def extend(basis, vectors):
+        added = []
+        for part in [v for e in vectors for col in e.T for v in (col.real, col.imag)]:
+            v = np.zeros(n_edges)
+            v[free] = part[free]
+            norm0 = np.linalg.norm(v)
+            if norm0 == 0.0:
+                continue
+            for _ in range(2):
+                if basis.shape[1]:
+                    v = v - basis @ (basis.T @ v)
+                if added:
+                    stack = np.column_stack(added)
+                    v = v - stack @ (stack.T @ v)
+            norm = np.linalg.norm(v)
+            if norm > _SWEEP_DEPENDENT*norm0:
+                added.append(v/norm)
+        return np.hstack([basis, np.column_stack(added)]) if added else basis
+    basis = extend(basis, snaps)
+    while True:
+        images = [m @ basis for m in (curl, eps_m, sig_m)]
+        model = dict(ctx=ctx, basis=basis, curl=basis.T @ images[0], eps=basis.T @ images[1],
+                     sigma=basis.T @ images[2], curl_image=images[0], eps_image=images[1], sigma_image=images[2])
+        S, residual = _sweep_online(model, freq)
+        history.append(float(residual.max()))
+        worst = int(np.argmax(residual))
+        if residual[worst] <= tolerance or len(chosen) >= iteration_limit or worst in chosen:
+            break
+        chosen.append(worst)
+        basis = extend(basis, [snapshot(freq[worst])])
+    result = AxisymmetricTM0SweepResult(
+        frequency=_frozen(freq), scattering_parameter=_frozen(S), relative_residual=_frozen(residual),
+        sample_frequency=_frozen(freq[np.array(chosen)]), basis_size=int(basis.shape[1]),
+        greedy_residuals=_frozen(np.array(history)), converged=bool(residual.max() <= tolerance))
+    object.__setattr__(result, "_model", model)
+    return result
