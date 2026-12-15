@@ -181,8 +181,10 @@
      "P_w": 2.5000000000000004
     },
     "raw_density": {
-     "exact": "to roundoff (J = 0, section 9.3)",
-     "max": "see contract_gaps"
+     "exact": "J = 0 (section 9.3)",
+     "abs_relative_error_raw_max": 1e-12,
+     "each_target_tetrahedron_vs_sigma_V_over_L_squared_rel": 1e-12,
+     "sigma_V_over_L_squared_w_m3": 2500000.0
     },
     "rescaled_total_vs_source_total_rel": 1e-12,
     "rescaled_total_vs_I2R_rel": 1e-09,
@@ -196,9 +198,6 @@
     ]
    },
    "contract": "v15 sections 9.3 and 13 (TR3a)",
-   "contract_gaps": [
-    "'Exact to roundoff' needs a number: proposed |relative_error_raw| <= 1e-12 and every raw target density within 1e-12 relative of sigma (V/L)^2."
-   ],
    "status": "registered"
   },
   {
