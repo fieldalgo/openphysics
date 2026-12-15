@@ -464,7 +464,7 @@
    ],
    "setup": {
     "base": "TR6",
-    "injection": "the heat mesh's reported deviation_mm of the cylinder's curved face replaced by 0 in cad_mesh's PLC reply, through the stable test hook track C provides there (used by no route)"
+    "injection": "the heat mesh's deviation_mm of the cylinder's curved face, as section 9.4's transfer limit reads it, replaced by 0 through the stable test hook track C provides in cad_mesh (used by no route); the mesh, its key and its checks (the version 7 volume check among them) keep the PLC's own reply"
    },
    "expect": {
     "refused": {
