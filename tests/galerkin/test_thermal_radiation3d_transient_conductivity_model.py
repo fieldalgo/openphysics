@@ -20,6 +20,11 @@ Checks fixed before measuring (docs/packages/galerkin/thermal_radiation.md#trans
   finest <= 1e-2. Registered, not met: the order clause (measured 0.99 and 1.06, 2026-12-15). The test
   gates the decreasing and finest clauses and prints the orders; the order clause stays recorded as not
   met (docs/packages/galerkin/thermal_radiation.md#transient-3d-with-a-conductivity-model).
+- B2' (registered after B2 as a separate retry; B2 stays recorded as not met): the B2 case refined in x, y
+  and z together, (nx, ny = nz) = (10, 1), (20, 2), (40, 4), (80, 8) with 20, 80, 320, 1280 steps: decreasing,
+  order >= 1.8 per pair, finest <= 1e-2. Registered, not met: the order clause (1.35, 1.56, 1.66, measured
+  2026-12-15); the rows gate the decreasing and finest clauses and print the orders. The finest level takes
+  about 460 s, so its row is defined only with OPENPHYSICS_RADIATION3D_KT_GATES=1 (as registered).
 - B3: 40 geometric steps to 1e7 s against galerkin.thermal3d.solve_steady_heat_3d with the same model and
   boundaries: max nodal |T - T_steady| / max |T_steady| <= 1e-8.
 - B4: the B3 run's balance per interval, storage - generated - reaction + prescribed + convective +
@@ -34,6 +39,8 @@ Checks fixed before measuring (docs/packages/galerkin/thermal_radiation.md#trans
 
 B6 (scikit-fem) is test_crosscheck_skfem_thermal_radiation3d_transient_conductivity_model.py.
 """
+
+import os
 
 import numpy as np
 import pytest
@@ -169,9 +176,9 @@ def _slab_ambient():
     return fourth ** 0.25
 
 
-def _slab_error(nx, steps):
+def _slab_error(nx, steps, ny=1):
     s = SLAB
-    mesh = box_mesh(s["L"], 0.01, 0.01, nx, 1, 1)
+    mesh = box_mesh(s["L"], 0.01, 0.01, nx, ny, ny)
     x = mesh.nodes[:, 0]
     centroids = mesh.nodes[mesh.tets].mean(axis=1)[:, 0]
     result = solve_transient_heat_3d(
@@ -197,6 +204,30 @@ def test_b2_a_manufactured_slab_converges():
     print(f"B2 errors over the amplitude {[f'{e:.4e}' for e in errors]}; orders {[round(o, 3) for o in orders]}; "
           f"order clause (>= 1.8) {'met' if order_clause else 'registered, not met'}")
     assert met
+
+
+# ----------------------------------------------------------------------------- B2' (registered retry)
+
+UNIFORM = ((10, 1, 20), (20, 2, 80), (40, 4, 320), (80, 8, 1280))       # (nx, ny = nz, steps): h = 10 ... 1.25 mm
+
+
+def _b2_prime(levels):
+    errors = [_slab_error(nx, steps, ny)[0] for nx, ny, steps in levels]
+    orders = [np.log2(a / b) for a, b in zip(errors, errors[1:])]
+    print(f"B2' errors {[f'{e:.4e}' for e in errors]}; orders {[round(o, 3) for o in orders]}; order clause "
+          f"(>= 1.8) {'met' if all(o >= 1.8 for o in orders) else 'registered, not met'}")
+    return errors
+
+
+def test_b2_prime_uniform_refinement_three_coarser_levels():
+    errors = _b2_prime(UNIFORM[:3])
+    assert all(b < a for a, b in zip(errors, errors[1:])) and errors[-1] <= 1e-2
+
+
+if os.environ.get("OPENPHYSICS_RADIATION3D_KT_GATES") == "1":
+    def test_b2_prime_uniform_refinement_all_levels():
+        errors = _b2_prime(UNIFORM)
+        assert all(b < a for a, b in zip(errors, errors[1:])) and errors[-1] <= 1e-2
 
 
 # ----------------------------------------------------------------------------- B3, B4
