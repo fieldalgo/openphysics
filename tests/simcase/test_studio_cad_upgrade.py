@@ -634,3 +634,68 @@ def test_a_version_14_table_or_coupling_is_refused_alike(tools):
     mine, worker = studio("read", v13)["error"], cad_replay.upgrade(v13)
     assert (mine["code"], mine["path"]) == ("CAD_SCHEMA", "/materials/0/electrical_conductivity")
     assert (worker["code"], worker.get("path")) == ("CAD_SCHEMA", "/materials/0/electrical_conductivity")
+
+
+def test_a_version_15_study_mesh_is_refused_alike(tools):
+    # cad_document_v15.md section 5: a study's mesh settings read alike in Studio and the worker, written back
+    # key for key; each fault is refused by both with the same code and path, in the section's order (the
+    # object at M, then a value's type at M/<key>, then its range at M/<key>)
+    cr1 = json.loads((HERE / "cad_v14_cr1.json").read_text())
+
+    def document(*studies):
+        doc = cr1_document(cr1)
+        doc["studies"] = [copy.deepcopy(s) for s in studies]
+        return doc
+
+    heat = {"id": "study1", "name": "Heat", "kind": "transient_heat", "initial_kelvin": 300.0,
+            "time": {"end_s": 10.0, "steps": 5}, "mesh": {"h_mm": 2.0}}
+    joule = {"id": "study2", "name": "Heater", "kind": "joule", "mesh": {"h_mm": 1.0},
+             "electric_mesh": {"h_mm": 0.5, "curve_tolerance_mm": 0.02},
+             "coupling": {"tolerance_k": 1e-08, "iterations": 20, "relaxation": 0.5}}
+    bracket = {"id": "study3", "name": "Bracket", "kind": "thermo_structural", "reference_kelvin": 293.15,
+               "mesh": {"h_mm": 1.3}, "heat_mesh": {"h_mm": 2.0}}
+    over = {"id": "study4", "name": "Over heat", "kind": "thermo_structural", "reference_kelvin": 293.15,
+            "heat": "study1", "mesh": {"curve_tolerance_mm": 0.05}}
+    plain = [{"id": f"study{5 + i}", "name": kind, "kind": kind, "mesh": {}}
+             for i, kind in enumerate(("electric", "structural"))]
+    good = document(heat, joule, bracket, over, *plain)
+    mine, worker = studio("read", good), cad_replay.upgrade(good)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(good)
+    sweep = {"id": "study9", "name": "Sweep", "kind": "sweep", "study": "study1",
+             "parameter": {"kind": "material", "material": "mat0", "key": "thermal_conductivity"}, "values": [10, 20]}
+    electric = {"id": "study1", "name": "E", "kind": "electric"}
+    refused = [
+        ("electric_mesh on an electric study", [{**electric, "electric_mesh": {"h_mm": 1}}],
+         "CAD_SCHEMA", "/studies/0/electric_mesh"),
+        ("heat_mesh on a joule study", [{**joule, "id": "study1", "heat_mesh": {"h_mm": 1}}],
+         "CAD_SCHEMA", "/studies/0/heat_mesh"),
+        ("heat_mesh beside heat", [heat, {**over, "heat_mesh": {"h_mm": 2}}], "CAD_SCHEMA", "/studies/1/heat_mesh"),
+        ("mesh on a sweep", [heat, {**sweep, "mesh": {"h_mm": 1}}], "CAD_SCHEMA", "/studies/1/mesh"),
+        ("mesh not an object", [{**electric, "mesh": [1]}], "CAD_SCHEMA", "/studies/0/mesh"),
+        ("an unknown mesh key", [{**electric, "mesh": {"h": 1}}], "CAD_SCHEMA", "/studies/0/mesh"),
+        ("mesh keys out of order", [{**electric, "mesh": {"curve_tolerance_mm": 0.1, "h_mm": 1}}],
+         "CAD_SCHEMA", "/studies/0/mesh"),
+        ("a size that is not a number", [{**electric, "mesh": {"h_mm": "1"}}], "CAD_SCHEMA", "/studies/0/mesh/h_mm"),
+        ("a boolean tolerance", [{**electric, "mesh": {"curve_tolerance_mm": True}}],
+         "CAD_SCHEMA", "/studies/0/mesh/curve_tolerance_mm"),
+        ("a type before a range", [{**electric, "mesh": {"h_mm": 0, "curve_tolerance_mm": None}}],
+         "CAD_SCHEMA", "/studies/0/mesh/curve_tolerance_mm"),
+        ("a size of 0", [{**electric, "mesh": {"h_mm": 0}}], "CAD_RANGE", "/studies/0/mesh/h_mm"),
+        ("a negative size", [{**joule, "id": "study1", "electric_mesh": {"h_mm": -1}}],
+         "CAD_RANGE", "/studies/0/electric_mesh/h_mm"),
+        ("a tolerance of 0", [{**electric, "mesh": {"curve_tolerance_mm": 0}}],
+         "CAD_RANGE", "/studies/0/mesh/curve_tolerance_mm"),
+        ("a tolerance above the size", [{**bracket, "id": "study1", "heat_mesh": {"h_mm": 1, "curve_tolerance_mm": 1.5}}],
+         "CAD_RANGE", "/studies/0/heat_mesh/curve_tolerance_mm"),
+    ]
+    for label, studies, code, path in refused:
+        doc = document(*studies)
+        mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
+        assert (mine["code"], mine["path"]) == (code, path), (label, mine)
+        assert worker["ok"] is False and (worker["code"], worker.get("path")) == (code, path), (label, worker)
+    # a version 14 document has no study meshes: the key is unknown at its path, as before
+    v14 = {**document({**electric, "mesh": {"h_mm": 1}}), "version": 14}
+    mine, worker = studio("read", v14)["error"], cad_replay.upgrade(v14)
+    assert (mine["code"], mine["path"]) == ("CAD_SCHEMA", "/studies/0/mesh")
+    assert (worker["code"], worker.get("path")) == ("CAD_SCHEMA", "/studies/0/mesh")
