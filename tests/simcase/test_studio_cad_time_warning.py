@@ -13,7 +13,7 @@ from simcase.studio import cad_runs, cad_study
 
 from test_studio_cad_sweep_job import DEPTH, RECORDS, Jobs, finish, native, sweep_doc  # noqa: F401
 
-KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "time_s", "limits"]
+KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "limits"]
 
 
 def record_case(name):
