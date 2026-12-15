@@ -1,0 +1,36 @@
+{
+  "openphysics": "0.3",
+  "name": "Aluminium plate on a water layer, vibro-acoustic response",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cavity": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 100, "zmin": 0, "zmax": 52},
+        "background": {"material": null},
+        "features": [
+          {"name": "stack", "type": "layers", "z0": 0,
+           "layers": [{"name": "water", "thickness": 50, "material": "water"},
+                      {"name": "plate", "thickness": 2, "material": "aluminium"}]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "aluminium": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33, "mass_density": "2700 kg/m^3"},
+    "water": {"speed_of_sound": "1500 m/s", "mass_density": "1000 kg/m^3"}
+  },
+  "physics": {
+    "response": {
+      "type": "mechanics.vibroacoustic3d",
+      "supports": {"left": "fixed", "right": "fixed", "bottom": "fixed", "top": "fixed"},
+      "gauge_pressure": {"z1": "1 kPa"},
+      "frequency": {"unit": "Hz", "values": [200, 800]},
+      "stiffness_proportional_damping_coefficient": "1e-5 s"
+    }
+  },
+  "mesh": {"element_size": "10 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
