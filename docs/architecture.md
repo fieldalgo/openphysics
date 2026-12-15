@@ -117,7 +117,8 @@ flux walls, tree-cotree gauge, permeability and current load of the 3D magnetost
 system, planar and axisymmetric, its input checks and boundary summaries, shared by the Stokes and Navier–Stokes
 solvers), `_navier_stokes_common` (the Navier–Stokes system on top of it: mass density, convection, its
 Newton part and the residual), `_stokes3d_common` (the 3D Taylor–Hood Stokes system, its input checks and
-boundary summaries, behind `stokes3d`), `_flow_coordinates` (the `coordinate_system` argument of those two solvers), `_heat_kernels`
+boundary summaries, behind `stokes3d`), `_navier_stokes3d_common` (the 3D Navier–Stokes system on top of it:
+convection, its Newton part, the linear solves, the residual and the mass-density input), `_flow_coordinates` (the `coordinate_system` argument of those two solvers), `_heat_kernels`
 (the heat solvers' boundary system, 3D source load and face map), `_mechanics_kernels`
 (the elasticity and thermoelasticity helpers and the temperature-snapshot hashes),
 `_moving` (the moving-mesh solves behind `motion=`), `_public` (the public APIs'
