@@ -154,6 +154,7 @@ src/galerkin/
   navier_stokes.py  # 2D steady Navier–Stokes flow (Taylor–Hood, Picard then Newton)
   _navier_stokes_common.py # The Navier–Stokes system (mass density, convection and its Newton part, residual) on the Taylor–Hood system (package-private)
   transient_navier_stokes.py # 2D transient Navier–Stokes flow (BDF2, Newton per step)
+  _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   piezoelectric.py  # 2D plane-strain linear static piezoelectricity (P1, P2)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
