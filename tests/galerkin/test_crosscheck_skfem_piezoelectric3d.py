@@ -8,7 +8,9 @@ PZT-5H above, u = 0 on x = 0, the bottom electrode at 0 V, a 100 V top electrode
 (x >= 1.5 mm), traction (0, 0, -1e5) Pa on x = 3 mm and surface charge 2e-5 C/m^2 on y = 0. The mesh is
 checked first through its canonical SHA-256; values are compared at coordinate keys rounded to 1e-12 m, keys
 matched before values. Registered gates (S7): u and phi relative to their max <= 1e-9, charges relative to
-max(|Q_ground|, |Q_drive|) <= 1e-9, floating potential relative <= 1e-9.
+max(|Q_ground|, |Q_drive|) <= 1e-9, floating potential relative <= 1e-9. M4: the six lowest frequencies of the
+same block (density 7500 kg/m^3, u = 0 on x = 0, ground and drive shorted at 0 V, float open), each relative
+<= 1e-8.
 """
 from pathlib import Path
 
@@ -17,7 +19,7 @@ import pytest
 
 import piezoelectric3d_cases as cases
 from reference_loader import load_reference
-from galerkin.piezoelectric3d import solve_piezoelectric_3d
+from galerkin.piezoelectric3d import solve_piezoelectric_3d, solve_piezoelectric_modes_3d
 
 HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
 ELECTRODES = ("ground", "drive", "float")
@@ -68,3 +70,18 @@ def test_s7_stored_skfem_piezoelectric3d(order, record_property):
     errors = dict(u=eu, phi=ep, charge=eq, floating_potential=ev)
     record_property("errors", errors)
     assert max(errors.values()) <= 1e-9, errors
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_m4_stored_skfem_modes3d(order, record_property):
+    ref = _record()
+    mesh = cases.s7_mesh()
+    assert cases.canonical_sha256(mesh) == ref.record["inputs"]["mesh"]["canonical_sha256"]
+    r = solve_piezoelectric_modes_3d(mesh, **_materials(), mass_density=7500.0, mode_count=6, element_order=order,
+                                     electrodes={"ground": ("z0", 0.0), "drive": ("drive", 0.0),
+                                                 "float": ("float", None)},
+                                     prescribed_displacement={"x0": (0.0, 0.0, 0.0)})
+    stored = ref.arrays[f"frequencies_p{order}"]
+    errors = np.abs(r.frequency - stored) / stored
+    record_property("errors", dict(frequency=errors.tolist(), residual=r.relative_residual.tolist()))
+    assert np.all(errors <= 1e-8), errors

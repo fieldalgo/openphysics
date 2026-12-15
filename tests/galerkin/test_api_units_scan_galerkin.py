@@ -608,6 +608,23 @@ def _piezoelectric_3d():
                                         free_charge_density=0.0, element_order=1)
 
 
+def _piezoelectric_modes_3d():
+    from galerkin.piezoelectric3d import solve_piezoelectric_modes_3d
+    _, kwargs = _piezoelectric_3d()
+    for key in ("prescribed_electric_potential", "traction", "surface_charge_density", "body_force_density",
+                "free_charge_density"):
+        kwargs.pop(key)
+    kwargs.update(mass_density=7500.0, mode_count=1)
+    return solve_piezoelectric_modes_3d, kwargs
+
+
+def _piezoelectric_harmonic_3d():
+    from galerkin.piezoelectric3d import solve_piezoelectric_harmonic_3d
+    _, kwargs = _piezoelectric_3d()
+    kwargs.update(mass_density=7500.0, frequency=[1e3])
+    return solve_piezoelectric_harmonic_3d, kwargs
+
+
 def _axisymmetric_eddy_inputs():
     import numpy as np
     from galerkin.mesh import rectangle_mesh
@@ -919,6 +936,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.piezoelectric:solve_piezoelectric": _piezoelectric,
                 # 3D piezoelectricity (2026-12-15)
                 "galerkin.piezoelectric3d:solve_piezoelectric_3d": _piezoelectric_3d,
+                "galerkin.piezoelectric3d:solve_piezoelectric_modes_3d": _piezoelectric_modes_3d,
+                "galerkin.piezoelectric3d:solve_piezoelectric_harmonic_3d": _piezoelectric_harmonic_3d,
                 # 2D transient Navier–Stokes (2026-12-07)
                 "galerkin.transient_navier_stokes:solve_transient_navier_stokes": _transient_navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,

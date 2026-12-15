@@ -67,3 +67,28 @@ def test_node_id_supports_and_electrodes():
     assert np.max(np.abs(r.reaction_force[:, 2])) > 0
     on_bottom = r.dof_coordinates[:, 2] == 0.0
     assert np.all(r.electric_potential[on_bottom] == 0.0)
+
+
+def test_modes_and_harmonic_refusals_and_surface():
+    from galerkin.piezoelectric3d import solve_piezoelectric_harmonic_3d, solve_piezoelectric_modes_3d
+    mesh = _mesh()
+    with pytest.raises(ValueError, match="0 V"):
+        solve_piezoelectric_modes_3d(mesh, **MAT, mass_density=7500.0, electrodes={"g": ("z0", 1.0)})
+    with pytest.raises(ValueError, match="nothing fixes the potential"):
+        solve_piezoelectric_modes_3d(mesh, **MAT, mass_density=7500.0, electrodes={"g": ("z0", None)})
+    with pytest.raises(ValueError, match="mode_count"):
+        solve_piezoelectric_modes_3d(mesh, **MAT, mass_density=7500.0, electrodes=GROUND, mode_count=10 ** 6)
+    with pytest.raises(ValueError, match="frequency"):
+        solve_piezoelectric_harmonic_3d(mesh, **MAT, mass_density=7500.0, frequency=[-1.0], electrodes=GROUND)
+    with pytest.raises(ValueError, match="rigid-body"):
+        solve_piezoelectric_harmonic_3d(mesh, **MAT, mass_density=7500.0, frequency=[0.0], electrodes=GROUND)
+    modes = solve_piezoelectric_modes_3d(mesh, **MAT, mass_density=7500.0, electrodes=GROUND,
+                                         prescribed_displacement=CLAMP, mode_count=2)
+    assert modes.units["frequency"] == "Hz" and np.all(np.diff(modes.frequency) >= 0)
+    assert modes.mass_normalized_displacement.shape == (2, len(modes.dof_coordinates), 3)
+    h = solve_piezoelectric_harmonic_3d(mesh, **MAT, mass_density=7500.0, frequency=[1e3, 2e3],
+                                        electrodes={"ground": ("z0", 0.0), "top": ("z1", 1.0)},
+                                        prescribed_displacement=CLAMP)
+    assert h.displacement.shape == (2, len(h.dof_coordinates), 3) and h.displacement.dtype == complex
+    assert h.units["electrode_current"] == "A"
+    np.testing.assert_allclose(h.electrode_current["top"], -2j * np.pi * h.frequency * h.charge["top"])

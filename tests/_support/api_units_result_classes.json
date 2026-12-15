@@ -34,6 +34,8 @@
     {"module": "galerkin.navier_stokes", "class": "AxisymmetricNavierStokesResult", "reason": "returned by solve_navier_stokes (axisymmetric)"},
     {"module": "galerkin.piezoelectric", "class": "PiezoelectricResult", "reason": "returned by solve_piezoelectric"},
     {"module": "galerkin.piezoelectric3d", "class": "Piezoelectric3DResult", "reason": "returned by solve_piezoelectric_3d"},
+    {"module": "galerkin.piezoelectric3d", "class": "PiezoelectricModes3DResult", "reason": "returned by solve_piezoelectric_modes_3d"},
+    {"module": "galerkin.piezoelectric3d", "class": "PiezoelectricHarmonic3DResult", "reason": "returned by solve_piezoelectric_harmonic_3d"},
     {"module": "galerkin.transient_navier_stokes", "class": "TransientNavierStokesResult", "reason": "returned by solve_transient_navier_stokes"},
     {"module": "galerkin.axisymmetric_inductance", "class": "AxisymmetricInductanceResult", "reason": "returned by solve_axisymmetric_inductance"},
     {"module": "galerkin.magnetostatics", "class": "MagnetostaticsIteration", "reason": "the Newton records of a planar nonlinear solve (MagnetostaticsResult.history)"},
