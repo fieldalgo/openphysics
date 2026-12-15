@@ -193,7 +193,9 @@ with no recorded source is not allowed.
   solving; the advisory per-path terms and the coupled advisory sum (version 14 section 9), the latter
   resting on lower bounds; the typical iteration counts and the cases they were measured on; the
   memory cap during the solve: the watchdog on Linux with the `RLIMIT_AS` backstop, on macOS best effort
-  with its measured overshoot and no backstop, on Windows provisional and not yet run.
+  with its measured overshoot and no backstop, on Windows provisional and not yet run; and, per study
+  kind, the time model's measured error band, the recorded wall time over the estimate's `time_s`
+  (section 3.2).
 - **Validity.** The shapes measured (the 4:2:1 plate, the 40:1 bar, the 10 mm cube), the platforms
   measured, and the commit each number comes from.
 
@@ -223,6 +225,23 @@ Since this stage the expected count is `6.3 × V / h³ + c_b × B`:
 
 The term raises the count that `CAD_MESH_LIMIT` `elements` compares with 600 000. A registered case
 that the new count would refuse is reported to the coordinator before the change lands.
+
+### 3.2 The time model keeps its coefficients
+
+Version 12's time model (section 15) and version 14's typical iteration counts stay as they are. The
+estimate's time only warns since stage 7b (version 14 section 9), so a wrong time gives a wrong warning,
+not a refusal. Section 2 publishes, per study kind, the measured band of the recorded wall time over the
+estimate's `time_s`, from recorded runs only. The runs recorded so far show both directions:
+
+- **Steady heat on 256 bodies** takes 1.30 to 1.62 times the estimate at h 3 to 1.8, with meshing 85 to
+  88 % of the time (track B). Track C measured 1.19 times after its machine factor of 1.20.
+- **Structural** takes 0.92 to 1.15 times the estimate.
+- **Steady coupled Joule** is over-estimated about 7 to 8 times, because the estimate multiplies a
+  conservative single-solve model by the typical count of 8. The recorded runs at h 0.46 to 0.285 took
+  7.5 to 7.8 times as long as the same runs with constant σ.
+
+A refit of the coefficients is after stage 7c. It would cover each study kind, add a meshing term per
+boundary triangle (section 3.1), and use a coupled run's measured cost per iteration.
 
 ## 4. Who changes what
 
