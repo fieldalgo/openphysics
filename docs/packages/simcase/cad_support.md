@@ -116,6 +116,18 @@ The checks before meshing come in the order time (in the worker, during the repl
 memory. A mesh is kept by its key (the document's geometry and mesh settings, the versions and the
 settings) and reused by any run or sweep point with the same key.
 
+**Meshes per part (version 15).** A study can give its own `mesh`, and a `joule` study also an
+`electric_mesh`, a `thermo_structural` study without `heat` a `heat_mesh`. Each part of a run (electric,
+heat, structure) takes the settings its study gives, else the run's. A resolved curve tolerance above the
+resolved size is refused with `CAD_RANGE` at the field that came from the study, checking the parts in
+that order, before the element limit. Parts with equal settings share one mesh. A run without these fields
+meshes once and records exactly as version 14 does. With several meshes, the element and memory limits
+apply to each mesh's own parts, and the estimate gives the largest mesh's `tetrahedra`, `nodes` and
+`memory_mb`, plus `meshes` with one entry per mesh. `memory_advice_mb` counts the 145 MB base once and
+adds, for each mesh, the largest of its parts' terms above the base. `time_s` counts the 2.2 s base for
+each mesh, and a coupled study repeats only the solve terms. Transfer time is not modelled (version 15
+section 8).
+
 ### Runs and their limits
 
 | Limit | Value | Refusal |
