@@ -102,11 +102,30 @@ Exact errors are integrated in the tests from the closed-form gradients
 | X1 scikit-fem 12.0.2 ex22 meshes: same P1 solution | <= 1e-10 max\|u\| | met: 2.4e-15 (both kernels) |
 | X2 the same meshes: element and edge parts of eta_K^2 | <= 1e-10 max value | met: 3.4e-16 and 2.1e-15 |
 
-The rate, efficiency and integration-check rows (B, B2, I, X3, C0) on the NIST benchmarks of
-W. F. Mitchell, *A collection of 2D elliptic problems for testing adaptive grid refinement
-algorithms*, Appl. Math. Comput. 220 (2013) 350–364 — the reentrant corner r^(2/3) sin(2θ/3) on
-an L-shaped domain, the peak exp(-1000 r^2) and the mild wave front atan(20 (r - 0.7)) — are
-heavy rows; their results are recorded in this section when run.
+The NIST benchmarks of W. F. Mitchell, *A collection of 2D elliptic problems for testing adaptive
+grid refinement algorithms*, Appl. Math. Comput. 220 (2013) 350–364: the reentrant corner
+r^(2/3) sin(2θ/3) on an L-shaped domain (L), the peak exp(-1000 r^2) (P) and the mild wave front
+atan(20 (r - 0.7)) (W). θ = 0.5, node_count_limit 1e5 (P1) and 4e4 (P2). The slope is the least-squares
+slope of log ||e|| against log N over the solves with N >= N_end / 30; the efficiency index is
+I = eta / ||e||. These are heavy rows (minutes each).
+
+| Criterion | Registered | Measured |
+|---|---|---|
+| B P1 slope (optimal -0.5) | <= -0.45 | met: L -0.515, P -0.514, W -0.501 |
+| B2 P2 slope (optimal -1) | <= -0.90 | met: L -1.116, P -1.052, W -1.018 |
+| B-L′ uniform L slope (theory -1/3) | in [-0.40, -0.28] | met: -0.318 |
+| B-P, B-W adaptive / uniform error at the adaptive N_end | <= 0.5 (P), <= 0.8 (W) | registered, not decidable: the adaptive runs end at N 188312 and 144183, past the last uniform mesh (131585), and the rule does not extrapolate. Reported after the result: at N = 131585 the ratios are 0.119 (P) and 0.520 (W) |
+| I P1, N >= 1000 | in [0.5, 10], max/min over the fit window <= 2 | met: L 3.45–3.56, P 4.86–5.01, W 5.75–5.81; spread <= 1.03 |
+| I P2, N >= 1000 | in [0.5, 20], max/min <= 2 | met: L 6.45–8.46, P 9.29–10.01, W 9.46–10.04; spread <= 1.08 |
+| C0 the exact-error integration (8 x 8 rule, 12 corner levels) | changes ‖e‖ by <= 1e-3 | met: <= 5.2e-7 |
+| X3 adaptive P1 on scikit-fem's ex22 problem, ‖e‖^2 = J* - J_h | slope <= -0.45, I in [0.5, 10] | met: -0.508, I 4.87–5.30 |
+| ZZ recovery estimate (report only) | — | I 1.00–1.03 on the three problems |
+| X4 scikit-fem's own sequence, max marking and red refinement (report only) | — | ‖e‖ 2.10e-3 at N 205886; galerkin 2.43e-3 at N 201383 |
+
+The residual estimate overestimates the energy error by a factor of about 3.5 to 10 here, steadily
+(the index changes by less than 8 % over each fit window), so `relative_tolerance` reads as a
+conservative target. Cost of the last P1 solve of L (194235 nodes, one thread): meshing 68 s, assembly
+and solve 10 s, estimate 1.5 s; meshing dominates.
 
 ## Limits
 
@@ -114,6 +133,6 @@ heavy rows; their results are recorded in this section when run.
 - Remeshing, not nested refinement: every iteration meshes and solves from scratch, so its cost
   is a full mesh and solve.
 - The residual estimator's constants are not known, so `relative_error_estimate` is an indicator
-  of the error, not a bound; the measured ratio of estimate to true error is recorded in Validation.
+  of the error, not a bound; the measured ratio of estimate to true error is in Validation.
 - Boundary-data oscillation is not estimated.
 - macOS and Windows have not been run.
