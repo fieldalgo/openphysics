@@ -28,17 +28,17 @@ def cylinder():
     return doc
 
 
-def test_the_transfer_deviation_hook_feeds_only_the_limit(native):
-    """TR7's hook (section 13): ``cad_mesh.TRANSFER_DEVIATION_HOOK`` sees each PLC's curved deviations once,
+def test_the_transfer_depth_hook_feeds_only_the_limit(native):
+    """TR7's hook (section 13): ``cad_mesh.TRANSFER_DEPTH_HOOK`` sees each PLC's curved faces' bounds once,
     with the mesh's role, when the transfer limit reads them; no route sets it, and a run on one mesh never
     calls it."""
-    assert cad_mesh.TRANSFER_DEVIATION_HOOK is None
+    assert cad_mesh.TRANSFER_DEPTH_HOOK is None
     doc = cylinder()
     honest, refusal = cad_mesh.prepare(doc, 2.0, 0.1)
     assert refusal is None, refusal
     curved = honest["solid"]["plc"]["curved"]
     assert curved and all(c["deviation_mm"] > 0 for c in curved)
-    assert cad_mesh.transfer_deviations(honest["solid"], "heat") == {c["tag"]: c["deviation_mm"] for c in curved}
+    assert cad_mesh.transfer_depths(honest["solid"], "heat") == {c["tag"]: c["deviation_mm"] for c in curved}   # a cylinder
 
 
 def _structure_doc(study, conditions, version=15):
@@ -152,7 +152,7 @@ def test_nodes_outside_within_the_limit_are_accepted(native, monkeypatch):
         seen[role] = max(deviations.values())
         return deviations
 
-    monkeypatch.setattr(cad_mesh, "TRANSFER_DEVIATION_HOOK", observe)
+    monkeypatch.setattr(cad_mesh, "TRANSFER_DEPTH_HOOK", observe)
     reply = structure_run(_cylinder_run())
     assert reply["ok"], reply
     assert set(seen) == {"heat", "structure"}
@@ -171,7 +171,7 @@ def test_a_node_beyond_the_limit_is_refused(native, monkeypatch):
         seen[role] = dict(deviations)
         return {t: 0.0 for t in deviations} if role == "heat" else deviations
 
-    monkeypatch.setattr(cad_mesh, "TRANSFER_DEVIATION_HOOK", zero_heat)
+    monkeypatch.setattr(cad_mesh, "TRANSFER_DEPTH_HOOK", zero_heat)
     refused = structure_run(_cylinder_run())
     assert refused.get("code") == "CAD_TRANSFER", refused
     p = refused["params"]
@@ -190,8 +190,8 @@ def test_meshes_with_other_bodies_are_refused():
         def __init__(self, volume, inputs):
             self.bodies = volume
 
-    inputs = dict(meshes=[dict(parts=["heat"], own=False, key="a", deviation_mm={}),
-                          dict(parts=["structure"], own=True, key="b", deviation_mm={})])
+    inputs = dict(meshes=[dict(parts=["heat"], own=False, key="a", depth_mm={}),
+                          dict(parts=["structure"], own=True, key="b", depth_mm={})])
     meshes = cad_transfer.Meshes([["body3", "body7"], ["body3"]], inputs, Mesh)
     with pytest.raises(cad_transfer.Refused) as caught:
         meshes.interpolate("heat", "structure", np.zeros(4))
@@ -352,3 +352,78 @@ def test_a_steady_coupled_joule_loop_on_two_meshes(native):
     joule, back = record["transfers"]
     assert joule["transfers_made"] == c["iterations"] and back["transfers_made"] == 2 * c["iterations"]
     assert abs(joule["largest_relative_error"]) <= 1e-12
+
+
+def _sphere_patch(radius, n=12, centre=(1.0, -2.0, 0.5)):
+    """Vertices on a sphere and the triangles of a latitude-longitude patch of it (a cap, no pole), mm."""
+    theta = np.linspace(0.3, 1.2, n)
+    phi = np.linspace(0.0, 1.5, n)
+    t, p = np.meshgrid(theta, phi, indexing="ij")
+    points = np.c_[np.sin(t).ravel() * np.cos(p).ravel(), np.sin(t).ravel() * np.sin(p).ravel(), np.cos(t).ravel()]
+    points = radius * points + np.asarray(centre)
+    tris = []
+    for i in range(n - 1):
+        for j in range(n - 1):
+            a, b, c, d = i * n + j, i * n + j + 1, (i + 1) * n + j, (i + 1) * n + j + 1
+            tris += [(a, b, d), (a, d, c)]
+    return points, np.array(tris)
+
+
+def test_a_sphere_faces_bound_is_its_deepest_point():
+    """Section 9.4: a sphere face's bound is the largest over its triangles of R - dist(c, T) plus the fit's
+    residual; dense barycentric sampling of every triangle never goes deeper, and comes within 1e-6
+    relative of it. The fit fails (None, the torus rule) below four vertices off one plane or above a
+    residual of 1e-6 mm."""
+    radius, centre = 7.0, np.array([1.0, -2.0, 0.5])
+    points, tris = _sphere_patch(radius, centre=centre)
+    bound = cad_mesh.sphere_bound_mm(points, tris)
+    w = np.array([(i, j, 60 - i - j) for i in range(61) for j in range(61 - i)], dtype=float) / 60.0
+    samples = np.einsum("sa,tab->tsb", w, points[tris])
+    dense = float((radius - np.linalg.norm(samples - centre, axis=2)).max())
+    assert dense <= bound                                     # a grid of 60 per edge never goes deeper
+
+    def nearest(c, a, b, d):
+        """Independently: c's foot on the plane when inside the triangle, else the nearest clamped edge point."""
+        n = np.cross(b - a, d - a)
+        foot = c - np.dot(c - a, n) / np.dot(n, n) * n
+        inside = all(np.dot(np.cross(q - p, foot - p), n) >= 0 for p, q in ((a, b), (b, d), (d, a)))
+        if inside:
+            return float(np.linalg.norm(c - foot))
+        best = np.inf
+        for p, q in ((a, b), (b, d), (d, a)):
+            u = np.clip(np.dot(c - p, q - p) / np.dot(q - p, q - p), 0.0, 1.0)
+            best = min(best, float(np.linalg.norm(c - (p + u * (q - p)))))
+        return best
+
+    exact = max(radius - nearest(centre, *points[t]) for t in tris)
+    assert abs(bound - exact) <= 1e-12 * radius                # the fit's residual is ~1e-15 here
+    assert cad_mesh.sphere_bound_mm(points, tris[:1]) is None                       # three vertices
+    flat = points.copy()
+    flat[:, 2] = 0.0
+    assert cad_mesh.sphere_bound_mm(flat, tris) is None                             # one plane
+    rough = points + np.c_[np.zeros(len(points)), np.zeros(len(points)), 1e-5 * (np.arange(len(points)) % 2)]
+    assert cad_mesh.sphere_bound_mm(rough, tris) is None                            # residual 5e-6 mm > 1e-6
+    off = points + np.c_[np.zeros(len(points)), np.zeros(len(points)), 2e-7 * (np.arange(len(points)) % 2)]
+    near = cad_mesh.sphere_bound_mm(off, tris)
+    assert near is not None and near >= bound                                       # the residual is added
+
+
+def test_the_bound_of_each_kind_of_curved_face(monkeypatch):
+    """Section 9.4's rule per ``surface``: plane, cylinder and cone their deviation_mm, a sphere its exact
+    bound (the torus rule when the fit fails), a torus and a free-form face 1.10 times their deviation_mm."""
+    points, tris = _sphere_patch(5.0)
+
+    class Plc:
+        def __init__(self, solid):
+            self.points, self.triangles = points, [tris, tris[:1]]
+            self.tag_facets = {"a/s": [0], "a/bad": [1]}
+            self.curved_entries = [dict(tag=f"a/{k}", deviation_mm=0.01, surface=k)
+                                   for k in ("plane", "cylinder", "cone", "torus", "other")]
+            self.curved_entries += [dict(tag="a/s", deviation_mm=0.01, surface="sphere"),
+                                    dict(tag="a/bad", deviation_mm=0.01, surface="sphere")]
+
+    monkeypatch.setattr(cad_mesh, "Plc", Plc)
+    bounds = cad_mesh.face_bounds(None)
+    assert [bounds[f"a/{k}"] for k in ("plane", "cylinder", "cone")] == [0.01] * 3
+    assert bounds["a/torus"] == bounds["a/other"] == bounds["a/bad"] == 0.01 * 1.10
+    assert bounds["a/s"] == cad_mesh.sphere_bound_mm(points, tris)
