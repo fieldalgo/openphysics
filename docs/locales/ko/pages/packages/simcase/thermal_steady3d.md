@@ -110,14 +110,18 @@ result.save("out/")                               # summary.json, fields.npz, mo
 - `simcase.interpolate_nodal3d(source, values, target, limits_m)`와
   `simcase.project_density3d(source, density, target, limits_m)`는 같은 바디로 된 두 메시 사이에서 필드를
   옮깁니다(`region_names`가 같아야 하며, 다르면 `reason` `bodies`인 `TransferRefused`). 앞의 것은 `source`의
-  절점 P1 필드 `values`를 `target`의 절점에서 값으로 주며, 절점마다 자기 바디 안에서 위치를 찾고
+  절점 P1 필드 `values`를 `target`의 절점에서 값으로 주며, 절점마다 자기 바디 안에서 위치를 찾고 그 절점을
+  담는 사면체에서 `v₀ + Σᵢ₌₁..₃ λᵢ (vᵢ − v₀)`로 계산해 균일한 필드를 정확히 돌려주고,
   `Interpolation(values, nodes_outside, max_outside_m)`을 돌려줍니다. 뒤의 것은 원본 사면체마다 상수인 밀도
   (W/m³)를 2차 규칙으로 대상 사면체에 옮긴 뒤 바디마다 원본 총량에 맞게 다시 축척하고 `Projection(raw,
   density, bodies, total_source, total_raw, total_target, relative_error_raw, relative_error,
   points_outside, max_outside_m)`을 돌려줍니다. `limits_m`은 바디마다의 한계(m)입니다. 자기 바디 밖으로
   한계보다 멀리 있는 점은 `reason` `outside`, `body`, `point_m`, `distance_m`, `limit_m`과 함께
-  `TransferRefused`를 일으키고, 한계 안의 점은 가장 가까운 경계 점의 값을 씁니다. Studio의 CAD 실행이
-  메시 여럿에서 이것을 씁니다(CAD 문서 버전 15 9절).
+  `TransferRefused`를 일으키고, 한계 안의 점은 가장 가까운 경계 점의 값을 씁니다.
+  `simcase.TransferPlan3D(source, target, limits_m)`는 같은 두 메시 사이에서 이를 되풀이합니다. 그
+  `interpolate(values)`와 `project(density)`는 두 함수와 비트까지 같은 값을 돌려주며, 대상 점의 위치는 처음
+  쓸 때 한 번만 찾습니다. Studio의 CAD 실행은 메시 여럿에서 메시 쌍마다 계획 하나로 모든 필드를
+  옮깁니다(CAD 문서 버전 15 9절).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는
