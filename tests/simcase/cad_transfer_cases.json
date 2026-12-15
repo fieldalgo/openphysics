@@ -11,7 +11,8 @@
   "intersection": "the exact integral over the intersections of target and source tetrahedra, from scipy's HalfspaceIntersection and ConvexHull (BSD-3-Clause); test-only, imported lazily; independent of the transfer's quadrature",
   "source_mesh": "the source mesh's own integrals (the source total S_b)",
   "levels": "the run's own levels (successive differences), no external reference",
-  "version_14": "the same documents' version 14 records (bit identity apart from record.document.version)"
+  "version_14": "the same documents' version 14 records (bit identity apart from record.document.version)",
+  "depth_bound": "section 9.4's depth bound computed by the runner from the PLC alone (a least squares sphere fit, the exact distance from its centre to each triangle), independently of the transfer"
  },
  "platforms": {
   "linux": "Linux (validate.yml)",
@@ -449,6 +450,50 @@
    },
    "contract": "v15 sections 5, 9.4 and 13 (TR6)",
    "status": "registered"
+  },
+  {
+   "id": "TR6b",
+   "title": "A sphere's outside nodes lie beyond its deviation and within its exact depth bound",
+   "scheme": "single",
+   "reference": [
+    "depth_bound"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "setup": {
+    "geometry": "a solid hemisphere of radius 5 mm (one sphere face, side/dome, and one plane, side/base at y = 0), revolved about y",
+    "study": "thermo_structural without heat: heat on heat_mesh, structure on mesh",
+    "heat_mesh": {
+     "h_mm": 2
+    },
+    "mesh": {
+     "h_mm": 0.2
+    },
+    "runs": [
+     "plain",
+     "the structure mesh's depth bound of the sphere face, as section 9.4's limit reads it, replaced by 0 through TR7's hook"
+    ],
+    "conditions": "E's choice, not in the contract: side/base held at 300 K with a uniform source 1e6 W/m3, the structure fixed at side/base"
+   },
+   "expect": {
+    "accepted_both": true,
+    "nodes_outside_min": 1,
+    "limit_mm": "depth_heat + depth_structure + max(1e-6 d, 1e-6 mm), d = 15 mm (the 10 x 5 x 10 mm box); the injected run takes depth_structure = 0",
+    "contact_term_mm": 1.5e-05,
+    "max_outside_mm_le_limit": true,
+    "max_outside_mm_above_deviation": "in both runs max_outside_mm above the heat mesh's deviation_mm of the sphere face plus the contact term: a limit from deviation_mm alone would refuse the injected run",
+    "measured_by_track_b": {
+     "max_outside_mm": 0.07265,
+     "deviation_plus_slack_mm": 0.07227,
+     "note": "on track F's transfer; not E's run"
+    }
+   },
+   "contract": "v15 sections 9.4 and 13 (TR6b)",
+   "status": "registered",
+   "notes": [
+    "Registered after the user's approval of section 9.4 option (a) on 2026-12-15 and track F's 15 measured cases, none with a ratio above 1 (the coordinator's condition)."
+   ]
   },
   {
    "id": "TR7",
