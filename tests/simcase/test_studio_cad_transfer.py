@@ -28,30 +28,17 @@ def cylinder():
     return doc
 
 
-def test_the_plc_reply_hook_sees_every_replay_and_its_settings(native, monkeypatch):
-    """TR7's hook (section 13): ``cad_mesh.PLC_REPLY_HOOK`` receives each --plc reply with the part's resolved
-    settings and what it returns is the reply the mesh is built from; no route sets it."""
-    assert cad_mesh.PLC_REPLY_HOOK is None
-    seen = []
-
-    def zero_deviation(solid, settings):
-        seen.append(dict(settings))
-        solid = copy.deepcopy(solid)
-        for c in solid["plc"].get("curved", []):
-            c["deviation_mm"] = 0.0
-        return solid
-
+def test_the_transfer_deviation_hook_feeds_only_the_limit(native):
+    """TR7's hook (section 13): ``cad_mesh.TRANSFER_DEVIATION_HOOK`` sees each PLC's curved deviations once,
+    with the mesh's role, when the transfer limit reads them; no route sets it, and a run on one mesh never
+    calls it."""
+    assert cad_mesh.TRANSFER_DEVIATION_HOOK is None
     doc = cylinder()
     honest, refusal = cad_mesh.prepare(doc, 2.0, 0.1)
     assert refusal is None, refusal
     curved = honest["solid"]["plc"]["curved"]
     assert curved and all(c["deviation_mm"] > 0 for c in curved)
-    monkeypatch.setattr(cad_mesh, "PLC_REPLY_HOOK", zero_deviation)
-    injected, refusal = cad_mesh.prepare(doc, 2.0, 0.1)
-    assert refusal is None, refusal
-    assert seen == [dict(h_mm=2.0, curve_tolerance_mm=0.1)]
-    assert all(c["deviation_mm"] == 0.0 for c in injected["solid"]["plc"]["curved"])
-    assert cad_mesh.mesh_key(injected)[0] != cad_mesh.mesh_key(honest)[0]      # the key follows the reply
+    assert cad_mesh.transfer_deviations(honest["solid"], "heat") == {c["tag"]: c["deviation_mm"] for c in curved}
 
 
 def _structure_doc(study, conditions, version=15):
@@ -143,10 +130,7 @@ def test_a_uniform_joule_heat_crosses_to_the_heat_mesh_exactly(native):
     assert record["values"]["heat"]["bodies"]["body3"]["generated_w"] == pytest.approx(power, rel=1e-9)
 
 
-def test_nodes_outside_within_the_limit_are_accepted(native, monkeypatch):
-    """TR6 on C's side: the cylinder's heat at h 2 mm (tolerance 0.1) and its structure at h 1 mm (0.01). The
-    structure's nodes on the true surface lie outside the coarse heat mesh's chords, within section 9.4's
-    limit, the two PLCs' deviations plus the contact rule."""
+def _cylinder_run():
     conditions = [dict(id="bc70", kind="fixed_temperature", kelvin=300, faces=[START]),
                   dict(id="bc71", kind="fixed_temperature", kelvin=400, faces=[END]),
                   dict(id="bc81", kind="fixed", faces=[START])]
@@ -155,18 +139,46 @@ def test_nodes_outside_within_the_limit_are_accepted(native, monkeypatch):
     doc = _structure_doc(study, conditions)
     base = cylinder()
     doc.update(commands=base["commands"], workplanes=base["workplanes"])
-    reported = {}
+    return doc
 
-    def seen(solid, settings):
-        reported[settings["h_mm"]] = max(c["deviation_mm"] for c in solid["plc"]["curved"])
-        return solid
 
-    monkeypatch.setattr(cad_mesh, "PLC_REPLY_HOOK", seen)            # observes, returns the reply unchanged
-    reply = structure_run(doc)
+def test_nodes_outside_within_the_limit_are_accepted(native, monkeypatch):
+    """TR6 on C's side: the cylinder's heat at h 2 mm (tolerance 0.1) and its structure at h 1 mm (0.01). The
+    structure's nodes on the true surface lie outside the coarse heat mesh's chords, within section 9.4's
+    limit, the two PLCs' deviations plus the contact rule. The hook, observing, is called once per mesh."""
+    seen = {}
+
+    def observe(role, deviations):
+        seen[role] = max(deviations.values())
+        return deviations
+
+    monkeypatch.setattr(cad_mesh, "TRANSFER_DEVIATION_HOOK", observe)
+    reply = structure_run(_cylinder_run())
     assert reply["ok"], reply
+    assert set(seen) == {"heat", "structure"}
     [transfer] = reply["record"]["transfers"]
-    limit = reported[2.0] + reported[1.0] + max(1e-6 * math.hypot(10.0, 10.0, 10.0), 1e-6)
+    limit = seen["heat"] + seen["structure"] + max(1e-6 * math.hypot(10.0, 10.0, 10.0), 1e-6)
     assert transfer["nodes_outside"] > 0 and 0 < transfer["max_outside_mm"] <= limit
+
+
+def test_a_node_beyond_the_limit_is_refused(native, monkeypatch):
+    """TR7 on C's side: TR6's run with the heat mesh's deviations replaced by 0 for the limit only (the mesh
+    and its checks keep the PLC's own reply): CAD_TRANSFER ``outside``, its limit the structure's honest
+    deviation plus the contact rule on the heat body's bounding box."""
+    seen = {}
+
+    def zero_heat(role, deviations):
+        seen[role] = dict(deviations)
+        return {t: 0.0 for t in deviations} if role == "heat" else deviations
+
+    monkeypatch.setattr(cad_mesh, "TRANSFER_DEVIATION_HOOK", zero_heat)
+    refused = structure_run(_cylinder_run())
+    assert refused.get("code") == "CAD_TRANSFER", refused
+    p = refused["params"]
+    assert list(p) == ["reason", "from", "to", "body", "node_mm", "distance_mm", "limit_mm"]
+    assert (p["reason"], p["from"], p["to"], p["body"]) == ("outside", "heat", "structure", "body3")
+    assert p["distance_mm"] > p["limit_mm"] > max(seen["structure"].values())
+    assert p["limit_mm"] - max(seen["structure"].values()) <= max(1e-6 * math.hypot(10.0, 10.0, 10.0), 1e-6) * 1.000001
 
 
 def test_meshes_with_other_bodies_are_refused():
@@ -282,39 +294,6 @@ def test_the_transfers_are_galerkins_with_a_uniform_field_exact():
     assert np.abs(linear.values - exact)[inside].max() <= 1e-12 * 400.0
     with pytest.raises(TransferRefused):
         plan_transfer3d(source, target, outside_distance_limit={0: 1e-9})
-def test_coupled_thermoelasticity_transfers_at_every_iterate(native):
-    """TR4 on C's side, with CE7's closed form: a free body (symmetry planes only) under coupled
-    thermo-elasticity, insulated with a uniform source, heats at q t / (rho c) with -1.8 W of thermoelastic
-    heat in every interval. Its fields are uniform, so with the heat at h 2 mm and the structure at h 1.3 mm
-    the transfers are exact and CE7's values hold; the temperature moves to the structure and the
-    thermoelastic heat back at every iterate."""
-    from test_studio_cad_thermoelastic import HEAT, SYNTHETIC, symmetry, v14
-    BOTTOM = "body3/extrude2/sketch1/side/bottom"
-    heat = dict(HEAT, mesh=dict(h_mm=2.0))
-    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", mesh=dict(h_mm=1.3),
-                 coupling=dict(thermoelastic=True, tolerance_k=1e-9, relaxation=0.5))
-    doc = dict(v14([symmetry(81, LEFT, BOTTOM, START)], study, SYNTHETIC, source=3.8e6, also=[heat]), version=15)
-    reply = run(doc)
-    assert reply["ok"], reply
-    record = reply["record"]
-    v = record["values"]
-    assert record["result"] == "cad-structural-v3" and list(v) == ["heat", "coupling", "structure"]
-    body = v["heat"]["bodies"]["body3"]
-    assert body["maximum_k"][5] == pytest.approx(305.0, rel=1e-9) and body["minimum_k"][10] == pytest.approx(310.0, rel=1e-9)
-    assert body["thermoelastic_w"] == pytest.approx([-1.8] * 10, rel=1e-9)
-    assert body["stored_j"][10] - body["stored_j"][0] == pytest.approx(20.0, rel=1e-9)
-    corner = math.sqrt(20.0 ** 2 + 10.0 ** 2 + 5.0 ** 2)
-    assert v["structure"]["bodies"]["body3"]["max_displacement_mm"] == pytest.approx(0.01 * corner, rel=1e-9)
-    assert [m["parts"] for m in record["meshes"]] == [["heat"], ["structure"]]
-    heat_entry = record["meshes"][0]
-    assert len(heat_entry["field"]["temperature_k"]) == 11 and heat_entry["field"]["thermoelastic_w_m3"]
-    assert len(record["field"]["temperature_k"]) == 11
-    temperature, thermo = record["transfers"]
-    assert (temperature["from"], temperature["to"], temperature["method"]) == ("heat", "structure", "interpolation")
-    assert (thermo["from"], thermo["to"], thermo["field"]) == ("structure", "heat", "thermoelastic_w_m3")
-    assert thermo["largest_relative_error"] <= 1e-12 and temperature["transfers_made"] > thermo["transfers_made"] >= 10
-
-
 def test_coupled_thermoelasticity_transfers_at_every_iterate(native):
     """TR4 on C's side, with CE7's closed form: a free body (symmetry planes only) under coupled
     thermo-elasticity, insulated with a uniform source, heats at q t / (rho c) with -1.8 W of thermoelastic
