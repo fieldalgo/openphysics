@@ -19,6 +19,7 @@
       "galerkin.stokes",
       "galerkin.stokes3d",
       "galerkin.navier_stokes",
+      "galerkin.navier_stokes3d",
       "galerkin.piezoelectric",
       "galerkin.eddy_current_axisymmetric",
       "galerkin.transient_navier_stokes",
