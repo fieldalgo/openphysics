@@ -133,14 +133,20 @@ export function movesGeometry(before,after){
  * kept by track A's operations themselves (cad_document_v13.md section 6: a replacement or part edit
  * leaves its items to confirm; a unit change or a placement leaves every reference as it was).
  */
-export async function runCadEdit({history,doc,reply,request,label=null,current=()=>true},candidate){
+export async function runCadEdit({history,doc,reply,request,label=null,current=()=>true,contacts=null},candidate){
  if(candidate?.version>=5&&candidate.kind!=='assembly'&&movesGeometry(doc,candidate)){
   const moved=await transferThroughEdit(doc,reply,candidate,d=>request(CAD_REPLAY,{doc:d}));
   if(!current())return {status:'stale'};
   if(!moved.ok)return {status:'refused',ok:false,refused:moved.refused,code:moved.code,path:moved.path,params:moved.params};
   candidate=moved.doc;
  }
- return {...await applyCadEdit(history,request,candidate,{label,current}),doc:candidate};
+ // stage 7c section 1.3 (cad_stage7c.md): a replacement carries the contact pairs over by their geometry,
+ // from the reply on screen and the edit's replay, in the same history entry. `contacts` is
+ // {match(docBefore, doc, replyBefore, replyAfter, {scope}), scope}: the matching of
+ // workspace-cad-assembly.mjs (applyCadContactMatch), passed in by the caller.
+ const finish=contacts&&reply?(next,after)=>contacts.match(doc,next,reply,after,{scope:contacts.scope??null}):null;
+ const answer=await applyCadEdit(history,request,candidate,{label,current,finish});
+ return {...answer,doc:answer.doc??candidate};
 }
 
 /** History labels of the tree operations, in both languages. */

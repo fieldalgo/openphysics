@@ -91,13 +91,21 @@ export async function replayAt(request,doc,revision){
  * code say why) or 'stale' (the document changed, or current() turned false, while the worker
  * answered: nothing changed and the answer must be ignored).
  */
-export async function applyCadEdit(history,request,candidate,{label=null,current=()=>true}={}){
+export async function applyCadEdit(history,request,candidate,{label=null,current=()=>true,finish=null}={}){
  const revision=history.revision,before=history.text;
  const answer=await replayAt(request,candidate,revision);
  if(answer.revision!==history.revision||!current())return {...answer,status:'stale'};
  if(!answer.ok)return {...answer,status:'refused'};
+ // finish(candidate, reply): what the edit's own step adds from its replay without changing the geometry
+ // (stage 7c section 1.3: the contact pairs carried over), recorded in the same history entry
+ let extra={};
+ if(finish){
+  try{extra=finish(candidate,answer.reply)??{};}
+  catch(e){return {...answer,ok:false,status:'refused',refused:e.message,code:e.code??null,path:e.path??null,params:e.params??null};}
+  if(extra.doc)candidate=extra.doc;
+ }
  const recorded=history.record(candidate,label??describeCadEdit(JSON.parse(before),candidate));
- return {...answer,status:recorded?'recorded':'unchanged'};
+ return {...answer,...extra,doc:candidate,status:recorded?'recorded':'unchanged'};
 }
 
 /** The replay of the history's current document, tagged and checked like applyCadEdit (no record). */

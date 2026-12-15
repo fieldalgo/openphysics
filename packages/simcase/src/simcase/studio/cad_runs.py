@@ -34,6 +34,35 @@ def _refused(code, message, **params):
     return dict(ok=False, code=code, refused=message, **({"params": params} if params else {}))
 
 
+#: cad_stage7c.md sections 1.3 and 1.5: the statuses of a pair a run may use unconfirmed, and its states
+UNCONFIRMED_STATUSES = ("changed", "ambiguous", "inert")
+UNCONFIRMED_STATES = ("bonded", "separated", "none")
+
+
+def unconfirmed_pairs(pairs):
+    """Whether ``pairs`` is the warning's list (cad_stage7c.md section 1.5): non-empty, each pair exactly
+    ``{contact, status, state}`` with a contact tag ``~a|b``, a status and a state of section 1.3."""
+    return (isinstance(pairs, list) and len(pairs) > 0 and all(
+        isinstance(p, dict) and set(p) == {"contact", "status", "state"}
+        and isinstance(p["contact"], str) and p["contact"].startswith("~") and "|" in p["contact"]
+        and p["status"] in UNCONFIRMED_STATUSES and p["state"] in UNCONFIRMED_STATES for p in pairs))
+
+
+def noted(answer, pairs):
+    """``answer`` with its record's optional ``unconfirmed_contacts`` after ``versions`` (section 1.6), when
+    the run was started with unconfirmed pairs; otherwise ``answer`` as it is."""
+    record = answer.get("record") if isinstance(answer, dict) and answer.get("ok") else None
+    if not pairs or not isinstance(record, dict) or "versions" not in record:
+        return answer
+    out = {}
+    for key, value in record.items():
+        if key != "unconfirmed_contacts":
+            out[key] = value
+        if key == "versions":
+            out["unconfirmed_contacts"] = [dict(contact=p["contact"], status=p["status"], state=p["state"]) for p in pairs]
+    return dict(answer, record=out)
+
+
 class Run:
     def __init__(self, run_id, study, t0=None):
         self.id = run_id
@@ -50,6 +79,7 @@ class Run:
         self.cancelled = False
         self.lock = threading.Lock()
         self.point = self.points = None                         # a sweep (cad_document_v12.md section 9)
+        self.unconfirmed = None                                 # cad_stage7c.md section 1.6
 
     def view(self):
         with self.lock:
@@ -77,18 +107,21 @@ class CadRuns:
         self.runs = {}
         self.lock = threading.Lock()
 
-    def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None):
-        """Section 10: the refusals up to step 6, or ``{ok, run}`` with the run going on a thread."""
+    def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None, unconfirmed_contacts=None):
+        """Section 10: the refusals up to step 6, or ``{ok, run}`` with the run going on a thread. A run
+        started with unconfirmed contact pairs (cad_stage7c.md section 1.6) keeps them in its record."""
         t0 = time.perf_counter()
         if not isinstance(doc, dict):
             from . import cad_replay
             return cad_replay.replay(doc)
+        if unconfirmed_contacts is not None and not unconfirmed_pairs(unconfirmed_contacts):
+            return _refused("CAD_SCHEMA", "unconfirmed_contacts lists {contact, status, state} pairs.")
         with self.lock:
             if any(r.status == "running" for r in self.runs.values()) or self.jobs.child_running():
                 return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         entry = cad_study.find_study(doc, study) if study is not None else None
         if entry is not None and entry.get("kind") == "sweep":
-            return self._start_sweep(doc, entry, h_mm, curve_tolerance_mm, t0)
+            return self._start_sweep(doc, entry, h_mm, curve_tolerance_mm, t0, unconfirmed_contacts)
         if study is None:
             run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
             target = lambda: self._steady(run, doc, h_mm, curve_tolerance_mm)
@@ -98,6 +131,7 @@ class CadRuns:
                 return checked["refusal"]
             run = Run(RUN_ID + uuid.uuid4().hex[:12], cad_study.timed(checked), t0)
             target = lambda: self._study(run, doc, checked)
+        run.unconfirmed = unconfirmed_contacts or None
         with self.lock:
             self.runs[run.id] = run
             self._trim()
@@ -132,7 +166,7 @@ class CadRuns:
         with run.lock:
             if run.status != "running":
                 return
-            run.answer = answer
+            run.answer = noted(answer, run.unconfirmed)
             run.status = "done" if answer.get("ok") else "refused"
 
     def _steady(self, run, doc, h_mm, curve_tolerance_mm):
@@ -208,7 +242,7 @@ class CadRuns:
 
     # ---- sweeps (cad_document_v12.md sections 9 and 10) ------------------------------------------------
 
-    def _start_sweep(self, doc, sweep, h_mm, curve_tolerance_mm, t0):
+    def _start_sweep(self, doc, sweep, h_mm, curve_tolerance_mm, t0, unconfirmed=None):
         """A sweep's checks before its first point: the document (the worker's reader), the settings and
         each point's document; then ``{ok, run}`` with the points running in order on a thread."""
         from . import cad_replay
@@ -224,6 +258,7 @@ class CadRuns:
             return _refused("CAD_SCHEMA", f"The sweep's parameter does not name a value of the document ({exc}).")
         run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
         run.point, run.points = 0, len(docs)
+        run.unconfirmed = unconfirmed or None
         with self.lock:
             self.runs[run.id] = run
             self._trim()
@@ -240,7 +275,7 @@ class CadRuns:
             if answer.get("code") == "CAD_RUN_CANCELLED":
                 run.status = "cancelled"
             else:
-                run.answer, run.status = answer, "done" if answer.get("ok") else "refused"
+                run.answer, run.status = noted(answer, run.unconfirmed), "done" if answer.get("ok") else "refused"
 
     def _points(self, run, doc, sweep, docs, h_mm, curve_tolerance_mm):
         """Each point in the order of ``values``: its checks, meshing (the mesh cache reuses a mesh of the same

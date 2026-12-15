@@ -74,9 +74,31 @@ function isMeasured(m,sweep=false){
  * the record means: the record itself when it has none, null when it has one that is malformed.
  */
 function unmeasured(r,sweep=false){
+ r=withoutUnconfirmed(r);
  if(!isObject(r)||!Object.hasOwn(r,'measured'))return r;
  if(!isMeasured(r.measured,sweep))return null;
  const {measured,...rest}=r;
+ return rest;
+}
+/** Stage 7c sections 1.3 and 1.5 (cad_stage7c.md): the statuses a run may use unconfirmed, and its states. */
+const UNCONFIRMED_STATUSES=['changed','ambiguous','inert'],UNCONFIRMED_STATES=['bonded','separated','none'];
+/** Whether `pairs` is a record's `unconfirmed_contacts` (section 1.6): the warning's non-empty list of
+ * {contact, status, state}, each contact a tag `~a|b`. */
+export function isUnconfirmedContacts(pairs){
+ return Array.isArray(pairs)&&pairs.length>0&&pairs.every(p=>exactly(p,['contact','status','state'])
+  &&typeof p.contact==='string'&&p.contact.startsWith('~')&&p.contact.includes('|')
+  &&UNCONFIRMED_STATUSES.includes(p.status)&&UNCONFIRMED_STATES.includes(p.state));
+}
+/**
+ * A run record without its optional `unconfirmed_contacts` (stage 7c section 1.6), which, like `measured`,
+ * is not part of what the record means: the record itself when it has none, null when it has a malformed
+ * one or holds it anywhere but right after `versions`.
+ */
+export function withoutUnconfirmed(r){
+ if(!isObject(r)||!Object.hasOwn(r,'unconfirmed_contacts'))return r;
+ const keys=Object.keys(r),at=keys.indexOf('unconfirmed_contacts');
+ if(!isUnconfirmedContacts(r.unconfirmed_contacts)||keys[at-1]!=='versions')return null;
+ const {unconfirmed_contacts,...rest}=r;
  return rest;
 }
 /**

@@ -439,6 +439,42 @@ export function addImport(doc,{name,text,solids}){
 }
 
 /**
+ * Replace the text of a STEP file kept in the document in one history entry (stage 7c section 1.4,
+ * docs/packages/simcase/cad_stage7c.md): the entry's `name`, `sha256`, `bytes` and `text` change, its
+ * ID and the imports that read it stay, so the imported bodies keep their IDs. A text that is not UTF-8
+ * or holds a control character other than CR, LF and TAB is CAD_IMPORT `encoding`; files beyond the
+ * 10 MiB total are CAD_IMPORT `size` (version 7 section 3), from the reader. In an assembly `file` is
+ * qualified by its part definition (`<part>:<file>`), and the edit changes every instance of that part
+ * definition (version 13 section 6). Face references follow through the change record of the replay,
+ * as for any geometry edit (version 7 section 5); the contact pairs follow section 1.3. An unknown file
+ * is CAD_ID_UNKNOWN {file}. The same text returns the input unchanged.
+ */
+export function replaceCadFile(doc,file,{name,text}={}){
+ if(typeof name!=='string'||!name)throw new CadDocumentError('CAD_SCHEMA','','A STEP file has a name.',{field:'name'});
+ if(!isFileText(text))throw new CadDocumentError('CAD_IMPORT','','The STEP file is not UTF-8 text without control characters.',{reason:'encoding'});
+ const {bytes,sha256}=fileDigest(text);
+ const swap=files=>{
+  const at=(files??[]).findIndex(f=>f.id===local);
+  if(at<0)throw new CadDocumentError('CAD_ID_UNKNOWN','',`No STEP file ${JSON.stringify(file)}.`,{file});
+  const f=files[at];
+  if(f.sha256===sha256&&f.bytes===bytes&&f.name===name)return null;
+  const out=[...files];out[at]={id:f.id,name,sha256,bytes,text};return out;
+ };
+ let local=file;
+ if(doc?.kind==='assembly'){
+  const k=typeof file==='string'?file.indexOf(':'):-1;
+  const part=k>0?file.slice(0,k):null;local=k>0?file.slice(k+1):null;
+  const at=doc.parts.findIndex(p=>p.id===part);
+  if(at<0)throw new CadDocumentError('CAD_ID_UNKNOWN','',`No STEP file ${JSON.stringify(file)}.`,{file});
+  const files=swap(doc.parts[at].files);
+  if(!files)return doc;
+  return validateCadDocument({...doc,parts:doc.parts.map((p,i)=>i===at?{...p,files}:p)});
+ }
+ const files=swap(doc.files);
+ return files?validateCadDocument({...doc,files}):doc;
+}
+
+/**
  * The document side of a face drag that offsets a face (version 7 section 7): when the last command
  * is an offset_faces of `face` alone, its distance becomes `distance`, or it is deleted when
  * `distance` is 0; otherwise a new offset_faces of the face's body moves it by `distance`, and a
