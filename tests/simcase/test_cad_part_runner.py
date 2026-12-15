@@ -389,7 +389,7 @@ def check_mesh(run, step):
     mesh area by its chord factor or at the planar tolerance, except the curved faces the step lists in
     area_unbounded (free-form faces, for which no area bound is derived) and none with volume_only (faces
     the measures do not fix); the sampled faces named by the step; the inscribed signs the measures write;
-    and K2's floor."""
+    and K2's floor (not for a step with k2 "not_applied": X3, stage 7c section 3.3, records the ratio)."""
     h = step["h_mm"]
     tol = step.get("curve_tolerance_mm")  # the run's optional chord tolerance on curved faces
     expect = step["expect"]
@@ -501,11 +501,29 @@ def check_mesh(run, step):
                   f"{tags[flattest]['min_angle_deg']:.2f} ({flattest})")
             assert tags[flattest]["min_angle_deg"] >= expect["sampled_min_angle_min_deg"], (
                 "min_angle_deg", flattest, tags[flattest]["min_angle_deg"], expect["sampled_min_angle_min_deg"])
+    if expect.get("k2") == "not_applied":
+        # stage 7c section 3.3: K2's floor is not applied to X3; its smallest V / h_loc^3 is recorded, not bounded
+        ratio = min_ratio(run.doc, h, tol, mesh)
+        print(f"mesh {run.case['id']}: min V/h_loc^3 {ratio:.3e} at h {h} mm (K2 not applied, recorded only)")
+        return reply
     ratio = S4.check_min_ratio(f"mesh {run.case['id']}", run.doc, {"h_mm": h, "curve_tolerance_mm": tol},
                                mesh["nodes_m"], mesh["tetrahedra"], mesh["regions"], mesh["bodies"])
     if "min_ratio_min" in expect:  # stage 5d: a step's own floor on V / h_loc^3, above K2's
         assert ratio >= expect["min_ratio_min"], ("min_ratio", ratio, expect["min_ratio_min"])
     return reply
+
+
+def min_ratio(doc, h_mm, curve_tolerance_mm, mesh):
+    """The smallest V / h_loc^3 of a mesh, as S4.check_min_ratio computes it, without K2's floor (stage 7c
+    section 3.3: recorded for X3, not bounded)."""
+    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm)
+    assert refusal is None, refusal
+    sizes = cad_mesh.SizeField(prepared["doc"], cad_mesh.Plc(prepared["solid"]), h_mm)
+    p = np.asarray(mesh["nodes_m"])[np.asarray(mesh["tetrahedra"])] * 1e3
+    volumes, centroids = np.linalg.det(p[:, 1:] - p[:, :1]) / 6, p.mean(axis=1)
+    regions = np.asarray(mesh["regions"])
+    return min(float((volumes[regions == i] / sizes.at(centroids[regions == i], body) ** 3).min())
+               for i, body in enumerate(mesh["bodies"]) if np.any(regions == i))
 
 
 SIGNS = {"le": lambda got, exact: got <= exact * (1 + 1e-12), "ge": lambda got, exact: got >= exact * (1 - 1e-12)}
