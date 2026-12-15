@@ -24,8 +24,9 @@ Checks fixed before measuring (docs/packages/galerkin/thermal_radiation.md#trans
   and z together, (nx, ny = nz) = (10, 1), (20, 2), (40, 4), (80, 8) with 20, 80, 320, 1280 steps: decreasing,
   order >= 1.8 per pair, finest <= 1e-2. Registered, not met: the order clause (1.35, 1.56, 1.66, measured
   2026-12-15); the rows gate the decreasing and finest clauses and print the orders. The finest level takes
-  about 460 s, so its row is defined only with OPENPHYSICS_RADIATION3D_KT_GATES=1 (as registered); no CI
-  job sets that variable, so CI does not run it.
+  about 460 s, so its row is defined only with OPENPHYSICS_RADIATION3D_KT_GATES=1 (as registered); the
+  main-only job galerkin-order-gates sets it on main pushes and manual dispatch, and pull request CI runs
+  the three coarser levels only.
 - B3: 40 geometric steps to 1e7 s against galerkin.thermal3d.solve_steady_heat_3d with the same model and
   boundaries: max nodal |T - T_steady| / max |T_steady| <= 1e-8.
 - B4: the B3 run's balance per interval, storage - generated - reaction + prescribed + convective +
