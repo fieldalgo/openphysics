@@ -1,12 +1,16 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""``flow.stokes2d``: steady creeping flow of an incompressible viscous fluid on 2D material regions.
+"""``flow.stokes2d`` and ``flow.navier_stokes2d``: steady flow of an incompressible viscous fluid on 2D
+material regions, creeping (Stokes) or with inertia (Navier–Stokes).
 
 A format 0.3 document with one version 1 component of dimension ``2d`` (per metre of depth, or for its
 ``depth``) or ``axisymmetric`` ((r, z), no swirl, totals over the full revolution), meshed by
 ``mesh.element_size`` on the region route of ``thermal.steady2d`` (``thermal_regions.build_region_mesh_03``),
-is solved with ``galerkin.stokes.solve_stokes`` on Taylor–Hood triangles (P2 velocity, P1 pressure).
+is solved with ``galerkin.stokes.solve_stokes`` or ``galerkin.navier_stokes.solve_navier_stokes`` on Taylor–Hood
+triangles (P2 velocity, P1 pressure). ``flow.navier_stokes2d`` also reads ``mass_density`` (kg/m^3, > 0) and
+starts its Picard/Newton iteration from the Stokes flow; a non-converging iteration is refused, ``E-DOMAIN`` at
+the physics entry, with galerkin's steps.
 
 The fluid fills the material regions; a void feature (``material: null``) is an obstacle, its border a
 boundary. Materials give ``dynamic_viscosity`` (Pa s), per region. The physics entry gives
@@ -41,14 +45,15 @@ from .registry import PhysicsKind, register
 from .schema import Document
 
 STOKES = "flow.stokes2d"
-TYPES = (STOKES,)
-RESULT_FORMATS = {STOKES: "flow.stokes2d-result-v1"}
+NAVIER_STOKES = "flow.navier_stokes2d"
+TYPES = (STOKES, NAVIER_STOKES)
+RESULT_FORMATS = {STOKES: "flow.stokes2d-result-v1", NAVIER_STOKES: "flow.navier_stokes2d-result-v1"}
 #: (planar, axisymmetric) field layouts
 FIELD_LAYOUTS = {"2d": "flow2d-taylor-hood-p2p1-v1", "axisymmetric": "flow-axisymmetric-taylor-hood-p2p1-v1"}
 #: the boundary data of a flow entry, in the order they are read
 BOUNDARY_KEYS = ("prescribed_velocity", "traction")
 #: the material properties each type reads
-MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",)}
+MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",), NAVIER_STOKES: ("dynamic_viscosity", "mass_density")}
 
 
 # ----------------------------------------------------------------------------- reading
@@ -137,7 +142,8 @@ def validate(doc) -> None:
                       "is [0, 0] m/s); without one the flow's rigid motion is not fixed",
                       f"{path}.prescribed_velocity", "E-KEY-MISSING")
     from .thermal_regions import boundary_names
-    tags = sorted(boundary_names(h)[0])
+    voids = any(r["material"] is None for r in h.regions())
+    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)     # outer borders a void feature
     _default_stress_free(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {kind} supports only {{\"type\": \"single\"}}", "study.type")
@@ -248,6 +254,8 @@ def solver_arguments(doc, mesh, region_materials):
     traction = {tag: tuple(float(c) for c in v) for tag, v in (p.get("traction") or {}).items()}
     body = p.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},
+              **({"mass_density": {r: float(materials[m]["mass_density"]) for r, m in region_materials.items()}}
+                 if p["type"] == NAVIER_STOKES else {}),
               "prescribed_velocity": prescribed, "traction": traction or None,
               "body_force_density": None if body is None else tuple(float(c) for c in body),
               "coordinate_system": "axisymmetric" if doc.component.dimension == "axisymmetric" else "cartesian"}
@@ -266,8 +274,21 @@ def _refuse_missing_edges(doc, mesh):
 
 def solve(doc, mesh, kwargs):
     """galerkin's solve of the document's type with ``kwargs`` (``solver_arguments``)."""
+    if common.entry(doc)[1]["type"] == NAVIER_STOKES:
+        from galerkin.navier_stokes import solve_navier_stokes
+        return solve_navier_stokes(mesh, **kwargs)
     from galerkin.stokes import solve_stokes
     return solve_stokes(mesh, **kwargs)
+
+
+def convergence_refusal(exc, path):
+    """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps."""
+    from .diagnostics import DocumentError
+    history = getattr(exc, "history", ())
+    last = f"; last normalized residual {history[-1]:.3g}" if history else ""
+    raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps{last}); "
+                        "the Reynolds number may be too high for a start from the Stokes flow: lower the velocity or "
+                        "the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
 
 
 def run(doc, verbose=True):
@@ -279,8 +300,11 @@ def run(doc, verbose=True):
     mesh, split = split_corner_triangles(region_mesh, list(p["prescribed_velocity"]))
     kwargs, taken = solver_arguments(doc, mesh, region_materials)
     start = time.perf_counter()
+    from galerkin.navier_stokes import NavierStokesConvergenceError
     try:
         solved = solve(doc, mesh, kwargs)
+    except NavierStokesConvergenceError as exc:
+        convergence_refusal(exc, path)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = FlowRunResult(doc, mesh, region_materials, kwargs, taken, solved,
@@ -424,6 +448,9 @@ class FlowRunResult:
             if depth is not None:
                 out["viscous_dissipation"] = vo(float(s.viscous_dissipation_per_depth) * depth, "viscous_dissipation")
         out["wall_shear_stress_range"] = walls
+        if self.physics_type == NAVIER_STOKES:
+            out["newton_residuals"] = [float(r) for r in s.newton_residuals]
+            out["iteration_count"] = int(s.iteration_count)
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
@@ -479,7 +506,8 @@ def summary_text(doc) -> str:
     if p.get("body_force_density") is not None:
         loads.append(f"body_force_density {shown(doc, f'{path}.body_force_density')}")
     return (f"{doc.si['name']} (openphysics 0.3)\n"
-            f"  physics {name}: {kind}, steady flow on material regions "
+            f"  physics {name}: {kind}, steady {'Navier–Stokes' if kind == NAVIER_STOKES else 'creeping'} flow on "
+            "material regions "
             f"({'axisymmetric (r, z), full revolution' if axisym else 'planar, per depth'}), Taylor–Hood P2–P1\n"
             f"  {'; '.join(loads)}; other boundaries stress-free; a point two prescribed_velocity names hold takes "
             "the first name's value\n"
