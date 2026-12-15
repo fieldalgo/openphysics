@@ -107,6 +107,23 @@ def test_b1_garofalo_bar_under_constant_traction_is_the_closed_form():
     assert np.max(np.abs(h.displacement[:, end, 0] - LENGTH * exact[:, None])) <= 1e-10 * LENGTH * exact[-1]
 
 
+@pytest.mark.parametrize("name", [None, "garofalo", "anand"])
+def test_a_stress_free_step_stops_at_the_rounding_floor(name):
+    # Post hoc (written after the result it guards): the bar's end follows its free thermal expansion,
+    # so every instant is stress-free and the internal force is rounding noise. Each step must stop at
+    # the rounding floor instead of relying on an exact zero residual; step 1 starts converged, so its
+    # first residual is rounding noise too and only the strain-force scale of the floor holds it.
+    t = np.array([0.0, 600.0])
+    law, s0 = LAWS[name] if name else (None, None)
+    h = c3.solve_creep_history_3d(
+        BAR, time=t, temperature=np.full((2, BAR.num_nodes), T_BAR), law=law, initial_resistance=s0,
+        prescribed_displacement=bar_supports(LENGTH * FREE), relative_tolerance=1e-12, **ELASTIC)
+    first = h.residual_history[0]
+    assert first[0] > 0.0 and len(first) <= 3, first
+    assert first[-1] <= 16 * np.finfo(float).eps * first[0], first
+    assert np.max(np.abs(h.stress)) <= 1e-12 * E * FREE
+
+
 # B3: consistent tangent and quadratic convergence --------------------------------------------------
 
 BLOCK = box_mesh(4e-3, 2e-3, 2e-3, 4, 2, 2)
