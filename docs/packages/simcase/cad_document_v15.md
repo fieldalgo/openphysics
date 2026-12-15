@@ -223,6 +223,14 @@ parts on that mesh (`electric`, `heat`, `structure`). The top-level `mesh_key`, 
 those of the study's own part (the structure of a `thermo_structural` run, the heat of a `joule` run).
 Each result map lies on the mesh of the part that computes it, and names its mesh by `mesh_key`.
 
+**Where each mesh lives.** The top-level `field` and `surface` (version 10 section 10, version 11) keep
+the study's own mesh: its nodes, tetrahedra, regions and `boundary_faces`, and its parts' fields, exactly
+as in version 14. Every other mesh's entry in `meshes` adds `field` and `surface` after `tetrahedra`, laid
+out as the top-level ones and holding that mesh's geometry and the fields of the parts on it (for
+example a `joule` run's electric mesh, with `potential_v` and `current_density_a_m2`). The study's own
+mesh's entry has neither, so no geometry is written twice. A record with one mesh keeps version 14's
+layout to the bit (TR8).
+
 It also writes, after `versions`, the key `transfers`: one entry per field moved, in the order of section
 9.1:
 
