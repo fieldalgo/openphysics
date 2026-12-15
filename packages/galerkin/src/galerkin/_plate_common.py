@@ -256,11 +256,48 @@ def pressure_load(geo, mesh, gauge_pressure):
     return f
 
 
-def solve_refined(matrix, rhs, steps=3):
-    """Sparse LU solve with up to ``steps`` rounds of iterative refinement (stops when the residual stops falling).
+_SPLIT = 134217729.0                                    # 2^27 + 1 (Veltkamp)
 
+
+def _two_sum(a, b):
+    s = a + b
+    z = s - a
+    return s, (a - (s - z)) + (b - z)
+
+
+def _two_product(a, b):
+    p = a * b
+    ca, cb = _SPLIT * a, _SPLIT * b
+    ah, bh = ca - (ca - a), cb - (cb - b)
+    al, bl = a - ah, b - bh
+    return p, ((ah * bh - p) + ah * bl + al * bh) + al * bl
+
+
+def _compensated_residual(matrix, x, rhs):
+    """rhs - matrix @ x as if accumulated in twice the working precision (Ogita-Rump-Oishi Dot2 per row),
+    in plain float64 arithmetic so that it behaves alike on every platform and BLAS kernel."""
+    a = matrix.tocsr()
+    lengths = np.diff(a.indptr)
+    s = np.array(rhs, dtype=float, copy=True)
+    c = np.zeros_like(s)
+    for k in range(int(lengths.max(initial=0))):
+        rows = np.flatnonzero(lengths > k)
+        at = a.indptr[rows] + k
+        p, ep = _two_product(-a.data[at], x[a.indices[at]])
+        s[rows], es = _two_sum(s[rows], p)
+        c[rows] += es + ep
+    return s + c
+
+
+def solve_refined(matrix, rhs, steps=3):
+    """Sparse LU solve with iterative refinement.
+
+    Up to ``steps`` rounds with the working-precision residual (stops when the residual stops falling),
+    then up to ``steps`` rounds with a compensated residual, stopping when the correction stops shrinking.
     The transverse shear strain is a near-cancellation of beta and grad w for thin plates, so its
-    rounding error grows like (span/thickness)^2; refinement lowers the solve's share of it.
+    rounding error grows like (span/thickness)^2. Refinement with a working-precision residual leaves an
+    error of that size that depends on the BLAS kernel (about 1e-10 of the rotation at span/thickness
+    1000); the compensated residual takes it to the error of the assembled system itself.
     """
     lu = spla.splu(matrix)
     x = lu.solve(rhs)
@@ -273,4 +310,13 @@ def solve_refined(matrix, rhs, steps=3):
         if not norm_new < norm:
             break
         x, r, norm = x_new, r_new, norm_new
+    previous = np.inf
+    for _ in range(steps):
+        dx = lu.solve(_compensated_residual(matrix, x, rhs))
+        size = np.linalg.norm(dx)
+        if not size < previous:
+            break
+        x, previous = x + dx, size
+        if size <= 1e-17 * np.linalg.norm(x):
+            break
     return x
