@@ -1,9 +1,11 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Field transfer between two tetrahedral meshes (stage 7d prototype).
+"""Field transfer between two tetrahedral meshes of the same bodies (CAD stage 7d prototype,
+cad_document_v15.md section 9).
 
 Internal module, consistent units: not part of galerkin's public API (the ``__all__`` of its
-public modules). Lengths are those of the meshes (metres in galerkin).
+public modules). Lengths are those of the meshes (metres in galerkin). A mesh's bodies are its
+tetrahedron regions (``Mesh3D.regions``; one body 0 without them), in the order of their indices.
 
 - :func:`locate` finds, for each point, the source tetrahedron that holds it and the point's
   barycentric coordinates there, through a uniform grid of tetrahedron bounding boxes. A point on a
@@ -13,25 +15,23 @@ public modules). Lengths are those of the meshes (metres in galerkin).
   order candidates are visited nor on the rounding of the coordinates.
 - :func:`boundary_distance` gives each point's exact distance to the source boundary (the faces of
   one tetrahedron only) and the nearest boundary point.
-- :func:`interpolate_p1` evaluates a nodal P1 source field at the target nodes. It reproduces any
-  linear field to rounding.
-- :func:`project_l2` is the conservative L2 projection of a nodal (P1) or element (P0) source field
-  onto the target P1 space: ``M u = b`` with ``b_i = integral of phi_i f``. Because the target basis
-  sums to one, the projection keeps the integral of ``f`` over the target, as exactly as ``b`` is
-  integrated. ``b`` is integrated on the target mesh with a degree-2 rule on each tetrahedron
-  refined ``refine`` times (8 sub-tetrahedra per level); the source field is piecewise polynomial on
-  the source mesh, so the rule is not exact across source faces, and the integral error this leaves is
-  reported by :func:`projection_report`.
+- :func:`interpolate_p1` (section 9.2) evaluates a nodal P1 source field at the target nodes, each
+  node located among the source tetrahedra of its own body (a node of several bodies takes the first).
+  It reproduces any linear field to rounding.
+- :func:`transfer_conservative` (section 9.3) moves a density that is constant on each source
+  tetrahedron: on each target tetrahedron a degree-2 four-point rule, each point located among the
+  source tetrahedra of the target tetrahedron's body, gives the raw density; body by body it is then
+  multiplied by S_b / R_b (the source and raw totals), so that each body's total is kept to rounding.
+  Both densities and the totals are returned.
 
-Points of the target outside the source mesh are refused (:class:`TransferRefused`, naming them
-with their distances) unless they lie within ``max_distance`` of the source boundary; such a point is
-evaluated at its nearest boundary point.
+Points of the target outside the source tetrahedra of their body (section 9.4) are refused
+(:class:`TransferRefused`, naming them with their bodies, distances and limits) unless they lie within
+the body's limit of that body's source boundary; such a point is evaluated at its nearest point of it.
+The limit is given per body (a mapping) or for all (a number); 0 refuses every point outside.
 """
 from dataclasses import dataclass
 
 import numpy as np
-import scipy.sparse as sp
-import scipy.sparse.linalg as spla
 from scipy.spatial import cKDTree
 
 from ..mesh3d import Mesh3D
@@ -43,16 +43,19 @@ BLOCK = 65536
 
 
 class TransferRefused(ValueError):
-    """Target points outside the source mesh beyond ``max_distance``: ``nodes`` (their indices in
-    the points given) and ``distances`` to the source boundary."""
+    """Target points outside the source tetrahedra of their body beyond its limit (section 9.4):
+    ``nodes`` (their indices among the points of the call), ``bodies``, ``distances`` to the body's
+    source boundary, ``limits`` and ``points`` (coordinates), in increasing node order."""
 
-    def __init__(self, nodes, distances, max_distance):
+    def __init__(self, nodes, bodies, distances, limits, points):
         self.nodes = np.asarray(nodes, dtype=int)
+        self.bodies = np.asarray(bodies, dtype=int)
         self.distances = np.asarray(distances, dtype=float)
-        self.max_distance = float(max_distance)
+        self.limits = np.asarray(limits, dtype=float)
+        self.points = np.asarray(points, dtype=float).reshape(-1, 3)
         worst = float(self.distances.max()) if self.distances.size else 0.0
-        super().__init__(f"{self.nodes.size} point(s) lie outside the source mesh, up to {worst:.6g} from its "
-                         f"boundary, beyond max_distance = {self.max_distance:.6g}")
+        super().__init__(f"{self.nodes.size} point(s) lie outside the source mesh of their body, up to {worst:.6g} "
+                         f"from its boundary, beyond the limit")
 
 
 @dataclass(frozen=True)
@@ -230,157 +233,197 @@ def boundary_distance(source: Mesh3D, points):
     return Boundary(source).nearest(points)[0]
 
 
-# ---- evaluation ----------------------------------------------------------------------------------------
-
 def _bary_in(index: SourceIndex, tet, points):
     lam = np.einsum("pij,pj->pi", index.inv[tet], points - index.x0[tet])
-    lam = np.column_stack([1.0 - lam.sum(axis=1), lam])
-    return lam
+    return np.column_stack([1.0 - lam.sum(axis=1), lam])
 
 
-def evaluate_at(source: Mesh3D, points, *, max_distance=0.0, index=None, boundary=None):
-    """Locate points, and place each point outside within ``max_distance`` at its nearest boundary
-    point (in the tetrahedron owning that face). Returns (tet, bary, distance): ``distance`` is 0 for
-    points inside. Points beyond ``max_distance`` raise :class:`TransferRefused`."""
-    index = index or SourceIndex(source)
+# ---- bodies --------------------------------------------------------------------------------------------
+
+def tet_bodies(mesh: Mesh3D):
+    """Each tetrahedron's body: its region index, or 0 for a mesh without regions."""
+    return np.zeros(len(mesh.tets), dtype=np.int64) if mesh.regions is None else np.asarray(mesh.regions, dtype=np.int64)
+
+
+def node_bodies(mesh: Mesh3D):
+    """Each node's body: the first (lowest) body among the tetrahedra that hold it (section 9.2, a node
+    on an interface between bodies)."""
+    out = np.full(mesh.num_nodes, np.iinfo(np.int64).max)
+    np.minimum.at(out, mesh.tets.ravel(), np.repeat(tet_bodies(mesh), 4))
+    return out
+
+
+class Source:
+    """A source mesh split by body: per body a :class:`SourceIndex` and, when first needed, a
+    :class:`Boundary` of that body's tetrahedra (an interface with another body is part of it). Tetrahedron
+    indices are those of the whole mesh."""
+
+    def __init__(self, mesh: Mesh3D):
+        self.mesh = mesh
+        self.body = tet_bodies(mesh)
+        self._index, self._boundary, self._tets = {}, {}, {}
+
+    def bodies(self):
+        return sorted(set(self.body.tolist()))
+
+    def tets(self, b):
+        if b not in self._tets:
+            self._tets[b] = np.flatnonzero(self.body == b)
+        return self._tets[b]
+
+    def index(self, b):
+        if b not in self._index:
+            self._index[b] = SourceIndex(Mesh3D(self.mesh.nodes, self.mesh.tets[self.tets(b)]))
+        return self._index[b]
+
+    def boundary(self, b):
+        if b not in self._boundary:
+            self._boundary[b] = Boundary(Mesh3D(self.mesh.nodes, self.mesh.tets[self.tets(b)]))
+        return self._boundary[b]
+
+
+def _limit_of(limit, b):
+    if isinstance(limit, dict):
+        return float(limit.get(b, 0.0))
+    return float(limit)
+
+
+def evaluate_at(source: Source, points, bodies, *, limit=0.0):
+    """Each point located among the source tetrahedra of its body (``bodies``, one per point); a point
+    outside within the body's limit is placed at its nearest point of that body's source boundary.
+    Returns (tet, bary, distance), tet in the whole source mesh, distance 0 for points inside. Points
+    beyond the limit raise :class:`TransferRefused` (all of them, every body)."""
     points = np.asarray(points, dtype=float).reshape(-1, 3)
-    found = index.locate(points)
-    tet, bary = found.tet.copy(), found.bary.copy()
+    bodies = np.asarray(bodies, dtype=np.int64)
+    tet = np.full(len(points), -1, dtype=np.int64)
+    bary = np.full((len(points), 4), np.nan)
     distance = np.zeros(len(points))
-    out = np.flatnonzero(tet < 0)
-    if out.size:
-        boundary = boundary or Boundary(source)
-        d, near, face = boundary.nearest(points[out])
-        distance[out] = d
-        far = d > max_distance
-        if far.any():
-            raise TransferRefused(out[far], d[far], max_distance)
-        owner = boundary.owner[face]
-        tet[out] = owner
-        bary[out] = np.clip(_bary_in(index, owner, near), 0.0, None)
-        bary[out] /= bary[out].sum(axis=1, keepdims=True)
+    known = set(source.bodies())
+    refused = []
+    for b in np.unique(bodies).tolist():
+        sel = np.flatnonzero(bodies == b)
+        if b not in known:
+            raise ValueError(f"the source mesh has no body {b}")
+        index, local = source.index(b), source.tets(b)
+        found = index.locate(points[sel])
+        t, lam = found.tet, found.bary
+        out = np.flatnonzero(t < 0)
+        if out.size:
+            boundary = source.boundary(b)
+            d, near, face = boundary.nearest(points[sel[out]])
+            distance[sel[out]] = d
+            lim = _limit_of(limit, b)
+            far = d > lim
+            if far.any():
+                refused.append((sel[out[far]], np.full(int(far.sum()), b), d[far], np.full(int(far.sum()), lim)))
+            owner = boundary.owner[face]                       # local to the body's sub-mesh
+            t = t.copy()
+            t[out] = owner
+            lam = lam.copy()
+            lam[out] = np.clip(_bary_in(index, owner, near), 0.0, None)
+            lam[out] /= lam[out].sum(axis=1, keepdims=True)
+        tet[sel] = local[t]
+        bary[sel] = lam
+    if refused:
+        nodes, bs, ds, ls = (np.concatenate(x) for x in zip(*refused))
+        order = np.argsort(nodes, kind="stable")
+        raise TransferRefused(nodes[order], bs[order], ds[order], ls[order], points[nodes[order]])
     return tet, bary, distance
 
 
-def interpolate_p1(source: Mesh3D, values, target: Mesh3D | np.ndarray, *, max_distance=0.0, index=None):
-    """The nodal P1 source field ``values`` ((Ns,) or (Ns, k)) at the target's nodes (or at the
-    points given)."""
+@dataclass(frozen=True)
+class Interpolated:
+    """A nodal field at the target nodes (section 9.2), with the count of nodes that took the rule of
+    section 9.4 and their largest distance (0 when none)."""
+    values: np.ndarray
+    nodes_outside: int
+    max_outside: float
+
+
+def interpolate_p1(source: Mesh3D, values, target: Mesh3D, *, limit=0.0, prepared: Source | None = None) -> Interpolated:
+    """The nodal P1 source field ``values`` ((Ns,) or (Ns, k)) at the target's nodes, each node located
+    among the source tetrahedra of its body (see the module)."""
+    return interpolate_points(source, values, target.nodes, bodies=node_bodies(target), limit=limit, prepared=prepared)
+
+
+def interpolate_points(source: Mesh3D, values, points, *, bodies=None, limit=0.0,
+                       prepared: Source | None = None) -> Interpolated:
+    """The nodal P1 source field at given points, each in its body (``bodies``; all body 0 when None)."""
     values = np.asarray(values, dtype=float)
-    points = target.nodes if isinstance(target, Mesh3D) else np.asarray(target, dtype=float)
-    tet, bary, _ = evaluate_at(source, points, max_distance=max_distance, index=index)
-    corner = values[source.tets[tet]]                          # (N, 4) or (N, 4, k)
-    return np.einsum("na,na...->n...", bary, corner)
+    points = np.asarray(points, dtype=float).reshape(-1, 3)
+    bodies = np.zeros(len(points), dtype=np.int64) if bodies is None else np.asarray(bodies, dtype=np.int64)
+    src = prepared or Source(source)
+    tet, bary, dist = evaluate_at(src, points, bodies, limit=limit)
+    corner = values[source.tets[tet]]
+    out = np.einsum("na,na...->n...", bary, corner)
+    outside = dist > 0
+    return Interpolated(out, int(outside.sum()), float(dist.max()) if len(dist) else 0.0)
 
-
-# ---- conservative projection ---------------------------------------------------------------------------
 
 # degree-2 rule on the reference tetrahedron in barycentric coordinates (weights sum to 1)
 _A, _B = 0.5854101966249685, 0.1381966011250105
 RULE2 = (np.array([[_A, _B, _B, _B], [_B, _A, _B, _B], [_B, _B, _A, _B], [_B, _B, _B, _A]]), np.full(4, 0.25))
 
 
-def _subdivide(tets):
-    """Each tetrahedron given by its 4 vertices in barycentric coordinates ((S, 4, 4)) split into 8
-    by its edge midpoints (Bey's regular refinement, equal volumes)."""
-    v = tets
-    m = lambda i, j: 0.5 * (v[:, i] + v[:, j])
-    m01, m02, m03, m12, m13, m23 = m(0, 1), m(0, 2), m(0, 3), m(1, 2), m(1, 3), m(2, 3)
-    kids = [(v[:, 0], m01, m02, m03), (m01, v[:, 1], m12, m13), (m02, m12, v[:, 2], m23), (m03, m13, m23, v[:, 3]),
-            (m01, m02, m03, m13), (m01, m02, m12, m13), (m02, m03, m13, m23), (m02, m12, m13, m23)]
-    return np.concatenate([np.stack(k, axis=1) for k in kids])
-
-
-def target_rule(refine=0):
-    """A rule on the reference tetrahedron: the degree-2 rule on each of 8**refine equal sub-tetrahedra.
-    Points (Q, 4) barycentric, weights (Q,) summing to 1."""
-    sub = np.eye(4)[None]
-    for _ in range(refine):
-        sub = _subdivide(sub)
-    pts = np.einsum("qa,sab->sqb", RULE2[0], sub).reshape(-1, 4)
-    wts = np.tile(RULE2[1], len(sub)) / len(sub)
-    return pts, wts
-
-
-def source_integral(source: Mesh3D, field, kind="nodal"):
-    """The exact integral of the source field: P1 nodal (the mean of the corner values times the
-    volume) or P0 element values."""
-    field = np.asarray(field, dtype=float)
-    vol = np.abs(np.linalg.det(source.nodes[source.tets[:, 1:]] - source.nodes[source.tets[:, :1]])) / 6.0
-    per = field[source.tets].mean(axis=1) if kind == "nodal" else field
-    return np.einsum("t,t...->...", vol, per)
-
-
-def _volumes(mesh):
+def volumes(mesh: Mesh3D):
     x = mesh.nodes[mesh.tets]
     return np.abs(np.linalg.det(x[:, 1:] - x[:, :1])) / 6.0
 
 
-def _mass(mesh):
-    from ..assembly3d import assemble_mass_3d
-    return sp.csr_array(assemble_mass_3d(mesh))
+@dataclass(frozen=True)
+class Conserved:
+    """A density per target tetrahedron (section 9.3): ``raw`` (the quadrature's), ``density`` (rescaled
+    per body), ``bodies`` {body: {total_source, total_raw, total_target}}, the totals over all bodies and
+    both relative errors against the source total, and the points (quadrature points) that took the
+    rule of section 9.4 with their largest distance."""
+    raw: np.ndarray
+    density: np.ndarray
+    bodies: dict
+    total_source: float
+    total_raw: float
+    total_target: float
+    relative_error_raw: float
+    relative_error: float
+    points_outside: int
+    max_outside: float
 
 
-def load_vector(source: Mesh3D, field, target: Mesh3D, *, kind="nodal", refine=1, max_distance=0.0):
-    """b_i = integral over the target of phi_i f, by the rule of :func:`target_rule`; also the
-    largest distance a quadrature point was moved onto the source boundary."""
-    field = np.asarray(field, dtype=float)
-    if kind not in ("nodal", "element"):
-        raise ValueError(f"kind is 'nodal' or 'element', not {kind!r}")
-    pts, wts = target_rule(refine)
-    index = SourceIndex(source)
-    boundary = None
-    vol = _volumes(target)
-    shape = field.shape[1:]
-    b = np.zeros((target.num_nodes, *shape))
-    worst = 0.0
+def transfer_conservative(source: Mesh3D, density, target: Mesh3D, *, limit=0.0,
+                          prepared: Source | None = None) -> Conserved:
+    """The density ``density`` (one value per source tetrahedron) moved onto the target's tetrahedra
+    (see the module): the raw quadrature density, then each body rescaled by S_b / R_b."""
+    density = np.asarray(density, dtype=float)
+    if density.shape != (len(source.tets),):
+        raise ValueError(f"a density has one value per source tetrahedron ({len(source.tets)}), got {density.shape}")
+    src = prepared or Source(source)
+    pts, wts = RULE2
+    body = tet_bodies(target)
+    corner = target.nodes[target.tets]
+    raw = np.empty(len(target.tets))
+    outside, worst = 0, 0.0
     chunk = max(1, BLOCK // len(pts))
-    corner = target.nodes[target.tets]                        # (T, 4, 3)
     for s in range(0, len(target.tets), chunk):
-        c = corner[s:s + chunk]
-        x = np.einsum("qa,tab->tqb", pts, c).reshape(-1, 3)
+        x = np.einsum("qa,tab->tqb", pts, corner[s:s + chunk]).reshape(-1, 3)
         try:
-            tet, bary, dist = evaluate_at(source, x, max_distance=max_distance, index=index, boundary=boundary)
+            tet, _, dist = evaluate_at(src, x, np.repeat(body[s:s + chunk], len(pts)), limit=limit)
         except TransferRefused as e:
-            q = len(pts)
-            raise TransferRefused(np.unique((s * q + e.nodes) // q), e.distances, max_distance) from None
+            raise TransferRefused(s * len(pts) + e.nodes, e.bodies, e.distances, e.limits, e.points) from None
+        raw[s:s + chunk] = (density[tet].reshape(-1, len(pts)) * wts).sum(axis=1)
+        outside += int((dist > 0).sum())
         worst = max(worst, float(dist.max()))
-        if kind == "nodal":
-            f = np.einsum("na,na...->n...", bary, field[source.tets[tet]])
-        else:
-            f = field[tet]
-        f = f.reshape(len(c), len(pts), *shape)
-        w = vol[s:s + chunk, None] * wts[None, :]               # (t, q)
-        contrib = np.einsum("tq,qa,tq...->ta...", w, pts, f)    # (t, 4, ...)
-        np.add.at(b, target.tets[s:s + chunk].ravel(), contrib.reshape(-1, *shape))
-    return b, worst
-
-
-def project_l2(source: Mesh3D, field, target: Mesh3D, *, kind="nodal", refine=1, max_distance=0.0, rtol=1e-13):
-    """The conservative L2 projection onto the target's P1 space (see the module). Returns the target
-    nodal values. The mass system is solved by conjugate gradients with Jacobi scaling (the P1 mass
-    matrix is spectrally equivalent to its diagonal)."""
-    b, _ = load_vector(source, field, target, kind=kind, refine=refine, max_distance=max_distance)
-    m = _mass(target)
-    d = m.diagonal()
-    pre = spla.LinearOperator(m.shape, matvec=lambda v: v / d)
-    cols = b.reshape(len(b), -1)
-    out = np.empty_like(cols)
-    for j in range(cols.shape[1]):
-        u, info = spla.cg(m, cols[:, j], x0=cols[:, j] / d, rtol=rtol, atol=0.0, M=pre, maxiter=10000)
-        if info:
-            raise RuntimeError(f"the mass system did not converge ({info})")
-        out[:, j] = u
-    return out.reshape(b.shape)
-
-
-def projection_report(source: Mesh3D, field, target: Mesh3D, u, *, kind="nodal", refine=1, reference_refine=4,
-                      max_distance=0.0):
-    """How conservative a projection is: the integral of the source field over the source mesh
-    (exact), over the target mesh by the projection's own rule and by a finer reference rule, and the
-    integral of the projection ``u`` (exact for P1)."""
-    exact = float(source_integral(source, field, kind))
-    own, _ = load_vector(source, field, target, kind=kind, refine=refine, max_distance=max_distance)
-    ref, _ = load_vector(source, field, target, kind=kind, refine=reference_refine, max_distance=max_distance)
-    vol = _volumes(target)
-    projected = float((vol * np.asarray(u)[target.tets].mean(axis=1)).sum())
-    return {"source": exact, "target_rule": float(own.sum()), "target_reference": float(ref.sum()), "projected": projected}
+    vs, vt = volumes(source), volumes(target)
+    sbody = tet_bodies(source)
+    out = np.empty_like(raw)
+    per = {}
+    for b in sorted(set(body.tolist())):
+        sb = float(vs[sbody == b] @ density[sbody == b])
+        mask = body == b
+        rb = float(vt[mask] @ raw[mask])
+        scale = sb / rb if rb != 0.0 else (1.0 if sb == 0.0 else np.nan)
+        out[mask] = raw[mask] * scale
+        per[b] = {"total_source": sb, "total_raw": rb, "total_target": float(vt[mask] @ out[mask])}
+    ts = sum(v["total_source"] for v in per.values())
+    tr = sum(v["total_raw"] for v in per.values())
+    tt = sum(v["total_target"] for v in per.values())
+    rel = (lambda x: (x - ts) / ts if ts != 0.0 else 0.0)
+    return Conserved(raw, out, per, ts, tr, tt, rel(tr), rel(tt), outside, worst)
