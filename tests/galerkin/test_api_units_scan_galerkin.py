@@ -244,6 +244,21 @@ def _frictional_contact_2d():
     return solve_frictional_contact_2d, dict(steps=[step], plane="strain", friction_coefficient=0.3)
 
 
+def _contact_body_3d():
+    from galerkin.contact3d import ElasticBody3D
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    fixed = {(int(node), axis): 0.0 for node in mesh.boundary["z0"] for axis in range(3)}
+    return ElasticBody3D, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.25, prescribed_displacement=fixed,
+                               body_force_density=(0.0, 0.0, -1e3), traction={"x1": (1e3, 0.0, 0.0)})
+
+
+def _rigid_surface_3d():
+    from galerkin.contact3d import RigidSurface3D
+    return RigidSurface3D, dict(nodes=[[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]], triangles=[[0, 2, 1]],
+                                prescribed_displacement=(0.0, 0.0, -1e-3))
+
+
 def _structural_harmonic_3d():
     from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
     from galerkin.mesh3d import box_mesh
@@ -885,6 +900,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
                 "galerkin.contact2d:solve_frictional_contact_2d": _frictional_contact_2d,
+                # frictionless contact 3D (2026-12-15): the same records for tetrahedral bodies and triangulated surfaces
+                "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
+                "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,
                 "galerkin.thermoelasticity:solve_thermoelasticity": _thermoelasticity,

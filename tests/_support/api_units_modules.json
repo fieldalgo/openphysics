@@ -56,7 +56,8 @@
       "galerkin.axisymmetric_inductance",
       "galerkin.axisymmetric_tm0",
       "galerkin.reduced_basis",
-      "galerkin.contact2d"
+      "galerkin.contact2d",
+      "galerkin.contact3d"
     ],
     "refsol": [
       "refsol",
