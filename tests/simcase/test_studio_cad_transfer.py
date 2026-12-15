@@ -200,3 +200,49 @@ def test_the_advice_of_several_meshes_counts_the_base_once():
     summed = lim.ADVICE_BASE_MB + lim.COUPLED_FACTOR * (lim.SLOPES["steady_heat"] * 40000.0
                                                          + lim.SLOPES["structural"] * 90000.0) / 1000.0
     assert coupled == max(two, summed)
+
+
+def test_a_plan_gives_the_functions_values_bit_for_bit():
+    """TransferPlan3D locates once and reuses the locations: its interpolation and projection equal
+    interpolate_nodal3d's and project_density3d's bit for bit, on every repeated use, with points outside
+    within the limit; a point beyond the limit refuses at the plan's first use as the functions do."""
+    from galerkin.coupling import transfer3d as galerkin_transfer
+    from galerkin.mesh3d import box_mesh
+    from simcase import TransferPlan3D, TransferRefused, interpolate_nodal3d, project_density3d
+
+    def body(n, shift=0.0):
+        m = box_mesh(1.0, 0.5, 0.25, n, n, n)
+        m.nodes = m.nodes * (1.0 + shift)
+        m.regions, m.region_names = np.zeros(m.num_tets, dtype=np.int64), ["body3"]
+        return m
+
+    source, target = body(3), body(4, shift=1e-7)      # the target's far faces lie 1e-7 outside the source
+    limits = {"body3": 1e-6}
+    rng = np.random.default_rng(7)
+    plan = TransferPlan3D(source, target, limits)
+    for _ in range(2):
+        values, density = rng.random(source.num_nodes), rng.random(source.num_tets)
+        a, b = plan.interpolate(values), interpolate_nodal3d(source, values, target, limits)
+        assert a.values.tobytes() == b.values.tobytes() and (a.nodes_outside, a.max_outside_m) == (
+            b.nodes_outside, b.max_outside_m) and a.nodes_outside > 0
+        # galerkin's sum over the four vertices, to rounding
+        c = galerkin_transfer.interpolate_p1(source, values, target, limit={0: 1e-6})
+        assert np.abs(a.values - c.values).max() <= 4e-16 and c.nodes_outside == a.nodes_outside
+        p, q = plan.project(density), project_density3d(source, density, target, limits)
+        assert p.raw.tobytes() == q.raw.tobytes() and p.density.tobytes() == q.density.tobytes()
+        assert (p.bodies, p.total_source, p.total_raw, p.total_target, p.relative_error_raw, p.relative_error,
+                p.points_outside, p.max_outside_m) == (q.bodies, q.total_source, q.total_raw, q.total_target,
+                                                       q.relative_error_raw, q.relative_error, q.points_outside,
+                                                       q.max_outside_m)
+    uniform = plan.interpolate(np.full(source.num_nodes, 300.0))
+    linear = plan.interpolate(300.0 + 100.0 * source.nodes[:, 0] - 40.0 * source.nodes[:, 2])
+    assert (uniform.values == 300.0).all()                     # exact: no strain at the stress-free temperature
+    inside = (target.nodes <= [1.0, 0.5, 0.25]).all(axis=1)     # the nodes outside take the nearest point
+    exact = 300.0 + 100.0 * target.nodes[:, 0] - 40.0 * target.nodes[:, 2]
+    assert np.abs(linear.values - exact)[inside].max() <= 1e-12 * 400.0
+    tight = TransferPlan3D(source, target, {"body3": 1e-9})
+    with pytest.raises(TransferRefused) as caught:
+        tight.interpolate(np.zeros(source.num_nodes))
+    with pytest.raises(TransferRefused) as direct:
+        interpolate_nodal3d(source, np.zeros(source.num_nodes), target, {"body3": 1e-9})
+    assert caught.value.params == direct.value.params and caught.value.reason == "outside"
