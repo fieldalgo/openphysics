@@ -224,10 +224,12 @@ def resolve_envelope(tree: dict, result) -> Any:
         return result
     incoming = _coupled_inputs(tree)
     views = {}
+    complexes = {}          # the views read one geometry block: its region complex is evaluated once
     for name, entry in physics.items():
         view = _view_tree(tree, name, kind_of_type(entry["type"]))
         views[name] = resolve.resolve_tree(view, from_python=False,
-                                           coupled_inputs=incoming.get(name, frozenset()))
+                                           coupled_inputs=incoming.get(name, frozenset()),
+                                           geometry_complexes=complexes)
         _merge_diagnostics(result.diagnostics, views[name].diagnostics)
     result.views = views
     if result.diagnostics.errors:
