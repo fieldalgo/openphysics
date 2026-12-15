@@ -131,3 +131,10 @@ def test_tr2_slab_closed_form():
     q, k, length = s["heat_source_density_w_m3"], s["material"]["thermal_conductivity"], 0.02
     assert 300 + q * length ** 2 / (8 * k) == pytest.approx(350.0, rel=1e-15)
     assert s["held"] == {"side/left (x = 0)": 300.0, "side/right (x = 20 mm)": 300.0}
+
+
+def test_tr3a_uniform_density():
+    raw = CASES["TR3a"]["expect"]["raw_density"]
+    assert raw["sigma_V_over_L_squared_w_m3"] == pytest.approx(1e5 * (0.1 / 0.02) ** 2, rel=1e-15)
+    # the density times the bar's volume is the closed-form power
+    assert raw["sigma_V_over_L_squared_w_m3"] * 0.02 * 5e-5 == pytest.approx(CASES["TR3a"]["expect"]["closed_form"]["P_w"])
