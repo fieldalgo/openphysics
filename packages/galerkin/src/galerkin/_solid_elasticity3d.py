@@ -36,6 +36,16 @@ def temperature_field(mesh, temperature, time_count=None):
 
 def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient,
                             thermal_strain=None, **options):
+    reference, alpha, given = thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient,
+                                             thermal_strain)
+    system = equilibrium(mesh, **options)
+    for nodal in temperatures:
+        yield thermal_fields(system, mesh, nodal, reference, alpha, given)
+
+
+def thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient, thermal_strain):
+    """``(reference, alpha, given)``: the checked reference temperature, expansion per tetrahedron and thermal
+    strain per tetrahedron (None without one), read-only."""
     quadratic = isinstance(mesh, QuadraticMesh3D)
     linear = mesh.linear_mesh if quadratic else mesh
     reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
@@ -51,17 +61,22 @@ def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, line
         if given.shape != (linear.num_tets,) or not np.all(np.isfinite(given)):
             raise ValueError(f"thermal_strain must be finite with shape ({linear.num_tets},)")
         given.flags.writeable = False
-    system = equilibrium(mesh, **options)
-    for nodal in temperatures:
-        delta = nodal - reference
-        delta.flags.writeable = False
-        if given is not None:
-            thermal = given
-        elif quadratic:
-            thermal = system.bulk.thermal_strain(delta, alpha)
-        else:
-            with np.errstate(over="ignore", invalid="ignore"):
-                thermal = alpha * np.sum(delta[linear.tets] / 4., axis=1)
-            if not np.isfinite(thermal).all():
-                raise ValueError("thermal expansion strain exceeds floating-point range")
-        yield system.fields(thermal, temperature_delta=delta, expansion=alpha)
+    return reference, alpha, given
+
+
+def thermal_fields(system, mesh, nodal, reference, alpha, given):
+    """The fields of ``system`` (an equilibrium of ``mesh``) at the nodal temperatures ``nodal``."""
+    quadratic = isinstance(mesh, QuadraticMesh3D)
+    linear = mesh.linear_mesh if quadratic else mesh
+    delta = nodal - reference
+    delta.flags.writeable = False
+    if given is not None:
+        thermal = given
+    elif quadratic:
+        thermal = system.bulk.thermal_strain(delta, alpha)
+    else:
+        with np.errstate(over="ignore", invalid="ignore"):
+            thermal = alpha * np.sum(delta[linear.tets] / 4., axis=1)
+        if not np.isfinite(thermal).all():
+            raise ValueError("thermal expansion strain exceeds floating-point range")
+    return system.fields(thermal, temperature_delta=delta, expansion=alpha)

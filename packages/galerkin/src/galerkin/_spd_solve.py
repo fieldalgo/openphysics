@@ -242,6 +242,7 @@ class RepeatedSolve:
         self.correction_limit = correction_limit
         self._direct = direct
         self._factor = self._failure = None
+        self._kept = (None, None)
         self.factorizations = self.iterations = self.iterated = 0
         self.last = {}
 
@@ -259,6 +260,13 @@ class RepeatedSolve:
         if self._failure is not None:
             raise self._failure
         if self._factor is None:
+            kept, failed = self._kept
+            if failed is not None:
+                self._failure = failed
+                raise failed
+            if kept is not None:
+                self._factor, self.factorizations = kept, 1
+                return kept
             try:
                 self._factor = self._direct()
             except Exception as failure:
@@ -266,6 +274,17 @@ class RepeatedSolve:
                 raise
             self.factorizations = 1
         return self._factor
+
+    def restart(self):
+        """Solve the next right-hand sides as a new instance on the same operator would, to the last bit, while
+        keeping what it would build again: the preconditioner and, once built, the direct factorization (or the
+        exception building it raised). The counts start again from 0; ``factorizations`` is 1 again only when
+        the factorization is used."""
+        if self._factor is not None or self._failure is not None:
+            self._kept = (self._factor, self._failure)
+        self._factor = self._failure = None
+        self.factorizations = self.iterations = self.iterated = 0
+        self.last = {}
 
     def solve(self, b):
         if self._factor is None and self._failure is None and self.iterations <= self.budget:

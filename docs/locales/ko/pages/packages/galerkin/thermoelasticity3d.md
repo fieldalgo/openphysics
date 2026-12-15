@@ -27,6 +27,17 @@
 galerkin과 같은 방식으로 만든 α(mean(T) − Tref)를 `thermal_strain`으로 주면
 결과가 비트까지 같습니다.
 
+한 물체를 여러 온도에서 풀려면
+`galerkin.thermoelasticity3d.ThermoelasticOperator3D(mesh, youngs_modulus=..., poisson_ratio=...,
+prescribed_displacement=..., ...)`를 한 번 만듭니다. 인수는 `solve_thermoelasticity_3d`에서 열 관련 인수를 뺀
+것입니다. 그다음 온도장마다 `solve(temperature=..., stress_free_temperature=...,
+linear_expansion_coefficient=..., thermal_strain=None)`를 부릅니다. 각 호출은 같은 인수로
+`solve_thermoelasticity_3d`를 부른 결과와 비트까지 같습니다. 연산자는 한 번 조립하고 지지 조건도 한 번
+검사합니다. 직접 풀이 경로(자유 미지수 10,000개 이하, 또는 지지점에서 멀리 뻗은 물체)에서는 분해도 한 번만
+합니다. 그보다 크면 호출마다 새 풀이처럼 반복 풀이하고, 어느 호출에서 직접 분해가 필요해지면 그 분해를
+이후 호출에 다시 씁니다. 풀이 사이에 온도나 열 변형률만 바뀔 때 쓰십시오. 탄성계수, 푸아송비, 지지 조건,
+하중이 바뀌면 새 연산자가 필요합니다.
+
 결과는 미터 단위 변위 `(N, 3)`와 요소별 전체 변형률·응력 `(T, 3, 3)`을
 담습니다. 두 텐서는 대칭이며 물리 전단변형률과 인장 양수의 Pa 응력을
 사용합니다. 지지점 반력의 단위는 N입니다.

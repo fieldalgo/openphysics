@@ -4,8 +4,10 @@
 from ._public import refuse_tagged_text, refuse_text
 from . import _elasticity3d, _solid_elasticity3d
 from .elasticity3d import Elasticity3DResult
+from .mesh3d import Mesh3D
+from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["solve_thermoelasticity_3d"]
+__all__ = ["ThermoelasticOperator3D", "solve_thermoelasticity_3d"]
 
 
 def solve_thermoelasticity_3d(
@@ -62,3 +64,55 @@ def solve_thermoelasticity_3d(
         direct_fallback=direct_fallback,
     )
     return Elasticity3DResult(**fields)
+
+
+class ThermoelasticOperator3D:
+    """One elastic operator of ``solve_thermoelasticity_3d`` for several temperature fields.
+
+    The arguments are those of ``solve_thermoelasticity_3d`` without the thermal ones; the operator
+    (assembled, its supports checked and, on the direct path, factored) is built once here. ``solve(...)``
+    takes ``temperature``, ``stress_free_temperature``, ``linear_expansion_coefficient`` and
+    ``thermal_strain`` and returns what ``solve_thermoelasticity_3d`` returns for the same arguments, to the
+    last bit: on the direct path every solve uses the one factorization; above 10,000 free unknowns each
+    solve is iterated as a new solve would be, and the direct factorization, built at the first solve that
+    needs it, is kept for later ones. Use it when only the temperatures (or the thermal strain) change
+    between solves, as in a coupled loop or at the saved times of a transient run.
+    """
+
+    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
+                 traction=None, bonded_interfaces=None, interface_normal_stiffness=None,
+                 interface_tangential_stiffness=None, preconditioner="diagonal", direct_fallback=True):
+        _elasticity3d.preconditioner_option(preconditioner)
+        for name, value in (
+            ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+            ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
+        ):
+            refuse_text(name, value)
+        refuse_tagged_text("traction", traction)
+        if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
+            raise TypeError("3D thermoelasticity requires a Mesh3D or QuadraticMesh3D")
+        self.mesh = mesh
+        self._system = _solid_elasticity3d.equilibrium(
+            mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+            prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
+            traction=traction, bonded_interfaces=bonded_interfaces,
+            interface_normal_stiffness=interface_normal_stiffness,
+            interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
+            direct_fallback=direct_fallback)
+
+    def solve(self, *, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
+        """``Elasticity3DResult`` at ``temperature``, equal to ``solve_thermoelasticity_3d`` with this
+        operator's arguments."""
+        for name, value in (
+            ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
+            ("linear_expansion_coefficient", linear_expansion_coefficient), ("thermal_strain", thermal_strain),
+        ):
+            refuse_text(name, value)
+        nodal = _solid_elasticity3d.temperature_field(self.mesh, temperature)
+        reference, alpha, given = _solid_elasticity3d.thermal_inputs(
+            self.mesh, stress_free_temperature, linear_expansion_coefficient, thermal_strain)
+        restart = getattr(self._system.factor, "restart", None)
+        if restart is not None:
+            restart()                   # each solve iterates as a new one would; the built factor is kept
+        return Elasticity3DResult(**_solid_elasticity3d.thermal_fields(self._system, self.mesh, nodal, reference,
+                                                                       alpha, given))
