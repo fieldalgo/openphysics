@@ -368,7 +368,7 @@ def memory_refusal(checked, built, nodes):
 
 def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/estimate`` (cad_document_v12.md section 8): the calibrated estimate before
-    meshing, ``{ok, tetrahedra, nodes, memory_mb, time_s, limits}``, or the refusal the run would give
+    meshing, ``{ok, tetrahedra, nodes, memory_mb, memory_advice_mb, time_s, limits}``, or the refusal the run would give
     before meshing. A sweep gives one entry per point in ``points`` (an estimate or that point's
     refusal) and ``time_s`` the sum over the points that are not refused. When the typical time is over the
     limit, ``warning`` (``time_warning``) follows ``limits``; it never stops the run (v14 section 9)."""
@@ -460,9 +460,12 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
     once = cad_limits.time_s(kinds, tetrahedra, steps)
-    out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
-               memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)))
     counts = coupled_iterations(checked) if study_id is not None else None
+    # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
+    out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
+               memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)),
+               memory_advice_mb=math.ceil(cad_limits.advice_mb(kinds, tetrahedra, nodes, steps,
+                                                               coupled=counts is not None)))
     if counts is None:
         out["time_s"] = _tenths(once)
     else:

@@ -1,0 +1,89 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The advisory memory of POST /api/model3d/cad/estimate (cad_document_v12.md section 15, correction of stage
+7b; v14 section 9): ``memory_advice_mb`` after ``memory_mb``, the largest of the version 12 model, the
+per-path term of each solve (the direct solver's predicted fill, or the structural conjugate-gradient
+term) and, for a coupled study, the coupled sum. It is advice only: ``memory_mb`` alone refuses."""
+import math
+
+import pytest
+
+from simcase.studio import cad_limits, cad_study
+
+from test_studio_cad_estimate import expected_of, native, record_case  # noqa: F401
+
+T, N = 120_000.0, 42_000.0
+
+
+def direct(c, t, n):
+    return 145.0 + 3.0 * t / 1000.0 + 14.0 * (c * n ** 1.65) / 1e6
+
+
+def test_the_electric_term_is_the_direct_path_with_c_1_80():
+    assert cad_limits.path_mb("electric", T, N) == pytest.approx(direct(1.80, T, N), rel=1e-12)
+    assert cad_limits.path_mb("electric", T, N, free=30_000, direct=True) == pytest.approx(direct(1.80, T, 30_000))
+
+
+def test_the_structural_term_before_meshing_bounds_the_path():
+    """Before meshing: n_free at most 3N; direct (c 1.62) at or below 10 000 free components, else the larger
+    of the direct and conjugate-gradient terms, the path depending on a reach not known yet."""
+    small_t, small_n = 9_000.0, 3_000.0                                    # 3N = 9000
+    assert cad_limits.path_mb("structural", small_t, small_n) == pytest.approx(direct(1.62, small_t, 9_000.0))
+    cg = 145.0 + 7.0 * T / 1000.0
+    assert cad_limits.path_mb("structural", T, N) == pytest.approx(max(direct(1.62, T, 3 * N), cg))
+    compact = cad_limits.path_mb("structural", T, 3_400.0)                  # 3N = 10 200: the CG term is larger
+    assert compact == pytest.approx(max(direct(1.62, T, 10_200.0), cg)) and compact == pytest.approx(cg)
+
+
+def test_the_structural_term_after_meshing_follows_the_real_path():
+    assert cad_limits.path_mb("structural", T, N, free=100_000, direct=True) == pytest.approx(direct(1.62, T, 1e5))
+    assert cad_limits.path_mb("structural", T, N, free=100_000, direct=False) == pytest.approx(145.0 + 7.0 * 120.0)
+
+
+def test_heat_has_no_per_path_term():
+    assert cad_limits.path_mb("steady_heat", T, N) is None and cad_limits.path_mb("transient_heat", T, N) is None
+
+
+def test_the_coupled_sum_counts_every_part_the_run_solves():
+    assert cad_limits.coupled_mb(["electric", "transient_heat"], T) == pytest.approx(
+        145.0 + 2.24 * (3.262 + 2.493) * 120.0)
+    assert cad_limits.coupled_mb(["steady_heat", "structural"], T) == pytest.approx(
+        145.0 + 2.24 * (1.851 + 9.061) * 120.0)
+    assert cad_limits.coupled_mb(["electric", "transient_heat", "structural"], T) == pytest.approx(
+        145.0 + 2.24 * (3.262 + 2.493 + 9.061) * 120.0)
+
+
+def test_the_advice_is_the_largest_and_never_below_the_model():
+    kinds = ["electric", "steady_heat"]
+    v12 = cad_limits.memory_mb(kinds, T, N)
+    plain = cad_limits.advice_mb(kinds, T, N)
+    assert plain == pytest.approx(max(v12, direct(1.80, T, N)))
+    coupled = cad_limits.advice_mb(kinds, T, N, coupled=True)
+    assert coupled == pytest.approx(max(v12, direct(1.80, T, N), cad_limits.coupled_mb(kinds, T)))
+    tiny = cad_limits.advice_mb(["steady_heat"], 100.0, 35.0)
+    assert tiny == pytest.approx(cad_limits.memory_mb(["steady_heat"], 100.0, 35.0))
+
+
+@pytest.mark.parametrize("name", ["electric", "transient_heat", "joule"])
+def test_the_estimate_carries_the_advice_after_memory_mb(name):
+    doc, study, h = record_case(name)
+    out = cad_study.estimate(doc, study, h)
+    assert list(out)[:6] == ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s"], out
+    expected, (kinds, steps) = expected_of(doc, study, h)
+    t = cad_limits.ESTIMATE_FACTOR * expected
+    n = cad_limits.NODES_PER_TETRAHEDRON * t
+    assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, steps))          # version 12, unchanged
+    assert out["memory_advice_mb"] == math.ceil(cad_limits.advice_mb(kinds, t, n, steps))
+    assert out["memory_advice_mb"] >= out["memory_mb"]
+
+
+def test_a_coupled_estimate_takes_the_coupled_sum():
+    from test_studio_cad_coupling import coupled
+    doc = coupled(dict(kind="joule", coupling=dict(iterations=20)))
+    out = cad_study.estimate(doc, "study99", 2.0)
+    assert "coupling" in out, out
+    expected, (kinds, steps) = expected_of(doc, "study99", 2.0)
+    t = cad_limits.ESTIMATE_FACTOR * expected
+    n = cad_limits.NODES_PER_TETRAHEDRON * t
+    assert out["memory_advice_mb"] == math.ceil(cad_limits.advice_mb(kinds, t, n, steps, coupled=True))
+    assert out["memory_advice_mb"] >= math.ceil(cad_limits.coupled_mb(kinds, t))
