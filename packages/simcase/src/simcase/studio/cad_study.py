@@ -1192,7 +1192,7 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
 def _reply(volume_mesh, inputs, clock=None, limit_mb=None):
     from . import cad_measured, cad_memory
     clock = clock or cad_measured.Clock()
-    from galerkin.factorizations import record_factorizations
+    from simcase import record_factorizations
     try:
         with record_factorizations(on_factor=clock.factored):
             answer = solve(volume_mesh, inputs, report=lambda phase, interval=0, timing_only=False: clock.enter(phase))

@@ -107,6 +107,11 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   None or TemperatureTable}`: a table evaluated at each tetrahedron's mean nodal temperature, a number as given,
   None as NaN. A tetrahedron outside its region's table raises `TableRangeError` with the region name. Studio's
   coupled CAD runs evaluate their temperature tables with it.
+- `simcase.record_factorizations(on_factor=None)` is a context manager that notes every sparse direct factorization
+  the solves inside it make (galerkin's [`factorizations.record_factorizations`](../galerkin/elasticity3d.md)): it
+  yields the list of notes `{"rows", "nnz"}`, `nnz` SuperLU's own count of stored entries, and calls
+  `on_factor(rows, nnz)` for each. Outside it nothing is noted and the solves are unchanged. Studio's CAD runs
+  measure `measured.factors` with it.
 - `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None)`
   solves steady electric
   conduction on the regions of that mesh that have an electrical conductivity (S/m, constant per region; a region
