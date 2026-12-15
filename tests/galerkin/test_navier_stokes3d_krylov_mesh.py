@@ -39,6 +39,7 @@ def test_k2_iterations_from_n4_to_n8_reported(case, record_property):
     # Registered gate it(8)/it(4) <= 1.5: not met (see the module docstring); reported.
     it = _ratios(case, (4, 8), record_property, f"k2_{case}")
     record_property(f"k2_{case}_ratio", it[8]/it[4])
+    assert it[8]/it[4] <= 1.5, it                       # as registered; fails (not for landing)
 
 
 if t.HEAVY:
@@ -47,6 +48,7 @@ if t.HEAVY:
         # Registered gates it(8)/it(4) <= 1.5 and it(16)/it(8) <= 1.3: not met; reported.
         it = _ratios(case, (4, 8, 16), record_property, f"k2_{case}_n16")
         record_property(f"k2_{case}_n16_ratios", (it[8]/it[4], it[16]/it[8]))
+        assert it[8]/it[4] <= 1.5 and it[16]/it[8] <= 1.3, it      # as registered; fails (not for landing)
 
     @pytest.mark.parametrize("n", [4, 8, 16, 24])
     def test_k5_size_time_and_accuracy(n, record_property):

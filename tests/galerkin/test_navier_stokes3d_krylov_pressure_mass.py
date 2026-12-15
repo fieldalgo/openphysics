@@ -19,3 +19,5 @@ def test_k4a_pressure_mass_ladder_reported(record_property):
     mass = _ladder("pressure_mass")
     record_property("k4a_pressure_mass", mass)
     assert 100.0 in mass and "mean" in mass[100.0], mass          # the ladder reached Re 100
+    lsc = _ladder("lsc", (1.0, 10.0, 50.0, 100.0))
+    assert lsc[100.0]["mean"] <= 0.5*mass[100.0]["mean"], (lsc, mass)   # as registered; fails (not for landing)
