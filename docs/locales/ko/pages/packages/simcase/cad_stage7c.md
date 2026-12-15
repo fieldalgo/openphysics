@@ -155,7 +155,7 @@
 
 | 사례 | 변경 | 기대 |
 |---|---|---|
-| RC1 | `duplicateCadPart`의 사본으로 부품을 바꿈 | 모든 쌍 `kept`. 기록의 `run`, `measured`, `document`를 뺀 모든 키가 바꾸기 전 실행과 비트까지 같고, `document`는 바꾼 부품 정의의 항목과 그 항목이 지닌 ID를 빼고 같음 |
+| RC1 | `duplicateCadPart`의 사본으로 부품을 바꿈 | 모든 쌍 `kept`. 기록의 `run`, `measured`, `document`, `instances`를 뺀 모든 키가 바꾸기 전 실행과 비트까지 같고, `document`는 바꾼 부품 정의의 항목과 그 항목이 지닌 ID를 빼고 같으며, `instances`(버전 13 10절)는 바꾼 인스턴스의 `part` ID를 빼고 같음 |
 | RC2 | 1 mm 짧은 부품으로 바꿈 | 쌍 `kept`, 두 넓이를 알리고 `separated` 쌍은 분리된 채 |
 | RC3 | 닿는 바디의 ID가 다른 부품으로 바꿈 | `remapped`, `separated`가 새 ID로 이어짐 |
 | RC4 | 대칭인 후보 패치 둘 | `ambiguous`, 아무것도 잇지 않음, 실행 전 경고, 기록의 `unconfirmed_contacts` |
