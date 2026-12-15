@@ -529,6 +529,9 @@ the colours compare between times.
 
 **Estimate.** Before a coupled run, the estimate's time is for a typical number of iterations (8 for a steady coupled Joule run, 5 for another steady run, per time step 6 for a transient thermo-elastic run and 9 for a transient coupled Joule run or a thermo-elastic run whose heat study is one; the route gives the count), and Studio adds the time at the study's iteration
 limit; a sweep with a coupled point gives that worst time for all its points.
+When the route's advisory memory is above the estimate's memory (a coupled run holds its parts at once,
+and the direct solver fills more on compact bodies), Studio adds it as advice: "While solving it may use
+up to about N MB". Only the estimate's own memory refuses a run.
 
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
